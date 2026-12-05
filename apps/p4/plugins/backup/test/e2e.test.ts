@@ -134,7 +134,7 @@ describe("a session's backup", () => {
 			const files = new NodeExecutionEnv({ cwd: dir });
 			const head = JSON.parse(await readFile(join(target, session, "head.json"), "utf8")).head;
 			const restored = await pullSession({
-				sessionId: session,
+				session,
 				store: new FileSystemSyncRemote(files, target),
 				local: {
 					kind: "empty",

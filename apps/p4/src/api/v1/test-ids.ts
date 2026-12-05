@@ -2,6 +2,7 @@
 // (`ids.workspace("w1")`), so a test's ids are as typed as the code's. Types only: each returns its argument.
 
 import type { Contract } from "@earendil-works/chord";
+import type { ConversationKey } from "../../../plugins/harness/contract.ts";
 import type { IdOf } from "../../../plugins/things/kind.ts";
 import type {
 	EpochMs,
@@ -44,4 +45,6 @@ export const ids = {
 	folder: (path: string) => path as FolderPath,
 	/** A view's or an app's id. */
 	view: (id: string) => id as ViewId,
+	/** A conversation's key (Durable's conversation id as decimal text, `"1"` the main one). */
+	conversation: (key: string) => key as ConversationKey,
 } as const;

@@ -11,6 +11,7 @@ import {
 	AgentConversation,
 	AgentKind,
 	type Context,
+	type ConversationKey,
 	MAIN_CONVERSATION,
 	type ModelChoice,
 	type WithTicks,
@@ -47,7 +48,7 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 	// The session's own agent thing: its kind's last row, linked right here (rows come nearest last). `useHeld`, not
 	// `useThing`: the thing's id is known only once the row is there (until ERNDL-1484 makes it the session's id:
 	// `useThing(AgentKind, session, session)`).
-	const listed = useThings(session, { of: AgentKind });
+	const listed = useThings(session, { kind: AgentKind });
 	const nearest = listed.kind === "ready" ? listed.rows.at(-1) : undefined;
 	// The hold names the followed members read below (`model` is a plain member: it always comes).
 	const agent = useLive(
@@ -100,10 +101,10 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 
 /** A conversation's model choice: its own, else the session's (the main one) or its reported model (a subagent's). */
 function savedChoice(
-	conversation: string,
-	settings: readonly { readonly conversation: string; readonly model?: ModelChoice | null }[] | undefined,
+	conversation: ConversationKey,
+	settings: readonly { readonly conversation: ConversationKey; readonly model?: ModelChoice | null }[] | undefined,
 	sessionModel: ModelChoice | null | undefined,
-	conversations: readonly { readonly conversation: string; readonly model: ModelChoice | null }[] | undefined,
+	conversations: readonly { readonly conversation: ConversationKey; readonly model: ModelChoice | null }[] | undefined,
 ): ModelChoice | null | undefined {
 	if (settings === undefined) return undefined;
 	const own = settings.find((row) => row.conversation === conversation)?.model;

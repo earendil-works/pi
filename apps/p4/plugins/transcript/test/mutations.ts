@@ -427,15 +427,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1485: the reader's own message is theirs, by the author's id",
 		file: `${T}/senders.ts`,
-		find: "author.id === senders.reader",
-		replace: "author.id !== senders.reader",
+		find: "author.person === senders.reader",
+		replace: "author.person !== senders.reader",
 		tests: [`${T}/test/senders.test.ts`],
 		fails: "Anna's own by her id",
 	},
 	{
 		rule: "ERNDL-1485: a person's name now, looked up by id, before the stored one",
 		file: `${T}/senders.ts`,
-		find: "name: senders.nameOf(author.id) ?? author.name",
+		find: "name: senders.nameOf(author.person) ?? author.name",
 		replace: "name: author.name",
 		tests: [`${T}/test/senders.test.ts`],
 		fails: "Leo's name now, before the stored one",

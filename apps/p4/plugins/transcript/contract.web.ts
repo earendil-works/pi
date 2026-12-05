@@ -12,11 +12,14 @@ import {
 	type ConversationKey,
 	defineRegistry,
 	type Entry,
+	type EpochMs,
 	type FacetSelf,
 	type JsonObject,
 	type JsonValue,
 	type MessageData,
+	type SessionId,
 	type TableItem,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { defineComponent, type EntryRecord } from "@earendil-works/p4/v1/web";
 import type { ComponentType, ReactNode, Ref } from "react";
@@ -29,9 +32,9 @@ import { collect } from "../things/collect.ts";
  * through `ComposerHandle.quote`, in the press's handler).
  */
 export type TranscriptProps = {
-	readonly session: string;
+	readonly session: SessionId;
 	readonly conversation: ConversationKey;
-	readonly onShown?: (answeredAt: number) => void;
+	readonly onShown?: (answeredAt: EpochMs) => void;
 	readonly onQuote?: (quote: Quote) => void;
 };
 
@@ -43,7 +46,7 @@ export const Transcript = defineComponent<TranscriptProps>("transcript.transcrip
  * (to quote into it).
  */
 export type SessionComposerProps = {
-	readonly session: string;
+	readonly session: SessionId;
 	readonly conversation: ConversationKey;
 	readonly ref?: Ref<ComposerHandle> | undefined;
 };
@@ -69,7 +72,7 @@ export type ComposerProps = {
 	 */
 	readonly draft: string;
 	/** The workspace whose people (and, in a session, its agent) `@` suggests. */
-	readonly workspace: string;
+	readonly workspace: WorkspaceId;
 	/**
 	 * Sends the message's text. The field empties at once; a rejected send comes back before what was written since
 	 * (several in the order they were sent), with the reason above the field. Until it settles the message lives only
@@ -156,7 +159,7 @@ export const SenderLine = defineComponent<SenderLineProps>("transcript.sender-li
 /** What an entry renderer gets: the entry, its data typed by its entry kind, and where it is. */
 export type EntryRendererProps<D extends JsonValue> = {
 	readonly entry: EntryRecord & { readonly data: D };
-	readonly session: string;
+	readonly session: SessionId;
 	readonly conversation: ConversationKey;
 };
 
@@ -198,8 +201,8 @@ export type CardCall = {
 	readonly name: string;
 	readonly args: CardArgs;
 	readonly status: CallStatus;
-	/** The session workspace's id: `useThing(Kind, call.session, id)` in a card. */
-	readonly session: string;
+	/** The session's id: `useThing(Kind, call.session, thing)` in a card. */
+	readonly session: SessionId;
 };
 
 /** An image a call's result shows: a reference, its bytes loaded when drawn. */
@@ -214,7 +217,8 @@ export type ToolDiagnostic = {
 
 /** A script's nested call, as its card shows it. */
 export type NestedCall = CardCall & {
-	readonly id: string;
+	/** Its call's id (Durable's, within its script's call). */
+	readonly toolCall: string;
 	readonly depth: number;
 	readonly output?: string;
 	readonly error?: string;
@@ -223,7 +227,8 @@ export type NestedCall = CardCall & {
 
 /** A model's tool call as its card gets it. */
 export type ToolCall = CardCall & {
-	readonly id: string;
+	/** The model's tool call id (pi-ai's). */
+	readonly toolCall: string;
 	/** Its slot sleeps: a hook's `sleep`, a durable wait. */
 	readonly parked?: true;
 	/** Running output, then the result's text. */

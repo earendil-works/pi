@@ -5,13 +5,14 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { ModelChoice } from "@earendil-works/p4/v1";
+import { type ModelChoice, ModelProviderV1 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { type Pending, pickedChoice, shownPick } from "../model-choice.ts";
 
-const A: ModelChoice = { provider: "p", model: "a", thinking: "medium" };
-const B: ModelChoice = { provider: "p", model: "b", thinking: "medium" };
+const A: ModelChoice = { provider: ids.thing("p", ModelProviderV1), model: "a", thinking: "medium" };
+const B: ModelChoice = { provider: ids.thing("p", ModelProviderV1), model: "b", thinking: "medium" };
 const ENTRY = {
-	provider: "p",
+	provider: ids.thing("p", ModelProviderV1),
 	providerName: "Provider",
 	model: {
 		id: "b",

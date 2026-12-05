@@ -10,6 +10,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
+	type AgentThingId,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	conversationKey,
@@ -19,12 +20,14 @@ import {
 	MAIN_CONVERSATION,
 	type P4Principal,
 	type RefState,
+	type SessionId,
 	SystemEntry,
 	UserEntry,
 	until,
 	type WithTicks,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	AssistantEntry,
 	type ConversationId,
@@ -56,15 +59,15 @@ const CONVERSATIONS = {
 
 let s: SessionsServer;
 let w: HarnessWorld;
-let session: string;
-let agent: string;
+let session: SessionId;
+let agent: AgentThingId;
 
 beforeEach(async () => {
 	s = await sessionsServer(context);
 	session = await s.session("Robot");
 	agent = await s.agentOf(session);
 	w = await harnessWorld(context, {
-		sessionId: session,
+		session,
 		server: s.n.host,
 		facets: [CONVERSATIONS],
 		holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
@@ -233,7 +236,7 @@ describe("conversations by key", () => {
 				await assert.rejects(feed.entries({ limit: 10 }, ctx), /no conversation 99/);
 				await assert.rejects(feed.submit({ text: "hi", requestId: "r9" }, ctx), /no conversation 99/);
 			},
-			"99",
+			ids.conversation("99"),
 		);
 		await feeding(ann, async (feed, ctx) => {
 			const view = (await until(feed.view, (value) => value !== null, ctx)) as ConversationView;
@@ -332,7 +335,7 @@ describe("who sends", () => {
 				{
 					data: { author: { kind: "person", person: ann.person, name: "Ann" } },
 					content: [
-						{ type: "text", text: `<sender kind="person" id="${ann.person}" name="Ann"/>` },
+						{ type: "text", text: `<sender kind="person" person="${ann.person}" name="Ann"/>` },
 						{ type: "text", text: "hi" },
 					],
 				},

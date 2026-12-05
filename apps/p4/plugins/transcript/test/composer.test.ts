@@ -13,12 +13,17 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import {
 	AgentConversation,
+	type AgentThingId,
 	BACKGROUND_CONTEXT as context,
 	MAIN_CONVERSATION,
+	ModelProviderV1,
 	type P4Principal,
 	type Party,
 	type Reference,
+	type SessionId,
+	SessionWorkspace,
 	type Source,
+	sessionOf,
 	until,
 	withTicks,
 } from "@earendil-works/p4/v1";
@@ -26,6 +31,7 @@ import { SessionAccess } from "@earendil-works/p4/v1/server";
 import {
 	BROWSER_SKIP,
 	DESKTOP,
+	ids,
 	PHONE,
 	TEST_MODEL_PROVIDER,
 	testModelProvider,
@@ -60,14 +66,16 @@ async function composerWorld(look: (typeof LOOKS)[number], role: "member" | "gue
 		name,
 	});
 	await world.recordFrames();
-	const session = await world.store((store, ctx) =>
-		store.makeWorkspace(
-			{ kind: "sessions.session", workspace: world.team, name: "Deploy fix", input: {}, by: BY },
-			ctx,
+	const session = sessionOf(
+		await world.store((store, ctx) =>
+			store.makeWorkspace(
+				{ kind: SessionWorkspace.name, workspace: world.team, name: "Deploy fix", input: {}, by: BY },
+				ctx,
+			),
 		),
 	);
 	const agent = await world.page.server.host.root(
-		async (ctx) => (await ctx.get(SessionAccess, { session, caller: world.caller })).answer.value!.agent,
+		async (ctx) => (await ctx.get(SessionAccess, { session, callerKey: world.callerKey })).answer.value!.agentThing,
 		context,
 	);
 	const tick = (party: Party, tick: string, gives: boolean) =>
@@ -123,7 +131,7 @@ async function shiftEnter(world: PageWorld): Promise<void> {
 }
 
 /** Whether session `session`'s main conversation has a run going on (`pi.live.run`), read as the server. */
-function runGoesOn(world: PageWorld, session: string): Promise<boolean> {
+function runGoesOn(world: PageWorld, session: SessionId): Promise<boolean> {
 	return world.page.server.host.root(async (ctx) => {
 		const feed = withTicks(await ctx.get(AgentConversation, { session, conversation: MAIN_CONVERSATION }), "read")!;
 		const view = (await until(feed.view, (value) => value !== null, ctx)) as ConversationView;
@@ -132,16 +140,16 @@ function runGoesOn(world: PageWorld, session: string): Promise<boolean> {
 }
 
 /** The main conversation's own model on agent thing `agent`, as the agent thing's store has it. */
-async function mainModel(world: PageWorld, agent: string): Promise<unknown> {
+async function mainModel(world: PageWorld, agentThing: AgentThingId): Promise<unknown> {
 	return world.page.server.host.root(async (ctx) => {
 		const store = await ctx.get(AgentStore, {});
-		const { items } = await store.settings.of.page({ agent }, 100, ctx);
+		const { items } = await store.settings.ofAgentThing.page({ agentThing }, 100, ctx);
 		return items.find((row) => row.conversation === MAIN_CONVERSATION)?.model;
 	}, context);
 }
 
 /** Waits until agent thing `agent`'s main conversation's own model is `expected` (looked at once a frame, 600 times). */
-async function modelBecomes(world: PageWorld, agent: string, expected: unknown): Promise<void> {
+async function modelBecomes(world: PageWorld, agent: AgentThingId, expected: unknown): Promise<void> {
 	for (let tries = 0; tries < 600; tries++) {
 		if (isDeepStrictEqual(await mainModel(world, agent), expected)) return;
 		await frames(world.page.browser, 1);
@@ -306,21 +314,24 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 						ctx,
 					),
 				);
-				const running = await w.world.store((store, ctx) =>
-					store.makeWorkspace(
-						{
-							kind: "sessions.session",
-							workspace: w.world.team,
-							name: "Running",
-							input: { model: null, location: null },
-							by: BY,
-						},
-						ctx,
+				const running = sessionOf(
+					await w.world.store((store, ctx) =>
+						store.makeWorkspace(
+							{
+								kind: SessionWorkspace.name,
+								workspace: w.world.team,
+								name: "Running",
+								input: { model: null, location: null },
+								by: BY,
+							},
+							ctx,
+						),
 					),
 				);
-				const agent = await w.world.page.server.host.root(
+				const agentThing = await w.world.page.server.host.root(
 					async (ctx) =>
-						(await ctx.get(SessionAccess, { session: running, caller: w.world.caller })).answer.value!.agent,
+						(await ctx.get(SessionAccess, { session: running, callerKey: w.world.callerKey })).answer.value!
+							.agentThing,
 					context,
 				);
 				// The probe's provider is no model provider the providers plugin lists (its part gives it to the harness):
@@ -329,12 +340,15 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				await w.world.page.server.host.root(
 					async (ctx) =>
 						(await ctx.get(AgentStore, {})).setModel(
-							{ agent, model: { provider, model: "m1", thinking: "off" } },
+							{
+								agentThing,
+								model: { provider: ids.thing(provider, ModelProviderV1), model: "m1", thinking: "off" },
+							},
 							ctx,
 						),
 					context,
 				);
-				await w.world.tick(agent, "stop", { party: w.world.party, workspace: running, gives: true });
+				await w.world.tick(agentThing, "stop", { party: w.world.party, workspace: running, gives: true });
 				await w.world.page.open(`/probe?session=${running}`);
 				await w.world.page.browser.type("[data-message]", "run until stopped");
 				await w.world.page.browser.click("[data-composer-send]");

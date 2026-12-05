@@ -4,7 +4,7 @@
 // id, without the things and sessions plugins. A test loads it in the sessions plugin's place (`leaveOut:
 // ["sessions"]`: one plugin serves `SessionAccess`).
 
-import { defineFacet, forbidden, type ThingId } from "@earendil-works/p4/v1";
+import { type AgentThingId, defineFacet, forbidden } from "@earendil-works/p4/v1";
 import { SessionAccess } from "@earendil-works/p4/v1/server";
 import { ProbeAgents } from "../probe/contract.ts";
 
@@ -15,7 +15,9 @@ export default defineFacet((host) => {
 		const rows = self.liveQuery(self.get(ProbeAgents, {}).answers.one, { session, caller }, { first: 1 });
 		return {
 			answer: self.derive([rows], ([{ rows: found }]) =>
-				found[0] === undefined ? null : { agentThing: `agent-of-${session}` as ThingId, ticks: found[0].ticks },
+				found[0] === undefined
+					? null
+					: { agentThing: `agent-of-${session}` as AgentThingId, ticks: found[0].ticks },
 			),
 		};
 	});

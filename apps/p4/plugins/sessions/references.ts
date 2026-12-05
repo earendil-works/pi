@@ -5,15 +5,24 @@
 // are no more than the subtree's workspaces together (then kept where `under` holds them, and they are the answer); once
 // more are there, what `under` holds, by key. Neither read visits more than that many index entries (and one) to decide.
 
-import type { Ctx, FacetHost, MessageData, P4Principal, QueryPage } from "@earendil-works/p4/v1";
+import type {
+	Ctx,
+	FacetHost,
+	MachineId,
+	MessageData,
+	P4Principal,
+	ProviderId,
+	QueryPage,
+	ThingId,
+} from "@earendil-works/p4/v1";
 import { type SubtreeSessions, serveThingReferences } from "@earendil-works/p4/v1/server";
-import { SessionDefaultsKind } from "./contract.ts";
+import { type AgentThingId, type SessionDefaultsId, SessionDefaultsKind } from "./contract.ts";
 import { DefaultsStore } from "./defaults.ts";
 import { messages } from "./messages.ts";
 import { AgentStore } from "./store.ts";
 
 /** How many choices of one kind (`what`: its message) name `thing`. */
-type Tally = { readonly thing: string; readonly what: MessageData; readonly count: number };
+type Tally = { readonly thing: ThingId; readonly what: MessageData; readonly count: number };
 
 /** Serves the sessions plugin's `ThingReferences` on `host`. */
 export function serveReferences(host: FacetHost<P4Principal>): void {
@@ -36,7 +45,7 @@ const DEFAULTS = messages.message("choiceDefaults");
 
 /** How many of the live sessions' choices in `under` name each of `things`, by kind (see the file's head). */
 export async function sessionChoices(
-	things: readonly string[],
+	things: readonly ThingId[],
 	under: SubtreeSessions,
 	ctx: Ctx<P4Principal>,
 ): Promise<readonly Tally[]> {
@@ -59,21 +68,21 @@ export async function sessionChoices(
 		return tally.all();
 	}
 	// More name them than the subtree holds: each of its sessions' choices by key instead.
-	const named = new Set(things);
-	const count = (row: { readonly machine: string; readonly provider: string }) => {
+	const named = new Set<ThingId>(things);
+	const count = (row: Named) => {
 		if (named.has(row.machine)) tally.add(LOCATION, row.machine);
 		if (named.has(row.provider)) tally.add(MODEL, row.provider);
 	};
-	const sessions = [...under.workspaces];
-	const agents: string[] = [];
-	for await (const row of everyRow(sessions.length, (n, after) =>
-		store.agentChoices.ofSessions.page({ sessions }, n, ctx, after === undefined ? {} : { after }),
+	const workspaces = [...under.workspaces];
+	const agentThings: AgentThingId[] = [];
+	for await (const row of everyRow(workspaces.length, (n, after) =>
+		store.agentChoices.ofWorkspaces.page({ workspaces }, n, ctx, after === undefined ? {} : { after }),
 	)) {
 		count(row);
-		agents.push(row.agent);
+		agentThings.push(row.agentThing);
 	}
-	for await (const row of everyRow(agents.length, (n, after) =>
-		store.settingChoices.ofAgents.page({ agents }, n, ctx, after === undefined ? {} : { after }),
+	for await (const row of everyRow(agentThings.length, (n, after) =>
+		store.settingChoices.ofAgentThings.page({ agentThings }, n, ctx, after === undefined ? {} : { after }),
 	)) {
 		count(row);
 	}
@@ -82,7 +91,7 @@ export async function sessionChoices(
 
 /** How many of the session defaults linked in `under` name each of `things` (see the file's head). */
 export async function defaultsChoices(
-	things: readonly string[],
+	things: readonly ThingId[],
 	under: SubtreeSessions,
 	ctx: Ctx<P4Principal>,
 ): Promise<readonly Tally[]> {
@@ -98,20 +107,24 @@ export async function defaultsChoices(
 		under.workspaces.size,
 	);
 	if (naming !== undefined) {
-		for (const { thing, row } of naming) if (under.things.has(row.thing)) tally.add(DEFAULTS, thing);
+		for (const { thing, row } of naming) if (under.things.has(row.sessionDefaults)) tally.add(DEFAULTS, thing);
 		return tally.all();
 	}
 	// More name them than the subtree holds: the defaults linked in it, by key instead.
-	const named = new Set(things);
-	const defaults = [...(under.thingsOfKind.get(SessionDefaultsKind.name) ?? [])];
-	for await (const row of everyRow(defaults.length, (n, after) =>
-		store.names.ofThings.page({ defaults }, n, ctx, after === undefined ? {} : { after }),
+	const named = new Set<ThingId>(things);
+	// The subtree's things of the defaults kind, by kind: each is a defaults thing.
+	const sessionDefaults = (under.thingsOfKind.get(SessionDefaultsKind.name) ?? []) as SessionDefaultsId[];
+	for await (const row of everyRow(sessionDefaults.length, (n, after) =>
+		store.names.ofSessionDefaults.page({ sessionDefaults }, n, ctx, after === undefined ? {} : { after }),
 	)) {
 		if (named.has(row.machine)) tally.add(DEFAULTS, row.machine);
 		if (named.has(row.provider)) tally.add(DEFAULTS, row.provider);
 	}
 	return tally.all();
 }
+
+/** A stored choice's row as far as it names things: its machine and its provider (none: `NO_MACHINE`, `NO_PROVIDER`). */
+type Named = { readonly machine: MachineId; readonly provider: ProviderId };
 
 /** One read of rows naming things by one column: what a match counts as, the column, and its page of `n` rows. */
 type NamingRead<R> = {
@@ -125,11 +138,11 @@ type NamingRead<R> = {
  * together: each read is one page of the budget left and one more, so a read with more is known by its extra row and
  * nothing past it is visited; `undefined` once they are more.
  */
-async function atMost<R extends { readonly machine: string; readonly provider: string }>(
+async function atMost<R extends Named>(
 	reads: readonly NamingRead<R>[],
 	budget: number,
-): Promise<{ readonly what: MessageData; readonly thing: string; readonly row: R }[] | undefined> {
-	const found: { readonly what: MessageData; readonly thing: string; readonly row: R }[] = [];
+): Promise<{ readonly what: MessageData; readonly thing: ThingId; readonly row: R }[] | undefined> {
+	const found: { readonly what: MessageData; readonly thing: ThingId; readonly row: R }[] = [];
 	for (const { what, column, page } of reads) {
 		const left = budget - found.length;
 		const { items } = await page(left + 1);
@@ -161,9 +174,9 @@ const PAGE = 100;
 
 /** Counts of stored choices by kind and thing. */
 class Counts {
-	readonly #counts = new Map<MessageData, Map<string, number>>();
+	readonly #counts = new Map<MessageData, Map<ThingId, number>>();
 
-	add(what: MessageData, thing: string): void {
+	add(what: MessageData, thing: ThingId): void {
 		let of = this.#counts.get(what);
 		if (of === undefined) {
 			of = new Map();

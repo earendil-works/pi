@@ -27,6 +27,7 @@ import {
 	str,
 	untilAborted,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	CodemodeSandbox,
 	type CodemodeSandboxBase,
@@ -650,7 +651,7 @@ describe("the notes tools through code mode", () => {
 	// The notes plugin's real part, given the agent's real references (held as the session's worker), installed as the
 	// harness installs a kind's part, in Durable with code mode; the end-to-end walk on a test server is ERNDL-1250's.
 	const ROOT = fileURLToPath(new URL("../../notes/", import.meta.url));
-	const AGENT = { kind: "agent", session: "s1" } as const;
+	const AGENT = { kind: "agent", session: ids.session("s1") } as const;
 	const SCRIPT = (titles: readonly string[]) =>
 		[
 			"const books = await tools.notes_list({});",
@@ -673,12 +674,12 @@ describe("the notes tools through code mode", () => {
 			context,
 		);
 		try {
-			const s1 = await n.workspace("s1");
+			const s1 = await n.workspace(ids.session("s1"));
 			const groceries = await n.thingIn(s1, "Groceries");
 			const ann = await n.person("Ann", s1);
 			const notes = async () => n.holding(ann, s1, groceries, async (ref, ctx) => (await ref.page!({}, ctx)).rows);
 			for (const takeBack of [false, true]) {
-				await n.giving({ session: "s1", workspace: s1 }, [groceries], async (part: HarnessPart) => {
+				await n.giving({ session: ids.session("s1"), workspace: s1 }, [groceries], async (part: HarnessPart) => {
 					let pauses = 0;
 					const pause = defineExtension({
 						name: "test.pause",

@@ -24,18 +24,21 @@ import {
 	type Host,
 	type HostError,
 	type InputAuthor,
+	ModelProviderV1,
 	memoryLinkPair,
 	obj,
 	openStore,
 	type P4Principal,
 	type PluginFacet,
 	Session,
+	type SessionId,
 	sqliteBackend,
 	type ThingKind,
 	until,
 	type Writable,
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	fauxProvider,
 	type HarnessPart,
@@ -56,10 +59,10 @@ import thingsWorker from "../../things/worker.ts";
 import harnessWorker from "../worker.ts";
 
 /** The test worker's session. */
-export const SESSION = "s1";
+export const SESSION = ids.session("s1");
 
 /** Who the tests' inputs are from: a person. */
-export const SENDER = { kind: "person", person: "p1", name: "Ann" } as const satisfies InputAuthor;
+export const SENDER = { kind: "person", person: ids.person("p1"), name: "Ann" } as const satisfies InputAuthor;
 
 /** The harness plugin as a worker loads it. */
 export const HARNESS: PluginFacet<P4Principal> = { name: "@earendil-works/p4-harness", facet: harnessWorker };
@@ -73,8 +76,11 @@ export const FAUX = fauxProvider({
 	models: [{ id: "m1", input: ["text", "image"] }, { id: "m2" }],
 });
 
+/** The model-provider thing giving the faux provider (its id is the provider's name). */
+export const PROVIDER_ID = ids.thing("provider-1", ModelProviderV1);
+
 /** The model choice naming the faux provider's model. */
-export const CHOICE = { provider: "provider-1", model: "m1", thinking: "off" } as const;
+export const CHOICE = { provider: PROVIDER_ID, model: "m1", thinking: "off" } as const;
 
 /** The held model provider of the fixture. */
 export const PROVIDER = { thing: "provider-1" } as unknown as HeldThing;
@@ -107,7 +113,7 @@ export type WorldOptions = {
 	/** More facets, loaded after the harness's. */
 	readonly facets?: readonly PluginFacet<P4Principal>[];
 	/** Without the sessions plugin's stand-in: nothing gives a holding or settings. */
-	readonly session?: false;
+	readonly standIn?: false;
 	readonly holding?: Holding;
 	readonly settings?: SessionSettings;
 	/** The store file of a worker that stopped (a restart); the caller removes it. */
@@ -115,7 +121,7 @@ export type WorldOptions = {
 	/** The worker's idle time (`WorkerRuntime.idleMs`, the runner's), 5 minutes by default. */
 	readonly idleMs?: number;
 	/** The session the worker is for (`SESSION` by default). */
-	readonly sessionId?: string;
+	readonly session?: SessionId;
 	/** A server host the worker links to, as its parent (the server's objects are reached over the link). */
 	readonly server?: Host<P4Principal>;
 	/** Told each time the worker asks to stop (`WorkerRuntime.close`), from the world's start on. */
@@ -126,7 +132,7 @@ export type WorldOptions = {
 
 /** A holding of `things` by kind in workspace `w1`. */
 export const holdingOf = (things: Record<string, readonly HeldThing[]>): Holding => ({
-	workspace: "w1",
+	workspace: ids.workspace("w1"),
 	things: new Map(Object.entries(things)),
 });
 
@@ -139,7 +145,7 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 	const path = options.at ?? join(dir, "store.sqlite");
 	const store: ChordStore = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
 	const errors: HostError[] = [];
-	const id = options.sessionId ?? SESSION;
+	const id = options.session ?? SESSION;
 	const host = createHost<P4Principal>({
 		address: Session({ session: id }),
 		principal: { kind: "worker", session: id },
@@ -185,7 +191,7 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 				providers: things.some(({ thing }) => thing === FAUX.provider.id) ? [FAUX.provider] : [],
 			}),
 		);
-		if (options.session === false) return;
+		if (options.standIn === false) return;
 		contribute(h, "test.session", (object) => {
 			writables.holding = object.writable(options.holding);
 			writables.settings = object.writable(options.settings);

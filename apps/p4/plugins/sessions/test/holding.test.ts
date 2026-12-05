@@ -19,6 +19,7 @@ import {
 	evolveInterface,
 	method,
 	oneOf,
+	type SessionId,
 	str,
 	until,
 } from "@earendil-works/p4/v1";
@@ -103,10 +104,10 @@ afterEach(async () => {
 });
 
 /** Session `session`'s worker, linked to the sessions server, as the current worker the base records. */
-async function workerOf(session: string): Promise<HarnessWorld> {
+async function workerOf(session: SessionId): Promise<HarnessWorld> {
 	w = await harnessWorld(context, {
-		session: false,
-		sessionId: session,
+		standIn: false,
+		session,
 		server: s.n.host,
 		facets: [{ name: SESSIONS, facet: sessionsWorker }, ...PARTS],
 	});
@@ -145,8 +146,8 @@ describe("the holding", () => {
 		const session = await s.session("Robot");
 		const seen: (Holding | null | undefined)[] = [];
 		w = await harnessWorld(context, {
-			session: false,
-			sessionId: session,
+			standIn: false,
+			session,
 			server: s.n.host,
 			facets: [
 				{ name: SESSIONS, facet: sessionsWorker },

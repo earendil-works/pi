@@ -17,7 +17,13 @@
 
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
-import { BACKGROUND_CONTEXT as context, type P4Principal, type SessionId, until } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	ModelProviderV1,
+	type P4Principal,
+	type SessionId,
+	until,
+} from "@earendil-works/p4/v1";
 import { callerKey, SessionAccess, Things } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { OwnAgent, type Report } from "../plugins/sessions/contract.ts";
@@ -55,8 +61,8 @@ const report = (seq: number, busy: number): Report =>
 				run: { kind: "idle" },
 				busy: 0,
 				conversations: [],
-				lastMessage: 0,
-				answeredAt: 0,
+				lastMessageAt: ids.epochMs(0),
+				answeredAt: ids.epochMs(0),
 				wakeAt: null,
 			}
 		: { kind: "changes", seq, busy, run: busy > 0 ? { kind: "busy" } : { kind: "idle" } };
@@ -66,7 +72,7 @@ const team = await s.n.workspace(ids.session("team"));
 const persons: P4Principal[] = [];
 for (let i = 0; i < READERS; i++) persons.push(await s.n.person(`p${i}`, team));
 const sessions: SessionId[] = [];
-for (let i = 0; i < TEAM; i++) sessions.push(ids.session(await s.session(`s${String(i).padStart(5, "0")}`, {}, team)));
+for (let i = 0; i < TEAM; i++) sessions.push(await s.session(`s${String(i).padStart(5, "0")}`, {}, team));
 const held = sessions.slice(0, HELD);
 const agents = await Promise.all(held.map((session) => s.agentOf(session)));
 console.log(`sessions: seeded ${sessions.length} sessions`);
@@ -95,9 +101,9 @@ const reached: number[] = [];
 		agents[0]!,
 	);
 	for (let round = 0; round < ROUNDS; round++) {
-		const model = { provider: "p1", model: `m${round}`, thinking: "off" } as const;
+		const model = { provider: ids.thing("p1", ModelProviderV1), model: `m${round}`, thinking: "off" } as const;
 		const started = performance.now();
-		await s.store.setModel({ agent: agents[0]!, model }, context);
+		await s.store.setModel({ agentThing: agents[0]!, model }, context);
 		await Promise.all(
 			hundred.held.map(({ ref, ctx }) => until(ref.model, (value) => value?.model === model.model, ctx)),
 		);
@@ -157,7 +163,7 @@ results.opsPerSecond("reports through the fence with their facts", perSecond);
 // The facts' start pass over every session: nothing stale, then 1 % stale.
 const things = await s.n.host.get(Things, {}, context);
 const facts = await s.n.host.get(FactsPublisher, {}, context);
-const publish = async (session: string) => void (await facts.publish({ session }, context));
+const publish = async (session: SessionId) => void (await facts.publish({ session }, context));
 await healFacts(s.store, things, publish, context);
 const clean: number[] = [];
 const passHeap: number[] = [];

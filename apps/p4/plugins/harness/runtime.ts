@@ -105,7 +105,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	 */
 	const changes = self.writable(0);
 	const changed = (): void => changes.set(changes.value + 1);
-	const deadline = self.writable<Deadline>({ at: undefined });
+	const deadline = self.writable<Deadline>({ wakeAt: undefined });
 	const wakeups = new Wakeups(active, deadline, () => opened.value.durable.resume());
 	/** Whether the session's work ended (archived or removed): its Durable closes and the worker stops, sends refused. */
 	const ended = self.derive([settings], ([now]) => now?.ended === true);
@@ -233,7 +233,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	};
 	self.contribute(
 		WorkerBusy,
-		self.derive([active, deadline], ([now, { at }]) => (now || at !== undefined ? 1 : 0)),
+		self.derive([active, deadline], ([now, { wakeAt }]) => (now || wakeAt !== undefined ? 1 : 0)),
 	);
 	self.on(holding, apply);
 	self.on(parts, apply);

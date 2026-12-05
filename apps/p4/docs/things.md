@@ -201,7 +201,7 @@ may import: [testing.md](testing.md)).
 ```ts
 // wrong
 const store = await ctx.get(ThingsStore, {});
-// right: the promised `Things` object (sessions/facts.ts:117)
+// right: the promised `Things` object (sessions/facts.ts:118)
 const [world] = await things.factsOf({ rows: [session] }, context);
 ```
 
@@ -210,7 +210,7 @@ const [world] = await things.factsOf({ rows: [session] }, context);
 ```ts
 // wrong
 await self.tx(async (tx) => { tx.put(t.agents, row); await setRowFacts(things, SessionWorkspace, facts, ctx); }, ctx);
-// right: read the kind's committed row, then publish (sessions/facts.ts:115-119, excerpt)
+// right: read the kind's committed row, then publish (sessions/facts.ts:116-120, excerpt)
 const [row] = (await store.agents.ofSession.page({ session }, 1, context)).items;
 if (row === undefined) return;
 await setRowFacts(things, SessionWorkspace, { row: session, ...factsOf(row) }, context);

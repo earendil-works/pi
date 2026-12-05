@@ -37,6 +37,7 @@ import { parseArgs } from "node:util";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { BACKGROUND_CONTEXT as context, defineThing, type TableItem } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	createRegistry,
 	defineTool,
@@ -128,7 +129,7 @@ function holding(kinds: number): Holding {
 		apply: (grant) => {
 			const things = new Map<string, readonly HeldThing[]>(others);
 			if (kinds > 0) things.set("bench.k0", [heldThing(0, grant === 0 ? 3 : 2)]);
-			parts.apply({ workspace: "w1", things }, table, new Map());
+			parts.apply({ workspace: ids.workspace("w1"), things }, table, new Map());
 		},
 		publications: () => publications,
 	};

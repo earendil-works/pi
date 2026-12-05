@@ -15,12 +15,15 @@ import { runInNewContext } from "node:vm";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	type EpochMs,
 	isChordError,
 	MyMarks,
 	type P4Principal,
 	ReadAt,
 	type Reference,
+	type SessionId,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { BY } from "../../things/test/kind-server.ts";
 import { type SessionsServer, sessionsServer } from "./sessions.ts";
 
@@ -49,8 +52,8 @@ function messageOf(error: unknown): { readonly key: string } | undefined {
 /** The transcript plugin's `markRead` (`transcript/mark-read.ts`), with this file's `messageOf`. */
 async function markRead(
 	marks: Reference<typeof MyMarks>,
-	session: string,
-	answeredAt: number,
+	session: SessionId,
+	answeredAt: EpochMs,
 	ctx: Ctx<P4Principal>,
 ): Promise<void> {
 	try {
@@ -125,19 +128,19 @@ const SAMPLES: readonly { readonly name: string; readonly code: () => string; re
 ];
 
 let s: SessionsServer;
-let session: string;
+let session: SessionId;
 let leo: Extract<P4Principal, { kind: "person" }>;
 
 beforeEach(async () => {
 	s = await sessionsServer(context);
 	const team = await s.n.things.makeWorkspace(
-		{ kind: "things.plain", workspace: s.n.pi, name: "Team", input: {}, by: BY },
+		{ kind: ids.kind("things.plain"), workspace: s.n.pi, name: "Team", input: {}, by: BY },
 		context,
 	);
 	leo = await s.n.person("Leo", team);
 	session = await s.session("Release notes", {}, team);
 	await s.n.things.setMark(
-		{ person: leo.person, workspace: session, row: session, mark: ReadAt.name, value: 1200 },
+		{ person: leo.person, workspace: session, row: session, mark: ReadAt.name, value: ids.epochMs(1200) },
 		context,
 	);
 });

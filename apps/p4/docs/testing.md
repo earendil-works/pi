@@ -50,7 +50,7 @@ removals).
 | --- | --- | --- |
 | `until(member, done, ctx)` | `/v1` | waits until a watchable passes `done` (not after a call on the same reference) |
 | `person(server, { name, in? }, ctx)`, `owner(server, ctx)` | `/v1/testing` | a new person put into `in`'s workspaces; the machine's owner (`test/test-people.test.ts`) |
-| `ids.workspace("w1")`, `ids.session`, `ids.thing("t1")`, `ids.thing("n1", NotesKind)`, `ids.person`, `ids.group`, `ids.kind`, `ids.epochMs`, `ids.view`, `ids.folder` | `/v1/testing` | a test's ids, typed as the code's (types only: each answers its text; `test/ids.test.ts`) |
+| `ids.workspace("w1")`, `ids.session`, `ids.thing("t1")`, `ids.thing("n1", NotesKind)`, `ids.person`, `ids.group`, `ids.kind`, `ids.epochMs`, `ids.view`, `ids.folder`, `ids.conversation` | `/v1/testing` | a test's ids, typed as the code's (types only: each answers its text; `test/ids.test.ts`) |
 | `within("what", ctx)`, `eventually(probe, done)`, `collected(refs)` | `test/until.ts` | names a wait; polls what no watchable shows; GC check |
 | `person`, `workspace`, `thingIn`, `tick`, `holding`, `granted`, `holders`, `count`, `reload`, `giving` | `plugins/things/test/kind-server.ts:46-87` | a kind's setup, each with its doc comment |
 | `runTool`, `toolNames`, `refused(promise, code?, key?)` | `kind-server.ts:261-284` | a part's tools; a refusal's code and message key |
@@ -138,7 +138,7 @@ afterEach(() => n.close());
   assert the tools it offers then. For a tool offered and then taken back, wait on `fn`'s third argument (`held[i].ref`)
   until the member is gone, then call (`plugins/notes/test/worker.test.ts:146-158`). A prompt section: call its
   `render` ([harness.md](harness.md)). In a real conversation with code mode: `giving`, then `extensionOf`
-  (`harness/agent-parts.ts`) in Durable (`plugins/harness/test/codemode.test.ts:649-721`;
+  (`harness/agent-parts.ts`) in Durable (`plugins/harness/test/codemode.test.ts:650-722`;
   its helpers `durableWith`, `askDurable`, `scriptResult` are private to that file: copy them). `harnessWorld` covers
   the runtime (the part called again as the holding changes, a reload, a restart) with stand-in `HeldThing`s only,
   so a section that reads a reference's values can't render there.
@@ -148,7 +148,7 @@ afterEach(() => n.close());
   `createHost`, load `THINGS`, a `p4.server` facet serving `ServerRuntime` (`RUNTIME` of `plugins/things/test/world.ts`;
   without one the things store waits until the case times out) and your server facet, write two rows, then `assertPlans` rows `[name, reads, index]`
   (`"<store>:<table>:<index>"`, or `undefined` for the key; `first` for a keyed read, `pages` for a paged one). Model:
-  `plugins/sessions/test/plans.test.ts:118-127`; the notes queries: `plugins/things/test/plans.test.ts:130-132`.
+  `plugins/sessions/test/plans.test.ts:134-147`; the notes queries: `plugins/things/test/plans.test.ts:130-132`.
 - **The store alone** with a mocked clock (`plugins/notes/test/store.test.ts`); messages with `checkCatalog`
   (`plugins/things/test/catalog.ts`).
 
@@ -192,7 +192,7 @@ afterEach(() => n.close());
   `-app`, `-home`, `-pi`); assert what opened is visible.
 - **Switching sessions in one document:** a second `page.open` reloads and can't catch state kept across a switch.
   Go with `history.pushState({ p4entry: crypto.randomUUID() }, "", path)` in `evaluate`
-  (`plugins/transcript/test/session-view.test.ts:180-188`), or `test/plugins/page-opener` (`openTarget`); entries at
+  (`plugins/transcript/test/session-view.test.ts:188-196`), or `test/plugins/page-opener` (`openTarget`); entries at
   chosen times come from `test/plugins/transcript-answer`. Test A → B → A: going to a session the page doesn't hold
   remounts anyway, so a missing key shows only on the way back to a still-held one (`:249-262`).
 - **An apply while open:** a new plugin goes into `server.userRoot`; the next `apply` loads it (no dirty mark comes:
@@ -255,7 +255,7 @@ await browser.click("[data-tab-close]");
 - `plugins/admin/test/admin-page.ts:132-135` (`press`): `element.click()` after a presence check, no real input.
 - `plugins/notes/test/notes-view.test.ts:26-83`: the page API stubbed in a `vm`; a stand-in, not the page.
 - `plugins/coding/test/server.test.ts:28-40`: asserts on the things store's SQLite tables, not its API.
-- `plugins/transcript/test/transcript-view.test.ts:127-185`: one world shared by about 40 cases in `before`.
+- `plugins/transcript/test/transcript-view.test.ts:140-198`: one world shared by about 40 cases in `before`.
 - `plugins/coding/test/mutations.ts` (and sessions', providers'): no `fails`, so a page that never loads counts as
   caught.
 

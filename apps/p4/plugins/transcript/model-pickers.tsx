@@ -37,7 +37,7 @@ export function ModelPickers({
 	readonly onChoose: (choice: Choice) => void;
 }) {
 	const { t } = useMessages(messages);
-	const { loading, listed, byId } = facts;
+	const { loading, listed, byValue } = facts;
 	const [query, setQuery] = useState("");
 	// Read from device storage when the list opens, not on every render.
 	const [recent, setRecent] = useState(recentProviders);
@@ -52,13 +52,13 @@ export function ModelPickers({
 		[listed, recent, current],
 	);
 	const groups = useMemo(() => groupedModels(listed, order), [listed, order]);
-	const all = useMemo(() => groups.flatMap((group) => group.models.map((each) => each.id)), [groups]);
+	const all = useMemo(() => groups.flatMap((group) => group.models.map((each) => each.value)), [groups]);
 	const searching = isSearch(query);
 	const found = useMemo(
 		() => (searching ? searchedModels(listed, query, order) : []),
 		[searching, listed, query, order],
 	);
-	const foundIds = useMemo(() => found.map((each) => each.id), [found]);
+	const foundValues = useMemo(() => found.map((each) => each.value), [found]);
 	const modelFocus = useBackToText();
 	const thinkingFocus = useBackToText();
 	// Target §21 (p4; Astra, round 2): an open list never follows Back or Forward onto the entry the page lands on.
@@ -70,7 +70,7 @@ export function ModelPickers({
 				items={all}
 				// Base UI's filter decides only whether an item matches, not the order: the search passes its ranked
 				// results.
-				filteredItems={searching ? foundIds : all}
+				filteredItems={searching ? foundValues : all}
 				// Enter takes the first result while typing, until another is highlighted (spec row).
 				autoHighlight
 				onInputValueChange={setQuery}
@@ -84,7 +84,7 @@ export function ModelPickers({
 				}}
 				onValueChange={(next) => {
 					if (next === null) return;
-					const entry = byId.get(next);
+					const entry = byValue.get(next);
 					if (entry === undefined) return;
 					onChoose({ kind: "model", entry });
 					modelFocus.picked(t("pickedModel", entry.model.name, entry.providerName));
@@ -127,8 +127,8 @@ export function ModelPickers({
 								{searching
 									? found.map((each) => (
 											<SearchableDropdown.Item
-												key={each.id}
-												value={each.id}
+												key={each.value}
+												value={each.value}
 												data-composer-model-item={each.model}
 											>
 												{each.name}
@@ -143,8 +143,8 @@ export function ModelPickers({
 												<SearchableDropdown.GroupLabel>{group.provider}</SearchableDropdown.GroupLabel>
 												{group.models.map((each) => (
 													<SearchableDropdown.Item
-														key={each.id}
-														value={each.id}
+														key={each.value}
+														value={each.value}
 														data-composer-model-item={each.model}
 													>
 														{each.name}

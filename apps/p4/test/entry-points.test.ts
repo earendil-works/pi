@@ -43,6 +43,7 @@ describe("the entry points", () => {
 			"ATTENTION",
 			"AgentConversation",
 			"AgentKind",
+			"AgentThingId",
 			"AgentsPage",
 			"AgentsPicker",
 			"AppliedHost",

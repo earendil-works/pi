@@ -7,6 +7,7 @@
 // its Markdown lexes only its open block.
 
 import { Collapsible, CopyButton, IconButton } from "@earendil-works/elanor-react";
+import type { EpochMs } from "@earendil-works/p4/v1";
 import { type AssistantMessage, type EntryRecord, ReplyIcon, useMessages } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useRef } from "react";
 import { type Block, blocksOf, StreamingBlocks } from "../blocks.ts";
@@ -80,7 +81,9 @@ function Answer(props: {
 	const { t } = useMessages(messages);
 	const { tracker, at } = props;
 	const root = useRef<HTMLElement>(null);
-	useEffect(() => (root.current === null ? undefined : tracker?.watch(root.current, at)), [tracker, at]);
+	// The answer's time as pi-ai stamps its message, milliseconds since the epoch: an `EpochMs` made where it leaves
+	// the entry (the read mark's clock, target §20).
+	useEffect(() => (root.current === null ? undefined : tracker?.watch(root.current, at as EpochMs)), [tracker, at]);
 	const format = useMessageTime();
 	// Only a finished answer shows its time: none formatted on a streaming frame. Trust boundary: a stored entry may
 	// lack its time, and an invalid date throws in `toISOString` (Ramiz's).

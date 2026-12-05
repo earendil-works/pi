@@ -17,6 +17,7 @@ import {
 	untilAborted,
 	withCancel,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	createModels,
 	createRegistry,
@@ -44,8 +45,8 @@ import { effectsOf } from "../effects.ts";
 import type { Own } from "../installs.ts";
 
 const SESSION: HarnessSession = {
-	session: "s1",
-	workspace: "s1",
+	session: ids.session("s1"),
+	workspace: ids.workspace("s1"),
 	things: () => [],
 	hold: () => {
 		throw new Error("no session-scoped object here");
@@ -87,7 +88,10 @@ const partsOf = (parts: Record<string, KindPart>): Parts =>
 	new Map(
 		Object.entries(parts).map(([kind, part]) => [
 			kind,
-			{ value: { kind, info: defineThing(kind, { version: 1, ticks: {} }).info, part }, plugin: "test" },
+			{
+				value: { kind: ids.kind(kind), info: defineThing(kind, { version: 1, ticks: {} }).info, part },
+				plugin: "test",
+			},
 		]),
 	);
 
@@ -97,7 +101,7 @@ const pluginsOf = (...extensions: Extension[]): Plugins =>
 
 /** A holding of `things` by kind. */
 const holdingOf = (things: Record<string, readonly HeldThing[]>): Holding => ({
-	workspace: "s1",
+	workspace: ids.workspace("s1"),
 	things: new Map(Object.entries(things)),
 });
 
@@ -332,7 +336,7 @@ describe("a kind's hooks", () => {
 				[
 					{
 						value: {
-							interface: { name: "test.machine", version: 1, fingerprint: "f" },
+							interface: { name: ids.kind("test.machine"), version: 1, fingerprint: "f" },
 							part: () => ({ hooks: GUARD }),
 						},
 						plugin: "p",
@@ -535,7 +539,7 @@ describe("providers, environments, readiness", () => {
 			}),
 			NO_INTERFACES,
 		);
-		assert.deepEqual(await parts.env({ machine: "m", folder: "/w" }, context), { cwd: "/b" });
+		assert.deepEqual(await parts.env({ machine: ids.thing("m"), folder: ids.folder("/w") }, context), { cwd: "/b" });
 		assert.ok(errors.some((line) => String(line).includes("env broke")));
 	});
 
@@ -544,7 +548,7 @@ describe("providers, environments, readiness", () => {
 		// Opus's repro E: the kind's name is an always-installed extension's.
 		const losing = agentParts({}, pluginsOf(defineExtension({ name: "test.machine" })));
 		losing.apply(holdingOf({}), partsOf({ "test.machine": () => ({ env: env("/losing") }) }), NO_INTERFACES);
-		assert.equal(await losing.env({ machine: "m", folder: "/w" }, context), undefined);
+		assert.equal(await losing.env({ machine: ids.thing("m"), folder: ids.folder("/w") }, context), undefined);
 		// Opus's repro F: Durable refuses the kind's extension (its task is an always-installed one's).
 		registry = createRegistry();
 		const refused = agentParts({}, pluginsOf(defineExtension({ name: "p", tasks: [task("test.t")] })));
@@ -554,7 +558,7 @@ describe("providers, environments, readiness", () => {
 			NO_INTERFACES,
 		);
 		assert.equal(registry.snapshot().extension("k"), undefined);
-		assert.equal(await refused.env({ machine: "m", folder: "/w" }, context), undefined);
+		assert.equal(await refused.env({ machine: ids.thing("m"), folder: ids.folder("/w") }, context), undefined);
 		// Astra's: a losing kind ahead of an installed one leaves the environment to the installed one.
 		registry = createRegistry();
 		const both = agentParts({}, pluginsOf(defineExtension({ name: "k" })));
@@ -563,7 +567,9 @@ describe("providers, environments, readiness", () => {
 			partsOf({ k: () => ({ env: env("/losing") }), ok: () => ({ env: env("/present") }) }),
 			NO_INTERFACES,
 		);
-		assert.deepEqual(await both.env({ machine: "m", folder: "/w" }, context), { cwd: "/present" });
+		assert.deepEqual(await both.env({ machine: ids.thing("m"), folder: ids.folder("/w") }, context), {
+			cwd: "/present",
+		});
 	});
 
 	it("reports a part whose ready fails and still waits for the others; a cancelled context rejects", async () => {
@@ -734,7 +740,7 @@ describe("providers, environments, readiness", () => {
 			partsOf({ first, second: () => ({ env: () => void old++ as never }), third }),
 			NO_INTERFACES,
 		);
-		const resolving = parts.env({ machine: "m", folder: "/" }, context);
+		const resolving = parts.env({ machine: ids.thing("m"), folder: ids.folder("/") }, context);
 		parts.apply(
 			holdingOf({}),
 			partsOf({ first, second: () => ({ env: () => ({ cwd: "new" }) as never }), third }),
@@ -760,7 +766,7 @@ describe("providers, environments, readiness", () => {
 			});
 			const next = () => ({ env: () => ({ cwd: "next" }) as never });
 			parts.apply(holdingOf({}), partsOf({ a: slow, b: next }), NO_INTERFACES);
-			const resolving = parts.env({ machine: "m", folder: "/" }, context);
+			const resolving = parts.env({ machine: ids.thing("m"), folder: ids.folder("/") }, context);
 			parts.apply(
 				holdingOf({}),
 				partsOf({ a: () => ({ env: () => ({ cwd: "new" }) as never }), b: next }),
@@ -801,7 +807,7 @@ describe("providers, environments, readiness", () => {
 			}),
 			NO_INTERFACES,
 		);
-		assert.deepEqual(await parts.env({ machine: "m", folder: "/w" }, context), { cwd: "/w" });
+		assert.deepEqual(await parts.env({ machine: ids.thing("m"), folder: ids.folder("/w") }, context), { cwd: "/w" });
 		let done = false;
 		const waiting = parts
 			.ready(context, () => CHOSEN)
@@ -1191,7 +1197,7 @@ describe("interface-wide parts", () => {
 				name,
 				Object.entries(byPlugin).map(([plugin, part]) => ({
 					value: {
-						interface: { name, version: 1, fingerprint: "f" },
+						interface: { name: ids.kind(name), version: 1, fingerprint: "f" },
 						part: part as unknown as InterfaceHarness["part"],
 					},
 					plugin,

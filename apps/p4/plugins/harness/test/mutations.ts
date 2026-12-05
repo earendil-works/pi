@@ -423,7 +423,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "§1.4: busy while a sleep is armed",
 		file: `${H}/runtime.ts`,
-		find: "now || at !== undefined",
+		find: "now || wakeAt !== undefined",
 		replace: "now",
 		tests: RUNTIME,
 	},

@@ -2284,7 +2284,7 @@ import { within } from "../../../../test/until.ts";
   `plugins/notes/test/worker.test.ts:146-168` does.
 - `runTool` calls `execute` and returns the output text: a tool that drops `structuredOutput` still passes it (the
   types require the schema, not the value). Only a script through code mode catches that:
-  `plugins/harness/test/codemode.test.ts:649-721`.
+  `plugins/harness/test/codemode.test.ts:650-722`.
 - Test with nothing held too (`[]`: no tools), and a hook by calling it ([a hook while
   held](#i-want-a-hook-while-my-kind-is-held-a-gate)).
 - A part needing a model's answer runs on a real server: [the next

@@ -6,18 +6,20 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ChildPresence, SelectionRow } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { ReadAt } from "../contract.ts";
 import { markOf, type SessionStatus } from "../status.ts";
 
 const ATTENTIONS = ["none", "working", "needs-you", "failed"] as const;
 
 /** A Selection's row of a session with `attention`, answered at `answeredAt`, its viewer's read mark `read`. */
-function selectionRow(attention: SelectionRow["attention"], answeredAt: number, read?: number): SelectionRow {
+function selectionRow(attention: SelectionRow["attention"], answered: number, read?: number): SelectionRow {
+	const answeredAt = ids.epochMs(answered);
 	return {
-		id: "s",
-		kind: "sessions.session",
+		row: ids.workspace("s"),
+		kind: ids.kind("sessions.session"),
 		name: "S",
-		parent: "p",
+		parent: ids.workspace("p"),
 		touchedAt: answeredAt,
 		attention,
 		summary: { run: "idle", busy: 0, answeredAt },

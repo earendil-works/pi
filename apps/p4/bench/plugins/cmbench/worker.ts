@@ -7,7 +7,18 @@
 
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { type Context, constant, contribute, defineFacet, defineThing, obj, str, until } from "@earendil-works/p4/v1";
+import {
+	type Context,
+	constant,
+	contribute,
+	defineFacet,
+	defineThing,
+	obj,
+	type ProviderId,
+	str,
+	until,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import {
 	type Conversation,
 	defineTool,
@@ -28,7 +39,8 @@ import { scriptGave, textOf } from "./result.ts";
 
 /** The bench's model-provider kind and its one thing, under whose id its provider is registered. */
 const ModelProvider = defineThing("cmbench.model-provider", { version: 1, ticks: {}, input: obj({}) });
-const PROVIDER = "provider-1";
+// A bench plugin mints its fixture ids (it can't use `ids`): this one names the bench's model-provider thing.
+const PROVIDER = "provider-1" as ProviderId;
 
 /** The bench's kind: its part gives the parked tool, in the namespace `cmbench`. */
 const Bench = defineThing("cmbench.bench", { version: 1, ticks: {}, input: obj({}) });
@@ -97,7 +109,8 @@ export default defineFacet((host, facet) => {
 		// The parts read only a held thing's id.
 		const held = { thing: PROVIDER } as unknown as HeldThing;
 		self.contribute(HeldThings, {
-			workspace: "cmbench",
+			// The bench's session stand-in names no real workspace (a fixture id).
+			workspace: "cmbench" as WorkspaceId,
 			things: new Map([
 				[ModelProvider.name, [held]],
 				[Bench.name, []],

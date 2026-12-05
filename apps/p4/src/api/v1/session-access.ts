@@ -4,7 +4,8 @@
 // tick they give included). Until a plugin serves it, no page or person reaches a session's worker.
 
 import { arr, nul, obj, remote, str, union } from "@earendil-works/chord";
-import { CallerKey, SessionId, ThingId } from "./ids.ts";
+import type { AgentThingId } from "../../../plugins/sessions/contract.ts";
+import { CallerKey, SessionId } from "./ids.ts";
 import { Server } from "./index.ts";
 
 /**
@@ -16,5 +17,5 @@ export const SessionAccess = remote("p4.session-access", {
 	version: 1,
 	params: { session: SessionId, callerKey: CallerKey },
 	hostAddress: () => Server(),
-	state: { answer: union([nul(), obj({ agentThing: ThingId, ticks: arr(str()) })]) },
+	state: { answer: union([nul(), obj({ agentThing: str<AgentThingId>(), ticks: arr(str()) })]) },
 });

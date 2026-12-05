@@ -8,9 +8,9 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, ThisDevice, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type IdOf, ThisDevice, until } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids, SHOTS } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
 import {
 	gatedFrames,
@@ -21,13 +21,13 @@ import {
 	pageWorld,
 	releaseFrames,
 } from "../../things/test/page-world.ts";
-import { SessionDefaultsKind } from "../contract.ts";
+import { type SessionDefaultsId, SessionDefaultsKind } from "../contract.ts";
 import { DefaultsStore } from "../defaults.ts";
 
 /** The one thing of `kind` in `w`'s Pi, once made. */
-async function one(w: PageWorld, kind: string): Promise<string> {
-	const ref = await w.page.server.host.get(OneThing, { kind }, context);
-	return until(ref.thing, (id) => id !== "", within(`the one ${kind}`, context));
+async function one<K extends typeof SessionDefaultsKind | typeof ThisDevice>(w: PageWorld, Kind: K): Promise<IdOf<K>> {
+	const ref = await w.page.server.host.get(OneThing, { kind: Kind.name }, context);
+	return ids.thing(await until(ref.thing, (id) => id !== "", within(`the one ${Kind.name}`, context)), Kind);
 }
 
 /**
@@ -41,9 +41,9 @@ function formDrawn(w: PageWorld): Promise<void> {
 }
 
 /** Pi's defaults in `w`'s store now. */
-async function piDefaults(w: PageWorld, thing: string) {
+async function piDefaults(w: PageWorld, sessionDefaults: SessionDefaultsId) {
 	const store = await w.page.server.host.get(DefaultsStore, {}, context);
-	return (await store.defaults.of.page({ thing }, 1, context)).items[0];
+	return (await store.defaults.ofSessionDefaults.page({ sessionDefaults }, 1, context)).items[0];
 }
 
 describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
@@ -52,7 +52,7 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 		it(`Pi's session defaults in their Settings, saved whole (${look})`, async () => {
 			const w = await pageWorld({ role: "owner", viewport, colorScheme });
 			try {
-				const [defaults, device] = [await one(w, SessionDefaultsKind.name), await one(w, ThisDevice.name)];
+				const [defaults, device] = [await one(w, SessionDefaultsKind), await one(w, ThisDevice)];
 				await w.probe("settings-thing", { w: w.pi, t: defaults });
 				await formDrawn(w);
 				await w.page.browser.click("[data-sessions-location]");
@@ -69,7 +69,7 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 				);
 				assert.deepEqual(saved, {
 					model: null,
-					location: { machine: device, folder: "/srv/work" },
+					location: { machine: device, folder: ids.folder("/srv/work") },
 					shared: false,
 					opensWith: null,
 				});
@@ -86,14 +86,14 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 	it("saves the person's changes over the live value: another editor's change to a field left alone stays", async () => {
 		const w = await pageWorld({ role: "owner", ...LOOKS[0]! });
 		try {
-			const [defaults, device] = [await one(w, SessionDefaultsKind.name), await one(w, ThisDevice.name)];
+			const [defaults, device] = [await one(w, SessionDefaultsKind), await one(w, ThisDevice)];
 			await w.probe("settings-thing", { w: w.pi, t: defaults });
 			await formDrawn(w);
 			// Another editor, while the form is open and untouched.
 			const store = await w.page.server.host.get(DefaultsStore, {}, context);
 			const before = (await piDefaults(w, defaults))!;
 			await store.set(
-				{ thing: defaults, defaults: { ...before, shared: false, opensWith: "test.updated" } },
+				{ sessionDefaults: defaults, defaults: { ...before, shared: false, opensWith: ids.view("test.updated") } },
 				context,
 			);
 			await w.page.browser.click("[data-sessions-location]");
@@ -116,7 +116,7 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 	it("keeps an edit made while a save was under way once that save is answered", async () => {
 		const w = await pageWorld({ role: "owner", ...LOOKS[0]! });
 		try {
-			const [defaults, device] = [await one(w, SessionDefaultsKind.name), await one(w, ThisDevice.name)];
+			const [defaults, device] = [await one(w, SessionDefaultsKind), await one(w, ThisDevice)];
 			await w.recordFrames();
 			await w.probe("settings-thing", { w: w.pi, t: defaults });
 			await formDrawn(w);
@@ -143,7 +143,7 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 			assert.equal(saved.location, null, "the first save carried no location");
 			// Shared changed by another editor shows (the first save's edit cleared); the folder typed meanwhile stays.
 			const store = await w.page.server.host.get(DefaultsStore, {}, context);
-			await store.set({ thing: defaults, defaults: { ...saved, shared: true } }, context);
+			await store.set({ sessionDefaults: defaults, defaults: { ...saved, shared: true } }, context);
 			await browser.wait(`document.querySelector("[data-sessions-shared]").getAttribute("aria-checked") === "true"`);
 			assert.equal(
 				await browser.evaluate(`document.querySelector("[data-sessions-folder]")?.value ?? null`),
@@ -159,7 +159,7 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 	it("keeps the latest edit through two saves' answers, also one back to the value the first save sent", async () => {
 		const w = await pageWorld({ role: "owner", ...LOOKS[0]! });
 		try {
-			const [defaults, device] = [await one(w, SessionDefaultsKind.name), await one(w, ThisDevice.name)];
+			const [defaults, device] = [await one(w, SessionDefaultsKind), await one(w, ThisDevice)];
 			await w.recordFrames();
 			await w.probe("settings-thing", { w: w.pi, t: defaults });
 			await formDrawn(w);
@@ -194,7 +194,10 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 			// A later change of another field, through the live value: the form has taken both answers by then.
 			const store = await w.page.server.host.get(DefaultsStore, {}, context);
 			await store.set(
-				{ thing: defaults, defaults: { ...stored, location: { machine: device, folder: "/after-saves" } } },
+				{
+					sessionDefaults: defaults,
+					defaults: { ...stored, location: { machine: device, folder: ids.folder("/after-saves") } },
+				},
 				context,
 			);
 			await browser.wait(`document.querySelector("[data-sessions-folder]")?.value === "/after-saves"`);
@@ -209,7 +212,7 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 	it("keeps a refused save's edits; a corrected retry writes them over the live value", async () => {
 		const w = await pageWorld({ role: "owner", ...LOOKS[0]! });
 		try {
-			const [defaults, device] = [await one(w, SessionDefaultsKind.name), await one(w, ThisDevice.name)];
+			const [defaults, device] = [await one(w, SessionDefaultsKind), await one(w, ThisDevice)];
 			await w.probe("settings-thing", { w: w.pi, t: defaults });
 			await formDrawn(w);
 			const browser = w.page.browser;
@@ -229,7 +232,7 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 			const store = await w.page.server.host.get(DefaultsStore, {}, context);
 			const row = (await piDefaults(w, defaults))!;
 			assert.equal(row.location, null);
-			await store.set({ thing: defaults, defaults: { ...row, shared: false } }, context);
+			await store.set({ sessionDefaults: defaults, defaults: { ...row, shared: false } }, context);
 			await browser.wait(
 				`document.querySelector("[data-sessions-shared]").getAttribute("aria-checked") === "false"`,
 			);

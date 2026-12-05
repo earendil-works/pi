@@ -4,7 +4,7 @@
 // whenever the runner the route uses changes, before the pass starts its sessions (an order of its own: a start never
 // touches what the sweep deletes, see `start-pass.ts`).
 
-import { type Context, type Reference, reportError } from "@earendil-works/p4/v1";
+import { type Context, type Reference, reportError, type SessionId } from "@earendil-works/p4/v1";
 import type { WorkerRunner } from "@earendil-works/p4/v1/server";
 import type { AgentStore } from "./store.ts";
 
@@ -18,9 +18,10 @@ export async function sweepGone(
 	store: Reference<typeof AgentStore>,
 	context: Context,
 ): Promise<void> {
-	let stored: readonly string[];
+	let stored: readonly SessionId[];
 	try {
-		stored = await runner.stored(context);
+		// The runner names what it keeps by session id.
+		stored = (await runner.stored(context)) as readonly SessionId[];
 	} catch (error) {
 		reportFailure("sessions: the sweep of sessions gone could not list the workers' data", error, context);
 		return;

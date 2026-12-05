@@ -7,7 +7,7 @@
 // input's author from the call's caller (target §6, "Who sent an input"). The transcript plugin draws it on the page.
 import {
 	type Context,
-	type ConversationKey,
+	ConversationKey,
 	conversationId,
 	type FacetHost,
 	forbidden,
@@ -15,7 +15,6 @@ import {
 	invalid,
 	local,
 	type P4Principal,
-	str,
 	unknown,
 	until,
 } from "@earendil-works/p4/v1";
@@ -36,7 +35,7 @@ import { entryContent, imageBytes, shownEntry, viewMapper } from "./image-refere
  */
 const Followed = local("sessions.followed-conversation", {
 	version: 1,
-	params: { conversation: str() },
+	params: { conversation: ConversationKey },
 	members: { raw: unknown(), view: unknown() },
 });
 
@@ -47,7 +46,7 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 		const harness = self.registry(SessionHarness);
 		// A failed first attachment wakes again with the next harness given (Chord's follow over a registry value).
 		self.retryOn(harness);
-		const id = conversationId(conversation as ConversationKey);
+		const id = conversationId(conversation);
 		const raw = self.follow(harness, async (open: OpenHarness, observer, ctx) => {
 			if ((await open.durable.conversation(id, ctx)) === undefined) return { value: null, detach: () => {} };
 			return open.durable.observeConversation(id, observer, ctx);
@@ -98,7 +97,7 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 					const author = authorOf(ctx.principal);
 					await (await open(ctx)).harness.submit(
 						conversation,
-						{ text, requestId: `sessions:${author.id}:${requestId}`, author },
+						{ text, requestId: `sessions:${author.person}:${requestId}`, author },
 						ctx,
 					);
 					return null;

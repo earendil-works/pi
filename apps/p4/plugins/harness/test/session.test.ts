@@ -19,6 +19,7 @@ import {
 	until,
 	withCancel,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import type { HeldThing, Holding, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { SERVER } from "../../../src/app.ts";
 import { collected } from "../../../test/until.ts";
@@ -41,15 +42,15 @@ async function linked(): Promise<{ server: Host<P4Principal>; runtime: WorkerRun
 	const server = createHost<P4Principal>({ address: Server(), principal: SERVER, onError: () => {} });
 	await server.load([{ name: "test", facet: defineFacet((h) => h.serve(Placed, () => ({}))) }], context);
 	const worker = createHost<P4Principal>({
-		address: Session({ session: "s1" }),
-		principal: { kind: "worker", session: "s1" },
+		address: Session({ session: ids.session("s1") }),
+		principal: { kind: "worker", session: ids.session("s1") },
 		onError: () => {},
 	});
 	await worker.load([], context);
 	hosts.push(server, worker);
 	const [up, down] = memoryLinkPair();
 	worker.connect(up, { principal: SERVER, trusted: true }, context);
-	server.accept(down, { principal: { kind: "worker", session: "s1" }, trusted: true }, context);
+	server.accept(down, { principal: { kind: "worker", session: ids.session("s1") }, trusted: true }, context);
 	// The session object reads only the runtime's session id and host.
 	return { server, runtime: { session: "s1", host: worker } as unknown as WorkerRuntime };
 }
@@ -125,7 +126,7 @@ describe("the session object", () => {
 	it("answers the holding's things of a kind, none for a kind it doesn't hold", async () => {
 		const { runtime } = await linked();
 		const thing = { thing: "n1" } as unknown as HeldThing;
-		const holding: Holding = { workspace: "w1", things: new Map([[Kind.name, [thing]]]) };
+		const holding: Holding = { workspace: ids.workspace("w1"), things: new Map([[Kind.name, [thing]]]) };
 		const { session } = openSession(
 			runtime,
 			() => holding,

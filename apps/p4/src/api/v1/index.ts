@@ -365,6 +365,7 @@ export { FileVaultKind, VaultV1 } from "../../../plugins/secrets/contract.ts";
 export {
 	AgentConversation,
 	AgentKind,
+	AgentThingId,
 	EntriesPage,
 	EntriesQuery,
 	ImageRef,
