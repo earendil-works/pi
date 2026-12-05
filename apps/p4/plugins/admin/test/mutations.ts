@@ -211,8 +211,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1509 review: a View sheet asked for closes once it has nothing left to offer",
 		file: "plugins/chrome/phone-bar.tsx",
-		find: "(askedOn.current.view !== props.view || !offers)",
-		replace: "askedOn.current.view !== props.view",
+		find: "(askedOn.current.shown !== props.shown || !offers)",
+		replace: "askedOn.current.shown !== props.shown",
 		tests: [`${A}/test/open-in-app.test.ts`],
 		fails: '"[data-view-sheet]") === null && !history.state?.p4sheet',
 	},
