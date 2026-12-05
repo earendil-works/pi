@@ -313,6 +313,9 @@ type BindingState =
 /** A binding's state before its end. */
 type Unended = Exclude<BindingState, { readonly kind: "released" }>;
 
+/** An ended binding's state. */
+type Released = Extract<BindingState, { readonly kind: "released" }>;
+
 /** What a wait for a state decides at each change. */
 type Decision =
 	| { readonly kind: "wait" }
@@ -894,20 +897,28 @@ export class Binding implements Holder, UnboundRequest {
 	}
 
 	/**
-	 * What a read of state member `member` gives (`ref.member.value`): its source's value; once ended, what a read gave
-	 * at the end (its last value, or the member's own failure); a given member its last grant lacks fails as it did
-	 * (read before or not: a handle taken before the grant); any other with none throws the end's error.
+	 * What a read of state member `member` gives (`ref.member.value`): its source's value; once ended, its last state
+	 * (`#lastOf`), and the end's error for a member that has none.
 	 */
 	read(member: string): JsonValue {
 		const state = this.#state;
 		if (state.kind !== "released") return this.#memberSource(member).value;
+		const kept = this.#lastOf(member, state);
+		if (kept === undefined) throw state.state.error;
+		return readKept(kept);
+	}
+
+	/**
+	 * An ended binding's last state of `member`, for its reads and for its source's end alike: what it kept; else, for a
+	 * given member the last grant it saw live lacks, that member's not-granted failure (read before the end or not: a
+	 * handle taken before the grant), made only when asked; none for any other (never live: no grant to lack it).
+	 */
+	#lastOf(member: string, state: Released): Kept | undefined {
 		const kept = state.last.get(member);
-		if (kept !== undefined) return readKept(kept);
-		// Made only now: an end makes no error for a member nobody reads.
-		if (this.#decided && state.grantable.has(member) && !this.#granted().has(member)) {
-			throw notGranted(state.label, member);
-		}
-		throw state.state.error;
+		const granted = this.#projection?.to;
+		if (kept !== undefined || granted === undefined || !state.grantable.has(member) || granted.has(member))
+			return kept;
+		return { kind: "failed", error: notGranted(state.label, member) };
 	}
 
 	/** The source of state member `member`, made by its first use, following what its target shows now. */
@@ -1292,7 +1303,8 @@ export class Binding implements Holder, UnboundRequest {
 		const ended: Ended = { kind: "ended", error };
 		const { label } = this;
 		const { grantable } = currentVersion(this.contract);
-		this.#state = { kind: "released", state: ended, last: last.members, label, grantable };
+		const released: Released = { kind: "released", state: ended, last: last.members, label, grantable };
+		this.#state = released;
 		this.#contract = undefined;
 		if (previous.kind === "waiting") previous.leave();
 		// Its subscriptions end and its event members untap (taken out first: a stopping subscription finds none).
@@ -1310,7 +1322,7 @@ export class Binding implements Holder, UnboundRequest {
 		if (sources !== undefined || keys !== undefined) {
 			const end = (): void => {
 				// Each with what a read gave before it let go, not read again (its target may have dropped the member).
-				for (const [member, source] of sources ?? NO_SOURCES) source.end(error, last.members.get(member));
+				for (const [member, source] of sources ?? NO_SOURCES) source.end(error, this.#lastOf(member, released));
 				keys?.end(error, last.keys);
 			};
 			// A batch only when something still follows them (an ending object's derives detached already).

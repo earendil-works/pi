@@ -8,6 +8,7 @@ import {
 } from "../../src/context/index.ts";
 import {
 	arr,
+	bool,
 	event,
 	evolve,
 	int,
@@ -461,7 +462,7 @@ describe("remote references", () => {
 	});
 });
 
-describe("a member handle taken before the grant (ERNDL-1536)", () => {
+describe("a given member its last grant lacks, at its reference's end (ERNDL-1536)", () => {
 	const Two = remote("test.two", {
 		version: 1,
 		params: {},
@@ -502,6 +503,87 @@ describe("a member handle taken before the grant (ERNDL-1536)", () => {
 		expect(() => n.value).toThrow('test.two has not granted "n"');
 		expect(ref.n).toBeUndefined();
 		await h.close(context);
+	});
+
+	// Opus, round 1 (part C recheck): the member's source ended with nothing kept, so what follows it read the end.
+	it("its source keeps the not-granted failure after the release, as the reference's reads do", async () => {
+		const { h, ref, n } = await ungranted();
+		const source = resolveWatchable(n)!;
+		expect(() => source.value).toThrow('test.two has not granted "n"');
+		ref.release();
+		expect(() => n.value).toThrow('test.two has not granted "n"');
+		expect(() => source.value).toThrow('test.two has not granted "n"');
+		await h.close(context);
+	});
+
+	// Astra, round 1 (part C recheck): a live object's derive wired over the member before its tick was taken back.
+	it("a live derive over it keeps the not-granted failure when the reference ends", async () => {
+		const Leaf = remote("test.leaf", {
+			version: 1,
+			params: {},
+			hostAddress: () => Server(),
+			state: { n: int() },
+			ticks: { counter: { gives: ["n"] } },
+		});
+		const Reader = local("test.reader", { version: 1, params: {}, members: { plus: int() } });
+		const Prefs = local("test.prefs", { version: 1, params: {}, members: { on: bool(), off: method() } });
+		const h = createHost<TestPrincipal>({ address: Server(), principal: { kind: "owner" }, onError: () => {} });
+		let dep!: Reference<typeof Leaf>;
+		const facet = defineFacet<TestPrincipal>((f) => {
+			f.serve(Prefs, (_, self) => {
+				const on = self.writable(true);
+				return {
+					on: self.derive([on], ([value]) => value),
+					off: async () => {
+						on.set(false);
+						return null;
+					},
+				};
+			});
+			f.serve(Leaf, () => ({ n: () => constant(7) }), {
+				admit: (_, __, self) =>
+					self.derive([self.get(Prefs, {}).on], ([on]) => (on ? allow({ granted: ["counter"] }) : allow({}))),
+			});
+			f.serve(Reader, (_, self) => {
+				dep = self.get(Leaf, {});
+				return { plus: self.derive([dep.n!], ([n]) => n + 1) };
+			});
+		});
+		try {
+			await h.load([{ name: "@test/app", facet }], context);
+			const reader = await h.get(Reader, {}, context);
+			const n = dep.n!;
+			expect(reader.plus.value).toBe(8);
+			await (await h.get(Prefs, {}, context)).off(context);
+			await waitFor(() => expect(dep.state.value.kind === "live" && dep.n === undefined).toBe(true));
+			expect(() => reader.plus.value).toThrow('test.leaf has not granted "n"');
+			dep.release();
+			expect(reader.state.value.kind).toBe("live");
+			expect(() => n.value).toThrow('test.leaf has not granted "n"');
+			expect(() => reader.plus.value).toThrow('test.leaf has not granted "n"');
+		} finally {
+			await h.close(context);
+		}
+	});
+
+	// Astra, round 1 (part C recheck): denied on its first admission, it never had a live grant that could lack a member.
+	it("a reference never live (denied first) has no last grant: a handle reads the end's error", async () => {
+		const h = createHost<TestPrincipal>({ address: Server(), principal: { kind: "owner" }, onError: () => {} });
+		const facet = defineFacet<TestPrincipal>((f) =>
+			f.serve(Two, () => ({ n: () => constant(7) }), { admit: () => constant(deny("not admitted")) }),
+		);
+		try {
+			await h.load([], context);
+			const ref = h.hold(Two, {}, context);
+			const n = ref.n!;
+			await h.reload([{ name: "@test/app", facet }], context);
+			await waitFor(() => expect(ref.state.value.kind).toBe("failed"));
+			expect(() => n.value).toThrow("not admitted");
+			ref.release();
+			expect(() => n.value).toThrow("test.two: released");
+		} finally {
+			await h.close(context);
+		}
 	});
 });
 

@@ -1476,8 +1476,8 @@ location are dropped.
   member of its binding, read before or not, as its binding had it then (a pointer, no copy; a derive already
   computed is not computed again). A member that never had a value (the reference was never live; a followed member
   nothing followed then) throws the end's error, a member failed on its own then (not granted, its derive threw)
-  its own error, also when its last grant lacks it (a handle taken before the grant; no value of an earlier grant is
-  handed out). `watch`, `on`, `followMembers`, calls, keyed `get`/`watch` and a member's source (what a derive,
+  its own error, also when the last grant it saw live lacks it (a handle taken before the grant, and a derive over it,
+  read alike; no value of an earlier grant is handed out; a reference never live has no grant to lack it). `watch`, `on`, `followMembers`, calls, keyed `get`/`watch` and a member's source (what a derive,
   routine or re-exposure follows) acquire, not read: they reject, or throw, with the end's error. An ended
   reference keeps those values and its grant and nothing else of its target (no source, instance, replica, contract
   or batch): its binding takes them once at the end, before it lets go, and its sources keep those same values for the

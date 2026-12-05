@@ -4888,8 +4888,9 @@ Everything else from earlier lists is decided (see the entries above and `packag
   each state member gave then, read before or not (a pointer to the value its member had, no copy; a derive already
   computed is not computed again, a dirty one computes once), and its last grant, so given members answer by it; a
   member that never had a value (never live; a followed member nothing followed) throws the end's error, a member
-  failed on its own keeps its error, also one its last grant lacks (a handle taken before the grant; no value of an
-  earlier grant is handed out). `watch`, `on`, `followMembers`, calls, keyed reads and a member's source (what
+  failed on its own keeps its error, also one the last grant it saw live lacks (a handle taken before the grant, and a
+  derive over it, read alike; no value of an earlier grant is handed out; a reference never live has no grant to lack
+  it). `watch`, `on`, `followMembers`, calls, keyed reads and a member's source (what
   derives, routines and re-exposures follow) keep rejecting. A denial is the failed path: its references keep their
   last values (one `failed` call to watches), over a link the consumer keeps its replicas, and the next allow binds
   fresh values and the new grant; a second denial for another reason is not told to watches again (any failure after
