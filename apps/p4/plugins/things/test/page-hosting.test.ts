@@ -16,7 +16,7 @@ import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../contract.server.ts";
 import { at, BY, paging, pathTo, personOf } from "./test-app-page.ts";
 
@@ -71,7 +71,7 @@ describe("all-workspace views", { skip: BROWSER_SKIP }, () => {
 			const later = await page.server.host.root(
 				async (ctx) =>
 					(await ctx.get(ThingsStore, {})).makeWorkspace(
-						{ kind: "later.kind", workspace: A, name: "Later", input: {}, by: BY },
+						{ kind: ids.kind("later.kind"), workspace: ids.workspace(A), name: "Later", input: {}, by: BY },
 						ctx,
 					),
 				context,
@@ -303,13 +303,13 @@ describe("person, group and thing targets", { skip: BROWSER_SKIP }, () => {
 			await page.open(pathTo([pi, A], `/p/${pat}?view=gone.view`));
 			await at(page, pathTo([pi, A], `/p/${pat}?view=things.person`));
 			await shows(page, `[data-things-person="${pat}"]`);
-			await writes.takeOut({ kind: "person", person: pat }, A);
+			await writes.takeOut({ kind: "person", person: ids.person(pat) }, ids.workspace(A));
 			await page.browser.wait(NOT_AVAILABLE);
 			const ops = await writes.group("Ops");
 			await page.open(pathTo([pi, A], `/g/${ops}?view=gone.view`));
 			await at(page, pathTo([pi, A], `/g/${ops}?view=things.group`));
 			await shows(page, `[data-things-group="${ops}"]`);
-			await writes.takeOut({ kind: "group", group: ops }, A);
+			await writes.takeOut({ kind: "group", group: ids.group(ops) }, ids.workspace(A));
 			await page.browser.wait(NOT_AVAILABLE);
 		});
 	});
@@ -318,22 +318,22 @@ describe("person, group and thing targets", { skip: BROWSER_SKIP }, () => {
 		await paging("anna", async (page, { A, pi }, writes) => {
 			// Plans of Pi, hidden in A, where Anna holds Hide: located `hidden`, let in as if it were shown.
 			const plans = await writes.thing("Plans", { workspace: pi });
-			await writes.tick(A, "hide");
-			await writes.hide({ kind: "thing", thing: plans });
+			await writes.tick(ids.thing(A), "hide");
+			await writes.hide({ kind: "thing", thing: ids.thing(plans) });
 			await page.open(pathTo([pi, A], `/t/${plans}?view=gone.view`));
 			await at(page, pathTo([pi, A], `/t/${plans}?view=notes.notes`));
 			// Hide withheld from her: the hidden row is gone, and with it the thing, live.
-			await writes.tick(A, "hide", { gives: false });
+			await writes.tick(ids.thing(A), "hide", { gives: false });
 			await page.browser.wait(NOT_AVAILABLE);
 			// A thing of A only the owner is let in on; Link gives Anna its bare row: no view, no Settings.
 			const ledger = await writes.thing("Ledger", { without: { everyone: "all" } });
-			await writes.tick(A, "link");
+			await writes.tick(ids.thing(A), "link");
 			await page.open(pathTo([pi, A], `/t/${ledger}?view=notes.notes`));
 			await page.browser.wait(NOT_AVAILABLE);
 			// The bare row's Settings face as a deep link: denied alike (Astra).
 			await page.open(pathTo([pi, A], `/t/${ledger}/settings`));
 			await denied(page);
-			await writes.tick(A, "manageTicks");
+			await writes.tick(ids.thing(A), "manageTicks");
 			await page.open(pathTo([pi, A], `/t/${ledger}?view=notes.notes`));
 			await at(page, pathTo([pi, A], `/t/${ledger}/settings`));
 			await shows(page, `[data-frame="target"]`);

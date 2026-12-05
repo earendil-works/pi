@@ -69,8 +69,8 @@ describe("the plans of the sign-in plugin's reads", () => {
 					`the start: ${steps.join(" | ")}`,
 				);
 			}
-			const ann = (await person({ host }, { name: "Ann" }, context)).id;
-			const ben = (await person({ host }, { name: "Ben" }, context)).id;
+			const ann = (await person({ host }, { name: "Ann" }, context)).person;
+			const ben = (await person({ host }, { name: "Ben" }, context)).person;
 			const issue = (person: string, name: string) =>
 				signIns.issue(
 					{

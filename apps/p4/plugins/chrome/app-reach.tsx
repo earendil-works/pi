@@ -44,9 +44,9 @@ function Level(props: { readonly workspace: string; readonly kinds: Kinds; reado
 	const rows = useWatch(held.kind === "ready" ? held.ref.children : undefined)?.rows ?? NO_ROWS;
 	return rows.map((row) =>
 		row.presence.kind === "inert" ? (
-			<Level key={row.id} kinds={kinds} store={store} workspace={row.id} />
+			<Level key={row.workspace} kinds={kinds} store={store} workspace={row.workspace} />
 		) : (
-			<PlaceReach key={row.id} kinds={kinds} place={row.id} store={store} />
+			<PlaceReach key={row.workspace} kinds={kinds} place={row.workspace} store={store} />
 		),
 	);
 }
@@ -67,7 +67,7 @@ function PlaceReach(props: { readonly place: string; readonly kinds: Kinds; read
 	const reached = useMemo(() => {
 		const names = new Set(kinds.map(({ name }) => name));
 		const onPath = (path ?? []).flatMap((row, at) => (names.has(row.kind) ? reachedOn(path!, row, at) : []));
-		const under = (rows ?? []).map(({ id, kind, name, path }) => ({ id, kind, name, opens: path }));
+		const under = (rows ?? []).map(({ workspace, kind, name, path }) => ({ workspace, kind, name, opens: path }));
 		return [...onPath, ...under];
 	}, [kinds, path, rows]);
 	useEffect(() => {
@@ -83,10 +83,10 @@ function PlaceReach(props: { readonly place: string; readonly kinds: Kinds; read
  * an inert row with one below it is not reached here (it would select the deeper one).
  */
 function reachedOn(path: readonly PathRow[], row: PathRow, at: number): ReachedRoot[] {
-	const self = { id: row.id, kind: row.kind, name: row.name };
-	if (row.present) return [{ ...self, opens: path.slice(0, at + 1).map(({ id }) => id) }];
+	const self = { id: row.workspace, kind: row.kind, name: row.name };
+	if (row.present) return [{ ...self, opens: path.slice(0, at + 1).map(({ workspace }) => workspace) }];
 	if (path.slice(at + 1).some(({ kind }) => kind === row.kind)) return [];
-	return [{ ...self, opens: path.map(({ id }) => id) }];
+	return [{ ...self, opens: path.map(({ workspace }) => workspace) }];
 }
 
 /** Each Chord host's page store. */

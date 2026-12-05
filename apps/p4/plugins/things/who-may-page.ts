@@ -12,7 +12,9 @@ import {
 	type Line,
 	type Party,
 	partyKey,
+	type ThingOrWorkspaceId,
 	WhoMay,
+	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { useWatch } from "@earendil-works/p4/v1/web";
@@ -44,8 +46,8 @@ const LINES = { follow: ["lines"] } as const;
 
 /** The Who may table of `thing` in `workspace`, its columns narrowed to `ticks`, its lines to `parties`. */
 export function useWhoMay(
-	workspace: string,
-	thing: string,
+	workspace: WorkspaceId,
+	thing: ThingOrWorkspaceId,
 	options: { readonly ticks?: readonly string[]; readonly parties?: WhoMayParties } & ListScreen = {},
 ): WhoMayHold {
 	const view = useView(options);
@@ -54,7 +56,7 @@ export function useWhoMay(
 	const hold = thingHoldOf(
 		useThingHold(
 			WhoMay,
-			{ workspace, thing, view, persons: shows("person"), groups: shows("group"), agents: shows("agent") },
+			{ workspace, thing, screen: view, persons: shows("person"), groups: shows("group"), agents: shows("agent") },
 			LINES,
 		),
 	);
@@ -83,7 +85,7 @@ export function useWhoMay(
 		set,
 		toggle: (party, tick, on, ctx) => {
 			const key = partyKey(party);
-			const cell = lines.find((line) => line.key === key)?.cells[tick];
+			const cell = lines.find((line) => line.partyKey === key)?.cells[tick];
 			if (cell === undefined) throw new Error(`Who may: no cell ${tick} for ${key}`);
 			return set(party, tick, toggled(cell, on), ctx);
 		},

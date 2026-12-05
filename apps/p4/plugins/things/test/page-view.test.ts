@@ -20,7 +20,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { TagKind } from "../../../test/plugins/chrome-kinds/contract.ts";
 import { ThingsStore } from "../contract.server.ts";
 import { recordFrames, sentHolds } from "./page-world.ts";
@@ -98,7 +98,7 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 	it("shows Not available at a plain workspace the reader holds inert, on the way to where they are present", async () => {
 		await paging("kim", async (page, tree, writes) => {
 			const outer = await writes.workspace("Outer", tree.pi);
-			const inner = await writes.workspace("Inner", outer);
+			const inner = await writes.workspace("Inner", ids.workspace(outer));
 			await writes.putIn(personOf(tree, "kim"), inner);
 			await page.open(pathTo([tree.pi, outer]));
 			await notAvailable(page);
@@ -117,7 +117,10 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 	// ERNDL-1476: a thing's address naming its view holds that view's object while `Locate` loads; `Locate` decides.
 	it("a thing's link naming its view, to a reader not let in: Not available, nothing of the view shown", async () => {
 		await paging("anna", async (page, tree, writes) => {
-			const secret = await writes.thing("Secret notes", { workspace: tree.A, without: { everyone: "all" } });
+			const secret = await writes.thing("Secret notes", {
+				workspace: tree.A,
+				without: { everyone: "all" },
+			});
 			const mine = await writes.thing("Open notes", { workspace: tree.A });
 			// From the document's start: whether the notes view ever drew anything (its empty state, the thing's name).
 			await page.browser.call("Page.addScriptToEvaluateOnNewDocument", {
@@ -142,7 +145,7 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 		await paging(
 			"anna",
 			async (page, { pi, A, C }, writes) => {
-				const notes = await writes.thing("Accessible notes", { workspace: A });
+				const notes = await writes.thing("Accessible notes", { workspace: ids.workspace(A) });
 				await recordFrames(page);
 				const cases = [
 					{ wrong: pathTo([pi, C]), contract: "things.workspace", id: C },
@@ -178,7 +181,10 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 		await paging(
 			"anna",
 			async (page, { pi, A }, writes) => {
-				const card = await writes.thing("Mine", { kind: "chrome-kinds.card", workspace: A });
+				const card = await writes.thing("Mine", {
+					kind: ids.kind("chrome-kinds.card"),
+					workspace: ids.workspace(A),
+				});
 				await page.open(pathTo([pi, A], `/t/${card}/-/second?view=notes.notes`));
 				await page.browser.wait(`document.querySelector('[data-card="front"]') !== null`);
 				await at(page, pathTo([pi, A], `/t/${card}/-/second?view=chrome-kinds.front`));
@@ -273,7 +279,7 @@ describe("a thing whose kind has no view", { skip: BROWSER_SKIP }, () => {
 					async (page, tree, writes) => {
 						const P = await writes.workspace("Plain", tree.pi);
 						await writes.putIn(personOf(tree, "anna"), P);
-						const tag = await writes.thing("Red", { kind: TagKind.name, workspace: P });
+						const tag = await writes.thing("Red", { kind: TagKind.name, workspace: ids.workspace(P) });
 						const face = pathTo([tree.pi, P], `/t/${tag}/settings`);
 						// By its address: the page shows the target once it has written the Settings face in place.
 						await page.open(pathTo([tree.pi, P], `/t/${tag}`));
@@ -352,7 +358,8 @@ describe("home", { skip: BROWSER_SKIP }, () => {
 					"anna",
 					async (page) => {
 						await page.server.host.root(
-							async (ctx) => (await ctx.get(ThingsStore, {})).setDefaultApp({ app: "test-home.launcher" }, ctx),
+							async (ctx) =>
+								(await ctx.get(ThingsStore, {})).setDefaultApp({ app: ids.view("test-home.launcher") }, ctx),
 							context,
 						);
 						await page.open("/");
@@ -367,7 +374,7 @@ describe("home", { skip: BROWSER_SKIP }, () => {
 						await app(page, "root", "");
 						// A default no app has is skipped: the first global app by plugin name draws.
 						await page.server.host.root(
-							async (ctx) => (await ctx.get(ThingsStore, {})).setDefaultApp({ app: "gone.app" }, ctx),
+							async (ctx) => (await ctx.get(ThingsStore, {})).setDefaultApp({ app: ids.view("gone.app") }, ctx),
 							context,
 						);
 						await page.open("/");
@@ -420,7 +427,9 @@ describe("an app kept while its target turns unreadable", { skip: BROWSER_SKIP }
 			await browser.wait(`document.querySelector('[data-frame="target"]') !== null`);
 			await browser.evaluate(`history.pushState({ p4entry: crypto.randomUUID() }, "", ${JSON.stringify(inApp)})`);
 			await browser.wait(`document.querySelector("[data-app]")?.dataset.focus === "w.${C}"`);
-			await writes.store((store, ctx) => store.setArchived({ parent: A, thing: C, archived: true }, ctx));
+			await writes.store((store, ctx) =>
+				store.setArchived({ parent: ids.workspace(A), workspace: ids.workspace(C), archived: true }, ctx),
+			);
 			await browser.wait(`document.querySelector('[data-frame="denied"]') !== null`);
 			// The app still draws at its own address (it shows the target unavailable itself).
 			assert.equal(await browser.evaluate(`document.querySelector("[data-app]") !== null`), true);

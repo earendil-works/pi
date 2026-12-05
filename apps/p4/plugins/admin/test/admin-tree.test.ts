@@ -263,7 +263,7 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 			await page.open(`/-/w.${world.family}~tree?app=admin.app`);
 			await shows(page, `[data-admin-level='${world.family}']`);
 			await writes.store((store, ctx) =>
-				store.setArchived({ parent: world.pi, thing: world.family, archived: true }, ctx),
+				store.setArchived({ parent: world.pi, workspace: world.family, archived: true }, ctx),
 			);
 			await shows(page, "[data-admin-not-available]");
 			await at(page, `/-/w.${world.family}~tree?app=admin.app`);

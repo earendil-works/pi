@@ -378,7 +378,7 @@ export const AgentThings = remote("sessions.agent-things", {
 export const SessionStart = remote("sessions.start", {
 	version: 1,
 	params: { session: str() },
-	hostAddress: ({ session }) => Session({ id: session }),
+	hostAddress: ({ session }) => Session({ session: session }),
 	admission: obj({}),
 	state: {},
 });
@@ -439,7 +439,7 @@ export const Send = obj({ text: str({ min: 1, max: 1_000_000 }), requestId: str(
 export const AgentConversation = remote("sessions.agent-conversation", {
 	version: 1,
 	params: { session: str(), conversation: ConversationKey },
-	hostAddress: ({ session }) => Session({ id: session }),
+	hostAddress: ({ session }) => Session({ session: session }),
 	admission: obj({}),
 	state: { view: unknown() },
 	methods: {

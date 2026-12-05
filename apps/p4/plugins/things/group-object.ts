@@ -12,6 +12,7 @@ import {
 	constant,
 	deny,
 	type FacetHost,
+	type GroupId,
 	type P4Principal,
 	type Static,
 	type TickName,
@@ -52,7 +53,7 @@ export function serveGroup(host: FacetHost<P4Principal>): void {
 		},
 		{ admit: admitGroup },
 	);
-	host.serve(GroupAccess, ({ group, caller }, self) => {
+	host.serve(GroupAccess, ({ group, callerKey: caller }, self) => {
 		const handles = self.registry(AccessHandles);
 		// A store object that ended ends this one's watchers: the next store's handle attaches again.
 		self.retryOn(handles);
@@ -69,12 +70,12 @@ export function serveGroup(host: FacetHost<P4Principal>): void {
  * holds: as the caller's `GroupAccess` says, live (`AccessRules.groupAccess`, the server's `change` included).
  */
 function admitGroup(
-	{ group }: { readonly group: string },
+	{ group }: { readonly group: GroupId },
 	principal: P4Principal,
 	self: AdmitSelf,
 ): Watchable<Admission<GroupAdmitted>> {
 	const row = self.liveQuery(self.get(ThingsStore, {}).groups.one, { group }, { first: 1 });
-	const access = self.get(GroupAccess, { group, caller: callerKey(principal) }).access;
+	const access = self.get(GroupAccess, { group, callerKey: callerKey(principal) }).access;
 	return self.derive([row, access], ([{ rows }, now]) => {
 		const found = rows[0];
 		if (found === undefined || now === "none") return DENIED;

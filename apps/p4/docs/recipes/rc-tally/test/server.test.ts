@@ -28,15 +28,15 @@ describe("who gets what", () => {
 	it("keeps Read in effect while Count gives it, though Read is withheld on its own row", async () => {
 		const ann = await k.person("Ann");
 		const tally = await k.thingIn(k.pi);
-		await k.tick(k.pi, tally, { kind: "person", person: ann.id }, "read", false);
+		await k.tick(k.pi, tally, { kind: "person", person: ann.person }, "read", false);
 		await k.holding(ann, k.pi, tally, async (ref) => assert.notEqual(ref.count, undefined));
 	});
 
 	it("leaves a reader when Count is withheld", async () => {
 		const ann = await k.person("Ann");
 		const tally = await k.thingIn(k.pi);
-		await k.tick(k.pi, tally, { kind: "person", person: ann.id }, "write", false);
-		await k.tick(k.pi, tally, { kind: "person", person: ann.id }, "read", true);
+		await k.tick(k.pi, tally, { kind: "person", person: ann.person }, "write", false);
+		await k.tick(k.pi, tally, { kind: "person", person: ann.person }, "read", true);
 		await k.holding(ann, k.pi, tally, async (ref) => {
 			assert.equal(ref.add, undefined);
 			assert.notEqual(ref.count, undefined);
@@ -67,7 +67,7 @@ describe("counting", () => {
 
 	it("starts at the make's start, made by a person with the Make tick", async () => {
 		const ann = await k.person("Ann");
-		await k.tick(k.pi, k.pi, { kind: "person", person: ann.id }, makeTick(TallyKind), true); // on Pi itself
+		await k.tick(k.pi, k.pi, { kind: "person", person: ann.person }, makeTick(TallyKind), true); // on Pi itself
 		const tally = await k.host.root(
 			async (ctx) => {
 				const pi = await ctx.get(Workspace, { workspace: k.pi });
@@ -88,7 +88,7 @@ describe("the goal, a setting", () => {
 	it("is set by Edit and refused outside its schema", async () => {
 		const ann = await k.person("Ann");
 		const tally = await k.thingIn(k.pi);
-		await k.tick(k.pi, tally, { kind: "person", person: ann.id }, "edit", true);
+		await k.tick(k.pi, tally, { kind: "person", person: ann.person }, "edit", true);
 		await k.holding(ann, k.pi, tally, async (ref, ctx) => {
 			await ref.setGoal!({ goal: 50 }, ctx);
 			await until(ref.goal!, (goal) => goal === 50, within("the goal", ctx));

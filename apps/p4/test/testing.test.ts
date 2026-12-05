@@ -14,7 +14,7 @@ import { join, relative, sep } from "node:path";
 import { after, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, local, type P4Principal, str } from "@earendil-works/p4/v1";
 import { ServerCommands } from "@earendil-works/p4/v1/server";
-import { testPlugin, testServer, workerScripts } from "@earendil-works/p4/v1/testing";
+import { ids, testPlugin, testServer, workerScripts } from "@earendil-works/p4/v1/testing";
 import { NotesKind } from "../plugins/notes/contract.ts";
 import { ThingKinds } from "../plugins/things/contract.server.ts";
 import { exchange, serverSocket } from "../src/local-socket.ts";
@@ -61,7 +61,7 @@ function exists(path: string): Promise<boolean> {
 }
 
 describe("testPlugin's directories", () => {
-	for (const facet of [{ kind: "server" }, { kind: "worker", session: "s" }] as const) {
+	for (const facet of [{ kind: "server" }, { kind: "worker", session: ids.session("s") }] as const) {
 		it(`gives two tests of a ${facet.kind} facet two directories, each removed at its close`, async () => {
 			const [one, other] = [await testPlugin(plugin, facet, context), await testPlugin(plugin, facet, context)];
 			const dirs = [one, other].map(async (t) => (await t.host.get(Dir, {}, context)).dir.value);
@@ -97,7 +97,7 @@ describe("testServer", () => {
 		// A session worker's object, through a client signed in as the person the probe lets in.
 		await letIn(t.host, "s1", ANN, context);
 		assert.equal(
-			(await (await t.client(ANN, context)).get(Probe, { session: "s1" }, context)).state.value.kind,
+			(await (await t.client(ANN, context)).get(Probe, { session: ids.session("s1") }, context)).state.value.kind,
 			"live",
 		);
 		await t.stop(context);
@@ -166,7 +166,7 @@ describe("testServer", () => {
 		const t = await testServer({}, context);
 		try {
 			const issued = (): WeakRef<object> => {
-				const principal: P4Principal = { kind: "person", id: "ephemeral", name: "Ephemeral" };
+				const principal: P4Principal = { kind: "person", person: ids.person("ephemeral"), name: "Ephemeral" };
 				t.token(principal);
 				return new WeakRef(principal);
 			};
@@ -215,7 +215,8 @@ describe("testServer", () => {
 			await t.close(context);
 			assert.ok(await exists(join(next.dataDir, "server", "store.sqlite")));
 			assert.equal(
-				(await (await next.client(ANN, context)).get(Probe, { session: "s1" }, context)).state.value.kind,
+				(await (await next.client(ANN, context)).get(Probe, { session: ids.session("s1") }, context)).state.value
+					.kind,
 				"live",
 			);
 		} finally {

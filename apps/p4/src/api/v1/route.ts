@@ -10,6 +10,7 @@
 // key). Browser only, but `routeOf` and the formatters are pure.
 
 import { useMemo, useSyncExternalStore } from "react";
+import type { GroupId, PersonId, ThingId, ViewId, WorkspaceId } from "./ids.ts";
 import { VIEW_ID_PATTERN } from "./index.ts";
 import { type HistoryWindow, historyOf } from "./page-history.ts";
 import { sheetsOf } from "./sheet.ts";
@@ -20,10 +21,10 @@ import { sheetsOf } from "./sheet.ts";
  * it.
  */
 export type Target =
-	| { readonly kind: "workspace"; readonly workspace: string }
-	| { readonly kind: "thing"; readonly workspace: string; readonly thing: string }
-	| { readonly kind: "person"; readonly workspace: string; readonly person: string }
-	| { readonly kind: "group"; readonly workspace: string; readonly group: string };
+	| { readonly kind: "workspace"; readonly workspace: WorkspaceId }
+	| { readonly kind: "thing"; readonly workspace: WorkspaceId; readonly thing: ThingId }
+	| { readonly kind: "person"; readonly workspace: WorkspaceId; readonly person: PersonId }
+	| { readonly kind: "group"; readonly workspace: WorkspaceId; readonly group: GroupId };
 
 /**
  * How a target shows: its Settings face (`/settings`: the base's, no app draws it), or what the address names to draw
@@ -31,8 +32,8 @@ export type Target =
  */
 export type Face =
 	| { readonly kind: "settings" }
-	| { readonly kind: "app"; readonly app: string }
-	| { readonly kind: "view"; readonly view: string }
+	| { readonly kind: "app"; readonly app: ViewId }
+	| { readonly kind: "view"; readonly view: ViewId }
 	| { readonly kind: "none" };
 
 /**
@@ -43,11 +44,11 @@ export type Face =
  * or `?view=`), which the page host replaces away.
  */
 export type Route =
-	| { readonly kind: "home"; readonly app: string | undefined; readonly piece: readonly string[] }
+	| { readonly kind: "home"; readonly app: ViewId | undefined; readonly piece: readonly string[] }
 	| { readonly kind: "me" }
 	| {
 			readonly kind: "target";
-			readonly path: readonly string[];
+			readonly path: readonly WorkspaceId[];
 			readonly target: Target;
 			readonly face: Face;
 			readonly piece: readonly string[];
@@ -99,8 +100,9 @@ export function routeOf(at: string): Route {
 	const url = new URL(at, "http://page");
 	const segments = segmentsOf(url.pathname);
 	if (segments === undefined) return UNKNOWN;
-	const app = url.searchParams.get("app") ?? undefined;
-	const view = url.searchParams.get("view") ?? undefined;
+	// The address's view and app ids are made here, as its ids are below.
+	const app = (url.searchParams.get("app") ?? undefined) as ViewId | undefined;
+	const view = (url.searchParams.get("view") ?? undefined) as ViewId | undefined;
 	if (app !== undefined && view !== undefined) return UNKNOWN;
 	const [first, ...after] = segments;
 	if (first === "me") return segments.length === 1 ? ME : UNKNOWN;
@@ -108,7 +110,8 @@ export function routeOf(at: string): Route {
 	if (first === PIECE) return { kind: "home", app, piece: after };
 	if (first !== "w") return UNKNOWN;
 	const ids = after.findIndex((segment) => RESERVED_SEGMENTS.has(segment));
-	const path = ids === -1 ? after : after.slice(0, ids);
+	// The address's ids are made here: a path's segments are workspaces' ids.
+	const path = (ids === -1 ? after : after.slice(0, ids)) as WorkspaceId[];
 	const workspace = path.at(-1);
 	if (workspace === undefined) return UNKNOWN;
 	let rest = after.slice(path.length);
@@ -139,7 +142,7 @@ export function routeOf(at: string): Route {
  * face, an app, a view, or nothing named) with `piece` after it.
  */
 export function targetPath(
-	path: readonly string[],
+	path: readonly WorkspaceId[],
 	target: Target,
 	face: Face = NONE,
 	piece: readonly string[] = [],
@@ -151,7 +154,7 @@ export function targetPath(
 }
 
 /** The address of home drawn by app `app` (none: the page host resolves it) with that app's `piece`. */
-export function homePath(piece: readonly string[], app?: string): string {
+export function homePath(piece: readonly string[], app?: ViewId): string {
 	const path = piece.length === 0 ? "/" : pathOf([PIECE, ...piece]);
 	return withChoice(path, app === undefined ? NONE : { kind: "app", app });
 }
@@ -249,14 +252,15 @@ function segmentsOf(pathname: string): string[] | undefined {
 }
 
 /** The target `<path>/<inner>/<id>` names, `workspace` the path's last. */
-function innerTarget(workspace: string, inner: "t" | "p" | "g", id: string): Target {
+function innerTarget(workspace: WorkspaceId, inner: "t" | "p" | "g", id: string): Target {
 	switch (inner) {
+		// The address's ids are made here, each by the segment naming it.
 		case "t":
-			return { kind: "thing", workspace, thing: id };
+			return { kind: "thing", workspace, thing: id as ThingId };
 		case "p":
-			return { kind: "person", workspace, person: id };
+			return { kind: "person", workspace, person: id as PersonId };
 		case "g":
-			return { kind: "group", workspace, group: id };
+			return { kind: "group", workspace, group: id as GroupId };
 	}
 }
 

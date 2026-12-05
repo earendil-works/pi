@@ -30,7 +30,7 @@ async function nested(
 		{
 			plugins: ["test/plugins/test-app", "test/plugins/test-frame"],
 			leaveOut: ["chrome"],
-			as: { kind: "person", id: "anna", name: "Anna" },
+			as: { kind: "person", person: "anna", name: "Anna" },
 			viewport: DESKTOP,
 		},
 		context,

@@ -8,7 +8,18 @@
 // (`AgentMake` over `makeAsAgent`, `held-make.ts`) come with the holding, `request` with step 5.
 // `/v1/worker` re-exports it.
 
-import type { Context, Contract, JsonValue, ParamsOf, Reference } from "@earendil-works/p4/v1";
+import type {
+	Context,
+	Contract,
+	FolderPath,
+	JsonValue,
+	KindName,
+	ParamsOf,
+	Reference,
+	SessionId,
+	ThingId,
+	WorkspaceId,
+} from "@earendil-works/p4/v1";
 import type {
 	Agent,
 	ConversationId,
@@ -41,10 +52,10 @@ export {
  * granted when the list was published.
  */
 export type HeldThing<K extends AnyKind = AnyKind> = {
-	readonly thing: string;
-	readonly workspace: string;
+	readonly thing: ThingId;
+	readonly workspace: WorkspaceId;
 	readonly depth: number;
-	readonly kind: string;
+	readonly kind: KindName;
 	readonly implements: string;
 	readonly ref: Reference<K["contract"]>;
 	/**
@@ -63,7 +74,7 @@ export type InterfaceHeld<I extends ThingInterface = ThingInterface> = Omit<Held
 };
 
 /** What an agent's make answers (`makeAsAgent`, `AgentMake`): the new thing's id and its held thing. */
-export type AgentMade<K extends AnyKind> = { readonly thing: string; readonly held: HeldThing<K> };
+export type AgentMade<K extends AnyKind> = { readonly thing: ThingId; readonly held: HeldThing<K> };
 
 /**
  * An agent's make, its input typed by the kind: the type of `HarnessSession.make`, which the holding (ERNDL-1250) adds
@@ -76,7 +87,7 @@ export type AgentMake = <C extends Contract, I, F>(
 ) => Promise<AgentMade<ThingKind<C, I, F>>>;
 
 /** Where a conversation works: a machine (its thing's id) and a folder on it. */
-export type HarnessLocation = { readonly machine: string; readonly folder: string };
+export type HarnessLocation = { readonly machine: ThingId; readonly folder: FolderPath };
 
 /**
  * What a kind's part has of the session, built once per session outside any tool call (a tool's `ToolExecutionApi` is
@@ -88,8 +99,8 @@ export type HarnessLocation = { readonly machine: string; readonly folder: strin
  * works.
  */
 export type HarnessSession = {
-	readonly session: string;
-	readonly workspace: string;
+	readonly session: SessionId;
+	readonly workspace: WorkspaceId;
 	things<K extends AnyKind>(Kind: K): readonly HeldThing<K>[];
 	hold<C extends Contract>(Type: C, params: ParamsOf<C>, context: Context): Reference<C>;
 	location(conversation: ConversationId, context: Context): Promise<HarnessLocation | undefined>;

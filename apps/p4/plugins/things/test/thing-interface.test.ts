@@ -10,12 +10,15 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	defineRegistry,
+	type KindName,
 	keyedEntries,
 	obj,
 	oneOf,
 	type TableItem,
+	type ThingId,
 	until,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingInterfaces } from "../contract.server.ts";
 import { defineInterface, evolveInterface } from "../interface.ts";
 import { defineThing } from "../kind.ts";
@@ -45,7 +48,7 @@ afterEach(async () => {
 describe("an interface's owner", () => {
 	it("registers the interface's history by its plugin", async () => {
 		w = await world(context, [{ name: "test-machines", facet: owner }]);
-		const entry = (await w.host.registry(ThingInterfaces, context)).value.get("test.device");
+		const entry = (await w.host.registry(ThingInterfaces, context)).value.get(ids.kind("test.device"));
 		assert.equal(entry?.plugin, "test-machines");
 		assert.deepEqual(entry?.value, { name: "test.device", versions: [DeviceV1.identity, DeviceV2.identity] });
 	});
@@ -87,8 +90,8 @@ describe("an interface's owner", () => {
 describe("an owner's domain registry, keyed by kind", () => {
 	/** A domain registry the owner serves: each implementing kind's server facet contributes its resolver. */
 	const Resolvers = defineRegistry<
-		{ readonly kind: string; readonly resolve: (thing: string) => string },
-		ReadonlyMap<string, TableItem<{ readonly kind: string; readonly resolve: (thing: string) => string }>>
+		{ readonly kind: KindName; readonly resolve: (thing: ThingId) => string },
+		ReadonlyMap<string, TableItem<{ readonly kind: KindName; readonly resolve: (thing: ThingId) => string }>>
 	>("test.device-resolvers", { version: 1 });
 
 	it("follows a kind's plugin: its resolver goes with its uninstall and comes back with it", async () => {
@@ -108,7 +111,7 @@ describe("an owner's domain registry, keyed by kind", () => {
 			{ name: "test-remote", facet: remote },
 		]);
 		const resolvers = await w.host.registry(Resolvers, context);
-		assert.equal(resolvers.value.get(Remote.name)?.value.resolve("box"), "ssh box");
+		assert.equal(resolvers.value.get(Remote.name)?.value.resolve(ids.thing("box")), "ssh box");
 		await w.reload(
 			"test-remote",
 			context,

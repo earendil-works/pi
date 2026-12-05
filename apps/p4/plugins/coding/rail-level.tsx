@@ -38,16 +38,16 @@ export function RailLevel({ id, ids }: { readonly id: string; readonly ids: read
 				{rows.map((row) => (
 					<LevelRow
 						ids={ids}
-						key={row.id}
-						level={levels.get(row.id)}
-						open={row.presence.kind === "inert" || expanded(row.id)}
+						key={row.workspace}
+						level={levels.get(row.workspace)}
+						open={row.presence.kind === "inert" || expanded(row.workspace)}
 						row={row}
-						selected={row.id === selected}
+						selected={row.workspace === selected}
 						toggle={toggle}
 					/>
 				))}
 				{sessions.map((row) => (
-					<SessionRow Mark={Mark} ids={ids} key={row.id} row={row} selected={row.id === selected} />
+					<SessionRow Mark={Mark} ids={ids} key={row.workspace} row={row} selected={row.workspace === selected} />
 				))}
 			</SideNavigation.List>
 		</SideNavigation.Root>
@@ -90,12 +90,12 @@ const LevelRow = memo(function LevelRow({
 }) {
 	const { t } = useMessages(messages);
 	const [making, setMaking] = useState(false);
-	const here = useMemo(() => [...ids, row.id], [ids, row.id]);
+	const here = useMemo(() => [...ids, row.workspace], [ids, row.workspace]);
 	const makes = level?.makes;
 	return (
-		<SideNavigation.Item data-coding-level-row={row.id}>
+		<SideNavigation.Item data-coding-level-row={row.workspace}>
 			{row.presence.kind === "inert" ? (
-				<span className={styles.inert} data-coding-inert={row.id}>
+				<span className={styles.inert} data-coding-inert={row.workspace}>
 					{row.name}
 				</span>
 			) : (
@@ -103,9 +103,9 @@ const LevelRow = memo(function LevelRow({
 					<IconButton
 						aria-expanded={open}
 						aria-label={row.name}
-						data-coding-fold={row.id}
+						data-coding-fold={row.workspace}
 						hierarchy="tertiary"
-						onClick={() => toggle(row.id, !open)}
+						onClick={() => toggle(row.workspace, !open)}
 					>
 						{open ? <ExpandLessIcon /> : <ExpandMoreIcon />}
 					</IconButton>
@@ -113,7 +113,7 @@ const LevelRow = memo(function LevelRow({
 					{makes !== undefined && mayMake(makes, SessionWorkspace) ? (
 						<IconButton
 							aria-label={t("newSessionIn", row.name)}
-							data-coding-plus={row.id}
+							data-coding-plus={row.workspace}
 							hierarchy="tertiary"
 							onClick={() => setMaking(true)}
 						>
@@ -124,10 +124,10 @@ const LevelRow = memo(function LevelRow({
 			)}
 			{open ? (
 				<div className={styles.nested}>
-					<RailLevel id={row.id} ids={here} />
+					<RailLevel id={row.workspace} ids={here} />
 				</div>
 			) : null}
-			{making ? <NewSession level={row.id} levelPath={here} onClose={() => setMaking(false)} /> : null}
+			{making ? <NewSession level={row.workspace} levelPath={here} onClose={() => setMaking(false)} /> : null}
 		</SideNavigation.Item>
 	);
 });

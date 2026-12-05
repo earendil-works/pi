@@ -55,7 +55,7 @@ export async function codingWorld(
 					ids.deployFix = await make("sessions.session", ids.p3, "Deploy fix", {});
 					ids.loose = await make("sessions.session", ids.coding, "Loose ends", {});
 					const owner = (await store.machineOwner({}, ctx)).person;
-					if (role === "owner") return { kind: "person", id: owner, name: "Anna" } as const;
+					if (role === "owner") return { kind: "person", person: owner, name: "Anna" } as const;
 					const invited =
 						role === "guest" ? { workspace: ids.deployFix, name: "Kim" } : { workspace: ids.p3, name: "Leo" };
 					const link = await store.createInvite(
@@ -64,7 +64,7 @@ export async function codingWorld(
 					);
 					const redeemed = await store.redeemInvite({ link, name: invited.name }, ctx);
 					if (redeemed.kind !== "made") throw new Error(`an invite redeemed as ${redeemed.kind}`);
-					return { kind: "person", id: redeemed.person, name: invited.name } as const;
+					return { kind: "person", person: redeemed.person, name: invited.name } as const;
 				}, ctx),
 		},
 		context,

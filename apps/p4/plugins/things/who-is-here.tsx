@@ -18,7 +18,15 @@ import {
 	Switch,
 	Text,
 } from "@earendil-works/elanor-react";
-import { type Context, type Party, type PartyRow, type PickerRow, withTicks } from "@earendil-works/p4/v1";
+import {
+	type Context,
+	type GroupId,
+	type Party,
+	type PartyRow,
+	type PickerRow,
+	type WorkspaceId,
+	withTicks,
+} from "@earendil-works/p4/v1";
 import {
 	compareNames,
 	FromLabel,
@@ -46,7 +54,7 @@ import { PartyPicker } from "./party-picker.tsx";
 import { useThingHold } from "./thing-page.ts";
 
 /** Who is here in `workspace`. */
-export function WhoIsHere({ workspace }: { readonly workspace: string }) {
+export function WhoIsHere({ workspace }: { readonly workspace: WorkspaceId }) {
 	const { t } = useMessages(page);
 	const narrow = useNarrowViewport();
 	const held = useWorkspace(workspace);
@@ -59,17 +67,22 @@ export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 	const host = useViewHost();
 	const [dialog, setDialog] = useState<"add" | "group" | "invite" | undefined>(undefined);
 	// The Guests group whose Take out asks first.
-	const [takingOut, setTakingOut] = useState<string | undefined>(undefined);
+	const [takingOut, setTakingOut] = useState<GroupId | undefined>(undefined);
 	const row = (party: PartyRow) => {
 		const opens = pageOf(workspace, party.party);
 		return (
-			<li className={styles.row} data-narrow={narrow ? "" : undefined} data-things-party={party.id} key={party.id}>
+			<li
+				className={styles.row}
+				data-narrow={narrow ? "" : undefined}
+				data-things-party={party.partyKey}
+				key={party.partyKey}
+			>
 				<span className={styles.name}>
 					{opens === undefined ? (
 						label(party.party, party.name)
 					) : (
 						<Button
-							data-things-party-open={party.id}
+							data-things-party-open={party.partyKey}
 							density="compact"
 							hierarchy="tertiary"
 							onClick={() => host.openTarget(opens)}
@@ -79,7 +92,7 @@ export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 					)}
 				</span>
 				{party.owner ? (
-					<Chip.Root data-things-party-owner={party.id} density="compact" variant="soft">
+					<Chip.Root data-things-party-owner={party.partyKey} density="compact" variant="soft">
 						<Chip.Label>{t("owner")}</Chip.Label>
 					</Chip.Root>
 				) : null}
@@ -94,7 +107,7 @@ export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 					// A session's own agent stays in its session.
 					party.party.kind === "agent" && party.party.session === workspace ? null : (
 						<Button
-							data-things-take-out={party.id}
+							data-things-take-out={party.partyKey}
 							density="compact"
 							hierarchy="tertiary"
 							onClick={() =>
@@ -110,7 +123,7 @@ export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 					<Switch.Root
 						aria-label={t("shownHere")}
 						checked={!party.hidden}
-						data-things-hide-party={party.id}
+						data-things-hide-party={party.partyKey}
 						onCheckedChange={(shown) => action.run((ctx) => manage.hideParty({ party: party.party, shown }, ctx))}
 					>
 						<Switch.Thumb />
@@ -196,7 +209,7 @@ export function WhoIsHere({ workspace }: { readonly workspace: string }) {
 }
 
 /** The page of `party` seen from `workspace`, what its name in Who is here opens: a person's or group's, else none. */
-function pageOf(workspace: string, party: Party): Target | undefined {
+function pageOf(workspace: WorkspaceId, party: Party): Target | undefined {
 	switch (party.kind) {
 		case "person":
 			return { kind: "person", workspace, person: party.person };
@@ -216,7 +229,7 @@ function AddPerson({
 	onPick,
 	onClose,
 }: {
-	readonly workspace: string;
+	readonly workspace: WorkspaceId;
 	readonly onPick: (party: PickerRow, ctx: Context) => Promise<unknown>;
 	readonly onClose: () => void;
 }) {
@@ -298,7 +311,7 @@ function TakeOutGuests({
 	onTakeOut,
 	onClose,
 }: {
-	readonly group: string;
+	readonly group: GroupId;
 	readonly onTakeOut: (ctx: Context) => Promise<unknown>;
 	readonly onClose: () => void;
 }) {
@@ -309,7 +322,7 @@ function TakeOutGuests({
 	const action = useAction();
 	if (!open) return null;
 	// One row per source that put a person in: the members are the distinct persons.
-	const count = members === undefined ? undefined : new Set(members.rows.map(({ id }) => id)).size;
+	const count = members === undefined ? undefined : new Set(members.rows.map(({ person }) => person)).size;
 	return (
 		<SheetFrame onClose={sheet.close} title={t("takeOutGuestsTitle")}>
 			<div className={styles.fields} data-things-take-out-guests="">

@@ -9,9 +9,9 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type SessionId, until } from "@earendil-works/p4/v1";
 import { WorkerRunners } from "@earendil-works/p4/v1/server";
-import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ids, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { askServer } from "../src/local-socket.ts";
 import { Probe } from "./plugins/probe/contract.ts";
 import {
@@ -38,9 +38,9 @@ afterEach(async () => {
 });
 
 /** A server with one session Ann is let in on; its id. */
-async function withSession(): Promise<{ readonly t: TestServer; readonly id: string }> {
+async function withSession(): Promise<{ readonly t: TestServer; readonly id: SessionId }> {
 	running = await testServer({ plugins: [PROBE, AGENTS_PROBE], leaveOut: WITHOUT_SESSIONS }, context);
-	const id = "s1";
+	const id = ids.session("s1");
 	await letIn(running.host, id, ANN, context);
 	return { t: running, id };
 }
@@ -56,7 +56,7 @@ function outboxOf(dir: string): number {
 }
 
 /** The probe on session `id`'s worker, held by a new client signed in as Ann until `release`. */
-async function probe(t: TestServer, id: string) {
+async function probe(t: TestServer, id: SessionId) {
 	const client = await t.client(ANN, context);
 	const held = await client.get(Probe, { session: id }, context);
 	assert.equal(held.state.value.kind, "live");
@@ -73,7 +73,7 @@ describe("session workers", () => {
 
 	it("a caller the session's agent thing doesn't let in starts no worker, and one let out is cut off", async () => {
 		const { t, id } = await withSession();
-		const bob = { kind: "person", id: "bob", name: "Bob" } as const;
+		const bob = { kind: "person", person: ids.person("bob"), name: "Bob" } as const;
 		const client = await t.client(bob, context);
 		await assert.rejects(client.get(Probe, { session: id }, context, { readyTimeout: 1000 }));
 		assert.deepEqual(await t.workers(context), {});

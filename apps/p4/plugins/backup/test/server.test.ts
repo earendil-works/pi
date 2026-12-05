@@ -80,7 +80,7 @@ describe("who may use what", () => {
 			const store = await world.t.host.get(ThingsStore, {}, context);
 			const id = await store.createPerson({ name: "Leo", madeBy: BY }, context);
 			await store.putParty({ workspace: world.pi, party: { kind: "person", person: id }, source: BY }, context);
-			const leo: P4Principal = { kind: "person", id, name: "Leo" };
+			const leo: P4Principal = { kind: "person", person: id, name: "Leo" };
 			for (const principal of [leo, WORKER]) {
 				await assert.rejects(asOwner(world, async () => null, principal));
 				await assert.rejects(listed(world, "synced", principal), (error) => isChordError(error, "forbidden"));

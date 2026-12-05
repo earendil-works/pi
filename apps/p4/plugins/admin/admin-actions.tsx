@@ -393,7 +393,7 @@ export function useThingActions({ workspace, ws, row, onlyHere, ticks }: ThingRo
 	const rename = withTicks(ws, "rename");
 	const link = withTicks(ws, "link");
 	const here = row.from === null;
-	const target = { kind: "thing", workspace, thing: row.id } as const;
+	const target = { kind: "thing", workspace, thing: row.thing } as const;
 	const opened = (next: ThingDialog) => () => setDialog(next);
 	const items: ActionItem[] = [];
 	if (opens)
@@ -424,7 +424,7 @@ export function useThingActions({ workspace, ws, row, onlyHere, ticks }: ThingRo
 						label={t("name")}
 						initial={row.name}
 						onClose={close}
-						onSave={(next, ctx) => rename.renameThing({ thing: row.id, name: next }, ctx)}
+						onSave={(next, ctx) => rename.renameThing({ thing: row.thing, name: next }, ctx)}
 					/>
 				) : null;
 			case "unlink":
@@ -439,7 +439,7 @@ export function useThingActions({ workspace, ws, row, onlyHere, ticks }: ThingRo
 						onClose={close}
 						onConfirm={async (ctx): Promise<Confirmed> => {
 							try {
-								const answer = await link.unlinkThing({ thing: row.id, expect: shown.expect }, ctx);
+								const answer = await link.unlinkThing({ thing: row.thing, expect: shown.expect }, ctx);
 								admin.marks.say(answer.kind === "deleted" ? t("deleted", row.name) : t("removed", row.name));
 								return "done";
 							} catch (failure) {
@@ -452,7 +452,7 @@ export function useThingActions({ workspace, ws, row, onlyHere, ticks }: ThingRo
 					/>
 				) : null;
 			case "whoMay":
-				return <ManageDialog workspace={workspace} part="share" thing={row.id} onClose={close} />;
+				return <ManageDialog workspace={workspace} part="share" thing={row.thing} onClose={close} />;
 		}
 	}
 }

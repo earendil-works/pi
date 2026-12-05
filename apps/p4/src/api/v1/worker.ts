@@ -14,6 +14,7 @@ import { type ChordStore, defineRegistry, type Host } from "@earendil-works/chor
 import type { Context } from "@earendil-works/chord/context";
 import type { ImageProcessor } from "@earendil-works/pi-durable/tools";
 import type { P4Principal } from "../../app.ts";
+import type { SessionId } from "./ids.ts";
 
 // Chord's sync layer, for the backup plugin's worker facet: uploads from a store's outbox.
 export {
@@ -132,7 +133,7 @@ export { loadProvider } from "./providers.ts";
 /** A session worker's process values, for plugins: what only the base has. */
 export type WorkerRuntime = {
 	/** The session's id. */
-	readonly session: string;
+	readonly session: SessionId;
 	readonly host: Host<P4Principal>;
 	readonly store: ChordStore;
 	/** The worker's private directory (its store lives in it). */

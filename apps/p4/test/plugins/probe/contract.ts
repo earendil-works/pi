@@ -2,13 +2,13 @@
 // serves as `SessionAccess` (`ProbeAgents`), which the route to session workers holds before it admits a caller (the
 // sessions plugin serves `SessionAccess` in a Pi; a test loads the agents probe in its place).
 
-import { arr, bool, local, method, num, obj, queries, remote, Session, str } from "@earendil-works/p4/v1";
+import { arr, bool, local, method, num, obj, queries, remote, Session, SessionId, str } from "@earendil-works/p4/v1";
 
 /** The probe on a session's worker, for whoever the route let reach that worker. */
 export const Probe = remote("probe.probe", {
 	version: 1,
-	params: { session: str() },
-	hostAddress: ({ session }) => Session({ id: session }),
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
 	state: { pid: num() },
 	methods: {
 		/** Sets the probe's `WorkerBusy` count. */

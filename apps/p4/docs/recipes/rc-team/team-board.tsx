@@ -46,7 +46,7 @@ export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
 			) : (
 				<div className={styles.grid}>
 					{rows.map((row) => (
-						<Notebook key={row.id} row={row} open={open} />
+						<Notebook key={row.thing} row={row} open={open} />
 					))}
 				</div>
 			)}
@@ -64,7 +64,7 @@ const Notebook = memo(function Notebook({
 	readonly open: (thing: string) => void;
 }) {
 	return (
-		<Button data-team-notebook={row.id} onClick={() => open(row.id)}>
+		<Button data-team-notebook={row.thing} onClick={() => open(row.thing)}>
 			{row.name}
 		</Button>
 	);

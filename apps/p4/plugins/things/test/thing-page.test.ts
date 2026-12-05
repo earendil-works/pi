@@ -31,8 +31,9 @@ import {
 	type PluginFacet,
 	Translations,
 	translationsFacet,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
 import { BellKind } from "../../../test/plugins/hooks-probe/contract.ts";
 import { Apps, appView } from "../apps.ts";
 import { messages as thingsMessages } from "../messages.ts";
@@ -277,10 +278,10 @@ describe("a kind's declared views (typed parts)", () => {
 			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, follow: ["order"] }] });
 			// @ts-expect-error no such member
 			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, follow: ["lists"] }] });
-			useThing(NotesKind, "w", "t", { follow: ["list"] });
+			useThing(NotesKind, ids.workspace("w"), ids.thing("t", NotesKind), { follow: ["list"] });
 			// @ts-expect-error a plain member
 			useThing(NotesKind, "w", "t", { follow: ["order"] });
-			useWorkspace("w", { follow: ["children"] });
+			useWorkspace(ids.workspace("w"), { follow: ["children"] });
 			// @ts-expect-error a plain member
 			useWorkspace("w", { follow: ["info"] });
 		};
@@ -406,7 +407,7 @@ describe("a kind's view as thingPage holds it, in a browser", { skip: BROWSER_SK
 	afterEach(() => closeChecked(w));
 
 	/** Opens the bell's view of `bell` seen from `workspace` through `ThingPart`, mounted on a click. */
-	async function view(workspace: string, bell: string): Promise<void> {
+	async function view(workspace: WorkspaceId, bell: string): Promise<void> {
 		await w.probe("view", { w: workspace, t: bell, part: BellKind.name, lazy: "1" });
 		await w.shows("[data-mount]");
 	}
@@ -440,13 +441,16 @@ describe("a kind's view as thingPage holds it, in a browser", { skip: BROWSER_SK
 				{
 					source: BY,
 					ticks: [
-						{ workspace: w.pi, thing: bell, party: anna, tick: "hear", gives: true },
+						{ workspace: w.pi, thing: ids.thing(bell), party: anna, tick: "hear", gives: true },
 						{ workspace: w.team, thing: w.team, party: anna, tick: "hide", gives: true },
 					],
 				},
 				ctx,
 			);
-			await store.setSwitch({ workspace: w.team, item: { kind: "thing", thing: bell }, shown: false }, ctx);
+			await store.setSwitch(
+				{ workspace: w.team, item: { kind: "thing", thing: ids.thing(bell) }, shown: false },
+				ctx,
+			);
 		});
 		await view(w.team, bell);
 		await w.page.browser.click("[data-mount]");
@@ -506,16 +510,16 @@ describe("useThing and useWorkspace, in a browser", { skip: BROWSER_SKIP }, () =
 		await w.shows(`[data-thing="loading"]`);
 		await w.release();
 		await w.shows(`[data-thing="ready"][data-hear="true"][data-pull="true"][data-rings="0"]`);
-		await w.tick(bell, "hear", false);
+		await w.tick(ids.thing(bell), "hear", false);
 		await w.shows(`[data-thing="ready"][data-hear="false"][data-pull="true"]`);
-		await w.tick(bell, "hear");
+		await w.tick(ids.thing(bell), "hear");
 		await w.shows(`[data-thing="ready"][data-hear="true"][data-rings="0"]`);
 		await takeOut();
 		await w.shows(`[data-thing="denied"]`);
 	});
 
 	it("useThing: denied for a thing where the person is not", async () => {
-		const bell = await w.bell({ workspace: w.secret });
+		const bell = await w.bell({ workspace: ids.workspace(w.secret) });
 		await w.probe("thing", { w: w.secret, t: bell });
 		await w.shows(`[data-thing="denied"]`);
 	});

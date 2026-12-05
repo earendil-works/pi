@@ -37,7 +37,7 @@ describe("the rail's Active section", { skip: BROWSER_SKIP }, () => {
 			const w = await codingWorld(viewport);
 			try {
 				const { browser } = w.page;
-				const person = { kind: "person", id: w.page.as.id, name: w.page.as.name } as const;
+				const person = { kind: "person", person: w.page.as.person, name: w.page.as.name } as const;
 				const publish = (row: string, values: ReturnType<typeof facts>) =>
 					w.page.server.host.root(async (ctx) => {
 						await setRowFacts(await ctx.get(Things, {}), SessionWorkspace, { row, ...values }, ctx);

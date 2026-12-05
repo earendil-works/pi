@@ -8,11 +8,14 @@ import {
 	defineThing,
 	type P4Principal,
 	type PluginFacet,
+	type ThingId,
 } from "@earendil-works/p4/v1";
 import { SecretRecords, ThingSecrets, thingServer } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../contract.server.ts";
 import { PendingMakesRun } from "../pending-makes.ts";
 import { SecretRecordWrites } from "../secret-records.ts";
+import { NO_PARENT } from "../tables.ts";
 import { Board } from "./kinds.ts";
 import { world } from "./world.ts";
 
@@ -53,16 +56,16 @@ async function setup(t: TestContext, more: readonly PluginFacet<P4Principal>[] =
 	const things = await running.host.get(ThingsStore, {}, context);
 	const secretRecords = await running.host.get(SecretRecords, {}, context);
 	await secretRecords.beginWrites({ writer: WRITER }, context);
-	const pi = (await things.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	const pi = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 	const workspace = await things.makeWorkspace(
-		{ kind: "things.plain", workspace: pi, name: "Team", input: {}, by: BY },
+		{ kind: ids.kind("things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
 		context,
 	);
 	const thing = await things.make({ kind: Board.name, workspace, name: "Thing", input: {}, by: BY }, context);
 	return { running, things, secretRecords, pi, workspace, thing };
 }
 
-function candidate(thing: string, vault = "file-vault") {
+function candidate(thing: ThingId, vault = ids.thing("file-vault")) {
 	return {
 		writer: WRITER,
 		thing,
@@ -85,7 +88,10 @@ describe("Secret records", () => {
 		assert.deepEqual(await secretRecords.reserve(secret, context), { kind: "reserved" });
 		assert.deepEqual(await secretRecords.commit(secret, context), { kind: "committed" });
 		assert.equal(await secretRecords.isBound(binding(secret), context), true);
-		assert.equal(await secretRecords.isBound({ ...binding(secret), vault: "other-vault" }, context), false);
+		assert.equal(
+			await secretRecords.isBound({ ...binding(secret), vault: ids.thing("other-vault") }, context),
+			false,
+		);
 		assert.deepEqual(await secretRecords.reserve({ ...secret, reference: "other-value" }, context), {
 			kind: "collision",
 		});
@@ -99,7 +105,8 @@ describe("Secret records", () => {
 		]);
 		assert.equal(running.rows("secrets").length, 1);
 
-		await secretRecords.remove({ tokenHash: secret.tokenHash, thing: pi }, context);
+		// A workspace's id where a thing's belongs: what the store refuses at run time.
+		await secretRecords.remove({ tokenHash: secret.tokenHash, thing: ids.thing(pi) }, context);
 		assert.equal(await secretRecords.isBound(binding(secret), context), true);
 		await secretRecords.remove({ tokenHash: secret.tokenHash, thing }, context);
 		await secretRecords.remove({ tokenHash: secret.tokenHash, thing }, context);
@@ -168,8 +175,8 @@ describe("Secret records", () => {
 			},
 		);
 		const thing = await entered.promise;
-		assert.equal(await secretRecords.checkOwner({ thing }, context), null);
-		const secret = candidate(thing);
+		assert.equal(await secretRecords.checkOwner({ thing: ids.thing(thing) }, context), null);
+		const secret = candidate(ids.thing(thing));
 		assert.deepEqual(await secretRecords.reserve(secret, context), { kind: "reserved" });
 		try {
 			assert.deepEqual(await secretRecords.commit(secret, context), { kind: "changed" });
@@ -182,11 +189,11 @@ describe("Secret records", () => {
 
 	it("rejects workspaces and missing, archived or retired ordinary Things as owners", async (t) => {
 		const { things, secretRecords, pi, workspace, thing } = await setup(t);
-		await assert.rejects(secretRecords.checkOwner({ thing: workspace }, context), /no secret Thing/);
-		await assert.rejects(secretRecords.checkOwner({ thing: "missing" }, context), /no secret Thing/);
-		await things.setArchived({ parent: pi, thing: workspace, archived: true }, context);
+		await assert.rejects(secretRecords.checkOwner({ thing: ids.thing(workspace) }, context), /no secret Thing/);
+		await assert.rejects(secretRecords.checkOwner({ thing: ids.thing("missing") }, context), /no secret Thing/);
+		await things.setArchived({ parent: pi, workspace: workspace, archived: true }, context);
 		await assert.rejects(secretRecords.checkOwner({ thing }, context), /no secret Thing/);
-		await things.setArchived({ parent: pi, thing: workspace, archived: false }, context);
+		await things.setArchived({ parent: pi, workspace: workspace, archived: false }, context);
 		await things.unlink({ workspace, thing }, context);
 		await assert.rejects(secretRecords.checkOwner({ thing }, context), /no secret Thing/);
 		assert.deepEqual(await secretRecords.reserve(candidate(thing), context), { kind: "changed" });

@@ -13,9 +13,11 @@
 // at declaration. Data only: kinds' contract files import it, on every host.
 
 import {
+	type Brand,
 	type Contract,
 	type CurrentTicks,
 	evolve,
+	type KindName,
 	type MessageData,
 	memberNames,
 	obj,
@@ -25,6 +27,7 @@ import {
 	type Static,
 	type StringSchema,
 	str,
+	type ThingId,
 	type TickName,
 	tickMapping,
 	ticksOf,
@@ -94,7 +97,7 @@ export type OneThingDeclaration<I = unknown> = {
  * importer's copy. Ticks, labels and gives are the contract's (`ticksOf(contract)`); `for` is the things layer's.
  */
 export type KindInfo = {
-	readonly name: string;
+	readonly name: KindName;
 	readonly contract: Contract;
 	/** Whom each tick of the contract's current version is for. */
 	readonly for: Readonly<Record<string, TickFor>>;
@@ -315,8 +318,8 @@ type NotLater = {
  */
 export type ThingKind<C extends Contract = Contract, I = unknown, F = unknown, W extends ViewIds = ViewIds> = {
 	/** What it is, beside an interface where a helper takes either (`thingHarness`). */
-	readonly of: "thing";
-	readonly name: string;
+	readonly kind: "thing";
+	readonly name: KindName;
 	readonly contract: C;
 	readonly info: KindInfo;
 	/** The input's type (type only: absent at runtime). */
@@ -360,10 +363,35 @@ export type ThingKind<C extends Contract = Contract, I = unknown, F = unknown, W
 export type ViewIds = readonly string[];
 
 /**
+ * The id of a thing of kind or interface `K` (`IdOf<typeof NotesKind>`): a `ThingId` that also carries `K`'s name, and
+ * for a kind the name of the interface it implements, so it passes where its interface's id belongs and nowhere a
+ * thing of another kind's does. Generic code (lists, ticks) keeps `ThingId`; `idOf(Kind, row)` narrows a mixed row.
+ */
+export type IdOf<K extends { readonly contract: Contract; readonly "~interface"?: unknown }> = ThingId &
+	Brand<string, NamesOf<K>>;
+
+/** The brand names of `IdOf<K>`: its contract's name and its interface's. */
+type NamesOf<K extends { readonly contract: Contract; readonly "~interface"?: unknown }> =
+	| K["contract"]["name"]
+	| (NonNullable<K["~interface"]> extends { readonly contract: infer IC extends Contract } ? IC["name"] : never);
+
+/**
+ * Row `row`'s thing as a thing of `Kind` (a kind, or an interface: `row.implements` names it), else `undefined`: how
+ * generic code (a list's row, an answer) gets an `IdOf<typeof Kind>` from a thing it read with its kind.
+ */
+export function idOf<K extends Pick<AnyKind, "name" | "contract" | "~input"> | ThingInterface>(
+	Kind: K,
+	row: { readonly thing: ThingId; readonly kind: KindName; readonly implements?: KindName },
+): IdOf<K> | undefined {
+	// The row's kind (or its kind's interface) is `Kind`: its thing is one of `Kind`'s, the brand made here.
+	return row.kind === Kind.name || row.implements === Kind.name ? (row.thing as IdOf<K>) : undefined;
+}
+
+/**
  * A kind as the host helpers and the holding take it: its name, contract, data and input's type. Not `ThingKind`
  * itself: its `evolve` is typed by its own contract and interface, which `ThingKind<Contract>` can't stand for.
  */
-export type AnyKind = Pick<ThingKind, "of" | "name" | "contract" | "info" | "~input" | "~views">;
+export type AnyKind = Pick<ThingKind, "kind" | "name" | "contract" | "info" | "~input" | "~views">;
 
 /** The state a kind's contract has: its own, and `name`. */
 type WithName<S extends States> = S & NameState;
@@ -516,7 +544,8 @@ export function defineThing<
 		ticks: chordTicks(ticks),
 	} as never) as MergedContract<N, V, S, M, E, T, F>;
 	return kindOf(contract, {
-		name,
+		// A kind's name is made here (and by `defineWorkspace`, `defineInterface`).
+		name: name as string as KindName,
 		contract,
 		for: forOf(ticks, {}),
 		defaultTicks: mergedDefaults(face?.data, declaration.defaultTicks ?? {}),
@@ -643,7 +672,7 @@ export function kindOf<C extends Contract, I, F = undefined, W extends ViewIds =
 ): ThingKind<C, I, F, W> {
 	checkKind(info);
 	return {
-		of: "thing",
+		kind: "thing",
 		name: info.name,
 		contract,
 		info,

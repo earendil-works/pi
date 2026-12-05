@@ -59,7 +59,7 @@ const kinds = (rows: readonly Row[]) => rows.map((row) => row.kind);
 describe("committed rows", () => {
 	it("draws an input entry as a user row, as Durable's own pi.user", () => {
 		id = 0;
-		const author = { kind: "person", id: "p1", name: "Ann" };
+		const author = { kind: "person", person: "p1", name: "Ann" };
 		const input = entry(
 			INPUT_ENTRY,
 			{ role: "user", content: [{ type: "text", text: "hi" }], timestamp: 1 },

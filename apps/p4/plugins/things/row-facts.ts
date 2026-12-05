@@ -6,7 +6,15 @@
 // publishes after its own commit, never in it (two objects, two transactions): idempotent, so a kind publishes again
 // the facts of the rows it reconciles at its start, and a crash between the two leaves the old facts only until then.
 
-import { ChordError, invalid, type RowOf, type Static, type TableDefinition, type Tx } from "@earendil-works/p4/v1";
+import {
+	ChordError,
+	invalid,
+	type KindName,
+	type RowOf,
+	type Static,
+	type TableDefinition,
+	type Tx,
+} from "@earendil-works/p4/v1";
 import { checkValue, isJsonValue } from "@earendil-works/p4/v1/server";
 import type { Caches } from "./caches.ts";
 import type { RowFactsArgs } from "./contract.server.ts";
@@ -19,8 +27,8 @@ import type { Tables, Things } from "./tables.ts";
  * in `things`, a workspace kind's in `workspaces`), and the summary its registration declares (`undefined`: none).
  */
 export type FactsKinds = {
-	of(name: string): "thing" | "workspace" | undefined;
-	declared(name: string): SummaryDeclaration | undefined;
+	levelOf(name: KindName): "thing" | "workspace" | undefined;
+	declared(name: KindName): SummaryDeclaration | undefined;
 };
 
 /** A row's facts as a write sets them (the table's own columns: a rename breaks this): those left out stay. */
@@ -59,10 +67,10 @@ export class RowFacts {
 		{ row, kind, touchedAt, attention, summary }: Static<typeof RowFactsArgs>,
 		observed: SummaryDeclaration | undefined,
 	): Promise<null> {
-		const of = this.#kinds.of(kind);
-		if (of === undefined) throw invalid("args", `things: no kind ${kind}`);
+		const level = this.#kinds.levelOf(kind);
+		if (level === undefined) throw invalid("args", `things: no kind ${kind}`);
 		const line =
-			of === "thing"
+			level === "thing"
 				? await tx.get(this.#t.things, { thing: row })
 				: await tx.get(this.#t.workspaces, { workspace: row });
 		if (line?.kind !== kind) throw invalid("args", `things: ${row} is no ${kind}`);
@@ -88,7 +96,7 @@ export class RowFacts {
 				}
 			});
 		}
-		if (of === "thing") tx.update(this.#t.things, { thing: row }, facts);
+		if (level === "thing") tx.update(this.#t.things, { thing: row }, facts);
 		else tx.update(this.#t.workspaces, { workspace: row }, facts);
 		return null;
 	}

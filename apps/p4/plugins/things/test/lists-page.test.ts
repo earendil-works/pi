@@ -11,8 +11,16 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { NotesKind, type Party, partyKey, QUERY_MAX, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, Browser, type OpenedPage } from "@earendil-works/p4/v1/testing";
+import {
+	type KindName,
+	NotesKind,
+	type Party,
+	partyKey,
+	QUERY_MAX,
+	SIGN_IN_STORAGE,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, Browser, ids, type OpenedPage } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import {
 	gatedFrames,
@@ -48,11 +56,11 @@ type Shown = { readonly id?: string; readonly name?: string };
 
 /** What the probe shows as its hook's answer. */
 async function answer(page: OpenedPage): Promise<{
-	kind: string;
+	kind: KindName;
 	rows?: Shown[];
 	moreAfter?: boolean;
 	placement?: string;
-	path?: { readonly id: string }[];
+	path?: { readonly workspace: WorkspaceId }[];
 	row?: Shown;
 	children?: Shown[];
 	info?: Readonly<Record<string, unknown>>;
@@ -84,7 +92,7 @@ const noteRow = (id: string, name: string, level: number, from: string | null = 
 });
 
 /** A party's row in the people list and the picker. */
-const partyRow = (party: Party, name: string) => ({ id: partyKey(party), party, name, unnamed: false });
+const partyRow = (party: Party, name: string) => ({ partyKey: partyKey(party), party, name, unnamed: false });
 
 describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 	it("useThings: denied until admitted, then every row at once, a live change, denied after a revoke; `of` and `from` sent", async () => {
@@ -92,11 +100,11 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			const other = await w.workspace("Other", w.pi);
 			for (let i = 0; i < 60; i += 1) await w.thing(`Note ${String(i).padStart(2, "0")}`, { workspace: w.pi });
 			// Neither shows: a card is no note (`of`), a note of Other's own is not from above (`from`).
-			await w.thing("Card", { kind: "chrome-kinds.card", workspace: w.pi });
-			await w.thing("Here", { workspace: other });
+			await w.thing("Card", { kind: ids.kind("chrome-kinds.card"), workspace: w.pi });
+			await w.thing("Here", { workspace: ids.workspace(other) });
 			await w.probe("things", { w: other, of: "notes", from: "above" });
 			await shows(w.page, `a.kind === "denied"`);
-			await w.putIn(w.party, other);
+			await w.putIn(w.party, ids.workspace(other));
 			// Whole: every row, no window.
 			await shows(w.page, `a.kind === "ready" && a.rows.length === 60 && a.moreAfter === undefined`);
 			const names = (await answer(w.page)).rows!.map(({ name }) => name).sort();
@@ -106,7 +114,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			);
 			await w.thing("Apple", { workspace: w.pi });
 			await shows(w.page, `a.kind === "ready" && a.rows.some((row) => row.name === "Apple")`);
-			await w.takeOut(w.party, other);
+			await w.takeOut(w.party, ids.workspace(other));
 			await shows(w.page, `a.kind === "denied"`);
 		});
 	});
@@ -171,7 +179,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			const { team } = w;
 			const sub = await w.workspace("Sub", team);
 			await w.tick(team, "link");
-			await w.tick(sub, "link", { workspace: sub });
+			await w.tick(ids.thing(sub), "link", { workspace: ids.workspace(sub) });
 			await w.tick(team, "managePeople");
 			const m = await w.thing("M");
 			// Linkable into Sub from Team: the wish list (whole: the page filters it).
@@ -182,10 +190,10 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			);
 			const archived = await w.store(async (s, ctx) => {
 				const gone = await s.makeWorkspace(
-					{ kind: "things.plain", workspace: team, name: "C", input: {}, by: BY },
+					{ kind: ids.kind("things.plain"), workspace: team, name: "C", input: {}, by: BY },
 					ctx,
 				);
-				await s.setArchived({ parent: team, thing: gone, archived: true }, ctx);
+				await s.setArchived({ parent: team, workspace: gone, archived: true }, ctx);
 				return gone;
 			});
 			const leoParty = { kind: "person", person: leo } as const;
@@ -202,7 +210,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 					probe: "archived",
 					params: {},
 					alone: true,
-					row: { id: archived, kind: "things.plain", name: "C", sort: "c" },
+					row: { workspace: archived, kind: ids.kind("things.plain"), name: "C", sort: "c" },
 				},
 				{
 					probe: "people",
@@ -250,10 +258,16 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			for (let i = 0; i < 60; i += 1) {
 				const name = `S${String(i).padStart(2, "0")}`;
 				const session = await w.store((s, ctx) =>
-					s.makeWorkspace({ kind: "lists-probe.session", workspace: team, name, input: {}, by: BY }, ctx),
+					s.makeWorkspace(
+						{ kind: ids.kind("lists-probe.session"), workspace: team, name, input: {}, by: BY },
+						ctx,
+					),
 				);
 				await w.store((s, ctx) =>
-					s.setFacts({ row: session, kind: "lists-probe.session", touchedAt: 1000 + i }, ctx),
+					s.setFacts(
+						{ row: session, kind: ids.kind("lists-probe.session"), touchedAt: ids.epochMs(1000 + i) },
+						ctx,
+					),
 				);
 			}
 			await w.probe("agents");
@@ -271,11 +285,11 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			const ledger = await w.thing("Ledger", { without: { everyone: "all" } });
 			await w.probe("locate", { t: ledger });
 			await shows(w.page, `a.kind === "denied"`);
-			await w.tick(ledger, "write");
+			await w.tick(ids.thing(ledger), "write");
 			await shows(w.page, `a.kind === "ready" && a.placement === "here"`);
 			const located = await answer(w.page);
 			assert.deepEqual(
-				located.path!.map(({ id }) => id),
+				located.path!.map(({ workspace }) => workspace),
 				[w.pi, w.team],
 			);
 			assert.equal(located.row!.id, ledger);
@@ -286,7 +300,12 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 		await probing(async (w) => {
 			for (let i = 0; i < 60; i += 1) {
 				const id = await w.workspace(`W${String(i).padStart(2, "0")}`, w.team);
-				await w.store((s, ctx) => s.setFacts({ row: id, kind: "things.plain", touchedAt: 1000 + i }, ctx));
+				await w.store((s, ctx) =>
+					s.setFacts(
+						{ row: ids.thing(id), kind: ids.kind("things.plain"), touchedAt: ids.epochMs(1000 + i) },
+						ctx,
+					),
+				);
 			}
 			// Since 1029: the 30 touched after it, in the first answer.
 			await w.recordFrames();
@@ -317,7 +336,10 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 				// Containers of a kind the Selection doesn't list, so only the rows inside them are its rows.
 				const container = (name: string) =>
 					w.store((s, ctx) =>
-						s.makeWorkspace({ kind: "lists-probe.alpha", workspace: w.team, name, input: {}, by: BY }, ctx),
+						s.makeWorkspace(
+							{ kind: ids.kind("lists-probe.alpha"), workspace: w.team, name, input: {}, by: BY },
+							ctx,
+						),
 					);
 				const aa = await container("Aa");
 				const mm = await container("Mm");
@@ -447,7 +469,9 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			const { page } = w;
 			for (let i = 0; i < 51; i += 1) {
 				const id = await w.workspace(`w${String(i).padStart(2, "0")}`, w.team);
-				await w.store((s, ctx) => s.setArchived({ parent: w.team, thing: id, archived: true }, ctx));
+				await w.store((s, ctx) =>
+					s.setArchived({ parent: w.team, workspace: ids.workspace(id), archived: true }, ctx),
+				);
 			}
 			await recordFrames(page);
 			await w.probe("archived");

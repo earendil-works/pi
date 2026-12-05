@@ -10,12 +10,21 @@
 // world runs at one look (DESKTOP, light) unless a case names another (testing.md, "UI tests").
 
 import assert from "node:assert/strict";
-import { type Context, BACKGROUND_CONTEXT as context, type Reference, type Source } from "@earendil-works/p4/v1";
+import {
+	type Context,
+	BACKGROUND_CONTEXT as context,
+	type PersonId,
+	type Reference,
+	type Source,
+	type ThingId,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import { ServerRuntime, SignIns } from "@earendil-works/p4/v1/server";
-import { DESKTOP, type OpenedPage, openPage, type Viewport } from "@earendil-works/p4/v1/testing";
+import { DESKTOP, ids, type OpenedPage, openPage, type Viewport } from "@earendil-works/p4/v1/testing";
 import { BellKind } from "../../../test/plugins/hooks-probe/contract.ts";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
+import { NO_PARENT } from "../tables.ts";
 import {
 	gatedFrames,
 	gateFrames,
@@ -37,17 +46,17 @@ export type LongTimer = { readonly id: number; readonly ms: number; readonly sta
 /** A hooks test's world. */
 export type HooksWorld = {
 	readonly page: OpenedPage;
-	readonly pi: string;
-	readonly team: string;
+	readonly pi: WorkspaceId;
+	readonly team: WorkspaceId;
 	readonly secret: string;
 	/** Anna's person id. */
-	readonly anna: string;
+	readonly anna: PersonId;
 	/** Runs `write` with the things store, as the server. */
 	store<T>(write: (store: Reference<typeof ThingsStore>, ctx: Context) => Promise<T>): Promise<T>;
 	/** Makes a bell named `name` in `workspace` (Team by default); Anna is given the ticks `ticks` on it in Team. */
-	bell(options?: { readonly workspace?: string; readonly ticks?: readonly string[] }): Promise<string>;
+	bell(options?: { readonly workspace?: WorkspaceId; readonly ticks?: readonly string[] }): Promise<string>;
 	/** Gives (or with `gives` false withholds) Anna tick `tick` on `thing` in Team. */
-	tick(thing: string, tick: string, gives?: boolean): Promise<void>;
+	tick(thing: ThingId, tick: string, gives?: boolean): Promise<void>;
 	/** Opens the probe `probe` with its params. */
 	probe(probe: string, params?: Readonly<Record<string, string>>): Promise<void>;
 	/** Waits until `selector` matches. */
@@ -128,20 +137,26 @@ export async function hooksWorld(
 			as: (server, ctx) =>
 				server.host.root(async (rctx) => {
 					const store = await rctx.get(ThingsStore, {});
-					pi = (await store.workspaces.children.page({ parent: "" }, 1, ctx)).items[0]!.workspace;
+					pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
 					const make = (name: string) =>
-						store.makeWorkspace({ kind: "things.plain", workspace: pi, name, input: {}, by: BY }, ctx);
+						store.makeWorkspace(
+							{ kind: ids.kind("things.plain"), workspace: ids.workspace(pi), name, input: {}, by: BY },
+							ctx,
+						);
 					team = await make("Team");
 					secret = await make("Secret");
 					const id = await store.createPerson({ name: "Anna", madeBy: BY }, ctx);
-					await store.putParty({ workspace: team, party: { kind: "person", person: id }, source: BY }, ctx);
-					return { kind: "person", id, name: "Anna" } as const;
+					await store.putParty(
+						{ workspace: ids.workspace(team), party: { kind: "person", person: id }, source: BY },
+						ctx,
+					);
+					return { kind: "person", person: id, name: "Anna" } as const;
 				}, ctx),
 		},
 		context,
 	);
 	await recordFrames(page);
-	const anna = page.as.id;
+	const anna = page.as.person;
 	const store: HooksWorld["store"] = (write) =>
 		page.server.host.root(async (ctx) => write(await ctx.get(ThingsStore, {}), ctx), context);
 	const tick: HooksWorld["tick"] = async (thing, name, gives = true) => {
@@ -149,7 +164,9 @@ export async function hooksWorld(
 			s.setTicks(
 				{
 					source: BY,
-					ticks: [{ workspace: team, thing, party: { kind: "person", person: anna }, tick: name, gives }],
+					ticks: [
+						{ workspace: ids.workspace(team), thing, party: { kind: "person", person: anna }, tick: name, gives },
+					],
 				},
 				ctx,
 			),
@@ -158,15 +175,15 @@ export async function hooksWorld(
 	const value = <T>(expression: string) => page.browser.evaluate<T>(expression);
 	return {
 		page,
-		pi,
-		team,
+		pi: ids.workspace(pi),
+		team: ids.workspace(team),
 		secret,
 		anna,
 		store,
 		tick,
 		bell: async ({ workspace = team, ticks = [] } = {}) => {
 			const thing = await store((s, ctx) =>
-				s.make({ kind: BellKind.name, name: "Bell", workspace, input: {}, by: BY }, ctx),
+				s.make({ kind: BellKind.name, name: "Bell", workspace: ids.workspace(workspace), input: {}, by: BY }, ctx),
 			);
 			for (const name of ticks) await tick(thing, name);
 			return thing;

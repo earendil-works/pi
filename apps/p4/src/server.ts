@@ -287,8 +287,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 					recovery.resolve(address, async () => {
 						const started = await startWorker(used, address, routing);
 						return {
-							...current.track(address.params.id, started.link),
-							principal: workerPrincipal(address.params.id),
+							...current.track(address.params.session, started.link),
+							principal: workerPrincipal(address.params.session),
 							trusted: true,
 							// On the runner's own object: its `refused` may be a method.
 							refused: () => started.refused(),
@@ -619,7 +619,7 @@ function isolated<T>(plugin: string, run: () => T): T | undefined {
 export function admitRoute(principal: P4Principal, address: Address<typeof Session>, self: AdmitSelf) {
 	if (principal.kind === "server") return constant(allow(null));
 	if (principal.kind === "worker") return constant(deny("a worker reaches no other session's worker"));
-	const agent = self.get(SessionAccess, { session: address.params.id, caller: callerKey(principal) });
+	const agent = self.get(SessionAccess, { session: address.params.session, callerKey: callerKey(principal) });
 	return self.derive([agent.answer], ([answer]) =>
 		answer === null ? deny("no access to this session") : allow(null),
 	);

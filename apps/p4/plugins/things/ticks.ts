@@ -14,12 +14,17 @@ import {
 	and,
 	eq,
 	invalid,
+	type KindName,
+	type PartyKey,
 	query,
+	type SourceKey,
 	type TableItem,
 	type TableOf,
+	type ThingOrWorkspaceId,
 	type Tx,
 	tickMapping,
 	ticksOf,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { Reads } from "./caches.ts";
 import { MANUAL } from "./callers.ts";
@@ -43,7 +48,7 @@ export type TickTables = {
 
 /** One row's cell as `cellOf` decides it: its thing's kind and that kind's data, or why it may not be written. */
 export type Cell =
-	| { readonly kind: "cell"; readonly of: string; readonly info: KindInfo }
+	| { readonly kind: "cell"; readonly thingKind: KindName; readonly info: KindInfo }
 	| { readonly kind: "refused"; readonly error: Error };
 
 /**
@@ -75,8 +80,8 @@ export function makerParty(by: Source): Party | undefined {
 export class TickWrites {
 	readonly #t: TickTables;
 	readonly #c: Reads;
-	readonly #kind: (kind: string) => TableItem<KindInfo> | undefined;
-	readonly #makeTarget: (name: string) => MakeTarget | undefined;
+	readonly #kind: (kind: KindName) => TableItem<KindInfo> | undefined;
+	readonly #makeTarget: (name: KindName) => MakeTarget | undefined;
 
 	/**
 	 * Writes in `t`, deciding a server write's rows over the store's caches `c`; `kind` answers a registered kind
@@ -86,8 +91,8 @@ export class TickWrites {
 	constructor(
 		t: TickTables,
 		c: Reads,
-		kind: (kind: string) => TableItem<KindInfo> | undefined,
-		makeTarget: (name: string) => MakeTarget | undefined,
+		kind: (kind: KindName) => TableItem<KindInfo> | undefined,
+		makeTarget: (name: KindName) => MakeTarget | undefined,
 	) {
 		this.#t = t;
 		this.#c = c;
@@ -132,7 +137,7 @@ export class TickWrites {
 			? c.workspaces.get({ workspace }) === undefined
 				? undefined
 				: WORKSPACE_KIND
-			: (link?.of ?? c.things.get({ thing })?.kind);
+			: (link?.kind ?? c.things.get({ thing })?.kind);
 		if (kind === undefined) return refused(invalid("args", `things: no thing ${thing}`));
 		const info = this.#kind(kind)?.value;
 		if (info === undefined) return refused(invalid("args", `things: no kind ${kind}`));
@@ -150,7 +155,7 @@ export class TickWrites {
 		}
 		const placed = gives === undefined ? undefined : tickRowRefusal(c, { workspace, thing, party, tick, gives });
 		if (placed !== undefined) return refused(placed);
-		return { kind: "cell", of: kind, info };
+		return { kind: "cell", thingKind: kind, info };
 	}
 
 	/** Writes row `input` of `source` in its decided `cell` (its source's older rows there upgraded first, once). */
@@ -207,8 +212,8 @@ export class TickWrites {
 			granted,
 			without,
 		}: {
-			workspace: string;
-			thing: string;
+			workspace: WorkspaceId;
+			thing: ThingOrWorkspaceId;
 			item: TableItem<KindInfo>;
 			granted: DefaultTicks;
 			without: Without | undefined;
@@ -251,8 +256,8 @@ export class TickWrites {
 			by,
 			only,
 		}: {
-			workspace: string;
-			thing: string;
+			workspace: WorkspaceId;
+			thing: ThingOrWorkspaceId;
 			info: KindInfo;
 			by: Source;
 			only?: ReadonlySet<string>;
@@ -283,8 +288,8 @@ export class TickWrites {
 			info,
 			...row
 		}: {
-			workspace: string;
-			thing: string;
+			workspace: WorkspaceId;
+			thing: ThingOrWorkspaceId;
 			party: Party;
 			source: Source;
 			tick: string;
@@ -311,7 +316,7 @@ export class TickWrites {
 	 */
 	async #upgrade(
 		tx: Tx,
-		key: { workspace: string; thing: string; partyKey: string; sourceKey: string },
+		key: { workspace: WorkspaceId; thing: ThingOrWorkspaceId; partyKey: PartyKey; sourceKey: SourceKey },
 		info: KindInfo,
 	): Promise<void> {
 		const { workspace, thing, partyKey: party, sourceKey: source } = key;

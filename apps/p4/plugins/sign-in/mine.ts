@@ -13,7 +13,7 @@ export function serveMine(host: FacetHost<P4Principal>): void {
 		if (principal.kind !== "person") throw forbidden("sign-in: `MySignIns` is a person's own");
 		const signIns = self.get(SignIns, {});
 		const providers = self.registry(SignInProviders);
-		const person = principal.id;
+		const person = principal.person;
 		// A `listOf` member: Chord follows the list only while the caller watches it.
 		const list = self.list("mine", [[signIns.rows.ofPersonByLastUse, { person }]], { first: PAGE });
 		return {

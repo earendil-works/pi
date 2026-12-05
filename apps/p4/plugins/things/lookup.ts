@@ -4,7 +4,7 @@
 // (`kind-forms.ts`), if this store ever registered it: its things are answered as before it went, at version 0, its
 // rows of older versions read through its recorded tick history.
 
-import { type TableItem, tickMapping } from "@earendil-works/p4/v1";
+import { type KindName, type TableItem, tickMapping } from "@earendil-works/p4/v1";
 import type { TickFor } from "./contract.ts";
 import { WORKSPACE_KIND } from "./contract.ts";
 import { implementedName, type OwnerHistories } from "./interface.ts";
@@ -25,15 +25,15 @@ export type TickReading = "current" | ReadonlyMap<string, readonly string[]> | u
 
 /** The kinds as the store reads them: the rules' lookup, and each kind's data. */
 export type Kinds = KindsLookup & {
-	info(kind: string): KindInfo | undefined;
+	info(kind: KindName): KindInfo | undefined;
 	/** How a row of kind `kind` written at `version` reads now (see `TickReading`). */
-	readingOf(kind: string, version: number): TickReading;
+	readingOf(kind: KindName, version: number): TickReading;
 	/** The registered interfaces' names, sorted (their owners installed with the kinds). */
-	readonly interfaces: readonly string[];
+	readonly interfaces: readonly KindName[];
 };
 
 /** A kind's recorded ticks by name (`undefined`: none recorded, or a kind registered now). */
-export type RecordedKinds = (kind: string) => RecordedTicks | undefined;
+export type RecordedKinds = (kind: KindName) => RecordedTicks | undefined;
 
 /**
  * One kind's ticks as the rules read them: all, those for people (sorted: an owner's answer), whom each is for, and
@@ -59,11 +59,11 @@ export type KindsOver = (recorded: RecordedKinds) => Kinds;
  * the `recorded` the answer is given: its ticks, guests and stacking as last registered, at version 0, implementing
  * nothing (the store's own caches for the World, a step check's view of them for a check).
  */
-export function lookupOf(table: ReadonlyMap<string, TableItem<KindInfo>>, owners: OwnerHistories): KindsOver {
+export function lookupOf(table: ReadonlyMap<KindName, TableItem<KindInfo>>, owners: OwnerHistories): KindsOver {
 	const ticks = new Map([...table].map(([kind, { value }]) => [kind, kindTicksOf(declaredTicksOf(value))] as const));
 	const interfaces = [...owners.keys()].sort();
 	return (recorded) => {
-		const ticksOfKind = (kind: string): KindTicks => {
+		const ticksOfKind = (kind: KindName): KindTicks => {
 			const registered = ticks.get(kind);
 			if (registered !== undefined) return registered;
 			const kept = recorded(kind);
@@ -151,6 +151,6 @@ function kindTicksOf(declared: RecordedTicks["ticks"]): KindTicks {
 }
 
 /** The kinds `table` and the `Workspace` contract beside them (a workspace's own rows are of it), with `owners`. */
-export function kindsLookupOf(table: ReadonlyMap<string, TableItem<KindInfo>>, owners: OwnerHistories): KindsOver {
+export function kindsLookupOf(table: ReadonlyMap<KindName, TableItem<KindInfo>>, owners: OwnerHistories): KindsOver {
 	return lookupOf(new Map([...table, [WORKSPACE_KIND, WORKSPACE_ITEM]]), owners);
 }

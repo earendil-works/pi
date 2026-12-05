@@ -8,12 +8,13 @@
 // changed advertisement selects again (no match withdraws the reference). Refusals are told once per registration.
 // Hooks only: the base bundle carries this file through `/v1/web`.
 
-import { BACKGROUND_CONTEXT, type PluginError, reportError } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, type PluginError, reportError, type WorkspaceId } from "@earendil-works/p4/v1";
 import { useHeld, useRegistry, useWatch } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo } from "react";
 import { type Advertised, pageBinding } from "./binding.ts";
 import type { ThingInterface } from "./interface.ts";
 import type { InterfaceRef } from "./interface-ref.ts";
+import type { IdOf } from "./kind.ts";
 import { ThingKindsView } from "./kinds-view.ts";
 import { useLocate } from "./lists-page.ts";
 import { locatedThing } from "./locate.ts";
@@ -27,7 +28,11 @@ export type InterfaceHold<I extends ThingInterface> =
 	| { readonly kind: "ready"; readonly ref: InterfaceRef<I> };
 
 /** Thing `thing`, seen from `workspace`, held as `Interface` while the component is mounted (see the file's head). */
-export function useThingAs<I extends ThingInterface>(Interface: I, workspace: string, thing: string): InterfaceHold<I> {
+export function useThingAs<I extends ThingInterface>(
+	Interface: I,
+	workspace: WorkspaceId,
+	thing: IdOf<I>,
+): InterfaceHold<I> {
 	const located = useLocate({ workspace, thing });
 	const pages = useRegistry(ThingPages);
 	const kinds = useKindsView();

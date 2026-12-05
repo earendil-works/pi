@@ -10,9 +10,21 @@
 // itself (`compareNames`, `matchesWords`). Filters take tokens and the hook sends their names. Hooks only: the base
 // bundle carries this file through `/v1/web`.
 
-import { BACKGROUND_CONTEXT, type Context, type ParamsOf, reportError, withAbortSignal } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT,
+	type Context,
+	type EpochMs,
+	type GroupId,
+	type ParamsOf,
+	type PersonId,
+	reportError,
+	type ThingId,
+	type WorkspaceId,
+	withAbortSignal,
+} from "@earendil-works/p4/v1";
 import { useScreenId, useWatch } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useState } from "react";
+import { NO_KIND } from "./contract.ts";
 import type { ThingInterface } from "./interface.ts";
 import type { AnyKind } from "./kind.ts";
 import {
@@ -33,8 +45,8 @@ import {
 	type ThingListRow,
 	ThingsList,
 } from "./lists.ts";
-import { Locate, type LocateAnswer } from "./locate.ts";
-import type { Selection, SelectionRow } from "./selection-spec.ts";
+import { Locate, type LocateAnswer, NOT_ASKED } from "./locate.ts";
+import { NO_SINCE, type Selection, type SelectionRow } from "./selection-spec.ts";
 import { type HoldAnswer, thingHoldOf, useThingHold } from "./thing-page.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
@@ -60,17 +72,17 @@ export type PagedHold<R> =
 			readonly more: (context: Context) => Promise<null>;
 	  };
 
-/** What a list filter's `of` takes: a thing kind, a workspace kind or an interface (one name space); its name is sent. */
-export type ListOf =
-	| Pick<AnyKind, "of" | "name">
-	| Pick<ThingInterface, "of" | "name">
+/** What a list filter's `kind` takes: a thing kind, a workspace kind or an interface (one name space); its name is sent. */
+export type ListKind =
+	| Pick<AnyKind, "kind" | "name">
+	| Pick<ThingInterface, "kind" | "name">
 	| Pick<WorkspaceKind, "name" | "info">;
 
 /** Where the things of a list come from: here, above, or both (left out). */
 export type ListFrom = "here" | "above";
 
 /**
- * Which screen a paged list belongs to (its list object's `view`): the history entry's by default (`useScreenId`); a
+ * Which screen a paged list belongs to (its list object's `screen`): the history entry's by default (`useScreenId`); a
  * page-wide caller names a fixed one (`"p4.page"`), so its list is the page's and one hold serves it across
  * navigations.
  */
@@ -82,12 +94,12 @@ export type ListScreen = { readonly screen?: string };
  * them).
  */
 export function useThings(
-	workspace: string,
-	filter: { readonly of?: ListOf; readonly from?: ListFrom } = {},
+	workspace: WorkspaceId,
+	filter: { readonly kind?: ListKind; readonly from?: ListFrom } = {},
 ): WholeHold<ThingListRow> {
 	return useWhole<ThingListRow, typeof ThingsList>(ThingsList, {
 		workspace,
-		of: filter.of?.name ?? "",
+		kind: filter.kind?.name ?? NO_KIND,
 		from: filter.from ?? "",
 	});
 }
@@ -97,23 +109,26 @@ export function useThings(
  * holder there; anyone else present gets `useThings`' rows.
  */
 export function useManagedThings(
-	workspace: string,
-	filter: { readonly of?: ListOf; readonly from?: ListFrom } = {},
+	workspace: WorkspaceId,
+	filter: { readonly kind?: ListKind; readonly from?: ListFrom } = {},
 ): WholeHold<ManagedRow> {
 	return useWhole<ManagedRow, typeof ManagedThingsList>(ManagedThingsList, {
 		workspace,
-		of: filter.of?.name ?? "",
+		kind: filter.kind?.name ?? NO_KIND,
 		from: filter.from ?? "",
 	});
 }
 
 /** Things the caller may link into `workspace` (`LinkableList`), whole: the page filters them by words. */
-export function useLinkable(workspace: string, filter: { readonly of?: ListOf } = {}): WholeHold<ThingListRow> {
-	return useWhole<ThingListRow, typeof LinkableList>(LinkableList, { workspace, of: filter.of?.name ?? "" });
+export function useLinkable(
+	workspace: WorkspaceId,
+	filter: { readonly kind?: ListKind } = {},
+): WholeHold<ThingListRow> {
+	return useWhole<ThingListRow, typeof LinkableList>(LinkableList, { workspace, kind: filter.kind?.name ?? NO_KIND });
 }
 
 /** The parties present in `workspace`, under the people rules (`PeopleList`), whole. */
-export function usePeople(workspace: string): WholeHold<PartyRow> {
+export function usePeople(workspace: WorkspaceId): WholeHold<PartyRow> {
 	return useWhole<PartyRow, typeof PeopleList>(PeopleList, { workspace });
 }
 
@@ -122,7 +137,7 @@ export function usePeople(workspace: string): WholeHold<PartyRow> {
  * (`DescendantsList`), whole, by key (a page sorts them by name).
  */
 export function useDescendants(
-	workspace: string,
+	workspace: WorkspaceId,
 	filter: { readonly kinds: readonly Pick<WorkspaceKind, "name">[] },
 ): WholeHold<DescendantRow> {
 	// One text for the set, made again only when the set changes (a source's identity, never a comparison).
@@ -142,7 +157,7 @@ export function useDescendants(
  * ticks (`people`) or the groups an invite from here may join (`inviteGroup`); the page filters them by words.
  */
 export function usePicker(
-	workspace: string,
+	workspace: WorkspaceId,
 	filter: { readonly purpose: "people" | "inviteGroup" },
 ): WholeHold<PickerRow> {
 	return useWhole<PickerRow, typeof PickerList>(PickerList, { workspace, purpose: filter.purpose });
@@ -153,7 +168,7 @@ export function usePicker(
  * name from `query` (the page debounces it), read a page at a time by its `agents` (its first page at each query and
  * at each hold that goes live, the next at `more`; a repeated key dropped).
  */
-export function useAgentsPicker(workspace: string, filter: { readonly query: string }): PagedHold<PickerRow> {
+export function useAgentsPicker(workspace: WorkspaceId, filter: { readonly query: string }): PagedHold<PickerRow> {
 	const hold = useThingHold<typeof AgentsPicker>(AgentsPicker, { workspace });
 	return useAgentPages(hold, filter.query);
 }
@@ -162,9 +177,9 @@ export function useAgentsPicker(workspace: string, filter: { readonly query: str
  * The archived fold of `workspace` (`ArchivedList`): the archived workspaces right below it the caller would be
  * present in, for a caller present or inert there, by name, a page at a time.
  */
-export function useArchived(workspace: string, options: ListScreen = {}): PagedHold<ArchivedRow> {
-	const view = useView(options);
-	const hold = useThingHold<typeof ArchivedList>(ArchivedList, { workspace, view }, LIST);
+export function useArchived(workspace: WorkspaceId, options: ListScreen = {}): PagedHold<ArchivedRow> {
+	const screen = useView(options);
+	const hold = useThingHold<typeof ArchivedList>(ArchivedList, { workspace, screen }, LIST);
 	return usePagedHold<ArchivedRow>(hold, useWatch(hold.kind === "ready" ? hold.ref.list : undefined));
 }
 
@@ -175,12 +190,12 @@ export function useArchived(workspace: string, options: ListScreen = {}): PagedH
  */
 export function useSelection(
 	selection: Pick<Selection, "name">,
-	options: { readonly under: string; readonly since?: number } & ListScreen,
+	options: { readonly under: WorkspaceId; readonly since?: EpochMs } & ListScreen,
 ): PagedHold<SelectionRow> {
-	const view = useView(options);
+	const screen = useView(options);
 	const hold = useThingHold<typeof SelectionList>(
 		SelectionList,
-		{ view, selection: selection.name, scope: options.under, since: options.since ?? 0 },
+		{ screen, selection: selection.name, scope: options.under, since: options.since ?? NO_SINCE },
 		LIST,
 	);
 	return usePagedHold<SelectionRow>(hold, useWatch(hold.kind === "ready" ? hold.ref.list : undefined));
@@ -194,11 +209,11 @@ export function useSelection(
 export function useLocate(
 	target:
 		| {
-				readonly workspace: string;
-				readonly thing?: string;
-				readonly person?: string;
-				readonly group?: string;
-				readonly under?: string;
+				readonly workspace: WorkspaceId;
+				readonly thing?: ThingId;
+				readonly person?: PersonId;
+				readonly group?: GroupId;
+				readonly under?: WorkspaceId;
 		  }
 		| undefined,
 ): { readonly kind: "loading" } | LocateAnswer {
@@ -207,10 +222,10 @@ export function useLocate(
 			? undefined
 			: {
 					workspace: target.workspace,
-					thing: target.thing ?? "",
-					person: target.person ?? "",
-					group: target.group ?? "",
-					under: target.under ?? "",
+					thing: target.thing ?? NOT_ASKED.thing,
+					person: target.person ?? NOT_ASKED.person,
+					group: target.group ?? NOT_ASKED.group,
+					under: target.under ?? NOT_ASKED.under,
 				};
 	const hold = thingHoldOf(useThingHold(Locate, params));
 	const located = useWatch(hold.kind === "ready" ? hold.ref.located : undefined);
@@ -330,6 +345,6 @@ function useAgentPages(hold: HoldAnswer<typeof AgentsPicker>, query: string): Pa
 
 /** `rows` with `more` after them, a key already shown dropped. */
 function appended(rows: readonly PickerRow[], more: readonly PickerRow[]): PickerRow[] {
-	const shown = new Set(rows.map(({ id }) => id));
-	return [...rows, ...more.filter(({ id }) => !shown.has(id))];
+	const shown = new Set(rows.map(({ partyKey }) => partyKey));
+	return [...rows, ...more.filter(({ partyKey }) => !shown.has(partyKey))];
 }

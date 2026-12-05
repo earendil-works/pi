@@ -11,6 +11,7 @@ import {
 	type Context,
 	contribute,
 	type FacetHost,
+	type KindName,
 	type P4Principal,
 	reportError,
 	type TableItem,
@@ -32,7 +33,7 @@ export type InterfaceReport = {
 	/** Its code (the one a holder of the interface gets refused with), the kind and the version it implements. */
 	readonly details: {
 		readonly code: "interface_mismatch" | "interface_version";
-		readonly kind: string;
+		readonly kind: KindName;
 		readonly version: number;
 	};
 };
@@ -43,8 +44,8 @@ export type InterfaceReport = {
  * implements only an older version than the owner's newest.
  */
 export function interfaceReports(
-	kinds: ReadonlyMap<string, TableItem<RegisteredKind>>,
-	owners: ReadonlyMap<string, TableItem<InterfaceEntry>>,
+	kinds: ReadonlyMap<KindName, TableItem<RegisteredKind>>,
+	owners: ReadonlyMap<KindName, TableItem<InterfaceEntry>>,
 ): InterfaceReport[] {
 	const reports: InterfaceReport[] = [];
 	for (const [name, { value: kind, plugin }] of kinds) {

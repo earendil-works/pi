@@ -118,7 +118,7 @@ describe("the rows", () => {
 	it("show a machine the person is let in on by its kind's own Edit only as not usable", async () => {
 		const buildBox = await box(n.pi, "build-box");
 		const leo = await n.person("Leo");
-		const party: Party = { kind: "person", person: leo.id };
+		const party: Party = { kind: "person", person: leo.person };
 		await tick(n.pi, buildBox, party, "use", false);
 		await tick(n.pi, buildBox, party, "edit", true);
 		await tick(n.pi, device, party, "use", false);
@@ -161,7 +161,7 @@ describe("live", () => {
 	it("a tick, a link, a rename and an unlink reach an open picker", async () => {
 		const family = await n.workspace("s1");
 		const leo = await n.person("Leo", family);
-		const party: Party = { kind: "person", person: leo.id };
+		const party: Party = { kind: "person", person: leo.person };
 		const other = await n.workspace("s2");
 		const buildBox = await box(other, "build-box");
 		await picking(leo, family, async (picker, ctx) => {
@@ -258,7 +258,7 @@ describe("who may hold it", () => {
 		const family = await n.workspace("s1");
 		const leo = await n.person("Leo", family);
 		await picking(leo, family, async (picker, ctx) => {
-			await n.things.removeParty({ workspace: family, party: { kind: "person", person: leo.id } }, context);
+			await n.things.removeParty({ workspace: family, party: { kind: "person", person: leo.person } }, context);
 			await until(picker.state, (state) => state.kind === "failed", within("denied", ctx));
 		});
 	});
@@ -277,7 +277,7 @@ describe("its cost", () => {
 			});
 			const runs = n.count("chord.query.runs");
 			// A tick on another kind's thing changes the caller's answers, not a row: nothing is sent.
-			await tick(n.pi, notebook, { kind: "person", person: leo.id }, "read", false);
+			await tick(n.pi, notebook, { kind: "person", person: leo.person }, "read", false);
 			await tick(n.pi, device, AGENTS, "work", false);
 			await rowsWhen(picker, (rows) => rows[0]?.agentsWork === false, ctx);
 			await watch.stop();

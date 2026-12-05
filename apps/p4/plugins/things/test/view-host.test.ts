@@ -10,7 +10,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, type OpenedPage } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids, type OpenedPage } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { gatedFrames, gateFrames, heldFrames, recordFrames, releaseFrames, sentFrames } from "./page-world.ts";
 import { at, historyMoves, paging, pathTo, recordHistory } from "./test-app-page.ts";
@@ -262,7 +262,7 @@ describe("openTarget in a Settings face", { skip: BROWSER_SKIP }, () => {
 	// Astra, round 1, must 4: a person or a group has no Settings face; asked for, it opens naming no choice.
 	it("opens a workspace's Settings face, and a person, which has none, naming no choice", async () => {
 		await paging("anna", async (page, { pi, A, C }, writes) => {
-			const pat = await writes.person("Pat", A);
+			const pat = await writes.person("Pat", ids.workspace(A));
 			await page.open(pathTo([pi, A, C], "?app=test-app.app"));
 			await page.browser.wait(HAS_APP);
 			await page.browser.type("[data-open-id]", A);
@@ -287,7 +287,7 @@ describe("openTarget inside an app", { skip: BROWSER_SKIP }, () => {
 	it("keeps the app for a target at or below a root of its kind, names no choice above it", async () => {
 		await paging("anna", async (page, { pi, A, C, N, M }, writes) => {
 			// Below N (the nested app's root) a workspace of the test app's kind: the page alone would pick the test app.
-			const deeper = await writes.workspace("Deeper app", N, "test-app.app");
+			const deeper = await writes.workspace("Deeper app", ids.workspace(N), ids.kind("test-app.app"));
 			await page.open(pathTo([pi, A, N, M], "?app=test-app.nested"));
 			await page.browser.wait(HAS_APP);
 			await opening(page, "open-target", deeper);

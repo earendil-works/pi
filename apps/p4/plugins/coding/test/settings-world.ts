@@ -17,7 +17,7 @@ export const DEFAULTS = `[data-coding-applies="${SessionDefaultsKind.name}"]`;
 export const EMPTY = { model: null, location: null, shared: true, opensWith: null };
 
 /** The page's person, Anna, as a model provider's maker. */
-export const anna = (w: CodingWorld) => ({ kind: "person", id: w.page.as.id, name: "Anna" }) as const;
+export const anna = (w: CodingWorld) => ({ kind: "person", person: w.page.as.person, name: "Anna" }) as const;
 
 /** Whether the page shows `selector`. */
 export const shown = (selector: string) => `document.querySelector(${JSON.stringify(selector)}) !== null`;
@@ -51,7 +51,7 @@ export function defaultsHere(w: CodingWorld, workspace: string) {
 	return w.page.server.host.root(async (ctx) => {
 		const things = await ctx.get(ThingsList, { workspace, of: SessionDefaultsKind.name, from: "here" });
 		const listed = await things.list.watch(ctx);
-		const ids = listed.value.rows.map((row) => row.id);
+		const ids = listed.value.rows.map((row) => row.thing);
 		await listed.stop();
 		return ids;
 	}, context);

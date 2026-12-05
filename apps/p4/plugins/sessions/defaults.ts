@@ -151,5 +151,5 @@ export async function nearestDefaults(workspace: string, ctx: Ctx<P4Principal>):
 	await listed.stop();
 	if (nearest === undefined) return NONE;
 	const store = await ctx.get(DefaultsStore, {});
-	return (await store.defaults.of.page({ thing: nearest.id }, 1, ctx)).items[0] ?? NONE;
+	return (await store.defaults.of.page({ thing: nearest.thing }, 1, ctx)).items[0] ?? NONE;
 }

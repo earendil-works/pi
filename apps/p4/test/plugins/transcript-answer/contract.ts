@@ -1,13 +1,13 @@
 // A test plugin without a page of its own, for page tests of the chrome's own pages (the transcript probe's page root
 // would take the page over): a session worker's object that appends a finished answer to the main conversation.
 
-import { allow, constant, int, method, obj, opt, remote, Session, str } from "@earendil-works/p4/v1";
+import { allow, constant, int, method, obj, opt, remote, Session, SessionId, str } from "@earendil-works/p4/v1";
 
 /** The answer writer on a session's worker (anyone may hold it: a test's). */
 export const TranscriptAnswer = remote("transcript-answer.writer", {
 	version: 1,
-	params: { session: str() },
-	hostAddress: ({ session }) => Session({ id: session }),
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
 	methods: {
 		/** Appends a finished answer of `text` to the main conversation, written at `at` (now without). */

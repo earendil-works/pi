@@ -87,7 +87,7 @@ export const AdminTree = memo(function AdminTree() {
 	const moves = useMoveDrop();
 	const drag = useWorkspaceDrag((item, target) => moves.drop({ ...item, to: target.workspace, toName: target.name }));
 	// Pi's path, kept while its id is: every node's below is made from it.
-	const pi = info?.id;
+	const pi = info?.workspace;
 	const path = useMemo(() => (pi === undefined ? undefined : [pi]), [pi]);
 	return (
 		<nav aria-label={t("tree")} className={styles.tree} data-admin-tree="">
@@ -102,7 +102,7 @@ export const AdminTree = memo(function AdminTree() {
 			{info === undefined || path === undefined ? null : (
 				<AdminDrag value={drag}>
 					<Node
-						id={info.id}
+						id={info.workspace}
 						name={info.name}
 						kind={info.kind}
 						path={path}
@@ -140,7 +140,7 @@ export function TreeLevel({
 	const onLevel = (level: string) => route.go({ kind: "level", workspace: level });
 	const head = (parent: Reference<typeof Workspace> | undefined) => (
 		<LevelHead
-			id={info.id}
+			id={info.workspace}
 			name={info.name}
 			ws={ref}
 			parent={parent}
@@ -150,15 +150,17 @@ export function TreeLevel({
 		/>
 	);
 	return (
-		<nav className={styles.level} data-admin-level={info.id}>
+		<nav className={styles.level} data-admin-level={info.workspace}>
 			<Notice />
 			{admin.owner && info.parent === null ? <PluginsNode /> : null}
 			{info.parent === null ? head(undefined) : <HeldParent parent={info.parent}>{head}</HeldParent>}
 			<WorkspaceContent
-				id={info.id}
+				id={info.workspace}
 				ws={ref}
 				present={present}
-				child={(row, mark) => <LevelChild key={row.id} row={row} parent={ref} mark={mark} onLevel={onLevel} />}
+				child={(row, mark) => (
+					<LevelChild key={row.workspace} row={row} parent={ref} mark={mark} onLevel={onLevel} />
+				)}
 			/>
 		</nav>
 	);
@@ -302,7 +304,9 @@ function Node({
 						id={id}
 						ws={ref}
 						present={present}
-						child={(row, mark) => <ChildNode key={row.id} row={row} path={path} parent={ref} mark={mark} />}
+						child={(row, mark) => (
+							<ChildNode key={row.workspace} row={row} path={path} parent={ref} mark={mark} />
+						)}
 					/>
 				</div>
 			) : null}
@@ -322,11 +326,11 @@ function ChildNode({
 	readonly parent: Reference<typeof Workspace>;
 	readonly mark: ReactNode;
 }) {
-	const held = useWorkspace(row.id);
-	const own = useMemo(() => [...path, row.id], [path, row.id]);
+	const held = useWorkspace(row.workspace);
+	const own = useMemo(() => [...path, row.workspace], [path, row.workspace]);
 	return (
 		<Node
-			id={row.id}
+			id={row.workspace}
 			name={row.name}
 			kind={row.kind}
 			path={own}
@@ -413,20 +417,20 @@ function LevelChild({
 	readonly mark: ReactNode;
 	readonly onLevel: (workspace: string) => void;
 }) {
-	const held = useWorkspace(row.id);
+	const held = useWorkspace(row.workspace);
 	const ref = held.kind === "ready" ? held.ref : undefined;
 	const present = row.presence.kind === "present";
-	const actions = useWorkspaceActions({ id: row.id, name: row.name, ws: ref, parent, present });
+	const actions = useWorkspaceActions({ id: row.workspace, name: row.name, ws: ref, parent, present });
 	return (
 		<>
 			<WithActions name={row.name} items={actions.items} narrow>
 				<Button
 					className={`${styles.name} ${styles.touch}`}
 					data-admin-inert={present ? undefined : ""}
-					data-admin-node={row.id}
+					data-admin-node={row.workspace}
 					hierarchy="tertiary"
 					iconEnd={<ChevronRightIcon aria-hidden />}
-					onClick={() => onLevel(row.id)}
+					onClick={() => onLevel(row.workspace)}
 				>
 					{row.name}
 				</Button>
@@ -523,7 +527,7 @@ function ArchivedRows({ id, ws }: { readonly id: string; readonly ws: Reference<
 	return (
 		<Stack align="stretch" data-admin-archived={id}>
 			{archived.rows.map((row) => (
-				<ArchivedNode key={row.id} row={row} ws={ws} narrow={admin.narrow} />
+				<ArchivedNode key={row.workspace} row={row} ws={ws} narrow={admin.narrow} />
 			))}
 			{archived.moreAfter ? (
 				<Button
@@ -553,7 +557,7 @@ function ArchivedNode({
 	return (
 		<>
 			<WithActions name={row.name} items={actions.items} narrow={narrow}>
-				<Text className={styles.name} data-admin-archived-row={row.id}>
+				<Text className={styles.name} data-admin-archived-row={row.workspace}>
 					{row.name}
 				</Text>
 			</WithActions>
@@ -614,7 +618,7 @@ function ThingRows({
 		};
 	}, [rows]);
 	const focusedAbove = useAdminMark(
-		(marks) => split?.above.some(({ row }) => marks.focused === `t.${id}.${row.id}`) === true,
+		(marks) => split?.above.some(({ row }) => marks.focused === `t.${id}.${row.thing}`) === true,
 	);
 	// The installed kinds (one object for the page): a kind with no ticks is held by Pi itself, nobody opens it.
 	const kinds = useWatch(useHeld(ThingKindsView, {})?.kinds);
@@ -626,12 +630,12 @@ function ThingRows({
 	return (
 		<Stack align="stretch" data-admin-things={id}>
 			{split.here.map((shown) => (
-				<ThingNode key={shown.row.id} workspace={id} ws={ws} shown={shown} ticks={ticksOf(shown)} />
+				<ThingNode key={shown.row.thing} workspace={id} ws={ws} shown={shown} ticks={ticksOf(shown)} />
 			))}
 			{split.above.length === 0 ? null : (
 				<Fold label="fromAbove" marker={`above.${id}`} reveal={focusedAbove}>
 					{split.above.map((shown) => (
-						<ThingNode key={shown.row.id} workspace={id} ws={ws} shown={shown} ticks={ticksOf(shown)} />
+						<ThingNode key={shown.row.thing} workspace={id} ws={ws} shown={shown} ticks={ticksOf(shown)} />
 					))}
 				</Fold>
 			)}
@@ -659,7 +663,7 @@ function ThingNode({
 	const admin = useAdmin();
 	const { row } = shown;
 	const actions = useThingActions({ workspace, ws, row, onlyHere: shown.onlyHere, ticks });
-	const focused = useAdminMark((marks) => marks.focused === `t.${workspace}.${row.id}`);
+	const focused = useAdminMark((marks) => marks.focused === `t.${workspace}.${row.thing}`);
 	return (
 		<>
 			<WithActions name={row.name} items={actions.items} narrow={admin.narrow}>
@@ -668,10 +672,10 @@ function ThingNode({
 					<Button
 						{...rowButton(admin.narrow)}
 						data-admin-focused={focused ? "" : undefined}
-						data-admin-thing={row.id}
+						data-admin-thing={row.thing}
 						hierarchy="tertiary"
 						onClick={() =>
-							admin.open({ kind: "thing", workspace, thing: row.id }, row.letIn ? undefined : "settings")
+							admin.open({ kind: "thing", workspace, thing: row.thing }, row.letIn ? undefined : "settings")
 						}
 					>
 						{row.name}
@@ -680,7 +684,7 @@ function ThingNode({
 					<Text
 						className={styles.name}
 						data-admin-sealed={ticks === "none" ? "" : undefined}
-						data-admin-thing={row.id}
+						data-admin-thing={row.thing}
 					>
 						{row.name}
 					</Text>
@@ -739,7 +743,7 @@ function PeopleRows({ id }: { readonly id: string }) {
 	return (
 		<Stack align="stretch" data-admin-people={id}>
 			{sorted.map((row) => (
-				<PartyNode key={row.id} workspace={id} row={row} />
+				<PartyNode key={row.partyKey} workspace={id} row={row} />
 			))}
 		</Stack>
 	);
@@ -771,7 +775,7 @@ function PartyNode({ workspace, row }: { readonly workspace: string; readonly ro
 				<Button
 					{...rowButton(admin.narrow)}
 					data-admin-focused={focused ? "" : undefined}
-					data-admin-party={row.id}
+					data-admin-party={row.partyKey}
 					hierarchy="tertiary"
 					onClick={() => admin.open(target)}
 				>

@@ -189,7 +189,7 @@ async function startProvidersServer(
 		person: async (name, workspace = pi) => {
 			const id = await things.createPerson({ name, madeBy: BY }, context);
 			await things.putParty({ workspace, party: { kind: "person", person: id }, source: BY }, context);
-			return { kind: "person", id, name };
+			return { kind: "person", person: id, name };
 		},
 		workspace: async (name, parent = pi) => {
 			const id = await things.makeWorkspace(
@@ -202,7 +202,7 @@ async function startProvidersServer(
 		agent: async (session, principal, letIn) => {
 			const caller =
 				principal.kind === "person"
-					? `person:${principal.id}`
+					? `person:${principal.person}`
 					: principal.kind === "worker"
 						? `worker:${principal.session}`
 						: "server";
@@ -215,7 +215,7 @@ async function startProvidersServer(
 			const flow = kind;
 			const attempt = await signIn(person, flow, "api_key");
 			return things.make(
-				{ kind, name, workspace, input: { attempt }, by: { kind: "person", person: person.id } },
+				{ kind, name, workspace, input: { attempt }, by: { kind: "person", person: person.person } },
 				context,
 			);
 		},

@@ -155,7 +155,7 @@ describe("refreshing", () => {
 		const workspace = await s.workspace("Session");
 		const attempt = await s.signIn(ann, Kind.name, "oauth");
 		const providerThing = await s.things.make(
-			{ kind: Kind.name, name: "OAuth", workspace, input: { attempt }, by: { kind: "person", person: ann.id } },
+			{ kind: Kind.name, name: "OAuth", workspace, input: { attempt }, by: { kind: "person", person: ann.person } },
 			context,
 		);
 		const pause = { started: Promise.withResolvers<string>(), release: Promise.withResolvers<void>() };

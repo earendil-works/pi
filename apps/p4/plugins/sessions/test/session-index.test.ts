@@ -25,7 +25,7 @@ describe("the session index", () => {
 
 	it("lists every session in id order, a page at a time, archived ones too", async () => {
 		const made = [await s.session("one"), await s.session("two"), await s.session("three")];
-		await s.n.things.setArchived({ parent: s.n.pi, thing: made[1]!, archived: true }, context);
+		await s.n.things.setArchived({ parent: s.n.pi, workspace: made[1]!, archived: true }, context);
 		const index = await s.n.host.get(SessionIndex, {}, context);
 		const first = await index.sessions.all.page({}, 2, context);
 		const rest = await index.sessions.all.page({}, 2, context, { after: first.next });

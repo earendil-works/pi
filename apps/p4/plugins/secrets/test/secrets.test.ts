@@ -380,7 +380,7 @@ describe("Secrets operations", () => {
 		);
 		const thing = await entered.promise;
 		try {
-			await things.setArchived({ parent, thing: workspace, archived: true }, context);
+			await things.setArchived({ parent, workspace: workspace, archived: true }, context);
 			release.resolve();
 			await assert.rejects(making);
 		} finally {

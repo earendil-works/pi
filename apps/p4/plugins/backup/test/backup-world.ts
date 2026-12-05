@@ -65,7 +65,7 @@ export async function withBackup(
 		const pi = await store.pi({}, context);
 		const machine = await oneOf(t, ThisDevice.name);
 		const { dataDir } = (await t.host.registry(ServerRuntime, context)).value;
-		await test({ t, owner: { kind: "person", id: person, name }, pi, machine, dataDir, folder });
+		await test({ t, owner: { kind: "person", person: person, name }, pi, machine, dataDir, folder });
 	} finally {
 		await t.close(context);
 		await rm(folder, { recursive: true, force: true });
@@ -155,7 +155,7 @@ export async function newSession({ t, pi }: BackupWorld, name: string): Promise<
 /** Archives session `session` in Pi, as server code does. */
 export async function archive({ t, pi }: BackupWorld, session: string): Promise<void> {
 	const store = await t.host.get(ThingsStore, {}, context);
-	await store.setArchived({ parent: pi, thing: session, archived: true }, context);
+	await store.setArchived({ parent: pi, workspace: session, archived: true }, context);
 }
 
 /** Opens target type `type` with `settings` through the registry, as the uploads will. */

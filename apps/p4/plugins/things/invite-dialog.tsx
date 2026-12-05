@@ -7,7 +7,7 @@
 // that brings back.
 
 import { Button, Card, CopyButton, Field, Input, SegmentedControl, Stack, Text } from "@earendil-works/elanor-react";
-import { withTicks } from "@earendil-works/p4/v1";
+import { type GroupId, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import { SheetFrame, useAction, useMessages, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { ActionError } from "./action-error.tsx";
@@ -25,7 +25,7 @@ const VALID_DAYS = [1, 7, 30] as const;
 const DAY = 24 * 60 * 60 * 1000;
 
 /** The invite dialog of `workspace`. */
-export function Invite({ workspace, onClose }: { readonly workspace: string; readonly onClose: () => void }) {
+export function Invite({ workspace, onClose }: { readonly workspace: WorkspaceId; readonly onClose: () => void }) {
 	const { t } = useMessages(page);
 	const { sheet, open } = useDialog(onClose);
 	const held = useWorkspace(workspace);
@@ -35,7 +35,7 @@ export function Invite({ workspace, onClose }: { readonly workspace: string; rea
 	const [role, setRole] = useState<"member" | "guest">("member");
 	const [uses, setUses] = useState<"one" | "several">("one");
 	const [days, setDays] = useState<(typeof VALID_DAYS)[number]>(7);
-	const [group, setGroup] = useState<{ readonly group: string; readonly label: string } | undefined>(undefined);
+	const [group, setGroup] = useState<{ readonly group: GroupId; readonly label: string } | undefined>(undefined);
 	// The link made, and the note it was made with.
 	const [made, setMade] = useState<{ readonly url: string; readonly note: string } | undefined>(undefined);
 	// A guest link was refused: Guests are taken out of here.
@@ -161,9 +161,9 @@ function GroupField({
 	group,
 	onGroup,
 }: {
-	readonly workspace: string;
-	readonly group: { readonly group: string; readonly label: string } | undefined;
-	readonly onGroup: (group: { readonly group: string; readonly label: string } | undefined) => void;
+	readonly workspace: WorkspaceId;
+	readonly group: { readonly group: GroupId; readonly label: string } | undefined;
+	readonly onGroup: (group: { readonly group: GroupId; readonly label: string } | undefined) => void;
 }) {
 	const { t } = useMessages(page);
 	return (

@@ -10,8 +10,10 @@ import {
 	defineRegistry,
 	type FacetSelf,
 	type Host,
+	type KindName,
 	type MessageData,
 	type P4Principal,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 
 /** One option's offer for one move: its line, whether it is on at first, and its step after the move. */
@@ -24,15 +26,15 @@ export type MoveOffer = {
 
 /** What an option is asked: the moved workspace, its kind, and where it goes; the page's host to hold through. */
 export type MoveOfferArgs = {
-	readonly workspace: string;
-	readonly kind: string;
-	readonly to: string;
+	readonly workspace: WorkspaceId;
+	readonly kind: KindName;
+	readonly to: WorkspaceId;
 	readonly host: Host<P4Principal>;
 };
 
 /** A workspace kind's plugin's option for moves of workspaces of `kinds` (see the file's head). */
 export type MoveOption = {
-	readonly kinds: readonly string[];
+	readonly kinds: readonly KindName[];
 	/** Its offer for this move, or `undefined` when it has nothing to offer. */
 	offer(args: MoveOfferArgs, context: Context): Promise<MoveOffer | undefined>;
 };

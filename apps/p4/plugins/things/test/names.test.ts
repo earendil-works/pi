@@ -11,15 +11,18 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
 import { BY, closeChecked, type HooksWorld, hooksWorld } from "./hooks-world.ts";
 
 let w: HooksWorld;
 
 /** A session (a workspace below Pi) named `name`, with Anna put in when `present`. */
-async function session(name: string, present: boolean): Promise<string> {
+async function session(name: string, present: boolean) {
 	return w.store(async (s, ctx) => {
-		const made = await s.makeWorkspace({ kind: "things.plain", workspace: w.pi, name, input: {}, by: BY }, ctx);
+		const made = await s.makeWorkspace(
+			{ kind: ids.kind("things.plain"), workspace: w.pi, name, input: {}, by: BY },
+			ctx,
+		);
 		if (present) await s.putParty({ workspace: made, party: { kind: "person", person: w.anna }, source: BY }, ctx);
 		return made;
 	});

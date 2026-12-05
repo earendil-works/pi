@@ -5,6 +5,7 @@
 
 import type { PluginScript } from "@earendil-works/chord/plugins/runtime";
 import type { CrossedError, CrossedReport, Runs } from "@earendil-works/chord/workers/child";
+import type { SessionId } from "./ids.ts";
 
 export {
 	type CrossedError,
@@ -24,7 +25,7 @@ export {
 export type ToWorker =
 	| {
 			readonly kind: "start";
-			readonly session: string;
+			readonly session: SessionId;
 			/** The worker's private directory: its store lives in it. */
 			readonly dir: string;
 			/** The name of the session's lock (Chord's `processLock`): the worker takes it before it opens its store. */

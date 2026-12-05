@@ -19,7 +19,7 @@
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, type Source } from "@earendil-works/p4/v1";
-import { type Browser, DESKTOP, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
+import { type Browser, DESKTOP, ids, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
 import type { ConversationView, EntryRecord } from "@earendil-works/p4/v1/worker";
 import { viewMapper } from "../plugins/sessions/image-references.ts";
 import { pageWorld } from "../plugins/things/test/page-world.ts";
@@ -99,7 +99,7 @@ for (const [name, viewport, slowdown] of [
 		const session = async (title: string) =>
 			world.store((store, ctx) =>
 				store.makeWorkspace(
-					{ kind: "sessions.session", workspace: world.team, name: title, input: {}, by: BY },
+					{ kind: ids.kind("sessions.session"), workspace: world.team, name: title, input: {}, by: BY },
 					ctx,
 				),
 			);

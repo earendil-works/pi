@@ -21,7 +21,7 @@ export function Start({ root, path }: { readonly root: string; readonly path: re
 		<div className={styles.screen} data-coding-start="">
 			<FirstLogin workspace={root} />
 			<Empty data="pick" text={t("pick")}>
-				<MakeButtons coding={root} data="start" ids={path.map((row) => row.id)} makes={makes} />
+				<MakeButtons coding={root} data="start" ids={path.map((row) => row.workspace)} makes={makes} />
 				<StartGear root={root} />
 			</Empty>
 		</div>

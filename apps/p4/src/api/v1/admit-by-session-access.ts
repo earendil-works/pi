@@ -35,7 +35,7 @@ export function admitBySessionAccess<C extends Contract>(Type: C): Admit<C, P4Pr
 			case "worker":
 				return constant(principal.session === session ? all : deny("a worker reaches no other session's objects"));
 			case "person": {
-				const answer = self.get(SessionAccess, { session, caller: callerKey(principal) }).answer;
+				const answer = self.get(SessionAccess, { session, callerKey: callerKey(principal) }).answer;
 				return self.derive([answer], ([given]) =>
 					given === null
 						? deny("no access to this session")

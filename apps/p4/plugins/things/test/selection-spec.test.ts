@@ -52,11 +52,11 @@ describe("a Selection written with tokens and helpers", () => {
 					sort: [{ by: "touchedAt", dir: "desc" }],
 				}).spec,
 				{
-					of: { kind: "kinds", kinds: [TestSession.name] },
+					rows: { kind: "kinds", kinds: [TestSession.name] },
 					depth: "here",
 					where: {
 						op: "or",
-						of: [
+						conditions: [
 							{ op: "since", field: "touchedAt" },
 							{ op: "attention", values: ["working", "needs-you", "failed"] },
 							{ op: "before", mark: ReadAt.name, field: "summary.answeredAt" },
@@ -74,11 +74,11 @@ describe("a Selection written with tokens and helpers", () => {
 					sort: [{ by: "name", dir: "asc" }],
 				}).spec,
 				{
-					of: { kind: "interface", name: Device.name },
+					rows: { kind: "interface", interface: Device.name },
 					depth: "everything",
 					where: {
 						op: "and",
-						of: [
+						conditions: [
 							{ op: "since", field: "madeAt" },
 							{ op: "before", mark: ReadAt.name, field: "touchedAt" },
 						],
@@ -88,7 +88,7 @@ describe("a Selection written with tokens and helpers", () => {
 			],
 			[
 				defineSelection("test.all", { kinds: "all", depth: "below", group: "kind", sort: [] }).spec,
-				{ of: { kind: "all" }, depth: "below", group: "kind", sort: [] },
+				{ rows: { kind: "all" }, depth: "below", group: "kind", sort: [] },
 			],
 		];
 		for (const [built, written] of table) assert.deepEqual(built, written);

@@ -41,7 +41,7 @@ async function person(name: string, workspace: string): Promise<P4Principal> {
 		await store.putParty({ workspace, party: { kind: "person", person: made }, source: BY }, context);
 		return made;
 	});
-	return { kind: "person", id, name };
+	return { kind: "person", person: id, name };
 }
 
 /**
@@ -76,7 +76,7 @@ const tick = (session: string, agent: string, principal: P4Principal, name: stri
 					{
 						workspace: session,
 						thing: agent,
-						party: { kind: "person", person: principal.kind === "person" ? principal.id : "" },
+						party: { kind: "person", person: principal.kind === "person" ? principal.person : "" },
 						tick: name,
 						gives,
 					},
@@ -120,7 +120,7 @@ describe("the route on the sessions plugin's SessionAccess", () => {
 		await tick(session, agent, ann, "send", true);
 		const probe = await (await t!.client(ann)).get(Probe, { session }, context);
 		assert.equal(probe.state.value.kind, "live");
-		await asServer((store) => store.setArchived({ parent: pi, thing: session, archived: true }, context));
+		await asServer((store) => store.setArchived({ parent: pi, workspace: session, archived: true }, context));
 		await until(probe.state, (state) => state.kind === "failed", within("Ann cut off", context));
 		const started = t!.workers.get(session);
 		await refused((await t!.client(ann)).get(Probe, { session }, context, { readyTimeout: 1000 }), "forbidden");

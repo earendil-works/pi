@@ -63,7 +63,7 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 				plugins: [],
 				// No app registered: the built-in global apps, Super Admin and Home, left out.
 				leaveOut: ["admin", "home"],
-				as: { kind: "person", id: "anna", name: "anna" },
+				as: { kind: "person", person: "anna", name: "anna" },
 				viewport: DESKTOP,
 			},
 			context,

@@ -25,14 +25,18 @@ import {
 	type Selection,
 	SelectionList,
 	type SelectionRow,
+	type ThingOrWorkspaceId,
 	touchedSince,
 	until,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { serveMarks, serveSelections } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
 import { foldName } from "../fold.ts";
+import { NO_PARENT } from "../tables.ts";
 import type { World as Engine } from "../world.ts";
 import type { Ref } from "../world-view.ts";
 import { TestSession } from "./kinds.ts";
@@ -83,35 +87,35 @@ const viewsPlugin = (views: readonly Selection[]): PluginFacet<P4Principal> => (
 let w: World;
 let engine: Engine;
 let store: Reference<typeof ThingsStore>;
-let pi: string;
+let pi: WorkspaceId;
 
 beforeEach(async () => {
 	({ w, engine } = await worldWithEngine(context, [viewsPlugin([Newest, Recent, ByPlace, Everything])]));
 	store = await w.host.get(ThingsStore, {}, context);
-	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 });
 
 afterEach(() => w.close(context));
 
-const plain = (parent: string, name: string) =>
-	store.makeWorkspace({ kind: "things.plain", workspace: parent, name, input: {}, by: BY }, context);
+const plain = (parent: WorkspaceId, name: string) =>
+	store.makeWorkspace({ kind: ids.kind("things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 
 /** A session named `name` in `parent`, touched at `at`. */
-async function session(parent: string, name: string, at: number): Promise<string> {
+async function session(parent: WorkspaceId, name: string, at: number) {
 	const id = await store.makeWorkspace(
 		{ kind: TestSession.name, workspace: parent, name, input: {}, by: BY },
 		context,
 	);
-	await store.setFacts({ kind: TestSession.name, row: id, touchedAt: at }, context);
+	await store.setFacts({ kind: TestSession.name, row: id, touchedAt: ids.epochMs(at) }, context);
 	return id;
 }
 
 /** A person put into each of `workspaces`: their principal and party. */
-async function person(name: string, ...workspaces: string[]) {
+async function person(name: string, ...workspaces: WorkspaceId[]) {
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	const party: Party = { kind: "person", person: id };
 	for (const workspace of workspaces) await store.putParty({ workspace, party, source: BY }, context);
-	const principal: P4Principal = { kind: "person", id, name };
+	const principal: P4Principal = { kind: "person", person: id, name };
 	return { id, party, principal };
 }
 
@@ -123,7 +127,7 @@ type Held = {
 };
 
 /**
- * Runs `fn` as `principal` holding Selection `selection` under `scope` on screen `view` from `since`, its list
+ * Runs `fn` as `principal` holding Selection `selection` under `scope` on screen `screen` from `since`, its list
  * followed.
  */
 function holding(
@@ -131,14 +135,18 @@ function holding(
 	{
 		selection,
 		scope,
-		view = "screen",
+		screen = "screen",
 		since = 0,
-	}: { selection: string; scope: string; view?: string; since?: number },
+	}: { selection: string; scope: WorkspaceId; screen?: string; since?: number },
 	fn: (held: Held, ctx: Ctx<P4Principal>) => Promise<void>,
 ): Promise<void> {
 	return w.host.root(
 		async (ctx) => {
-			const ref = await ctx.get(SelectionList, { view, selection, scope, since }, { readyTimeout: 500 });
+			const ref = await ctx.get(
+				SelectionList,
+				{ screen, selection, scope, since: ids.epochMs(since) },
+				{ readyTimeout: 500 },
+			);
 			(await ref.list.watch(ctx)).start(async () => {});
 			await until(ref.list, (list) => list !== undefined, within("the first page", ctx));
 			const rows = () => ref.list.value.rows;
@@ -186,7 +194,7 @@ describe("who holds a World view", () => {
 			"selectionOwners",
 		);
 		const owner = await store.machineOwner({}, context);
-		const principal: P4Principal = { kind: "person", id: owner.person, name: owner.name };
+		const principal: P4Principal = { kind: "person", person: owner.person, name: owner.name };
 		await holding(principal, { selection: Everything.name, scope: pi }, async (held) => {
 			assert.ok(names(held.rows()).includes("Team"));
 		});
@@ -214,19 +222,23 @@ describe("a screen's since", () => {
 		const team = await plain(pi, "Team");
 		const ann = await person("Ann", team);
 		for (let i = 0; i < 6; i++) await session(team, `S${i}`, 10 * i);
-		await holding(ann.principal, { selection: Recent.name, scope: team, since: 25, view: "one" }, async (one) => {
-			await holding(ann.principal, { selection: Recent.name, scope: team, since: 25, view: "two" }, async (two) => {
-				assert.equal(engine.views.held().views, 1);
-				assert.deepEqual(names(two.rows()), names(one.rows()));
-				await holding(
-					ann.principal,
-					{ selection: Recent.name, scope: team, since: 45, view: "three" },
-					async (three) => {
-						assert.equal(engine.views.held().views, 2);
-						assert.deepEqual([one.rows().length, three.rows().length], [3, 1]);
-					},
-				);
-			});
+		await holding(ann.principal, { selection: Recent.name, scope: team, since: 25, screen: "one" }, async (one) => {
+			await holding(
+				ann.principal,
+				{ selection: Recent.name, scope: team, since: 25, screen: "two" },
+				async (two) => {
+					assert.equal(engine.views.held().views, 1);
+					assert.deepEqual(names(two.rows()), names(one.rows()));
+					await holding(
+						ann.principal,
+						{ selection: Recent.name, scope: team, since: 45, screen: "three" },
+						async (three) => {
+							assert.equal(engine.views.held().views, 2);
+							assert.deepEqual([one.rows().length, three.rows().length], [3, 1]);
+						},
+					);
+				},
+			);
 		});
 		await eventually(
 			() => engine.views.held().views,
@@ -255,27 +267,33 @@ describe("the order a row carries", () => {
 	it("restores a list's kept end exactly after its objects restart, a mark and a rename having crossed it: no row missed or twice", async () => {
 		const team = await plain(pi, "Team");
 		const ann = await person("Ann", team);
-		const ids: string[] = [];
-		for (let i = 0; i < 80; i++) ids.push(await session(team, `S${String(i).padStart(2, "0")}`, i));
+		const idList: ThingOrWorkspaceId[] = [];
+		for (let i = 0; i < 80; i++) idList.push(await session(team, `S${String(i).padStart(2, "0")}`, i));
 		await holding(ann.principal, { selection: ByPlace.name, scope: team }, async (held, ctx) => {
 			assert.equal(held.rows().length, 50);
 			// A row behind the end pinned (to the top), one inside renamed past it.
 			// A workspace's own row is marked as seen in it.
-			const pinned = ids[70]!;
+			const pinned = idList[70]!;
 			await store.setMark(
-				{ person: ann.id, workspace: pinned, row: pinned, mark: Pinned.name, value: true },
+				{
+					person: ann.id,
+					workspace: ids.workspace(pinned),
+					row: ids.thing(pinned),
+					mark: Pinned.name,
+					value: true,
+				},
 				context,
 			);
-			await store.rename({ thing: ids[3]!, name: "Zz" }, context);
-			await until(held.ref.list, (list) => list.rows[0]?.id === ids[70], within("the pin", ctx));
+			await store.rename({ thing: idList[3]!, name: "Zz" }, context);
+			await until(held.ref.list, (list) => list.rows[0]?.row === idList[70], within("the pin", ctx));
 			// The things plugin reloaded: the list's objects restart and open through the end they kept.
 			await w.reload("@earendil-works/p4-things", ctx);
 			await until(held.ref.state, (state) => state.kind === "live", within("live again", ctx));
 			const all = await held.all();
 			// The pinned one first, then by name: the renamed one last.
-			const expected = [ids[70]!, ...ids.filter((_, i) => i !== 70 && i !== 3), ids[3]!];
+			const expected = [idList[70]!, ...idList.filter((_, i) => i !== 70 && i !== 3), idList[3]!];
 			assert.deepEqual(
-				all.map(({ id }) => id),
+				all.map(({ row }) => row),
 				expected,
 			);
 		});
@@ -286,8 +304,8 @@ describe("a screen across its objects' restart", () => {
 	it("keeps its rows and its window's end, its `since` a param its objects restart with", async () => {
 		const team = await plain(pi, "Team");
 		const ann = await person("Ann", team);
-		const ids: string[] = [];
-		for (let i = 0; i < 70; i++) ids.push(await session(team, `S${String(i).padStart(2, "0")}`, i));
+		const idList: ThingOrWorkspaceId[] = [];
+		for (let i = 0; i < 70; i++) idList.push(await session(team, `S${String(i).padStart(2, "0")}`, i));
 		await holding(ann.principal, { selection: Recent.name, scope: team, since: 9 }, async (held, ctx) => {
 			// Since 9: the 60 touched after it, by activity, every page loaded.
 			assert.equal((await held.all()).length, 60);
@@ -297,8 +315,8 @@ describe("a screen across its objects' restart", () => {
 			await until(held.ref.list, (list) => list.rows.length === 60, within("the rows since", ctx));
 			assert.equal(held.ref.list.value.moreAfter, false);
 			assert.deepEqual(
-				held.rows().map(({ id }) => id),
-				ids.slice(10).reverse(),
+				held.rows().map(({ row }) => row),
+				idList.slice(10).reverse(),
 			);
 		});
 	});
@@ -312,7 +330,7 @@ describe("a registration that changes", () => {
 		await session(team, "B", 2);
 		const calls: OrderedValueCall<Ref>[] = [];
 		const hold = (await engine.attachView(
-			{ selection: Newest.name, person: ann.id, scope: team, since: 0 },
+			{ selection: Newest.name, person: ann.id, scope: team, since: ids.epochMs(0) },
 			{ advance: (call) => void calls.push(call), end: () => {} },
 		))!;
 		assert.deepEqual(
@@ -343,7 +361,7 @@ describe("a registration that changes", () => {
 		await session(team, "B", 2);
 		await store.setMark({ person: ann.id, workspace: a, row: a, mark: Pinned.name, value: true }, context);
 		const hold = (await engine.attachView(
-			{ selection: Newest.name, person: ann.id, scope: team, since: 0 },
+			{ selection: Newest.name, person: ann.id, scope: team, since: ids.epochMs(0) },
 			{ advance: () => {}, end: () => {} },
 		))!;
 		const shown = () => hold.value.map((ref) => hold.project(ref).name).join();

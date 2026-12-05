@@ -11,9 +11,9 @@ import { type Senders, sameAuthor, senderOf } from "../senders.ts";
 /** Anna reads; the page knows Leo's name now. */
 const SENDERS: Senders = { reader: "anna", nameOf: (person) => (person === "leo" ? "Leo" : undefined) };
 
-const anna: InputAuthor = { kind: "person", id: "anna", name: "Anna" };
-const leo: InputAuthor = { kind: "person", id: "leo", name: "Leo (then)" };
-const mara: InputAuthor = { kind: "person", id: "mara", name: "Mara" };
+const anna: InputAuthor = { kind: "person", person: "anna", name: "Anna" };
+const leo: InputAuthor = { kind: "person", person: "leo", name: "Leo (then)" };
+const mara: InputAuthor = { kind: "person", person: "mara", name: "Mara" };
 const report: InputAuthor = { kind: "subagent", conversation: "3", name: "reviewer", outcome: "failed" };
 const coordinator: InputAuthor = { kind: "agent", session: "s2", name: "Deploy fix" };
 

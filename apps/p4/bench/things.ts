@@ -37,12 +37,14 @@ import { parseArgs } from "node:util";
 import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
 import {
 	allow,
+	type CallerKey,
 	type Contract,
 	constant,
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
 	defineThing,
+	type GroupId,
 	type Host,
 	local,
 	memoryLinkPair,
@@ -52,19 +54,27 @@ import {
 	openStore,
 	type P4Principal,
 	type ParamsOf,
+	type PersonId,
 	PickerList,
 	type Reference,
 	Server,
+	type SessionId,
 	sqliteBackend,
 	str,
+	type ThingId,
+	type ThingOrWorkspaceId,
 	until,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { InMemoryTelemetryContext, NOOP_TELEMETRY_CONTEXT, type TelemetryContext } from "@earendil-works/pi-telemetry";
 import { Gives, OneThing, Things, ThingsStore, type TickInput } from "../plugins/things/contract.server.ts";
 import type { Caller, CleanupSource, ManagedBy, Party, Source } from "../plugins/things/contract.ts";
+import { callerKeyOf, sessionOf } from "../plugins/things/contract.ts";
 import { Group } from "../plugins/things/group.ts";
 import { MAKE_ANY, mayMake } from "../plugins/things/makes.ts";
 import thingsServer from "../plugins/things/server.ts";
+import { NO_PARENT } from "../plugins/things/tables.ts";
 import {
 	Address,
 	DEVICE_BUILDS,
@@ -90,33 +100,33 @@ type BenchSide = {
 	readonly host: Host<P4Principal>;
 	readonly contract: Contract;
 	readonly boardPlugin: string;
-	readonly pi: string;
-	space(name: string, parent: string, by: Source): Promise<string>;
-	board(workspace: string, by: Source): Promise<string>;
-	person(name: string, madeBy: Source): Promise<string>;
-	group(name: string, managedBy: ManagedBy, outside: boolean): Promise<string>;
-	addToGroup(group: string, person: string, source: Source): Promise<unknown>;
-	putParty(workspace: string, party: Party, source: Source): Promise<unknown>;
+	readonly pi: WorkspaceId;
+	space(name: string, parent: WorkspaceId, by: Source): Promise<WorkspaceId>;
+	board(workspace: WorkspaceId, by: Source): Promise<ThingId>;
+	person(name: string, madeBy: Source): Promise<PersonId>;
+	group(name: string, managedBy: ManagedBy, outside: boolean): Promise<GroupId>;
+	addToGroup(group: GroupId, person: PersonId, source: Source): Promise<unknown>;
+	putParty(workspace: WorkspaceId, party: Party, source: Source): Promise<unknown>;
 	setTicks(source: Source, grants: TickInput[]): Promise<unknown>;
-	removeWorkspace(workspace: string): Promise<unknown>;
+	removeWorkspace(workspace: WorkspaceId): Promise<unknown>;
 	deleteEverythingFrom(source: CleanupSource): Promise<unknown>;
-	parentOf(workspace: string): Promise<string>;
+	parentOf(workspace: WorkspaceId): Promise<WorkspaceId>;
 	/** The boards `workspace` gives `caller` (a caller key) now. */
-	boards(workspace: string, caller: string): Promise<string[]>;
+	boards(workspace: WorkspaceId, caller: CallerKey): Promise<ThingId[]>;
 	/** The machine owner's person. */
-	owner(): Promise<string>;
+	owner(): Promise<PersonId>;
 	/**
 	 * How many parties the picker offers person `person` (holding Manage people there) in `workspace`: its list held
 	 * (the offer computed whole) and read to its end.
 	 */
-	picker(workspace: string, person: string): Promise<number>;
+	picker(workspace: WorkspaceId, person: PersonId): Promise<number>;
 	/** The side's `Group` contract (params `{ group }`). */
 	readonly groupContract: Contract;
 	reloadThings(): Promise<void>;
 	/** A rename. */
-	rename(thing: string, name: string): Promise<unknown>;
+	rename(thing: ThingOrWorkspaceId, name: string): Promise<unknown>;
 	/** A link by server code, or by `caller` (then linking's check runs). */
-	link(workspace: string, thing: string, caller?: Caller): Promise<unknown>;
+	link(workspace: WorkspaceId, thing: ThingId, caller?: Caller): Promise<unknown>;
 	/**
 	 * The device interface's plugins and the remote device's plain twin loaded, after the seed's measures: the remote
 	 * device's plugin `installed`, `uninstalled`, or `renewed` (reloaded, installed as before).
@@ -470,7 +480,7 @@ async function p4Side(telemetry: TelemetryContext): Promise<BenchSide> {
 	];
 	await host.load(plugins, context);
 	let s = await host.get(ThingsStore, {}, context);
-	const pi = (await s.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	const pi = (await s.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 	return {
 		name: "p4",
 		host,
@@ -478,7 +488,7 @@ async function p4Side(telemetry: TelemetryContext): Promise<BenchSide> {
 		boardPlugin: BOARD_PLUGIN,
 		pi,
 		space: (name, parent, by) =>
-			s.makeWorkspace({ kind: "things.plain", workspace: parent, name, input: {}, by }, context),
+			s.makeWorkspace({ kind: ids.kind("things.plain"), workspace: parent, name, input: {}, by }, context),
 		board: (workspace, by) => s.make({ kind: Board.name, name: "t", workspace, input: {}, by }, context),
 		person: (name, madeBy) => s.createPerson({ name, madeBy }, context),
 		group: (name, managedBy, outside) => s.makeGroup({ name, managedBy, outside }, context),
@@ -489,10 +499,11 @@ async function p4Side(telemetry: TelemetryContext): Promise<BenchSide> {
 		deleteEverythingFrom: (source) => s.deleteEverythingFrom({ source }, context),
 		parentOf: async (workspace) => (await s.workspaces.one.page({ workspace }, 1, context)).items[0]!.parent,
 		boards: async (workspace, caller) => {
-			const gives = await host.get(Gives, { workspace, caller }, context);
+			const gives = await host.get(Gives, { workspace, callerKey: caller }, context);
+			// The answers are keyed by thing id: `Object.entries` gives the keys back as text.
 			const boards = Object.entries(gives.answers.value)
 				.filter(([, answer]) => answer.kind === Board.name)
-				.map(([thing]) => thing);
+				.map(([thing]) => thing as ThingId);
 			gives.release();
 			return boards;
 		},
@@ -530,23 +541,23 @@ async function p4Side(telemetry: TelemetryContext): Promise<BenchSide> {
 }
 
 /** A holder of S2: its principal, where it holds, what. */
-type Holder = { readonly principal: P4Principal; readonly workspace: string; readonly things: string[] };
+type Holder = { readonly principal: P4Principal; readonly workspace: WorkspaceId; readonly things: ThingId[] };
 
 /** S2 written through the side's store; who holds what. */
 async function seed(side: BenchSide) {
 	const { pi } = side;
-	const piThings: string[] = [];
+	const piThings: ThingId[] = [];
 	for (let i = 0; i < 30; i++) piThings.push(await side.board(pi, BY));
-	const persons: string[] = [];
+	const persons: PersonId[] = [];
 	for (let i = 0; i < 50; i++) persons.push(await side.person(`p${i}`, BY));
-	const groups: string[] = [];
+	const groups: GroupId[] = [];
 	for (let i = 0; i < 10; i++) {
 		const group = await side.group(`g${i}`, { kind: "people" }, false);
 		groups.push(group);
 		for (let j = 0; j < 10; j++) await side.addToGroup(group, persons[(i * 5 + j) % 50]!, BY);
 	}
 	const org = await side.space("Org", pi, BY);
-	const sessions: { id: string; team: number; things: string[] }[] = [];
+	const sessions: { id: SessionId; team: number; things: ThingId[] }[] = [];
 	for (let team = 0; team < 5; team++) {
 		const t = await side.space(`team${team}`, org, BY);
 		for (let i = 0; i < 3; i++) await side.board(t, BY);
@@ -556,7 +567,7 @@ async function seed(side: BenchSide) {
 			const p = await side.space(`project${project}`, t, BY);
 			for (let i = 0; i < 2; i++) await side.board(p, BY);
 			for (let n = 0; n < 100; n++) {
-				const id = await side.space(`s${n}`, p, BY);
+				const id = sessionOf(await side.space(`s${n}`, p, BY));
 				await side.putParty(id, { kind: "agent", session: id }, BY);
 				sessions.push({
 					id,
@@ -571,14 +582,14 @@ async function seed(side: BenchSide) {
 		holders.push({
 			principal: { kind: "worker", session: session.id },
 			workspace: session.id,
-			things: await side.boards(session.id, `worker:${session.id}`),
+			things: await side.boards(session.id, callerKeyOf({ kind: "agent", session: session.id })),
 		});
 	}
 	for (let i = 0; i < 30; i++) {
 		const session = sessions[(i * 67) % sessions.length]!;
 		const person = persons[(session.team * 10 + (i % 10)) % 50]!;
 		holders.push({
-			principal: { kind: "person", id: person, name: "p" },
+			principal: { kind: "person", person: person, name: "p" },
 			workspace: session.id,
 			things: [...piThings.slice(0, 12), ...session.things],
 		});
@@ -597,8 +608,8 @@ async function clientOf(server: Host<P4Principal>, principal: P4Principal): Prom
 }
 
 /** How many parties p4's picker (`PickerList`) offers `person` in `workspace`: held from a client, whole. */
-async function pickerOffered(server: Host<P4Principal>, workspace: string, person: string): Promise<number> {
-	const client = await clientOf(server, { kind: "person", id: person, name: person });
+async function pickerOffered(server: Host<P4Principal>, workspace: WorkspaceId, person: PersonId): Promise<number> {
+	const client = await clientOf(server, { kind: "person", person: person, name: person });
 	const ref = client.hold(PickerList, { workspace, purpose: "people" }, context);
 	const watch = await ref.list.watch(context);
 	watch.start(async () => {});
@@ -643,7 +654,7 @@ async function measure(which: SideName, recording: "none" | "recorded"): Promise
 	const before = await heap();
 	const reads = counted("things.access.reads");
 	const t0 = performance.now();
-	const held: { principal: P4Principal; thing: string; ref: Reference<typeof Board.contract> }[] = [];
+	const held: { principal: P4Principal; thing: ThingId; ref: Reference<typeof Board.contract> }[] = [];
 	for (const [i, { principal, workspace, things }] of holders.entries()) {
 		for (const thing of things) {
 			held.push({
@@ -691,10 +702,10 @@ async function measure(which: SideName, recording: "none" | "recorded"): Promise
 async function changes(
 	side: BenchSide,
 	contract: Contract,
-	held: readonly { principal: P4Principal; thing: string; ref: Reference<typeof Board.contract> }[],
-	piThings: readonly string[],
-	sessions: readonly { id: string; things: string[] }[],
-	persons: readonly string[],
+	held: readonly { principal: P4Principal; thing: ThingId; ref: Reference<typeof Board.contract> }[],
+	piThings: readonly ThingId[],
+	sessions: readonly { id: SessionId; things: ThingId[] }[],
+	persons: readonly PersonId[],
 	counted: (name: string) => number,
 ): Promise<Samples> {
 	const plugin: Source = { kind: "plugin", plugin: side.boardPlugin };
@@ -765,7 +776,7 @@ async function changes(
 	const starts: number[] = [];
 	for (const session of sessions.filter((_, i) => i % 20 === 10).slice(0, 10)) {
 		const q0 = performance.now();
-		const mine = await side.boards(session.id, `worker:${session.id}`);
+		const mine = await side.boards(session.id, callerKeyOf({ kind: "agent", session: session.id }));
 		questions.push(performance.now() - q0);
 		const client = await clientOf(side.host, { kind: "worker", session: session.id });
 		const s0 = performance.now();
@@ -794,8 +805,8 @@ async function changes(
 	}
 	const cleanups: number[] = [];
 	for (let round = 0; round < 10; round++) {
-		const share: CleanupSource = { kind: "thing", thing: `share-${round}` };
-		const group = await side.group("guests", { kind: "thing", thing: `share-${round}` }, true);
+		const share: CleanupSource = { kind: "thing", thing: ids.thing(`share-${round}`) };
+		const group = await side.group("guests", { kind: "thing", thing: ids.thing(`share-${round}`) }, true);
 		await side.putParty(project, { kind: "group", group }, share);
 		for (let i = 0; i < 50; i++) await side.addToGroup(group, await side.person(`guest ${i}`, share), share);
 		const d0 = performance.now();
@@ -824,9 +835,9 @@ async function changes(
  */
 async function people(
 	side: BenchSide,
-	groups: readonly string[],
-	sessions: readonly { id: string; things: string[] }[],
-	held: readonly { principal: P4Principal; thing: string; ref: Reference<typeof Board.contract> }[],
+	groups: readonly GroupId[],
+	sessions: readonly { id: SessionId; things: ThingId[] }[],
+	held: readonly { principal: P4Principal; thing: ThingId; ref: Reference<typeof Board.contract> }[],
 	counted: (name: string) => number,
 ): Promise<Samples> {
 	const { pi } = side;
@@ -837,7 +848,7 @@ async function people(
 		{ workspace: pi, thing: pi, party: { kind: "person", person: pia }, tick: "managePeople", gives: true },
 	]);
 	const owner = await side.owner();
-	const pickers = async (person: string) => {
+	const pickers = async (person: PersonId) => {
 		const times: number[] = [];
 		let offered = 0;
 		for (let round = 0; round < 10; round++) {
@@ -852,7 +863,7 @@ async function people(
 	// Pia holds 15 groups: the 10 put into the teams (she sees them, present in Pi) and 5 put nowhere (denied).
 	const nowhere: string[] = [];
 	for (let i = 0; i < 5; i++) nowhere.push(await side.group(`nowhere${i}`, { kind: "people" }, false));
-	const client = await clientOf(side.host, { kind: "person", id: pia, name: "Pia" });
+	const client = await clientOf(side.host, { kind: "person", person: pia, name: "Pia" });
 	const attachReads = counted("things.access.reads");
 	const attachRows = counted("things.access.rows");
 	const a0 = performance.now();
@@ -886,7 +897,7 @@ async function people(
 	for (let i = 0; i < 30; i++) {
 		const id = await side.person(`watcher ${i}`, BY);
 		await side.putParty(shared.id, { kind: "person", person: id }, BY);
-		const watcher = await clientOf(side.host, { kind: "person", id, name: `watcher ${i}` });
+		const watcher = await clientOf(side.host, { kind: "person", person: id, name: `watcher ${i}` });
 		watchers.push(watcher);
 		watching.push(watcher.hold(side.groupContract, { group: g } as never, context));
 	}
@@ -924,7 +935,7 @@ async function bigGroup(side: BenchSide): Promise<Samples> {
 	const group = await side.group("big", { kind: "people" }, false);
 	for (let i = 0; i < 1000; i++) await side.addToGroup(group, await side.person(`member ${i}`, BY), BY);
 	const owner = await side.owner();
-	const client = await clientOf(side.host, { kind: "person", id: owner, name: "Owner" });
+	const client = await clientOf(side.host, { kind: "person", person: owner, name: "Owner" });
 	const ref = client.hold(side.groupContract, { group } as never, context) as never as Reference<typeof Group>;
 	const watch = await ref.members.watch(context);
 	watch.start(async () => {});
@@ -951,8 +962,8 @@ async function bigGroup(side: BenchSide): Promise<Samples> {
  */
 async function leafCommits(
 	side: BenchSide,
-	leaf: { id: string; things: string[] },
-	held: readonly { principal: P4Principal; thing: string; ref: Reference<typeof Board.contract> }[],
+	leaf: { id: SessionId; things: ThingId[] },
+	held: readonly { principal: P4Principal; thing: ThingId; ref: Reference<typeof Board.contract> }[],
 	counted: (name: string) => number,
 ): Promise<{ ms: number[]; reads: number; rows: number }> {
 	const holder = held.find(({ principal, thing }) => principal.kind === "worker" && thing === leaf.things[0])?.ref;
@@ -995,7 +1006,7 @@ async function leafCommits(
 async function implementingHolds(
 	side: BenchSide,
 	devices: BenchSide["devices"],
-	sessions: readonly { id: string }[],
+	sessions: readonly { id: SessionId }[],
 ): Promise<Samples> {
 	await devices("installed");
 	const store = await side.host.get(ThingsStore, {}, context);
@@ -1009,7 +1020,7 @@ async function implementingHolds(
 	);
 	store.release();
 	/** The heap per holder of `thing` of `contract`, 1,000 session agents each holding it live. */
-	const perHolder = async (contract: Contract, thing: string) => {
+	const perHolder = async (contract: Contract, thing: ThingId) => {
 		const release = Promise.withResolvers<void>();
 		const roots: Promise<unknown>[] = [];
 		// The remote device records each build (`DEVICE_BUILDS`), the twin nothing: neither endpoint counts the record.
@@ -1062,8 +1073,8 @@ async function implementingHolds(
 async function workspaceRows(
 	side: BenchSide,
 	area: (installed: boolean) => Promise<void>,
-	sessions: readonly { id: string }[],
-	persons: readonly string[],
+	sessions: readonly { id: SessionId }[],
+	persons: readonly PersonId[],
 	counted: (name: string) => number,
 ): Promise<Samples> {
 	const store = await side.host.get(ThingsStore, {}, context);
@@ -1112,7 +1123,7 @@ async function workspaceRows(
 	for (let round = 0; round < 10; round++) {
 		const archived = round % 2 === 0;
 		const t0 = performance.now();
-		await store.setArchived({ parent: org, thing: team, archived }, context);
+		await store.setArchived({ parent: org, workspace: team, archived }, context);
 		archiveCommits.push(performance.now() - t0);
 		// Archived, the subtree is no workspace of anyone's: its holders are denied; restored, let in again.
 		const state = archived ? "failed" : "live";
@@ -1135,11 +1146,11 @@ async function workspaceRows(
 	// The own answer at each depth (Org 1 to a session 4), warm: the access walk up the loaded path.
 	const perDepth: Samples = {};
 	for (const [depth, workspace] of [org, team, project, sessions[0]!.id].entries()) {
-		await store.answerOf({ workspace, thing: workspace, caller: "server" }, context);
+		await store.answerOf({ workspace, thing: workspace, callerKey: callerKeyOf({ kind: "server" }) }, context);
 		const calls: number[] = [];
 		for (let round = 0; round < 200; round++) {
 			const a0 = performance.now();
-			await store.answerOf({ workspace, thing: workspace, caller: "server" }, context);
+			await store.answerOf({ workspace, thing: workspace, callerKey: callerKeyOf({ kind: "server" }) }, context);
 			calls.push(performance.now() - a0);
 		}
 		perDepth[`ownAnswerDepth${depth + 1}Ms`] = calls;
@@ -1193,7 +1204,7 @@ async function workspaceRows(
 async function kindReinstall(
 	side: BenchSide,
 	devices: BenchSide["devices"],
-	sessions: readonly { id: string }[],
+	sessions: readonly { id: SessionId }[],
 ): Promise<Samples> {
 	await devices("installed");
 	const store = await side.host.get(ThingsStore, {}, context);
@@ -1274,7 +1285,7 @@ async function kindReinstall(
 async function renameAndLink(
 	side: BenchSide,
 	contract: Contract,
-	sessions: readonly { id: string }[],
+	sessions: readonly { id: SessionId }[],
 	counted: (name: string) => number,
 ): Promise<Samples> {
 	const thing = await side.board(side.pi, BY);

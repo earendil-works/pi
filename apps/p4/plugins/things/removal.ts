@@ -13,13 +13,14 @@ import {
 	type Ctx,
 	defineJob,
 	type JobHandle,
+	KindName,
 	obj,
 	type P4Principal,
 	type Static,
 	type StoreSelf,
-	str,
 	type Tx,
 	untilAborted,
+	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { ServerHooks } from "./hooks.ts";
 import {
@@ -36,7 +37,7 @@ import {
  * A workspace being removed, with its workspace kind (its line is cut in the removal's commit, so its kind is kept here
  * for its delete hook): what is under it is cleared in background commits, found by parent.
  */
-export const RemoveArgs = obj({ workspace: str(), kind: str(), ...CHAINED });
+export const RemoveArgs = obj({ workspace: WorkspaceId, kind: KindName, ...CHAINED });
 
 /** What a `things.remove` run clears (see `RemoveArgs`). */
 export type RemoveArgs = Static<typeof RemoveArgs>;
@@ -51,7 +52,7 @@ export const Remove = defineJob("things.remove", {
 });
 
 /** A workspace gone (cleared) whose kinds are told. */
-export const GoneArgs = obj({ workspace: str(), ...CHAINED });
+export const GoneArgs = obj({ workspace: WorkspaceId, ...CHAINED });
 
 /** What a `things.gone` run tells (see `GoneArgs`). */
 export type GoneArgs = Static<typeof GoneArgs>;
@@ -71,17 +72,17 @@ export type RemovalStore = {
 	 * A workspace below `workspace` with no workspace below it, if any (the named query `workspaces.children`, one keyed
 	 * read a level): the sweep's next, deepest first, so every line it leaves still names its parent.
 	 */
-	below(workspace: string, ctx: Ctx<P4Principal>): Promise<string | undefined>;
+	below(workspace: WorkspaceId, ctx: Ctx<P4Principal>): Promise<WorkspaceId | undefined>;
 	/**
 	 * Clears workspace `workspace` in one write: everything written there and its line (if still there); its kind's
 	 * delete hook and its telling started. `kind` is its workspace kind when its line was cut (else read from its line).
 	 */
-	clear(workspace: string, kind: string | undefined, ctx: Ctx<P4Principal>): Promise<void>;
+	clear(workspace: WorkspaceId, kind: KindName | undefined, ctx: Ctx<P4Principal>): Promise<void>;
 	readonly hooks: HooksRegistry;
 	/** Who gives a `workspaceGone` now: the names of the kinds with one. */
-	workspaceGoneNames(): readonly string[];
+	workspaceGoneNames(): readonly KindName[];
 	/** The `workspaceGone` kind `kind` gives now, if it still does: looked up as it is called, never kept across an await. */
-	workspaceGoneOf(kind: string): NonNullable<ServerHooks<unknown>["workspaceGone"]> | undefined;
+	workspaceGoneOf(kind: KindName): NonNullable<ServerHooks<unknown>["workspaceGone"]> | undefined;
 	/** The incarnation of this process (the store's own context's, `incarnationOf`). */
 	incarnation(): string;
 };
@@ -91,7 +92,7 @@ export type Removal = {
 	/** In `tx`: workspace `workspace`, whose line `tx` cuts, is cleared after the commit. */
 	removeIn(tx: Tx, args: RemoveArgs): void;
 	/** In `tx`: every kind is told workspace `workspace`, which `tx` clears, is gone. */
-	goneIn(tx: Tx, workspace: string): void;
+	goneIn(tx: Tx, workspace: WorkspaceId): void;
 };
 
 /** Declares the things store's `things.remove` and `things.gone` jobs on `self` (see the file's head). */

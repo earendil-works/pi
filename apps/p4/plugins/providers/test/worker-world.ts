@@ -60,7 +60,7 @@ export async function workerWorld(server: Host<P4Principal>, session: string, co
 	const dir = await mkdtemp(join(tmpdir(), "p4-providers-worker-"));
 	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(join(dir, "store.sqlite"))), context);
 	const host = createHost<P4Principal>({
-		address: Session({ id: session }),
+		address: Session({ session: session }),
 		principal: { kind: "worker", session },
 		store,
 		readyTimeout: 5000,

@@ -12,6 +12,7 @@ import {
 	contribute,
 	defineFacet,
 	type Reference,
+	type SessionId,
 	until,
 } from "@earendil-works/p4/v1";
 import { ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";
@@ -40,7 +41,7 @@ export default defineFacet((host) => {
 		self.contribute(ServerCommands, {
 			name: "hbench.start",
 			run: async (ctx) => {
-				const session = `hbench-${held.length + 1}`;
+				const session = `hbench-${held.length + 1}` as SessionId;
 				// Held past the command's answer, until this object ends.
 				const bench = runtime.value.host.hold(HBench, { session }, BACKGROUND_CONTEXT);
 				held.push(bench);

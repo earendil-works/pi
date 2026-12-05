@@ -21,11 +21,11 @@ import {
 	local,
 	PluginError,
 	type StoreSelf,
-	str,
 } from "@earendil-works/chord";
 import type { Context } from "@earendil-works/chord/context";
 import type { NativeWatchable } from "@earendil-works/chord/watch";
 import type { P4Principal } from "../../app.ts";
+import { SessionId } from "./ids.ts";
 
 // Everything of Chord's root; the names this module defines itself (`defineFacet`) win over a same-named export of
 // Chord's.
@@ -99,8 +99,8 @@ export {
 	Party,
 	partyKey,
 	Source,
+	sessionOf,
 	sourceKey,
-	VIEW_ID_PATTERN,
 } from "../../../plugins/things/contract.ts";
 export { DefaultApp } from "../../../plugins/things/default-app.ts";
 export { Group } from "../../../plugins/things/group.ts";
@@ -111,7 +111,7 @@ export {
 	type ThingInterface,
 } from "../../../plugins/things/interface.ts";
 export type { InterfaceGranted, InterfaceRef } from "../../../plugins/things/interface-ref.ts";
-export { defineThing, type ThingKind } from "../../../plugins/things/kind.ts";
+export { defineThing, type IdOf, idOf, type ThingKind } from "../../../plugins/things/kind.ts";
 export { KindView, ThingKindsView } from "../../../plugins/things/kinds-view.ts";
 export {
 	AgentsPage,
@@ -179,6 +179,29 @@ export {
 	TOKEN_PROTOCOL,
 } from "../../app.ts";
 export { checkValue } from "./check-value.ts";
+export {
+	CallerKey,
+	EpochMs,
+	epochNow,
+	FolderPath,
+	GroupId,
+	ItemKey,
+	KindName,
+	LinkKey,
+	ManagedByKey,
+	PartyKey,
+	PersonId,
+	PI_WORKSPACE,
+	SelectionRowKey,
+	SessionId,
+	SourceKey,
+	ThingId,
+	ThingOrWorkspaceId,
+	VIEW_ID_PATTERN,
+	ViewId,
+	WorkspaceId,
+	WorkspacePath,
+} from "./ids.ts";
 export { type WithTicks, withTicks } from "./with-ticks.ts";
 
 /** Defines a facet of p4: its factories get p4's principals. */
@@ -190,7 +213,7 @@ export function defineFacet(setup: (host: FacetHost<P4Principal>, self: FacetSel
 export const Server = hostKind("server");
 
 /** A session: a worker process of its own, with its own store. */
-export const Session = hostKind("session", { id: str() });
+export const Session = hostKind("session", { session: SessionId });
 
 /**
  * Serves a host-lifetime local object named `name` with no members, whose factory only calls `register(self)`: what it

@@ -14,18 +14,22 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	isChordError,
+	type KindName,
 	method,
 	obj,
 	type Reference,
 	str,
 	until,
 	Workspace,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
 import { KindHooks, OneThing, ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
 import { defineThing } from "../kind.ts";
 import { OneSeeding } from "../one.ts";
+import { NO_PARENT } from "../tables.ts";
 import { thingInterface } from "../thing-interface.ts";
 import { thingServer } from "../thing-server.ts";
 import { DEVICE_HOOKS, DEVICES, Device, Local, NO_REMOTE, REMOTE, Remote } from "./devices.ts";
@@ -38,12 +42,12 @@ const label = (key: string) => ({ namespace: "test", key, params: [] });
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
-let pi: string;
+let pi: WorkspaceId;
 
 beforeEach(async () => {
 	w = await world(context);
 	store = await w.host.get(ThingsStore, {}, context);
-	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 	HOOKS.length = 0;
 });
 
@@ -70,12 +74,12 @@ async function machineWorld(t: TestContext, calls: string[]) {
 	const at = await world(context, [{ name: "machine", facet }]);
 	t.after(() => at.close(context));
 	const things = await at.host.get(ThingsStore, {}, context);
-	const root = (await things.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	const root = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 	return { w: at, store: things, pi: root, facet };
 }
 
 /** Kind `kind`'s one thing once `OneThing` names it. */
-async function oneThing(at: World, kind: string): Promise<string> {
+async function oneThing(at: World, kind: KindName) {
 	const one = await at.host.get(OneThing, { kind }, context);
 	const thing = await until(one.thing, (id) => id !== "", within("the one thing", context));
 	one.release();
@@ -129,7 +133,7 @@ describe("a plugin's one thing", () => {
 		const at = await machineWorld(t, calls);
 		const thing = await oneThing(at.w, Machine.name);
 		const leaf = await at.store.makeWorkspace(
-			{ kind: "things.plain", workspace: at.pi, name: "leaf", input: {}, by: BY },
+			{ kind: ids.kind("things.plain"), workspace: at.pi, name: "leaf", input: {}, by: BY },
 			context,
 		);
 		assert.equal(await refusal(at.store.link({ workspace: leaf, thing }, context)), "invalid fixedHereOnly");
@@ -156,7 +160,7 @@ describe("a plugin's one thing", () => {
 		const thing = await oneThing(at.w, Machine.name);
 		const { person, name } = await at.store.machineOwner({}, context);
 		const leaf = await at.store.makeWorkspace(
-			{ kind: "things.plain", workspace: at.pi, name: "leaf", input: {}, by: BY },
+			{ kind: ids.kind("things.plain"), workspace: at.pi, name: "leaf", input: {}, by: BY },
 			context,
 		);
 		await at.w.host.root(
@@ -172,7 +176,7 @@ describe("a plugin's one thing", () => {
 				assert.equal(await refusal(inLeaf.linkThing!({ thing }, ctx)), "invalid fixedHereOnly");
 			},
 			context,
-			{ principal: { kind: "person", id: person, name } },
+			{ principal: { kind: "person", person: person, name } },
 		);
 		assert.equal(await oneThing(at.w, Machine.name), thing);
 	});
@@ -188,7 +192,7 @@ describe("a plugin's one thing", () => {
 describe("races, failures and restarts", () => {
 	it("two unlinks at once of a thing's two links remove it, its `deleted` run once", async () => {
 		const team = await store.makeWorkspace(
-			{ kind: "things.plain", workspace: pi, name: "Team", input: {}, by: BY },
+			{ kind: ids.kind("things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
 			context,
 		);
 		const thing = await store.make({ kind: Board.name, name: "b", workspace: pi, input: {}, by: BY }, context);
@@ -220,7 +224,7 @@ describe("races, failures and restarts", () => {
 		);
 		const first = await world(context, [{ name: "flaky", facet }]);
 		const things = await first.host.get(ThingsStore, {}, context);
-		const root = (await things.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const root = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 		const thing = await things.make({ kind: Flaky.name, name: "f", workspace: root, input: {}, by: BY }, context);
 		await things.unlink({ workspace: root, thing }, context);
 		await eventually(
@@ -265,7 +269,7 @@ describe("races, failures and restarts", () => {
 		await w.close(context);
 		w = await world(context, [DEVICES, REMOTE]);
 		store = await w.host.get(ThingsStore, {}, context);
-		pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 		const box = await store.make(
 			{ kind: Remote.name, name: "box", workspace: pi, input: { address: { host: "box" } }, by: BY },
 			context,

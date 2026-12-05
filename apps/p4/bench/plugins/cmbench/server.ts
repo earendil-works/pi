@@ -7,7 +7,14 @@
 // `cmbench.stop` ends them; `cmbench.ping` has every held worker ask another conversation for a plain answer, and
 // answers how long each took.
 
-import { BACKGROUND_CONTEXT, contribute, defineFacet, type Reference, until } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT,
+	contribute,
+	defineFacet,
+	type Reference,
+	type SessionId,
+	until,
+} from "@earendil-works/p4/v1";
 import { ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { CmBench } from "./contract.ts";
 
@@ -28,7 +35,7 @@ export default defineFacet((host) => {
 		self.contribute(ServerCommands, {
 			name: "cmbench.start",
 			run: async (ctx) => {
-				const session = `cmbench-${held.length + 1}`;
+				const session = `cmbench-${held.length + 1}` as SessionId;
 				// Held past the command's answer, until this object ends.
 				const bench = runtime.value.host.hold(CmBench, { session }, BACKGROUND_CONTEXT);
 				held.push(bench);

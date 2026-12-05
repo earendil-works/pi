@@ -9,6 +9,8 @@ import type { Context } from "@earendil-works/chord/context";
 import { Things } from "../../../plugins/things/contract.server.ts";
 import type { P4Principal } from "../../app.ts";
 import { ROOT } from "../../install.ts";
+import { FauxModelProvider } from "./faux-model-provider/contract.ts";
+import type { ThingId, WorkspaceId } from "./ids.ts";
 import type { TestServer } from "./testing.ts";
 
 /** The test model provider plugin's directory, for `testServer({ plugins: [TEST_MODEL_PROVIDER] })`. */
@@ -21,23 +23,23 @@ export const TEST_MODEL_PROVIDER = join(ROOT, "src", "api", "v1", "faux-model-pr
 export async function testModelProvider(
 	server: Pick<TestServer, "host">,
 	args: {
-		readonly workspace: string;
+		readonly workspace: WorkspaceId;
 		readonly by: Extract<P4Principal, { kind: "person" }>;
 		readonly script?: readonly string[];
 		readonly name?: string;
 	},
 	context: Context,
-): Promise<string> {
+): Promise<ThingId> {
 	const { workspace, by, script, name = "Faux" } = args;
 	return server.host.root(async (ctx) => {
 		const things = await ctx.get(Things, {});
 		const { thing } = await things.make(
 			{
-				kind: "test-models.faux",
+				kind: FauxModelProvider.name,
 				workspace,
 				name,
 				input: script === undefined ? {} : { script: [...script] },
-				by: { kind: "person", person: by.id },
+				by: { kind: "person", person: by.person },
 			},
 			ctx,
 		);

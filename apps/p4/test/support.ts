@@ -11,6 +11,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { type Context, type Host, type P4Principal, remote, Session, str } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { ProbeAgents } from "./plugins/probe/contract.ts";
 
 /** The probe (`test/plugins/probe/`): a test server's plugin under test (`testServer({ plugins: [PROBE] })`). */
@@ -29,7 +30,7 @@ export const AGENTS_PROBE = fileURLToPath(new URL("./plugins/agents-probe/", imp
 export const WITHOUT_SESSIONS = ["sessions", "coding"] as const;
 
 /** A person the tests sign in as. */
-export const ANN: P4Principal = { kind: "person", id: "ann", name: "Ann" };
+export const ANN: P4Principal = { kind: "person", person: ids.person("ann"), name: "Ann" };
 
 /**
  * Lets `principal` in on session `session`'s agent thing on the server `host` (the agents probe's `SessionAccess`), so
@@ -159,7 +160,7 @@ export function constantContract(name: string) {
 	return remote(`${name}.${name}`, {
 		version: 1,
 		params: { session: str() },
-		hostAddress: ({ session }) => Session({ id: session }),
+		hostAddress: ({ session }) => Session({ session: ids.session(session) }),
 		state: { value: str() },
 	});
 }
@@ -173,7 +174,7 @@ export function constantPlugin(name: string, value: string): string {
 const Constant = remote(${JSON.stringify(`${name}.${name}`)}, {
 	version: 1,
 	params: { session: str() },
-	hostAddress: ({ session }) => Session({ id: session }),
+	hostAddress: ({ session }) => Session({ session: session }),
 	state: { value: str() },
 });
 export default defineFacet((host) => {

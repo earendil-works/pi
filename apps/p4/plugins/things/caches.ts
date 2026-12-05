@@ -20,10 +20,18 @@ import {
 import { foldName } from "./fold.ts";
 import { kindFormOf } from "./kind-forms.ts";
 import type { GroupMembers } from "./people.ts";
-import type { Links, Marks, Switches, Tables, TickRows, WorkspaceMembers } from "./tables.ts";
+import {
+	type Links,
+	type Marks,
+	NOT_ARCHIVED,
+	type Switches,
+	type Tables,
+	type TickRows,
+	type WorkspaceMembers,
+} from "./tables.ts";
 
 /** Only live rows (an archived one is no row of the World's: target §8). */
-const LIVE = { archivedAt: 0 } as const;
+const LIVE = { archivedAt: NOT_ARCHIVED } as const;
 
 /** A row's facts every list may read (`tables.ts`): cached with the row. */
 const FACTS = ["touchedAt", "attention", "summary", "summaryVersion"] as const;
@@ -68,8 +76,8 @@ const WORKSPACES = {
 // A workspace's links of one kind: the one-here rule (index `by_kind`).
 const LINKS = {
 	where: LIVE,
-	columns: ["workspace", "thing", "of"],
-	indexes: { here: byEq("workspace"), byThing: byEq("thing"), ofKind: byEq("workspace", "of") },
+	columns: ["workspace", "thing", "kind"],
+	indexes: { here: byEq("workspace"), byThing: byEq("thing"), ofKind: byEq("workspace", "kind") },
 } as const;
 
 const MEMBERS = {

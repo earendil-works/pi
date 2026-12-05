@@ -1,0 +1,93 @@
+// p4's typed ids (target §2, "Typed ids"): every id, key, registry name, time, path and view id as a brand (Chord's
+// `Brand`, a type-only name: the same JSON, check and fingerprint as the plain schema), each a type and a schema
+// constant of one name. Each brand's values are made in one place (named on each), with its one cast; everything read
+// back comes typed through these schemas. A thing of one kind is `IdOf<typeof Kind>` (the things layer's `kind.ts`).
+// The base declares them, as its principals and the page's address hold them; `/v1` re-exports this module.
+
+import { type Brand, int, str } from "@earendil-works/chord";
+
+/** A workspace's id. Made by the things layer's make (a workspace's line) and the page's address parser. */
+export type WorkspaceId = Brand<string, "workspace">;
+export const WorkspaceId = str<WorkspaceId>();
+
+/** A session's id: its session workspace's, so it passes as a `WorkspaceId` (not the reverse). */
+export type SessionId = WorkspaceId & Brand<string, "session">;
+export const SessionId = str<SessionId>();
+
+/** A thing's id, of any kind. Made by the things layer's make. */
+export type ThingId = Brand<string, "thing">;
+export const ThingId = str<ThingId>();
+
+/** A thing's or a workspace's id: a grant's target (a workspace's own ticks), a list row, a mark's or a fact's row. */
+export type ThingOrWorkspaceId = ThingId | WorkspaceId;
+export const ThingOrWorkspaceId = str<ThingOrWorkspaceId>();
+
+/** A person's id. Made by the things layer's people writes. */
+export type PersonId = Brand<string, "person">;
+export const PersonId = str<PersonId>();
+
+/** A group's id. Made by the things layer's people writes. */
+export type GroupId = Brand<string, "group">;
+export const GroupId = str<GroupId>();
+
+/** A party's key: made only by `partyKey`. */
+export type PartyKey = Brand<string, "partyKey">;
+export const PartyKey = str<PartyKey>();
+
+/** A caller's key (`person:<id>`, `worker:<session>`, `server`): made only by `callerKey` and `callerKeyOf`. */
+export type CallerKey = Brand<string, "callerKey">;
+export const CallerKey = str<CallerKey>();
+
+/** A source's key: made only by `sourceKey`. */
+export type SourceKey = Brand<string, "sourceKey">;
+export const SourceKey = str<SourceKey>();
+
+/** A switch's item's key: made only by `itemKey`. */
+export type ItemKey = Brand<string, "itemKey">;
+export const ItemKey = str<ItemKey>();
+
+/** A group manager's key: made only by `managedByKey` (a source's is its `SourceKey`'s text). */
+export type ManagedByKey = Brand<string, "managedByKey">;
+export const ManagedByKey = str<ManagedByKey>();
+
+/** A link's key (`<thing>@<workspace>`, a Selection's row of a thing): made only by `linkKey`. */
+export type LinkKey = Brand<string, "linkKey">;
+export const LinkKey = str<LinkKey>();
+
+/** A Selection's row: a workspace's line (its id) or a thing's link (its `LinkKey`). */
+export type SelectionRowKey = WorkspaceId | LinkKey;
+export const SelectionRowKey = str<SelectionRowKey>();
+
+/** A kind's, workspace kind's or interface's name: made by `defineThing`, `defineWorkspace`, `defineInterface`. */
+export type KindName = Brand<string, "kind">;
+export const KindName = str<KindName>();
+
+/** A time: milliseconds since the epoch. Made by `epochNow()`. */
+export type EpochMs = Brand<number, "epochMs">;
+export const EpochMs = int<EpochMs>();
+
+/** Now, in milliseconds since the epoch: the one place an `EpochMs` is made from the clock. */
+export function epochNow(): EpochMs {
+	return Date.now() as EpochMs;
+}
+
+/** A full folder path on a machine (POSIX: starting with `/`), checked by its schema at the wire. */
+export type FolderPath = Brand<string, "folder">;
+export const FolderPath = str<FolderPath>({ min: 1, max: 4096, pattern: "^/" });
+
+/** A workspace's path as text: each workspace id from Pi down, each followed by a `/`. Made by the things layer. */
+export type WorkspacePath = Brand<string, "workspacePath">;
+export const WorkspacePath = str<WorkspacePath>();
+
+/**
+ * A view's or an app's id's characters, as a pattern (they appear in addresses: `?view=`, `?app=`, a Super Admin tab's
+ * `~v.<view>`): the one rule the page's `VIEW_ID` and `DefaultApp.setApp` check.
+ */
+export const VIEW_ID_PATTERN = "^[a-z0-9][a-z0-9._-]{0,63}$";
+
+/** A view's or an app's id. Made where views and apps register and by the page's address parser. */
+export type ViewId = Brand<string, "view">;
+export const ViewId = str<ViewId>({ pattern: VIEW_ID_PATTERN });
+
+/** Pi, whatever its id: `Workspace { workspace: PI_WORKSPACE }` holds the root workspace. */
+export const PI_WORKSPACE = "" as WorkspaceId;

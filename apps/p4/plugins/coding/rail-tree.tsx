@@ -57,13 +57,15 @@ export function RailTreeProvider({
 	readonly children: ReactNode;
 }) {
 	const [levels, setLevels] = useState<ReadonlyMap<string, Level>>(new Map());
-	const [opened, setOpened] = useState<ReadonlyMap<string, boolean>>(() => new Map(path.map((row) => [row.id, true])));
-	const root = rootPath.at(-1)!.id;
-	const rootIds = useMemo(() => rootPath.map((row) => row.id), [rootPath]);
+	const [opened, setOpened] = useState<ReadonlyMap<string, boolean>>(
+		() => new Map(path.map((row) => [row.workspace, true])),
+	);
+	const root = rootPath.at(-1)!.workspace;
+	const rootIds = useMemo(() => rootPath.map((row) => row.workspace), [rootPath]);
 	// A level on the address's path opens the first time the path reaches it; from then on only the person's folds and
 	// expansions decide (leaving the path folds nothing). Set while rendering, so the first frame already shows it.
-	const unseen = path.filter((row) => !opened.has(row.id));
-	if (unseen.length > 0) setOpened(new Map([...opened, ...unseen.map((row) => [row.id, true] as const)]));
+	const unseen = path.filter((row) => !opened.has(row.workspace));
+	if (unseen.length > 0) setOpened(new Map([...opened, ...unseen.map((row) => [row.workspace, true] as const)]));
 	const expanded = useCallback((id: string) => opened.get(id) === true, [opened]);
 	const toggle = useCallback((id: string, open: boolean) => setOpened((before) => new Map(before).set(id, open)), []);
 	const publish = useCallback(
@@ -126,9 +128,9 @@ const LevelHolder = memo(function LevelHolder({
 		.map((row) => (
 			<LevelHolder
 				expanded={expanded}
-				id={row.id}
-				key={row.id}
-				open={row.presence.kind === "inert" || expanded(row.id)}
+				id={row.workspace}
+				key={row.workspace}
+				open={row.presence.kind === "inert" || expanded(row.workspace)}
 				publish={publish}
 			/>
 		));

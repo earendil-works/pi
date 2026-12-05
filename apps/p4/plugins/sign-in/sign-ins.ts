@@ -240,7 +240,7 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 				const secret = newToken(32);
 				const now = Date.now();
 				const hash = hashToken(secret);
-				const signedIn: P4Principal = { kind: "person", id: person.id, name: person.name, signIn: id };
+				const signedIn: P4Principal = { kind: "person", person: person.id, name: person.name, signIn: id };
 				await self.tx(async (tx) => {
 					tx.put(table, {
 						id,

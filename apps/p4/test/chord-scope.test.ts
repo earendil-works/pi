@@ -15,6 +15,7 @@ import {
 	str,
 	withCancel,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { chord, withChordHost } from "@earendil-works/p4/v1/worker";
 
 const Probe = local("test.probe", {
@@ -33,7 +34,7 @@ afterEach(async () => {
 /** A worker host of session s1 serving the probe: `who` answers its caller's principal, `wait` never answers. */
 async function worker(): Promise<Host<P4Principal>> {
 	host = createHost<P4Principal>({
-		principal: { kind: "worker", session: "s1" },
+		principal: { kind: "worker", session: ids.session("s1") },
 		onError: (error) => assert.fail(JSON.stringify(error)),
 	});
 	const facet = defineFacet((h) =>

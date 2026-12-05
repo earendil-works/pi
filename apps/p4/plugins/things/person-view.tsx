@@ -7,6 +7,7 @@
 // never reaches this view: its host shows "Not available".
 
 import { ButtonLink, Chip, Heading, PageHeader } from "@earendil-works/elanor-react";
+import type { GroupId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	FromLabel,
 	followLink,
@@ -28,7 +29,7 @@ export function PersonView({ workspace, person }: PersonViewProps) {
 	const href = useLinkHref();
 	if (located.kind !== "ready" || located.placement !== "people") return null;
 	const { row, through } = located;
-	const own = me?.kind === "person" && me.id === person;
+	const own = me?.kind === "person" && me.person === person;
 	return (
 		<div className={styles.page} data-things-person={person}>
 			<PageHeader.Root>
@@ -68,7 +69,7 @@ export function PersonView({ workspace, person }: PersonViewProps) {
 }
 
 /** The group a person is present through, named from its row here (the reader sees it: they may see its members). */
-function Through({ group, workspace }: { readonly group: string; readonly workspace: string }) {
+function Through({ group, workspace }: { readonly group: GroupId; readonly workspace: WorkspaceId }) {
 	const { t } = useMessages(page);
 	const located = useLocate({ workspace, group });
 	if (located.kind !== "ready" || located.placement !== "people") return null;

@@ -19,6 +19,7 @@ import {
 	allow,
 	arr,
 	bool,
+	CallerKey,
 	Column,
 	constant,
 	type DescendantRow,
@@ -27,7 +28,9 @@ import {
 	deny,
 	type FacetHost,
 	type FollowAttachment,
+	GroupId,
 	type JsonValue,
+	KindName,
 	LineOrder,
 	LinkableList,
 	Locate,
@@ -44,24 +47,30 @@ import {
 	type ParamsOf,
 	PartyRowOrder,
 	PeopleList,
+	PersonId,
 	PickerList,
 	PickerRowOrder,
 	type Self,
 	type Static,
 	str,
+	ThingId,
+	ThingOrWorkspaceId,
 	ThingRowOrder,
 	ThingsList,
 	union,
 	type Watchable,
 	WhoMay,
+	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { DENIED } from "./admission.ts";
 import type { WorkspaceLine } from "./caches.ts";
 import { askerOfKey, callerOfKey, callerOfPrincipal } from "./callers.ts";
 import { AccessHandles, attachToWorld, Gives, OnPath } from "./contract.server.ts";
+import { NO_PERSON } from "./contract.ts";
 import type { ComputedSource } from "./list-rows.ts";
 import { messages } from "./messages.ts";
+import { pathOf } from "./tables.ts";
 import type { Ref } from "./world-view.ts";
 
 /** How many rows a paged list's first page and each `more` take (target §14: a page of 50). */
@@ -73,28 +82,28 @@ const From = oneOf("", "here", "above");
 /** The things a caller sees in a workspace (`ThingsList`), nearest last, one source per caller and filter. */
 const ThingRows = local("things.thing-rows", {
 	version: 1,
-	params: { workspace: str(), caller: str(), of: str(), from: From },
+	params: { workspace: WorkspaceId, callerKey: CallerKey, kind: KindName, from: From },
 	members: { rows: ThingRowOrder },
 });
 
-/** The things a caller may link into a workspace, of `of` (`LinkableList`). */
+/** The things a caller may link into a workspace, of `kind` (`LinkableList`). */
 const LinkableRows = local("things.linkable-rows", {
 	version: 1,
-	params: { workspace: str(), caller: str(), of: str() },
+	params: { workspace: WorkspaceId, callerKey: CallerKey, kind: KindName },
 	members: { rows: ThingRowOrder },
 });
 
 /** The persons and groups a picker offers one caller in a workspace (`PickerList`), "people" or "inviteGroup". */
 const PickerRows = local("things.picker-rows", {
 	version: 1,
-	params: { workspace: str(), caller: str(), purpose: oneOf("people", "inviteGroup") },
+	params: { workspace: WorkspaceId, callerKey: CallerKey, purpose: oneOf("people", "inviteGroup") },
 	members: { rows: PickerRowOrder },
 });
 
 /** The management listing of a workspace for one caller and filter (`ManagedThingsList`). */
 const ManagedRows = local("things.managed-rows", {
 	version: 1,
-	params: { workspace: str(), caller: str(), of: str(), from: From },
+	params: { workspace: WorkspaceId, callerKey: CallerKey, kind: KindName, from: From },
 	members: { rows: ManagedRowOrder },
 });
 
@@ -102,21 +111,21 @@ const ManagedRows = local("things.managed-rows", {
 const PartyRows = local("things.party-rows", {
 	// Version 2: rows carry `owner`; 3: and `guests`.
 	version: 3,
-	params: { workspace: str(), caller: str() },
+	params: { workspace: WorkspaceId, callerKey: CallerKey },
 	members: { rows: PartyRowOrder },
 });
 
 /** The archived fold of a workspace for one person (`ArchivedList`), read from the store. */
 const ArchivedRows = local("things.archived-rows", {
 	version: 1,
-	params: { workspace: str(), caller: str() },
+	params: { workspace: WorkspaceId, callerKey: CallerKey },
 	members: { rows: ArchivedRowOrder },
 });
 
 /** The live workspaces below one, at any depth, one person is present in, of some kinds (`DescendantsList`). */
 const DescendantRows = local("things.descendant-rows", {
 	version: 1,
-	params: { workspace: str(), caller: str(), kinds: str() },
+	params: { workspace: WorkspaceId, callerKey: CallerKey, kinds: str() },
 	members: { rows: DescendantRowOrder },
 });
 
@@ -126,39 +135,41 @@ export function serveLists(host: FacetHost<P4Principal>): void {
 	serveWhoMay(host);
 	serveArchived(host);
 	serveDescendants(host);
-	host.serve(ThingRows, ({ workspace, caller, of, from }, self) => ({
-		rows: rowsOf(self, { list: "things", workspace, asker: askerOfKey(caller), of, from }),
+	host.serve(ThingRows, ({ workspace, callerKey: caller, kind, from }, self) => ({
+		rows: rowsOf(self, { list: "things", workspace, asker: askerOfKey(caller), kind, from }),
 	}));
-	host.serve(LinkableRows, ({ workspace, caller, of }, self) => ({
-		rows: rowsOf(self, { list: "linkable", workspace, asker: askerOfKey(caller), of }),
+	host.serve(LinkableRows, ({ workspace, callerKey: caller, kind }, self) => ({
+		rows: rowsOf(self, { list: "linkable", workspace, asker: askerOfKey(caller), kind }),
 	}));
-	host.serve(PickerRows, ({ workspace, caller, purpose }, self) => ({
+	host.serve(PickerRows, ({ workspace, callerKey: caller, purpose }, self) => ({
 		rows: rowsOf(self, { list: "picker", workspace, asker: askerOfKey(caller), purpose }),
 	}));
-	host.serve(ManagedRows, ({ workspace, caller, of, from }, self) => ({
-		rows: rowsOf(self, { list: "managed", workspace, asker: askerOfKey(caller), of, from }),
+	host.serve(ManagedRows, ({ workspace, callerKey: caller, kind, from }, self) => ({
+		rows: rowsOf(self, { list: "managed", workspace, asker: askerOfKey(caller), kind, from }),
 	}));
-	host.serve(PartyRows, ({ workspace, caller }, self) => ({
+	host.serve(PartyRows, ({ workspace, callerKey: caller }, self) => ({
 		rows: rowsOf(self, { list: "people", workspace, asker: askerOfKey(caller) }),
 	}));
 	host.serve(
 		ThingsList,
-		({ workspace, of, from }, principal, _admitted, self) => ({
-			list: self.list("rows", self.get(ThingRows, { workspace, caller: callerKey(principal), of, from }).rows).value,
+		({ workspace, kind, from }, principal, _admitted, self) => ({
+			list: self.list("rows", self.get(ThingRows, { workspace, callerKey: callerKey(principal), kind, from }).rows)
+				.value,
 		}),
 		{ admit: admitPresent },
 	);
 	host.serve(
 		LinkableList,
-		({ workspace, of }, principal, _admitted, self) => ({
-			list: self.list("rows", self.get(LinkableRows, { workspace, caller: callerKey(principal), of }).rows).value,
+		({ workspace, kind }, principal, _admitted, self) => ({
+			list: self.list("rows", self.get(LinkableRows, { workspace, callerKey: callerKey(principal), kind }).rows)
+				.value,
 		}),
 		{ admit: admitPresent },
 	);
 	host.serve(
 		ManagedThingsList,
-		({ workspace, of, from }, principal, _admitted, self) => ({
-			list: self.list("rows", self.get(ManagedRows, { workspace, caller: callerKey(principal), of, from }).rows)
+		({ workspace, kind, from }, principal, _admitted, self) => ({
+			list: self.list("rows", self.get(ManagedRows, { workspace, callerKey: callerKey(principal), kind, from }).rows)
 				.value,
 		}),
 		{ admit: admitPresent },
@@ -166,14 +177,15 @@ export function serveLists(host: FacetHost<P4Principal>): void {
 	host.serve(
 		PeopleList,
 		({ workspace }, principal, _admitted, self) => ({
-			list: self.list("rows", self.get(PartyRows, { workspace, caller: callerKey(principal) }).rows).value,
+			list: self.list("rows", self.get(PartyRows, { workspace, callerKey: callerKey(principal) }).rows).value,
 		}),
 		{ admit: admitPresent },
 	);
 	host.serve(
 		PickerList,
 		({ workspace, purpose }, principal, _admitted, self) => ({
-			list: self.list("rows", self.get(PickerRows, { workspace, caller: callerKey(principal), purpose }).rows).value,
+			list: self.list("rows", self.get(PickerRows, { workspace, callerKey: callerKey(principal), purpose }).rows)
+				.value,
 		}),
 		{ admit: admitManager },
 	);
@@ -203,13 +215,13 @@ export function serveLists(host: FacetHost<P4Principal>): void {
  * (`World.attachArchived`), for a person present or inert in its workspace.
  */
 function serveArchived(host: FacetHost<P4Principal>): void {
-	host.serve(ArchivedRows, ({ workspace, caller }, self) => {
+	host.serve(ArchivedRows, ({ workspace, callerKey: caller }, self) => {
 		const handles = self.registry(AccessHandles);
 		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
 		self.retryOn(handles);
 		const of = callerOfKey(caller);
 		// The admission lets in persons only.
-		const source = { workspace, person: of.kind === "person" ? of.person : "" };
+		const source = { workspace, person: of.kind === "person" ? of.person : NO_PERSON };
 		return {
 			rows: self.ordered<ArchivedRow>((observer, ctx) =>
 				attachToWorld(
@@ -225,7 +237,7 @@ function serveArchived(host: FacetHost<P4Principal>): void {
 	host.serve(
 		ArchivedList,
 		({ workspace }, principal, _admitted, self) => {
-			const source = self.get(ArchivedRows, { workspace, caller: callerKey(principal) });
+			const source = self.get(ArchivedRows, { workspace, callerKey: callerKey(principal) });
 			const list = self.list("rows", source.rows, { first: PAGE });
 			return { list: list.value, more: (ctx) => list.more(ctx) };
 		},
@@ -241,14 +253,15 @@ function serveArchived(host: FacetHost<P4Principal>): void {
  * (`World.attachDescendants`), read whole, for a person present in its workspace.
  */
 function serveDescendants(host: FacetHost<P4Principal>): void {
-	host.serve(DescendantRows, ({ workspace, caller, kinds }, self) => {
+	host.serve(DescendantRows, ({ workspace, callerKey: caller, kinds }, self) => {
 		const handles = self.registry(AccessHandles);
 		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
 		self.retryOn(handles);
 		const of = callerOfKey(caller);
 		// The admission lets in persons only.
-		const person = of.kind === "person" ? of.person : "";
-		const source = { workspace, person, kinds: kinds === "" ? [] : kinds.split("/") };
+		const person = of.kind === "person" ? of.person : NO_PERSON;
+		// The `/`-joined kind names the page sent.
+		const source = { workspace, person, kinds: kinds === "" ? [] : (kinds.split("/") as KindName[]) };
 		return {
 			rows: self.ordered(
 				(observer: OrderedValueObserver<Ref>, ctx) =>
@@ -261,7 +274,7 @@ function serveDescendants(host: FacetHost<P4Principal>): void {
 	host.serve(
 		DescendantsList,
 		({ workspace, kinds }, principal, _admitted, self) => ({
-			list: self.list("rows", self.get(DescendantRows, { workspace, caller: callerKey(principal), kinds }).rows)
+			list: self.list("rows", self.get(DescendantRows, { workspace, callerKey: callerKey(principal), kinds }).rows)
 				.value,
 		}),
 		{
@@ -278,24 +291,31 @@ const NO_DESCENDANTS: Admission<never> = deny(
 
 /** A workspace's line as `DescendantsList` shows it: its id, kind and name, and its ids from Pi (`pathText`: `<id>/` each). */
 function descendantRowOf(line: WorkspaceLine): DescendantRow {
-	return { id: line.workspace, kind: line.kind, name: line.name, path: line.pathText.split("/").slice(0, -1) };
+	return { workspace: line.workspace, kind: line.kind, name: line.name, path: pathOf(line.pathText) };
 }
 
 /** Where one target sits for one caller (`Locate`): the World's keyed answer, followed. */
 const Located = local("things.located", {
 	// Version 2: a person's row carries `owner`; 3: every row carries `guests`.
 	version: 3,
-	params: { workspace: str(), thing: str(), person: str(), group: str(), under: str(), caller: str() },
+	params: {
+		workspace: WorkspaceId,
+		thing: ThingId,
+		person: PersonId,
+		group: GroupId,
+		under: WorkspaceId,
+		callerKey: CallerKey,
+	},
 	members: { located: LocateAnswer },
 });
 
 /** Serves `Locate` on `host` over its source object `Located`, admitted by its answer (one `denied` for every case). */
 function serveLocate(host: FacetHost<P4Principal>): void {
-	host.serve(Located, ({ caller, ...target }, self) => {
+	host.serve(Located, ({ callerKey: caller, ...target }, self) => {
 		const handles = self.registry(AccessHandles);
 		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
 		self.retryOn(handles);
-		const source = { of: "locate", ...target, asker: askerOfKey(caller) } as const;
+		const source = { kind: "locate", ...target, asker: askerOfKey(caller) } as const;
 		return {
 			located: self.follow<LocateAnswer>(
 				// The World answers a `locate` source with `locatedOf`'s value (`attachValue` holds any keyed value).
@@ -311,11 +331,11 @@ function serveLocate(host: FacetHost<P4Principal>): void {
 	host.serve(
 		Locate,
 		(params, principal, _admitted, self) => ({
-			located: self.get(Located, { ...params, caller: callerKey(principal) }).located,
+			located: self.get(Located, { ...params, callerKey: callerKey(principal) }).located,
 		}),
 		{
 			admit: (params, principal, self) =>
-				self.derive([self.get(Located, { ...params, caller: callerKey(principal) }).located], ([answer]) =>
+				self.derive([self.get(Located, { ...params, callerKey: callerKey(principal) }).located], ([answer]) =>
 					answer.kind === "denied" ? DENIED : PRESENT,
 				),
 		},
@@ -329,9 +349,9 @@ const WhoMayHead = union([obj({ kind: lit("denied") }), obj({ kind: lit("ready")
 const WhoMayTable = local("things.who-may-table", {
 	version: 1,
 	params: {
-		workspace: str(),
-		thing: str(),
-		caller: str(),
+		workspace: WorkspaceId,
+		thing: ThingOrWorkspaceId,
+		callerKey: CallerKey,
 		persons: bool(),
 		groups: bool(),
 		agents: bool(),
@@ -341,7 +361,7 @@ const WhoMayTable = local("things.who-may-table", {
 
 /** Serves `WhoMay` on `host` over its source object `WhoMayTable`, admitted by its head. */
 function serveWhoMay(host: FacetHost<P4Principal>): void {
-	host.serve(WhoMayTable, ({ caller, ...table }, self) => {
+	host.serve(WhoMayTable, ({ callerKey: caller, ...table }, self) => {
 		const handles = self.registry(AccessHandles);
 		// As a list's source: a store object that ended ends the attachments, the next store's handle attaches again.
 		self.retryOn(handles);
@@ -353,7 +373,7 @@ function serveWhoMay(host: FacetHost<P4Principal>): void {
 					attachToWorld(
 						handles,
 						async (handle) =>
-							(await handle.value({ of: "whoMay", ...table, asker }, observer, ctx)) as FollowAttachment<
+							(await handle.value({ kind: "whoMay", ...table, asker }, observer, ctx)) as FollowAttachment<
 								Static<typeof WhoMayHead>
 							>,
 						ctx,
@@ -363,8 +383,8 @@ function serveWhoMay(host: FacetHost<P4Principal>): void {
 		};
 	});
 	const tableOf = (params: ParamsOf<typeof WhoMay>, principal: P4Principal) => {
-		const { view: _view, ...table } = params;
-		return { ...table, caller: callerKey(principal) };
+		const { screen: _screen, ...table } = params;
+		return { ...table, callerKey: callerKey(principal) };
 	};
 	host.serve(
 		WhoMay,
@@ -408,11 +428,11 @@ function rowsOf<T extends JsonValue>(self: Self, source: ComputedSource): Ordere
 
 /** A list object's admission: the caller present in its workspace (their answer on its own thing, through `Gives`). */
 function admitPresent(
-	{ workspace }: { readonly workspace: string },
+	{ workspace }: { readonly workspace: WorkspaceId },
 	principal: P4Principal,
 	self: AdmitSelf,
 ): Watchable<Admission<Present>> {
-	const gives = self.get(Gives, { workspace, caller: callerKey(principal) }).answers;
+	const gives = self.get(Gives, { workspace, callerKey: callerKey(principal) }).answers;
 	return self.derive([gives], ([answers]) => (answers[workspace] === undefined ? DENIED : PRESENT));
 }
 
@@ -421,11 +441,11 @@ function admitPresent(
  * on its own thing, through `Gives`), live: a caller who loses both is denied.
  */
 function admitManager(
-	{ workspace }: { readonly workspace: string },
+	{ workspace }: { readonly workspace: WorkspaceId },
 	principal: P4Principal,
 	self: AdmitSelf,
 ): Watchable<Admission<Present>> {
-	const gives = self.get(Gives, { workspace, caller: callerKey(principal) }).answers;
+	const gives = self.get(Gives, { workspace, callerKey: callerKey(principal) }).answers;
 	return self.derive([gives], ([answers]) => {
 		const ticks = answers[workspace]?.ticks ?? [];
 		return ticks.includes("managePeople") || ticks.includes("manageTicks") ? PRESENT : DENIED;
@@ -437,13 +457,13 @@ function admitManager(
  * present: `OnPath`), live.
  */
 function admitStanding(
-	{ workspace }: { readonly workspace: string },
+	{ workspace }: { readonly workspace: WorkspaceId },
 	principal: P4Principal,
 	self: AdmitSelf,
 ): Watchable<Admission<Present>> {
 	const caller = callerKey(principal);
-	const gives = self.get(Gives, { workspace, caller }).answers;
-	const onPath = self.get(OnPath, { workspace, caller }).onPath;
+	const gives = self.get(Gives, { workspace, callerKey: caller }).answers;
+	const onPath = self.get(OnPath, { workspace, callerKey: caller }).onPath;
 	return self.derive([gives, onPath], ([answers, inert]) =>
 		answers[workspace] !== undefined || inert ? PRESENT : DENIED,
 	);

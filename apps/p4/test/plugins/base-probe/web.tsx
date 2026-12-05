@@ -18,6 +18,7 @@ import {
 	type P4Principal,
 	Server,
 	str,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import {
 	Components,
@@ -210,7 +211,7 @@ function OpenButton({ name }: { readonly name: string }) {
 		<button
 			type="button"
 			data-open-target={name}
-			onClick={() => host.openTarget({ kind: "workspace", workspace: "w2" }, { kind: "settings" })}
+			onClick={() => host.openTarget({ kind: "workspace", workspace: "w2" as WorkspaceId }, { kind: "settings" })}
 		>
 			{name}
 		</button>

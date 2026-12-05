@@ -6,7 +6,16 @@
 // view its opener names (`useOpenThing`), and the page host holds the view an address names while `Locate` decides
 // (`useAskedThingHold`). Hooks only: the base bundle carries this file through `/v1/web`.
 
-import { type Contract, type MessageData, type TableItem, withTicks } from "@earendil-works/p4/v1";
+import {
+	type Contract,
+	type KindName,
+	type MessageData,
+	type TableItem,
+	type ThingId,
+	type ViewId,
+	type WorkspaceId,
+	withTicks,
+} from "@earendil-works/p4/v1";
 import { type Follow, type Target, useRegistry, useViewHost, useWatch } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
 import { useLocate } from "./lists-page.ts";
@@ -46,10 +55,10 @@ import { Workspace } from "./workspace.ts";
 
 /** A view the order picked for a target, by what it shows: a workspace's, a thing's, a person's, a group's. */
 export type Shown =
-	| { readonly of: "workspace"; readonly entry: WorkspaceEntry }
-	| { readonly of: "thing"; readonly entry: HostedEntry<HostedThingProps> }
-	| { readonly of: "person"; readonly entry: PersonEntry }
-	| { readonly of: "group"; readonly entry: GroupEntry };
+	| { readonly kind: "workspace"; readonly entry: WorkspaceEntry }
+	| { readonly kind: "thing"; readonly entry: HostedEntry<HostedThingProps> }
+	| { readonly kind: "person"; readonly entry: PersonEntry }
+	| { readonly kind: "group"; readonly entry: GroupEntry };
 
 /**
  * Which view a target opens in: loading, denied (not present there; a thing the reader isn't let in on), a view, the
@@ -67,7 +76,7 @@ type ViewAsked = { readonly where: Where; readonly asked?: string | undefined };
 
 /** One entry of the View menu: a view by id and title, or the Settings face. */
 export type ViewChoice =
-	| { readonly kind: "view"; readonly view: string; readonly title: MessageData }
+	| { readonly kind: "view"; readonly view: ViewId; readonly title: MessageData }
 	| { readonly kind: "settings" };
 
 /** Which view `target` opens in `where`, `asked` (the address's or a tab's view) where it is offered (see the head). */
@@ -81,19 +90,21 @@ export function useViewOrder(target: Target | undefined, options: ViewAsked): Vi
 			return facts.manages ? SETTINGS : DENIED;
 		case "workspace": {
 			const ordered = orderWorkspace(facts.facts, options.where);
-			return ordered.kind === "view" ? { kind: "view", shown: { of: "workspace", entry: ordered.entry } } : ordered;
+			return ordered.kind === "view"
+				? { kind: "view", shown: { kind: "workspace", entry: ordered.entry } }
+				: ordered;
 		}
 		case "thing": {
 			const ordered = orderThing(facts.facts);
-			return ordered.kind === "view" ? { kind: "view", shown: { of: "thing", entry: ordered.entry } } : ordered;
+			return ordered.kind === "view" ? { kind: "view", shown: { kind: "thing", entry: ordered.entry } } : ordered;
 		}
 		case "person": {
 			const ordered = orderParty(facts.facts);
-			return ordered.kind === "view" ? { kind: "view", shown: { of: "person", entry: ordered.entry } } : ordered;
+			return ordered.kind === "view" ? { kind: "view", shown: { kind: "person", entry: ordered.entry } } : ordered;
 		}
 		case "group": {
 			const ordered = orderParty(facts.facts);
-			return ordered.kind === "view" ? { kind: "view", shown: { of: "group", entry: ordered.entry } } : ordered;
+			return ordered.kind === "view" ? { kind: "view", shown: { kind: "group", entry: ordered.entry } } : ordered;
 		}
 	}
 }
@@ -203,7 +214,7 @@ function useFacts(owner: Target | undefined, asked: string | undefined): Facts {
 }
 
 /** What a thing's row tells the order: its kind, the interface it implements (`""`: none) and its Opens with. */
-export type ThingRowFacts = { readonly kind: string; readonly implements: string; readonly view: string | null };
+export type ThingRowFacts = { readonly kind: KindName; readonly implements: string; readonly view: ViewId | null };
 
 /** The order's facts for a thing of `row`'s facts, `asked` the address's view: its kind's views and its interface's. */
 function thingFactsOf(
@@ -223,7 +234,7 @@ function thingFactsOf(
  * `Locate`, which still decides; the Settings face where the order picks it. While the registries load, the plain
  * target (the host resolves it).
  */
-export function useOpenThing(): (workspace: string, thing: string, row: ThingRowFacts) => void {
+export function useOpenThing(): (workspace: WorkspaceId, thing: ThingId, row: ThingRowFacts) => void {
 	const host = useViewHost();
 	const thingPages = useRegistry(ThingPages);
 	const shared = useRegistry(InterfaceViews);
@@ -277,6 +288,6 @@ function ownViews(
 }
 
 /** A view entry as a View menu choice. */
-function choice(entry: { readonly view: string; readonly title: MessageData }): ViewChoice {
+function choice(entry: { readonly view: ViewId; readonly title: MessageData }): ViewChoice {
 	return { kind: "view", view: entry.view, title: entry.title };
 }

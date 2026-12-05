@@ -159,10 +159,10 @@ describe("the start pass", () => {
 		const things = await s.n.host.get(Things, {}, context);
 		const robot = await s.session("Robot");
 		await healFacts(s.store, things, publish, context);
-		await s.n.things.setArchived({ parent: s.n.pi, thing: robot, archived: true }, context);
+		await s.n.things.setArchived({ parent: s.n.pi, workspace: robot, archived: true }, context);
 		await committedBusy(robot);
 		assert.equal(await healFacts(s.store, things, publish, context), 0);
-		await s.n.things.setArchived({ parent: s.n.pi, thing: robot, archived: false }, context);
+		await s.n.things.setArchived({ parent: s.n.pi, workspace: robot, archived: false }, context);
 		assert.equal(await healFacts(s.store, things, publish, context), 1);
 		assert.equal((await facts(robot))?.attention, "working");
 	});

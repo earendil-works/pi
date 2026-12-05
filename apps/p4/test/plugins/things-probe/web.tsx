@@ -9,7 +9,15 @@
 // the plugins' titles registry (one per subscriber: what a list of people reads it with). Test code: plain elements
 // around the components.
 
-import { defineFacet, NotesKind } from "@earendil-works/p4/v1";
+import {
+	defineFacet,
+	type GroupId,
+	NotesKind,
+	type PersonId,
+	type ThingId,
+	type ViewId,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import {
 	AddThing,
 	FromLabel,
@@ -42,13 +50,22 @@ function ThingsProbe() {
 	const route = useRoute();
 	countTitleReads(useHost());
 	const query = new URLSearchParams(location.search);
-	const w = query.get("w") ?? "";
-	const t = query.get("t") ?? "";
+	// The address is where the probe's ids come from: made here, once.
+	const w = (query.get("w") ?? "") as WorkspaceId;
+	const t = (query.get("t") ?? "") as ThingId;
 	const of = query.get("of") === "notes" ? NotesKind : undefined;
-	const party = { p: query.get("p") ?? "", g: query.get("g") ?? "" };
+	const party = { p: (query.get("p") ?? "") as PersonId, g: (query.get("g") ?? "") as GroupId };
+	const from = query.get("from");
 	return (
 		<main data-things-probe={route.kind}>
-			<Probe of={of} party={party} probe={query.get("probe") ?? ""} t={t} w={w} from={query.get("from")} />
+			<Probe
+				of={of}
+				party={party}
+				probe={query.get("probe") ?? ""}
+				t={t}
+				w={w}
+				from={from === null ? null : (from as WorkspaceId)}
+			/>
 		</main>
 	);
 }
@@ -75,11 +92,11 @@ function Probe({
 	party,
 }: {
 	readonly probe: string;
-	readonly w: string;
-	readonly t: string;
-	readonly party: { readonly p: string; readonly g: string };
+	readonly w: WorkspaceId;
+	readonly t: ThingId;
+	readonly party: { readonly p: PersonId; readonly g: GroupId };
 	readonly of: typeof NotesKind | undefined;
-	readonly from: string | null;
+	readonly from: WorkspaceId | null;
 }) {
 	switch (probe) {
 		case "settings":
@@ -87,7 +104,7 @@ function Probe({
 		case "settings-thing":
 			return <Settings target={{ kind: "thing", workspace: w, thing: t }} />;
 		case "what":
-			return <WhatIsHere of={of} workspace={w} />;
+			return <WhatIsHere kind={of} workspace={w} />;
 		case "who":
 			return <WhoIsHere workspace={w} />;
 		case "add-and-open":
@@ -107,7 +124,7 @@ function Probe({
 			);
 		case "add":
 			return (
-				<Dialog render={(close, added) => <AddThing of={of} onAdded={added} onClose={close} workspace={w} />} />
+				<Dialog render={(close, added) => <AddThing kind={of} onAdded={added} onClose={close} workspace={w} />} />
 			);
 		case "manage-what":
 			return <Dialog render={(close) => <ManageDialog onClose={close} part="what" workspace={w} />} />;
@@ -153,7 +170,7 @@ function Probe({
 function Tab({ target }: { readonly target: Target }) {
 	const [shown, setShown] = useState<Target>(target);
 	const host = useMemo(() => ({ openTarget: (next: Target) => setShown(next) }), []);
-	const view = shown.kind === "person" ? "things.person" : shown.kind === "group" ? "things.group" : "";
+	const view = (shown.kind === "person" ? "things.person" : shown.kind === "group" ? "things.group" : "") as ViewId;
 	return (
 		<ViewHostProvider value={host}>
 			<div data-tab={shown.kind}>

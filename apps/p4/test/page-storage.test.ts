@@ -17,7 +17,7 @@ import { describe, it } from "node:test";
 import vm from "node:vm";
 import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
 import { SignIns } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, type OpenedPage, openPage, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids, type OpenedPage, openPage, SHOTS } from "@earendil-works/p4/v1/testing";
 import { transform } from "esbuild";
 import { LOOKS, type Look } from "../plugins/things/test/page-world.ts";
 import { SIGNED_IN_PATH } from "../src/app.ts";
@@ -150,7 +150,7 @@ async function signedIn(name: string, look: Look, fn: (page: OpenedPage) => Prom
 		{
 			plugins: ["test/plugins/page-probe"],
 			leaveOut: ["chrome"],
-			as: { kind: "person", id: "anna", name: "Anna" },
+			as: { kind: "person", person: ids.person("anna"), name: "Anna" },
 			viewport: look.viewport,
 			colorScheme: look.colorScheme,
 		},

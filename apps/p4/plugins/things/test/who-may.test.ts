@@ -3,12 +3,14 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { Cell, type Line, LineOrder } from "@earendil-works/p4/v1";
+import { Cell, type Line, LineOrder, type PartyKey } from "@earendil-works/p4/v1";
 import { checkValue } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
+import { AGENTS, EVERYONE, partyKey } from "../contract.ts";
 
-const line = (key: string, rank: number, sort: string): Line => ({
+const line = (key: PartyKey, rank: number, sort: string): Line => ({
 	party: { kind: "everyone" },
-	key,
+	partyKey: key,
 	rank,
 	label: sort,
 	unnamed: false,
@@ -19,14 +21,19 @@ const line = (key: string, rank: number, sort: string): Line => ({
 describe("who may's lines", () => {
 	it("come Everyone here, Agents, then by label and key", () => {
 		const lines = [
-			line("person/b", 2, "a"),
-			line("agents", 1, "agents"),
-			line("person/a", 2, "a"),
-			line("everyone", 0, "everyone"),
+			line(partyKey({ kind: "person", person: ids.person("b") }), 2, "a"),
+			line(AGENTS, 1, "agents"),
+			line(partyKey({ kind: "person", person: ids.person("a") }), 2, "a"),
+			line(EVERYONE, 0, "everyone"),
 		];
 		assert.deepEqual(
-			lines.sort((a, b) => LineOrder.compare(a, b)).map(({ key }) => key),
-			["everyone", "agents", "person/a", "person/b"],
+			lines.sort((a, b) => LineOrder.compare(a, b)).map(({ partyKey }) => partyKey),
+			[
+				"everyone",
+				"agents",
+				partyKey({ kind: "person", person: ids.person("a") }),
+				partyKey({ kind: "person", person: ids.person("b") }),
+			],
 		);
 	});
 

@@ -15,6 +15,7 @@ import {
 	type Contract,
 	evolve,
 	type Followed,
+	type KindName,
 	lit,
 	local,
 	type MessageData,
@@ -30,7 +31,7 @@ import {
 	tickMapping,
 	ticksOf,
 } from "@earendil-works/p4/v1";
-import { THING_PARAMS, ThingAdmission, type TickFor } from "./contract.ts";
+import { NO_KIND, THING_PARAMS, ThingAdmission, type TickFor } from "./contract.ts";
 import {
 	type ChordTicks,
 	checkDefaults,
@@ -52,7 +53,7 @@ import {
 } from "./declaration.ts";
 
 /** An interface's identity: its name, version and fingerprint (its contract's with whom each tick is for). */
-export type InterfaceIdentity = { readonly name: string; readonly version: number; readonly fingerprint: string };
+export type InterfaceIdentity = { readonly name: KindName; readonly version: number; readonly fingerprint: string };
 
 /** A tick of an interface version as kinds merge it: its label, whom it is for, and what it gives. */
 export type InterfaceTick = { readonly label: MessageData; readonly for: TickFor; readonly gives: readonly string[] };
@@ -140,8 +141,8 @@ export type InterfaceStep = {
  */
 export type ThingInterface<C extends Contract = Contract> = {
 	/** What it is, beside a kind where a helper takes either (`thingHarness`). */
-	readonly of: "interface";
-	readonly name: string;
+	readonly kind: "interface";
+	readonly name: KindName;
 	readonly version: number;
 	readonly identity: InterfaceIdentity;
 	readonly contract: C;
@@ -358,15 +359,17 @@ function interfaceOf<C extends Contract>(
 	data: InterfaceData,
 	step: InterfaceStep | undefined,
 ): ThingInterface<C> {
-	const what = `${contract.name} v${contract.version}`;
+	// An interface's name is made here, from its contract's.
+	const name = contract.name as KindName;
+	const what = `${name} v${contract.version}`;
 	const tickFor = (tick: string) => (Object.hasOwn(data.ticks, tick) ? data.ticks[tick]!.for : undefined);
 	checkTicks(what, ticksOf(contract), tickFor);
 	checkDefaults(what, data.defaultTicks, tickFor);
 	return {
-		of: "interface",
-		name: contract.name,
+		kind: "interface",
+		name,
 		version: contract.version,
-		identity: { name: contract.name, version: contract.version, fingerprint: identityFingerprint(contract, data) },
+		identity: { name, version: contract.version, fingerprint: identityFingerprint(contract, data) },
 		contract,
 		data,
 		step,
@@ -664,7 +667,7 @@ export function contradicts(face: InterfaceIdentity, history: readonly Interface
 
 /** The interfaces' owners as registered, by name, each with its history (the `ThingInterfaces` registry's value). */
 export type OwnerHistories = ReadonlyMap<
-	string,
+	KindName,
 	{ readonly value: { readonly versions: readonly InterfaceIdentity[] } }
 >;
 
@@ -673,9 +676,9 @@ export type OwnerHistories = ReadonlyMap<
  * name, or `""` for none and for a copy its installed owner declares otherwise. The one answer the kinds' view, the
  * answers and the interface's Make offers give.
  */
-export function implementedName(face: ThingInterface | undefined, owners: OwnerHistories): string {
-	if (face === undefined) return "";
-	return contradicts(face.identity, owners.get(face.name)?.value.versions) ? "" : face.name;
+export function implementedName(face: ThingInterface | undefined, owners: OwnerHistories): KindName {
+	if (face === undefined) return NO_KIND;
+	return contradicts(face.identity, owners.get(face.name)?.value.versions) ? NO_KIND : face.name;
 }
 
 /** The names `data` declares: its members and its ticks (a kind implementing it reuses none of them). */

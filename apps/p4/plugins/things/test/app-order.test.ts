@@ -7,15 +7,16 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { ids } from "@earendil-works/p4/v1/testing";
 import "@earendil-works/p4/v1";
-import type { PathRow } from "@earendil-works/p4/v1";
+import type { KindName, PathRow } from "@earendil-works/p4/v1";
 import { pickApp, pickHomeApp } from "../app-order.ts";
 import type { RegisteredApp, RegisteredApps } from "../apps.ts";
 
 /** An app with id `app`, anchored to `root` (none: global). */
 function app(id: string, root?: string): RegisteredApp {
 	return {
-		app: id,
+		app: ids.view(id),
 		title: { namespace: "test", key: id, params: [] },
 		Icon: () => null,
 		View: () => null,
@@ -36,7 +37,12 @@ function registered(...apps: readonly RegisteredApp[]): RegisteredApps {
 }
 
 /** A path row. */
-const row = (id: string, kind: string, present = true): PathRow => ({ id, kind, name: id, present });
+const row = (id: string, kind: KindName, present = true): PathRow => ({
+	workspace: ids.workspace(id),
+	kind,
+	name: id,
+	present,
+});
 
 const CODING = app("coding.app", "coding.coding");
 const SECOND = app("other.coding", "coding.coding");
@@ -47,10 +53,10 @@ const APPS = registered(ADMIN, CODING, SECOND, NESTED, LAUNCHER);
 
 /** Kim's path: Pi and Coding inert, a project, her session. */
 const PATH = [
-	row("pi", "things.pi", false),
-	row("coding", "coding.coding", false),
-	row("p3", "coding.project"),
-	row("s", "sessions.session"),
+	row("pi", ids.kind("things.pi"), false),
+	row("coding", ids.kind("coding.coding"), false),
+	row("p3", ids.kind("coding.project")),
+	row("s", ids.kind("sessions.session")),
 ];
 
 /** What a pick names: an app with its root, `none` or `loading`. */
@@ -60,23 +66,30 @@ function named(pick: ReturnType<typeof pickApp>): string {
 
 describe("which app draws a target", () => {
 	it("takes each step over the ones after it", () => {
-		assert.equal(named(pickApp({ kind: "app", app: "admin.app" }, PATH, APPS)), "admin.app@-");
-		assert.equal(named(pickApp({ kind: "view", view: "notes.notes" }, PATH, APPS)), "none");
+		assert.equal(named(pickApp({ kind: "app", app: ids.view("admin.app") }, PATH, APPS)), "admin.app@-");
+		assert.equal(named(pickApp({ kind: "view", view: ids.view("notes.notes") }, PATH, APPS)), "none");
 		assert.equal(named(pickApp({ kind: "none" }, PATH, APPS)), "coding.app@coding");
-		assert.equal(named(pickApp({ kind: "none" }, [row("pi", "things.pi"), row("f", "things.plain")], APPS)), "none");
+		assert.equal(
+			named(pickApp({ kind: "none" }, [row("pi", ids.kind("things.pi")), row("f", ids.kind("things.plain"))], APPS)),
+			"none",
+		);
 	});
 
 	it("passes over an unregistered `?app=` as if absent", () => {
-		assert.equal(named(pickApp({ kind: "app", app: "gone.app" }, PATH, APPS)), "coding.app@coding");
+		assert.equal(named(pickApp({ kind: "app", app: ids.view("gone.app") }, PATH, APPS)), "coding.app@coding");
 	});
 
 	it("gives an anchored `?app=` the nearest row of its root kind, none when its kind isn't on the path", () => {
-		assert.equal(named(pickApp({ kind: "app", app: "other.coding" }, PATH, APPS)), "other.coding@coding");
-		assert.equal(named(pickApp({ kind: "app", app: "nested.app" }, PATH, APPS)), "nested.app@-");
+		assert.equal(named(pickApp({ kind: "app", app: ids.view("other.coding") }, PATH, APPS)), "other.coding@coding");
+		assert.equal(named(pickApp({ kind: "app", app: ids.view("nested.app") }, PATH, APPS)), "nested.app@-");
 	});
 
 	it("takes the deepest anchored row, an inert one counting, and its kind's first app by plugin name", () => {
-		const nested = [...PATH.slice(0, 3), row("n", "nested.kind", false), row("s", "sessions.session")];
+		const nested = [
+			...PATH.slice(0, 3),
+			row("n", ids.kind("nested.kind"), false),
+			row("s", ids.kind("sessions.session")),
+		];
 		assert.equal(named(pickApp({ kind: "none" }, nested, APPS)), "nested.app@n");
 		assert.equal(named(pickApp({ kind: "none" }, PATH.slice(0, 2), APPS)), "coding.app@coding");
 	});

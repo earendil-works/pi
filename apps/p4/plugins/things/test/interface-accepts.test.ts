@@ -16,17 +16,21 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	int,
+	type KindName,
 	method,
 	obj,
 	oneOf,
 	type Reference,
 	str,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
 import { defineInterface, evolveInterface } from "../interface.ts";
 import { kindAccepts, type OwnAccepts } from "../interface-accepts.ts";
 import { defineThing, type ThingKind } from "../kind.ts";
+import { NO_PARENT } from "../tables.ts";
 import { type ThingAccepts, thingServer } from "../thing-server.ts";
 import { type World, world } from "./world.ts";
 
@@ -124,8 +128,8 @@ describe("a kind's older versions (interface members composed)", () => {
 		});
 		assert.deepEqual(Object.keys(accepts), ["1", "2", "3", "4"]);
 		const v1 = accepts[1]!;
-		const status = v1.state!.status as (now: { kind: string }) => string;
-		assert.equal(status({ kind: "ready" }), "ready");
+		const status = v1.state!.status as (now: { kind: KindName }) => string;
+		assert.equal(status({ kind: ids.kind("ready") }), "ready");
 		const exec = v1.methods!.exec as { args: (old: unknown) => unknown; result: (now: unknown) => unknown };
 		// Arguments up both steps, in their order (the second reads what the first added); the result down the one step
 		// that changed it.
@@ -250,12 +254,12 @@ const boxFacet = defineFacet((host) =>
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
-let pi: string;
+let pi: WorkspaceId;
 
 beforeEach(async () => {
 	w = await world(context, [{ name: "test-box", facet: boxFacet }]);
 	store = await w.host.get(ThingsStore, {}, context);
-	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 });
 
 afterEach(() => w.close(context));

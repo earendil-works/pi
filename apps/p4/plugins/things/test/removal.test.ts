@@ -7,11 +7,19 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, defineFacet, type Reference, until } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	type Reference,
+	until,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { Gives, KindHooks, ThingsStore } from "../contract.server.ts";
-import type { Source } from "../contract.ts";
+import { callerKeyOf, type Source } from "../contract.ts";
 import { defineThing } from "../kind.ts";
+import { NO_PARENT } from "../tables.ts";
 import { thingServer } from "../thing-server.ts";
 import { TreeWrites } from "../tree.ts";
 import { Board, LEAF, TestLeaf } from "./kinds.ts";
@@ -24,12 +32,12 @@ const label = (key: string) => ({ namespace: "test", key, params: [] });
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
-let pi: string;
+let pi: WorkspaceId;
 
 beforeEach(async () => {
 	w = await world(context);
 	store = await w.host.get(ThingsStore, {}, context);
-	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 	LEAF.gone.length = 0;
 	LEAF.goneFails = 0;
 });
@@ -37,8 +45,8 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 /** A workspace of workspace kind `kind` under `parent`. */
-const space = (parent: string, name: string, kind = "things.plain") =>
-	store.makeWorkspace({ kind, workspace: parent, name, input: {}, by: BY }, context);
+const space = (parent: WorkspaceId, name: string, kind = "things.plain") =>
+	store.makeWorkspace({ kind: ids.kind(kind), workspace: parent, name, input: {}, by: BY }, context);
 
 describe("a workspace's removal", () => {
 	it("cuts the line in one commit: the subtree gives nothing at once; the rest goes in the background", async () => {
@@ -48,7 +56,11 @@ describe("a workspace's removal", () => {
 		const s1 = await space(inner, "s1", TestLeaf.name);
 		await store.putParty({ workspace: team, party: { kind: "person", person: ada }, source: BY }, context);
 		const thing = await store.make({ kind: Board.name, name: "b", workspace: inner, input: {}, by: BY }, context);
-		const gives = await w.host.get(Gives, { workspace: inner, caller: `person:${ada}` }, context);
+		const gives = await w.host.get(
+			Gives,
+			{ workspace: inner, callerKey: callerKeyOf({ kind: "person", person: ada }) },
+			context,
+		);
 		assert.ok(gives.answers.value[thing] !== undefined);
 		await store.removeWorkspace({ workspace: team }, context);
 		// Right after the cut, before the background commits: nothing is given there.
@@ -99,7 +111,7 @@ describe("a workspace's removal", () => {
 		await w.close(context);
 		w = await world(context, [{ name: "test-later", facet: later }]);
 		store = await w.host.get(ThingsStore, {}, context);
-		pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 		const early = await space(pi, "Early");
 		await store.removeWorkspace({ workspace: early }, context);
 		await eventually(
@@ -145,7 +157,7 @@ describe("a workspace's removal", () => {
 			{ name: "test-second", facet: second("old") },
 		]);
 		store = await w.host.get(ThingsStore, {}, context);
-		pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 		try {
 			const team = await space(pi, "Team");
 			await store.removeWorkspace({ workspace: team }, context);

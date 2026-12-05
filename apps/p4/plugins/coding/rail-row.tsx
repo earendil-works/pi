@@ -22,11 +22,11 @@ export function RowLink({
 	readonly selected: boolean;
 	readonly children?: ReactNode;
 }) {
-	const path = targetPath([...ids, row.id], { kind: "workspace", workspace: row.id }, APP);
+	const path = targetPath([...ids, row.workspace], { kind: "workspace", workspace: row.workspace }, APP);
 	return (
 		<SideNavigation.Link
 			active={selected}
-			data-coding-row={row.id}
+			data-coding-row={row.workspace}
 			href={path}
 			onClick={(event: MouseEvent) => followLink(event, path)}
 		>
@@ -51,14 +51,14 @@ export const SessionRow = memo(function SessionRow({
 	if (row.presence.kind === "inert")
 		return (
 			<SideNavigation.Item>
-				<span className={styles.inert} data-coding-inert={row.id}>
+				<span className={styles.inert} data-coding-inert={row.workspace}>
 					{row.name}
 				</span>
 			</SideNavigation.Item>
 		);
 	const unread = markOf(row.presence) === "unread";
 	return (
-		<SideNavigation.Item data-coding-session-row={row.id}>
+		<SideNavigation.Item data-coding-session-row={row.workspace}>
 			<div className={styles.levelRow}>
 				{Mark === undefined ? null : <Mark row={row.presence} />}
 				<RowLink ids={ids} row={row} selected={selected}>

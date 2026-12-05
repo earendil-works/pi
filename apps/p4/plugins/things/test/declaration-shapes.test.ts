@@ -12,6 +12,7 @@ import {
 	defineRegistry,
 	defineThing,
 	defineWorkspace,
+	type KindName,
 	makeTick,
 	mayMake,
 	obj,
@@ -19,9 +20,11 @@ import {
 	opt,
 	type Reference,
 	str,
+	type ThingId,
 	type Workspace,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { thingHarness } from "@earendil-works/p4/v1/worker";
 
 const label = (key: string) => ({ namespace: "t", key, params: [] });
@@ -39,7 +42,7 @@ const ThisDevice = defineThing("environments.this-device", {
 	input: obj({}),
 	ticks: {},
 });
-type Env = { readonly kind: string; env(thing: string, ctx: Context): Promise<string> };
+type Env = { readonly kind: KindName; env(thing: ThingId, ctx: Context): Promise<string> };
 const MachineEnvs = defineRegistry<readonly Env[], ReadonlyMap<string, Env>>("environments.envs", { version: 1 });
 export const worker = defineFacet((host, self) => {
 	thingHarness(self, ThisDevice);
@@ -65,7 +68,7 @@ export const OpenAI = defineThing("providers.openai", {
 export const Project = defineWorkspace("coding.project", {
 	leaf: false,
 	makers: "people",
-	madeIn: ["coding.coding"],
+	madeIn: [ids.kind("coding.coding")],
 	input: obj({ folder: str(), machine: opt(str()) }),
 	defaultTicks: { everyone: [makeTick(ThisDevice), "link", "hide", "rename"] },
 	showsPeople: true,

@@ -4,12 +4,12 @@
 // anyone else sees of a person is their row in the people lists (`Locate`, `usePeople`). Data only: every host imports
 // it, and `/v1` promises `Person`.
 
-import { bool, listOf, method, obj, remote, Server, type Static, str } from "@earendil-works/p4/v1";
+import { bool, GroupId, listOf, method, obj, PersonId, remote, Server, type Static, str } from "@earendil-works/p4/v1";
 import { ManagedBy, Source } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 /** A person as they and the owners see them: their id, name now, and whether they are an owner. */
-export const PersonInfo = obj({ id: str(), name: str(), owner: bool() });
+export const PersonInfo = obj({ person: PersonId, name: str(), owner: bool() });
 
 /** A person as they and the owners see them (see `PersonInfo`). */
 export type PersonInfo = Static<typeof PersonInfo>;
@@ -18,7 +18,7 @@ export type PersonInfo = Static<typeof PersonInfo>;
  * One of a person's groups as one source put them there (two sources: two rows, as `Group.members`), in the one row
  * shape: the group's id and name, who manages it, and the source.
  */
-export const PersonGroup = obj({ id: str(), name: str(), managedBy: ManagedBy, source: Source });
+export const PersonGroup = obj({ group: GroupId, name: str(), managedBy: ManagedBy, source: Source });
 
 /** One of a person's groups (see `PersonGroup`). */
 export type PersonGroup = Static<typeof PersonGroup>;
@@ -26,7 +26,7 @@ export type PersonGroup = Static<typeof PersonGroup>;
 /** A person: their info and groups for themselves and the owners; their name changed by themselves. */
 export const Person = remote("things.person", {
 	version: 1,
-	params: { person: str() },
+	params: { person: PersonId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: {

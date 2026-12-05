@@ -112,7 +112,7 @@ describe("a runner appearing", () => {
 		await reported(later!, 0, Date.now() + 60_000);
 		await reported(idle!, 0, null);
 		await reported(archived!, 1, null);
-		await s.n.things.setArchived({ parent: s.n.pi, thing: archived!, archived: true }, context);
+		await s.n.things.setArchived({ parent: s.n.pi, workspace: archived!, archived: true }, context);
 		s.runners.at(-1)!.kept.add("gone");
 		s.starts.length = 0;
 		await s.newRunner();

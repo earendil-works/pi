@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { arr, checkValue, BACKGROUND_CONTEXT as context, int, obj, opt, str } from "@earendil-works/p4/v1";
 import { checkValue as serverCheckValue } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, DESKTOP, openPage } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, openPage } from "@earendil-works/p4/v1/testing";
 import { collected } from "./until.ts";
 
 const Note = obj({ text: str({ max: 5 }), tags: opt(arr(obj({ name: str(), weight: int() }))) });
@@ -49,7 +49,7 @@ describe("checkValue on the page", { skip: BROWSER_SKIP }, () => {
 			{
 				plugins: ["test/plugins/packages-probe"],
 				leaveOut: ["chrome"],
-				as: { kind: "person", id: "anna", name: "Anna" },
+				as: { kind: "person", person: ids.person("anna"), name: "Anna" },
 				viewport: DESKTOP,
 			},
 			context,

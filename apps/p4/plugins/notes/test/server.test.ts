@@ -82,7 +82,7 @@ describe("the kind", () => {
 
 	it("writes a make's first note before the commit, by `callerOf(by)`; refuses an input outside its schema", async () => {
 		const ann = await n.person("Ann");
-		const by = { kind: "person", person: ann.id } as const;
+		const by = { kind: "person", person: ann.person } as const;
 		const notebook = await n.things.make(
 			{ kind: NotesKind.name, workspace: n.pi, name: "Picnic", input: { text: "Blanket" }, by },
 			context,
@@ -134,14 +134,14 @@ describe("who gets what in a notebook", () => {
 		assert.deepEqual(await n.granted(AGENT, s1, notebook), both);
 		await refused(n.granted({ kind: "worker", session: "s2" }, s1, notebook));
 		const dana = await n.things.createPerson({ name: "Dana", madeBy: BY }, context);
-		await refused(n.granted({ kind: "person", id: dana, name: "Dana" }, s1, notebook));
+		await refused(n.granted({ kind: "person", person: dana, name: "Dana" }, s1, notebook));
 	});
 
 	it("leaves Leo with Read only a reader: the list and pages, no writing member", async () => {
 		const [ann, leo] = [await n.person("Ann"), await n.person("Leo")];
 		const notebook = await n.thingIn(n.pi);
 		await fill(ann, notebook, 2);
-		await n.tick(n.pi, notebook, { kind: "person", person: leo.id }, "write", false);
+		await n.tick(n.pi, notebook, { kind: "person", person: leo.person }, "write", false);
 		await n.holding(leo, n.pi, notebook, async (notes, ctx) => {
 			assert.deepEqual([...notes.granted].sort(), READ);
 			assert.deepEqual(
@@ -157,7 +157,7 @@ describe("who gets what in a notebook", () => {
 		const [ann, leo] = [await n.person("Ann"), await n.person("Leo")];
 		const notebook = await n.thingIn(n.pi);
 		await fill(ann, notebook, 2);
-		await n.tick(n.pi, notebook, { kind: "person", person: leo.id }, "read", false);
+		await n.tick(n.pi, notebook, { kind: "person", person: leo.person }, "read", false);
 		await n.holding(leo, n.pi, notebook, async (notes, ctx) => {
 			assert.deepEqual([...notes.granted].sort(), [...READ, ...WRITE].sort());
 			assert.deepEqual(texts(notes), ["n1", "n0"]);
@@ -170,10 +170,10 @@ describe("who gets what in a notebook", () => {
 	it("denies Leo once Write, his one route to Read, is withheld too: live on the same hold, and at the next", async () => {
 		const leo = await n.person("Leo");
 		const notebook = await n.thingIn(n.pi);
-		await n.tick(n.pi, notebook, { kind: "person", person: leo.id }, "read", false);
+		await n.tick(n.pi, notebook, { kind: "person", person: leo.person }, "read", false);
 		await n.holding(leo, n.pi, notebook, async (notes, ctx) => {
 			assert.notEqual(notes.list, undefined);
-			await n.tick(n.pi, notebook, { kind: "person", person: leo.id }, "write", false);
+			await n.tick(n.pi, notebook, { kind: "person", person: leo.person }, "write", false);
 			await until(
 				notes.state,
 				(state) => state.kind === "failed" && state.cause.kind === "denied",
@@ -188,7 +188,7 @@ describe("who gets what in a notebook", () => {
 		const notebook = await n.thingIn(n.pi);
 		await n.tick(n.pi, notebook, { kind: "everyone" }, "write", false);
 		assert.deepEqual(
-			await n.granted({ kind: "person", id: owner.person, name: owner.name }, n.pi, notebook),
+			await n.granted({ kind: "person", person: owner.person, name: owner.name }, n.pi, notebook),
 			[...READ, ...WRITE].sort(),
 		);
 	});
@@ -198,11 +198,11 @@ describe("who gets what in a notebook", () => {
 		const notebook = await n.thingIn(n.pi);
 		await n.holding(ann, n.pi, notebook, async (notes, ctx) => {
 			await notes.add!({ text: "first" }, ctx);
-			await n.tick(n.pi, notebook, { kind: "person", person: ann.id }, "write", false);
+			await n.tick(n.pi, notebook, { kind: "person", person: ann.person }, "write", false);
 			await until(notes.state, (state) => state.kind === "live" && notes.add === undefined, within("a reader", ctx));
 			assert.deepEqual([...notes.granted].sort(), READ);
 			assert.deepEqual(texts(notes), ["first"]);
-			await n.things.removeParty({ workspace: n.pi, party: { kind: "person", person: ann.id } }, context);
+			await n.things.removeParty({ workspace: n.pi, party: { kind: "person", person: ann.person } }, context);
 			await until(
 				notes.state,
 				(state) => state.kind === "failed" && state.cause.kind === "denied",
@@ -214,7 +214,7 @@ describe("who gets what in a notebook", () => {
 	it("denies a notebook hidden in a workspace there, live, and still lets it in where it is shown", async () => {
 		const s1 = await n.workspace("s1");
 		const ann = await n.person("Ann", s1);
-		await n.things.putParty({ workspace: n.pi, party: { kind: "person", person: ann.id }, source: BY }, context);
+		await n.things.putParty({ workspace: n.pi, party: { kind: "person", person: ann.person }, source: BY }, context);
 		const notebook = await n.thingIn(n.pi, "Plan");
 		await n.holding(ann, s1, notebook, async (notes, ctx) => {
 			assert.equal(notes.name.value, "Plan");
@@ -233,10 +233,10 @@ describe("a notebook's notes", () => {
 	it("are the notebook's: the same in every workspace it is linked in; who may write each link's", async () => {
 		const [s1, s2] = [await n.workspace("s1"), await n.workspace("s2")];
 		const ann = await n.person("Ann", s1);
-		await n.things.putParty({ workspace: s2, party: { kind: "person", person: ann.id }, source: BY }, context);
+		await n.things.putParty({ workspace: s2, party: { kind: "person", person: ann.person }, source: BY }, context);
 		const shared = await n.thingIn(s1, "Plan");
 		await n.things.link({ workspace: s2, thing: shared }, context);
-		await n.tick(s2, shared, { kind: "person", person: ann.id }, "write", false);
+		await n.tick(s2, shared, { kind: "person", person: ann.person }, "write", false);
 		const id = await n.holding(ann, s1, shared, (notes, ctx) => notes.add!({ text: "linked twice" }, ctx));
 		await n.holding(ann, s2, shared, async (notes) => {
 			assert.equal(notes.add, undefined);
@@ -259,14 +259,14 @@ describe("a notebook's notes", () => {
 				watching.list!.value.rows.map(({ text, author }) => [text, author]),
 				[
 					["the agent's", { kind: "agent", session: "s1" }],
-					["Ann's", { kind: "person", person: ann.id, name: "Ann" }],
+					["Ann's", { kind: "person", person: ann.person, name: "Ann" }],
 				],
 			);
 			// Ben edits Ann's note: it is his now, and the last written.
 			await watching.edit!({ id: first, text: "Ben's edit" }, outer);
 			await until(watching.list!, (list) => list.rows[0]?.text === "Ben's edit", within("the edit first", outer));
 			const [edited] = watching.list!.value.rows;
-			assert.deepEqual([edited?.id, edited?.author], [first, { kind: "person", person: ben.id, name: "Ben" }]);
+			assert.deepEqual([edited?.id, edited?.author], [first, { kind: "person", person: ben.person, name: "Ben" }]);
 			await watching.remove!({ id: first }, outer);
 			await until(watching.list!, (list) => list.rows.length === 1, within("one removed", outer));
 		});
@@ -419,7 +419,7 @@ describe("a notebook's pages", () => {
 				newestFirst(120),
 			);
 			assert.equal(third.next, undefined);
-			assert.deepEqual(first.rows[0]?.author, { kind: "person", person: ann.id, name: "Ann" });
+			assert.deepEqual(first.rows[0]?.author, { kind: "person", person: ann.person, name: "Ann" });
 			assert.equal(notes.list!.value.rows.length, 50);
 		});
 	});

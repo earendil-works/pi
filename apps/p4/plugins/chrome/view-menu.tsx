@@ -33,7 +33,7 @@ export function useViewMenu(page: PageShown): ViewMenuChoices | undefined {
 	const owner = page.kind === "target" || page.kind === "app" ? page.target : undefined;
 	const choices = useViewChoices(owner, "page");
 	if (owner === undefined || choices === undefined || choices.length < 2) return undefined;
-	const path = page.kind === "target" || page.kind === "app" ? page.path.map(({ id }) => id) : [];
+	const path = page.kind === "target" || page.kind === "app" ? page.path.map(({ workspace }) => workspace) : [];
 	const shown = choices.find((choice) => isShown(page, choice));
 	return { owner, path, choices, shown };
 }

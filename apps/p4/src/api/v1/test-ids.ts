@@ -1,0 +1,47 @@
+// A test's typed ids (`/v1/testing`): the one place a test makes an id, key-free brand or time from a literal
+// (`ids.workspace("w1")`), so a test's ids are as typed as the code's. Types only: each returns its argument.
+
+import type { Contract } from "@earendil-works/chord";
+import type { IdOf } from "../../../plugins/things/kind.ts";
+import type {
+	EpochMs,
+	FolderPath,
+	GroupId,
+	KindName,
+	PersonId,
+	SessionId,
+	ThingId,
+	ViewId,
+	WorkspaceId,
+} from "./ids.ts";
+
+/** A kind or interface whose things' ids `ids.thing(id, Kind)` makes (`IdOf<typeof Kind>`). */
+type OfKind = { readonly contract: Contract; readonly "~interface"?: unknown };
+
+/** A thing's id: of any kind, or of `Kind`'s (`IdOf<typeof Kind>`). */
+function thing(id: string): ThingId;
+function thing<K extends OfKind>(id: string, Kind: K): IdOf<K>;
+function thing(id: string): ThingId {
+	return id as ThingId;
+}
+
+/** Ids, names and times a test writes as literals, each typed as the code's own. */
+export const ids = {
+	/** A workspace's id. */
+	workspace: (id: string) => id as WorkspaceId,
+	/** A session's id (a session workspace's). */
+	session: (id: string) => id as SessionId,
+	thing,
+	/** A person's id. */
+	person: (id: string) => id as PersonId,
+	/** A group's id. */
+	group: (id: string) => id as GroupId,
+	/** A kind's name (prefer the kind's own `Kind.name`). */
+	kind: (name: string) => name as KindName,
+	/** A time, milliseconds since the epoch. */
+	epochMs: (ms: number) => ms as EpochMs,
+	/** A full folder path on a machine. */
+	folder: (path: string) => path as FolderPath,
+	/** A view's or an app's id. */
+	view: (id: string) => id as ViewId,
+} as const;

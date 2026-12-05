@@ -47,10 +47,10 @@ async function freshPi(
 					pi = (await store.workspaces.children.page({ parent: "" }, 1, ctx)).items[0]!.workspace;
 					coding = await starterCoding(store, pi, ctx);
 					if (who === "owner")
-						return { kind: "person", id: (await store.machineOwner({}, ctx)).person, name: "Anna" } as const;
+						return { kind: "person", person: (await store.machineOwner({}, ctx)).person, name: "Anna" } as const;
 					const leo = await store.createPerson({ name: "Leo", madeBy: BY }, ctx);
 					await store.putParty({ workspace: pi, party: { kind: "person", person: leo }, source: BY }, ctx);
-					return { kind: "person", id: leo, name: "Leo" } as const;
+					return { kind: "person", person: leo, name: "Leo" } as const;
 				}, ctx),
 		},
 		context,

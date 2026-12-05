@@ -3,8 +3,7 @@
 // store (`things.home`); every person holds `DefaultApp` to read it, and only an owner's reference has `setApp`. A
 // stored id no app has now is skipped by the page host. Data only: every host imports it.
 
-import { method, nul, obj, remote, Server, str, union } from "@earendil-works/p4/v1";
-import { VIEW_ID_PATTERN } from "./contract.ts";
+import { method, nul, obj, remote, Server, union, ViewId } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 
 /**
@@ -16,10 +15,10 @@ export const DefaultApp = remote("things.default-app", {
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { app: union([str(), nul()]) },
+	state: { app: union([ViewId, nul()]) },
 	methods: {
 		/** Makes `app` (a view id's characters) what home draws for everyone whose address names none. */
-		setApp: method(obj({ app: str({ pattern: VIEW_ID_PATTERN }) })),
+		setApp: method(obj({ app: ViewId })),
 	},
 	ticks: { set: { label: messages.message("tickSetHome"), gives: ["setApp"] } },
 });

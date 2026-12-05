@@ -80,7 +80,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			await w.page.open(address);
 			await browser.wait(`document.querySelector("[data-coding-session-header]") !== null`);
 			const archived = (value: boolean) =>
-				w.store((store, ctx) => store.setArchived({ parent: w.p3, thing: w.deployFix, archived: value }, ctx));
+				w.store((store, ctx) => store.setArchived({ parent: w.p3, workspace: w.deployFix, archived: value }, ctx));
 			await archived(true);
 			// The app's own Not available, in place: the rail beside it, the address kept.
 			await browser.wait(`document.querySelector("[data-coding-empty='not-available']") !== null`);

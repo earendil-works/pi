@@ -8,9 +8,9 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type GroupId } from "@earendil-works/p4/v1";
 import { ServerRuntime, SignIns } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
 import {
 	gatedFrames,
 	onEveryPage,
@@ -49,7 +49,7 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 	it("holds Person naming their groups: no follow of its own", async () => {
 		const w = await pageWorld();
 		try {
-			const me = w.page.as.id;
+			const me = w.page.as.person;
 			await recordFrames(w.page);
 			await w.probe("person", { p: me });
 			await w.shows("[data-things-person-groups]");
@@ -65,7 +65,7 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 	it("shows You, Rename (the header follows by key) and the way to their sign-ins", async () => {
 		const w = await pageWorld();
 		try {
-			const me = w.page.as.id;
+			const me = w.page.as.person;
 			await w.probe("person", { p: me });
 			await w.shows(`[data-things-person="${me}"] [data-things-person-mark="you"]`);
 			await w.shows("[data-things-person-account]");
@@ -104,7 +104,7 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 	it("marks an owner's own page Owner once: in the header, not in their details", async () => {
 		const w = await pageWorld({ role: "owner" });
 		try {
-			const me = w.page.as.id;
+			const me = w.page.as.person;
 			await w.probe("person", { p: me });
 			await w.shows(`[data-things-person="${me}"] [data-things-person-mark="owner"]`);
 			await w.shows(`[data-things-person-details="${me}"] [data-things-person-groups]`);
@@ -121,7 +121,7 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 		// Astra, ERNDL-1273 round 2: Ctrl-click navigated this tab.
 		const w = await pageWorld();
 		try {
-			await w.probe("person", { p: w.page.as.id });
+			await w.probe("person", { p: w.page.as.person });
 			const link = "[data-things-person-account]";
 			await w.shows(link);
 			// Read at the document after the page's handler, then cancelled there so no tab opens.
@@ -145,7 +145,7 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 		const w = await pageWorld({ ticks: ["managePeople"] });
 		try {
 			const leo = await w.person("Leo", w.pi);
-			await w.hide({ kind: "party", party: { kind: "person", person: leo } });
+			await w.hide({ kind: "party", party: { kind: "person", person: ids.person(leo) } });
 			await w.probe("person", { p: leo });
 			await w.shows(`[data-things-person="${leo}"] [data-things-person-mark="hidden"]`);
 			await w.shows(`[data-things-person="${leo}"] [data-things-from="above"]`);
@@ -166,18 +166,18 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 			await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: `window.gate.match = "things.person"` });
 			await w.probe("person", { p: leo });
 			await gatedFrames(w.page);
-			await w.store((store, ctx) => store.renamePerson({ person: leo, name: "Leonardo" }, ctx));
+			await w.store((store, ctx) => store.renamePerson({ person: ids.person(leo), name: "Leonardo" }, ctx));
 			await releaseFrames(w.page);
 			await w.shows(`[data-things-person-details="${leo}"]`);
 			await browser.wait(`${heading} === "Leonardo"`);
 			const signIn = await w.page.server.host.root(
 				async (ctx) =>
-					(await (await ctx.get(SignIns, {})).rows.ofPersonByLastUse.page({ person: w.page.as.id }, 10, ctx))
+					(await (await ctx.get(SignIns, {})).rows.ofPersonByLastUse.page({ person: w.page.as.person }, 10, ctx))
 						.items[0]!.id,
 				context,
 			);
 			(await w.page.server.host.registry(ServerRuntime, context)).value.closeLinks(signIn);
-			await w.store((store, ctx) => store.renamePerson({ person: leo, name: "Leo again" }, ctx));
+			await w.store((store, ctx) => store.renamePerson({ person: ids.person(leo), name: "Leo again" }, ctx));
 			await browser.wait(`${heading} === "Leo again"`);
 		} finally {
 			await w.close();
@@ -190,7 +190,9 @@ describe("a person here through a group", { skip: BROWSER_SKIP }, () => {
 	async function throughKids(w: Awaited<ReturnType<typeof pageWorld>>) {
 		const kids = await w.group("Kids");
 		const leo = await w.store((store, ctx) => store.createPerson({ name: "Leo", madeBy: { kind: "manual" } }, ctx));
-		await w.store((store, ctx) => store.addToGroup({ group: kids, person: leo, source: { kind: "manual" } }, ctx));
+		await w.store((store, ctx) =>
+			store.addToGroup({ group: ids.group(kids), person: leo, source: { kind: "manual" } }, ctx),
+		);
 		return { kids, leo };
 	}
 
@@ -202,7 +204,7 @@ describe("a person here through a group", { skip: BROWSER_SKIP }, () => {
 			await w.page.browser.wait(`document.querySelector("[data-things-person] h1")?.textContent === "Leo"`);
 			await w.shows(`[data-things-person-through="${kids}"]`);
 			await w.store((store, ctx) =>
-				store.removeFromGroup({ group: kids, person: leo, source: { kind: "manual" } }, ctx),
+				store.removeFromGroup({ group: ids.group(kids), person: leo, source: { kind: "manual" } }, ctx),
 			);
 			await w.shows("[data-things-not-available]");
 			assert.ok(await w.gone("[data-things-person]"));
@@ -228,16 +230,17 @@ describe("a person here through a group", { skip: BROWSER_SKIP }, () => {
 		// Astra, ERNDL-1273 round 2 (held up; kept as a test).
 		const w = await pageWorld();
 		try {
-			const [a, z] = [await w.group("First", w.pi), await w.group("Second", w.pi)].sort() as [string, string];
+			const [a, z] = [await w.group("First", w.pi), await w.group("Second", w.pi)].sort() as [GroupId, GroupId];
 			const pat = await w.store((store, ctx) =>
 				store.createPerson({ name: "Pat", madeBy: { kind: "manual" } }, ctx),
 			);
 			const source = { kind: "manual" } as const;
-			const join = (group: string) => w.store((store, ctx) => store.addToGroup({ group, person: pat, source }, ctx));
-			const leave = (group: string) =>
+			const join = (group: GroupId) =>
+				w.store((store, ctx) => store.addToGroup({ group, person: pat, source }, ctx));
+			const leave = (group: GroupId) =>
 				w.store((store, ctx) => store.removeFromGroup({ group, person: pat, source }, ctx));
-			const party = (group: string) => ({ kind: "group", group }) as const;
-			const hide = (group: string, hidden: boolean) =>
+			const party = (group: GroupId) => ({ kind: "group", group }) as const;
+			const hide = (group: GroupId, hidden: boolean) =>
 				w.store((store, ctx) =>
 					store.setSwitch(
 						{
@@ -248,36 +251,36 @@ describe("a person here through a group", { skip: BROWSER_SKIP }, () => {
 						ctx,
 					),
 				);
-			const through = (group: string) => w.shows(`[data-things-person-through="${group}"]`);
+			const through = (group: GroupId) => w.shows(`[data-things-person-through="${group}"]`);
 			const unavailable = async () => {
 				await w.shows("[data-things-not-available]");
 				assert.ok(await w.gone("[data-things-person]"));
 			};
-			await join(a);
+			await join(ids.group(a));
 			await w.recordFrames();
 			await w.page.browser.call("Page.addScriptToEvaluateOnNewDocument", {
 				source: `window.gate.match = ${JSON.stringify(pat)}`,
 			});
 			await w.probe("person", { p: pat });
 			await gatedFrames(w.page);
-			await leave(a);
-			await join(z);
-			await w.putIn(party(z), w.team);
+			await leave(ids.group(a));
+			await join(ids.group(z));
+			await w.putIn(party(ids.group(z)), w.team);
 			await releaseFrames(w.page);
-			await through(z);
-			await join(a);
-			await w.putIn(party(a), w.team);
-			await through(a); // both in Team: the lower key
-			await w.takeOut(party(a), w.team);
-			await through(z); // Second in Team, First above: the nearer
-			await w.takeOut(party(z), w.team);
-			await through(a); // both above: the lower key
-			await hide(a, true);
-			await through(z);
-			await leave(z);
+			await through(ids.group(z));
+			await join(ids.group(a));
+			await w.putIn(party(ids.group(a)), w.team);
+			await through(ids.group(a)); // both in Team: the lower key
+			await w.takeOut(party(ids.group(a)), w.team);
+			await through(ids.group(z)); // Second in Team, First above: the nearer
+			await w.takeOut(party(ids.group(z)), w.team);
+			await through(ids.group(a)); // both above: the lower key
+			await hide(ids.group(a), true);
+			await through(ids.group(z));
+			await leave(ids.group(z));
 			await unavailable();
-			await hide(a, false);
-			await through(a);
+			await hide(ids.group(a), false);
+			await through(ids.group(a));
 			await w.hide({ kind: "party", party: { kind: "person", person: pat } });
 			await unavailable();
 			await w.putIn({ kind: "person", person: pat }, w.team);

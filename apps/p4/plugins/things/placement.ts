@@ -5,10 +5,11 @@
 // through `read`, a server write's body over the store's caches: it holds the store's line) and throws `invalid` with a
 // message people see.
 
-import { invalid } from "@earendil-works/p4/v1";
+import { invalid, type ThingOrWorkspaceId, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { Reads } from "./caches.ts";
 import { type ManagedBy, type Party, partyKey } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { NO_PARENT } from "./tables.ts";
 import { isManagementTick } from "./workspace.ts";
 
 /** The caches the checks read. */
@@ -16,8 +17,8 @@ export type PlacementReads = Pick<Reads, "groups" | "persons" | "workspaces">;
 
 /** What a tick row says, as the checks read it: where, on what, for whom, which tick, given or withheld. */
 export type TickRowArgs = {
-	readonly workspace: string;
-	readonly thing: string;
+	readonly workspace: WorkspaceId;
+	readonly thing: ThingOrWorkspaceId;
 	readonly party: Party;
 	readonly tick: string;
 	readonly gives: boolean;
@@ -27,7 +28,7 @@ export type TickRowArgs = {
  * Where `party` stands in `workspace`, for a put-in or a row written there (decision 162): `placementOfGroup` on its
  * row for a group (one keyed read); `free` for any other party and for a group no row has (no one's to check).
  */
-export function placementOf(c: PlacementReads, workspace: string, party: Party): Placement {
+export function placementOf(c: PlacementReads, workspace: WorkspaceId, party: Party): Placement {
 	if (party.kind !== "group") return FREE;
 	const group = c.groups.get({ group: party.group });
 	return group === undefined ? FREE : placementOfGroup(c, workspace, group);
@@ -38,7 +39,7 @@ export function placementOf(c: PlacementReads, workspace: string, party: Party):
  * workspace is not on `workspace`'s path (one keyed read of the line); `guests` for a workspace's Guests group (an
  * outside group a workspace manages) usable there; `free` otherwise.
  */
-export function placementOfGroup(c: PlacementReads, workspace: string, group: GroupPlaced): Placement {
+export function placementOfGroup(c: PlacementReads, workspace: WorkspaceId, group: GroupPlaced): Placement {
 	if (group.managedBy.kind !== "workspace") return FREE;
 	if (!onPath(c, workspace, group.managedBy.workspace)) return OUTSIDE;
 	return isGuestsGroup(group) ? GUESTS : FREE;
@@ -52,13 +53,13 @@ export function isGuestsGroup(
 }
 
 /** Whether `group` (its row) is `workspace`'s own Guests group: the one its guest links bring guests into. */
-export function isGuestsGroupOf(group: GroupPlaced, workspace: string): boolean {
+export function isGuestsGroupOf(group: GroupPlaced, workspace: WorkspaceId): boolean {
 	return isGuestsGroup(group) && group.managedBy.workspace === workspace;
 }
 
 /** Whether `ancestor` is `workspace` or above it: a keyed walk up its lines (O(depth)); none for no line. */
-function onPath(c: PlacementReads, workspace: string, ancestor: string): boolean {
-	for (let at = workspace; at !== ""; ) {
+function onPath(c: PlacementReads, workspace: WorkspaceId, ancestor: string): boolean {
+	for (let at = workspace; at !== NO_PARENT; ) {
 		const line = c.workspaces.get({ workspace: at });
 		if (line === undefined) return false;
 		if (at === ancestor) return true;
@@ -81,14 +82,14 @@ const OUTSIDE: Placement = { kind: "outside" };
  * Throws unless `party` may be put into `workspace` or named by a row written there (`placementOf`: a group a
  * workspace manages only at or below it). Answers whether the party is a workspace's Guests group.
  */
-export function placeParty(c: PlacementReads, workspace: string, party: Party): { readonly guests: boolean } {
+export function placeParty(c: PlacementReads, workspace: WorkspaceId, party: Party): { readonly guests: boolean } {
 	const placement = placementOf(c, workspace, party);
 	if (placement.kind === "outside") throw outsideSubtree(party, workspace);
 	return { guests: placement.kind === "guests" };
 }
 
 /** The refusal of `party`, a group a workspace manages, where that workspace is not on `workspace`'s path. */
-export function outsideSubtree(party: Party, workspace: string): Error {
+export function outsideSubtree(party: Party, workspace: WorkspaceId): Error {
 	return invalid("args", `things: ${partyKey(party)} is managed by another workspace: not usable in ${workspace}`, {
 		message: messages.message("groupOutsideSubtree"),
 	});

@@ -7,7 +7,7 @@
 // second for one interface reported). The holding that publishes the held things and the harness that calls the parts
 // are ERNDL-1250's and ERNDL-1265's.
 
-import { defineRegistry, type FacetSelf, type TableItem } from "@earendil-works/p4/v1";
+import { defineRegistry, type FacetSelf, type KindName, type TableItem } from "@earendil-works/p4/v1";
 import { collect } from "./collect.ts";
 import type { HarnessPart, HarnessSession, HeldThing, InterfaceHeld } from "./contract.worker.ts";
 import type { InterfaceIdentity, ThingInterface } from "./interface.ts";
@@ -18,7 +18,7 @@ import type { AnyKind, KindInfo } from "./kind.ts";
  * interface selects a binding from), and its part over the held things, if it gives one.
  */
 export type ThingHarness = {
-	readonly kind: string;
+	readonly kind: KindName;
 	readonly info: KindInfo;
 	readonly part?: KindPart;
 };
@@ -77,7 +77,7 @@ export function thingHarness(
 	target: AnyKind | ThingInterface,
 	part?: (things: never, session: HarnessSession) => HarnessPart,
 ): void {
-	if (target.of === "thing") {
+	if (target.kind === "thing") {
 		// The holding gives a kind's part only things of that kind: of its contract.
 		const entry: ThingHarness = { kind: target.name, info: target.info };
 		collect(self, ThingHarnessParts, [part === undefined ? entry : { ...entry, part: part as KindPart }]);

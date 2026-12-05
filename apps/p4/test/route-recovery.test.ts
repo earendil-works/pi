@@ -22,6 +22,7 @@ import {
 	str,
 	until,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { RouteRecovery } from "../src/route-recovery.ts";
 import { collected, within } from "./until.ts";
 
@@ -29,7 +30,7 @@ import { collected, within } from "./until.ts";
 const Ping = remote("test.ping", {
 	version: 1,
 	params: { session: str() },
-	hostAddress: ({ session }) => Session({ id: session }),
+	hostAddress: ({ session }) => Session({ session: ids.session(session) }),
 	state: { pong: str() },
 });
 
@@ -80,7 +81,7 @@ async function served(starts: ((address: Address<typeof Session>) => Promise<Sta
 async function live(address: Address<typeof Session>): Promise<Start> {
 	const worker = createHost<P4Principal>({
 		address,
-		principal: { kind: "worker", session: address.params.id },
+		principal: { kind: "worker", session: address.params.session },
 		onError: () => {},
 	});
 	made.push({ close: () => worker.close(context) });
@@ -90,7 +91,7 @@ async function live(address: Address<typeof Session>): Promise<Start> {
 	);
 	const [up, down] = memoryLinkPair();
 	worker.connect(up, { principal: SERVER, trusted: true }, context);
-	return { link: down, principal: { kind: "worker", session: address.params.id }, trusted: true };
+	return { link: down, principal: { kind: "worker", session: address.params.session }, trusted: true };
 }
 
 /**
@@ -100,7 +101,7 @@ function dead(ms: number): () => Promise<Start> {
 	return async () => {
 		const [far, near] = memoryLinkPair();
 		setTimeout(() => near.close(), ms);
-		return { link: far, principal: { kind: "worker", session: "x" }, trusted: true };
+		return { link: far, principal: { kind: "worker", session: ids.session("x") }, trusted: true };
 	};
 }
 
@@ -127,7 +128,7 @@ describe("a recover while the route resolves", () => {
 		const hold = held(server, "a");
 		await until(hold.state, (state) => state.kind === "loading", within("resolving", context));
 		while (starts() === 0) await new Promise((resolve) => setImmediate(resolve));
-		recovery.handle.recover(Session({ id: "a" }));
+		recovery.handle.recover(Session({ session: ids.session("a") }));
 		gate.resolve();
 		await until(hold.state, (state) => state.kind === "live", within("live after the held recover", context));
 		assert.equal(starts(), 2);
@@ -142,7 +143,7 @@ describe("a recover while the route resolves", () => {
 		while (starts() === 0) await new Promise((resolve) => setImmediate(resolve));
 		// The route took the dead link: the start settled, its link did not.
 		await new Promise((resolve) => setTimeout(resolve, 5));
-		recovery.handle.recover(Session({ id: "b" }));
+		recovery.handle.recover(Session({ session: ids.session("b") }));
 		await until(hold.state, (state) => state.kind === "live", within("live after the held recover", context));
 		assert.equal(starts(), 2);
 	});
@@ -158,7 +159,7 @@ describe("a recover while the route resolves", () => {
 		]);
 		const hold = held(server, "c");
 		while (starts() === 0) await new Promise((resolve) => setImmediate(resolve));
-		recovery.handle.recover(Session({ id: "c" }));
+		recovery.handle.recover(Session({ session: ids.session("c") }));
 		gate.resolve();
 		await until(hold.state, (state) => state.kind === "live", within("live", context));
 		await new Promise((resolve) => setTimeout(resolve, 20));
@@ -192,7 +193,7 @@ describe("a recover while the route resolves", () => {
 		]);
 		const hold = held(server, "g");
 		await enter.promise;
-		recovery.handle.recover(Session({ id: "g" }));
+		recovery.handle.recover(Session({ session: ids.session("g") }));
 		gate.resolve();
 		await until(hold.state, (state) => state.kind === "live", within("live after the held recover", context));
 		assert.equal(starts(), 2);
@@ -210,7 +211,7 @@ describe("a recover while the route resolves", () => {
 		]);
 		const hold = held(server, "h");
 		while (starts() === 0) await new Promise((resolve) => setImmediate(resolve));
-		recovery.handle.retry(Session({ id: "h" }));
+		recovery.handle.retry(Session({ session: ids.session("h") }));
 		gate.resolve();
 		await until(hold.state, (state) => state.kind === "live", within("live after the held retry", context));
 		assert.equal(starts(), 2);
@@ -225,8 +226,8 @@ describe("a recover while the route resolves", () => {
 		const { server, recovery, starts, recovers } = await served([failing, failing]);
 		const hold = held(server, "i");
 		while (starts() === 0) await new Promise((resolve) => setImmediate(resolve));
-		recovery.handle.recover(Session({ id: "i" }));
-		recovery.handle.recover(Session({ id: "i" }));
+		recovery.handle.recover(Session({ session: ids.session("i") }));
+		recovery.handle.recover(Session({ session: ids.session("i") }));
 		gate.resolve();
 		await until(hold.state, (state) => state.kind === "failed", within("failed", context));
 		await new Promise((resolve) => setTimeout(resolve, 50));
@@ -244,7 +245,7 @@ describe("a recover while the route resolves", () => {
 		]);
 		const hold = held(server, "d");
 		await until(hold.state, (state) => state.kind === "failed", within("failed", context));
-		recovery.handle.recover(Session({ id: "d" }));
+		recovery.handle.recover(Session({ session: ids.session("d") }));
 		await until(hold.state, (state) => state.kind === "live", within("live", context));
 		assert.equal(starts(), 2);
 	});

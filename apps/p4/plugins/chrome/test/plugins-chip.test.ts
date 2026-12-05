@@ -70,7 +70,7 @@ describe("the Plugins chip", { skip: BROWSER_SKIP }, () => {
 			{
 				plugins: [],
 				leaveOut: ["admin", "home"],
-				as: { kind: "person", id: "kim", name: "kim" },
+				as: { kind: "person", person: "kim", name: "kim" },
 				viewport: DESKTOP,
 			},
 			context,

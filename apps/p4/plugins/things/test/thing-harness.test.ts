@@ -15,6 +15,7 @@ import {
 	type P4Principal,
 	type PluginFacet,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { InterfaceHarnessParts, ThingHarnessParts, thingHarness } from "../thing-harness.ts";
 import thingsWorker from "../worker.ts";
 import { Device, Remote } from "./devices.ts";
@@ -50,8 +51,8 @@ describe("a kind's harness part", () => {
 		assert.deepEqual([...parts.keys()].sort(), [Board.name, Defaults.name]);
 		assert.equal(parts.get(Board.name)?.plugin, "test-board");
 		const session = {
-			session: "s1",
-			workspace: "s1",
+			session: ids.session("s1"),
+			workspace: ids.workspace("s1"),
 			makes: [],
 			make: () => {
 				throw new Error("not made here");
@@ -81,8 +82,8 @@ describe("a kind's harness part", () => {
 		const worker = await workerHost([{ name: "test-remote", facet }]);
 		const part = (await worker.registry(ThingHarnessParts, context)).value.get(Remote.name)!.value.part!;
 		const held = (ref: object) => ({
-			thing: "t",
-			workspace: "s1",
+			thing: ids.thing("t"),
+			workspace: ids.workspace("s1"),
 			depth: 0,
 			kind: Remote.name,
 			implements: Device.name,
@@ -90,8 +91,8 @@ describe("a kind's harness part", () => {
 			granted: new Set<string>(),
 		});
 		const session = {
-			session: "s1",
-			workspace: "s1",
+			session: ids.session("s1"),
+			workspace: ids.workspace("s1"),
 			makes: [],
 			make: () => {
 				throw new Error("nothing is made here");

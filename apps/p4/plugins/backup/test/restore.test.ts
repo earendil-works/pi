@@ -63,7 +63,7 @@ async function asOwner<T>(
 	fn: (backup: WithTicks<typeof BackupKind.contract, ["manage"]>) => Promise<T>,
 ): Promise<T> {
 	const { person, name } = await (await t.host.get(ThingsStore, {}, context)).machineOwner({}, context);
-	const owner: P4Principal = { kind: "person", id: person, name };
+	const owner: P4Principal = { kind: "person", person: person, name };
 	const client = await t.client(owner, context);
 	try {
 		const pi = await (await t.host.get(Things, {}, context)).pi({}, context);

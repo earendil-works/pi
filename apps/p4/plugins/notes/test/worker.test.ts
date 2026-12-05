@@ -104,7 +104,7 @@ describe("the notes kind's harness part", () => {
 			const first = await read();
 			const { id: latest, text, author } = first.rows[0];
 			assert.deepEqual([latest, text, author], [id, "edited", { kind: "agent", session: "s1" }]);
-			assert.deepEqual(first.rows[1].author, { kind: "person", person: ann.id, name: "Ann" });
+			assert.deepEqual(first.rows[1].author, { kind: "person", person: ann.person, name: "Ann" });
 			const second = await read(first.next);
 			assert.deepEqual([first.rows.length, second.rows.length, second.next], [50, 11, undefined]);
 			// Read again and again: each read is its own; what the agent holds keeps its first page.

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
 import { SignIns } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, openPage } from "@earendil-works/p4/v1/testing";
 
 const TOKEN = `localStorage.getItem(${JSON.stringify(SIGN_IN_STORAGE)})`;
 
@@ -17,7 +17,7 @@ async function signedIn(fn: (page: OpenedPage) => Promise<void>): Promise<void> 
 	const page = await openPage(
 		{
 			plugins: [],
-			as: { kind: "person", id: "anna", name: "anna" },
+			as: { kind: "person", person: ids.person("anna"), name: "anna" },
 			viewport: DESKTOP,
 		},
 		context,

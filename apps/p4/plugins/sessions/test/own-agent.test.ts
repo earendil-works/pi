@@ -67,9 +67,9 @@ describe("who holds it", () => {
 	it("denies the worker once its session is archived, and admits it again once restored", async () => {
 		const session = await s.session("Robot");
 		await holding({ kind: "worker", session }, session, async (own, ctx) => {
-			await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+			await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
 			await until(own.state, denied, within("the denial", ctx));
-			await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: false }, context);
+			await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: false }, context);
 			await until(own.state, (state) => state.kind === "live", within("the admission", ctx));
 		});
 	});

@@ -8,16 +8,24 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { it } from "node:test";
 import {
+	type CallerKey,
 	type Context,
 	BACKGROUND_CONTEXT as context,
+	type GroupId,
+	type KindName,
 	NotesKind,
 	type Party,
+	type PersonId,
 	type Reference,
 	type Source,
+	type ThingId,
+	type ThingOrWorkspaceId,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import {
 	type Browser,
 	DESKTOP,
+	ids,
 	type OpenedPage,
 	openPage,
 	PHONE,
@@ -25,7 +33,8 @@ import {
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../contract.server.ts";
-import type { Item } from "../contract.ts";
+import { callerKeyOf, type Item } from "../contract.ts";
+import { NO_PARENT } from "../tables.ts";
 import type { Without } from "../workspace.ts";
 
 /** Who writes the world's rows. */
@@ -54,34 +63,34 @@ export type StoreWrites = {
 	 */
 	thing(
 		name: string,
-		options?: { readonly kind?: string; readonly workspace?: string; readonly without?: Without },
-	): Promise<string>;
+		options?: { readonly kind?: KindName; readonly workspace?: WorkspaceId; readonly without?: Without },
+	): Promise<ThingId>;
 	/** Makes a person named `name`, put into `workspace`; answers their id. */
-	person(name: string, workspace?: string): Promise<string>;
+	person(name: string, workspace?: WorkspaceId): Promise<PersonId>;
 	/** Makes a group named `name` that owners manage, put into `workspace`; answers its id. */
-	group(name: string, workspace?: string): Promise<string>;
+	group(name: string, workspace?: WorkspaceId): Promise<GroupId>;
 	/** Makes a workspace of `kind` (a plain one by default) named `name` right below `parent`; answers its id. */
-	workspace(name: string, parent: string, kind?: string): Promise<string>;
+	workspace(name: string, parent: WorkspaceId, kind?: KindName): Promise<WorkspaceId>;
 	/** Puts `party` into `workspace`. */
-	putIn(party: Party, workspace: string): Promise<void>;
+	putIn(party: Party, workspace: WorkspaceId): Promise<void>;
 	/** Takes `party` out of `workspace`. */
-	takeOut(party: Party, workspace: string): Promise<void>;
+	takeOut(party: Party, workspace: WorkspaceId): Promise<void>;
 	/** Hides `item` in `workspace`: its switch there turned off. */
-	hide(item: Item, workspace?: string): Promise<void>;
+	hide(item: Item, workspace?: WorkspaceId): Promise<void>;
 	/** Gives `party` tick `tick` on `thing` in `workspace`, or withholds it with `gives` false. */
 	tick(
-		thing: string,
+		thing: ThingOrWorkspaceId,
 		tick: string,
-		options?: { readonly party?: Party; readonly workspace?: string; readonly gives?: boolean },
+		options?: { readonly party?: Party; readonly workspace?: WorkspaceId; readonly gives?: boolean },
 	): Promise<void>;
 	/** Renames `target`, a thing or a workspace. */
-	rename(target: string, name: string): Promise<void>;
+	rename(target: ThingOrWorkspaceId, name: string): Promise<void>;
 };
 
 /** The writes on `page`'s server: `workspace` where a write names none, `party` where a tick names none. */
 export function storeWrites(
 	page: OpenedPage,
-	defaults: { readonly workspace: string; readonly party: Party },
+	defaults: { readonly workspace: WorkspaceId; readonly party: Party },
 ): StoreWrites {
 	const store: StoreWrites["store"] = (write) =>
 		page.server.host.root(async (ctx) => write(await ctx.get(ThingsStore, {}), ctx), context);
@@ -102,7 +111,7 @@ export function storeWrites(
 				await s.putParty({ workspace, party: { kind: "group", group }, source: BY }, ctx);
 				return group;
 			}),
-		workspace: (name, parent, kind = "things.plain") =>
+		workspace: (name, parent, kind = ids.kind("things.plain")) =>
 			store((s, ctx) => s.makeWorkspace({ kind, workspace: parent, name, input: {}, by: BY }, ctx)),
 		putIn: async (who, workspace) => {
 			await store((s, ctx) => s.putParty({ workspace, party: who, source: BY }, ctx));
@@ -126,13 +135,13 @@ export function storeWrites(
 export type PageWorld = StoreWrites & {
 	readonly page: OpenedPage;
 	/** Team, the workspace the person is in. */
-	readonly team: string;
+	readonly team: WorkspaceId;
 	/** Pi, the root. */
-	readonly pi: string;
+	readonly pi: WorkspaceId;
 	/** The page's person as a party. */
 	readonly party: Party;
-	/** The page's caller key (`callerKey`). */
-	readonly caller: string;
+	/** The page's caller key. */
+	readonly callerKey: CallerKey;
 	/** Waits until `selector` matches, then whether `expression` holds is the caller's to check. */
 	shows(selector: string): Promise<void>;
 	/** Whether `selector` matches nothing. */
@@ -163,8 +172,8 @@ export async function pageWorld(
 		readonly plugins?: readonly string[];
 	} = {},
 ): Promise<PageWorld> {
-	let team = "";
-	let pi = "";
+	let team = ids.workspace("");
+	let pi = ids.workspace("");
 	let party: Party = { kind: "everyone" };
 	const page = await openPage(
 		{
@@ -175,9 +184,9 @@ export async function pageWorld(
 			as: (server, ctx) =>
 				server.host.root(async (rctx) => {
 					const store = await rctx.get(ThingsStore, {});
-					pi = (await store.workspaces.children.page({ parent: "" }, 1, ctx)).items[0]!.workspace;
+					pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
 					team = await store.makeWorkspace(
-						{ kind: "things.plain", workspace: pi, name: "Team", input: {}, by: BY },
+						{ kind: ids.kind("things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
 						ctx,
 					);
 					const name = options.name ?? "Anna";
@@ -192,7 +201,7 @@ export async function pageWorld(
 							},
 							ctx,
 						);
-					return { kind: "person", id, name } as const;
+					return { kind: "person", person: id, name } as const;
 				}, ctx),
 		},
 		context,
@@ -203,7 +212,7 @@ export async function pageWorld(
 		team,
 		pi,
 		party,
-		caller: `person:${page.as.id}`,
+		callerKey: callerKeyOf({ kind: "person", person: page.as.person }),
 		recordFrames: () => recordFrames(page),
 		holds: () => sentHolds(page),
 		shows: (selector) => page.browser.wait(`document.querySelector(${JSON.stringify(selector)}) !== null`),
@@ -220,10 +229,10 @@ export async function pageWorld(
 async function personAs(
 	store: Reference<typeof ThingsStore>,
 	role: Role,
-	team: string,
+	team: WorkspaceId,
 	name: string,
 	ctx: Context,
-): Promise<string> {
+): Promise<PersonId> {
 	switch (role) {
 		case "owner":
 			return (await store.machineOwner({}, ctx)).person;

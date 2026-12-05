@@ -17,7 +17,16 @@ import {
 	Switch,
 	Text,
 } from "@earendil-works/elanor-react";
-import { type Context, type WithTicks, type Workspace, withTicks } from "@earendil-works/p4/v1";
+import {
+	type Context,
+	type KindName,
+	type ThingId,
+	type ViewId,
+	type WithTicks,
+	type Workspace,
+	type WorkspaceId,
+	withTicks,
+} from "@earendil-works/p4/v1";
 import {
 	ChevronRightIcon,
 	FromLabel,
@@ -64,7 +73,7 @@ export function Settings({ target }: { readonly target: SettingsTarget }) {
 }
 
 /** A workspace's sections. */
-function WorkspaceSettings({ workspace, narrow }: { readonly workspace: string; readonly narrow: boolean }) {
+function WorkspaceSettings({ workspace, narrow }: { readonly workspace: WorkspaceId; readonly narrow: boolean }) {
 	const { t } = useMessages(page);
 	const held = useWorkspace(workspace);
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
@@ -102,8 +111,8 @@ function ThingSettings({
 	thing,
 	narrow,
 }: {
-	readonly workspace: string;
-	readonly thing: string;
+	readonly workspace: WorkspaceId;
+	readonly thing: ThingId;
 	readonly narrow: boolean;
 }) {
 	const { t } = useMessages(page);
@@ -179,7 +188,7 @@ function ThingSettings({
  * name, worded by the kind of `workspace`, the workspace it belongs to (`workspacePage`'s `fixedLine`), else the things
  * layer's generic one; nothing until that kind is known, so the line never changes its words.
  */
-function FixedLine({ workspace }: { readonly workspace: string }) {
+function FixedLine({ workspace }: { readonly workspace: WorkspaceId }) {
 	const { t } = useMessages(page);
 	const text = useMessageText();
 	const pages = useRegistry(WorkspacePages);
@@ -238,15 +247,15 @@ function Section({
 type GeneralProps = {
 	readonly name: string;
 	readonly target: SettingsTarget;
-	readonly kind: string;
-	readonly view: string | null;
+	readonly kind: KindName;
+	readonly view: ViewId | null;
 };
 
 /**
  * The name and, where `parent`'s reference gives them (Rename), Rename and Opens with: a workspace's on its parent, a
  * thing's on the workspace it is linked in. No parent (a root, a parent the reader isn't present in): the name only.
  */
-function General({ parent, ...props }: GeneralProps & { readonly parent: string | undefined }) {
+function General({ parent, ...props }: GeneralProps & { readonly parent: WorkspaceId | undefined }) {
 	return parent === undefined ? (
 		<GeneralView {...props} parentHeld rename={undefined} />
 	) : (
@@ -255,7 +264,7 @@ function General({ parent, ...props }: GeneralProps & { readonly parent: string 
 }
 
 /** General, with `parent` held for its Rename. */
-function GeneralOf({ parent, ...props }: GeneralProps & { readonly parent: string }) {
+function GeneralOf({ parent, ...props }: GeneralProps & { readonly parent: WorkspaceId }) {
 	const held = useWorkspace(parent);
 	return (
 		<GeneralView
@@ -291,7 +300,7 @@ function GeneralView({
 		target.kind === "workspace"
 			? by.renameWorkspace({ workspace: target.workspace, name: next }, ctx)
 			: by.renameThing({ thing: target.thing, name: next }, ctx);
-	const opensWith = (by: Renamer, next: string, ctx: Context) =>
+	const opensWith = (by: Renamer, next: ViewId, ctx: Context) =>
 		target.kind === "workspace"
 			? by.setWorkspaceView({ workspace: target.workspace, view: next }, ctx)
 			: by.setView({ thing: target.thing, view: next }, ctx);
@@ -314,7 +323,10 @@ function GeneralView({
 						{ value: "", label: t("opensWithDefault") },
 						...choices.map((choice) => ({ value: choice.view, label: text(choice.title) })),
 					]}
-					onValueChange={(value: string | null) => action.run((ctx) => opensWith(rename, value ?? "", ctx))}
+					// The items' values are the choices' view ids, `""` the default.
+					onValueChange={(value: string | null) =>
+						action.run((ctx) => opensWith(rename, (value ?? "") as ViewId, ctx))
+					}
 					value={view ?? ""}
 				>
 					<Dropdown.Label>{t("opensWith")}</Dropdown.Label>
@@ -349,7 +361,7 @@ function GeneralView({
  * Archive a workspace right below `parent`, where `parent`'s reference gives Link: it leaves this page's reach (the
  * page shows it not available), restored from the parent's archive.
  */
-function ArchiveButton({ workspace, parent }: { readonly workspace: string; readonly parent: string }) {
+function ArchiveButton({ workspace, parent }: { readonly workspace: WorkspaceId; readonly parent: WorkspaceId }) {
 	const { t } = useMessages(page);
 	const held = useWorkspace(parent);
 	const link = held.kind === "ready" ? withTicks(held.ref, "link") : undefined;
@@ -380,8 +392,8 @@ function Unlink({
 	name,
 	onlyHere,
 }: {
-	readonly workspace: string;
-	readonly thing: string;
+	readonly workspace: WorkspaceId;
+	readonly thing: ThingId;
 	readonly name: string;
 	readonly onlyHere: boolean;
 }) {
@@ -424,7 +436,7 @@ function Confirm({
 	onLastLink,
 	onClose,
 }: {
-	readonly workspace: string;
+	readonly workspace: WorkspaceId;
 	readonly name: string;
 	readonly expect: "remove" | "delete";
 	readonly onConfirm: (ctx: Context) => Promise<unknown>;

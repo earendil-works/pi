@@ -14,25 +14,29 @@ import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
+	type KindName,
 	local,
 	method,
 	openStore,
 	type P4Principal,
 	type Party,
-	partyKey,
 	prefix,
 	replacePrefix,
 	Server,
 	type StoreSelf,
 	sqliteBackend,
 	type TableItem,
+	type ThingId,
 	type Tx,
+	type WorkspaceId,
+	type WorkspacePath,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { ArchiveWrites } from "../archive.ts";
 import { archivedRows } from "../archived-lists.ts";
 import { type Caches, openCaches } from "../caches.ts";
-import { THINGS_PLUGIN, WORKSPACE_KIND } from "../contract.ts";
+import { EVERYONE, partyKey, sourceKey, THINGS_PLUGIN, WORKSPACE_KIND } from "../contract.ts";
 import { foldName } from "../fold.ts";
 import { FormRecorder } from "../kind-forms.ts";
 import { type KindsOver, lookupOf } from "../lookup.ts";
@@ -48,6 +52,7 @@ import {
 	KindForms,
 	Links,
 	Marks,
+	NO_PARENT,
 	PendingSecrets,
 	pathOf,
 	Secrets,
@@ -72,7 +77,7 @@ export type ProbeKinds = {
 	readonly catalog: MakeCatalog;
 	readonly marks: ReadonlyMap<string, TableItem<Mark>>;
 	/** The summaries the kinds declare, by kind. */
-	readonly declared: ReadonlyMap<string, SummaryDeclaration | undefined>;
+	readonly declared: ReadonlyMap<KindName, SummaryDeclaration | undefined>;
 	/** The registered World views, by name: a test registers and removes them here, then tells the World. */
 	readonly selections: Map<string, TableItem<Selection>>;
 };
@@ -185,7 +190,7 @@ const probeFacet = defineFacet((host) => {
 		self.subscribeCommit((commit) => opened?.apply(commit));
 		self.open(
 			async (ctx) => {
-				const declared = new Map<string, SummaryDeclaration>();
+				const declared = new Map<KindName, SummaryDeclaration>();
 				for (const [kind, summary] of read.declared) if (summary !== undefined) declared.set(kind, summary);
 				summaries.notify(declared, ctx);
 				forms.record(new Map(), summaries.followedKinds(), ctx);
@@ -209,7 +214,7 @@ const probeFacet = defineFacet((host) => {
 });
 
 /** A row's facts as the tree writes a new one's (made at 0). */
-export const NO_FACTS = { touchedAt: 0, attention: "none", summary: null, summaryVersion: 0 } as const;
+export const NO_FACTS = { touchedAt: ids.epochMs(0), attention: "none", summary: null, summaryVersion: 0 } as const;
 
 /** A probe host with its telemetry recorder: its World, a write helper, row writers, a fresh World's factory. */
 export async function probe(t: TestContext, with_: ProbeKinds = probeKinds()) {
@@ -236,9 +241,14 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds()) {
 	const { self, t: tables, caches, world, summaries, forms } = probed!;
 	const write = (fn: (tx: Tx) => void) => self.tx(async (tx) => fn(tx), context);
 	const by = { kind: "plugin", plugin: "test" } as const;
-	const paths = new Map<string, readonly string[]>();
+	const paths = new Map<WorkspaceId, readonly WorkspaceId[]>();
 	const put = {
-		line: (tx: Tx, workspace: string, parent = "", more: { kind?: string; showsPeople?: boolean } = {}) => {
+		line: (
+			tx: Tx,
+			workspace: WorkspaceId,
+			parent: WorkspaceId = NO_PARENT,
+			more: { kind?: KindName; showsPeople?: boolean } = {},
+		) => {
 			// Its parent's path as stored (a move rewrites it), else as put in this same write.
 			const stored = caches.workspaces.get({ workspace: parent })?.pathText;
 			const above = stored === undefined ? undefined : pathOf(stored);
@@ -249,57 +259,58 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds()) {
 				kind: more.kind ?? Plain.name,
 				name: workspace,
 				sort: foldName(workspace),
-				view: "",
+				view: ids.view(""),
 				madeBy: by,
-				madeByKey: "plugin/test",
-				madeAt: 0,
+				madeByKey: sourceKey({ kind: "plugin", plugin: "test" }),
+				madeAt: ids.epochMs(0),
 				parent,
 				showsThings: true,
 				showsPeople: more.showsPeople ?? true,
-				archivedAt: 0,
-				pathText: path.map((id) => `${id}/`).join(""),
+				archivedAt: ids.epochMs(0),
+				// The path text as the tree writes it (its ids, each with a `/`).
+				pathText: path.map((id) => `${id}/`).join("") as WorkspacePath,
 				...NO_FACTS,
 			});
 		},
-		member: (tx: Tx, workspace: string, party: Party) =>
+		member: (tx: Tx, workspace: WorkspaceId, party: Party) =>
 			tx.put(tables.workspaceMembers, {
 				workspace,
 				partyKey: partyKey(party),
 				party,
 				source: by,
-				sourceKey: "plugin/test",
+				sourceKey: sourceKey({ kind: "plugin", plugin: "test" }),
 			}),
-		board: (tx: Tx, thing: string, workspace: string) => {
+		board: (tx: Tx, thing: ThingId, workspace: WorkspaceId) => {
 			tx.put(tables.things, {
 				thing,
 				kind: Board.name,
 				name: thing,
-				view: "",
+				view: ids.view(""),
 				madeBy: by,
-				madeByKey: "plugin/test",
-				madeAt: 0,
+				madeByKey: sourceKey({ kind: "plugin", plugin: "test" }),
+				madeAt: ids.epochMs(0),
 				linkCount: 1,
 				fixed: false,
 				...NO_FACTS,
 			});
-			tx.put(tables.links, { workspace, thing, of: Board.name });
+			tx.put(tables.links, { workspace, thing, kind: Board.name });
 			tx.put(tables.ticks, {
 				workspace,
 				thing,
 				kind: Board.name,
-				partyKey: "everyone",
+				partyKey: EVERYONE,
 				party: { kind: "everyone" },
 				tick: "read",
 				gives: true,
 				version: Board.contract.version,
 				source: by,
-				sourceKey: "plugin/test",
+				sourceKey: sourceKey({ kind: "plugin", plugin: "test" }),
 			});
 		},
 		/** Moves `workspace` to right below `to` as the store's move writes it: its parent, and every path text below. */
-		move: (tx: Tx, workspace: string, to: string) => {
+		move: (tx: Tx, workspace: WorkspaceId, to: WorkspaceId) => {
 			const from = caches.workspaces.get({ workspace })!.pathText;
-			const into = `${caches.workspaces.get({ workspace: to })!.pathText}${workspace}/`;
+			const into = `${caches.workspaces.get({ workspace: to })!.pathText}${workspace}/` as WorkspacePath;
 			tx.update(tables.workspaces, { workspace }, { parent: to });
 			tx.updateWhere(
 				tables.workspaces,
@@ -329,14 +340,14 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds()) {
 	};
 	// The store's archive writes over the probe's tables: no make runs here, and a test names live targets (no check).
 	const archives = new ArchiveWrites(tables, caches, () => false);
-	/** Archives (`archived`) or restores workspace `thing` through `parent` as the store does, in one commit. */
-	const archive = async (parent: string, thing: string, archived: boolean) => {
-		const changes = { archivedUnder: new Set<string>() };
+	/** Archives (`archived`) or restores `workspace` through `parent` as the store does, in one commit. */
+	const archive = async (parent: WorkspaceId, workspace: WorkspaceId, archived: boolean) => {
+		const changes = { archivedUnder: new Set<WorkspaceId>() };
 		const after = await self.tx(
 			(tx) =>
 				archived
-					? archives.archive(tx, { parent, thing }, undefined, () => {}, changes)
-					: archives.restore(tx, { parent, thing }, undefined, () => {}, changes),
+					? archives.archive(tx, { parent, workspace }, undefined, () => {}, changes)
+					: archives.restore(tx, { parent, workspace }, undefined, () => {}, changes),
 			context,
 		);
 		world.archivedChanged(changes.archivedUnder);

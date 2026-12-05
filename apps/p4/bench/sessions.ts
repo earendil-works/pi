@@ -17,8 +17,9 @@
 
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
-import { BACKGROUND_CONTEXT as context, type P4Principal, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type P4Principal, type SessionId, until } from "@earendil-works/p4/v1";
 import { callerKey, SessionAccess, Things } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { OwnAgent, type Report } from "../plugins/sessions/contract.ts";
 import { FactsPublisher, healFacts } from "../plugins/sessions/facts.ts";
 import { SESSIONS as PLUGIN, sessionsServer } from "../plugins/sessions/test/sessions.ts";
@@ -61,11 +62,11 @@ const report = (seq: number, busy: number): Report =>
 		: { kind: "changes", seq, busy, run: busy > 0 ? { kind: "busy" } : { kind: "idle" } };
 
 const s = await sessionsServer(context, [], "none");
-const team = await s.n.workspace("team");
+const team = await s.n.workspace(ids.session("team"));
 const persons: P4Principal[] = [];
 for (let i = 0; i < READERS; i++) persons.push(await s.n.person(`p${i}`, team));
-const sessions: string[] = [];
-for (let i = 0; i < TEAM; i++) sessions.push(await s.session(`s${String(i).padStart(5, "0")}`, {}, team));
+const sessions: SessionId[] = [];
+for (let i = 0; i < TEAM; i++) sessions.push(ids.session(await s.session(`s${String(i).padStart(5, "0")}`, {}, team)));
 const held = sessions.slice(0, HELD);
 const agents = await Promise.all(held.map((session) => s.agentOf(session)));
 console.log(`sessions: seeded ${sessions.length} sessions`);
@@ -117,7 +118,7 @@ for (let round = 0; round < ROUNDS; round++) {
 		let count = 0;
 		for (const session of held) {
 			for (const person of persons) {
-				await ctx.get(SessionAccess, { session, caller: callerKey(person) });
+				await ctx.get(SessionAccess, { session, callerKey: callerKey(person) });
 				count++;
 			}
 		}

@@ -115,7 +115,7 @@ const ENDED_JUST_BEFORE: PluginFacet<P4Principal> = {
 					wrap: async (sent, next, ctx) => {
 						const principal = ctx.principal as Extract<P4Principal, { kind: "person" }>;
 						const signIns = await ctx.get(SignIns, {});
-						assert.equal(await signIns.revoke({ person: principal.id, id: principal.signIn! }, ctx), true);
+						assert.equal(await signIns.revoke({ person: principal.person, id: principal.signIn! }, ctx), true);
 						return next(sent);
 					},
 				},
@@ -152,7 +152,7 @@ describe("the sign-out route", () => {
 	// Astra, ERNDL-1271 round 2, must 1: the route told its own sign-ins by the token's format.
 	it("refuses a sign-in another authenticator issued, ending nothing, also with a token of the plugin's format", async () => {
 		const token = "elsewhere.a-secret-of-its-own";
-		const principal: P4Principal = { kind: "person", id: "ada", name: "Ada", signIn: "elsewhere" };
+		const principal: P4Principal = { kind: "person", person: "ada", name: "Ada", signIn: "elsewhere" };
 		const w = await signInWorld(context, [foreignAuthenticator(token, principal)]);
 		try {
 			const signedIn = await ada(w);
@@ -236,7 +236,7 @@ describe("signing out on p4's server", () => {
 	it("ends the request's own sign-in and answers, then its links close; another of the person's stays", async () => {
 		const server = await testServer({}, context);
 		try {
-			const ada = (await person(server, { name: "Ada" }, context)).id;
+			const ada = (await person(server, { name: "Ada" }, context)).person;
 			const [laptop, phone] = await server.host.root(async (ctx) => {
 				const signIns = await ctx.get(SignIns, {});
 				const issue = (label: string) =>
@@ -261,7 +261,7 @@ describe("signing out on p4's server", () => {
 			assert.equal((await out(laptop.token)).status, 401, "a token ended already");
 			assert.equal((await out()).status, 401, "no token");
 			// A test server's own sign-in (another authenticator's): refused, it goes on.
-			const tested = server.token({ kind: "person", id: "ada", name: "Ada" });
+			const tested = server.token({ kind: "person", person: "ada", name: "Ada" });
 			assert.equal((await out(tested)).status, 403);
 			assert.equal(
 				(
@@ -288,7 +288,7 @@ describe("signing out on p4's server", () => {
 		async () => {
 			const e = await kindE2E(context);
 			try {
-				const ada = (await person(e.t, { name: "Ada" }, context)).id;
+				const ada = (await person(e.t, { name: "Ada" }, context)).person;
 				const issued = await e.t.host.root(async (ctx) => {
 					const signIns = await ctx.get(SignIns, {});
 					const made = await signIns.issue(

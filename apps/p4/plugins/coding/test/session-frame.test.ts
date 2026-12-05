@@ -34,7 +34,7 @@ function readMarkIs(w: CodingWorld, value: number): Promise<void> {
 				(list) =>
 					list?.rows.some(
 						(row) =>
-							row.id === w.deployFix &&
+							row.workspace === w.deployFix &&
 							row.presence.kind === "present" &&
 							row.presence.marks[ReadAt.name] === value,
 					) === true,
@@ -42,7 +42,7 @@ function readMarkIs(w: CodingWorld, value: number): Promise<void> {
 			);
 		},
 		context,
-		{ principal: { kind: "person", id: w.page.as.id, name: w.page.as.name } },
+		{ principal: { kind: "person", person: w.page.as.person, name: w.page.as.name } },
 	);
 }
 /** A test plugin that writes a finished answer into a session's main conversation. */
@@ -84,7 +84,7 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 		const w = await codingWorld(DESKTOP, "light", "owner", PARTS);
 		try {
 			const { browser } = w.page;
-			const person = { kind: "person", id: w.page.as.id, name: w.page.as.name } as const;
+			const person = { kind: "person", person: w.page.as.person, name: w.page.as.name } as const;
 			const readMark = (value: number) => readMarkIs(w, value);
 			// Anna read up to 1; the session answered at 1000: unread.
 			await w.page.server.host.root(

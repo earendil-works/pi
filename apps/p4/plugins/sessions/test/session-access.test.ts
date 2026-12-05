@@ -57,7 +57,7 @@ describe("the answer", () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		const ann = await s.n.person("Ann");
-		const party = { kind: "person", person: ann.id } as const;
+		const party = { kind: "person", person: ann.person } as const;
 		await asking({ kind: "server" }, session, callerKey(ann), async (answer, ctx) => {
 			assert.deepEqual(answer.value, { agent, ticks: ["read", "send"] });
 			await s.n.tick(session, agent, { kind: "everyone" }, "send", false);
@@ -80,7 +80,7 @@ describe("the answer", () => {
 		const secret = await s.session("Secret", { shared: false });
 		await asking({ kind: "server" }, secret, callerKey(ann), async (answer) => assert.equal(answer.value, null));
 		const archived = await s.session("Archived");
-		await s.n.things.setArchived({ parent: s.n.pi, thing: archived, archived: true }, context);
+		await s.n.things.setArchived({ parent: s.n.pi, workspace: archived, archived: true }, context);
 		await asking({ kind: "server" }, archived, callerKey(ann), async (answer) => assert.equal(answer.value, null));
 	});
 });

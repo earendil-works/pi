@@ -1,6 +1,6 @@
 // A Selection's spec (target §14, "Selections"): what a screen asks the World for, as data. Whose eyes (`viewer`: a
 // person, or a group seen as a member who is in it alone; for the children lists the World builds itself also a
-// session's agent or the server), which rows (`of`: kinds, the kinds implementing an interface,
+// session's agent or the server), which rows (`rows`: kinds, the kinds implementing an interface,
 // or every kind), where (`under` a workspace, `depth`: right in it, anywhere below but inside sessions' leaves, or
 // everything), which of them (`where`, a small tagged expression over the row's facts, its summary's declared fields,
 // the viewer's marks and the screen's `since`), and in which order (`sort`, then `group`). Marks and summary fields are
@@ -11,7 +11,7 @@
 // written with tokens and helpers (`kinds: [SessionWorkspace]`, `anyOf(touchedSince(), attention("working"))`) that
 // build its spec's data: without the viewer (the caller), the scope (the screen's workspace) and `since` (the screen's,
 // sent to its list object): a page names a registered Selection, never sends a spec. A row carries the order as
-// fields of its own (`SelectionRow`'s `g`, `m1`, `n1`, `s1`, `m2`, `n2`, `s2`, `t` and its `id`, `SelectionRowOrder`),
+// fields of its own (`SelectionRow`'s `g`, `m1`, `n1`, `s1`, `m2`, `n2`, `s2`, `t` and its `row`, `SelectionRowOrder`),
 // so a list's kept end, which Chord keeps as those fields, is restored exactly after a restart.
 //
 // Import order: `/v1` is the entry (see `contract.ts`).
@@ -20,16 +20,22 @@ import {
 	arr,
 	bool,
 	checkValue,
-	int,
+	EpochMs,
+	GroupId,
+	KindName,
 	lit,
 	num,
 	obj,
 	oneOf,
 	opt,
 	ordered,
+	PersonId,
+	SelectionRowKey,
+	SessionId,
 	type Static,
 	str,
 	union,
+	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ATTENTION, type Attention, RowMarks, RowSummary } from "./contract.ts";
 import type { Mark, MarkValue } from "./marks.ts";
@@ -65,8 +71,8 @@ export type Condition = Static<typeof Condition>;
  */
 export const Where = union([
 	Condition,
-	obj({ op: lit("or"), of: arr(Condition, { min: 1 }) }),
-	obj({ op: lit("and"), of: arr(Condition, { min: 1 }) }),
+	obj({ op: lit("or"), conditions: arr(Condition, { min: 1 }) }),
+	obj({ op: lit("and"), conditions: arr(Condition, { min: 1 }) }),
 ]);
 
 /** Which rows a view keeps (see `Where`). */
@@ -91,37 +97,37 @@ export type Sort = Static<typeof Sort>;
  * workspace's children) also a session's agent, or the server (present wherever a workspace exists).
  */
 export const Viewer = union([
-	obj({ kind: lit("person"), person: str() }),
-	obj({ kind: lit("group"), group: str() }),
-	obj({ kind: lit("agent"), session: str() }),
+	obj({ kind: lit("person"), person: PersonId }),
+	obj({ kind: lit("group"), group: GroupId }),
+	obj({ kind: lit("agent"), session: SessionId }),
 	obj({ kind: lit("server") }),
 ]);
 
 /** Whose eyes (see `Viewer`). */
 export type Viewer = Static<typeof Viewer>;
 
-/** What `Of` may say: these kinds (thing and workspace kinds), the kinds implementing an interface, or all. */
-const OF = [
-	obj({ kind: lit("kinds"), kinds: arr(str()) }),
-	obj({ kind: lit("interface"), name: str() }),
+/** What `Rows` may say: these kinds (thing and workspace kinds), the kinds implementing an interface, or all. */
+const ROWS = [
+	obj({ kind: lit("kinds"), kinds: arr(KindName) }),
+	obj({ kind: lit("interface"), interface: KindName }),
 	obj({ kind: lit("all") }),
 ] as const;
 
-/** Which rows a registered Selection selects (see `OF`). */
-export const Of = union([...OF]);
+/** Which rows a registered Selection selects (see `ROWS`). */
+export const Rows = union([...ROWS]);
 
-/** Which rows a registered Selection selects (see `Of`). */
-export type Of = Static<typeof Of>;
+/** Which rows a registered Selection selects (see `Rows`). */
+export type Rows = Static<typeof Rows>;
 
 /**
- * Which rows a view selects: `Of`, or every workspace line, of a registered kind or not (a children list's level, which
- * the things layer builds itself: never a registered one, so no plugin's spec names it).
+ * Which rows a view selects: `Rows`, or every workspace line, of a registered kind or not (a children list's level,
+ * which the things layer builds itself: never a registered one, so no plugin's spec names it).
  */
-const ViewOf = union([...OF, obj({ kind: lit("lines") })]);
+const ViewRows = union([...ROWS, obj({ kind: lit("lines") })]);
 
 /** What a registered Selection says (a `ViewSpec` without its viewer, scope and `since`). */
 const SELECTION = {
-	of: Of,
+	rows: Rows,
 	/** `here`: right in `under`; `below`: anywhere under it but inside leaves (sessions); `everything`: theirs too. */
 	depth: oneOf("here", "below", "everything"),
 	where: opt(Where),
@@ -138,10 +144,13 @@ export const SelectionSpec = obj(SELECTION);
 export type SelectionSpec = Static<typeof SelectionSpec>;
 
 /** A view (see the file's head). */
-export const ViewSpec = obj({ viewer: Viewer, under: str(), ...SELECTION, of: ViewOf, since: opt(int()) });
+export const ViewSpec = obj({ viewer: Viewer, under: WorkspaceId, ...SELECTION, rows: ViewRows, since: opt(EpochMs) });
 
 /** A view (see `ViewSpec`). */
 export type ViewSpec = Static<typeof ViewSpec>;
+
+/** A view's `since` when its screen gives none: no time (its `touchedSince` conditions compare with none). */
+export const NO_SINCE = 0 as EpochMs;
 
 /** What a view says besides its viewer, scope and `since`: a registered spec, or one the things layer builds. */
 export type ViewShape = Omit<ViewSpec, "viewer" | "under" | "since">;
@@ -154,14 +163,14 @@ const SELECTION_NAME = /^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/;
 
 /** Which kinds a Selection selects: these kinds (tokens), the kinds implementing an interface, or every kind. */
 export type SelectionKinds =
-	| readonly { readonly name: string }[]
-	| { readonly implementing: { readonly name: string } }
+	| readonly { readonly name: KindName }[]
+	| { readonly implementing: { readonly name: KindName } }
 	| "all";
 
 /**
  * A Selection as its plugin writes it: kinds as tokens, `where` built by the helpers (`anyOf`, `touchedSince`, ...).
  */
-export type SelectionDefinition = Omit<SelectionSpec, "of"> & { readonly kinds: SelectionKinds };
+export type SelectionDefinition = Omit<SelectionSpec, "rows"> & { readonly kinds: SelectionKinds };
 
 /**
  * Defines Selection `name` (`<plugin>.<selection>`): its spec's data from `definition`'s tokens, checked here against
@@ -172,28 +181,28 @@ export type SelectionDefinition = Omit<SelectionSpec, "of"> & { readonly kinds: 
 export function defineSelection(name: string, definition: SelectionDefinition): Selection {
 	if (!SELECTION_NAME.test(name)) throw new Error(`defineSelection: "${name}" is no <plugin>.<selection>`);
 	const { kinds, ...rest } = definition;
-	const spec: SelectionSpec = { ...rest, of: ofKinds(kinds) };
+	const spec: SelectionSpec = { ...rest, rows: rowsOf(kinds) };
 	const reason = checkValue(SelectionSpec, spec) ?? sortRefusal(spec.sort);
 	if (reason !== undefined) throw new Error(`defineSelection: ${name}: ${reason}`);
 	return { name, spec };
 }
 
-/** The spec's `of` for `kinds`. */
-function ofKinds(kinds: SelectionKinds): Of {
+/** The spec's `rows` for `kinds`. */
+function rowsOf(kinds: SelectionKinds): Rows {
 	if (kinds === "all") return ALL;
 	if (isTokens(kinds)) return { kind: "kinds", kinds: kinds.map(({ name }) => name) };
-	return { kind: "interface", name: kinds.implementing.name };
+	return { kind: "interface", interface: kinds.implementing.name };
 }
 
 /**
  * Whether `kinds` lists kinds' tokens (else it names an interface): the array is what tells the two apart, the
  * definition's shape (no tag), and `Array.isArray` doesn't narrow a readonly array.
  */
-function isTokens(kinds: Exclude<SelectionKinds, "all">): kinds is readonly { readonly name: string }[] {
+function isTokens(kinds: Exclude<SelectionKinds, "all">): kinds is readonly { readonly name: KindName }[] {
 	return Array.isArray(kinds);
 }
 
-const ALL: Of = { kind: "all" };
+const ALL: Rows = { kind: "all" };
 
 /** A fact or a summary field a condition compares: `touchedAt`, `madeAt`, or a summary's field (`Summary.field`). */
 export type ConditionField = "touchedAt" | "madeAt" | SummaryFieldRef;
@@ -220,12 +229,12 @@ export function marked<T extends MarkValue>(mark: Pick<Mark<T>, "name">, value: 
 
 /** The rows any of `conditions` keeps (one level). */
 export function anyOf(...conditions: readonly Condition[]): Where {
-	return { op: "or", of: [...conditions] };
+	return { op: "or", conditions: [...conditions] };
 }
 
 /** The rows all of `conditions` keep (one level). */
 export function allOf(...conditions: readonly Condition[]): Where {
-	return { op: "and", of: [...conditions] };
+	return { op: "and", conditions: [...conditions] };
 }
 
 /** A condition field's name in the spec: a fact's, or `summary.<field>`. */
@@ -242,7 +251,7 @@ export function sortRefusal(sort: readonly Sort[]): string | undefined {
 }
 
 /**
- * A row as a Selection shows it, for any kind: the one row shape (its id, a link's `<thing>@<workspace>`; its kind,
+ * A row as a Selection shows it, for any kind: the one row shape (`row`: a line's workspace id, a link's `LinkKey`; its kind,
  * name, facts, summary (`null`: none, or not migrated yet) and every mark the viewer has on it, by name), where it is
  * (`parent`: a workspace's parent, a thing's link), and its place in the order (`SelectionRowOrder`): `g` its group
  * (its kind, or where it is: the folded names down to it of the workspaces its viewer is present in, an id for one
@@ -252,11 +261,11 @@ export function sortRefusal(sort: readonly Sort[]): string | undefined {
  * (`""` for none).
  */
 export const SelectionRow = obj({
-	id: str(),
-	kind: str(),
+	row: SelectionRowKey,
+	kind: KindName,
 	name: str(),
-	parent: str(),
-	touchedAt: int(),
+	parent: WorkspaceId,
+	touchedAt: EpochMs,
 	attention: oneOf(...ATTENTION),
 	summary: RowSummary,
 	marks: RowMarks,
@@ -273,8 +282,8 @@ export const SelectionRow = obj({
 /** A row as a Selection shows it (see `SelectionRow`). */
 export type SelectionRow = Static<typeof SelectionRow>;
 
-/** A Selection's rows in its order (see `SelectionRow`): what its list declares, the id last. */
+/** A Selection's rows in its order (see `SelectionRow`): what its list declares, the row's key last. */
 export const SelectionRowOrder = ordered(SelectionRow, {
-	key: ["id"],
-	order: ["g", "m1", "n1", "s1", "m2", "n2", "s2", "t", "id"],
+	key: ["row"],
+	order: ["g", "m1", "n1", "s1", "m2", "n2", "s2", "t", "row"],
 });

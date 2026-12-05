@@ -29,7 +29,14 @@ export function ModelProviders({ level, rows, kinds, makes, ws }: LevelThings) {
 		<>
 			{providers.length === 0 ? <Text>{t("noProviders")}</Text> : null}
 			{providers.map((row) => (
-				<Stack align="center" data-coding-provider={row.id} direction="row" gap="small" key={row.id} wrap="wrap">
+				<Stack
+					align="center"
+					data-coding-provider={row.thing}
+					direction="row"
+					gap="small"
+					key={row.thing}
+					wrap="wrap"
+				>
 					<Text>{names.thing(row.kind, row.name)}</Text>
 					<FromLabel from={row.from} />
 				</Stack>

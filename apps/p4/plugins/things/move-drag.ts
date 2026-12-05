@@ -8,6 +8,7 @@
 // it), Escape cancels, and a release over an allowed target calls `onDrop` (the app calls `useMoveDrop`'s `drop`). Its
 // state is the hook's: no module state.
 
+import type { KindName, WorkspaceId } from "@earendil-works/p4/v1";
 import { useHeld, useWatch } from "@earendil-works/p4/v1/web";
 import { type PointerEvent, useCallback, useRef, useState } from "react";
 import { ThingKindsView } from "./kinds-view.ts";
@@ -15,16 +16,16 @@ import { mayGo } from "./move-read.ts";
 
 /** A dragged workspace: the one it is right below, its id, workspace kind and name as the row shows it. */
 export type DraggedWorkspace = {
-	readonly parent: string;
-	readonly workspace: string;
-	readonly kind: string;
+	readonly parent: WorkspaceId;
+	readonly workspace: WorkspaceId;
+	readonly kind: KindName;
 	readonly name: string;
 };
 
 /** A drop target: a workspace, its kind and name, its path of ids from the root (itself last), and Link there. */
 export type WorkspaceDropTarget = {
-	readonly workspace: string;
-	readonly kind: string;
+	readonly workspace: WorkspaceId;
+	readonly kind: KindName;
 	readonly name: string;
 	readonly path: readonly string[];
 	readonly link: boolean;

@@ -92,7 +92,7 @@ export function serveFlow(host: FacetHost<P4Principal>): void {
 						after === undefined ? {} : { after },
 					);
 					for (const { id, principal } of page.items)
-						if (principal.kind === "person") theirs.push({ id, person: principal.id });
+						if (principal.kind === "person") theirs.push({ id, person: principal.person });
 					after = page.next;
 				} while (after !== undefined);
 				for (const { id, person } of theirs) await signIns.revoke({ person, id }, ctx);

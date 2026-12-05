@@ -65,7 +65,7 @@ describe("making a session", () => {
 			{ principal: ann },
 		);
 		assert.deepEqual(
-			rows.map(({ id, fixed }) => [id, fixed]),
+			rows.map(({ thing, fixed }) => [thing, fixed]),
 			[[agent, true]],
 		);
 	});
@@ -135,7 +135,7 @@ describe("where a session starts (R41)", () => {
 	/** Ann (present in Pi, seeing `box` without Use through its Edit), a box in Pi, This device. */
 	async function machines() {
 		const ann = await s.n.person("Ann");
-		const person = { kind: "person", person: ann.id } as const;
+		const person = { kind: "person", person: ann.person } as const;
 		const box = await s.n.things.make(
 			{ kind: TestBox.name, workspace: s.n.pi, name: "Box", input: {}, by: BY },
 			context,

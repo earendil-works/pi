@@ -10,10 +10,10 @@ import {
 	type JobHandle,
 	obj,
 	type P4Principal,
+	PersonId,
 	type RegistryValue,
 	type Static,
 	type StoreSelf,
-	str,
 	type Tx,
 	until,
 } from "@earendil-works/p4/v1";
@@ -21,7 +21,7 @@ import type { SignOut } from "./contract.server.ts";
 import { CHAINED, chainOnRestartLimit, passCrashGate, RetryState, retrying } from "./jobs.ts";
 
 /** The persons a commit removed, whose sign-ins end. */
-export const SignOutArgs = obj({ persons: arr(str()), ...CHAINED });
+export const SignOutArgs = obj({ persons: arr(PersonId), ...CHAINED });
 
 /** What a `things.sign-out` run ends (see `SignOutArgs`). */
 export type SignOutArgs = Static<typeof SignOutArgs>;
@@ -45,7 +45,7 @@ export type SignOutStore = {
 /** Starts the ending of removed persons' sign-ins in a transaction, with its commit. */
 export type SignOutRuns = {
 	/** In `tx`: the sign-ins of `persons`, whom `tx` removes, end after the commit. */
-	endIn(tx: Tx, persons: readonly string[]): void;
+	endIn(tx: Tx, persons: readonly PersonId[]): void;
 };
 
 /** Declares the things store's `things.sign-out` job on `self` (see the file's head). */

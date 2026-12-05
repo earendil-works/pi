@@ -135,7 +135,7 @@ describe("a refused link names its reason", () => {
 
 	it("answers 403 with gone while its workspace is out of the tree (archived)", async () => {
 		const token = await link();
-		await store.setArchived({ parent: pi, thing: family, archived: true }, context);
+		await store.setArchived({ parent: pi, workspace: family, archived: true }, context);
 		assert.deepEqual(await refusal(token), { status: 403, body: { refused: "gone" } }, "gone");
 	});
 });
@@ -201,7 +201,7 @@ describe("redeeming through the provider", () => {
 		assert.equal(body.open, `/w/${pi}/${family}`);
 		const principal = await (await w.host.get(SignIns, {}, context)).verify(body.token, context);
 		assert.equal(principal?.kind, "person");
-		const person = principal?.kind === "person" ? principal.id : "";
+		const person = principal?.kind === "person" ? principal.person : "";
 		assert.ok(putIn().includes(`person/${person}`));
 		assert.equal(w.rows("invites").length, 0, "spent");
 		assert.equal((await post(token, { name: "Leo" })).status, 403, "used up");
@@ -231,7 +231,10 @@ describe("redeeming through the provider", () => {
 		assert.equal(answer.status, 200);
 		const body = (await answer.json()) as { token: string };
 		const principal = await (await w.host.get(SignIns, {}, context)).verify(body.token, context);
-		assert.equal(principal?.kind === "person" ? principal.id : undefined, made.kind === "made" ? made.person : "");
+		assert.equal(
+			principal?.kind === "person" ? principal.person : undefined,
+			made.kind === "made" ? made.person : "",
+		);
 		assert.equal(w.rows("persons").filter((row) => row.name === "Leo").length, 1);
 	});
 
@@ -336,7 +339,10 @@ describe("redeeming through the provider", () => {
 		assert.equal(answer.status, 200);
 		const body = (await answer.json()) as { token: string };
 		const principal = await (await w.host.get(SignIns, {}, context)).verify(body.token, context);
-		assert.equal(principal?.kind === "person" ? principal.id : undefined, made.kind === "made" ? made.person : "");
+		assert.equal(
+			principal?.kind === "person" ? principal.person : undefined,
+			made.kind === "made" ? made.person : "",
+		);
 		assert.equal(w.rows("persons").filter((row) => row.name === "Leo").length, 1);
 	});
 

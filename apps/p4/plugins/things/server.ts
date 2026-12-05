@@ -7,7 +7,7 @@
 // interface's owner registration), `AccessHandles` (the store's index, decision 84) and `SignOuts` (the sign-in
 // plugin's); and the things plugin's workspace kinds `things.pi` and `things.plain`.
 
-import { defineFacet, keyedEntries } from "@earendil-works/p4/v1";
+import { defineFacet, type KindName, keyedEntries, type TableItem } from "@earendil-works/p4/v1";
 import { serveGives } from "./admission.ts";
 import {
 	AccessHandles,
@@ -42,16 +42,16 @@ import { serveWorkspace } from "./workspace-object.ts";
 
 export default defineFacet((host) => {
 	host.serve(ThingKinds, {
-		compose: (table, { report }) => keyedEntries(table, (info) => ({ [info.name]: info }), report),
+		compose: (table, { report }) => byKind(keyedEntries(table, (info) => ({ [info.name]: info }), report)),
 	});
 	host.serve(WorkspaceKinds, {
-		compose: (table, { report }) => keyedEntries(table, (info) => ({ [info.name]: info }), report),
+		compose: (table, { report }) => byKind(keyedEntries(table, (info) => ({ [info.name]: info }), report)),
 	});
 	host.serve(ThingInterfaces, {
-		compose: (table, { report }) => keyedEntries(table, (entry) => ({ [entry.name]: entry }), report),
+		compose: (table, { report }) => byKind(keyedEntries(table, (entry) => ({ [entry.name]: entry }), report)),
 	});
 	host.serve(KindHooks, {
-		compose: (table, { report }) => keyedEntries(table, (hook) => ({ [hook.kind]: hook }), report),
+		compose: (table, { report }) => byKind(keyedEntries(table, (hook) => ({ [hook.kind]: hook }), report)),
 	});
 	host.serve(ThingMarks, {
 		compose: (table, { report }) => keyedEntries(table, (mark) => ({ [mark.name]: mark }), report),
@@ -100,3 +100,9 @@ export default defineFacet((host) => {
 	serveOwnerAccess(host);
 	serveMyMarks(host);
 });
+
+/** A registry's entries keyed by their kind names, as `keyedEntries` keyed them (by each entry's `name` or `kind`). */
+function byKind<I>(entries: ReadonlyMap<string, TableItem<I>>): ReadonlyMap<KindName, TableItem<I>> {
+	// `keyedEntries` keys by the entry's own kind name: its keys are kind names, typed as text by `Object.entries`.
+	return entries as ReadonlyMap<KindName, TableItem<I>>;
+}

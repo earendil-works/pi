@@ -22,7 +22,7 @@ beforeEach(async () => {
 	leo = await s.n.person("Leo", team);
 	session = await s.session("Release notes", {}, team);
 	await s.n.things.setMark(
-		{ person: leo.id, workspace: session, row: session, mark: ReadAt.name, value: 1200 },
+		{ person: leo.person, workspace: session, row: session, mark: ReadAt.name, value: 1200 },
 		context,
 	);
 });
@@ -46,7 +46,7 @@ function mark(target: string, value: number): Promise<unknown> {
 
 /** Leo's read mark on the session, stored. */
 function stored(): unknown {
-	const marks = s.n.world.rows("marks").filter((row) => row.person === leo.id && row.mark === ReadAt.name);
+	const marks = s.n.world.rows("marks").filter((row) => row.person === leo.person && row.mark === ReadAt.name);
 	return marks.length === 0 ? undefined : JSON.parse(String(marks[0]!.value));
 }
 

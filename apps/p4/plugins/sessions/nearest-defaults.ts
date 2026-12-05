@@ -14,7 +14,7 @@ export function useNearestDefaults(workspace: string) {
 	const listed = useThings(workspace, { of: SessionDefaultsKind });
 	const row = listed.kind === "ready" ? listed.rows.findLast((each) => !each.hidden) : undefined;
 	const ref = useLive(
-		useHeld(SessionDefaultsKind.contract, row === undefined ? undefined : { workspace, thing: row.id }),
+		useHeld(SessionDefaultsKind.contract, row === undefined ? undefined : { workspace, thing: row.thing }),
 	);
 	const defaults = useWatch(ref === undefined ? undefined : withTicks(ref, "read")?.defaults);
 	const known = listed.kind !== "loading" && (row === undefined || defaults !== undefined);

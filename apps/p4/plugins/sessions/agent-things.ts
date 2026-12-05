@@ -13,7 +13,7 @@ export function serveAgentThings(host: FacetHost<P4Principal>): void {
 	host.serve(
 		AgentThings,
 		({ session }, principal, _admitted, self) => {
-			const answers = self.get(Gives, { workspace: session, caller: callerKey(principal) }).answers;
+			const answers = self.get(Gives, { workspace: session, callerKey: callerKey(principal) }).answers;
 			return {
 				things: self.derive([answers], ([given]) => {
 					const things: GivenThing[] = [];

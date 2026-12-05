@@ -44,14 +44,14 @@ function Teams({ root }: { readonly root: string }) {
 			{teams.map((row) =>
 				row.presence.kind === "present" ? (
 					<Button
-						key={row.id}
+						key={row.workspace}
 						hierarchy="tertiary"
-						onClick={() => host.openTarget({ kind: "workspace", workspace: row.id })}
+						onClick={() => host.openTarget({ kind: "workspace", workspace: row.workspace })}
 					>
 						{row.name}
 					</Button>
 				) : (
-					<Text key={row.id}>{row.name}</Text>
+					<Text key={row.workspace}>{row.name}</Text>
 				),
 			)}
 		</Stack>

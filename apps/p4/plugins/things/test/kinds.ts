@@ -17,6 +17,7 @@ import {
 	str,
 	untilAborted,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import type { WorkspaceMade, WorkspaceThing } from "../hooks.ts";
 import { defineThing, type ThingKind } from "../kind.ts";
 import { catalogOf, MAKE_ANY } from "../makes.ts";
@@ -131,7 +132,7 @@ export const TestLeaf = defineWorkspace("test.leaf", {
 export const TestArea = defineWorkspace("test.area", {
 	leaf: false,
 	makers: "anyone",
-	madeIn: ["things.plain"],
+	madeIn: [ids.kind("things.plain")],
 	input: obj({}),
 });
 
@@ -236,7 +237,7 @@ export function spacesFacetOf({ session }: { readonly session: boolean }) {
 				making: async ({ workspace }) => {
 					MADE.making.push(workspace);
 					await MADE.gate;
-					return { showsThings: false, view: "test.view" };
+					return { showsThings: false, view: ids.view("test.view") };
 				},
 				deleted: async (workspace) => void MADE.deleted.push(workspace),
 			});

@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
 import { onEveryPage, pageWorld } from "./page-world.ts";
 
 describe("FromLabel", { skip: BROWSER_SKIP }, () => {
@@ -12,7 +12,7 @@ describe("FromLabel", { skip: BROWSER_SKIP }, () => {
 		const w = await pageWorld();
 		try {
 			const elsewhere = await w.workspace("Elsewhere", w.pi);
-			await w.store((s, ctx) => s.setDefaults({ workspace: elsewhere, showsPeople: false }, ctx));
+			await w.store((s, ctx) => s.setDefaults({ workspace: ids.workspace(elsewhere), showsPeople: false }, ctx));
 			const cases: readonly [Record<string, string>, string, string][] = [
 				[{}, "here", "set here"],
 				[{ from: w.team }, "above", "from Team"],

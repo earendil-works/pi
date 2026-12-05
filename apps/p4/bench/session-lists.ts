@@ -17,9 +17,13 @@ import {
 	type P4Principal,
 	ReadAt,
 	SelectionList,
+	type SelectionRowKey,
+	type SessionId,
 	until,
 	Workspace,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { OwnAgent, type Report } from "../plugins/sessions/contract.ts";
 import { markOf } from "../plugins/sessions/status.ts";
 import { ActiveSessions, LISTS, ProjectSessions } from "../plugins/sessions/test/lists-plugin.ts";
@@ -37,22 +41,22 @@ const PERSONS = 50;
 const PASSES = 10_000;
 
 const s = await sessionsServer(context, [LISTS], "none");
-const plain = (parent: string, name: string) =>
-	s.n.things.makeWorkspace({ kind: "things.plain", workspace: parent, name, input: {}, by: BY }, context);
+const plain = (parent: WorkspaceId, name: string) =>
+	s.n.things.makeWorkspace({ kind: ids.kind("things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 const team = await plain(s.n.pi, "Team");
 const persons: P4Principal[] = [];
 for (let i = 0; i < PERSONS; i++) persons.push(await s.n.person(`p${i}`, team));
 const project = await plain(team, "p0");
-const level: string[] = [];
-for (let i = 0; i < LEVEL; i++) level.push(await s.session(`s${String(i).padStart(4, "0")}`, {}, project));
+const level: SessionId[] = [];
+for (let i = 0; i < LEVEL; i++) level.push(ids.session(await s.session(`s${String(i).padStart(4, "0")}`, {}, project)));
 for (let p = 1; p <= OTHERS; p++) {
 	const other = await plain(team, `p${p}`);
 	for (let i = 0; i < SMALL; i++) await s.session(`p${p}-s${i}`, {}, other);
 }
 
 /** Session `session`'s worker reports its newest answer at `at` (whole reports, `seq` rising per session). */
-const seqs = new Map<string, number>();
-async function answer(session: string, at: number): Promise<void> {
+const seqs = new Map<SessionId, number>();
+async function answer(session: SessionId, at: number): Promise<void> {
 	s.current.set(session, s.n.host.incarnation);
 	const seq = (seqs.get(session) ?? 0) + 1;
 	seqs.set(session, seq);
@@ -81,12 +85,17 @@ const passes: number[] = [];
 let unread = 0;
 await s.n.host.root(
 	async (ctx: Ctx<P4Principal>) => {
-		const active = await ctx.get(SelectionList, { view: "a", selection: ActiveSessions.name, scope: team, since: 0 });
+		const active = await ctx.get(SelectionList, {
+			screen: "a",
+			selection: ActiveSessions.name,
+			scope: team,
+			since: ids.epochMs(0),
+		});
 		const here = await ctx.get(SelectionList, {
-			view: "b",
+			screen: "b",
 			selection: ProjectSessions.name,
 			scope: project,
-			since: 0,
+			since: ids.epochMs(0),
 		});
 		const levelRef = await ctx.get(Workspace, { workspace: project });
 		for (const list of [active.list, here.list]) (await list.watch(ctx)).start(async () => {});
@@ -96,23 +105,25 @@ await s.n.host.root(
 		const session = level[0]!;
 		// Read up to its answer: not unread, so not in the active sessions until a newer answer comes.
 		await marks.set({ workspace: session, row: session, mark: ReadAt.name, value: 100 }, ctx);
-		const reads = (rows: readonly { readonly id: string; readonly marks: Record<string, unknown> }[], at: number) =>
-			rows.some((row) => row.id === session && row.marks[ReadAt.name] === at);
+		const reads = (
+			rows: readonly { readonly row: SelectionRowKey; readonly marks: Record<string, unknown> }[],
+			at: number,
+		) => rows.some((row) => row.row === session && row.marks[ReadAt.name] === at);
 		for (let round = 0; round < ROUNDS; round++) {
 			// A newer answer: unread, so the session enters the active sessions; then the person reads it, and the mark
 			// reaches all three lists.
 			const at = 1000 + round * 10;
 			await answer(session, at);
-			await until(active.list, (list) => list.rows.some((row) => row.id === session), ctx);
+			await until(active.list, (list) => list.rows.some((row) => row.row === session), ctx);
 			const started = performance.now();
 			await marks.set({ workspace: session, row: session, mark: ReadAt.name, value: at }, ctx);
 			await Promise.all([
-				until(active.list, (list) => !list.rows.some((row) => row.id === session), ctx),
+				until(active.list, (list) => !list.rows.some((row) => row.row === session), ctx),
 				until(here.list, (list) => reads(list.rows, at), ctx),
 				until(
 					levelRef.children,
 					(list) => {
-						const child = list.rows.find((row) => row.id === session);
+						const child = list.rows.find((row) => row.workspace === session);
 						return child?.presence.kind === "present" && child.presence.marks[ReadAt.name] === at;
 					},
 					ctx,

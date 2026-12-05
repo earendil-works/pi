@@ -166,7 +166,7 @@ export {
 	type KindMakeProps,
 	keepsApp,
 	type ListFrom,
-	type ListOf,
+	type ListKind,
 	type ListScreen,
 	type MakeProps,
 	ManageDialog,

@@ -32,7 +32,7 @@ export function pickApp(
 	for (let at = path.length - 1; at >= 0; at--) {
 		const row = path[at]!;
 		const anchored = apps.byRoot.get(row.kind);
-		if (anchored !== undefined) return { kind: "app", app: anchored, root: row.id };
+		if (anchored !== undefined) return { kind: "app", app: anchored, root: row.workspace };
 	}
 	return NONE;
 }
@@ -73,6 +73,6 @@ const NONE = { kind: "none" } as const;
 /** The nearest row of `path` of `app`'s root kind (the deepest), `null` for a global app or none on the path. */
 function rootOf(app: RegisteredApp, path: readonly PathRow[]): string | null {
 	if (app.root === undefined) return null;
-	for (let at = path.length - 1; at >= 0; at--) if (path[at]!.kind === app.root) return path[at]!.id;
+	for (let at = path.length - 1; at >= 0; at--) if (path[at]!.kind === app.root) return path[at]!.workspace;
 	return null;
 }

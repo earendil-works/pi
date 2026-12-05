@@ -8,7 +8,24 @@
 //
 // Import order: `/v1` is the entry (see `contract.ts`).
 
-import { arr, bool, lit, nul, obj, oneOf, remote, Server, type Static, str, union } from "@earendil-works/p4/v1";
+import {
+	arr,
+	bool,
+	GroupId,
+	KindName,
+	lit,
+	nul,
+	obj,
+	oneOf,
+	PersonId,
+	remote,
+	Server,
+	type Static,
+	str,
+	ThingId,
+	union,
+	WorkspaceId,
+} from "@earendil-works/p4/v1";
 import { ManagedRow, PartyRow } from "./lists.ts";
 
 /**
@@ -16,7 +33,7 @@ import { ManagedRow, PartyRow } from "./lists.ts";
  * (shown also where the reader isn't present: workspace names on a reader's own path, target §8), and whether the
  * reader is present there (`false`: an inert ancestor, which the page names but never opens).
  */
-export const PathRow = obj({ id: str(), kind: str(), name: str(), present: bool() });
+export const PathRow = obj({ workspace: WorkspaceId, kind: KindName, name: str(), present: bool() });
 
 /** A workspace on a target's path (see `PathRow`). */
 export type PathRow = Static<typeof PathRow>;
@@ -37,7 +54,7 @@ export const LocateAnswer = union([
 		placement: lit("people"),
 		path: arr(PathRow),
 		row: PartyRow,
-		through: union([str(), nul()]),
+		through: union([GroupId, nul()]),
 	}),
 	obj({ kind: lit("ready"), placement: lit("workspace"), path: arr(PathRow), row: PathRow }),
 ]);
@@ -52,11 +69,19 @@ export type LocateAnswer = Static<typeof LocateAnswer>;
 export const Locate = remote("things.locate", {
 	// Version 2: a person's row carries `owner`; 3: every row carries `guests`.
 	version: 3,
-	params: { workspace: str(), thing: str(), person: str(), group: str(), under: str() },
+	params: { workspace: WorkspaceId, thing: ThingId, person: PersonId, group: GroupId, under: WorkspaceId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { located: LocateAnswer },
 });
+
+/** What a `Locate` names none of: no thing, person or group (then it locates the workspace itself), under no workspace. */
+export const NOT_ASKED = {
+	thing: "" as ThingId,
+	person: "" as PersonId,
+	group: "" as GroupId,
+	under: "" as WorkspaceId,
+} as const;
 
 /** The thing row `answer` locates (`undefined`: denied, or a person, a group or the workspace itself). */
 export function locatedThing(answer: LocateAnswer | { readonly kind: "loading" }): ManagedRow | undefined {

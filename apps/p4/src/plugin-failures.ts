@@ -18,6 +18,7 @@
 
 import type { FailedPlugin, HostFailures, LoadReport, RunningHost } from "@earendil-works/p4/v1";
 import type { WorkerIncarnation, WorkerPluginsReport } from "@earendil-works/p4/v1/server";
+import type { SessionId } from "./api/v1/ids.ts";
 import { failedPlugins } from "./failure-lines.ts";
 import { FollowedValue } from "./followed-value.ts";
 
@@ -58,7 +59,7 @@ export class PluginFailures {
 	}
 
 	/** A runner's report of session `session`'s worker. */
-	worker(session: string, report: WorkerPluginsReport): void {
+	worker(session: SessionId, report: WorkerPluginsReport): void {
 		const entry = this.#sessions.get(session);
 		switch (report.kind) {
 			case "ready": {

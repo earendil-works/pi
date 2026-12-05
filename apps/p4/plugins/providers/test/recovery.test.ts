@@ -115,7 +115,7 @@ async function makeProvider(server: TestServer, workspace: string): Promise<stri
 					name: "Test provider",
 					workspace,
 					input: { attempt },
-					by: { kind: "person", person: person.id },
+					by: { kind: "person", person: person.person },
 				},
 				ctx,
 			);

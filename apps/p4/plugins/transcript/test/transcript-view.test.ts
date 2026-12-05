@@ -73,7 +73,7 @@ async function sessionWorld(look: (typeof LOOKS)[number]): Promise<SessionWorld>
 			world.store((store, ctx) =>
 				store.makeWorkspace({ kind: "sessions.session", workspace: world.team, name, input: {}, by: BY }, ctx),
 			),
-		reader: { kind: "person", id: world.page.as.id, name: world.page.as.name },
+		reader: { kind: "person", person: world.page.as.person, name: world.page.as.name },
 		writer: (session, fn) =>
 			world.page.server.host.root(async (ctx) => fn(await ctx.get(TranscriptProbe, { session })), context),
 		show: async (session, other = "") => {
@@ -233,9 +233,12 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.writer(senders, async (probe) => {
 					await probe.say({ from: w.reader, text: "mine" }, context);
 					// Stored as "Leo (then)": the page shows Leo's name now, looked up by id.
-					await probe.say({ from: { kind: "person", id: leo, name: "Leo (then)" }, text: "from Leo" }, context);
+					await probe.say(
+						{ from: { kind: "person", person: leo, name: "Leo (then)" }, text: "from Leo" },
+						context,
+					);
 					// Nobody of that id is here: the name the entry stored.
-					await probe.say({ from: { kind: "person", id: "gone", name: "Mara" }, text: "from Mara" }, context);
+					await probe.say({ from: { kind: "person", person: "gone", name: "Mara" }, text: "from Mara" }, context);
 					const report = { kind: "subagent", conversation: "3", name: "reviewer" } as const;
 					await probe.say({ from: { ...report, outcome: "answered" }, text: "looks fine" }, context);
 					await probe.say({ from: { ...report, outcome: "failed" }, text: "no model" }, context);
@@ -323,7 +326,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 			// Ramiz's c6fedb0e8 (p3), ERNDL-1485: a run of queued messages is one sender's, queued the same way.
 			it("puts one Queued note on each run of one sender queued the same way", async () => {
 				const queue = await w.session("Queue");
-				const leo = { kind: "person", id: "leo", name: "Leo" } as const;
+				const leo = { kind: "person", person: "leo", name: "Leo" } as const;
 				await w.writer(queue, async (probe) => {
 					await probe.busy({ on: true }, context);
 					await probe.queue({ from: leo, text: "Leo one" }, context);

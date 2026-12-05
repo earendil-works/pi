@@ -7,6 +7,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import type { KindName } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import "@earendil-works/p4/v1";
 import type { HostedThingProps } from "../thing-page.ts";
 import { orderParty, orderThing, orderWorkspace, type WorkspaceFacts, workspaceChoices } from "../view-order.ts";
@@ -21,7 +23,7 @@ import {
 /** A view entry with `view` as its id. */
 function entry<P>(view: string, nests = true): HostedEntry<P> {
 	return {
-		view,
+		view: ids.view(view),
 		title: { namespace: "test", key: view, params: [] },
 		View: () => null,
 		route: undefined,
@@ -31,14 +33,14 @@ function entry<P>(view: string, nests = true): HostedEntry<P> {
 }
 
 /** A workspace view entry with `view` as its id, offered on `kinds` (none: every kind). */
-function workspaceEntry(view: string, kinds?: readonly string[], nests = true): WorkspaceEntry {
+function workspaceEntry(view: string, kinds?: readonly KindName[], nests = true): WorkspaceEntry {
 	return { ...entry<never>(view, nests), kinds } as WorkspaceEntry;
 }
 
 const ADMIN = workspaceEntry("test.solo", undefined, false);
 const WIDE = workspaceEntry("test.wide");
-const FOR_KIND = workspaceEntry("test.for-kind", ["test.kind"]);
-const ELSEWHERE = workspaceEntry("test.elsewhere", ["test.other"]);
+const FOR_KIND = workspaceEntry("test.for-kind", [ids.kind("test.kind")]);
+const ELSEWHERE = workspaceEntry("test.elsewhere", [ids.kind("test.other")]);
 const OWN = { ...entry<never>("test.own"), kinds: undefined } as WorkspaceEntry;
 
 /** The all-workspace views `entries`, as the registry composes them. */
@@ -51,7 +53,7 @@ function facts(over: Partial<WorkspaceFacts> = {}): WorkspaceFacts {
 	return {
 		asked: undefined,
 		opensWith: null,
-		kind: "test.kind",
+		kind: ids.kind("test.kind"),
 		wide: wideOf([ADMIN, WIDE, FOR_KIND, ELSEWHERE]),
 		own: [OWN],
 		...over,

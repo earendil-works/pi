@@ -4,7 +4,7 @@
 // shared by the kind declarations and the server side (`thing-server.ts`), so a contract file never imports server
 // code.
 
-import type { Ctx, P4Principal } from "@earendil-works/p4/v1";
+import type { Ctx, P4Principal, ThingId, ThingOrWorkspaceId, ViewId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { Source } from "./contract.ts";
 import type { ThingKind } from "./kind.ts";
 import type { Requirement } from "./requires.ts";
@@ -14,9 +14,9 @@ import type { Without } from "./workspace.ts";
  * What `making` gets about a thing being made: its new id, the workspace it is made in, its input as the kind's `input`
  * checked it, and who makes it.
  */
-export type Making<I> = {
-	readonly thing: string;
-	readonly workspace: string;
+export type Making<I, T extends ThingOrWorkspaceId = ThingId> = {
+	readonly thing: T;
+	readonly workspace: WorkspaceId;
 	readonly input: I;
 	readonly by: Source;
 };
@@ -25,10 +25,10 @@ export type Making<I> = {
  * What a workspace kind's `making` gets (target §8): `workspace` is the new workspace itself (its id, the same as
  * `thing`), made under `parent`.
  */
-export type WorkspaceMaking<I> = Making<I> & { readonly parent: string };
+export type WorkspaceMaking<I> = Making<I, WorkspaceId> & { readonly parent: WorkspaceId };
 
 /** What `making` may answer: the thing's own default view (its Opens with, written in the make's commit; target §4). */
-export type MakingAnswer = { readonly view?: string } | undefined;
+export type MakingAnswer = { readonly view?: ViewId } | undefined;
 
 /**
  * A thing a workspace kind's `making` names (target §8, "Things a workspace is made with"): made in the workspace's own
@@ -37,7 +37,7 @@ export type MakingAnswer = { readonly view?: string } | undefined;
  * or linked elsewhere) or a starter thing (an ordinary thing from then on).
  */
 export type WorkspaceThing = {
-	readonly kind: Pick<ThingKind, "of" | "name">;
+	readonly kind: Pick<ThingKind, "kind" | "name">;
 	readonly name: string;
 	readonly input: unknown;
 	readonly without?: Without;
@@ -54,7 +54,7 @@ export type WorkspaceMakingAnswer =
 	| {
 			readonly showsThings?: boolean;
 			readonly showsPeople?: boolean;
-			readonly view?: string;
+			readonly view?: ViewId;
 			readonly without?: Without;
 			readonly things?: readonly WorkspaceThing[];
 			readonly requires?: readonly Requirement[];
@@ -65,19 +65,19 @@ export type WorkspaceMakingAnswer =
  * A kind's hooks on the server (target §4): before a make's commit and after it (`made`, retried until it succeeds),
  * and after a thing went.
  */
-export type ServerHooks<I> = {
+export type ServerHooks<I, T extends ThingId = ThingId> = {
 	/** Prepares what is in a new thing before the commit that makes it: a throw makes nothing. */
 	// biome-ignore lint/suspicious/noConfusingVoidType: most hooks answer nothing (`async () => { ... }`), some a view.
-	readonly making?: (made: Making<I>, ctx: Ctx<P4Principal>) => Promise<MakingAnswer | void>;
+	readonly making?: (made: Making<I, T>, ctx: Ctx<P4Principal>) => Promise<MakingAnswer | void>;
 	/**
 	 * After the commit that made the thing: retried with backoff and at every start until it succeeds, so it is safe to
 	 * repeat; it waits while its plugin is not installed.
 	 */
-	readonly made?: (made: Making<I>, ctx: Ctx<P4Principal>) => Promise<void>;
+	readonly made?: (made: Making<I, T>, ctx: Ctx<P4Principal>) => Promise<void>;
 	/** Clears what is in a thing that went (also one whose commit was refused after `making`); safe to repeat, retried. */
-	readonly deleted?: (thing: string, ctx: Ctx<P4Principal>) => Promise<void>;
+	readonly deleted?: (thing: T, ctx: Ctx<P4Principal>) => Promise<void>;
 	/** Clears what the kind keeps for a workspace that is gone; safe to repeat, retried. */
-	readonly workspaceGone?: (workspace: string, ctx: Ctx<P4Principal>) => Promise<void>;
+	readonly workspaceGone?: (workspace: WorkspaceId, ctx: Ctx<P4Principal>) => Promise<void>;
 };
 
 /**
@@ -85,9 +85,9 @@ export type ServerHooks<I> = {
  * no input (the make stores none: `made` reads what it needs from the kind's own store).
  */
 export type WorkspaceMade = {
-	readonly thing: string;
-	readonly workspace: string;
-	readonly parent: string;
+	readonly thing: WorkspaceId;
+	readonly workspace: WorkspaceId;
+	readonly parent: WorkspaceId;
 	readonly by: Source;
 };
 
@@ -114,9 +114,9 @@ export type WorkspaceHooks<I> = {
 	 * Clears what is in a workspace that went (also one whose commit was refused after `making`); safe to repeat,
 	 * retried.
 	 */
-	readonly deleted?: (workspace: string, ctx: Ctx<P4Principal>) => Promise<void>;
+	readonly deleted?: (workspace: WorkspaceId, ctx: Ctx<P4Principal>) => Promise<void>;
 	/** Clears what the kind keeps for a workspace that is gone; safe to repeat, retried. */
-	readonly workspaceGone?: (workspace: string, ctx: Ctx<P4Principal>) => Promise<void>;
+	readonly workspaceGone?: (workspace: WorkspaceId, ctx: Ctx<P4Principal>) => Promise<void>;
 };
 
 /**
@@ -127,11 +127,14 @@ export type WorkspaceHooks<I> = {
  */
 export type RegisteredHooks = {
 	readonly making?: (
-		made: Making<unknown> & { readonly parent?: string },
+		made: Making<unknown, ThingOrWorkspaceId> & { readonly parent?: WorkspaceId },
 		ctx: Ctx<P4Principal>,
 	) => Promise<WorkspaceMakingAnswer>;
 	readonly made?: (
-		made: Omit<Making<unknown>, "input"> & { readonly input?: unknown; readonly parent?: string },
+		made: Omit<Making<unknown, ThingOrWorkspaceId>, "input"> & {
+			readonly input?: unknown;
+			readonly parent?: WorkspaceId;
+		},
 		ctx: Ctx<P4Principal>,
 	) => Promise<void>;
 	readonly deleted?: ServerHooks<unknown>["deleted"];
@@ -143,6 +146,6 @@ export type RegisteredHooks = {
  * hand over the input it built.
  */
 export type MakeProps<Input> = {
-	readonly workspace: string;
+	readonly workspace: WorkspaceId;
 	readonly onReady: (input: Input) => void;
 };

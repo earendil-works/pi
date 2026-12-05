@@ -8,7 +8,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
+import type { WorkspaceId } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { type PageWorld, pageWorld } from "./page-world.ts";
 
@@ -16,7 +17,7 @@ import { type PageWorld, pageWorld } from "./page-world.ts";
 const PLUGINS = ["test/plugins/move-probe"];
 
 /** `workspace`'s parent as stored. */
-function parentOf(w: PageWorld, workspace: string): Promise<string | undefined> {
+function parentOf(w: PageWorld, workspace: WorkspaceId): Promise<string | undefined> {
 	return w.store(async (store, ctx) => (await store.workspaces.one.page({ workspace }, 1, ctx)).items[0]?.parent);
 }
 
@@ -37,8 +38,8 @@ describe("MoveDialog", { skip: BROWSER_SKIP }, () => {
 			try {
 				const a = await w.workspace("A", w.team);
 				const b = await w.workspace("B", w.team);
-				const moved = await w.workspace("W", a);
-				await w.thing("Notes of A", { workspace: a });
+				const moved = await w.workspace("W", ids.workspace(a));
+				await w.thing("Notes of A", { workspace: ids.workspace(a) });
 				await w.probe("dialog", { w: a, ws: moved });
 				// Its own level first: the moved one listed, never a destination, never entered.
 				await w.shows(`[data-things-move-destination="${moved}"]`);
@@ -59,7 +60,7 @@ describe("MoveDialog", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.click("[data-things-move-confirm]");
 				await w.page.browser.wait(`document.querySelector("[data-moved]").textContent === ${JSON.stringify(b)}`);
 				await w.page.browser.wait(`document.querySelector("[data-closed]").textContent === "closed"`);
-				assert.equal(await parentOf(w, moved), b);
+				assert.equal(await parentOf(w, ids.workspace(moved)), b);
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
 				await w.close();
@@ -71,8 +72,8 @@ describe("MoveDialog", { skip: BROWSER_SKIP }, () => {
 		const w = await pageWorld({ role: "owner", plugins: PLUGINS });
 		try {
 			const a = await w.workspace("A", w.team);
-			const b = await w.workspace("B", a);
-			const moved = await w.workspace("W", a);
+			const b = await w.workspace("B", ids.workspace(a));
+			const moved = await w.workspace("W", ids.workspace(a));
 			await w.probe("dialog", { w: a, ws: moved, to: b, option: "on" });
 			await w.page.browser.wait(
 				`document.querySelector("[data-things-move-report]")?.textContent.includes("stay as they are") === true`,
@@ -82,7 +83,7 @@ describe("MoveDialog", { skip: BROWSER_SKIP }, () => {
 			await w.page.browser.wait(
 				`document.body.dataset.optionRuns === "1" && document.body.dataset.optionTo === ${JSON.stringify(b)}`,
 			);
-			assert.equal(await parentOf(w, moved), b);
+			assert.equal(await parentOf(w, ids.workspace(moved)), b);
 		} finally {
 			await w.close();
 		}
@@ -94,11 +95,16 @@ describe("MoveDialog", { skip: BROWSER_SKIP }, () => {
 		try {
 			const a = await w.workspace("A", w.team);
 			const b = await w.workspace("B", w.team);
-			const moved = await w.workspace("W", a);
-			const archived = await w.workspace("Old", moved);
-			await w.thing("Notes of A", { workspace: a });
-			await w.person("Bob", a);
-			await w.store((store, ctx) => store.setArchived({ parent: moved, thing: archived, archived: true }, ctx));
+			const moved = await w.workspace("W", ids.workspace(a));
+			const archived = await w.workspace("Old", ids.workspace(moved));
+			await w.thing("Notes of A", { workspace: ids.workspace(a) });
+			await w.person("Bob", ids.workspace(a));
+			await w.store((store, ctx) =>
+				store.setArchived(
+					{ parent: ids.workspace(moved), workspace: ids.workspace(archived), archived: true },
+					ctx,
+				),
+			);
 			await w.probe("dialog", { w: a, ws: moved, to: b });
 			await w.shows("[data-things-move-report]");
 			const text = await w.page.browser.text("[data-things-move-report]");
@@ -121,8 +127,8 @@ describe("MoveDialog", { skip: BROWSER_SKIP }, () => {
 		try {
 			const a = await w.workspace("A", w.team);
 			const b = await w.workspace("B", w.team);
-			const c = await w.workspace("C", b);
-			const moved = await w.workspace("W", a);
+			const c = await w.workspace("C", ids.workspace(b));
+			const moved = await w.workspace("W", ids.workspace(a));
 			await w.probe("dialog", { w: a, ws: moved, to: c });
 			await w.shows("[data-things-move-here]");
 			const here = await w.page.browser.evaluate<{ level: string; hierarchy: string }>(
@@ -139,7 +145,7 @@ describe("MoveDialog", { skip: BROWSER_SKIP }, () => {
 		try {
 			const a = await w.workspace("A", w.team);
 			const b = await w.workspace("B", w.team);
-			const moved = await w.workspace("W", a);
+			const moved = await w.workspace("W", ids.workspace(a));
 			await w.probe("dialog", { w: a, ws: moved });
 			await w.shows(`[data-things-move-here="${a}"]`);
 			assert.equal(await disabled(w, `[data-things-move-here="${a}"]`), true, "its parent's Move here is disabled");
@@ -159,9 +165,9 @@ describe("MoveDialog", { skip: BROWSER_SKIP }, () => {
 		try {
 			const a = await w.workspace("A", w.team);
 			const b = await w.workspace("B", w.team);
-			const room = await w.workspace("Room", w.team, "move-probe.room");
-			const desk = await w.workspace("Desk", a, "move-probe.desk");
-			await w.probe("dialog", { w: a, ws: desk, kind: "move-probe.desk" });
+			const room = await w.workspace("Room", w.team, ids.kind("move-probe.room"));
+			const desk = await w.workspace("Desk", ids.workspace(a), ids.kind("move-probe.desk"));
+			await w.probe("dialog", { w: a, ws: desk, kind: ids.kind("move-probe.desk") });
 			await w.shows("[data-things-move-up]");
 			await w.page.browser.click("[data-things-move-up]");
 			await w.page.browser.wait(
@@ -184,7 +190,7 @@ describe("MoveDialog", { skip: BROWSER_SKIP }, () => {
 			const moved = await w.workspace("move", w.team),
 				box = await w.workspace("box", w.team),
 				leaves: string[] = [];
-			for (let i = 0; i < 8; i++) leaves.push(await w.workspace(`leaf${i}`, w.team, "sessions.session"));
+			for (let i = 0; i < 8; i++) leaves.push(await w.workspace(`leaf${i}`, w.team, ids.kind("sessions.session")));
 			await w.recordFrames();
 			await w.probe("dialog", { ws: moved });
 			// The container's hold, sent in the same pass as any leaf's would be: then the leaves have none.
@@ -205,13 +211,13 @@ describe("MoveDialog", { skip: BROWSER_SKIP }, () => {
 		const w = await pageWorld({ role: "owner", plugins: PLUGINS });
 		try {
 			const a = await w.workspace("A", w.team);
-			const moved = await w.workspace("W", a);
+			const moved = await w.workspace("W", ids.workspace(a));
 			await w.probe("dialog", { w: a, ws: moved });
 			await w.shows("[data-things-move]");
 			await w.page.browser.back();
 			await w.page.browser.wait(`document.querySelector("[data-closed]").textContent === "closed"`);
 			await eventually(
-				() => parentOf(w, moved),
+				() => parentOf(w, ids.workspace(moved)),
 				(parent) => parent === a,
 			);
 		} finally {

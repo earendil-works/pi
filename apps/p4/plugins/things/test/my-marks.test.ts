@@ -18,13 +18,17 @@ import {
 	MyMarks,
 	type P4Principal,
 	type Reference,
+	type ThingOrWorkspaceId,
 	until,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { serveMarks } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { ThingMarks, ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
 import { MarkWrites } from "../my-marks.ts";
+import { NO_PARENT } from "../tables.ts";
 import { Board } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
@@ -37,26 +41,29 @@ const marksFacet = defineFacet((host) => serveMarks(host, [Pinned, ReadAt, Seen]
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
-let pi: string;
+let pi: WorkspaceId;
 
 beforeEach(async () => {
 	w = await world(context, [{ name: MARKS_PLUGIN, facet: marksFacet }]);
 	store = await w.host.get(ThingsStore, {}, context);
-	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 });
 
 afterEach(() => w.close(context));
 
 /** A person put into `workspace`; their principal. */
-async function person(name: string, workspace?: string): Promise<Extract<P4Principal, { kind: "person" }>> {
+async function person(name: string, workspace?: WorkspaceId): Promise<Extract<P4Principal, { kind: "person" }>> {
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	if (workspace !== undefined)
 		await store.putParty({ workspace, party: { kind: "person", person: id }, source: BY }, context);
-	return { kind: "person", id, name };
+	return { kind: "person", person: id, name };
 }
 
 /** Sets a mark as `principal`. */
-function set(principal: P4Principal, args: { workspace: string; row: string; mark: string; value: unknown }) {
+function set(
+	principal: P4Principal,
+	args: { workspace: WorkspaceId; row: ThingOrWorkspaceId; mark: string; value: unknown },
+) {
 	return w.host.root(
 		async (ctx) => {
 			const marks = await ctx.get(MyMarks, {}, { readyTimeout: 500 });
@@ -85,8 +92,8 @@ describe("a person's marks", () => {
 		assert.deepEqual(
 			stored().sort((a, b) => (a.mark < b.mark ? -1 : 1)),
 			[
-				{ person: ada.id, row: board, mark: Pinned.name, value: true },
-				{ person: ada.id, row: pi, mark: ReadAt.name, value: 12 },
+				{ person: ada.person, row: board, mark: Pinned.name, value: true },
+				{ person: ada.person, row: pi, mark: ReadAt.name, value: 12 },
 			],
 		);
 		await set(ada, { workspace: pi, row: board, mark: Pinned.name, value: false });
@@ -99,14 +106,14 @@ describe("a person's marks", () => {
 	it("refuses alike a row they aren't let in on and one that doesn't exist, an undeclared mark, a value its schema refuses", async () => {
 		const ada = await person("Ada", pi);
 		const team = await store.makeWorkspace(
-			{ kind: "things.plain", workspace: pi, name: "Team", input: {}, by: BY },
+			{ kind: ids.kind("things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
 			context,
 		);
 		await store.setDefaults({ workspace: team, showsPeople: false }, context);
 		const notGiven = (error: unknown) => isChordError(error, "forbidden");
 		await assert.rejects(set(ada, { workspace: team, row: team, mark: Pinned.name, value: true }), notGiven);
 		await assert.rejects(
-			set(ada, { workspace: "nowhere", row: "nowhere", mark: Pinned.name, value: true }),
+			set(ada, { workspace: ids.workspace("nowhere"), row: ids.thing("nowhere"), mark: Pinned.name, value: true }),
 			notGiven,
 		);
 		const invalid = (error: unknown) => isChordError(error, "invalid");
@@ -141,13 +148,13 @@ describe("a person's marks", () => {
 	});
 
 	it("go with their row, and with their person", async () => {
-		const share: Source = { kind: "thing", thing: "share" };
+		const share: Source = { kind: "thing", thing: ids.thing("share") };
 		const id = await store.createPerson({ name: "Kim", madeBy: share }, context);
 		await store.putParty({ workspace: pi, party: { kind: "person", person: id }, source: share }, context);
-		const kim = { kind: "person", id, name: "Kim" } as const;
+		const kim = { kind: "person", person: id, name: "Kim" } as const;
 		const board = await store.make({ kind: Board.name, name: "b", workspace: pi, input: {}, by: BY }, context);
 		const team = await store.makeWorkspace(
-			{ kind: "things.plain", workspace: pi, name: "Team", input: {}, by: BY },
+			{ kind: ids.kind("things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
 			context,
 		);
 		await set(kim, { workspace: pi, row: board, mark: Pinned.name, value: true });

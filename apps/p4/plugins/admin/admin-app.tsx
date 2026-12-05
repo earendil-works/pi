@@ -34,7 +34,7 @@ export function SuperAdmin({ path, focus, route }: AppProps<AdminPiece>) {
 	const owner = me === undefined ? undefined : me.kind === "person" && me.owner;
 	const errorText = useErrorText();
 	// The grid is the person's per device and per path Super Admin is opened on (home its own).
-	const tabs = useAdminTabs(`admin.${path.at(-1)?.id ?? "home"}`, route);
+	const tabs = useAdminTabs(`admin.${path.at(-1)?.workspace ?? "home"}`, route);
 	const [marks] = useState(() => new AdminMarks());
 	const [pinned, setPinned] = useState<string | undefined>(undefined);
 	// The workspace Move to was opened for: its dialog is the app's, outliving the node that leaves its level.
@@ -47,7 +47,7 @@ export function SuperAdmin({ path, focus, route }: AppProps<AdminPiece>) {
 	const locatedRows = located.kind === "ready" ? located.rows : undefined;
 	const pinnedPath = pinnedRows.kind === "ready" ? pinnedRows.rows : undefined;
 	const opened = useMemo(
-		() => new Set([...path, ...(locatedRows ?? []), ...(pinnedPath ?? [])].map(({ id }) => id)),
+		() => new Set([...path, ...(locatedRows ?? []), ...(pinnedPath ?? [])].map(({ workspace }) => workspace)),
 		[path, locatedRows, pinnedPath],
 	);
 	const focused = tabs.focused?.key;

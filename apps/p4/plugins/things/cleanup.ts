@@ -8,14 +8,20 @@ import {
 	type ColumnRefs,
 	type Columns,
 	eq,
+	type GroupId,
 	inArray,
+	type PartyKey,
+	type PersonId,
 	query,
+	type SourceKey,
 	type StringSchema,
 	type Table,
 	type TableDefinition,
+	type ThingId,
 	type Tx,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { type CleanupSource, managedByKey, partyKey, sourceKey } from "./contract.ts";
+import { type CleanupSource, managedByKey, partyItemKey, partyKey, sourceKey } from "./contract.ts";
 import { GroupMembers, Groups, Persons } from "./people.ts";
 import { type Changes, type Retiring, type Tables, TickRows, WorkspaceMembers } from "./tables.ts";
 
@@ -71,7 +77,7 @@ export class Cleanup {
 	 * What goes with removed workspace `workspace` of what it manages: its own groups (its Guests group, with their
 	 * memberships and every row naming them); what is written there counts as gone for the write's cleanup.
 	 */
-	async retireWorkspace(tx: Tx, changes: Changes, workspace: string): Promise<void> {
+	async retireWorkspace(tx: Tx, changes: Changes, workspace: WorkspaceId): Promise<void> {
 		await this.#removeManaged(tx, changes, managedByKey({ kind: "workspace", workspace }));
 		changes.retiring.workspaces.add(workspace);
 	}
@@ -89,7 +95,7 @@ export class Cleanup {
 	}
 
 	/** Removes `group`: its members, every workspace entry, grant and invite link naming it, its row. */
-	async removeGroup(tx: Tx, changes: Changes, group: string): Promise<null> {
+	async removeGroup(tx: Tx, changes: Changes, group: GroupId): Promise<null> {
 		const t = this.#t;
 		changes.retiring.groups.add(group);
 		// Its views (`GroupAccess`) look again: the group is gone.
@@ -111,29 +117,29 @@ export class Cleanup {
 	 * made them. A transaction's reads see the committed rows, not its own deletes, so those are left out by what they
 	 * are. Three reads for all of them (each an index search, IN).
 	 */
-	async #somethingLeftOf(tx: Tx, persons: readonly string[], retiring: Retiring): Promise<ReadonlySet<string>> {
+	async #somethingLeftOf(tx: Tx, persons: readonly PersonId[], retiring: Retiring): Promise<ReadonlySet<PersonId>> {
 		const t = this.#t;
 		const parties = persons.map((person) => partyKey({ kind: "person", person }));
-		// Party and source keys of a person are the same text (`person/<id>`): one map back to the person, and a row a
-		// person wrote about themselves (a maker's own rows) has its source key equal to its party key.
+		// A row a person wrote about themselves (a maker's own rows) has their own source.
 		const personOf = new Map(persons.map((person) => [partyKey({ kind: "person", person }), person]));
+		const ownSource = (person: PersonId) => sourceKey({ kind: "person", person });
 		const { sources, things: retired, groups: removed, workspaces } = retiring;
 		const groups = new Set([...removed].map((group) => partyKey({ kind: "group", group })));
 		const gone = (row: {
-			sourceKey: string;
-			group?: string;
-			partyKey?: string;
-			thing?: string;
-			workspace?: string;
+			sourceKey: SourceKey;
+			group?: GroupId;
+			partyKey?: PartyKey;
+			thing?: ThingId;
+			workspace?: WorkspaceId;
 		}) =>
 			sources.has(row.sourceKey) ||
 			(row.group !== undefined && removed.has(row.group)) ||
 			(row.partyKey !== undefined && groups.has(row.partyKey)) ||
 			(row.thing !== undefined && retired.has(row.thing)) ||
 			(row.workspace !== undefined && workspaces.has(row.workspace));
-		const left = new Set<string>();
+		const left = new Set<PersonId>();
 		for await (const row of rowsNaming(tx, t.groupMembers, GroupMembers, (r) => r.person, persons)) {
-			const own = row.sourceKey === partyKey({ kind: "person", person: row.person });
+			const own = row.sourceKey === ownSource(row.person);
 			if (!own && !gone(row)) left.add(row.person);
 		}
 		const byParty = [
@@ -142,18 +148,19 @@ export class Cleanup {
 		];
 		for (const rows of byParty) {
 			for await (const row of rows) {
-				if (row.sourceKey !== row.partyKey && !gone(row)) left.add(personOf.get(row.partyKey)!);
+				const person = personOf.get(row.partyKey)!;
+				if (row.sourceKey !== ownSource(person) && !gone(row)) left.add(person);
 			}
 		}
 		return left;
 	}
 
 	/** Deletes every workspace entry, grant and switch naming the party with key `party`, whoever wrote it. */
-	async #unname(tx: Tx, party: string): Promise<void> {
+	async #unname(tx: Tx, party: PartyKey): Promise<void> {
 		const t = this.#t;
 		tx.deleteWhere(t.workspaceMembers, (r) => eq(r.partyKey, party));
 		tx.deleteWhere(t.ticks, (r) => eq(r.partyKey, party));
-		tx.deleteWhere(t.switches, (r) => eq(r.itemKey, party));
+		tx.deleteWhere(t.switches, (r) => eq(r.itemKey, partyItemKey(party)));
 	}
 
 	/**
@@ -161,13 +168,13 @@ export class Cleanup {
 	 * ticks, their own memberships; the invite links they made), one delete per table; their sign-ins end after the
 	 * commit (`changes.signedOut`: the job starts with it). What they made stays (`madeBy` as history).
 	 */
-	async #forget(tx: Tx, changes: Changes, persons: readonly string[]): Promise<void> {
+	async #forget(tx: Tx, changes: Changes, persons: readonly PersonId[]): Promise<void> {
 		const t = this.#t;
 		const parties = persons.map((person) => partyKey({ kind: "person", person }));
 		tx.deleteWhere(t.groupMembers, (r) => inArray(r.person, persons));
 		tx.deleteWhere(t.workspaceMembers, (r) => inArray(r.partyKey, parties));
 		tx.deleteWhere(t.ticks, (r) => inArray(r.partyKey, parties));
-		tx.deleteWhere(t.switches, (r) => inArray(r.itemKey, parties));
+		tx.deleteWhere(t.switches, (r) => inArray(r.itemKey, parties.map(partyItemKey)));
 		// Their marks (the key's prefix).
 		tx.deleteWhere(t.marks, (r) => inArray(r.person, persons));
 		// The invite links they made (index `by_maker`); whom they brought in stays.

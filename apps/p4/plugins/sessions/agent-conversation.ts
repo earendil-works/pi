@@ -123,7 +123,7 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 function authorOf(principal: P4Principal | undefined): Extract<InputAuthor, { kind: "person" }> {
 	// `undefined`: no principal, which Chord never runs a remote call with; refused all the same, as no person.
 	if (principal?.kind !== "person") throw forbidden(`sessions: a ${principal?.kind} sends through SessionHarness`);
-	return { kind: "person", id: principal.id, name: principal.name };
+	return { kind: "person", person: principal.person, name: principal.name };
 }
 
 /** A page of `conversation`'s entries, newest last: the ones right before `maxEntryId` unless `ascending`. */

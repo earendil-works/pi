@@ -64,7 +64,7 @@ describe("making a model provider", () => {
 				name: "Anna's work key",
 				workspace: s.pi,
 				input: { attempt },
-				by: { kind: "person", person: ann.id },
+				by: { kind: "person", person: ann.person },
 			},
 			context,
 		);
@@ -96,12 +96,12 @@ describe("making a model provider", () => {
 		const attempt = await s.signIn(ann, Anthropic.name, "api_key");
 		const make = (by: string, kind = Anthropic.name, input: Record<string, string> = { attempt }) =>
 			s.things.make({ kind, name: "M", workspace: s.pi, input, by: { kind: "person", person: by } }, context);
-		await refused(make(ann.id, Anthropic.name, { attempt, credential: "not make input" }), "invalid");
-		await refused(make(bob.id), "invalid", "noAttempt");
-		await make(ann.id);
-		await refused(make(ann.id), "invalid", "noAttempt");
+		await refused(make(ann.person, Anthropic.name, { attempt, credential: "not make input" }), "invalid");
+		await refused(make(bob.person), "invalid", "noAttempt");
+		await make(ann.person);
+		await refused(make(ann.person), "invalid", "noAttempt");
 		const openai = await s.signIn(ann, OpenAI.name, "api_key");
-		await refused(make(ann.id, Anthropic.name, { attempt: openai }), "invalid", "otherFlow");
+		await refused(make(ann.person, Anthropic.name, { attempt: openai }), "invalid", "otherFlow");
 	});
 
 	it("cleans provider metadata and its secret when the Thing commit is refused", async () => {
@@ -144,7 +144,7 @@ describe("making a model provider", () => {
 		);
 		const thing = await entered.promise;
 		try {
-			await s.things.setArchived({ parent: s.pi, thing: workspace, archived: true }, context);
+			await s.things.setArchived({ parent: s.pi, workspace: workspace, archived: true }, context);
 			release.resolve();
 			await assert.rejects(making);
 		} finally {

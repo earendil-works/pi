@@ -80,7 +80,7 @@ describe("a guest", () => {
 		const kim = await things.createPerson({ name: "Kim", madeBy: by }, context);
 		await things.addToGroup({ group, person: kim, source: by }, context);
 		await things.putParty({ workspace: session, party: { kind: "group", group }, source: by }, context);
-		const guest = { kind: "person", id: kim, name: "Kim" } as const;
+		const guest = { kind: "person", person: kim, name: "Kim" } as const;
 		assert.deepEqual(await s.n.granted(guest, session, agent), ["read"]);
 		await s.n.tick(session, agent, { kind: "group", group }, "send", true);
 		assert.deepEqual(await s.n.granted(guest, session, agent), ["read", "send"], "the Guests row gives Send");
@@ -206,12 +206,12 @@ describe("choosing", () => {
 	it("moves only where the machine rule lets the caller use and the session's agents work; null drops a move", async () => {
 		const ann = await s.n.person("Ann");
 		const box = await s.n.things.make(
-			{ kind: TestBox.name, workspace: s.n.pi, name: "Box", input: {}, by: { kind: "person", person: ann.id } },
+			{ kind: TestBox.name, workspace: s.n.pi, name: "Box", input: {}, by: { kind: "person", person: ann.person } },
 			context,
 		);
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
-		const person = { kind: "person", person: ann.id } as const;
+		const person = { kind: "person", person: ann.person } as const;
 		// Ann may configure the session's agents, and sees the box without Use through its own Edit.
 		await s.n.tick(session, agent, person, "configure", true);
 		await s.n.tick(s.n.pi, box, person, "edit", true);

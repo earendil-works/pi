@@ -6,6 +6,7 @@
 // hosted by the address: it keeps its piece in the part's own state (its navigation is no Back step). Base bundle
 // (through `/v1/web`): no JSX here.
 
+import type { KindName, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { useRegistry } from "@earendil-works/p4/v1/web";
 import { createElement, type ReactNode, useState } from "react";
 import type { MakeProps } from "./hooks.ts";
@@ -18,8 +19,8 @@ import type { HostedEntry } from "./views.ts";
 /** What `ThingPart` takes: the thing as seen from `workspace`, and its part, typed by `kind` when one is given. */
 export type ThingPartProps<K extends AnyKind = AnyKind> = {
 	readonly kind?: K;
-	readonly workspace: string;
-	readonly thing: string;
+	readonly workspace: WorkspaceId;
+	readonly thing: ThingId;
 	/** `"Settings"`, or one of the kind's view ids. */
 	readonly part: "Settings" | ViewIdsOf<K>[number];
 	/** The Settings part shows its values and offers no write (a level's settings screen showing a thing from above). */
@@ -52,8 +53,8 @@ function EmbeddedView({
 	thing,
 }: {
 	readonly view: HostedEntry<HostedThingProps>;
-	readonly workspace: string;
-	readonly thing: string;
+	readonly workspace: WorkspaceId;
+	readonly thing: ThingId;
 }): ReactNode {
 	const [piece, setPiece] = useState<readonly string[]>([]);
 	const route = useHostedRoute(view.route, piece, setPiece);
@@ -61,7 +62,7 @@ function EmbeddedView({
 }
 
 /** What `KindMake` takes: where the make is, the kind's name (a thing kind or a workspace kind), and the step's end. */
-export type KindMakeProps = MakeProps<unknown> & { readonly kind: string };
+export type KindMakeProps = MakeProps<unknown> & { readonly kind: KindName };
 
 /** The make step of `kind` as its plugin registered it; nothing for a kind without one (it asks only a name). */
 export function KindMake({ kind, workspace, onReady }: KindMakeProps): ReactNode {

@@ -10,18 +10,28 @@
 // version implements the requested one), `interface_mismatch` (the same version with another identity). A holder
 // reports `interface_version` and `interface_mismatch` once per registration of the kind; `uninstalled` isn't reported.
 
-import { type Ctx, forbidden, type P4Principal, reportError, type Self } from "@earendil-works/p4/v1";
+import {
+	type Ctx,
+	forbidden,
+	type KindName,
+	type P4Principal,
+	reportError,
+	type Self,
+	type ThingId,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import { selectBinding } from "./binding.ts";
 import { callerOfPrincipal, SERVER } from "./callers.ts";
 import { type RegisteredKind, ThingInterfaces, ThingKinds, Things, ThingsStore } from "./contract.server.ts";
 import { callerKeyOf } from "./contract.ts";
 import type { ThingInterface } from "./interface.ts";
 import type { InterfaceRef } from "./interface-ref.ts";
+import type { IdOf } from "./kind.ts";
 import { messages } from "./messages.ts";
 
 /** A thing held as interface `I` in call scope: where it is held, and the call's context (whose caller holds it). */
 export type InterfaceHolder<I extends ThingInterface> = (
-	params: { readonly workspace: string; readonly thing: string },
+	params: { readonly workspace: WorkspaceId; readonly thing: IdOf<I> },
 	ctx: Ctx<P4Principal>,
 ) => Promise<InterfaceRef<I>>;
 
@@ -41,7 +51,7 @@ export function thingAs<I extends ThingInterface>(
 	const reported = new WeakSet<RegisteredKind>();
 	return async ({ workspace, thing }, ctx) => {
 		const caller = ctx.principal === undefined ? SERVER : callerOfPrincipal(ctx.principal);
-		const answer = await things.answerOf({ workspace, thing, caller: callerKeyOf(caller) }, ctx);
+		const answer = await things.answerOf({ workspace, thing, callerKey: callerKeyOf(caller) }, ctx);
 		// No answer: the same denial as the kind's own admission (an unseen thing and an absent one alike), but for the
 		// server, which sees every thing: a thing whose kind no plugin registers now is its kind's absence to tell.
 		const kind = answer?.kind ?? (caller.kind === "server" ? await storedKind(thing, ctx) : undefined);
@@ -64,7 +74,7 @@ export function thingAs<I extends ThingInterface>(
 }
 
 /** The kind the store records for `thing` (`undefined`: no such thing). */
-async function storedKind(thing: string, ctx: Ctx<P4Principal>): Promise<string | undefined> {
+async function storedKind(thing: ThingId, ctx: Ctx<P4Principal>): Promise<KindName | undefined> {
 	const store = await ctx.get(ThingsStore, {});
 	return (await store.things.one.page({ thing }, 1, ctx)).items[0]?.kind;
 }

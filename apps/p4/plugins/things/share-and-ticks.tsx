@@ -9,7 +9,19 @@
 // unless `layout` names one. The warnings of target §11 are ERNDL-1250's.
 
 import { Button, Card, Heading, Popover, Stack, Table, Tooltip } from "@earendil-works/elanor-react";
-import type { Cell, CellValue, Column, Context, Line, MessageData, Party } from "@earendil-works/p4/v1";
+import type {
+	Cell,
+	CellValue,
+	Column,
+	Context,
+	KindName,
+	Line,
+	MessageData,
+	Party,
+	PartyKey,
+	ThingOrWorkspaceId,
+	WorkspaceId,
+} from "@earendil-works/p4/v1";
 import {
 	CheckIcon,
 	ChevronRightIcon,
@@ -29,6 +41,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { type ReactElement, type ReactNode, useState } from "react";
 import { ActionError } from "./action-error.tsx";
+import { NO_KIND } from "./contract.ts";
 import { useDialog } from "./dialog.ts";
 import { ThingKindsView } from "./kinds-view.ts";
 import { page } from "./page-messages.ts";
@@ -38,7 +51,12 @@ import { PartyPicker } from "./party-picker.tsx";
 import { ThingPages, WorkspacePages } from "./thing-page.ts";
 
 /** A line as the table draws it: the server's, or one the picker added that has no cell set yet. */
-type Shown = { readonly party: Party; readonly key: string; readonly label: string; readonly cells: Line["cells"] };
+type Shown = {
+	readonly party: Party;
+	readonly partyKey: PartyKey;
+	readonly label: string;
+	readonly cells: Line["cells"];
+};
 
 /** The Who may table of `thing` in `workspace`. */
 export function ShareAndTicks({
@@ -48,8 +66,8 @@ export function ShareAndTicks({
 	ticks,
 	parties,
 }: {
-	readonly workspace: string;
-	readonly thing: string;
+	readonly workspace: WorkspaceId;
+	readonly thing: ThingOrWorkspaceId;
 	readonly layout?: "table" | "cards";
 	readonly ticks?: readonly string[];
 	readonly parties?: WhoMayParties;
@@ -65,15 +83,15 @@ export function ShareAndTicks({
 	if (form.kind !== "ready") return null;
 	const tickColumns = form.ticks.filter((column) => column.kind === "tick");
 	const makeColumns = form.ticks.filter((column) => column.kind === "make");
-	const present = new Set(form.lines.map((line) => line.key));
-	const pending = added.filter((line) => !present.has(line.key));
+	const present = new Set(form.lines.map((line) => line.partyKey));
+	const pending = added.filter((line) => !present.has(line.partyKey));
 	// Each line labelled in the reader's words where the server sends no label (the fixed lines, an unnamed agent).
 	const lines: readonly Shown[] = [...form.lines, ...pending].map((line) => ({
 		...line,
 		label: partyLabel(line.party, line.label),
 	}));
 	const cellAt = (line: Shown, tick: string): Cell | undefined =>
-		line.cells[tick] ?? (present.has(line.key) ? undefined : PENDING);
+		line.cells[tick] ?? (present.has(line.partyKey) ? undefined : PENDING);
 	const write = (party: Party, tick: string, value: CellValue) =>
 		action.run((ctx: Context) => form.set(party, tick, value, ctx));
 	const cellOf = (line: Shown, column: Column): ReactNode => (
@@ -100,7 +118,7 @@ export function ShareAndTicks({
 			{cards ? (
 				<Stack gap="small">
 					{lines.map((line) => (
-						<Card data-things-line={line.key} key={line.key}>
+						<Card data-things-line={line.partyKey} key={line.partyKey}>
 							<Stack gap="xSmall">
 								<Heading level={5}>{line.label}</Heading>
 								{tickColumns.map((column) => (
@@ -137,7 +155,7 @@ export function ShareAndTicks({
 						</Table.Head>
 						<Table.Body>
 							{lines.map((line) => (
-								<Table.Row data-things-line={line.key} key={line.key}>
+								<Table.Row data-things-line={line.partyKey} key={line.partyKey}>
 									<Table.Cell>{line.label}</Table.Cell>
 									{tickColumns.map((column) => (
 										<Table.Cell data-things-cell={column.name} key={column.name}>
@@ -176,7 +194,7 @@ export function ShareAndTicks({
 			{adding ? (
 				<AddParty
 					onClose={() => setAdding(false)}
-					onPick={(party, key, label) => setAdded([...added, { party, key, label, cells: {} }])}
+					onPick={(party, partyKey, label) => setAdded([...added, { party, partyKey, label, cells: {} }])}
 					workspace={workspace}
 				/>
 			) : null}
@@ -297,7 +315,7 @@ function MakeCell({
 }) {
 	const { t } = useMessages(page);
 	const sheet = useSheet();
-	const any = columns.find((column) => column.kind === "make" && column.of === "");
+	const any = columns.find((column) => column.kind === "make" && column.makes === NO_KIND);
 	const all = any !== undefined && cellAt(any.name)?.effective === true;
 	const some = columns.some((column) => cellAt(column.name)?.effective === true);
 	const summary = all ? t("makeAll") : some ? t("makeSome") : t("makeNone");
@@ -307,7 +325,7 @@ function MakeCell({
 		return (
 			<>
 				<Button
-					data-things-make={line.key}
+					data-things-make={line.partyKey}
 					density="compact"
 					hierarchy="secondary"
 					iconEnd={<ChevronRightIcon />}
@@ -325,14 +343,14 @@ function MakeCell({
 	return (
 		<Popover.Root>
 			<Popover.Trigger
-				data-things-make={line.key}
+				data-things-make={line.partyKey}
 				render={<Button density="compact" hierarchy="secondary" iconEnd={<ChevronRightIcon />} />}
 			>
 				{summary}
 			</Popover.Trigger>
 			<Popover.Portal>
 				<Popover.Positioner align="start" sideOffset={4}>
-					<Popover.Popup data-things-make-grants={line.key}>
+					<Popover.Popup data-things-make-grants={line.partyKey}>
 						<Popover.Title>{t("makeFor", line.label)}</Popover.Title>
 						{grants}
 					</Popover.Popup>
@@ -365,29 +383,29 @@ function MakeGrants({
 	const interfaces = useWatch(view?.interfaces);
 	const things = useRegistry(ThingPages);
 	const workspaces = useRegistry(WorkspacePages);
-	const titleOf = (of: string): string => {
-		const title = things?.get(of)?.value.title ?? workspaces?.get(of)?.value.title;
-		return of === "" ? t("makeAnything") : title === undefined ? of : text(title);
+	const titleOf = (kind: KindName): string => {
+		const title = things?.get(kind)?.value.title ?? workspaces?.get(kind)?.value.title;
+		return kind === NO_KIND ? t("makeAnything") : title === undefined ? kind : text(title);
 	};
 	const make = columns.filter((column): column is Extract<Column, { kind: "make" }> => column.kind === "make");
-	const faces = make.filter((column) => interfaces?.[column.of] !== undefined);
-	const under = (face: string) => make.filter((column) => kinds?.[column.of]?.implements === face);
-	const placed = new Set([...faces, ...faces.flatMap((face) => under(face.of))].map((column) => column.name));
-	const rest = make.filter((column) => column.of !== "" && !placed.has(column.name));
+	const faces = make.filter((column) => interfaces?.[column.makes] !== undefined);
+	const under = (face: string) => make.filter((column) => kinds?.[column.makes]?.implements === face);
+	const placed = new Set([...faces, ...faces.flatMap((face) => under(face.makes))].map((column) => column.name));
+	const rest = make.filter((column) => column.makes !== NO_KIND && !placed.has(column.name));
 	const row = (column: Extract<Column, { kind: "make" }>, nested: boolean) => (
 		<div className={styles.row} data-things-make-grant={column.name} key={column.name}>
-			<span className={nested ? `${styles.name} ${styles.nested}` : styles.name}>{titleOf(column.of)}</span>
+			<span className={nested ? `${styles.name} ${styles.nested}` : styles.name}>{titleOf(column.makes)}</span>
 			<CellButton
 				cell={cellAt(column.name)}
-				label={titleOf(column.of)}
+				label={titleOf(column.makes)}
 				onWrite={(value) => onWrite(column.name, value)}
 			/>
 		</div>
 	);
 	return (
 		<Stack gap="xSmall">
-			{make.filter((column) => column.of === "").map((column) => row(column, false))}
-			{faces.flatMap((face) => [row(face, false), ...under(face.of).map((column) => row(column, true))])}
+			{make.filter((column) => column.makes === NO_KIND).map((column) => row(column, false))}
+			{faces.flatMap((face) => [row(face, false), ...under(face.makes).map((column) => row(column, true))])}
 			{rest.map((column) => row(column, false))}
 		</Stack>
 	);
@@ -402,8 +420,8 @@ function AddParty({
 	onPick,
 	onClose,
 }: {
-	readonly workspace: string;
-	readonly onPick: (party: Party, key: string, label: string) => void;
+	readonly workspace: WorkspaceId;
+	readonly onPick: (party: Party, key: PartyKey, label: string) => void;
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(page);
@@ -415,7 +433,7 @@ function AddParty({
 				<PartyPicker
 					label={t("search")}
 					onPick={(row) => {
-						onPick(row.party, row.id, row.name);
+						onPick(row.party, row.partyKey, row.name);
 						sheet.close();
 					}}
 					purpose="people"

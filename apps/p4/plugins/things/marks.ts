@@ -8,7 +8,19 @@
 //
 // Import order: `/v1` is the entry (see `contract.ts`).
 
-import { method, obj, remote, type Schema, Server, type Static, str, unknown } from "@earendil-works/p4/v1";
+import {
+	method,
+	obj,
+	PersonId,
+	remote,
+	type Schema,
+	Server,
+	type Static,
+	str,
+	type ThingOrWorkspaceId,
+	unknown,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 
 /** A mark's fallback: a flag, a number or a text (what a row has when no value is stored). */
 export type MarkValue = boolean | number | string;
@@ -64,10 +76,15 @@ export const MyMarks = remote("things.my-marks", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
-	admission: obj({ person: str() }),
+	admission: obj({ person: PersonId }),
 	methods: {
 		set: method(
-			obj({ workspace: str({ max: 100 }), row: str({ max: 100 }), mark: str({ max: 200 }), value: unknown() }),
+			obj({
+				workspace: str<WorkspaceId>({ max: 100 }),
+				row: str<ThingOrWorkspaceId>({ max: 100 }),
+				mark: str({ max: 200 }),
+				value: unknown(),
+			}),
 		),
 	},
 });

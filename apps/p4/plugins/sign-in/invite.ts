@@ -146,5 +146,5 @@ async function personOf(ctx: Ctx, store: Reference<typeof ThingsStore>): Promise
 	// The server authenticated it: a p4 principal (Chord types an HTTP route's principal as any app's).
 	const me = ctx.principal as P4Principal | undefined;
 	if (me?.kind !== "person") return undefined;
-	return (await store.persons.one.page({ person: me.id }, 1, ctx)).items.length > 0 ? me.id : undefined;
+	return (await store.persons.one.page({ person: me.person }, 1, ctx)).items.length > 0 ? me.person : undefined;
 }

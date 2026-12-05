@@ -3,7 +3,7 @@
 // every reference that lingered before them (a reference still in use is never released). `data-held-flood` on the
 // document counts the floods done.
 
-import { defineFacet } from "@earendil-works/p4/v1";
+import { defineFacet, type WorkspaceId } from "@earendil-works/p4/v1";
 import { HELD_LINGER_CAP, pageHold, useWorkspace } from "@earendil-works/p4/v1/web";
 import { useEffect, useState } from "react";
 
@@ -38,6 +38,6 @@ function Flood() {
 
 /** One workspace held while it renders. */
 function Held({ id }: { readonly id: string }) {
-	useWorkspace(id);
+	useWorkspace(id as WorkspaceId);
 	return null;
 }

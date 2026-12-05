@@ -10,13 +10,22 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, defineFacet, type Reference, until } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	type Reference,
+	type ThingOrWorkspaceId,
+	until,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
 import { Gives, ThingsStore } from "../contract.server.ts";
-import type { Party, Source } from "../contract.ts";
+import { callerKeyOf, type Party, type Source } from "../contract.ts";
 import { defineInterface } from "../interface.ts";
 import { defineThing } from "../kind.ts";
 import { MAKE_ANY, makeTick } from "../makes.ts";
+import { NO_PARENT } from "../tables.ts";
 import { thingServer } from "../thing-server.ts";
 import { Pi, Plain } from "../workspace.ts";
 import { BOARD_PLUGIN, Board, boardFacetOf, Login, TestSession, Tools } from "./kinds.ts";
@@ -27,25 +36,33 @@ const label = (key: string) => ({ namespace: "test", key, params: [] });
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
-let pi: string;
+let pi: WorkspaceId;
 
 beforeEach(async () => {
 	w = await world(context);
 	store = await w.host.get(ThingsStore, {}, context);
-	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 });
 
 afterEach(() => w.close(context));
 
 /** A board in `workspace`, by a plugin. */
-const board = (workspace: string) => store.make({ kind: Board.name, name: "b", workspace, input: {}, by: BY }, context);
+const board = (workspace: WorkspaceId) =>
+	store.make({ kind: Board.name, name: "b", workspace, input: {}, by: BY }, context);
 
 /** A plain workspace under Pi. */
 const plain = (name: string) =>
-	store.makeWorkspace({ kind: "things.plain", workspace: pi, name, input: {}, by: BY }, context);
+	store.makeWorkspace({ kind: ids.kind("things.plain"), workspace: pi, name, input: {}, by: BY }, context);
 
 /** Writes `party`'s rows of `ticks` on `thing` in `at` as `source` (`gives` left out: removed). */
-const write = (at: string, thing: string, party: Party, ticks: string[], gives?: boolean, source: Source = BY) =>
+const write = (
+	at: WorkspaceId,
+	thing: ThingOrWorkspaceId,
+	party: Party,
+	ticks: string[],
+	gives?: boolean,
+	source: Source = BY,
+) =>
 	store.setTicks(
 		{
 			source,
@@ -61,7 +78,7 @@ const write = (at: string, thing: string, party: Party, ticks: string[], gives?:
 	);
 
 /** The source keys of `party`'s rows of `tick` on `thing`, sorted. */
-const sourcesOf = (thing: string, party: Party, tick: string) =>
+const sourcesOf = (thing: ThingOrWorkspaceId, party: Party, tick: string) =>
 	w
 		.rows("ticks")
 		.filter((row) => row.thing === thing && row.tick === tick && String(row.party) === JSON.stringify(party))
@@ -69,7 +86,7 @@ const sourcesOf = (thing: string, party: Party, tick: string) =>
 		.sort();
 
 /** The stored rows of `party` on `thing`: `tick/version` (`!` for a withheld one), sorted. */
-const rowsOf = (thing: string, party: Party) =>
+const rowsOf = (thing: ThingOrWorkspaceId, party: Party) =>
 	w
 		.rows("ticks")
 		.filter((row) => row.thing === thing && String(row.party) === JSON.stringify(party))
@@ -80,7 +97,7 @@ describe("tick rows (item 112)", () => {
 	it("are one per tick: given only where linked, withheld anywhere, removed with `gives` left out", async () => {
 		const team = await plain("Team");
 		const thing = await board(pi);
-		const party = { kind: "group", group: "g" } as const;
+		const party = { kind: "group", group: ids.group("g") } as const;
 		await write(pi, thing, party, ["draw"], true);
 		await write(team, thing, party, ["draw"], false);
 		await assert.rejects(write(team, thing, party, ["draw"], true), /not linked in/);
@@ -94,7 +111,7 @@ describe("tick rows (item 112)", () => {
 
 	it("refuses a tick for another audience, and all of a write when one row is refused", async () => {
 		const thing = await board(pi);
-		const ada = { kind: "person", person: "ada" } as const;
+		const ada = { kind: "person", person: ids.person("ada") } as const;
 		await assert.rejects(write(pi, thing, ada, ["bash"], true), /cannot be given|tickNotFor|bash/);
 		await assert.rejects(write(pi, thing, { kind: "agents" }, ["look"], true));
 		const before = w.rows("ticks");
@@ -122,7 +139,7 @@ describe("linking", () => {
 		const thing = await board(pi);
 		await store.link({ workspace: team, thing }, context);
 		await store.link({ workspace: team, thing }, context);
-		const parties = (at: string) =>
+		const parties = (at: WorkspaceId) =>
 			w
 				.rows("ticks")
 				.filter((row) => row.thing === thing && row.workspace === at)
@@ -131,7 +148,7 @@ describe("linking", () => {
 		assert.deepEqual(parties(team), ["agents read", "everyone read"]);
 		await store.link({ workspace: club, thing, without: { agents: "all" } }, context);
 		assert.deepEqual(parties(club), ["everyone read"]);
-		await assert.rejects(store.link({ workspace: team, thing: "none" }, context), /no thing none/);
+		await assert.rejects(store.link({ workspace: team, thing: ids.thing("none") }, context), /no thing none/);
 	});
 
 	it("links a kind of one workspace in one only", async (t) => {
@@ -145,9 +162,9 @@ describe("linking", () => {
 		]);
 		t.after(() => at.close(context));
 		const things = await at.host.get(ThingsStore, {}, context);
-		const root = (await things.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const root = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 		const team = await things.makeWorkspace(
-			{ kind: "things.plain", workspace: root, name: "T", input: {}, by: BY },
+			{ kind: ids.kind("things.plain"), workspace: root, name: "T", input: {}, by: BY },
 			context,
 		);
 		const thing = await things.make({ kind: Single.name, name: "s", workspace: root, input: {}, by: BY }, context);
@@ -166,7 +183,7 @@ describe("linking", () => {
 describe("a cell (`setTick`, target §11)", () => {
 	it("sets the cell's manual row only: every other source's rows of the cell stay, as routes: a cell is one manual row", async () => {
 		const thing = await board(pi);
-		const ada = { kind: "person", person: "ada" } as const;
+		const ada = { kind: "person", person: ids.person("ada") } as const;
 		await write(pi, thing, ada, ["draw"], true);
 		await write(pi, thing, ada, ["draw"], true, { kind: "plugin", plugin: "other" });
 		await store.setTick({ workspace: pi, thing, party: ada, tick: "draw", gives: false }, context);
@@ -180,27 +197,40 @@ describe("a cell (`setTick`, target §11)", () => {
 
 	it("a manual ✕ beside a given row of another source withholds; clearing it gives again (the routes add up)", async () => {
 		const thing = await board(pi);
-		const ada = { kind: "person", person: "ada" } as const;
+		const ada = { kind: "person", person: ids.person("ada") } as const;
 		await store.putParty({ workspace: pi, party: ada, source: BY }, context);
 		await write(pi, thing, ada, ["draw"], true);
 		await store.setTick({ workspace: pi, thing, party: ada, tick: "draw", gives: false }, context);
-		const off = await store.answerOf({ workspace: pi, thing, caller: "person:ada" }, context);
+		const off = await store.answerOf(
+			{ workspace: pi, thing, callerKey: callerKeyOf({ kind: "person", person: ids.person("ada") }) },
+			context,
+		);
 		assert.equal(off?.ticks.includes("draw") === true, false);
 		await store.setTick({ workspace: pi, thing, party: ada, tick: "draw" }, context);
-		const on = await store.answerOf({ workspace: pi, thing, caller: "person:ada" }, context);
+		const on = await store.answerOf(
+			{ workspace: pi, thing, callerKey: callerKeyOf({ kind: "person", person: ids.person("ada") }) },
+			context,
+		);
 		assert.equal(on?.ticks.includes("draw"), true);
 	});
 
 	it("clears the manual row by its tick's name now, its older row too (Astra, main's round 1)", async () => {
 		const thing = await board(pi);
-		const ada = { kind: "person", person: "ada" } as const;
+		const ada = { kind: "person", person: ids.person("ada") } as const;
 		await store.putParty({ workspace: pi, party: ada, source: BY }, context);
 		await store.setTick({ workspace: pi, thing, party: ada, tick: "draw", gives: true }, context);
-		const gives = await w.host.get(Gives, { workspace: pi, caller: "person:ada" }, context);
+		const gives = await w.host.get(
+			Gives,
+			{ workspace: pi, callerKey: callerKeyOf({ kind: "person", person: ids.person("ada") }) },
+			context,
+		);
 		await w.reload(BOARD_PLUGIN, context, boardFacetOf(Board.evolve((e) => e.renameTick("draw", "paint"))));
 		await until(gives.answers, (answers) => answers[thing]?.ticks.includes("paint") === true, within("v2", context));
 		await store.setTick({ workspace: pi, thing, party: ada, tick: "paint" }, context);
-		const answer = await store.answerOf({ workspace: pi, thing, caller: "person:ada" }, context);
+		const answer = await store.answerOf(
+			{ workspace: pi, thing, callerKey: callerKeyOf({ kind: "person", person: ids.person("ada") }) },
+			context,
+		);
 		assert.equal(answer?.ticks.includes("paint") === true, false);
 		assert.deepEqual(rowsOf(thing, ada), []);
 		gives.release();
@@ -210,11 +240,15 @@ describe("a cell (`setTick`, target §11)", () => {
 describe("writing stored ticks back", () => {
 	it("writes a party's older rows back at the version now with its next write; a reset leaves none", async () => {
 		const thing = await board(pi);
-		const ada = { kind: "person", person: "ada" } as const;
+		const ada = { kind: "person", person: ids.person("ada") } as const;
 		await store.putParty({ workspace: pi, party: ada, source: BY }, context);
 		await write(pi, thing, ada, ["draw", "read"], true);
 		await write(pi, thing, ada, ["write"], false);
-		const gives = await w.host.get(Gives, { workspace: pi, caller: "person:ada" }, context);
+		const gives = await w.host.get(
+			Gives,
+			{ workspace: pi, callerKey: callerKeyOf({ kind: "person", person: ids.person("ada") }) },
+			context,
+		);
 		await w.reload(BOARD_PLUGIN, context, boardFacetOf(Board.evolve((e) => e.renameTick("draw", "paint"))));
 		await until(gives.answers, (answers) => answers[thing]?.version === 2, within("version 2", context));
 		assert.deepEqual(rowsOf(thing, ada), ["!write/1", "draw/1", "read/1"]);
@@ -230,7 +264,7 @@ describe("writing stored ticks back", () => {
 describe("Make ticks (`setTicks` on a workspace's own thing)", () => {
 	it("are given at a workspace itself only, naming a registered kind or workspace kind, to whom its makers admit", async () => {
 		const team = await plain("Team");
-		const ada = { kind: "person", person: "ada" } as const;
+		const ada = { kind: "person", person: ids.person("ada") } as const;
 		const agents = { kind: "agents" } as const;
 		await write(team, team, { kind: "everyone" }, [MAKE_ANY], true);
 		await write(team, team, agents, [MAKE_ANY, makeTick(Board), makeTick(TestSession)], true);
@@ -259,7 +293,7 @@ describe("Make ticks (`setTicks` on a workspace's own thing)", () => {
 		await w.close(context);
 		w = await world(context, [{ name: "test-machines", facet: machines }]);
 		store = await w.host.get(ThingsStore, {}, context);
-		pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 		const team = await plain("Team");
 		// Its owner isn't installed: the kind implementing it names it. Each kind of it is capped by its own makers
 		// where `makes` offers it, so the tick itself goes to the agents too.

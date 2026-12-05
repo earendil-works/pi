@@ -12,11 +12,14 @@ import {
 	type Admission,
 	type AdmitSelf,
 	allow,
+	CallerKey,
 	constant,
 	contribute,
 	deny,
+	type EpochMs,
 	type FacetHost,
 	int,
+	type KindName,
 	local,
 	type OrderedValueObserver,
 	type P4Principal,
@@ -25,11 +28,13 @@ import {
 	str,
 	type TableItem,
 	type Watchable,
+	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { DENIED } from "./admission.ts";
 import { callerOfKey } from "./callers.ts";
 import { AccessHandles, attachToWorld, Gives, OwnerAccess, Selections, WorkspaceKinds } from "./contract.server.ts";
+import { NO_PERSON } from "./contract.ts";
 import { messages } from "./messages.ts";
 import type { Selection, SelectionSpec } from "./selection-spec.ts";
 import type { WorkspaceKindInfo } from "./workspace.ts";
@@ -55,19 +60,19 @@ const PAGE = 50;
  */
 const SelectionSource = local("things.selection-source", {
 	version: 1,
-	params: { selection: str(), scope: str(), caller: str(), since: int({ min: 0 }) },
+	params: { selection: str(), scope: WorkspaceId, callerKey: CallerKey, since: int<EpochMs>({ min: 0 }) },
 	members: { rows: SelectionRowOrder },
 });
 
 /** Serves `SelectionList` on `host` over its source object `SelectionSource`. */
 export function serveSelectionList(host: FacetHost<P4Principal>): void {
-	host.serve(SelectionSource, ({ selection, scope, caller, since }, self) => {
+	host.serve(SelectionSource, ({ selection, scope, callerKey: caller, since }, self) => {
 		const handles = self.registry(AccessHandles);
 		// A store object that ended ends the attachment: the next store's handle attaches again.
 		self.retryOn(handles);
-		const of = callerOfKey(caller);
+		const asker = callerOfKey(caller);
 		// The admission lets in persons only.
-		const person = of.kind === "person" ? of.person : "";
+		const person = asker.kind === "person" ? asker.person : NO_PERSON;
 		/** The attachment now: what the windows project through. */
 		let hold: ViewHold | undefined;
 		return {
@@ -95,7 +100,7 @@ export function serveSelectionList(host: FacetHost<P4Principal>): void {
 	host.serve(
 		SelectionList,
 		({ selection, scope, since }, principal, _admitted, self) => {
-			const source = self.get(SelectionSource, { selection, scope, caller: callerKey(principal), since });
+			const source = self.get(SelectionSource, { selection, scope, callerKey: callerKey(principal), since });
 			const list = self.list("rows", source.rows, { first: PAGE });
 			return { list: list.value, more: (ctx) => list.more(ctx) };
 		},
@@ -108,34 +113,34 @@ export function serveSelectionList(host: FacetHost<P4Principal>): void {
  * registered, and an owner for a Selection of thing kinds (anyone else's things are a workspace's lists), live.
  */
 function admitSelection(
-	{ selection, scope }: { readonly selection: string; readonly scope: string },
+	{ selection, scope }: { readonly selection: string; readonly scope: WorkspaceId },
 	principal: P4Principal,
 	self: AdmitSelf,
 ): Watchable<Admission<Present>> {
 	if (principal.kind !== "person") return constant(NOT_A_PERSON);
 	const caller = callerKey(principal);
-	const gives = self.get(Gives, { workspace: scope, caller }).answers;
-	const owner = self.get(OwnerAccess, { caller }).owner;
+	const gives = self.get(Gives, { workspace: scope, callerKey: caller }).answers;
+	const owner = self.get(OwnerAccess, { callerKey: caller }).owner;
 	return self.derive(
 		[self.registry(Selections), self.registry(WorkspaceKinds), gives, owner],
 		([views, workspaceKinds, answers, isOwner]) => {
 			const registered = views.get(selection)?.value;
 			if (registered === undefined) return UNKNOWN;
 			if (answers[scope] === undefined) return DENIED;
-			return !isOwner && selectsThings(registered.spec.of, workspaceKinds) ? OWNERS : PRESENT;
+			return !isOwner && selectsThings(registered.spec.rows, workspaceKinds) ? OWNERS : PRESENT;
 		},
 	);
 }
 
 /**
- * Whether `of` may select thing kinds: every kind, an interface's, or a name that is no registered workspace kind (an
+ * Whether `rows` may select thing kinds: every kind, an interface's, or a name that is no registered workspace kind (an
  * uninstalled one counts as a thing kind: the narrower admission).
  */
 function selectsThings(
-	of: SelectionSpec["of"],
-	workspaceKinds: ReadonlyMap<string, TableItem<WorkspaceKindInfo>>,
+	rows: SelectionSpec["rows"],
+	workspaceKinds: ReadonlyMap<KindName, TableItem<WorkspaceKindInfo>>,
 ): boolean {
-	return of.kind !== "kinds" || of.kinds.some((kind) => !workspaceKinds.has(kind));
+	return rows.kind !== "kinds" || rows.kinds.some((kind) => !workspaceKinds.has(kind));
 }
 
 /** What a present caller is admitted with: nothing (a list has no ticks). */

@@ -14,6 +14,7 @@ import {
 	type P4Principal,
 	until,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
 import { THINGS_PLUGIN } from "../contract.ts";
 import { ThingKindsView } from "../kinds-view.ts";
@@ -32,8 +33,8 @@ afterEach(() => w.close(context));
 describe("the things plugin on the server", () => {
 	it("gives every kind's data to a session's worker and a person, read from the registered contract", async () => {
 		for (const principal of [
-			{ kind: "worker", session: "s1" },
-			{ kind: "person", id: "p", name: "P" },
+			{ kind: "worker", session: ids.session("s1") },
+			{ kind: "person", person: ids.person("p"), name: "P" },
 		] as const) {
 			const kinds = await w.host.root(
 				async (ctx) => {
@@ -102,7 +103,7 @@ describe("the things plugin on the server", () => {
 		w = await world(context, [DEVICES, REMOTE]);
 		const [toServer, fromClient] = memoryLinkPair();
 		const page = createHost<P4Principal>({ onError: (error) => assert.fail(`page error ${error.kind}`) });
-		w.host.accept(fromClient, { principal: { kind: "person", id: "p", name: "P" } }, context);
+		w.host.accept(fromClient, { principal: { kind: "person", person: ids.person("p"), name: "P" } }, context);
 		page.connect(toServer, { principal: { kind: "server" } }, context);
 		await page.load([], context);
 		try {

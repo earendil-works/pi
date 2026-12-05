@@ -4,7 +4,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, method, type TableItem } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type KindName, method, type TableItem } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { collected, eventually } from "../../../test/until.ts";
 import { defineThing, type KindInfo } from "../kind.ts";
 import { FormRecorder, type KindFormRow, recordedTicksOf } from "../kind-forms.ts";
@@ -14,8 +15,8 @@ import { BOARD_PLUGIN, Board, Chained, Defaults } from "./kinds.ts";
 import { probe } from "./world-probe.ts";
 
 /** The registry's value with kinds `infos` (by name). */
-const registered = (...kinds: readonly { readonly name: string; readonly info: KindInfo }[]) =>
-	new Map<string, TableItem<KindInfo>>(kinds.map(({ name, info }) => [name, { plugin: BOARD_PLUGIN, value: info }]));
+const registered = (...kinds: readonly { readonly name: KindName; readonly info: KindInfo }[]) =>
+	new Map<KindName, TableItem<KindInfo>>(kinds.map(({ name, info }) => [name, { plugin: BOARD_PLUGIN, value: info }]));
 
 /** The board's ticks as recorded, by name: whom each is for, the ticks each gives directly (none: it gives members). */
 const BOARD_TICKS: RecordedTicks = {
@@ -145,32 +146,32 @@ describe("a kind no plugin registers, read from its recorded ticks", () => {
 
 	it("answers whom each tick is for, the people's ticks sorted, the ticks each gives through another, its guests and stacking, at version 0 implementing nothing", () => {
 		const kinds = lookupOf(new Map(), new Map())((kind) => (kind === GONE ? KEPT : undefined));
-		assert.equal(kinds.tickFor(GONE, "run"), "agents");
-		assert.equal(kinds.tickFor(GONE, "moderate"), "people");
-		assert.equal(kinds.tickFor(GONE, "other"), undefined);
-		assert.deepEqual(kinds.ticksOf(GONE), ["use", "run", "moderate", "publish"]);
-		assert.deepEqual(kinds.peopleTicksOf(GONE), ["moderate", "publish", "use"]);
-		assert.deepEqual([...kinds.givenBy(GONE, "moderate")].sort(), ["publish", "use"]);
-		assert.deepEqual([...kinds.givenBy(GONE, "run")], []);
-		assert.deepEqual(kinds.guestsOf(GONE), ["use"]);
-		assert.equal(kinds.stackingOf(GONE), "nearest");
-		assert.equal(kinds.versionOf(GONE), 0);
-		assert.equal(kinds.info(GONE), undefined);
-		assert.equal(kinds.interfaceOf(GONE), "");
+		assert.equal(kinds.tickFor(ids.kind(GONE), "run"), "agents");
+		assert.equal(kinds.tickFor(ids.kind(GONE), "moderate"), "people");
+		assert.equal(kinds.tickFor(ids.kind(GONE), "other"), undefined);
+		assert.deepEqual(kinds.ticksOf(ids.kind(GONE)), ["use", "run", "moderate", "publish"]);
+		assert.deepEqual(kinds.peopleTicksOf(ids.kind(GONE)), ["moderate", "publish", "use"]);
+		assert.deepEqual([...kinds.givenBy(ids.kind(GONE), "moderate")].sort(), ["publish", "use"]);
+		assert.deepEqual([...kinds.givenBy(ids.kind(GONE), "run")], []);
+		assert.deepEqual(kinds.guestsOf(ids.kind(GONE)), ["use"]);
+		assert.equal(kinds.stackingOf(ids.kind(GONE)), "nearest");
+		assert.equal(kinds.versionOf(ids.kind(GONE)), 0);
+		assert.equal(kinds.info(ids.kind(GONE)), undefined);
+		assert.equal(kinds.interfaceOf(ids.kind(GONE)), "");
 	});
 
 	it("reads a row of any recorded version in today's names, one of a version not recorded not at all", () => {
 		const kinds = lookupOf(new Map(), new Map())((kind) => (kind === GONE ? KEPT : undefined));
-		assert.equal(kinds.readingOf(GONE, 3), "current");
+		assert.equal(kinds.readingOf(ids.kind(GONE), 3), "current");
 		const at = (version: number) => {
-			const reading = kinds.readingOf(GONE, version);
+			const reading = kinds.readingOf(ids.kind(GONE), version);
 			return reading === "current" || reading === undefined ? reading : Object.fromEntries(reading);
 		};
 		assert.deepEqual(at(1), { work: ["use", "run"] });
 		assert.deepEqual(at(2), { use: ["use"], broadcast: ["publish"] });
-		assert.equal(kinds.readingOf(GONE, 4), undefined);
+		assert.equal(kinds.readingOf(ids.kind(GONE), 4), undefined);
 		// A kind never recorded: its rows read as written, counting for nobody (it declares no tick).
-		assert.equal(kinds.readingOf("test.never", 5), "current");
+		assert.equal(kinds.readingOf(ids.kind("test.never"), 5), "current");
 	});
 
 	it("records a registered kind's tick history: each older version's ticks with what they became", () => {
@@ -187,20 +188,20 @@ describe("a kind no plugin registers, read from its recorded ticks", () => {
 
 	it("counts a kind never recorded for nobody: no ticks, no guests", () => {
 		const kinds = lookupOf(new Map(), new Map())(() => undefined);
-		assert.equal(kinds.tickFor(GONE, "use"), undefined);
-		assert.deepEqual(kinds.ticksOf(GONE), []);
-		assert.deepEqual(kinds.peopleTicksOf(GONE), []);
-		assert.deepEqual(kinds.guestsOf(GONE), []);
-		assert.equal(kinds.stackingOf(GONE), "all");
+		assert.equal(kinds.tickFor(ids.kind(GONE), "use"), undefined);
+		assert.deepEqual(kinds.ticksOf(ids.kind(GONE)), []);
+		assert.deepEqual(kinds.peopleTicksOf(ids.kind(GONE)), []);
+		assert.deepEqual(kinds.guestsOf(ids.kind(GONE)), []);
+		assert.equal(kinds.stackingOf(ids.kind(GONE)), "all");
 	});
 
 	it("reads a record once (the same lists every time) and lets the reading go with the record", async () => {
 		let record: RecordedTicks | undefined = { ...KEPT, ticks: [...KEPT.ticks] };
 		const kinds = lookupOf(new Map(), new Map())((kind) => (kind === GONE ? record : undefined));
-		const reading = new WeakRef(kinds.ticksOf(GONE));
-		assert.equal(kinds.ticksOf(GONE), reading.deref());
-		const history = new WeakRef(kinds.readingOf(GONE, 1) as object);
-		assert.equal(kinds.readingOf(GONE, 1), history.deref());
+		const reading = new WeakRef(kinds.ticksOf(ids.kind(GONE)));
+		assert.equal(kinds.ticksOf(ids.kind(GONE)), reading.deref());
+		const history = new WeakRef(kinds.readingOf(ids.kind(GONE), 1) as object);
+		assert.equal(kinds.readingOf(ids.kind(GONE), 1), history.deref());
 		record = undefined;
 		assert.ok(await collected([reading, history]));
 	});

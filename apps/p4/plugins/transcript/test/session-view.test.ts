@@ -55,7 +55,7 @@ describe("the session's own view", { skip: BROWSER_SKIP }, () => {
 								{ kind: "sessions.session", workspace: pi, name: "Deploy fix", input: {}, by: BY },
 								ctx,
 							);
-							return { kind: "person", id: person, name: "Anna" } as const;
+							return { kind: "person", person: person, name: "Anna" } as const;
 						}, ctx),
 				},
 				context,
@@ -142,7 +142,7 @@ async function annaWithSessions(...names: readonly string[]) {
 								ctx,
 							),
 						);
-					anna = { kind: "person", id: person, name: "Anna" };
+					anna = { kind: "person", person: person, name: "Anna" };
 					return anna;
 				}, ctx),
 		},
@@ -170,7 +170,7 @@ async function annaWithSessions(...names: readonly string[]) {
 				await until(
 					pis.children,
 					(list) => {
-						const row = list?.rows.find((each) => each.id === session);
+						const row = list?.rows.find((each) => each.workspace === session);
 						return row?.presence.kind === "present" && row.presence.marks[ReadAt.name] === value;
 					},
 					within(`the read mark at ${value}`, ctx),

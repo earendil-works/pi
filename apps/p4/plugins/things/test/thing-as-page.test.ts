@@ -14,8 +14,8 @@ import { copyFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, type OpenedPage } from "@earendil-works/p4/v1/testing";
+import { BACKGROUND_CONTEXT as context, type KindName, until, type WorkspaceId } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, ids, type OpenedPage } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
 import { at, BY, paging } from "./test-app-page.ts";
@@ -28,7 +28,7 @@ const BOX = "thing-as-probe.box";
 const CRATE = "thing-as-probe.crate";
 
 /** Makes a thing of `kind` in `workspace`. */
-function make(page: OpenedPage, kind: string, workspace: string): Promise<string> {
+function make(page: OpenedPage, kind: KindName, workspace: WorkspaceId) {
 	return page.server.host.root(
 		async (ctx) => (await ctx.get(ThingsStore, {})).make({ kind, name: "g", workspace, input: {}, by: BY }, ctx),
 		context,
@@ -58,8 +58,8 @@ describe("useThingAs on the page", { skip: BROWSER_SKIP }, () => {
 				await answers(page, "denied");
 				// A box of Pi hidden in A, where Anna holds Hide: Locate places it (`hidden`), the box's hold in A is
 				// denied (not available there).
-				const hidden = await make(page, BOX, pi);
-				await writes.tick(A, "hide");
+				const hidden = await make(page, ids.kind(BOX), pi);
+				await writes.tick(ids.thing(A), "hide");
 				await writes.hide({ kind: "thing", thing: hidden });
 				await page.open(`/w/${pi}/${A}/-/${hidden}/1?view=thing-as-probe.answer`);
 				await answers(page, "denied");
@@ -72,7 +72,7 @@ describe("useThingAs on the page", { skip: BROWSER_SKIP }, () => {
 		await paging(
 			"anna",
 			async (page, { pi, A }) => {
-				const box = await make(page, BOX, A);
+				const box = await make(page, ids.kind(BOX), ids.workspace(A));
 				await page.open(`/w/${pi}/${A}/-/${box}/2?view=thing-as-probe.answer`);
 				await answers(page, "ready", "", `box ${box}`);
 			},
@@ -93,7 +93,7 @@ describe("useThingAs on the page", { skip: BROWSER_SKIP }, () => {
 					await writeFile(join(dir, "package.json"), JSON.stringify(manifest));
 					for (const file of ["interface.ts", "contract.ts", "server.ts"]) await copy(file);
 				});
-				const crate = await make(page, CRATE, A);
+				const crate = await make(page, ids.kind(CRATE), ids.workspace(A));
 				await page.open(`/w/${pi}/${A}/-/${crate}/1?view=thing-as-probe.answer`);
 				await answers(page, "unavailable", "not_on_this_host");
 				/** Marks the answer's element: a remount would drop the mark. */
@@ -134,7 +134,7 @@ describe("useThingAs on the page", { skip: BROWSER_SKIP }, () => {
 		await paging(
 			"anna",
 			async (page, { pi, A }) => {
-				const box = await make(page, BOX, A);
+				const box = await make(page, ids.kind(BOX), ids.workspace(A));
 				// The box has no views of its own: its interface's first view, written into the address.
 				// `?view=` asks for no app (A's kind roots the test app); one not offered is the order's pick.
 				await page.open(`/w/${pi}/${A}/t/${box}?view=gone.view`);

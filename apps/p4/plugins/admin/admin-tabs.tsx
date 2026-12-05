@@ -549,13 +549,13 @@ function useAppOf(target: Target): { readonly app: RegisteredApp; readonly path:
 			: null;
 	return useMemo(() => {
 		if (rows === undefined) return undefined;
-		const linked = from === null ? rows : rows.slice(0, rows.findIndex(({ id }) => id === from) + 1);
+		const linked = from === null ? rows : rows.slice(0, rows.findIndex(({ workspace }) => workspace === from) + 1);
 		const pick = pickApp(NO_FACE, linked, apps);
 		if (pick.kind !== "app") return undefined;
 		// The page opened is this occurrence, the one the reader is admitted to, with the app named: it draws at the
 		// root on the linked path (an ancestor of where the thing is seen from).
 		const path = targetPath(
-			rows.map(({ id }) => id),
+			rows.map(({ workspace }) => workspace),
 			target,
 			{ kind: "app", app: pick.app.app },
 		);

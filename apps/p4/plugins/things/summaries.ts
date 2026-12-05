@@ -14,7 +14,7 @@
 // row is a new record, a new declaration another memo; both let go with them). A row is stored in the shape in use when
 // its summary is next written.
 
-import { type CachedRead, type Context, reportError } from "@earendil-works/p4/v1";
+import { type CachedRead, type Context, type KindName, reportError } from "@earendil-works/p4/v1";
 import type { KindForm } from "./kind-forms.ts";
 import { migrationOf } from "./row-facts.ts";
 import { nextSummaryRefusal, type SummaryDeclaration, type SummaryForm, summaryForm } from "./summary.ts";
@@ -25,50 +25,50 @@ export type InUse = { readonly declaration: SummaryDeclaration; readonly form: S
 /**
  * A row as summaries are read from it: its kind, its stored summary (JSON, `null`: none) and that summary's version.
  */
-export type Summarized = { readonly kind: string; readonly summary: unknown; readonly summaryVersion: number };
+export type Summarized = { readonly kind: KindName; readonly summary: unknown; readonly summaryVersion: number };
 
 /** A summary as lists read it. */
 export type Summary = Readonly<Record<string, unknown>>;
 
 /** What the World's views read of the summaries: each kind's declaration in use, and a row's summary in its shape. */
 export type SummaryReads = {
-	of(kind: string): SummaryDeclaration | undefined;
+	of(kind: KindName): SummaryDeclaration | undefined;
 	summaryOf(row: Summarized, context: Context): Summary | null;
 };
 
 /** The store's summaries in use (see the file's head). */
 export class Summaries implements SummaryReads {
-	readonly #forms: CachedRead<KindForm, { readonly kind: string }>;
-	readonly #inUse = new Map<string, InUse>();
+	readonly #forms: CachedRead<KindForm, { readonly kind: KindName }>;
+	readonly #inUse = new Map<KindName, InUse>();
 	/**
 	 * The form this store attempt last followed per kind (kept when the kind goes: one entry per kind judged): what a
 	 * declaration is judged against before the cache's row, which may not hold it yet (its record on its way, or
 	 * failed).
 	 */
-	readonly #followed = new Map<string, SummaryForm>();
+	readonly #followed = new Map<KindName, SummaryForm>();
 	readonly #migrated = new WeakMap<SummaryDeclaration, WeakMap<object, Summary | null>>();
 
 	/** Over the recorded forms `forms` (the cache). */
-	constructor(forms: CachedRead<KindForm, { readonly kind: string }>) {
+	constructor(forms: CachedRead<KindForm, { readonly kind: KindName }>) {
 		this.#forms = forms;
 	}
 
-	of(kind: string): SummaryDeclaration | undefined {
+	of(kind: KindName): SummaryDeclaration | undefined {
 		return this.#inUse.get(kind)?.declaration;
 	}
 
 	/** Kind `kind`'s summary in use with its form (`undefined`: none). */
-	inUse(kind: string): InUse | undefined {
+	inUse(kind: KindName): InUse | undefined {
 		return this.#inUse.get(kind);
 	}
 
 	/** The form this store attempt follows for kind `kind` (what its record must hold), if it judged one. */
-	followed(kind: string): SummaryForm | undefined {
+	followed(kind: KindName): SummaryForm | undefined {
 		return this.#followed.get(kind);
 	}
 
 	/** Every kind this store attempt judged a summary of. */
-	followedKinds(): Iterable<string> {
+	followedKinds(): Iterable<KindName> {
 		return this.#followed.keys();
 	}
 
@@ -76,8 +76,8 @@ export class Summaries implements SummaryReads {
 	 * The registries' kinds now: `declared` is the summary of every registered kind that declares one (a kind left out
 	 * is gone or declares none: none in use), each judged. Answers the kinds whose summary in use changed.
 	 */
-	notify(declared: ReadonlyMap<string, SummaryDeclaration>, ctx: Context): readonly string[] {
-		const changed: string[] = [];
+	notify(declared: ReadonlyMap<KindName, SummaryDeclaration>, ctx: Context): readonly KindName[] {
+		const changed: KindName[] = [];
 		for (const kind of [...this.#inUse.keys()])
 			if (!declared.has(kind) && this.#inUse.delete(kind)) changed.push(kind);
 		for (const [kind, declaration] of declared) if (this.judge(kind, declaration, ctx)) changed.push(kind);
@@ -89,7 +89,7 @@ export class Summaries implements SummaryReads {
 	 * file's head); the form it follows is `followed`'s, for the store to record. Answers whether the summary in use
 	 * changed.
 	 */
-	judge(kind: string, declaration: SummaryDeclaration | undefined, ctx: Context): boolean {
+	judge(kind: KindName, declaration: SummaryDeclaration | undefined, ctx: Context): boolean {
 		const used = this.#inUse.get(kind);
 		if (declaration === undefined) return this.#inUse.delete(kind);
 		if (used?.declaration === declaration) return false;

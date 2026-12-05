@@ -138,7 +138,7 @@ function usePiSettings(): string | undefined {
 	return useMemo(
 		() =>
 			info?.present === true
-				? targetPath([info.id], { kind: "workspace", workspace: info.id }, { kind: "settings" })
+				? targetPath([info.workspace], { kind: "workspace", workspace: info.workspace }, { kind: "settings" })
 				: undefined,
 		[info],
 	);
@@ -156,7 +156,7 @@ function groupsOf(
 	target: Target | undefined,
 	reached: readonly ReachedRoot[],
 ): SwitcherGroup[] {
-	const ids = path.map(({ id }) => id);
+	const ids = path.map(({ workspace }) => workspace);
 	const appAt = (app: RegisteredApp) =>
 		target === undefined ? homePath([], app.app) : targetPath(ids, target, { kind: "app", app: app.app });
 	const global: SwitcherEntry[] = apps
@@ -197,7 +197,7 @@ function onPathEntries(app: RegisteredApp, path: readonly PathRow[], current: st
 		if (row.kind !== app.root) return [];
 		if (at === nearest) return [rootEntry(app, row, current)];
 		if (!row.present) return [];
-		const ids = path.slice(0, at + 1).map(({ id }) => id);
+		const ids = path.slice(0, at + 1).map(({ workspace }) => workspace);
 		return [rootEntry(app, row, targetPath(ids, workspaceOf(ids), { kind: "app", app: app.app }))];
 	});
 }
@@ -216,7 +216,7 @@ function rootEntry(app: RegisteredApp, root: Pick<ReachedRoot, "id" | "name">, p
 function currentOf(page: PageShown, home: string, apps: string, text: ReturnType<typeof useMessageText>): string {
 	switch (page.kind) {
 		case "app": {
-			const root = page.root === null ? undefined : page.path.find(({ id }) => id === page.root);
+			const root = page.root === null ? undefined : page.path.find(({ workspace }) => workspace === page.root);
 			return root?.name ?? text(page.app.title);
 		}
 		case "target":

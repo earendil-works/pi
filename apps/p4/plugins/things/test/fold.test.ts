@@ -4,6 +4,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { collected } from "../../../test/until.ts";
 import { compareNames, foldName, matches, matchesWords, wordsOf } from "../fold.ts";
 
@@ -30,17 +31,17 @@ describe("the page's name rule", () => {
 	const NAMES = ["Ärger", "apple", "Zebra", "Leo's Wish list", "Wild lilies", "Ölbild", "arm"];
 
 	it("compareNames orders by the folded name, as the server's lists did, the id breaking ties", () => {
-		const rows = NAMES.map((name, i) => ({ id: `r${i}`, name }));
+		const rows = NAMES.map((name, i) => ({ thing: ids.thing(`r${i}`), name }));
 		const sorted = [...rows].sort(compareNames).map(({ name }) => name);
 		const server = [...NAMES].sort((a, b) => (foldName(a) < foldName(b) ? -1 : foldName(a) > foldName(b) ? 1 : 0));
 		assert.deepEqual(sorted, server);
 		assert.deepEqual(
 			[
-				{ id: "b", name: "Same" },
-				{ id: "a", name: "same" },
+				{ thing: ids.thing("b"), name: "Same" },
+				{ thing: ids.thing("a"), name: "same" },
 			]
 				.sort(compareNames)
-				.map(({ id }) => id),
+				.map(({ thing }) => thing),
 			["a", "b"],
 		);
 	});

@@ -110,7 +110,7 @@ function nearest(
 			const listed = await ref.list.watch(context);
 			const row = listed.value.rows.findLast((found) => !found.hidden);
 			await listed.stop();
-			return row?.letIn === true ? row.id : undefined;
+			return row?.letIn === true ? row.thing : undefined;
 		},
 		context,
 	);

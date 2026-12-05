@@ -25,7 +25,7 @@ export function Overview({ workspace }: WorkspaceViewProps<undefined>) {
 
 /** Home (no path): the reader's topmost workspaces (Pi's children); elsewhere, the ones below the path's workspace. */
 export function TeamsHome({ path }: AppProps) {
-	return <Workspaces workspace={path.at(-1)?.id} />;
+	return <Workspaces workspace={path.at(-1)?.workspace} />;
 }
 
 /** The workspaces right below `workspace` (Pi when left out), by name; a click opens one in its own view. */
@@ -41,15 +41,15 @@ function Workspaces({ workspace }: { readonly workspace?: string }) {
 			{[...level.rows].sort(compareNames).map((row) =>
 				row.presence.kind === "present" ? (
 					<Button
-						key={row.id}
+						key={row.workspace}
 						hierarchy="tertiary"
-						data-team-workspace={row.id}
-						onClick={() => host.openTarget({ kind: "workspace", workspace: row.id })}
+						data-team-workspace={row.workspace}
+						onClick={() => host.openTarget({ kind: "workspace", workspace: row.workspace })}
 					>
 						{row.name}
 					</Button>
 				) : (
-					<Workspaces key={row.id} workspace={row.id} /> // inert: the places below it in its stead
+					<Workspaces key={row.workspace} workspace={row.workspace} /> // inert: the places below it in its stead
 				),
 			)}
 		</Stack>

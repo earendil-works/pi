@@ -178,7 +178,7 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>): void {
 		CredentialSignIn,
 		(_params, principal, _admitted, self) => {
 			// Admitted only for a person (`admitPerson`).
-			const person = principal.kind === "person" ? principal.id : "";
+			const person = principal.kind === "person" ? principal.person : "";
 			const own = self.get(CredentialSignIns, { person });
 			const flows = self.registry(CredentialFlows);
 			return {

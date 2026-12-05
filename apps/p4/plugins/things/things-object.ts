@@ -4,10 +4,19 @@
 // names, a facade over the store's named query (ERNDL-1290: a reader holds `People` only). Both trusted, server code
 // only: the store they forward to checks no caller.
 
-import type { Context, Contract, FacetHost, P4Principal, Reference, Static } from "@earendil-works/p4/v1";
+import type {
+	Context,
+	Contract,
+	FacetHost,
+	KindName,
+	P4Principal,
+	Reference,
+	Static,
+	WorkspaceId,
+} from "@earendil-works/p4/v1";
 import { People, type RowFactsArgs, Things, ThingsStore } from "./contract.server.ts";
 import type { Source } from "./contract.ts";
-import type { ThingKind } from "./kind.ts";
+import type { IdOf, ThingKind } from "./kind.ts";
 import type { Without, WorkspaceKind } from "./workspace.ts";
 
 /** Serves `Things` and `People` on `host`. */
@@ -31,7 +40,7 @@ export function serveThingsObjects(host: FacetHost<P4Principal>): void {
 
 /** What `makeThing` takes besides the kind: where, the name, the input (typed `I`), who makes it, what is left out. */
 type MakeArgs<I> = {
-	readonly workspace: string;
+	readonly workspace: WorkspaceId;
 	readonly name: string;
 	readonly input: I;
 	readonly by: Source;
@@ -48,8 +57,10 @@ export async function makeThing<C extends Contract, I, F>(
 	Kind: ThingKind<C, I, F>,
 	args: MakeArgs<NoInfer<I>>,
 	ctx: Context,
-): Promise<{ readonly thing: string }> {
-	return things.make({ ...args, kind: Kind.name }, ctx);
+): Promise<{ readonly thing: IdOf<ThingKind<C, I, F>> }> {
+	const { thing } = await things.make({ ...args, kind: Kind.name }, ctx);
+	// The thing the make made of `Kind`: one of its things.
+	return { thing: thing as IdOf<ThingKind<C, I, F>> };
 }
 
 /**
@@ -61,7 +72,7 @@ export async function makeWorkspace<I>(
 	Kind: WorkspaceKind<I>,
 	args: MakeArgs<NoInfer<I>>,
 	ctx: Context,
-): Promise<{ readonly workspace: string }> {
+): Promise<{ readonly workspace: WorkspaceId }> {
 	return things.makeWorkspace({ ...args, kind: Kind.name }, ctx);
 }
 
@@ -76,7 +87,7 @@ type RowFactsOf = Omit<Static<typeof RowFactsArgs>, "kind">;
  */
 export async function setRowFacts(
 	things: Reference<typeof Things>,
-	Kind: { readonly name: string },
+	Kind: { readonly name: KindName },
 	facts: RowFactsOf,
 	ctx: Context,
 ): Promise<null> {

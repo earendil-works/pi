@@ -20,6 +20,7 @@ import {
 	webSocketLink,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { Me } from "../plugins/things/me.ts";
 import { LINK_PROTOCOL, TOKEN_PROTOCOL } from "../src/app.ts";
 import { COMMAND } from "../src/install.ts";
@@ -93,7 +94,11 @@ it("signs the owner in through the owner link of a fresh Pi, who reads and write
 	const person = me.me.value;
 	assert.equal(person.kind, "person");
 	assert.equal(person.kind === "person" && person.owner, true);
-	const notes = await client.get(NotesKind.contract, { workspace: pi, thing: notebook }, context);
+	const notes = await client.get(
+		NotesKind.contract,
+		{ workspace: ids.workspace(pi), thing: ids.thing(notebook) },
+		context,
+	);
 	const write = withTicks(notes, "write");
 	const read = withTicks(notes, "read");
 	assert.ok(write !== undefined && read !== undefined, JSON.stringify([...notes.granted]));

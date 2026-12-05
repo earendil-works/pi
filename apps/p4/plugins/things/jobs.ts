@@ -16,6 +16,7 @@ import {
 	int,
 	type JobCtx,
 	type JobHandle,
+	type KindName,
 	type NativeWatchable,
 	type Outcome,
 	obj,
@@ -123,14 +124,14 @@ export async function retrying(what: string, once: (ctx: RetryCtx) => Promise<vo
 }
 
 /** The kinds' hooks, as the things store reads them (`self.registry(KindHooks)`). */
-export type HooksRegistry = NativeWatchable<ReadonlyMap<string, TableItem<KindHook>>>;
+export type HooksRegistry = NativeWatchable<ReadonlyMap<KindName, TableItem<KindHook>>>;
 
 /**
  * Resolves once kind `kind`'s hooks are another contribution than the one current now (a reload, an install or an
  * uninstall: a kind's or workspace kind's data and hooks come from one contributor, so new data comes with new hooks),
  * compared by value: another plugin's reload changes nothing for it.
  */
-export async function untilRegistrationChange(hooks: HooksRegistry, kind: string, ctx: Context): Promise<void> {
+export async function untilRegistrationChange(hooks: HooksRegistry, kind: KindName, ctx: Context): Promise<void> {
 	// The contribution itself: a registry composes new wrappers (`TableItem`) for unchanged entries.
 	const hook = hooks.value.get(kind)?.value;
 	await until(hooks, (now) => now.get(kind)?.value !== hook, ctx);

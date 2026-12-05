@@ -12,15 +12,29 @@
 // ones added, withheld ones taken away, a default included), each tick only as far as Everyone has it in effect there.
 // A workspace's own Make ticks are kept apart for `makes` (`makes.ts`).
 
-import type { Static } from "@earendil-works/p4/v1";
+import type {
+	ItemKey,
+	KindName,
+	PartyKey,
+	Static,
+	ThingId,
+	ThingOrWorkspaceId,
+	WorkspaceId,
+} from "@earendil-works/p4/v1";
 import type { Answer as AnswerSchema } from "./contract.server.ts";
 import type { TickFor } from "./contract.ts";
-import { AGENTS, EVERYONE, type Party, type Source, WORKSPACE_KIND } from "./contract.ts";
+import {
+	AGENTS,
+	EVERYONE,
+	itemPartyKey,
+	type Party,
+	partyItemKey,
+	type Source,
+	thingItemKey,
+	WORKSPACE_KIND,
+} from "./contract.ts";
 import type { Stacking } from "./kind.ts";
 import { isMakeTick, type MakeRows, sameMakes } from "./makes.ts";
-
-/** A party's key (`partyKey`), as the maps in memory are keyed. */
-export type PartyKey = string;
 
 /** Whether party key `key` names a person, a group or one session's agent (everyone here and the agents are lines). */
 export function isNamedParty(key: PartyKey): boolean {
@@ -40,8 +54,8 @@ export function audienceOf(kind: Party["kind"]): Audience {
  * through `tickMapping`) given to a party or withheld from it, as one source wrote it. Several sources' rows of one
  * party add up.
  */
-export type TickEntry = {
-	readonly thing: string;
+export type TickEntry<T extends ThingOrWorkspaceId = ThingOrWorkspaceId> = {
+	readonly thing: T;
 	readonly party: PartyKey;
 	/** Its party and source as written (what the Who may table shows of a row). */
 	readonly who: Party;
@@ -55,25 +69,25 @@ export type TickEntry = {
 /** What is written about one workspace (read from disk when first needed). */
 export type WorkspaceEntries = {
 	/** Its id: the id of its own thing, whose grants are written here (item 88). */
-	readonly id: string;
+	readonly id: WorkspaceId;
 	/** Its workspace kind (its line's). */
-	readonly kind: string;
+	readonly kind: KindName;
 	/** Its name (its line's). */
 	readonly name: string;
 	/** The workspace above (`""`: none, the root). */
-	readonly parent: string;
+	readonly parent: WorkspaceId;
 	readonly showsThings: boolean;
 	readonly showsPeople: boolean;
 	/** The things linked here, each with its kind (their names are the things' rows, read when an answer names one). */
-	readonly links: ReadonlyMap<string, string>;
+	readonly links: ReadonlyMap<ThingId, KindName>;
 	/** The parties put in here. */
 	readonly members: ReadonlySet<PartyKey>;
 	/** By item key: whether that thing or party from above is shown here. */
-	readonly switches: ReadonlyMap<string, boolean>;
+	readonly switches: ReadonlyMap<ItemKey, boolean>;
 	/** The tick rows written here on other things. */
-	readonly ticks: readonly TickEntry[];
+	readonly ticks: readonly TickEntry<ThingId>[];
 	/** The tick rows written here on the workspace's own thing (item 88), Make ticks among them. */
-	readonly ownTicks: readonly TickEntry[];
+	readonly ownTicks: readonly TickEntry<WorkspaceId>[];
 };
 
 /**
@@ -81,9 +95,9 @@ export type WorkspaceEntries = {
  * from persons and named agents.
  */
 export type ThingHere = {
-	readonly kind: string;
+	readonly kind: KindName;
 	/** The workspace it is linked in, whose grants apply (the nearest link at or above). */
-	readonly at: string;
+	readonly at: WorkspaceId;
 	readonly ticks: ReadonlyMap<PartyKey, ReadonlySet<string>>;
 	/** The ticks rows at or below the link withhold from a person or a named agent by every route (item 106). */
 	readonly takenFromNamed: ReadonlyMap<PartyKey, ReadonlySet<string>>;
@@ -100,14 +114,14 @@ export type ThingHere = {
  * What the workspace's own thing gives here (item 88: its own grants, written at itself, count here only and never come
  * down): as a thing linked here, and its Make ticks given and withheld per party (`makes.ts`).
  */
-export type OwnHere = ThingHere & { readonly id: string; readonly make: MakeRows };
+export type OwnHere = ThingHere & { readonly id: WorkspaceId; readonly make: MakeRows };
 
 /**
  * What a workspace ends up with: the things available, the parties present, the persons hidden by every route, and its
  * own thing (none above the root and for a workspace that is gone).
  */
 export type WorkspaceAccess = {
-	readonly things: ReadonlyMap<string, ThingHere>;
+	readonly things: ReadonlyMap<ThingId, ThingHere>;
 	readonly present: ReadonlySet<PartyKey>;
 	readonly hidden: ReadonlySet<PartyKey>;
 	readonly own: OwnHere | undefined;
@@ -118,19 +132,19 @@ export type WorkspaceAccess = {
  * tick), all its ticks, its contract's version (0 for a kind no plugin registers), and how several combine.
  */
 export type KindsLookup = {
-	tickFor(kind: string, tick: string): TickFor | undefined;
-	ticksOf(kind: string): readonly string[];
+	tickFor(kind: KindName, tick: string): TickFor | undefined;
+	ticksOf(kind: KindName): readonly string[];
 	/** Its ticks for people (`people` or `all`), sorted: what an owner gets. */
-	peopleTicksOf(kind: string): readonly string[];
+	peopleTicksOf(kind: KindName): readonly string[];
 	/** The ticks of the kind that `tick` gives, directly or through another (Chord's ticks giving ticks). */
-	givenBy(kind: string, tick: string): ReadonlySet<string>;
-	versionOf(kind: string): number;
+	givenBy(kind: KindName, tick: string): ReadonlySet<string>;
+	versionOf(kind: KindName): number;
 	/** The ticks a workspace's Guests group starts with on a thing of the kind (its guests defaults). */
-	guestsOf(kind: string): readonly string[];
+	guestsOf(kind: KindName): readonly string[];
 	/** How several things of the kind reaching one workspace combine (`all` for a kind no plugin registers). */
-	stackingOf(kind: string): Stacking;
+	stackingOf(kind: KindName): Stacking;
 	/** The interface it implements as registered now (`""`: none, or a kind no plugin registers; target §7). */
-	interfaceOf(kind: string): string;
+	interfaceOf(kind: KindName): KindName;
 };
 
 /**
@@ -224,11 +238,11 @@ function thingsHere(
 	kinds: KindsLookup,
 ): WorkspaceAccess["things"] {
 	if (own.showsThings && own.links.size === 0 && own.ticks.length === 0 && own.switches.size === 0) return above;
-	const here = new Map<string, ThingHere>();
+	const here = new Map<ThingId, ThingHere>();
 	for (const [thing, given] of above) {
-		if (own.switches.get(`thing/${thing}`) ?? own.showsThings) here.set(thing, given);
+		if (own.switches.get(thingItemKey(thing)) ?? own.showsThings) here.set(thing, given);
 	}
-	const giving = new Map<string, TickEntry[]>();
+	const giving = new Map<ThingId, TickEntry<ThingId>[]>();
 	for (const grant of own.ticks) {
 		if (!grant.gives) continue;
 		const thing = grant.thing;
@@ -240,7 +254,7 @@ function thingsHere(
 	for (const [thing, kind] of own.links) here.set(thing, linkedHere(kind, own.id, giving.get(thing) ?? [], kinds));
 	dropFarther(here, own, kinds);
 	// The withheld rows of each thing applied at once: one copy per thing, however many rows (a wide workspace).
-	const withholding = new Map<string, TickEntry[]>();
+	const withholding = new Map<ThingId, TickEntry<ThingId>[]>();
 	for (const grant of own.ticks) {
 		if (grant.gives || !here.has(grant.thing)) continue;
 		const list = withholding.get(grant.thing);
@@ -255,7 +269,7 @@ function thingsHere(
  * Decision 75: a kind that stacks `nearest` and has a thing linked here applies only with the things linked here, here
  * and below; its things from above stop being available (the same goes for a thing of it linked nearer still).
  */
-function dropFarther(here: Map<string, ThingHere>, own: WorkspaceEntries, kinds: KindsLookup): void {
+function dropFarther(here: Map<ThingId, ThingHere>, own: WorkspaceEntries, kinds: KindsLookup): void {
 	const nearest = new Set([...own.links.values()].filter((kind) => kinds.stackingOf(kind) === "nearest"));
 	if (nearest.size === 0) return;
 	for (const [thing, given] of here) if (nearest.has(given.kind) && !own.links.has(thing)) here.delete(thing);
@@ -272,7 +286,7 @@ export function ownHere(own: WorkspaceEntries, kinds: KindsLookup, make: MakeRow
 
 /** Workspace `id`'s own thing from its own tick rows `ownTicks` (see `ownHere`). */
 export function ownHereOf(
-	id: string,
+	id: WorkspaceId,
 	ownTicks: readonly TickEntry[],
 	kinds: KindsLookup,
 	make: MakeRows = makeRowsOf(ownTicks),
@@ -297,8 +311,8 @@ export function ownHereOf(
  */
 export function thingHereOf(
 	above: ThingHere | undefined,
-	kind: string,
-	at: string,
+	kind: KindName,
+	at: WorkspaceId,
 	rows: readonly TickEntry[],
 	kinds: KindsLookup,
 ): ThingHere {
@@ -330,7 +344,7 @@ export function makeRowsOf(rows: readonly TickEntry[]): MakeRows {
  * A thing linked here: the parties its giving rows written here (`ticks`) let in, each with its ticks (nothing below
  * a link adds). A row counts when its tick is one of the kind's, for its party's audience.
  */
-function linkedHere(kind: string, at: string, grants: readonly TickEntry[], kinds: KindsLookup): ThingHere {
+function linkedHere(kind: KindName, at: WorkspaceId, grants: readonly TickEntry[], kinds: KindsLookup): ThingHere {
 	const ticks = new Map<PartyKey, Set<string>>();
 	for (const grant of grants) {
 		if (!isFor(kinds.tickFor(kind, grant.tick), grant.audience)) continue;
@@ -415,7 +429,7 @@ function withheldFromNamed(party: PartyKey): boolean {
 function partiesHere(above: ReadonlySet<PartyKey>, own: WorkspaceEntries): ReadonlySet<PartyKey> {
 	if (own.showsPeople && own.members.size === 0 && own.switches.size === 0) return above;
 	const here = new Set(own.members);
-	for (const party of above) if (own.switches.get(party) ?? own.showsPeople) here.add(party);
+	for (const party of above) if (own.switches.get(partyItemKey(party)) ?? own.showsPeople) here.add(party);
 	return here;
 }
 
@@ -427,8 +441,9 @@ function partiesHere(above: ReadonlySet<PartyKey>, own: WorkspaceEntries): Reado
 function hiddenHere(above: ReadonlySet<PartyKey>, own: WorkspaceEntries): ReadonlySet<PartyKey> {
 	const put = [...above].filter((person) => own.members.has(person));
 	const hides = [...own.switches]
-		.filter(([item, shown]) => !shown && item.startsWith("person/") && !own.members.has(item) && !above.has(item))
-		.map(([person]) => person);
+		.filter(([item, shown]) => !shown && item.startsWith("person/"))
+		.map(([item]) => itemPartyKey(item))
+		.filter((person) => !own.members.has(person) && !above.has(person));
 	if (put.length === 0 && hides.length === 0) return above;
 	const hidden = new Set(above);
 	for (const person of put) hidden.delete(person);
@@ -590,7 +605,7 @@ export type Answered = { readonly name: string };
  * its kind's interface as registered now (target §7). Its ticks are `ticks` with every tick each gives (the kind's tick
  * graph, `givenBy`): an answer read as data is complete, as a reference's `granted` is.
  */
-function answer(kind: string, kinds: KindsLookup, ticks: Iterable<string>, depth: number, facts: Answered): Answer {
+function answer(kind: KindName, kinds: KindsLookup, ticks: Iterable<string>, depth: number, facts: Answered): Answer {
 	const closed = [...effectiveTicks(kind, ticks, kinds)].sort();
 	return {
 		kind,
@@ -626,7 +641,7 @@ export function ownAnswerOf(
  * when every one is withheld.
  */
 export function ownerAnswer(
-	kind: string,
+	kind: KindName,
 	kinds: KindsLookup,
 	depth: number,
 	facts: Answered,
@@ -641,7 +656,7 @@ export function ownerAnswer(
  * withheld from the owner's person here (`taken`) but Manage ticks: an owner can always clear any ✕, their own too.
  */
 export function ownerOwnAnswer(
-	kind: string,
+	kind: KindName,
 	kinds: KindsLookup,
 	facts: Answered,
 	taken: ReadonlySet<string> | undefined,
@@ -655,7 +670,7 @@ export function ownerOwnAnswer(
 const MANAGE_TICKS = "manageTicks";
 
 /** The ticks of `kind` for people, sorted (the kinds' list, read only: `answer` closes and copies it). */
-function ownerTicks(kind: string, kinds: KindsLookup): string[] {
+function ownerTicks(kind: KindName, kinds: KindsLookup): string[] {
 	// Never changed, as every value handed to Chord; the schema's static type is mutable only because its builders
 	// write it.
 	return kinds.peopleTicksOf(kind) as string[];
@@ -665,7 +680,7 @@ function ownerTicks(kind: string, kinds: KindsLookup): string[] {
  * The ticks `ticks` of a thing of `kind` come to with every tick each gives, directly or through another (Chord's
  * ticks giving ticks): what a party holding them may do (Who may's `effective`).
  */
-export function effectiveTicks(kind: string, ticks: Iterable<string>, kinds: KindsLookup): ReadonlySet<string> {
+export function effectiveTicks(kind: KindName, ticks: Iterable<string>, kinds: KindsLookup): ReadonlySet<string> {
 	const effective = new Set(ticks);
 	for (const tick of [...effective]) for (const given of kinds.givenBy(kind, tick)) effective.add(given);
 	return effective;

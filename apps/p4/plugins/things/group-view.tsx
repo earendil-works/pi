@@ -11,7 +11,7 @@
 // targets.
 
 import { Button, Chip, Heading, PageHeader, Table } from "@earendil-works/elanor-react";
-import { type Context, type Reference, withTicks } from "@earendil-works/p4/v1";
+import { type Context, type PersonId, type Reference, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import {
 	FromLabel,
 	type GroupViewProps,
@@ -31,7 +31,7 @@ import { Group, type GroupMember } from "./group.ts";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { PartyPicker } from "./party-picker.tsx";
-import { type Joined, joinedById, type PeopleTexts, useManagingWorkspace, usePeopleTexts } from "./people-lines.ts";
+import { type Joined, joinedBy, type PeopleTexts, useManagingWorkspace, usePeopleTexts } from "./people-lines.ts";
 import pages from "./people-pages.module.css";
 import { useThingHold } from "./thing-page.ts";
 
@@ -95,7 +95,7 @@ function Members({
 }: {
 	readonly group: Reference<typeof Group>;
 	readonly texts: PeopleTexts;
-	readonly workspace: string;
+	readonly workspace: WorkspaceId;
 }) {
 	const { t } = useMessages(page);
 	const narrow = useNarrowViewport();
@@ -127,15 +127,15 @@ function Members({
 				<Table.Container>
 					<Table.Root>
 						<Table.Body>
-							{joinedById(members.rows).map((joined) => (
+							{joinedBy(members.rows, (row) => row.person).map((joined) => (
 								<MemberRow
 									joined={joined}
-									key={joined.row.id}
+									key={joined.row.person}
 									narrow={narrow}
 									onRemove={
 										change === undefined || !joined.sources.some(takenByRemoveMember)
 											? undefined
-											: () => action.run((ctx) => change.removeMember({ person: joined.row.id }, ctx))
+											: () => action.run((ctx) => change.removeMember({ person: joined.row.person }, ctx))
 									}
 									sources={texts.sources(joined.sources)}
 									workspace={workspace}
@@ -170,12 +170,12 @@ function MemberRow({
 	readonly joined: Joined<GroupMember>;
 	readonly sources: string;
 	readonly narrow: boolean;
-	readonly workspace: string;
+	readonly workspace: WorkspaceId;
 	readonly onRemove: (() => void) | undefined;
 }) {
 	const { t } = useMessages(page);
 	const host = useViewHost();
-	const person = joined.row.id;
+	const person = joined.row.person;
 	const remove =
 		onRemove === undefined ? null : (
 			<Button
@@ -220,8 +220,8 @@ function AddMember({
 	onAdd,
 	onClose,
 }: {
-	readonly workspace: string;
-	readonly onAdd: (person: string, ctx: Context) => Promise<unknown>;
+	readonly workspace: WorkspaceId;
+	readonly onAdd: (person: PersonId, ctx: Context) => Promise<unknown>;
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(page);

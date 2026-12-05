@@ -215,10 +215,10 @@ describe("the settings", () => {
 		const model = { provider: "p1", model: "m1", thinking: "low" } as const;
 		await s.store.setModel({ agent, model }, context);
 		await until(settings, (value) => value?.model?.model === "m1", within("the model", context));
-		await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+		await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
 		const ended = await until(settings, (value) => value?.ended === true, within("the end", context));
 		assert.equal(ended?.model?.model, "m1", "the choices last followed are kept");
-		await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: false }, context);
+		await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: false }, context);
 		await until(settings, (value) => value?.ended === false, within("the restore", context));
 	});
 
@@ -264,13 +264,13 @@ describe("an archive freezes the session's work", () => {
 			context,
 		);
 		await until(harness.deadline, ({ at }) => at !== undefined, within("the sleep armed", context));
-		await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+		await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
 		await eventually(
 			() => worker.closes(),
 			(count) => count === 1,
 		);
 		await assert.rejects(harness.durable.inspect(context));
-		await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: false }, context);
+		await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: false }, context);
 		const next = await nextWorker(session);
 		const resumed = await next.harness(context);
 		await eventually(
@@ -301,7 +301,7 @@ describe("an archive freezes the session's work", () => {
 				context,
 			);
 			assert.equal((await harness.durable.inspect(context)).scheduling, "paused");
-			await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+			await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
 			await eventually(
 				() => worker.closes(),
 				(count) => count === 1,
@@ -309,7 +309,7 @@ describe("an archive freezes the session's work", () => {
 			gate.release();
 			// Closed: nothing of this worker runs any more, and nothing ran.
 			assert.equal(counted, 0);
-			await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: false }, context);
+			await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: false }, context);
 			const next = await nextWorker(session);
 			const resumed = await next.harness(context);
 			await eventually(
@@ -335,7 +335,7 @@ describe("an archive freezes the session's work", () => {
 			const settings = await worker.host.registry(SessionSettings, context);
 			const own = worker.host.hold(OwnAgent, { session }, context);
 			const archive = (archived: boolean) =>
-				s.n.things.setArchived({ parent: s.n.pi, thing: session, archived }, context);
+				s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived }, context);
 			try {
 				await archive(true);
 				await until(settings, (value) => value?.ended === true, within("the first end", context));
@@ -405,11 +405,11 @@ describe("an archive freezes the session's work", () => {
 					(items) => items.some((row) => row.conversation === key),
 				);
 				if (end === "removal") await s.n.things.removeWorkspace({ workspace: session }, context);
-				else await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+				else await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
 				await holding.cancelled.promise;
 				await until(settings, (value) => value?.ended === true, within("the end", context));
 				if (end === "restore during the close") {
-					await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: false }, context);
+					await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: false }, context);
 					await s.store.moveLocation({ agent, location: { machine: "box", folder: "/restored" } }, context);
 					await until(
 						settings,
@@ -440,7 +440,7 @@ describe("an archive freezes the session's work", () => {
 		const settings = await worker.host.registry(SessionSettings, context);
 		const harnesses = await worker.host.registry(SessionHarness, context);
 		const archive = (archived: boolean) =>
-			s.n.things.setArchived({ parent: s.n.pi, thing: session, archived }, context);
+			s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived }, context);
 		// Durable opened on this worker once it is ending (a second Durable on the store the first still closes).
 		let late = 0;
 		const open = Harness.open.bind(Harness);
@@ -511,9 +511,9 @@ describe("an archive freezes the session's work", () => {
 				context,
 			);
 			await holding.entered.promise;
-			await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+			await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
 			await holding.cancelled.promise;
-			await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: false }, context);
+			await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: false }, context);
 			await until(settings, (value) => value?.ended === false, within("the restore", context));
 			await s.n.tick(s.n.pi, device, agents, "work", true);
 			await until(
@@ -585,7 +585,7 @@ describe("an archive freezes the session's work", () => {
 				const settings = await runtime.host.registry(SessionSettings, context);
 				await until(settings, (value) => value?.ended === false, within("the settings", context));
 				const archive = (archived: boolean) =>
-					s.n.things.setArchived({ parent: s.n.pi, thing: session, archived }, context);
+					s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived }, context);
 				await archive(true);
 				await until(settings, (value) => value?.ended === true, within("the end", context));
 				assert.equal(runtime.ending, true, "the end latched at once, before the harness opened");
@@ -684,7 +684,7 @@ describe("an archive freezes the session's work", () => {
 		try {
 			await holding.cancelled.promise;
 			await until(harnesses, (value) => value !== harness, within("the old harness withdrawn", context));
-			await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+			await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
 			await until(settings, (value) => value?.ended === true, within("the end", context));
 			assert.equal(worker.closes(), 0, "the worker waits for the join the reload's close owes");
 		} finally {
@@ -730,7 +730,7 @@ describe("an archive freezes the session's work", () => {
 				() => worker.errors,
 				(errors) => errors.some((error) => error.kind === "close_timeout"),
 			);
-			await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+			await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
 			await until(settings, (value) => value?.ended === true, within("the end", context));
 			await new Promise((resolve) => setImmediate(resolve));
 			assert.deepEqual(stops, [], "no stop before the join");
@@ -778,9 +778,9 @@ describe("an archive freezes the session's work", () => {
 		try {
 			await holding.cancelled.promise;
 			await until(harnesses, (value) => value !== harness, within("the old harness withdrawn", context));
-			await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+			await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
 			await until(settings, (value) => value?.ended === true, within("the end", context));
-			await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: false }, context);
+			await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: false }, context);
 			await until(settings, (value) => value?.ended === false, within("the restore", context));
 			// Nothing on the worker is busy or held any more; several idle times pass while the join holds.
 			await eventually(
@@ -864,7 +864,7 @@ describe("an archive freezes the session's work", () => {
 				if (failure === "fails") fail.resolve();
 				// The cleanup holds; the end comes meanwhile (the cancelled open after the activation deadline, 5 s).
 				await inCleanup.promise;
-				await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+				await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
 				await until(settings, (value) => value?.ended === true, within("the end", context));
 				await new Promise((resolve) => setImmediate(resolve));
 				assert.deepEqual(stops, [], "no stop while the cleanup still closes Durable");
@@ -923,7 +923,7 @@ describe("an archive freezes the session's work", () => {
 			const runtime = await runtimes.promise;
 			const settings = await runtime.host.registry(SessionSettings, context);
 			await until(settings, (value) => value?.ended === false, within("the settings", context));
-			await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+			await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
 			await until(settings, (value) => value?.ended === true, within("the end", context));
 			assert.equal(runtime.ending, true);
 			await new Promise((resolve) => setImmediate(resolve));
@@ -976,7 +976,7 @@ describe("the settings while their members open", () => {
 			);
 			const own = worker.host.hold(OwnAgent, { session }, context);
 			try {
-				await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+				await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
 				await until(own.state, (state) => state.kind === "failed", within("the denial", context));
 				gate.release();
 				// Ended first: the pending sleep never runs (it would arm the deadline after the harness's readiness bound).
@@ -987,7 +987,7 @@ describe("the settings while their members open", () => {
 					),
 				]);
 				assert.equal(first, "ended");
-				await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: false }, context);
+				await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: false }, context);
 				await until(settings, (value) => value?.ended === false, within("the restore", context));
 				const location = { machine: "box", folder: "/w" };
 				await s.store.moveLocation({ agent, conversation: MAIN_CONVERSATION, location }, context);
@@ -1182,7 +1182,7 @@ describe("the reporter's locations", () => {
 		const { location } = (await s.store.agents.one.page({ agent }, 1, context)).items[0]!;
 		const to = { machine: location!.machine, folder: "/work" };
 		const ann = await s.n.person("Ann");
-		await s.n.tick(session, agent, { kind: "person", person: ann.id }, "configure", true);
+		await s.n.tick(session, agent, { kind: "person", person: ann.person }, "configure", true);
 		await s.n.holding(ann, session, agent, (ref, ctx) =>
 			ref.moveLocation!({ conversation: MAIN_CONVERSATION, location: to }, ctx),
 		);
@@ -1359,6 +1359,6 @@ describe("SessionStart", () => {
 				{ principal },
 			);
 		assert.equal(((await state({ kind: "server" })) as RefState).kind, "live");
-		await assert.rejects(state({ kind: "person", id: "p1", name: "Ann" }));
+		await assert.rejects(state({ kind: "person", person: "p1", name: "Ann" }));
 	});
 });

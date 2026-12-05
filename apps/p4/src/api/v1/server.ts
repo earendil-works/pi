@@ -34,6 +34,7 @@ import type {
 	ProblemRow,
 } from "../../../plugins/control/contract.ts";
 import type { P4Principal } from "../../app.ts";
+import type { SessionId } from "./ids.ts";
 import type { Session } from "./index.ts";
 
 export * from "@earendil-works/chord/http";
@@ -199,14 +200,14 @@ export type ServerRuntime = {
 	 * workers of one session may arrive in any order: the worker numbers (`WorkerIncarnation`) tell the current one. A
 	 * wrap that runs workers elsewhere reports its own the same way.
 	 */
-	workerReported(session: string, report: WorkerPluginsReport): void;
+	workerReported(session: SessionId, report: WorkerPluginsReport): void;
 	/**
 	 * The Chord incarnation of session `session`'s current worker (its calls' `ctx.incarnation`): the worker whose link
 	 * the route greeted last, until that link closes; `undefined` while none is. Chord's incarnation is an identity, not
 	 * an order: a report of a worker that was replaced carries its own, which this tells apart (the sessions plugin's
 	 * report fence, target §9).
 	 */
-	currentWorker(session: string): string | undefined;
+	currentWorker(session: SessionId): string | undefined;
 	/**
 	 * The runner the route starts workers with now: the one runner with the wraps composed over it
 	 * (`WorkerRunnerWraps`; `undefined` while no runner is contributed). A plugin removing a session's worker data or

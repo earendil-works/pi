@@ -12,9 +12,14 @@ import {
 	defineRegistry,
 	type FacetHost,
 	type FacetSelf,
+	type GroupId,
+	type KindName,
 	type MessageData,
 	type P4Principal,
+	type PersonId,
 	type TableItem,
+	type ViewId,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { RouteShape, ViewRoute } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
@@ -22,19 +27,19 @@ import { collect, collectedByKey } from "./collect.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
 /** What a workspace's view gets: the workspace it shows and its piece of the address. */
-export type WorkspaceViewProps<R = undefined> = { readonly workspace: string; readonly route: ViewRoute<R> };
+export type WorkspaceViewProps<R = undefined> = { readonly workspace: WorkspaceId; readonly route: ViewRoute<R> };
 
 /** What a person's view gets: where the person is seen from, the person, and its piece of the address. */
 export type PersonViewProps<R = undefined> = {
-	readonly workspace: string;
-	readonly person: string;
+	readonly workspace: WorkspaceId;
+	readonly person: PersonId;
 	readonly route: ViewRoute<R>;
 };
 
 /** What a group's view gets: where the group is seen from, the group, and its piece of the address. */
 export type GroupViewProps<R = undefined> = {
-	readonly workspace: string;
-	readonly group: string;
+	readonly workspace: WorkspaceId;
+	readonly group: GroupId;
 	readonly route: ViewRoute<R>;
 };
 
@@ -63,7 +68,7 @@ export type WorkspaceView<R = undefined> = ViewOf<WorkspaceViewProps<R>, R> & {
 
 /** A view as its host keeps it, its piece's type erased: what the view order picks and `HostedView` renders. */
 export type HostedEntry<P> = {
-	readonly view: string;
+	readonly view: ViewId;
 	readonly title: MessageData;
 	readonly View: ComponentType<P>;
 	readonly route: RouteShape<unknown> | undefined;
@@ -76,7 +81,7 @@ export type HostedEntry<P> = {
  * workspace kinds an all-workspace view is offered on (`undefined`: every one; a workspace kind's own view has none).
  */
 export type WorkspaceEntry = HostedEntry<WorkspaceViewProps<unknown>> & {
-	readonly kinds: readonly string[] | undefined;
+	readonly kinds: readonly KindName[] | undefined;
 };
 
 /** A person view as hosts keep it. */
@@ -137,7 +142,8 @@ export function hostedEntry<P extends { readonly route: ViewRoute<R> }, R>(
 	view: ViewOf<P, R>,
 ): HostedEntry<WithRoute<P>> {
 	return {
-		view: view.view,
+		// A view's id is made here, as it registers.
+		view: view.view as ViewId,
 		title: view.title,
 		// The host parses the piece with this entry's own shape, so the view only ever gets values of `R`.
 		View: view.View as unknown as ComponentType<WithRoute<P>>,

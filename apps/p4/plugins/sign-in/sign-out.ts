@@ -28,7 +28,7 @@ export function serveSignOut(host: FacetHost<P4Principal>): void {
 							throw forbidden("sign-in: another authenticator's sign-in does not end here");
 						}
 						// `false`: a request just before ended it (both were authenticated first): ended all the same.
-						await (await ctx.get(SignIns, {})).revoke({ person: principal.id, id: principal.signIn }, ctx);
+						await (await ctx.get(SignIns, {})).revoke({ person: principal.person, id: principal.signIn }, ctx);
 						return { kind: "json", value: null, status: 204 };
 					},
 				},

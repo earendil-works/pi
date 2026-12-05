@@ -1,0 +1,77 @@
+// The typed ids (`/v1`'s brands, target §2 "Typed ids"): what the compiler refuses, checked with `@ts-expect-error`
+// (an unused one fails `npm run check`), and what `idOf` and the tests' `ids` do at run time. A brand is a type only:
+// every value here is the text it was made from.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+	defineInterface,
+	defineThing,
+	type IdOf,
+	idOf,
+	method,
+	type SessionId,
+	str,
+	type ThingId,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
+import { useThing } from "@earendil-works/p4/v1/web";
+
+const Gauge = defineInterface("test.gauge", { version: 1, methods: { read: method(undefined, str()) }, ticks: {} });
+const Meter = defineThing("test.meter", { version: 1, implements: Gauge, makers: "anyone", ticks: {} });
+const Note = defineThing("test.note", { version: 1, makers: "anyone", ticks: {} });
+
+/** Takes a thing of `Gauge` (any kind implementing it). */
+const readGauge = (thing: IdOf<typeof Gauge>) => thing;
+
+/** Takes any thing, and any workspace. */
+const anyThing = (thing: ThingId) => thing;
+const anyWorkspace = (workspace: WorkspaceId) => workspace;
+const aSession = (session: SessionId) => session;
+
+describe("typed ids", () => {
+	it("the compiler refuses an id where another belongs (type checks; never run)", () => {
+		const check = () => {
+			const workspace = ids.workspace("w");
+			const session = ids.session("s");
+			const meter = ids.thing("m", Meter);
+			const note = ids.thing("n", Note);
+			useThing(Meter, workspace, meter);
+			// @ts-expect-error a swapped workspace and thing
+			useThing(Meter, meter, workspace);
+			// @ts-expect-error another kind's thing
+			useThing(Meter, workspace, note);
+			// @ts-expect-error a thing of any kind where one of `Meter` belongs
+			useThing(Meter, workspace, ids.thing("t"));
+			// A kind's thing passes as a thing and as its interface's thing, not as another interface's.
+			anyThing(meter);
+			readGauge(meter);
+			// @ts-expect-error `Note` implements no `Gauge`
+			readGauge(note);
+			// A session is a workspace; a workspace is no session, and no thing.
+			anyWorkspace(session);
+			// @ts-expect-error a workspace where a session belongs
+			aSession(workspace);
+			// @ts-expect-error a workspace where a thing belongs
+			anyThing(workspace);
+			// @ts-expect-error a literal where an id belongs
+			anyWorkspace("w");
+		};
+		assert.equal(typeof check, "function");
+	});
+
+	it("`idOf` narrows a row's thing by its kind or its kind's interface, else none", () => {
+		const row = { thing: ids.thing("m"), kind: Meter.name, implements: Gauge.name };
+		const meter: IdOf<typeof Meter> | undefined = idOf(Meter, row);
+		const gauge: IdOf<typeof Gauge> | undefined = idOf(Gauge, row);
+		assert.deepEqual([meter, gauge, idOf(Note, row)], ["m", "m", undefined]);
+	});
+
+	it("the tests' `ids` answer the text they were given", () => {
+		assert.deepEqual(
+			[ids.workspace("w"), ids.session("s"), ids.thing("t"), ids.thing("m", Meter), ids.epochMs(5), ids.view("a.b")],
+			["w", "s", "t", "m", 5, "a.b"],
+		);
+	});
+});

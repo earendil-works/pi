@@ -15,15 +15,16 @@ import {
 	type RefState,
 	until,
 	Workspace,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { Things } from "@earendil-works/p4/v1/server";
-import { owner, person, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ids, owner, person, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../plugins/things/contract.server.ts";
 import { Me } from "../plugins/things/me.ts";
 import { within } from "./until.ts";
 
 let t: TestServer;
-let pi: string;
+let pi: WorkspaceId;
 
 beforeEach(async () => {
 	t = await testServer({}, context);
@@ -33,10 +34,10 @@ beforeEach(async () => {
 afterEach(() => t.close(context));
 
 /** A Coding workspace in Pi, made as the server. */
-function workspaceInPi(name: string): Promise<string> {
+function workspaceInPi(name: string): Promise<WorkspaceId> {
 	return t.host.root(async (ctx) => {
 		const things = await ctx.get(Things, {});
-		const args = { kind: "coding.coding", workspace: pi, name, input: {}, by: { kind: "manual" } } as const;
+		const args = { kind: ids.kind("coding.coding"), workspace: pi, name, input: {}, by: { kind: "manual" } } as const;
 		return (await things.makeWorkspace(args, ctx)).workspace;
 	}, context);
 }
@@ -63,22 +64,22 @@ describe("person", () => {
 		const leo = await person(t, { name: "Leo" }, context);
 		assert.equal(leo.name, "Leo");
 		const store = await t.host.get(ThingsStore, {}, context);
-		const [row] = (await store.persons.one.page({ person: leo.id }, 1, context)).items;
+		const [row] = (await store.persons.one.page({ person: leo.person }, 1, context)).items;
 		assert.deepEqual(
 			row,
-			{ person: leo.id, name: "Leo", owner: false, madeBy: { kind: "manual" } },
+			{ person: leo.person, name: "Leo", owner: false, madeBy: { kind: "manual" } },
 			"the person is stored, made by hand",
 		);
-		assert.deepEqual(await meOf(leo), { kind: "person", id: leo.id, name: "Leo", owner: false });
+		assert.deepEqual(await meOf(leo), { kind: "person", person: leo.person, name: "Leo", owner: false });
 	});
 
 	it("puts them into each workspace `in` names, and into no other", async () => {
 		const team = await workspaceInPi("Team");
 		const other = await workspaceInPi("Other");
 		const elsewhere = await workspaceInPi("Elsewhere");
-		const leo = await person(t, { name: "Leo", in: [team, other] }, context);
+		const leo = await person(t, { name: "Leo", in: [ids.workspace(team), ids.workspace(other)] }, context);
 		const store = await t.host.get(ThingsStore, {}, context);
-		const party = { kind: "person", person: leo.id } as const;
+		const party = { kind: "person", person: leo.person } as const;
 		const members = await store.workspaceMembers.where.page({ partyKey: partyKey(party) }, 3, context);
 		const byHand = (workspace: string) => ({ workspace, party, source: { kind: "manual" } });
 		assert.deepEqual(
@@ -88,15 +89,21 @@ describe("person", () => {
 		);
 		const client = await t.client(leo, context);
 		for (const workspace of [team, other]) {
-			const state = await settled(client.hold(Workspace, { workspace }, context), `put into ${workspace}`);
+			const state = await settled(
+				client.hold(Workspace, { workspace: ids.workspace(workspace) }, context),
+				`put into ${workspace}`,
+			);
 			assert.equal(state.kind, "live", "a person `in` names is let into the workspace");
 		}
-		const outside = await settled(client.hold(Workspace, { workspace: elsewhere }, context), "not put in");
+		const outside = await settled(
+			client.hold(Workspace, { workspace: ids.workspace(elsewhere) }, context),
+			"not put in",
+		);
 		assert.equal(outside.kind, "failed", "a person is let into no workspace `in` doesn't name");
 	});
 
 	it("rejects a workspace that doesn't exist", async () => {
-		await assert.rejects(person(t, { name: "Leo", in: ["no-such-workspace"] }, context), {
+		await assert.rejects(person(t, { name: "Leo", in: [ids.workspace("no-such-workspace")] }, context), {
 			code: "invalid",
 			message: /things: no workspace no-such-workspace/,
 		});
@@ -108,7 +115,7 @@ describe("owner", () => {
 		const machine = await owner(t, context);
 		assert.deepEqual(
 			await meOf(machine),
-			{ kind: "person", id: machine.id, name: machine.name, owner: true },
+			{ kind: "person", person: machine.person, name: machine.name, owner: true },
 			"owner answers the machine's owner",
 		);
 		const client = await t.client(machine, context);

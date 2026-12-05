@@ -19,6 +19,7 @@ import {
 	query,
 	type Reference,
 	SessionWorkspace,
+	sessionOf,
 	str,
 	until,
 } from "@earendil-works/p4/v1";
@@ -75,13 +76,14 @@ export default defineFacet((host) => {
 		self.contribute(ServerCommands, {
 			name: "probe.start",
 			run: async (ctx) => {
-				const { workspace: session } = await makeWorkspace(
+				const made = await makeWorkspace(
 					things,
 					SessionWorkspace,
 					{ workspace: await things.pi({}, ctx), name: `probe-${held.length + 1}`, input: {}, by: PROBE_SOURCE },
 					ctx,
 				);
 				// Held past the command's answer, until this object ends.
+				const session = sessionOf(made.workspace);
 				const probe = runtime.value.host.hold(Probe, { session }, BACKGROUND_CONTEXT);
 				held.push(probe);
 				await until(probe.state, (state) => state.kind === "live", ctx);

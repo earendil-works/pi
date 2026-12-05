@@ -6,7 +6,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
+import type { WorkspaceId } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { type PageWorld, pageWorld } from "./page-world.ts";
 
@@ -14,7 +15,7 @@ import { type PageWorld, pageWorld } from "./page-world.ts";
 const PLUGINS = ["test/plugins/move-probe"];
 
 /** `workspace`'s parent as stored. */
-function parentOf(w: PageWorld, workspace: string): Promise<string | undefined> {
+function parentOf(w: PageWorld, workspace: WorkspaceId): Promise<string | undefined> {
 	return w.store(async (store, ctx) => (await store.workspaces.one.page({ workspace }, 1, ctx)).items[0]?.parent);
 }
 
@@ -41,7 +42,7 @@ describe("useWorkspaceDrag", { skip: BROWSER_SKIP }, () => {
 				);
 			});
 			await eventually(
-				() => parentOf(w, a),
+				() => parentOf(w, ids.workspace(a)),
 				(parent) => parent === b,
 			);
 			await w.shows("[data-things-moved]");
@@ -61,7 +62,7 @@ describe("useWorkspaceDrag", { skip: BROWSER_SKIP }, () => {
 			await w.page.browser.drag(`[data-row="A"]`, to.x, to.y, () => w.page.browser.escape());
 			await w.page.browser.wait(`document.querySelector("[data-move-probe]").dataset.dragging === ""`);
 			assert.ok(await w.gone("[data-things-moved]"));
-			assert.equal(await parentOf(w, a), w.team);
+			assert.equal(await parentOf(w, ids.workspace(a)), w.team);
 		} finally {
 			await w.close();
 		}
@@ -86,7 +87,7 @@ describe("useWorkspaceDrag", { skip: BROWSER_SKIP }, () => {
 			});
 			await w.page.browser.wait(`document.querySelector("[data-move-probe]").dataset.dragging === ""`);
 			assert.equal(await w.page.browser.evaluate("document.body.dataset.dropped ?? null"), null);
-			assert.equal(await parentOf(w, a), w.team);
+			assert.equal(await parentOf(w, ids.workspace(a)), w.team);
 		} finally {
 			await w.close();
 		}
@@ -118,7 +119,7 @@ describe("useWorkspaceDrag", { skip: BROWSER_SKIP }, () => {
 				"released over B: dropped there",
 			);
 			await eventually(
-				() => parentOf(w, a),
+				() => parentOf(w, ids.workspace(a)),
 				(parent) => parent === b,
 			);
 		} finally {
@@ -149,7 +150,7 @@ describe("useWorkspaceDrag", { skip: BROWSER_SKIP }, () => {
 				"released over B after one move",
 			);
 			await eventually(
-				() => parentOf(w, a),
+				() => parentOf(w, ids.workspace(a)),
 				(parent) => parent === b,
 			);
 		} finally {

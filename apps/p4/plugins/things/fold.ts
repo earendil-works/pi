@@ -5,6 +5,8 @@
 // name is stored (`things.workspaces.sort`, its ordered cache indexes walk it): a change of this rule needs that column
 // migrated; the other records fold their names in their caches' `map`, at each load.
 
+import type { GroupId, PartyKey, PersonId, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+
 /** `text` folded: decomposed, its marks dropped, lower case; `text` itself when folding changes nothing (shared). */
 export function foldName(text: string): string {
 	const folded = text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
@@ -23,8 +25,18 @@ export function matches(name: string, words: readonly string[]): boolean {
 	return words.every((word) => own.some((each) => each.startsWith(word)));
 }
 
-/** A row a page sorts by name: its id and name. */
-export type Named = { readonly id: string; readonly name: string };
+/**
+ * A row a page sorts by name: its name, and its own id or key under the name of what it is (a list's row has one of
+ * them), which breaks ties.
+ */
+export type Named = {
+	readonly name: string;
+	readonly thing?: ThingId;
+	readonly workspace?: WorkspaceId;
+	readonly partyKey?: PartyKey;
+	readonly person?: PersonId;
+	readonly group?: GroupId;
+};
 
 /** Each row's folded name, made once per row object (a whole list's rows are kept, never changed: Chord's values). */
 const FOLDED = new WeakMap<Named, string>();
@@ -47,7 +59,13 @@ export function compareNames(a: Named, b: Named): number {
 	const x = foldedOf(a);
 	const y = foldedOf(b);
 	if (x !== y) return x < y ? -1 : 1;
-	return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+	const [p, q] = [keyOf(a), keyOf(b)];
+	return p < q ? -1 : p > q ? 1 : 0;
+}
+
+/** `row`'s own id or key (see `Named`). */
+function keyOf(row: Named): string {
+	return row.thing ?? row.workspace ?? row.partyKey ?? row.person ?? row.group ?? "";
 }
 
 /** Whether `name` matches `query` as the server's search does: each folded word of the query starts a word of it. */

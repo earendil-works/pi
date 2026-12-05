@@ -12,6 +12,7 @@ import {
 	arr,
 	bool,
 	int,
+	KindName,
 	listOf,
 	lit,
 	map,
@@ -20,11 +21,14 @@ import {
 	oneOf,
 	opt,
 	ordered,
+	PartyKey,
 	remote,
 	Server,
 	type Static,
 	str,
+	ThingOrWorkspaceId,
 	union,
+	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { Party, TickFor } from "./contract.ts";
 import { MessageValue } from "./kinds-view.ts";
@@ -37,12 +41,12 @@ export type CellValue = Static<typeof CellValue>;
 
 /**
  * A column: one of the kind's ticks (its name, label and audience), or on a workspace one Make grant (`@make:*`,
- * `@make:<interface>`, `@make:<kind>`; `of` the interface's or kind's name, `""` for `@make:*`), which the page folds
+ * `@make:<interface>`, `@make:<kind>`; `makes` the interface's or kind's name, `NO_KIND` for `@make:*`), which the page folds
  * into one Make column.
  */
 export const Column = union([
 	obj({ kind: lit("tick"), name: str(), label: MessageValue, for: TickFor }),
-	obj({ kind: lit("make"), name: str(), of: str() }),
+	obj({ kind: lit("make"), name: str(), makes: KindName }),
 ]);
 
 /** A column (see `Column`). */
@@ -76,7 +80,7 @@ export type Cell = Static<typeof Cell>;
  */
 export const Line = obj({
 	party: Party,
-	key: str(),
+	partyKey: PartyKey,
 	rank: int(),
 	label: str(),
 	unnamed: bool(),
@@ -101,15 +105,22 @@ export function toggled(cell: { readonly local: CellValue; readonly others: bool
  * The lines' order, as their source keeps them: the fixed lines first, unnamed agents after the named parties, then by
  * the folded label, the key last.
  */
-export const LineOrder = ordered(Line, { key: ["key"], order: ["rank", "unnamed", "sort", "key"] });
+export const LineOrder = ordered(Line, { key: ["partyKey"], order: ["rank", "unnamed", "sort", "partyKey"] });
 
 /**
- * The Who may table of `thing` (the workspace itself when it is `workspace`) in `workspace`, for one screen (`view`),
+ * The Who may table of `thing` (the workspace itself when it is `workspace`) in `workspace`, for one screen (`screen`),
  * with the lines of persons, groups and named agents as asked (Everyone here and Agents always).
  */
 export const WhoMay = remote("things.who-may", {
 	version: 1,
-	params: { workspace: str(), thing: str(), view: str(), persons: bool(), groups: bool(), agents: bool() },
+	params: {
+		workspace: WorkspaceId,
+		thing: ThingOrWorkspaceId,
+		screen: str(),
+		persons: bool(),
+		groups: bool(),
+		agents: bool(),
+	},
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { ticks: arr(Column), lines: listOf(Line) },

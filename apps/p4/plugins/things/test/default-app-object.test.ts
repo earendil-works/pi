@@ -16,6 +16,7 @@ import {
 	until,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { Things, ThingsStore } from "../contract.server.ts";
 import { THINGS, type World, world } from "./world.ts";
 
@@ -27,9 +28,9 @@ beforeEach(async () => {
 	w = await world(context);
 	const store = await w.host.get(ThingsStore, {}, context);
 	const { person, name } = await store.machineOwner({}, context);
-	owner = { kind: "person", id: person, name };
+	owner = { kind: "person", person: person, name };
 	const id = await store.createPerson({ name: "Leo", madeBy: { kind: "plugin", plugin: "test" } }, context);
-	leo = { kind: "person", id, name: "Leo" };
+	leo = { kind: "person", person: id, name: "Leo" };
 });
 
 afterEach(() => w.close(context));
@@ -44,7 +45,7 @@ function holding<T>(
 
 /** Sets the install's default app to `view` as the owner. */
 function setAsOwner(view: string): Promise<null> {
-	return holding(owner, (ref, ctx) => withTicks(ref, "set")!.setApp({ app: view }, ctx));
+	return holding(owner, (ref, ctx) => withTicks(ref, "set")!.setApp({ app: ids.view(view) }, ctx));
 }
 
 describe("the install's default app", () => {
@@ -68,7 +69,7 @@ describe("the install's default app", () => {
 		const forbidden = (error: unknown) => isChordError(error) && error.code === "forbidden";
 		await assert.rejects(
 			w.host.root((ctx) => ctx.get(DefaultApp, {}, { readyTimeout: 500 }), context, {
-				principal: { kind: "worker", session: "s1" },
+				principal: { kind: "worker", session: ids.session("s1") },
 			}),
 			forbidden,
 		);
@@ -104,7 +105,7 @@ describe("the install's default app", () => {
 describe("the default app offered by a plugin's server code", () => {
 	/** Offers `app` as the default through `Things`. */
 	async function offer(app: string): Promise<null> {
-		return (await w.host.get(Things, {}, context)).offerDefaultApp({ app }, context);
+		return (await w.host.get(Things, {}, context)).offerDefaultApp({ app: ids.view(app) }, context);
 	}
 
 	/** The default as Leo reads it now. */

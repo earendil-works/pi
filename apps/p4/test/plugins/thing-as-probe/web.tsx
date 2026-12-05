@@ -4,7 +4,7 @@
 // reading); and the gauge's interface view `thing-as-probe.face`, whose piece is one name and which shows the reading
 // and goes to another name.
 
-import { defineFacet } from "@earendil-works/p4/v1";
+import { defineFacet, type IdOf, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	type InterfaceViewProps,
 	interfaceViews,
@@ -71,7 +71,8 @@ function Held({
 	readonly workspace: string;
 	readonly thing: string;
 }) {
-	const hold = useThingAs(Interface, workspace, thing);
+	// The address's ids, made here.
+	const hold = useThingAs(Interface, workspace as WorkspaceId, thing as IdOf<typeof Interface>);
 	const reading = useWatch(hold.kind === "ready" ? hold.ref.reading : undefined);
 	return (
 		<p

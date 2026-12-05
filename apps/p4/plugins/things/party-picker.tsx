@@ -5,7 +5,7 @@
 // (`useAgentsPicker`), the query debounced, "More" while pages follow.
 
 import { Button, Field, Input, Stack } from "@earendil-works/elanor-react";
-import { type PickerRow, QUERY_MAX } from "@earendil-works/p4/v1";
+import { type PickerRow, QUERY_MAX, type WorkspaceId } from "@earendil-works/p4/v1";
 import { compareNames, matchesWords, useAgentsPicker, usePicker, type WholeHold } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useMemo, useState } from "react";
 import { useDebounced } from "./debounced.ts";
@@ -26,7 +26,7 @@ export function PartyPicker({
 	disabled = false,
 	onPick,
 }: {
-	readonly workspace: string;
+	readonly workspace: WorkspaceId;
 	readonly purpose: "people" | "agents" | "inviteGroup";
 	readonly parties?: "persons";
 	readonly label: string;
@@ -36,9 +36,9 @@ export function PartyPicker({
 	const [query, setQuery] = useState("");
 	const partyLabel = usePartyLabel();
 	const render = (row: PickerRow) => (
-		<li className={styles.row} key={row.id}>
+		<li className={styles.row} key={row.partyKey}>
 			<Button
-				data-things-pick={row.id}
+				data-things-pick={row.partyKey}
 				density="compact"
 				disabled={disabled}
 				hierarchy="tertiary"
@@ -76,7 +76,7 @@ function WholeRows({
 	query,
 	render,
 }: {
-	readonly workspace: string;
+	readonly workspace: WorkspaceId;
 	readonly purpose: "people" | "inviteGroup";
 	readonly parties: "persons" | undefined;
 	readonly query: string;
@@ -109,7 +109,7 @@ function AgentRows({
 	query,
 	render,
 }: {
-	readonly workspace: string;
+	readonly workspace: WorkspaceId;
 	readonly query: string;
 	readonly render: (row: PickerRow) => ReactNode;
 }) {

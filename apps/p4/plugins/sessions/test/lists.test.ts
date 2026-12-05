@@ -128,8 +128,8 @@ async function childOf(
 	ok: (row: ChildRow | undefined) => boolean,
 	ctx: Ctx<P4Principal>,
 ): Promise<ChildRow | undefined> {
-	const list = await until(ref.children, (now) => ok(now.rows.find((row) => row.id === id)), within(id, ctx));
-	return list.rows.find((row) => row.id === id);
+	const list = await until(ref.children, (now) => ok(now.rows.find((row) => row.workspace === id)), within(id, ctx));
+	return list.rows.find((row) => row.workspace === id);
 }
 
 const ids = (rows: readonly SelectionRow[]) => rows.map(({ id }) => id);
@@ -276,7 +276,7 @@ describe("who sees a session's row", () => {
 		const hidden = await s.session("Private", { shared: false }, project);
 		// Read and Send withheld from Leo on the shared session's agent thing.
 		const agent = await s.agentOf(shut);
-		const party = { kind: "person", person: leo.id } as const;
+		const party = { kind: "person", person: leo.person } as const;
 		await s.n.tick(shut, agent, party, "read", false);
 		await s.n.tick(shut, agent, party, "send", false);
 		await report(shut, { lastMessage: 500, answeredAt: 400, run: { kind: "busy" }, busy: 1 });
@@ -289,7 +289,7 @@ describe("who sees a session's row", () => {
 			const [row] = await rowsOf(here, (rows) => rows.length === 1, ctx);
 			assert.deepEqual([row?.id, row?.attention, row?.summary?.answeredAt], [shut, "working", 400]);
 			assert.deepEqual(
-				level.children.value.rows.map(({ id }) => id),
+				level.children.value.rows.map(({ workspace }) => workspace),
 				[shut],
 			);
 		});
@@ -331,19 +331,23 @@ describe("archived sessions", () => {
 			const here = await selection(ctx, ProjectSessions, project);
 			await rowsOf(active, (rows) => rows.length === 1, ctx, "unread");
 			// The session archived: out of both lists, in its project's archived fold.
-			await s.n.things.setArchived({ parent: project, thing: notes, archived: true }, context);
+			await s.n.things.setArchived({ parent: project, workspace: notes, archived: true }, context);
 			await rowsOf(active, (rows) => rows.length === 0, ctx, "archived: active");
 			await rowsOf(here, (rows) => rows.length === 0, ctx, "archived: here");
 			const fold = await ctx.get(ArchivedList, { workspace: project, view: "screen" }, { readyTimeout: 500 });
 			(await fold.list.watch(ctx)).start(async () => {});
-			await until(fold.list, (list) => list?.rows.some(({ id }) => id === notes), within("the fold", ctx));
-			await s.n.things.setArchived({ parent: project, thing: notes, archived: false }, context);
+			await until(
+				fold.list,
+				(list) => list?.rows.some(({ workspace }) => workspace === notes),
+				within("the fold", ctx),
+			);
+			await s.n.things.setArchived({ parent: project, workspace: notes, archived: false }, context);
 			const [back] = await rowsOf(active, (rows) => rows.length === 1, ctx, "restored");
 			assert.deepEqual([back?.touchedAt, back?.summary?.answeredAt, back?.marks[ReadAt.name]], [900, 900, 800]);
 			// Its project archived: the session leaves with it, and comes back with it.
-			await s.n.things.setArchived({ parent: team, thing: project, archived: true }, context);
+			await s.n.things.setArchived({ parent: team, workspace: project, archived: true }, context);
 			await rowsOf(active, (rows) => rows.length === 0, ctx, "project archived");
-			await s.n.things.setArchived({ parent: team, thing: project, archived: false }, context);
+			await s.n.things.setArchived({ parent: team, workspace: project, archived: false }, context);
 			const [again] = await rowsOf(active, (rows) => rows.length === 1, ctx, "project restored");
 			assert.deepEqual([again?.id, again?.marks[ReadAt.name]], [notes, 800]);
 		});

@@ -6,7 +6,16 @@
 // lives for that one check (`stepAccess`), never the World's (they follow adopted commits only). A check computes the
 // target's path (each ancestor's links, members, switches and tick rows) and the caller's parties, never what is below.
 
-import type { Context } from "@earendil-works/p4/v1";
+import type {
+	Context,
+	GroupId,
+	KindName,
+	PartyKey,
+	ThingId,
+	ThingOrWorkspaceId,
+	WorkspaceId,
+	WorkspacePath,
+} from "@earendil-works/p4/v1";
 import type { Reads, WorkspaceLine } from "./caches.ts";
 import type { Asker } from "./callers.ts";
 import { AGENTS, type Caller, type ManagedBy, partyKey } from "./contract.ts";
@@ -38,6 +47,7 @@ import {
 	type WorkspaceAccess,
 	type WorkspaceEntries,
 } from "./rules.ts";
+import { NO_PARENT } from "./tables.ts";
 
 /** What a caller may do with a group (`AccessRules.groupAccess`): change its members, see them, or nothing. */
 export type GroupAccess = "change" | "see" | "none";
@@ -49,8 +59,8 @@ export type GroupAccess = "change" | "see" | "none";
  * own workspace's from `Here`).
  */
 export type GroupMeeting =
-	| { readonly kind: "meetings"; readonly meetings: ReadonlySet<string>; readonly looked: Set<string> }
-	| { readonly kind: "met"; readonly counts: Map<string, Counted> };
+	| { readonly kind: "meetings"; readonly meetings: ReadonlySet<WorkspaceId>; readonly looked: Set<WorkspaceId> }
+	| { readonly kind: "met"; readonly counts: Map<WorkspaceId, Counted> };
 
 /**
  * What a check inside a write's commit asks (`tx.check`, through the access rules over the step's reads): the answer
@@ -62,17 +72,17 @@ export type Asks = {
 	/** Who `asker` is for one question (see `Who`). */
 	who(asker: Asker): Who;
 	/** The answer `asker` (a caller, or the Agents party) gets for `thing` in `workspace` now (`undefined`: nothing). */
-	answer(workspace: string, thing: string, asker: Asker): Answer | undefined;
-	available(workspace: string, thing: string): boolean;
+	answer(workspace: WorkspaceId, thing: ThingOrWorkspaceId, asker: Asker): Answer | undefined;
+	available(workspace: WorkspaceId, thing: ThingOrWorkspaceId): boolean;
 	offering(who: Who): Offering;
-	offers(offering: Offering, key: string): boolean;
-	meetings(keys: readonly string[], party: string): ReadonlySet<string>;
+	offers(offering: Offering, key: PartyKey): boolean;
+	meetings(keys: readonly PartyKey[], party: PartyKey): ReadonlySet<WorkspaceId>;
 	/**
 	 * Whether `caller` passes group `group`'s manager check now (target §10; the group view's `change`, not live): the
 	 * server always; Manage people at the managing workspace itself for a workspace-managed group; an owner for one
 	 * `people` manage; nobody here for a share's, a provider's or a plugin's. False for a group that doesn't exist.
 	 */
-	mayChange(group: string, caller: Caller): boolean;
+	mayChange(group: GroupId, caller: Caller): boolean;
 };
 
 /**
@@ -94,14 +104,14 @@ export type Who = {
 	readonly asker: Asker;
 	readonly entries: PersonEntries | undefined;
 	readonly everything: boolean;
-	readonly personKey: string | undefined;
+	readonly personKey: PartyKey | undefined;
 };
 
 /**
  * The keys of the parties `who` counts as where they are put in: a person's own and their groups', an agent's named
  * party; none for the Agents party and the server (no member row names them).
  */
-export function partyKeysOf(who: Who): readonly string[] {
+export function partyKeysOf(who: Who): readonly PartyKey[] {
 	switch (who.asker.kind) {
 		case "person":
 			return [who.personKey!, ...who.entries!.groups.map(({ party }) => party)];
@@ -131,7 +141,7 @@ export type AccessRulesSources = {
 	readonly reads: Reads;
 	readonly kinds: () => Kinds;
 	readonly catalog: () => MakeCatalog;
-	readonly accessOf: (workspace: string) => WorkspaceAccess;
+	readonly accessOf: (workspace: WorkspaceId) => WorkspaceAccess;
 	/** The grants a kind cannot read, reported once each (`entries.ts`). */
 	readonly reported: Set<string>;
 	/** What its own work (reports, counters) runs under. */
@@ -163,24 +173,26 @@ export class AccessRules implements Asks {
 	}
 
 	/** What workspace `workspace` ends up with (rules 1 to 3). */
-	accessOf(workspace: string): WorkspaceAccess {
+	accessOf(workspace: WorkspaceId): WorkspaceAccess {
 		return this.#s.accessOf(workspace);
 	}
 
 	/** The answer `asker` gets for `thing` in `workspace` now (`undefined`: nothing). */
-	answer(workspace: string, thing: string, asker: Asker): Answer | undefined {
+	answer(workspace: WorkspaceId, thing: ThingOrWorkspaceId, asker: Asker): Answer | undefined {
 		const access = this.accessOf(workspace);
 		const who = this.who(asker);
 		const counted = who.everything ? NOBODY : this.counted(access, who);
 		if (access.own?.id === thing) return this.ownAnswer(workspace, access, who, counted);
-		const given = access.things.get(thing);
+		// Not the workspace's own: a thing's id.
+		const given = access.things.get(thing as ThingId);
 		if (given === undefined) return undefined;
 		return this.thingAnswer(thing, given, this.depths(workspace), who, counted, this.#s.kinds());
 	}
 
 	/** Whether `thing` is available in `workspace` at all (linked here or coming down, not hidden on its way). */
-	available(workspace: string, thing: string): boolean {
-		return this.accessOf(workspace).things.has(thing);
+	available(workspace: WorkspaceId, thing: ThingOrWorkspaceId): boolean {
+		// A workspace's own id is no thing available in it.
+		return this.accessOf(workspace).things.has(thing as ThingId);
 	}
 
 	/**
@@ -188,7 +200,7 @@ export class AccessRules implements Asks {
 	 * their person or a group that isn't outside, or as an agent), read by key as `presentAt` is: where the picker
 	 * offers what is present.
 	 */
-	seesPeopleAt(workspace: string, who: Who): boolean {
+	seesPeopleAt(workspace: WorkspaceId, who: Who): boolean {
 		const { asker, entries } = who;
 		switch (asker.kind) {
 			case "person":
@@ -207,7 +219,7 @@ export class AccessRules implements Asks {
 	 * Whether `who` is present in `workspace` (let in on its own thing: counted there; an owner and the server wherever
 	 * it exists), read by key (`#countsAt`). What names a session's agent (the hidden-names rule).
 	 */
-	presentAt(workspace: string, who: Who): boolean {
+	presentAt(workspace: WorkspaceId, who: Who): boolean {
 		return this.#countsAt(workspace, who.asker.kind === "person", who.everything ? undefined : partyKeysOf(who));
 	}
 
@@ -216,7 +228,7 @@ export class AccessRules implements Asks {
 	 * present there: rule 4 (`#countsAt`) over that party alone and, for a person, their own key first. O(1) keyed
 	 * reads, never a search of the other parties: what the paths to presence read per member row.
 	 */
-	presentThroughMember(workspace: string, who: Who, party: string): boolean {
+	presentThroughMember(workspace: WorkspaceId, who: Who, party: PartyKey): boolean {
 		if (who.everything) return true;
 		const person = who.asker.kind === "person";
 		return this.#countsAt(workspace, person, person ? [who.personKey!, party] : [party]);
@@ -250,7 +262,7 @@ export class AccessRules implements Asks {
 	 * workspace it is put in where the caller sees people, or at one of the caller's places below such a workspace
 	 * (where it comes down to): a party present where the caller sees people is present at one of these.
 	 */
-	offers({ who, places, roots }: Offering, key: string): boolean {
+	offers({ who, places, roots }: Offering, key: PartyKey): boolean {
 		for (const root of roots) if (this.#countsAt(root.workspace, false, [key])) return true;
 		for (const line of this.#linesOf([key])) {
 			if (this.seesPeopleAt(line.workspace, who)) return true;
@@ -268,10 +280,10 @@ export class AccessRules implements Asks {
 	 * `workspace`, from the parent's result and the workspace's own member and switch rows of those parties, never its
 	 * entries (`countsAt`); `undefined`: anyone (an owner, the server) while the workspace exists.
 	 */
-	#countsAt(workspace: string, person: boolean, parties: readonly string[] | undefined): boolean {
+	#countsAt(workspace: WorkspaceId, person: boolean, parties: readonly PartyKey[] | undefined): boolean {
 		const line = this.reads.workspaces.get({ workspace });
 		if (line === undefined) return false;
-		const above = line.parent === "" ? ABOVE_THE_ROOT : this.accessOf(line.parent);
+		const above = line.parent === NO_PARENT ? ABOVE_THE_ROOT : this.accessOf(line.parent);
 		if (above === GONE) return false;
 		if (parties === undefined) return true;
 		const { members, switches } = this.reads;
@@ -285,7 +297,7 @@ export class AccessRules implements Asks {
 		);
 	}
 
-	mayChange(group: string, caller: Caller): boolean {
+	mayChange(group: GroupId, caller: Caller): boolean {
 		if (caller.kind === "server") return true;
 		const managedBy = this.reads.groups.get({ group })?.managedBy;
 		return managedBy !== undefined && this.manages(managedBy, this.who(caller), new Set());
@@ -297,10 +309,10 @@ export class AccessRules implements Asks {
 	 * present below where it is put in only where it is present all the way down, and so is the caller; so if they meet
 	 * anywhere below that workspace, they meet there too. Keyed reads of their member rows and lines.
 	 */
-	meetings(keys: readonly string[], party: string): ReadonlySet<string> {
+	meetings(keys: readonly PartyKey[], party: PartyKey): ReadonlySet<WorkspaceId> {
 		const roots = [...this.#linesOf(keys)];
 		const entries = [...this.#linesOf([party])];
-		const meets = new Set<string>();
+		const meets = new Set<WorkspaceId>();
 		for (const root of roots) {
 			for (const entry of entries) {
 				if (entry.pathText.startsWith(root.pathText)) meets.add(entry.workspace);
@@ -316,7 +328,7 @@ export class AccessRules implements Asks {
 	 * with `counts`, reads whom `who` counts as at a workspace from it, adding what it counts (a caller judging several
 	 * groups counts each workspace once).
 	 */
-	manages(managedBy: ManagedBy, who: Who, looked: Set<string>, counts?: Map<string, Counted>): boolean {
+	manages(managedBy: ManagedBy, who: Who, looked: Set<WorkspaceId>, counts?: Map<WorkspaceId, Counted>): boolean {
 		switch (managedBy.kind) {
 			case "workspace": {
 				const { workspace } = managedBy;
@@ -348,14 +360,14 @@ export class AccessRules implements Asks {
 	 * manager check reads the counts `met` carries (each workspace counted once per `Locate`). `none` for a group that
 	 * doesn't exist.
 	 */
-	groupAccess(group: string, who: Who, meeting: GroupMeeting): GroupAccess {
+	groupAccess(group: GroupId, who: Who, meeting: GroupMeeting): GroupAccess {
 		const managedBy = this.reads.groups.get({ group })?.managedBy;
 		if (managedBy === undefined) return "none";
 		if (who.asker.kind === "server") return "change";
 		// `met` keeps no notes (the manager check's go to a set of its own: a shared one would grow), and counts each
 		// workspace once per `Locate` through the counts it carries.
 		const [looked, counts] =
-			meeting.kind === "met" ? [new Set<string>(), meeting.counts] : [meeting.looked, undefined];
+			meeting.kind === "met" ? [new Set<WorkspaceId>(), meeting.counts] : [meeting.looked, undefined];
 		if (this.manages(managedBy, who, looked, counts)) return "change";
 		const entries = who.entries;
 		if (entries === undefined) return "none";
@@ -403,9 +415,9 @@ export class AccessRules implements Asks {
 	 * gives; its name from the cache.
 	 */
 	thingAnswer(
-		thing: string,
+		thing: ThingOrWorkspaceId,
 		given: ThingHere,
-		depths: ReadonlyMap<string, number>,
+		depths: ReadonlyMap<WorkspaceId, number>,
 		who: Who,
 		counted: Counted,
 		kinds: KindsLookup,
@@ -422,12 +434,12 @@ export class AccessRules implements Asks {
 	}
 
 	/** How far above `workspace` each of its ancestors is: itself 0, its parent 1, ... */
-	depths(workspace: string): ReadonlyMap<string, number> {
-		const depths = new Map<string, number>();
+	depths(workspace: WorkspaceId): ReadonlyMap<WorkspaceId, number> {
+		const depths = new Map<WorkspaceId, number>();
 		for (
 			let at = workspace, depth = 0;
-			at !== "";
-			at = this.reads.workspaces.get({ workspace: at })?.parent ?? "", depth++
+			at !== NO_PARENT;
+			at = this.reads.workspaces.get({ workspace: at })?.parent ?? NO_PARENT, depth++
 		) {
 			depths.set(at, depth);
 		}
@@ -441,7 +453,7 @@ export class AccessRules implements Asks {
 	 * there (reused from `memo` while its basis stands).
 	 */
 	ownAnswer(
-		workspace: string,
+		workspace: WorkspaceId,
 		access: WorkspaceAccess,
 		who: Who,
 		counted: Counted,
@@ -460,8 +472,8 @@ export class AccessRules implements Asks {
 					who.personKey === undefined ? undefined : own.make.withheld.get(who.personKey),
 				)
 			: this.#makes(own, who, counted, line.kind, catalog, guests, memo);
-		const above: string[] = [];
-		for (let at = line.parent; at !== ""; ) {
+		const above: WorkspaceId[] = [];
+		for (let at = line.parent; at !== NO_PARENT; ) {
 			if (who.everything || this.counted(this.accessOf(at), who).parties.length > 0) above.push(at);
 			at = this.reads.workspaces.get({ workspace: at })!.parent;
 		}
@@ -497,7 +509,7 @@ export class AccessRules implements Asks {
 		own: OwnHere,
 		who: Who,
 		counted: Counted,
-		here: string,
+		here: KindName,
 		catalog: MakeCatalog,
 		guests: readonly string[],
 		memo: MakesMemo | undefined,
@@ -519,7 +531,7 @@ export class AccessRules implements Asks {
 	}
 
 	/** The tick rows written in `workspace` on `thing`, each tick read at its kind's current version (`entries.ts`). */
-	ticksAt(workspace: string, thing: string): TickEntry[] {
+	ticksAt(workspace: WorkspaceId, thing: ThingOrWorkspaceId): TickEntry[] {
 		const kinds = this.#s.kinds();
 		const entries: TickEntry[] = [];
 		for (const row of this.reads.ticks.index("at").get(workspace, thing).values()) {
@@ -532,7 +544,7 @@ export class AccessRules implements Asks {
 	 * The lines of the workspaces the parties with keys `keys` are put in (gone ones left out), read one at a time: a
 	 * caller that stops at the first that decides (`offers`) reads no other (a person put into thousands of sessions).
 	 */
-	*#linesOf(keys: readonly string[]): Generator<WorkspaceLine> {
+	*#linesOf(keys: readonly PartyKey[]): Generator<WorkspaceLine> {
 		for (const key of keys) {
 			for (const { workspace } of this.reads.members.index("byParty").get(key).values()) {
 				const line = this.reads.workspaces.get({ workspace });
@@ -548,16 +560,16 @@ export class AccessRules implements Asks {
  */
 export function computeAccess(
 	reads: Reads,
-	id: string,
+	id: WorkspaceId,
 	kinds: Kinds,
-	accessOf: (workspace: string) => WorkspaceAccess,
+	accessOf: (workspace: WorkspaceId) => WorkspaceAccess,
 	ownOf: (entries: WorkspaceEntries) => OwnHere,
 	reported: Set<string>,
 	context: Context,
-): { readonly access: WorkspaceAccess; readonly parent: string } | undefined {
+): { readonly access: WorkspaceAccess; readonly parent: WorkspaceId } | undefined {
 	const entries = entriesOf(reads, id, kinds, reported, context);
 	if (entries === undefined) return undefined;
-	const above = entries.parent === "" ? ABOVE_THE_ROOT : accessOf(entries.parent);
+	const above = entries.parent === NO_PARENT ? ABOVE_THE_ROOT : accessOf(entries.parent);
 	return { access: accessHere(above, entries, kinds, ownOf(entries)), parent: entries.parent };
 }
 
@@ -570,9 +582,9 @@ export function stepAccess(
 	kinds: Kinds,
 	reported: Set<string>,
 	context: Context,
-): (workspace: string) => WorkspaceAccess {
-	const known = new Map<string, WorkspaceAccess>();
-	const accessOf = (id: string): WorkspaceAccess => {
+): (workspace: WorkspaceId) => WorkspaceAccess {
+	const known = new Map<WorkspaceId, WorkspaceAccess>();
+	const accessOf = (id: WorkspaceId): WorkspaceAccess => {
 		const kept = known.get(id);
 		if (kept !== undefined) return kept;
 		const computed = computeAccess(
@@ -605,7 +617,7 @@ function sameCounted(a: Counted, b: Counted): boolean {
 }
 
 /** The index of the first of `places` (in path order) at or below the path `pathText`. */
-function firstUnder(places: readonly WorkspaceLine[], pathText: string): number {
+function firstUnder(places: readonly WorkspaceLine[], pathText: WorkspacePath): number {
 	let low = 0;
 	let high = places.length;
 	while (low < high) {

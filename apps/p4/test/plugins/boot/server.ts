@@ -5,7 +5,7 @@
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { contribute, defineFacet, NotesKind } from "@earendil-works/p4/v1";
+import { contribute, defineFacet, NotesKind, type WorkspaceId } from "@earendil-works/p4/v1";
 import { makeThing, ServerCommands, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
 
 export default defineFacet((host) => {
@@ -19,7 +19,12 @@ export default defineFacet((host) => {
 				const { thing } = await makeThing(
 					things,
 					NotesKind,
-					{ workspace: pi, name: "Boot", input: {}, by: { kind: "plugin", plugin: "p4-test-boot" } },
+					{
+						workspace: pi as WorkspaceId,
+						name: "Boot",
+						input: {},
+						by: { kind: "plugin", plugin: "p4-test-boot" },
+					},
 					ctx,
 				);
 				return { pi, notebook: thing };

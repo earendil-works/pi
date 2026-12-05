@@ -120,7 +120,7 @@ function holding(kinds: number): Holding {
 			const kind = `bench.k${i}`;
 			const part = (things: readonly HeldThing[]) => ({ tools: toolsOf(kind, things) });
 			const { info } = defineThing(kind, { version: 1, ticks: {} });
-			return [kind, { value: { kind, info, part }, plugin: "bench" }];
+			return [info.name, { value: { kind: info.name, info, part }, plugin: "bench" }];
 		}),
 	);
 	const others = new Map(Array.from({ length: kinds }, (_, i) => [`bench.k${i}`, [heldThing(i, 2)]] as const));

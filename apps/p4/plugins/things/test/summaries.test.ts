@@ -5,7 +5,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, defineSummary, int, obj, opt, str } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, defineSummary, int, type KindName, obj, opt, str } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { FormRecorder } from "../kind-forms.ts";
 import { Summaries } from "../summaries.ts";
@@ -21,7 +22,7 @@ const chat = (version: number, shape: "turns" | "words" = "turns") =>
 		...(version > 1 ? { migrate: (old: unknown) => old as never } : {}),
 	});
 
-const KIND = "test.chat";
+const KIND = ids.kind("test.chat");
 
 /**
  * A probe's summaries (its World's) with the forms it recorded, and a console catching reports; `judge` and `notify`
@@ -38,13 +39,13 @@ async function judged(t: Parameters<typeof probe>[0]) {
 			(at) => at === version,
 		);
 	const summaries = {
-		of: (kind: string) => p.summaries.of(kind),
-		judge: (kind: string, declaration: SummaryDeclaration | undefined, ctx: typeof context) => {
+		of: (kind: KindName) => p.summaries.of(kind),
+		judge: (kind: KindName, declaration: SummaryDeclaration | undefined, ctx: typeof context) => {
 			const changed = p.summaries.judge(kind, declaration, ctx);
 			p.forms.record(new Map(), [kind], ctx);
 			return changed;
 		},
-		notify: (declared: ReadonlyMap<string, SummaryDeclaration>, ctx: typeof context) => {
+		notify: (declared: ReadonlyMap<KindName, SummaryDeclaration>, ctx: typeof context) => {
 			const changed = p.summaries.notify(declared, ctx);
 			p.forms.record(new Map(), p.summaries.followedKinds(), ctx);
 			return changed;
@@ -57,13 +58,13 @@ describe("a kind's summary judged at registration", () => {
 	it("follows with no form recorded, and records it; the same shape built anew follows with no new record", async (t) => {
 		const { summaries, recorded, recordedAt, reports } = await judged(t);
 		const first = chat(1);
-		assert.equal(summaries.judge(KIND, first, context), true);
-		assert.equal(summaries.of(KIND), first);
+		assert.equal(summaries.judge(ids.kind(KIND), first, context), true);
+		assert.equal(summaries.of(ids.kind(KIND)), first);
 		await recordedAt(1);
 		const form = recorded();
 		const again = chat(1);
-		assert.equal(summaries.judge(KIND, again, context), true);
-		assert.equal(summaries.of(KIND), again);
+		assert.equal(summaries.judge(ids.kind(KIND), again, context), true);
+		assert.equal(summaries.of(ids.kind(KIND)), again);
 		assert.equal(recorded(), form);
 		assert.equal(reports.mock.callCount(), 0);
 	});
@@ -71,46 +72,46 @@ describe("a kind's summary judged at registration", () => {
 	it("refuses a changed shape at one version and a lower version: the one before stays, reported", async (t) => {
 		const { summaries, recordedAt, reports } = await judged(t);
 		const two = chat(2);
-		summaries.judge(KIND, two, context);
+		summaries.judge(ids.kind(KIND), two, context);
 		await recordedAt(2);
-		assert.equal(summaries.judge(KIND, chat(2, "words"), context), false);
-		assert.equal(summaries.judge(KIND, chat(1), context), false);
-		assert.equal(summaries.of(KIND), two);
+		assert.equal(summaries.judge(ids.kind(KIND), chat(2, "words"), context), false);
+		assert.equal(summaries.judge(ids.kind(KIND), chat(1), context), false);
+		assert.equal(summaries.of(ids.kind(KIND)), two);
 		assert.equal(reports.mock.callCount(), 2);
 	});
 
 	it("follows a higher version and records it", async (t) => {
 		const { summaries, recordedAt } = await judged(t);
-		summaries.judge(KIND, chat(1), context);
+		summaries.judge(ids.kind(KIND), chat(1), context);
 		await recordedAt(1);
 		const next = chat(2, "words");
-		assert.equal(summaries.judge(KIND, next, context), true);
-		assert.equal(summaries.of(KIND), next);
+		assert.equal(summaries.judge(ids.kind(KIND), next, context), true);
+		assert.equal(summaries.of(ids.kind(KIND)), next);
 		await recordedAt(2);
 	});
 
 	it("judges a declaration against the form chosen while its record is on its way, not the older one cached", async (t) => {
 		const { summaries, recorded, recordedAt } = await judged(t);
-		summaries.judge(KIND, chat(1), context);
+		summaries.judge(ids.kind(KIND), chat(1), context);
 		await recordedAt(1);
 		const two = chat(2);
-		summaries.judge(KIND, two, context);
+		summaries.judge(ids.kind(KIND), two, context);
 		// Before version 2's record committed: another shape at version 2 is refused against it.
 		assert.equal(recorded()?.version, 1);
-		assert.equal(summaries.judge(KIND, chat(2, "words"), context), false);
-		assert.equal(summaries.of(KIND), two);
+		assert.equal(summaries.judge(ids.kind(KIND), chat(2, "words"), context), false);
+		assert.equal(summaries.of(ids.kind(KIND)), two);
 		await recordedAt(2);
 	});
 
 	it("a kind gone has none in use; back with its recorded form it follows", async (t) => {
 		const { summaries, recordedAt } = await judged(t);
-		summaries.judge(KIND, chat(1), context);
+		summaries.judge(ids.kind(KIND), chat(1), context);
 		await recordedAt(1);
 		assert.deepEqual(summaries.notify(new Map(), context), [KIND]);
-		assert.equal(summaries.of(KIND), undefined);
+		assert.equal(summaries.of(ids.kind(KIND)), undefined);
 		const back = chat(1);
 		assert.deepEqual(summaries.notify(new Map([[KIND, back]]), context), [KIND]);
-		assert.equal(summaries.of(KIND), back);
+		assert.equal(summaries.of(ids.kind(KIND)), back);
 	});
 
 	it("a later registration of the declaration in use records its form after a failed record", async (t) => {
@@ -150,14 +151,14 @@ describe("a kind's summary judged at registration", () => {
 
 	it("after a restart a refused declaration has none in use: the recorded form is the history", async (t) => {
 		const { summaries, caches, recordedAt } = await judged(t);
-		summaries.judge(KIND, chat(2), context);
+		summaries.judge(ids.kind(KIND), chat(2), context);
 		await recordedAt(2);
 		// The next store attempt's summaries over the same recorded forms.
 		const next = new Summaries(caches.forms);
-		assert.equal(next.judge(KIND, chat(1), context), false);
-		assert.equal(next.of(KIND), undefined);
-		assert.equal(next.judge(KIND, chat(2, "words"), context), false);
-		assert.equal(next.of(KIND), undefined);
-		assert.equal(next.judge(KIND, chat(2), context), true);
+		assert.equal(next.judge(ids.kind(KIND), chat(1), context), false);
+		assert.equal(next.of(ids.kind(KIND)), undefined);
+		assert.equal(next.judge(ids.kind(KIND), chat(2, "words"), context), false);
+		assert.equal(next.of(ids.kind(KIND)), undefined);
+		assert.equal(next.judge(ids.kind(KIND), chat(2), context), true);
 	});
 });

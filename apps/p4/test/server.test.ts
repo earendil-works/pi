@@ -26,7 +26,7 @@ import {
 	WorkerRunners,
 	WorkerRunnerWraps,
 } from "@earendil-works/p4/v1/server";
-import { testServer } from "@earendil-works/p4/v1/testing";
+import { ids, testServer } from "@earendil-works/p4/v1/testing";
 import { PLUGINS, WORKER } from "../src/install.ts";
 import { exchange, serverSocket } from "../src/local-socket.ts";
 import {
@@ -236,7 +236,7 @@ let sessions = 0;
 function passing(inner: WorkerRunner, seen: string[]): WorkerRunner {
 	return {
 		start: (address, ctx) => {
-			seen.push(`start ${address.params.id}`);
+			seen.push(`start ${address.params.session}`);
 			return inner.start(address, ctx);
 		},
 		stop: (id) => inner.stop(id),
@@ -391,10 +391,14 @@ describe("the route's start of a worker", () => {
 		const used = usedRunner(host, context);
 		const before = new AbortController();
 		before.abort(new Error("the hold ended before"));
-		const early = startWorker(used, Session({ id: "s" }), withAbortSignal(before.signal, context));
+		const early = startWorker(used, Session({ session: ids.session("s") }), withAbortSignal(before.signal, context));
 		await assert.rejects(early, /the hold ended before/);
 		const during = new AbortController();
-		const waiting = startWorker(used, Session({ id: "s" }), withAbortSignal(during.signal, context));
+		const waiting = startWorker(
+			used,
+			Session({ session: ids.session("s") }),
+			withAbortSignal(during.signal, context),
+		);
 		await new Promise((resolve) => setImmediate(resolve));
 		during.abort(new Error("the hold ended"));
 		await assert.rejects(waiting, /the hold ended/);
@@ -428,7 +432,7 @@ describe("the route's start of a worker", () => {
 				start: async (address, ctx) => {
 					entered.resolve();
 					await gate.promise;
-					return new Started(await inner.start(address, ctx), address.params.id);
+					return new Started(await inner.start(address, ctx), address.params.session);
 				},
 			})),
 		);

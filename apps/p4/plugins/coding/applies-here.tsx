@@ -86,7 +86,7 @@ function Applied({
 		<Stack
 			data-coding-applies={kind}
 			data-coding-applies-from={row === undefined ? "none" : here ? "here" : "above"}
-			data-coding-applies-thing={row?.id}
+			data-coding-applies-thing={row?.thing}
 			gap="xSmall"
 		>
 			<Heading level={4}>{names.kind(kind)}</Heading>
@@ -98,7 +98,7 @@ function Applied({
 						<Text>{names.thing(row.kind, row.name)}</Text>
 						<FromLabel from={row.from} />
 					</Stack>
-					<ThingPart part="Settings" readOnly={!here} thing={row.id} workspace={level} />
+					<ThingPart part="Settings" readOnly={!here} thing={row.thing} workspace={level} />
 				</>
 			)}
 			<Stack direction="row" gap="small" wrap="wrap">
@@ -112,7 +112,7 @@ function Applied({
 						data-coding-use-inherited={kind}
 						disabled={action.pending}
 						hierarchy="secondary"
-						onClick={() => action.run((ctx) => link.unlinkThing({ thing: row.id }, ctx))}
+						onClick={() => action.run((ctx) => link.unlinkThing({ thing: row.thing }, ctx))}
 					>
 						{t("useInherited")}
 					</Button>

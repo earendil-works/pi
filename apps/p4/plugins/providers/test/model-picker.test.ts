@@ -32,7 +32,7 @@ describe("the model picker", { skip: BROWSER_SKIP }, () => {
 				{
 					plugins: [PICKER_PAGE],
 					leaveOut: ["admin", "home"],
-					as: { kind: "person", id: "ann", name: "Ann" },
+					as: { kind: "person", person: "ann", name: "Ann" },
 					...look,
 				},
 				context,

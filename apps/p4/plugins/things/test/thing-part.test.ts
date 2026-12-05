@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { NotesKind } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
 import type { ThingPartProps } from "@earendil-works/p4/v1/web";
 import { pageWorld } from "./page-world.ts";
 
@@ -56,10 +56,10 @@ describe("a kind's parts on the page", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`document.querySelector("[data-answer]")?.textContent.includes('"letIn":false')`);
 			await part(ledger, "Settings");
 			assert.equal(await browser.evaluate(shown), false, "a bare row has no part");
-			await w.probe("make", { kind: "lists-probe.poster" });
+			await w.probe("make", { kind: ids.kind("lists-probe.poster") });
 			await browser.click("[data-poster-make]");
 			await browser.wait(`document.querySelector("[data-ready]").textContent === '{"title":"made"}'`);
-			await w.probe("make", { kind: "notes.notes" });
+			await w.probe("make", { kind: ids.kind("notes.notes") });
 			await browser.wait(`document.querySelector("[data-make]") !== null`);
 			assert.equal(await browser.evaluate(`document.querySelector("[data-make]").children.length`), 1, "no step");
 			assert.deepEqual(browser.errors, []);

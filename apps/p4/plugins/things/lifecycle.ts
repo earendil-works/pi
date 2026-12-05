@@ -11,11 +11,13 @@ import {
 	type Ctx,
 	defineJob,
 	type JobHandle,
+	KindName,
 	obj,
 	type P4Principal,
 	type Static,
 	type StoreSelf,
-	str,
+	type ThingId,
+	ThingOrWorkspaceId,
 	type Tx,
 } from "@earendil-works/p4/v1";
 import type { ServerHooks } from "./hooks.ts";
@@ -34,7 +36,7 @@ import {
  * A thing or workspace removed (or never made after its `making` started) whose kind has not cleared it yet: its id
  * and its kind (a thing kind or a workspace kind).
  */
-export const RetireArgs = obj({ thing: str(), kind: str(), ...CHAINED });
+export const RetireArgs = obj({ thing: ThingOrWorkspaceId, kind: KindName, ...CHAINED });
 
 /** What a `things.retire` run clears (see `RetireArgs`). */
 export type RetireArgs = Static<typeof RetireArgs>;
@@ -66,7 +68,7 @@ export type LifecycleStore = {
 	/** What clears `row` as registered now (see `DeleteOf`). */
 	deleteOf(row: RetireArgs): DeleteOf;
 	/** Retires every secret controlled by `thing`, after its kind's delete hook. Safe to repeat. */
-	retireThingSecrets(thing: string, context: Ctx<P4Principal>): Promise<void>;
+	retireThingSecrets(thing: ThingId, context: Ctx<P4Principal>): Promise<void>;
 	/** The incarnation of this process (the store's own context's, `incarnationOf`). */
 	incarnation(): string;
 };
@@ -97,8 +99,11 @@ export function serveLifecycle(self: StoreSelf<P4Principal>, store: LifecycleSto
 						},
 						once,
 					);
-					if (now.kind === "hook") await now.deleted(row.thing, once);
-					await store.retireThingSecrets(row.thing, once);
+					// As a thing's id: a workspace kind has no `deleted` hook and a workspace no secrets, so for one these
+					// find nothing.
+					const thing = row.thing as ThingId;
+					if (now.kind === "hook") await now.deleted(thing, once);
+					await store.retireThingSecrets(thing, once);
 				},
 				ctx,
 			);

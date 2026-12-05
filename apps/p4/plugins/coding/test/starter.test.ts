@@ -145,7 +145,7 @@ describe("a fresh Pi's Coding and the Codings already there", () => {
 		);
 		await startCoding(server);
 		assert.deepEqual(await codingsIn(server.n.things, server.n.pi, context), []);
-		await server.n.things.setArchived({ parent: outer, thing: inner, archived: true }, context);
+		await server.n.things.setArchived({ parent: outer, workspace: inner, archived: true }, context);
 		await startCoding(server);
 		assert.deepEqual(await codingsIn(server.n.things, server.n.pi, context), []);
 	});
@@ -157,7 +157,7 @@ describe("a fresh Pi's Coding and the Codings already there", () => {
 			{ kind: Coding.name, workspace: server.n.pi, name: "Coding", input: {}, by: { kind: "plugin", plugin: NAME } },
 			context,
 		);
-		await server.n.things.setArchived({ parent: server.n.pi, thing: made, archived: true }, context);
+		await server.n.things.setArchived({ parent: server.n.pi, workspace: made, archived: true }, context);
 		await startCoding(server);
 		const codings = server.n.world
 			.rows("workspaces")
@@ -195,7 +195,11 @@ describe("a fresh Pi's Coding on the page", { skip: BROWSER_SKIP }, () => {
 							const store = await rctx.get(ThingsStore, {});
 							const pi = (await store.workspaces.children.page({ parent: "" }, 1, ctx)).items[0]!.workspace;
 							coding = await starterCoding(store, pi, ctx);
-							return { kind: "person", id: (await store.machineOwner({}, ctx)).person, name: "Anna" } as const;
+							return {
+								kind: "person",
+								person: (await store.machineOwner({}, ctx)).person,
+								name: "Anna",
+							} as const;
 						}, ctx),
 				},
 				context,

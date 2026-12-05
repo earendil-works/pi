@@ -28,10 +28,15 @@ export function TeamRows({ team, path }: { readonly team: string; readonly path:
 			{moves.view /* the dialog, or the notice of a move made at once */}
 			{moves.error === undefined ? null : <Text role="alert">{moves.error}</Text>}
 			{moving === undefined ? null : (
-				<MoveDialog kind={moving.kind} onClose={() => setMoving(undefined)} parent={team} workspace={moving.id} />
+				<MoveDialog
+					kind={moving.kind}
+					onClose={() => setMoving(undefined)}
+					parent={team}
+					workspace={moving.workspace}
+				/>
 			)}
 			{(level?.rows ?? []).map((row) => (
-				<TeamRow drag={drag} key={row.id} onMove={setMoving} path={path} row={row} team={team} />
+				<TeamRow drag={drag} key={row.workspace} onMove={setMoving} path={path} row={row} team={team} />
 			))}
 		</Stack>
 	);
@@ -46,13 +51,19 @@ function TeamRow(props: {
 	readonly onMove: (row: ChildRow) => void;
 }) {
 	const { team, path, row, drag, onMove } = props;
-	const here = useWorkspace(row.id);
+	const here = useWorkspace(row.workspace);
 	const link = here.kind === "ready" && withTicks(here.ref, "link") !== undefined;
 	const { t } = useMessages(messages);
 	return (
 		<span
-			{...drag.source({ parent: team, workspace: row.id, kind: row.kind, name: row.name })}
-			{...drag.target({ workspace: row.id, kind: row.kind, name: row.name, path: [...path, row.id], link })}
+			{...drag.source({ parent: team, workspace: row.workspace, kind: row.kind, name: row.name })}
+			{...drag.target({
+				workspace: row.workspace,
+				kind: row.kind,
+				name: row.name,
+				path: [...path, row.workspace],
+				link,
+			})}
 		>
 			{row.name}
 			<Button onClick={() => onMove(row)}>{t("moveTo")}</Button>

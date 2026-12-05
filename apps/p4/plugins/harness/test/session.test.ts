@@ -41,7 +41,7 @@ async function linked(): Promise<{ server: Host<P4Principal>; runtime: WorkerRun
 	const server = createHost<P4Principal>({ address: Server(), principal: SERVER, onError: () => {} });
 	await server.load([{ name: "test", facet: defineFacet((h) => h.serve(Placed, () => ({}))) }], context);
 	const worker = createHost<P4Principal>({
-		address: Session({ id: "s1" }),
+		address: Session({ session: "s1" }),
 		principal: { kind: "worker", session: "s1" },
 		onError: () => {},
 	});

@@ -21,14 +21,18 @@ import {
 	defineFacet,
 	type P4Principal,
 	type PluginFacet,
+	type ThingId,
 	until,
 	untilAborted,
+	type WorkspaceId,
 	withCancel,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { Gives, KindHooks, SignOuts, ThingsStore } from "../contract.server.ts";
-import type { CleanupSource, Source } from "../contract.ts";
+import { type CleanupSource, callerKeyOf, type Source } from "../contract.ts";
 import { defineThing } from "../kind.ts";
+import { NO_PARENT } from "../tables.ts";
 import { thingServer } from "../thing-server.ts";
 import { BOARD_PLUGIN } from "./kinds.ts";
 import { type World, world } from "./world.ts";
@@ -97,16 +101,16 @@ afterEach(async () => {
 });
 
 /** A world with the fragile kind and `more`, on `at` if given. */
-async function open(at?: string, more: readonly PluginFacet<P4Principal>[] = []): Promise<World> {
+async function open(at?: WorkspaceId, more: readonly PluginFacet<P4Principal>[] = []): Promise<World> {
 	const w = await world(context, [{ name: PLUGIN, facet: facet() }, ...more], at === undefined ? {} : { at });
 	opened.push(w);
 	return w;
 }
 
 /** Pi's id in `w`. */
-async function piOf(w: World): Promise<string> {
+async function piOf(w: World) {
 	const store = await w.host.get(ThingsStore, {}, context);
-	return (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	return (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 }
 
 /**
@@ -121,7 +125,7 @@ async function crashedFiveTimes(
 ): Promise<World> {
 	for (let crash = 1; crash <= 5; crash++) {
 		await w.crash(context);
-		w = await open(w.path, more);
+		w = await open(ids.workspace(w.path), more);
 		if (crash < 5) await again(w, crash + 1);
 	}
 	return w;
@@ -149,7 +153,7 @@ const settled = (w: World, job: string) =>
 	);
 
 /** A fragile thing made in Pi and removed (its last link): its delete's run started. */
-async function removed(w: World): Promise<string> {
+async function removed(w: World) {
 	const store = await w.host.get(ThingsStore, {}, context);
 	const pi = await piOf(w);
 	const thing = await store.make({ kind: Fragile.name, name: "f", workspace: pi, input: {}, by: BY }, context);
@@ -164,7 +168,7 @@ const called = (count: number) => reached(calls, count);
 const waits = (w: World, count: number) => waiting(w, "things.retire", calls, count);
 
 /** A removed thing whose `deleted` hangs, cut off by five crashes: the world of the start that chained its run. */
-async function retireCrashedFiveTimes(): Promise<{ w: World; thing: string }> {
+async function retireCrashedFiveTimes(): Promise<{ w: World; thing: ThingId }> {
 	behaviour = "hang";
 	const first = await open();
 	const thing = await removed(first);
@@ -183,7 +187,7 @@ describe("a removed thing's delete (`things.retire`)", () => {
 		await called(1);
 		await first.crash(context);
 		behaviour = "clear";
-		const second = await open(first.path);
+		const second = await open(ids.workspace(first.path));
 		await eventually(
 			() => second.runs("things.retire"),
 			(count) => count === 0,
@@ -199,7 +203,7 @@ describe("a removed thing's delete (`things.retire`)", () => {
 			defineFacet(() => {}),
 		);
 		const store = await w.host.get(ThingsStore, {}, context);
-		const pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 		await w.reload(PLUGIN, context, facet());
 		const thing = await store.make({ kind: Fragile.name, name: "f", workspace: pi, input: {}, by: BY }, context);
 		await w.reload(
@@ -260,7 +264,7 @@ describe("a removed thing's delete (`things.retire`)", () => {
 		// A restart (a clean stop, then a new process): another incarnation, so the run tries at once.
 		await w.stop(context);
 		behaviour = "clear";
-		const next = await open(w.path);
+		const next = await open(ids.workspace(w.path));
 		await settled(next, "things.retire");
 		assert.deepEqual(
 			calls,
@@ -322,9 +326,9 @@ describe("a refused make's undo (`things.retire`)", () => {
 
 describe("a workspace's removal (`things.remove`) and its telling (`things.gone`)", () => {
 	/** A plain workspace `name` under `parent` in `w`. */
-	const space = async (w: World, parent: string, name: string) =>
+	const space = async (w: World, parent: WorkspaceId, name: string) =>
 		(await w.host.get(ThingsStore, {}, context)).makeWorkspace(
-			{ kind: "things.plain", workspace: parent, name, input: {}, by: BY },
+			{ kind: ids.kind("things.plain"), workspace: parent, name, input: {}, by: BY },
 			context,
 		);
 
@@ -345,7 +349,7 @@ describe("a workspace's removal (`things.remove`) and its telling (`things.gone`
 		assert.equal(w.runs("things.remove"), 1);
 		// A restart: another incarnation (possibly new code), so the run clears the rest at once.
 		await w.stop(context);
-		const next = await open(w.path);
+		const next = await open(ids.workspace(w.path));
 		await settled(next, "things.remove");
 		assert.deepEqual(
 			next.rows("workspaces").map(({ workspace }) => workspace),
@@ -398,7 +402,7 @@ describe("a workspace's removal (`things.remove`) and its telling (`things.gone`
 	}
 
 	it("a telling's wait for new code ignores a new table of a plugin contributing the same hooks again", async () => {
-		const same = { kind: "test.same" };
+		const same = { kind: ids.kind("test.same") };
 		const extra = { name: "extra", facet: defineFacet((_host, self) => self.contribute(KindHooks, same)) };
 		await noNewCode(extra, { ...extra.facet }, (at) => at.host.registry(KindHooks, context));
 	});
@@ -406,7 +410,7 @@ describe("a workspace's removal (`things.remove`) and its telling (`things.gone`
 
 describe("the sign-outs of removed persons (`things.sign-out`)", () => {
 	it("are never given up: five crashes, then no sixth call until another `SignOuts`", async () => {
-		const share: CleanupSource = { kind: "thing", thing: "share" };
+		const share: CleanupSource = { kind: "thing", thing: ids.thing("share") };
 		behaviour = "hang";
 		const first = await open(undefined, [SIGN_OUTS]);
 		const store = await first.host.get(ThingsStore, {}, context);
@@ -434,16 +438,20 @@ describe("a reload of the things plugin while a store job runs", () => {
 	it("a question asked meanwhile is answered by the next World alone, and a thing held across it stays live", async () => {
 		const w = await open();
 		const store = await w.host.get(ThingsStore, {}, context);
-		const pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 		let at = pi;
 		for (let i = 0; i < 4; i++) {
 			at = await store.makeWorkspace(
-				{ kind: "things.plain", workspace: at, name: `w${i}`, input: {}, by: BY },
+				{ kind: ids.kind("things.plain"), workspace: at, name: `w${i}`, input: {}, by: BY },
 				context,
 			);
 		}
 		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
-		const held = await w.host.get(Gives, { workspace: pi, caller: `person:${ada}` }, context);
+		const held = await w.host.get(
+			Gives,
+			{ workspace: pi, callerKey: callerKeyOf({ kind: "person", person: ada }) },
+			context,
+		);
 		const states: string[] = [];
 		(await held.state.watch(context)).start(async (call) => {
 			if (call.kind === "value") states.push(call.value.kind);
@@ -454,7 +462,11 @@ describe("a reload of the things plugin while a store job runs", () => {
 		await w.reload("@earendil-works/p4-things", context);
 		// The delete still runs: asked now, the question is the next store's World's alone (5 computes at depth 5).
 		const computes = w.count("things.world.computes");
-		const asked = await w.host.get(Gives, { workspace: at, caller: `person:${ada}` }, context);
+		const asked = await w.host.get(
+			Gives,
+			{ workspace: at, callerKey: callerKeyOf({ kind: "person", person: ada }) },
+			context,
+		);
 		await eventually(
 			() => w.runs("things.retire"),
 			(count) => count === 0,

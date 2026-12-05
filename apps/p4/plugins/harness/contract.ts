@@ -3,18 +3,18 @@
 // sent an input (target §6): the entry every input is placed as, its author, and the sender block the model reads
 // first. Data only; browser-safe (Durable's types only, nothing of Durable loads).
 
-import { lit, obj, oneOf, type Static, str, union } from "@earendil-works/p4/v1";
+import { type Brand, FolderPath, lit, obj, oneOf, type Static, str, union } from "@earendil-works/p4/v1";
 import type { ConversationId, InputEntry, UserInput } from "@earendil-works/pi-durable";
 
 /** Durable's `ConversationId` as decimal text: a conversation's one spelling outside Durable (as on main). */
-export const ConversationKey = str({ max: 20, pattern: "^[1-9][0-9]*$" });
+export const ConversationKey = str<ConversationKey>({ max: 20, pattern: "^[1-9][0-9]*$" });
 
-/** A conversation's key (see `ConversationKey`). */
-export type ConversationKey = Static<typeof ConversationKey>;
+/** A conversation's key (see `ConversationKey`): made only by `conversationKey`. */
+export type ConversationKey = Brand<string, "conversationKey">;
 
 /** The key of Durable's conversation `id`. */
 export function conversationKey(id: ConversationId): ConversationKey {
-	return String(id);
+	return String(id) as ConversationKey;
 }
 
 /** Durable's conversation id of `key` (a key is the decimal text of an id: `ConversationKey`). */
@@ -24,13 +24,13 @@ export function conversationId(key: ConversationKey): ConversationId {
 }
 
 /** The session's main conversation: Durable's root (`ROOT_CONVERSATION_ID`, always 1). */
-export const MAIN_CONVERSATION: ConversationKey = "1";
+export const MAIN_CONVERSATION = conversationKey(1 as ConversationId);
 
 /**
  * Where a conversation works: a machine (its thing's id) and a full folder path on it (POSIX: starting with `/`), so
  * every writer (a move, a session's input, session defaults) gets the rule from the schema's check at the wire.
  */
-export const Location = obj({ machine: str({ min: 1, max: 200 }), folder: str({ min: 1, max: 4096, pattern: "^/" }) });
+export const Location = obj({ machine: str({ min: 1, max: 200 }), folder: FolderPath });
 
 /** Where a conversation works (see `Location`). */
 export type Location = Static<typeof Location>;

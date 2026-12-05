@@ -41,7 +41,7 @@ export function serveSessionAccess(host: FacetHost<P4Principal>): void {
 	host.serve(SessionAccess, ({ session, caller }, principal, self) => {
 		mayAsk(principal, session, caller);
 		const agent = self.get(SessionOf, { session }).agent;
-		const answers = self.get(Gives, { workspace: session, caller }).answers;
+		const answers = self.get(Gives, { workspace: session, callerKey: caller }).answers;
 		// The index keeps an answer's object while it is unchanged: so is this one, and no holder is told anew.
 		let last: { readonly from: unknown; readonly answer: SessionAccessAnswer } = { from: undefined, answer: null };
 		return {

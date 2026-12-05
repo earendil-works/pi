@@ -18,12 +18,21 @@ import {
 	Stack,
 	Text,
 } from "@earendil-works/elanor-react";
-import { type MessageData, QUERY_MAX, type ThingListRow, ticksOf, Workspace, withTicks } from "@earendil-works/p4/v1";
+import {
+	type KindName,
+	type MessageData,
+	QUERY_MAX,
+	type ThingListRow,
+	ticksOf,
+	Workspace,
+	type WorkspaceId,
+	withTicks,
+} from "@earendil-works/p4/v1";
 import {
 	compareNames,
 	DescriptionIcon,
 	KindMake,
-	type ListOf,
+	type ListKind,
 	matchesWords,
 	SheetFrame,
 	useAction,
@@ -56,16 +65,16 @@ type Step =
 	| { readonly kind: "make"; readonly offer: Offer; readonly input: unknown }
 	| { readonly kind: "link"; readonly row: ThingListRow };
 
-/** The add dialog of `workspace`, narrowed to `of`. */
+/** The add dialog of `workspace`, narrowed to `kind`. */
 export function AddThing({
 	workspace,
-	of,
+	kind,
 	part: opensOn = "make",
 	onAdded,
 	onClose,
 }: {
-	readonly workspace: string;
-	readonly of?: ListOf;
+	readonly workspace: WorkspaceId;
+	readonly kind?: ListKind;
 	readonly part?: "make" | "link";
 	readonly onAdded: (made: string, what: Added) => void;
 	readonly onClose: () => void;
@@ -126,14 +135,14 @@ export function AddThing({
 						</Field.Root>
 						{part === "make" || link === undefined ? (
 							<MakeChoices
-								of={of}
+								kind={kind}
 								onChoose={(offer) => setStep({ kind: "make", offer, input: undefined })}
 								query={query}
 								workspace={workspace}
 							/>
 						) : (
 							<LinkChoices
-								of={of}
+								kind={kind}
 								onChoose={(row) => setStep({ kind: "link", row })}
 								query={query}
 								workspace={workspace}
@@ -165,18 +174,18 @@ export function AddThing({
 /** The kinds `makes` offers here, grouped, filtered by `query`. */
 function MakeChoices({
 	workspace,
-	of,
+	kind,
 	query,
 	onChoose,
 }: {
-	readonly workspace: string;
-	readonly of: ListOf | undefined;
+	readonly workspace: WorkspaceId;
+	readonly kind: ListKind | undefined;
 	readonly query: string;
 	readonly onChoose: (offer: Offer) => void;
 }) {
 	const { t } = useMessages(page);
 	const text = useMessageText();
-	const offers = useOffers(workspace, of);
+	const offers = useOffers(workspace, kind);
 	const titles = useRegistry(PluginTitles);
 	const headings = useRegistry(InterfaceHeadings);
 	const kindsView = useWatch(useHeld(ThingKindsView, {})?.interfaces);
@@ -233,10 +242,10 @@ function MakeChoices({
 }
 
 /**
- * The kinds `makes` offers here (thing kinds and workspace kinds), narrowed to `of` (a kind, a workspace kind, or the
- * kinds implementing an interface), each with its plugin, interface and title as the page registered it.
+ * The kinds `makes` offers here (thing kinds and workspace kinds), narrowed to `wanted` (a kind, a workspace kind, or
+ * the kinds implementing an interface), each with its plugin, interface and title as the page registered it.
  */
-function useOffers(workspace: string, of: ListOf | undefined): readonly Offer[] {
+function useOffers(workspace: WorkspaceId, wanted: ListKind | undefined): readonly Offer[] {
 	const held = useWorkspace(workspace);
 	const makes = useWatch(held.kind === "ready" ? held.ref.makes : undefined);
 	const view = useHeld(ThingKindsView, {});
@@ -247,18 +256,20 @@ function useOffers(workspace: string, of: ListOf | undefined): readonly Offer[] 
 		const kind = kinds?.[name];
 		const workspaceKind = workspaceKinds?.[name];
 		const face = kind?.implements ?? "";
-		if (of !== undefined && of.name !== name && of.name !== face) return [];
+		if (wanted !== undefined && wanted.name !== name && wanted.name !== face) return [];
 		if (kind !== undefined)
-			return [{ of: "thing", kind: name, plugin: kind.plugin, implements: face, title: titleOf(name) }];
+			return [{ makes: "thing", kind: name, plugin: kind.plugin, implements: face, title: titleOf(name) }];
 		if (workspaceKind !== undefined)
-			return [{ of: "workspace", kind: name, plugin: workspaceKind.plugin, implements: "", title: titleOf(name) }];
+			return [
+				{ makes: "workspace", kind: name, plugin: workspaceKind.plugin, implements: "", title: titleOf(name) },
+			];
 		// Not in the kinds view yet (it is a moment behind `makes`): offered once it is.
 		return [];
 	});
 }
 
 /** A kind's title (a thing kind's or a workspace kind's) in the reader's language; its name while none is registered. */
-function useKindTitle(): (kind: string) => string {
+function useKindTitle(): (kind: KindName) => string {
 	const things = useRegistry(ThingPages);
 	const workspaces = useRegistry(WorkspacePages);
 	const text = useMessageText();
@@ -269,7 +280,7 @@ function useKindTitle(): (kind: string) => string {
 }
 
 /** A kind's icon (a thing kind's or a workspace kind's), a page's default while none is registered. */
-function useKindIcon(): (kind: string) => ComponentType {
+function useKindIcon(): (kind: KindName) => ComponentType {
 	const things = useRegistry(ThingPages);
 	const workspaces = useRegistry(WorkspacePages);
 	return (kind) => things?.get(kind)?.value.Icon ?? workspaces?.get(kind)?.value.Icon ?? DescriptionIcon;
@@ -278,19 +289,19 @@ function useKindIcon(): (kind: string) => ComponentType {
 /** What may be linked here, whole, those whose name matches `query` (the server's word rule), by name. */
 function LinkChoices({
 	workspace,
-	of,
+	kind,
 	query,
 	onChoose,
 }: {
-	readonly workspace: string;
-	readonly of: ListOf | undefined;
+	readonly workspace: WorkspaceId;
+	readonly kind: ListKind | undefined;
 	readonly query: string;
 	readonly onChoose: (row: ThingListRow) => void;
 }) {
 	const { t } = useMessages(page);
 	const names = useNames();
 	const icon = useKindIcon();
-	const linkable = useLinkable(workspace, { of });
+	const linkable = useLinkable(workspace, { kind });
 	const rows = linkable.kind === "ready" ? linkable.rows : undefined;
 	// Filtered and sorted again only when the rows (a new array per change) or the query change.
 	const shown = useMemo(() => rows?.filter((row) => matchesWords(row.name, query)).sort(compareNames), [rows, query]);
@@ -303,9 +314,9 @@ function LinkChoices({
 				{shown.map((row) => {
 					const Icon = icon(row.kind);
 					return (
-						<li className={styles.row} key={row.id}>
+						<li className={styles.row} key={row.thing}>
 							<Button
-								data-things-link={row.id}
+								data-things-link={row.thing}
 								hierarchy="tertiary"
 								iconStart={<Icon />}
 								onClick={() => onChoose(row)}
@@ -329,7 +340,7 @@ function MakeStep({
 	onAdded,
 	onBack,
 }: {
-	readonly workspace: string;
+	readonly workspace: WorkspaceId;
 	readonly offer: Offer;
 	readonly input: unknown;
 	readonly onInput: (input: unknown) => void;
@@ -367,7 +378,7 @@ function MakeStep({
 								input: input ?? {},
 								without: withoutOf(unticked),
 							};
-							if (offer.of === "workspace")
+							if (offer.makes === "workspace")
 								onAdded((await make.makeWorkspace(args, ctx)).workspace, "workspace");
 							else onAdded((await make.makeThing(args, ctx)).thing, "thing");
 						})
@@ -390,7 +401,7 @@ function LinkStep({
 	onAdded,
 	onBack,
 }: {
-	readonly workspace: string;
+	readonly workspace: WorkspaceId;
 	readonly row: ThingListRow;
 	readonly onAdded: (made: string, what: Added) => void;
 	readonly onBack: () => void;
@@ -403,7 +414,7 @@ function LinkStep({
 	const action = useAction();
 	const title = names.thing(row.kind, row.name);
 	return (
-		<Stack data-things-link-step={row.id} gap="medium">
+		<Stack data-things-link-step={row.thing} gap="medium">
 			<Heading level={4}>{title}</Heading>
 			<Defaults kind={row.kind} onChange={setUnticked} title={title} unticked={unticked} />
 			<ActionError text={action.error} />
@@ -414,8 +425,8 @@ function LinkStep({
 					onClick={() =>
 						action.run(async (ctx) => {
 							if (link === undefined) return;
-							await link.linkThing({ thing: row.id, without: withoutOf(unticked) }, ctx);
-							onAdded(row.id, "thing");
+							await link.linkThing({ thing: row.thing, without: withoutOf(unticked) }, ctx);
+							onAdded(row.thing, "thing");
 						})
 					}
 				>
@@ -439,7 +450,7 @@ function Defaults({
 	unticked,
 	onChange,
 }: {
-	readonly kind: string;
+	readonly kind: KindName;
 	readonly title: string;
 	readonly unticked: ReadonlySet<DefaultParty>;
 	readonly onChange: (unticked: ReadonlySet<DefaultParty>) => void;

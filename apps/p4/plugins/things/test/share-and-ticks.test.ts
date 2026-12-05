@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import type { Party } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { toggled } from "../who-may.ts";
 import { BY } from "./hooks-world.ts";
@@ -30,7 +30,7 @@ async function whoMay(w: PageWorld): Promise<string> {
 	await cell({ kind: "everyone" }, "@make:notes.notes", true);
 	await cell({ kind: "agents" }, "link", false);
 	const sub = await w.store((store, ctx) =>
-		store.makeWorkspace({ kind: "things.plain", workspace: w.team, name: "Sub", input: {}, by: BY }, ctx),
+		store.makeWorkspace({ kind: ids.kind("things.plain"), workspace: w.team, name: "Sub", input: {}, by: BY }, ctx),
 	);
 	return w.person("Leo", sub);
 }
@@ -62,7 +62,7 @@ describe("Who may on the page", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(
 				[
 					await look("everyone", "link"),
-					await look(`person/${w.page.as.id}`, "link"),
+					await look(`person/${w.page.as.person}`, "link"),
 					await look("agents", "link"),
 					await look("everyone", "manageTicks"),
 					await look(`person/${owner}`, "manageTicks"),

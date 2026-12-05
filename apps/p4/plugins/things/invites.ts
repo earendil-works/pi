@@ -15,17 +15,30 @@
 // sign-in plugin spends it, so a failed sign-in spends nothing, and only the completion that spends it keeps its
 // sign-in.
 
-import { invalid, lte, query, type RowOf, type TableDefinition, type Tx } from "@earendil-works/p4/v1";
+import {
+	type EpochMs,
+	epochNow,
+	type GroupId,
+	invalid,
+	lte,
+	type PersonId,
+	query,
+	type RowOf,
+	type TableDefinition,
+	type Tx,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import { hashToken, matchesHash, newToken } from "@earendil-works/p4/v1/server";
 import type { Reads } from "./caches.ts";
 import { actsAs, callerOf, THINGS } from "./callers.ts";
 import type { Checked, CheckIn, Permission } from "./checks.ts";
 import type { Redeemed, RefusalReason, Spent } from "./contract.server.ts";
 import type { Caller, Source } from "./contract.ts";
-import { managedByKey, partyKey, sourceKey } from "./contract.ts";
+import { managedByKey, NO_GROUP, NO_PERSON, partyKey, sourceKey } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { Invites, type PeopleTables, type PeopleWrites } from "./people.ts";
+import { type InviteId, Invites, type PeopleTables, type PeopleWrites } from "./people.ts";
 import { outsideSubtree, placementOfGroup } from "./placement.ts";
+import { pathOf } from "./tables.ts";
 import { mustBeLive, type TreeWrites } from "./tree.ts";
 
 /** How long a link is valid unless it says: 7 days (R39). */
@@ -36,13 +49,13 @@ const SWEEP = 100;
 
 /** What making a link takes. */
 export type InviteArgs = {
-	readonly workspace: string;
+	readonly workspace: WorkspaceId;
 	/** The inviter's note ("for Leo"), offered to the newcomer as their name. */
 	readonly note?: string;
 	readonly role: "member" | "guest";
 	readonly uses?: "one" | "several";
 	readonly expires?: number;
-	readonly group?: string;
+	readonly group?: GroupId;
 	/**
 	 * Who makes it: a person or an agent (as history; their Manage people is checked again at redemption), or an
 	 * automated source.
@@ -54,14 +67,14 @@ export type InviteArgs = {
  * Who redeems a link: a person signed in already, a newcomer who gave their name, or a newcomer not yet asked for it.
  */
 export type Redeemer =
-	| { readonly kind: "signed-in"; readonly person: string }
+	| { readonly kind: "signed-in"; readonly person: PersonId }
 	| { readonly kind: "named"; readonly name: string }
 	| { readonly kind: "unnamed" };
 
 const UNNAMED: Redeemer = { kind: "unnamed" };
 
 /** The redeemer `redeemInvite`'s arguments name: `person` signed in (any `name` unused), else a newcomer. */
-export function redeemerOf(person: string | undefined, name: string | undefined): Redeemer {
+export function redeemerOf(person: PersonId | undefined, name: string | undefined): Redeemer {
 	if (person !== undefined) return { kind: "signed-in", person };
 	return name === undefined ? UNNAMED : { kind: "named", name };
 }
@@ -84,7 +97,7 @@ const LOST: Spent = { kind: "lost" };
  */
 type Destination =
 	| { readonly kind: "member" }
-	| { readonly kind: "guest"; readonly guests: string | undefined }
+	| { readonly kind: "guest"; readonly guests: GroupId | undefined }
 	| { readonly kind: "refused"; readonly reason: "guestsOut" | "groupGone" };
 
 const MEMBER: Destination = { kind: "member" };
@@ -119,9 +132,10 @@ export class InviteWrites {
 	 */
 	async create(tx: Tx, args: InviteArgs): Promise<string> {
 		const { workspace, group } = args;
-		const now = Date.now();
+		const now = epochNow();
 		await this.#sweep(tx, now);
-		const invite = crypto.randomUUID();
+		// An invite's id is made here.
+		const invite = crypto.randomUUID() as InviteId;
 		const secret = newToken();
 		tx.put(this.#t.invites, {
 			invite,
@@ -129,12 +143,13 @@ export class InviteWrites {
 			workspace,
 			role: args.role,
 			note: args.note ?? "",
-			expires: now + (args.expires ?? DEFAULT_EXPIRES),
+			// Its expiry: now and the link's lifetime, a time again.
+			expiresAt: (now + (args.expires ?? DEFAULT_EXPIRES)) as EpochMs,
 			several: args.uses === "several",
-			group: group ?? "",
+			group: group ?? NO_GROUP,
 			by: args.by,
 			byKey: sourceKey(args.by),
-			redeemedBy: "",
+			redeemedBy: NO_PERSON,
 		});
 		return `${invite}.${secret}`;
 	}
@@ -163,9 +178,9 @@ export class InviteWrites {
 			tx.delete(this.#t.invites, { invite: row.invite });
 			return REFUSED.gone;
 		}
-		if (row.expires <= Date.now()) return REFUSED.expired;
+		if (row.expiresAt <= epochNow()) return REFUSED.expired;
 		// The workspace's ids from Pi down (its line's `pathText`: `<id>/` each), where the page opens it.
-		const path = this.#c.workspaces.get({ workspace: row.workspace })!.pathText.split("/").slice(0, -1);
+		const path = pathOf(this.#c.workspaces.get({ workspace: row.workspace })!.pathText);
 		// Marked with its new person until spent: that person again, while its maker may still bring people in.
 		if (row.redeemedBy !== "") {
 			check({ permission: makerMay(row) });
@@ -196,7 +211,7 @@ export class InviteWrites {
 	 * completion that removes it, `lost` for any other (another completion spent it first, or it is gone): its sign-in
 	 * must not stand.
 	 */
-	async spend(tx: Tx, link: string, person: string): Promise<Spent> {
+	async spend(tx: Tx, link: string, person: PersonId): Promise<Spent> {
 		const row = await this.#valid(tx, link);
 		if (row === undefined || row.redeemedBy !== person) return LOST;
 		tx.delete(this.#t.invites, { invite: row.invite });
@@ -215,7 +230,7 @@ export class InviteWrites {
 	 * Puts `workspace`'s own Guests group back in, as `source` (`Workspace.putGuestsBack`: the dialog's answer to a guest
 	 * link refused `guestsOut`): nothing while it is in, or before its first guest made it.
 	 */
-	putGuestsBack(tx: Tx, workspace: string, source: Source): null {
+	putGuestsBack(tx: Tx, workspace: WorkspaceId, source: Source): null {
 		this.#tree.mustBeWorkspace(workspace);
 		const guests = guestsGroupOf(this.#c, workspace);
 		if (guests === undefined) return null;
@@ -231,7 +246,7 @@ export class InviteWrites {
 		tx: Tx,
 		row: InviteRow,
 		into: Exclude<Destination, { readonly kind: "refused" }>,
-		person: string,
+		person: PersonId,
 	): Promise<void> {
 		const { workspace } = row;
 		const source = actsAs(row.by);
@@ -249,12 +264,12 @@ export class InviteWrites {
 	}
 
 	/** `person` into `group` as `source` (both exist: the person may be made in this write, which reads can't see). */
-	#join(tx: Tx, group: string, person: string, source: Source): void {
+	#join(tx: Tx, group: GroupId, person: PersonId, source: Source): void {
 		tx.put(this.#t.groupMembers, { group, person, source, sourceKey: sourceKey(source) });
 	}
 
 	/** Makes the workspace's Guests group and puts it in there, at its first guest (by the things plugin itself). */
-	async #makeGuests(tx: Tx, workspace: string): Promise<string> {
+	async #makeGuests(tx: Tx, workspace: WorkspaceId): Promise<GroupId> {
 		const group = await this.#people.makeGroup(tx, {
 			name: "Guests",
 			managedBy: { kind: "workspace", workspace },
@@ -265,10 +280,10 @@ export class InviteWrites {
 	}
 
 	/** Deletes up to `SWEEP` links expired by `now`, the oldest first (index `by_expiry`). */
-	async #sweep(tx: Tx, now: number): Promise<void> {
+	async #sweep(tx: Tx, now: EpochMs): Promise<void> {
 		const expired = query(Invites)
-			.where((r) => lte(r.expires, now))
-			.orderBy((r) => r.expires, "asc");
+			.where((r) => lte(r.expiresAt, now))
+			.orderBy((r) => r.expiresAt, "asc");
 		for (const { invite } of (await tx.page(this.#t.invites, expired, SWEEP)).items) {
 			tx.delete(this.#t.invites, { invite });
 		}
@@ -279,7 +294,7 @@ export class InviteWrites {
  * A newcomer's redemption of `row` as `person` named `name`, into the workspace at `path` (a first one, or again while
  * a one-use link waits).
  */
-function made(row: InviteRow, person: string, name: string, path: string[]): Redeemed {
+function made(row: InviteRow, person: PersonId, name: string, path: WorkspaceId[]): Redeemed {
 	return { kind: "made", person, name, workspace: row.workspace, path, several: row.several };
 }
 
@@ -290,7 +305,7 @@ type InviteRow = typeof Invites extends TableDefinition<infer C> ? RowOf<C> : ne
  * Making a link's check, at the write's turn: `caller` passes the manager check of the link's group (the method itself
  * is given by Manage people). Refused with `groupNotManaged`.
  */
-export function makeCheck(group: string | undefined, caller: Caller): Permission {
+export function makeCheck(group: GroupId | undefined, caller: Caller): Permission {
 	return {
 		allowed: (asks) => group === undefined || asks.mayChange(group, caller),
 		refusal: () =>
@@ -360,11 +375,11 @@ function makerMay(row: InviteRow): Permission {
  * the link not expired by now, a signed-in person who exists, and what it brings the redeemer into there
  * (`destinationOf`). Refused: nothing written.
  */
-function redeemable(row: InviteRow, person: string | undefined): Checked {
+function redeemable(row: InviteRow, person: PersonId | undefined): Checked {
 	return {
 		permission: makerMay(row),
 		structure: (asks) => {
-			if (row.expires <= Date.now()) throw new RedemptionRefused("expired", "things: the link expired");
+			if (row.expiresAt <= epochNow()) throw new RedemptionRefused("expired", "things: the link expired");
 			if (person !== undefined && asks.reads.persons.get({ person }) === undefined)
 				throw new RedemptionRefused("invalid", `things: no person ${person}`);
 			const into = destinationOf(asks.reads, row);
@@ -392,7 +407,7 @@ function destinationOf(c: Reads, row: InviteRow): Destination {
  * Where a guest of `workspace` goes: its Guests group put in there; none yet (made at the first guest); refused
  * (`guestsOut`) while it exists but is taken out. Keyed reads of `c`.
  */
-function guestsOf(c: Reads, workspace: string): Destination {
+function guestsOf(c: Reads, workspace: WorkspaceId): Destination {
 	const guests = guestsGroupOf(c, workspace);
 	if (guests === undefined) return NEW_GUESTS;
 	const party = partyKey({ kind: "group", group: guests });
@@ -400,14 +415,15 @@ function guestsOf(c: Reads, workspace: string): Destination {
 }
 
 /** `workspace`'s own Guests group (an outside group it manages; index `outsideOf`), if it has one. */
-function guestsGroupOf(c: Reads, workspace: string): string | undefined {
+function guestsGroupOf(c: Reads, workspace: WorkspaceId): GroupId | undefined {
 	const key = managedByKey({ kind: "workspace", workspace });
 	const [guests] = c.groups.index("outsideOf").get(key, true).values();
 	return guests?.group;
 }
 
 /** The invite id of `link` (`<invite>.<secret>`); `undefined` for a text that is no link. */
-function inviteOf(link: string): string | undefined {
+function inviteOf(link: string): InviteId | undefined {
 	const dot = link.indexOf(".");
-	return dot <= 0 ? undefined : link.slice(0, dot);
+	// The id `create` wrote before the `.`.
+	return dot <= 0 ? undefined : (link.slice(0, dot) as InviteId);
 }

@@ -70,7 +70,7 @@ describe("the read-only defaults", { skip: BROWSER_SKIP }, () => {
 								{
 									workspace: w.p3,
 									thing,
-									party: { kind: "person", person: w.page.as.id },
+									party: { kind: "person", person: w.page.as.person },
 									tick: "edit",
 									gives,
 								},
@@ -166,7 +166,7 @@ describe("the read-only defaults", { skip: BROWSER_SKIP }, () => {
 		const w = await codingWorld(PHONE);
 		try {
 			const { browser } = w.page;
-			const person = w.page.as.id;
+			const person = w.page.as.person;
 			// A real provider kind's account (a test credential: no network, no model use), in Coding.
 			const provider = "github-copilot";
 			const kind = `providers.${provider}`;

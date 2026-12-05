@@ -14,12 +14,16 @@ import {
 	type P4Principal,
 	Server,
 	sqliteBackend,
+	type ThingId,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import notesServer from "../../notes/server.ts";
 import { NotesStore } from "../../notes/store.ts";
 import { People, ThingsStore } from "../contract.server.ts";
-import type { Source } from "../contract.ts";
+import { type Source, sessionOf } from "../contract.ts";
+import { NO_PARENT } from "../tables.ts";
 import { BOARD, Board } from "./kinds.ts";
 import { assertPlans, first, pages, type Read, recorded } from "./plans.ts";
 import { RUNTIME, THINGS } from "./world.ts";
@@ -39,9 +43,9 @@ describe("the plans of the things store's queries", () => {
 			await host.load([THINGS, RUNTIME, BOARD, { name: "@earendil-works/p4-notes", facet: notesServer }], context);
 			const things = await host.get(ThingsStore, {}, context);
 			const by: Source = { kind: "plugin", plugin: "test" };
-			const pi = (await things.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
-			const plain = (name: string, parent: string) =>
-				things.makeWorkspace({ kind: "things.plain", workspace: parent, name, input: {}, by }, context);
+			const pi = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
+			const plain = (name: string, parent: WorkspaceId) =>
+				things.makeWorkspace({ kind: ids.kind("things.plain"), workspace: parent, name, input: {}, by }, context);
 			const team = await plain("team", pi);
 			await plain("other", pi);
 			const ann = await things.createPerson({ name: "Ann", madeBy: by }, context);
@@ -50,9 +54,9 @@ describe("the plans of the things store's queries", () => {
 			await things.addToGroup({ group, person: ann, source: by }, context);
 			const ben = await things.createPerson({ name: "Ben", madeBy: { kind: "person", person: ann } }, context);
 			await things.addToGroup({ group, person: ben, source: { kind: "person", person: ann } }, context);
-			const ids: string[] = [];
+			const idList: ThingId[] = [];
 			for (const workspace of [team, team, pi]) {
-				ids.push(
+				idList.push(
 					await things.make(
 						{ kind: Board.name, name: "b", workspace, input: {}, by: { kind: "person", person: ann } },
 						context,
@@ -66,29 +70,29 @@ describe("the plans of the things store's queries", () => {
 				await things.putParty({ workspace: team, party, source: by }, context);
 				await things.setSwitch({ workspace: team, item: { kind: "party", party }, shown: true }, context);
 			}
-			await things.setSwitch({ workspace: team, item: { kind: "thing", thing: ids[2]! }, shown: false }, context);
+			await things.setSwitch({ workspace: team, item: { kind: "thing", thing: idList[2]! }, shown: false }, context);
 			// Second rows, so the multi-row queries below read a next page too: a second link of one thing, Ann put in
 			// a second workspace and into a second group.
 			const other = (await things.workspaces.children.page({ parent: pi }, 10, context)).items.find(
 				({ name }) => name === "other",
 			)!.workspace;
-			await things.link({ workspace: other, thing: ids[0]! }, context);
+			await things.link({ workspace: other, thing: idList[0]! }, context);
 			await things.putParty({ workspace: other, party: { kind: "person", person: ann }, source: by }, context);
 			const second = await things.makeGroup({ name: "h", managedBy: { kind: "people" }, outside: false }, context);
 			await things.addToGroup({ group: second, person: ann, source: by }, context);
 			const notebook = await things.make(
-				{ kind: "notes.notes", name: "n", workspace: pi, input: { text: "a" }, by },
+				{ kind: ids.kind("notes.notes"), name: "n", workspace: pi, input: { text: "a" }, by },
 				context,
 			);
 			const notes = await host.get(NotesStore, {}, context);
 			await notes.add({ notebook, text: "b", author: { kind: "server" } }, context);
 			await notes.setOrder({ notebook, order: "oldest" }, context);
 			const people = await host.get(People, {}, context);
-			await things.setDefaultApp({ app: "test.home" }, context);
+			await things.setDefaultApp({ app: ids.view("test.home") }, context);
 			const T = "things.store:things";
 			const cases: readonly (readonly [string, readonly Read[], string | undefined])[] = [
-				["things.one", first(things.things.one, { thing: ids[0]! }), undefined],
-				["things.ofIds", pages(things.things.ofIds, { things: [ids[0]!, ids[1]!, "none"] }), undefined],
+				["things.one", first(things.things.one, { thing: idList[0]! }), undefined],
+				["things.ofIds", pages(things.things.ofIds, { things: [idList[0]!, idList[1]!, "none"] }), undefined],
 				[
 					"things.ofMaker",
 					pages(things.things.ofMaker, { sourceKey: `person/${ann}`, kind: Board.name }),
@@ -96,10 +100,14 @@ describe("the plans of the things store's queries", () => {
 				],
 				["workspaces.one", first(things.workspaces.one, { workspace: team }), undefined],
 				["workspaces.children", pages(things.workspaces.children, { parent: pi }), `${T}.workspaces:children`],
-				["workspaces.ofKind", first(things.workspaces.ofKind, { kind: "things.plain" }), `${T}.workspaces:by_name`],
-				["links.one", first(things.links.one, { workspace: team, thing: ids[0]! }), undefined],
+				[
+					"workspaces.ofKind",
+					first(things.workspaces.ofKind, { kind: ids.kind("things.plain") }),
+					`${T}.workspaces:by_name`,
+				],
+				["links.one", first(things.links.one, { workspace: team, thing: idList[0]! }), undefined],
 				["links.here", pages(things.links.here, { workspace: team }), undefined],
-				["links.where", pages(things.links.where, { thing: ids[0]! }), `${T}.links:by_thing`],
+				["links.where", pages(things.links.where, { thing: idList[0]! }), `${T}.links:by_thing`],
 				["workspaceMembers.here", pages(things.workspaceMembers.here, { workspace: team }), undefined],
 				[
 					"workspaceMembers.where",
@@ -119,7 +127,7 @@ describe("the plans of the things store's queries", () => {
 					pages(things.groupMembers.ofPerson, { person: ann }),
 					`${T}.group-members:by_person`,
 				],
-				["groupMembers.of", first(things.groupMembers.of, { group, person: ann }), undefined],
+				["groupMembers.one", first(things.groupMembers.one, { group, person: ann }), undefined],
 				// Astra, ERNDL-1273 round 1: `Person.groups`' read, its first page and a bookmark.
 				[
 					"personGroups.ofPerson",
@@ -155,7 +163,7 @@ describe("the plans of the things store's queries", () => {
 			const sub = await plain("sub", team);
 			await things.make({ kind: Board.name, name: "b", workspace: sub, input: {}, by }, context);
 			for (const write of [
-				() => things.unlink({ workspace: pi, thing: ids[2]! }, context),
+				() => things.unlink({ workspace: pi, thing: idList[2]! }, context),
 				() => things.deleteEverythingFrom({ source: by }, context),
 				() =>
 					things.setTick(
@@ -195,19 +203,25 @@ describe("the plans of the things store's queries", () => {
 			// (that walks every live row).
 			const kids = await plain("kids", other);
 			const session = await things.makeWorkspace(
-				{ kind: "things.plain", workspace: kids, name: "s", input: {}, by: { kind: "person", person: ann } },
+				{
+					kind: ids.kind("things.plain"),
+					workspace: kids,
+					name: "s",
+					input: {},
+					by: { kind: "person", person: ann },
+				},
 				context,
 			);
-			const agent = { kind: "agent", session } as const;
+			const agent = { kind: "agent", session: sessionOf(session) } as const;
 			await things.putParty({ workspace: other, party: agent, source: by }, context);
 			await things.setSwitch({ workspace: other, item: { kind: "party", party: agent }, shown: false }, context);
 			await things.make({ kind: Board.name, name: "b", workspace: session, input: {}, by }, context);
 			const archivePlans = await plansOf(async () => {
-				await things.setArchived({ parent: other, thing: kids, archived: true }, context);
-				await things.setArchived({ parent: other, thing: kids, archived: false }, context);
-				await things.setArchived({ parent: other, thing: kids, archived: true }, context);
-				await things.setArchived({ parent: kids, thing: session, archived: false }, context).catch(() => null);
-				await things.setArchived({ parent: other, thing: session, archived: false }, context);
+				await things.setArchived({ parent: other, workspace: kids, archived: true }, context);
+				await things.setArchived({ parent: other, workspace: kids, archived: false }, context);
+				await things.setArchived({ parent: other, workspace: kids, archived: true }, context);
+				await things.setArchived({ parent: kids, workspace: session, archived: false }, context).catch(() => null);
+				await things.setArchived({ parent: other, workspace: session, archived: false }, context);
 			});
 			for (const plan of archivePlans) {
 				// A list filtering a searched read (the archives a restore involves) may get a Bloom filter: no scan.

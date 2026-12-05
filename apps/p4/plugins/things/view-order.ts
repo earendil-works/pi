@@ -7,6 +7,7 @@
 // its first view (no Settings face). The asked view counts only where it is offered to this reader: an id not
 // installed, not offered here or, inside a host, one that never nests is resolved by the order. Data only.
 
+import type { KindName } from "@earendil-works/p4/v1";
 import type { HostedThingProps } from "./thing-page.ts";
 import type { GroupEntry, HostedEntry, PersonEntry, RegisteredWorkspaceViews, WorkspaceEntry } from "./views.ts";
 
@@ -20,7 +21,7 @@ export type WorkspaceFacts = {
 	/** The workspace's Opens with (`setWorkspaceView`), if any. */
 	readonly opensWith: string | null;
 	/** Its workspace kind's name: which all-workspace views with `kinds` it is offered. */
-	readonly kind: string;
+	readonly kind: KindName;
 	/** The all-workspace views, by kind and for every kind. */
 	readonly wide: RegisteredWorkspaceViews;
 	/** Its workspace kind's own views, in order (names of all-workspace views resolved; none while it registers none). */

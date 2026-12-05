@@ -12,6 +12,7 @@ import {
 	type CachedRead,
 	type Context,
 	isChordError,
+	type KindName,
 	reportError,
 	type TableItem,
 	tickMapping,
@@ -23,14 +24,14 @@ import type { RecordedTicks } from "./tables.ts";
 
 /** A kind's recorded row as the cache holds it: its summary's form (`undefined`: none recorded) and its ticks. */
 export type KindForm = {
-	readonly kind: string;
+	readonly kind: KindName;
 	readonly summary: SummaryForm | undefined;
 	readonly ticks: RecordedTicks | undefined;
 };
 
 /** A row of `things.kind-forms` as the store puts it. */
 export type KindFormRow = {
-	readonly kind: string;
+	readonly kind: KindName;
 	readonly version: number;
 	readonly fingerprint: string;
 	readonly ticks: RecordedTicks | null;
@@ -50,14 +51,14 @@ export type WriteForms = (rows: readonly KindFormRow[], ctx: Context) => Promise
 
 /** Records what the store registers now where its recorded row differs (see the file's head). */
 export class FormRecorder {
-	readonly #forms: CachedRead<KindForm, { readonly kind: string }>;
-	readonly #followed: (kind: string) => SummaryForm | undefined;
+	readonly #forms: CachedRead<KindForm, { readonly kind: KindName }>;
+	readonly #followed: (kind: KindName) => SummaryForm | undefined;
 	readonly #write: WriteForms;
 
 	/** Over the recorded rows `forms` (the cache), with the summary forms this store follows (`followed`). */
 	constructor(
-		forms: CachedRead<KindForm, { readonly kind: string }>,
-		followed: (kind: string) => SummaryForm | undefined,
+		forms: CachedRead<KindForm, { readonly kind: KindName }>,
+		followed: (kind: KindName) => SummaryForm | undefined,
 		write: WriteForms,
 	) {
 		this.#forms = forms;
@@ -71,7 +72,7 @@ export class FormRecorder {
 	 * reported, and the next registration records again. One the store attempt's end let go of (`released`) is no
 	 * failure: the next attempt records at its start.
 	 */
-	record(registered: ReadonlyMap<string, TableItem<KindInfo>>, kinds: Iterable<string>, ctx: Context): void {
+	record(registered: ReadonlyMap<KindName, TableItem<KindInfo>>, kinds: Iterable<KindName>, ctx: Context): void {
 		const rows: KindFormRow[] = [];
 		for (const kind of kinds) {
 			const recorded = this.#forms.get({ kind });

@@ -15,6 +15,7 @@ import {
 	opt,
 	remote,
 	Session,
+	SessionId,
 	str,
 } from "@earendil-works/p4/v1";
 
@@ -58,8 +59,8 @@ export const Stream = obj({
 /** The probe's object on a session's worker (anyone may hold it: a test's). */
 export const TranscriptProbe = remote("transcript-probe.writer", {
 	version: 1,
-	params: { session: str() },
-	hostAddress: ({ session }) => Session({ id: session }),
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
 	methods: {
 		seed: method(Seed),

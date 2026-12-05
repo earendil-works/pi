@@ -8,12 +8,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { QUERY_MAX } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../test/held-traversals.ts";
 import { onEveryPage, type PageWorld, pageWorld } from "./page-world.ts";
 
 /** The page's person put into Pi with Link there, and a note `name` made in Pi: one they may link into Team. */
-async function linkable(w: PageWorld, name: string): Promise<string> {
+async function linkable(w: PageWorld, name: string) {
 	await w.putIn(w.party, w.pi);
 	await w.tick(w.pi, "link", { workspace: w.pi });
 	return w.thing(name, { workspace: w.pi });
@@ -72,7 +72,7 @@ describe("the add dialog", { skip: BROWSER_SKIP }, () => {
 			await w.page.browser.wait(`document.querySelector("[data-added]").textContent === ${JSON.stringify(shared)}`);
 			assert.ok(await w.gone("[data-sheet-frame]"), "the sheet closed");
 			const links = await w.store(
-				async (store, ctx) => (await store.links.where.page({ thing: shared }, 10, ctx)).items,
+				async (store, ctx) => (await store.links.where.page({ thing: ids.thing(shared) }, 10, ctx)).items,
 			);
 			assert.deepEqual(links.map(({ workspace }) => workspace).sort(), [w.pi, w.team].sort());
 			assert.deepEqual(w.page.browser.errors, []);

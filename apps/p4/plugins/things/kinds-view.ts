@@ -6,6 +6,7 @@
 import {
 	arr,
 	bool,
+	KindName,
 	lit,
 	map,
 	nul,
@@ -35,14 +36,14 @@ const DefaultTicksValue = obj({ everyone: opt(arr(str())), agents: opt(arr(str()
 const MakersValue = union([lit("anyone"), lit("people"), lit("plugin")]);
 
 /** An interface version's identity as data (see `InterfaceIdentity`). */
-const IdentityValue = obj({ name: str(), version: num(), fingerprint: str() });
+const IdentityValue = obj({ name: KindName, version: num(), fingerprint: str() });
 
 /** A version the server binds as data (see `BindingIdentity`). */
 const BindingValue = obj({ version: num(), fingerprint: str(), implements: opt(IdentityValue) });
 
 /** A kind's data as workers and pages read it: what the Who may table, the add dialog and harness parts need. */
 export const KindView = obj({
-	name: str(),
+	name: KindName,
 	/** The plugin that registered it (its package name). */
 	plugin: str(),
 	/** Its contract's version. */
@@ -56,7 +57,7 @@ export const KindView = obj({
 	 * The interface it implements (`""`: none, and for a kind whose implemented version its installed owner declares
 	 * otherwise: it isn't listed as implementing).
 	 */
-	implements: str(),
+	implements: KindName,
 	/** The versions the server binds (its current one, each older one it serves): what holders select from. */
 	served: arr(BindingValue),
 });
@@ -66,13 +67,13 @@ export type KindView = Static<typeof KindView>;
 
 /** A workspace kind's data as workers and pages read it: what the add dialog needs. */
 export const WorkspaceKindView = obj({
-	name: str(),
+	name: KindName,
 	/** The plugin that registered it (its package name). */
 	plugin: str(),
 	leaf: bool(),
 	agent: bool(),
 	makers: MakersValue,
-	madeIn: opt(arr(str())),
+	madeIn: opt(arr(KindName)),
 	defaultTicks: DefaultTicksValue,
 	showsPeople: bool(),
 	showsThings: bool(),

@@ -19,18 +19,24 @@ import { afterEach, beforeEach, describe, it, type TestContext } from "node:test
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
+	type KindName,
 	obj,
 	type Reference,
 	str,
+	type ThingId,
+	type ThingOrWorkspaceId,
 	until,
 	untilAborted,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore, WorkspaceKinds } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
 import type { WorkspaceHooks } from "../hooks.ts";
 import { defineThing } from "../kind.ts";
 import { PendingMakesRun } from "../pending-makes.ts";
+import { NO_PARENT } from "../tables.ts";
 import { thingServer, workspaceServer } from "../thing-server.ts";
 import { TreeWrites } from "../tree.ts";
 import { defineWorkspace } from "../workspace.ts";
@@ -52,13 +58,13 @@ const BY: Source = { kind: "plugin", plugin: "test" };
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
-let pi: string;
+let pi: WorkspaceId;
 
 /** The things store and Pi of `on`. */
 async function open(on: World): Promise<void> {
 	w = on;
 	store = await w.host.get(ThingsStore, {}, context);
-	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 }
 
 beforeEach(async () => {
@@ -200,7 +206,7 @@ describe("a crash", () => {
 		// What a crash at the moment the make's commit returned leaves on disk: the thing and its `made` job committed,
 		// its `making` job still running.
 		const settled = PendingMakesRun.prototype.settled;
-		t.mock.method(PendingMakesRun.prototype, "settled", function (this: PendingMakesRun, thing: string) {
+		t.mock.method(PendingMakesRun.prototype, "settled", function (this: PendingMakesRun, thing: ThingId) {
 			const db = new DatabaseSync(w.path, { readOnly: true });
 			db.exec(`VACUUM INTO '${crashed}'`);
 			db.close();
@@ -250,7 +256,7 @@ describe("a crash", () => {
 describe("a making job's start", () => {
 	it("refused: the make throws, and the store object keeps nothing of it", async (t) => {
 		const begin = PendingMakesRun.prototype.begin;
-		let thing: string | undefined;
+		let thing: ThingOrWorkspaceId | undefined;
 		// The start's commit refused: as a cancelled call's, its transaction never runs.
 		t.mock.method(
 			PendingMakesRun.prototype,
@@ -433,10 +439,10 @@ describe("`made`", () => {
 	it("a removal of many pending things aborts their `made` in one pass over the runs", async (t) => {
 		MADE.madeFails = 1_000;
 		const team = await store.makeWorkspace(
-			{ kind: "things.plain", name: "T", workspace: pi, input: {}, by: BY },
+			{ kind: ids.kind("things.plain"), name: "T", workspace: pi, input: {}, by: BY },
 			context,
 		);
-		const things: string[] = [];
+		const things: ThingId[] = [];
 		for (const name of ["a", "b", "c"]) {
 			things.push(await store.make({ kind: Seeded.name, name, workspace: team, input: {}, by: BY }, context));
 		}
@@ -499,7 +505,7 @@ describe("`made` and the code that reads its stored input", () => {
 		await w.close(context);
 		await open(await world(context, [{ name: "test-upgraded", facet: facetOf(1) }]));
 		const made = await store.make(
-			{ kind: "test.upgraded", name: "u", workspace: pi, input: { path: "/p" }, by: BY },
+			{ kind: ids.kind("test.upgraded"), name: "u", workspace: pi, input: { path: "/p" }, by: BY },
 			context,
 		);
 		await eventually(
@@ -533,11 +539,11 @@ describe("a workspace kind's `made`", () => {
 	}
 
 	/** A studio made in `parent` by server code. */
-	const studio = (parent: string) =>
+	const studio = (parent: WorkspaceId) =>
 		store.makeWorkspace({ kind: TestStudio.name, name: "Studio", workspace: parent, input: {}, by: BY }, context);
 
 	/** What the studio `made` in `parent` must get, whole: the new workspace (as `thing` too), its parent, its maker. */
-	const madeOf = (made: string, parent: string) => [{ thing: made, workspace: made, parent, by: BY }];
+	const madeOf = (made: string, parent: WorkspaceId) => [{ thing: made, workspace: made, parent, by: BY }];
 
 	it("runs after the commit, with the new workspace and its parent and no input", async () => {
 		await studioWorld();
@@ -595,7 +601,7 @@ describe("a workspace kind's `made`", () => {
 	it("never runs for a refused make", async () => {
 		await studioWorld();
 		const leaf = await store.makeWorkspace(
-			{ kind: "test.leaf", name: "Leaf", workspace: pi, input: {}, by: BY },
+			{ kind: ids.kind("test.leaf"), name: "Leaf", workspace: pi, input: {}, by: BY },
 			context,
 		);
 		// A leaf holds no workspaces: refused in the commit, after the studio's `making` ran.
@@ -609,7 +615,7 @@ describe("a workspace kind's `made`", () => {
 		const gate = Promise.withResolvers<void>();
 		FIXED.studioMadeGate = gate.promise;
 		const team = await store.makeWorkspace(
-			{ kind: "things.plain", name: "Team", workspace: pi, input: {}, by: BY },
+			{ kind: ids.kind("things.plain"), name: "Team", workspace: pi, input: {}, by: BY },
 			context,
 		);
 		const made = await studio(team);
@@ -622,7 +628,10 @@ describe("a workspace kind's `made`", () => {
 			[team, made],
 			[pi, team],
 		] as const) {
-			await assert.rejects(store.setArchived({ parent, thing, archived: true }, context), /still being made/);
+			await assert.rejects(
+				store.setArchived({ parent, workspace: thing, archived: true }, context),
+				/still being made/,
+			);
 		}
 		// Removed while its `made` waits: the run ends, its hook never completes.
 		await store.removeWorkspace({ workspace: made }, context);
@@ -645,7 +654,7 @@ describe("a workspace kind's `made`", () => {
 			]),
 		);
 		await until(await w.host.registry(WorkspaceKinds, context), (kinds) => kinds.has(After.name), context);
-		const make = (kind: string, parent: string) =>
+		const make = (kind: KindName, parent: WorkspaceId) =>
 			store.makeWorkspace({ kind, name: "x", workspace: parent, input: {}, by: BY }, context);
 		return make;
 	}
@@ -669,7 +678,7 @@ describe("a workspace kind's `made`", () => {
 		const subject = await make(After.name, pi);
 		await started.promise;
 		// Children whose lines the sweep clears after the cut: the cut alone must end the job.
-		for (let i = 0; i < 8; i++) await make("things.plain", subject);
+		for (let i = 0; i < 8; i++) await make(ids.kind("things.plain"), subject);
 		await store.removeWorkspace({ workspace: subject }, context);
 		assert.ok(!w.rows("workspaces").some((row) => row.workspace === subject));
 		gate.resolve();
@@ -685,7 +694,7 @@ describe("a workspace kind's `made`", () => {
 			if (fails) throw new Error("tried again later");
 			sent.push(workspace);
 		});
-		const team = await make("things.plain", pi);
+		const team = await make(ids.kind("things.plain"), pi);
 		const child = await make(After.name, team);
 		await eventually(
 			() => store.madePending.value[0]?.attempts,
@@ -743,10 +752,10 @@ describe("a workspace kind's `made`", () => {
 			}),
 		);
 		await open(await world(context, [{ name: "test-samename", facet: first }]));
-		await until(await w.host.registry(WorkspaceKinds, context), (kinds) => kinds.has(name), context);
+		await until(await w.host.registry(WorkspaceKinds, context), (kinds) => kinds.has(ids.kind(name)), context);
 		const marker = "UNIQUE_INPUT_NOT_FOR_MADE";
 		const made = await store.makeWorkspace(
-			{ kind: name, workspace: pi, name: "x", input: { address: marker }, by: BY },
+			{ kind: ids.kind(name), workspace: pi, name: "x", input: { address: marker }, by: BY },
 			context,
 		);
 		await eventually(
@@ -763,7 +772,7 @@ describe("a workspace kind's `made`", () => {
 		db.close();
 		assert.ok(rows.length > 0);
 		for (const row of rows) {
-			const record = JSON.parse(String(row.content)) as { args: { thing: string; made: unknown } };
+			const record = JSON.parse(String(row.content)) as { args: { thing: ThingId; made: unknown } };
 			assert.equal(record.args.thing, made);
 			assert.deepEqual(record.args.made, { of: "workspace" });
 		}
@@ -796,12 +805,12 @@ describe("a workspace kind's `made`", () => {
 	it("a `made` rerun at the next start never runs for a workspace below a removed one, its line not swept yet", async (t) => {
 		const sent: string[] = [];
 		let fails = true;
-		const made = async ({ workspace }: { readonly workspace: string }) => {
+		const made = async ({ workspace }: { readonly workspace: WorkspaceId }) => {
 			if (fails) throw new Error("tried again later");
 			sent.push(workspace);
 		};
 		const make = await afterWorld(made);
-		const team = await make("things.plain", pi);
+		const team = await make(ids.kind("things.plain"), pi);
 		const child = await make(After.name, team);
 		await eventually(
 			() => store.madePending.value[0]?.attempts,
@@ -837,7 +846,7 @@ describe("a workspace kind's `made`", () => {
 			await close;
 		});
 		const a = await make(After.name, pi);
-		const b = await make("things.plain", pi);
+		const b = await make(ids.kind("things.plain"), pi);
 		await started.promise;
 		return { a, b, told: told.promise };
 	}

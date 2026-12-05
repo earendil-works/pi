@@ -136,7 +136,7 @@ describe("an invite link's page", { skip: BROWSER_SKIP }, () => {
 					ctx,
 				);
 				const link = await store.createInvite({ workspace: club, role: "member", by }, ctx);
-				await store.setArchived({ parent: pi, thing: club, archived: true }, ctx);
+				await store.setArchived({ parent: pi, workspace: club, archived: true }, ctx);
 				return link;
 			}, context);
 			await browser.open(`http://127.0.0.1:${server.port}/_p4/signed-in`);

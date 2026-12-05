@@ -16,7 +16,9 @@
 import {
 	arr,
 	bool,
+	EpochMs,
 	int,
+	KindName,
 	listOf,
 	lit,
 	method,
@@ -26,11 +28,15 @@ import {
 	oneOf,
 	opt,
 	ordered,
+	PartyKey,
 	remote,
 	Server,
 	type Static,
 	str,
+	ThingId,
 	union,
+	type ViewId,
+	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ATTENTION, Party, RowMarks, RowSummary } from "./contract.ts";
 import { SelectionRow } from "./selection-spec.ts";
@@ -57,12 +63,12 @@ export const ThingListRow = obj(thingRow());
 /** A thing row's fields (see `ThingListRow`), which the management listing's row extends. */
 function thingRow() {
 	return {
-		id: str(),
-		kind: str(),
-		implements: str(),
+		thing: ThingId,
+		kind: KindName,
+		implements: KindName,
 		name: str(),
-		view: union([str(), nul()]),
-		from: union([str(), nul()]),
+		view: union([str<ViewId>(), nul()]),
+		from: union([WorkspaceId, nul()]),
 		level: int(),
 		hidden: bool(),
 		available: bool(),
@@ -91,7 +97,7 @@ export type ManagedRow = Static<typeof ManagedRow>;
 export const ChildPresence = union([
 	obj({
 		kind: lit("present"),
-		touchedAt: int(),
+		touchedAt: EpochMs,
 		attention: oneOf(...ATTENTION),
 		summary: RowSummary,
 		marks: RowMarks,
@@ -106,7 +112,7 @@ export type ChildPresence = Static<typeof ChildPresence>;
  * A workspace right below, as `Workspace.children` shows it: its id, workspace kind, name and how the caller stands
  * there (`presence`). Whether it is archived is the archived fold's: a workspace anyone holds is live.
  */
-export const ChildRow = obj({ id: str(), kind: str(), name: str(), presence: ChildPresence });
+export const ChildRow = obj({ workspace: WorkspaceId, kind: KindName, name: str(), presence: ChildPresence });
 
 /** A workspace right below (see `ChildRow`). */
 export type ChildRow = Static<typeof ChildRow>;
@@ -115,13 +121,13 @@ export type ChildRow = Static<typeof ChildRow>;
  * A workspace below, at any depth, as `DescendantsList` shows it: its id, workspace kind and name, and its `path`, the
  * workspace ids from Pi down to it (ids aren't secret: an address names them), so opening it needs no lookup.
  */
-export const DescendantRow = obj({ id: str(), kind: str(), name: str(), path: arr(str()) });
+export const DescendantRow = obj({ workspace: WorkspaceId, kind: KindName, name: str(), path: arr(WorkspaceId) });
 
 /** A workspace below (see `DescendantRow`). */
 export type DescendantRow = Static<typeof DescendantRow>;
 
 /**
- * A party present in a workspace, as Who is here shows it: its key (`partyKey`) as its id, the party, its name under
+ * A party present in a workspace, as Who is here shows it: its key (`partyKey`), the party, its name under
  * the hidden-names rule (`""` for an agent the caller may not name: `unnamed`, the page says "an agent"), where it was
  * put in (`null`: here; else the workspace above, nearest at or above, on the caller's own path), whether it is
  * hidden here (only a Manage people holder sees such a row), whether it is an owner (`owner`: a person with the
@@ -134,11 +140,11 @@ export const PartyRow = obj({ ...partyRowFields(), owner: bool(), guests: bool()
 /** A party row's fields but `owner` and `guests` (see `PartyRow`), which a move's lost party has too (`moves.ts`). */
 export function partyRowFields() {
 	return {
-		id: str(),
+		partyKey: PartyKey,
 		party: Party,
 		name: str(),
 		unnamed: bool(),
-		from: union([str(), nul()]),
+		from: union([WorkspaceId, nul()]),
 		hidden: bool(),
 	};
 }
@@ -147,11 +153,11 @@ export function partyRowFields() {
 export type PartyRow = Static<typeof PartyRow>;
 
 /**
- * A party the picker offers: its key (`partyKey`) as its id, the party, its name (`""` and `unnamed` for an agent the
+ * A party the picker offers: its key (`partyKey`), the party, its name (`""` and `unnamed` for an agent the
  * caller may not name) and `rank`, what orders the agents' pages: the session's activity negated for the newest
  * first (an empty query), else 0 (by name).
  */
-export const PickerRow = obj({ id: str(), party: Party, name: str(), unnamed: bool(), rank: num() });
+export const PickerRow = obj({ partyKey: PartyKey, party: Party, name: str(), unnamed: bool(), rank: num() });
 
 /** A party the picker offers (see `PickerRow`). */
 export type PickerRow = Static<typeof PickerRow>;
@@ -160,7 +166,7 @@ export type PickerRow = Static<typeof PickerRow>;
  * An archived workspace right below, as the archived fold shows it: its id, workspace kind, name, and `sort` (its name
  * folded: case and accents dropped), what the fold's pages are ordered by.
  */
-export const ArchivedRow = obj({ id: str(), kind: str(), name: str(), sort: str() });
+export const ArchivedRow = obj({ workspace: WorkspaceId, kind: KindName, name: str(), sort: str() });
 
 /** An archived workspace right below (see `ArchivedRow`). */
 export type ArchivedRow = Static<typeof ArchivedRow>;
@@ -170,17 +176,17 @@ export type ArchivedRow = Static<typeof ArchivedRow>;
  * World's): nearest last, the direction of the harness's held things (the farthest workspace above first, down the
  * path, the things linked here last), the key breaking ties.
  */
-export const ThingRowOrder = ordered(ThingListRow, { key: ["id"], order: ["level", "id"] });
-export const ManagedRowOrder = ordered(ManagedRow, { key: ["id"], order: ["level", "id"] });
+export const ThingRowOrder = ordered(ThingListRow, { key: ["thing"], order: ["level", "thing"] });
+export const ManagedRowOrder = ordered(ManagedRow, { key: ["thing"], order: ["level", "thing"] });
 
 /** The other whole lists' orders, as their sources keep their rows (the World's): by key alone (pages sort by name). */
-export const ChildRowOrder = ordered(ChildRow, { key: ["id"] });
-export const PartyRowOrder = ordered(PartyRow, { key: ["id"] });
-export const PickerRowOrder = ordered(PickerRow, { key: ["id"] });
-export const DescendantRowOrder = ordered(DescendantRow, { key: ["id"] });
+export const ChildRowOrder = ordered(ChildRow, { key: ["workspace"] });
+export const PartyRowOrder = ordered(PartyRow, { key: ["partyKey"] });
+export const PickerRowOrder = ordered(PickerRow, { key: ["partyKey"] });
+export const DescendantRowOrder = ordered(DescendantRow, { key: ["workspace"] });
 
 /** The archived fold's order, paged: by the folded name, the id breaking ties. */
-export const ArchivedRowOrder = ordered(ArchivedRow, { key: ["id"], order: ["sort", "id"] });
+export const ArchivedRowOrder = ordered(ArchivedRow, { key: ["workspace"], order: ["sort", "workspace"] });
 
 /** Where things in a list come from: here, above, or both (`""`). */
 const From = oneOf("", "here", "above");
@@ -193,7 +199,7 @@ const From = oneOf("", "here", "above");
  */
 export const ThingsList = remote("things.things-list", {
 	version: 1,
-	params: { workspace: str(), of: str(), from: From },
+	params: { workspace: WorkspaceId, kind: KindName, from: From },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { list: listOf(ThingListRow) },
@@ -205,7 +211,7 @@ export const ThingsList = remote("things.things-list", {
  */
 export const ManagedThingsList = remote("things.managed-things-list", {
 	version: 1,
-	params: { workspace: str(), of: str(), from: From },
+	params: { workspace: WorkspaceId, kind: KindName, from: From },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { list: listOf(ManagedRow) },
@@ -217,7 +223,7 @@ export const ManagedThingsList = remote("things.managed-things-list", {
  */
 export const LinkableList = remote("things.linkable-list", {
 	version: 1,
-	params: { workspace: str(), of: str() },
+	params: { workspace: WorkspaceId, kind: KindName },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { list: listOf(ThingListRow) },
@@ -230,7 +236,7 @@ export const LinkableList = remote("things.linkable-list", {
  */
 export const DescendantsList = remote("things.descendants-list", {
 	version: 1,
-	params: { workspace: str(), kinds: str() },
+	params: { workspace: WorkspaceId, kinds: str() },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { list: listOf(DescendantRow) },
@@ -240,7 +246,7 @@ export const DescendantsList = remote("things.descendants-list", {
 export const PeopleList = remote("things.people-list", {
 	// Version 2: rows carry `owner`; 3: and `guests`.
 	version: 3,
-	params: { workspace: str() },
+	params: { workspace: WorkspaceId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { list: listOf(PartyRow) },
@@ -254,14 +260,14 @@ export const PeopleList = remote("things.people-list", {
  */
 export const PickerList = remote("things.picker-list", {
 	version: 1,
-	params: { workspace: str(), purpose: oneOf("people", "inviteGroup") },
+	params: { workspace: WorkspaceId, purpose: oneOf("people", "inviteGroup") },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { list: listOf(PickerRow) },
 });
 
 /** Where the agents' pages read on: the last session line a page read, by the walk's order (`AgentsPicker.agents`). */
-export const AgentsAfter = obj({ workspace: str(), sort: str(), touchedAt: int() });
+export const AgentsAfter = obj({ workspace: WorkspaceId, sort: str(), touchedAt: EpochMs });
 
 /** Where the agents' pages read on (see `AgentsAfter`). */
 export type AgentsAfter = Static<typeof AgentsAfter>;
@@ -281,7 +287,7 @@ export type AgentsPage = Static<typeof AgentsPage>;
  */
 export const AgentsPicker = remote("things.agents-picker", {
 	version: 1,
-	params: { workspace: str() },
+	params: { workspace: WorkspaceId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	methods: { agents: method(obj({ query: Query, after: opt(AgentsAfter) }), AgentsPage) },
@@ -293,7 +299,7 @@ export const AgentsPicker = remote("things.agents-picker", {
  */
 export const ArchivedList = remote("things.archived-list", {
 	version: 1,
-	params: { workspace: str(), view: str() },
+	params: { workspace: WorkspaceId, screen: str() },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { list: listOf(ArchivedRow) },
@@ -309,7 +315,7 @@ export const ArchivedList = remote("things.archived-list", {
  */
 export const SelectionList = remote("things.selection-list", {
 	version: 1,
-	params: { view: str(), selection: str(), scope: str(), since: int({ min: 0 }) },
+	params: { screen: str(), selection: str(), scope: WorkspaceId, since: int<EpochMs>({ min: 0 }) },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { list: listOf(SelectionRow) },

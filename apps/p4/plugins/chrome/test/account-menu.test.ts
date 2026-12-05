@@ -108,7 +108,7 @@ describe("the account menu", { skip: BROWSER_SKIP }, () => {
 	it("truncates a long name on a desktop, whole as its text, the menu reachable", async () => {
 		const name = "W".repeat(115);
 		const page = await openPage(
-			{ plugins: [], as: { kind: "person", id: "anna", name }, viewport: DESKTOP },
+			{ plugins: [], as: { kind: "person", person: "anna", name }, viewport: DESKTOP },
 			context,
 		);
 		try {

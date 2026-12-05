@@ -10,11 +10,16 @@ import {
 	type Contract,
 	defineRegistry,
 	type FacetSelf,
+	type KindName,
 	type MessageData,
 	type ParamsOf,
+	PI_WORKSPACE,
 	type Reference,
 	type RefState,
 	type TableItem,
+	type ThingId,
+	type ViewId,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import {
 	type Follow,
@@ -31,7 +36,7 @@ import { collect } from "./collect.ts";
 import type { MakeProps } from "./hooks.ts";
 import type { InterfaceIdentity, ThingInterface } from "./interface.ts";
 import type { InterfaceRef } from "./interface-ref.ts";
-import type { AnyKind, KindInfo } from "./kind.ts";
+import type { AnyKind, IdOf, KindInfo } from "./kind.ts";
 import { useErrorText } from "./texts.ts";
 import { useThingAs } from "./thing-as-page.ts";
 import { type HostedEntry, hostedEntry, type ViewOf, type WorkspaceEntry, type WorkspaceViewProps } from "./views.ts";
@@ -43,8 +48,8 @@ import { Workspace, type WorkspaceKind } from "./workspace.ts";
  * segments).
  */
 export type ThingViewProps<K extends AnyKind = AnyKind, R = undefined> = {
-	readonly workspace: string;
-	readonly thing: string;
+	readonly workspace: WorkspaceId;
+	readonly thing: IdOf<K>;
 	readonly ref: Reference<K["contract"]>;
 	readonly route: ViewRoute<R>;
 };
@@ -103,7 +108,7 @@ export type ViewIdsOf<K> = K extends { readonly "~views"?: infer W extends reado
 type InputOf<K> = K extends { readonly "~input"?: infer I } ? I : never;
 
 /** Where a thing shows on the page, without its reference: what the page's views host renders. */
-export type ThingTarget = { readonly workspace: string; readonly thing: string };
+export type ThingTarget = { readonly workspace: WorkspaceId; readonly thing: ThingId };
 
 /** What an embedding hands a thing's Settings part: where the thing shows, and whether to show its values only. */
 export type SettingsPartTarget = ThingTarget & { readonly readOnly: boolean };
@@ -117,7 +122,7 @@ export type HostedThingProps = ThingTarget & { readonly route: ViewRoute<unknown
  * (holding the thing themselves) with what each view's hold follows (`follows`, by view id), and its make step.
  */
 export type ThingPage = {
-	readonly kind: string;
+	readonly kind: KindName;
 	readonly info: KindInfo;
 	readonly contract: Contract;
 	/** Each view's declared follow set, by view id (a view declaring none has no entry). */
@@ -191,7 +196,7 @@ const NO_FOLLOWS: ReadonlyMap<string, Follow<Contract>> = new Map();
  * finds each.
  */
 function checkViews(
-	kind: string,
+	kind: KindName,
 	call: "thingPage" | "workspacePage",
 	declared: readonly string[],
 	views: readonly { readonly view: string }[],
@@ -220,8 +225,8 @@ export type ThingHold<C extends Contract> =
  */
 export function useThing<K extends AnyKind>(
 	Kind: K,
-	workspace: string,
-	thing: string,
+	workspace: WorkspaceId,
+	thing: IdOf<K>,
 	options: FollowOptions<K["contract"]> = {},
 ): ThingHold<K["contract"]> {
 	return thingHoldOf(useThingHold<K["contract"]>(Kind.contract, paramsOf<K>(workspace, thing), options));
@@ -233,11 +238,11 @@ export function useThing<K extends AnyKind>(
  * hold.
  */
 export function useWorkspace(
-	workspace?: string,
+	workspace?: WorkspaceId,
 	options: FollowOptions<typeof Workspace> = {},
 ): ThingHold<typeof Workspace> {
 	// No id: Pi, resolved on the server (`""`), so a reader's tree starts without naming it.
-	return thingHoldOf(useThingHold(Workspace, { workspace: workspace ?? "" }, options));
+	return thingHoldOf(useThingHold(Workspace, { workspace: workspace ?? PI_WORKSPACE }, options));
 }
 
 /**
@@ -305,8 +310,10 @@ function holding<K extends AnyKind, R>(
 	follow?: Follow<K["contract"]>,
 ): ComponentType<HostedThingProps & { readonly route: ViewRoute<R> }> {
 	return function HeldThingView({ workspace, thing, route }: HostedThingProps & { readonly route: ViewRoute<R> }) {
-		return useHeldDraw(Kind, workspace, thing, follow, (ref) =>
-			createElement(View, { workspace, thing, ref, route }),
+		// The view host draws a kind's view only for a thing of that kind.
+		const own = thing as IdOf<K>;
+		return useHeldDraw(Kind, workspace, own, follow, (ref) =>
+			createElement(View, { workspace, thing: own, ref, route }),
 		);
 	};
 }
@@ -320,8 +327,10 @@ function holdingSettings<K extends AnyKind>(
 	Settings: ComponentType<ThingSettingsProps<K>>,
 ): ComponentType<SettingsPartTarget> {
 	return function HeldSettings({ workspace, thing, readOnly }: SettingsPartTarget) {
-		return useHeldDraw(Kind, workspace, thing, undefined, (ref) =>
-			createElement(Settings, { workspace, thing, ref, route: NO_ROUTE, readOnly }),
+		// A kind's Settings part is drawn only for a thing of that kind.
+		const own = thing as IdOf<K>;
+		return useHeldDraw(Kind, workspace, own, undefined, (ref) =>
+			createElement(Settings, { workspace, thing: own, ref, route: NO_ROUTE, readOnly }),
 		);
 	};
 }
@@ -332,8 +341,8 @@ function holdingSettings<K extends AnyKind>(
  */
 function useHeldDraw<K extends AnyKind>(
 	Kind: K,
-	workspace: string,
-	thing: string,
+	workspace: WorkspaceId,
+	thing: IdOf<K>,
 	follow: Follow<K["contract"]> | undefined,
 	draw: (ref: Reference<K["contract"]>) => ReactNode,
 ): ReactNode {
@@ -354,7 +363,7 @@ function useHeldDraw<K extends AnyKind>(
 export const NO_ROUTE: ViewRoute<undefined> = { value: undefined, inner: [], go: () => {}, replace: () => {} };
 
 /** The params of a thing's object of kind `K`. */
-function paramsOf<K extends AnyKind>(workspace: string, thing: string): ParamsOf<K["contract"]> {
+function paramsOf<K extends AnyKind>(workspace: WorkspaceId, thing: ThingId): ParamsOf<K["contract"]> {
 	// Every kind's contract has the things layer's params (`THING_PARAMS`, `defineThing`); `ThingKind` keeps it
 	// generic.
 	return { workspace, thing } as ParamsOf<K["contract"]>;
@@ -398,11 +407,11 @@ export type WorkspacePageParts<W extends WorkspaceKind, Rs extends readonly unkn
 /** A workspace kind's own view as its page entry keeps it: its own, or an all-workspace view named by id. */
 export type OwnView =
 	| { readonly kind: "own"; readonly entry: WorkspaceEntry }
-	| { readonly kind: "named"; readonly view: string };
+	| { readonly kind: "named"; readonly view: ViewId };
 
 /** A workspace kind's page entry as `things.workspace-pages` holds it. */
 export type WorkspacePage = {
-	readonly kind: string;
+	readonly kind: KindName;
 	readonly title: MessageData;
 	readonly Icon: ComponentType;
 	readonly Make?: ComponentType<MakeProps<unknown>>;
@@ -443,7 +452,8 @@ export function workspacePage<W extends WorkspaceKind, const Rs extends readonly
 
 /** A workspace kind's view as its page entry keeps it. */
 function ownView(view: WorkspaceKindView<unknown>): OwnView {
-	if (view.View === undefined) return { kind: "named", view: view.view };
+	// A named view's id is made here, as its workspace kind registers.
+	if (view.View === undefined) return { kind: "named", view: view.view as ViewId };
 	return { kind: "own", entry: { ...hostedEntry(view), kinds: undefined } };
 }
 
@@ -491,8 +501,8 @@ export function headingOf(
  * view's piece of the address (target §7, §21).
  */
 export type InterfaceViewProps<I extends ThingInterface = ThingInterface, R = undefined> = {
-	readonly workspace: string;
-	readonly thing: string;
+	readonly workspace: WorkspaceId;
+	readonly thing: IdOf<I>;
 	readonly ref: InterfaceRef<I>;
 	readonly route: ViewRoute<R>;
 };
@@ -554,7 +564,9 @@ function holdingAs<I extends ThingInterface, R>(
 	View: ComponentType<InterfaceViewProps<I, R>>,
 ): ComponentType<HostedThingProps & { readonly route: ViewRoute<R> }> {
 	return function HeldInterfaceView({ workspace, thing, route }: HostedThingProps & { readonly route: ViewRoute<R> }) {
-		const hold = useThingAs(Interface, workspace, thing);
+		// The view host draws an interface's view only for a thing whose kind implements it.
+		const own = thing as IdOf<I>;
+		const hold = useThingAs(Interface, workspace, own);
 		const errorText = useErrorText();
 		switch (hold.kind) {
 			case "loading":
@@ -564,7 +576,7 @@ function holdingAs<I extends ThingInterface, R>(
 			case "unavailable":
 				return createElement("p", { role: "status" }, errorText(hold.error));
 			case "ready":
-				return createElement(View, { workspace, thing, ref: hold.ref, route });
+				return createElement(View, { workspace, thing: own, ref: hold.ref, route });
 		}
 	};
 }

@@ -14,6 +14,7 @@ import {
 	type P4Principal,
 	type PathRow,
 	type TableItem,
+	type ViewId,
 } from "@earendil-works/p4/v1";
 import type { RouteShape, Target, ViewRoute } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
@@ -49,7 +50,7 @@ export type AppView<R = undefined> = {
 
 /** An app as the page keeps it: its piece's type erased, its root as the workspace kind's name. */
 export type RegisteredApp = {
-	readonly app: string;
+	readonly app: ViewId;
 	readonly title: MessageData;
 	readonly Icon: ComponentType;
 	readonly View: ComponentType<AppProps<unknown>>;
@@ -75,7 +76,8 @@ export const Apps = defineRegistry<readonly RegisteredApp[], RegisteredApps>("th
 export function appView<R = undefined>(self: FacetSelf, app: AppView<R>): void {
 	collect(self, Apps, [
 		{
-			app: app.app,
+			// An app's id is made here, as it registers.
+			app: app.app as ViewId,
 			title: app.title,
 			Icon: app.Icon,
 			// The host parses the piece with this entry's own shape, so the app only ever gets values of `R`.

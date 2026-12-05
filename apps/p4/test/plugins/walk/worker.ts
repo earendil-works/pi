@@ -29,7 +29,7 @@ const script = (notebook: string) =>
 const next = { notebook: "" };
 
 /** Who the walk's inputs are from: a person. */
-const WALKER = { kind: "person", id: "walker", name: "Walker" } as const;
+const WALKER = { kind: "person", person: "walker", name: "Walker" } as const;
 
 export default defineFacet((host, self) => {
 	// One faux provider per provider thing (a part is called again at every change of the holding).

@@ -55,7 +55,7 @@ function anthropic(): Promise<Provider> {
 }
 
 /** Who the bench's turns are from: a person. */
-const BENCHER = { kind: "person", id: "bench", name: "Bench" } as const;
+const BENCHER = { kind: "person", person: "bench", name: "Bench" } as const;
 
 export default defineFacet((host, facet) => {
 	const stub = process.env.P4_HBENCH_STUB ?? "https://127.0.0.1:1";

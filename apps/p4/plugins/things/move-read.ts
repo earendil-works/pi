@@ -4,7 +4,16 @@
 // rule the dialog's picker and the drag helper share. No component: the base bundle carries this file through
 // `/v1/web`'s `useMoveDrop` and `useWorkspaceDrag`.
 
-import { type Context, forbidden, type Host, type P4Principal, type Reference, withTicks } from "@earendil-works/p4/v1";
+import {
+	type Context,
+	forbidden,
+	type Host,
+	type KindName,
+	type P4Principal,
+	type Reference,
+	type WorkspaceId,
+	withTicks,
+} from "@earendil-works/p4/v1";
 import type { WorkspaceKindView } from "./kinds-view.ts";
 import { messages } from "./messages.ts";
 import { type MoveOffer, type MoveOption, offersOf } from "./move-options.ts";
@@ -13,10 +22,10 @@ import { Workspace } from "./workspace.ts";
 
 /** One move: its workspace, the parent it is right below, its kind, and where it goes. */
 export type MoveTarget = {
-	readonly parent: string;
-	readonly workspace: string;
-	readonly kind: string;
-	readonly to: string;
+	readonly parent: WorkspaceId;
+	readonly workspace: WorkspaceId;
+	readonly kind: KindName;
+	readonly to: WorkspaceId;
 };
 
 /** A move's report and its options' offers, read for one destination. */
@@ -42,7 +51,11 @@ export async function readMove(
 /** Moves `workspace` from right below `parent` to right below `to` through `parent`'s `Workspace`, held for it. */
 export async function moveFrom(
 	host: Host<P4Principal>,
-	{ parent, workspace, to }: { readonly parent: string; readonly workspace: string; readonly to: string },
+	{
+		parent,
+		workspace,
+		to,
+	}: { readonly parent: WorkspaceId; readonly workspace: WorkspaceId; readonly to: WorkspaceId },
 	context: Context,
 ): Promise<void> {
 	const ref = await host.get(Workspace, { workspace: parent }, context);
@@ -62,8 +75,8 @@ export async function moveFrom(
  */
 export function mayGo(
 	kinds: Readonly<Record<string, Pick<WorkspaceKindView, "leaf" | "madeIn">>>,
-	moved: { readonly kind: string; readonly parent: string },
-	destination: { readonly workspace: string; readonly kind: string; readonly link: boolean },
+	moved: { readonly kind: KindName; readonly parent: WorkspaceId },
+	destination: { readonly workspace: WorkspaceId; readonly kind: KindName; readonly link: boolean },
 ): boolean {
 	const holds = kinds[destination.kind];
 	const madeIn = kinds[moved.kind]?.madeIn;

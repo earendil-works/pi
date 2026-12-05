@@ -148,7 +148,7 @@ describe("a sign-in's token", () => {
 
 	it("issues leave no timer behind: the idle routine keeps one wait (Opus)", async () => {
 		const timers = () => process.getActiveResourcesInfo().filter((name) => name === "Timeout").length;
-		const ada = (await person(w, { name: "Ada" }, context)).id;
+		const ada = (await person(w, { name: "Ada" }, context)).person;
 		const issue = () =>
 			signIns.issue(
 				{ person: { id: ada, name: "Ada" }, provider: "test", subject: ada, label: "a browser", kind: "browser" },

@@ -25,6 +25,7 @@ import { createHttp, type HttpError } from "@earendil-works/chord/http";
 import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
 import { type P4Principal, Server, Session } from "@earendil-works/p4/v1";
 import type { ServerRuntime } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import type { WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
@@ -130,7 +131,7 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 	// Each session's current worker, as the server records it: the sessions plugin's report fence reads it.
 	const current = new CurrentWorkers();
 	const startWorker = async (address: Address<typeof Session>) => {
-		const session = address.params.id;
+		const session = address.params.session;
 		const workerStore = await storeAt(context);
 		const host = createHost<P4Principal>({
 			address,
@@ -206,7 +207,7 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 		workers,
 		errors,
 		closed,
-		currentWorker: (session) => current.of(session),
+		currentWorker: (session) => current.of(ids.session(session)),
 		count: (name) =>
 			telemetry
 				.getMetrics()

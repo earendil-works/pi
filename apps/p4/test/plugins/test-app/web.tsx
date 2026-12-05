@@ -12,7 +12,14 @@
 // things plugin's own views (`things.person`, `things.group`). The global app and the tabs host put a marker into the
 // top bar's slot (`TopBarSlot`).
 
-import { defineFacet, defineMessages, Translations } from "@earendil-works/p4/v1";
+import {
+	defineFacet,
+	defineMessages,
+	type PersonId,
+	Translations,
+	type ViewId,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import {
 	type AppProps,
 	activatePane,
@@ -143,7 +150,7 @@ function AppProbe({ app, root, path, focus, route }: AppProps<string | undefined
 		<section
 			data-app={app}
 			data-focus={focus === null ? "" : keyOf(focus)}
-			data-path={path.map(({ id, present }) => (present ? id : `(${id})`)).join("/")}
+			data-path={path.map(({ workspace, present }) => (present ? workspace : `(${workspace})`)).join("/")}
 			data-root={root ?? ""}
 			data-tab={tab ?? ""}
 		>
@@ -156,7 +163,7 @@ function AppProbe({ app, root, path, focus, route }: AppProps<string | undefined
 				t2
 			</button>
 			{focus?.kind === "workspace" ? (
-				<HostedView target={focus} view="test-app.items" piece={route.inner} onPiece={onItems} />
+				<HostedView target={focus} view={"test-app.items" as ViewId} piece={route.inner} onPiece={onItems} />
 			) : null}
 		</section>
 	);
@@ -187,8 +194,9 @@ function SheetProbe() {
 function OpenProbe() {
 	const host = useViewHost();
 	const goTo = useOpenWorkspace();
+	// The id typed in the page: made here, as the address's are.
 	const typed = (button: HTMLElement) =>
-		(button.parentElement!.querySelector("[data-open-id]") as HTMLInputElement).value;
+		(button.parentElement!.querySelector("[data-open-id]") as HTMLInputElement).value as WorkspaceId;
 	return (
 		<span>
 			<input data-open-id="" />
@@ -210,7 +218,7 @@ function OpenProbe() {
 					const workspace = typed(event.currentTarget);
 					const person = (
 						event.currentTarget.parentElement!.querySelector("[data-open-person]") as HTMLInputElement
-					).value;
+					).value as PersonId;
 					host.openTarget(
 						person === "" ? { kind: "workspace", workspace } : { kind: "person", workspace, person },
 						{ kind: "settings" },
@@ -387,8 +395,8 @@ function Tabs({ workspace, route }: WorkspaceViewProps<Focus>) {
 			closable: true,
 			render: () => (
 				<HostedView
-					target={{ kind: "workspace", workspace: key }}
-					view={tab.view}
+					target={{ kind: "workspace", workspace: key as WorkspaceId }}
+					view={tab.view as ViewId}
 					piece={piece}
 					onPiece={onPiece}
 				/>

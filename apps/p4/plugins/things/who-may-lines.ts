@@ -27,10 +27,19 @@
 // changes nothing else; no copy of the rest): a table reads its rows once, not once per cell. A patch of a line (a
 // label, a person's groups) reads it over the table its list's last whole computation prepared (`whoMayList`).
 
-import { type MessageData, ticksOf } from "@earendil-works/p4/v1";
+import {
+	type KindName,
+	type MessageData,
+	type PartyKey,
+	type PersonId,
+	type ThingId,
+	type ThingOrWorkspaceId,
+	ticksOf,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import type { Who } from "./access-rules.ts";
 import type { Asker } from "./callers.ts";
-import { AGENTS, EVERYONE, type Party, partyOf, type TickFor } from "./contract.ts";
+import { AGENTS, EVERYONE, NO_KIND, type Party, partyOf, type TickFor } from "./contract.ts";
 import { type KindInfo, tickFor } from "./kind.ts";
 import { labelOf } from "./labels.ts";
 import { type Here, hereOf, type ListReads } from "./list-rows.ts";
@@ -52,6 +61,7 @@ import {
 	type TickEntry,
 	thingHereOf,
 } from "./rules.ts";
+import { NO_PARENT } from "./tables.ts";
 import { type Cell, type CellValue, type Column, type Line, toggled } from "./who-may.ts";
 import { isManagementTick } from "./workspace.ts";
 import type { Computed } from "./world-rows.ts";
@@ -61,8 +71,8 @@ import type { Computed } from "./world-rows.ts";
  * `asker`, with the lines of persons, groups and named agents each as asked (Everyone here and Agents always).
  */
 export type WhoMaySource = {
-	readonly workspace: string;
-	readonly thing: string;
+	readonly workspace: WorkspaceId;
+	readonly thing: ThingOrWorkspaceId;
 	readonly asker: Asker;
 	readonly persons: boolean;
 	readonly groups: boolean;
@@ -96,8 +106,9 @@ export function whoMayList(r: ListReads, source: WhoMaySource): Computed<Line> {
 	return {
 		rows: lines,
 		rowOf: (key) => {
-			const party = partyIn(table, key);
-			return party === undefined ? undefined : lineOf(table, key, party);
+			// A Who may table is keyed by party keys.
+			const party = partyIn(table, key as PartyKey);
+			return party === undefined ? undefined : lineOf(table, key as PartyKey, party);
 		},
 	};
 }
@@ -118,8 +129,8 @@ type TableColumn = {
  */
 type Grant =
 	| { readonly kind: "tick" }
-	| { readonly kind: "kind"; readonly of: string }
-	| { readonly kind: "kinds"; readonly of: string }
+	| { readonly kind: "kind"; readonly name: KindName }
+	| { readonly kind: "kinds"; readonly name: KindName }
 	| { readonly kind: "retired" };
 
 const TICK: Grant = { kind: "tick" };
@@ -134,7 +145,7 @@ type Table = {
 	/** Whether the table is the workspace's own (its own thing's). */
 	readonly own: boolean;
 	/** The workspace's kind: what a Make grant's kinds are made in. */
-	readonly kind: string;
+	readonly kind: KindName;
 	/** What the thing gives there now (its own thing's, for the workspace). */
 	readonly given: ThingHere | OwnHere;
 	/** Whether the thing is linked there (the workspace's own always is): else ticks can only be withheld there. */
@@ -146,17 +157,17 @@ type Table = {
 	 * The tick rows written there on the thing by party and tick (what a cell's own row, or a write it simulates,
 	 * changes: only that tick's entries of its party), and its manual ones by party and tick: read once.
 	 */
-	readonly rows: ReadonlyMap<string, ReadonlyMap<string, readonly TickEntry[]>>;
-	readonly manual: ReadonlyMap<string, ReadonlyMap<string, TickEntry>>;
+	readonly rows: ReadonlyMap<PartyKey, ReadonlyMap<string, readonly TickEntry[]>>;
+	readonly manual: ReadonlyMap<PartyKey, ReadonlyMap<string, TickEntry>>;
 	/** The rows where it is linked by party (the same rows when linked there): an inherited tick's route. */
-	readonly linkRows: ReadonlyMap<string, readonly TickEntry[]>;
+	readonly linkRows: ReadonlyMap<PartyKey, readonly TickEntry[]>;
 	/** The parties a row names, there or where it is linked above and between: each gets a line. */
-	readonly named: ReadonlyMap<string, Party>;
+	readonly named: ReadonlyMap<PartyKey, Party>;
 	/** Whether the viewer holds Manage ticks there: only then a click is offered. */
 	readonly manages: boolean;
-	readonly depths: ReadonlyMap<string, number>;
+	readonly depths: ReadonlyMap<WorkspaceId, number>;
 	/** Each maker's Make grant kinds by the grant's `of` (see `kindsOfGrant`), computed once a table. */
-	readonly grants: Map<Maker, Map<string, readonly string[]>>;
+	readonly grants: Map<Maker, Map<KindName, readonly KindName[]>>;
 };
 
 /** `source`'s table for its viewer, or `undefined` when they are not admitted to it (see the file's head). */
@@ -165,7 +176,8 @@ function tableOf(r: ListReads, source: WhoMaySource): Table | undefined {
 	const here = hereOf(r, workspace, asker);
 	if (here === undefined) return undefined;
 	const own = thing === workspace;
-	const given = own ? here.access.own : here.access.things.get(thing);
+	// Not the workspace's own: a thing's id.
+	const given = own ? here.access.own : here.access.things.get(thing as ThingId);
 	if (given === undefined) return undefined;
 	const manages = here.own.ticks.includes("manageTicks");
 	if (!manages && !own && r.rules.answer(workspace, thing, asker) === undefined) return undefined;
@@ -173,14 +185,14 @@ function tableOf(r: ListReads, source: WhoMaySource): Table | undefined {
 	const linked = own || given.at === workspace;
 	const line = r.c.workspaces.get({ workspace })!;
 	const rows = r.rules.ticksAt(workspace, thing);
-	const named = new Map<string, Party>();
+	const named = new Map<PartyKey, Party>();
 	const name = (entries: readonly TickEntry[]) => {
 		for (const { party, who } of entries) named.set(party, who);
 	};
 	name(rows);
 	// The rows on the thing from where it is linked down to here: each names a party a route of its cells passes.
 	let linkRows = rows;
-	for (let at = line.parent; !linked && at !== ""; ) {
+	for (let at = line.parent; !linked && at !== NO_PARENT; ) {
 		const above = r.rules.ticksAt(at, thing);
 		name(above);
 		if (at === given.at) {
@@ -197,7 +209,7 @@ function tableOf(r: ListReads, source: WhoMaySource): Table | undefined {
 		kind: line.kind,
 		given,
 		linked,
-		above: linked ? undefined : r.rules.accessOf(line.parent).things.get(thing),
+		above: linked ? undefined : r.rules.accessOf(line.parent).things.get(thing as ThingId),
 		columns: info === undefined ? [] : columnsOf(r, info, own, rows),
 		rows: byPartyAndTick(rows),
 		manual: manualOf(rows),
@@ -210,8 +222,8 @@ function tableOf(r: ListReads, source: WhoMaySource): Table | undefined {
 }
 
 /** `rows` by party. */
-function byParty(rows: readonly TickEntry[]): ReadonlyMap<string, readonly TickEntry[]> {
-	const by = new Map<string, TickEntry[]>();
+function byParty(rows: readonly TickEntry[]): ReadonlyMap<PartyKey, readonly TickEntry[]> {
+	const by = new Map<PartyKey, TickEntry[]>();
 	for (const row of rows) {
 		const of = by.get(row.party);
 		if (of === undefined) by.set(row.party, [row]);
@@ -221,8 +233,8 @@ function byParty(rows: readonly TickEntry[]): ReadonlyMap<string, readonly TickE
 }
 
 /** `rows` by party and tick. */
-function byPartyAndTick(rows: readonly TickEntry[]): ReadonlyMap<string, ReadonlyMap<string, readonly TickEntry[]>> {
-	const by = new Map<string, Map<string, TickEntry[]>>();
+function byPartyAndTick(rows: readonly TickEntry[]): ReadonlyMap<PartyKey, ReadonlyMap<string, readonly TickEntry[]>> {
+	const by = new Map<PartyKey, Map<string, TickEntry[]>>();
 	for (const row of rows) {
 		const of = by.get(row.party) ?? new Map<string, TickEntry[]>();
 		by.set(row.party, of);
@@ -234,8 +246,8 @@ function byPartyAndTick(rows: readonly TickEntry[]): ReadonlyMap<string, Readonl
 }
 
 /** The manual rows among `rows`, by party and tick (one per cell). */
-function manualOf(rows: readonly TickEntry[]): ReadonlyMap<string, ReadonlyMap<string, TickEntry>> {
-	const by = new Map<string, Map<string, TickEntry>>();
+function manualOf(rows: readonly TickEntry[]): ReadonlyMap<PartyKey, ReadonlyMap<string, TickEntry>> {
+	const by = new Map<PartyKey, Map<string, TickEntry>>();
 	for (const row of rows) {
 		if (row.source.kind !== "manual") continue;
 		const of = by.get(row.party) ?? new Map<string, TickEntry>();
@@ -260,26 +272,26 @@ function columnsOf(r: ListReads, info: KindInfo, own: boolean, rows: readonly Ti
 		}
 	}
 	if (!own) return columns;
-	const make = (name: string, of: string, forWhom: TickFor, agents: boolean, grant: Grant) =>
-		columns.push({ column: { kind: "make", name, of }, for: forWhom, agents, grant });
-	make(MAKE_ANY, "", "all", true, { kind: "kinds", of: "" });
+	const make = (name: string, makes: KindName, forWhom: TickFor, agents: boolean, grant: Grant) =>
+		columns.push({ column: { kind: "make", name, makes }, for: forWhom, agents, grant });
+	make(MAKE_ANY, NO_KIND, "all", true, { kind: "kinds", name: NO_KIND });
 	const named = new Set<string>([MAKE_ANY]);
 	for (const face of r.kinds().interfaces) {
 		named.add(makeTick({ name: face }));
-		make(makeTick({ name: face }), face, "all", true, { kind: "kinds", of: face });
+		make(makeTick({ name: face }), face, "all", true, { kind: "kinds", name: face });
 	}
 	for (const kind of r.rules.catalog().kinds) {
 		const tick = makeTick(kind);
 		named.add(tick);
 		if (kind.makers === "plugin") continue;
 		const forWhom = kind.makers === "anyone" ? "all" : "people";
-		make(tick, kind.name, forWhom, kind.agents, { kind: "kind", of: kind.name });
+		make(tick, kind.name, forWhom, kind.agents, { kind: "kind", name: kind.name });
 	}
-	const stored = new Map<string, string>();
+	const stored = new Map<string, KindName>();
 	for (const { tick } of rows) {
 		if (!isMakeTick(tick) || named.has(tick)) continue;
 		const target = makeTickTarget(tick);
-		stored.set(tick, target.kind === "name" ? target.name : "");
+		stored.set(tick, target.kind === "name" ? target.name : NO_KIND);
 	}
 	for (const tick of [...stored.keys()].sort()) make(tick, stored.get(tick)!, "all", true, RETIRED);
 	return columns;
@@ -290,9 +302,9 @@ function columnsOf(r: ListReads, info: KindInfo, own: boolean, rows: readonly Ti
  * present (not hidden) and those a row of the thing names there or where it is linked above and between, each kind as
  * asked; for one who doesn't (a guest) their own person.
  */
-function partiesOf(table: Table): Map<string, Party> {
+function partiesOf(table: Table): Map<PartyKey, Party> {
 	const { here } = table;
-	const parties = new Map<string, Party>(FIXED_LINES);
+	const parties = new Map<PartyKey, Party>(FIXED_LINES);
 	if (!seesPeopleThere(table)) {
 		const own = here.who.personKey;
 		if (own !== undefined && asked(table, own)) parties.set(own, partyOf(own));
@@ -306,7 +318,7 @@ function partiesOf(table: Table): Map<string, Party> {
 }
 
 /** Party `key`'s party when it has a line (see `partiesOf`), by key. */
-function partyIn(table: Table, key: string): Party | undefined {
+function partyIn(table: Table, key: PartyKey): Party | undefined {
 	const fixed = FIXED_LINES.get(key);
 	if (fixed !== undefined) return fixed;
 	if (!asked(table, key)) return undefined;
@@ -317,7 +329,7 @@ function partyIn(table: Table, key: string): Party | undefined {
 }
 
 /** Everyone here's and the Agents' lines, always there. */
-const FIXED_LINES: ReadonlyMap<string, Party> = new Map<string, Party>([
+const FIXED_LINES: ReadonlyMap<PartyKey, Party> = new Map<PartyKey, Party>([
 	[EVERYONE, { kind: "everyone" }],
 	[AGENTS, { kind: "agents" }],
 ]);
@@ -328,7 +340,7 @@ function seesPeopleThere(table: Table): boolean {
 }
 
 /** Whether a line of named party `key` is asked for: its kind's flag (persons, groups, named agents). */
-function asked(table: Table, key: string): boolean {
+function asked(table: Table, key: PartyKey): boolean {
 	if (!isNamedParty(key)) return false;
 	const party = partyOf(key);
 	switch (party.kind) {
@@ -349,7 +361,7 @@ function asked(table: Table, key: string): boolean {
  * what its route starts from and is capped by (`guests`, read once per line).
  */
 type LineParty = {
-	readonly key: string;
+	readonly key: PartyKey;
 	readonly party: Party;
 	readonly who: Who | undefined;
 	readonly counted: Counted | undefined;
@@ -374,7 +386,7 @@ const EVERYONE_LINE: LineParty = {
 };
 
 /** Party `key`'s line (`undefined`: a named party that is gone). */
-function lineOf(table: Table, key: string, party: Party): Line | undefined {
+function lineOf(table: Table, key: PartyKey, party: Party): Line | undefined {
 	const { r, here } = table;
 	const label = FIXED_LINES.has(key) ? FIXED : labelOf(r, party, here.who);
 	if (label === undefined) return undefined;
@@ -401,7 +413,7 @@ function lineOf(table: Table, key: string, party: Party): Line | undefined {
 	}
 	return {
 		party,
-		key,
+		partyKey: key,
 		rank: party.kind === "everyone" ? 0 : party.kind === "agents" ? 1 : 2,
 		label: label.label,
 		unnamed: label.unnamed,
@@ -559,7 +571,7 @@ function manualRow(table: Table, line: LineParty, tick: string, gives: boolean):
 const MANUAL = { kind: "manual" } as const;
 
 /** Whether `person` has the owner flag. */
-function isOwner(table: Table, person: string): boolean {
+function isOwner(table: Table, person: PersonId): boolean {
 	return table.r.c.persons.get({ person })?.owner === 1;
 }
 
@@ -569,7 +581,7 @@ function isOwner(table: Table, person: string): boolean {
  * row's veto), so only that tick's entries are read anew from `rows`, every other tick and party as the table has them,
  * with no copy of the rest.
  */
-function givenWith(table: Table, key: string, tick: string, rows: readonly TickEntry[]): ThingHere | OwnHere {
+function givenWith(table: Table, key: PartyKey, tick: string, rows: readonly TickEntry[]): ThingHere | OwnHere {
 	const kinds = table.r.kinds();
 	const { workspace } = table.source;
 	if (table.own) {
@@ -589,7 +601,7 @@ function givenWith(table: Table, key: string, tick: string, rows: readonly TickE
  * `given` with party `key`'s entries of tick `tick` (its grant, what is taken from it, what its group row withholds,
  * the Agents row's veto) as `partial` has them, computed from that tick's rows alone.
  */
-function withTick<T extends ThingHere>(given: T, key: string, tick: string, partial: ThingHere): T {
+function withTick<T extends ThingHere>(given: T, key: PartyKey, tick: string, partial: ThingHere): T {
 	return {
 		...given,
 		ticks: withTickOf(given.ticks, key, tick, partial.ticks.get(key)),
@@ -603,11 +615,11 @@ function withTick<T extends ThingHere>(given: T, key: string, tick: string, part
 
 /** `map` with key `key`'s set holding `tick` exactly when `partial` does (`undefined`: none), never copied whole. */
 function withTickOf(
-	map: ReadonlyMap<string, ReadonlySet<string>>,
-	key: string,
+	map: ReadonlyMap<PartyKey, ReadonlySet<string>>,
+	key: PartyKey,
 	tick: string,
 	partial: ReadonlySet<string> | undefined,
-): ReadonlyMap<string, ReadonlySet<string>> {
+): ReadonlyMap<PartyKey, ReadonlySet<string>> {
 	const before = map.get(key) ?? NONE;
 	const after = withName(before, tick, partial?.has(tick) === true);
 	if (after === before) return map;
@@ -624,8 +636,8 @@ function withName(names: ReadonlySet<string>, name: string, has: boolean): Reado
 }
 
 /** What comes down from above for party `key`'s tick `tick` alone: the start of that tick's computation. */
-function onlyTick(above: ThingHere, key: string, tick: string): ThingHere {
-	const one = (map: ReadonlyMap<string, ReadonlySet<string>>): ReadonlyMap<string, ReadonlySet<string>> =>
+function onlyTick(above: ThingHere, key: PartyKey, tick: string): ThingHere {
+	const one = (map: ReadonlyMap<PartyKey, ReadonlySet<string>>): ReadonlyMap<PartyKey, ReadonlySet<string>> =>
 		map.get(key)?.has(tick) === true ? new Map([[key, new Set([tick])]]) : new Map();
 	return {
 		...above,
@@ -636,12 +648,12 @@ function onlyTick(above: ThingHere, key: string, tick: string): ThingHere {
 }
 
 /** A map read as `base` with key `key`'s entry replaced by `value` (`undefined`: none), never copied. */
-class WithEntry<V> implements ReadonlyMap<string, V> {
-	readonly #base: ReadonlyMap<string, V>;
-	readonly #key: string;
+class WithEntry<V> implements ReadonlyMap<PartyKey, V> {
+	readonly #base: ReadonlyMap<PartyKey, V>;
+	readonly #key: PartyKey;
 	readonly #value: V | undefined;
 
-	constructor(base: ReadonlyMap<string, V>, key: string, value: V | undefined) {
+	constructor(base: ReadonlyMap<PartyKey, V>, key: PartyKey, value: V | undefined) {
 		this.#base = base;
 		this.#key = key;
 		this.#value = value;
@@ -651,20 +663,20 @@ class WithEntry<V> implements ReadonlyMap<string, V> {
 		return this.#base.size - (this.#base.has(this.#key) ? 1 : 0) + (this.#value === undefined ? 0 : 1);
 	}
 
-	get(key: string): V | undefined {
+	get(key: PartyKey): V | undefined {
 		return key === this.#key ? this.#value : this.#base.get(key);
 	}
 
-	has(key: string): boolean {
+	has(key: PartyKey): boolean {
 		return key === this.#key ? this.#value !== undefined : this.#base.has(key);
 	}
 
-	*entries(): MapIterator<[string, V]> {
+	*entries(): MapIterator<[PartyKey, V]> {
 		for (const entry of this.#base) if (entry[0] !== this.#key) yield entry;
 		if (this.#value !== undefined) yield [this.#key, this.#value];
 	}
 
-	*keys(): MapIterator<string> {
+	*keys(): MapIterator<PartyKey> {
 		for (const [key] of this.entries()) yield key;
 	}
 
@@ -672,11 +684,11 @@ class WithEntry<V> implements ReadonlyMap<string, V> {
 		for (const [, value] of this.entries()) yield value;
 	}
 
-	forEach(callback: (value: V, key: string, map: ReadonlyMap<string, V>) => void): void {
+	forEach(callback: (value: V, key: PartyKey, map: ReadonlyMap<PartyKey, V>) => void): void {
 		for (const [key, value] of this.entries()) callback(value, key, this);
 	}
 
-	[Symbol.iterator](): MapIterator<[string, V]> {
+	[Symbol.iterator](): MapIterator<[PartyKey, V]> {
 		return this.entries();
 	}
 }
@@ -687,9 +699,9 @@ function inEffect(table: Table, effect: Effect, line: LineParty, { column, grant
 		case "tick":
 			return effect.ticks.has(column.name);
 		case "kind":
-			return effect.makes.has(grant.of);
+			return effect.makes.has(grant.name);
 		case "kinds": {
-			const kinds = kindsOfGrant(table, line.maker, grant.of);
+			const kinds = kindsOfGrant(table, line.maker, grant.name);
 			return kinds.length > 0 && kinds.every((name) => effect.makes.has(name));
 		}
 		case "retired":
@@ -701,22 +713,22 @@ function inEffect(table: Table, effect: Effect, line: LineParty, { column, grant
  * The kinds a Make grant of `of` covers for `maker` there (`""`: every kind the ceiling admits for it; an interface:
  * each such kind implementing it): what a party may make there must hold them all. Once per table, maker and grant.
  */
-function kindsOfGrant(table: Table, maker: Maker, of: string): readonly string[] {
+function kindsOfGrant(table: Table, maker: Maker, of: KindName): readonly KindName[] {
 	let ofMaker = table.grants.get(maker);
 	if (ofMaker === undefined) {
-		ofMaker = new Map([["", coveredBy(table, maker)]]);
+		ofMaker = new Map([[NO_KIND, coveredBy(table, maker)]]);
 		table.grants.set(maker, ofMaker);
 	}
 	let kinds = ofMaker.get(of);
 	if (kinds === undefined) {
-		kinds = ofMaker.get("")!.filter((name) => table.r.kinds().interfaceOf(name) === of);
+		kinds = ofMaker.get(NO_KIND)!.filter((name) => table.r.kinds().interfaceOf(name) === of);
 		ofMaker.set(of, kinds);
 	}
 	return kinds;
 }
 
 /** Every kind `maker` may make there under Make rows giving everyone `@make:*` (the ceiling's every kind). */
-function coveredBy(table: Table, maker: Maker): readonly string[] {
+function coveredBy(table: Table, maker: Maker): readonly KindName[] {
 	const parties = [EVERYONE];
 	const counted = { parties, plain: parties, named: undefined, guests: NO_GUEST_GROUPS, agent: maker === "agent" };
 	return makesOf(ALL_ROWS, counted, maker, table.kind, table.r.rules.catalog(), NO_GUESTS);
@@ -813,7 +825,7 @@ function directRouteOf(table: Table, line: LineParty, tick: string): MessageData
 		return messages.message("whoMayGuestDefault");
 	const { counted } = line;
 	if (counted === undefined) return undefined;
-	const via = (party: string) => table.given.ticks.get(party)?.has(tick) === true;
+	const via = (party: PartyKey) => table.given.ticks.get(party)?.has(tick) === true;
 	if (counted.parties.includes(EVERYONE) && via(EVERYONE)) return messages.message("whoMayEveryone");
 	if (line.party.kind === "agent" && counted.parties.includes(AGENTS) && via(AGENTS)) {
 		return messages.message("whoMayAgents");

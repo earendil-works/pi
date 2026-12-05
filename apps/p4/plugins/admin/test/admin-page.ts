@@ -59,7 +59,7 @@ export async function adminPage(
 			plugins: [...(look.plugins ?? [])],
 			as: async (server, ctx) => {
 				world = await server.host.root((rctx) => plant(rctx), ctx);
-				return { kind: "person", id: world.person[who], name: who };
+				return { kind: "person", person: world.person[who], name: who };
 			},
 			viewport: look.viewport ?? DESKTOP,
 			colorScheme: look.colorScheme,

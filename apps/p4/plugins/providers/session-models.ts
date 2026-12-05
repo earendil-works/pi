@@ -290,7 +290,7 @@ function admitPresent(
 	if (principal.kind === "server") return constant(PRESENT);
 	const caller =
 		principal.kind === "person"
-			? { kind: "person" as const, person: principal.id }
+			? { kind: "person" as const, person: principal.person }
 			: { kind: "agent" as const, session: principal.session };
 	const answers = givesTo(self, workspace, caller);
 	return self.derive([answers], ([now]) => (now[workspace] === undefined ? NOT_PRESENT : PRESENT));

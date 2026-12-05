@@ -114,7 +114,7 @@ describe("the project kind", () => {
 		});
 		const { thing, values } = await defaultsOf(p3);
 		const anna = await s.n.person("Anna", p3);
-		await s.n.tick(p3, thing, { kind: "person", person: anna.id }, "edit", true);
+		await s.n.tick(p3, thing, { kind: "person", person: anna.person }, "edit", true);
 		await s.n.host.root(
 			async (ctx) => {
 				const ref = await ctx.get(SessionDefaultsKind.contract, { workspace: p3, thing }, { readyTimeout: 500 });
@@ -141,7 +141,7 @@ describe("the project kind", () => {
 	it("refuses a maker who may not use the machine", async () => {
 		const coding = await starterCoding(s.n.things, s.n.pi, context);
 		const ann = await s.n.person("Ann");
-		const person = { kind: "person", person: ann.id } as const;
+		const person = { kind: "person", person: ann.person } as const;
 		const machine = await device();
 		await s.n.tick(s.n.pi, machine, person, "use", false);
 		// Refused at once by the machine rule (not only by the commit's requirement).

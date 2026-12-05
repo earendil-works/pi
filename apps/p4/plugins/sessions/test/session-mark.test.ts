@@ -29,7 +29,7 @@ async function session(
 
 /** The page's person's read mark on `session`, set as server code. */
 async function setRead(w: PageWorld, session: string, value: number): Promise<void> {
-	const person = w.page.as.id;
+	const person = w.page.as.person;
 	await w.store((s, ctx) => s.setMark({ person, workspace: session, row: session, mark: ReadAt.name, value }, ctx));
 }
 

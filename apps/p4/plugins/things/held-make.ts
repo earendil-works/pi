@@ -5,7 +5,14 @@
 // `makes` offers an agent only kinds that give agents a tick (decision 168), and a thing just made has no tick row that
 // could withhold one (decision 170), so the held list gets it; a tool never waits for it itself.
 
-import { type Context, forbidden, type NativeWatchable, type Reference, until } from "@earendil-works/p4/v1";
+import {
+	type Context,
+	forbidden,
+	type NativeWatchable,
+	type Reference,
+	type ThingId,
+	until,
+} from "@earendil-works/p4/v1";
 import type { AgentMade, HeldThing } from "./contract.worker.ts";
 import type { AnyKind } from "./kind.ts";
 import type { Without, Workspace } from "./workspace.ts";
@@ -25,7 +32,7 @@ export async function makeThrough(
 	Kind: AnyKind,
 	{ name, input, without }: MakeFields<unknown>,
 	context: Context,
-): Promise<{ readonly thing: string }> {
+): Promise<{ readonly thing: ThingId }> {
 	if (workspace.makeThing === undefined) throw forbidden(`things: no Make for ${Kind.name} in this workspace`);
 	return workspace.makeThing({ kind: Kind.name, name, input, ...(without === undefined ? {} : { without }) }, context);
 }

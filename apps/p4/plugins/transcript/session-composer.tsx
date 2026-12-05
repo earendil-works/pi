@@ -51,7 +51,7 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 	const nearest = listed.kind === "ready" ? listed.rows.at(-1) : undefined;
 	// The hold names the followed members read below (`model` is a plain member: it always comes).
 	const agent = useLive(
-		useHeld(AgentKind.contract, nearest?.from === null ? { workspace: session, thing: nearest.id } : undefined, {
+		useHeld(AgentKind.contract, nearest?.from === null ? { workspace: session, thing: nearest.thing } : undefined, {
 			follow: ["settings", "conversations"],
 		}),
 	);

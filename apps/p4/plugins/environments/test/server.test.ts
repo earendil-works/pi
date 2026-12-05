@@ -143,14 +143,16 @@ describe("who gets what", () => {
 		const deployFix = await n.workspace("s1");
 		const agent: P4Principal = { kind: "worker", session: "s1" };
 		assert.deepEqual(await n.granted(leo, n.pi, device), ["use"]);
-		assert.deepEqual(await n.granted({ kind: "person", id: owner.person, name: owner.name }, n.pi, device), ["use"]);
+		assert.deepEqual(await n.granted({ kind: "person", person: owner.person, name: owner.name }, n.pi, device), [
+			"use",
+		]);
 		assert.deepEqual(await n.granted(agent, deployFix, device), ["work"]);
 	});
 
 	it("a share's guest gets nothing on a machine (no guests default)", async () => {
 		const device = await thisDevice(n.host);
 		const anna = await n.person("Anna");
-		const manager: Party = { kind: "person", person: anna.id };
+		const manager: Party = { kind: "person", person: anna.person };
 		await n.things.setTicks(
 			{ source: BY, ticks: [{ workspace: n.pi, thing: n.pi, party: manager, tick: "managePeople", gives: true }] },
 			context,
@@ -168,7 +170,7 @@ describe("who gets what", () => {
 		assert.equal(redeemed.kind, "made");
 		const kim = redeemed.kind === "made" ? redeemed.person : "";
 		const things = await n.host.get(Things, {}, context);
-		const caller = callerKey({ kind: "person", id: kim, name: "Kim" });
+		const caller = callerKey({ kind: "person", person: kim, name: "Kim" });
 		assert.equal(
 			await things.answerOf({ workspace: n.pi, thing: device, caller }, context),
 			null,
@@ -188,7 +190,7 @@ describe("making machines", () => {
 					{
 						workspace: n.pi,
 						thing: n.pi,
-						party: { kind: "person", person: leo.id },
+						party: { kind: "person", person: leo.person },
 						tick: makeTick(MachineV1),
 						gives: true,
 					},

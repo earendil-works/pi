@@ -11,8 +11,9 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
-import { partyKey } from "../contract.ts";
+import type { GroupId, PersonId, WorkspaceId } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
+import { partyKey, sessionOf } from "../contract.ts";
 import { BY } from "./hooks-world.ts";
 import { gatedFrames, gateFrames, onEveryPage, type PageWorld, pageWorld, releaseFrames } from "./page-world.ts";
 
@@ -20,17 +21,24 @@ import { gatedFrames, gateFrames, onEveryPage, type PageWorld, pageWorld, releas
  * Team's people, put in through the store: Team's own agent and Anna here; from Pi the group Kids, Leo (hidden in
  * Team) and the agent of Elsewhere, a session Anna isn't in (no name for her: "an agent"). Answers their keys.
  */
-async function people(w: PageWorld): Promise<{ kids: string; leo: string; elsewhere: string }> {
-	const team = { kind: "agent", session: w.team } as const;
+async function people(w: PageWorld): Promise<{ kids: GroupId; leo: PersonId; elsewhere: WorkspaceId }> {
+	const team = { kind: "agent", session: sessionOf(w.team) } as const;
 	await w.putIn(team, w.team);
 	const kids = await w.group("Kids", w.pi);
 	const leo = await w.person("Leo", w.pi);
-	await w.hide({ kind: "party", party: { kind: "person", person: leo } });
+	await w.hide({ kind: "party", party: { kind: "person", person: ids.person(leo) } });
 	const elsewhere = await w.store((store, ctx) =>
-		store.makeWorkspace({ kind: "things.plain", workspace: w.pi, name: "Elsewhere", input: {}, by: BY }, ctx),
+		store.makeWorkspace(
+			{ kind: ids.kind("things.plain"), workspace: w.pi, name: "Elsewhere", input: {}, by: BY },
+			ctx,
+		),
 	);
-	await w.putIn({ kind: "agent", session: elsewhere }, w.pi);
-	return { kids: `group/${kids}`, leo: `person/${leo}`, elsewhere: `agent/${elsewhere}` };
+	await w.putIn({ kind: "agent", session: sessionOf(elsewhere) }, w.pi);
+	return {
+		kids: ids.group(`group/${kids}`),
+		leo: ids.person(`person/${leo}`),
+		elsewhere: ids.workspace(`agent/${elsewhere}`),
+	};
 }
 
 describe("Who is here", { skip: BROWSER_SKIP }, () => {
@@ -41,7 +49,7 @@ describe("Who is here", { skip: BROWSER_SKIP }, () => {
 			await w.recordFrames();
 			await w.probe("who");
 			await w.shows(`[data-things-party="${kids}"] [data-things-hide-party="${kids}"]`);
-			await w.shows(`[data-things-party="person/${w.page.as.id}"] [data-things-take-out]`);
+			await w.shows(`[data-things-party="person/${w.page.as.person}"] [data-things-take-out]`);
 			assert.ok(await w.gone(`[data-things-party="agent/${w.team}"] [data-things-take-out]`), "its own agent stays");
 			// The owner, from Pi and marked: nothing takes them out or hides them.
 			const owner = `person/${(await w.store((store, ctx) => store.machineOwner({}, ctx))).person}`;
@@ -65,7 +73,10 @@ describe("Who is here", { skip: BROWSER_SKIP }, () => {
 			// Add: the picker's party (Nobody, in Team's child Sub); taken out of Sub while the put-in is on its way, it
 			// is no longer offered: the store refuses the put-in at its turn, and the sheet says why.
 			const sub = await w.store((store, ctx) =>
-				store.makeWorkspace({ kind: "things.plain", workspace: w.team, name: "Sub", input: {}, by: BY }, ctx),
+				store.makeWorkspace(
+					{ kind: ids.kind("things.plain"), workspace: w.team, name: "Sub", input: {}, by: BY },
+					ctx,
+				),
 			);
 			const nobody = await w.person("Nobody", sub);
 			await w.page.browser.click("[data-things-add-person]");
@@ -75,7 +86,7 @@ describe("Who is here", { skip: BROWSER_SKIP }, () => {
 			await w.page.browser.click(`[data-things-pick="person/${nobody}"]`);
 			await gatedFrames(w.page);
 			await w.store((store, ctx) =>
-				store.removeParty({ workspace: sub, party: { kind: "person", person: nobody } }, ctx),
+				store.removeParty({ workspace: sub, party: { kind: "person", person: ids.person(nobody) } }, ctx),
 			);
 			await releaseFrames(w.page);
 			await w.shows("[data-things-add-person-sheet] [data-things-error]");
@@ -165,7 +176,7 @@ describe("the Invite sheet as it opens", { skip: BROWSER_SKIP }, () => {
 });
 
 /** Team's Guests group (made as a first guest makes it), with Kim and Sam in it, put in or taken out of Team. */
-async function guestsOfTeam(w: PageWorld, putIn: boolean): Promise<string> {
+async function guestsOfTeam(w: PageWorld, putIn: boolean): Promise<GroupId> {
 	const group = await w.store((store, ctx) =>
 		store.makeGroup({ name: "Guests", managedBy: { kind: "workspace", workspace: w.team }, outside: true }, ctx),
 	);
@@ -281,7 +292,7 @@ describe("the Guests group in Who is here (no Take out trap)", { skip: BROWSER_S
 						partyKey(row.party),
 					),
 				);
-				assert.ok(members.includes(`group/${group}`), "Guests put back");
+				assert.ok(members.includes(partyKey({ kind: "group", group })), "Guests put back");
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
 				await w.close();
@@ -302,9 +313,9 @@ describe("Who is here's names", { skip: BROWSER_SKIP }, () => {
 			// The full path from Pi (the page's view host resolves it).
 			await w.page.browser.wait(`location.pathname === "/w/${w.pi}/${w.team}/g/${kids.slice("group/".length)}"`);
 			await w.page.browser.back();
-			await w.shows(`[data-things-party-open="person/${w.page.as.id}"]`);
-			await w.page.browser.click(`[data-things-party-open="person/${w.page.as.id}"]`);
-			await w.page.browser.wait(`location.pathname === "/w/${w.pi}/${w.team}/p/${w.page.as.id}"`);
+			await w.shows(`[data-things-party-open="person/${w.page.as.person}"]`);
+			await w.page.browser.click(`[data-things-party-open="person/${w.page.as.person}"]`);
+			await w.page.browser.wait(`location.pathname === "/w/${w.pi}/${w.team}/p/${w.page.as.person}"`);
 			// The owner's name opens their page too (what it shows a member: person-view.test.ts).
 			await w.page.browser.back();
 			const owner = (await w.store((store, ctx) => store.machineOwner({}, ctx))).person;
@@ -320,7 +331,7 @@ describe("Who is here's names", { skip: BROWSER_SKIP }, () => {
 
 describe("Who is here on every page", { skip: BROWSER_SKIP }, () => {
 	onEveryPage("who-is-here", async (w, role) => {
-		const me = `person/${w.page.as.id}`;
+		const me = `person/${w.page.as.person}`;
 		const leo = `person/${await w.person("Leo")}`;
 		await w.probe("who");
 		// Absence is read only once the workspace's reference is in (the controls come from it); the rows are one list's.

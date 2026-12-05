@@ -63,7 +63,7 @@ export class LocalRunner implements WorkerRunner {
 
 	start(address: Address<typeof Session>, context: Context): Promise<StartedWorker> {
 		if (this.#closing) return Promise.reject(closed());
-		const { id } = address.params;
+		const { session: id } = address.params;
 		const queue = this.#queueOf(id);
 		return this.#enqueue(queue, async () => {
 			if (queue.worker !== undefined) await queue.worker.gone;
@@ -84,13 +84,13 @@ export class LocalRunner implements WorkerRunner {
 
 	async stop(id: string): Promise<void> {
 		// A held session's route would start it again once its link drops: suspended until `retry` or its last release.
-		this.#runtime().sessions.suspend(Session({ id }));
+		this.#runtime().sessions.suspend(Session({ session: id }));
 		const queue = this.#queues.get(id);
 		if (queue === undefined) return;
 		// Against the start the route has not settled, if any (the base holds it): should a `retry` (or the last holder's
 		// release and a new hold) lift the suspension while that start runs, the worker the queued stop then kills leaves
 		// the route's holders failed, and this resolves the session again; a suspension still in force keeps it stopped.
-		this.#runtime().sessions.recover(Session({ id }));
+		this.#runtime().sessions.recover(Session({ session: id }));
 		// The live worker at once: a start queued behind its exit waits for it. Then whatever that start forks.
 		void queue.worker?.stop();
 		await this.#enqueue(queue, async () => void (await queue.worker?.stop()));
@@ -98,7 +98,7 @@ export class LocalRunner implements WorkerRunner {
 
 	retry(id: string): void {
 		this.#clearFailure(id);
-		this.#runtime().sessions.retry(Session({ id }));
+		this.#runtime().sessions.retry(Session({ session: id }));
 	}
 
 	async remove(id: string, context: Context): Promise<void> {
@@ -169,7 +169,7 @@ export class LocalRunner implements WorkerRunner {
 		for (const [id, queue] of this.#queues) {
 			if (queue.failed === undefined) continue;
 			this.#clearFailure(id);
-			this.#runtime().sessions.recover(Session({ id }));
+			this.#runtime().sessions.recover(Session({ session: id }));
 		}
 		const scripts = await this.#runtime().workerScripts(context);
 		const entries = await Promise.all([...this.#queues.values()].map((queue) => this.#reloadOf(queue, scripts)));
@@ -221,7 +221,7 @@ export class LocalRunner implements WorkerRunner {
 	 * stopped session stays stopped: the close is no `retry`.
 	 */
 	async #closeWorker(queue: WorkerQueue): Promise<void> {
-		this.#runtime().sessions.recover(Session({ id: queue.id }));
+		this.#runtime().sessions.recover(Session({ session: queue.id }));
 		await queue.worker?.stop();
 	}
 

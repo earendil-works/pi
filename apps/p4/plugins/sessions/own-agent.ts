@@ -64,6 +64,6 @@ function admitOwnAgent(
 	if (principal.kind !== "worker" || principal.session !== session) {
 		return constant(deny("sessions: a session's own worker only"));
 	}
-	const live = self.get(Gives, { workspace: session, caller: "server" }).answers;
+	const live = self.get(Gives, { workspace: session, callerKey: callerKey({ kind: "server" }) }).answers;
 	return self.derive([live], ([answers]) => (answers[session] === undefined ? ENDED : allow({})));
 }

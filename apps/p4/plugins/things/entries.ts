@@ -6,7 +6,16 @@
 // the code, or before a new base) fails closed (decision 177): a given one counts for nothing, a withheld one withholds
 // every tick of the kind from its party; each such row is reported once.
 
-import { type Context, reportError } from "@earendil-works/p4/v1";
+import {
+	type Context,
+	type ItemKey,
+	type KindName,
+	type PartyKey,
+	type PersonId,
+	reportError,
+	type ThingId,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import type { Reads, TickLine } from "./caches.ts";
 import { partyKey } from "./contract.ts";
 import type { Kinds } from "./lookup.ts";
@@ -17,23 +26,25 @@ import { audienceOf, type PersonEntries, type TickEntry, type WorkspaceEntries }
 /** Workspace `id`'s entries from the caches now (`undefined`: it does not exist). */
 export function entriesOf(
 	c: Reads,
-	id: string,
+	id: WorkspaceId,
 	kinds: Kinds,
 	reported: Set<string>,
 	context: Context,
 ): WorkspaceEntries | undefined {
 	const line = c.workspaces.get({ workspace: id });
 	if (line === undefined) return undefined;
-	const links = new Map<string, string>();
-	for (const link of c.links.index("here").get(id).values()) links.set(link.thing, link.of);
-	const members = new Set<string>();
+	const links = new Map<ThingId, KindName>();
+	for (const link of c.links.index("here").get(id).values()) links.set(link.thing, link.kind);
+	const members = new Set<PartyKey>();
 	for (const member of c.members.index("here").get(id).values()) members.add(member.partyKey);
-	const switches = new Map<string, boolean>();
+	const switches = new Map<ItemKey, boolean>();
 	for (const row of c.switches.index("here").get(id).values()) switches.set(row.itemKey, row.shown);
-	const ticks: TickEntry[] = [];
-	const ownTicks: TickEntry[] = [];
+	const ticks: TickEntry<ThingId>[] = [];
+	const ownTicks: TickEntry<WorkspaceId>[] = [];
 	for (const row of c.ticks.index("here").get(id).values()) {
-		tickEntries(row, kinds, reported, row.thing === id ? ownTicks : ticks, context);
+		// A row whose target is the workspace itself is its own (item 88); any other's target is a thing.
+		const into: TickEntry[] = row.thing === id ? ownTicks : ticks;
+		tickEntries(row, kinds, reported, into, context);
 	}
 	return {
 		id,
@@ -54,8 +65,8 @@ export function entriesOf(
  * Person `person`'s entries from the caches now: the owner flag, and their groups with whether each is outside and
  * whether it is a workspace's own Guests group.
  */
-export function personOf(c: Reads, person: string): PersonEntries {
-	const groups = new Map<string, PersonEntries["groups"][number]>();
+export function personOf(c: Reads, person: PersonId): PersonEntries {
+	const groups = new Map<PartyKey, PersonEntries["groups"][number]>();
 	for (const { group } of c.groupMembers.index("byPerson").get(person).values()) {
 		const row = c.groups.get({ group });
 		if (row === undefined) continue;

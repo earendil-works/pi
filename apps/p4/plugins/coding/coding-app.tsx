@@ -36,7 +36,7 @@ import { Start, StartGear } from "./start.tsx";
 export function CodingApp({ root, path, focus, route }: AppProps<CodingRoute>) {
 	const { t } = useMessages(messages);
 	if (root === null) return <Empty data="no-coding" text={t("noCoding")} />;
-	const rootPath = path.slice(0, path.findIndex((row) => row.id === root) + 1);
+	const rootPath = path.slice(0, path.findIndex((row) => row.workspace === root) + 1);
 	return (
 		// One rail per root: another Coding's starts afresh.
 		<RailTreeProvider focus={focus} key={root} path={path} rootPath={rootPath}>

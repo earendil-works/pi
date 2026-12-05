@@ -130,7 +130,7 @@ async function viewWith(feed: Reader, count: number, ctx: Ctx<P4Principal>) {
 describe("admission by the agent thing's ticks", () => {
 	it("Read gives the view, pages and images; Send the submit; Stop the abort; Configure alone Read", async () => {
 		const ann = await s.n.person("Ann");
-		const person = { kind: "person", person: ann.id } as const;
+		const person = { kind: "person", person: ann.person } as const;
 		// Everyone here: Read and Send by default.
 		assert.deepEqual(await grantedTo(ann), ["entries", "image", "read", "send", "submit", "view"]);
 		await s.n.tick(session, agent, person, "stop", true);
@@ -156,7 +156,7 @@ describe("admission by the agent thing's ticks", () => {
 		});
 		await s.n.tick(session, agent, { kind: "everyone" }, "read", true);
 		assert.ok((await grantedTo(ann))?.includes("view"));
-		await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+		await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
 		assert.equal(await grantedTo(ann), undefined);
 	});
 });
@@ -330,9 +330,9 @@ describe("who sends", () => {
 			assert.deepEqual(
 				{ data: input?.data, content: input?.model?.[0]?.content },
 				{
-					data: { author: { kind: "person", id: ann.id, name: "Ann" } },
+					data: { author: { kind: "person", person: ann.person, name: "Ann" } },
 					content: [
-						{ type: "text", text: `<sender kind="person" id="${ann.id}" name="Ann"/>` },
+						{ type: "text", text: `<sender kind="person" id="${ann.person}" name="Ann"/>` },
 						{ type: "text", text: "hi" },
 					],
 				},
@@ -354,7 +354,7 @@ describe("who sends", () => {
 				const input = (await viewWith(feed, 1, ctx)).entries.find(({ kind }) => kind === INPUT_ENTRY);
 				assert.deepEqual(
 					(input?.data as { author?: unknown } | undefined)?.author,
-					{ kind: "person", id: ann.id, name: "Anne" },
+					{ kind: "person", person: ann.person, name: "Anne" },
 					"the desktop sign-in's name",
 				);
 			}),

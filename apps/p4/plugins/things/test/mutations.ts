@@ -43,6 +43,8 @@ function brokenUseEvents(broken: Partial<typeof USE_EVENTS>): string {
 	return `export * from "@earendil-works/chord/react";
 import { useLayoutEffect as useMutantLayoutEffect, useRef as useMutantRef, useState as useMutantState } from "react";
 import { withAbortSignal as mutantSignal } from "@earendil-works/chord/context";
+import { ids } from "@earendil-works/p4/v1/testing";
+import { sourceKey, managedByKey } from "../contract.ts";
 export function useEvents(member: any, listener: any): void {
 	const latest = useMutantRef(listener);
 	useMutantLayoutEffect(() => {
@@ -3071,8 +3073,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the agents' cursor newest first carries no folded name (round 8)",
 		file: `${T}/picker.ts`,
-		find: 'byName ? { workspace, sort, touchedAt: 0 } : { workspace, sort: "", touchedAt };',
-		replace: "byName ? { workspace, sort, touchedAt: 0 } : { workspace, sort, touchedAt };",
+		find: 'byName ? { workspace, sort, touchedAt: ids.epochMs(0) } : { workspace, sort: "", touchedAt };',
+		replace: "byName ? { workspace, sort, touchedAt: ids.epochMs(0) } : { workspace, sort, touchedAt };",
 		tests: [`${T}/test/picker.test.ts`],
 	},
 	{
@@ -3321,9 +3323,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §8: a workspace's children are every workspace line right in it",
 		file: `${T}/world.ts`,
-		find: 'const CHILDREN: ViewShape = { of: { kind: "lines" }, depth: "here", sort: [] };',
+		find: 'const CHILDREN: ViewShape = { rows: { kind: "lines" }, depth: "here", sort: [] };',
 		replace:
-			'const CHILDREN: ViewShape = { of: { kind: "kinds", kinds: ["things.plain"] }, depth: "here", sort: [] };',
+			'const CHILDREN: ViewShape = { rows: { kind: "kinds", kinds: ["things.plain"] }, depth: "here", sort: [] };',
 		tests: [WORKSPACE_OBJECT],
 	},
 	{
@@ -4166,7 +4168,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a summary change reaches the views whose spec selects its kind, also one that no longer resolved",
 		file: `${T}/world-views.ts`,
-		find: "kinds.some((kind) => this.#w.selects(view.spec.of, kind))",
+		find: "kinds.some((kind) => this.#w.selects(view.spec.rows, kind))",
 		replace: 'kinds.some((kind) => view.selects("line", kind) || view.selects("link", kind))',
 		tests: [`${T}/test/world-views.test.ts`, `${T}/test/row-facts.test.ts`],
 	},
@@ -4630,7 +4632,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a World view selecting things is an owner's",
 		file: `${T}/selection-list.ts`,
-		find: "return !isOwner && selectsThings(registered.spec.of, workspaceKinds) ? OWNERS : PRESENT;",
+		find: "return !isOwner && selectsThings(registered.spec.rows, workspaceKinds) ? OWNERS : PRESENT;",
 		replace: "return PRESENT;",
 		tests: [`${T}/test/selection-list.test.ts`],
 	},

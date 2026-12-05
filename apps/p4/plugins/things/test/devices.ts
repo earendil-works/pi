@@ -20,6 +20,7 @@ import {
 	queries,
 	query,
 	str,
+	type ThingId,
 	until,
 } from "@earendil-works/p4/v1";
 import { KindHooks } from "../contract.server.ts";
@@ -117,7 +118,7 @@ export const REMOTE: PluginFacet<P4Principal> = {
 					rows,
 					{ map: ({ thing, host: at }) => ({ thing, host: at }) },
 					{
-						one: ({ thing }: { thing: string }) => query(Addresses).where((r) => eq(r.thing, thing)),
+						one: ({ thing }: { thing: ThingId }) => query(Addresses).where((r) => eq(r.thing, thing)),
 					},
 				),
 				put: (row, ctx) =>

@@ -115,7 +115,7 @@ describe("the sessions pending", () => {
 		await withSessions(async (world, { a, b, c }) => {
 			assert.equal((await pending(world)).due.includes(c), false);
 			const store = await world.t.host.get(ThingsStore, {}, context);
-			await store.setArchived({ parent: world.pi, thing: c, archived: false }, context);
+			await store.setArchived({ parent: world.pi, workspace: c, archived: false }, context);
 			assert.deepEqual((await pending(world)).due, sorted(a, b, c));
 		});
 	});

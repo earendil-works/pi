@@ -48,7 +48,7 @@ export function ProjectScreen({ project, path }: { readonly project: string; rea
 				</>
 			) : null}
 			{making ? (
-				<NewSession level={project} levelPath={path.map((r) => r.id)} onClose={() => setMaking(false)} />
+				<NewSession level={project} levelPath={path.map((r) => r.workspace)} onClose={() => setMaking(false)} />
 			) : null}
 		</div>
 	);

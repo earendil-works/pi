@@ -52,11 +52,11 @@ beforeEach(async () => {
 	// People come from sign-ins; a test makes them with `person` and names the machine's owner with `owner`.
 	owner = await machineOwner(t, context);
 	ann = await person(t, { name: "Ann" }, context);
-	({ home, notebook } = await asServer(async (ctx) => setUpHome(await ctx.get(Things, {}), owner.id, ctx)));
+	({ home, notebook } = await asServer(async (ctx) => setUpHome(await ctx.get(Things, {}), owner.person, ctx)));
 	const provider = await testModelProvider(t, { workspace: home, by: owner, script: ["Hello, Ann."] }, context);
 	const model = { provider, model: "faux-1", thinking: "off" } as const;
 	session = await asServer(async (ctx) =>
-		startSession(await ctx.get(Things, {}), { workspace: home, name: "Errands", owner: owner.id, model }, ctx),
+		startSession(await ctx.get(Things, {}), { workspace: home, name: "Errands", owner: owner.person, model }, ctx),
 	);
 	agents = callerKey({ kind: "worker", session });
 });
@@ -89,7 +89,7 @@ describe("a place from server code", () => {
 
 describe("people", () => {
 	it("puts Ann in, and takes her out", async () => {
-		const ANN = { kind: "person", person: ann.id } as const;
+		const ANN = { kind: "person", person: ann.person } as const;
 		await as(owner, async (ctx) => {
 			const manage = withTicks(await ctx.get(Workspace, { workspace: home }), "managePeople")!;
 			await manage.putIn({ party: ANN }, ctx);
@@ -129,7 +129,7 @@ describe("link, unlink and move", () => {
 	let work: string;
 	beforeEach(async () => {
 		work = await asServer(async (ctx) => {
-			const by = { kind: "person", person: owner.id } as const;
+			const by = { kind: "person", person: owner.person } as const;
 			return (
 				await makeWorkspace(await ctx.get(Things, {}), Plain, { workspace: home, name: "Work", input: {}, by }, ctx)
 			).workspace;
@@ -162,7 +162,7 @@ describe("link, unlink and move", () => {
 	it("moves Work under another workspace, after a report of what stops coming down", async () => {
 		const away = await asServer(async (ctx) => {
 			const things = await ctx.get(Things, {});
-			const by = { kind: "person", person: owner.id } as const;
+			const by = { kind: "person", person: owner.person } as const;
 			const pi = await things.pi({}, ctx);
 			return (await makeWorkspace(things, Plain, { workspace: pi, name: "Away", input: {}, by }, ctx)).workspace;
 		});
@@ -199,7 +199,7 @@ describe("a session", () => {
 	it("takes Ann's input and answers; she reads the answer in its transcript", async () => {
 		await as(owner, async (ctx) => {
 			const manage = withTicks(await ctx.get(Workspace, { workspace: home }), "managePeople")!;
-			await manage.putIn({ party: { kind: "person", person: ann.id } }, ctx); // Ann gets Send there by default
+			await manage.putIn({ party: { kind: "person", person: ann.person } }, ctx); // Ann gets Send there by default
 		});
 		const answer = await as(ann, async (ctx) => {
 			const feed = await ctx.get(AgentConversation, { session, conversation: MAIN_CONVERSATION });

@@ -15,8 +15,8 @@ describe("a person's own sign-ins", () => {
 	it("lists only the caller's, ends one of theirs and none of another's", async () => {
 		const w = await signInWorld(context);
 		try {
-			const ada = (await person(w, { name: "Ada" }, context)).id;
-			const bo = (await person(w, { name: "Bo" }, context)).id;
+			const ada = (await person(w, { name: "Ada" }, context)).person;
+			const bo = (await person(w, { name: "Bo" }, context)).person;
 			const signIns = await w.host.get(SignIns, {}, context);
 			const issue = (person: string, name: string, label: string) =>
 				signIns.issue(
@@ -26,7 +26,7 @@ describe("a person's own sign-ins", () => {
 			const laptop = await issue(ada, "Ada", "laptop");
 			const phone = await issue(ada, "Ada", "phone");
 			const bos = await issue(bo, "Bo", "desk");
-			const principal: P4Principal = { kind: "person", id: ada, name: "Ada", signIn: laptop.id };
+			const principal: P4Principal = { kind: "person", person: ada, name: "Ada", signIn: laptop.id };
 			await w.host.root(
 				async (ctx) => {
 					const mine = await ctx.get(MySignIns, {});
@@ -64,7 +64,7 @@ describe("a person's own sign-ins", () => {
 	it("names each sign-in's provider as people read it, from the providers there; none for one not there", async () => {
 		const w = await signInWorld(context);
 		try {
-			const ada = (await person(w, { name: "Ada" }, context)).id;
+			const ada = (await person(w, { name: "Ada" }, context)).person;
 			const signIns = await w.host.get(SignIns, {}, context);
 			const issue = (provider: string) =>
 				signIns.issue(
@@ -84,7 +84,7 @@ describe("a person's own sign-ins", () => {
 					);
 				},
 				context,
-				{ principal: { kind: "person", id: ada, name: "Ada", signIn: owner.id } },
+				{ principal: { kind: "person", person: ada, name: "Ada", signIn: owner.id } },
 			);
 		} finally {
 			await w.close(context);
@@ -94,7 +94,7 @@ describe("a person's own sign-ins", () => {
 	it("lists them by their last use, the latest first, made in another order", async () => {
 		const w = await signInWorld(context);
 		try {
-			const ada = (await person(w, { name: "Ada" }, context)).id;
+			const ada = (await person(w, { name: "Ada" }, context)).person;
 			const signIns = await w.host.get(SignIns, {}, context);
 			const issue = (label: string) =>
 				signIns.issue(
@@ -115,7 +115,7 @@ describe("a person's own sign-ins", () => {
 			} finally {
 				Date.now = now;
 			}
-			const principal: P4Principal = { kind: "person", id: ada, name: "Ada", signIn: second.id };
+			const principal: P4Principal = { kind: "person", person: ada, name: "Ada", signIn: second.id };
 			await w.host.root(
 				async (ctx) => {
 					const mine = await ctx.get(MySignIns, {});
@@ -138,7 +138,7 @@ describe("a person's own sign-ins", () => {
 	it("pages them 50 at a time, the latest used first, the caller's own on whichever page it falls", async () => {
 		const w = await signInWorld(context);
 		try {
-			const ada = (await person(w, { name: "Ada" }, context)).id;
+			const ada = (await person(w, { name: "Ada" }, context)).person;
 			const signIns = await w.host.get(SignIns, {}, context);
 			const now = Date.now;
 			const start = now();
@@ -163,7 +163,7 @@ describe("a person's own sign-ins", () => {
 				Date.now = now;
 			}
 			// The oldest, used least recently: the last of the order.
-			const principal: P4Principal = { kind: "person", id: ada, name: "Ada", signIn: issued[0]!.id };
+			const principal: P4Principal = { kind: "person", person: ada, name: "Ada", signIn: issued[0]!.id };
 			await w.host.root(
 				async (ctx) => {
 					const mine = await ctx.get(MySignIns, {});
@@ -194,7 +194,7 @@ describe("a person's own sign-ins", () => {
 	it("is the same for two of the person's devices: nothing in it is one device's", async () => {
 		const w = await signInWorld(context);
 		try {
-			const ada = (await person(w, { name: "Ada" }, context)).id;
+			const ada = (await person(w, { name: "Ada" }, context)).person;
 			const signIns = await w.host.get(SignIns, {}, context);
 			const issue = (label: string) =>
 				signIns.issue(
@@ -211,7 +211,7 @@ describe("a person's own sign-ins", () => {
 						return listed.rows.map(({ id }) => id).sort();
 					},
 					context,
-					{ principal: { kind: "person", id: ada, name: "Ada", signIn: on } },
+					{ principal: { kind: "person", person: ada, name: "Ada", signIn: on } },
 				);
 			const [onPhone, onDesktop] = [await seen(phone.id), await seen(desktop.id)];
 			assert.deepEqual(onPhone, onDesktop);

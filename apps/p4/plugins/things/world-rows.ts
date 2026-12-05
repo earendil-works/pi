@@ -13,18 +13,24 @@ import {
 	type FollowObserver,
 	type JsonValue,
 	type OrderedMember,
+	type PartyKey,
 	reportError,
 	type Schema,
 	type Static,
 	sortedSplices,
+	type ThingId,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { Asker } from "./callers.ts";
 
 /** What a computed source is about: where and for whom. */
-export type SourceSpec = { readonly workspace: string; readonly asker: Asker };
+export type SourceSpec = { readonly workspace: WorkspaceId; readonly asker: Asker };
 
 /** What a source's rows are keyed by, when a patch names them: things (by id), or parties (by party key). */
 export type Shows = "things" | "parties";
+
+/** A row's key, as a patch names it: a thing's id (a things list) or a party's key (the people lists). */
+export type RowKey = ThingId | PartyKey;
 
 /**
  * A computed list's source: what it is about, its order, how its rows are computed now, and, for one patched by key,
@@ -42,12 +48,12 @@ export type RowsSpec<S extends Schema> = SourceSpec & {
  * nothing that computation read changed, `world.ts`, so its preparation, the caller's access there or a Who may
  * table's rows, is read once, not once per patch).
  */
-export type Computed<R> = { readonly rows: R[]; readonly rowOf: (key: string) => R | undefined };
+export type Computed<R> = { readonly rows: R[]; readonly rowOf: (key: RowKey) => R | undefined };
 
 /** How a computed list's rows are keyed (see `RowsSpec`). */
 export type Keyed<R> = {
-	readonly of: Shows;
-	keyOf(row: R): string;
+	readonly kind: Shows;
+	keyOf(row: R): RowKey;
 };
 
 /**
@@ -57,7 +63,7 @@ export type Keyed<R> = {
 export type ValueSpec<T extends JsonValue> = SourceSpec & {
 	readonly compute: () => T;
 	readonly shows: Shows | undefined;
-	readonly keys: readonly string[];
+	readonly keys: readonly RowKey[];
 };
 
 /** A source the World asks again (see the file's head). */
@@ -66,17 +72,17 @@ export interface AskedSource {
 	/** What a patch of it names (`undefined`: it is never patched, only asked). */
 	readonly shows: Shows | undefined;
 	/** Whether a patch of `key` (of what it `shows`) can change it: a keyed list any key, a keyed value its target's. */
-	patches(key: string): boolean;
+	patches(key: RowKey): boolean;
 	/** Computes it the first time, answering that (once the World filed it: its workspace's result is kept then). */
 	start(): unknown;
 	/** Computes it again and tells what changed, if anything. */
 	ask(context: Context): void;
 	/** Computes again what it shows of each of `keys` (of what it `shows`) and tells what changed, if anything. */
-	patch(keys: ReadonlySet<string>, context: Context): void;
+	patch(keys: ReadonlySet<RowKey>, context: Context): void;
 	/** The party keys it shows now (`undefined`: it shows no party): a label's change patches it by key. */
-	partyKeys(): Iterable<string> | undefined;
+	partyKeys(): Iterable<PartyKey> | undefined;
 	/** Whether it shows party `key` now (after a patch of it). */
-	showsParty(key: string): boolean;
+	showsParty(key: RowKey): boolean;
 	/** Ends it (the World closed): its holders fail with their last value, and attach to the next World. */
 	end(error: unknown): void;
 }
@@ -98,9 +104,9 @@ export class RowsSource<S extends Schema = Schema> implements AskedSource {
 	/** The rows told last, in order. */
 	rows: readonly Static<S>[] = [];
 	/** The rows told last by key (a keyed list's): what a patch finds a key's row by. */
-	readonly #byKey = new Map<string, Static<S>>();
+	readonly #byKey = new Map<RowKey, Static<S>>();
 	/** The row of a key over what the last whole computation read (see `Computed`). */
-	#rowOf: (key: string) => Static<S> | undefined = NO_ROW;
+	#rowOf: (key: RowKey) => Static<S> | undefined = NO_ROW;
 
 	constructor(spec: RowsSpec<S>, observer: FollowObserver<unknown>) {
 		this.spec = spec;
@@ -108,10 +114,10 @@ export class RowsSource<S extends Schema = Schema> implements AskedSource {
 	}
 
 	get shows(): Shows | undefined {
-		return this.spec.keyed?.of;
+		return this.spec.keyed?.kind;
 	}
 
-	patches(_key: string): boolean {
+	patches(_key: RowKey): boolean {
 		return this.spec.keyed !== undefined;
 	}
 
@@ -132,7 +138,7 @@ export class RowsSource<S extends Schema = Schema> implements AskedSource {
 		this.#tell(after, ops, context);
 	}
 
-	patch(keys: ReadonlySet<string>, context: Context): void {
+	patch(keys: ReadonlySet<RowKey>, context: Context): void {
 		// Only a keyed list is patched: the World patches the sources by what they show.
 		const keyed = this.spec.keyed!;
 		const out: Static<S>[] = [];
@@ -161,11 +167,12 @@ export class RowsSource<S extends Schema = Schema> implements AskedSource {
 		this.#tell(after, ops, context);
 	}
 
-	partyKeys(): Iterable<string> | undefined {
-		return this.spec.keyed?.of === "parties" ? this.#byKey.keys() : undefined;
+	partyKeys(): Iterable<PartyKey> | undefined {
+		// A parties list's keys are party keys.
+		return this.spec.keyed?.kind === "parties" ? (this.#byKey.keys() as Iterable<PartyKey>) : undefined;
 	}
 
-	showsParty(key: string): boolean {
+	showsParty(key: RowKey): boolean {
 		return this.#byKey.has(key);
 	}
 
@@ -278,11 +285,11 @@ export class ValueSource<T extends JsonValue = JsonValue> implements AskedSource
 		return this.spec.shows;
 	}
 
-	patches(key: string): boolean {
+	patches(key: RowKey): boolean {
 		return this.spec.keys.includes(key);
 	}
 
-	showsParty(key: string): boolean {
+	showsParty(key: RowKey): boolean {
 		return this.spec.shows === "parties" && this.spec.keys.includes(key);
 	}
 
@@ -304,12 +311,13 @@ export class ValueSource<T extends JsonValue = JsonValue> implements AskedSource
 	}
 
 	/** A keyed value is one target's: a patch of its key computes it again (O(depth), `located.ts`). */
-	patch(_keys: ReadonlySet<string>, context: Context): void {
+	patch(_keys: ReadonlySet<RowKey>, context: Context): void {
 		this.ask(context);
 	}
 
-	partyKeys(): Iterable<string> | undefined {
-		return this.spec.shows === "parties" ? this.spec.keys : undefined;
+	partyKeys(): Iterable<PartyKey> | undefined {
+		// A value showing parties is keyed by party keys.
+		return this.spec.shows === "parties" ? (this.spec.keys as readonly PartyKey[]) : undefined;
 	}
 
 	end(error: unknown): void {

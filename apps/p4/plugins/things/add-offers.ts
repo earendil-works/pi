@@ -4,15 +4,16 @@
 // starting a word of the folded title); and the kind's default ticks per party, in words, with what an unticked party
 // sends (`without: { <party>: "all" }`). Pure: the dialog hands it titles already in the reader's language.
 
+import type { KindName } from "@earendil-works/p4/v1";
 import { foldName, matches, wordsOf } from "./fold.ts";
 
 /**
- * One kind offered: a thing kind or a workspace kind (`of`, as the server's kinds view says: what the make calls), its
+ * One kind offered: a thing kind or a workspace kind (`makes`, as the server's kinds view says: what the make calls), its
  * name, plugin, the interface it implements (`""`: none) and its title.
  */
 export type Offer = {
-	readonly of: "thing" | "workspace";
-	readonly kind: string;
+	readonly makes: "thing" | "workspace";
+	readonly kind: KindName;
 	readonly plugin: string;
 	readonly implements: string;
 	readonly title: string;

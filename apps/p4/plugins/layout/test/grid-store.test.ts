@@ -150,7 +150,7 @@ describe("useStoredGrid in a page", { skip: BROWSER_SKIP }, () => {
 			await page.open("/?app=grid-probe.app");
 			const shows = (selector: string) =>
 				page.browser.wait(`document.querySelector(${JSON.stringify(selector)}) !== null`);
-			const record = `p4.grid.${page.as.id}.A`;
+			const record = `p4.grid.${page.as.person}.A`;
 			await shows("[data-at='A']");
 			await page.browser.click("[data-write-grid]");
 			await page.browser.wait(`JSON.parse(localStorage.getItem(${JSON.stringify(record)}))?.grid === "first"`);

@@ -30,9 +30,9 @@ export function HereThings({ level, rows, kinds, makes, ws }: LevelThings) {
 		<>
 			{here.length === 0 ? <Text>{t("nothingHere")}</Text> : null}
 			{here.map((row) => (
-				<Stack data-coding-here={row.id} gap="xSmall" key={row.id}>
+				<Stack data-coding-here={row.thing} gap="xSmall" key={row.thing}>
 					<Heading level={4}>{names.thing(row.kind, row.name)}</Heading>
-					<ThingPart part="Settings" thing={row.id} workspace={level} />
+					<ThingPart part="Settings" thing={row.thing} workspace={level} />
 				</Stack>
 			))}
 			{mayAdd ? <AddButton label={t("add")} level={level} marker="here" /> : null}
