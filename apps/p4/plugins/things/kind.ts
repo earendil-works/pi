@@ -373,7 +373,17 @@ export type IdOf<K extends { readonly contract: Contract; readonly "~interface"?
 /** The brand names of `IdOf<K>`: its contract's name and its interface's. */
 type NamesOf<K extends { readonly contract: Contract; readonly "~interface"?: unknown }> =
 	| K["contract"]["name"]
-	| (NonNullable<K["~interface"]> extends { readonly contract: infer IC extends Contract } ? IC["name"] : never);
+	| InterfaceNameOf<NonNullable<K["~interface"]>>;
+
+/**
+ * The name of interface `F` (none for a kind implementing none: `F` is `never` then, which would otherwise infer the
+ * constraint `Contract` and its name `string`, a brand every thing id passes).
+ */
+type InterfaceNameOf<F> = [F] extends [never]
+	? never
+	: F extends { readonly contract: infer IC extends Contract }
+		? IC["name"]
+		: never;
 
 /**
  * Row `row`'s thing as a thing of `Kind` (a kind, or an interface: `row.implements` names it), else `undefined`: how

@@ -11,6 +11,7 @@ import {
 	bool,
 	defineInterface,
 	defineThing,
+	type IdOf,
 	lit,
 	MessageSchema,
 	map,
@@ -100,6 +101,9 @@ export const ModelProviderV1 = defineInterface("providers.model-provider", {
 	},
 	defaultTicks: { agents: ["use"] },
 });
+
+/** A model provider's id: a thing of any kind implementing `providers.model-provider`. */
+export type ProviderId = IdOf<typeof ModelProviderV1>;
 
 /** A model provider kind's make input: the maker's finished sign-in (its attempt id), never a secret. */
 export const ModelProviderInput = obj({ attempt: str() });

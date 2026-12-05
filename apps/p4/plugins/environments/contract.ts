@@ -7,7 +7,18 @@
 // machines a caller is let in on there, whole, each with whether the machine rule lets them use it and whether the
 // agents may work there. Data only: every facet imports it, and `/v1` promises it.
 
-import { arr, bool, defineInterface, defineThing, obj, oneOf, remote, Server, str } from "@earendil-works/p4/v1";
+import {
+	arr,
+	bool,
+	defineInterface,
+	defineThing,
+	type IdOf,
+	obj,
+	oneOf,
+	remote,
+	Server,
+	str,
+} from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 
 /** Whether a machine can be used now. */
@@ -26,6 +37,9 @@ export const MachineV1 = defineInterface("environments.machine", {
 	},
 	defaultTicks: { everyone: ["use"], agents: ["work"] },
 });
+
+/** A machine's id: a thing of any kind implementing `environments.machine`. */
+export type MachineId = IdOf<typeof MachineV1>;
 
 /** This device: the machine p4 runs on, one per Pi, made by this plugin in Pi (made again if deleted). */
 export const ThisDevice = defineThing("environments.this-device", {
