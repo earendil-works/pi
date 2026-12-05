@@ -6,9 +6,9 @@
 // (401) is as good as ended. `pageSignIn` answers that sign-in's id. Browser only.
 
 import { signInOf } from "../../../plugins/sign-in/contract.ts";
-import { PAGE_SIGN_IN_STORAGE } from "../../app.ts";
+import { forgetSignIn, PAGE_SIGN_IN_STORAGE } from "../../app.ts";
 import type { SignInId } from "./ids.ts";
-import { type Context, forbidden, SIGN_IN_STORAGE, SIGN_OUT_PATH } from "./index.ts";
+import { type Context, forbidden, SIGN_OUT_PATH } from "./index.ts";
 
 /**
  * Ends the page's sign-in on the server, then forgets its token (unless another tab kept a new one) and loads the page
@@ -25,8 +25,7 @@ export async function signOut(context: Context): Promise<void> {
 		});
 		if (response.status === 403) throw forbidden("p4: the server can't end this sign-in");
 		if (!response.ok && response.status !== 401) throw new Error(`p4: signing out failed (${response.status})`);
-		// Storage is the origin's: a token another tab kept meanwhile stays.
-		if (localStorage.getItem(SIGN_IN_STORAGE) === token) localStorage.removeItem(SIGN_IN_STORAGE);
+		forgetSignIn(token);
 	}
 	location.reload();
 }

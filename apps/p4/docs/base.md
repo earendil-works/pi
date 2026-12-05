@@ -81,7 +81,7 @@ contribute(host, controlPlugin.id("stop"), (self) => {
 - **The worker** takes its session's `processLock` before it opens its store, so a successor waits for the previous
   worker's exit. It says `locked`, `ready`, `reloaded` (control messages beside the link's frames on IPC,
   `src/api/v1/control.ts`). Stopping, it closes its host, then its store, and exits within 3 s (`FORCED_EXIT_MS`, `src/worker.ts:27`).
-- **Idle:** the runner's worker facet calls `close` after `idleMs` (5 min, `src/server.ts:151`; 300 ms under
+- **Idle:** the runner's worker facet calls `close` after `idleMs` (5 min, `src/server.ts:162`; 300 ms under
   `testServer`) with no references, calls, jobs or lingering objects and a `WorkerBusy` sum of 0. `end()` runs the
   `atEnd` steps, then closes; an ending worker takes no reload.
 - **The exit counts** once its link closed and the commits its calls queued settled. Runners report each worker's
@@ -147,10 +147,10 @@ Test what a plugin contributes to the base at the lowest tier that runs it: a co
 
 1. **Build on the base's registries from a plugin:** an owner's command is a `ServerCommands` entry (the owner's OS
    user only; a JSON answer), a hook on links a `LinkOpened` entry returning its disposer, script for a page with no
-   sign-in a `SignedOutPageScripts` entry (plain script, inlined with the page's nonce and run only while the page holds
-   no sign-in: whoever reaches the page runs it, so no data or secret goes there), work that keeps a worker
-   alive a `WorkerBusy` count, what a worker's end owes an `atEnd` step (check `ending` first; register before
-   acquiring what it closes).
+   sign-in a `SignedOutPageScripts` entry (plain script, run with the page's nonce only when the page's head read no
+   sign-in, which the page's entry follows; a classic script sharing the page's globals, so wrapped as an IIFE: whoever
+   reaches the page runs it, so no data or secret goes there), work that keeps a worker alive a `WorkerBusy` count,
+   what a worker's end owes an `atEnd` step (check `ending` first; register before acquiring what it closes).
 2. **One runner; wraps change how workers run.** A wrap running sessions elsewhere answers `pids()` and `state()` for
    its own plus `inner`'s, reports through `workerReported`, and keeps its state in its contributing object.
 
@@ -229,22 +229,22 @@ refused a hard link. A process says its state over IPC or a marker file; a priva
 
 Under `apps/p4/`:
 
-- `src/server.ts:561-585` `serverCoreFacet`: serving registries: one value, first wins with a reported conflict, a
+- `src/server.ts:583-608` `serverCoreFacet`: serving registries: one value, first wins with a reported conflict, a
   list in plugin order, keyed by name.
-- `src/server.ts:587-624` `linkOpened`, `disposerOf`, `isolated`: each plugin's hook on its own; a disposer that
+- `src/server.ts:610-647` `linkOpened`, `disposerOf`, `isolated`: each plugin's hook on its own; a disposer that
   keeps no request.
-- `src/server.ts:633-640` `admitRoute`; `src/api/v1/admit-by-session-access.ts:26-50` `admitBySessionAccess`: live
+- `src/server.ts:656-663` `admitRoute`; `src/api/v1/admit-by-session-access.ts:26-50` `admitBySessionAccess`: live
   admission over `SessionAccess`.
-- `src/server.ts:444-470` `usedRunner` (recomposed only on an identity change; `next` waits with `until`);
-  `:484-494` `closeAll` (last first, each runs, one `AggregateError`).
+- `src/server.ts:466-492` `usedRunner` (recomposed only on an identity change; `next` waits with `until`);
+  `:518-528` `closeAll` (last first, each runs, one `AggregateError`).
 - `src/worker.ts:175-186` `workerRuntime` (the process values with their ending); `:193-221` `workerEnding` (latch,
   `allSettled`, then `close`); `:236-241` `workerCoreFacet`.
 - `src/current-workers.ts`; `src/followed-value.ts` (a `self.follow` source); `src/app.ts:13-17`, `:75-84`.
 - `src/api/v1/index.ts:232-241` `contribute`, `:249-270` `until`.
 - Contracts to cite per field: `src/api/v1/server.ts:153-223` (`ServerRuntime`), `:285-373` (runner, wraps),
-  `:400-414` (tokens); `src/api/v1/worker.ts:132-185`; `src/api/v1/session-access.ts`, `check-value.ts`,
+  `:427-442` (tokens); `src/api/v1/worker.ts:132-185`; `src/api/v1/session-access.ts`, `check-value.ts`,
   `chord-scope.ts`.
-- The server's start: `src/server.ts:288-312` (the route), `:336-360` (`ServerRuntime`), `:361-372` (core facets).
+- The server's start: `src/server.ts:305-329` (the route), `:353-377` (`ServerRuntime`), `:378-389` (core facets).
 - Tests: `test/until.ts`; `src/api/v1/testing.ts:92-144` (`testPlugin`), `:256-443` (`testServer`).
 
 ## Don't copy

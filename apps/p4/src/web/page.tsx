@@ -8,9 +8,10 @@
 // cookie. The token read at the start is the page's for its life: its link, its reconnects and its Sign out use it
 // (Sign out reads it from this tab's `PAGE_SIGN_IN_STORAGE`). Without a token it shows itself signed out, in its one
 // React root, and runs no plugin: the plugins' scripts for a page with no sign-in speak for it (`SignedOutPageScripts`,
-// put into the page's HTML by the server). Once the server refuses its token (asked before each reconnect), it
-// forgets the token only while it is still the one kept (another tab may have kept a new one) and loads again, as
-// Sign out does: every signed-out page is one started without a token.
+// put into the page's HTML by the server, run by the head's own read of the token, which the entry follows). Once the
+// server refuses its token (asked before each reconnect), it forgets the token only while it is still the one kept
+// (another tab may have kept a new one) and loads again, as Sign out does: every signed-out page is one started without
+// a token.
 
 import "./page.css";
 import * as BaseUiAccordion from "@base-ui/react/accordion";
@@ -41,6 +42,8 @@ import * as jsx from "react/jsx-runtime";
 import * as ReactDom from "react-dom";
 import { createRoot } from "react-dom/client";
 import {
+	forgetSignIn,
+	HEAD_SIGNED_OUT,
 	type KINDS,
 	LINK_PROTOCOL,
 	PAGE_SIGN_IN_STORAGE,
@@ -97,18 +100,12 @@ function show(page: React.ReactNode): void {
 	root.render(<CSPProvider disableStyleElements>{page}</CSPProvider>);
 }
 
-/** Shows the page signed out: it started without a sign-in. */
-function showSignedOut(): void {
-	show(<SignedOut />);
-}
-
 /**
- * The server refused `token`, the page's sign-in: forgets it while it is still the one kept (another tab may have kept
- * a new one meanwhile, storage being the origin's, which stays), then loads the page again, as Sign out does: signed
- * out, or signed in with the token another tab kept.
+ * The server refused `token`, the page's sign-in: forgets it (`forgetSignIn`), then loads the page again, as Sign out
+ * does: signed out, or signed in with a token another tab kept.
  */
 function refused(token: string): void {
-	if (localStorage.getItem(SIGN_IN_STORAGE) === token) localStorage.removeItem(SIGN_IN_STORAGE);
+	forgetSignIn(token);
 	location.reload();
 }
 
@@ -131,7 +128,10 @@ function Root() {
 	return Page === undefined ? null : <Page />;
 }
 
-const token = localStorage.getItem(SIGN_IN_STORAGE);
+// The head read the page's sign-in once and ran the plugins' signed-out scripts by that read (`HEAD_SIGNED_OUT`): the
+// page follows it, so it never shows itself signed out without them, nor runs its plugins beside them.
+const signedOut = document.documentElement.hasAttribute(HEAD_SIGNED_OUT);
+const token = signedOut ? null : localStorage.getItem(SIGN_IN_STORAGE);
 // The page's history moves through the Navigation API (`page-history.ts`), which every browser p4 serves has (Chrome
 // 102, Safari 26.2, Firefox 147): a feature check, since an older one has none.
 if (!("navigation" in window)) {
@@ -141,9 +141,12 @@ if (!("navigation" in window)) {
 	// screens), through `/v1/web`, the plugins' copy of the base's modules.
 	startPageHistory();
 	// This document's sign-in for its life (an earlier document of the tab may have left another).
-	if (token === null) {
+	if (signedOut) {
 		sessionStorage.removeItem(PAGE_SIGN_IN_STORAGE);
-		showSignedOut();
+		show(<SignedOut />);
+	} else if (token === null) {
+		// Another tab forgot the token the head read: loaded again, the page starts signed out with the scripts.
+		location.reload();
 	} else {
 		sessionStorage.setItem(PAGE_SIGN_IN_STORAGE, token);
 		start(token);

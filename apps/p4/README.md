@@ -82,8 +82,9 @@ first apply; a release records none, its code changes by an upgrade).
   uploads, restore);
   `layout` (the pane grid); `chrome` (the page's frame, the app switcher and the app tiles); `home` (the home app: a
   fresh Pi's home, the app tiles and the first-start cards); `host-bridge` (the page's side of the channel to the desktop
-  apps and the Radius shell, with the fixture every host's tests load, `test/fixture/`); `admin` (Super Admin, the
-  global app `admin.app`); `coding` (the coding app and its workspace kinds).
+  apps and the Radius shell, the script a page with no sign-in runs to tell its host, `signed-out.ts`, and the fixture
+  every host's tests load, `test/fixture/`); `admin` (Super Admin, the global app `admin.app`); `coding` (the coding
+  app and its workspace kinds).
 - `test/`: tests of the base and of the whole (the topology of hosts in one process, end to end against real
   processes, the command, the release, an apply after an edit of a copy's base), their harness (`topology.ts`,
   `support.ts`, `until.ts`, `copied.ts`, `mutate.ts`: the mutation check's runner) and the tests' plugins (`test/plugins/`); a plugin's own tests sit in its

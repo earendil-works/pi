@@ -21,7 +21,10 @@ import { HOST_MESSAGES, PAGE_MESSAGES, ROUTE_KEYS, TRACES, WINDOW_TRACES } from 
 /** This folder. */
 const HERE = fileURLToPath(new URL("./", import.meta.url));
 
-/** The fixture's generated files, by name, as a fresh build makes them. */
+/**
+ * The files this script generates (the fixture's and the plugin's signed-out script), by path from this folder, as a
+ * fresh build makes them.
+ */
 export async function fixtureFiles(): Promise<
 	Record<"stand-in.js" | "stand-in-signed-out.js" | "conformance.json" | "../../signed-out-script.ts", string>
 > {
@@ -32,6 +35,9 @@ export async function fixtureFiles(): Promise<
 		"../../signed-out-script.ts": await signedOutScript(),
 	};
 }
+
+/** The signed-out script's entry: the bridge started. */
+const SIGNED_OUT_ENTRY = 'import { signedOutBridge } from "./signed-out.ts";\nsignedOutBridge();';
 
 /**
  * The plugin's `signed-out-script.ts`: the signed-out page's bridge started (`../../signed-out.ts`), minified, as a
@@ -56,9 +62,6 @@ export const SIGNED_OUT_SCRIPT = ${JSON.stringify(result.outputFiles[0]!.text.tr
 `;
 	return formatted(module, "../../signed-out-script.ts");
 }
-
-/** The signed-out script's entry: the bridge started. */
-const SIGNED_OUT_ENTRY = 'import { signedOutBridge } from "./signed-out.ts";\nsignedOutBridge();';
 
 /** The script of the stand-in `name` (`<name>.ts` built into `<name>.js`). */
 async function script(name: string): Promise<string> {

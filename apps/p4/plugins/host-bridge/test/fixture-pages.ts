@@ -67,8 +67,8 @@ export async function appBrowser(): Promise<Browser> {
 /**
  * The app as the spec has it, run before the page's scripts: WebKit's handler records the page's messages in
  * `window.__sent` and answers each page `hello` with the host's, numbered, with the capabilities the page's address
- * names (`?capabilities=pointer,signIn`; the pointer's by default). With `?host=manual` it answers nothing: the test
- * dispatches the host's messages itself (`hostSays`).
+ * names (`?capabilities=pointer,signIn`, kept for the tab's later loads; the pointer's by default). With
+ * `?host=manual` it answers nothing: the test dispatches the host's messages itself (`hostSays`).
  */
 const APP = `(() => {
 	window.__sent = [];
@@ -78,7 +78,9 @@ const APP = `(() => {
 		regions: [{ id: "window-controls", x: 19, y: 19, width: 52, height: 14 }],
 	};
 	const query = new URLSearchParams(location.search);
-	const named = query.get("capabilities");
+	// The app's, not the page's: kept for the tab, as a page's router rewrites its address before it loads again.
+	const named = query.get("capabilities") ?? sessionStorage.getItem("__capabilities");
+	if (named !== null) sessionStorage.setItem("__capabilities", named);
 	const capabilities = named === null ? ["pointer"] : named.split(",");
 	let sequence = 0;
 	window.webkit = { messageHandlers: { piHost: { postMessage: (message) => {
