@@ -1788,7 +1788,7 @@ See: `plugins/backup/contract.ts` (`BackupKind`), `plugins/backup/folder.ts`.
 
 `thingHarness(self, Kind, (things, session) => part)` gives the session's agent tools for the things of the kind it
 holds, called again whenever that list or a grant changes, also with none. Tools are behind code mode: each declares
-`structuredOutputSchema` and returns `structuredOutput`; the model finds them with `searchTools` and calls them from
+`structuredOutputSchema` and returns `structuredOutput`; the model looks them up with `api()` and calls them from
 scripts.
 
 ```ts

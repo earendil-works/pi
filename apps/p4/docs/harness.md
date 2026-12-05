@@ -138,8 +138,11 @@ run settings (`retry`, `compaction`, ...): each top-level field has one owner, a
 ### Code mode
 
 The harness installs Durable's code mode first, with `models: false` (models come only through the session's model
-providers) and no `tool_search`. Tools behind code mode are deferred: the model finds them with `searchTools`,
-`describeTool`, `describeNamespace` and calls them from scripts (`await tools.notes_list({})`).
+providers) and no `tool_search`. Tools behind code mode are deferred: the `codemode` section lists each namespace in one
+line, the model looks up its tools with `api("notes")` and calls them from scripts (`await tools.notes_list({})`).
+A namespace of a few tools is shown whole, descriptions included; in larger ones and in search results past the top
+two hits (which show a description of up to 600 characters whole) only each description's first sentence shows, so
+write it to stand alone, and word errors so they say the fix (`invalid(...)`).
 
 - Each script runs in its own worker thread with a QuickJS VM capped at 64 MiB (`CODEMODE_HEAP_BYTES`); past it the
   script fails, the worker goes on. No CPU limit beyond the script's `timeout_ms`; Stop ends the thread.

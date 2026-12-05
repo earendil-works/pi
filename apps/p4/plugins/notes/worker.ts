@@ -4,6 +4,11 @@
 // `notes_write` (a tagged change: add, edit, remove, order) while one gives Write. The tools take a notebook's id from
 // `notes_list`, so their descriptions stay fixed text. Each checks its tick on the held reference at the call: a tick
 // taken back after the tools were offered refuses it. `notes_create` comes with the session's `make` (ERNDL-1246).
+//
+// Tool names follow names.md's `<noun>_<verb>`. To change later, as Mario decides: `<noun>__<verb>` (`notes__list`),
+// how agents read a `.` (names.md's kebab rule) and how MCP tools are spelled (`mcp__github__get_me`). Code mode reads
+// `tools.notes.list()` as `tools.notes__list()`, so only then does that call reach one tool; today only
+// `api("notes.list")` finds `notes_list`.
 
 import {
 	arr,
