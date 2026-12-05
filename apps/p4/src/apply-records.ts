@@ -79,7 +79,7 @@ async function readRecord(file: string, report: (error: unknown) => void): Promi
 	}
 	// A trust boundary: a file in the data directory, which anyone with the owner's OS user can edit.
 	try {
-		const value = recordOfV1(JSON.parse(text));
+		const value: unknown = JSON.parse(text);
 		const wrong = checkValue(ApplyRecordSchema, value);
 		if (wrong === undefined) return value as ApplyRecord;
 		report(new Error(`p4: ${file} is no apply record: ${wrong}`));
@@ -87,14 +87,4 @@ async function readRecord(file: string, report: (error: unknown) => void): Promi
 		report(error);
 	}
 	return null;
-}
-
-/**
- * A record as the base wrote it before the time was named `appliedAt` (`at`), as the record is now; anything else as
- * it came: the schema's check judges it next.
- */
-function recordOfV1(value: unknown): unknown {
-	if (typeof value !== "object" || value === null || !("at" in value) || "appliedAt" in value) return value;
-	const { at, ...rest } = value;
-	return { ...rest, appliedAt: at };
 }

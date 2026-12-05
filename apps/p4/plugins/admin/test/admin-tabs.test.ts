@@ -116,8 +116,8 @@ describe("Super Admin's tabs", { skip: BROWSER_SKIP }, () => {
 						kind: "split",
 						direction: "row",
 						children: [
-							{ kind: "group", id: "g1", tabs: [family], active: family },
-							{ kind: "group", id: "g2", tabs: [coding], active: coding },
+							{ kind: "group", paneGroup: "g1", tabs: [family], active: family },
+							{ kind: "group", paneGroup: "g2", tabs: [coding], active: coding },
 						],
 						sizes: [0.5, 0.5],
 					},

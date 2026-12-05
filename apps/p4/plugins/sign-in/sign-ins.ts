@@ -16,26 +16,19 @@ import {
 	epochNow,
 	epochPlus,
 	eq,
-	evolveTable,
 	type FacetHost,
 	inArray,
 	json,
-	lit,
 	lt,
-	obj,
 	oneOf,
-	opt,
 	P4Principal,
 	PersonId,
 	query,
 	reportError,
-	SessionId,
 	SignInId,
-	type Static,
 	sleep,
 	str,
 	TOKEN_PROTOCOL,
-	union,
 	until,
 } from "@earendil-works/p4/v1";
 import {
@@ -63,62 +56,32 @@ export const URL_TOKEN_MS = 60_000;
 /** The query parameter a URL token rides in. */
 export const URL_TOKEN_PARAM = "p4-token";
 
-/** The principal as version 1 of `SignInsTable` stored it: a person's id was `id`. */
-const P4PrincipalV1 = union([
-	obj({ kind: lit("person"), id: PersonId, name: str(), signIn: opt(SignInId) }),
-	obj({ kind: lit("worker"), session: SessionId }),
-	obj({ kind: lit("server") }),
-]);
-
-/** Version 1 of `SignInsTable`: the sign-in's id was `id`, its times `created` and `lastUsed`. */
-export const SignInsTableV1 = defineTable("sign-in.sign-ins", {
+/**
+ * One row per sign-in: its secret's hash, provider, label, kind and principal (with its `signIn`), when it was made and
+ * last used, and the person it signs in, by which `rows.ofPersonByLastUse` finds it (last used, latest first, then
+ * id).
+ */
+export const SignInsTable = defineTable("sign-in.sign-ins", {
 	version: 1,
 	columns: {
-		id: SignInId,
+		signIn: SignInId,
 		hash: str(),
 		provider: str(),
 		subject: str(),
 		label: str(),
 		kind: json(oneOf("browser", "device"), { version: 1 }),
-		principal: json(P4PrincipalV1, { version: 1 }),
+		principal: json(P4Principal, { version: 1 }),
 		person: PersonId,
-		created: EpochMs,
-		lastUsed: EpochMs,
+		createdAt: EpochMs,
+		lastUsedAt: EpochMs,
 	},
-	key: ["id"],
+	key: ["signIn"],
 	indexes: {
-		by_person_last_used: ["person", "lastUsed", "id"],
-		by_identity: ["provider", "subject", "id"],
-		by_last_used: ["lastUsed", "id"],
+		by_person_last_used: ["person", "lastUsedAt", "signIn"],
+		by_identity: ["provider", "subject", "signIn"],
+		by_last_used: ["lastUsedAt", "signIn"],
 	},
 });
-
-/**
- * One row per sign-in: its secret's hash, provider, label, kind and principal (with its `signIn`), when it was made and
- * last used, and the person it signs in, by which `rows.ofPersonByLastUse` finds it (last used, latest first, then
- * id). Version 2 names the sign-in's id `signIn` and its times `createdAt` and `lastUsedAt`, and the principal's
- * person `person` (its cells of version 1 migrate when read).
- */
-export const SignInsTable = evolveTable(SignInsTableV1, (t) =>
-	t
-		.rename("id", "signIn")
-		.rename("created", "createdAt")
-		.rename("lastUsed", "lastUsedAt")
-		.json("principal", json(P4Principal, { version: 2, migrate: (old) => principalOfV1(old as PrincipalV1) })),
-);
-
-/** A principal as version 1 stored it (see `P4PrincipalV1`). */
-type PrincipalV1 = Static<typeof P4PrincipalV1>;
-
-/**
- * A principal version 1 stored, as version 2 holds it: a person's `id` is its `person`. Its cell was checked against
- * `P4PrincipalV1` when written, so the migrate's cast above reads it as that.
- */
-function principalOfV1(old: PrincipalV1): P4Principal {
-	if (old.kind !== "person") return old;
-	const { id, ...rest } = old;
-	return { ...rest, person: id };
-}
 
 /** A single-use URL token not yet used: its sign-in, path and end. */
 type UrlToken = { readonly signIn: SignInId; readonly path: string; readonly expiresAt: EpochMs };

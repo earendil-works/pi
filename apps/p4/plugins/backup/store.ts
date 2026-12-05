@@ -12,7 +12,6 @@ import {
 	defineTable,
 	EpochMs,
 	eq,
-	evolveTable,
 	type FacetHost,
 	invalid,
 	type JsonValue,
@@ -96,13 +95,6 @@ const Settings = defineDocument("backup.settings", {
 	checkpointWhen: () => true,
 });
 
-/** Version 1 of `Targets`: the one row's key was `id`. */
-export const TargetsV1 = defineTable("backup.target", {
-	version: 1,
-	columns: { id: str(), target: BackupTargetId, type: str(), settings: json(unknown(), { version: 1 }) },
-	key: ["id"],
-});
-
 /**
  * Where backups go: one row (`slot` is `pi`) once the owner chose, none before. A target type's name and its settings,
  * opaque here (each target type checks its own with its schema), so a new target type changes nothing here. A table,
@@ -110,26 +102,27 @@ export const TargetsV1 = defineTable("backup.target", {
  * made when the owner chooses a target of another type, kept while they edit its settings: sessions keep their upload
  * bookmark per target id.
  */
-export const Targets = evolveTable(TargetsV1, (t) => t.rename("id", "slot"));
+const Targets = defineTable("backup.target", {
+	version: 1,
+	columns: { slot: str(), target: BackupTargetId, type: str(), settings: json(unknown(), { version: 1 }) },
+	key: ["slot"],
+});
 
 /** The key of the one row of `Targets`. */
 const PI = { slot: "pi" };
 
-/** Version 1 of `Sessions`: when a session's state's kind last changed was `since`. */
-export const SessionsV1 = defineTable("backup.sessions", {
-	version: 1,
-	columns: { session: SessionId, kind: str(), state: opt(json(BackupState, { version: 1 })), since: EpochMs },
-	key: ["session"],
-	indexes: { by_state: ["kind", "since"] },
-});
-
 /**
  * One row per session whose upload began here, keyed by the session: its state, missing until its first report, and
- * `changedAt`, when its kind last changed. Written only when the state changes, never per report. `kind` is `state`'s kind
- * as text, `none` without one, because the owner's list reads it through the index `by_state`, and a `json(...)` column
- * has no index.
+ * `changedAt`, when its kind last changed. Written only when the state changes, never per report. `kind` is `state`'s
+ * kind as text, `none` without one, because the owner's list reads it through the index `by_state`, and a `json(...)`
+ * column has no index.
  */
-export const Sessions = evolveTable(SessionsV1, (t) => t.rename("since", "changedAt"));
+const Sessions = defineTable("backup.sessions", {
+	version: 1,
+	columns: { session: SessionId, kind: str(), state: opt(json(BackupState, { version: 1 })), changedAt: EpochMs },
+	key: ["session"],
+	indexes: { by_state: ["kind", "changedAt"] },
+});
 
 /**
  * How many sessions are in each state, kept as the rows change: in the same commit as the row whose state changes.

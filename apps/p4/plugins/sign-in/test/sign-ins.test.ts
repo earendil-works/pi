@@ -4,38 +4,20 @@
 // revoke ends the token and has the base close the sign-in's links, and refuses another person's sign-in; a cleanup's
 // sign-outs end every sign-in of its persons; a sign-in unused for 400 days ends (at its next use, at a restart, or
 // while the server runs, its links closed); a URL token works once, only for its path, and not after 60 s; the link
-// check closes a link it signed in whose sign-in ended, and leaves other authenticators' links alone. An old store's
-// sign-ins (version 1 of `sign-in.sign-ins`: the id `id`, the times `created` and `lastUsed`, the principal's person
-// `id`) still sign in, read with the new names.
+// check closes a link it signed in whose sign-in ended, and leaves other authenticators' links alone.
 
 import assert from "node:assert/strict";
 import { createHook } from "node:async_hooks";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
-import {
-	BACKGROUND_CONTEXT as context,
-	createHost,
-	defineFacet,
-	local,
-	method,
-	obj,
-	openStore,
-	type P4Principal,
-	type Reference,
-	Server,
-	type SignInId,
-	sqliteBackend,
-} from "@earendil-works/p4/v1";
-import { Authenticators, callerKey, hashToken, LinkOpened, openNodeSqliteDatabase } from "@earendil-works/p4/v1/server";
+import { BACKGROUND_CONTEXT as context, type Reference, type SignInId } from "@earendil-works/p4/v1";
+import { Authenticators, LinkOpened } from "@earendil-works/p4/v1/server";
 import { ids, person } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { SignOuts } from "../../things/contract.server.ts";
 import { SignIns } from "../contract.server.ts";
-import { SignInsTableV1, URL_TOKEN_MS, URL_TOKEN_PARAM } from "../sign-ins.ts";
-import { request, SIGN_IN, type SignInWorld, signInWorld } from "./support.ts";
+import { URL_TOKEN_MS, URL_TOKEN_PARAM } from "../sign-ins.ts";
+import { request, type SignInWorld, signInWorld } from "./support.ts";
 
 let w: SignInWorld;
 let signIns: Reference<typeof SignIns>;
@@ -311,79 +293,5 @@ describe("a URL token", () => {
 		const { url } = await signIns.urlToken({ signIn: ada.signIn, path: "/_p4/signed-in" }, context);
 		await signIns.revoke({ person: ada.person, signIn: ada.signIn }, context);
 		assert.equal(await status(request(url)), 401);
-	});
-});
-
-/** Version 1 writes through an object of the sign-ins' own name, so the table is the same one. */
-const OldSignIns = local("sign-in.sign-ins", {
-	version: 1,
-	params: {},
-	members: { putOld: method(obj({})) },
-});
-
-/** Ada's sign-in as version 1 wrote it, with its token's secret. */
-const ADA = ids.person("ada");
-const OLD = ids.signIn("old-sign-in");
-const SECRET = "a-secret";
-const AT = ids.epochMs(Date.now());
-const OLD_ROW = {
-	id: OLD,
-	hash: hashToken(SECRET),
-	provider: "test",
-	subject: ADA,
-	label: "laptop",
-	kind: "browser" as const,
-	principal: { kind: "person" as const, id: ADA, name: "Ada", signIn: OLD },
-	person: ADA,
-	created: AT,
-	lastUsed: AT,
-};
-
-describe("an old store's sign-ins", () => {
-	it("sign in as before, read with the id as `signIn`, the times as `createdAt` and `lastUsedAt`, the person as `person`", async () => {
-		const dir = await mkdtemp(join(tmpdir(), "p4-sign-ins-v1-"));
-		const path = join(dir, "store.sqlite");
-		try {
-			const old = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
-			const errors: unknown[] = [];
-			const host = createHost<P4Principal>({
-				address: Server(),
-				principal: { kind: "server" },
-				principalKey: callerKey,
-				store: old,
-				onError: (error) => errors.push(error),
-			});
-			const facet = defineFacet((h) =>
-				h.serve(OldSignIns, (_params, self) => {
-					const table = self.table(SignInsTableV1);
-					return {
-						putOld: (_args, ctx) =>
-							self.tx(async (tx) => {
-								tx.put(table, OLD_ROW);
-								return null;
-							}, ctx),
-					};
-				}),
-			);
-			await host.load([{ name: SIGN_IN.name, facet }], context);
-			await (await host.get(OldSignIns, {}, context)).putOld({}, context);
-			await host.close(context);
-			await old.close(context);
-			assert.deepEqual(errors, []);
-			// The new code on that store: the table migrates as the store opens, its principal cells when read.
-			const now = await signInWorld(context, [], { at: path });
-			try {
-				const reopened = await now.host.get(SignIns, {}, context);
-				const principal = { kind: "person", person: ADA, name: "Ada", signIn: OLD };
-				// Read before the use below, which may write its last use.
-				const [row] = (await reopened.rows.ofPersonByLastUse.page({ person: ADA }, 10, context)).items;
-				assert.deepEqual([row?.signIn, row?.createdAt, row?.lastUsedAt, row?.principal], [OLD, AT, AT, principal]);
-				assert.deepEqual(await reopened.verify(`${OLD}.${SECRET}`, context), principal);
-			} finally {
-				await now.close(context);
-			}
-		} finally {
-			await rm(dir, { recursive: true, force: true });
-		}
 	});
 });

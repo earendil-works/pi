@@ -10,27 +10,16 @@
 // - holding a worker: its settled state answered, `stopped` with why; one that does not start, or does not settle
 // within   its bound, failed (p4's route keeps retrying a start it cannot make, so the bound decides: the plugin tier's
 // case   of p3 is this one); a cancel stays a cancel;
-// - an old store's catch-up rows (version 1: `failingSince`) read with it as `firstFailedAt`;
 // - a run: with backup on and a target, it waits for each due session's worker.
 
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
-import {
-	type Context,
-	BACKGROUND_CONTEXT as context,
-	defineFacet,
-	local,
-	method,
-	obj,
-	type SessionId,
-	unknown,
-	withCancel,
-} from "@earendil-works/p4/v1";
+import { type Context, BACKGROUND_CONTEXT as context, type SessionId, withCancel } from "@earendil-works/p4/v1";
 import { ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
-import { CatchUp, CaughtUp, CaughtUpV1, holdWorker, type WorkerHold } from "../catch-up.ts";
+import { CatchUp, holdWorker, type WorkerHold } from "../catch-up.ts";
 import { type BackupStatus, type BackupTargetId, SessionBackup } from "../contract.ts";
 import { BackupStore } from "../store.ts";
 import {
@@ -43,7 +32,6 @@ import {
 	targetOf,
 	withBackup,
 } from "./backup-world.ts";
-import { onStoreFile, withStoreFile } from "./store-file.ts";
 
 /** The sessions a test makes: `a` and `b` live, `c` archived. */
 type Sessions = { readonly a: SessionId; readonly b: SessionId; readonly c: SessionId };
@@ -381,64 +369,6 @@ describe("a run", () => {
 				(now) => now.waiting === 1,
 			);
 			assert.deepEqual(after.due, [b]);
-		});
-	});
-});
-
-/** Version 1 writes through an object of the catch-up's own name, so the table is the same one. */
-const OldCatchUp = local("backup.catch-up", { version: 1, params: {}, members: { put: method(obj({})) } });
-
-/** Reads the catch-up's table back as the new code defines it. */
-const NewCatchUp = local("backup.catch-up", {
-	version: 1,
-	params: {},
-	members: { read: method(obj({}), unknown()) },
-});
-
-describe("an old store's catch-up rows", () => {
-	it("read with `failingSince` as `firstFailedAt`", async () => {
-		const row = {
-			session: ids.session("s1"),
-			target: "t1" as BackupTargetId,
-			done: false,
-			failures: 2,
-			retryAt: ids.epochMs(1_700_000_060_000),
-			givenUp: false,
-		};
-		const failingSince = ids.epochMs(1_700_000_000_000);
-		await withStoreFile(async (path) => {
-			const old = defineFacet((host) =>
-				host.serve(OldCatchUp, (_params, self) => {
-					const rows = self.table(CaughtUpV1);
-					return {
-						put: (_args, ctx) =>
-							self.tx(async (tx) => {
-								tx.put(rows, { ...row, failingSince });
-								return null;
-							}, ctx),
-					};
-				}),
-			);
-			await onStoreFile(
-				path,
-				old,
-				async (host) => void (await (await host.get(OldCatchUp, {}, context)).put({}, context)),
-			);
-			const now = defineFacet((host) =>
-				host.serve(NewCatchUp, (_params, self) => {
-					const rows = self.table(CaughtUp);
-					return {
-						read: (_args, ctx) =>
-							self.tx(async (tx) => (await tx.get(rows, { session: row.session })) ?? null, ctx),
-					};
-				}),
-			);
-			await onStoreFile(path, now, async (host) => {
-				assert.deepEqual(await (await host.get(NewCatchUp, {}, context)).read({}, context), {
-					...row,
-					firstFailedAt: failingSince,
-				});
-			});
 		});
 	});
 });

@@ -26,7 +26,6 @@ import {
 	EpochMs,
 	epochNow,
 	eq,
-	evolveTable,
 	type FacetHost,
 	type Host,
 	invalid,
@@ -61,15 +60,15 @@ import { messages } from "./messages.ts";
 import { Turns } from "./turns.ts";
 
 /**
- * Every model provider (`thing`: its id; `provider`: its pi-ai provider's), how it signs in, its opaque Secrets token
- * and revision, when its last refresh failed (0: it did not), its model ids (`null`: all of the provider's), and which
- * server process holds it for a refresh (`""`: none).
+ * Every model provider (`provider`: its id; `providerType`: its pi-ai provider's), how it signs in, its opaque Secrets
+ * token and revision, when its last refresh failed (0: it did not), its model ids (`null`: all of the provider's), and
+ * which server process holds it for a refresh (`""`: none).
  */
-export const RowsV1 = defineTable("providers.model-providers", {
+const Rows = defineTable("providers.model-providers", {
 	version: 1,
 	columns: {
-		thing: ProviderId,
-		provider: ProviderTypeId,
+		provider: ProviderId,
+		providerType: ProviderTypeId,
 		method: json(SignInMethod, { version: 1 }),
 		token: str(),
 		revision: str(),
@@ -77,37 +76,28 @@ export const RowsV1 = defineTable("providers.model-providers", {
 		models: json(union([arr(ModelId), nul()]), { version: 1 }),
 		holder: str(),
 	},
-	key: ["thing"],
+	key: ["provider"],
 });
 
-/** Version 2: the model provider's id is `provider`, its pi-ai provider's `providerType`. */
-export const Rows = evolveTable(RowsV1, (t) => t.rename("provider", "providerType").rename("thing", "provider"));
-
-/** This Pi's device id (`id`), one row (`device` `"pi"`), made by the first sign-in that needs it. */
-export const DeviceV1 = defineTable("providers.device", {
+/** This Pi's device id (`device`), one row (`slot` `"pi"`), made by the first sign-in that needs it. */
+const Device = defineTable("providers.device", {
 	version: 1,
-	columns: { device: str(), id: DeviceId },
-	key: ["device"],
+	columns: { slot: str(), device: DeviceId },
+	key: ["slot"],
 });
 
-/** Version 2: the row's key is `slot` (`"pi"`), the device id `device`. */
-export const Device = evolveTable(DeviceV1, (t) => t.rename("device", "slot").rename("id", "device"));
-
-/** Safe metadata staged before a credential replacement crosses into Secrets (`thing`: the model provider's id). */
-export const PendingCredentialsV1 = defineTable("providers.pending-credentials", {
+/** Safe metadata staged before a credential replacement crosses into Secrets (`provider`: the model provider's id). */
+const PendingCredentials = defineTable("providers.pending-credentials", {
 	version: 1,
 	columns: {
-		thing: ProviderId,
+		provider: ProviderId,
 		operation: OperationId,
 		signIn: bool(),
 		expectedRevision: str(),
 		change: json(ProviderChange, { version: 1 }),
 	},
-	key: ["thing"],
+	key: ["provider"],
 });
-
-/** Version 2: the model provider's id is `provider`. */
-export const PendingCredentials = evolveTable(PendingCredentialsV1, (t) => t.rename("thing", "provider"));
 
 /** The one device row's slot. */
 const PI_SLOT = "pi";

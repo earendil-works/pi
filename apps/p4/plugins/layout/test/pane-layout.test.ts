@@ -275,7 +275,7 @@ describe("a tab bar's cost", { skip: BROWSER_SKIP }, () => {
 			const reads = async (n: number): Promise<number> => {
 				const keys = Array.from({ length: n }, (_, i) => `cost-${i}`);
 				const grid = {
-					tree: { kind: "group", id: "g1", tabs: keys, active: keys[0] },
+					tree: { kind: "group", paneGroup: "g1", tabs: keys, active: keys[0] },
 					tabs: Object.fromEntries(keys.map((key) => [key, { piece: [], view: "test-app.wide" }])),
 				};
 				// Stored before anything on the page reads it, then read by a new document (counted from its start).

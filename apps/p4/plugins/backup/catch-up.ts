@@ -32,7 +32,6 @@ import {
 	epochNow,
 	epochPlus,
 	eq,
-	evolveTable,
 	type FacetHost,
 	type Host,
 	inArray,
@@ -92,27 +91,24 @@ export const CatchUp = local("backup.catch-up", {
 	},
 });
 
-/** Version 1 of `CaughtUp`: when a session's failing began was `failingSince`. */
-export const CaughtUpV1 = defineTable("backup.caught-up", {
+/**
+ * Each session's catch-up with a target: the target's id, whether it is caught up (`done`), and else how many times it
+ * failed, since when (`firstFailedAt`), when it may be tried again (`retryAt`) and whether it was given up. One row per
+ * session: a row of another target counts as none.
+ */
+const CaughtUp = defineTable("backup.caught-up", {
 	version: 1,
 	columns: {
 		session: SessionId,
 		target: BackupTargetId,
 		done: bool(),
 		failures: int(),
-		failingSince: num<EpochMs>(),
+		firstFailedAt: num<EpochMs>(),
 		retryAt: num<EpochMs>(),
 		givenUp: bool(),
 	},
 	key: ["session"],
 });
-
-/**
- * Each session's catch-up with a target: the target's id, whether it is caught up (`done`), and else how many times it
- * failed, since when (`firstFailedAt`), when it may be tried again (`retryAt`) and whether it was given up. One row per
- * session: a row of another target counts as none. Version 2 names `failingSince` `firstFailedAt`.
- */
-export const CaughtUp = evolveTable(CaughtUpV1, (t) => t.rename("failingSince", "firstFailedAt"));
 
 /** How long a session may fail to catch up before it is given up. */
 const GIVE_UP_MS = 7 * 24 * 60 * 60 * 1000;

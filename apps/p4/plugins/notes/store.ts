@@ -10,7 +10,6 @@ import {
 	epochNow,
 	epochPlus,
 	eq,
-	evolveTable,
 	type FacetHost,
 	invalid,
 	json,
@@ -56,19 +55,19 @@ export const NotesStore = local("notes.store", {
 	},
 });
 
-/** Version 1 of `Rows`: the note's id was `id`, its time `at`. */
-export const RowsV1 = defineTable("notes.rows", {
+/** One row per note. Index `by_time`: a notebook's notes in the order they were written last. */
+const Rows = defineTable("notes.rows", {
 	version: 1,
-	columns: { notebook: NotebookId, id: NoteId, text: str(), at: EpochMs, author: json(Caller, { version: 1 }) },
-	key: ["notebook", "id"],
-	indexes: { by_time: ["notebook", "at"] },
+	columns: {
+		notebook: NotebookId,
+		note: NoteId,
+		text: str(),
+		writtenAt: EpochMs,
+		author: json(Caller, { version: 1 }),
+	},
+	key: ["notebook", "note"],
+	indexes: { by_time: ["notebook", "writtenAt"] },
 });
-
-/**
- * One row per note. Index `by_time`: a notebook's notes in the order they were written last. Version 2 names the
- * note's id `note` and its time `writtenAt`.
- */
-const Rows = evolveTable(RowsV1, (t) => t.rename("id", "note").rename("at", "writtenAt"));
 
 /** One row per notebook whose order someone set; no row means `newest`. */
 const Orders = defineTable("notes.orders", {

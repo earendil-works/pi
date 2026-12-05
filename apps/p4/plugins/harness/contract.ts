@@ -160,22 +160,9 @@ function escapeAttribute(value: string): string {
 export function inputAuthor(
 	entry: { readonly kind: string; readonly data?: unknown } | undefined,
 ): InputAuthor | undefined {
-	if (entry?.kind !== INPUT_ENTRY) return undefined;
-	// Cast: only the harness writes this kind, always with `InputData` (`inputDraft`), or with `StoredInputData`'s older
-	// person author in entries written before it.
-	const { author } = entry.data as StoredInputData;
-	// A stored entry's format, frozen in Durable's history: a person's author written as `{ kind: "person", id }` reads
-	// as the current shape.
-	return "id" in author ? { kind: "person", person: author.id, name: author.name } : author;
+	// Cast: only the harness writes this kind, always with `InputData` (`inputDraft`).
+	return entry?.kind === INPUT_ENTRY ? (entry.data as InputData).author : undefined;
 }
-
-/**
- * An input entry's data as stored: the current author, or a person's as entries written before typed ids name it
- * (`id` for `person`), which Durable keeps as committed.
- */
-type StoredInputData = {
-	readonly author: InputAuthor | { readonly kind: "person"; readonly id: PersonId; readonly name: string };
-};
 
 /**
  * What the sender of an input said: the parts of its user message after the sender block, which `inputDraft` always

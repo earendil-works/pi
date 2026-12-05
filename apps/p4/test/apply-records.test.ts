@@ -1,7 +1,7 @@
 // The last apply's record in the data directory (`src/apply-records.ts`): none before the first; each record reaches
 // its followers at once and its file after the writes before it; a reopened Pi reads the last record and numbers the
 // next one after it; a file that is no record is reported and read as none; a newer record is never replaced by an
-// older one's write; a record written before its time was named `appliedAt` (`at`) reads as the record it is.
+// older one's write.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -83,14 +83,5 @@ describe("the apply records", () => {
 		await writeFile(join(dataDir, "server", "last-apply.json"), "{");
 		assert.equal((await open()).followed.value, null);
 		assert.equal(reported.length, 2);
-	});
-
-	it("read a record written before its time was named `appliedAt` (`at`), and number on", async () => {
-		const { appliedAt, ...rest } = recordOf(4);
-		await writeFile(join(dataDir, "server", "last-apply.json"), JSON.stringify({ ...rest, at: appliedAt }));
-		const records = await open();
-		assert.deepEqual(records.followed.value, recordOf(4));
-		assert.equal(records.next(), 5);
-		assert.deepEqual(reported, []);
 	});
 });

@@ -5,6 +5,9 @@ edited in place. Chord refuses a store whose recorded version has another defini
 owning object fails `broken`, its data unread. For the things store that stops the Pi, as dropping a column from
 `things.secrets` at version 1 did.
 
+Until [ERNDL-1539](https://linear.app/earendil/issue/ERNDL-1539) lands, renames are made in place and deploys start
+from fresh data (Mario, 2026-12-05).
+
 ## What is stored, and what versions it
 
 | Stored | Its version | A change is |
@@ -21,10 +24,7 @@ An older store migrates when its object activates, one version at a time (a rest
 A brand changes nothing stored: `str<ThingId>()` is `str()` in the fingerprint, so typing a column's ids
 (names.md "Ids, keys and fields") bumps no version, and it is checked wherever the column is named (a key in
 `tx.get`, `update`, `delete` or a cache lookup, a condition such as `eq` or `inArray`): a swapped or plain id there
-doesn't compile. Renaming the column does: `things.links` version 2 renamed `of`
-to `kind`, `things.archive-clock` version 2 `last` to `archivedAt`, `things.invites` version 3 `expires` to
-`expiresAt`, each `evolveTable(previous, (t) => t.rename(from, to))` with its test (`plugins/things/test/tables.test.ts`,
-`people.test.ts`).
+doesn't compile. Renaming a column changes the fingerprint: an `evolveTable` step, unless made in place (above).
 
 ## A table: `evolveTable`
 
@@ -119,8 +119,8 @@ migrates no note, and a table changed beside it still needs `evolveTable`.
 
 Write rows with the old definition, close the store, open it with the new code, and read them back. Here notes'
 version 2 adds `pinned` (`evolveTable(RowsV1, (t) => t.add("pinned", bool({ default: false })))`); this one
-type-checks and passes (on main, the things store's `things.invites` has one: `plugins/things/test/people.test.ts`,
-"an old store's invite links"; `things.links` and `things.archive-clock` theirs in `tables.test.ts`):
+type-checks and passes (on main, the things store's `things.invites` version 2 has one:
+`plugins/things/test/people.test.ts`, "an old store's invite links"):
 
 ```ts
 // test/store.test.ts: version 1 writes through an object of the store's own name, so the table is the same one

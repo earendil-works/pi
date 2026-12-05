@@ -1,11 +1,10 @@
 // The backup store (`store.ts`), plugin tier, through its doors as their callers use them (the backup thing as the
 // owner, `SessionBackup` as a worker, `BackupsList`): a worker's reported state is stored only when it changes, and
 // refused for a session there is not; the owner sees the counts by state and the sessions in one state, the longest in
-// it first; a report in the same state writes nothing, another reason or error in the same kind keeps `since`; a
+// it first; a report in the same state writes nothing, another reason or error in the same kind keeps `changedAt`; a
 // session forgotten leaves its count; where backups go is kept with an id (the same place saved again keeps it; another
 // place or another type is a new target, every session due again there) and cleared, and a choice that does not open
-// is refused with why, the last good one kept. An old store's target and sessions (version 1: the target row's key
-// `id`, a session's `since`) read with the new names.
+// is refused with why, the last good one kept.
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -17,11 +16,8 @@ import {
 	contribute,
 	defineFacet,
 	isChordError,
-	local,
-	method,
 	obj,
 	type SessionId,
-	unknown,
 	until,
 } from "@earendil-works/p4/v1";
 import { ServerRuntime, type SessionSyncStore } from "@earendil-works/p4/v1/server";
@@ -33,14 +29,13 @@ import {
 	type BackupState,
 	type BackupStatus,
 	BackupsList,
-	type BackupTargetId,
 	type Counts,
 	type DeviceId,
 	SessionBackup,
 	type SessionBackupRow,
 	type StateKind,
 } from "../contract.ts";
-import { BackupStore, Sessions, SessionsV1, Targets, TargetsV1 } from "../store.ts";
+import { BackupStore } from "../store.ts";
 import { BackupTargets } from "../targets.ts";
 import {
 	asOwner,
@@ -54,7 +49,6 @@ import {
 	targetOf,
 	withBackup,
 } from "./backup-world.ts";
-import { onStoreFile, withStoreFile } from "./store-file.ts";
 
 /** Runs `test` with two sessions made in Pi. */
 async function withSessions(
@@ -365,68 +359,6 @@ describe("where backups go", () => {
 			for (const [choice, key] of cases) await refused(setTarget(world, choice), "invalid", key);
 			assert.deepEqual(await targetOf(world), chosen);
 			assert.deepEqual(chosen, { target: chosen?.target, ...good });
-		});
-	});
-});
-
-/** Version 1 writes through an object of the store's own name, so the tables are the same ones. */
-const OldStore = local("backup.store", { version: 1, params: {}, members: { put: method(obj({})) } });
-
-/** Reads the store's tables back as the new code defines them. */
-const NewStore = local("backup.store", {
-	version: 1,
-	params: {},
-	members: { read: method(obj({}), obj({ target: unknown(), session: unknown() })) },
-});
-
-describe("an old store's target and sessions", () => {
-	it("read with the target row's key as `slot` and a session's `since` as `changedAt`", async () => {
-		const session = ids.session("s1");
-		const target = "t1" as BackupTargetId;
-		const at = ids.epochMs(1_700_000_000_000);
-		const state = { kind: "synced" } as const;
-		await withStoreFile(async (path) => {
-			const old = defineFacet((host) =>
-				host.serve(OldStore, (_params, self) => {
-					const targets = self.table(TargetsV1);
-					const sessions = self.table(SessionsV1);
-					return {
-						put: (_args, ctx) =>
-							self.tx(async (tx) => {
-								tx.put(targets, { id: "pi", target, type: "folder", settings: { path: "/b" } });
-								tx.put(sessions, { session, kind: "synced", state, since: at });
-								return null;
-							}, ctx),
-					};
-				}),
-			);
-			await onStoreFile(
-				path,
-				old,
-				async (host) => void (await (await host.get(OldStore, {}, context)).put({}, context)),
-			);
-			const now = defineFacet((host) =>
-				host.serve(NewStore, (_params, self) => {
-					const targets = self.table(Targets);
-					const sessions = self.table(Sessions);
-					return {
-						read: (_args, ctx) =>
-							self.tx(
-								async (tx) => ({
-									target: (await tx.get(targets, { slot: "pi" })) ?? null,
-									session: (await tx.get(sessions, { session })) ?? null,
-								}),
-								ctx,
-							),
-					};
-				}),
-			);
-			await onStoreFile(path, now, async (host) => {
-				assert.deepEqual(await (await host.get(NewStore, {}, context)).read({}, context), {
-					target: { slot: "pi", target, type: "folder", settings: { path: "/b" } },
-					session: { session, kind: "synced", state, changedAt: at },
-				});
-			});
 		});
 	});
 });

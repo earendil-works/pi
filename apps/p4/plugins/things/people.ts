@@ -113,7 +113,7 @@ export const InvitesV1 = defineTable("things.invites", {
 		workspace: WorkspaceId,
 		role: str(),
 		name: str(),
-		expires: EpochMs,
+		expiresAt: EpochMs,
 		several: bool(),
 		group: GroupId,
 		by: json(SourceSchema, { version: 1 }),
@@ -121,7 +121,7 @@ export const InvitesV1 = defineTable("things.invites", {
 		redeemedBy: PersonId,
 	},
 	key: ["invite"],
-	indexes: { by_expiry: ["expires"], by_maker: ["byKey"], by_workspace: ["workspace"], by_group: ["group"] },
+	indexes: { by_expiry: ["expiresAt"], by_maker: ["byKey"], by_workspace: ["workspace"], by_group: ["group"] },
 });
 
 /**
@@ -134,10 +134,7 @@ export const InvitesV1 = defineTable("things.invites", {
  * group (a removed group's). Version 2: the name the inviter typed is their note (an old link's name kept as its
  * note), as the newcomer names themself.
  */
-export const InvitesV2 = evolveTable(InvitesV1, (t) => t.rename("name", "note"));
-
-/** Version 3: the link's expiry is `expiresAt` (was `expires`), as every time is named. */
-export const Invites = evolveTable(InvitesV2, (t) => t.rename("expires", "expiresAt"));
+export const Invites = evolveTable(InvitesV1, (t) => t.rename("name", "note"));
 
 /** An invite link's id (`<invite>.<secret>` is the link): made by `InviteWrites.create`. */
 export type InviteId = Brand<string, "invite">;

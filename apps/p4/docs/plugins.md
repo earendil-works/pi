@@ -77,7 +77,7 @@ export const NotesKind = defineThing("notes.notes", {
 
 ## 3. Serving it: the store and `thingServer`
 
-**The store** is a `local` with empty params, `<plugin>.store` (`notes/store.ts:36-154`): it owns the tables, keys rows
+**The store** is a `local` with empty params, `<plugin>.store` (`notes/store.ts:37-151`): it owns the tables, keys rows
 by thing id, reads through named queries, writes one transaction each, and checks no caller. An id, a key, a time or a
 kind name is its brand's schema from `/v1` (`ThingId`, `WorkspaceId`, `PartyKey`, `EpochMs`, `KindName`; your own
 `NoteId` from `str<NoteId>()`, its brand named `<plugin>.<noun>` so no other plugin's id passes for it, names.md "Ids,
@@ -89,11 +89,9 @@ name a wider one to compare as it: `inArray<ThingId>(r.machine, things)`).
 ```ts
 export type NoteId = Brand<string, "notes.note">;       // the plugin's own id: its contract's, named <plugin>.<noun>
 export const NoteId = str<NoteId>();
-// Version 1 named the note `id` and its time `at`; version 2 renames them (an old store's rows read as version 2).
-export const RowsV1 = defineTable("notes.rows", { version: 1,
-	columns: { notebook: NotebookId, id: NoteId, text: str(), at: EpochMs, author: json(Caller, { version: 1 }) },
-	key: ["notebook", "id"], indexes: { by_time: ["notebook", "at"] } });
-const Rows = evolveTable(RowsV1, (t) => t.rename("id", "note").rename("at", "writtenAt"));
+const Rows = defineTable("notes.rows", { version: 1,
+	columns: { notebook: NotebookId, note: NoteId, text: str(), writtenAt: EpochMs, author: json(Caller, { version: 1 }) },
+	key: ["notebook", "note"], indexes: { by_time: ["notebook", "writtenAt"] } });
 
 host.serve(NotesStore, (_params, self) => {
 	const rows = self.table(Rows);
@@ -344,7 +342,7 @@ methods: { change: method(…) }, ticks: { edit: { label, gives: ["change"] } }
 ## 10. Reference code
 
 Under `apps/p4/plugins/`.
-- **notes**: `contract.ts:68-105`, `store.ts:36-154`, `server.ts:32-64` (`thingServer`), `server.ts:88-109` (a list
+- **notes**: `contract.ts:68-105`, `store.ts:37-151`, `server.ts:32-64` (`thingServer`), `server.ts:88-109` (a list
   per caller with joined names), `server.ts:115-143` (a page read now), `messages.ts:11-36`, `web.tsx:11-22`.
 - **tools**: `contract.ts:14-25` (agents-only flag ticks, `nearest`), `server.ts:9-11` (the minimal `thingServer`).
 - **environments**: `contract.ts:29-54` (an interface, a kind implementing it), `contract.server.ts:38-77` (a

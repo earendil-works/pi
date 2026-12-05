@@ -104,7 +104,7 @@ async function treeNumbers(page: OpenedPage, made: Made): Promise<void> {
 async function tabNumbers(page: OpenedPage, made: Made): Promise<void> {
 	const keys = made.workspaces.map((workspace) => `w.${workspace}`);
 	const grid = {
-		tree: { kind: "group", id: "g1", tabs: keys, active: keys[0] },
+		tree: { kind: "group", paneGroup: "g1", tabs: keys, active: keys[0] },
 		tabs: Object.fromEntries(
 			keys.map((key, at) => [
 				key,

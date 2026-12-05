@@ -45,7 +45,7 @@ describe("withFocused", () => {
 
 describe("parseGrid", () => {
 	it("keeps the tabs both the tree and the states name, of the right shape", () => {
-		const tree = { kind: "group", id: "g1", tabs: ["w.a", "t.a.b", "bad key"], active: "w.a" };
+		const tree = { kind: "group", paneGroup: "g1", tabs: ["w.a", "t.a.b", "bad key"], active: "w.a" };
 		const grid = parseGrid({
 			tree,
 			tabs: {
@@ -56,14 +56,13 @@ describe("parseGrid", () => {
 			},
 		});
 		assert.deepEqual(Object.keys(grid?.tabs ?? {}), ["w.a", "t.a.b"]);
-		// A grid stored before groups were named `paneGroup` reads its `id` as one (the layout's `parsePaneTree`).
 		assert.deepEqual(grid?.tree, { kind: "group", paneGroup: "g1", tabs: ["w.a", "t.a.b"], active: "w.a" });
 	});
 
 	it("refuses what isn't a grid", () => {
 		for (const value of [null, 1, "x", { tree: 1, tabs: {} }, { tree: { kind: "group" } }])
 			assert.equal(parseGrid(value), undefined);
-		const tree = { kind: "group", id: "g1", tabs: ["w.a"], active: "w.a" };
+		const tree = { kind: "group", paneGroup: "g1", tabs: ["w.a"], active: "w.a" };
 		assert.deepEqual(parseGrid({ tree, tabs: { "w.a": { settings: "yes", piece: [] } } })?.tabs, {});
 	});
 });

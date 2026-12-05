@@ -15,7 +15,6 @@ import {
 	defineColumns,
 	defineTable,
 	EpochMs,
-	evolveTable,
 	type GroupId,
 	ItemKey,
 	int,
@@ -175,15 +174,12 @@ export function pathOf(pathText: WorkspacePath): WorkspaceId[] {
  * workspace's things of one (the one-per-workspace check of a nearest-stacking kind; "things implementing X here" is
  * the kinds implementing X, from the registry, over it).
  */
-export const LinksV1 = defineTable("things.links", {
+export const Links = defineTable("things.links", {
 	version: 1,
-	columns: { workspace: WorkspaceId, thing: ThingId, of: KindName, ...ARCHIVED_AT },
+	columns: { workspace: WorkspaceId, thing: ThingId, kind: KindName, ...ARCHIVED_AT },
 	key: ["workspace", "thing"],
-	indexes: { by_thing: ["thing"], by_kind: ["workspace", "of"], live: ["archivedAt", "workspace", "thing"] },
+	indexes: { by_thing: ["thing"], by_kind: ["workspace", "kind"], live: ["archivedAt", "workspace", "thing"] },
 });
-
-/** Version 2: the thing's kind is `kind` (was `of`), as every kind name is called. */
-export const Links = evolveTable(LinksV1, (t) => t.rename("of", "kind"));
 
 /**
  * Each secret associated with an ordinary Thing, including Pi's fixed vault and encrypted-value reference. Things
@@ -302,14 +298,11 @@ export const KindForms = defineTable("things.kind-forms", {
  * The last archive's value (`archive.ts`): one row. An archive takes the clock's time, or one past the last value when
  * the clock went back, so no two archives share a value and a restore brings back exactly what its archive took.
  */
-export const ArchiveClockV1 = defineTable("things.archive-clock", {
+export const ArchiveClock = defineTable("things.archive-clock", {
 	version: 1,
-	columns: { clock: str(), last: EpochMs },
+	columns: { clock: str(), archivedAt: EpochMs },
 	key: ["clock"],
 });
-
-/** Version 2: the last archive's value is `archivedAt` (was `last`), as the rows it stamps call it. */
-export const ArchiveClock = evolveTable(ArchiveClockV1, (t) => t.rename("last", "archivedAt"));
 
 /** A thing or party from above, shown or hidden in a workspace by hand. By item: a deleted thing's switches. */
 export const Switches = defineTable("things.switches", {

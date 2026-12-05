@@ -180,8 +180,8 @@ schema, refused by TypeScript where another brand belongs. Each is a type and a 
 - Contract params stay generic (`THING_PARAMS = { workspace: WorkspaceId, thing: ThingId }`); the typed entry points
   narrow: `useThing(Kind, workspace, thing: IdOf<typeof Kind>)`, `useThingAs`, `thingAs`, a kind's `implement` and
   hooks (`thing: IdOf<typeof Kind>`).
-- No stored data changes for a brand (no version bump); a renamed table column is an `evolveTable` version with the
-  test that opens the old store.
+- No stored data changes for a brand (no version bump). The renames of this pass were made in place: until
+  [ERNDL-1539](https://linear.app/earendil/issue/ERNDL-1539) lands, deploys start from fresh data (data.md).
 
 Each entry point lists p4's own names here exhaustively, types included, and names what it re-exports, each surface
 with its members or as a whole module. The base exports only what exists today (the base's names and the re-exports
@@ -725,8 +725,7 @@ inputDraft({ kind: "person", person: "p1", name: "Anna" }, "check the build");
   name live by id (section 18). Whoever may read a transcript sees the names of everyone in it.
 - **The sender block** (`senderText`) is written only by the harness, every value escaped, its attributes in a fixed
   order per kind (the same sender is the same text). Nothing reads it back: readers take the author from the entry
-  (`inputAuthor`, which also reads a person's author as entries written before typed ids stored it: `{ kind: "person",
-  id }`) and what was said from the parts after the block (`saidParts`: by position, never by parsing, so
+  (`inputAuthor`) and what was said from the parts after the block (`saidParts`: by position, never by parsing, so
   words a person typed that look like a block stay theirs).
 - **The prompt:** the harness's own extension `harness.inputs` gives the section `senders`, installed right after code
   mode and before every part's sections; its text is fixed, so it costs no prompt cache: p4 starts each input from a
@@ -4204,14 +4203,12 @@ or the server; `NotesOrder`, `"newest" | "oldest"`; `NotesPage { order, rows, ne
 /** A note as stored: the author as their admission said (a person's id, not their name). */
 export const StoredNote = obj({ note: NoteId, text: str(), writtenAt: EpochMs, author: Caller });
 
-/** Version 1: the note's id was `id`, its time `at`; version 2 renames them (an old store's rows read as version 2). */
-export const RowsV1 = defineTable("notes.rows", {
+const Rows = defineTable("notes.rows", {
   version: 1,
-  columns: { notebook: NotebookId, id: NoteId, text: str(), at: EpochMs, author: json(Caller, { version: 1 }) },
-  key: ["notebook", "id"],
-  indexes: { by_time: ["notebook", "at"] },
+  columns: { notebook: NotebookId, note: NoteId, text: str(), writtenAt: EpochMs, author: json(Caller, { version: 1 }) },
+  key: ["notebook", "note"],
+  indexes: { by_time: ["notebook", "writtenAt"] },
 });
-const Rows = evolveTable(RowsV1, (t) => t.rename("id", "note").rename("at", "writtenAt"));
 // Orders ("notes.orders"): { notebook, order }, keyed by notebook.
 
 host.serve(NotesStore, (_params, self) => {

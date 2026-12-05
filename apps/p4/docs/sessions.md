@@ -55,8 +55,8 @@ tick. Archiving the session needs Link on its parent (`archiveWorkspace`), never
   `making` writes its row and the session's own folder (never deleted); `deleted` stops the worker, then the rows.
 - **Its ids:** A's id is an `AgentThingId` (`IdOf<typeof AgentKind>`, `/v1`), its rows' `agentThing`; the session's
   a `SessionId` (`sessionOf(workspace)` where a session's workspace is known as one); a defaults thing's a
-  `SessionDefaultsId`, its row's `sessionDefaults`. The tables are at version 2 (`agentThing`, `lastMessageAt`,
-  `lastActivityAt`, a busy run's `startedAt`, `sessionDefaults`), version 1 their history base (data.md).
+  `SessionDefaultsId`, its row's `sessionDefaults`; times are `lastMessageAt`, `lastActivityAt`, a busy run's
+  `startedAt`.
 
 ### Models and locations
 

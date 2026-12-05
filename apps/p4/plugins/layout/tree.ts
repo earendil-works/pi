@@ -203,9 +203,7 @@ function parsedNode(value: unknown): PaneNode | undefined {
 	if (typeof value !== "object" || value === null) return undefined;
 	const node = value as Record<string, unknown>;
 	if (node.kind === "group") {
-		const { tabs, active } = node;
-		// A tree stored before a group's id was named `paneGroup` names it `id`: its layout is kept.
-		const paneGroup = node.paneGroup ?? node.id;
+		const { paneGroup, tabs, active } = node;
 		if (typeof paneGroup !== "string" || !Array.isArray(tabs) || !tabs.every((tab) => typeof tab === "string")) {
 			return undefined;
 		}

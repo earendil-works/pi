@@ -10,7 +10,6 @@ import {
 	type Ctx,
 	defineTable,
 	eq,
-	evolveTable,
 	type FacetHost,
 	idOf,
 	inArray,
@@ -33,24 +32,21 @@ import { thingServer } from "@earendil-works/p4/v1/server";
 import { SessionDefaults, SessionDefaultsId, SessionDefaultsKind } from "./contract.ts";
 import { machineOf, providerOf } from "./tables.ts";
 
-/** Version 1 of `Rows` (its history base). */
-export const RowsV1 = defineTable("sessions.defaults", {
+/**
+ * Each defaults thing's values, and the things they name (`machine`, `provider`: `NO_MACHINE`, `NO_PROVIDER` for none;
+ * indexes `by_machine`, `by_provider`).
+ */
+const Rows = defineTable("sessions.defaults", {
 	version: 1,
 	columns: {
-		thing: SessionDefaultsId,
+		sessionDefaults: SessionDefaultsId,
 		defaults: json(SessionDefaults, { version: 1 }),
 		machine: str<MachineId>(),
 		provider: str<ProviderId>(),
 	},
-	key: ["thing"],
-	indexes: { by_machine: ["machine", "thing"], by_provider: ["provider", "thing"] },
+	key: ["sessionDefaults"],
+	indexes: { by_machine: ["machine", "sessionDefaults"], by_provider: ["provider", "sessionDefaults"] },
 });
-
-/**
- * Each defaults thing's values, and the things they name (`machine`, `provider`: `NO_MACHINE`, `NO_PROVIDER` for none;
- * indexes `by_machine`, `by_provider`). Version 2: the defaults thing is `sessionDefaults` (was `thing`).
- */
-export const Rows = evolveTable(RowsV1, (t) => t.rename("thing", "sessionDefaults"));
 
 /** A defaults thing as a move's report reads it: its id and the things its values name (none: `NO_MACHINE`, ...). */
 export const DefaultsNames = obj({

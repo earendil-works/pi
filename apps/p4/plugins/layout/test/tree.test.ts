@@ -2,8 +2,7 @@
 // group exists), moving within and between groups, splitting at each edge (merging into a split of the same
 // direction), closing with the neighbour activated and empty groups collapsed, resizing clamped to the smallest share
 // (or what a side has, where a split of many children leaves the pair less: no share reaches 0, a tiny share beside a
-// large one included, the tree still reads back), keeping only known panes, and reading a tree from untrusted JSON
-// (one stored before a group's id was named `paneGroup` too).
+// large one included, the tree still reads back), keeping only known panes, and reading a tree from untrusted JSON.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -262,11 +261,6 @@ describe("keeping and reading", () => {
 		assert.equal(parsePaneTree({ ...TWO, children: [TWO.children[1], TWO.children[1]] }), undefined);
 		// An active tab that is none of the tabs: the first is active.
 		assert.equal(groupOf(parsePaneTree({ kind: "group", paneGroup: "g1", tabs: ["a"], active: "z" })!, A)?.active, A);
-	});
-
-	it("reads a tree stored before a group's id was named `paneGroup` (`id`), its layout kept", () => {
-		const stored = JSON.parse(JSON.stringify(TWO).replaceAll('"paneGroup"', '"id"'));
-		assert.deepEqual(parsePaneTree(stored), TWO);
 	});
 });
 

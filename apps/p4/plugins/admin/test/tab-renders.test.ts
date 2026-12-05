@@ -37,8 +37,8 @@ function sideBySide(a: string, b: string, state: object): object {
 			kind: "split",
 			direction: "row",
 			children: [
-				{ kind: "group", id: "g1", tabs: [a], active: a },
-				{ kind: "group", id: "g2", tabs: [b], active: b },
+				{ kind: "group", paneGroup: "g1", tabs: [a], active: a },
+				{ kind: "group", paneGroup: "g2", tabs: [b], active: b },
 			],
 			sizes: [0.5, 0.5],
 		},
@@ -107,7 +107,7 @@ describe("Super Admin's tabs render only what changed", { skip: BROWSER_SKIP }, 
 			const coding = `w.${world.coding}`;
 			const p3 = `w.${world.p3}`;
 			await storeGrid(page, world.person.anna, {
-				tree: { kind: "group", id: "g1", tabs: [family, coding, p3], active: family },
+				tree: { kind: "group", paneGroup: "g1", tabs: [family, coding, p3], active: family },
 				tabs: { [family]: ON_PROBE, [coding]: ON_PROBE, [p3]: ON_PROBE },
 			});
 			await page.open(`/-/${family}~v.${PROBE}?app=admin.app`);
@@ -177,7 +177,7 @@ describe("Super Admin's tabs render only what changed", { skip: BROWSER_SKIP }, 
 				const coding = `w.${world.coding}`;
 				const record = JSON.stringify(`p4.grid.${world.person.anna}.admin.home`);
 				await storeGrid(page, world.person.anna, {
-					tree: { kind: "group", id: "g1", tabs: [family, coding], active: family },
+					tree: { kind: "group", paneGroup: "g1", tabs: [family, coding], active: family },
 					tabs: { [family]: ON_PROBE, [coding]: { settings: false, piece: [] } },
 				});
 				await page.open(`/-/${family}~v.${PROBE}?app=admin.app`);

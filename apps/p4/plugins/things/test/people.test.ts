@@ -2,7 +2,7 @@
 // after the machine's user and marked, once (a reload or a restart makes no second); persons made by a source, with no
 // owner flag; groups and their members, one row per source (another source's row keeps a person in), and
 // `removeMember` keeping a provider's and a share's rows (theirs to rewrite); an old store's invite links (version 1 of
-// `things.invites`: the name the inviter typed, `expires`) read with that text as their note and the time as `expiresAt`.
+// `things.invites`, the name the inviter typed) read with that text as their note.
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -127,7 +127,7 @@ const OldStore = local("things.store", {
 const EXPIRES = ids.epochMs(4_000_000_000_000);
 
 describe("an old store's invite links", () => {
-	it("open with the name the inviter typed as their note and their expiry as `expiresAt`", async () => {
+	it("open with the name the inviter typed as their note", async () => {
 		const dir = await mkdtemp(join(tmpdir(), "p4-invites-v1-"));
 		const path = join(dir, "store.sqlite");
 		try {
@@ -152,7 +152,7 @@ describe("an old store's invite links", () => {
 									workspace: ids.workspace("w"),
 									role: "member",
 									name,
-									expires: EXPIRES,
+									expiresAt: EXPIRES,
 									several: false,
 									group: ids.group(""),
 									by: BY,
@@ -176,7 +176,6 @@ describe("an old store's invite links", () => {
 				const [row] = now.rows("invites");
 				assert.equal(row?.note, "for Leo");
 				assert.equal(Object.hasOwn(row!, "name"), false);
-				assert.deepEqual([row?.expiresAt, Object.hasOwn(row!, "expires")], [EXPIRES, false]);
 			} finally {
 				await now.close(context);
 			}
