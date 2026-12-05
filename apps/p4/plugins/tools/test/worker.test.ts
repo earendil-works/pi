@@ -11,7 +11,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { type Ctx, BACKGROUND_CONTEXT as context, type P4Principal, until } from "@earendil-works/p4/v1";
+import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	type P4Principal,
+	until,
+	withAbortSignal,
+} from "@earendil-works/p4/v1";
 import {
 	createCodingTools,
 	type HarnessPart,
@@ -173,6 +179,35 @@ describe("the coding tools' harness part", () => {
 			await reloaded;
 		});
 	});
+
+	// Astra, round 1: a call waiting out `loading` ends with its caller's cancellation, or refused with its reference.
+	for (const why of ["aborted", "ended"] as const) {
+		it(`stops a call waiting on a loading reference when ${why}, running nothing`, async () => {
+			const tools = await n.thingIn(n.pi);
+			await giving([tools], async (part, ctx, [held]) => {
+				const controller = new AbortController();
+				const canceled = new Error("caller canceled");
+				const loading = until(held!.ref.state, (state) => state.kind === "loading", within("the reload", ctx));
+				const reloaded = n.reload();
+				await loading;
+				const api = { env: new NodeExecutionEnv({ cwd: folder }), diagnostic: () => {}, output: () => {} };
+				const args = { path: "marker", content: "x" };
+				const writing = toolOf(part, "write").execute(
+					args as never,
+					api as never,
+					withAbortSignal(controller.signal, context),
+				);
+				if (why === "aborted") controller.abort(canceled);
+				else held!.ref.release();
+				await assert.rejects(
+					writing,
+					why === "aborted" ? (error: unknown) => error === canceled : /no longer given/,
+				);
+				await reloaded;
+				await assert.rejects(readFile(join(folder, "marker")), { code: "ENOENT" });
+			});
+		});
+	}
 
 	it("refuses a call once the holding let the thing go, its reference ended", async () => {
 		const tools = await n.thingIn(n.pi);

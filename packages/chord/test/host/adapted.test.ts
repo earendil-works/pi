@@ -1156,6 +1156,36 @@ describe("reload: a released reference's last values go with it while another ve
 	});
 });
 
+describe("an older version's key at its reference's end (ERNDL-1536)", () => {
+	// Astra, round 1: the end released the at(key) pin first, whose last-holder release read the key again after the
+	// release had dropped the version's mapping.
+	it("releasing the last v1 binding keeps the adapted key's last value for its live derive", async () => {
+		const View = local("test.adapted-key", { version: 1, params: { key: str() }, members: { title: str() } });
+		const host = createHost({ onError: () => {} });
+		let release!: () => void;
+		const facet = defineFacet((h) => {
+			serveV2(h);
+			h.serve(View, ({ key }, self) => {
+				const dep = self.get(NotesV1, {});
+				release = dep.release;
+				const pin = dep.notes.at(key);
+				return { title: self.derive([pin], ([value]) => value.title) };
+			});
+		});
+		await host.load([{ name: "@test/app", facet }], context);
+		try {
+			const current = await host.get(NotesV2, {}, context);
+			await current.add({ text: "a", tag: "tag" }, context);
+			const view = await host.get(View, { key: "a" }, context);
+			expect(view.title.value).toBe("a");
+			release();
+			expect([view.state.value.kind, view.title.value]).toEqual(["live", "a"]);
+		} finally {
+			await host.close(context);
+		}
+	});
+});
+
 describe("reload: stopping a keyed watch drops its pin and last value while its reference waits (fix round 4)", () => {
 	it("drops a stopped key's document while its reference still waits (Sol)", async () => {
 		const K1 = local("app.waiting.key", {

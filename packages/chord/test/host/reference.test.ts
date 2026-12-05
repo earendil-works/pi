@@ -462,15 +462,16 @@ describe("remote references", () => {
 });
 
 describe("a member handle taken before the grant (ERNDL-1536)", () => {
-	// Astra, round 1: the end walked the last grant's members only, so the handle's own failure became the end's error.
-	it("keeps its own failure after the release, its getter answering undefined", async () => {
-		const Two = remote("test.two", {
-			version: 1,
-			params: {},
-			hostAddress: () => Server(),
-			state: { n: int() },
-			ticks: { counter: { gives: ["n"] } },
-		});
+	const Two = remote("test.two", {
+		version: 1,
+		params: {},
+		hostAddress: () => Server(),
+		state: { n: int() },
+		ticks: { counter: { gives: ["n"] } },
+	});
+
+	/** A reference to `Two` bound without its tick, and the handle of `n` taken before its first binding. */
+	async function ungranted() {
 		const h = createHost<TestPrincipal>({ address: Server(), principal: { kind: "owner" }, onError: () => {} });
 		const facet = defineFacet<TestPrincipal>((host) =>
 			host.serve(Two, () => ({ n: () => constant(7) }), { admit: () => constant(allow({})) }),
@@ -481,9 +482,24 @@ describe("a member handle taken before the grant (ERNDL-1536)", () => {
 		const n = ref.n!;
 		await h.reload([{ name: "@test/app", facet }], context);
 		await waitLive(ref);
+		return { h, ref, n };
+	}
+
+	// Astra, round 1: the end walked the last grant's members only, so the handle's own failure became the end's error.
+	it("read before the release, keeps its own failure after it, its getter answering undefined", async () => {
+		const { h, ref, n } = await ungranted();
 		expect(() => n.value).toThrow(/has not granted/);
 		ref.release();
 		expect(() => n.value).toThrow(/has not granted/);
+		expect(ref.n).toBeUndefined();
+		await h.close(context);
+	});
+
+	// Astra, round 1 (part C): a handle never read made no source, so the end had nothing of it to keep.
+	it("never read before the release, fails after it as it would have before", async () => {
+		const { h, ref, n } = await ungranted();
+		ref.release();
+		expect(() => n.value).toThrow('test.two has not granted "n"');
 		expect(ref.n).toBeUndefined();
 		await h.close(context);
 	});
@@ -706,7 +722,21 @@ describe("keyed state members (slice 6a §12)", () => {
 		expect(refs).toHaveLength(1);
 		await expectCollected(...chordObjects.slice(from));
 		const at = pinned[0] as unknown as Watchable<unknown>;
-		expect(at.value).toEqual({ title: "x" });
+		// A read of what it kept makes no error (Astra, round 1: the released error was made for every read).
+		let made = 0;
+		Object.defineProperty(ChordError.prototype, "name", {
+			configurable: true,
+			set() {
+				made++;
+			},
+		});
+		try {
+			expect(at.value).toEqual({ title: "x" });
+			expect(at.value).toEqual({ title: "x" });
+		} finally {
+			Reflect.deleteProperty(ChordError.prototype, "name");
+		}
+		expect(made).toBe(0);
 		expect(await rejection(at.watch(context))).toMatchObject({ code: "released" });
 	});
 

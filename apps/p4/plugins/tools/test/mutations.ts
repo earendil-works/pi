@@ -105,6 +105,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "write is no longer given here",
 	},
 	{
+		rule: "a reference ending while a call waits out loading refuses the call",
+		file: `${T}/worker.ts`,
+		find: "\t} catch {\n\t\tcontext.abortSignal?.throwIfAborted();\n\t}",
+		replace: "\t} finally {\n\t}",
+		tests: WORKER,
+		fails: "no longer given",
+	},
+	{
 		rule: "read fits images with the worker's image processor",
 		file: `${T}/worker.ts`,
 		find: "createCodingTools({ images })",

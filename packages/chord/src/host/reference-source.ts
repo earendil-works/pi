@@ -188,7 +188,10 @@ export class ReferenceSource extends Source implements Dependent {
 	get value(): JsonValue {
 		const state = this.#state;
 		// Ended: what a read gave then, followed or not.
-		if (state.kind === "ended") return readKept(state.kept, state.error);
+		if (state.kind === "ended") {
+			if (state.kept === undefined) throw state.error;
+			return readKept(state.kept);
+		}
 		if (this.#asleep) throw this.#notFollowed();
 		switch (state.kind) {
 			case "bound":
@@ -499,9 +502,8 @@ export class ReferenceSource extends Source implements Dependent {
 	}
 }
 
-/** A read of a kept state: its value, its failure thrown; none throws `ended`, its reference's end. */
-export function readKept(kept: Kept | undefined, ended: ChordError): JsonValue {
-	if (kept === undefined) throw ended;
+/** A read of a kept state: its value, or its failure thrown. */
+export function readKept(kept: Kept): JsonValue {
 	if (kept.kind === "failed") throw kept.error;
 	return kept.value;
 }
