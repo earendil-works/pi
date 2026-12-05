@@ -14,7 +14,7 @@ import {
 	type P4Principal,
 	str,
 } from "@earendil-works/p4/v1";
-import { type TestedPlugin, testPlugin } from "@earendil-works/p4/v1/testing";
+import { ids, type TestedPlugin, testPlugin } from "@earendil-works/p4/v1/testing";
 
 /** The worker's idle time in the test. */
 const IDLE_MS = 1000;
@@ -62,7 +62,7 @@ describe("the runner plugin on a worker", () => {
 			fileURLToPath(new URL("../", import.meta.url)),
 			{
 				kind: "worker",
-				session: "s",
+				session: ids.session("s"),
 				idleMs: IDLE_MS,
 				close: () => void closes++,
 				stubs: [{ name: "test.gate", facet: gateFacet(entered, open) }],

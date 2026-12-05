@@ -36,10 +36,7 @@ export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
 		() => write && ((note: NoteId, text: string) => run((ctx) => write.edit({ note, text }, ctx))),
 		[write, run],
 	);
-	const onRemove = useMemo(
-		() => write && ((note: NoteId) => run((ctx) => write.remove({ note }, ctx))),
-		[write, run],
-	);
+	const onRemove = useMemo(() => write && ((note: NoteId) => run((ctx) => write.remove({ note }, ctx))), [write, run]);
 	return (
 		<section className={styles.part}>
 			{write && <AddNote onAdd={(text) => action.run((ctx) => write.add({ text }, ctx))} />}

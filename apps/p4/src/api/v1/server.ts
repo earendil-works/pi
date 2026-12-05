@@ -302,26 +302,26 @@ export type WorkerRunner = {
 	 * the route refuses it (`StartedWorker`).
 	 */
 	start(address: Address<typeof Session>, context: Context): Promise<StartedWorker>;
-	/** Stops the worker of session `id`, if one runs; resolves once it exited. */
-	stop(id: string): Promise<void>;
-	/** Clears session `id`'s failure: it starts again on its next hold (now, when held). */
-	retry(id: string): void;
+	/** Stops the worker of session `session`, if one runs; resolves once it exited. */
+	stop(session: SessionId): Promise<void>;
+	/** Clears session `session`'s failure: it starts again on its next hold (now, when held). */
+	retry(session: SessionId): void;
 	/**
-	 * Stops session `id`'s worker, if one runs, and deletes what its workers keep here (their directory): the session
-	 * is gone. Resolves once it is deleted; a failure rejects, and the caller tries again. An id that names no session
-	 * (empty, a path) is refused (`invalid`) before anything stops or is deleted. `context`'s abort rejects at once (the
-	 * stop goes on without the caller) and nothing is deleted after it; a deletion begun before it finishes, and the call
-	 * resolves.
+	 * Stops session `session`'s worker, if one runs, and deletes what its workers keep here (their directory): the
+	 * session is gone. Resolves once it is deleted; a failure rejects, and the caller tries again. An id that names no
+	 * session (empty, a path) is refused (`invalid`) before anything stops or is deleted. `context`'s abort rejects at
+	 * once (the stop goes on without the caller) and nothing is deleted after it; a deletion begun before it finishes,
+	 * and the call resolves.
 	 */
-	remove(id: string, context: Context): Promise<void>;
+	remove(session: SessionId, context: Context): Promise<void>;
 	/**
 	 * The ids of the sessions whose workers keep something here (a directory each, named by a session id): what a sweep
 	 * of sessions gone reads. `context`'s abort rejects (a runner whose storage is remote never keeps its caller
 	 * waiting past it).
 	 */
-	stored(context: Context): Promise<readonly string[]>;
-	/** What runs: each session's worker by id, `running` or `failed` with the reason. */
-	state(): Readonly<Record<string, WorkerState>>;
+	stored(context: Context): Promise<readonly SessionId[]>;
+	/** What runs: each session's worker by its id, `running` or `failed` with the reason. */
+	state(): Readonly<Record<SessionId, WorkerState>>;
 	/**
 	 * The process ids of every worker process it started that has not exited yet (starting, running, stopping, one that
 	 * said it leaves), also while it closes: what `p4 stop` kills when the server does not stop.

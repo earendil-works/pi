@@ -7,11 +7,17 @@
 // the agent's own reference keeps its pages; `notes_write` adds, edits, removes and sets the order, refused where Write
 // is not given (also when taken back after the tools were offered) and for an id that is no notebook of the agent's.
 
-import { ids } from "@earendil-works/p4/v1/testing";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { type Ctx, BACKGROUND_CONTEXT as context, type P4Principal, until, type WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	type P4Principal,
+	until,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import type { HarnessPart, HeldThing } from "@earendil-works/p4/v1/worker";
 import { within } from "../../../test/until.ts";
 import { type KindServer, kindServer, runTool, toolNames } from "../../things/test/kind-server.ts";

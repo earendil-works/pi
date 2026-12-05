@@ -115,9 +115,7 @@ describe("an old store's notes", () => {
 				async (host) => {
 					const store = await host.get(NotesStore, {}, context);
 					const page = await store.notes.of.page({ notebook: A, order: "newest" }, 10, context);
-					assert.deepEqual(page.items, [
-						{ note: OLD_NOTE.id, text: "hi", writtenAt: OLD_NOTE.at, author: ANN },
-					]);
+					assert.deepEqual(page.items, [{ note: OLD_NOTE.id, text: "hi", writtenAt: OLD_NOTE.at, author: ANN }]);
 				},
 			);
 		} finally {

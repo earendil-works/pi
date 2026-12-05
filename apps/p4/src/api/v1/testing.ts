@@ -303,7 +303,7 @@ export type TestServer = {
 	 */
 	token(principal: P4Principal): string;
 	/** Each session's worker as the runner the base uses sees it (the one runner with the wraps over it). */
-	workers(context: Context): Promise<Readonly<Record<string, WorkerState>>>;
+	workers(context: Context): Promise<Readonly<Record<SessionId, WorkerState>>>;
 	/**
 	 * Builds the changed plugins and rolls them out through the base's one apply path, as `p4 apply` does: the rollout,
 	 * the base files that need a restart, whether every base was compared, and the apply's record.

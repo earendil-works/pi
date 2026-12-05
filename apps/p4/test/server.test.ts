@@ -438,7 +438,7 @@ describe("the route's start of a worker", () => {
 		);
 		const { running } = await server(t, [{ name: "test.gating", facet: gating }], HELD);
 		const { host } = running.runtime;
-		const id = "refused";
+		const id = ids.session("refused");
 		const worker = host.hold(Held, { session: id }, context);
 		await entered.promise;
 		const runner = await running.runner.now(context);
@@ -570,7 +570,7 @@ describe("a restart the runner asks while the route has not settled the session'
 			}
 			return current;
 		};
-		const id = "slow";
+		const id = ids.session("slow");
 		const holder = runtime.host.hold(Held, { session: id }, context);
 		t.after(() => holder.release());
 		await reading.promise;
@@ -590,7 +590,7 @@ describe("a restart the runner asks while the route has not settled the session'
 			const gate = Promise.withResolvers<void>();
 			t.after(() => gate.resolve());
 			const { running } = await server(t, [{ name: "test.late", facet: late(entered, gate) }], HELD);
-			const id = "late";
+			const id = ids.session("late");
 			let holder = running.runtime.host.hold(Held, { session: id }, context);
 			t.after(() => holder.release());
 			await entered.promise;
@@ -661,7 +661,7 @@ describe("a restart the runner asks while the route has not settled the session'
 			})),
 		);
 		const { running } = await server(t, [{ name: "test.eof", facet: eof }], HELD);
-		const id = "eof";
+		const id = ids.session("eof");
 		const holder = running.runtime.host.hold(Held, { session: id }, context);
 		t.after(() => holder.release());
 		await hello.promise;
@@ -685,7 +685,7 @@ describe("a restart the runner asks while the route has not settled the session'
 				t.after(() => gate.resolve());
 				const builtIn = await builtInCopy(t);
 				const { running } = await server(t, [{ name: "test.late", facet: late(entered, gate) }], HELD, builtIn);
-				const id = "pending";
+				const id = ids.session("pending");
 				const holder = running.runtime.host.hold(Held, { session: id }, context);
 				t.after(() => holder.release());
 				const old = (await running.runner.now(context)) ?? assert.fail("no runner");
@@ -785,7 +785,7 @@ describe("a restart the runner asks while the route has not settled the session'
 		);
 		const { running } = await server(t, [{ name: "test.port-bridge", facet: broker }], HELD);
 		const runner = (await running.runner.now(context)) ?? assert.fail("no runner");
-		const id = "relay";
+		const id = ids.session("relay");
 		const holder = running.runtime.host.hold(Held, { session: id }, context);
 		t.after(() => holder.release());
 		await eventually(
@@ -818,7 +818,7 @@ describe("a restart the runner asks while the route has not settled the session'
 		const gate = Promise.withResolvers<void>();
 		t.after(() => gate.resolve());
 		const { running } = await server(t, [{ name: "test.late", facet: late(entered, gate) }], HELD);
-		const id = "control";
+		const id = ids.session("control");
 		const holder = running.runtime.host.hold(Held, { session: id }, context);
 		t.after(() => holder.release());
 		await entered.promise;

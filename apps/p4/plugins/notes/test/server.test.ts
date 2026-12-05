@@ -11,7 +11,6 @@
 // its order (`newest` while none was set; `setOrder` restarts every open list; it goes with the notebook), the counted
 // cost of a note, and a released notebook collected.
 
-import { ids } from "@earendil-works/p4/v1/testing";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -22,6 +21,8 @@ import {
 	type Reference,
 	until,
 } from "@earendil-works/p4/v1";
+import { makeThing, Things } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { collected, eventually, within } from "../../../test/until.ts";
 import { KindHooks, ThingKinds } from "../../things/contract.server.ts";
 import { BY, type KindServer, kindServer, type Person, refused } from "../../things/test/kind-server.ts";
@@ -90,8 +91,10 @@ describe("the kind", () => {
 	it("writes a make's first note before the commit, by `callerOf(by)`; refuses an input outside its schema", async () => {
 		const ann = await n.person("Ann");
 		const by = { kind: "person", person: ann.person } as const;
-		const notebook = await n.things.make(
-			{ kind: NotesKind.name, workspace: n.pi, name: "Picnic", input: { text: "Blanket" }, by },
+		const { thing: notebook } = await makeThing(
+			await n.host.get(Things, {}, context),
+			NotesKind,
+			{ workspace: n.pi, name: "Picnic", input: { text: "Blanket" }, by },
 			context,
 		);
 		assert.deepEqual(
