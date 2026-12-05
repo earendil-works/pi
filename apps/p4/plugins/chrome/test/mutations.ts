@@ -652,14 +652,8 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/phone-bar.test.ts`],
 		fails: "[data-view-sheet]",
 	},
-	{
-		rule: "ERNDL-1254 phone: the view a View sheet was asked for on is kept while it opens",
-		file: `${C}/phone-bar.tsx`,
-		find: "if (askedOn.current !== undefined && (askedOn.current.shown !== props.shown || !offers)) close();",
-		replace:
-			'if (askedOn.current !== undefined && (askedOn.current.shown !== props.shown || !offers)) { if (sheet.isOpen("view")) close(); else askedOn.current = { shown: props.shown }; }',
-		tests: [`${C}/test/phone-bar.test.ts`],
-	},
+	// No rule for "the view a View sheet was asked for on is kept while it opens": equivalent (a view change changes the
+	// address, whose navigation ends an opening; with nothing left to offer the effect runs again and closes it once open).
 	{
 		rule: "ERNDL-1254 phone: a View sheet stays while the page's view stays",
 		file: `${C}/phone-bar.tsx`,

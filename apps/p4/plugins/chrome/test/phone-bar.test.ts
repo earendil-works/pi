@@ -169,53 +169,62 @@ describe("the phone's bar", { skip: BROWSER_SKIP }, () => {
 		}
 	}
 	// Astra, rw-1254h round 2, must: a tap on View just before the Apply opened the sheet after the view had changed.
-	for (const colorScheme of ["light", "dark"] as const) {
-		it(`closes a View sheet still opening when its view changes in place (${colorScheme})`, async () => {
-			await ownerPage(["test/plugins/test-home"], { viewport: PHONE, colorScheme }, async (page) => {
-				const { browser } = page;
-				const uninstall = await otherHomeAsDefault(page);
-				await page.open("/");
-				await at(page, "/?app=other.home");
-				await browser.wait(
-					`document.querySelector("[data-other]") !== null && document.querySelector("[data-connection]") === null`,
-				);
-				const start = (await browser.history()).index;
-				// An open waits to push only behind a close on its way: the places sheet's close, held.
-				await press(page, "[data-place]");
-				await browser.wait(`document.querySelector("[data-places-sheet]") !== null`);
-				await browser.settled("[data-sheet-frame]");
-				await browser.evaluate(HOLD_TRAVERSALS);
-				await press(page, "[data-sheet-close]");
-				await browser.wait(`document.querySelector("[data-places-sheet]") === null`);
-				await press(page, "[data-view-button]");
-				await uninstall();
-				await browser.wait(
-					`document.querySelector("[data-other]") === null && document.querySelector("[data-view-button]") === null`,
-				);
-				// Whether the sheet ever shows from here on: it must not, not even before it closes.
-				await browser.evaluate(`(() => {
-					window.sheetShown = false;
-					new MutationObserver(() => {
-						if (document.querySelector("[data-view-sheet]") !== null) window.sheetShown = true;
-					}).observe(document.body, { childList: true, subtree: true });
-				})()`);
-				await browser.evaluate(TRACK_TRAVERSALS);
-				await browser.evaluate("window.releaseTraversals()");
-				await at(page, "/?app=test-home.launcher");
-				await browser.wait(
-					`document.querySelector("[data-launcher]") !== null && history.state?.p4sheet === undefined`,
-				);
-				await browser.evaluate(TRAVERSALS_SETTLED);
-				assert.deepEqual(
-					[
-						await browser.evaluate("window.sheetShown"),
-						await browser.evaluate(`document.querySelector("[data-view-sheet]") === null`),
-						(await browser.history()).index,
-					],
-					[false, true, start],
-				);
+	// With a slot on the surviving view the bar still offers View there: the sheet still opening never shows on the new
+	// view either.
+	for (const [survivor, plugin, shows, marker] of [
+		["no slot", "test/plugins/test-home", "/?app=test-home.launcher", "[data-launcher]"],
+		["a slot", "test/plugins/test-app", "/?app=test-app.global", "[data-app='test-app.global']"],
+	] as const) {
+		for (const colorScheme of ["light", "dark"] as const) {
+			it(`closes a View sheet still opening when its view changes in place (survivor with ${survivor}, ${colorScheme})`, async () => {
+				await ownerPage([plugin], { viewport: PHONE, colorScheme }, async (page) => {
+					const { browser } = page;
+					const uninstall = await otherHomeAsDefault(page);
+					await page.open("/");
+					await at(page, "/?app=other.home");
+					await browser.wait(
+						`document.querySelector("[data-other]") !== null && document.querySelector("[data-connection]") === null`,
+					);
+					const start = (await browser.history()).index;
+					// An open waits to push only behind a close on its way: the places sheet's close, held.
+					await press(page, "[data-place]");
+					await browser.wait(`document.querySelector("[data-places-sheet]") !== null`);
+					await browser.settled("[data-sheet-frame]");
+					await browser.evaluate(HOLD_TRAVERSALS);
+					await press(page, "[data-sheet-close]");
+					await browser.wait(`document.querySelector("[data-places-sheet]") === null`);
+					await press(page, "[data-view-button]");
+					await uninstall();
+					await browser.wait(
+						survivor === "no slot"
+							? `document.querySelector("[data-other]") === null && document.querySelector("[data-view-button]") === null`
+							: `document.querySelector("[data-other]") === null`,
+					);
+					// Whether the sheet ever shows from here on: it must not, not even before it closes.
+					await browser.evaluate(`(() => {
+						window.sheetShown = false;
+						new MutationObserver(() => {
+							if (document.querySelector("[data-view-sheet]") !== null) window.sheetShown = true;
+						}).observe(document.body, { childList: true, subtree: true });
+					})()`);
+					await browser.evaluate(TRACK_TRAVERSALS);
+					await browser.evaluate("window.releaseTraversals()");
+					await at(page, shows);
+					await browser.wait(`document.querySelector(${JSON.stringify(marker)}) !== null`);
+					await browser.evaluate(TRAVERSALS_SETTLED);
+					assert.deepEqual(
+						[
+							await browser.evaluate("window.sheetShown"),
+							await browser.evaluate(`document.querySelector("[data-view-sheet]") === null`),
+							await browser.evaluate("history.state?.p4sheet === undefined"),
+							(await browser.history()).index,
+						],
+						[false, true, true, start],
+						"the View sheet still opening closed, never shown on the new view",
+					);
+				});
 			});
-		});
+		}
 	}
 
 	// Astra, rw-1254h round 2: the View sheet's request ends with it, so a later change leaves the other sheets alone.
