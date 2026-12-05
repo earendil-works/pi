@@ -4,6 +4,9 @@
 
 import {
 	defineWorkspace,
+	FolderPath,
+	type KindName,
+	type MachineId,
 	ModelChoiceOrNull,
 	makeTick,
 	NotesKind,
@@ -16,8 +19,8 @@ import {
 
 /** A project's make input (see `Project`). */
 export const ProjectInput = obj({
-	folder: str({ min: 1, max: 4096, pattern: "^/" }),
-	machine: opt(str({ min: 1, max: 200 })),
+	folder: FolderPath,
+	machine: opt(str<MachineId>({ min: 1, max: 200 })),
 	model: opt(ModelChoiceOrNull),
 });
 
@@ -32,7 +35,8 @@ export type ProjectInput = Static<typeof ProjectInput>;
 export const Project = defineWorkspace("coding.project", {
 	leaf: false,
 	makers: "people",
-	madeIn: ["coding.coding"],
+	// Coding's name, written out: Coding below names Project in its default ticks, so Project can't name `Coding.name`.
+	madeIn: ["coding.coding" as KindName],
 	input: ProjectInput,
 	defaultTicks: {
 		everyone: [makeTick(SessionWorkspace), makeTick(NotesKind), "link", "hide", "rename"],

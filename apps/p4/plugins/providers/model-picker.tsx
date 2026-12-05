@@ -12,7 +12,7 @@ import { Button, Popover, Search, Stack, Text } from "@earendil-works/elanor-rea
 import { type ModelChoice, THINKING_LEVELS } from "@earendil-works/p4/v1";
 import { SheetFrame, useMessages, useNarrowViewport, useSheet, WarningIcon } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useState } from "react";
-import type { ModelInfo, ProviderRows } from "./contract.ts";
+import type { ModelId, ModelInfo, ProviderId, ProviderRows } from "./contract.ts";
 import type { ModelPickerProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./model-picker.module.css";
@@ -150,14 +150,14 @@ function PickerBody({
 }) {
 	const { t } = useMessages(messages);
 	const [query, setQuery] = useState("");
-	const [reasoning, setReasoning] = useState<{ readonly provider: string; readonly model: string } | undefined>(
+	const [reasoning, setReasoning] = useState<{ readonly provider: ProviderId; readonly model: ModelId } | undefined>(
 		undefined,
 	);
 	// The rows come nearest last (one direction for lists by nearness); the picker shows the nearest group on top.
 	const shown = filtered(models, query).reverse();
-	const pick = (provider: string, model: ModelInfo) => {
-		if (!model.reasoning) return onChoose({ provider, model: model.id, thinking: "off" });
-		setReasoning({ provider, model: model.id });
+	const pick = (provider: ProviderId, info: ModelInfo) => {
+		if (!info.reasoning) return onChoose({ provider, model: info.model, thinking: "off" });
+		setReasoning({ provider, model: info.model });
 	};
 	const level =
 		reasoning !== undefined && value?.provider === reasoning.provider && value.model === reasoning.model
@@ -176,22 +176,22 @@ function PickerBody({
 			{shown.length === 0 ? <Text>{t("noneFound")}</Text> : null}
 			<div className={styles.groups}>
 				{shown.map((row) => (
-					<section className={styles.group} data-providers-group={row.id} key={row.id}>
+					<section className={styles.group} data-providers-group={row.provider} key={row.provider}>
 						<Text className={styles.groupName}>{row.providerName}</Text>
-						{row.models.map((model) => {
-							const isChosen = value?.provider === row.id && value.model === model.id;
-							const isPicked = reasoning?.provider === row.id && reasoning.model === model.id;
+						{row.models.map((info) => {
+							const isChosen = value?.provider === row.provider && value.model === info.model;
+							const isPicked = reasoning?.provider === row.provider && reasoning.model === info.model;
 							return (
 								<button
 									aria-pressed={isChosen || isPicked}
 									className={styles.row}
-									data-providers-model={model.id}
-									key={model.id}
-									onClick={() => pick(row.id, model)}
+									data-providers-model={info.model}
+									key={info.model}
+									onClick={() => pick(row.provider, info)}
 									type="button"
 								>
-									<span>{model.name}</span>
-									<span className={styles.note}>{t("contextWindow", tokens(model.contextWindow))}</span>
+									<span>{info.name}</span>
+									<span className={styles.note}>{t("contextWindow", tokens(info.contextWindow))}</span>
 								</button>
 							);
 						})}
@@ -226,8 +226,8 @@ function find(
 	models: readonly ProviderRows[],
 	choice: ModelChoice,
 ): { readonly row: ProviderRows; readonly model: ModelInfo } | undefined {
-	const row = models.find(({ id }) => id === choice.provider);
-	const model = row?.models.find(({ id }) => id === choice.model);
+	const row = models.find(({ provider }) => provider === choice.provider);
+	const model = row?.models.find((info) => info.model === choice.model);
 	return row === undefined || model === undefined ? undefined : { row, model };
 }
 

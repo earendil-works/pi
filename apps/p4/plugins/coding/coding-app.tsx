@@ -7,7 +7,7 @@
 // state.
 
 import type { PathRow } from "@earendil-works/p4/v1";
-import { SessionWorkspace } from "@earendil-works/p4/v1";
+import { SessionWorkspace, sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	type AppProps,
 	HostedView,
@@ -60,7 +60,7 @@ function Main({
 	focus,
 	route,
 }: {
-	readonly root: string;
+	readonly root: WorkspaceId;
 	readonly path: readonly PathRow[];
 	readonly focus: Target | null;
 	readonly route: ViewRoute<CodingRoute>;
@@ -73,7 +73,8 @@ function Main({
 	if (focus.kind === "workspace") {
 		// The focus's own path row: the path ends at the focused workspace.
 		const kind = path.at(-1)!.kind;
-		if (kind === SessionWorkspace.name) return <SessionFrame key={focus.workspace} session={focus.workspace} />;
+		if (kind === SessionWorkspace.name)
+			return <SessionFrame key={focus.workspace} session={sessionOf(focus.workspace)} />;
 		if (kind === Project.name) return <ProjectScreen key={focus.workspace} path={path} project={focus.workspace} />;
 	}
 	return <HostedFocus route={route} target={focus} />;

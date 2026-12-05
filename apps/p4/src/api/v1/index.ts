@@ -356,6 +356,7 @@ export {
 	NewSessionModels,
 	type ProviderId,
 	ProviderRows,
+	type ProviderTypeId,
 	SessionModels,
 } from "../../../plugins/providers/contract.ts";
 export { FileVaultKind, VaultV1 } from "../../../plugins/secrets/contract.ts";
@@ -381,4 +382,4 @@ export {
 	SessionWorkspace,
 	StartLocation,
 } from "../../../plugins/sessions/contract.ts";
-export { CodingToolsKind } from "../../../plugins/tools/contract.ts";
+export { type CodingToolsId, CodingToolsKind } from "../../../plugins/tools/contract.ts";

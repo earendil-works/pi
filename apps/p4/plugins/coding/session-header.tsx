@@ -4,7 +4,7 @@
 // the model.
 
 import { Heading } from "@earendil-works/elanor-react";
-import type { Workspace } from "@earendil-works/p4/v1";
+import type { SessionId, Workspace } from "@earendil-works/p4/v1";
 import { SessionMark, type ThingHold, useWatch } from "@earendil-works/p4/v1/web";
 import { RailButton } from "./app-frame.tsx";
 import styles from "./coding.module.css";
@@ -20,7 +20,7 @@ export function SessionHeader({
 	workspace,
 	items,
 }: {
-	readonly session: string;
+	readonly session: SessionId;
 	readonly workspace: ThingHold<typeof Workspace>;
 	readonly items: readonly Extract<CodingSessionPart, { readonly slot: "header" }>[];
 }) {
@@ -35,8 +35,8 @@ export function SessionHeader({
 				{info?.name ?? ""}
 			</Heading>
 			<SettingsGear name={info?.name} />
-			{items.map(({ id, Item }) => (
-				<span data-coding-header-item={id} key={id}>
+			{items.map(({ part, Item }) => (
+				<span data-coding-header-item={part} key={part}>
 					<Item session={session} />
 				</span>
 			))}

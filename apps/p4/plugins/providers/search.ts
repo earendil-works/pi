@@ -31,7 +31,7 @@ export function filteredModels(
 
 /** Whether every one of `words` prefixes a word of the provider's (`provider`) or of the model's name or id. */
 function matches(words: readonly string[], provider: readonly string[], model: ModelInfo): boolean {
-	const own = [...provider, ...wordsOf(model.name), ...wordsOf(model.id)];
+	const own = [...provider, ...wordsOf(model.name), ...wordsOf(model.model)];
 	return words.every((word) => own.some((candidate) => candidate.startsWith(word)));
 }
 

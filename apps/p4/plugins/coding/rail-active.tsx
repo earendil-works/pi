@@ -5,7 +5,7 @@
 // click). Nothing while there are none.
 
 import { Button, SideNavigation } from "@earendil-works/elanor-react";
-import type { SelectionRow } from "@earendil-works/p4/v1";
+import type { SelectionRow, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	markOf,
 	SessionMark,
@@ -33,7 +33,7 @@ export function RailActive() {
 				<SideNavigation.GroupLabel>{t("active")}</SideNavigation.GroupLabel>
 				<SideNavigation.List>
 					{active.rows.map((row) => (
-						<ActiveRow key={row.id} Mark={Mark} row={row} selected={row.id === selected} />
+						<ActiveRow key={row.row} Mark={Mark} row={row} selected={row.row === selected} />
 					))}
 				</SideNavigation.List>
 				{active.moreAfter ? (
@@ -44,6 +44,14 @@ export function RailActive() {
 			</SideNavigation.Group>
 		</SideNavigation.Root>
 	);
+}
+
+/**
+ * An Active row's session: the Selection's one kind is the session workspace kind, so every row is a session's line,
+ * keyed by its workspace's id (never a thing's link key).
+ */
+function sessionRow(row: SelectionRow): WorkspaceId {
+	return row.row as WorkspaceId;
 }
 
 /** An active session: its mark beside a button opening it in the app; rendered again only when its row changes. */
@@ -59,7 +67,7 @@ const ActiveRow = memo(function ActiveRow({
 	const host = useViewHost();
 	const unread = markOf(row) === "unread";
 	return (
-		<SideNavigation.Item data-coding-active-row={row.id}>
+		<SideNavigation.Item data-coding-active-row={row.row}>
 			<div className={styles.levelRow}>
 				{Mark === undefined ? null : <Mark row={row} />}
 				<Button
@@ -67,7 +75,7 @@ const ActiveRow = memo(function ActiveRow({
 					className={styles.rowButton}
 					data-coding-active-open=""
 					hierarchy="tertiary"
-					onClick={() => host.openTarget({ kind: "workspace", workspace: row.id })}
+					onClick={() => host.openTarget({ kind: "workspace", workspace: sessionRow(row) })}
 				>
 					<span className={unread ? styles.unread : styles.title}>{row.name}</span>
 				</Button>

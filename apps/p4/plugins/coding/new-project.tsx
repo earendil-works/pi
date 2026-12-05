@@ -5,7 +5,7 @@
 // (`sheet-make.ts`). The rail expands the new project, being on the address's path.
 
 import { Field, Input, Text } from "@earendil-works/elanor-react";
-import { withTicks } from "@earendil-works/p4/v1";
+import { type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import { SheetFrame, targetPath, useMessages, useWorkspace } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { useDialog } from "../things/dialog.ts";
@@ -21,8 +21,8 @@ export function NewProject({
 	codingPath,
 	onClose,
 }: {
-	readonly coding: string;
-	readonly codingPath: readonly string[];
+	readonly coding: WorkspaceId;
+	readonly codingPath: readonly WorkspaceId[];
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(messages);

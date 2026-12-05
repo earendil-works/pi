@@ -32,7 +32,7 @@ import type { Harness, Submission, SubmissionId, ToolRegistration } from "@earen
 import type { MakeFields } from "./held-make.ts";
 import type { ThingInterface } from "./interface.ts";
 import type { InterfaceRef } from "./interface-ref.ts";
-import type { AnyKind, ThingKind } from "./kind.ts";
+import type { AnyKind, IdOf, ThingKind } from "./kind.ts";
 
 export { makeAsAgent } from "./held-make.ts";
 export {
@@ -52,11 +52,11 @@ export {
  * granted when the list was published.
  */
 export type HeldThing<K extends AnyKind = AnyKind> = {
-	readonly thing: ThingId;
+	readonly thing: IdOf<K>;
 	readonly workspace: WorkspaceId;
 	readonly depth: number;
 	readonly kind: KindName;
-	readonly implements: string;
+	readonly implements: KindName;
 	readonly ref: Reference<K["contract"]>;
 	/**
 	 * The grant as the published list has it: what decides which tools to offer reads this, never `ref.granted` (the
@@ -69,7 +69,8 @@ export type HeldThing<K extends AnyKind = AnyKind> = {
  * One thing the agent holds as interface `I` (an interface-wide part's, `thingHarness(self, I, part)`): as `HeldThing`,
  * its reference typed by the interface.
  */
-export type InterfaceHeld<I extends ThingInterface = ThingInterface> = Omit<HeldThing, "ref"> & {
+export type InterfaceHeld<I extends ThingInterface = ThingInterface> = Omit<HeldThing, "thing" | "ref"> & {
+	readonly thing: IdOf<I>;
 	readonly ref: InterfaceRef<I>;
 };
 

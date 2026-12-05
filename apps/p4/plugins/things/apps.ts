@@ -10,11 +10,13 @@ import {
 	defineRegistry,
 	type FacetHost,
 	type FacetSelf,
+	type KindName,
 	type MessageData,
 	type P4Principal,
 	type PathRow,
 	type TableItem,
 	type ViewId,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { RouteShape, Target, ViewRoute } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
@@ -28,7 +30,7 @@ import type { WorkspaceKind } from "./workspace.ts";
  * person or group), and its own piece of the address (after `-`), as views get theirs.
  */
 export type AppProps<R = undefined> = {
-	readonly root: string | null;
+	readonly root: WorkspaceId | null;
 	readonly path: readonly PathRow[];
 	readonly focus: Target | null;
 	readonly route: ViewRoute<R>;
@@ -54,7 +56,7 @@ export type RegisteredApp = {
 	readonly title: MessageData;
 	readonly Icon: ComponentType;
 	readonly View: ComponentType<AppProps<unknown>>;
-	readonly root: string | undefined;
+	readonly root: KindName | undefined;
 	readonly route: RouteShape<unknown> | undefined;
 };
 
@@ -65,7 +67,7 @@ export type RegisteredApp = {
  */
 export type RegisteredApps = {
 	readonly byId: ReadonlyMap<string, TableItem<RegisteredApp>>;
-	readonly byRoot: ReadonlyMap<string, RegisteredApp>;
+	readonly byRoot: ReadonlyMap<KindName, RegisteredApp>;
 	readonly firstGlobal: RegisteredApp | undefined;
 };
 
@@ -93,7 +95,7 @@ export function serveApps(host: FacetHost<P4Principal>): void {
 	host.serve(Apps, {
 		compose: (table, { report }) => {
 			const byId = collectedByKey(table, (entry) => entry.app, report);
-			const byRoot = new Map<string, RegisteredApp>();
+			const byRoot = new Map<KindName, RegisteredApp>();
 			let firstGlobal: RegisteredApp | undefined;
 			for (const { value } of byId.values()) {
 				if (value.root === undefined) firstGlobal ??= value;

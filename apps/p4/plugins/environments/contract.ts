@@ -18,6 +18,7 @@ import {
 	remote,
 	Server,
 	str,
+	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 
@@ -53,10 +54,15 @@ export const ThisDevice = defineThing("environments.this-device", {
 });
 
 /**
- * A machine as the picker shows it: its id and name, whether the machine rule lets the caller use it there (`usable`),
+ * A machine as the picker shows it: its id (`machine`) and name, whether the machine rule lets the caller use it there (`usable`),
  * and whether the agents may work there (`agentsWork`: the Agents party's answer, as Who may's Agents line shows it).
  */
-export const MachineRow = obj({ id: str(), name: str(), usable: bool(), agentsWork: bool() });
+export const MachineRow = obj({
+	machine: str<MachineId>(),
+	name: str(),
+	usable: bool(),
+	agentsWork: bool(),
+});
 
 /**
  * The machines a caller is let in on in `workspace`, of every kind implementing `environments.machine`, whole and live,
@@ -64,7 +70,7 @@ export const MachineRow = obj({ id: str(), name: str(), usable: bool(), agentsWo
  */
 export const Machines = remote("environments.machines", {
 	version: 1,
-	params: { workspace: str() },
+	params: { workspace: WorkspaceId },
 	hostAddress: () => Server(),
 	// A present caller's admission carries no data.
 	admission: obj({}),

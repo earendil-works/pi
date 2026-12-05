@@ -11,12 +11,13 @@ import {
 	BACKGROUND_CONTEXT as context,
 	MyMarks,
 	ReadAt,
+	type SessionId,
 	SessionWorkspace,
 	until,
 	Workspace,
 } from "@earendil-works/p4/v1";
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids } from "@earendil-works/p4/v1/testing";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import { within } from "../../../test/until.ts";
 import { frames } from "../../transcript/test/page-tools.ts";
@@ -103,7 +104,7 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 					SessionWorkspace,
 					{
 						row: w.deployFix,
-						touchedAt: 1000,
+						touchedAt: ids.epochMs(1000),
 						attention: "none",
 						summary: { run: "idle", busy: 0, answeredAt: 1000 },
 					},
@@ -150,7 +151,7 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 	// Astra on ERNDL-1267: a warm view switching sessions kept the transcript's shown state; the frame is keyed by session.
 	it("marks a newer answer read on return after the rail switched sessions (desktop)", async () => {
 		const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
-		const answer = (session: string, text: string, at: number) =>
+		const answer = (session: SessionId, text: string, at: number) =>
 			w.page.server.host.root(
 				async (ctx) => (await ctx.get(TranscriptAnswer, { session })).answer({ text, at }, ctx),
 				context,

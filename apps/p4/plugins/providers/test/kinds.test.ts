@@ -11,7 +11,11 @@ describe("the built-in provider list", () => {
 	it("is pi-ai's built-in providers, ids, names and sign-in labels, in its order, both ways", () => {
 		assert.deepEqual(
 			BUILT_IN_PROVIDERS,
-			builtinProviders().map((provider) => ({ id: provider.id, name: provider.name, ...signInLabels(provider) })),
+			builtinProviders().map((provider) => ({
+				providerType: provider.id,
+				name: provider.name,
+				...signInLabels(provider),
+			})),
 		);
 	});
 });

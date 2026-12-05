@@ -6,7 +6,7 @@ import { CodingSessionParts } from "@earendil-works/p4/v1/web";
 
 export default defineFacet((_host, self) => {
 	self.contribute(CodingSessionParts, [
-		{ slot: "transcript", id: "second.transcript", Transcript: () => <div data-test-transcript-second="" /> },
-		{ slot: "header", id: "second.header", Item: () => <span data-test-header="second" /> },
+		{ slot: "transcript", part: "second.transcript", Transcript: () => <div data-test-transcript-second="" /> },
+		{ slot: "header", part: "second.header", Item: () => <span data-test-header="second" /> },
 	]);
 });

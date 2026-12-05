@@ -12,9 +12,10 @@ import {
 	NotesKind,
 	ThisDevice,
 	until,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { MachineHosts, makeThing, OneThing, reachMachine, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
-import { testPlugin } from "@earendil-works/p4/v1/testing";
+import { ids, testPlugin } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
 import notesServer from "../../notes/server.ts";
 import thingsServer from "../../things/server.ts";
@@ -37,7 +38,7 @@ const LATER = {
 };
 
 /** Runs `test` on the environments plugin's server facet with the things and notes plugins. */
-async function withHosts(test: (t: Awaited<ReturnType<typeof testPlugin>>, pi: string) => Promise<void>) {
+async function withHosts(test: (t: Awaited<ReturnType<typeof testPlugin>>, pi: WorkspaceId) => Promise<void>) {
 	const stubs = [
 		{ name: "@earendil-works/p4-things", facet: thingsServer },
 		{ name: "@earendil-works/p4-notes", facet: notesServer },
@@ -78,7 +79,7 @@ describe("a machine's host", () => {
 				context,
 			);
 			assert.equal(await reachMachine(things, hosts, pi, notebook, context), undefined);
-			assert.equal(await reachMachine(things, hosts, pi, "no-such-thing", context), undefined);
+			assert.equal(await reachMachine(things, hosts, pi, ids.thing("no-such-thing"), context), undefined);
 			const one = await t.host.get(OneThing, { kind: ThisDevice.name }, context);
 			const machine = await until(one.thing, (thing) => thing !== "", within("This device", context));
 			one.release();

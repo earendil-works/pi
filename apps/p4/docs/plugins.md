@@ -179,13 +179,13 @@ workspaceServer(host, Coding, {
 A workspace's own state lives in things it is made with (`things` in `making`'s answer, one commit; `fixed: true`:
 never unlinked or moved). `madeIn` limits the parents.
 
-**Interfaces** are one contract many kinds implement (`environments/contract.ts:17-39`): the owner declares it
+**Interfaces** are one contract many kinds implement (`environments/contract.ts:29-54`): the owner declares it
 (`defineInterface`) and registers it (`thingInterface`); a kind declares `implements`; consumers hold through it,
 never naming a kind (`thingAs` on the server, `useThingAs` on the page, `thingHarness(self, Interface, part)`).
 
 Interface names are reserved in the kind; a plain interface member stays plain; a kind adds no members to an
 interface tick. Native code goes through the owner's registries keyed by kind
-(`environments/contract.server.ts:84-87`).
+(`environments/contract.server.ts:94-97`).
 
 ## 5. Messages, refusals, routes
 
@@ -342,8 +342,8 @@ Under `apps/p4/plugins/`.
 - **notes**: `contract.ts:60-97`, `store.ts:34-145`, `server.ts:31-63` (`thingServer`), `server.ts:87-108` (a list
   per caller with joined names), `server.ts:114-142` (a page read now), `messages.ts:11-36`, `web.tsx:11-22`.
 - **tools**: `contract.ts:14-25` (agents-only flag ticks, `nearest`), `server.ts:9-11` (the minimal `thingServer`).
-- **environments**: `contract.ts:17-39` (an interface, a kind implementing it), `contract.server.ts:28-67` (a
-  cross-plugin rule), `machines.ts:24-72` (constant admissions over `givesTo`).
+- **environments**: `contract.ts:29-54` (an interface, a kind implementing it), `contract.server.ts:38-77` (a
+  cross-plugin rule), `machines.ts:27-76` (constant admissions over `givesTo`).
 - **secrets**: `contract.server.ts:25-62` (plaintext zeroed in `finally`), `server.ts:133-246` (pending write and
   startup recovery), `server.ts:255-305` (persisted-value and key-custodian trust boundaries).
 - **sign-in**: `mine.ts:11-41` (a person's own list), `sign-ins.ts:121-143` (a timed job off a live query).
@@ -352,9 +352,9 @@ Under `apps/p4/plugins/`.
 
 ## 11. Don't copy
 
-- `environments/worker.ts:91-109`, `environments/hosts.ts:13-17`, `providers/registries.ts:11-29`,
+- `environments/worker.ts:99-117`, `environments/hosts.ts:13-17`, `providers/registries.ts:11-29`,
   `backup/targets.ts:71-79`: hand-made keyed compose (footgun above).
-- `providers/session-models.ts:285-297`: a caller built by hand (use `callerOfPrincipal`) and `now[ws] === undefined`
+- `providers/session-models.ts:303-315`: a caller built by hand (use `callerOfPrincipal`) and `now[ws] === undefined`
   (a prototype key passes; use `Object.hasOwn`).
 - History in comments, also in the model files: `notes/messages.ts:1`, `notes/worker.ts:6`,
   `notes/test/server.test.ts:490`, backup's headers, `runner/local-runner.ts:4`.

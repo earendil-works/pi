@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, NotesKind, SessionWorkspace } from "@earendil-works/p4/v1";
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { pathTo } from "../../things/test/test-app-page.ts";
 import { DEFAULTS, drawn, held, settingsAt, shown } from "./settings-world.ts";
 import { BY, codingWorld } from "./world.ts";
@@ -160,7 +160,7 @@ describe("the coding app's settings screen and its gears", { skip: BROWSER_SKIP 
 			await browser.wait(`${shown(`[data-coding-context="${note}"]`)} && ${drawn(w.deployFix)}`);
 			// Every sort of an array holding the note's row (the From above list), counted from here on.
 			await browser.evaluate(
-				`void (() => { window.sorts = 0; const sort = Array.prototype.sort; Array.prototype.sort = function (...args) { if (this.some((row) => row?.id === ${JSON.stringify(note)})) window.sorts++; return sort.apply(this, args); }; })()`,
+				`void (() => { window.sorts = 0; const sort = Array.prototype.sort; Array.prototype.sort = function (...args) { if (this.some((row) => row?.thing === ${JSON.stringify(note)})) window.sorts++; return sort.apply(this, args); }; })()`,
 			);
 			await w.page.server.host.root(
 				async (ctx) =>
@@ -169,7 +169,7 @@ describe("the coding app's settings screen and its gears", { skip: BROWSER_SKIP 
 						SessionWorkspace,
 						{
 							row: w.deployFix,
-							touchedAt: 123,
+							touchedAt: ids.epochMs(123),
 							attention: "failed",
 							summary: { run: "failed", busy: 0, answeredAt: 0 },
 						},

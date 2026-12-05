@@ -1,14 +1,20 @@
 // The coding app's settings screens' test world (ERNDL-1279): their addresses and selectors, the stored defaults read
 // as the server, and the Override here flow up to its Make button, shared by the screens' browser tests.
 
-import { BACKGROUND_CONTEXT as context, SessionDefaultsKind, ThingsList } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	SessionDefaultsKind,
+	type ThingId,
+	ThingsList,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import type { Browser } from "@earendil-works/p4/v1/testing";
 import { DefaultsStore } from "../../sessions/defaults.ts";
 import { pathTo } from "../../things/test/test-app-page.ts";
 import type { CodingWorld } from "./world.ts";
 
-/** The settings screen's address of the workspace at the end of `ids`, in the coding app. */
-export const settingsAt = (ids: readonly string[]) => pathTo(ids, "/-/~settings?app=coding.app");
+/** The settings screen's address of the workspace at the end of `path`, in the coding app. */
+export const settingsAt = (path: readonly WorkspaceId[]) => pathTo(path, "/-/~settings?app=coding.app");
 
 /** The session defaults' row on the shown screen. */
 export const DEFAULTS = `[data-coding-applies="${SessionDefaultsKind.name}"]`;
@@ -39,7 +45,7 @@ export function attribute(browser: Browser, selector: string, name: string): Pro
 }
 
 /** Thing `thing`'s stored session defaults, as the server. */
-export function storedDefaults(w: CodingWorld, thing: string) {
+export function storedDefaults(w: CodingWorld, thing: ThingId) {
 	return w.page.server.host.root(
 		async (ctx) => (await (await ctx.get(DefaultsStore, {})).defaults.of.page({ thing }, 1, ctx)).items[0],
 		context,
@@ -47,9 +53,9 @@ export function storedDefaults(w: CodingWorld, thing: string) {
 }
 
 /** The ids of the session defaults linked right at `workspace`, as the server. */
-export function defaultsHere(w: CodingWorld, workspace: string) {
+export function defaultsHere(w: CodingWorld, workspace: WorkspaceId) {
 	return w.page.server.host.root(async (ctx) => {
-		const things = await ctx.get(ThingsList, { workspace, of: SessionDefaultsKind.name, from: "here" });
+		const things = await ctx.get(ThingsList, { workspace, kind: SessionDefaultsKind.name, from: "here" });
 		const listed = await things.list.watch(ctx);
 		const ids = listed.value.rows.map((row) => row.thing);
 		await listed.stop();

@@ -41,7 +41,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a pending sign-in blocks refresh",
 		file: `${P}/model-provider-store.ts`,
-		find: 'if ((await tx.get(pendingCredentials, { thing })) !== undefined) return { kind: "pending" } as const;',
+		find: 'if ((await tx.get(pendingCredentials, { provider })) !== undefined) return { kind: "pending" } as const;',
 		replace: "",
 		tests: [`${P}/test/model-provider-store.test.ts`],
 		fails: "refreshed while sign-in owned the pending row",
@@ -73,7 +73,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "sign-in reports an unreadable credential instead of polling",
 		file: `${P}/model-provider-store.ts`,
-		find: "await withSecret(secrets, { thing, token: row.token }, () => null, ctx);",
+		find: "await withSecret(secrets, { thing: provider, token: row.token }, () => null, ctx);",
 		replace: "",
 		tests: [`${P}/test/recovery.test.ts`],
 		fails: "signing in again did not report the missing vault key",
@@ -131,8 +131,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a model in use stays defined while it is fetched again",
 		file: `${P}/models-in-use.ts`,
-		find: "this.#fetch(held, thing, state, model);",
-		replace: "changed = state.definitions.delete(model) || changed;\n\t\t\tthis.#fetch(held, thing, state, model);",
+		find: "this.#fetch(held, provider, state, model);",
+		replace:
+			"changed = state.definitions.delete(model) || changed;\n\t\t\tthis.#fetch(held, provider, state, model);",
 		tests: [`${P}/test/models-in-use.test.ts`],
 	},
 	{
@@ -145,7 +146,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a late definition counts only for the state and rows it was fetched for",
 		file: `${P}/models-in-use.ts`,
-		find: "this.#held === held && this.#states.get(thing) === state && state.fetching.get(model) === rows;",
+		find: "this.#held === held && this.#states.get(provider) === state && state.fetching.get(model) === rows;",
 		replace: "true;",
 		tests: [`${P}/test/models-in-use.test.ts`],
 	},
@@ -178,8 +179,8 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a model requirement asks for the model, not only its provider",
-		file: "plugins/things/model-offered.ts",
-		find: "const offered = rows.value.some(({ id }) => id === model.model);",
+		file: `${P}/list-offers.ts`,
+		find: "const offered = rows.value.some((info) => info.model === model.model);",
 		replace: "const offered = true;",
 		tests: ["plugins/things/test/requires.test.ts"],
 	},
@@ -221,7 +222,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an account is of its kind's provider only",
 		file: `${P}/model-provider-account.ts`,
-		find: "found.provider !== provider || ",
+		find: "found.providerType !== providerType || ",
 		replace: "",
 		tests: [`${P}/test/model-provider-account.test.ts`],
 	},

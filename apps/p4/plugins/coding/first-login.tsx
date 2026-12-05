@@ -3,14 +3,14 @@
 // implementing `ModelProviderV1` (the sign-in is the kind's own make step). It goes once a provider reaches them.
 
 import { Button } from "@earendil-works/elanor-react";
-import { ModelProviderV1 } from "@earendil-works/p4/v1";
+import { ModelProviderV1, type WorkspaceId } from "@earendil-works/p4/v1";
 import { AddThing, useMessages, useNewSessionModels } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { Empty } from "./empty.tsx";
 import { messages } from "./messages.ts";
 
 /** The notice for `workspace` while no model reaches a new session there; nothing otherwise (and while loading). */
-export function FirstLogin({ workspace }: { readonly workspace: string }) {
+export function FirstLogin({ workspace }: { readonly workspace: WorkspaceId }) {
 	const { t } = useMessages(messages);
 	const rows = useNewSessionModels(workspace);
 	const [adding, setAdding] = useState(false);
@@ -24,7 +24,7 @@ export function FirstLogin({ workspace }: { readonly workspace: string }) {
 			</Empty>
 			{adding ? (
 				<AddThing
-					of={ModelProviderV1}
+					kind={ModelProviderV1}
 					onAdded={() => setAdding(false)}
 					onClose={() => setAdding(false)}
 					workspace={workspace}

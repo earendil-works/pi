@@ -7,7 +7,7 @@
 // Manage ticks holders its Who may (target §14). No state, no methods, no input: the tools act on the conversation's
 // location, never on the thing. Data only: every facet imports it, and `/v1` promises it (`CodingToolsKind`).
 
-import { defineThing } from "@earendil-works/p4/v1";
+import { defineThing, type IdOf } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 
 /** The coding tools: four agents-only ticks, each giving Durable's tool of its name. */
@@ -23,3 +23,6 @@ export const CodingToolsKind = defineThing("tools.coding", {
 	},
 	defaultTicks: { agents: ["read", "write", "edit", "bash"] },
 });
+
+/** A coding tools thing's id. */
+export type CodingToolsId = IdOf<typeof CodingToolsKind>;

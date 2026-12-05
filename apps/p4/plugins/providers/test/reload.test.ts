@@ -12,8 +12,9 @@ import { Secrets, withSecret } from "@earendil-works/p4/v1/server";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { within } from "../../../test/until.ts";
 import { ModelProviderStore } from "../contract.server.ts";
-import { BUILT_IN_MODEL_PROVIDERS, SessionModels } from "../contract.ts";
+import { BUILT_IN_MODEL_PROVIDERS, flowOf, SessionModels } from "../contract.ts";
 import providersFacet from "../server.ts";
+import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer, storedPendingCredentialCount, storedProvider } from "./server-world.ts";
 
 const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "providers.anthropic")!;
@@ -57,18 +58,18 @@ function slowOAuth() {
 describe("a reload of the providers plugin while used", () => {
 	it("keeps a refresh in flight: its rotated refresh token stored, the next request waiting for it, not refreshing again", async () => {
 		const test = slowOAuth();
-		s = await providersServer([{ flow: "test.oauth", provider: test.provider }]);
+		s = await providersServer([{ flow: own.flow("test.oauth"), provider: test.provider }]);
 		const store = await s.host.get(ModelProviderStore, {}, context);
 		const thing = await s.thing();
 		await store.create(
 			{
-				thing,
-				provider: "test-oauth",
+				provider: thing,
+				providerType: own.providerType("test-oauth"),
 				credential: { type: "oauth", access: "old", refresh: "faux-reload-original-token", expires: 1 },
 			},
 			context,
 		);
-		const first = store.authorize({ thing }, context).catch(() => undefined);
+		const first = store.authorize({ provider: thing }, context).catch(() => undefined);
 		try {
 			await test.state.started.promise;
 			// The old object's drain bound passes before the provider answers. The replacement and metadata settle
@@ -76,11 +77,11 @@ describe("a reload of the providers plugin while used", () => {
 			await s.w.reload(PLUGIN, context);
 			// A request of the next object while the refresh still runs waits for its lease.
 			const next = await s.host.get(ModelProviderStore, {}, context);
-			const second = next.authorize({ thing }, context);
+			const second = next.authorize({ provider: thing }, context);
 			test.release();
 			await first;
 			assert.equal((await second).auth.apiKey, "a1");
-			assert.equal((await next.authorize({ thing }, context)).auth.apiKey, "a1");
+			assert.equal((await next.authorize({ provider: thing }, context)).auth.apiKey, "a1");
 			assert.equal(test.state.refreshes, 1);
 			const token = storedProvider(s.w, thing)?.token;
 			assert.ok(typeof token === "string");
@@ -109,14 +110,14 @@ describe("a reload of the providers plugin while used", () => {
 	// ERNDL-1282: Astra's post-landing review.
 	it("keeps a prepared credential write across reload until a restart can settle it", async (t) => {
 		const { provider } = fauxProvider({ provider: "test-replacement" });
-		s = await providersServer([{ flow: "test.replacement", provider }]);
+		s = await providersServer([{ flow: own.flow("test.replacement"), provider }]);
 		const { host, w } = s;
 		const store = await host.get(ModelProviderStore, {}, context);
 		const thing = await s.thing();
 		await store.create(
 			{
-				thing,
-				provider: provider.id,
+				provider: thing,
+				providerType: own.providerType(provider.id),
 				credential: { type: "oauth", access: "old", refresh: "faux-refresh", expires: 1 },
 			},
 			context,
@@ -139,7 +140,14 @@ describe("a reload of the providers plugin while used", () => {
 			return result;
 		});
 		const replacement = assert.rejects(
-			store.replace({ thing, provider: provider.id, credential: { type: "api_key", key: "faux-new" } }, context),
+			store.replace(
+				{
+					provider: thing,
+					providerType: own.providerType(provider.id),
+					credential: { type: "api_key", key: "faux-new" },
+				},
+				context,
+			),
 		);
 		try {
 			await preparing.promise;
@@ -174,7 +182,7 @@ describe("a reload of the providers plugin while used", () => {
 			const reopened = await s.host.get(ModelProviderStore, {}, context);
 			assert.equal(storedPendingCredentialCount(s.w, thing), 0);
 			assert.equal(storedProvider(s.w, thing)?.revision, revision);
-			assert.equal((await reopened.rows.one.page({ thing }, 1, context)).items[0]?.method, "api_key");
+			assert.equal((await reopened.rows.one.page({ provider: thing }, 1, context)).items[0]?.method, "api_key");
 		} finally {
 			write.resolve();
 			deliver.resolve();
@@ -186,7 +194,7 @@ describe("a reload of the providers plugin while used", () => {
 		s = await providersServer();
 		const ann = await s.person("Ann");
 		const session = await s.workspace("s1");
-		const thing = await s.make(ann, session, Anthropic.name);
+		const thing = await s.make(ann, session, Anthropic);
 		await s.host.root(
 			async (ctx) => {
 				const list = await ctx.get(SessionModels, { session });
@@ -205,7 +213,7 @@ describe("a reload of the providers plugin while used", () => {
 		s = await providersServer();
 		const ann = await s.person("Ann");
 		await s.signInAs(ann, async (sign, ctx) => {
-			const attempt = await sign.start({ flow: Anthropic.name, method: "api_key" }, ctx);
+			const attempt = await sign.start({ flow: flowOf(Anthropic), method: "api_key" }, ctx);
 			await until(
 				sign.attempt,
 				(value) => value?.attempt === attempt && value.status === "working",
@@ -214,6 +222,6 @@ describe("a reload of the providers plugin while used", () => {
 			await s!.w.reload(PLUGIN, context);
 		});
 		// The reload ended the person's object with its flows: the page signs in again.
-		assert.ok(await s.signIn(ann, Anthropic.name, "api_key"));
+		assert.ok(await s.signIn(ann, flowOf(Anthropic), "api_key"));
 	});
 });

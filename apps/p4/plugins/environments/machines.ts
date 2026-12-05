@@ -12,8 +12,11 @@ import {
 	allow,
 	deny,
 	type FacetHost,
+	idOf,
 	type P4Principal,
+	type ThingId,
 	type Watchable,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { AGENTS, callerOfPrincipal, givesTo } from "@earendil-works/p4/v1/server";
 import { type MachineAnswer, machineAvailable } from "./contract.server.ts";
@@ -31,14 +34,15 @@ export function serveMachines(host: FacetHost<P4Principal>): void {
 			return {
 				machines: self.derive([mine, agents], ([mine, agents]) =>
 					Object.entries(mine)
-						.filter(([, answer]) => answer.implements === MachineV1.name)
-						.map(([id, answer]) => ({
-							id,
-							name: answer.name,
-							usable: machineAvailable(caller, answer),
-							agentsWork: worksThere(agents[id]),
-						}))
-						.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+						.flatMap(([thing, answer]) => {
+							// The answers are keyed by thing id: `Object.entries` gives the key as text.
+							const { kind, implements: face } = answer;
+							const machine = idOf(MachineV1, { thing: thing as ThingId, kind, implements: face });
+							if (machine === undefined) return [];
+							const usable = machineAvailable(caller, answer);
+							return [{ machine, name: answer.name, usable, agentsWork: worksThere(agents[machine]) }];
+						})
+						.sort((a, b) => (a.machine < b.machine ? -1 : a.machine > b.machine ? 1 : 0)),
 				),
 			};
 		},
@@ -62,7 +66,7 @@ const PRESENT: Admission<Record<string, never>> = allow({});
  * is the caller's text, so an inherited property of the answers object is no row).
  */
 function admitPresent(
-	{ workspace }: { readonly workspace: string },
+	{ workspace }: { readonly workspace: WorkspaceId },
 	principal: P4Principal,
 	self: AdmitSelf,
 ): Watchable<Admission<Record<string, never>>> {

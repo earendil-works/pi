@@ -6,10 +6,17 @@
 // `undefined` while loading or denied.
 
 import type { Context, ModelChoice, Reference, Watchable } from "@earendil-works/p4/v1";
-import { BACKGROUND_CONTEXT, withCancel } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, type SessionId, type WorkspaceId, withCancel } from "@earendil-works/p4/v1";
 import { defineComponent, useHeld, useHeldAll, useWatch } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { type ModelInfo, ModelProviderModels, NewSessionModels, type ProviderRows, SessionModels } from "./contract.ts";
+import {
+	type ModelInfo,
+	ModelProviderModels,
+	NewSessionModels,
+	type ProviderId,
+	type ProviderRows,
+	SessionModels,
+} from "./contract.ts";
 
 /** What the picker takes: the model providers' rows (`undefined` while loading), the choice, and how to change it. */
 export type ModelPickerProps = {
@@ -23,17 +30,17 @@ export type ModelPickerProps = {
 export const ModelPicker = defineComponent<ModelPickerProps>("providers.model-picker");
 
 /** The models session `session`'s agent may use, as the picker takes them; `undefined` while loading or denied. */
-export function useSessionModels(session: string | undefined): readonly ProviderRows[] | undefined {
+export function useSessionModels(session: SessionId | undefined): readonly ProviderRows[] | undefined {
 	return useRows(useHeld(SessionModels, session === undefined ? undefined : { session }));
 }
 
 /** The models a new session's agents in `workspace` would get; `undefined` while loading or denied. */
-export function useNewSessionModels(workspace: string | undefined): readonly ProviderRows[] | undefined {
+export function useNewSessionModels(workspace: WorkspaceId | undefined): readonly ProviderRows[] | undefined {
 	return useRows(useHeld(NewSessionModels, workspace === undefined ? undefined : { workspace }));
 }
 
 /** No providers. */
-const NONE: readonly string[] = [];
+const NONE: readonly ProviderId[] = [];
 
 /** One provider's name and rows as followed (each `undefined` until its first frame). */
 type Followed = { readonly name: string | undefined; readonly models: readonly ModelInfo[] | undefined };
@@ -53,11 +60,11 @@ function useRows(
 	return useMemo(() => {
 		if (complete !== true) return undefined;
 		const rows: ProviderRows[] = [];
-		for (const [at, id] of providers.entries()) {
+		for (const [at, provider] of providers.entries()) {
 			const ref = refs[at];
 			const now = ref === undefined ? undefined : followed.get(ref);
 			if (now?.name === undefined || now.models === undefined) return undefined;
-			rows.push({ id, providerName: now.name, models: now.models as ModelInfo[] });
+			rows.push({ provider, providerName: now.name, models: now.models as ModelInfo[] });
 		}
 		return rows;
 	}, [complete, providers, refs, followed]);

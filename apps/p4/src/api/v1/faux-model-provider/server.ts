@@ -40,7 +40,7 @@ const ScriptStore = local("test-models.store", {
 
 /** The models as `info` shows them. */
 const INFOS = FAUX_MODELS.map(({ id, name, reasoning, contextWindow, cost }) => ({
-	id,
+	model: id,
 	name,
 	reasoning,
 	contextWindow,
@@ -70,7 +70,7 @@ export default defineFacet((host, self) => {
 			const store = object.get(ScriptStore, {});
 			return {
 				info: constant({
-					provider: FAUX_PROVIDER,
+					providerType: FAUX_PROVIDER,
 					providerName: "Faux",
 					method: "api_key" as const,
 					status: "signedIn" as const,

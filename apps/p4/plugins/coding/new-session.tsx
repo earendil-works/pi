@@ -5,7 +5,7 @@
 // finishes after the sheet closed (Back) moves nothing (`sheet-make.ts`).
 
 import { Button, Field, Input, Stack, Text } from "@earendil-works/elanor-react";
-import { type ModelChoice, SessionWorkspace, withTicks } from "@earendil-works/p4/v1";
+import { type ModelChoice, SessionWorkspace, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import {
 	ModelPicker,
 	SheetFrame,
@@ -28,8 +28,8 @@ export function NewSession({
 	levelPath,
 	onClose,
 }: {
-	readonly level: string;
-	readonly levelPath: readonly string[];
+	readonly level: WorkspaceId;
+	readonly levelPath: readonly WorkspaceId[];
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(messages);

@@ -41,7 +41,7 @@ export function ModelProviders({ level, rows, kinds, makes, ws }: LevelThings) {
 					<FromLabel from={row.from} />
 				</Stack>
 			))}
-			{mayAdd ? <AddButton label={t("addProvider")} level={level} marker="provider" of={ModelProviderV1} /> : null}
+			{mayAdd ? <AddButton label={t("addProvider")} level={level} kind={ModelProviderV1} marker="provider" /> : null}
 		</>
 	);
 }

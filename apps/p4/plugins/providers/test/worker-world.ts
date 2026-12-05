@@ -21,6 +21,7 @@ import {
 	type P4Principal,
 	type PluginFacet,
 	Session,
+	type SessionId,
 	sqliteBackend,
 	until,
 	type Writable,
@@ -56,11 +57,15 @@ export type WorkerWorld = {
 };
 
 /** Starts session `session`'s worker linked to `server` (the test server's host). */
-export async function workerWorld(server: Host<P4Principal>, session: string, context: Context): Promise<WorkerWorld> {
+export async function workerWorld(
+	server: Host<P4Principal>,
+	session: SessionId,
+	context: Context,
+): Promise<WorkerWorld> {
 	const dir = await mkdtemp(join(tmpdir(), "p4-providers-worker-"));
 	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(join(dir, "store.sqlite"))), context);
 	const host = createHost<P4Principal>({
-		address: Session({ session: session }),
+		address: Session({ session }),
 		principal: { kind: "worker", session },
 		store,
 		readyTimeout: 5000,

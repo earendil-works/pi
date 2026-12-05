@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, openPage, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids, openPage, PHONE } from "@earendil-works/p4/v1/testing";
 import { LOOKS } from "../../things/test/page-world.ts";
 
 /** The picker page's plugin. */
@@ -32,7 +32,7 @@ describe("the model picker", { skip: BROWSER_SKIP }, () => {
 				{
 					plugins: [PICKER_PAGE],
 					leaveOut: ["admin", "home"],
-					as: { kind: "person", person: "ann", name: "Ann" },
+					as: { kind: "person", person: ids.person("ann"), name: "Ann" },
 					...look,
 				},
 				context,

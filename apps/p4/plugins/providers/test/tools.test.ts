@@ -29,7 +29,7 @@ describe("models_list", () => {
 	it("answers the session's model providers' rows, filtered by its query, replay-safe", async () => {
 		const ann = await s.person("Ann");
 		const session = await s.workspace("s1");
-		const thing = await s.make(ann, session, Anthropic.name);
+		const thing = await s.make(ann, session, Anthropic);
 		const inUse = new ModelsInUse(
 			() => null,
 			() => undefined,
@@ -48,9 +48,9 @@ describe("models_list", () => {
 		inUse.attach(harness, give);
 		try {
 			await inUse.ready([], within("the session's models", context));
-			const all = (await run(tool, {})).structuredOutput as { id: string; models: { id: string }[] }[];
+			const all = (await run(tool, {})).structuredOutput as { provider: string; models: { model: string }[] }[];
 			assert.deepEqual(
-				all.map(({ id }) => id),
+				all.map(({ provider }) => provider),
 				[thing],
 			);
 			const some = (await run(tool, { query: "haiku" })).structuredOutput as { models: { name: string }[] }[];

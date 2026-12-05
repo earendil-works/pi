@@ -10,5 +10,5 @@ function MountedComposer({ session }: SessionComposerProps) {
 }
 
 export default defineFacet((_host, self) => {
-	self.contribute(CodingSessionParts, [{ slot: "composer", id: "test.composer", Composer: MountedComposer }]);
+	self.contribute(CodingSessionParts, [{ slot: "composer", part: "test.composer", Composer: MountedComposer }]);
 });

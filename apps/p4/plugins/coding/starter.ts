@@ -19,7 +19,7 @@ import {
 	type P4Principal,
 	queries,
 	query,
-	str,
+	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import { Coding } from "./contract.ts";
@@ -33,7 +33,7 @@ const NAME = "Coding";
 /** The record that Pi's starter Coding was decided (made, or not needed): one row per Pi. */
 const Rows = defineTable("coding.starter", {
 	version: 1,
-	columns: { pi: str() },
+	columns: { pi: WorkspaceId },
 	key: ["pi"],
 });
 
@@ -43,9 +43,9 @@ export const StarterStore = local("coding.starter-store", {
 	params: {},
 	members: {
 		/** Pi `pi`'s record (none: not decided yet). */
-		decided: queries(obj({ pi: str() }), { of: obj({ pi: str() }) }),
+		decided: queries(obj({ pi: WorkspaceId }), { one: obj({ pi: WorkspaceId }) }),
 		/** Records that Pi `pi`'s starter Coding was decided. */
-		decide: method(obj({ pi: str() })),
+		decide: method(obj({ pi: WorkspaceId })),
 	},
 });
 
@@ -57,7 +57,7 @@ export function serveStarter(host: FacetHost<P4Principal>): void {
 			decided: self.queries(
 				rows,
 				{ map: ({ pi }) => ({ pi }) },
-				{ of: ({ pi }: { pi: string }) => query(Rows).where((row) => eq(row.pi, pi)) },
+				{ one: ({ pi }: { pi: WorkspaceId }) => query(Rows).where((row) => eq(row.pi, pi)) },
 			),
 			decide: ({ pi }, ctx) =>
 				self.tx(async (tx) => {
@@ -78,7 +78,7 @@ async function starterPass(ctx: Ctx<P4Principal>): Promise<void> {
 	const things = await ctx.get(Things, {});
 	const store = await ctx.get(StarterStore, {});
 	const pi = await things.pi({}, ctx);
-	if ((await store.decided.of.page({ pi }, 1, ctx)).items.length > 0) return;
+	if ((await store.decided.one.page({ pi }, 1, ctx)).items.length > 0) return;
 	if (!(await things.hasWorkspaceOfKind({ kind: Coding.name }, ctx)))
 		await makeWorkspace(things, Coding, { workspace: pi, name: NAME, input: {}, by: PLUGIN }, ctx);
 	await store.decide({ pi }, ctx);

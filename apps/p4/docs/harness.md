@@ -109,7 +109,7 @@ return {
 };
 ```
 
-Test a kind's section by calling its `render` with the fields it reads (`environments/test/worker.test.ts:152-158`);
+Test a kind's section by calling its `render` with the fields it reads (`environments/test/worker.test.ts:159-165`);
 `harnessWorld` is only for runtime behaviour ([testing.md](testing.md)):
 
 ```ts
@@ -283,7 +283,7 @@ Paths under `apps/p4/plugins/`.
 - A part: `notes/worker.ts:27-40`; tools `notes/worker.ts:64-122` (schema, `replay`, `withTicks` at the call, one
   tagged `change`).
 - A part reading a registry from an object: `tools/worker.ts:30-40`.
-- `env` and a prompt section: `environments/worker.ts:50-88`.
+- `env` and a prompt section: `environments/worker.ts:58-96`.
 - Testing a part over real references: `notes/test/worker.test.ts:28-120`.
 - The part's types: `things/contract.worker.ts:106-164`.
 - Frozen harness code that shows a pattern to copy: `harness/again-when.ts:12-37`, `harness/waits.ts:14-43` (a shared wait callers can
@@ -295,7 +295,7 @@ Paths under `apps/p4/plugins/`.
 
 - The amount of state in `harness/agent-parts.ts` and `harness/runtime.ts`: read them to learn when a part is called,
   never as the shape of a part. A part looks like `againWhen`: small, one job.
-- `environments/worker.ts:91-109` (`envsByKind`): see plugins.md's Don't copy.
+- `environments/worker.ts:99-117` (`envsByKind`): see plugins.md's Don't copy.
 
 ## Planned (target-api §6, §13)
 

@@ -6,9 +6,9 @@
 
 import { contribute, defineFacet, type Provider } from "@earendil-works/p4/v1";
 import { loadProvider, SessionSettings, thingHarness } from "@earendil-works/p4/v1/worker";
-import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1 } from "./contract.ts";
+import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1, type ProviderTypeId } from "./contract.ts";
 import { ModelProviderCode, type ModelProviderRequests } from "./contract.worker.ts";
-import { BUILT_IN_PROVIDERS } from "./kinds.ts";
+import { BUILT_IN_PROVIDERS, providerTypeOf } from "./kinds.ts";
 import { ModelsInUse } from "./models-in-use.ts";
 import { firstByKey } from "./registries.ts";
 import { modelsList } from "./tools.ts";
@@ -20,7 +20,7 @@ export default defineFacet((host, self) => {
 		ModelProviderCode,
 		BUILT_IN_MODEL_PROVIDERS.map((Kind, at) => ({
 			kind: Kind.name,
-			load: () => builtIn(BUILT_IN_PROVIDERS[at]!.id),
+			load: () => builtIn(providerTypeOf(BUILT_IN_PROVIDERS[at]!)),
 		})),
 	);
 	contribute(host, "providers.worker", (object) => {
@@ -49,9 +49,9 @@ export default defineFacet((host, self) => {
 	});
 });
 
-/** pi-ai's built-in provider `id`, loaded (the kinds are declared from pi-ai's list: it has one). */
-async function builtIn(id: string): Promise<Provider> {
-	const provider = await loadProvider(id);
-	if (provider === undefined) throw new Error(`providers: pi-ai has no provider ${id}`);
+/** pi-ai's built-in provider `providerType`, loaded (the kinds are declared from pi-ai's list: it has one). */
+async function builtIn(providerType: ProviderTypeId): Promise<Provider> {
+	const provider = await loadProvider(providerType);
+	if (provider === undefined) throw new Error(`providers: pi-ai has no provider ${providerType}`);
 	return provider;
 }

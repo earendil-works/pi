@@ -44,6 +44,8 @@ describe("typed ids", () => {
 			useThing(Meter, workspace, note);
 			// @ts-expect-error a thing of any kind where one of `Meter` belongs
 			useThing(Meter, workspace, ids.thing("t"));
+			// @ts-expect-error a thing of any kind where one of `Note` (implementing no interface) belongs
+			useThing(Note, workspace, ids.thing("t"));
 			// A kind's thing passes as a thing and as its interface's thing, not as another interface's.
 			anyThing(meter);
 			readGauge(meter);

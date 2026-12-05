@@ -6,9 +6,11 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, SessionDefaultsKind } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, PHONE, testModelProvider } from "@earendil-works/p4/v1/testing";
+import { BUILT_IN_MODEL_PROVIDERS, BACKGROUND_CONTEXT as context, SessionDefaultsKind } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { CredentialSignIns, ModelProviderStore } from "../../providers/contract.server.ts";
+import { flowOf } from "../../providers/contract.ts";
+import { own } from "../../providers/test/own-ids.ts";
 import { DefaultsStore } from "../../sessions/defaults.ts";
 import { anna, attribute, DEFAULTS, drawn, EMPTY, settingsAt, shown, storedDefaults } from "./settings-world.ts";
 import { BY, codingWorld } from "./world.ts";
@@ -60,7 +62,7 @@ describe("the read-only defaults", { skip: BROWSER_SKIP }, () => {
 			await w.page.open(settingsAt([w.pi, w.coding, w.p3]));
 			const shared = `${DEFAULTS} [data-sessions-shared]`;
 			await browser.wait(shown(`${shared}[data-disabled][data-checked]`));
-			const thing = (await attribute(browser, DEFAULTS, "data-coding-applies-thing"))!;
+			const thing = ids.thing((await attribute(browser, DEFAULTS, "data-coding-applies-thing"))!);
 			const edit = (gives: boolean) =>
 				w.store((store, ctx) =>
 					store.setTicks(
@@ -100,7 +102,7 @@ describe("the read-only defaults", { skip: BROWSER_SKIP }, () => {
 			const provider = await testModelProvider(w.page.server, { workspace: w.coding, by: anna(w) }, context);
 			await w.page.open(settingsAt([w.pi, w.coding, w.p3, w.deployFix]));
 			await browser.wait(drawn(w.deployFix));
-			const thing = (await attribute(browser, DEFAULTS, "data-coding-applies-thing"))!;
+			const thing = ids.thing((await attribute(browser, DEFAULTS, "data-coding-applies-thing"))!);
 			const model = { provider, model: "faux-1", thinking: "off" } as const;
 			await w.page.server.host.root(
 				async (ctx) => (await ctx.get(DefaultsStore, {})).set({ thing, defaults: { ...EMPTY, model } }, ctx),
@@ -135,7 +137,7 @@ describe("the read-only defaults", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(drawn(w.p3));
 				if (chosen) {
 					// A choice made: losing its provider leaves it shown, read-only, with nothing to pick from.
-					const thing = (await attribute(browser, DEFAULTS, "data-coding-applies-thing"))!;
+					const thing = ids.thing((await attribute(browser, DEFAULTS, "data-coding-applies-thing"))!);
 					const model = { provider, model: "faux-1", thinking: "off" } as const;
 					await w.page.server.host.root(
 						async (ctx) => (await ctx.get(DefaultsStore, {})).set({ thing, defaults: { ...EMPTY, model } }, ctx),
@@ -168,21 +170,28 @@ describe("the read-only defaults", { skip: BROWSER_SKIP }, () => {
 			const { browser } = w.page;
 			const person = w.page.as.person;
 			// A real provider kind's account (a test credential: no network, no model use), in Coding.
-			const provider = "github-copilot";
-			const kind = `providers.${provider}`;
-			const thing = await w.page.server.host.root(async (ctx) => {
+			const providerType = own.providerType("github-copilot");
+			const Kind = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === `providers.${providerType}`)!;
+			const made = await w.page.server.host.root(async (ctx) => {
 				const signIns = await ctx.get(CredentialSignIns, { person });
 				const attempt = await signIns.hold(
-					{ flow: kind, credential: { type: "api_key", key: "test-fixture" } },
+					{ flow: flowOf(Kind), credential: { type: "api_key", key: "test-fixture" } },
 					ctx,
 				);
 				return w.store((store, sctx) =>
 					store.make(
-						{ kind, workspace: w.coding, name: "Account", input: { attempt }, by: { kind: "person", person } },
+						{
+							kind: Kind.name,
+							workspace: w.coding,
+							name: "Account",
+							input: { attempt },
+							by: { kind: "person", person },
+						},
 						sctx,
 					),
 				);
 			}, context);
+			const thing = ids.thing(made, Kind);
 			await w.page.open(w.at([w.pi, w.coding, w.p3]));
 			await browser.wait(shown("[data-coding-project] [data-coding-settings-gear]"));
 			await browser.click("[data-coding-project] [data-coding-settings-gear]");
@@ -194,8 +203,8 @@ describe("the read-only defaults", { skip: BROWSER_SKIP }, () => {
 				async (ctx) =>
 					(await ctx.get(ModelProviderStore, {})).replace(
 						{
-							thing,
-							provider,
+							provider: thing,
+							providerType,
 							credential: {
 								type: "oauth",
 								access: "fixture",
