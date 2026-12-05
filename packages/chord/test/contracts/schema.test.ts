@@ -158,6 +158,26 @@ describe("brands", () => {
 		expectTypeOf<Static<typeof WorkspaceId>>().toEqualTypeOf<WorkspaceId>();
 		expect([params, swapped, narrowed]).toHaveLength(3);
 	});
+
+	it("takes any string or number subtype: another library's brand, a literal union (the author's promise, not a check)", () => {
+		// Durable's ids are brands of their own shape, not `Brand`'s: they fit as they are.
+		type EntryId = number & { readonly __id: "entry" };
+		type ConversationId = number & { readonly __id: "conversation" };
+		const columns = {
+			entry: int<EntryId>(),
+			conversation: int<ConversationId>({ min: 1 }),
+			mode: str<"on" | "off">(),
+		};
+		expectTypeOf<Equal<RowOf<typeof columns>["entry"], EntryId>>().toEqualTypeOf<true>();
+		expectTypeOf<Equal<RowOf<typeof columns>["mode"], "on" | "off">>().toEqualTypeOf<true>();
+		const conversation = 1 as ConversationId;
+		// @ts-expect-error: a conversation's id where an entry's belongs
+		const entry: RowOf<typeof columns>["entry"] = conversation;
+		// The schema is the plain one: a literal union is not checked (`oneOf` checks).
+		expect(columns.mode).toEqual(str());
+		expect(columns.entry).toEqual(int());
+		expect(entry).toBe(1);
+	});
 });
 
 describe("bytes", () => {

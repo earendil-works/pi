@@ -954,8 +954,8 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   unknown fields. Checked for every caller with one compiled closed-object pi-schema check (a missing or extra field
   fails `invalid/params`). The identity key is the field values in declared order, each escaped, joined with `|`.
   Params are never copied or frozen: the object keeps the caller's object, immutable by convention. A branded field
-  (`str<WorkspaceId>()`, §27 "Schema helpers") is a `str()` in every respect but its type: `ParamsOf` gives the brand,
-  so a swapped id is a type error, and the fingerprint is the plain field's.
+  (`str<WorkspaceId>()`, any string or number subtype, §27 "Schema helpers") is a `str()` in every respect but its
+  type: `ParamsOf` gives the brand, so a swapped id is a type error, and the fingerprint is the plain field's.
 - **Arguments (R7, Q12, Q15):** always validated with the provider's schema, whoever the caller is (trusted code is
   not type-checked code: plugins are bundled without type checks), never with a schema a peer sent; object schemas are
   closed (`obj()` sets `additionalProperties: false`), so an unknown field fails `invalid/args` instead of being
@@ -4920,11 +4920,13 @@ const accepted = checkAccepts(NotesV2, {
 - **Schema helpers:** `str num int bool nul lit oneOf union obj arr map opt bytes unknown` and `type Static`; the state
   member marks `listOf(Row)` and `whileFollowed(schema)` (section 5).
 - **Brands** (ERNDL-1537): `Brand<B, N>` is `B` (`string` or `number`) told apart by name `N` in the types only, and
-  `str<T>()`, `int<T>()`, `num<T>()` take one (`type WorkspaceId = Brand<string, "workspace">; const WorkspaceId =
-  str<WorkspaceId>()`). The schema is the plain one: the same JSON, the same check (bounds, patterns and defaults
-  kept), the same normal form, so a contract, a table, a `json(...)` column or a document fingerprints as with the
-  plain helper, and adding or changing a brand bumps no version. `Static` carries the brand through params, state, methods, events,
-  lists, columns, rows and query conditions, so a value of one brand where another belongs is a type error. A brand's
+  `str<T>()`, `int<T>()`, `num<T>()` take any subtype `T` of `string` or `number`: a `Brand` (`type WorkspaceId =
+  Brand<string, "workspace">; const WorkspaceId = str<WorkspaceId>()`), another library's brand (Durable's ids:
+  `int<EntryId>()`), or a literal union, which is the author's promise, not a check (`oneOf` checks). The schema is the
+  plain one: the same JSON, the same check (bounds, patterns and defaults kept), the same normal form, so a contract, a
+  table, a `json(...)` column or a document fingerprints as with the plain helper, and adding or changing a brand bumps
+  no version. `Static` carries the type through params, state, methods, events, lists, columns, rows and query
+  conditions, so a value of one brand where another belongs is a type error. A brand's
   names are keys of one type-level tag record, so brands stack: `WorkspaceId & Brand<string, "session">` is both (a
   sub-brand: it passes as a `WorkspaceId`, not the reverse). A brand is a promise, not a check: nothing tells a branded
   value apart at run time, so an app makes each brand's values in one place, with one cast, and reads the rest back

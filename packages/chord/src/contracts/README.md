@@ -64,7 +64,9 @@ tickMapping(Notes, 1); // Map { export => ["export"], write => ["edit"] }
   non-enumerable key (a TypeBox schema's metadata) is refused. `format` is an annotation: it is part of the normal form
   and the fingerprint, but no format is checked.
 - Brands (ERNDL-1537): `Brand<B, N>` and `str<T>()`, `int<T>()`, `num<T>()` (`StringSchema<T>`, `IntegerSchema<T>`,
-  `NumberSchema<T>`): the plain schema, typed as brand `T` (`str<WorkspaceId>()`); same JSON, check and fingerprint.
+  `NumberSchema<T>`): the plain schema, typed as `T`, any string or number subtype (`str<WorkspaceId>()`, a foreign
+  brand such as Durable's `int<EntryId>()`; a literal union is the author's promise, not a check); same JSON, check and
+  fingerprint.
   Names stack, so `WorkspaceId & Brand<string, "session">` is a sub-brand. Types only: an app makes a brand's values in
   one place with a cast. Example 101.
 - `evolve(previous, (e) => e...)`: the next version from structured edits (`state`, `addState`, `removeState`, `args`,

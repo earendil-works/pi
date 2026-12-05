@@ -97,6 +97,9 @@ const newWorkspace = () => crypto.randomUUID() as WorkspaceId;   // the one plac
 params: { workspace: WorkspaceId, note: NoteId }            // a swapped id in a get, a row or a query: a type error
 ```
 
+The helpers take any subtype of `string` or `number`, so another library's ids fit as they are (Durable's
+`int<EntryId>()`); a literal union (`str<"on" | "off">()`) is your promise, not a check: `oneOf` checks it.
+
 ## Tables shown live
 
 A table has no watch. To show its rows live, the object owning it declares a live query with a limit:
