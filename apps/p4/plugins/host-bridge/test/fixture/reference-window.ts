@@ -76,6 +76,11 @@ export class ReferenceWindow {
 	/** A failed script's fresh `hello` (D1): none owed, owed until no navigation is under way, or asked. */
 	#retry: "clear" | "owed" | "asking" = "clear";
 	#slow = false;
+	/**
+	 * A `signedOut` heard while a navigation was under way, kept until it ends (as a `ready` meanwhile is): a commit
+	 * drops it (the next document speaks for itself), an end without one applies it.
+	 */
+	#signedOutMeanwhile = false;
 	#reason: FallbackReason | undefined;
 	/**
 	 * WebView2's browser process ended and no new web view was made yet (Windows): one is made when the window needs
@@ -188,11 +193,18 @@ export class ReferenceWindow {
 	#page(event: WindowEvent): WindowEffect[] {
 		switch (event.kind) {
 			case "committed":
+				this.#signedOutMeanwhile = false;
 				this.#follow(event);
 				this.#to("loading");
 				return [{ kind: "hello" }];
+			case "navigationEnded": {
+				const effects = this.#follow(event);
+				if (!event.settled || !this.#signedOutMeanwhile) return effects;
+				this.#signedOutMeanwhile = false;
+				this.#to("signedOut");
+				return effects;
+			}
 			case "navigationStarted":
-			case "navigationEnded":
 			case "delivered":
 				return this.#follow(event);
 			case "ready":
@@ -202,8 +214,10 @@ export class ReferenceWindow {
 				return [];
 			case "signedOut":
 				// From a document of Pi that is there: one a crash or a reload replaced counts for nothing, and the new
-				// document's commit asks it again.
-				if (this.#state === "shown" || this.#document) this.#to("signedOut");
+				// document's commit asks it again. During a navigation away it waits for its end.
+				if (this.#state !== "shown" && !this.#document) return [];
+				if (this.#navigating) this.#signedOutMeanwhile = true;
+				else this.#to("signedOut");
 				return [];
 			case "scriptFailed":
 				return this.#scriptFailed();

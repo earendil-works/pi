@@ -788,6 +788,30 @@ export const WINDOW_TRACES: readonly WindowTrace[] = [
 		],
 	},
 	{
+		name: "a signedOut heard during a navigation away waits for its end: an end without a commit applies it",
+		apps: "both",
+		steps: [
+			...signIn("/"),
+			...show(),
+			at({ kind: "navigationStarted" }, state("shown")),
+			at({ kind: "signedOut" }, state("shown")),
+			at({ kind: "navigationEnded", settled: true }, state("signedOut")),
+		],
+	},
+	{
+		name: "a signedOut heard during a navigation away waits for its end: a commit drops it, the next page speaks for itself",
+		apps: "both",
+		steps: [
+			...signIn("/"),
+			...show(),
+			at({ kind: "navigationStarted" }, state("shown")),
+			at({ kind: "signedOut" }, state("shown")),
+			at(COMMITTED, state("loading"), ...COMMIT_EFFECTS),
+			at({ kind: "navigationEnded", settled: true }, state("loading")),
+			at({ kind: "ready" }, state("shown")),
+		],
+	},
+	{
 		name: "a late signedOut of a crashed document counts for nothing: the reload's page is shown",
 		apps: "both",
 		steps: [
