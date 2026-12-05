@@ -30,7 +30,6 @@ import {
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	AssistantEntry,
-	type ConversationId,
 	type ConversationView,
 	fauxAssistantMessage,
 	type OpenHarness,
@@ -260,7 +259,7 @@ describe("images as references", () => {
 								{ type: "image" as const, data: screenshot, mimeType: "image/png" },
 							]
 						: `message ${i}`;
-				await tx.appendEntry(UserEntry, ROOT_CONVERSATION_ID as ConversationId, {
+				await tx.appendEntry(UserEntry, ROOT_CONVERSATION_ID, {
 					model: [{ role: "user", content, timestamp: i }],
 				});
 			}
@@ -276,7 +275,10 @@ describe("images as references", () => {
 			);
 			const bytes = await feed.image(reference.ref, ctx);
 			assert.equal(Buffer.from(bytes).toString("base64"), screenshot);
-			const page = (await feed.entries({ maxEntryId: view.entries[0]!.id - 1, limit: 10 }, ctx)) as EntriesPage;
+			const page = (await feed.entries(
+				{ maxEntryId: ids.entry(view.entries[0]!.id - 1), limit: 10 },
+				ctx,
+			)) as EntriesPage;
 			assert.equal(page.items.length, 10);
 			assert.ok(JSON.stringify(page).length < 20 * 1024, "the page carries references");
 			assert.equal(page.more, false);
@@ -300,7 +302,7 @@ describe("a queued input's images", () => {
 		const shot = pngOf(100_000, 64, 32);
 		await feeding(ann, async (feed, ctx) => {
 			await feed.submit({ text: "first", requestId: "r1" }, ctx);
-			const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID as ConversationId, ctx))!;
+			const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, ctx))!;
 			await root.submit(
 				{
 					type: "input",

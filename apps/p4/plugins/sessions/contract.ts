@@ -42,6 +42,7 @@ import {
 	unknown,
 	ViewId,
 } from "@earendil-works/p4/v1";
+import type { EntryId } from "@earendil-works/pi-durable";
 import { messages } from "./messages.ts";
 
 /** A model choice, or none (`null`: no model chosen). */
@@ -409,7 +410,7 @@ export const SessionStart = remote("sessions.start", {
 
 /** Where an image's bytes are: a part of a committed entry's model message, or of a queued input. */
 export const ImageRef = union([
-	obj({ kind: lit("entry"), entry: int({ min: 1 }), message: int({ min: 0 }), part: int({ min: 0 }) }),
+	obj({ kind: lit("entry"), entry: int<EntryId>({ min: 1 }), message: int({ min: 0 }), part: int({ min: 0 }) }),
 	obj({ kind: lit("queued"), item: int({ min: 1 }), part: int({ min: 0 }) }),
 ]);
 
@@ -439,8 +440,8 @@ export type EntriesPage = Static<typeof EntriesPage>;
  * at most, one page as p2 measured it (about 1 MB with long tool outputs, images aside).
  */
 export const EntriesQuery = obj({
-	minEntryId: opt(int({ min: 1 })),
-	maxEntryId: opt(int({ min: 1 })),
+	minEntryId: opt(int<EntryId>({ min: 1 })),
+	maxEntryId: opt(int<EntryId>({ min: 1 })),
 	order: opt(oneOf("ascending", "descending")),
 	limit: int({ min: 1, max: 100 }),
 });

@@ -9,14 +9,18 @@ import {
 	defineThing,
 	type IdOf,
 	idOf,
+	int,
 	method,
+	obj,
 	type SessionId,
+	type Static,
 	str,
 	type ThingId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { useThing } from "@earendil-works/p4/v1/web";
+import type { EntryId } from "@earendil-works/pi-durable";
 
 const Gauge = defineInterface("test.gauge", { version: 1, methods: { read: method(undefined, str()) }, ticks: {} });
 const Meter = defineThing("test.meter", { version: 1, implements: Gauge, makers: "anyone", ticks: {} });
@@ -68,6 +72,15 @@ describe("typed ids", () => {
 		const meter: IdOf<typeof Meter> | undefined = idOf(Meter, row);
 		const gauge: IdOf<typeof Gauge> | undefined = idOf(Gauge, row);
 		assert.deepEqual([meter, gauge, idOf(Note, row)], ["m", "m", undefined]);
+	});
+
+	it("a schema of a Durable id reads back as that id (another library's brand fits Chord's helpers)", () => {
+		const Entries = obj({ min: int<EntryId>({ min: 1 }) });
+		const row: Static<typeof Entries> = { min: ids.entry(3) };
+		const entry: EntryId = row.min;
+		// @ts-expect-error a plain number where an entry's id belongs
+		const plain: Static<typeof Entries> = { min: 3 };
+		assert.deepEqual([entry, plain.min], [3, 3]);
 	});
 
 	it("the tests' `ids` answer the text they were given", () => {

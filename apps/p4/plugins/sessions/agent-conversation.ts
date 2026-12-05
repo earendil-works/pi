@@ -22,7 +22,6 @@ import {
 	admitBySessionAccess,
 	type Conversation,
 	type ConversationView,
-	type EntryId,
 	type OpenHarness,
 	SessionHarness,
 } from "@earendil-works/p4/v1/worker";
@@ -79,12 +78,7 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 				image: async (ref: ImageRef, ctx: Context) => {
 					const { conversation: found } = await open(ctx);
 					if (ref.kind === "entry") {
-						const page = await found.entries(
-							{ minEntryId: ref.entry as EntryId, maxEntryId: ref.entry as EntryId },
-							1,
-							undefined,
-							ctx,
-						);
+						const page = await found.entries({ minEntryId: ref.entry, maxEntryId: ref.entry }, 1, undefined, ctx);
 						const entry = page.items[0];
 						if (entry === undefined) throw invalid("args", "sessions: no image there");
 						return imageBytes(entryContent(entry, ref), ref.part);
@@ -130,8 +124,8 @@ async function entriesOf(conversation: Conversation, query: EntriesQuery, contex
 	const order = query.order ?? "descending";
 	const page = await conversation.entries(
 		{
-			...(query.minEntryId === undefined ? {} : { minEntryId: query.minEntryId as EntryId }),
-			...(query.maxEntryId === undefined ? {} : { maxEntryId: query.maxEntryId as EntryId }),
+			...(query.minEntryId === undefined ? {} : { minEntryId: query.minEntryId }),
+			...(query.maxEntryId === undefined ? {} : { maxEntryId: query.maxEntryId }),
 			order,
 		},
 		query.limit,

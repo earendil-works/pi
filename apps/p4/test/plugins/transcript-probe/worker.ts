@@ -16,12 +16,12 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import {
-	type ConversationId,
 	fauxAssistantMessage,
 	fauxProvider,
 	LiveDoc,
 	type OpenHarness,
 	type Provider,
+	ROOT_CONVERSATION_ID,
 	SessionHarness,
 	type Tx,
 	thingHarness,
@@ -29,7 +29,7 @@ import {
 import { ProbeNote, ProbeProvider, TranscriptProbe } from "./contract.ts";
 
 /** The main conversation. */
-const MAIN = 1 as ConversationId;
+const MAIN = ROOT_CONVERSATION_ID;
 
 /** Answers' Markdown: a heading, a list, a code block, a paragraph. */
 const ANSWER = [

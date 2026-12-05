@@ -2,11 +2,11 @@
 // as Durable would.
 
 import { AssistantEntry, defineFacet, until } from "@earendil-works/p4/v1";
-import { type ConversationId, SessionHarness } from "@earendil-works/p4/v1/worker";
+import { ROOT_CONVERSATION_ID, SessionHarness } from "@earendil-works/p4/v1/worker";
 import { ADMIT, TranscriptAnswer } from "./contract.ts";
 
 /** The main conversation. */
-const MAIN = 1 as ConversationId;
+const MAIN = ROOT_CONVERSATION_ID;
 
 export default defineFacet((host) => {
 	host.serve(
