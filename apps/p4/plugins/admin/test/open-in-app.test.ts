@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
+import { HOLD_TRAVERSALS, TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../test/held-traversals.ts";
 import { address, adminPage, at, PAINTED, press, shows } from "./admin-page.ts";
 
 /** The test app's anchored app, rooted at workspaces of its kind. */
@@ -121,6 +122,56 @@ describe("Super Admin's Open in app", { skip: BROWSER_SKIP }, () => {
 				await page.browser.wait(`document.querySelector("[data-view-button]") === null`);
 				// No empty View sheet nor its entry left.
 				await page.browser.wait(`document.querySelector("[data-view-sheet]") === null && !history.state?.p4sheet`);
+			});
+		},
+	);
+	it(
+		"cancels a View sheet still opening when its only Open in app goes with the app: it never shows (phone)",
+		{ timeout: CASE_MS },
+		async () => {
+			// The view a View sheet was asked for on is kept while it opens: with nothing left to offer there (the page's
+			// address unchanged, so no navigation ends it), the opening is cancelled, never retargeted and shown.
+			await adminPage("anna", { viewport: PHONE }, async (page, world) => {
+				const { browser } = page;
+				const plugin = join(page.server.userRoot, "plain-app.web.tsx");
+				await mkdir(page.server.userRoot, { recursive: true });
+				await writeFile(plugin, PLAIN_APP);
+				await page.server.apply(context);
+				await page.open(`/-/w.${world.family}~settings?app=admin.app`);
+				await shows(page, "[data-view-button]");
+				const start = (await browser.history()).index;
+				// An open waits to push only behind a close on its way: the places sheet's close, held.
+				await press(page, "[data-place]");
+				await shows(page, "[data-places-sheet]");
+				await browser.settled("[data-sheet-frame]");
+				await browser.evaluate(HOLD_TRAVERSALS);
+				await press(page, "[data-sheet-close]");
+				await browser.wait(`document.querySelector("[data-places-sheet]") === null`);
+				await press(page, "[data-view-button]");
+				await writeFile(plugin, NO_APP);
+				await page.server.apply(context);
+				await browser.wait(`document.querySelector("[data-view-button]") === null`);
+				// Whether the sheet ever shows from here on: it must not.
+				await browser.evaluate(`(() => {
+					window.sheetShown = false;
+					new MutationObserver(() => {
+						if (document.querySelector("[data-view-sheet]") !== null) window.sheetShown = true;
+					}).observe(document.body, { childList: true, subtree: true });
+				})()`);
+				await browser.evaluate(TRACK_TRAVERSALS);
+				await browser.evaluate("window.releaseTraversals()");
+				await browser.evaluate(TRAVERSALS_SETTLED);
+				await browser.evaluate(PAINTED);
+				assert.deepEqual(
+					[
+						await browser.evaluate("window.sheetShown"),
+						await browser.evaluate(`document.querySelector("[data-view-sheet]") === null`),
+						await browser.evaluate("history.state?.p4sheet === undefined"),
+						(await browser.history()).index,
+					],
+					[false, true, true, start],
+					"the View sheet still opening was cancelled, never shown",
+				);
 			});
 		},
 	);
