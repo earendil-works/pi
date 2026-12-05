@@ -38,6 +38,7 @@ import {
 	managedByKey,
 	type Party,
 	partyKey,
+	partyOf,
 	type Source,
 	sessionOf,
 	sourceKey,
@@ -610,10 +611,10 @@ describe("the picker's offer against a fresh one", () => {
  * What `caller` is offered now, computed fresh over the World's caches and rules (the oracle): an owner every person and
  * group; anyone else the named parties present, not hidden, in each workspace where they see people.
  */
-function offeredTo(caller: Caller): ReadonlySet<string> {
+function offeredTo(caller: Caller): ReadonlySet<PartyKey> {
 	const { rules, c } = engine;
 	const who: Who = rules.who(caller);
-	const offered = new Set<string>();
+	const offered = new Set<PartyKey>();
 	if (who.everything) {
 		for (const { person } of c.persons.rows()) offered.add(partyKey({ kind: "person", person }));
 		for (const { group } of c.groups.rows()) offered.add(partyKey({ kind: "group", group }));
@@ -629,7 +630,7 @@ function offeredTo(caller: Caller): ReadonlySet<string> {
 }
 
 /** The groups `workspace` manages (a put-in there offers them). */
-function ownGroups(workspace: WorkspaceId): string[] {
+function ownGroups(workspace: WorkspaceId): PartyKey[] {
 	const key = managedByKey({ kind: "workspace", workspace });
 	return [...engine.c.groups.index("ofManager").get(key).values()].map(({ group }) =>
 		partyKey({ kind: "group", group }),
@@ -758,8 +759,9 @@ async function randomRun(t: TestContext, seed: number, writes: number): Promise<
 }
 
 /** Whether agent party `key`'s workspace is a session line (of the test session kind). */
-function isSession(key: string): boolean {
-	return engine.c.workspaces.get({ workspace: key.slice("agent/".length) })?.kind === TestSession.name;
+function isSession(key: PartyKey): boolean {
+	const party = partyOf(key);
+	return party.kind === "agent" && engine.c.workspaces.get({ workspace: party.session })?.kind === TestSession.name;
 }
 
 /** Whether `workspace`'s line and every line above it exist (not removed, nor below a removed one). */
@@ -773,12 +775,19 @@ function reachesRoot(workspace: WorkspaceId): boolean {
 }
 
 /** Whether the party with key `key` still exists (a person's, a group's or a session's row is cached). */
-function labelled(key: string): boolean {
+function labelled(key: PartyKey): boolean {
 	const { c } = engine;
-	const id = key.slice(key.indexOf("/") + 1);
-	if (key.startsWith("person/")) return c.persons.get({ person: id }) !== undefined;
-	if (key.startsWith("group/")) return c.groups.get({ group: id }) !== undefined;
-	return c.workspaces.get({ workspace: id }) !== undefined;
+	const party = partyOf(key);
+	switch (party.kind) {
+		case "person":
+			return c.persons.get({ person: party.person }) !== undefined;
+		case "group":
+			return c.groups.get({ group: party.group }) !== undefined;
+		case "agent":
+			return c.workspaces.get({ workspace: party.session }) !== undefined;
+		default:
+			return false;
+	}
 }
 
 describe("what asks a whole picker again", () => {

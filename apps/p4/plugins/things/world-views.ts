@@ -130,7 +130,7 @@ export class Views implements WorldReads {
 	readonly #holds = new Set<ViewHold>();
 
 	/** The key its line reads take, reused (a cached table's `get` reads its key and keeps nothing). */
-	readonly #lineKey = { workspace: "" };
+	readonly #lineKey: { workspace: WorkspaceId } = { workspace: NO_PARENT };
 
 	constructor(c: Caches, world: ViewsWorld, context: Context) {
 		this.c = c;

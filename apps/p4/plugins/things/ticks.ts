@@ -29,7 +29,7 @@ import {
 import type { Reads } from "./caches.ts";
 import { MANUAL } from "./callers.ts";
 import type { TickInput } from "./contract.server.ts";
-import { type Party, partyKey, type Source, sourceKey, type TickFor, WORKSPACE_KIND } from "./contract.ts";
+import { asThing, type Party, partyKey, type Source, sourceKey, type TickFor, WORKSPACE_KIND } from "./contract.ts";
 import type { DefaultTicks } from "./declaration.ts";
 import { covers } from "./declaration.ts";
 import { type KindInfo, type Makers, tickFor } from "./kind.ts";
@@ -124,7 +124,7 @@ export class TickWrites {
 	 */
 	cellOf(c: Reads, { workspace, thing, party, tick, gives }: TickInput): Cell {
 		const own = thing === workspace;
-		const link = own ? undefined : c.links.get({ workspace, thing });
+		const link = own ? undefined : c.links.get({ workspace, thing: asThing(thing) });
 		if (gives === true && link === undefined && !own) {
 			return refused(
 				invalid("args", `things: ${thing} is not linked in ${workspace}: ticks are given where it is`, {
@@ -137,7 +137,7 @@ export class TickWrites {
 			? c.workspaces.get({ workspace }) === undefined
 				? undefined
 				: WORKSPACE_KIND
-			: (link?.kind ?? c.things.get({ thing })?.kind);
+			: (link?.kind ?? c.things.get({ thing: asThing(thing) })?.kind);
 		if (kind === undefined) return refused(invalid("args", `things: no thing ${thing}`));
 		const info = this.#kind(kind)?.value;
 		if (info === undefined) return refused(invalid("args", `things: no kind ${kind}`));

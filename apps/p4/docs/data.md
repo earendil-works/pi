@@ -19,7 +19,9 @@ An older store migrates when its object activates, one version at a time (a rest
 `store/import-migration.ts`); a fresh store gets the newest version. A store newer than the code is refused.
 
 A brand changes nothing stored: `str<ThingId>()` is `str()` in the fingerprint, so typing a column's ids
-(names.md "Ids, keys and fields") bumps no version. Renaming the column does: `things.links` version 2 renamed `of`
+(names.md "Ids, keys and fields") bumps no version, and it is checked wherever the column is named (a key in
+`tx.get`, `update`, `delete` or a cache lookup, a condition such as `eq` or `inArray`): a swapped or plain id there
+doesn't compile. Renaming the column does: `things.links` version 2 renamed `of`
 to `kind`, `things.archive-clock` version 2 `last` to `archivedAt`, `things.invites` version 3 `expires` to
 `expiresAt`, each `evolveTable(previous, (t) => t.rename(from, to))` with its test (`plugins/things/test/tables.test.ts`,
 `people.test.ts`).

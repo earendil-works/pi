@@ -171,7 +171,8 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 				const ended = await self.tx(async (tx) => {
 					const gone: SignInId[] = [];
 					const dueRows = query(SignInsTable)
-						.where((r) => lt(r.lastUsedAt, now - SIGN_IN_IDLE_MS))
+						// Compared as numbers: the bound is a time less a span.
+						.where((r) => lt<number>(r.lastUsedAt, now - SIGN_IN_IDLE_MS))
 						.orderBy((r) => r.lastUsedAt, "asc")
 						.orderBy((r) => r.signIn, "asc");
 					for await (const { signIn } of tx.rows(table, dueRows)) gone.push(signIn);

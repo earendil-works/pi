@@ -18,6 +18,7 @@ import {
 import { checkValue, isJsonValue } from "@earendil-works/p4/v1/server";
 import type { Caches } from "./caches.ts";
 import type { RowFactsArgs } from "./contract.server.ts";
+import { asThing, asWorkspace } from "./contract.ts";
 import type { Summaries } from "./summaries.ts";
 import type { SummaryDeclaration } from "./summary.ts";
 import type { Tables, Things } from "./tables.ts";
@@ -71,8 +72,8 @@ export class RowFacts {
 		if (level === undefined) throw invalid("args", `things: no kind ${kind}`);
 		const line =
 			level === "thing"
-				? await tx.get(this.#t.things, { thing: row })
-				: await tx.get(this.#t.workspaces, { workspace: row });
+				? await tx.get(this.#t.things, { thing: asThing(row) })
+				: await tx.get(this.#t.workspaces, { workspace: asWorkspace(row) });
 		if (line?.kind !== kind) throw invalid("args", `things: ${row} is no ${kind}`);
 		const facts: FactsUpdate = {};
 		if (touchedAt !== undefined) facts.touchedAt = touchedAt;
@@ -96,8 +97,8 @@ export class RowFacts {
 				}
 			});
 		}
-		if (level === "thing") tx.update(this.#t.things, { thing: row }, facts);
-		else tx.update(this.#t.workspaces, { workspace: row }, facts);
+		if (level === "thing") tx.update(this.#t.things, { thing: asThing(row) }, facts);
+		else tx.update(this.#t.workspaces, { workspace: asWorkspace(row) }, facts);
 		return null;
 	}
 }

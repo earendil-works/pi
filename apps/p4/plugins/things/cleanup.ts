@@ -10,6 +10,7 @@ import {
 	eq,
 	type GroupId,
 	inArray,
+	type ManagedByKey,
 	type PartyKey,
 	type PersonId,
 	query,
@@ -47,7 +48,7 @@ export class Cleanup {
 		tx.deleteWhere(t.workspaceMembers, (r) => eq(r.sourceKey, key));
 		// The invite links it made (index `by_maker`).
 		tx.deleteWhere(t.invites, (r) => eq(r.byKey, key));
-		await this.#removeManaged(tx, changes, key);
+		await this.#removeManaged(tx, changes, managedByKey(source));
 		changes.retiring.sources.add(key);
 		return null;
 	}
@@ -83,7 +84,7 @@ export class Cleanup {
 	}
 
 	/** Removes every group the source or workspace with key `key` manages (index `by_manager`). */
-	async #removeManaged(tx: Tx, changes: Changes, key: string): Promise<void> {
+	async #removeManaged(tx: Tx, changes: Changes, key: ManagedByKey): Promise<void> {
 		const managed = [];
 		for await (const { group } of tx.rows(
 			this.#t.groups,

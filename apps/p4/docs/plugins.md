@@ -81,7 +81,10 @@ export const NotesKind = defineThing("notes.notes", {
 rows by thing id, reads through named queries, writes one transaction each, and checks no caller. An id, a key, a time
 or a kind name is its brand's schema from `/v1` (`ThingId`, `WorkspaceId`, `PartyKey`, `EpochMs`, `KindName`; your own
 `NoteId` from `str<NoteId>()`, names.md "Ids, keys and fields"); the rest are plain `str()`, `int()`, `num()`,
-`bool()`, `opt(…)` or `json(…)`. Columns carry no bounds or patterns (argument schemas check them).
+`bool()`, `opt(…)` or `json(…)`. Columns carry no bounds or patterns (argument schemas check them). Keys and
+conditions are checked by brand: `tx.get(rows, { notebook, note })` with the two swapped, or `eq(n.notebook,
+workspace)`, doesn't compile (a condition takes its column's type; name a wider one to compare as it:
+`inArray<ThingId>(r.machine, things)`).
 
 ```ts
 export type NoteId = Brand<string, "note">;             // the plugin's own id: its contract's

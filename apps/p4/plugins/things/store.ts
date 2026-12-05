@@ -67,7 +67,7 @@ import {
 	WorkspaceKinds,
 	type WorldFacts,
 } from "./contract.server.ts";
-import { type Attention, managedByOf, WORKSPACE_KIND } from "./contract.ts";
+import { type Attention, asThing, asWorkspace, managedByOf, WORKSPACE_KIND } from "./contract.ts";
 import type { OwnerHistories } from "./interface.ts";
 import { InviteWrites, inviteRefusal, makeCheck, redeemerOf, refusedRedemption } from "./invites.ts";
 import { incarnationOf, untilRegistrationChange } from "./jobs.ts";
@@ -425,8 +425,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			// A workspace's make stands once its line is there; a thing's once its row is.
 			live: (workspace) => tree.isLive(workspace),
 			exists: async (tx, thing) =>
-				(await tx.get(t.things, { thing })) !== undefined ||
-				(await tx.get(t.workspaces, { workspace: thing })) !== undefined,
+				(await tx.get(t.things, { thing: asThing(thing) })) !== undefined ||
+				(await tx.get(t.workspaces, { workspace: asWorkspace(thing) })) !== undefined,
 			madeNow: (make) => madeOf(kinds.value, workspaceKinds.value, hooks.value, make),
 			changed: (make, ctx) => untilRegistrationChange(hooks, make.kind, ctx),
 			retireIn: (tx, row) => lifecycle.retireIn(tx, row),
@@ -693,7 +693,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				const found: WorldFacts[] = [];
 				for (const row of rows) {
 					// The World's cached lines: live rows only, so an archived or gone one is none.
-					const line = caches.workspaces.get({ workspace: row }) ?? caches.things.get({ thing: row });
+					const line =
+						caches.workspaces.get({ workspace: asWorkspace(row) }) ?? caches.things.get({ thing: asThing(row) });
 					if (line === undefined) continue;
 					const { touchedAt, attention } = line;
 					// The column holds only what `setFacts` wrote: one of `ATTENTION` (the wire checked it).

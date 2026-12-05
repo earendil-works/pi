@@ -42,6 +42,7 @@ import type { Caches, LinkLine, ThingLine, WorkspaceLine } from "./caches.ts";
 import type { Attention, RowSummary } from "./contract.ts";
 import { foldName } from "./fold.ts";
 import type { ChildRow } from "./lists.ts";
+import { NOT_ASKED } from "./locate.ts";
 import type { Mark, MarkValue } from "./marks.ts";
 import type { PathsHold } from "./presence-paths.ts";
 import { type Condition, NO_SINCE, type SelectionRow, type Sort, type ViewSpec, type Where } from "./selection-spec.ts";
@@ -233,8 +234,8 @@ export class View {
 	#old: Befores | undefined;
 	#oldMarks: ReadonlyMap<string, ReadonlyMap<string, MarkValue | undefined>> | undefined;
 	/** The keys its comparisons read records by, reused (a cached table's `get` reads its key and keeps nothing). */
-	readonly #thingKey = { thing: "" };
-	readonly #lineKey = { workspace: "" };
+	readonly #thingKey: { thing: ThingId } = { thing: NOT_ASKED.thing };
+	readonly #lineKey: { workspace: WorkspaceId } = { workspace: NO_PARENT };
 
 	constructor(
 		id: string,

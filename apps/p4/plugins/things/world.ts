@@ -58,7 +58,7 @@ import {
 import type { ArchivedSource } from "./archived-lists.ts";
 import type { Caches, MemberLine, SwitchLine, ThingLine, WorkspaceLine } from "./caches.ts";
 import type { Asker } from "./callers.ts";
-import { type Caller, itemPartyKey, namesParty, partyKey, partyOf, sessionOf } from "./contract.ts";
+import { type Caller, itemPartyKey, namesParty, partyItemKey, partyKey, partyOf, sessionOf } from "./contract.ts";
 import { entriesOfRow, personOf } from "./entries.ts";
 import { FiledBelow } from "./filed-below.ts";
 import { addTo, removeFrom } from "./keyed-sets.ts";
@@ -1286,7 +1286,7 @@ export class World {
 			state.parties,
 			state.viewer.kind === "person",
 			(party) => this.c.members.get({ workspace, partyKey: party }) !== undefined,
-			(party) => this.c.switches.get({ workspace, itemKey: party })?.shown,
+			(party) => this.c.switches.get({ workspace, itemKey: partyItemKey(party) })?.shown,
 		);
 	}
 

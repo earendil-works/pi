@@ -621,7 +621,7 @@ describe("what a view's upkeep costs", () => {
 			for (let i = 0; i < n; i++) {
 				put.line(tx, ids.workspace(`s${i}`), ids.workspace("p1"), { kind: Session.name });
 				put.member(tx, ids.workspace(`s${i}`), { kind: "person", person: ids.person("ada") });
-				tx.update(tables.workspaces, { workspace: `s${i}` }, { touchedAt: ids.epochMs(100 + i) });
+				tx.update(tables.workspaces, { workspace: ids.workspace(`s${i}`) }, { touchedAt: ids.epochMs(100 + i) });
 				if (i % 3 === 0)
 					tx.put(tables.marks, {
 						person: ids.person("ada"),
@@ -658,20 +658,20 @@ describe("what a view's upkeep costs", () => {
 			for (let i = 0; i < n; i++) {
 				put.line(tx, ids.workspace(`s${i}`), ids.workspace("p1"), { kind: Session.name });
 				put.member(tx, ids.workspace(`s${i}`), { kind: "person", person: ids.person("ada") });
-				tx.update(tables.workspaces, { workspace: `s${i}` }, { touchedAt: ids.epochMs(100 + i) });
+				tx.update(tables.workspaces, { workspace: ids.workspace(`s${i}`) }, { touchedAt: ids.epochMs(100 + i) });
 			}
 		});
 		const view = world.views.open("project-ada", relevant(ids.person("ada"), ids.workspace("p1"), NO_SINCE));
 		// Three touched: 3 * log2(401) < 400, row by row.
 		await write((tx) => {
 			for (const i of [1, 2, 3])
-				tx.update(tables.workspaces, { workspace: `s${i}` }, { touchedAt: ids.epochMs(5000 + i) });
+				tx.update(tables.workspaces, { workspace: ids.workspace(`s${i}`) }, { touchedAt: ids.epochMs(5000 + i) });
 		});
 		assert.equal(view.counts.passes, 0);
 		// 300 touched (an archive's batch, the team taken out): one pass, about a comparison a row, not 300 searches.
 		const { compared } = view.counts;
 		await write((tx) => {
-			for (let i = 0; i < 300; i++) tx.delete(tables.workspaces, { workspace: `s${i}` });
+			for (let i = 0; i < 300; i++) tx.delete(tables.workspaces, { workspace: ids.workspace(`s${i}`) });
 		});
 		assert.equal(view.counts.passes, 1);
 		assert.equal(view.rows.length, n - 300);
@@ -699,7 +699,7 @@ describe("what a view's upkeep costs", () => {
 				put.member(tx, ids.workspace(id), { kind: "person", person: ids.person("ada") });
 				tx.update(
 					tables.workspaces,
-					{ workspace: id },
+					{ workspace: ids.workspace(id) },
 					{ summary: { answeredAt }, summaryVersion: id === "new" ? 2 : 1 },
 				);
 			}
@@ -853,7 +853,7 @@ describe("views, fixed cases", () => {
 				put.line(tx, ids.workspace(id), ids.workspace("coding"), { kind: Titled.name });
 				tx.update(
 					tables.workspaces,
-					{ workspace: id },
+					{ workspace: ids.workspace(id) },
 					{ summaryVersion: 1, summary: title === undefined ? {} : { title } },
 				);
 			}
@@ -903,7 +903,7 @@ describe("views, fixed cases", () => {
 				["b", "Apple"],
 			] as const) {
 				put.line(tx, ids.workspace(id), ids.workspace("coding"), { kind: Titled.name });
-				tx.update(tables.workspaces, { workspace: id }, { summaryVersion: 1, summary: { title } });
+				tx.update(tables.workspaces, { workspace: ids.workspace(id) }, { summaryVersion: 1, summary: { title } });
 			}
 		});
 		const view = world.views.open("title", {
@@ -980,7 +980,7 @@ describe("views, fixed cases", () => {
 		view.observers.add((op) => told.push(op));
 		await write((tx) => {
 			for (let i = 0; i < 16; i++)
-				tx.update(tables.things, { thing: `b${i}` }, { touchedAt: ids.epochMs(9000 + i) });
+				tx.update(tables.things, { thing: ids.thing(`b${i}`) }, { touchedAt: ids.epochMs(9000 + i) });
 		});
 		assert.ok(view.counts.passes > 0);
 		// One pass, the rows told whole: the same records, what they show changed.
@@ -997,7 +997,7 @@ describe("views, fixed cases", () => {
 			for (const id of ["aa", "bb", "cc"])
 				tx.update(
 					tables.workspaces,
-					{ workspace: id },
+					{ workspace: ids.workspace(id) },
 					{ summary: { answeredAt: ids.epochMs(5) }, summaryVersion: 1 },
 				);
 		});
@@ -1088,7 +1088,7 @@ describe("views, fixed cases", () => {
 			for (const [id, answeredAt] of Object.entries(values))
 				tx.update(
 					tables.workspaces,
-					{ workspace: id },
+					{ workspace: ids.workspace(id) },
 					{ summary: answeredAt === undefined ? {} : { answeredAt }, summaryVersion: 1 },
 				);
 		});
@@ -1126,7 +1126,7 @@ describe("views, fixed cases", () => {
 		await write((tx) => {
 			sessionsIn(put, tx, ids.workspace("p1"), ["read", "unread", "never"]);
 			for (const id of ["read", "unread", "never"])
-				tx.update(tables.workspaces, { workspace: id }, { touchedAt: ids.epochMs(100) });
+				tx.update(tables.workspaces, { workspace: ids.workspace(id) }, { touchedAt: ids.epochMs(100) });
 			tx.put(tables.marks, { person: ids.person("ada"), row: ids.thing("read"), mark: ReadAt.name, value: 150 });
 			tx.put(tables.marks, { person: ids.person("ada"), row: ids.thing("unread"), mark: ReadAt.name, value: 50 });
 			tx.put(tables.marks, { person: ids.person("ada"), row: ids.thing("read"), mark: Pinned.name, value: true });
@@ -1237,7 +1237,7 @@ describe("views, counted", () => {
 		await write((tx) => {
 			for (const thing of ["t1", "t10", "t1-"]) {
 				put.board(tx, ids.thing(thing), ids.workspace("p1"));
-				tx.update(tables.things, { thing }, { name: "same" });
+				tx.update(tables.things, { thing: ids.thing(thing) }, { name: "same" });
 			}
 		});
 		const view = world.views.open("same", {
@@ -1255,7 +1255,7 @@ describe("views, counted", () => {
 		await write((tx) => {
 			for (const thing of ["t1@", "t1-a"]) {
 				put.board(tx, ids.thing(thing), ids.workspace("p1"));
-				tx.update(tables.things, { thing }, { name: "same" });
+				tx.update(tables.things, { thing: ids.thing(thing) }, { name: "same" });
 			}
 		});
 		assert.deepEqual(
@@ -1419,7 +1419,7 @@ describe("views, counted", () => {
 			for (const id of ["s3", "s300"])
 				tx.update(
 					tables.workspaces,
-					{ workspace: id },
+					{ workspace: ids.workspace(id) },
 					{ attention: "working", summary: { answeredAt: ids.epochMs(7) }, summaryVersion: 1 },
 				);
 		});

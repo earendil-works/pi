@@ -30,6 +30,7 @@ import {
 	type Static,
 	str,
 	ThingId,
+	type ThingOrWorkspaceId,
 	union,
 	unknown,
 	WorkspaceId,
@@ -161,6 +162,19 @@ export function callerKeyOf(caller: Caller): CallerKey {
  */
 export function sessionOf(workspace: WorkspaceId): SessionId {
 	return workspace as SessionId;
+}
+
+/**
+ * `row`, a thing's or a workspace's id, read as a thing's: a workspace's id finds no thing, which is what a read by it
+ * asks (the read decides which it is; the ids share one space).
+ */
+export function asThing(row: ThingOrWorkspaceId): ThingId {
+	return row as ThingId;
+}
+
+/** `row`, a thing's or a workspace's id, read as a workspace's (see `asThing`). */
+export function asWorkspace(row: ThingOrWorkspaceId): WorkspaceId {
+	return row as WorkspaceId;
 }
 
 /** The admission data of every thing's object besides `granted`: who calls, and the thing's name. */

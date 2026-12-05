@@ -154,6 +154,8 @@ the rest are [testing.md](testing.md)'s.
   row's `thing`, a list row, a mark's or a row fact's `row` is a `ThingOrWorkspaceId` (a workspace's own grants name
   the workspace); a Selection row's `row` a `SelectionRowKey` (a line's workspace id, a link's `LinkKey`). Its
   registries of kinds are keyed by `KindName`. `idOf(Kind, row)` narrows a row's thing to the kind's `IdOf`.
+  A `ThingOrWorkspaceId` read in a table keyed by one of them goes through `asThing`/`asWorkspace` (the read decides
+  which it is); keys and conditions are checked by brand, so nothing else passes a union or a plain text there.
 
 ## Latency and cost
 

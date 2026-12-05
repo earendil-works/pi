@@ -379,19 +379,19 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					// Index `by_machine`, in its order (the key appended: `agentThing`).
 					byMachine: ({ things }: { things: ThingId[] }) =>
 						query(Agents)
-							.where((r) => inArray(r.machine, things))
+							.where((r) => inArray<ThingId>(r.machine, things))
 							.orderBy((r) => r.machine)
 							.orderBy((r) => r.session),
 					// Index `by_provider`, in its order.
 					byProvider: ({ things }: { things: ThingId[] }) =>
 						query(Agents)
-							.where((r) => inArray(r.provider, things))
+							.where((r) => inArray<ThingId>(r.provider, things))
 							.orderBy((r) => r.provider)
 							.orderBy((r) => r.session),
 					// Index `by_session`, in its order.
 					ofWorkspaces: ({ workspaces }: { workspaces: WorkspaceId[] }) =>
 						query(Agents)
-							.where((r) => inArray(r.session, workspaces))
+							.where((r) => inArray<WorkspaceId>(r.session, workspaces))
 							.orderBy((r) => r.session),
 				},
 			),
@@ -402,13 +402,13 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					// Index `by_machine`, in its order (the key appended: `agentThing`, `conversation`).
 					byMachine: ({ things }: { things: ThingId[] }) =>
 						query(Settings)
-							.where((r) => inArray(r.machine, things))
+							.where((r) => inArray<ThingId>(r.machine, things))
 							.orderBy((r) => r.machine)
 							.orderBy((r) => r.session),
 					// Index `by_provider`, in its order.
 					byProvider: ({ things }: { things: ThingId[] }) =>
 						query(Settings)
-							.where((r) => inArray(r.provider, things))
+							.where((r) => inArray<ThingId>(r.provider, things))
 							.orderBy((r) => r.provider)
 							.orderBy((r) => r.session),
 					// The key's prefix, in its order.

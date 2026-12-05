@@ -1582,11 +1582,15 @@ describe("the World's counted work (round 3)", () => {
 		// What asking both leaves reads of their lines, every line changed: the restore's reads past it are its refiling.
 		await write((tx) => {
 			for (const id of ["team", "s", "t"])
-				tx.update(tables.workspaces, { workspace: id }, { name: `${id}!`, sort: foldName(`${id}!`) });
+				tx.update(
+					tables.workspaces,
+					{ workspace: ids.workspace(id) },
+					{ name: `${id}!`, sort: foldName(`${id}!`) },
+				);
 		});
 		const asking = leafReads;
 		await write((tx) => {
-			for (const id of ["s", "t", "team"]) tx.delete(tables.workspaces, { workspace: id });
+			for (const id of ["s", "t", "team"]) tx.delete(tables.workspaces, { workspace: ids.workspace(id) });
 		});
 		leafReads = 0;
 		await write((tx) => {
@@ -1614,7 +1618,7 @@ describe("the World's counted work (round 3)", () => {
 		const seen: Answers[] = [];
 		for (let i = 0; i < 16; i++) await w.attach(ids.workspace(`gone-${i}`), ADA, told(seen));
 		await write((tx) => {
-			for (let i = 0; i < 16; i++) tx.delete(tables.workspaces, { workspace: `gone-${i}` });
+			for (let i = 0; i < 16; i++) tx.delete(tables.workspaces, { workspace: ids.workspace(`gone-${i}`) });
 		});
 		seen.length = 0;
 		const get = t.mock.method(w.c.workspaces, "get");
@@ -1649,7 +1653,7 @@ describe("the World's counted work (round 3)", () => {
 		}
 		const read = t.mock.method(w.c.things, "get");
 		await write((tx) => {
-			for (let i = 0; i < n; i++) tx.update(tables.things, { thing: `b${i}` }, { name: `new${i}` });
+			for (let i = 0; i < n; i++) tx.update(tables.things, { thing: ids.thing(`b${i}`) }, { name: `new${i}` });
 		});
 		assert.equal(read.mock.callCount(), n);
 		for (const [i, into] of seen.entries()) assert.equal(into.at(-1)?.[`b${i}`]?.name, `new${i}`);

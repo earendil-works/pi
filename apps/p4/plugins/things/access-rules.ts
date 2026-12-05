@@ -18,7 +18,7 @@ import type {
 } from "@earendil-works/p4/v1";
 import type { Reads, WorkspaceLine } from "./caches.ts";
 import type { Asker } from "./callers.ts";
-import { AGENTS, type Caller, type ManagedBy, partyKey } from "./contract.ts";
+import { AGENTS, asThing, type Caller, type ManagedBy, partyItemKey, partyKey } from "./contract.ts";
 import { entriesOf, entriesOfRow, personOf } from "./entries.ts";
 import type { Kinds } from "./lookup.ts";
 import { type MakeCatalog, type MakeRows, type Makes, makesOf, NO_GUESTS, ownerMakesOf } from "./makes.ts";
@@ -293,7 +293,7 @@ export class AccessRules implements Asks {
 			parties,
 			person,
 			(party) => members.get({ workspace, partyKey: party }) !== undefined,
-			(party) => switches.get({ workspace, itemKey: party })?.shown,
+			(party) => switches.get({ workspace, itemKey: partyItemKey(party) })?.shown,
 		);
 	}
 
@@ -423,7 +423,7 @@ export class AccessRules implements Asks {
 		kinds: KindsLookup,
 	): Answer | undefined {
 		const depth = depths.get(given.at) ?? 0;
-		const row = this.reads.things.get({ thing });
+		const row = this.reads.things.get({ thing: asThing(thing) });
 		// A link's thing is there in the same commit (the store writes both); a thing gone is answered for by nobody.
 		if (row === undefined) return undefined;
 		if (!who.everything) {

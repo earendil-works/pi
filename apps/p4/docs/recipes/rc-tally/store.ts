@@ -45,7 +45,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			rows: self.queries(
 				rows,
 				{ map: ({ count, goal }) => ({ count, goal }), reads: ["count", "goal"] },
-				// The key.
+				// The key: typed by its column, so only a TallyId passes (keys and conditions are checked by brand).
 				{ one: ({ tally }: { tally: TallyId }) => query(Rows).where((row) => eq(row.tally, tally)) },
 			),
 			add: ({ tally, by }, ctx) =>

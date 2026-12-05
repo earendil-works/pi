@@ -118,12 +118,12 @@ export function serveDefaults(host: FacetHost<P4Principal>): void {
 					// Index `by_machine`, in its order (the key appended: `sessionDefaults`).
 					byMachine: ({ things }: { things: ThingId[] }) =>
 						query(Rows)
-							.where((row) => inArray(row.machine, things))
+							.where((row) => inArray<ThingId>(row.machine, things))
 							.orderBy((row) => row.machine),
 					// Index `by_provider`, in its order.
 					byProvider: ({ things }: { things: ThingId[] }) =>
 						query(Rows)
-							.where((row) => inArray(row.provider, things))
+							.where((row) => inArray<ThingId>(row.provider, things))
 							.orderBy((row) => row.provider),
 					// The key.
 					ofSessionDefaults: ({ sessionDefaults }: { sessionDefaults: SessionDefaultsId[] }) =>
