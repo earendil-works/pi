@@ -56,11 +56,32 @@ describe("the page's name rule", () => {
 		assert.equal(matchesWords("Ärger", "ar"), true);
 	});
 
+	it("breaks a tie of equal folded names by the row's own key: a kind's title by its kind, a machine by its id", () => {
+		const titles = [
+			{ kind: ids.kind("z.kind"), name: "Same" },
+			{ kind: ids.kind("a.kind"), name: "same" },
+		];
+		assert.deepEqual(
+			titles.sort(compareNames).map(({ kind }) => kind),
+			["a.kind", "z.kind"],
+		);
+		const machines = [
+			{ machine: ids.thing("m2"), name: "Box" },
+			{ machine: ids.thing("m1"), name: "box" },
+		];
+		assert.deepEqual(
+			machines.sort(compareNames).map(({ machine }) => machine),
+			["m1", "m2"],
+		);
+		// @ts-expect-error a row with no key of its own would tie with every row of its name
+		compareNames({ name: "a" }, { name: "b" });
+	});
+
 	it("keeps a row's folded name no longer than the row (a WeakMap by the row)", async () => {
 		const ref = (() => {
 			const rows = [
-				{ id: "a", name: "Zebra" },
-				{ id: "b", name: "Ärger" },
+				{ thing: ids.thing("a"), name: "Zebra" },
+				{ thing: ids.thing("b"), name: "Ärger" },
 			];
 			rows.sort(compareNames);
 			return new WeakRef(rows[0]!);

@@ -48,7 +48,7 @@ export function AppliesHere({ level, rows, kinds, makes, ws }: LevelThings) {
 	if (entries === undefined) return null;
 	if (entries.length === 0) return <Text>{t("nothingApplies")}</Text>;
 	return entries
-		.map((entry) => ({ entry, title: { id: entry.kind, name: names.kind(entry.kind) } }))
+		.map((entry) => ({ entry, title: { kind: entry.kind, name: names.kind(entry.kind) } }))
 		.sort((a, b) => compareNames(a.title, b.title))
 		.map(({ entry }) => <Applied entry={entry} key={entry.kind} level={level} makes={makes} ws={ws} />);
 }

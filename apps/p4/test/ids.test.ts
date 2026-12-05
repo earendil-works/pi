@@ -8,8 +8,10 @@ import {
 	defineInterface,
 	defineThing,
 	type IdOf,
+	type IdOfEither,
 	idOf,
 	int,
+	type KindName,
 	method,
 	obj,
 	type SessionId,
@@ -63,6 +65,18 @@ describe("typed ids", () => {
 			anyThing(workspace);
 			// @ts-expect-error a literal where an id belongs
 			anyWorkspace("w");
+		};
+		assert.equal(typeof check, "function");
+	});
+
+	it("an id of a union of kinds is either kind's, never both (type checks; never run)", () => {
+		const check = (pick: typeof Meter | typeof Note, row: { thing: ThingId; kind: KindName }) => {
+			const either = idOf(pick, row);
+			if (either === undefined) return;
+			const asUnion: IdOfEither<typeof Meter | typeof Note> = either;
+			// @ts-expect-error the row may be a note's: not a meter's for sure
+			const meter: IdOf<typeof Meter> = either;
+			return [asUnion, meter];
 		};
 		assert.equal(typeof check, "function");
 	});

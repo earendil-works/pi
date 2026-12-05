@@ -366,10 +366,20 @@ export type ViewIds = readonly string[];
  * The id of a thing of kind or interface `K` (`IdOf<typeof NotesKind>`): a `ThingId` that also carries `K`'s name, and
  * for a kind the name of the interface it implements, so it passes where its interface's id belongs and nowhere a
  * thing of another kind's does. Generic code (lists, ticks) keeps `ThingId`; `idOf(Kind, row)` narrows a mixed row.
+ * For one kind or interface: a union's is `IdOfEither` (written as `IdOf`, it would be an id of all of them).
  */
 export type IdOf<K extends { readonly contract: Contract; readonly "~interface"?: unknown }> = ThingId &
 	Brand<string, K["contract"]["name"]> &
 	InterfaceBrandOf<NonNullable<K["~interface"]>>;
+
+/**
+ * The id of a thing of one of the kinds or interfaces `K` (a union): each arm's `IdOf`, never an id of all of them.
+ * A type of its own, not `IdOf` distributed: a distributed `IdOf` prints its brand's private tag in every declaration
+ * that names one kind's id.
+ */
+export type IdOfEither<K extends { readonly contract: Contract; readonly "~interface"?: unknown }> = K extends unknown
+	? IdOf<K>
+	: never;
 
 /**
  * The brand of interface `F`'s things, a brand of its own beside the kind's so it holds whatever the kind's name is (a
@@ -390,9 +400,9 @@ type InterfaceBrandOf<F> = [F] extends [never]
 export function idOf<K extends Pick<AnyKind, "name" | "contract" | "~input"> | ThingInterface>(
 	Kind: K,
 	row: { readonly thing: ThingId; readonly kind: KindName; readonly implements?: KindName },
-): IdOf<K> | undefined {
+): IdOfEither<K> | undefined {
 	// The row's kind (or its kind's interface) is `Kind`: its thing is one of `Kind`'s, the brand made here.
-	return row.kind === Kind.name || row.implements === Kind.name ? (row.thing as IdOf<K>) : undefined;
+	return row.kind === Kind.name || row.implements === Kind.name ? (row.thing as IdOfEither<K>) : undefined;
 }
 
 /**
