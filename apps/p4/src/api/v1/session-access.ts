@@ -17,5 +17,7 @@ export const SessionAccess = remote("p4.session-access", {
 	version: 1,
 	params: { session: SessionId, callerKey: CallerKey },
 	hostAddress: () => Server(),
+	// `str<AgentThingId>()`, not the sessions contract's schema constant: the base imports that contract for its types
+	// only (a value import would load the plugin's contract into the base).
 	state: { answer: union([nul(), obj({ agentThing: str<AgentThingId>(), ticks: arr(str()) })]) },
 });

@@ -37,7 +37,7 @@ import {
 	unknown,
 	type ViewId,
 	WorkspaceId,
-	type WorkspacePath,
+	WorkspacePath,
 } from "@earendil-works/p4/v1";
 import { Item, Party, Source as SourceSchema, TickFor } from "./contract.ts";
 import type { RetireArgs } from "./lifecycle.ts";
@@ -133,7 +133,7 @@ export const Workspaces = defineTable("things.workspaces", {
 		parent: WorkspaceId,
 		showsThings: bool(),
 		showsPeople: bool(),
-		pathText: str<WorkspacePath>(),
+		pathText: WorkspacePath,
 		...ROW_FACTS,
 		...ARCHIVED_AT,
 		/** Whether `archivedAt` holds an archive's value: an equality index can seek the archived lines of a subtree. */

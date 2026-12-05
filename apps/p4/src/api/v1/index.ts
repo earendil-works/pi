@@ -12,6 +12,7 @@
 // Those files import this module in turn: what they use of it at their top level is Chord's (a re-export, evaluated
 // first), never a name this module defines itself.
 
+import type { TableDefinition } from "@earendil-works/chord";
 import {
 	defineFacet as chordFacet,
 	type FacetHost,
@@ -218,6 +219,9 @@ export const Server = hostKind("server");
 
 /** A session: a worker process of its own, with its own store. */
 export const Session = hostKind("session", { session: SessionId });
+
+/** A table definition's columns, what Chord's `RowOf` takes: `RowOf<ColumnsOf<typeof Rows>>` is a row of `Rows`. */
+export type ColumnsOf<D> = D extends TableDefinition<infer C, readonly string[]> ? C : never;
 
 /**
  * Serves a host-lifetime local object named `name` with no members, whose factory only calls `register(self)`: what it

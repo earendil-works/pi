@@ -51,7 +51,7 @@ import {
 	ViewId,
 	type Watchable,
 	WorkspaceId,
-	type WorkspacePath,
+	WorkspacePath,
 } from "@earendil-works/p4/v1";
 import type { ArchivedSource } from "./archived-lists.ts";
 import type { Asker } from "./callers.ts";
@@ -157,7 +157,7 @@ export const WorkspaceRow = obj({
 	showsThings: bool(),
 	showsPeople: bool(),
 	path: arr(WorkspaceId),
-	pathText: str<WorkspacePath>(),
+	pathText: WorkspacePath,
 	/** 0 while live, else the value of the archive that took it (target §8, `archive.ts`). */
 	archivedAt: EpochMs,
 });

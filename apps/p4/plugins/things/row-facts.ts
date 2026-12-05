@@ -8,11 +8,11 @@
 
 import {
 	ChordError,
+	type ColumnsOf,
 	invalid,
 	type KindName,
 	type RowOf,
 	type Static,
-	type TableDefinition,
 	type Tx,
 } from "@earendil-works/p4/v1";
 import { checkValue, isJsonValue } from "@earendil-works/p4/v1/server";
@@ -36,9 +36,6 @@ export type FactsKinds = {
 type FactsUpdate = Partial<
 	Pick<RowOf<ColumnsOf<typeof Things>>, "touchedAt" | "attention" | "summary" | "summaryVersion">
 >;
-
-/** A table definition's columns. */
-type ColumnsOf<D> = D extends TableDefinition<infer C, readonly string[]> ? C : never;
 
 /** The facts' writes inside the store's transactions. */
 export class RowFacts {
