@@ -49,7 +49,7 @@ public sealed class PageLink
 
 	/// <summary>
 	/// Sends the document there the app's <c>hello</c> with a new number, the pointer told it: the number, none before
-	/// any values or while signed out (nothing sent).
+	/// any values or while no Pi is trusted (nothing sent).
 	/// </summary>
 	public long? SendHello()
 	{

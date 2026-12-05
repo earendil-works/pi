@@ -1,6 +1,6 @@
 // The one line the crash log gets for an error that ends the app (App.End, and WinUI's unhandled ones): when, its type,
-// its HRESULT and where it was thrown. Never its message, which may quote an address the app loaded (an owner link
-// signs a browser in), unless the error is one of the app's own reasons (AppEndException), whose message is the app's
+// its HRESULT and where it was thrown. Never its message, which may quote an owner link or a sign-in (each signs a
+// browser in), unless the error is one of the app's own reasons (AppEndException), whose message is the app's
 // own words.
 namespace Pi.Core;
 

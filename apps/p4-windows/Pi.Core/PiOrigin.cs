@@ -9,7 +9,8 @@ public static class PiOrigin
 {
 	/// <summary>
 	/// Whether <paramref name="uri"/> is on the Pi at <paramref name="origin"/>: the same scheme, host and port, a
-	/// default port written or not (false before the app signed in: no origin).
+	/// default port written or not (false with no origin: before the channel answered, or for the bridge while the
+	/// window is not signed in).
 	/// </summary>
 	public static bool Contains(string uri, Uri? origin) =>
 		origin is not null && Uri.TryCreate(uri, UriKind.Absolute, out var address) &&

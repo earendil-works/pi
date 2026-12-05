@@ -62,8 +62,8 @@ public sealed class WebViewBridge(
 	Task waitingPlace = Task.CompletedTask;
 
 	/// <summary>
-	/// The Pi whose page gets the messages: documents on other origins get none. None while signed out. A script still
-	/// waiting for the one before it (a pointer among them) is the sign-in's before: it goes nowhere (the origin's
+	/// The Pi whose page gets the messages: documents on other origins get none. None while no Pi is trusted. A script
+	/// still waiting for the one before it (a pointer among them) is the sign-in's before: it goes nowhere (the origin's
 	/// guard cannot tell two sign-ins to the same Pi apart).
 	/// </summary>
 	public void Trust(Uri? trusted)
@@ -84,8 +84,8 @@ public sealed class WebViewBridge(
 	}
 
 	/// <summary>
-	/// Numbers the current values anew: the number, none before any values or while signed out. The send it is taken
-	/// for carries it (a change, or a <c>hello</c>).
+	/// Numbers the current values anew: the number, none before any values or while no Pi is trusted. The send it is
+	/// taken for carries it (a change, or a <c>hello</c>).
 	/// </summary>
 	long? TakeNumber() => areas is null || origin is null ? null : ++sequence;
 
@@ -94,7 +94,7 @@ public sealed class WebViewBridge(
 
 	/// <summary>
 	/// Sends the document there the app's <c>hello</c>: the current values with a new number, which it returns; none
-	/// before any values or while signed out (nothing sent). The document's ready with that number or a later one
+	/// before any values or while no Pi is trusted (nothing sent). The document's ready with that number or a later one
 	/// answers it.
 	/// </summary>
 	public long? Hello()

@@ -1,5 +1,6 @@
 // The crash log's line (CrashLine.cs): an error's type, HRESULT and where it was thrown, never its message (which may
-// quote an owner link); the app's own reasons (AppEndException) in their words; an error never thrown says so.
+// quote an owner link or a sign-in); the app's own reasons (AppEndException) in their words; an error never thrown says
+// so.
 using Pi.Core;
 
 namespace Pi.Core.Tests;

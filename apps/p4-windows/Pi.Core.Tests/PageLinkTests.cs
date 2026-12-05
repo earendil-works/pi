@@ -13,8 +13,8 @@ public sealed class PageLinkTests
 	static readonly Uri Pi = new("https://pi-stand-in.example");
 	static readonly SafeAreas Values = SafeAreas.Measure(1000, new CaptionBar(48, 0, 138));
 	static readonly CssPoint Bar = new(10, 10);
-	static readonly WindowState Shown = new WindowState.Shown(Pi, false);
-	static readonly WindowState Covered = new WindowState.Loading(Pi, true, null, new NavigationState.None());
+	static readonly WindowState Shown = new WindowState.Shown(Pi, 1, false);
+	static readonly WindowState Covered = new WindowState.Loading(Pi, true, false, null, new NavigationState.None());
 
 	/// <summary>The scripts run, as written.</summary>
 	readonly List<string> ran = [];

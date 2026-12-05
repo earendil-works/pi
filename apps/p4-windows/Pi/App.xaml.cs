@@ -51,7 +51,7 @@ public partial class App : Application
 
 	/// <summary>
 	/// Appends <paramref name="error"/>'s line to the crash log (CrashLine in Pi.Core: never its message, which may
-	/// quote an owner link).
+	/// quote an owner link or a sign-in).
 	/// </summary>
 	static void Log(Exception error)
 	{

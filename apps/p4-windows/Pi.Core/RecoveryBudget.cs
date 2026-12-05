@@ -1,19 +1,19 @@
 // What the window may still do to recover before a page is on screen again, across all its web views: sign in again
-// after the owner link's load was refused, sign in again after the page's process ended, sign in again at once after
-// the Pi went away, and replace a web view whose browser process ended, each once. The same recovery needed again
-// before a page came on screen since ends the app (no loop of sign-ins, each spending an owner link, or of web views),
-// but for a Pi gone again, which is waited for as a Pi that does not answer: a page that came on screen gives each
-// back. The window owns one and hands it to the model of each web view it makes (PageModel), so a recovery spent in one
-// web view stays spent in the one replacing it.
+// after the load of the Pi's root was refused, sign in again after the page's process ended, sign in again at once
+// after the Pi went away, and replace a web view whose browser process ended, each once. The same recovery needed again
+// before a page came on screen since ends the app (no loop of sign-ins or of web views), but for a Pi gone again, which
+// is waited for as a Pi that does not answer: a page that came on screen gives each back. The window owns one and hands
+// it to the model of each web view it makes (PageModel), so a recovery spent in one web view stays spent in the one
+// replacing it.
 namespace Pi.Core;
 
 /// <summary>A recovery the window may make once before a page is on screen again.</summary>
 public abstract record Recovery
 {
-	/// <summary>The owner link's load was refused: the window signs in again, which loads the page anew.</summary>
+	/// <summary>The load of the Pi's root was refused: the window signs in again, which loads the root anew.</summary>
 	public sealed record LoadRefused : Recovery;
 
-	/// <summary>The page's process ended: the window signs in again with a fresh owner link.</summary>
+	/// <summary>The page's process ended: the window signs in again.</summary>
 	public sealed record PageProcessEnded : Recovery;
 
 	/// <summary>

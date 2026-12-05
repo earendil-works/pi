@@ -14,9 +14,12 @@
 // ready to its own hello (its own answers held back through DevTools: covered with none, with the document before's
 // number and with 0, shown with its own). A covered page gets no key (a hello in another version covers it), and gets
 // the keyboard back once shown after a new handshake. The window and its cover follow the page's appearance, the
-// preference not the scheme. After the page's process ended the window signs in again (a new owner link, no reload)
-// and shows a new document, its numbers going on (the web view stays); after WebView2's browser process ended it makes
-// a new web view, signs in again and shows a new document.
+// preference not the scheme. After the page's process ended the window signs in again (through the sign-in's document,
+// no reload; the sign-in kept reused) and shows a new document, its numbers going on (the web view stays); after
+// WebView2's browser process ended it makes a new web view, signs in again and shows a new document. A launch keeps
+// the sign-in it redeemed, and Back from the root to the sign-in's document is cancelled, the page still shown. A
+// sign-in the Pi refuses is forgotten at the next sign-in and a fresh one redeemed. A page that holds no sign-in is
+// covered, signed out, with Sign in, which redeems a new one and shows the page again.
 using System.Runtime.CompilerServices;
 using FlaUI.Core.WindowsAPI;
 using Pi.Core;
@@ -283,7 +286,7 @@ public sealed class WindowTests
 	public void AReloadOnARouteOfThePagesOwnShowsThePageAgain()
 	{
 		// Astra, review of the migration, round 11: the stand-in's link moves to `/stand-in/next` without a load; a
-		// reload there found no file, and the window signed in again onto the owner link: the route was lost (measured).
+		// reload there found no file, and the window signed in again and loaded the root: the route was lost (measured).
 		// The stand-in serves its page there, as a Pi does.
 		App.WaitForPage();
 		Page.DevTools.Evaluate("document.querySelector('[data-stand-in-link]').click()");
@@ -374,12 +377,15 @@ public sealed class WindowTests
 		long before = Page.Handshake();
 		App.WaitForPage();
 		string signIn = Page.SignIn;
+		int signIns = Page.SignIns;
 		Kill("renderer");
-		// A sign-in, with a new owner link, not a reload of the page there (Astra, review round 1).
-		PiApp.Until(() => "a new sign-in", () => SignedInAgain(signIn));
+		// A sign-in through the sign-in's document, not a reload of the page there (Astra, review round 1).
+		PiApp.Until(() => "a new sign-in", () => SignedInAgain(signIns));
 		App.WaitForPage();
 		using var after = App.DevTools();
 		var again = StandIn.Watch(after);
+		// The sign-in kept, still valid, is reused: no owner link redeemed.
+		Assert.AreEqual(signIn, again.SignIn);
 		// The web view stays: its numbers go on, also across the sign-in. Its new document took two (its hello's and
 		// its commit's), the handshake one more: started again at 1, they would have reached 3.
 		Assert.IsTrue(again.Handshake() >= before + 3, $"numbers started again: {again.Asked} after {before}");
@@ -390,27 +396,151 @@ public sealed class WindowTests
 	[TestMethod]
 	public void AfterWebView2sBrowserProcessEndedTheWindowMakesANewWebViewAndShowsANewDocument()
 	{
-		string signIn = Page.SignIn;
 		int browser = Kill("browser");
 		PiApp.Until(
 			() => "a new browser process",
 			() => App.WebViewProcesses().Any(process => process.Kind == "browser" && process.Id != browser));
-		PiApp.Until(() => "a new sign-in", () => SignedInAgain(signIn));
+		// A new web view, with a history of its own.
+		PiApp.Until(() => "a new sign-in", () => SignedInAgain(0));
 		App.WaitForPage();
 		AssertControlIsClient();
 	}
 
+	[TestMethod]
+	public void TheWindowKeepsTheSignInItRedeemedAndNeverGoesBackToTheSignInsDocument()
+	{
+		// The launch's web view kept nothing: the window redeemed an owner link and keeps the sign-in p4 answered.
+		StringAssert.StartsWith(Page.SignIn, "\"stand-in-");
+		Assert.AreEqual(1, Page.SignIns);
+		// Back from the root would land on the sign-in's document, the entry before it, which never says ready.
+		Assert.AreEqual("\"/_p4/signed-in\"", Page.DevTools.Evaluate(
+			"new URL(navigation.entries()[navigation.currentEntry.index - 1].url).pathname"));
+		Page.DevTools.Evaluate("setTimeout(() => history.back(), 0)");
+		App.AssertUncoveredFor(2, "Back was cancelled");
+		Assert.AreEqual("\"/\"", Page.DevTools.Evaluate("location.pathname"));
+	}
+
+	[TestMethod]
+	public void ASignInThePiRefusesIsForgottenAndAFreshOneRedeemed()
+	{
+		// Astra, sign-in review round 1: every launch starts with none kept, so no test ran the check's 401. A sign-in
+		// the stand-in never gave is kept, and the page's process ends: the window's next sign-in checks it, the stand-in
+		// refuses it, and an owner link is redeemed in its place.
+		string signIn = Page.SignIn;
+		int signIns = Page.SignIns;
+		Page.DevTools.Evaluate("localStorage.setItem('p4.sign-in', 'never-given')");
+		Kill("renderer");
+		PiApp.Until(() => "a new sign-in", () => SignedInAgain(signIns));
+		App.WaitForPage();
+		using var after = App.DevTools();
+		var again = StandIn.Watch(after);
+		StringAssert.StartsWith(again.SignIn, "\"stand-in-");
+		Assert.AreNotEqual(signIn, again.SignIn);
+		// The app's own scripts, in a sign-in's document of the page's (a frame), against the stand-in, which answers as
+		// p4 does (Astra, sign-in review round 2: the words were the model test's, the statuses raw): its own sign-in
+		// valid; one it never gave refused and forgotten; a token of no current owner link refused.
+		var pi = new Uri("https://pi-stand-in.example");
+		Assert.AreEqual("\"valid\"", InTheSignInsDocument(again, PageSignIn.Check(pi)));
+		again.DevTools.Evaluate("localStorage.setItem('p4.sign-in', 'never-given')");
+		Assert.AreEqual("\"refused\"", InTheSignInsDocument(again, PageSignIn.Check(pi)));
+		Assert.AreEqual("null", again.SignIn, "forgotten");
+		Assert.AreEqual("\"refused\"", InTheSignInsDocument(again, PageSignIn.Redeem(pi, "no-link")));
+		// A 200 without a non-empty text token keeps nothing (Astra, sign-in review round 6): answered by the frame's own
+		// fetch, as no Pi would.
+		foreach (string answer in new[] { "{}", "{\"token\":7}", "{\"token\":\"\"}" })
+		{
+			string fake = $"window.fetch = async () => new Response({System.Text.Json.JsonSerializer.Serialize(answer)});";
+			Assert.AreEqual(
+				"\"failed\"", InTheSignInsDocument(again, PageSignIn.Redeem(pi, "no-link"), fake), answer);
+			Assert.AreEqual("null", again.SignIn, answer);
+		}
+		// In any other document of the Pi (the root here) they fail before any request, the storage as it was (Astra,
+		// sign-in review round 3: the guard's place was not pinned).
+		again.DevTools.Evaluate("localStorage.setItem('p4.sign-in', 'kept'); window.piFetches = 0; " +
+			"const realFetch = window.fetch; " +
+			"window.fetch = (...args) => { window.piFetches++; return realFetch(...args); }");
+		Assert.AreEqual("\"failed\"", again.DevTools.Evaluate(PageSignIn.Check(pi)));
+		Assert.AreEqual("\"failed\"", again.DevTools.Evaluate(PageSignIn.Redeem(pi, "no-link")));
+		Assert.AreEqual("0", again.DevTools.Evaluate("window.piFetches"));
+		Assert.AreEqual("\"kept\"", again.SignIn);
+		// Only a GET checks a sign-in: anything else there is no page's 200 (Astra, sign-in review round 4).
+		Assert.AreEqual("404",
+			again.DevTools.Evaluate("realFetch('/_p4/signed-in', { method: 'POST' }).then((r) => r.status)"));
+	}
+
 	/// <summary>
-	/// Whether a document of another sign-in than <paramref name="signIn"/> is there, through a DevTools session of its
-	/// own (the one before went with the process); not yet while the page has none.
+	/// What <paramref name="script"/> answers, run in a sign-in's document of <paramref name="page"/>'s: a frame at
+	/// <c>/_p4/signed-in</c> (a frame's navigation is the page's business, never the window's), removed after;
+	/// <paramref name="prepare"/> runs there first.
 	/// </summary>
-	bool SignedInAgain(string signIn)
+	static string InTheSignInsDocument(StandIn page, string script, string prepare = "") => page.DevTools.Evaluate($$"""
+		(async () => {
+			const frame = document.createElement("iframe");
+			frame.src = "/_p4/signed-in";
+			const loaded = new Promise((resolve) => frame.addEventListener("load", resolve, { once: true }));
+			document.body.append(frame);
+			await loaded;
+			try {
+				frame.contentWindow.eval({{System.Text.Json.JsonSerializer.Serialize(prepare)}});
+				return await frame.contentWindow.eval({{System.Text.Json.JsonSerializer.Serialize(script)}});
+			} finally {
+				frame.remove();
+			}
+		})()
+		""");
+
+	[TestMethod]
+	public void APageThatHoldsNoSignInIsCoveredWithSignInWhichSignsInAgain()
+	{
+		string signIn = Page.SignIn;
+		// The sign-in forgotten (as p4's page forgets one p4 refused), and the page reloaded: it holds none.
+		Page.DevTools.Evaluate("localStorage.removeItem('p4.sign-in'); setTimeout(() => location.reload(), 0)");
+		PiApp.Until(() => $"signed out (the cover says {App.CoverSays})", () => App.CoverSays == "signed out");
+		App.AssertCoveredFor(1, "signed out");
+		App.SignIn();
+		// A new sign-in: none kept, so an owner link redeemed, and the page shown again.
+		App.WaitForPage();
+		using var after = App.DevTools();
+		var again = StandIn.Watch(after);
+		StringAssert.StartsWith(again.SignIn, "\"stand-in-");
+		Assert.AreNotEqual(signIn, again.SignIn);
+		Assert.AreEqual(2, again.SignIns);
+		AssertControlIsClient();
+		// With the keyboard, the page not focused: Tab reaches Sign in, Space signs in, and the page shown gets the
+		// keyboard (Astra, sign-in review round 3: it went nowhere).
+		again.DevTools.Evaluate("localStorage.removeItem('p4.sign-in'); setTimeout(() => location.reload(), 0)");
+		PiApp.Until(() => $"signed out (the cover says {App.CoverSays})", () => App.CoverSays == "signed out");
+		for (int tabs = 0; tabs < 4 && !App.SignInHasKeyboard; tabs++) App.Press(VirtualKeyShort.TAB);
+		Assert.IsTrue(App.SignInHasKeyboard, "Tab reaches Sign in");
+		App.Press(VirtualKeyShort.SPACE);
+		App.WaitForPage();
+		using var third = App.DevTools();
+		PiApp.Until(() => "the page has the keyboard", () => third.Evaluate("document.hasFocus()") == "true");
+		// The page focused when it signs out: Sign in has the keyboard at once, Space signs in, and the page shown gets
+		// the keyboard back (Opus, sign-in review round 2: it went nowhere).
+		var page = StandIn.Watch(third);
+		App.Click(App.Control());
+		page.ClicksUntil(1);
+		page.DevTools.Evaluate("localStorage.removeItem('p4.sign-in'); setTimeout(() => location.reload(), 0)");
+		PiApp.Until(() => $"signed out (the cover says {App.CoverSays})", () => App.CoverSays == "signed out");
+		App.Press(VirtualKeyShort.SPACE);
+		App.WaitForPage();
+		using var last = App.DevTools();
+		PiApp.Until(() => "the page has the keyboard", () => last.Evaluate("document.hasFocus()") == "true");
+		Assert.AreEqual(4, StandIn.Watch(last).SignIns);
+	}
+
+	/// <summary>
+	/// Whether the window signed in since its history held <paramref name="signIns"/> sign-ins (StandIn.SignIns) and the
+	/// Pi's page is there, through a DevTools session of its own (the one before went with the process).
+	/// </summary>
+	bool SignedInAgain(int signIns)
 	{
 		try
 		{
 			using var now = App.DevTools();
-			return now.Evaluate("new URLSearchParams(location.search).get('sign-in')") is var current &&
-				current != "null" && current != signIn;
+			return now.Evaluate("location.pathname") != "\"/_p4/signed-in\"" &&
+				int.Parse(now.Evaluate(StandIn.SignInsLoaded), System.Globalization.CultureInfo.InvariantCulture) > signIns;
 		}
 		catch (Exception error) when (error is AssertFailedException or System.Net.WebSockets.WebSocketException)
 		{

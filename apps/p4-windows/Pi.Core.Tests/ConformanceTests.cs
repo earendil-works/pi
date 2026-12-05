@@ -9,8 +9,9 @@
 // drops a route once it fits).
 //
 // The traces start as a host does: the page covered with nothing asked, the values measured, the numbers at 0. The
-// model gets there as the app does: it signs in, is measured and loads the owner link, whose document commits; the
-// bridge trusts the Pi only from the trace's start, so that commit asks nothing yet. A trace's commit is a navigation
+// model gets there as the app does: measured, it opens the sign-in's document, finds a valid sign-in kept there and
+// loads the Pi's root, whose document commits (each document asked whether it holds a sign-in: it does); the bridge
+// trusts the Pi only from the trace's start, so that commit asks nothing yet. A trace's commit is a navigation
 // of the page's that starts, commits and ends, as WebView2 tells it; a change of the values is the bridge's `Update`.
 using System.Text.Json;
 using Pi.Core;
@@ -121,10 +122,11 @@ public sealed class ConformanceTests
 			link.Update(Values());
 			model.Measured();
 			model.Start();
-			model.NavigationStarting(navigation, Pi + "stand-in.html", new NavigationCause(false, false));
-			model.ContentLoading(navigation, errorPage: false, PiPage);
-			model.NavigationCompleted(navigation, unreachable: false);
-			Assert.AreEqual(new WindowState.Loading(Pi, true, null, new NavigationState.None()), model.State);
+			// The sign-in's document, its check valid, then the root.
+			Load(PageSignIn.Address(Pi));
+			navigation++;
+			Load(Pi.ToString());
+			Assert.AreEqual(new WindowState.Loading(Pi, true, false, null, new NavigationState.None()), model.State);
 			started = true;
 			link.Trust(trusted);
 		}
@@ -145,9 +147,7 @@ public sealed class ConformanceTests
 					break;
 				case "commit":
 					navigation++;
-					model.NavigationStarting(navigation, Pi + "stand-in.html", new NavigationCause(false, false));
-					model.ContentLoading(navigation, errorPage: false, PiPage);
-					model.NavigationCompleted(navigation, unreachable: false);
+					Load(PiPage);
 					break;
 				case "values-changed":
 					width++;
@@ -157,6 +157,16 @@ public sealed class ConformanceTests
 					Assert.Fail($"an event the app does not know: {kind}");
 					break;
 			}
+		}
+
+		/// <summary>
+		/// A navigation of the page's to <paramref name="address"/> that starts, commits and ends, as WebView2 tells it.
+		/// </summary>
+		void Load(string address)
+		{
+			model.NavigationStarting(navigation, address, new NavigationCause(false, false));
+			model.ContentLoading(navigation, errorPage: false, address);
+			model.NavigationCompleted(navigation, unreachable: false);
 		}
 
 		/// <summary>The values of a window as wide as <see cref="width"/>.</summary>
@@ -187,8 +197,17 @@ public sealed class ConformanceTests
 
 		public string Key => "C:\\STAND-INS\\CONFORMANCE";
 
-		public Task<PiConnection> ConnectAsync(CancellationToken cancellation) =>
-			Task.FromResult(new PiConnection(Pi, new Uri(Pi, "stand-in.html")));
+		public Task<Uri> ConnectAsync(CancellationToken cancellation) => Task.FromResult(Pi);
+
+		/// <summary>Never asked: the sign-in kept is valid.</summary>
+		public Task<Uri> OwnerLinkAsync(CancellationToken cancellation) =>
+			Task.FromException<Uri>(new InvalidOperationException("no owner link here"));
+
+		/// <summary>
+		/// The sign-in's scripts as a page that keeps a valid sign-in answers them: valid, and every document signed in.
+		/// </summary>
+		public Task<string> EvaluateAsync(string script) =>
+			Task.FromResult(script == PageSignIn.Check(Pi) ? "valid" : "signed in");
 
 		public void Show(WindowState state)
 		{
@@ -218,7 +237,7 @@ public sealed class ConformanceTests
 		{
 		}
 
-		public void Navigate(string link)
+		public void Navigate(string address)
 		{
 		}
 

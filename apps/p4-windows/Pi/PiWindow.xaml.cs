@@ -168,7 +168,7 @@ public sealed partial class PiWindow : Window
 		// After the cover among the root's children, under it by the cover's z-index: UI Automation stops at the web
 		// view's own tree, so an element after it that is shown again is never found (measured: the cover raised again).
 		Root.Children.Add(started.View);
-		// What the new web view's model starts in (signing in), before it tells anything.
+		// What the new web view's model starts in (connecting), before it tells anything.
 		Show(started.State);
 		if (layout.Areas is { } areas) started.Update(areas);
 		await started.StartAsync(environment);
@@ -225,7 +225,8 @@ public sealed partial class PiWindow : Window
 	/// <summary>
 	/// Shows <paramref name="state"/>: the page once it is shown (it said it is ready: a frame of it is on screen, after
 	/// its first contentful paint, which Chromium reports when the frame was presented, and one more frame); else the
-	/// cover, with the state's debug string and, while it loads, a progress ring.
+	/// cover, with the state's debug string and, while it is on its way to the page, a progress ring, or, signed out,
+	/// Sign in.
 	/// </summary>
 	void Show(WindowState state)
 	{
@@ -239,7 +240,18 @@ public sealed partial class PiWindow : Window
 		if (shown) return;
 		StateText.Text = state.Describe();
 		Progress.Visibility = state.Loads ? Visibility.Visible : Visibility.Collapsed;
+		bool signedOut = state is WindowState.SignedOut;
+		// Sign in going away focused (pressed by any means, also reached with Tab while the page had no keyboard): the
+		// cover holds the keyboard, to give it to the page once shown.
+		if (!signedOut && SignInButton.FocusState != FocusState.Unfocused)
+			keyboardHeld = CoverFocus.Focus(FocusState.Programmatic);
+		SignInButton.Visibility = signedOut ? Visibility.Visible : Visibility.Collapsed;
+		// Signed out with the keyboard held: on the cover's one action, so Enter or Space signs in.
+		if (signedOut && keyboardHeld) SignInButton.Focus(FocusState.Programmatic);
 	}
+
+	/// <summary>The person pressed Sign in on the cover (signed out): the web view there signs in.</summary>
+	void OnSignIn(object sender, RoutedEventArgs args) => page?.SignIn();
 
 	/// <summary>
 	/// The cover, up, takes the keyboard from the web view and the web view leaves the tab order: a key pressed on a

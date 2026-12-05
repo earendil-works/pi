@@ -1,10 +1,11 @@
 // One web view showing the Pi's page, and everything that lives and dies with it: the app's link to the page (PageLink
-// in Pi.Core: the host bridge's scripts, which it runs with WebView2, and the pointer as the page hears of it) and
-// WebView2's navigation, message and process events, each told to the window's model of the page
-// (PageModel in Pi.Core), which signs in, says what the window shows and decides what to do. This is the model's view:
-// it does what the model asks with WebView2. The window (PiWindow.xaml.cs) measures, follows the cursor, draws the
-// cover and marks the caption; it makes a new PageHost when this one is done (WebView2's browser process ended). A host
-// that is closed changes nothing more: its late events are dropped and its unfinished work ends quietly.
+// in Pi.Core: the host bridge's scripts, which it runs with WebView2, and the pointer as the page hears of it), the
+// sign-in's scripts, which it runs through DevTools' `Runtime.evaluate` (PageScript), and WebView2's navigation,
+// message and process events, each told to the window's model of the page (PageModel in Pi.Core), which signs in, says
+// what the window shows and decides what to do. This is the model's view: it does what the model asks with WebView2.
+// The window (PiWindow.xaml.cs) measures, follows the cursor, draws the cover and marks the caption; it makes a new
+// PageHost when this one is done (WebView2's browser process ended). A host that is closed changes nothing more: its
+// late events are dropped and its unfinished work ends quietly.
 //
 // Whether the browser process ended is read from the process itself (held by its handle from the web view's start),
 // never guessed from time: WebView2 may fail a call because it ended before it raises `ProcessFailed`, and a browser
@@ -163,7 +164,7 @@ sealed class PageHost : IPageView
 		if (!model.Closed) link?.PointerAt(at);
 	}
 
-	/// <summary>The window's safe areas changed: to the page, and the owner link loaded if it waited for them.</summary>
+	/// <summary>The window's safe areas changed: to the page, and the Pi's root loaded if it waited for them.</summary>
 	public void Update(SafeAreas measured)
 	{
 		if (model.Closed) return;
@@ -171,6 +172,9 @@ sealed class PageHost : IPageView
 		link?.Update(measured);
 		model.Measured();
 	}
+
+	/// <summary>The person pressed Sign in on the cover: the window signs in.</summary>
+	public void SignIn() => model.SignIn();
 
 	/// <summary>Ends this web view: nothing it still does or hears changes the window from now on.</summary>
 	public void Close()
@@ -260,7 +264,11 @@ sealed class PageHost : IPageView
 	public void Report(string why) => Trace.WriteLine($"Pi: the host bridge: {why}");
 
 	/// <inheritdoc/>
-	public void Navigate(string link) => core!.Navigate(link);
+	public void Navigate(string address) => core!.Navigate(address);
+
+	/// <inheritdoc/>
+	public async Task<string> EvaluateAsync(string script) =>
+		PageScript.Value(await core!.CallDevToolsProtocolMethodAsync(PageScript.Method, PageScript.Parameters(script)));
 
 	/// <inheritdoc/>
 	public void Gone()
@@ -322,8 +330,7 @@ sealed class PageHost : IPageView
 		model.Message(args.Source, args.WebMessageAsJson);
 
 	/// <summary>
-	/// The page's process ended: the model signs in again with a fresh owner link. The browser's ended: this view is
-	/// gone.
+	/// The page's process ended: the model decides (PageModel.RendererExited). The browser's ended: this view is gone.
 	/// </summary>
 	void OnProcessFailed(CoreWebView2 sender, CoreWebView2ProcessFailedEventArgs args)
 	{
