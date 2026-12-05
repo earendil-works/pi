@@ -348,8 +348,8 @@ describe("who sends", () => {
 	// the sign-in that made it, not the caller's.
 	it("a send records its own caller's name: another sign-in of the same person, renamed since, sends as itself", async () => {
 		const ann = await s.n.person("Ann");
-		const phone = { ...ann, signIn: "phone", name: "Ann" };
-		const desktop = { ...ann, signIn: "desktop", name: "Anne" };
+		const phone = { ...ann, signIn: ids.signIn("phone"), name: "Ann" };
+		const desktop = { ...ann, signIn: ids.signIn("desktop"), name: "Anne" };
 		FAUX.setResponses([fauxAssistantMessage("hello")]);
 		await feeding(phone, () =>
 			feeding(desktop, async (feed, ctx) => {

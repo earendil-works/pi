@@ -15,6 +15,7 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import { OneThing, type ServerRuntime as Runtime, Secrets, ServerRuntime } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { refused } from "../../things/test/kind-server.ts";
@@ -94,7 +95,7 @@ describe("the secrets server facet", () => {
 		const one = await running.host.get(OneThing, { kind: FileVaultKind.name }, context);
 		const vault = await until(one.thing, (thing) => thing !== "", within("the file vault", context));
 		const things = await running.host.get(ThingsStore, {}, context);
-		const pi = (await things.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const pi = (await things.workspaces.children.page({ parent: ids.workspace("") }, 1, context)).items[0]!.workspace;
 		// A kind's one thing is a fixed thing of Pi: nothing removes or deletes it, server code included.
 		for (const expect of [undefined, "remove", "delete"] as const) {
 			const asked = { workspace: pi, thing: vault, ...(expect === undefined ? {} : { expect }) };
@@ -135,7 +136,7 @@ describe("the secrets server facet", () => {
 		assert.equal(running.rows("things").filter((row) => row.kind === FileVaultKind.name).length, 0);
 
 		const things = await running.host.get(ThingsStore, {}, context);
-		const pi = (await things.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const pi = (await things.workspaces.children.page({ parent: ids.workspace("") }, 1, context)).items[0]!.workspace;
 		const thing = await things.make({ kind: Board.name, workspace: pi, name: "Thing", input: {}, by: BY }, context);
 		const secrets = await running.host.get(Secrets, {}, context);
 		await assert.rejects(secrets.put({ thing, value: Uint8Array.of(1) }, context), (error: unknown) => {

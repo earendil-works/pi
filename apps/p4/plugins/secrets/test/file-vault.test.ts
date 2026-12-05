@@ -7,11 +7,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as context, PluginError } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { FileVaultCustodian, fileVaultKeyPath, provisionFileVaultKey } from "../file-vault.ts";
 import { messages } from "../messages.ts";
 import { SECRET_KEY_BYTES } from "../vault-backends.ts";
 
-const VAULT = "test-vault";
+const VAULT = ids.thing("test-vault");
 
 async function setup(t: TestContext) {
 	// Give each test an isolated filesystem root and remove every key artifact when it finishes.

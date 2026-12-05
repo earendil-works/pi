@@ -4,7 +4,7 @@
 // owner (read from the things store when the link is used) through `SignInFlow`, the identity (`owner`, the owner's
 // person) mapped to that person.
 
-import { contribute, type FacetHost, type P4Principal } from "@earendil-works/p4/v1";
+import { contribute, type EpochMs, epochNow, type FacetHost, type P4Principal } from "@earendil-works/p4/v1";
 import { hashToken, matchesHash, newToken, ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ThingsStore } from "../things/contract.server.ts";
 import { browserLabel } from "./browser-label.ts";
@@ -71,13 +71,14 @@ export function serveOwner(host: FacetHost<P4Principal>): void {
 /** The owner link and its one-time token: made on request, consumed by its first use. */
 class OwnerLink {
 	#hash: string | undefined;
-	#expires = 0;
+	#expiresAt: EpochMs | undefined;
 
 	/** A fresh link at `origin` (the previous one no longer valid), valid 10 minutes. */
 	renew(origin: string): string {
 		const token = newToken();
 		this.#hash = hashToken(token);
-		this.#expires = Date.now() + OWNER_LINK_MS;
+		// A time ahead of now: still ms since the epoch.
+		this.#expiresAt = (epochNow() + OWNER_LINK_MS) as EpochMs;
 		return `${origin}${OWNER_PATH}#${token}`;
 	}
 
@@ -86,6 +87,6 @@ class OwnerLink {
 		const hash = this.#hash;
 		if (hash === undefined || !matchesHash(token, hash)) return false;
 		this.#hash = undefined;
-		return Date.now() < this.#expires;
+		return this.#expiresAt !== undefined && epochNow() < this.#expiresAt;
 	}
 }

@@ -15,6 +15,7 @@ import {
 	type P4Principal,
 	type Static,
 	str,
+	type ThingId,
 } from "@earendil-works/p4/v1";
 import {
 	type FileError,
@@ -24,6 +25,7 @@ import {
 	reachMachine,
 	Things,
 } from "@earendil-works/p4/v1/server";
+import type { DeviceId } from "./contract.ts";
 import { BackupDevice } from "./device.ts";
 import { messages } from "./messages.ts";
 import { BackupTargets, type BackupTargetType, type Opened } from "./targets.ts";
@@ -48,7 +50,7 @@ export function serveFolderTarget(host: FacetHost<P4Principal>): void {
 type NotOpened = Exclude<Opened, { readonly kind: "open" }>;
 
 /** How the folder target reaches a machine's host: none when it is no machine there. */
-export type MachineReach = (machine: string, context: Context) => Promise<MachineHost | undefined>;
+export type MachineReach = (machine: ThingId, context: Context) => Promise<MachineHost | undefined>;
 
 /** A folder path without its trailing `/` (`/` itself kept). */
 function placeOf(path: string): string {
@@ -56,10 +58,10 @@ function placeOf(path: string): string {
 }
 
 /** A folder's settings: the machine (a machine's thing id, linked in Pi) and the folder's full path on it. */
-const FolderSettings = obj({ machine: str({ min: 1, max: 200 }), path: str({ min: 1, max: 4096 }) });
+const FolderSettings = obj({ machine: str<ThingId>({ min: 1, max: 200 }), path: str({ min: 1, max: 4096 }) });
 
 /** The folder target type, opening machines through `hosts` and naming slots with this Pi's device (`device`). */
-export function folderTarget(hosts: MachineReach, device: () => Promise<string>): BackupTargetType {
+export function folderTarget(hosts: MachineReach, device: () => Promise<DeviceId>): BackupTargetType {
 	return {
 		type: "folder",
 		label: messages.message("folder"),
@@ -79,7 +81,7 @@ export function folderTarget(hosts: MachineReach, device: () => Promise<string>)
 async function openFolder(
 	settings: Static<typeof FolderSettings>,
 	hosts: MachineReach,
-	device: () => Promise<string>,
+	device: () => Promise<DeviceId>,
 	context: Context,
 ): Promise<Opened> {
 	const found = await foundFolder(settings, hosts, context);
@@ -112,7 +114,7 @@ async function foundFolder(
 }
 
 /** The open target of the folder `root` on `host`, its slots named with this Pi's device. */
-async function opened(host: MachineHost, root: string, device: () => Promise<string>): Promise<Opened> {
+async function opened(host: MachineHost, root: string, device: () => Promise<DeviceId>): Promise<Opened> {
 	const remote = new FileSystemSyncRemote(host.env, root);
 	const deleteSession = async (session: string, ctx: Context) => {
 		// A session's backup is its folder, as `FileSystemSyncRemote` lays it out; gone already is done.
@@ -124,7 +126,7 @@ async function opened(host: MachineHost, root: string, device: () => Promise<str
 }
 
 /** The host of machine `machine`, `undefined` when it is not there or does not connect; a cancel stays a cancel. */
-async function reached(hosts: MachineReach, machine: string, context: Context): Promise<MachineHost | undefined> {
+async function reached(hosts: MachineReach, machine: ThingId, context: Context): Promise<MachineHost | undefined> {
 	try {
 		return await hosts(machine, context);
 	} catch (error) {

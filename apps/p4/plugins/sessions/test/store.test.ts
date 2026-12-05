@@ -166,10 +166,10 @@ describe("removing A", () => {
 	it("removes the worker's data first, then A's rows; a failing removal keeps them for the retry", async () => {
 		await s.store.insert({ agentThing: A1, session: S1, model: null, location: { kind: "nowhere" } }, context);
 		const runner = s.runners.at(-1)!;
-		runner.failing.add("s1");
+		runner.failing.add(ids.session("s1"));
 		await assert.rejects(s.store.remove({ agentThing: A1 }, context));
 		assert.ok((await row(A1)) !== undefined);
-		runner.failing.delete("s1");
+		runner.failing.delete(ids.session("s1"));
 		await s.store.remove({ agentThing: A1 }, context);
 		assert.deepEqual([runner.removed, await row(A1)], [["s1"], undefined]);
 		// Again: nothing left to do.

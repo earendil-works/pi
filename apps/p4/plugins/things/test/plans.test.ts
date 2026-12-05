@@ -19,11 +19,13 @@ import {
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
+import { NotesKind } from "../../notes/contract.ts";
 import notesServer from "../../notes/server.ts";
 import { NotesStore } from "../../notes/store.ts";
-import { People, ThingsStore } from "../contract.server.ts";
+import { People, Things, ThingsStore } from "../contract.server.ts";
 import { type Source, sessionOf } from "../contract.ts";
 import { NO_PARENT } from "../tables.ts";
+import { makeThing } from "../things-object.ts";
 import { BOARD, Board } from "./kinds.ts";
 import { assertPlans, first, pages, type Read, recorded } from "./plans.ts";
 import { RUNTIME, THINGS } from "./world.ts";
@@ -80,8 +82,10 @@ describe("the plans of the things store's queries", () => {
 			await things.putParty({ workspace: other, party: { kind: "person", person: ann }, source: by }, context);
 			const second = await things.makeGroup({ name: "h", managedBy: { kind: "people" }, outside: false }, context);
 			await things.addToGroup({ group: second, person: ann, source: by }, context);
-			const notebook = await things.make(
-				{ kind: ids.kind("notes.notes"), name: "n", workspace: pi, input: { text: "a" }, by },
+			const { thing: notebook } = await makeThing(
+				await host.get(Things, {}, context),
+				NotesKind,
+				{ name: "n", workspace: pi, input: { text: "a" }, by },
 				context,
 			);
 			const notes = await host.get(NotesStore, {}, context);
@@ -135,9 +139,17 @@ describe("the plans of the things store's queries", () => {
 					`${T}.group-members:by_person`,
 				],
 				["home.one", first(things.home.one, {}), undefined],
-				["notes.of newest", pages(notes.notes.of, { notebook, order: "newest" }), "notes.store:notes.rows:by_time"],
-				["notes.of oldest", pages(notes.notes.of, { notebook, order: "oldest" }), "notes.store:notes.rows:by_time"],
-				["orders.of", first(notes.orders.of, { notebook }), undefined],
+				[
+					"notes.ofNotebook newest",
+					pages(notes.notes.ofNotebook, { notebook, order: "newest" }),
+					"notes.store:notes.rows:by_time",
+				],
+				[
+					"notes.ofNotebook oldest",
+					pages(notes.notes.ofNotebook, { notebook, order: "oldest" }),
+					"notes.store:notes.rows:by_time",
+				],
+				["orders.ofNotebook", first(notes.orders.ofNotebook, { notebook }), undefined],
 			];
 			await assertPlans(recording, cases);
 			// A move's report and the move (ERNDL-1343): the report's archived-below read seeks index `archived_paths`

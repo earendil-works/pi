@@ -21,6 +21,7 @@ import {
 	type RouteHandle,
 	reportError,
 	type Session,
+	type SessionId,
 	TellingLink,
 } from "@earendil-works/p4/v1";
 import {
@@ -84,7 +85,7 @@ export class WorkerProcess {
 	readonly gone: Promise<Exit>;
 	status: "starting" | "running" | "stopping" = "starting";
 	readonly #process: ChildProcess;
-	readonly #session: string;
+	readonly #session: SessionId;
 	/** Its number in its reports: the server's monotonic clock at its fork, above every earlier worker's of the session. */
 	readonly #incarnation: WorkerIncarnation;
 	/** Where its plugins' reports go (`ServerRuntime.workerReported`): its `ready`, each reload, its exit. */

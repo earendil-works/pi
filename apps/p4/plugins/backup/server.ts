@@ -65,10 +65,10 @@ export default defineFacet((host) => {
 		},
 		{
 			// The tick that gives the overview gives its lists: the caller's answer on the backup thing there, live.
-			admit: ({ workspace, thing }, principal, self) => {
+			admit: ({ workspace, backup }, principal, self) => {
 				const answers = givesTo(self, workspace, callerOfPrincipal(principal));
 				return self.derive([answers], ([given]) => {
-					const answer = given[thing];
+					const answer = given[backup];
 					return answer?.kind === BackupKind.name && answer.ticks.includes("manage") ? allow({}) : NO_MANAGE;
 				});
 			},
@@ -87,7 +87,7 @@ export default defineFacet((host) => {
 			return {
 				enabled: store.enabled,
 				device: device.device,
-				target: self.derive([store.target], ([chosen]) => chosen?.id ?? null),
+				target: self.derive([store.target], ([chosen]) => chosen?.target ?? null),
 				report: async ({ status, target }, ctx) => {
 					await store.report({ session, status }, ctx);
 					await catchUp.reported({ session, status, ...(target === undefined ? {} : { target }) }, ctx);
@@ -101,7 +101,7 @@ export default defineFacet((host) => {
 				append: (chunk, ctx) => uploads.append({ session, ...chunk }, ctx),
 				finish: (args, ctx) => uploads.finish({ session, ...args }, ctx),
 				abort: (args, ctx) => uploads.abort({ session, ...args }, ctx),
-				describe: (args, ctx) => uploads.describe({ session, ...args }, ctx),
+				describe: (args, ctx) => uploads.describe({ name: session, ...args }, ctx),
 			};
 		},
 		{

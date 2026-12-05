@@ -19,7 +19,7 @@ import {
 	withoutAbortSignal,
 } from "@earendil-works/chord/context";
 import type { AppliedChanges, Built, Plugins, RolloutHost, RolloutStep } from "@earendil-works/chord/plugins";
-import type { AppliedHost, ApplyRecord, BaseComparison } from "@earendil-works/p4/v1";
+import { type AppliedHost, type ApplyRecord, type BaseComparison, epochNow } from "@earendil-works/p4/v1";
 import type { ApplyResult } from "@earendil-works/p4/v1/server";
 import type { ApplyRecords } from "./apply-records.ts";
 import type { Bases } from "./base-code.ts";
@@ -100,7 +100,7 @@ export class Applying {
 		const { records } = this.#options;
 		const record: ApplyRecord = {
 			seq: records.next(),
-			at: Date.now(),
+			appliedAt: epochNow(),
 			steps: applied.steps.map(({ name, hosts }) => ({ name, hosts: hosts.map(appliedHost) })),
 			stopped:
 				applied.stopped === undefined

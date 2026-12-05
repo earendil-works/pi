@@ -171,18 +171,20 @@ export const WhatIsHere = defineComponent<{ readonly workspace: WorkspaceId; rea
 export const WhoIsHere = defineComponent<{ readonly workspace: WorkspaceId }>("things.who-is-here");
 
 /** What an add made or linked: a thing, or a workspace right below. */
-export type Added = "thing" | "workspace";
+export type Added =
+	| { readonly kind: "thing"; readonly thing: ThingId }
+	| { readonly kind: "workspace"; readonly workspace: WorkspaceId };
 
 /**
  * The add dialog: make what `makes` offers, or link what may be linked; `of` narrows both to a kind or interface;
- * `part` is the one it opens on (Make by default). Done, `onAdded` gets the new id and whether it is a thing (made or
- * linked) or a workspace (made right below).
+ * `part` is the one it opens on (Make by default). Done, `onAdded` gets what was added: a thing (made or linked) or a
+ * workspace (made right below).
  */
 export const AddThing = defineComponent<{
 	readonly workspace: WorkspaceId;
 	readonly kind?: ListKind;
 	readonly part?: "make" | "link";
-	readonly onAdded: (made: string, what: Added) => void;
+	readonly onAdded: (added: Added) => void;
 	readonly onClose: () => void;
 }>("things.add-thing");
 
@@ -239,7 +241,7 @@ export const ShareAndTicks = defineComponent<{
 export const ManageDialog = defineComponent<
 	{ readonly workspace: WorkspaceId; readonly onClose: () => void } & (
 		| { readonly part: "what" }
-		| { readonly part: "share"; readonly thing: ThingId }
+		| { readonly part: "share"; readonly thing: ThingOrWorkspaceId }
 	)
 >("things.manage-dialog");
 

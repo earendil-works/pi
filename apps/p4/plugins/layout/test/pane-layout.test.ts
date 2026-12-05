@@ -14,8 +14,8 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type Source } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BACKGROUND_CONTEXT as context, type Source, type WorkspaceId } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, openPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { attributeValues, LOOKS, recordAttribute } from "../../things/test/page-world.ts";
 import { at, historyMoves, paging, recordHistory } from "../../things/test/test-app-page.ts";
@@ -24,33 +24,36 @@ const BY: Source = { kind: "plugin", plugin: "test" };
 
 /** A page as Anna, present in an app workspace A with two children C and D, the tabs host open on A with C's tab. */
 async function nested(
-	fn: (page: OpenedPage, ids: { readonly pi: string; readonly A: string; readonly D: string }) => Promise<void>,
+	fn: (
+		page: OpenedPage,
+		made: { readonly pi: WorkspaceId; readonly A: WorkspaceId; readonly D: WorkspaceId },
+	) => Promise<void>,
 ) {
 	const page = await openPage(
 		{
 			plugins: ["test/plugins/test-app", "test/plugins/test-frame"],
 			leaveOut: ["chrome"],
-			as: { kind: "person", person: "anna", name: "Anna" },
+			as: { kind: "person", person: ids.person("anna"), name: "Anna" },
 			viewport: DESKTOP,
 		},
 		context,
 	);
 	try {
-		const ids = await page.server.host.root(async (ctx) => {
+		const made = await page.server.host.root(async (ctx) => {
 			const store = await ctx.get(ThingsStore, {});
-			const pi = (await store.workspaces.children.page({ parent: "" }, 1, ctx)).items[0]!.workspace;
-			const make = (kind: string, parent: string, name: string) =>
-				store.makeWorkspace({ kind, workspace: parent, name, input: {}, by: BY }, ctx);
+			const pi = (await store.workspaces.children.page({ parent: ids.workspace("") }, 1, ctx)).items[0]!.workspace;
+			const make = (kind: string, parent: WorkspaceId, name: string) =>
+				store.makeWorkspace({ kind: ids.kind(kind), workspace: parent, name, input: {}, by: BY }, ctx);
 			const A = await make("test-app.app", pi, "App");
 			const C = await make("test-app.child", A, "C");
 			const D = await make("test-app.child", A, "D");
-			await store.putParty({ workspace: A, party: { kind: "person", person: "anna" }, source: BY }, ctx);
+			await store.putParty({ workspace: A, party: { kind: "person", person: ids.person("anna") }, source: BY }, ctx);
 			return { pi, A, C, D };
 		}, context);
 		await recordHistory(page);
-		await page.open(`/w/${ids.pi}/${ids.A}/-/${ids.C}~test-app.items?view=test-app.tabs`);
+		await page.open(`/w/${made.pi}/${made.A}/-/${made.C}~test-app.items?view=test-app.tabs`);
 		await page.browser.wait(`document.querySelector("[data-items] [data-pane-tab='p2']") !== null`);
-		await fn(page, ids);
+		await fn(page, made);
 		assert.deepEqual(page.browser.errors, []);
 	} finally {
 		await page.close(context);

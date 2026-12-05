@@ -9,7 +9,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
+import { SessionWorkspace, sessionOf } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { LONG_TIMERS } from "../../things/test/hooks-world.ts";
 import { recordFrames, sentFrames, sentHolds } from "../../things/test/page-world.ts";
@@ -145,7 +146,7 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 				const leo = { kind: "person", person: world.person.leo } as const;
 				const secret = await writes.thing("Secret", { workspace: world.coding, without: { everyone: "all" } });
 				await writes.tick(world.coding, "link", { party: leo, workspace: world.coding });
-				const crew = await writes.workspace("Crew", world.coding, "fixed-probe.crew");
+				const crew = await writes.workspace("Crew", world.coding, ids.kind("fixed-probe.crew"));
 				await page.open("/?app=admin.app");
 				await press(page, `[data-admin-toggle='${world.coding}']`);
 				await shows(page, `[data-admin-thing='${secret}']`);
@@ -162,7 +163,7 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 		// Opus, ERNDL-1274 round 1, must 2 (target §14); should 2: an unnamed agent's row opens nothing.
 		await adminPage("leo", { viewport: DESKTOP }, async (page, world, writes) => {
 			const lab = await writes.workspace("Lab", world.pi);
-			await writes.putIn({ kind: "agent", session: lab }, world.coding);
+			await writes.putIn({ kind: "agent", session: sessionOf(lab) }, world.coding);
 			await writes.person("Zed", world.coding);
 			// Amy comes from Pi: a party from above is what a Manage people holder hides here.
 			const amy = await writes.person("Amy", world.pi);
@@ -306,9 +307,12 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 	it("draws a session row's status mark, a plain workspace none (desktop)", async () => {
 		// 1274 lands after ERNDL-1276: the tree's session rows carry `markOf` through `SessionMark` (both issues say so).
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world, writes) => {
-			const session = await writes.workspace("Hotfix", world.p3, "sessions.session");
+			const session = await writes.workspace("Hotfix", world.p3, SessionWorkspace.name);
 			await writes.store((store, ctx) =>
-				store.setFacts({ kind: "sessions.session", row: session, touchedAt: 1, attention: "working" }, ctx),
+				store.setFacts(
+					{ kind: SessionWorkspace.name, row: session, touchedAt: ids.epochMs(1), attention: "working" },
+					ctx,
+				),
 			);
 			await page.open("/?app=admin.app");
 			await press(page, `[data-admin-toggle='${world.coding}']`);

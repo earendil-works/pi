@@ -17,7 +17,7 @@ export default defineFacet((host) => {
 			return {
 				level: () =>
 					self.derive(
-						[self.liveQuery(store.levels.of, { meter: thing }, { first: 1 })],
+						[self.liveQuery(store.levels.one, { meter: thing }, { first: 1 })],
 						([{ rows }]) => rows[0]?.level ?? 0,
 					),
 				setLevel: ({ level }, ctx) => store.setLevel({ meter: thing, level }, ctx),
@@ -26,7 +26,7 @@ export default defineFacet((host) => {
 					if (!(gives.value[meter]?.ticks.includes("read") ?? false)) {
 						throw forbidden(`gauge: you may not read ${meter}`, { message: messages.message("mayNotRead") });
 					}
-					const [row] = (await store.levels.of.page({ meter }, 1, ctx)).items;
+					const [row] = (await store.levels.one.page({ meter }, 1, ctx)).items;
 					return store.setLevel({ meter: thing, level: row?.level ?? 0 }, ctx);
 				},
 			};

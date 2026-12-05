@@ -116,7 +116,7 @@ describe("a runner appearing", () => {
 		await reported(idle!, 0, null);
 		await reported(archived!, 1, null);
 		await s.n.things.setArchived({ parent: s.n.pi, workspace: archived!, archived: true }, context);
-		s.runners.at(-1)!.kept.add("gone");
+		s.runners.at(-1)!.kept.add(ids.session("gone"));
 		s.starts.length = 0;
 		await s.newRunner();
 		await eventually(
@@ -218,7 +218,7 @@ describe("between runner changes", () => {
 describe("the runner the route uses", () => {
 	it("sweeps and removes the data a wrap keeps elsewhere, as the local runner's", async () => {
 		// A wrap running some workers elsewhere, with storage of its own.
-		const elsewhere = new Set(["elsewhere-orphan"]);
+		const elsewhere = new Set([ids.session("elsewhere-orphan")]);
 		const wrap: WorkerRunnerWrap = (inner) => ({
 			...inner,
 			stored: async (ctx) => [...(await inner.stored(ctx)), ...elsewhere],
@@ -234,10 +234,10 @@ describe("the runner the route uses", () => {
 			() => elsewhere.has(session),
 			(kept) => !kept,
 		);
-		s.runners.at(-1)!.kept.add("local-orphan");
+		s.runners.at(-1)!.kept.add(ids.session("local-orphan"));
 		await s.newRunner();
 		await eventually(
-			() => s.removed().includes("local-orphan"),
+			() => s.removed().includes(ids.session("local-orphan")),
 			(swept) => swept,
 		);
 		assert.deepEqual([...elsewhere], []);
@@ -245,7 +245,7 @@ describe("the runner the route uses", () => {
 
 	it("a wrap's change is a pass of its own: the new composition swept, then the sessions started", async () => {
 		const events: string[] = [];
-		const kept = new Set(["wrap-orphan"]);
+		const kept = new Set([ids.session("wrap-orphan")]);
 		s = await sessionsServer(context, [{ name: "test.wrap", facet: wrapsPlugin((inner) => inner) }]);
 		const session = await s.session("Working");
 		await reported(session, 1, null);

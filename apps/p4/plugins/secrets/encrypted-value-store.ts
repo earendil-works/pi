@@ -13,12 +13,13 @@ import {
 	queries,
 	query,
 	str,
+	ThingId,
 	union,
 } from "@earendil-works/p4/v1";
 import { secretError } from "./vault-backends.ts";
 
 // The token hash also prevents key-independent removal through another token's row reference.
-const ASSOCIATION = { reference: str(), tokenHash: str(), thing: str(), vault: str() };
+const ASSOCIATION = { reference: str(), tokenHash: str(), thing: ThingId, vault: ThingId };
 const ENCRYPTED = {
 	keyReference: str({ min: 1, max: 200 }),
 	nonce: str(),
@@ -156,8 +157,8 @@ export function serveEncryptedValueStore(host: FacetHost<P4Principal>): void {
 
 /** Rejects a persisted row belonging to another token, thing or vault. */
 function checkBinding(
-	row: { readonly tokenHash: string; readonly thing: string; readonly vault: string },
-	binding: { readonly tokenHash: string; readonly thing: string; readonly vault: string },
+	row: { readonly tokenHash: string; readonly thing: ThingId; readonly vault: ThingId },
+	binding: { readonly tokenHash: string; readonly thing: ThingId; readonly vault: ThingId },
 ): void {
 	if (row.tokenHash !== binding.tokenHash || row.thing !== binding.thing || row.vault !== binding.vault) {
 		throw secretError("access_denied");

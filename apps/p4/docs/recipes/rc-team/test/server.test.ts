@@ -9,6 +9,7 @@ import {
 	type P4Principal,
 	until,
 	Workspace,
+	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/p4/v1/server";
@@ -24,7 +25,7 @@ import { TeamSettings } from "../team-settings.ts";
 const BY = { kind: "plugin", plugin: "test" } as const;
 
 let w: World;
-let pi: string;
+let pi: WorkspaceId;
 beforeEach(async () => {
 	w = await world(context, [
 		{ name: "@earendil-works/p4-notes", facet: notesServer },

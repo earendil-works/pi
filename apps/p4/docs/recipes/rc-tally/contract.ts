@@ -3,7 +3,7 @@
 // Read; Edit (people) sets the goal and includes Read. A new link starts with Count for everyone and the agents; a
 // share's guests read. Also the last count a person saw (a rising mark) and a note entry kind for transcripts. Data
 // only: every facet imports it.
-import { defineEntry, defineMark, defineThing, int, method, obj, opt } from "@earendil-works/p4/v1";
+import { defineEntry, defineMark, defineThing, type IdOf, int, method, obj, opt, str } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 
 /** What the event `counted` carries: the count after the add. */
@@ -30,6 +30,10 @@ export const TallyKind = defineThing("tally.tally", {
 	defaultTicks: { everyone: ["write"], agents: ["write"], guests: ["read"] },
 	input: obj({ start: opt(int({ min: 0, max: 1_000_000 })) }),
 });
+
+/** A tally's id. */
+export type TallyId = IdOf<typeof TallyKind>;
+export const TallyId = str<TallyId>();
 
 /** The last count a person has seen on a tally, per person and tally: it only rises. */
 export const SeenAt = defineMark("tally.seen-at", int({ min: 0 }), 0, { rises: true });

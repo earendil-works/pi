@@ -6,12 +6,13 @@
 // tree.
 
 import { IconButton } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	AccountTreeIcon,
 	type AppProps,
 	MoveDialog,
 	type MoveDialogProps,
+	type PaneId,
 	useErrorText,
 	useMe,
 	useMessages,
@@ -22,7 +23,7 @@ import {
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import styles from "./admin.module.css";
 import { type AdminHost, AdminMarks, AdminProvider } from "./admin-context.ts";
-import { type AdminPiece, keyText } from "./admin-route.ts";
+import { type AdminPiece, paneOf } from "./admin-route.ts";
 import { type AdminTabs, TabAdmissions, TabsArea, useAdminTabs } from "./admin-tabs.tsx";
 import { AdminTree, TreeLevel } from "./admin-tree.tsx";
 import { messages } from "./messages.ts";
@@ -36,7 +37,7 @@ export function SuperAdmin({ path, focus, route }: AppProps<AdminPiece>) {
 	// The grid is the person's per device and per path Super Admin is opened on (home its own).
 	const tabs = useAdminTabs(`admin.${path.at(-1)?.workspace ?? "home"}`, route);
 	const [marks] = useState(() => new AdminMarks());
-	const [pinned, setPinned] = useState<string | undefined>(undefined);
+	const [pinned, setPinned] = useState<WorkspaceId | undefined>(undefined);
 	// The workspace Move to was opened for: its dialog is the app's, outliving the node that leaves its level.
 	const [moving, setMoving] = useState<Pick<MoveDialogProps, "parent" | "workspace" | "kind"> | undefined>(undefined);
 	const value = route.value;
@@ -50,7 +51,7 @@ export function SuperAdmin({ path, focus, route }: AppProps<AdminPiece>) {
 		() => new Set([...path, ...(locatedRows ?? []), ...(pinnedPath ?? [])].map(({ workspace }) => workspace)),
 		[path, locatedRows, pinnedPath],
 	);
-	const focused = tabs.focused?.key;
+	const focused = tabs.focused?.pane;
 	useLayoutEffect(() => marks.follow(focused, opened), [marks, focused, opened]);
 	useOpenFocus(focus, route);
 	// A phone's tree level opened at desktop width: no tab, that node opened (replaced: no Back step).
@@ -118,14 +119,14 @@ export function SuperAdmin({ path, focus, route }: AppProps<AdminPiece>) {
  * closing a tab the address named, doesn't bring it back. The key is written in place, its face resolved by the tabs.
  */
 function useOpenFocus(focus: AppProps<AdminPiece>["focus"], route: AppProps<AdminPiece>["route"]): void {
-	const done = useRef<string | undefined>(undefined);
-	const key = focus === null ? undefined : keyText(focus);
+	const done = useRef<PaneId | undefined>(undefined);
+	const pane = focus === null ? undefined : paneOf(focus);
 	const named = route.value !== undefined;
 	useEffect(() => {
-		if (focus === null || key === undefined || done.current === key) return;
-		done.current = key;
+		if (focus === null || pane === undefined || done.current === pane) return;
+		done.current = pane;
 		if (!named) route.replace({ kind: "tab", tab: focus, face: undefined });
-	}, [named, focus, key, route]);
+	}, [named, focus, pane, route]);
 }
 
 /** The phone's form: the focused tab under the grid's chips (with the way to its tree level), else a tree level. */

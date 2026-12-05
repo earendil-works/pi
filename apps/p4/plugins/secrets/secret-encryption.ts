@@ -1,6 +1,7 @@
 // Authenticated Secrets rows: ciphertext is bound to its token hash, row, thing, vault, key version and revision.
 
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import type { ThingId } from "@earendil-works/p4/v1";
 import { MAX_SECRET_VALUE_BYTES } from "./contract.server.ts";
 import { secretError } from "./vault-backends.ts";
 
@@ -8,8 +9,8 @@ import { secretError } from "./vault-backends.ts";
 export type ValueBinding = {
 	readonly tokenHash: string;
 	readonly reference: string;
-	readonly thing: string;
-	readonly vault: string;
+	readonly thing: ThingId;
+	readonly vault: ThingId;
 	readonly keyReference: string;
 	readonly revision: string;
 };

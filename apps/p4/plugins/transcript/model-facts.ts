@@ -5,7 +5,6 @@
 
 import {
 	type ModelChoice,
-	type ModelId,
 	type ModelInfo,
 	type ProviderId,
 	type ProviderRows,

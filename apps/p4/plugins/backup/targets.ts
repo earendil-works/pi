@@ -16,7 +16,7 @@ import {
 	type TableItem,
 } from "@earendil-works/p4/v1";
 import type { SessionSyncStore } from "@earendil-works/p4/v1/server";
-import type { TargetChoice } from "./contract.ts";
+import type { DeviceId, TargetChoice } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 /**
@@ -25,7 +25,7 @@ import { messages } from "./messages.ts";
  */
 export type OpenTarget = {
 	readonly remote: SessionSyncStore;
-	readonly device: string;
+	readonly device: DeviceId;
 	/**
 	 * Deletes session `session`'s backup (its slots, snapshots and metadata); nothing when there is none. Its copies
 	 * (`<session>.<id>`: another Pi's version of it) stay.

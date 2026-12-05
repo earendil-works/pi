@@ -1,7 +1,7 @@
 // A team's workspaces as rows that move: each a drag source and a drop target (a drop takes the one move rule,
 // `useMoveDrop`), and Move to opening the move's dialog (the phone's way, and a menu's).
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
-import { type ChildRow, withTicks } from "@earendil-works/p4/v1";
+import { type ChildRow, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import {
 	MoveDialog,
 	useMessages,
@@ -15,7 +15,7 @@ import { useState } from "react";
 import { messages } from "./messages.ts";
 
 /** The workspaces right below `team` (`path`: the ids from Pi to the team), each draggable onto another. */
-export function TeamRows({ team, path }: { readonly team: string; readonly path: readonly string[] }) {
+export function TeamRows({ team, path }: { readonly team: WorkspaceId; readonly path: readonly WorkspaceId[] }) {
 	const held = useWorkspace(team, { follow: ["children"] });
 	const level = useWatch(held.kind === "ready" ? held.ref.children : undefined);
 	const moves = useMoveDrop();
@@ -44,8 +44,8 @@ export function TeamRows({ team, path }: { readonly team: string; readonly path:
 
 /** One row: Link there (its own hold) decides whether a workspace may be dropped on it. */
 function TeamRow(props: {
-	readonly team: string;
-	readonly path: readonly string[];
+	readonly team: WorkspaceId;
+	readonly path: readonly WorkspaceId[];
 	readonly row: ChildRow;
 	readonly drag: WorkspaceDrag;
 	readonly onMove: (row: ChildRow) => void;

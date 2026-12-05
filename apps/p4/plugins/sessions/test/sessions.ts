@@ -57,10 +57,10 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
  * that fails while `failing` names it.
  */
 export type TestRunner = WorkerRunner & {
-	readonly kept: Set<string>;
-	readonly attempts: string[];
-	readonly removed: string[];
-	readonly failing: Set<string>;
+	readonly kept: Set<SessionId>;
+	readonly attempts: SessionId[];
+	readonly removed: SessionId[];
+	readonly failing: Set<SessionId>;
 };
 
 /** A test's sessions server: the kind server, and the base's parts a test sets. */
@@ -80,7 +80,7 @@ export type SessionsServer = {
 	/** Renews the base's facet: its runner is withdrawn and a new one appears, as after a reload of the runner plugin. */
 	newRunner(): Promise<void>;
 	/** The sessions every runner so far removed the data of, in order. */
-	removed(): string[];
+	removed(): SessionId[];
 	readonly workRoot: string;
 	/** Makes session `name` below `parent` (Pi by default), as server code with `input`; its id. */
 	session(name: string, input?: object, parent?: WorkspaceId): Promise<SessionId>;
@@ -90,7 +90,7 @@ export type SessionsServer = {
 };
 
 /** A runner that keeps `kept` and records removals (see `TestRunner`). */
-export function testRunner(kept: Iterable<string> = []): TestRunner {
+export function testRunner(kept: Iterable<SessionId> = []): TestRunner {
 	const runner: TestRunner = {
 		kept: new Set(kept),
 		attempts: [],

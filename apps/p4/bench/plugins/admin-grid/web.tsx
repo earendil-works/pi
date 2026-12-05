@@ -3,6 +3,7 @@
 
 import { defineFacet, defineMessages, Translations } from "@earendil-works/p4/v1";
 import {
+	type PaneId,
 	PaneLayout,
 	type PaneNode,
 	paneTree,
@@ -15,8 +16,8 @@ import {
 /** The view's title, a catalog of its own. */
 const messages = defineMessages("admin-grid", { en: { panes: "Panes" } });
 
-/** The five panes' ids. */
-const PANES = ["p1", "p2", "p3", "p4", "p5"];
+/** The five panes' ids, made here, where the layout gets them. */
+const PANES = ["p1", "p2", "p3", "p4", "p5"] as PaneId[];
 
 /** Each pane's twenty rows. */
 const ROWS = Array.from({ length: 20 }, (_, row) => `row ${row}`);
@@ -32,21 +33,28 @@ function Panes({ workspace }: WorkspaceViewProps) {
 		parse: parsePaneTree,
 		initial: paneTree(PANES),
 	});
-	const panes = PANES.map((id) => ({
-		id,
-		title: id,
+	const panes = PANES.map((pane) => ({
+		pane,
+		title: pane,
 		closable: false,
 		render: () => (
-			<ul data-admin-grid-pane={id}>
+			<ul data-admin-grid-pane={pane}>
 				{ROWS.map((row) => (
-					<li key={row}>{`${id} ${row}`}</li>
+					<li key={row}>{`${pane} ${row}`}</li>
 				))}
 			</ul>
 		),
 	}));
 	return (
 		<div data-admin-grid={workspace} style={{ height: 400 }}>
-			<PaneLayout panes={panes} tree={tree} onChange={setTree} focused="p1" onFocus={() => {}} onClose={() => {}} />
+			<PaneLayout
+				panes={panes}
+				tree={tree}
+				onChange={setTree}
+				focused={PANES[0]}
+				onFocus={() => {}}
+				onClose={() => {}}
+			/>
 		</div>
 	);
 }

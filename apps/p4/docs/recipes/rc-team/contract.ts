@@ -8,6 +8,7 @@ import {
 	defineSelection,
 	defineThing,
 	defineWorkspace,
+	type IdOf,
 	makeTick,
 	method,
 	NotesKind,
@@ -45,6 +46,10 @@ export const MotdKind = defineThing("team.motd", {
 	defaultTicks: { everyone: ["read"], agents: ["read"], guests: ["read"] },
 	one: { name: "Message of the day", input: {} },
 });
+
+/** The message of the day's id. */
+export type MotdId = IdOf<typeof MotdKind>;
+export const MotdId = str<MotdId>();
 
 /** The hub: the team app's root kind. Its teams below draw in the team app. */
 export const Hub = defineWorkspace("team.hub", {

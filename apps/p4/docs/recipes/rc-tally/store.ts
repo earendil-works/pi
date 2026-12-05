@@ -11,8 +11,8 @@ import {
 	type P4Principal,
 	queries,
 	query,
-	str,
 } from "@earendil-works/p4/v1";
+import { TallyId } from "./contract.ts";
 
 /** Every tally's count and goal, its named query and every write. */
 export const TallyStore = local("tally.store", {
@@ -20,20 +20,20 @@ export const TallyStore = local("tally.store", {
 	params: {},
 	members: {
 		/** Tally `tally`'s row; none while nothing was counted or set. */
-		rows: queries(obj({ count: int(), goal: int() }), { of: obj({ tally: str() }) }),
+		rows: queries(obj({ count: int(), goal: int() }), { one: obj({ tally: TallyId }) }),
 		/** Adds `by` to the count; answers the new count. */
-		add: method(obj({ tally: str(), by: int() }), int()),
+		add: method(obj({ tally: TallyId, by: int() }), int()),
 		/** Sets the goal. */
-		setGoal: method(obj({ tally: str(), goal: int() })),
+		setGoal: method(obj({ tally: TallyId, goal: int() })),
 		/** Removes a tally's row. Safe to repeat. */
-		clear: method(obj({ tally: str() })),
+		clear: method(obj({ tally: TallyId })),
 	},
 });
 
 /** One row per tally. */
 const Rows = defineTable("tally.rows", {
 	version: 1,
-	columns: { tally: str(), count: int(), goal: int() },
+	columns: { tally: TallyId, count: int(), goal: int() },
 	key: ["tally"],
 });
 
@@ -46,7 +46,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				rows,
 				{ map: ({ count, goal }) => ({ count, goal }), reads: ["count", "goal"] },
 				// The key.
-				{ of: ({ tally }: { tally: string }) => query(Rows).where((row) => eq(row.tally, tally)) },
+				{ one: ({ tally }: { tally: TallyId }) => query(Rows).where((row) => eq(row.tally, tally)) },
 			),
 			add: ({ tally, by }, ctx) =>
 				self.tx(async (tx) => {

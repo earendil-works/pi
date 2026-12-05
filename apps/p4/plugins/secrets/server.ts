@@ -9,7 +9,7 @@ import {
 	method,
 	obj,
 	type Reference,
-	str,
+	ThingId,
 } from "@earendil-works/p4/v1";
 import {
 	hashToken,
@@ -37,15 +37,15 @@ type SecretRecordStore = Pick<Reference<typeof SecretRecords>, "secrets" | "remo
 type ValueStore = Reference<typeof EncryptedValueStore>;
 type BoundValue = {
 	readonly tokenHash: string;
-	readonly thing: string;
-	readonly vault: string;
+	readonly thing: ThingId;
+	readonly vault: ThingId;
 	readonly reference: string;
 };
 
 const FileVaultProvisioner = local("secrets.file.provisioner", {
 	version: 1,
 	params: {},
-	members: { provision: method(obj({ vault: str() })) },
+	members: { provision: method(obj({ vault: ThingId })) },
 });
 
 export default defineFacet((host) => {
@@ -141,9 +141,9 @@ async function put(
 	things: ThingSecretStore,
 	values: ValueStore,
 	custodian: FileVaultCustodian,
-	fileVault: () => string,
+	fileVault: () => ThingId,
 	writer: string,
-	thing: string,
+	thing: ThingId,
 	value: Uint8Array,
 	context: Context,
 ): Promise<{ token: string; revision: string }> {
@@ -243,7 +243,7 @@ async function activateWrites(
 /** Finds the Things row only when `token` belongs to `thing`; otherwise fails before any vault key lookup. */
 async function requiredBinding(
 	things: ThingSecretStore,
-	thing: string,
+	thing: ThingId,
 	token: string,
 	context: Context,
 ): Promise<BoundValue> {
@@ -305,7 +305,7 @@ function validOpaqueId(value: unknown): value is string {
 }
 
 /** One Thing's secret row by the hash of its opaque token. */
-async function bindingByHash(things: ThingSecretStore, thing: string, tokenHash: string, context: Context) {
+async function bindingByHash(things: ThingSecretStore, thing: ThingId, tokenHash: string, context: Context) {
 	return (await things.secrets.one.page({ tokenHash, thing }, 1, context)).items[0];
 }
 
@@ -318,7 +318,7 @@ function valueBinding({ tokenHash, thing, vault, reference }: BoundValue) {
 async function retireThingSecrets(
 	things: SecretRecordStore,
 	values: ValueStore,
-	thing: string,
+	thing: ThingId,
 	context: Context,
 ): Promise<void> {
 	for (;;) {

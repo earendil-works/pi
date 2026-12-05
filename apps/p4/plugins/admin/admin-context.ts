@@ -5,8 +5,8 @@
 // through `useAdminMark`: only the nodes whose answer changed render again. The desktop tree's drags (`AdminDrag`)
 // have their own context: they change while a workspace is dragged, and only then do the nodes render again.
 
-import type { Context } from "@earendil-works/p4/v1";
-import type { MoveDialogProps, WorkspaceDrag } from "@earendil-works/p4/v1/web";
+import type { Context, WorkspaceId } from "@earendil-works/p4/v1";
+import type { MoveDialogProps, PaneId, WorkspaceDrag } from "@earendil-works/p4/v1/web";
 import { createContext, useContext, useSyncExternalStore } from "react";
 import type { TabKey } from "./admin-route.ts";
 
@@ -33,23 +33,23 @@ export type AdminHost = {
 };
 
 /**
- * What the tree marks from the address and the last action: the focused tab's key text (`keyText`), the workspaces
+ * What the tree marks from the address and the last action: the focused tab's key text (`paneOf`), the workspaces
  * the address opens (the path's and the focused tab's path), and the line at the top of the tree. Set by the app after
  * each render that changes them; each reader follows only its own answer.
  */
 export class AdminMarks {
-	#focused: string | undefined = undefined;
-	#opened: ReadonlySet<string> = new Set();
+	#focused: PaneId | undefined = undefined;
+	#opened: ReadonlySet<WorkspaceId> = new Set();
 	#notice: string | undefined = undefined;
 	readonly #listeners = new Set<() => void>();
 
 	/** The focused tab's key text, if a tab is focused. */
-	get focused(): string | undefined {
+	get focused(): PaneId | undefined {
 		return this.#focused;
 	}
 
 	/** The workspaces the address opens in the tree. */
-	get opened(): ReadonlySet<string> {
+	get opened(): ReadonlySet<WorkspaceId> {
 		return this.#opened;
 	}
 
@@ -65,7 +65,7 @@ export class AdminMarks {
 	};
 
 	/** The focused tab and the opened workspaces, as the address names them now. */
-	follow(focused: string | undefined, opened: ReadonlySet<string>): void {
+	follow(focused: PaneId | undefined, opened: ReadonlySet<WorkspaceId>): void {
 		if (focused === this.#focused && opened === this.#opened) return;
 		this.#focused = focused;
 		this.#opened = opened;

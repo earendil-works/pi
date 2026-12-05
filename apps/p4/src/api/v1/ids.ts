@@ -62,6 +62,13 @@ export const SelectionRowKey = str<SelectionRowKey>();
 export type KindName = Brand<string, "kind">;
 export const KindName = str<KindName>();
 
+/**
+ * A plugin's name (its package's: `@earendil-works/p4-notes`), a registry name as a kind's is. Made where Chord's
+ * plugins component hands the base its plugins: the discovery's rows, a report's failures, the marks.
+ */
+export type PluginName = Brand<string, "plugin">;
+export const PluginName = str<PluginName>();
+
 /** A time: milliseconds since the epoch. Made by `epochNow()`. */
 export type EpochMs = Brand<number, "epochMs">;
 export const EpochMs = int<EpochMs>();
@@ -74,6 +81,10 @@ export function epochNow(): EpochMs {
 /** A full folder path on a machine (POSIX: starting with `/`), checked by its schema at the wire. */
 export type FolderPath = Brand<string, "folder">;
 export const FolderPath = str<FolderPath>({ min: 1, max: 4096, pattern: "^/" });
+
+/** A sign-in's id: made only by the sign-in plugin's `issue`, read off a token by its parse (`signInOf`). */
+export type SignInId = Brand<string, "signIn">;
+export const SignInId = str<SignInId>();
 
 /** A workspace's path as text: each workspace id from Pi down, each followed by a `/`. Made by the things layer. */
 export type WorkspacePath = Brand<string, "workspacePath">;

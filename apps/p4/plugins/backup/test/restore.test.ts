@@ -22,7 +22,9 @@ import {
 	BackupKind,
 	BACKGROUND_CONTEXT as context,
 	type P4Principal,
+	type SessionId,
 	SessionWorkspace,
+	sessionOf,
 	ThisDevice,
 	type WithTicks,
 	withTicks,
@@ -81,17 +83,18 @@ async function asOwner<T>(
 }
 
 /** Makes session `name` in Pi, as the test's own server code; its id. */
-async function newSession(t: TestServer, name: string): Promise<string> {
+async function newSession(t: TestServer, name: string): Promise<SessionId> {
 	return t.host.root(async (ctx) => {
 		const things = await ctx.get(Things, {});
 		const pi = await things.pi({}, ctx);
 		const input = { model: null, location: null };
-		return (await makeWorkspace(things, SessionWorkspace, { workspace: pi, name, input, by: BY }, ctx)).workspace;
+		const made = await makeWorkspace(things, SessionWorkspace, { workspace: pi, name, input, by: BY }, ctx);
+		return sessionOf(made.workspace);
 	}, context);
 }
 
 /** Commits row `n` to session `session`'s store, through its worker (started for it). */
-async function write(t: TestServer, session: string, n: number): Promise<void> {
+async function write(t: TestServer, session: SessionId, n: number): Promise<void> {
 	await t.host.root(async (ctx) => (await ctx.get(BackupProbe, { session })).write(n, ctx), context);
 }
 
@@ -109,7 +112,7 @@ describe("a Pi restored", () => {
 				await backup.setTarget({ type: "folder", settings: { machine, path: folder } }, context);
 				await backup.setEnabled(true, context);
 			});
-			const sessions: string[] = [];
+			const sessions: SessionId[] = [];
 			for (const name of ["one", "two", "gone"]) {
 				const session = await newSession(first, name);
 				await write(first, session, 1);
@@ -119,7 +122,7 @@ describe("a Pi restored", () => {
 				);
 				sessions.push(session);
 			}
-			const [one, two, gone] = sessions as [string, string, string];
+			const [one, two, gone] = sessions as [SessionId, SessionId, SessionId];
 			await (await first.host.get(ThingsStore, {}, context)).removeWorkspace({ workspace: gone }, context);
 			await eventually(
 				() => existsSync(join(folder, gone)),
@@ -128,7 +131,7 @@ describe("a Pi restored", () => {
 			// The server store up to date, its deletion of "gone" included: its bookmark at its latest commit.
 			const serverStore = (await first.host.registry(ServerRuntime, context)).value.store;
 			const ours = (await first.host.get(BackupDevice, {}, context)).device.value;
-			const targetId = (await asOwner(first, async (backup) => backup.target.value))!.id;
+			const targetId = (await asOwner(first, async (backup) => backup.target.value))!.target;
 			const bookmark = join(first.dataDir, "backup", targetId, `server-${ours}.json`);
 			await eventually(
 				async () => JSON.parse(await readFile(bookmark, "utf8").catch(() => "{}")).syncedHead,

@@ -8,11 +8,11 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { address, adminPage, at, PAINTED, press, shows } from "./admin-page.ts";
 
 /** The test app's anchored app, rooted at workspaces of its kind. */
-const APP = "test-app.app";
+const APP = ids.kind("test-app.app");
 
 /** A user-root plugin's app anchored on plain workspaces (test code), and the same plugin without it. */
 const PLAIN_APP = `import { defineFacet, defineMessages, Translations } from "@earendil-works/p4/v1";

@@ -543,7 +543,7 @@ describe("the relay stand-in", { timeout: 120_000 }, () => {
 		assert.equal(answer.kind === "response" && answer.status, 200);
 		assert.deepEqual(JSON.parse(answer.kind === "response" ? answer.body.toString("utf8") : "null"), {
 			kind: "person",
-			id: owner.person,
+			person: owner.person,
 			name: owner.name,
 			signIn: token.slice(0, token.indexOf(".")),
 		});

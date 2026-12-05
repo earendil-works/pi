@@ -69,8 +69,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1507 Pi settings opens Pi's Settings face",
 		file: `${C}/switcher.ts`,
-		find: 'targetPath([info.id], { kind: "workspace", workspace: info.id }, { kind: "settings" })',
-		replace: 'targetPath([info.id], { kind: "workspace", workspace: info.id })',
+		find: 'targetPath([info.workspace], { kind: "workspace", workspace: info.workspace }, { kind: "settings" })',
+		replace: 'targetPath([info.workspace], { kind: "workspace", workspace: info.workspace })',
 		tests: [`${C}/test/workspace-switcher.test.ts`],
 		fails: "Pi's Settings face",
 	},
@@ -122,8 +122,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the sign-out route ends the request's own sign-in",
 		file: "plugins/sign-in/sign-out.ts",
-		find: "{ person: principal.id, id: principal.signIn }",
-		replace: '{ person: principal.id, id: "another" }',
+		find: "{ person: principal.person, signIn: principal.signIn }",
+		replace: '{ person: principal.person, signIn: "another" }',
 		tests: ["plugins/sign-in/test/sign-out.test.ts"],
 	},
 	{
@@ -150,8 +150,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the last-use order: the latest first",
 		file: "plugins/sign-in/sign-ins.ts",
-		find: '.where((r) => eq(r.person, person))\n\t\t\t\t\t\t\t.orderBy((r) => r.lastUsed, "desc")',
-		replace: '.where((r) => eq(r.person, person))\n\t\t\t\t\t\t\t.orderBy((r) => r.lastUsed, "asc")',
+		find: '.where((r) => eq(r.person, person))\n\t\t\t\t\t\t\t.orderBy((r) => r.lastUsedAt, "desc")',
+		replace: '.where((r) => eq(r.person, person))\n\t\t\t\t\t\t\t.orderBy((r) => r.lastUsedAt, "asc")',
 		tests: ["plugins/sign-in/test/mine.test.ts"],
 	},
 	{
@@ -548,9 +548,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the sign-out route answers 204 for a sign-in a request just before ended",
 		file: "plugins/sign-in/sign-out.ts",
-		find: "await (await ctx.get(SignIns, {})).revoke({ person: principal.id, id: principal.signIn }, ctx);",
+		find: "await (await ctx.get(SignIns, {})).revoke(\n\t\t\t\t\t\t\t{ person: principal.person, signIn: principal.signIn },\n\t\t\t\t\t\t\tctx,\n\t\t\t\t\t\t);",
 		replace:
-			'if (!(await (await ctx.get(SignIns, {})).revoke({ person: principal.id, id: principal.signIn }, ctx))) throw forbidden("x");',
+			'if (!(await (await ctx.get(SignIns, {})).revoke({ person: principal.person, signIn: principal.signIn }, ctx))) throw forbidden("x");',
 		tests: ["plugins/sign-in/test/sign-out.test.ts"],
 	},
 	{
@@ -647,7 +647,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1254 phone: a View sheet asked for closes when the page's view changes in place",
 		file: `${C}/phone-bar.tsx`,
-		find: "if (askedOn.current !== undefined && askedOn.current.view !== props.view) close();",
+		find: "if (askedOn.current !== undefined && (askedOn.current.view !== props.view || !offers)) close();",
 		replace: "",
 		tests: [`${C}/test/phone-bar.test.ts`],
 		fails: "[data-view-sheet]",
@@ -655,9 +655,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1254 phone: the view a View sheet was asked for on is kept while it opens",
 		file: `${C}/phone-bar.tsx`,
-		find: "if (askedOn.current !== undefined && askedOn.current.view !== props.view) close();",
+		find: "if (askedOn.current !== undefined && (askedOn.current.view !== props.view || !offers)) close();",
 		replace:
-			'if (askedOn.current !== undefined && askedOn.current.view !== props.view) { if (sheet.isOpen("view")) close(); else askedOn.current = { view: props.view }; }',
+			'if (askedOn.current !== undefined && (askedOn.current.view !== props.view || !offers)) { if (sheet.isOpen("view")) close(); else askedOn.current = { view: props.view }; }',
 		tests: [`${C}/test/phone-bar.test.ts`],
 	},
 	{
@@ -789,15 +789,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1409 an inert outer root another reader root reaches stays listed inside the inner app",
 		file: `${C}/switcher.ts`,
-		find: "const listed = new Set(here.map(({ root }) => root.id));",
-		replace: "const listed = new Set(path.map(({ id }) => id));",
+		find: "const listed = new Set(here.map(({ root }) => root.workspace));",
+		replace: "const listed = new Set(path.map(({ workspace }) => workspace));",
 		tests: [`${C}/test/workspace-switcher.test.ts`],
 		fails: "test-app.app@",
 	},
 	{
 		rule: "ERNDL-1409 the desktop switcher's entries are links to their destinations",
 		file: `${C}/workspace-switcher.tsx`,
-		find: "href={props.path}",
+		find: "href={props.href}",
 		replace: "href={undefined}",
 		tests: [`${C}/test/workspace-switcher.test.ts`],
 	},
@@ -880,8 +880,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1409 an inert root reached opens the reader's own root inside the app",
 		file: `${C}/app-reach.tsx`,
-		find: "return [{ ...self, opens: path.map(({ id }) => id) }];",
-		replace: "return [{ ...self, opens: path.slice(0, at + 1).map(({ id }) => id) }];",
+		find: "return [{ ...self, opens: path.map(({ workspace }) => workspace) }];",
+		replace: "return [{ ...self, opens: path.slice(0, at + 1).map(({ workspace }) => workspace) }];",
 		tests: [`${C}/test/workspace-switcher.test.ts`],
 		fails: "location.pathname + location.search ===",
 	},

@@ -20,8 +20,7 @@ export async function sweepGone(
 ): Promise<void> {
 	let stored: readonly SessionId[];
 	try {
-		// The runner names what it keeps by session id.
-		stored = (await runner.stored(context)) as readonly SessionId[];
+		stored = await runner.stored(context);
 	} catch (error) {
 		reportFailure("sessions: the sweep of sessions gone could not list the workers' data", error, context);
 		return;

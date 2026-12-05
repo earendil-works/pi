@@ -11,7 +11,9 @@ import type {
 	GroupId,
 	KindName,
 	PersonId,
+	PluginName,
 	SessionId,
+	SignInId,
 	ThingId,
 	ViewId,
 	WorkspaceId,
@@ -50,4 +52,8 @@ export const ids = {
 	conversation: (key: string) => key as ConversationKey,
 	/** A model's id within its model provider (pi-ai's `Model.id`). */
 	model: (id: string) => id as ModelId,
+	/** A plugin's name (a test plugin's, a fixture's). */
+	plugin: (name: string) => name as PluginName,
+	/** A sign-in's id (another authenticator's, a fixture's). */
+	signIn: (id: string) => id as SignInId,
 } as const;

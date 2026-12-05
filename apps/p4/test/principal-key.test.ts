@@ -78,8 +78,8 @@ async function objectsFor(principals: readonly P4Principal[], key?: typeof calle
 
 describe("the principal key", () => {
 	it("is one per person over their sign-ins: one object for a person's two devices", async () => {
-		const laptop: P4Principal = { kind: "person", person: ids.person("ada"), name: "Ada", signIn: "s1" };
-		const phone: P4Principal = { kind: "person", person: ids.person("ada"), name: "Ada", signIn: "s2" };
+		const laptop: P4Principal = { kind: "person", person: ids.person("ada"), name: "Ada", signIn: ids.signIn("s1") };
+		const phone: P4Principal = { kind: "person", person: ids.person("ada"), name: "Ada", signIn: ids.signIn("s2") };
 		assert.equal(await objectsFor([laptop, phone], callerKey), 1);
 		// Chord's default key: one per sign-in.
 		assert.equal(await objectsFor([laptop, phone]), 2);

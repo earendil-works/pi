@@ -8,7 +8,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage, owner } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, openPage, owner } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { recordFrames, sentHolds } from "../../things/test/page-world.ts";
 import { statusNames } from "./chrome-page.ts";
@@ -70,7 +70,7 @@ describe("the Plugins chip", { skip: BROWSER_SKIP }, () => {
 			{
 				plugins: [],
 				leaveOut: ["admin", "home"],
-				as: { kind: "person", person: "kim", name: "kim" },
+				as: { kind: "person", person: ids.person("kim"), name: "kim" },
 				viewport: DESKTOP,
 			},
 			context,

@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { at, chromePage, ERROR_TEXT, failSignOut, restoreSignOut, SIGN_OUT_FAILED } from "./chrome-page.ts";
 import { setTitlebarArea, titlebarAreas, token } from "./titlebar-area.ts";
 
@@ -37,7 +37,7 @@ describe("the corner button", { skip: BROWSER_SKIP }, () => {
 		await chromePage(
 			"anna",
 			async (page, { pi, A }, writes) => {
-				const card = await writes.thing("Card", { kind: "chrome-kinds.card" });
+				const card = await writes.thing("Card", { kind: ids.kind("chrome-kinds.card") });
 				await page.open(`/w/${pi}/${A}/t/${card}?view=chrome-kinds.poster`);
 				await page.browser.wait(`document.querySelector('[data-frame][data-area="page"]') !== null`);
 				assert.equal(await page.browser.evaluate(`document.querySelector("[data-top-bar]") === null`), true);

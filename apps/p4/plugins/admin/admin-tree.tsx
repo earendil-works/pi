@@ -22,6 +22,7 @@ import { Button, Chip, IconButton, Stack, Text, Tooltip } from "@earendil-works/
 import {
 	type ArchivedRow,
 	type ChildRow,
+	type KindName,
 	type Party,
 	type PartyRow,
 	type Reference,
@@ -29,6 +30,7 @@ import {
 	ThingKindsView,
 	type ThingListRow,
 	type Workspace,
+	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import {
@@ -67,7 +69,7 @@ import {
 	WithActions,
 } from "./admin-actions.tsx";
 import { AdminDrag, useAdmin, useAdminDrag, useAdminMark } from "./admin-context.ts";
-import { type AdminPiece, keyText } from "./admin-route.ts";
+import { type AdminPiece, paneOf } from "./admin-route.ts";
 import { messages } from "./messages.ts";
 import { NotAvailable } from "./not-available.tsx";
 
@@ -102,7 +104,7 @@ export const AdminTree = memo(function AdminTree() {
 			{info === undefined || path === undefined ? null : (
 				<AdminDrag value={drag}>
 					<Node
-						id={info.workspace}
+						workspace={info.workspace}
 						name={info.name}
 						kind={info.kind}
 						path={path}
@@ -126,7 +128,7 @@ export function TreeLevel({
 	workspace,
 	route,
 }: {
-	readonly workspace: string | undefined;
+	readonly workspace: WorkspaceId | undefined;
 	readonly route: ViewRoute<AdminPiece>;
 }) {
 	const admin = useAdmin();
@@ -137,10 +139,10 @@ export function TreeLevel({
 	if (held.kind === "denied") return <NotAvailable />;
 	if (ref === undefined || info === undefined) return null;
 	const present = info.present;
-	const onLevel = (level: string) => route.go({ kind: "level", workspace: level });
+	const onLevel = (level: WorkspaceId) => route.go({ kind: "level", workspace: level });
 	const head = (parent: Reference<typeof Workspace> | undefined) => (
 		<LevelHead
-			id={info.workspace}
+			workspace={info.workspace}
 			name={info.name}
 			ws={ref}
 			parent={parent}
@@ -155,7 +157,7 @@ export function TreeLevel({
 			{admin.owner && info.parent === null ? <PluginsNode /> : null}
 			{info.parent === null ? head(undefined) : <HeldParent parent={info.parent}>{head}</HeldParent>}
 			<WorkspaceContent
-				id={info.workspace}
+				workspace={info.workspace}
 				ws={ref}
 				present={present}
 				child={(row, mark) => (
@@ -171,7 +173,7 @@ function HeldParent({
 	parent,
 	children,
 }: {
-	readonly parent: string;
+	readonly parent: WorkspaceId;
 	readonly children: (ref: Reference<typeof Workspace> | undefined) => ReactNode;
 }) {
 	const held = useWorkspace(parent);
@@ -215,7 +217,7 @@ function PluginsNode() {
  * parent's (Pi has none, and starts open: `root`).
  */
 function Node({
-	id,
+	workspace,
 	name,
 	kind,
 	path,
@@ -225,10 +227,10 @@ function Node({
 	root,
 	mark,
 }: {
-	readonly id: string;
+	readonly workspace: WorkspaceId;
 	readonly name: string;
-	readonly kind: string;
-	readonly path: readonly string[];
+	readonly kind: KindName;
+	readonly path: readonly WorkspaceId[];
 	readonly present: boolean;
 	readonly held: ThingHold<typeof Workspace>;
 	readonly parent: Reference<typeof Workspace> | undefined;
@@ -243,13 +245,13 @@ function Node({
 	const present = info?.present ?? rowPresent;
 	const shownName = info?.name ?? name;
 	// Expansion is page state: Pi starts open; a node the address opens opens.
-	const [open, setOpen] = usePageState(`admin.open.${id}`, root);
-	const opened = useAdminMark((marks) => marks.opened.has(id));
-	const focused = useAdminMark((marks) => marks.focused === `w.${id}`);
+	const [open, setOpen] = usePageState(`admin.open.${workspace}`, root);
+	const opened = useAdminMark((marks) => marks.opened.has(workspace));
+	const focused = useAdminMark((marks) => marks.focused === `w.${workspace}`);
 	useEffect(() => {
 		if (opened) setOpen(true);
 	}, [opened, setOpen]);
-	const actions = useWorkspaceActions({ id, name: shownName, ws: ref, parent, present });
+	const actions = useWorkspaceActions({ workspace, name: shownName, ws: ref, parent, present });
 	const drag = useAdminDrag();
 	if (held.kind === "denied") return null;
 	const toggle = () => setOpen(!open);
@@ -260,10 +262,10 @@ function Node({
 			? undefined
 			: {
 					...(parentId !== undefined && parent !== undefined && withTicks(parent, "link") !== undefined
-						? drag.source({ parent: parentId, workspace: id, kind, name: shownName })
+						? drag.source({ parent: parentId, workspace, kind, name: shownName })
 						: {}),
 					...drag.target({
-						workspace: id,
+						workspace,
 						kind,
 						name: shownName,
 						path,
@@ -277,7 +279,7 @@ function Node({
 				<IconButton
 					aria-expanded={open}
 					aria-label={open ? t("collapse", shownName) : t("expand", shownName)}
-					data-admin-toggle={id}
+					data-admin-toggle={workspace}
 					density="compact"
 					hierarchy="tertiary"
 					onClick={toggle}
@@ -288,10 +290,10 @@ function Node({
 					className={styles.name}
 					data-admin-focused={focused ? "" : undefined}
 					data-admin-inert={present ? undefined : ""}
-					data-admin-node={id}
+					data-admin-node={workspace}
 					density="compact"
 					hierarchy="tertiary"
-					onClick={present ? () => admin.open({ kind: "workspace", workspace: id }) : toggle}
+					onClick={present ? () => admin.open({ kind: "workspace", workspace }) : toggle}
 				>
 					{shownName}
 				</Button>
@@ -301,7 +303,7 @@ function Node({
 			{open && ref !== undefined ? (
 				<div className={styles.children}>
 					<WorkspaceContent
-						id={id}
+						workspace={workspace}
 						ws={ref}
 						present={present}
 						child={(row, mark) => (
@@ -322,7 +324,7 @@ function ChildNode({
 	mark,
 }: {
 	readonly row: ChildRow;
-	readonly path: readonly string[];
+	readonly path: readonly WorkspaceId[];
 	readonly parent: Reference<typeof Workspace>;
 	readonly mark: ReactNode;
 }) {
@@ -330,7 +332,7 @@ function ChildNode({
 	const own = useMemo(() => [...path, row.workspace], [path, row.workspace]);
 	return (
 		<Node
-			id={row.workspace}
+			workspace={row.workspace}
 			name={row.name}
 			kind={row.kind}
 			path={own}
@@ -351,7 +353,7 @@ function sessionMark(row: ChildRow, Mark: ComponentType<SessionMarkProps> | unde
 
 /** The phone level's first row: the level's workspace, opening its tab (present), with its actions; and the way up. */
 function LevelHead({
-	id,
+	workspace,
 	name,
 	ws,
 	parent,
@@ -359,17 +361,17 @@ function LevelHead({
 	upTo,
 	onLevel,
 }: {
-	readonly id: string;
+	readonly workspace: WorkspaceId;
 	readonly name: string;
 	readonly ws: Reference<typeof Workspace>;
 	readonly parent: Reference<typeof Workspace> | undefined;
 	readonly present: boolean;
-	readonly upTo: string | null;
-	readonly onLevel: (workspace: string) => void;
+	readonly upTo: WorkspaceId | null;
+	readonly onLevel: (workspace: WorkspaceId) => void;
 }) {
 	const { t } = useMessages(messages);
 	const admin = useAdmin();
-	const actions = useWorkspaceActions({ id, name, ws, parent, present });
+	const actions = useWorkspaceActions({ workspace, name, ws, parent, present });
 	return (
 		<>
 			<WithActions name={name} items={actions.items} narrow>
@@ -387,15 +389,15 @@ function LevelHead({
 				{present ? (
 					<Button
 						className={`${styles.name} ${styles.touch}`}
-						data-admin-node={id}
-						data-admin-open-level={id}
+						data-admin-node={workspace}
+						data-admin-open-level={workspace}
 						hierarchy="secondary"
-						onClick={() => admin.open({ kind: "workspace", workspace: id })}
+						onClick={() => admin.open({ kind: "workspace", workspace })}
 					>
 						{t("openTab", name)}
 					</Button>
 				) : (
-					<Text className={styles.name} data-admin-inert="" data-admin-node={id}>
+					<Text className={styles.name} data-admin-inert="" data-admin-node={workspace}>
 						{name}
 					</Text>
 				)}
@@ -415,12 +417,12 @@ function LevelChild({
 	readonly row: ChildRow;
 	readonly parent: Reference<typeof Workspace>;
 	readonly mark: ReactNode;
-	readonly onLevel: (workspace: string) => void;
+	readonly onLevel: (workspace: WorkspaceId) => void;
 }) {
 	const held = useWorkspace(row.workspace);
 	const ref = held.kind === "ready" ? held.ref : undefined;
 	const present = row.presence.kind === "present";
-	const actions = useWorkspaceActions({ id: row.workspace, name: row.name, ws: ref, parent, present });
+	const actions = useWorkspaceActions({ workspace: row.workspace, name: row.name, ws: ref, parent, present });
 	return (
 		<>
 			<WithActions name={row.name} items={actions.items} narrow>
@@ -446,12 +448,12 @@ function LevelChild({
  * the reader is present there, the Archived fold, the things (those from above folded) and the People fold.
  */
 function WorkspaceContent({
-	id,
+	workspace,
 	ws,
 	present,
 	child,
 }: {
-	readonly id: string;
+	readonly workspace: WorkspaceId;
 	readonly ws: Reference<typeof Workspace>;
 	readonly present: boolean;
 	readonly child: (row: ChildRow, mark: ReactNode) => ReactNode;
@@ -462,19 +464,20 @@ function WorkspaceContent({
 	const rows = useMemo(() => (children === undefined ? undefined : [...children.rows].sort(compareNames)), [children]);
 	// The People fold opens when the focused tab is a party seen from here.
 	const party = useAdminMark(
-		(marks) => marks.focused?.startsWith(`p.${id}.`) === true || marks.focused?.startsWith(`g.${id}.`) === true,
+		(marks) =>
+			marks.focused?.startsWith(`p.${workspace}.`) === true || marks.focused?.startsWith(`g.${workspace}.`) === true,
 	);
 	return (
-		<Stack align="stretch" data-admin-content={id}>
+		<Stack align="stretch" data-admin-content={workspace}>
 			{rows?.map((row) => child(row, sessionMark(row, Mark)))}
 			{present ? (
 				<>
-					<Fold label="archived" marker={`archived.${id}`} reveal={false}>
-						<ArchivedRows id={id} ws={ws} />
+					<Fold label="archived" marker={`archived.${workspace}`} reveal={false}>
+						<ArchivedRows workspace={workspace} ws={ws} />
 					</Fold>
-					<ThingsGroup id={id} ws={ws} />
-					<Fold label="people" marker={`people.${id}`} reveal={party}>
-						<PeopleRows id={id} />
+					<ThingsGroup workspace={workspace} ws={ws} />
+					<Fold label="people" marker={`people.${workspace}`} reveal={party}>
+						<PeopleRows workspace={workspace} />
 					</Fold>
 				</>
 			) : null}
@@ -517,15 +520,21 @@ function Fold({
 	);
 }
 
-/** The archived workspaces right below `id`, by name, a page at a time; each with Restore and Delete only. */
-function ArchivedRows({ id, ws }: { readonly id: string; readonly ws: Reference<typeof Workspace> }) {
+/** The archived workspaces right below `workspace`, by name, a page at a time; each with Restore and Delete only. */
+function ArchivedRows({
+	workspace,
+	ws,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly ws: Reference<typeof Workspace>;
+}) {
 	const { t } = useMessages(messages);
 	const admin = useAdmin();
-	const archived = useArchived(id);
+	const archived = useArchived(workspace);
 	const action = useAction();
 	if (archived.kind !== "ready") return null;
 	return (
-		<Stack align="stretch" data-admin-archived={id}>
+		<Stack align="stretch" data-admin-archived={workspace}>
 			{archived.rows.map((row) => (
 				<ArchivedNode key={row.workspace} row={row} ws={ws} narrow={admin.narrow} />
 			))}
@@ -570,42 +579,48 @@ function ArchivedNode({
 type ShownThing = { readonly row: ThingListRow; readonly onlyHere: boolean };
 
 /**
- * The things of `id`: the management listing for a Hide, Link or Manage ticks holder there (bare rows too), else the
+ * The things of `workspace`: the management listing for a Hide, Link or Manage ticks holder there (bare rows too), else the
  * things the reader is let in on.
  */
-function ThingsGroup({ id, ws }: { readonly id: string; readonly ws: Reference<typeof Workspace> }) {
+function ThingsGroup({ workspace, ws }: { readonly workspace: WorkspaceId; readonly ws: Reference<typeof Workspace> }) {
 	const manages =
 		withTicks(ws, "hide") !== undefined ||
 		withTicks(ws, "link") !== undefined ||
 		withTicks(ws, "manageTicks") !== undefined;
-	return manages ? <ManagedThings id={id} ws={ws} /> : <LetInThings id={id} ws={ws} />;
+	return manages ? <ManagedThings workspace={workspace} ws={ws} /> : <LetInThings workspace={workspace} ws={ws} />;
 }
 
-/** The management listing of `id`. */
-function ManagedThings({ id, ws }: { readonly id: string; readonly ws: Reference<typeof Workspace> }) {
-	const hold = useManagedThings(id);
+/** The management listing of `workspace`. */
+function ManagedThings({
+	workspace,
+	ws,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly ws: Reference<typeof Workspace>;
+}) {
+	const hold = useManagedThings(workspace);
 	// The list's rows keep their identity until they change (a whole list's array is new per change), the hook's answer
 	// around them doesn't: derived from the rows, so a render that changed nothing sorts nothing.
 	const rows = hold.kind === "ready" ? hold.rows : undefined;
 	const shown = useMemo(() => rows?.map((row) => ({ row, onlyHere: row.onlyHere })), [rows]);
-	return <ThingRows id={id} ws={ws} rows={shown} />;
+	return <ThingRows workspace={workspace} ws={ws} rows={shown} />;
 }
 
-/** The things of `id` the reader is let in on. */
-function LetInThings({ id, ws }: { readonly id: string; readonly ws: Reference<typeof Workspace> }) {
-	const hold = useThings(id);
+/** The things of `workspace` the reader is let in on. */
+function LetInThings({ workspace, ws }: { readonly workspace: WorkspaceId; readonly ws: Reference<typeof Workspace> }) {
+	const hold = useThings(workspace);
 	const rows = hold.kind === "ready" ? hold.rows : undefined;
 	const shown = useMemo(() => rows?.map((row) => ({ row, onlyHere: false })), [rows]);
-	return <ThingRows id={id} ws={ws} rows={shown} />;
+	return <ThingRows workspace={workspace} ws={ws} rows={shown} />;
 }
 
 /** The things linked here by name, then those from above folded under From above (opened when it holds the focus). */
 function ThingRows({
-	id,
+	workspace,
 	ws,
 	rows,
 }: {
-	readonly id: string;
+	readonly workspace: WorkspaceId;
 	readonly ws: Reference<typeof Workspace>;
 	readonly rows: readonly ShownThing[] | undefined;
 }) {
@@ -618,7 +633,7 @@ function ThingRows({
 		};
 	}, [rows]);
 	const focusedAbove = useAdminMark(
-		(marks) => split?.above.some(({ row }) => marks.focused === `t.${id}.${row.thing}`) === true,
+		(marks) => split?.above.some(({ row }) => marks.focused === `t.${workspace}.${row.thing}`) === true,
 	);
 	// The installed kinds (one object for the page): a kind with no ticks is held by Pi itself, nobody opens it.
 	const kinds = useWatch(useHeld(ThingKindsView, {})?.kinds);
@@ -628,14 +643,14 @@ function ThingRows({
 		return kind === undefined ? "unknown" : kind.ticks.length === 0 ? "none" : "some";
 	};
 	return (
-		<Stack align="stretch" data-admin-things={id}>
+		<Stack align="stretch" data-admin-things={workspace}>
 			{split.here.map((shown) => (
-				<ThingNode key={shown.row.thing} workspace={id} ws={ws} shown={shown} ticks={ticksOf(shown)} />
+				<ThingNode key={shown.row.thing} workspace={workspace} ws={ws} shown={shown} ticks={ticksOf(shown)} />
 			))}
 			{split.above.length === 0 ? null : (
-				<Fold label="fromAbove" marker={`above.${id}`} reveal={focusedAbove}>
+				<Fold label="fromAbove" marker={`above.${workspace}`} reveal={focusedAbove}>
 					{split.above.map((shown) => (
-						<ThingNode key={shown.row.thing} workspace={id} ws={ws} shown={shown} ticks={ticksOf(shown)} />
+						<ThingNode key={shown.row.thing} workspace={workspace} ws={ws} shown={shown} ticks={ticksOf(shown)} />
 					))}
 				</Fold>
 			)}
@@ -654,7 +669,7 @@ function ThingNode({
 	shown,
 	ticks,
 }: {
-	readonly workspace: string;
+	readonly workspace: WorkspaceId;
 	readonly ws: Reference<typeof Workspace>;
 	readonly shown: ShownThing;
 	readonly ticks: KindTicks;
@@ -732,18 +747,18 @@ function Mark({ data, text }: { readonly data: "bare" | "hidden" | "owner"; read
 }
 
 /**
- * The parties present in `id` in target §14's order: shown ones before hidden ones, named parties before unnamed
+ * The parties present in `workspace` in target §14's order: shown ones before hidden ones, named parties before unnamed
  * agents, each part by name (a guest sees only herself and the owners).
  */
-function PeopleRows({ id }: { readonly id: string }) {
-	const people = usePeople(id);
+function PeopleRows({ workspace }: { readonly workspace: WorkspaceId }) {
+	const people = usePeople(workspace);
 	const rows = people.kind === "ready" ? people.rows : undefined;
 	const sorted = useMemo(() => (rows === undefined ? undefined : [...rows].sort(partyOrder)), [rows]);
 	if (sorted === undefined) return null;
 	return (
-		<Stack align="stretch" data-admin-people={id}>
+		<Stack align="stretch" data-admin-people={workspace}>
 			{sorted.map((row) => (
-				<PartyNode key={row.partyKey} workspace={id} row={row} />
+				<PartyNode key={row.partyKey} workspace={workspace} row={row} />
 			))}
 		</Stack>
 	);
@@ -760,12 +775,12 @@ function partyOrder(a: PartyRow, b: PartyRow): number {
  * A party row: a person or a group opens their tab, a session's named agent its session's (an unnamed agent, one the
  * reader may not name, opens nothing); its owner and hidden marks and where it comes from.
  */
-function PartyNode({ workspace, row }: { readonly workspace: string; readonly row: PartyRow }) {
+function PartyNode({ workspace, row }: { readonly workspace: WorkspaceId; readonly row: PartyRow }) {
 	const { t } = useMessages(messages);
 	const admin = useAdmin();
 	const target = row.unnamed ? undefined : targetOf(row.party, workspace);
-	const key = target === undefined ? undefined : keyText(target);
-	const focused = useAdminMark((marks) => key !== undefined && marks.focused === key);
+	const pane = target === undefined ? undefined : paneOf(target);
+	const focused = useAdminMark((marks) => pane !== undefined && marks.focused === pane);
 	const name = row.unnamed ? t("anAgent") : row.name;
 	return (
 		<div className={styles.row}>
@@ -790,7 +805,7 @@ function PartyNode({ workspace, row }: { readonly workspace: string; readonly ro
 }
 
 /** What a party's row opens: a person's or a group's tab as seen from `workspace`, a named agent's session's tab. */
-function targetOf(party: Party, workspace: string): Target | undefined {
+function targetOf(party: Party, workspace: WorkspaceId): Target | undefined {
 	switch (party.kind) {
 		case "person":
 			return { kind: "person", workspace, person: party.person };

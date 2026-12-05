@@ -4,7 +4,7 @@
 // read live by admissions. The API's modules ship this file.
 
 import { lit, obj, opt, type Static, str, union } from "@earendil-works/chord";
-import { type CallerKey, PersonId, SessionId } from "./api/v1/ids.ts";
+import { type CallerKey, PersonId, SessionId, SignInId } from "./api/v1/ids.ts";
 
 /**
  * Who someone is in p4: a person (an owner is one: their row in the things store has the owner flag), a session's
@@ -12,7 +12,7 @@ import { type CallerKey, PersonId, SessionId } from "./api/v1/ids.ts";
  * link under it, so a revoke closes that sign-in's links; absent for a person server code acts as.
  */
 export const P4Principal = union([
-	obj({ kind: lit("person"), person: PersonId, name: str(), signIn: opt(str()) }),
+	obj({ kind: lit("person"), person: PersonId, name: str(), signIn: opt(SignInId) }),
 	obj({ kind: lit("worker"), session: SessionId }),
 	obj({ kind: lit("server") }),
 ]);

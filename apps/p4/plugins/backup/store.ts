@@ -10,9 +10,10 @@ import {
 	type Ctx,
 	defineDocument,
 	defineTable,
+	EpochMs,
 	eq,
+	evolveTable,
 	type FacetHost,
-	int,
 	invalid,
 	type JsonValue,
 	json,
@@ -25,6 +26,7 @@ import {
 	type P4Principal,
 	queries,
 	query,
+	SessionId,
 	str,
 	type TableItem,
 	union,
@@ -34,6 +36,7 @@ import { SessionIndex, Things } from "@earendil-works/p4/v1/server";
 import {
 	BackupState,
 	BackupStatus,
+	BackupTargetId,
 	ChosenTarget,
 	Counts,
 	SessionBackupRow,
@@ -62,23 +65,23 @@ export const BackupStore = local("backup.store", {
 		/** Each session's backup state, for sessions that reported one. */
 		states: queries(SessionBackupRow, {
 			/** Session `session`'s state, if it reported one. */
-			one: obj({ session: str() }),
+			one: obj({ session: SessionId }),
 			/** The sessions in state `state`, the longest in it first. */
 			inState: obj({ state: StateKind }),
 		}),
 		/** How many sessions are in each state. */
 		counts: Counts,
 		/** Keeps session `session`'s reported state: written only when it differs from the stored one. */
-		report: method(obj({ session: str(), status: BackupStatus })),
+		report: method(obj({ session: SessionId, status: BackupStatus })),
 		/** Whether session `session` has a row here: this Pi began backing it up (`track` made the row). */
-		has: method(obj({ session: str() }), bool()),
+		has: method(obj({ session: SessionId }), bool()),
 		/**
 		 * Records that session `session`'s upload begins: a row with no state yet, when it has none. Before anything of
 		 * it reaches the target, so its deletion always finds its backup (its first report may come after).
 		 */
-		track: method(obj({ session: str() })),
+		track: method(obj({ session: SessionId })),
 		/** Forgets session `session`, gone: its row and its count. Safe to repeat. */
-		forget: method(obj({ session: str() })),
+		forget: method(obj({ session: SessionId })),
 	},
 });
 
@@ -92,34 +95,40 @@ const Settings = defineDocument("backup.settings", {
 	checkpointWhen: () => true,
 });
 
+/** Version 1 of `Targets`: the one row's key was `id`. */
+export const TargetsV1 = defineTable("backup.target", {
+	version: 1,
+	columns: { id: str(), target: BackupTargetId, type: str(), settings: json(unknown(), { version: 1 }) },
+	key: ["id"],
+});
+
 /**
- * Where backups go: one row (`id` is `pi`) once the owner chose, none before. A target type's name and its settings,
+ * Where backups go: one row (`slot` is `pi`) once the owner chose, none before. A target type's name and its settings,
  * opaque here (each target type checks its own with its schema), so a new target type changes nothing here. A table,
  * not a document: settings are any JSON value, and a document's schema cannot say so. `target` is the target's own id,
  * made when the owner chooses a target of another type, kept while they edit its settings: sessions keep their upload
  * bookmark per target id.
  */
-const Targets = defineTable("backup.target", {
-	version: 1,
-	columns: { id: str(), target: str(), type: str(), settings: json(unknown(), { version: 1 }) },
-	key: ["id"],
-});
+export const Targets = evolveTable(TargetsV1, (t) => t.rename("id", "slot"));
 
 /** The key of the one row of `Targets`. */
-const PI = { id: "pi" };
+const PI = { slot: "pi" };
 
-/**
- * One row per session whose upload began here, keyed by the session: its state, missing until its first report, and
- * `since`, when its kind last changed. Written only when the state changes, never per report. `kind` is `state`'s kind
- * as text, `none` without one, because the owner's list reads it through the index `by_state`, and a `json(...)` column
- * has no index.
- */
-const Sessions = defineTable("backup.sessions", {
+/** Version 1 of `Sessions`: when a session's state's kind last changed was `since`. */
+export const SessionsV1 = defineTable("backup.sessions", {
 	version: 1,
-	columns: { session: str(), kind: str(), state: opt(json(BackupState, { version: 1 })), since: int() },
+	columns: { session: SessionId, kind: str(), state: opt(json(BackupState, { version: 1 })), since: EpochMs },
 	key: ["session"],
 	indexes: { by_state: ["kind", "since"] },
 });
+
+/**
+ * One row per session whose upload began here, keyed by the session: its state, missing until its first report, and
+ * `changedAt`, when its kind last changed. Written only when the state changes, never per report. `kind` is `state`'s kind
+ * as text, `none` without one, because the owner's list reads it through the index `by_state`, and a `json(...)` column
+ * has no index.
+ */
+export const Sessions = evolveTable(SessionsV1, (t) => t.rename("since", "changedAt"));
 
 /**
  * How many sessions are in each state, kept as the rows change: in the same commit as the row whose state changes.
@@ -135,6 +144,9 @@ const StateCounts = defineDocument("backup.counts", {
 	checkpointWhen: () => true,
 });
 
+/** A tracked session's `changedAt` before its first report (no state yet): the epoch, made here. */
+const NEVER = 0 as EpochMs;
+
 /** Serves `BackupStore` on `host`. */
 export function serveStore(host: FacetHost<P4Principal>): void {
 	host.serve(BackupStore, (_params, self) => {
@@ -143,7 +155,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		// The key. Its one row, live: run again only by a commit that writes it (`setTarget`), never by a report.
 		const targetRow = self.query(
 			targetRows,
-			query(Targets).where((c) => eq(c.id, PI.id)),
+			query(Targets).where((c) => eq(c.slot, PI.slot)),
 			1,
 		);
 		const targets = self.registry(BackupTargets);
@@ -151,7 +163,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const counts = self.document(StateCounts);
 		const things = self.get(Things, {});
 		/** Forgets session `session`: its row and its count. */
-		const forget = (session: string, ctx: Ctx<P4Principal>) =>
+		const forget = (session: SessionId, ctx: Ctx<P4Principal>) =>
 			self.tx(async (tx) => {
 				const row = await tx.get(rows, { session });
 				if (row === undefined) return null;
@@ -170,7 +182,9 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			target: self.derive([targetRow], ([found]) => {
 				const row = found[0];
 				// A json column holds JSON.
-				return row === undefined ? null : { id: row.target, type: row.type, settings: row.settings as JsonValue };
+				return row === undefined
+					? null
+					: { target: row.target, type: row.type, settings: row.settings as JsonValue };
 			}),
 			setTarget: async (choice, ctx) => {
 				if (choice !== null) await checkTarget(targets.value, choice, ctx);
@@ -188,7 +202,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					const target =
 						row !== undefined && row.type === choice.type && type!.samePlace(row.settings, choice.settings)
 							? row.target
-							: randomUUID();
+							: // A target's id is made here.
+								(randomUUID() as BackupTargetId);
 					tx.put(targetRows, { ...PI, ...choice, target });
 					return null;
 				}, ctx);
@@ -199,18 +214,18 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				// Neither query reads a row without a state: `one` leaves out `none`, and `inState` takes a stored kind
 				// only.
 				{
-					map: ({ session, state, since }) => ({ session, state: state!, since }),
-					reads: ["session", "state", "since"],
+					map: ({ session, state, changedAt }) => ({ session, state: state!, changedAt }),
+					reads: ["session", "state", "changedAt"],
 				},
 				{
 					// The key; a row without a reported state is left out.
-					one: ({ session }: { session: string }) =>
+					one: ({ session }: { session: SessionId }) =>
 						query(Sessions).where((c) => and(eq(c.session, session), ne(c.kind, "none"))),
 					// Index `by_state`.
 					inState: ({ state }: { state: StateKind }) =>
 						query(Sessions)
 							.where((c) => eq(c.kind, state))
-							.orderBy((c) => c.since, "asc"),
+							.orderBy((c) => c.changedAt, "asc"),
 				},
 			),
 			counts,
@@ -225,12 +240,12 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						if (row === undefined && !exists) return false;
 						const from = row?.state;
 						if (from !== undefined && sameState(from, state)) return true;
-						// Another reason or error in the same kind: `since` stays, so the list keeps the longest first.
+						// Another reason or error in the same kind: `changedAt` stays, so the list keeps the longest first.
 						if (from?.kind === state.kind) {
 							tx.update(rows, { session }, { state });
 							return true;
 						}
-						tx.put(rows, { session, kind: state.kind, state, since: status.at });
+						tx.put(rows, { session, kind: state.kind, state, changedAt: status.reportedAt });
 						recount(await tx.draft(counts), from?.kind, state.kind);
 						return true;
 					}, ctx);
@@ -249,7 +264,9 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			track: ({ session }, ctx) =>
 				self.tx(async (tx) => {
 					// A row with no state: no list or count reads it until the session's first report fills it.
-					if ((await tx.get(rows, { session })) === undefined) tx.put(rows, { session, kind: "none", since: 0 });
+					if ((await tx.get(rows, { session })) === undefined) {
+						tx.put(rows, { session, kind: "none", changedAt: NEVER });
+					}
 					return null;
 				}, ctx),
 			forget: ({ session }, ctx) => forget(session, ctx),
@@ -271,7 +288,7 @@ async function checkTarget(
 }
 
 /** Refuses session `session` when the sessions plugin has none of that id. */
-async function mustExist(session: string, ctx: Ctx<P4Principal>): Promise<void> {
+async function mustExist(session: SessionId, ctx: Ctx<P4Principal>): Promise<void> {
 	// Held for this call only: the sessions plugin may be left out (a Pi without sessions has no reports to check).
 	const sessions = await ctx.get(SessionIndex, {});
 	const found = await sessions.sessions.one.page({ session }, 1, ctx);

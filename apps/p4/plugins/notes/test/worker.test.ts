@@ -10,43 +10,50 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { type Ctx, BACKGROUND_CONTEXT as context, type P4Principal, until } from "@earendil-works/p4/v1";
+import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	type P4Principal,
+	until,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import type { HarnessPart, HeldThing } from "@earendil-works/p4/v1/worker";
 import { within } from "../../../test/until.ts";
 import { type KindServer, kindServer, runTool, toolNames } from "../../things/test/kind-server.ts";
 import { ThingHarnessParts } from "../../things/thing-harness.ts";
-import { NotesKind } from "../contract.ts";
+import { type NotebookId, NotesKind } from "../contract.ts";
 import notesServer from "../server.ts";
 
 /** The notes plugin's root. */
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 /** The session's agent as a party: a tick withheld from it by name applies by every route (item 106). */
-const AGENT_PARTY = { kind: "agent", session: "s1" } as const;
+const AGENT_PARTY = { kind: "agent", session: ids.session("s1") } as const;
 
 let n: KindServer<typeof NotesKind>;
-let s1: string;
+let s1: WorkspaceId;
 
 beforeEach(async () => {
 	n = await kindServer({ name: "@earendil-works/p4-notes", root: ROOT, server: notesServer }, NotesKind, context);
-	s1 = await n.workspace("s1");
+	s1 = await n.workspace(ids.session("s1"));
 });
 
 afterEach(() => n.close());
 
 /** Runs `fn` with s1's agent holding notebooks `things` there: the part given for them, and the held things. */
 const giving = <T>(
-	things: readonly string[],
+	things: readonly NotebookId[],
 	fn: (part: HarnessPart, ctx: Ctx<P4Principal>, held: readonly HeldThing<typeof NotesKind>[]) => Promise<T>,
-) => n.giving({ session: "s1", workspace: s1 }, things, fn);
+) => n.giving({ session: ids.session("s1"), workspace: s1 }, things, fn);
 
 /** `notes_read` of `notebook` from the start or `after`, parsed. */
-const reader = (part: HarnessPart, notebook: string) => async (after?: string) =>
+const reader = (part: HarnessPart, notebook: NotebookId) => async (after?: string) =>
 	JSON.parse(await runTool(part, "notes_read", { notebook, ...(after === undefined ? {} : { after }) }, context));
 
 describe("the notes kind's harness part", () => {
 	it("is the worker facet's one part, for the notes kind, in the namespace `notes`", async () => {
-		const contributed = (await n.worker("s1")).contributions(ThingHarnessParts);
+		const contributed = (await n.worker(ids.session("s1"))).contributions(ThingHarnessParts);
 		assert.deepEqual(
 			contributed.flatMap(({ value }) => value.map(({ kind }) => kind)),
 			[NotesKind.name],
@@ -65,9 +72,9 @@ describe("the notes kind's harness part", () => {
 		await giving([plan, log, box], async (part) => {
 			assert.deepEqual(toolNames(part), ["notes_list", "notes_read", "notes_write"]);
 			assert.deepEqual(JSON.parse(await runTool(part, "notes_list", {}, context)), [
-				{ id: plan, name: "Plan", read: true, write: false },
-				{ id: log, name: "Log", read: true, write: true },
-				{ id: box, name: "Box", read: true, write: true },
+				{ notebook: plan, name: "Plan", read: true, write: false },
+				{ notebook: log, name: "Log", read: true, write: true },
+				{ notebook: box, name: "Box", read: true, write: true },
 			]);
 		});
 		await giving([plan], async (part) => assert.deepEqual(toolNames(part), ["notes_list", "notes_read"]));
@@ -95,15 +102,15 @@ describe("the notes kind's harness part", () => {
 				{ notebook: log, change: { kind: "add", text: "first" } },
 				context,
 			);
-			const { id } = JSON.parse(added) as { id: string };
-			assert.equal(typeof id, "string", added);
-			await runTool(part, "notes_write", { notebook: log, change: { kind: "edit", id, text: "edited" } }, context);
+			const { note } = JSON.parse(added) as { note: string };
+			assert.equal(typeof note, "string", added);
+			await runTool(part, "notes_write", { notebook: log, change: { kind: "edit", note, text: "edited" } }, context);
 			const read = reader(part, log);
 			await until(held!.ref.list!, (list) => list.rows[0]?.text === "edited", within("the edit held", ctx));
 			const holds = held!.ref.list!.value.rows.length;
 			const first = await read();
-			const { id: latest, text, author } = first.rows[0];
-			assert.deepEqual([latest, text, author], [id, "edited", { kind: "agent", session: "s1" }]);
+			const { note: latest, text, author } = first.rows[0];
+			assert.deepEqual([latest, text, author], [note, "edited", { kind: "agent", session: "s1" }]);
 			assert.deepEqual(first.rows[1].author, { kind: "person", person: ann.person, name: "Ann" });
 			const second = await read(first.next);
 			assert.deepEqual([first.rows.length, second.rows.length, second.next], [50, 11, undefined]);
@@ -112,10 +119,10 @@ describe("the notes kind's harness part", () => {
 			assert.equal((await read()).rows.length, 50);
 			assert.deepEqual([holds, held!.ref.list!.value.rows.length], [51, 51]);
 			assert.equal(
-				await runTool(part, "notes_write", { notebook: log, change: { kind: "remove", id } }, context),
+				await runTool(part, "notes_write", { notebook: log, change: { kind: "remove", note } }, context),
 				"{}",
 			);
-			assert.notEqual((await read()).rows[0].id, id);
+			assert.notEqual((await read()).rows[0].note, note);
 		});
 	});
 

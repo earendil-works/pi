@@ -19,6 +19,7 @@ import {
 	PluginError,
 	type PluginFacet,
 	type Reference,
+	type ThingId,
 	until,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
@@ -32,6 +33,7 @@ import {
 	thingServer,
 	workspaceServer,
 } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { SecretRecordWrites } from "../../things/secret-records.ts";
@@ -157,13 +159,13 @@ async function setup(t: TestContext, more: readonly PluginFacet<P4Principal>[] =
 	const secrets = await running.host.get(Secrets, {}, context);
 	const thingSecrets = await running.host.get(ThingSecrets, {}, context);
 	const values = await running.host.get(EncryptedValueStore, {}, context);
-	const pi = (await things.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	const pi = (await things.workspaces.children.page({ parent: ids.workspace("") }, 1, context)).items[0]!.workspace;
 	const parent = await things.makeWorkspace(
-		{ kind: "things.plain", workspace: pi, name: "Parent", input: {}, by: BY },
+		{ kind: ids.kind("things.plain"), workspace: pi, name: "Parent", input: {}, by: BY },
 		context,
 	);
 	const workspace = await things.makeWorkspace(
-		{ kind: "things.plain", workspace: parent, name: "Workspace", input: {}, by: BY },
+		{ kind: ids.kind("things.plain"), workspace: parent, name: "Workspace", input: {}, by: BY },
 		context,
 	);
 	const thing = await things.make({ kind: Board.name, workspace, name: "Thing", input: {}, by: BY }, context);
@@ -201,7 +203,7 @@ async function refused(promise: Promise<unknown>, code: keyof typeof ERROR_MESSA
 
 async function readValue(
 	secrets: Awaited<ReturnType<typeof setup>>["secrets"],
-	thing: string,
+	thing: ThingId,
 	token: string,
 	expected: Uint8Array,
 ): Promise<string> {
@@ -250,8 +252,8 @@ async function crashCopy(t: TestContext, running: World, name: string): Promise<
 
 function secretMakingPlugin(
 	name: string,
-	afterPut: (thing: string, token: string, secrets: Reference<typeof Secrets>) => Promise<void>,
-	deleted: ((thing: string) => Promise<void>) | undefined = undefined,
+	afterPut: (thing: ThingId, token: string, secrets: Reference<typeof Secrets>) => Promise<void>,
+	deleted: ((thing: ThingId) => Promise<void>) | undefined = undefined,
 ) {
 	const kind = defineThing(name, { version: 1, makers: "plugin", ticks: {} });
 	const plugin: PluginFacet<P4Principal> = {
@@ -304,7 +306,7 @@ describe("Secrets operations", () => {
 	it("runs the kind's deleted hook before cleaning every secret from a throwing make", async (t) => {
 		const events: string[] = [];
 		const secretCount = 51;
-		let pendingThing: string | undefined;
+		let pendingThing: ThingId | undefined;
 		const owner = secretMakingPlugin(
 			"test.secret-making-throws",
 			async (thing, _token, secrets) => {
@@ -352,7 +354,7 @@ describe("Secrets operations", () => {
 
 	it("cleans a making secret when the Thing's commit is refused", async (t) => {
 		const events: string[] = [];
-		const entered = Promise.withResolvers<string>();
+		const entered = Promise.withResolvers<ThingId>();
 		const release = Promise.withResolvers<void>();
 		const owner = secretMakingPlugin(
 			"test.secret-making-refused",
@@ -408,7 +410,8 @@ describe("Secrets operations", () => {
 				workspaceServer(host, kind, {
 					making: async ({ thing }, context) => {
 						const secrets = await context.get(Secrets, {});
-						await secrets.put({ thing, value: FIRST }, context);
+						// A workspace's id where a thing's belongs: what this case pins is its refusal.
+						await secrets.put({ thing: ids.thing(thing), value: FIRST }, context);
 					},
 				}),
 			),
@@ -428,9 +431,9 @@ describe("Secrets operations", () => {
 	});
 
 	it("cleans a making secret after a crash abandons its pending Thing", async (t) => {
-		const entered = Promise.withResolvers<string>();
+		const entered = Promise.withResolvers<ThingId>();
 		const release = Promise.withResolvers<void>();
-		const deleted: string[] = [];
+		const deleted: ThingId[] = [];
 		const owner = secretMakingPlugin(
 			"test.secret-making-crash",
 			async (thing) => {

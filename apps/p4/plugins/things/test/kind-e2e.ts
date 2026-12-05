@@ -32,7 +32,7 @@ export type KindE2E = {
 	/** Makes person `name`, put into Pi; their principal. */
 	person(name: string): Promise<Person>;
 	/** Makes a thing of `kind` named `name` in Pi with `input`, by the test (no maker's ticks); its id. */
-	thingIn(kind: KindName, name: string, input?: unknown): Promise<string>;
+	thingIn(kind: KindName, name: string, input?: unknown): Promise<ThingId>;
 	/** Gives (`gives: true`) or withholds `ticks` from `party` on `thing` in Pi. */
 	ticks(thing: ThingId, party: Party, ticks: readonly string[], gives: boolean): Promise<unknown>;
 	/** A client signed in as `principal`. */

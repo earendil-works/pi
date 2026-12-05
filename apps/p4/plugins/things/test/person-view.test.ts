@@ -173,7 +173,7 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 			const signIn = await w.page.server.host.root(
 				async (ctx) =>
 					(await (await ctx.get(SignIns, {})).rows.ofPersonByLastUse.page({ person: w.page.as.person }, 10, ctx))
-						.items[0]!.id,
+						.items[0]!.signIn,
 				context,
 			);
 			(await w.page.server.host.registry(ServerRuntime, context)).value.closeLinks(signIn);

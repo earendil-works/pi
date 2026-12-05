@@ -12,6 +12,7 @@ import {
 	query,
 	str,
 } from "@earendil-works/p4/v1";
+import { MotdId } from "./contract.ts";
 
 /** The team plugin's rows, their named queries and every write. */
 export const TeamStore = local("team.store", {
@@ -19,20 +20,23 @@ export const TeamStore = local("team.store", {
 	params: {},
 	members: {
 		/** Message `motd`'s text; none while never set. */
-		texts: queries(obj({ text: str() }), { of: obj({ motd: str() }) }),
+		texts: queries(obj({ text: str() }), { one: obj({ motd: MotdId }) }),
 		/** The install's settings; none while never set. */
 		settings: queries(obj({ quietByDefault: bool() }), { all: obj({}) }),
-		setText: method(obj({ motd: str(), text: str() })),
-		clearText: method(obj({ motd: str() })),
+		setText: method(obj({ motd: MotdId, text: str() })),
+		clearText: method(obj({ motd: MotdId })),
 		setQuietByDefault: method(obj({ quiet: bool() })),
 	},
 });
 
-const Texts = defineTable("team.texts", { version: 1, columns: { motd: str(), text: str() }, key: ["motd"] });
+const Texts = defineTable("team.texts", { version: 1, columns: { motd: MotdId, text: str() }, key: ["motd"] });
+// The key column was `id` until the typed-ids pass renamed it here in place: a recipe is never installed, so no store
+// holds the old name. A real plugin renames a column with a new version (`evolveTable`) and a test that opens a store
+// the old version wrote (data.md, "The test every change needs").
 const Settings = defineTable("team.settings", {
 	version: 1,
-	columns: { id: str(), quietByDefault: bool() },
-	key: ["id"],
+	columns: { slot: str(), quietByDefault: bool() },
+	key: ["slot"],
 });
 
 /** Serves `TeamStore` on `host`. */
@@ -46,7 +50,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				texts,
 				{ map: ({ text }) => ({ text }), reads: ["text"] },
 				{
-					of: ({ motd }: { motd: string }) => query(Texts).where((row) => eq(row.motd, motd)),
+					one: ({ motd }: { motd: MotdId }) => query(Texts).where((row) => eq(row.motd, motd)),
 				},
 			),
 			// One row, keyed "install".
@@ -54,7 +58,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				settings,
 				{ map: ({ quietByDefault }) => ({ quietByDefault }), reads: ["quietByDefault"] },
 				{
-					all: (_args: Record<string, never>) => query(Settings).where((row) => eq(row.id, "install")),
+					all: (_args: Record<string, never>) => query(Settings).where((row) => eq(row.slot, "install")),
 				},
 			),
 			setText: ({ motd, text }, ctx) =>
@@ -69,7 +73,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				}, ctx),
 			setQuietByDefault: ({ quiet }, ctx) =>
 				self.tx(async (tx) => {
-					tx.put(settings, { id: "install", quietByDefault: quiet });
+					tx.put(settings, { slot: "install", quietByDefault: quiet });
 					return null;
 				}, ctx),
 		};

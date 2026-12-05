@@ -5,15 +5,16 @@
 
 import {
 	bool,
+	EpochMs,
 	listOf,
 	MessageSchema,
 	method,
-	num,
 	obj,
 	oneOf,
 	opt,
 	remote,
 	Server,
+	SignInId,
 	type Static,
 	str,
 } from "@earendil-works/p4/v1";
@@ -24,13 +25,13 @@ import {
  * named neither, or a device's name), its kind, when made and last used.
  */
 export const MySignIn = obj({
-	id: str(),
+	signIn: SignInId,
 	provider: str(),
 	via: opt(MessageSchema),
 	label: str(),
 	kind: oneOf("browser", "device"),
-	created: num(),
-	lastUsed: num(),
+	createdAt: EpochMs,
+	lastUsedAt: EpochMs,
 });
 
 /** One of the caller's sign-ins (see `MySignIn`). */
@@ -38,7 +39,7 @@ export type MySignIn = Static<typeof MySignIn>;
 
 /**
  * A person's own sign-ins, for themselves: `list`, all of them, the latest used first (pages of it loaded with
- * `more`); `revoke({ id })` ends one of them (its links close). One object per person, whichever device holds it, so
+ * `more`); `revoke({ signIn })` ends one of them (its links close). One object per person, whichever device holds it, so
  * it says nothing of the device's own: a page knows its sign-in by its token (`pageSignIn`). A person's only: a worker
  * or the server is refused.
  */
@@ -50,13 +51,14 @@ export const MySignIns = remote("sign-in.mine", {
 	methods: {
 		/** Loads the next page of `list`. */
 		more: method(),
-		/** Ends sign-in `id` of the caller's: true when it ended one, false for an id the caller has none of. */
-		revoke: method(obj({ id: str() }), bool()),
+		/** Ends sign-in `signIn` of the caller's: true when it ended one, false for an id the caller has none of. */
+		revoke: method(obj({ signIn: SignInId }), bool()),
 	},
 });
 
 /** The id of the sign-in a token `<id>.<secret>` names (`SignIns.issue`), or `undefined` for a text that is no token. */
-export function signInOf(token: string): string | undefined {
+export function signInOf(token: string): SignInId | undefined {
 	const dot = token.indexOf(".");
-	return dot > 0 ? token.slice(0, dot) : undefined;
+	// The parse of a token `issue` made: its id is the text before the dot.
+	return dot > 0 ? (token.slice(0, dot) as SignInId) : undefined;
 }

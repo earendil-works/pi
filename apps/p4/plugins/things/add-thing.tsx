@@ -76,15 +76,13 @@ export function AddThing({
 	readonly workspace: WorkspaceId;
 	readonly kind?: ListKind;
 	readonly part?: "make" | "link";
-	readonly onAdded: (made: string, what: Added) => void;
+	readonly onAdded: (added: Added) => void;
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(page);
 	// What was added, once the sheet closed: the dialog ends with `onAdded` then, else (Back, its close) `onClose`.
-	const made = useRef<{ readonly id: string; readonly what: Added } | undefined>(undefined);
-	const { sheet, open } = useDialog(() =>
-		made.current === undefined ? onClose() : onAdded(made.current.id, made.current.what),
-	);
+	const made = useRef<Added | undefined>(undefined);
+	const { sheet, open } = useDialog(() => (made.current === undefined ? onClose() : onAdded(made.current)));
 	const held = useWorkspace(workspace);
 	const ws = held.kind === "ready" ? held.ref : undefined;
 	const info = useWatch(ws?.info);
@@ -97,8 +95,8 @@ export function AddThing({
 	// It closes its sheet and leaves what follows to its caller's `onAdded`: a caller navigating there goes back over
 	// the closed sheet, then pushes, when it was the only sheet open; over another (Manage's What is here) its close
 	// moves nothing and the navigation replaces the open sheets' entry. No built-in caller navigates.
-	const added = (id: string, what: Added) => {
-		made.current = { id, what };
+	const added = (what: Added) => {
+		made.current = what;
 		sheet.close();
 	};
 	return (
@@ -344,7 +342,7 @@ function MakeStep({
 	readonly offer: Offer;
 	readonly input: unknown;
 	readonly onInput: (input: unknown) => void;
-	readonly onAdded: (made: string, what: Added) => void;
+	readonly onAdded: (added: Added) => void;
 	readonly onBack: () => void;
 }) {
 	const { t } = useMessages(page);
@@ -379,8 +377,8 @@ function MakeStep({
 								without: withoutOf(unticked),
 							};
 							if (offer.makes === "workspace")
-								onAdded((await make.makeWorkspace(args, ctx)).workspace, "workspace");
-							else onAdded((await make.makeThing(args, ctx)).thing, "thing");
+								onAdded({ kind: "workspace", workspace: (await make.makeWorkspace(args, ctx)).workspace });
+							else onAdded({ kind: "thing", thing: (await make.makeThing(args, ctx)).thing });
 						})
 					}
 				>
@@ -403,7 +401,7 @@ function LinkStep({
 }: {
 	readonly workspace: WorkspaceId;
 	readonly row: ThingListRow;
-	readonly onAdded: (made: string, what: Added) => void;
+	readonly onAdded: (added: Added) => void;
 	readonly onBack: () => void;
 }) {
 	const { t } = useMessages(page);
@@ -426,7 +424,7 @@ function LinkStep({
 						action.run(async (ctx) => {
 							if (link === undefined) return;
 							await link.linkThing({ thing: row.thing, without: withoutOf(unticked) }, ctx);
-							onAdded(row.thing, "thing");
+							onAdded({ kind: "thing", thing: row.thing });
 						})
 					}
 				>

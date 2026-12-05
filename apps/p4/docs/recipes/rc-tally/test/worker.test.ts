@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, until, type WorkspaceId } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import type { HookApi, SignalState, ToolHookCall, ToolHooks } from "@earendil-works/pi-durable";
 import {
 	type KindServer,
@@ -18,24 +19,25 @@ import tallyServer from "../server.ts";
 import { BigCount } from "../worker.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
-const AGENT = { kind: "agent", session: "s1" } as const;
+const S1 = ids.session("s1");
+const AGENT = { kind: "agent", session: S1 } as const;
 
 let k: KindServer<typeof TallyKind>;
-let s1: string;
+let s1: WorkspaceId;
 beforeEach(async () => {
 	k = await kindServer({ name: "@earendil-works/p4-tally", root: ROOT, server: tallyServer }, TallyKind, context);
-	s1 = await k.workspace("s1");
+	s1 = await k.workspace(S1);
 });
 afterEach(() => k.close());
 
 describe("the tally part", () => {
 	it("offers nothing with nothing held", async () => {
-		await k.giving({ session: "s1", workspace: s1 }, [], async (part) => assert.deepEqual(toolNames(part), []));
+		await k.giving({ session: S1, workspace: s1 }, [], async (part) => assert.deepEqual(toolNames(part), []));
 	});
 
 	it("lists and counts with Count", async () => {
 		const tally = await k.thingIn(s1, "Laps");
-		await k.giving({ session: "s1", workspace: s1 }, [tally], async (part) => {
+		await k.giving({ session: S1, workspace: s1 }, [tally], async (part) => {
 			assert.deepEqual(toolNames(part), ["tally_add", "tally_list"]);
 			assert.deepEqual(JSON.parse(await runTool(part, "tally_add", { tally, by: 2 }, context)), { count: 2 });
 		});
@@ -43,7 +45,10 @@ describe("the tally part", () => {
 
 	it("refuses tally_add once Count is taken back after the offer", async () => {
 		const tally = await k.thingIn(s1, "Laps");
-		await k.giving({ session: "s1", workspace: s1 }, [tally], async (part, ctx, [held]) => {
+		// Read given on its own: the agents' default is Count alone, so taking it back would leave the agent nothing here
+		// (the reference denied), not a reader whose call is refused.
+		await k.tick(s1, tally, AGENT, "read", true);
+		await k.giving({ session: S1, workspace: s1 }, [tally], async (part, ctx, [held]) => {
 			await k.tick(s1, tally, AGENT, "write", false);
 			// The part still offers tally_add; wait until the held reference lost Count, then call it.
 			await until(held!.ref.state, () => held!.ref.add === undefined, within("Count taken back", ctx));
@@ -53,7 +58,7 @@ describe("the tally part", () => {
 
 	it("gives the big-count gate while a tally is held: it parks a big count until a person answers", async () => {
 		const tally = await k.thingIn(s1, "Laps");
-		await k.giving({ session: "s1", workspace: s1 }, [tally], async (part) => {
+		await k.giving({ session: S1, workspace: s1 }, [tally], async (part) => {
 			const { beforeTool } = part.hooks![0]!.handlers as Pick<ToolHooks, "beforeTool">;
 			const call = (by: number): ToolHookCall => ({
 				type: "toolCall",

@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type PersonId, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
 import { SignIns } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import { chromePage, ERROR_TEXT, ownerPage, SIGN_OUT_FAILED } from "./chrome-page.ts";
@@ -42,17 +42,17 @@ describe("the person's own page", { skip: BROWSER_SKIP }, () => {
 							const now = Date.now;
 							const start = now();
 							let at = 0;
-							const issue = (person: { id: string; name: string }, label: string) => {
+							const issue = (who: { person: PersonId; name: string }, label: string) => {
 								at += 1;
 								Date.now = () => start + at;
 								return signIns.issue(
-									{ person, provider: "owner", subject: person.id, label, kind: "browser" },
+									{ ...who, provider: "owner", subject: who.person, label, kind: "browser" },
 									ctx,
 								);
 							};
-							const anna = { id: person.anna, name: "anna" };
+							const anna = { person: person.anna, name: "anna" };
 							try {
-								await issue({ id: person.kim, name: "kim" }, "Firefox · Mac");
+								await issue({ person: person.kim, name: "kim" }, "Firefox · Mac");
 								// Its User-Agent named neither browser nor system.
 								await issue(anna, "");
 								const chrome = await issue(anna, "Chrome · Android");
@@ -89,7 +89,7 @@ describe("the person's own page", { skip: BROWSER_SKIP }, () => {
 							await page.browser.evaluate("document.documentElement.scrollWidth === innerWidth"),
 							true,
 						);
-						await page.browser.click(`[data-sign-in-end="${phone.id}"]`);
+						await page.browser.click(`[data-sign-in-end="${phone.signIn}"]`);
 						await page.browser.wait(`document.querySelectorAll("[data-sign-in]").length === 4`);
 						// Astra, ERNDL-1271 polish round 2: another device of the person marks its own row, not the first's.
 						await page.browser.evaluate(
@@ -97,11 +97,11 @@ describe("the person's own page", { skip: BROWSER_SKIP }, () => {
 						);
 						await page.browser.reload();
 						await page.browser.wait(
-							`document.querySelector("[data-this-browser]")?.closest("[data-sign-in]")?.dataset.signIn === ${JSON.stringify(safari.id)}`,
+							`document.querySelector("[data-this-browser]")?.closest("[data-sign-in]")?.dataset.signIn === ${JSON.stringify(safari.signIn)}`,
 						);
 						assert.equal(
 							await page.browser.evaluate(
-								`document.querySelectorAll("[data-this-browser]").length === 1 && document.querySelector('[data-sign-in="${safari.id}"] [data-sign-in-out]') !== null`,
+								`document.querySelectorAll("[data-this-browser]").length === 1 && document.querySelector('[data-sign-in="${safari.signIn}"] [data-sign-in-out]') !== null`,
 							),
 							true,
 						);

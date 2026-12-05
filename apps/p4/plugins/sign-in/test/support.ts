@@ -2,7 +2,7 @@
 // facets (its core and the signed-in route) over a runtime that records `closeLinks` and says where it listens, and the
 // sign-in plugin. `request` builds a Web request with a sign-in token carried as a bearer token, as a link's
 // subprotocol, or none.
-import type { Context, P4Principal, PluginFacet } from "@earendil-works/p4/v1";
+import type { Context, P4Principal, PluginFacet, SignInId } from "@earendil-works/p4/v1";
 import type { ServerRuntime } from "@earendil-works/p4/v1/server";
 import { SIGNED_IN, serverCoreFacet } from "../../../src/server.ts";
 import { type World, world } from "../../things/test/world.ts";
@@ -12,22 +12,23 @@ import signInServer from "../server.ts";
 export const SIGN_IN: PluginFacet<P4Principal> = { name: "@earendil-works/p4-sign-in", facet: signInServer };
 
 /** A world with the sign-in plugin: the sign-ins whose links the base was asked to close, in order. */
-export type SignInWorld = World & { readonly closed: string[] };
+export type SignInWorld = World & { readonly closed: SignInId[] };
 
-/** A host with the things plugin, Chord's HTTP component, the base's server facet and the sign-in plugin. */
+/**
+ * A host with the things plugin, Chord's HTTP component, the base's server facet and the sign-in plugin, on its own
+ * store or the one at `at` (a store an older version wrote, which the caller removes).
+ */
 export async function signInWorld(
 	context: Context,
 	more: readonly PluginFacet<P4Principal>[] = [],
-	{ listening = true }: { readonly listening?: boolean } = {},
+	{ listening = true, at }: { readonly listening?: boolean; readonly at?: string } = {},
 ): Promise<SignInWorld> {
-	const closed: string[] = [];
+	const closed: SignInId[] = [];
 	const base = serverCoreFacet(runtime(closed, listening));
 	const w = await world(
 		context,
 		[{ name: "p4.server", facet: base }, { name: "p4.signed-in", facet: SIGNED_IN }, SIGN_IN, ...more],
-		{
-			http: true,
-		},
+		{ http: true, ...(at === undefined ? {} : { at }) },
 	);
 	return Object.assign(w, { closed });
 }
@@ -36,11 +37,11 @@ export async function signInWorld(
  * The base's runtime as far as the things and sign-in plugins read it: listening on 4242 (or not yet), the sign-ins
  * whose links it was asked to close pushed to `closed`.
  */
-export function runtime(closed: string[], listening = true): ServerRuntime {
+export function runtime(closed: SignInId[], listening = true): ServerRuntime {
 	return {
 		machine: { user: "ann", hostname: "test" },
 		listening: () => (listening ? { host: "127.0.0.1", port: 4242 } : undefined),
-		closeLinks: (signIn: string) => void closed.push(signIn),
+		closeLinks: (signIn: SignInId) => void closed.push(signIn),
 	} as unknown as ServerRuntime;
 }
 

@@ -365,8 +365,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a worker's end step that throws at once counts as one that rejects",
 		file: "src/worker.ts",
-		find: "[...steps].map(async (step) => step(context))",
-		replace: "[...steps].map((step) => step(context))",
+		find: "[...steps].map(async ({ step }) => step(context))",
+		replace: "[...steps].map(({ step }) => step(context))",
 		tests: ["test/worker.test.ts"],
 	},
 	{

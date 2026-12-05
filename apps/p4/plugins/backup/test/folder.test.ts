@@ -10,9 +10,13 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@earendil-works/p4/v1";
 import { FileError, type MachineHost } from "@earendil-works/p4/v1/server";
+import type { DeviceId } from "../contract.ts";
 import { folderTarget } from "../folder.ts";
 import { BackupTargets } from "../targets.ts";
 import { opened, withBackup } from "./backup-world.ts";
+
+/** This Pi server's device id: the backup's own brand, made here for the test. */
+const DEVICE = "device" as DeviceId;
 
 /** A body of a few bytes. */
 async function* body() {
@@ -131,7 +135,7 @@ describe("the folder target", () => {
 		// A stand-in: the open reads `env.canonicalPath` and `hidden` only before this answer.
 		const folder = folderTarget(
 			async () => host as unknown as MachineHost,
-			async () => "device",
+			async () => DEVICE,
 		);
 		await assert.rejects(folder.open({ machine: "m", path: "/backups" }, context), (error) => error === aborted);
 	});
