@@ -39,12 +39,7 @@ import { ownedSlice } from "@earendil-works/chord/delta";
 import { copyJson, type JsonValue } from "@earendil-works/chord/json";
 import type { TextContent } from "@earendil-works/pi-ai";
 import { toCodemodeIdentifier } from "@earendil-works/pi-codemode/declarations";
-import {
-	DISCOVERY_GLOBALS,
-	type DiscoveryCatalog,
-	type DiscoveryGlobal,
-	discover,
-} from "@earendil-works/pi-codemode/discovery";
+import { DISCOVERY_GLOBALS, type DiscoveryGlobal, discover } from "@earendil-works/pi-codemode/discovery";
 import type {
 	CodemodeHostCall,
 	CodemodeOutcome,
@@ -72,9 +67,7 @@ import {
 	codemodeDescription,
 	codemodeSection,
 	DEFAULT_CODEMODE_INLINE_BUDGET,
-	declarationOf,
-	declaredNamespaces,
-	namespacesOf,
+	discoveryCatalog,
 	sampleOf,
 } from "./describe.ts";
 import {
@@ -908,7 +901,12 @@ class CodemodeCall {
 		try {
 			// `undefined` stays undefined: the journal omits the value, and a replay resolves with undefined again.
 			const value = discovery
-				? discover(await this.catalog(), call.name as DiscoveryGlobal, Array.isArray(call.args) ? call.args : [])
+				? // Answered from the tools as they are now, and journaled like every global's answer.
+					discover(
+						discoveryCatalog(await this.api.agent(this.context)),
+						call.name as DiscoveryGlobal,
+						Array.isArray(call.args) ? call.args : [],
+					)
 				: catalog
 					? await catalogCall(call.name, call.args, this.api.models, this.context)
 					: await global!.execute(call.args, this.api, this.context);
@@ -929,21 +927,6 @@ class CodemodeCall {
 	private releaseModelSlot(): void {
 		this.modelCalls--;
 		this.modelWaiters.shift()?.();
-	}
-
-	/**
-	 * What the discovery globals answer from: the tools scripts can call now, by namespace. Their answers are journaled
-	 * like every global's, so a replay sees what the first run saw.
-	 */
-	private async catalog(): Promise<DiscoveryCatalog> {
-		const agent = await this.api.agent(this.context);
-		const namespaces = namespacesOf(agent.extensions);
-		return {
-			tools: agent.callable
-				.filter((tool) => !tool.name.startsWith(CODEMODE_INTERNAL_PREFIX))
-				.map((tool) => ({ ...declarationOf(tool), namespace: namespaces.get(tool.name)?.name })),
-			namespaces: declaredNamespaces(agent.extensions),
-		};
 	}
 
 	/**

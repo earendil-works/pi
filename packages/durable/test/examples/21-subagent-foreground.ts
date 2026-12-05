@@ -1,6 +1,7 @@
 // A foreground subagent tool: the parent's tool call creates a child conversation it owns, runs one task there, and
 // returns the child's answer. Aborting the tool call aborts the child. A UI finds the child through the tool's running
-// details and shows its view under the call.
+// details and shows its view under the call. The child gets the parent's extensions except the subagent's, and starts
+// with the APIs of the namespaces the parent names in `apis`, so it does not look them up again.
 // Uses OpenAI when OPENAI_API_KEY is set, and a scripted faux model otherwise.
 // Run from packages/durable:
 //   node --conditions=source --experimental-strip-types test/examples/21-subagent-foreground.ts
@@ -11,7 +12,9 @@ import type { AssistantMessage, FauxResponseStep } from "@earendil-works/pi-ai";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
-import { obj, str } from "@earendil-works/pi-schema";
+import { discover } from "@earendil-works/pi-codemode/discovery";
+import { arr, num, obj, opt, str } from "@earendil-works/pi-schema";
+import { discoveryCatalog } from "../../src/codemode/index.ts";
 import {
 	AssistantEntry,
 	type ConversationId,
@@ -44,11 +47,23 @@ const Subagent: Extension = defineExtension({
 		defineTool({
 			name: "subagent",
 			description: "Delegate a self-contained task to a subagent and get its answer back.",
-			parameters: obj({ task: str({ description: "What the subagent should do" }) }),
+			parameters: obj({
+				task: str({ description: "What the subagent should do" }),
+				apis: opt(arr(str(), { description: "Namespaces the subagent will use; it starts with their APIs" })),
+			}),
 			// Safe to rerun after a crash: a rerun finds the child it already created and the submission it already made.
 			replay: "safe",
 			execute: async (args, api, callContext) => {
-				const { task } = args;
+				const { task, apis = [] } = args;
+				// The child inherits this conversation's extensions, minus this one: computed from the resolved agent, since
+				// `{ remove }` would edit the host's default selection, not the one this conversation has.
+				const parent = await api.agent(callContext);
+				const extensions = parent.extensions.filter((extension) => extension.name !== Subagent.name);
+				// What `api(...)` would answer the child's scripts, given up front.
+				const primer =
+					apis.length === 0
+						? undefined
+						: `Already looked up for you, no need to again:\n${discover(discoveryCatalog(parent), "api", apis) as string}`;
 				// The child is owned by this tool call's task, so aborting the call aborts the child, and the call
 				// finishes only once the child's work is done.
 				const child = await api.commit(async (tx) => {
@@ -58,7 +73,10 @@ const Subagent: Extension = defineExtension({
 					// Starts as a copy of this conversation's agent: model, thinking level, cwd, extensions, tools.
 					const created = await tx.createConversation({ ownership: { kind: "task", taskId: api.taskId } });
 					// Without this extension, the child is not offered this tool.
-					await configure(tx, created.id, { extensions: { remove: [Subagent] } });
+					await configure(tx, created.id, {
+						extensions,
+						...(primer === undefined ? {} : { instructions: primer }),
+					});
 					return created.id;
 				}, callContext);
 				// A UI watching the parent sees this and can attach to the child.
@@ -78,6 +96,20 @@ const Subagent: Extension = defineExtension({
 	],
 });
 
+// A namespace the parent can hand to the child: its tools come with their API.
+const Primes: Extension = defineExtension({
+	name: "primes",
+	namespace: { name: "primes", description: "Prime numbers." },
+	tools: [
+		defineTool({
+			name: "primes_first",
+			description: "The first `count` prime numbers.",
+			parameters: obj({ count: num({ description: "How many, 1 to 100" }) }),
+			execute: async () => ({ output: [{ type: "text", text: "2, 3, 5" }] }),
+		}),
+	],
+});
+
 // ─── Host setup ─────────────────────────────────────────────────────────────
 
 const models = createModels();
@@ -89,15 +121,19 @@ if (process.env.OPENAI_API_KEY !== undefined) {
 	const faux = fauxProvider();
 	models.setProvider(faux.provider);
 	model = { provider: "faux", modelId: "faux-1" };
-	const delegate = fauxToolCall("subagent", { task: "Name three prime numbers." }, { id: "call-1" });
+	const delegate = fauxToolCall("subagent", { task: "Name three prime numbers.", apis: ["primes"] }, { id: "call-1" });
+	const primes = fauxToolCall("primes_first", { count: 3 }, { id: "call-2" });
 	faux.setResponses([
 		fauxAssistantMessage([delegate], { stopReason: "toolUse" }),
+		// The child knows the tool's API from its instructions and calls it at once.
+		fauxAssistantMessage([primes], { stopReason: "toolUse" }),
 		fauxAssistantMessage([fauxText("2, 3, and 5.")]),
 		fauxAssistantMessage([fauxText("The subagent says: 2, 3, and 5.")]),
 	] satisfies FauxResponseStep[]);
 }
 const registry = createRegistry();
 registry.install(Subagent);
+registry.install(Primes);
 const harness = await Harness.open(new MemoryStorage(), { models, registry }, context);
 const root = await harness.root(context, { agent: { model } });
 

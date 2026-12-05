@@ -7,9 +7,13 @@
  */
 import type { CodemodeJsonSchema } from "@earendil-works/pi-codemode";
 import { renderToolSample } from "@earendil-works/pi-codemode/declarations";
-import { CODEMODE_DESCRIPTION, codemodeSection as renderCodemodeSection } from "@earendil-works/pi-codemode/discovery";
-import type { Extension, ToolNamespace, ToolRegistration } from "../harness/types.ts";
-import { MODELS_DESCRIPTION } from "./models.ts";
+import {
+	CODEMODE_DESCRIPTION,
+	type DiscoveryCatalog,
+	codemodeSection as renderCodemodeSection,
+} from "@earendil-works/pi-codemode/discovery";
+import type { Agent, Extension, ToolNamespace, ToolRegistration } from "../harness/types.ts";
+import { CODEMODE_INTERNAL_PREFIX, MODELS_DESCRIPTION } from "./models.ts";
 
 /**
  * Default token budget of the tool declarations in the `codemode` section: none, so the section lists namespaces and
@@ -42,6 +46,21 @@ export function declarationOf(tool: ToolRegistration): {
 /** `toolSample` of a tool: its description and TypeScript declaration. */
 export function sampleOf(tool: ToolRegistration): string {
 	return renderToolSample(declarationOf(tool));
+}
+
+/**
+ * What `api()` and the other discovery globals answer from for `agent`: the tools its scripts can call, each in its
+ * extension's namespace, and the namespaces its extensions declare. A subagent tool can hand a child
+ * `discover(discoveryCatalog(agent), "api", namespaces)` so it starts with the APIs its task needs.
+ */
+export function discoveryCatalog(agent: Agent): DiscoveryCatalog {
+	const namespaces = namespacesOf(agent.extensions);
+	return {
+		tools: agent.callable
+			.filter((tool) => !tool.name.startsWith(CODEMODE_INTERNAL_PREFIX))
+			.map((tool) => ({ ...declarationOf(tool), namespace: namespaces.get(tool.name)?.name })),
+		namespaces: declaredNamespaces(agent.extensions),
+	};
 }
 
 /**
