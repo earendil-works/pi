@@ -226,6 +226,92 @@ describe("schemaToType", () => {
 		expect(schemaToType(schema, { maxChars: 100 })).toBe("unknown");
 		expect(schemaToType(schema)).toContain("field49?: string;");
 	});
+
+	it("preserves sibling properties alongside allOf, anyOf, oneOf, and $ref", () => {
+		// Root anyOf beside sibling properties must not discard the declared properties.
+		const rootAnyOf = {
+			type: "object",
+			required: ["requestId"],
+			properties: {
+				requestId: { type: "string" },
+				query: { type: "string" },
+				ids: { type: "array", items: { type: "string" } },
+			},
+			anyOf: [{ required: ["query"] }, { required: ["ids"] }],
+		};
+		const rootRendered = schemaToType(rootAnyOf);
+		expect(rootRendered).toContain("requestId: string;");
+		expect(rootRendered).toContain("query?: string;");
+		expect(rootRendered).toContain("ids?: Array<string>;");
+
+		// Nested allOf carrying a conditional (if/then) beside sibling properties must preserve
+		// all sibling properties instead of collapsing to unknown.
+		const allOfConditional = {
+			type: "object",
+			required: ["id", "kind"],
+			properties: {
+				id: { type: "string" },
+				kind: { type: "string" },
+				token: { type: "string" },
+			},
+			allOf: [
+				{
+					if: { properties: { kind: { const: "special" } }, required: ["kind"] },
+					then: { required: ["token"] },
+				},
+			],
+		};
+		expect(schemaToType(allOfConditional)).toBe("{ id: string; kind: string; token?: string; }");
+
+		// Sibling properties alongside a local $ref are intersected cleanly.
+		const refWithSiblings = {
+			type: "object",
+			properties: {
+				entry: {
+					$ref: "#/$defs/Base",
+					properties: { extra: { type: "number" } },
+					required: ["extra"],
+				},
+			},
+			$defs: {
+				Base: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
+			},
+		};
+		expect(schemaToType(refWithSiblings)).toBe("{ entry?: { id: string; } & { extra: number; }; }");
+	});
+
+	it("falls back to definition-site description on $ref properties while preferring use-site", () => {
+		const schema = {
+			type: "object",
+			required: ["createdAt"],
+			properties: {
+				createdAt: { $ref: "#/$defs/IsoTimestamp" },
+				updatedAt: {
+					$ref: "#/$defs/IsoTimestamp",
+					description: "Last modification timestamp.",
+				},
+				cyclic: { $ref: "#/$defs/Loop" },
+			},
+			$defs: {
+				IsoTimestamp: {
+					type: "string",
+					description: "RFC 3339 UTC timestamp.",
+				},
+				Loop: { $ref: "#/$defs/Loop" },
+			},
+		};
+		expect(schemaToType(schema)).toBe(
+			[
+				"{",
+				"  // RFC 3339 UTC timestamp.",
+				"  createdAt: string;",
+				"  cyclic?: unknown;",
+				"  // Last modification timestamp.",
+				"  updatedAt?: string;",
+				"}",
+			].join("\n"),
+		);
+	});
 });
 
 describe("resolveSchemaRef", () => {
