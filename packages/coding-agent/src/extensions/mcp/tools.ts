@@ -122,7 +122,7 @@ export function createMcpToolDefinition(options: {
 	server: string;
 	tool: McpTool;
 	name: string;
-	exposure: McpExposure;
+	exposure: ToolExposure;
 	namespace: ToolNamespace;
 	timeoutMs: number;
 	getClient: () => Promise<McpToolCaller>;
@@ -141,7 +141,7 @@ export function createMcpToolDefinition(options: {
 		parameters: normalizeMcpInputSchema(tool.inputSchema) as unknown as TSchema,
 		// A JSON schema object, which is what TypeBox schemas are at runtime.
 		outputSchema: createMcpResultSchema(tool.outputSchema) as unknown as TSchema,
-		exposure: toToolExposure(options.exposure),
+		exposure: options.exposure,
 		namespace: options.namespace,
 		...(annotations ? { annotations } : {}),
 		...createMcpToolRenderers(label),
