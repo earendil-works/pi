@@ -1,7 +1,7 @@
 // The server-only API for storing secret bytes for things, retrieving them by opaque token, and rejecting stale
 // replacements.
 
-import { bytes, type Context, local, method, obj, opt, type Reference, str } from "@earendil-works/p4/v1";
+import { bytes, type Context, local, method, obj, opt, type Reference, str, ThingId } from "@earendil-works/p4/v1";
 
 /** The largest plaintext secret value accepted by the shared API. */
 export const MAX_SECRET_VALUE_BYTES = 64 * 1024;
@@ -27,13 +27,13 @@ export const Secrets = local("secrets.secrets", {
 	params: {},
 	members: {
 		/** Stores `value` for `thing` in Pi's fixed file vault and returns its opaque token and initial revision. */
-		put: method(obj({ thing: str(), value: SecretBytes }), SecretWrite),
+		put: method(obj({ thing: ThingId, value: SecretBytes }), SecretWrite),
 		/** Returns a fresh copy of the bytes and current revision only when `token` is bound to `thing`. */
-		get: method(obj({ thing: str(), token: SecretToken }), obj({ value: SecretBytes, revision: Revision })),
+		get: method(obj({ thing: ThingId, token: SecretToken }), obj({ value: SecretBytes, revision: Revision })),
 		/** Replaces the bytes without moving their vault binding and returns the new revision. */
 		replace: method(
 			obj({
-				thing: str(),
+				thing: ThingId,
 				token: SecretToken,
 				value: SecretBytes,
 				/** Revision returned by `get` or `replace`; replacement fails if the revision has changed since. */
@@ -42,14 +42,14 @@ export const Secrets = local("secrets.secrets", {
 			Revision,
 		),
 		/** Removes the value and its binding without a key lookup; safe to repeat. */
-		remove: method(obj({ thing: str(), token: SecretToken })),
+		remove: method(obj({ thing: ThingId, token: SecretToken })),
 	},
 });
 
 /** Temporarily provides secret bytes to a callback, then clears the provided bytes whether the callback succeeds or fails. */
 export async function withSecret<T>(
 	secrets: Reference<typeof Secrets>,
-	request: { readonly thing: string; readonly token: string },
+	request: { readonly thing: ThingId; readonly token: string },
 	use: (value: Uint8Array, revision: string) => Promise<T> | T,
 	context: Context,
 ): Promise<T> {

@@ -6,7 +6,7 @@ import { createHash, randomFillSync } from "node:crypto";
 import { constants, type Stats } from "node:fs";
 import { chmod, lstat, mkdtemp, open, rename, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import type { Context } from "@earendil-works/p4/v1";
+import type { Context, ThingId } from "@earendil-works/p4/v1";
 import { SECRET_KEY_BYTES, sanitizeVaultError, secretError } from "./vault-backends.ts";
 
 /** The built-in file key custodian, which returns fresh key buffers and keeps no in-memory cache. */
@@ -18,19 +18,19 @@ export class FileVaultCustodian {
 	}
 
 	/** Supplies the fixed vault's active key and immutable reference for a new encrypted value. */
-	async activeKey(vault: string, _context: Context): Promise<{ keyReference: string; value: Uint8Array }> {
+	async activeKey(vault: ThingId, _context: Context): Promise<{ keyReference: string; value: Uint8Array }> {
 		return this.#loadKey(vault);
 	}
 
 	/** Supplies the retained key only when its immutable reference matches the fixed vault's key. */
-	async keyByReference(vault: string, keyReference: string, _context: Context): Promise<Uint8Array> {
+	async keyByReference(vault: ThingId, keyReference: string, _context: Context): Promise<Uint8Array> {
 		const key = await this.#loadKey(vault);
 		if (key.keyReference === keyReference) return key.value;
 		key.value.fill(0);
 		throw secretError("key_missing");
 	}
 
-	async #loadKey(vault: string) {
+	async #loadKey(vault: ThingId) {
 		try {
 			return await readKey(fileVaultKeyPath(this.#dataDir(), vault));
 		} catch (error) {
@@ -40,7 +40,7 @@ export class FileVaultCustodian {
 }
 
 /** Ensures a new file vault's key is durably stored before the vault thing is committed, to avoid races */
-export async function provisionFileVaultKey(dataDir: string, vault: string): Promise<void> {
+export async function provisionFileVaultKey(dataDir: string, vault: ThingId): Promise<void> {
 	try {
 		const path = fileVaultKeyPath(dataDir, vault);
 		await createKey(path);
@@ -54,7 +54,7 @@ export async function provisionFileVaultKey(dataDir: string, vault: string): Pro
 const KEY_FILE_NAME = "key";
 
 /** Returns the path to the file vault's protected key file beside the Pi data directory and outside its backups. */
-export function fileVaultKeyPath(dataDir: string, vault: string): string {
+export function fileVaultKeyPath(dataDir: string, vault: ThingId): string {
 	const scope = createHash("sha256").update(vault).digest("hex");
 	return join(dirname(dataDir), `.${basename(dataDir)}.secrets-key-${scope}`, KEY_FILE_NAME);
 }

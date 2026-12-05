@@ -17,7 +17,9 @@ import {
 	type Reference,
 	Server,
 	sqliteBackend,
+	type ThingId,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { EncryptedValueStore, serveEncryptedValueStore } from "../encrypted-value-store.ts";
 import { messages } from "../messages.ts";
 
@@ -29,8 +31,8 @@ const STORE_PLUGIN: PluginFacet<P4Principal> = {
 type ValueRow = {
 	readonly reference: string;
 	readonly tokenHash: string;
-	readonly thing: string;
-	readonly vault: string;
+	readonly thing: ThingId;
+	readonly vault: ThingId;
 	readonly keyReference: string;
 	readonly nonce: string;
 	readonly ciphertext: string;
@@ -41,8 +43,8 @@ type ValueRow = {
 const FIRST: ValueRow = {
 	reference: "reference",
 	tokenHash: "token-hash",
-	thing: "thing",
-	vault: "vault",
+	thing: ids.thing("thing"),
+	vault: ids.thing("vault"),
 	keyReference: "key-1",
 	nonce: "nonce-1",
 	ciphertext: "ciphertext-1",
@@ -151,8 +153,8 @@ describe("the encrypted value store", () => {
 
 			for (const changed of [
 				{ ...association(FIRST), tokenHash: "another-token-hash" },
-				{ ...association(FIRST), thing: "another-thing" },
-				{ ...association(FIRST), vault: "another-vault" },
+				{ ...association(FIRST), thing: ids.thing("another-thing") },
+				{ ...association(FIRST), vault: ids.thing("another-vault") },
 			]) {
 				await refused(world.values.read(changed, context), "access_denied");
 			}
@@ -200,7 +202,10 @@ describe("the encrypted value store", () => {
 				sameRow(winner, SECOND) || sameRow(winner, THIRD),
 				"replacement did not retain exactly one complete row",
 			);
-			await refused(world.values.replace({ row: { ...FIRST, thing: "another-thing" } }, context), "access_denied");
+			await refused(
+				world.values.replace({ row: { ...FIRST, thing: ids.thing("another-thing") } }, context),
+				"access_denied",
+			);
 			await world.values.replace({ row: FIRST }, context);
 			await current(world.values, FIRST);
 
