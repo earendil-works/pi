@@ -952,11 +952,13 @@ export const WINDOW_TRACES: readonly WindowTrace[] = [
 		],
 	},
 	{
-		name: "WebView2's browser process gone while measuring: the load once measured makes the new web view",
+		name: "WebView2's browser process gone while measuring: the load once measured makes the new web view, and owes no hello",
 		apps: "windows",
 		steps: [
 			...signIn("/").slice(0, 3),
 			at({ kind: "checked", result: "valid", measured: false }, state("measuring")),
+			// A document of the dead web view committed meanwhile: the hello it was owed goes with it.
+			at(COMMITTED, state("measuring")),
 			at({ kind: "browserGone" }, state("measuring")),
 			at({ kind: "browserGone" }, state("measuring")),
 			at({ kind: "measured" }, state("loading"), { kind: "recreate" }, load("/")),

@@ -181,7 +181,9 @@ export class ReferenceWindow {
 				if (event.document) this.#helloOwed = true;
 				return [];
 			case "browserGone":
-				// Nothing is loaded yet: the load after `measured` makes the new web view.
+				// Nothing is loaded yet: the load after `measured` makes the new web view. A `hello` owed to the dead web
+				// view's document goes with it.
+				this.#helloOwed = false;
 				return this.#gone([]);
 			case "signInStarted":
 				return this.#signIn(event.route);

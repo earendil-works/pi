@@ -2793,7 +2793,7 @@
 			]
 		},
 		{
-			"name": "WebView2's browser process gone while measuring: the load once measured makes the new web view",
+			"name": "WebView2's browser process gone while measuring: the load once measured makes the new web view, and owes no hello",
 			"apps": "windows",
 			"steps": [
 				{
@@ -2813,6 +2813,11 @@
 				},
 				{
 					"event": { "kind": "checked", "result": "valid", "measured": false },
+					"view": { "state": "measuring", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "measuring", "recovered": false },
 					"effects": []
 				},
