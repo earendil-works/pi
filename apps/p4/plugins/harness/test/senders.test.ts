@@ -65,6 +65,8 @@ const heldWorld = () =>
 		settings: SETTINGS,
 		facets: [
 			partFacet("test.held", Held, () => ({
+				// A namespace, so code mode has a section to order after.
+				namespace: { name: "held", description: "Held things." },
 				prompt: section("held", () => "A part's section."),
 				tools: [waitTool],
 			})),

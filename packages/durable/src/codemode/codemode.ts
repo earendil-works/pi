@@ -225,7 +225,7 @@ export type CodemodeToolInput = Static<typeof codemodeSchema>;
 export type CodemodeToolOptions = {
 	/** Runs the scripts: `CodemodeSandbox` on Node, `RemoteCodemodeSandbox` on Cloudflare. */
 	readonly sandbox: CodemodeSandboxBase;
-	/** Estimated tokens the tool declarations in the `codemode` section may use. Default 3000. */
+	/** Estimated tokens the tool declarations in the `codemode` section may use. Default 0: namespaces and names only. */
 	readonly inlineBudget?: number;
 	/** Give scripts `models.*`: the model catalog, classifiers, and image generation. Default true. */
 	readonly models?: boolean;
@@ -261,9 +261,12 @@ export function createCodemodeExtension(options: CodemodeToolOptions): Extension
 		sections: [
 			section("codemode", (input) =>
 				codemodeSection(
-					// Deferred tools are found with `searchTools()`, as the coding agent leaves them out too.
+					// Deferred tools are found with `api()`; the tools the model is offered it knows already.
 					input.agent.callable.filter(
-						(tool) => !tool.name.startsWith(CODEMODE_INTERNAL_PREFIX) && tool.deferred !== true,
+						(tool) =>
+							!tool.name.startsWith(CODEMODE_INTERNAL_PREFIX) &&
+							tool.deferred !== true &&
+							!input.agent.tools.some((offered) => offered.name === tool.name),
 					),
 					input.agent.extensions,
 					options.inlineBudget ?? DEFAULT_CODEMODE_INLINE_BUDGET,

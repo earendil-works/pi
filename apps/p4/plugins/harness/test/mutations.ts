@@ -776,7 +776,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	// ERNDL-1252: code mode in the harness.
 	{
-		rule: "code mode: a kind tool not marked direct is deferred (out of the codemode section's declarations)",
+		rule: "code mode: a kind tool not marked direct is deferred (not named in the codemode section)",
 		file: `${H}/installed-tool.ts`,
 		find: '{ ...given, deferred: true, callers: ["tools"] }',
 		replace: '{ ...given, callers: ["tools"] }',

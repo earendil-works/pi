@@ -1,14 +1,15 @@
 // The session's code mode (`codemode.ts`, target §6, the harness's first own extension): kind tools are behind it, out
-// of the model's list, found with `searchTools` and `describeNamespace` and called from scripts, the namespace listed
-// also while nothing is held; a direct tool is offered and callable from scripts; values reach scripts as values, a
-// text-only tool's as a string, its failure as a rejection; no `models.*`; each script runs in a worker thread of its
-// own, none before the first script, gone once it ended; a tick taken back mid-script refuses the next call and changes
-// no offered tool or system entry; a script survives a reload of the harness by replay (finished calls not run again,
-// a safe one cut off run again, an unsafe one `interrupted`), also while it waits on a parked nested call, which holds
-// its invocation; a computing script blocks no other conversation, Stop ends it at once, `timeout_ms` at its deadline,
-// the heap cap with an out-of-memory error; a changed heap cap ends an interrupted script ("the sandbox changed"); the
-// sandbox and the harness are collected after close. The notes tools run through code mode on the notes plugin's
-// real part (`kindServer`: real references, held as the session's worker) installed as the harness installs it.
+// of the model's list, found with `searchTools` and `describeNamespace` (`api()` answers from the same catalog) and
+// called from scripts, the namespace listed also while nothing is held; a direct tool is offered and callable from
+// scripts; values reach scripts as values, a text-only tool's as a string, its failure as a rejection; no `models.*`;
+// each script runs in a worker thread of its own, none before the first script, gone once it ended; a tick taken back
+// mid-script refuses the next call and changes no offered tool or system entry; a script survives a reload of the
+// harness by replay (finished calls not run again, a safe one cut off run again, an unsafe one `interrupted`), also
+// while it waits on a parked nested call, which holds its invocation; a computing script blocks no other conversation,
+// Stop ends it at once, `timeout_ms` at its deadline, the heap cap with an out-of-memory error; a changed heap cap ends
+// an interrupted script ("the sandbox changed"); the sandbox and the harness are collected after close. The notes tools
+// run through code mode on the notes plugin's real part (`kindServer`: real references, held as the session's worker)
+// installed as the harness installs it.
 
 import assert from "node:assert/strict";
 import diagnostics from "node:diagnostics_channel";
@@ -204,7 +205,7 @@ describe("kind tools behind code mode", () => {
 		assert.equal(result.isError, false, result.text);
 		assert.match(result.text, /"found":\["shelf_list"\],"tools":\["shelf_list"\],"books":"dune"/);
 		const section = await codemodeSection(harness.durable);
-		assert.match(section, /## shelf\nShelves of books\./);
+		assert.match(section, /\n- shelf: Shelves of books\.\n?/);
 		assert.doesNotMatch(section, /shelf_list/);
 	});
 
@@ -214,10 +215,26 @@ describe("kind tools behind code mode", () => {
 		);
 		FAUX.setResponses([answer("ok")]);
 		assert.equal(await ask(harness, "hi", "r-none"), "done");
-		assert.match(await codemodeSection(harness.durable), /## shelf\nShelves of books\./);
+		assert.match(await codemodeSection(harness.durable), /\n- shelf: Shelves of books\.\n?/);
 	});
 
-	it("offers a direct tool to the model, declares it in the section, and lets scripts call it", async () => {
+	it("leaves a kind tool without a namespace unnamed in the section: it is deferred, found with api()", async () => {
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Shelf.name]: [SHELF] }),
+			settings: SETTINGS,
+			facets: [partFacet("test.shelf", Shelf, () => ({ tools: [listTool] }))],
+		});
+		const harness = await world.harness(context);
+		FAUX.setResponses([answer("ok")]);
+		assert.equal(await ask(harness, "hi", "r-bare"), "done");
+		// Deferred: scripts find it with api(), the section does not name it (nothing to list, so there is none).
+		const { messages } = await (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!.context(context);
+		const system = messages.find((message) => message.role === "system");
+		assert.ok(system?.role === "system");
+		assert.equal(system.sections?.codemode, undefined);
+	});
+
+	it("offers a direct tool to the model, leaves it out of the section, and lets scripts call it", async () => {
 		const harness = await (await shelfWorld(() => [peekTool])).harness(context);
 		FAUX.setResponses([
 			fauxAssistantMessage([fauxToolCall("shelf_peek", {})], { stopReason: "toolUse" }),
@@ -227,7 +244,8 @@ describe("kind tools behind code mode", () => {
 		assert.equal(await ask(harness, "peek", "r-peek"), "done");
 		const agent = await (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!.agent(context);
 		assert.deepEqual(agent.tools.map(({ name }) => name).sort(), ["codemode", "shelf_peek"]);
-		assert.match(await codemodeSection(harness.durable), /### `shelf_peek`/);
+		// The model knows the tool from its own list.
+		assert.doesNotMatch(await codemodeSection(harness.durable), /shelf_peek/);
 		const [model, script] = await results(harness.durable);
 		// The model reads the tool's output as text; the script gets its value.
 		assert.deepEqual([model!.tool, model!.text], ["shelf_peek", "top: dune"]);
