@@ -19,6 +19,7 @@ import {
 	json,
 	local,
 	method,
+	NO_TIME,
 	ne,
 	nul,
 	obj,
@@ -144,9 +145,6 @@ const StateCounts = defineDocument("backup.counts", {
 	checkpointWhen: () => true,
 });
 
-/** A tracked session's `changedAt` before its first report (no state yet): the epoch, made here. */
-const NEVER = 0 as EpochMs;
-
 /** Serves `BackupStore` on `host`. */
 export function serveStore(host: FacetHost<P4Principal>): void {
 	host.serve(BackupStore, (_params, self) => {
@@ -265,7 +263,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				self.tx(async (tx) => {
 					// A row with no state: no list or count reads it until the session's first report fills it.
 					if ((await tx.get(rows, { session })) === undefined) {
-						tx.put(rows, { session, kind: "none", changedAt: NEVER });
+						tx.put(rows, { session, kind: "none", changedAt: NO_TIME });
 					}
 					return null;
 				}, ctx),

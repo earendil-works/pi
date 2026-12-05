@@ -25,7 +25,7 @@ import {
 import { messages } from "./messages.ts";
 
 /** A note's id in its notebook: made by the store's `add`. */
-export type NoteId = Brand<string, "note">;
+export type NoteId = Brand<string, "notes.note">;
 export const NoteId = str<NoteId>();
 
 /** A note's text: 1 to 10,000 characters. */

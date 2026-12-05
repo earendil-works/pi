@@ -280,6 +280,15 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${A}/test/admin-tabs.test.ts`],
 		fails: "the occurrence tapped opened",
 	},
+	{
+		rule: "ERNDL-1274: a tab switch sorts no unchanged list of the tree",
+		file: `${A}/admin-tree.tsx`,
+		find: "\t}, [rows]);\n\tconst focusedAbove",
+		// The things' list sorted again whenever the focus moves (a tab switch), its rows unchanged.
+		replace: "\t}, [rows, useAdminMark((marks) => marks.focused)]);\n\tconst focusedAbove",
+		tests: [`${A}/test/admin-tree.test.ts`],
+		fails: "treeSorts",
+	},
 ];
 
 await mutate(MUTATIONS);

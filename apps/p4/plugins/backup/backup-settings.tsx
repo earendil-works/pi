@@ -19,7 +19,7 @@ import {
 	Switch,
 	Text,
 } from "@earendil-works/elanor-react";
-import { type ThingId, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import { type MachineId, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import {
 	ChevronRightIcon,
 	type ThingViewProps,
@@ -108,10 +108,10 @@ export function BackupSettings({ workspace, thing, ref }: ThingViewProps<typeof 
 }
 
 /** A folder target's settings, as the part reads them from the chosen target (another type's: none). */
-function folderOf(target: ChosenTarget | null): { machine: ThingId; path: string } | undefined {
+function folderOf(target: ChosenTarget | null): { machine: MachineId; path: string } | undefined {
 	if (target?.type !== "folder") return undefined;
 	// The store checked them against the folder type's schema when they were chosen.
-	return target.settings as { machine: ThingId; path: string };
+	return target.settings as { machine: MachineId; path: string };
 }
 
 /**
@@ -128,14 +128,14 @@ function TargetForm({
 	readonly workspace: WorkspaceId;
 	readonly target: ChosenTarget | null;
 	readonly pending: boolean;
-	readonly onSave: (machine: ThingId, path: string) => void;
+	readonly onSave: (machine: MachineId, path: string) => void;
 	readonly onClear: () => void;
 }) {
 	const { t } = useMessages(messages);
 	const machines = useMachines(workspace);
 	const chosen = folderOf(target);
 	// What the owner typed or picked; absent while untouched (the chosen target shows).
-	const [machine, setMachine] = useState<ThingId | null>();
+	const [machine, setMachine] = useState<MachineId | null>();
 	const [path, setPath] = useState<string>();
 	const shownMachine = machine === undefined ? (chosen?.machine ?? null) : machine;
 	const shownPath = path ?? chosen?.path ?? "";
@@ -158,7 +158,7 @@ function TargetForm({
 				{target !== null && chosen === undefined ? <Text>{t("otherTarget", target.type)}</Text> : null}
 				<Dropdown.Root
 					items={items}
-					onValueChange={(next: ThingId | null) => setMachine(next)}
+					onValueChange={(next: MachineId | null) => setMachine(next)}
 					value={shownMachine}
 				>
 					<Dropdown.Label>{t("machine")}</Dropdown.Label>

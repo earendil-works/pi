@@ -232,10 +232,14 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 				const sort = Array.prototype.sort;
 				window.treeSorts = 0;
 				Array.prototype.sort = function (compare) {
-					if (this.some((x) => x?.row?.id === "${world.recipes}" || x?.id === "${world.recipes}")) window.treeSorts++;
+					if (this.some((x) => x?.row?.thing === "${world.recipes}" || x?.thing === "${world.recipes}")) window.treeSorts++;
 					return sort.call(this, compare);
 				};
 			})()`);
+			// The counter sees a sort of the rows' shape (a positive control), then starts from zero.
+			await page.browser.evaluate(`[{ thing: "${world.recipes}", name: "Recipes" }].sort()`);
+			assert.equal(await page.browser.evaluate("window.treeSorts"), 1);
+			await page.browser.evaluate("window.treeSorts = 0");
 			await press(page, "[data-admin-plugins-node]");
 			await shows(page, "[data-admin-plugins]");
 			await page.browser.evaluate(PAINTED);

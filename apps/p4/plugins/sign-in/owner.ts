@@ -4,7 +4,7 @@
 // owner (read from the things store when the link is used) through `SignInFlow`, the identity (`owner`, the owner's
 // person) mapped to that person.
 
-import { contribute, type EpochMs, epochNow, type FacetHost, type P4Principal } from "@earendil-works/p4/v1";
+import { contribute, type EpochMs, epochNow, epochPlus, type FacetHost, type P4Principal } from "@earendil-works/p4/v1";
 import { hashToken, matchesHash, newToken, ServerCommands, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ThingsStore } from "../things/contract.server.ts";
 import { browserLabel } from "./browser-label.ts";
@@ -77,8 +77,7 @@ class OwnerLink {
 	renew(origin: string): string {
 		const token = newToken();
 		this.#hash = hashToken(token);
-		// A time ahead of now: still ms since the epoch.
-		this.#expiresAt = (epochNow() + OWNER_LINK_MS) as EpochMs;
+		this.#expiresAt = epochPlus(epochNow(), OWNER_LINK_MS);
 		return `${origin}${OWNER_PATH}#${token}`;
 	}
 

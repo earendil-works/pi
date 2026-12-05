@@ -30,6 +30,7 @@ import {
 	defineTable,
 	type EpochMs,
 	epochNow,
+	epochPlus,
 	eq,
 	evolveTable,
 	type FacetHost,
@@ -38,6 +39,7 @@ import {
 	int,
 	local,
 	method,
+	NO_TIME,
 	nul,
 	num,
 	obj,
@@ -46,11 +48,11 @@ import {
 	query,
 	reportError,
 	SessionId,
+	sessionOf,
 	sleep,
 	str,
 	union,
 	untilAborted,
-	type WorkspaceId,
 	withAbortSignal,
 	withCancel,
 } from "@earendil-works/p4/v1";
@@ -112,9 +114,6 @@ export const CaughtUpV1 = defineTable("backup.caught-up", {
  */
 export const CaughtUp = evolveTable(CaughtUpV1, (t) => t.rename("failingSince", "firstFailedAt"));
 
-/** A caught-up row's times: none (the epoch), made here. */
-const NEVER = 0 as EpochMs;
-
 /** How long a session may fail to catch up before it is given up. */
 const GIVE_UP_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -163,8 +162,8 @@ export function serveCatchUp(host: FacetHost<P4Principal>): void {
 							target,
 							done: true,
 							failures: 0,
-							firstFailedAt: NEVER,
-							retryAt: NEVER,
+							firstFailedAt: NO_TIME,
+							retryAt: NO_TIME,
 							givenUp: false,
 						});
 						return true;
@@ -184,16 +183,14 @@ export function serveCatchUp(host: FacetHost<P4Principal>): void {
 				const sessions = await ctx.get(SessionIndex, {});
 				const page = await sessions.sessions.all.page({}, PAGE, ctx, { after });
 				const read = page.items.map(({ session }) => session);
-				// Archived sessions (and any gone meanwhile) are left out: no route starts their workers.
-				const unarchived =
+				// Archived sessions (and any gone meanwhile) are left out: no route starts their workers. `archivedOf`
+				// answers only the workspaces asked, here sessions.
+				const live =
 					read.length === 0
-						? new Set<WorkspaceId>()
-						: new Set(
-								(await things.archivedOf({ workspaces: read }, ctx))
-									.filter(({ archived }) => !archived)
-									.map(({ workspace }) => workspace),
-							);
-				const live = read.filter((session) => unarchived.has(session));
+						? []
+						: (await things.archivedOf({ workspaces: read }, ctx))
+								.filter(({ archived }) => !archived)
+								.map(({ workspace }) => sessionOf(workspace));
 				const now = epochNow();
 				const done = new Set<SessionId>();
 				const later = new Set<SessionId>();
@@ -226,8 +223,7 @@ export function serveCatchUp(host: FacetHost<P4Principal>): void {
 					const failures = (ours?.failures ?? 0) + 1;
 					const firstFailedAt = ours?.firstFailedAt ?? now;
 					const gaveUp = now - firstFailedAt >= GIVE_UP_MS;
-					// A time ahead of now: still ms since the epoch.
-					const retryAt = (now + backOff(failures)) as EpochMs;
+					const retryAt = epochPlus(now, backOff(failures));
 					tx.put(rows, { session, target, done: false, failures, firstFailedAt, retryAt, givenUp: gaveUp });
 					return gaveUp;
 				}, ctx);
