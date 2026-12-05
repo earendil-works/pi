@@ -142,14 +142,16 @@ for start in cold warm; do
 	port="$(echo "$out" | sed -n 's/.*port \([0-9][0-9]*\)\..*/\1/p' | head -1)"
 	[ -n "$port" ] || fail "p4 start printed no port"
 	on_the_copy "$data"
-	# The owner link as p4 printed it, which the app opens: on this Pi's own origin, its token in the fragment.
+	# The owner link as p4 printed it (the app asks the command channel for one like it): on this Pi's own origin, its
+	# token in the fragment.
 	link="$(echo "$out" | sed -n 's|.* Open \(http://[^[:space:]]*\)$|\1|p' | head -1)"
 	page="${link%%#*}"
 	token="${link#*#}"
 	[ "$page" = "http://127.0.0.1:$port/_p4/sign-in/owner/" ] && [ -n "$token" ] && [ "$token" != "$link" ] ||
 		fail "p4 start printed no owner link on 127.0.0.1:$port"
-	# It signs in as the app's web view does: the link's page loads, its script posts the token to the page's own URL
-	# and keeps the sign-in token the answer holds. The sign-in is live (`/_p4/signed-in` answers 200 with it, 401 with
+	# It signs in as the app's web view does, in effect: the token is posted to the link's address and the answer holds
+	# the sign-in token (the app posts it from a script in `/_p4/signed-in`; here the link's page is fetched first to
+	# check that it answers). The sign-in is live (`/_p4/signed-in` answers 200 with it, 401 with
 	# a token nobody issued), the page answers, and a sign-out ends it.
 	local_curl -f -o /dev/null "$page"
 	signin="$(local_curl -f -H 'content-type: application/json' -d "{\"token\":\"$token\"}" "$page" |

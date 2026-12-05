@@ -59,9 +59,7 @@
 // Known limits: `signedOut` carries no number, so one of the document before that came after the next document's commit
 // (the two arrive on different channels) would sign that document out too; it does not happen as long as both
 // documents' messages and the commit come from one web content process, in order, the old document's handled first
-// (measured; with a number, `signedOut { sequence }` taken as `ready` is, if a host measures otherwise). And until p4's
-// base reloads a page whose sign-in the server refuses (a proposal, ERNDL-1474, "As built"), such a page shows itself
-// signed out in the same document, without the signed-out script: the window stays `shown` on it.
+// (measured; with a number, `signedOut { sequence }` taken as `ready` is, if a host measures otherwise).
 import Foundation
 
 /// The window as its table runs: the state, and the two fields recovery reads (ERNDL-1185).

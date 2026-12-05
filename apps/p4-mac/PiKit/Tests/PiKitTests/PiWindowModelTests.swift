@@ -193,7 +193,7 @@ import WebKit
 		try await model.page.callJavaScript("return localStorage.getItem('p4.sign-in')") as? String
 	}
 
-	/// The sign-in the Pi's empty document read at its start, as p4's page reads it once.
+	/// The sign-in the Pi's empty document read at its start, as p4's page head reads it.
 	private func signInAtStart(of model: PiWindowModel) async throws -> String? {
 		try await model.page.callJavaScript("return window.signInAtStart") as? String
 	}
@@ -1770,7 +1770,7 @@ import WebKit
 	}
 
 	@Test func aDocumentOfNoOriginCommittedIsNoDocumentOfThePi() async throws {
-		// Its sign-in is not read, and Show anyway is not offered over it (Opus, review round 37).
+		// No document of the Pi committed: Show anyway is not offered over it (Opus, review round 37).
 		let pi = try TestPi()
 		defer { pi.close() }
 		try await running(pi) { model, _ in
