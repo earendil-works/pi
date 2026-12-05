@@ -446,11 +446,13 @@ describe("a run", () => {
 			await setEnabled(world, true);
 			// The plugin tier starts no worker: the run holds both, each waiting for its first settled report. A's report
 			// of `stopped` ends its wait: the run fails it, and it waits for its next try (sent again until the run's wait
-			// is there to hear it).
+			// is there to hear it). The two sessions' pending state is read directly: a walk inside a poll would retry
+			// its own failure until the case times out.
+			const catchUp = await world.t.host.get(CatchUp, {}, context);
 			const after = await eventually(
 				async () => {
 					await report(world, a, { kind: "stopped", reason: "refused", error: "too large" }, target);
-					return pending(world);
+					return catchUp.pending({ sessions: [a, b] }, context);
 				},
 				(now) => now.waiting === 1,
 			);
