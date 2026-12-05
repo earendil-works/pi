@@ -129,37 +129,40 @@ type Operand<T, K extends ColumnType> = Expression<T, K> | T;
 type Comparable = Scalar | Address;
 
 /** The column equals `value` (`NULL` never matches). */
-export function eq<T extends Comparable>(column: ColumnRef<T, ScalarType>, value: T): Condition {
+export function eq<T extends Comparable>(column: ColumnRef<T, ScalarType>, value: NoInfer<T>): Condition {
 	return new Condition("eq", [column, value]);
 }
 
 /** The column differs from `value` (`NULL` never matches). */
-export function ne<T extends Comparable>(column: ColumnRef<T, ScalarType>, value: T): Condition {
+export function ne<T extends Comparable>(column: ColumnRef<T, ScalarType>, value: NoInfer<T>): Condition {
 	return new Condition("ne", [column, value]);
 }
 
 /** The column is below `value`. */
-export function lt<T extends Scalar>(column: ColumnRef<T, ScalarType>, value: T): Condition {
+export function lt<T extends Scalar>(column: ColumnRef<T, ScalarType>, value: NoInfer<T>): Condition {
 	return new Condition("lt", [column, value]);
 }
 
 /** The column is at most `value`. */
-export function lte<T extends Scalar>(column: ColumnRef<T, ScalarType>, value: T): Condition {
+export function lte<T extends Scalar>(column: ColumnRef<T, ScalarType>, value: NoInfer<T>): Condition {
 	return new Condition("lte", [column, value]);
 }
 
 /** The column is above `value`. */
-export function gt<T extends Scalar>(column: ColumnRef<T, ScalarType>, value: T): Condition {
+export function gt<T extends Scalar>(column: ColumnRef<T, ScalarType>, value: NoInfer<T>): Condition {
 	return new Condition("gt", [column, value]);
 }
 
 /** The column is at least `value`. */
-export function gte<T extends Scalar>(column: ColumnRef<T, ScalarType>, value: T): Condition {
+export function gte<T extends Scalar>(column: ColumnRef<T, ScalarType>, value: NoInfer<T>): Condition {
 	return new Condition("gte", [column, value]);
 }
 
 /** The column equals one of `values` (`[]` matches nothing). */
-export function inArray<T extends Comparable>(column: ColumnRef<T, ScalarType>, values: readonly T[]): Condition {
+export function inArray<T extends Comparable>(
+	column: ColumnRef<T, ScalarType>,
+	values: readonly NoInfer<T>[],
+): Condition {
 	return new Condition("inArray", [column, values]);
 }
 

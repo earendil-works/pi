@@ -97,6 +97,10 @@ const newWorkspace = () => crypto.randomUUID() as WorkspaceId;   // the one plac
 params: { workspace: WorkspaceId, note: NoteId }            // a swapped id in a get, a row or a query: a type error
 ```
 
+Keys and conditions are checked by brand: `tx.get(rows, { notebook, note })` refuses the two swapped, and
+`eq(r.workspace, thing)` a thing's id where a workspace's belongs (a condition infers from its column alone; name a
+wider type to compare as it: `inArray<ThingId>(r.machine, things)`).
+
 The helpers take any subtype of `string` or `number`, so another library's ids fit as they are (Durable's
 `int<EntryId>()`); a literal union (`str<"on" | "off">()`) is your promise, not a check: `oneOf` checks it.
 

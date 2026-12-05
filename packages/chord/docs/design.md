@@ -1840,7 +1840,9 @@ host.serve(DraftStore, (_, self) => {               // local, empty params: may 
   claims"): a table by its SQL name `"<owner>:<table>"`, documents by `(owner, namespace)`; an object claims under its
   type, `StoreStorage.open(store, owner, ctx)` under `owner` (two harnesses on one store under two names are fine).
 - **Tables in a transaction (owner, 2026-10-26):** the table handle first, keys as objects with exactly the key
-  columns, reads async, writes synchronous and buffered like a draft's ops (checked and staged, no I/O; written in the
+  columns, each typed as its column (`KeyOf`: a brand kept, a `host(...)` column's an address), so a swapped or plain
+  value where a branded key column belongs is a type error in `tx.get`, `update`, `delete`, `table.get` and a cache's
+  lookups (ERNDL-1537); reads async, writes synchronous and buffered like a draft's ops (checked and staged, no I/O; written in the
   commit step or dropped on failure); no write shorthands on the handle:
 
   ```ts
@@ -4926,7 +4928,10 @@ const accepted = checkAccepts(NotesV2, {
   plain one: the same JSON, the same check (bounds, patterns and defaults kept), the same normal form, so a contract, a
   table, a `json(...)` column or a document fingerprints as with the plain helper, and adding or changing a brand bumps
   no version. `Static` carries the type through params, state, methods, events, lists, columns, rows and query
-  conditions, so a value of one brand where another belongs is a type error. A brand's
+  conditions, so a value of one brand where another belongs is a type error: a key object takes each key column's
+  own type, and `eq`, `ne`, `lt`, `lte`, `gt`, `gte` and `inArray` infer from the column alone (`NoInfer` on the value),
+  so a parent brand, another brand or a plain string where a branded column is compared is refused and a sub-brand
+  passes; compare as the wider type by naming it (`inArray<ThingId>(r.machine, things)`). A brand's
   names are keys of one type-level tag record, so brands stack: `WorkspaceId & Brand<string, "session">` is both (a
   sub-brand: it passes as a `WorkspaceId`, not the reverse). A brand is a promise, not a check: nothing tells a branded
   value apart at run time, so an app makes each brand's values in one place, with one cast, and reads the rest back
