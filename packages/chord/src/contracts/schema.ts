@@ -79,6 +79,9 @@ export function str(
 	options: Bounds & { readonly pattern?: string; readonly default: string },
 ): StringSchema & Defaulted<string>;
 export function str(options?: Bounds & { readonly pattern?: string }): StringSchema;
+export function str<T extends Brand<string, string>>(
+	options: Bounds & { readonly pattern?: string; readonly default: string },
+): StringSchema<T> & Defaulted<string>;
 export function str<T extends Brand<string, string>>(options?: Bounds & { readonly pattern?: string }): StringSchema<T>;
 export function str(options: Bounds & { readonly pattern?: string; readonly default?: string } = {}): StringSchema {
 	const pattern = options.pattern === undefined ? {} : { pattern: options.pattern };
@@ -92,6 +95,9 @@ export function str(options: Bounds & { readonly pattern?: string; readonly defa
 /** A finite number within optional bounds, with an optional default; `num<T>()` types its values as brand `T`. */
 export function num(options: Bounds & { readonly default: number }): NumberSchema & Defaulted<number>;
 export function num(options?: Bounds): NumberSchema;
+export function num<T extends Brand<number, string>>(
+	options: Bounds & { readonly default: number },
+): NumberSchema<T> & Defaulted<number>;
 export function num<T extends Brand<number, string>>(options?: Bounds): NumberSchema<T>;
 export function num(options: Bounds & { readonly default?: number } = {}): NumberSchema {
 	return numSchema({ ...limits(options, "minimum", "maximum"), ...defaultOf(options) }) as NumberSchema;
@@ -100,6 +106,9 @@ export function num(options: Bounds & { readonly default?: number } = {}): Numbe
 /** An integer within optional bounds, with an optional default; `int<T>()` types its values as brand `T`. */
 export function int(options: Bounds & { readonly default: number }): IntegerSchema & Defaulted<number>;
 export function int(options?: Bounds): IntegerSchema;
+export function int<T extends Brand<number, string>>(
+	options: Bounds & { readonly default: number },
+): IntegerSchema<T> & Defaulted<number>;
 export function int<T extends Brand<number, string>>(options?: Bounds): IntegerSchema<T>;
 export function int(options: Bounds & { readonly default?: number } = {}): IntegerSchema {
 	return intSchema({ ...limits(options, "minimum", "maximum"), ...defaultOf(options) }) as IntegerSchema;

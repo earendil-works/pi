@@ -4921,9 +4921,9 @@ const accepted = checkAccepts(NotesV2, {
   member marks `listOf(Row)` and `whileFollowed(schema)` (section 5).
 - **Brands** (ERNDL-1537): `Brand<B, N>` is `B` (`string` or `number`) told apart by name `N` in the types only, and
   `str<T>()`, `int<T>()`, `num<T>()` take one (`type WorkspaceId = Brand<string, "workspace">; const WorkspaceId =
-  str<WorkspaceId>()`). The schema is the plain one: the same JSON, the same check (bounds and patterns kept), the same
-  normal form, so a contract, a table, a `json(...)` column or a document fingerprints as with the plain helper, and
-  adding or changing a brand bumps no version. `Static` carries the brand through params, state, methods, events,
+  str<WorkspaceId>()`). The schema is the plain one: the same JSON, the same check (bounds, patterns and defaults
+  kept), the same normal form, so a contract, a table, a `json(...)` column or a document fingerprints as with the
+  plain helper, and adding or changing a brand bumps no version. `Static` carries the brand through params, state, methods, events,
   lists, columns, rows and query conditions, so a value of one brand where another belongs is a type error. A brand's
   names are keys of one type-level tag record, so brands stack: `WorkspaceId & Brand<string, "session">` is both (a
   sub-brand: it passes as a `WorkspaceId`, not the reverse). A brand is a promise, not a check: nothing tells a branded

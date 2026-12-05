@@ -238,8 +238,11 @@ export function concat(a: Operand<string, "str">, b: Operand<string, "str">): Ex
 	return new Expression("concat", [a, b]);
 }
 
-/** `value` with its prefix `from` replaced by `to`; a value without the prefix stays as it is. */
-export function replacePrefix(value: Operand<string, "str">, from: string, to: string): Expression<string, "str"> {
+/**
+ * `value` with its prefix `from` replaced by `to`; a value without the prefix stays as it is. A brand `T` of the value
+ * (a path's) carries through.
+ */
+export function replacePrefix<T extends string>(value: Operand<T, "str">, from: T, to: T): Expression<T, "str"> {
 	return new Expression("replacePrefix", [value, from, to]);
 }
 

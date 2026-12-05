@@ -97,6 +97,8 @@ describe("brands", () => {
 		expect(str<ThingId>({ max: 8, pattern: "^t" })).toEqual(str({ max: 8, pattern: "^t" }));
 		expect(int<EpochMs>({ min: 0 })).toEqual(int({ min: 0 }));
 		expect(num<EpochMs>()).toEqual(num());
+		expect(int<EpochMs>({ default: 0 })).toEqual(int({ default: 0 }));
+		expect(str<WorkspaceId>({ default: "" })).toEqual(str({ default: "" }));
 		expect(schemaFingerprint(str<WorkspaceId>(), "id")).toBe(schemaFingerprint(str(), "id"));
 		const [w, t, at] = [str<WorkspaceId>(), str<ThingId>(), int<EpochMs>()];
 		const branded = remote("example.ids", {
