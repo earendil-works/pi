@@ -30,7 +30,7 @@ import {
 const pane = (name: string) => name as PaneId;
 const group = (name: string) => name as PaneGroupId;
 const [TRANSCRIPT, NOTES, CANVAS, FILES, P1] = ["transcript", "notes", "canvas", "files", "p1"].map(pane);
-const [A, B, C, D, E, F, G, H, Z] = ["a", "b", "c", "d", "e", "f", "g", "h", "z"].map(pane);
+const [A, B, C, D, E, F, G, H] = ["a", "b", "c", "d", "e", "f", "g", "h"].map(pane);
 const [G1, G2, G3] = ["g1", "g2", "g3"].map(group);
 
 /** A row of two groups: `g1` with the transcript, `g2` with notes and canvas (canvas active). */
