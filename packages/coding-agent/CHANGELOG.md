@@ -4,7 +4,12 @@
 
 ### Added
 
+- `pi.getAllTools()` reports each tool's `outputSchema`
 - Codemode scripts can call `api(...)`: a namespace's signatures (an index of its tools when large), tools by name in any spelling (`github`, `mcp__github__get_me`, `github.get_me`), or a search (`{ query, namespace? }`), as compact TypeScript
+
+### Changed
+
+- The `codemode` description is about a third as long, the same in every session, and tells the model to look up APIs with `api()` before first use. The tools scripts can call move to a `codemode` system prompt section, which names them and lists their namespaces one line each, including the namespaces of deferred tools; connected MCP servers are listed there with their summary instead of in `mcp_servers`. `codemode.inlineBudget` defaults to 0 (was 3000); tools that `"mode": "only"` hides from the model are still listed with their declarations and guidelines. See [Find tools](docs/codemode.md#find-tools)
 
 ### Fixed
 

@@ -39,8 +39,9 @@ import { writeOutputFile } from "../../utils/output-files.ts";
 import type { McpExposure } from "./config.ts";
 
 /**
- * Tool exposure of an MCP exposure. `codemode` and `deferred` both leave tools out of the codemode
- * description; they differ only in which tool the MCP extension activates to reach them.
+ * Tool exposure of an MCP exposure. `codemode` and `deferred` both leave tools undeclared, with only
+ * their namespace in the `codemode` section; they differ only in which tool the MCP extension
+ * activates to reach them.
  */
 export function toToolExposure(exposure: McpExposure): ToolExposure {
 	return exposure === "codemode" ? "deferred" : exposure;

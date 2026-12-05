@@ -7,11 +7,11 @@
  * background: the first prompt waits only for servers with `direct` tools, and codemode scripts,
  * `tool_search`, and the resource tools wait for the servers they need when they run. Tools are
  * registered as `mcp__<server>__<tool>`. By default (`"exposure": "codemode"`) the tools are only
- * callable from codemode scripts, which keeps MCP tools out of the model's tool declarations and
- * the codemode description: scripts find the tools with `searchTools()` and the server instructions
- * with `describeNamespace()`. The codemode tool is activated for that unless `autoEnableCodemode` is
- * false. `"deferred"` declares the tools to the model once the `tool_search` tool loads them, and
- * activates `tool_search` instead of codemode.
+ * callable from codemode scripts, which keeps MCP tools out of the model's tool declarations: the
+ * prompt lists each server as a namespace (in the `mcp_servers` section until it is connected, then
+ * in the `codemode` section) and scripts look up its tools with `api()`. The codemode tool is
+ * activated for that unless `autoEnableCodemode` is false. `"deferred"` declares the tools to the
+ * model once the `tool_search` tool loads them, and activates `tool_search` instead of codemode.
  * `"exposure": "direct"` declares them to the model right away, and `"hidden"` makes them
  * unreachable. `toolExposure` overrides the exposure of single tools. Servers with resources are
  * reached through Codex's `list_mcp_resources`, `list_mcp_resource_templates`, and
@@ -122,7 +122,7 @@ interface McpServer {
 }
 
 const EXPOSURE_DESCRIPTIONS: Record<Exclude<McpExposure, "hidden">, string> = {
-	codemode: "called from codemode scripts, which find them with searchTools()",
+	codemode: "called from codemode scripts, which find them with api()",
 	deferred: "not declared until tool_search loads them, then called directly; no codemode needed",
 	direct: "declared to the model like built-in tools",
 };
@@ -212,7 +212,7 @@ export function renderServersSection(servers: readonly McpServerListing[]): stri
 	const intro = serversSectionIntro(new Set(reaches));
 	const heads = listed.map((server, index) => `- ${mcpNamespace(server.entry.name)} (${reaches[index]})`);
 	const omitted = (count: number) =>
-		count > 0 ? [`- … ${count} more server${count === 1 ? "" : "s"}; find their tools with searchTools()`] : [];
+		count > 0 ? [`- … ${count} more server${count === 1 ? "" : "s"}; find their tools with api()`] : [];
 	// Characters of the intro, the first `kept` server lines without descriptions, and the omission line.
 	const size = (kept: number) => [intro, ...heads.slice(0, kept), ...omitted(listed.length - kept)].join("\n").length;
 	let kept = listed.length;
@@ -399,7 +399,11 @@ export function createMcpExtension(options: McpExtensionOptions = {}): Extension
 		const registerTools = (connection: McpServerConnection) => {
 			const server = connection.entry.name;
 			const entry = findServer(server)?.entry ?? connection.entry;
-			const description = entry.config.description?.trim();
+			// The `codemode` section lists the namespace with this summary once the server is connected.
+			const description = truncate(
+				mcpServerSummary(entry.config.description, connection.instructions),
+				MAX_SERVER_DESCRIPTION_CHARS,
+			);
 			const namespace = {
 				name: mcpNamespace(server),
 				// `describeNamespace("docs")` finds `mcp__docs`.
@@ -1197,12 +1201,24 @@ export function createMcpExtension(options: McpExtensionOptions = {}): Extension
 
 		// Every prompt lists the servers in the `mcp_servers` section as they are when it starts. Pi
 		// appends the section to the conversation when it changed, for example after a server connected.
+		// When codemode wrote its `codemode` section, which lists the namespaces of the registered tools
+		// scripts can call, this one lists only the servers without such tools yet: taken before waiting,
+		// as that section saw them. Servers connected meanwhile stay here until the next prompt. A
+		// codemode tool that writes no such section leaves every server here.
 		pi.on("before_agent_start", async (event, ctx) => {
+			const listed = new Set(
+				event.systemPromptOptions.sections[CODEMODE_TOOL_NAME] !== undefined
+					? pi
+							.getAllTools()
+							.filter((tool) => tool.exposure === "codemode" || tool.exposure === "deferred")
+							.map((tool) => tool.namespace?.name)
+					: [],
+			);
 			await waitForDirectServers(ctx);
 			// A connected server's demoted tools need codemode.
 			ensureDiscoveryActive(ctx);
 			const { sections } = event.systemPromptOptions;
-			const section = renderServersSection(servers);
+			const section = renderServersSection(servers.filter((server) => !listed.has(mcpNamespace(server.entry.name))));
 			if (section) sections[MCP_SERVERS_SECTION] = section;
 			else delete sections[MCP_SERVERS_SECTION];
 		});
