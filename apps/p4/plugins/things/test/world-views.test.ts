@@ -2086,6 +2086,18 @@ describe("a view's time windows", () => {
 		assert.equal(view.counts.evaluated, 2, "only the lines inside the window are evaluated");
 	});
 
+	it("arms one timer for a build, however many rows it queues (Astra, round 1)", async (t) => {
+		const p = await setUp(t);
+		const sessions: Record<string, number> = {};
+		// 100 distinct times inside the window, the newest first in the plan's walk: each a new earliest entry.
+		for (let i = 0; i < 100; i++) sessions[`s${i}`] = 801 + i;
+		await touched(p, sessions);
+		const armed = t.mock.method(p.clock, "setTimer");
+		const view = p.world.views.open("recent", recent);
+		assert.equal(view.rows.length, 100);
+		assert.equal(armed.mock.callCount(), 1, "one timer armed for the build");
+	});
+
 	it("disarms its timer when the World closes", async (t) => {
 		const p = await setUp(t);
 		await touched(p, { s1: 900 });

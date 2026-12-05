@@ -14,7 +14,7 @@
 //   a view at or below W, or W a container, is marked stale and built again at the end of the commit's `apply`;
 // - a tick row on a thing at its link: that row in the owners' views (what an owner keeps there);
 // - a group membership, a group, a person: that viewer's parties read again, their views stale;
-// - a mark: its person's own copy (what comparisons read), and that row in their views that read the mark.
+// - a mark: its person's own copy (what comparisons read), and that row in their views that read the mark;
 // - a row's time window ended (no commit: the World's timer queue, `expiries.ts`): that row in its view, evaluated
 //   again and settled at once.
 //
@@ -187,13 +187,13 @@ export class Views implements WorldReads {
 	}
 
 	/**
-	 * Rows whose time window ended (`expiries.ts`): each touched in its view, still open, to be evaluated again, and
-	 * each such view settled once (nothing changed in the caches: each row is found where it is), its observers told.
+	 * Rows whose time window ended (`expiries.ts`; a closed view's entries went with it): each touched in its view to be
+	 * evaluated again, and each such view settled once (nothing changed in the caches: each row is found where it is),
+	 * its observers told.
 	 */
 	#aged(due: readonly Expiry<View, Candidate>[]): void {
 		const touched = new Set<View>();
 		for (const { owner: view, value: candidate } of due) {
-			if (!this.#views.has(view)) continue;
 			view.touch(candidate, false);
 			touched.add(view);
 		}
@@ -256,7 +256,7 @@ export class Views implements WorldReads {
 		const state = this.#viewer(spec.viewer);
 		for (const name of resolved.marks.keys()) this.#readMarks(state, name);
 		const view = new View(id, spec, resolved, state, this);
-		view.build();
+		this.#expiries.batch(() => view.build());
 		this.#views.add(view);
 		this.#byId.set(id, view);
 		this.#file(view);
@@ -338,7 +338,7 @@ export class Views implements WorldReads {
 
 	/**
 	 * The registrations changed (`registeredOf`: each name's spec now, `undefined`: none): each view of a name whose
-	 * spec is another resolved and built again with it (its viewer and scope kept, the marks it reads
+	 * spec is another resolved and built again with it (its viewer and workspace kept, the marks it reads
 	 * copied and those its viewer's views no longer read dropped), its screens told its rows whole; one no longer
 	 * registered holds nothing, reported.
 	 */
@@ -376,7 +376,7 @@ export class Views implements WorldReads {
 		const view = new View(key, spec, resolved ?? UNRESOLVED, state, this, paths);
 		view.redeclare(resolved);
 		for (const mark of view.resolved.marks.keys()) this.#readMarks(state, mark);
-		view.build();
+		this.#expiries.batch(() => view.build());
 		this.#views.add(view);
 		this.#byId.set(key, view);
 		this.#file(view);
@@ -664,13 +664,19 @@ export class Views implements WorldReads {
 		}
 		this.#marks(b, touch);
 		const befores = beforesOf(b);
-		for (const view of touched) if (!stale.has(view)) view.settle(befores);
-		for (const view of stale) this.#rebuild(view);
+		// The commit's time-window entries set together: the timer reconciled once.
+		this.#expiries.batch(() => {
+			for (const view of touched) if (!stale.has(view)) view.settle(befores);
+			for (const view of stale) this.#rebuild(view);
+		});
 	}
 
-	/** Builds `view` again; its observers take its rows whole (what a row shows may change, order kept). */
+	/**
+	 * Builds `view` again; its observers take its rows whole (what a row shows may change, order kept); its
+	 * time-window entries set as one batch.
+	 */
 	#rebuild(view: View): void {
-		if (this.#views.has(view)) view.build();
+		if (this.#views.has(view)) this.#expiries.batch(() => view.build());
 	}
 
 	/**
@@ -995,7 +1001,7 @@ function nested<K, J, V>(maps: Map<K, Map<J, V>>, key: K): Map<J, V> {
 	return map;
 }
 
-/** What one screen sees a registered Selection as: its viewer (the caller) and scope. */
+/** What one screen sees a registered Selection as: its viewer (the caller) and workspace (`under`). */
 export type ViewFrame = { readonly viewer: ViewSpec["viewer"]; readonly under: WorkspaceId };
 
 /**

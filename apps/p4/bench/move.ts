@@ -427,7 +427,7 @@ const held = unrelated.map(({ person: id, workspace }) =>
 			const list = await ctx.get(SelectionList, {
 				screen: "screen",
 				selection: Newest.name,
-				workspace: workspace,
+				workspace,
 			});
 			(await list.list.watch(ctx)).start(async () => {});
 			await until(list.list, (value) => value !== undefined, ctx);

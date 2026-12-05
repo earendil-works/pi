@@ -105,6 +105,8 @@ export function serveSelectionList(host: FacetHost<P4Principal>): void {
 	);
 }
 
+const SERVER_VIEWER: SelectionViewer = { kind: "server" };
+
 /**
  * Whose eyes the caller sees a Selection with: a person's, or the server's (the admission lets in no one else, so no
  * other caller reaches a source).
@@ -113,12 +115,10 @@ function viewerOf(caller: Caller): SelectionViewer {
 	return caller.kind === "person" ? { kind: "person", person: caller.person } : SERVER_VIEWER;
 }
 
-const SERVER_VIEWER: SelectionViewer = { kind: "server" };
-
 /**
- * `SelectionList`'s admission, live: its name registered; then the server, present wherever a workspace exists; a
- * person present in its workspace (their answer on its own thing, through `Gives`; Pi's id read for `PI_WORKSPACE`),
- * and an owner for a Selection of thing kinds (anyone else's things are a workspace's lists).
+ * `SelectionList`'s admission, live: its name registered; then the server, for any workspace id (one of no workspace
+ * is an empty view); a person present in its workspace (their answer on its own thing, through `Gives`; Pi's id read
+ * for `PI_WORKSPACE`), and an owner for a Selection of thing kinds (anyone else's things are a workspace's lists).
  */
 function admitSelection(
 	{ selection, workspace }: { readonly selection: string; readonly workspace: WorkspaceId },

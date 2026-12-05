@@ -6,8 +6,12 @@
 // about time is stored: a new World builds its views against its own `now` and fills its queue then.
 //
 // Each entry is also filed by its owner (a view) and key (a row), so setting, moving and dropping one is O(log n), and
-// an owner's drop O(k log n) for its k entries. The timer is armed again only when a new top is earlier than the armed
-// moment: a top dropped leaves it (it fires, finds nothing due and arms for the next), unless nothing is left.
+// an owner's drop O(k log n) for its k entries. The timer is reconciled after each change, or once after a batch of
+// them (`batch`: a view's build sets an entry per row): armed again only when the top is earlier than the armed moment
+// (a top dropped leaves it: it fires, finds nothing due and arms for the next), disarmed once nothing is left.
+//
+// The clock it runs on is the World's (`WorldClock`: `now` and `setTimer`, given to the World so tests move time by
+// hand); `SYSTEM_CLOCK` is the system's, waiting out a delay past `setTimeout`'s limit in steps.
 
 import { type EpochMs, epochNow } from "@earendil-works/p4/v1";
 
@@ -15,7 +19,7 @@ import { type EpochMs, epochNow } from "@earendil-works/p4/v1";
 export type WorldClock = {
 	/** Now, in milliseconds since the epoch. */
 	readonly now: () => EpochMs;
-	/** Calls `callback` once, about `delayMs` from now (never early); answers a function that disarms it. */
+	/** Calls `callback` once, about `delayMs` (0 or more) from now, never early; answers a function that disarms it. */
 	readonly setTimer: (callback: () => void, delayMs: number) => () => void;
 };
 
@@ -37,7 +41,8 @@ export class Expiries<O, V> {
 	/** Disarms the timer while one is armed, for `#armedAt`. */
 	#cancel: (() => void) | undefined;
 	#armedAt = 0;
-	#closed = false;
+	/** How many batches are running (`batch`): the timer is reconciled when the last one ends. */
+	#batching = 0;
 
 	constructor(clock: WorldClock, due: (due: readonly Expiry<O, V>[]) => void, report: (error: unknown) => void) {
 		this.#clock = clock;
@@ -57,7 +62,7 @@ export class Expiries<O, V> {
 		if (at === undefined) {
 			if (known === undefined) return;
 			this.#drop(known);
-			this.#disarmWhenEmpty();
+			this.#reconcile();
 			return;
 		}
 		if (known !== undefined) {
@@ -67,7 +72,7 @@ export class Expiries<O, V> {
 			known.at = at;
 			if (earlier) this.#up(known.slot);
 			else this.#down(known.slot);
-			this.#arm();
+			this.#reconcile();
 			return;
 		}
 		const entry: Entry<O, V> = { at, owner, key, value, slot: this.#heap.length };
@@ -75,7 +80,7 @@ export class Expiries<O, V> {
 		else entries.set(key, entry);
 		this.#heap.push(entry);
 		this.#up(entry.slot);
-		this.#arm();
+		this.#reconcile();
 	}
 
 	/** Drops every entry of `owner`. */
@@ -83,23 +88,26 @@ export class Expiries<O, V> {
 		const entries = this.#byOwner.get(owner);
 		if (entries === undefined) return;
 		for (const entry of [...entries.values()]) this.#drop(entry);
-		this.#disarmWhenEmpty();
+		this.#reconcile();
+	}
+
+	/** Runs `work`, its changes reconciling the timer once when it ends (one build's entries: one timer armed). */
+	batch<T>(work: () => T): T {
+		this.#batching++;
+		try {
+			return work();
+		} finally {
+			this.#batching--;
+			this.#reconcile();
+		}
 	}
 
 	/** Disarms the timer and forgets every entry: nothing is due any more. */
 	close(): void {
-		this.#closed = true;
 		this.#cancel?.();
 		this.#cancel = undefined;
 		this.#heap.length = 0;
 		this.#byOwner.clear();
-	}
-
-	/** Disarms the timer once nothing is queued (a top dropped otherwise leaves it: it fires and arms for the next). */
-	#disarmWhenEmpty(): void {
-		if (this.#heap.length > 0) return;
-		this.#cancel?.();
-		this.#cancel = undefined;
 	}
 
 	/** Takes `entry` out of the heap and its owner's file. */
@@ -115,32 +123,40 @@ export class Expiries<O, V> {
 		this.#down(last.slot);
 	}
 
-	/** Arms the timer for the top unless it is armed for that moment or earlier (or nothing is queued). */
-	#arm(): void {
-		if (this.#closed) return;
+	/**
+	 * Outside a batch: disarms the timer when nothing is queued, else arms it for the top unless it is armed for that
+	 * moment or earlier.
+	 */
+	#reconcile(): void {
+		if (this.#batching > 0) return;
 		const top = this.#heap[0];
-		if (top === undefined) return;
+		if (top === undefined) {
+			this.#cancel?.();
+			this.#cancel = undefined;
+			return;
+		}
 		if (this.#cancel !== undefined && this.#armedAt <= top.at) return;
 		this.#cancel?.();
 		this.#armedAt = top.at;
 		this.#cancel = this.#clock.setTimer(this.#fire, Math.max(0, top.at - this.#clock.now()));
 	}
 
-	/** The timer fired: every entry due taken out and handed back, then the timer armed for the next. */
+	/** The timer fired: every entry due taken out and handed back (one batch), then the timer armed for the next. */
 	readonly #fire = (): void => {
 		this.#cancel = undefined;
 		try {
-			const now = this.#clock.now();
-			const due: Expiry<O, V>[] = [];
-			for (let top = this.#heap[0]; top !== undefined && top.at <= now; top = this.#heap[0]) {
-				this.#drop(top);
-				due.push({ owner: top.owner, value: top.value });
-			}
-			if (due.length > 0) this.#due(due);
+			this.batch(() => {
+				const now = this.#clock.now();
+				const due: Expiry<O, V>[] = [];
+				for (let top = this.#heap[0]; top !== undefined && top.at <= now; top = this.#heap[0]) {
+					this.#drop(top);
+					due.push({ owner: top.owner, value: top.value });
+				}
+				if (due.length > 0) this.#due(due);
+			});
 		} catch (error) {
+			// The batch armed the timer for the next entry already.
 			this.#report(error);
-		} finally {
-			this.#arm();
 		}
 	};
 
@@ -197,7 +213,7 @@ export const SYSTEM_CLOCK: WorldClock = {
 			);
 			handle.unref();
 		};
-		arm(Math.max(0, delayMs));
+		arm(delayMs);
 		return () => clearTimeout(handle);
 	},
 };

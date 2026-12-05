@@ -26,7 +26,6 @@ import {
 	type P4Principal,
 	queries,
 	query,
-	type Reference,
 	SessionId,
 	str,
 	type TableItem,
@@ -154,6 +153,12 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const rows = self.table(Sessions);
 		const counts = self.document(StateCounts);
 		const things = self.get(Things, {});
+		/**
+		 * Whether a workspace of session `session`'s id exists, live or archived (a report comes from that session's own
+		 * worker, so its kind needs no check).
+		 */
+		const exists = async (session: SessionId, ctx: Ctx<P4Principal>) =>
+			(await things.archivedOf({ workspaces: [session] }, ctx)).length > 0;
 		/** Forgets session `session`: its row and its count. */
 		const forget = (session: SessionId, ctx: Ctx<P4Principal>) =>
 			self.tx(async (tx) => {
@@ -243,12 +248,12 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					}, ctx);
 				// A late report of a deleted session would make its row again: a session's first report checks it exists.
 				if (!(await store(false))) {
-					await mustExist(session, things, ctx);
+					if (!(await exists(session, ctx))) throw noSession(session);
 					await store(true);
 					// The session removed meanwhile (its removal and its `workspaceGone` may have run between the check and
 					// the write): the row made is taken back. Read after the write: the removal's commit comes before its
 					// hook.
-					if ((await things.archivedOf({ workspaces: [session] }, ctx)).length === 0) await forget(session, ctx);
+					if (!(await exists(session, ctx))) await forget(session, ctx);
 				}
 				return null;
 			},
@@ -279,14 +284,9 @@ async function checkTarget(
 	await opened.target.close(ctx);
 }
 
-/**
- * Refuses session `session` when no workspace of that id exists, live or archived (the report comes from that session's
- * own worker, so its kind needs no check).
- */
-async function mustExist(session: SessionId, things: Reference<typeof Things>, ctx: Ctx<P4Principal>): Promise<void> {
-	if ((await things.archivedOf({ workspaces: [session] }, ctx)).length === 0) {
-		throw invalid("args", `backup: no session ${session}`, { message: messages.message("noSession") });
-	}
+/** The refusal of a report of session `session`, of which no workspace exists. */
+function noSession(session: SessionId) {
+	return invalid("args", `backup: no session ${session}`, { message: messages.message("noSession") });
 }
 
 /** Whether `a` and `b` are the same state: the same kind, reason and error. */

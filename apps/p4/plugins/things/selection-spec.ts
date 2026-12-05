@@ -9,10 +9,10 @@
 //
 // A plugin registers what a screen shows as a Selection by name (`defineSelection`, served with `serveSelections`),
 // written with tokens and helpers (`kinds: [SessionWorkspace]`, `anyOf(touchedWithin(DAY), attention("working"))`) that
-// build its spec's data: without the viewer (the caller) and the scope (the workspace its list object names): a page
-// names a registered Selection, never sends a spec. A row carries the order as
-// fields of its own (`SelectionRow`'s `g`, `m1`, `n1`, `s1`, `m2`, `n2`, `s2`, `t` and its `row`, `SelectionRowOrder`),
-// so a list's kept end, which Chord keeps as those fields, is restored exactly after a restart.
+// build its spec's data: without the viewer (the caller) and the workspace (`under`, the one its list object names): a
+// page or server code names a registered Selection, never sends a spec. A row carries the order as fields of its own
+// (`SelectionRow`'s `g`, `m1`, `n1`, `s1`, `m2`, `n2`, `s2`, `t` and its `row`, `SelectionRowOrder`), so a list's kept
+// end, which Chord keeps as those fields, is restored exactly after a restart.
 //
 // Import order: `/v1` is the entry (see `contract.ts`).
 
@@ -131,7 +131,7 @@ export type Rows = Static<typeof Rows>;
  */
 const ViewRows = union([...ROWS, obj({ kind: lit("lines") })]);
 
-/** What a registered Selection says (a `ViewSpec` without its viewer and scope). */
+/** What a registered Selection says (a `ViewSpec` without its viewer and workspace). */
 const SELECTION = {
 	rows: Rows,
 	/** `here`: right in `under`; `below`: anywhere under it but inside leaves (sessions); `everything`: theirs too. */
@@ -155,7 +155,7 @@ export const ViewSpec = obj({ viewer: Viewer, under: WorkspaceId, ...SELECTION, 
 /** A view (see `ViewSpec`). */
 export type ViewSpec = Static<typeof ViewSpec>;
 
-/** What a view says besides its viewer and scope: a registered spec, or one the things layer builds. */
+/** What a view says besides its viewer and workspace: a registered spec, or one the things layer builds. */
 export type ViewShape = Omit<ViewSpec, "viewer" | "under">;
 
 /** A Selection as a plugin registers it and a page names it: its name (`<plugin>.<selection>`) and its spec. */

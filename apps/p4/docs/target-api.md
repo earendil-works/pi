@@ -2568,11 +2568,11 @@ const list = await ctx.get(SelectionList,
   it; `PI_WORKSPACE`, `""`: Pi, whatever its id, as `Workspace` takes it); `screen` is whose paging window it is (the
   page's `useScreenId()` or its own `screen`, server code a name of its own). It never names the viewer: that is always
   the hold's principal (a page sending `screen: "server"` still sees as itself).
-- **Who holds one:** a person present in `workspace`; or the server, present wherever a workspace exists, which sees
-  every row (lines and things) and has no marks (a `marked` or `unread` condition and a mark sort read every mark at
-  its fallback). A Selection of a name no plugin registers is denied (`selectionUnknown`), for the server too until a
-  plugin registers it; one whose kinds may select thing kinds is denied for anyone but an owner or the server
-  (`selectionOwners`: anyone else's things are a workspace's lists).
+- **Who holds one:** a person present in `workspace`; or the server, for any workspace id (one of no workspace is an
+  empty view), which sees every row (lines and things) and has no marks (a `marked` or `unread` condition and a mark
+  sort read every mark at its fallback). A Selection of a name no plugin registers is denied (`selectionUnknown`), for
+  the server too until a plugin registers it; one whose kinds may select thing kinds is denied for anyone but an owner
+  or the server (`selectionOwners`: anyone else's things are a workspace's lists).
 - **A time window ages out:** a row passes `touchedWithin(ms, field)` while its field is after `now - ms`, so "the last
   7 days" moves with time: the World takes a row out when its field ages past the window (an ordinary row removal its
   windows are told), checking its whole `where` again then (a row another condition of an `or` keeps stays). Time only

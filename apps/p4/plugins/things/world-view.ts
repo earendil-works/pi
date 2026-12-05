@@ -38,6 +38,7 @@ import type {
 	OrderedValueOp,
 	PartyKey,
 	PersonId,
+	SelectionRowKey,
 	ThingId,
 	ThingOrWorkspaceId,
 	WorkspaceId,
@@ -301,8 +302,8 @@ export class View {
 	}
 
 	/**
-	 * Takes spec `spec` (its registration changed: the same viewer and scope) resolved as `resolved`
-	 * (`undefined`: it no longer resolves, and holds nothing); built again by the World.
+	 * Takes spec `spec` (its registration changed: the same viewer and workspace) resolved as `resolved` (`undefined`: it
+	 * no longer resolves, and holds nothing); built again by the World.
 	 */
 	respec(spec: ViewSpec, resolved: Resolved | undefined): void {
 		this.spec = spec;
@@ -814,8 +815,9 @@ export class View {
 	 * none otherwise (time only takes rows out: a row not kept needs none).
 	 */
 	#evaluate(candidate: Candidate): Ref | undefined {
-		const ref = this.#evaluated(candidate);
+		const ref = this.#keptRef(candidate);
 		if (this.#windows.length > 0) {
+			// A kept row has its record (a link's thing, read once more from the cache: a keyed read).
 			this.#w.expire(this, candidate, ref === undefined ? undefined : this.#windowEnd(this.#rowOf(ref)!));
 		}
 		return ref;
@@ -833,8 +835,8 @@ export class View {
 		return end as EpochMs | undefined;
 	}
 
-	/** `#evaluate` without the time windows' upkeep. */
-	#evaluated(candidate: Candidate): Ref | undefined {
+	/** The record `candidate` is a row of the view by now (in scope, seen, kept by `where`), or `undefined`. */
+	#keptRef(candidate: Candidate): Ref | undefined {
 		this.counts.evaluated++;
 		const { c } = this.#w;
 		if (candidate.table === "line") {
@@ -1151,8 +1153,8 @@ function inWindow(value: number, window: Window, now: EpochMs): boolean {
 	return value + window.ms > now;
 }
 
-/** A candidate's key among a view's times (`WorldReads.expire`): a line's id, a link's `LinkKey`. */
-export function candidateKey(candidate: Candidate): string {
+/** A candidate's key among a view's times (`WorldReads.expire`): a line's id, a link's `LinkKey`, as its row's. */
+export function candidateKey(candidate: Candidate): SelectionRowKey {
 	return candidate.table === "line" ? candidate.workspace : linkKey(candidate.thing, candidate.at);
 }
 

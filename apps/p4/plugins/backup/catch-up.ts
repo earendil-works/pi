@@ -58,7 +58,6 @@ import {
 	sessionOf,
 	sleep,
 	str,
-	until,
 	untilAborted,
 	withAbortSignal,
 	withCancel,
@@ -71,7 +70,7 @@ import { BackupStore } from "./store.ts";
  * Every live session, in id order (no sort keys: the key's order, stable for paging): what the catch-up walks, held as
  * the server under Pi.
  */
-export const LiveSessions = defineSelection("backup.live-sessions", {
+const LiveSessions = defineSelection("backup.live-sessions", {
 	kinds: [SessionWorkspace],
 	depth: "everything",
 	sort: [],
@@ -393,13 +392,15 @@ export async function holdWorker(
 	}
 }
 
-/** The screen the catch-up's list of `LiveSessions` is: its own window, one per run. */
+/** The catch-up's own screen: the paging window of its list of `LiveSessions`. */
 const CATCH_UP_SCREEN = "backup.catch-up";
 
 /**
  * Walks `LiveSessions` as the server, a page at a time: holds its list for the walk, hands `page` the sessions after
- * the last page's (each once), asks `more` until nothing follows, `page` answers false or `context` aborts; lets go of
- * the list at the end. A Pi without the sessions plugin lists none.
+ * the last page's (each once), reading the list again after each page (a session that became live meanwhile, after the
+ * last one handed over, is the next page's), asks `more` only once no loaded row is left and the list says more follow;
+ * ends when nothing is left, `page` answers false or `context` aborts, letting go of the list. A Pi without the
+ * sessions plugin lists none.
  */
 export async function walkLiveSessions(
 	host: Pick<Host<P4Principal>, "root">,
@@ -415,19 +416,20 @@ export async function walkLiveSessions(
 		// A list has a window only while followed: the watch keeps it for the walk.
 		const followed = await walk.list.watch(context);
 		followed.start(async () => {});
-		await until(walk.list, (list) => list !== undefined, context);
 		try {
 			// The last row handed over: the rows after it (in key order) are the next page's.
 			let last: SelectionRowKey | undefined;
-			for (;;) {
+			while (context.abortSignal?.aborted !== true) {
 				const { rows, moreAfter } = walk.list.value;
 				const fresh = rows.slice(last === undefined ? 0 : firstAfter(rows, last));
 				if (fresh.length > 0) {
 					last = fresh.at(-1)!.row;
 					// A Selection of a workspace kind lists lines: each row's key is its workspace's id.
 					if (!(await page(fresh.map(({ row }) => sessionOf(row as WorkspaceId))))) return;
+					// The page took time (workers held): the list is read again before anything else.
+					continue;
 				}
-				if (!moreAfter || context.abortSignal?.aborted === true) return;
+				if (!moreAfter) return;
 				await walk.more(context);
 			}
 		} finally {

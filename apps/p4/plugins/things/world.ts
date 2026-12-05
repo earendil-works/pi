@@ -22,9 +22,11 @@
 //
 // The World follows every commit of the store once, with all of the caches it changed (`apply`, the store's
 // `self.subscribeCommit`), inside the commit's publication: memos dropped, views asked and told, all in that commit,
-// before the write that made it answers. A write's own checks are no question of the World's: they run in the write's
-// commit step over the caches through the step (`access-rules.ts`), so nothing here is a queue. The Agents party
-// (`AGENTS`) is an asker too: what every session's agents get in a workspace.
+// before the write that made it answers. Its one work outside a commit is time: rows its views hold through a time
+// window leave when the window ends, on the World's own timer (`world-views.ts`'s queue, `expiries.ts`; the clock comes
+// in `WorldSources.clock`). A write's own checks are no question of the World's: they run in the write's commit step
+// over the caches through the step (`access-rules.ts`), so nothing here is a queue. The Agents party (`AGENTS`) is an
+// asker too: what every session's agents get in a workspace.
 
 import {
 	type CachedChange,
@@ -87,7 +89,7 @@ import {
 	type WorkspaceAccess,
 	type WorkspaceEntries,
 } from "./rules.ts";
-import type { Selection, ViewShape, ViewSpec } from "./selection-spec.ts";
+import type { Selection, Viewer, ViewShape, ViewSpec } from "./selection-spec.ts";
 import type { SummaryReads } from "./summaries.ts";
 import { NO_PARENT } from "./tables.ts";
 import { whoMayHead } from "./who-may-lines.ts";
@@ -232,7 +234,7 @@ export type ViewSource = {
 };
 
 /** Whose eyes a registered Selection is seen with: its holder's, a person or the server. */
-export type SelectionViewer = { readonly kind: "person"; readonly person: PersonId } | { readonly kind: "server" };
+export type SelectionViewer = Extract<Viewer, { readonly kind: "person" | "server" }>;
 
 /** The World of one store object: `attach` for `Gives`, `attachGroup` for `GroupAccess`, `views` for lists. */
 export class World {

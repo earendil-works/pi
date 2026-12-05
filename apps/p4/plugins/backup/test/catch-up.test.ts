@@ -51,23 +51,39 @@ async function withSessions(
 	});
 }
 
+/**
+ * Walks the live sessions as the catch-up does (`walkLiveSessions`), failing at once when a session is handed over
+ * twice (the walk would hand it over forever).
+ */
+function walk(world: BackupWorld, page: (sessions: SessionId[]) => Promise<boolean>): Promise<void> {
+	const seen = new Set<SessionId>();
+	return walkLiveSessions(
+		world.t.host,
+		(sessions) => {
+			for (const session of sessions) {
+				assert.ok(!seen.has(session), "no session handed over twice");
+				seen.add(session);
+			}
+			return page(sessions);
+		},
+		context,
+	);
+}
+
 /** What the catch-up has pending over every page of its walk, the due and given-up sessions sorted. */
-async function pending({ t }: BackupWorld) {
+async function pending(world: BackupWorld) {
+	const { t } = world;
 	const catchUp = await t.host.get(CatchUp, {}, context);
 	const due: SessionId[] = [];
 	const givenUp: SessionId[] = [];
 	let waiting = 0;
-	await walkLiveSessions(
-		t.host,
-		async (sessions) => {
-			const page = await catchUp.pending({ sessions }, context);
-			due.push(...page.due);
-			givenUp.push(...page.givenUp);
-			waiting += page.waiting;
-			return true;
-		},
-		context,
-	);
+	await walk(world, async (sessions) => {
+		const page = await catchUp.pending({ sessions }, context);
+		due.push(...page.due);
+		givenUp.push(...page.givenUp);
+		waiting += page.waiting;
+		return true;
+	});
 	return { due: due.sort(), waiting, givenUp: givenUp.sort() };
 }
 
@@ -135,20 +151,15 @@ describe("the sessions pending", () => {
 			const more: SessionId[] = [];
 			for (let i = 0; i < 60; i++) more.push(await newSession(world, `s${i}`));
 			const pages: SessionId[][] = [];
-			await walkLiveSessions(
-				world.t.host,
-				async (sessions) => {
-					pages.push(sessions);
-					// A session made meanwhile: taken if its id sorts after the rows walked, else by a later run.
-					await newSession(world, `late${pages.length}`);
-					return true;
-				},
-				context,
-			);
+			await walk(world, async (sessions) => {
+				pages.push(sessions);
+				// A session made meanwhile: taken if its id sorts after the rows walked, else by a later run.
+				await newSession(world, `late${pages.length}`);
+				return true;
+			});
 			const walked = pages.flat();
 			assert.ok(pages.length >= 2 && pages[0]!.length === 50, `pages of ${pages.map((page) => page.length)}`);
 			assert.deepEqual(walked, [...walked].sort(), "in id order");
-			assert.equal(new Set(walked).size, walked.length, "no session handed over twice");
 			const before = sorted(a, b, ...more);
 			assert.deepEqual(
 				walked.filter((session) => before.includes(session)),
@@ -172,18 +183,31 @@ describe("the sessions pending", () => {
 		});
 	});
 
+	it("take a session live again while the last page was handed over, after its last row (Astra, round 1)", async () => {
+		await withBackup(async (world) => {
+			const [first, second] = [await newSession(world, "one"), await newSession(world, "two")].sort();
+			await archive(world, second!);
+			const store = await world.t.host.get(ThingsStore, {}, context);
+			const walked: SessionId[] = [];
+			await walk(world, async (sessions) => {
+				walked.push(...sessions);
+				// The larger id restored while the only page is handed over: the list already said nothing follows.
+				if (sessions.includes(first!))
+					await store.setArchived({ parent: world.pi, workspace: second!, archived: false }, context);
+				return true;
+			});
+			assert.deepEqual(walked, [first, second], "the session live again after the last row is walked");
+		});
+	});
+
 	it("are walked no further once a page says to stop", async () => {
 		await withSessions(async (world) => {
 			for (let i = 0; i < 60; i++) await newSession(world, `s${i}`);
 			let pages = 0;
-			await walkLiveSessions(
-				world.t.host,
-				async () => {
-					pages++;
-					return false;
-				},
-				context,
-			);
+			await walk(world, async () => {
+				pages++;
+				return false;
+			});
 			assert.equal(pages, 1);
 		});
 	});

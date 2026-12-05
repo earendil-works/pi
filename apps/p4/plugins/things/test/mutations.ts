@@ -1198,62 +1198,7 @@ const RESHAPED: Mutation[] = [
 	},
 ];
 
-/** The mutations, one per rule or fix the design names. */
 /** A Guests group's rows capped by Everyone here, no Take out trap, refusals by reason (ERNDL-1502 parts 1 and 3). */
-/** Selections for server code and time windows (ERNDL-1541). */
-const SERVER_SELECTIONS: readonly Mutation[] = [
-	{
-		rule: "ERNDL-1541: the server holds a Selection",
-		file: `${T}/selection-list.ts`,
-		find:
-			'\tif (principal.kind === "server")\n' +
-			"\t\treturn self.derive([selections], ([views]) => (views.has(selection) ? PRESENT : UNKNOWN));\n",
-		replace: "",
-		tests: [`${T}/test/selection-list.test.ts`],
-		fails: "a Selection is a person's or the server's",
-	},
-	{
-		rule: "ERNDL-1541: the server is denied a name no plugin registers",
-		file: `${T}/selection-list.ts`,
-		find: "views.has(selection) ? PRESENT : UNKNOWN",
-		replace: "PRESENT",
-		tests: [`${T}/test/selection-list.test.ts`],
-		fails: "refused with selectionUnknown",
-	},
-	{
-		rule: "ERNDL-1541: a row is inside its time window while its field is after now less the window",
-		file: `${T}/world-view.ts`,
-		find: "return value + window.ms > now;",
-		replace: "return value > now;",
-		tests: [`${T}/test/world-views.test.ts`],
-		fails: "inside the window at 1000: 900 and 750",
-	},
-	{
-		rule: "ERNDL-1541: a row kept through a window is due again at the window's end",
-		file: `${T}/world-view.ts`,
-		find: "return end as EpochMs | undefined;",
-		replace: "return undefined;",
-		tests: [`${T}/test/world-views.test.ts`],
-		fails: "the two rows kept through the window are queued",
-	},
-	{
-		rule: "ERNDL-1541: the timer is armed again for an earlier top",
-		file: `${T}/expiries.ts`,
-		find: "if (this.#cancel !== undefined && this.#armedAt <= top.at) return;",
-		replace: "if (this.#cancel !== undefined) return;",
-		tests: [`${T}/test/expiries.test.ts`],
-		fails: "armed again for an earlier top only",
-	},
-	{
-		rule: "ERNDL-1541: a member change rebuilds no view of a viewer who sees every line",
-		file: `${T}/world-views.ts`,
-		find: "if (state.owner && party !== undefined) continue;",
-		replace: "void party;",
-		tests: [`${T}/test/world-views.test.ts`],
-		fails: "the server's and the owner's views are not built again",
-	},
-];
-
 const GUESTS_ROWS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1502: a Guests group's given rows are capped by Everyone's",
@@ -1395,6 +1340,76 @@ const GUESTS_ROWS: readonly Mutation[] = [
 	},
 ];
 
+/** Selections for server code and time windows (ERNDL-1541). */
+const SERVER_SELECTIONS: readonly Mutation[] = [
+	{
+		rule: "ERNDL-1541: the server holds a Selection",
+		file: `${T}/selection-list.ts`,
+		find:
+			'\tif (principal.kind === "server")\n' +
+			"\t\treturn self.derive([selections], ([views]) => (views.has(selection) ? PRESENT : UNKNOWN));\n",
+		replace: "",
+		tests: [`${T}/test/selection-list.test.ts`],
+		fails: "a Selection is a person's or the server's",
+	},
+	{
+		rule: "ERNDL-1541: the server is denied a name no plugin registers",
+		file: `${T}/selection-list.ts`,
+		find: "views.has(selection) ? PRESENT : UNKNOWN",
+		replace: "PRESENT",
+		tests: [`${T}/test/selection-list.test.ts`],
+		fails: "refused with selectionUnknown",
+	},
+	{
+		rule: "ERNDL-1541: a row is inside its time window while its field is after now less the window",
+		file: `${T}/world-view.ts`,
+		find: "return value + window.ms > now;",
+		replace: "return value > now;",
+		tests: [`${T}/test/world-views.test.ts`],
+		fails: "inside the window at 1000: 900 and 750",
+	},
+	{
+		rule: "ERNDL-1541: a row kept through a window is due again at the window's end",
+		file: `${T}/world-view.ts`,
+		find: "return end as EpochMs | undefined;",
+		replace: "return undefined;",
+		tests: [`${T}/test/world-views.test.ts`],
+		fails: "the two rows kept through the window are queued",
+	},
+	{
+		rule: "ERNDL-1541: the timer is armed again for an earlier top",
+		file: `${T}/expiries.ts`,
+		find: "if (this.#cancel !== undefined && this.#armedAt <= top.at) return;",
+		replace: "if (this.#cancel !== undefined) return;",
+		tests: [`${T}/test/expiries.test.ts`],
+		fails: "armed again for an earlier top only",
+	},
+	{
+		rule: "ERNDL-1541: a batch of changes reconciles the timer once",
+		file: `${T}/expiries.ts`,
+		find: "\t\tif (this.#batching > 0) return;\n",
+		replace: "",
+		tests: [`${T}/test/expiries.test.ts`],
+		fails: "one timer for the batch, at its earliest entry",
+	},
+	{
+		rule: "ERNDL-1541: a view's build is one batch of time-window entries",
+		file: `${T}/world-views.ts`,
+		find: "\t\tthis.#expiries.batch(() => view.build());\n\t\tthis.#views.add(view);\n\t\tthis.#byId.set(id, view);",
+		replace: "\t\tview.build();\n\t\tthis.#views.add(view);\n\t\tthis.#byId.set(id, view);",
+		tests: [`${T}/test/world-views.test.ts`],
+		fails: "one timer armed for the build",
+	},
+	{
+		rule: "ERNDL-1541: a member change rebuilds no view of a viewer who sees every line",
+		file: `${T}/world-views.ts`,
+		find: "if (state.owner && party !== undefined) continue;",
+		replace: "void party;",
+		tests: [`${T}/test/world-views.test.ts`],
+		fails: "the server's and the owner's views are not built again",
+	},
+];
+
 /** The newcomer names themself (ERNDL-1502 part 2). */
 const NEWCOMER: readonly Mutation[] = [
 	{
@@ -1515,6 +1530,7 @@ const OWNERS: readonly Mutation[] = [
 	},
 ];
 
+/** The mutations, one per rule or fix the design names. */
 const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the World's views: a group viewer is counted as a party of its group alone",

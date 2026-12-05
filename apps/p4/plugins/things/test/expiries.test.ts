@@ -1,6 +1,7 @@
 // The World's timer queue (`expiries.ts`): entries handed back once due, earliest first, each once; an entry set again
 // moves (never twice), one set to none or an owner's drop takes it out; one timer, armed for the top, again only for an
-// earlier one; a failure while handing back is reported and the next due still fires; `close` disarms. The system
+// earlier one, once for a batch of changes; a failure while handing back is reported and the next due still fires;
+// `close` disarms. The system
 // clock waits out a delay past `setTimeout`'s limit in steps (node's mocked timers).
 
 import assert from "node:assert/strict";
@@ -110,14 +111,35 @@ describe("the timer", () => {
 		assert.equal(handed.length, 2);
 	});
 
-	it("is disarmed by close, and nothing is due after", () => {
+	it("is disarmed by close", () => {
 		const { clock, expiries, handed } = queue();
 		expiries.set("v", "a", "row a", at(10));
 		expiries.close();
 		assert.equal(clock.armed, 0);
-		expiries.set("v", "b", "row b", at(20));
 		clock.advance(100);
 		assert.deepEqual(handed, []);
+	});
+
+	it("is reconciled once after a batch: one timer armed for its earliest entry", () => {
+		const clock = new FakeClock(0);
+		const armed: number[] = [];
+		const expiries = new Expiries<string, string>(
+			{
+				now: clock.now,
+				setTimer: (callback, delayMs) => {
+					armed.push(delayMs);
+					return clock.setTimer(callback, delayMs);
+				},
+			},
+			() => {},
+			() => {},
+		);
+		expiries.batch(() => {
+			for (let i = 100; i > 0; i--) expiries.set("v", `k${i}`, `row ${i}`, at(i));
+		});
+		assert.deepEqual(armed, [1], "one timer for the batch, at its earliest entry");
+		expiries.batch(() => expiries.dropOwner("v"));
+		assert.equal(clock.armed, 0);
 	});
 });
 
