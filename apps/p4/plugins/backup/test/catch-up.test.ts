@@ -148,7 +148,7 @@ describe("the sessions pending", () => {
 			const walked = pages.flat();
 			assert.ok(pages.length >= 2 && pages[0]!.length === 50, `pages of ${pages.map((page) => page.length)}`);
 			assert.deepEqual(walked, [...walked].sort(), "in id order");
-			assert.equal(new Set(walked).size, walked.length, "each once");
+			assert.equal(new Set(walked).size, walked.length, "no session handed over twice");
 			const before = sorted(a, b, ...more);
 			assert.deepEqual(
 				walked.filter((session) => before.includes(session)),

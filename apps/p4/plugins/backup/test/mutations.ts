@@ -24,6 +24,30 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${B}/test/ids.test.ts`],
 		types: true,
 	},
+	{
+		rule: "ERNDL-1541: the catch-up's walk hands each live session over once",
+		file: `${B}/catch-up.ts`,
+		find: "if (rows[middle]!.row <= key) low = middle + 1;",
+		replace: "if (rows[middle]!.row < key) low = middle + 1;",
+		tests: [`${B}/test/catch-up.test.ts`],
+		fails: "no session handed over twice",
+	},
+	{
+		rule: "ERNDL-1541: the catch-up's walk pages on while the list says more follow",
+		file: `${B}/catch-up.ts`,
+		find: "if (!moreAfter || context.abortSignal?.aborted === true) return;",
+		replace: "return;",
+		tests: [`${B}/test/catch-up.test.ts`],
+		fails: "pages of",
+	},
+	{
+		rule: "ERNDL-1541: a report of a session that never existed is refused",
+		file: `${B}/store.ts`,
+		find: "if ((await things.archivedOf({ workspaces: [session] }, ctx)).length === 0) {",
+		replace: "if (false) {",
+		tests: [`${B}/test/store.test.ts`],
+		fails: "refused: noSession",
+	},
 ];
 
 await mutate(MUTATIONS);

@@ -23,6 +23,7 @@ import {
 import { ServerRuntime, type SessionSyncStore } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
+import { ThingsStore } from "../../things/contract.server.ts";
 import { refused } from "../../things/test/kind-server.ts";
 import { CatchUp } from "../catch-up.ts";
 import {
@@ -100,14 +101,19 @@ describe("a session's reported state", () => {
 		});
 	});
 
-	it("is refused for a session that does not exist, and makes no row", async () => {
+	it("is refused for a session that does not exist, or no longer does, and makes no row", async () => {
 		await withBackup(async (world) => {
 			// Reviewers' reproduction (p3, 2026-11-27): a late report of a deleted session made its row again.
-			await assert.rejects(
-				report(world, ids.session("nope"), { state: { kind: "synced" }, reportedAt: ids.epochMs(1) }),
-				(error) => isChordError(error, "invalid"),
-			);
-			assert.equal(await stateOf(world, ids.session("nope")), undefined);
+			const removed = await newSession(world, "removed");
+			await (await world.t.host.get(ThingsStore, {}, context)).removeWorkspace({ workspace: removed }, context);
+			for (const session of [ids.session("nope"), removed]) {
+				await assert.rejects(
+					report(world, session, { state: { kind: "synced" }, reportedAt: ids.epochMs(1) }),
+					(error) => isChordError(error, "invalid"),
+					"refused: noSession",
+				);
+				assert.equal(await stateOf(world, session), undefined);
+			}
 		});
 	});
 });

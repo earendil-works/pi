@@ -1978,14 +1978,14 @@ describe("a view's time windows", () => {
 		// At 1000, a window of 300: 900 and 750 in, 650 out.
 		await touched(p, { s1: 900, s2: 750, s3: 650 });
 		const view = p.world.views.open("recent", recent);
-		assert.deepEqual(view.rows.map(keyOfRef), ["s1", "s2"]);
-		assert.equal(p.world.views.held().expiring, 2);
+		assert.deepEqual(view.rows.map(keyOfRef), ["s1", "s2"], "inside the window at 1000: 900 and 750");
+		assert.equal(p.world.views.held().expiring, 2, "the two rows kept through the window are queued");
 		const told: ViewOp[] = [];
 		view.observers.add((op) => told.push(op));
 		p.clock.advance(49);
 		assert.deepEqual(view.rows.map(keyOfRef), ["s1", "s2"], "s2's window ends at 1050");
 		p.clock.advance(1);
-		assert.deepEqual(view.rows.map(keyOfRef), ["s1"]);
+		assert.deepEqual(view.rows.map(keyOfRef), ["s1"], "s2 left as its window ended at 1050");
 		assert.deepEqual(told, [["p", [], 1, 1, []]]);
 		assert.equal(p.world.views.held().expiring, 1);
 		p.clock.advance(150);
@@ -2169,7 +2169,7 @@ describe("the server's views, and a viewer who sees every line", () => {
 		const before = [server, owner, cy].map((view) => view.counts.evaluated);
 		await p.write((tx) => p.put.member(tx, ids.workspace("coding"), { kind: "everyone" }));
 		const after = [server, owner, cy].map((view, i) => view.counts.evaluated - before[i]!);
-		assert.deepEqual(after.slice(0, 2), [0, 0]);
+		assert.deepEqual(after.slice(0, 2), [0, 0], "the server's and the owner's views are not built again");
 		assert.ok(after[2]! > 0, "a person's view is built again");
 		assert.deepEqual(server.rows.map(keyOfRef), ["s1", "s2", "s3"]);
 	});

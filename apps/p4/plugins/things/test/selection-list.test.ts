@@ -184,10 +184,16 @@ const names = (rows: readonly SelectionRow[]) => rows.map(({ name }) => name);
 
 /** Whether `promise` was refused as denied (`forbidden`), its message's key `key`. */
 async function denied(promise: Promise<unknown>, key: string): Promise<void> {
-	await assert.rejects(promise, (error: unknown) => {
-		const message = isChordError(error) ? (error.details as { message?: { key?: string } } | undefined) : undefined;
-		return isChordError(error) && error.code === "forbidden" && message?.message?.key === key;
-	});
+	await assert.rejects(
+		promise,
+		(error: unknown) => {
+			const message = isChordError(error)
+				? (error.details as { message?: { key?: string } } | undefined)
+				: undefined;
+			return isChordError(error) && error.code === "forbidden" && message?.message?.key === key;
+		},
+		`refused with ${key}`,
+	);
 }
 
 describe("who holds a World view", () => {

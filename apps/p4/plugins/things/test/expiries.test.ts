@@ -93,7 +93,7 @@ describe("the timer", () => {
 		spied.set("v", "a", "a", at(50));
 		spied.set("v", "b", "b", at(80));
 		spied.set("v", "c", "c", at(20));
-		assert.deepEqual(armed, [50, 20]);
+		assert.deepEqual(armed, [50, 20], "armed again for an earlier top only");
 		assert.equal(clock.armed, 1);
 		spied.dropOwner("v");
 		assert.equal(clock.armed, 0);
