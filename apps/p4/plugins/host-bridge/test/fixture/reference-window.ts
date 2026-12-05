@@ -35,7 +35,8 @@ export type WindowEvent =
 	// The app's `hello` script ran without error. Not `said`: that comes at the send, before the script ran, since a
 	// page's `ready` may arrive before the script's completion and is compared with the number said.
 	| { readonly kind: "delivered" }
-	| { readonly kind: "signedInPage"; readonly signedIn: boolean }
+	// The page says it has no sign-in (the bridge's `signedOut`, capability `signIn`).
+	| { readonly kind: "signedOut" }
 	| { readonly kind: "signInStarted"; readonly route?: string }
 	| { readonly kind: "crashed" }
 	| { readonly kind: "browserGone"; readonly route?: string }
@@ -47,17 +48,7 @@ export type WindowEvent =
 /** What the window asks its app to do. `load` loads the Pi's origin with `route`. */
 export type WindowEffect =
 	| {
-			readonly kind:
-				| "ask"
-				| "wait"
-				| "open"
-				| "check"
-				| "redeem"
-				| "reload"
-				| "recreate"
-				| "hello"
-				| "giveAgain"
-				| "checkSignedIn";
+			readonly kind: "ask" | "wait" | "open" | "check" | "redeem" | "reload" | "recreate" | "hello" | "giveAgain";
 	  }
 	| { readonly kind: "load"; readonly route: string };
 
@@ -193,7 +184,7 @@ export class ReferenceWindow {
 			case "committed":
 				this.#follow(event);
 				this.#to("loading");
-				return event.document ? [{ kind: "hello" }, { kind: "checkSignedIn" }] : [{ kind: "hello" }];
+				return [{ kind: "hello" }];
 			case "navigationStarted":
 			case "navigationEnded":
 			case "delivered":
@@ -203,9 +194,10 @@ export class ReferenceWindow {
 				this.#to("shown");
 				this.#recovered = false;
 				return [];
-			case "signedInPage":
-				// Only about a document of the Pi that is there: a crashed or replaced one's late answer counts for nothing.
-				if (!event.signedIn && (this.#state === "shown" || this.#document)) this.#to("signedOut");
+			case "signedOut":
+				// From a document of Pi that is there: one a crash or a reload replaced counts for nothing, and the new
+				// document's commit asks it again.
+				if (this.#state === "shown" || this.#document) this.#to("signedOut");
 				return [];
 			case "scriptFailed":
 				return this.#scriptFailed();

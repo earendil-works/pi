@@ -4,32 +4,35 @@
 // trace; the stand-in checks messages with the page's own `checkValue`, its validator compiled once per schema. In
 // Chromium (only when asked: `P4_BROWSER_TESTS=1` with `CHROMIUM_BIN`): the stand-in in an app paints p4's
 // canvas, says `hello`, applies the host's `hello`, shows its values and says `ready` with their number, and a host's
-// change is applied.
+// change is applied. The signed-out page's script, which every page's HTML carries, holds no schema code (its rules:
+// `signed-out.test.ts`).
 
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
-import { extname } from "node:path";
 import { after, before, describe, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import { num, checkValue as pageCheck } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, Browser } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, type Browser } from "@earendil-works/p4/v1/testing";
 import { isRouteKey, readHostMessage, readPageMessage } from "../bridge.ts";
 import { fixtureFiles } from "./fixture/build.ts";
 import { HOST_MESSAGES, PAGE_MESSAGES, ROUTE_KEYS, TRACES, WINDOW_TRACES } from "./fixture/conformance.ts";
 import { ReferenceHost } from "./fixture/reference-host.ts";
 import { ReferenceWindow } from "./fixture/reference-window.ts";
 import { checkValue as standInCheck } from "./fixture/shim-v1.ts";
-
-/** The fixture's folder. */
-const FIXTURE = fileURLToPath(new URL("./fixture/", import.meta.url));
+import { appBrowser, FIXTURE, type Served, serveFixture } from "./fixture-pages.ts";
 
 describe("the shared fixture", () => {
 	it("is committed as a fresh build makes it", async () => {
 		for (const [name, text] of Object.entries(await fixtureFiles())) {
 			assert.equal(await readFile(`${FIXTURE}${name}`, "utf8"), text, `${name} is stale: run fixture/build.ts`);
 		}
+	});
+
+	it("carries no schema code in the signed-out page's script, which every page's HTML holds", async () => {
+		const script = await readFile(`${FIXTURE}stand-in-signed-out.js`, "utf8");
+		assert.doesNotMatch(script, /checkValue|Compiler/, "no schema validator");
+		// The signed-out stand-in's bundle is that script and a few lines that render (about 8k characters formatted;
+		// the page's bridge with its schemas is about 115k): a schema module an import pulled in would far exceed it.
+		assert.ok(script.length < 12_000, `${script.length} characters`);
 	});
 
 	it("holds the conformance cases as they are written, character for character", async () => {
@@ -105,32 +108,19 @@ describe("the conformance cases", () => {
 });
 
 describe("the stand-in in an app", { skip: BROWSER_SKIP }, () => {
-	let server: Server;
+	let fixture: Served;
 	let origin: string;
 	let browser: Browser;
 
 	before(async () => {
-		server = createServer(async (request, response) => {
-			const name = new URL(request.url ?? "/", "http://x").pathname.slice(1) || "stand-in.html";
-			try {
-				const body = await readFile(`${FIXTURE}${name}`);
-				response.writeHead(200, { "content-type": TYPES[extname(name)] ?? "application/octet-stream" });
-				response.end(body);
-			} catch {
-				response.writeHead(404).end();
-			}
-		});
-		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-		origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-		browser = await Browser.start();
-		// An app as the spec has it: WebKit's handler records the page's messages and answers its `hello` with the
-		// host's, numbered, with the pointer capability.
-		await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: APP });
+		fixture = await serveFixture();
+		origin = fixture.origin;
+		browser = await appBrowser();
 	});
 
 	after(async () => {
 		await browser?.close();
-		await new Promise((resolve) => server?.close(resolve));
+		await fixture?.close();
 	});
 
 	it("says hello, applies the host's hello, shows its values and says ready with their number; a change is applied", async () => {
@@ -157,27 +147,3 @@ describe("the stand-in in an app", { skip: BROWSER_SKIP }, () => {
 		assert.equal((await browser.evaluate<unknown[]>("window.__sent")).length, 2, "a change is not answered");
 	});
 });
-
-/** Content types of the fixture's files. */
-const TYPES: Record<string, string> = {
-	".html": "text/html; charset=utf-8",
-	".js": "text/javascript; charset=utf-8",
-	".json": "application/json",
-};
-
-/** The app's stand-in, run before the page's scripts (see the test's `before`). */
-const APP = `(() => {
-	window.__sent = [];
-	window.__values = {
-		insets: { top: 52, right: 0, bottom: 0, left: 0 },
-		titlebarArea: { x: 80, y: 0, width: 920, height: 52 },
-		regions: [{ id: "window-controls", x: 19, y: 19, width: 52, height: 14 }],
-	};
-	let sequence = 0;
-	window.webkit = { messageHandlers: { piHost: { postMessage: (message) => {
-		window.__sent.push(JSON.parse(JSON.stringify(message)));
-		if (message.kind !== "hello") return;
-		const detail = { kind: "hello", version: 1, sequence: ++sequence, values: window.__values, capabilities: ["pointer"] };
-		setTimeout(() => dispatchEvent(new CustomEvent("pi-host", { detail })), 0);
-	} } } };
-})()`;

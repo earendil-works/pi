@@ -12,9 +12,10 @@
 //   page → host  bye         {}                                    this document's bridge ends
 //
 // Capabilities, which the host names in its `hello` and the page uses only then: `pointer` (the apps: the page answers
-// the host's pointer in the titlebar area with the control there, `controls.ts`) and `route` (Radius: the page reports
-// its route, the host moves it with `navigate`, `route.ts`). The values may carry `linkBase` (Radius: where links
-// opened outside the page go, `links.ts`).
+// the host's pointer in the titlebar area with the control there, `controls.ts`), `route` (Radius: the page reports
+// its route, the host moves it with `navigate`, `route.ts`) and `signIn` (the host can sign the person in: a page with
+// no sign-in says `signedOut` before its `ready`, `signed-out.ts`). The values may carry `linkBase` (Radius: where
+// links opened outside the page go, `links.ts`).
 //
 // Every message says `version`. A message in another version is ignored quietly, a kind this side does not know too
 // (a capability's message reaching a side that does not speak it); a known kind that does not fit is ignored and
@@ -35,27 +36,7 @@ import {
 	str,
 	union,
 } from "@earendil-works/p4/v1";
-
-/** The bridge's version, which every message says. */
-export const VERSION = 1;
-
-/**
- * Whether `value`, whatever the other side sent, says this bridge's version (a trust boundary: a message in another
- * version is ignored quietly, before its shape is checked).
- */
-export function inThisVersion(value: unknown): boolean {
-	// Feature detection at the trust boundary: the version is the one field every version's messages keep.
-	return typeof value === "object" && value !== null && "version" in value && value.version === VERSION;
-}
-
-/** The envelope's channel on the framed transport (`postMessage`). */
-export const CHANNEL = "pi-host";
-
-/** The event the app dispatches on `window` with each of its messages. */
-export const HOST_EVENT = "pi-host";
-
-/** The name of the app's WebKit message handler (the macOS app; WebView2's channel has no name). */
-export const HANDLER = "piHost";
+import { CAPABILITIES_MAX, CAPABILITY_NAME_MAX, type CHANNEL, inThisVersion, VERSION } from "./wire.ts";
 
 /** Any length or position: bounded, so a value no window has (and `Infinity`) is malformed. */
 const Length = num({ min: 0, max: 100_000 });
@@ -120,7 +101,7 @@ export const RouteEntry = union([lit("push"), lit("replace")]);
 export type RouteEntry = Static<typeof RouteEntry>;
 
 /** The capabilities this page speaks (a host may name others: the page ignores them). */
-export type Capability = "pointer" | "route";
+export type Capability = "pointer" | "route" | "signIn";
 
 /**
  * The host's message to the page: its `hello` (the values numbered `sequence`, the capabilities it speaks; the page
@@ -134,7 +115,7 @@ export const HostMessage = union([
 		version: lit(VERSION),
 		sequence: Sequence,
 		values: Values,
-		capabilities: arr(str({ min: 1, max: 64 }), { max: 16 }),
+		capabilities: arr(str({ min: 1, max: CAPABILITY_NAME_MAX }), { max: CAPABILITIES_MAX }),
 	}),
 	obj({ kind: lit("values"), version: lit(VERSION), sequence: Sequence, values: Values }),
 	obj({ kind: lit("pointer"), version: lit(VERSION), ask: Sequence, at: union([Point, nul()]) }),
@@ -149,7 +130,7 @@ export type HostMessage = Static<typeof HostMessage>;
  * applied and a frame with them on screen; `appearance`, the preference changed; `bye`, this document's bridge ends
  * (the document is hidden, or the plugin stops); `pointer`, the control at the point of the host's pointer numbered
  * `ask` or none (capability `pointer`); `route`, where the page is, its title, and whether its move added a history
- * entry (capability `route`).
+ * entry (capability `route`); `signedOut`, the page has no sign-in (capability `signIn`).
  */
 export const PageMessage = union([
 	obj({ kind: lit("hello"), version: lit(VERSION), appearance: Appearance }),
@@ -164,6 +145,7 @@ export const PageMessage = union([
 		control: union([Rect, nul()]),
 	}),
 	obj({ kind: lit("route"), version: lit(VERSION), key: Key, title: str({ max: TITLE_MAX }), entry: RouteEntry }),
+	obj({ kind: lit("signedOut"), version: lit(VERSION) }),
 ]);
 
 /** The page's message to the host. */
@@ -225,6 +207,7 @@ const PAGE_KINDS: ReadonlySet<string> = new Set<PageMessage["kind"]>([
 	"bye",
 	"pointer",
 	"route",
+	"signedOut",
 ]);
 
 /** `value` read against `schema`, a message of one of `kinds` in this version. */

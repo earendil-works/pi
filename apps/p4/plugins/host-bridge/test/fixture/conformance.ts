@@ -215,6 +215,9 @@ export const PAGE_MESSAGES: readonly MessageCase[] = [
 		expect: "take",
 	},
 	{ name: "route without its entry", message: { kind: "route", version: 1, key: "/", title: "" }, expect: "report" },
+	{ name: "signed out", message: { kind: "signedOut", version: 1 }, expect: "take" },
+	{ name: "signed out with a field more", message: { kind: "signedOut", version: 1, why: "x" }, expect: "report" },
+	{ name: "signed out in another version", message: { kind: "signedOut", version: 2 }, expect: "ignore" },
 	{ name: "hello in another version", message: { kind: "hello", version: 2 }, expect: "foreign" },
 	{
 		name: "hello in another version, whatever it holds",
@@ -426,7 +429,7 @@ const giveAgain: WindowEffect = { kind: "giveAgain" };
 const sayHello: WindowEffect = { kind: "hello" };
 const load = (route: string): WindowEffect => ({ kind: "load", route });
 const COMMITTED: WindowEvent = { kind: "committed", document: true, settled: true };
-const COMMIT_EFFECTS: readonly WindowEffect[] = [sayHello, { kind: "checkSignedIn" }];
+const COMMIT_EFFECTS: readonly WindowEffect[] = [sayHello];
 
 /** From `connecting` to the kept sign-in found valid and the route loaded (`recovered` throughout as given). */
 function signIn(route: string, recovered = false): WindowTraceStep[] {
@@ -567,17 +570,6 @@ export const WINDOW_TRACES: readonly WindowTrace[] = [
 			at({ kind: "showAnyway" }, state("shown")),
 			// The notReady fallback cleared the retry: the next failure asks a fresh hello.
 			at({ kind: "scriptFailed" }, state("shown"), sayHello),
-		],
-	},
-	{
-		name: "a late signed-in check of a crashed document counts for nothing: the reload's page is shown",
-		apps: "both",
-		steps: [
-			...signIn("/"),
-			...show(),
-			at({ kind: "crashed" }, state("loading", true), giveAgain, { kind: "reload" }),
-			at({ kind: "signedInPage", signedIn: false }, state("loading", true)),
-			...show(true),
 		],
 	},
 	{
@@ -785,13 +777,35 @@ export const WINDOW_TRACES: readonly WindowTrace[] = [
 		],
 	},
 	{
-		name: "the page signed out: Sign in starts a sign-in with the kept route",
+		name: "a page with no sign-in says signedOut before its ready: the signed-out cover stays",
+		apps: "both",
+		steps: [
+			...signIn("/"),
+			at(COMMITTED, state("loading"), ...COMMIT_EFFECTS),
+			at({ kind: "signedOut" }, state("signedOut")),
+			at({ kind: "ready" }, state("signedOut")),
+			at({ kind: "signInStarted" }, state("connecting"), giveAgain, ask),
+		],
+	},
+	{
+		name: "a late signedOut of a crashed document counts for nothing: the reload's page is shown",
+		apps: "both",
+		steps: [
+			...signIn("/"),
+			...show(),
+			at({ kind: "crashed" }, state("loading", true), giveAgain, { kind: "reload" }),
+			at({ kind: "signedOut" }, state("loading", true)),
+			...show(true),
+		],
+	},
+	{
+		name: "the page says it has no sign-in: the signed-out cover; Sign in starts a sign-in with the kept route",
 		apps: "both",
 		route: "/w/pi",
 		steps: [
 			...signIn("/w/pi"),
 			...show(),
-			at({ kind: "signedInPage", signedIn: false }, state("signedOut")),
+			at({ kind: "signedOut" }, state("signedOut")),
 			at({ kind: "crashed" }, state("signedOut")),
 			at({ kind: "signInStarted" }, state("connecting"), giveAgain, ask),
 			...signIn("/w/pi"),

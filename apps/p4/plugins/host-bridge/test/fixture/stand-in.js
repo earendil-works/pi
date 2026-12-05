@@ -2280,14 +2280,18 @@
 		console.error(`${what}: ${typeof error === "string" ? error : String(error)}`);
 	}
 
-	// plugins/host-bridge/bridge.ts
+	// plugins/host-bridge/wire.ts
 	var VERSION = 1;
-	function inThisVersion(value) {
-		return typeof value === "object" && value !== null && "version" in value && value.version === VERSION;
-	}
 	var CHANNEL = "pi-host";
 	var HOST_EVENT = "pi-host";
 	var HANDLER = "piHost";
+	var CAPABILITIES_MAX = 16;
+	var CAPABILITY_NAME_MAX = 64;
+	function inThisVersion(value) {
+		return typeof value === "object" && value !== null && "version" in value && value.version === VERSION;
+	}
+
+	// plugins/host-bridge/bridge.ts
 	var Length = num2({ min: 0, max: 1e5 });
 	var Rect = obj2({ x: Length, y: Length, width: Length, height: Length });
 	var Point = obj2({ x: Length, y: Length });
@@ -2314,7 +2318,7 @@
 			version: lit2(VERSION),
 			sequence: Sequence,
 			values: Values,
-			capabilities: arr2(str2({ min: 1, max: 64 }), { max: 16 }),
+			capabilities: arr2(str2({ min: 1, max: CAPABILITY_NAME_MAX }), { max: CAPABILITIES_MAX }),
 		}),
 		obj2({ kind: lit2("values"), version: lit2(VERSION), sequence: Sequence, values: Values }),
 		obj2({ kind: lit2("pointer"), version: lit2(VERSION), ask: Sequence, at: union2([Point, nul2()]) }),
@@ -2339,6 +2343,7 @@
 			title: str2({ max: TITLE_MAX }),
 			entry: RouteEntry,
 		}),
+		obj2({ kind: lit2("signedOut"), version: lit2(VERSION) }),
 	]);
 	function readHostMessage(value) {
 		const reading = read(value, HOST_KINDS, HostMessage);
@@ -2548,6 +2553,62 @@
 		const x = Math.floor(left);
 		const y = Math.floor(top);
 		return { x, y, width: Math.ceil(right) - x, height: Math.ceil(bottom) - y };
+	}
+
+	// plugins/host-bridge/frames.ts
+	function whenShown(done) {
+		if (!PerformanceObserver.supportedEntryTypes.includes("paint")) return whenRendered(done);
+		let cancelFrames = () => {};
+		const paints = new PerformanceObserver((list, observer) => {
+			if (list.getEntriesByName("first-contentful-paint").length === 0) return;
+			observer.disconnect();
+			cancelFrames = afterFrames(1, done);
+		});
+		paints.observe({ type: "paint", buffered: true });
+		return () => {
+			paints.disconnect();
+			cancelFrames();
+		};
+	}
+	function whenRendered(done) {
+		let cancel = () => {};
+		const parsed = () => {
+			cancel = whenRootRendered(document.getElementById("root"), done);
+		};
+		if (document.readyState !== "loading") parsed();
+		else {
+			document.addEventListener("DOMContentLoaded", parsed, { once: true });
+			cancel = () => document.removeEventListener("DOMContentLoaded", parsed);
+		}
+		return () => cancel();
+	}
+	function whenRootRendered(root, done) {
+		let cancelFrames = () => {};
+		const rendered = new MutationObserver(() => {
+			if (root.firstChild === null) return;
+			rendered.disconnect();
+			cancelFrames = afterFrames(2, done);
+		});
+		if (root.firstChild === null) rendered.observe(root, { childList: true });
+		else cancelFrames = afterFrames(2, done);
+		return () => {
+			rendered.disconnect();
+			cancelFrames();
+		};
+	}
+	function afterFrames(count, done) {
+		let frame = 0;
+		let timer;
+		const step = (left) => {
+			frame = requestAnimationFrame(() => {
+				timer = setTimeout(() => (left > 1 ? step(left - 1) : done()), 0);
+			});
+		};
+		step(count);
+		return () => {
+			cancelAnimationFrame(frame);
+			clearTimeout(timer);
+		};
 	}
 
 	// plugins/host-bridge/links.ts
@@ -2947,7 +3008,7 @@
 		#send(message) {
 			this.#transport.send(message);
 		}
-		/** Takes a message from the host on `origin` (a trust boundary); the message when it was valid (`transport.ts`). */
+		/** Takes a message from the host on `origin` (a trust boundary); its kind when it was taken (`transport.ts`). */
 		#received(message, origin) {
 			const reading = readHostMessage(message);
 			if (reading.kind === "report") {
@@ -3038,49 +3099,6 @@
 			this.#send({ kind: "ready", version: VERSION, sequence: this.#sequence });
 		}
 	};
-	function whenShown(done) {
-		if (!PerformanceObserver.supportedEntryTypes.includes("paint")) return whenRendered(done);
-		let cancelFrames = () => {};
-		const paints = new PerformanceObserver((list, observer) => {
-			if (list.getEntriesByName("first-contentful-paint").length === 0) return;
-			observer.disconnect();
-			cancelFrames = afterFrames(1, done);
-		});
-		paints.observe({ type: "paint", buffered: true });
-		return () => {
-			paints.disconnect();
-			cancelFrames();
-		};
-	}
-	function whenRendered(done) {
-		const root = document.getElementById("root");
-		let cancelFrames = () => {};
-		const rendered = new MutationObserver(() => {
-			if (root.firstChild === null) return;
-			rendered.disconnect();
-			cancelFrames = afterFrames(2, done);
-		});
-		if (root.firstChild === null) rendered.observe(root, { childList: true });
-		else cancelFrames = afterFrames(2, done);
-		return () => {
-			rendered.disconnect();
-			cancelFrames();
-		};
-	}
-	function afterFrames(count, done) {
-		let frame = 0;
-		let timer;
-		const step = (left) => {
-			frame = requestAnimationFrame(() => {
-				timer = setTimeout(() => (left > 1 ? step(left - 1) : done()), 0);
-			});
-		};
-		step(count);
-		return () => {
-			cancelAnimationFrame(frame);
-			clearTimeout(timer);
-		};
-	}
 
 	// plugins/host-bridge/test/fixture/stand-in.ts
 	var PROPERTIES2 = {

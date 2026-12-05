@@ -359,6 +359,13 @@
 			"message": { "kind": "route", "version": 1, "key": "/", "title": "" },
 			"expect": "report"
 		},
+		{ "name": "signed out", "message": { "kind": "signedOut", "version": 1 }, "expect": "take" },
+		{
+			"name": "signed out with a field more",
+			"message": { "kind": "signedOut", "version": 1, "why": "x" },
+			"expect": "report"
+		},
+		{ "name": "signed out in another version", "message": { "kind": "signedOut", "version": 2 }, "expect": "ignore" },
 		{ "name": "hello in another version", "message": { "kind": "hello", "version": 2 }, "expect": "foreign" },
 		{
 			"name": "hello in another version, whatever it holds",
@@ -802,7 +809,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] }
 			]
@@ -834,7 +841,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] }
 			]
@@ -867,7 +874,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] }
 			]
@@ -905,7 +912,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] }
 			]
@@ -937,7 +944,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
 				{
@@ -948,7 +955,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": true },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
 				{
@@ -985,7 +992,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
 				{
@@ -1031,7 +1038,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] }
 			]
@@ -1063,7 +1070,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
 				{
@@ -1119,7 +1126,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": true },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] }
 			]
@@ -1151,7 +1158,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
 				{
@@ -1255,7 +1262,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] }
 			]
@@ -1287,7 +1294,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{
 					"event": { "kind": "scriptFailed" },
@@ -1305,54 +1312,6 @@
 					"view": { "state": "shown", "recovered": false },
 					"effects": [{ "kind": "hello" }]
 				}
-			]
-		},
-		{
-			"name": "a late signed-in check of a crashed document counts for nothing: the reload's page is shown",
-			"apps": "both",
-			"steps": [
-				{
-					"event": { "kind": "connected" },
-					"view": { "state": "opening", "recovered": false },
-					"effects": [{ "kind": "open" }]
-				},
-				{
-					"event": { "kind": "committed", "document": true, "settled": true },
-					"view": { "state": "opening", "recovered": false },
-					"effects": []
-				},
-				{
-					"event": { "kind": "navigationEnded", "settled": true },
-					"view": { "state": "checking", "recovered": false },
-					"effects": [{ "kind": "check" }]
-				},
-				{
-					"event": { "kind": "checked", "result": "valid", "measured": true },
-					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "load", "route": "/" }]
-				},
-				{
-					"event": { "kind": "committed", "document": true, "settled": true },
-					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
-				},
-				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
-				{
-					"event": { "kind": "crashed" },
-					"view": { "state": "loading", "recovered": true },
-					"effects": [{ "kind": "giveAgain" }, { "kind": "reload" }]
-				},
-				{
-					"event": { "kind": "signedInPage", "signedIn": false },
-					"view": { "state": "loading", "recovered": true },
-					"effects": []
-				},
-				{
-					"event": { "kind": "committed", "document": true, "settled": true },
-					"view": { "state": "loading", "recovered": true },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
-				},
-				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] }
 			]
 		},
 		{
@@ -1382,7 +1341,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
 				{
@@ -1393,7 +1352,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": true },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{
 					"event": { "kind": "navigationStarted" },
@@ -1441,7 +1400,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
 				{
@@ -1452,7 +1411,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": true },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{
 					"event": { "kind": "navigationStarted" },
@@ -1505,7 +1464,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
 				{
@@ -1516,7 +1475,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": true },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{
 					"event": { "kind": "navigationStarted" },
@@ -1568,7 +1527,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
 				{
@@ -1579,7 +1538,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": true },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{
 					"event": { "kind": "lost" },
@@ -1627,7 +1586,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
 				{
@@ -1638,7 +1597,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": true },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{
 					"event": { "kind": "navigationStarted" },
@@ -1696,7 +1655,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
 				{
@@ -1707,7 +1666,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": true },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{
 					"event": { "kind": "navigationStarted" },
@@ -1765,7 +1724,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
 				{
@@ -1776,7 +1735,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": true },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{
 					"event": { "kind": "lost" },
@@ -1819,7 +1778,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{
 					"event": { "kind": "scriptFailed" },
@@ -1875,7 +1834,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{
 					"event": { "kind": "scriptFailed" },
@@ -1932,7 +1891,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
 				{
@@ -1984,7 +1943,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
 				{
@@ -2008,7 +1967,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{
 					"event": { "kind": "navigationEnded", "settled": true },
@@ -2044,7 +2003,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
 				{
@@ -2087,7 +2046,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{
 					"event": { "kind": "slow" },
@@ -2098,7 +2057,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{
 					"event": { "kind": "slow" },
@@ -2109,7 +2068,89 @@
 			]
 		},
 		{
-			"name": "the page signed out: Sign in starts a sign-in with the kept route",
+			"name": "a page with no sign-in says signedOut before its ready: the signed-out cover stays",
+			"apps": "both",
+			"steps": [
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "checking", "recovered": false },
+					"effects": [{ "kind": "check" }]
+				},
+				{
+					"event": { "kind": "checked", "result": "valid", "measured": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "load", "route": "/" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "hello" }]
+				},
+				{ "event": { "kind": "signedOut" }, "view": { "state": "signedOut", "recovered": false }, "effects": [] },
+				{ "event": { "kind": "ready" }, "view": { "state": "signedOut", "recovered": false }, "effects": [] },
+				{
+					"event": { "kind": "signInStarted" },
+					"view": { "state": "connecting", "recovered": false },
+					"effects": [{ "kind": "giveAgain" }, { "kind": "ask" }]
+				}
+			]
+		},
+		{
+			"name": "a late signedOut of a crashed document counts for nothing: the reload's page is shown",
+			"apps": "both",
+			"steps": [
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "checking", "recovered": false },
+					"effects": [{ "kind": "check" }]
+				},
+				{
+					"event": { "kind": "checked", "result": "valid", "measured": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "load", "route": "/" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "hello" }]
+				},
+				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
+				{
+					"event": { "kind": "crashed" },
+					"view": { "state": "loading", "recovered": true },
+					"effects": [{ "kind": "giveAgain" }, { "kind": "reload" }]
+				},
+				{ "event": { "kind": "signedOut" }, "view": { "state": "loading", "recovered": true }, "effects": [] },
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "loading", "recovered": true },
+					"effects": [{ "kind": "hello" }]
+				},
+				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] }
+			]
+		},
+		{
+			"name": "the page says it has no sign-in: the signed-out cover; Sign in starts a sign-in with the kept route",
 			"apps": "both",
 			"route": "/w/pi",
 			"steps": [
@@ -2136,14 +2177,10 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
-				{
-					"event": { "kind": "signedInPage", "signedIn": false },
-					"view": { "state": "signedOut", "recovered": false },
-					"effects": []
-				},
+				{ "event": { "kind": "signedOut" }, "view": { "state": "signedOut", "recovered": false }, "effects": [] },
 				{ "event": { "kind": "crashed" }, "view": { "state": "signedOut", "recovered": false }, "effects": [] },
 				{
 					"event": { "kind": "signInStarted" },
@@ -2199,7 +2236,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{
 					"event": { "kind": "scriptFailed" },
@@ -2250,7 +2287,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
 				{
@@ -2261,7 +2298,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": true },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] }
 			]
@@ -2293,7 +2330,7 @@
 				{
 					"event": { "kind": "committed", "document": true, "settled": true },
 					"view": { "state": "loading", "recovered": false },
-					"effects": [{ "kind": "hello" }, { "kind": "checkSignedIn" }]
+					"effects": [{ "kind": "hello" }]
 				},
 				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
 				{

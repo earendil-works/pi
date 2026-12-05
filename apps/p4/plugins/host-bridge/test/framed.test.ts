@@ -47,7 +47,8 @@ import { after, before, beforeEach, describe, it } from "node:test";
 import { checkValue, BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, type Browser, DESKTOP, type TestServer } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
-import { CHANNEL, PageMessage, type Values, VERSION } from "../bridge.ts";
+import { PageMessage, type Values } from "../bridge.ts";
+import { CHANNEL, VERSION } from "../wire.ts";
 import { type EditedPi, editedPi } from "./edited-pi.ts";
 
 /** Values as the Radius shell gives them: its controls over the page's top bar, which ends at 48 px. */
