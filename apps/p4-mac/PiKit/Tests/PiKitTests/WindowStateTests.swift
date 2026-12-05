@@ -4,27 +4,28 @@
 // goes on; the channel's origin opens `/_p4/signed-in`, whose commit and settled end check the kept sign-in, a valid
 // one signs in, none or a refused one redeems an owner link, a refused link is tried once more, then the fallback;
 // signed in, the last known route loads once measured, the root when there is none, never one under `/_p4/`. A page
-// that says `signedOut` signs the window out (a crashed or replaced document's counts for nothing), which takes nothing
-// but a sign-in, its `ready` after it neither. Recovery: a page's process ended reloads it in place once; the Pi lost,
-// or a sign-in step that could not reach it, waits once (no Pi answering is no recovery); a second failure before a
-// page is shown is the fallback, which takes a sign-in and Show anyway over the document there (a crash takes it away,
-// a commit sets it), and follows the page's navigation and retry for Show anyway (a settled end asks a retry owed,
-// whose run ends it); shown anyway, the bridge is silent until the page's next `hello` or a commit, and signed out; a
-// page shown, a sign-in and a run give the recovery back. A failed script: owed while a navigation is under way and
-// asked at its end, else one fresh `hello`, whose run ends it and whose failure leaves a shown page shown, asking no
-// more, and gives a covered one the fallback; a commit drops it. The 8 s in `loading` offer Show anyway over a document
-// and last while the window stays there. The cover: a page `hello` or a commit of a document of the Pi heard while
-// measuring is answered once measured; a commit covers, has the app say `hello`, whose number the state waits for, the
-// pointer given again; a fresh `hello` on a shown page moves the number its pointer answers need; `ready` with that
-// number or a later one shows the document, an older one nothing; a page `hello` in the app's version covers and is
-// answered, one in another version and a `bye` cover and drop what is awaited, each dropping a kept `ready` and giving
-// the pointer again; a `ready` during a navigation away from the document is kept and shows it when the latest
-// navigation ends without a commit, also when another one replaced the first, and a navigation ended unsettled has one
-// under way also when its start went unseen; nothing of the page counts while no page of the signed-in Pi is there, nor
-// a `ready` before a document of the Pi committed since the sign-in; the page's answers about the pointer count only
-// with the latest `hello`'s number; the window lost the Pi when a document cut off mid-load is covered with no
-// navigation under way, also after its bridge said `bye`. Each state's debug line, loading indicator, what the cover
-// says and offers, trusted origin and the navigations it allows.
+// that says `signedOut` signs the window out (a crashed or replaced document's counts for nothing; one during a
+// navigation away at its end without a commit), which takes nothing but a sign-in, its `ready` after it neither.
+// Recovery: a page's process ended reloads it in place once; the Pi lost, or a sign-in step that could not reach it,
+// waits once (no Pi answering is no recovery); a second failure before a page is shown is the fallback, which takes a
+// sign-in and Show anyway over the document there (a crash takes it away, a commit sets it), and follows the page's
+// navigation and retry for Show anyway (a settled end asks a retry owed, whose run ends it); shown anyway, the bridge
+// is silent until the page's next `hello` or a commit, and signed out; a page shown, a sign-in and a run give the
+// recovery back. A failed script: owed while a navigation is under way and asked at its end, else one fresh `hello`,
+// whose run ends it and whose failure leaves a shown page shown, asking no more, and gives a covered one the fallback;
+// a commit drops it. The 8 s in `loading` offer Show anyway over a document and last while the window stays there. The
+// cover: a page `hello` or a commit of a document of the Pi heard while measuring is answered once measured; a commit
+// covers, has the app say `hello`, whose number the state waits for, the pointer given again; a fresh `hello` on a
+// shown page moves the number its pointer answers need; `ready` with that number or a later one shows the document, an
+// older one nothing; a page `hello` in the app's version covers and is answered, one in another version and a `bye`
+// cover and drop what is awaited, each dropping a kept `ready` and giving the pointer again; a `ready` during a
+// navigation away from the document is kept and shows it when the latest navigation ends without a commit, also when
+// another one replaced the first, and a navigation ended unsettled has one under way also when its start went unseen;
+// nothing of the page counts while no page of the signed-in Pi is there, nor a `ready` before a document of the Pi
+// committed since the sign-in; the page's answers about the pointer count only with the latest `hello`'s number; the
+// window lost the Pi when a document cut off mid-load is covered with no navigation under way, also after its bridge
+// said `bye`. Each state's debug line, loading indicator, what the cover says and offers, trusted origin and the
+// navigations it allows.
 import Foundation
 import Testing
 @testable import PiKit
@@ -252,7 +253,8 @@ import Testing
 
 	@Test func aPageThatShowsItselfSignedOutSignsTheWindowOutWhichTakesNothingButASignIn() {
 		let signedOut = WindowState.signedOut(origin: origin)
-		for state in pages where state.page?.document == true {
+		// With a navigation under way it waits for its end (aSignedOutHeardDuringANavigationAwayWaitsForItsEnd).
+		for state in pages where state.page?.document == true && !navigating(state) {
 			#expect(state.after(.signedOut) == (signedOut, []), "\(state)")
 		}
 		// No document of the Pi there (a dead or replaced one's result: Astra, review round 40).
@@ -261,6 +263,48 @@ import Testing
 		for state in before + [fallback(.notReady, document: true)] {
 			#expect(state.after(.signedOut) == (state, []), "\(state)")
 		}
+	}
+
+	@Test func aSignedOutHeardDuringANavigationAwayWaitsForItsEnd() {
+		// ERNDL-1474, the window's states (the audit session, from the macOS app): a commit drops it, the next
+		// document speaking for itself; an end without one applies it, also over a ready kept meanwhile.
+		let signedOut = WindowState.signedOut(origin: origin)
+		var heard = WindowState.Navigation(readyMeanwhile: true)
+		heard.signedOutMeanwhile = true
+		let loadingHeard = WindowState.loading(.init(origin: origin, document: true, asked: 4, navigation: heard))
+		#expect(loading(asked: 4, navigating: true, readyMeanwhile: true).after(.signedOut) == (loadingHeard, []))
+		#expect(loadingHeard.after(.navigationEnded(settled: true)) == (signedOut, []))
+		#expect(loadingHeard.after(.navigationEnded(settled: false)).0 == loadingHeard, "another navigation is under way")
+		#expect(loadingHeard.after(.committed(document: true, settled: true)) == (loading(asked: nil), [.hello]))
+		let shownHeard = WindowState.shown(.init(origin: origin, asked: 4, navigating: true, signedOutMeanwhile: true))
+		#expect(shown(4, navigating: true).after(.signedOut) == (shownHeard, []))
+		#expect(shownHeard.after(.navigationEnded(settled: true)) == (signedOut, []))
+		#expect(shownHeard.after(.committed(document: true, settled: true)) == (loading(asked: nil), [.hello]))
+		// A page hello or a bye covering it keeps it.
+		#expect(shownHeard.after(.bye).0.after(.navigationEnded(settled: true)).0 == signedOut)
+		// No navigation under way: at once.
+		#expect(shown(4).after(.signedOut) == (signedOut, []))
+		// Show anyway keeps it; the fallback keeps it, a commit there drops it, a settled end there applies it; a crash
+		// drops it with its document (Opus and Astra, review round 48).
+		var slowHeard = WindowState.Loading(origin: origin, document: true, asked: 4, navigation: heard)
+		slowHeard.slow = true
+		let shownAnyway = WindowState.loading(slowHeard).after(.showAnyway).0
+		#expect(shownAnyway.after(.navigationEnded(settled: true)).0 == signedOut)
+		let (lost, _) = loadingHeard.taking(.lost(route: nil), recovered: true)
+		guard case .fallback(let kept) = lost.state else {
+			Issue.record("no fallback: \(lost.state)")
+			return
+		}
+		#expect(kept.signedOutMeanwhile)
+		#expect(lost.state.after(.navigationEnded(settled: true)).0 == signedOut)
+		#expect(lost.state.after(.showAnyway).0.after(.navigationEnded(settled: true)).0 == signedOut)
+		let committed = lost.state.after(.committed(document: true, settled: true)).0
+		#expect(committed.after(.showAnyway).0.after(.navigationStarted).0.after(.navigationEnded(settled: true)).0.isShown)
+		// A crash under the fallback: its document and what it said are gone; the unreachable fallback stays.
+		let crashedUnder = lost.state.after(.crashed).0
+		#expect(crashedUnder.after(.navigationEnded(settled: true)).0.trouble == .unreachable)
+		let (crashed, _) = loadingHeard.taking(.crashed)
+		#expect(crashed.state.after(.navigationEnded(settled: true)).0 == loading(document: false, asked: nil))
 	}
 
 	@Test func signedOutAndTheFallbackTakeNothingButASignInAndShowAnywayOverADocument() {
