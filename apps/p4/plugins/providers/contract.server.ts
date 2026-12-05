@@ -68,11 +68,11 @@ export const ModelProviderRow = obj({
 export type ModelProviderRow = Static<typeof ModelProviderRow>;
 
 /** This Pi's device id, which some providers' OAuth sign-ins send: made by the store at its first use. */
-export type DeviceId = Brand<string, "device">;
+export type DeviceId = Brand<string, "providers.device">;
 export const DeviceId = str<DeviceId>();
 
 /** One credential write's id (its pending row's `operation`): made when the write is prepared. */
-export type OperationId = Brand<string, "operation">;
+export type OperationId = Brand<string, "providers.operation">;
 export const OperationId = str<OperationId>();
 
 /** Provider metadata that may be updated while the row remains at the Secrets revision the writer read. */

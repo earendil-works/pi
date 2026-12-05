@@ -3243,7 +3243,7 @@ Nothing in a mark is interactive, so a row may be one button or link with the ma
 const Mark = useComponent(SessionMark);                            // once for the list: one read of the registry
 const children = useWatch(level.kind === "ready" ? level.ref.children : undefined);
 children?.rows.map(
-  (child) => child.presence.kind === "present" && Mark && <Mark key={child.id} row={child.presence} />,
+  (child) => child.presence.kind === "present" && Mark && <Mark key={child.workspace} row={child.presence} />,
 );
 ```
 
@@ -3322,7 +3322,7 @@ const agents = useThings(session, { kind: AgentKind });             // the sessi
 const nearest = agents.kind === "ready" ? agents.rows.at(-1) : undefined;
 // the hold names the followed members read below (section 5): `model` is a plain member, it always comes
 const agent = useLive(useHeld(AgentKind.contract,
-  nearest?.from === null ? { workspace: session, thing: nearest.id } : undefined,
+  nearest?.from === null ? { workspace: session, thing: nearest.thing } : undefined,
   { follow: ["settings", "conversations"] }));
 const settings = useWatch(withTicks(agent, "read")?.settings);   // what was chosen (desired), a whole list
 const sessionModel = useWatch(withTicks(agent, "read")?.model);
@@ -3387,12 +3387,12 @@ const listed = useThings(project, { kind: SessionDefaultsKind });   // nearest l
 const rows = listed.kind === "ready" ? listed.rows : [];
 const nearest = rows.findLast((row) => !row.hidden);              // labelled with FromLabel by its `from`
 const here = nearest?.from === null ? nearest : undefined;
-const held = useThing(SessionDefaultsKind, project, here?.id);
+const held = useThing(SessionDefaultsKind, project, here && idOf(SessionDefaultsKind, here));
 const set = held.kind === "ready" ? withTicks(held.ref, "edit") : undefined;   // edit: set.set({ defaults }, ctx)
 const override = !here && makes && mayMake(makes, SessionDefaultsKind);   // "Override here": makeIn(project, SessionDefaultsKind, { name, input: { defaults } }, ctx)
 const projectWs = useWorkspace(project);
 const ws = projectWs.kind === "ready" ? projectWs.ref : undefined; // the project's Workspace reference
-const unlink = here && ws && withTicks(ws, "link");               // "Use inherited": unlink.unlinkThing({ thing: here.id }, ctx), no expect
+const unlink = here && ws && withTicks(ws, "link");               // "Use inherited": unlink.unlinkThing({ thing: here.thing }, ctx), no expect
 
 // a session's Context list: things from above, bare rows included (a Hide holder switches what they can't open)
 const above = useManagedThings(session, { from: "above" });
@@ -3414,7 +3414,7 @@ generic in full; it imports no kind:
   its effective thing, the last row not hidden, with `FromLabel` and its Settings part (`readOnly` from above);
   a kind in `makes` with none applying (none made yet, or the one above hidden here) is listed too, saying none applies;
   "Override here" (none here, the kind in `makes`, whether or not anything applies) is
-  `<AddThing workspace={level} of={kind} />`, the kind's own make step, which for session defaults starts from the
+  `<AddThing workspace={level} kind={kind} />`, the kind's own make step, which for session defaults starts from the
   nearest defaults above (`DefaultsMake`; the empty ones where none applies), so the made thing carries every value from
   above; "Use inherited" (here, not fixed, Link) is `unlinkThing({ thing })`. A fixed thing here (a project's Defaults)
   offers no "Use inherited".

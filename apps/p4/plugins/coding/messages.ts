@@ -28,6 +28,7 @@ export const messages = defineMessages("coding", {
 		model: "Model",
 		machine: "Machine",
 		thisDevice: "This device",
+		machineGone: (name: string) => `${name} (no longer available here)`,
 		next: "Next",
 		make: "Make",
 		rail: "Projects and sessions",

@@ -33,6 +33,7 @@ import {
 	isChordError,
 	json,
 	type Model,
+	NO_TIME,
 	nul,
 	obj,
 	type P4Principal,
@@ -135,9 +136,6 @@ const RETRY_AFTER_MS = 2 * 60_000;
 /** Bounds waiting for an existing refresh or replacement, and sets how often the waiter checks. */
 const WAIT_MS = 60_000;
 const POLL_MS = 50;
-
-/** No refresh failed: the epoch's start, a time no failure has. */
-const NOT_FAILED = 0 as EpochMs;
 
 /** A lease released: nobody holds the model provider. */
 const RELEASED = { holder: "" } as const;
@@ -412,7 +410,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 							...RELEASED,
 							method: next.type,
 							...(models === undefined ? {} : { models }),
-							failedAt: NOT_FAILED,
+							failedAt: NO_TIME,
 						};
 						// One credential write's id, made here.
 						const operation = crypto.randomUUID() as OperationId;
@@ -470,7 +468,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				} catch {
 					throw new PluginError("providers.modelsFailed", "providers: its provider could not tell its models");
 				}
-				return { method: credential.type, models, failedAt: NOT_FAILED, ...RELEASED };
+				return { method: credential.type, models, failedAt: NO_TIME, ...RELEASED };
 			};
 			self.open(
 				async (ctx) => {
@@ -667,7 +665,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 							throw needsSignIn(provider);
 						}
 						// Working again without a refresh (a refresh wrote a new revision, its own clearing).
-						if (row.failedAt > 0) await settle(provider, row.revision, { failedAt: NOT_FAILED }, ctx);
+						if (row.failedAt > 0) await settle(provider, row.revision, { failedAt: NO_TIME }, ctx);
 						return requestAuth(result);
 					}),
 				settle: async ({ provider, expectedRevision, change }, ctx) => {

@@ -37,19 +37,19 @@ import { BUILT_IN_PROVIDERS } from "./kinds.ts";
 import { messages } from "./messages.ts";
 
 /** A model's id within its model provider (pi-ai's `Model.id`): made where pi-ai's models become a provider's. */
-export type ModelId = Brand<string, "model">;
+export type ModelId = Brand<string, "providers.model">;
 export const ModelId = str<ModelId>();
 
 /** A pi-ai provider's id (`anthropic`): what a built-in kind signs in, refreshes and lists models with. */
-export type ProviderTypeId = Brand<string, "providerType">;
+export type ProviderTypeId = Brand<string, "providers.providerType">;
 export const ProviderTypeId = str<ProviderTypeId>();
 
 /** A sign-in attempt's id: made when the attempt starts (or is held for server code's make). */
-export type AttemptId = Brand<string, "attempt">;
+export type AttemptId = Brand<string, "providers.attempt">;
 export const AttemptId = str<AttemptId>();
 
 /** A sign-in flow's name (a model provider kind's flow is named as the kind): made where the flow is contributed. */
-export type FlowName = Brand<string, "flow">;
+export type FlowName = Brand<string, "providers.flow">;
 export const FlowName = str<FlowName>();
 
 /** The sign-in flow of model provider kind `Kind`: named as the kind (the flow's name is made here). */
@@ -58,7 +58,7 @@ export function flowOf(Kind: { readonly name: KindName }): FlowName {
 }
 
 /** A sign-in's question's id: made when the sign-in asks it. */
-export type PromptId = Brand<string, "prompt">;
+export type PromptId = Brand<string, "providers.prompt">;
 export const PromptId = str<PromptId>();
 
 /** How a model provider signs in: an API key (perhaps with provider settings) or OAuth. */

@@ -8,6 +8,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	defineThing,
+	NO_TIME,
 	type Provider,
 	type Reference,
 	type WorkspaceId,
@@ -367,7 +368,7 @@ describe("a new credential", () => {
 					kind: "signIn",
 					provider: thing,
 					expectedRevision: before.revision,
-					change: { method: "api_key", models: [own.model("fresh")], failedAt: ids.epochMs(0), holder: "" },
+					change: { method: "api_key", models: [own.model("fresh")], failedAt: NO_TIME, holder: "" },
 				},
 				context,
 			),
@@ -397,7 +398,7 @@ describe("a new credential", () => {
 		assert.ok(typeof before?.token === "string");
 		assert.ok(typeof before.revision === "string");
 		const operation = own.operation("prepared-after-secrets");
-		const change = { method: "api_key" as const, models: [own.model("fresh")], failedAt: ids.epochMs(0), holder: "" };
+		const change = { method: "api_key" as const, models: [own.model("fresh")], failedAt: NO_TIME, holder: "" };
 		assert.deepEqual(
 			await store.prepareCredential(
 				{ operation, kind: "signIn", provider: thing, expectedRevision: before.revision, change },
@@ -448,7 +449,7 @@ describe("a new credential", () => {
 						kind: "signIn",
 						provider: thing,
 						expectedRevision: before.revision,
-						change: { method: "api_key", models: [own.model("fresh")], failedAt: ids.epochMs(0), holder: "" },
+						change: { method: "api_key", models: [own.model("fresh")], failedAt: NO_TIME, holder: "" },
 					},
 					context,
 				),

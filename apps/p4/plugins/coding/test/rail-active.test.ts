@@ -10,6 +10,7 @@ import {
 	type EpochMs,
 	epochNow,
 	MyMarks,
+	NO_TIME,
 	ReadAt,
 	type SessionId,
 	SessionWorkspace,
@@ -65,8 +66,8 @@ describe("the rail's Active section", { skip: BROWSER_SKIP }, () => {
 				await w.page.open(w.at([w.pi, w.coding]));
 				await browser.wait(`document.querySelector("[data-coding-rail]") !== null`);
 				assert.equal(await browser.evaluate(`document.querySelector("[data-coding-active]") === null`), true);
-				await publish(w.deployFix, facts("working", ids.epochMs(0)));
-				await publish(w.loose, facts("failed", ids.epochMs(0)));
+				await publish(w.deployFix, facts("working", NO_TIME));
+				await publish(w.loose, facts("failed", NO_TIME));
 				await browser.wait(`${row(w.deployFix)} !== null && ${row(w.loose)} !== null`);
 				// Idle with an answer its reader hasn't seen: still active (unread), then read: gone; the failed one stays.
 				await publish(w.deployFix, facts("none", ids.epochMs(1000)));
@@ -97,7 +98,7 @@ describe("an Active pick and Back", { skip: BROWSER_SKIP }, () => {
 				await setRowFacts(
 					await ctx.get(Things, {}),
 					SessionWorkspace,
-					{ row: w.loose, ...facts("failed", ids.epochMs(0)) },
+					{ row: w.loose, ...facts("failed", NO_TIME) },
 					ctx,
 				);
 			}, context);

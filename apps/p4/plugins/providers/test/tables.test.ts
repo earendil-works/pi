@@ -18,6 +18,7 @@ import {
 	local,
 	ModelProviderV1,
 	method,
+	NO_TIME,
 	obj,
 	openStore,
 	type P4Principal,
@@ -60,7 +61,7 @@ const oldFacet = defineFacet((host) => {
 						method: "oauth",
 						token: "token",
 						revision: "r1",
-						failedAt: ids.epochMs(0),
+						failedAt: NO_TIME,
 						models: [own.model("small")],
 						holder: "",
 					});

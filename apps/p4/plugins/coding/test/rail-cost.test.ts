@@ -6,7 +6,13 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, SessionWorkspace, type WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	epochNow,
+	epochPlus,
+	SessionWorkspace,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { recordFrames, sentFrames, sentHolds } from "../../things/test/page-world.ts";
@@ -82,7 +88,7 @@ describe("the rail's cost", { skip: BROWSER_SKIP }, () => {
 					SessionWorkspace,
 					{
 						row: moved,
-						touchedAt: ids.epochMs(Date.now() + 60_000),
+						touchedAt: epochPlus(epochNow(), 60_000),
 						attention: "working",
 						summary: { run: "busy", busy: 1, answeredAt: 0 },
 					},

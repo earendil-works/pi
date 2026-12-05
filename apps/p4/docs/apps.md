@@ -113,8 +113,8 @@ One per level, in the app's piece, generic: `coding/settings-screen.tsx` imports
 1. **Read the effective value:** one whole `useThings(level)` (nearest last); per kind whose `stacking` is `nearest`
    (`ThingKindsView`), the last row not hidden applies, labelled with `FromLabel`.
 2. **Write only at the level.** A thing from above shows its Settings part read-only (`ThingPart`'s `readOnly`).
-   "Override here" is `<AddThing workspace={level} of={{ of: "thing", name: kind }} />`, the kind's make step; "Use
-   inherited" (here, not fixed) is `unlinkThing({ thing })`.
+   "Override here" is `<AddThing workspace={level} kind={{ kind: "thing", name: kind }} />`, the kind's make step;
+   "Use inherited" (here, not fixed) is `unlinkThing({ thing })`.
 3. **A kind in `makes` with none applying is still listed,** so "Override here" stays offered.
 4. **Things from above get Hide switches:** `useManagedThings(level, { from: "above" })` (bare rows too), `hideThing`.
 5. **Each control needs its tick** (`withTicks`, `mayMake`): nothing is offered and then refused.

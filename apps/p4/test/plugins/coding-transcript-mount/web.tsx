@@ -1,12 +1,12 @@
 // A transcript contributed to the coding app's session parts that reports an answer shown (at 4000) once, as it
 // mounts, so a page test sees the frame mark a session read from a report made in a mount effect.
 
-import { defineFacet, type EpochMs } from "@earendil-works/p4/v1";
+import { defineFacet, epochPlus, NO_TIME } from "@earendil-works/p4/v1";
 import { CodingSessionParts, type TranscriptProps } from "@earendil-works/p4/v1/web";
 import { useEffect } from "react";
 
 /** The answer time it reports: a test plugin makes its own. */
-const SHOWN_AT = 4000 as EpochMs;
+const SHOWN_AT = epochPlus(NO_TIME, 4000);
 
 /** Reports the answer at 4000 shown once, as it mounts. */
 function ReportingTranscript({ session, onShown }: TranscriptProps) {
