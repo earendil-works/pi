@@ -437,6 +437,29 @@ import WebKit
 		}
 	}
 
+	@Test func aSignedOutWithTheNumberOfTheDocumentBeforeLeavesTheNextOneShown() async throws {
+		// ERNDL-1474, section 6 (owner, 2026-12-05), through the page's messages (Astra, review round 58): told by
+		// number, the document before's late one counts for nothing; the shown document's own signs the window out.
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, _ in
+			try await loaded(model, pi)
+			try await ready(model)
+			let before = try #require(asked(model))
+			_ = model.page.load(pi.origin.appending(path: "w/next"))
+			try await until("the next document committed") { asked(model).map { $0 > before } ?? false }
+			try await ready(model)
+			#expect(model.state.isShown)
+			// An appearance right after it: once that is taken, so is the signedOut before it (Astra, review round 59).
+			try await post(
+				model, "{ kind: 'signedOut', version: 1, sequence: \(before) }", "{ kind: 'appearance', version: 1, preference: 'dark' }")
+			try await until("the message after it taken") { model.appearance == .dark }
+			#expect(model.state.isShown, "the document before's: \(model.state)")
+			try await post(model, "{ kind: 'signedOut', version: 1, sequence: \(try #require(asked(model))) }")
+			try await until("signed out") { model.state == .signedOut(origin: pi.origin) }
+		}
+	}
+
 	@Test func aPageThatSaysSignedOutSignsTheWindowOutUntilThePersonSignsInAndItsRouteIsLoadedAgain() async throws {
 		// ERNDL-1474, section 6: the page with no sign-in runs the signed-out page's real script, which says
 		// `signedOut` to the app's `hello` naming `signIn`, then `ready` once its frame is on screen (the page drawn in
@@ -988,7 +1011,7 @@ import WebKit
 		await #expect(throws: Failed.self) {
 			try await runGivenUp(pi, window: testWindow()) { _, _ in throw Failed() }
 		}
-		#expect(pi.pages.isEmpty)
+		#expect(pi.pages.isEmpty, "\(pi.pages), the channel asked \(pi.channel.requests.count) times")
 	}
 
 	@Test func theDocumentBeforeASignInCannotNavigateWhileTheWindowConnectsOrOpensTheSignIn() async throws {
@@ -1602,7 +1625,8 @@ import WebKit
 				if case .shown(let shown) = model.state { return shown.navigating }
 				return false
 			}
-			try await post(model, "{ kind: 'signedOut', version: 1 }")
+			let latest = try #require(asked(model))
+			try await post(model, "{ kind: 'signedOut', version: 1, sequence: \(latest) }")
 			first.cancel()
 			await first.value
 			model.page.stopLoading()

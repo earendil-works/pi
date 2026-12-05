@@ -107,11 +107,6 @@ manifest's sha256 and checks it there. A Debug build carries no payload and show
   and Show anyway (ERNDL-1185, "Recovery"). A crashed page is reloaded once and a lost Pi waited for once; a second
   failure before a page is shown leaves the fallback on the cover, saying what happened, with Reload (and Show anyway
   over a document of the Pi). Its look and its words are proposals until ERNDL-1213.
-- `signedOut` carries no number (ERNDL-1474 section 6; p4's base runs the host bridge's signed-out script in every
-  page whose head reads no sign-in, and the cover then offers Sign in): one of the document before that came after the
-  next document's commit would sign that document out too. Both documents' messages and the commit come from one web
-  content process, and the end-to-end runs against p4 did not observe it; nothing orders the bridge's messages against
-  WebKit's navigation events.
 - The window drags only from the parts of the top bar the page marks for dragging (`--app-region: drag`, as CSS
   `app-region` in Chromium; p4's top bar marks its own) and only once the page answered that there is no control there
   (it is asked as the pointer moves, and answers within a frame): a press right as the pointer arrives goes to the page,

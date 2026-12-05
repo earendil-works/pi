@@ -263,14 +263,50 @@ import Testing
 		let signedOut = WindowState.signedOut(origin: origin)
 		// With a navigation under way it waits for its end (aSignedOutHeardDuringANavigationAwayWaitsForItsEnd).
 		for state in pages where state.page?.document == true && !navigating(state) {
-			#expect(state.after(.signedOut) == (signedOut, []), "\(state)")
+			#expect(state.after(.signedOut(sequence: 5)) == (signedOut, []), "\(state)")
 		}
 		// No document of the Pi there (a dead or replaced one's result: Astra, review round 40).
 		let noDocument = loading(document: false, asked: nil, navigating: true)
-		#expect(noDocument.after(.signedOut) == (noDocument, []))
+		#expect(noDocument.after(.signedOut(sequence: 5)) == (noDocument, []))
 		for state in before + [fallback(.notReady, document: true)] {
-			#expect(state.after(.signedOut) == (state, []), "\(state)")
+			#expect(state.after(.signedOut(sequence: 5)) == (state, []), "\(state)")
 		}
+	}
+
+	@Test func aSignedOutCountsWithTheNumberOfTheLatestHelloOrANewerOne() {
+		// ERNDL-1474, section 6 (owner, 2026-12-05): told by number, as `ready`, so a document before's late one counts
+		// for nothing.
+		let signedOut = WindowState.signedOut(origin: origin)
+		#expect(loading(asked: 5).after(.signedOut(sequence: 4)) == (loading(asked: 5), []), "older")
+		#expect(loading(asked: 5).after(.signedOut(sequence: 6)) == (signedOut, []), "newer")
+		#expect(shown(5).after(.signedOut(sequence: 5)) == (signedOut, []), "after its ready")
+		#expect(loading(asked: nil).after(.signedOut(sequence: 5)) == (loading(asked: nil), []), "nothing asked")
+		// The document leaves: a bye, a hello in another version, a commit (until the new one is asked), a crash.
+		for left: WindowState.Event in [.bye, .foreignHello, .committed(document: true, settled: true), .crashed] {
+			let machine = loading(asked: 5).then(left, .signedOut(sequence: 5))
+			#expect(machine.state != signedOut && machine.latestHello == nil, "\(left): \(machine.state)")
+		}
+		let asked = loading(asked: 5).then(.committed(document: true, settled: true), .said(hello: 6))
+		#expect(asked.then(.signedOut(sequence: 5)).state == loading(asked: 6), "the document before's")
+		#expect(asked.then(.signedOut(sequence: 6)).state == signedOut)
+		// The fallback waits for the person, keeping the number; shown anyway, the page is still that document.
+		let (lost, _) = loading(asked: 5).taking(.lost(route: nil), recovered: true)
+		#expect(lost.state.trouble == .unreachable && lost.latestHello == 5)
+		#expect(lost.then(.signedOut(sequence: 5)).state == lost.state)
+		#expect(lost.then(.showAnyway, .signedOut(sequence: 5)).state == signedOut)
+		// A retry's hello said under the fallback is the latest (Astra and Opus, review round 58): an older one, late
+		// after Show anyway, counts for nothing; the retry's own counts, also after a commit under the fallback.
+		var retrying = WindowMachine(loading(asked: 4, navigating: true), recovered: true).then(.scriptFailed, .lost(route: nil))
+		#expect(retrying.state.trouble == .unreachable)
+		#expect(retrying.take(.navigationEnded(settled: true)) == [.hello])
+		let retried = retrying.then(.said(hello: 7))
+		#expect(retried.latestHello == 7)
+		#expect(retried.then(.signedOut(sequence: 7)).state == retried.state, "the fallback waits for the person")
+		#expect(retried.then(.showAnyway, .signedOut(sequence: 4)).state.isShown, "older than the retry's")
+		#expect(retried.then(.showAnyway, .signedOut(sequence: 7)).state == signedOut)
+		let committedUnder = lost.then(.committed(document: true, settled: true))
+		#expect(committedUnder.latestHello == nil)
+		#expect(committedUnder.then(.said(hello: 6), .showAnyway, .signedOut(sequence: 6)).state == signedOut)
 	}
 
 	@Test func aSignedOutHeardDuringANavigationAwayWaitsForItsEnd() {
@@ -280,18 +316,18 @@ import Testing
 		var heard = WindowState.Navigation(readyMeanwhile: true)
 		heard.signedOutMeanwhile = true
 		let loadingHeard = WindowState.loading(.init(origin: origin, document: true, asked: 4, navigation: heard))
-		#expect(loading(asked: 4, navigating: true, readyMeanwhile: true).after(.signedOut) == (loadingHeard, []))
+		#expect(loading(asked: 4, navigating: true, readyMeanwhile: true).after(.signedOut(sequence: 4)) == (loadingHeard, []))
 		#expect(loadingHeard.after(.navigationEnded(settled: true)) == (signedOut, []))
 		#expect(loadingHeard.after(.navigationEnded(settled: false)).0 == loadingHeard, "another navigation is under way")
 		#expect(loadingHeard.after(.committed(document: true, settled: true)) == (loading(asked: nil), [.hello]))
 		let shownHeard = WindowState.shown(.init(origin: origin, asked: 4, navigating: true, signedOutMeanwhile: true))
-		#expect(shown(4, navigating: true).after(.signedOut) == (shownHeard, []))
+		#expect(shown(4, navigating: true).after(.signedOut(sequence: 4)) == (shownHeard, []))
 		#expect(shownHeard.after(.navigationEnded(settled: true)) == (signedOut, []))
 		#expect(shownHeard.after(.committed(document: true, settled: true)) == (loading(asked: nil), [.hello]))
 		// A page hello or a bye covering it keeps it.
 		#expect(shownHeard.after(.bye).0.after(.navigationEnded(settled: true)).0 == signedOut)
 		// No navigation under way: at once.
-		#expect(shown(4).after(.signedOut) == (signedOut, []))
+		#expect(shown(4).after(.signedOut(sequence: 4)) == (signedOut, []))
 		// Show anyway keeps it; the fallback keeps it, a commit there drops it, a settled end there applies it; a crash
 		// drops it with its document (Opus and Astra, review round 48).
 		var slowHeard = WindowState.Loading(origin: origin, document: true, asked: 4, navigation: heard)
@@ -318,14 +354,15 @@ import Testing
 	@Test func signedOutAndTheFallbackTakeNothingButASignInAndShowAnywayOverADocument() {
 		let events: [WindowState.Event] = [
 			.connected(origin: origin), .noPi, .waited, .checked(.valid(measured: true)), .redeemed(.kept(measured: true)),
-			.signedOut, .measured, .navigationEnded(settled: true), .cutOff,
+			.signedOut(sequence: 5), .measured, .navigationEnded(settled: true), .cutOff,
 			.lost(route: "/w/pi"), .hello, .foreignHello, .bye,
 			.ready(sequence: 9), .said(hello: 9), .delivered, .slow,
 		]
 		for state in waitingForThePerson {
 			for event in events {
 				let (machine, effects) = state.taking(event, recovered: true)
-				#expect(machine == WindowMachine(state, recovered: true) && effects.isEmpty, "\(state), \(event)")
+				// The state and the recovery; a hello said there is the latest (round 58), which the state ignores.
+				#expect(machine.state == state && machine.recovered && effects.isEmpty, "\(state), \(event)")
 			}
 		}
 		for state in [WindowState.signedOut(origin: origin), fallback(.crashed), fallback(.unreachable)] {
@@ -405,7 +442,9 @@ import Testing
 			#expect(effects == [.giveAgain, .wait], "\(state)")
 			let document = state.page?.document ?? false
 			let expected = fallback(.unreachable, document: document, navigating: navigating(state))
-			#expect(state.taking(.lost(route: nil), recovered: true) == (WindowMachine(expected, recovered: true), [.giveAgain]), "\(state)")
+			let (lost, giving) = state.taking(.lost(route: nil), recovered: true)
+			// The fallback keeps the document's latest hello (aSignedOutCountsWithTheNumberOfTheLatestHello…).
+			#expect(lost.state == expected && lost.recovered && giving == [.giveAgain], "\(state)")
 		}
 		for state in before { #expect(state.taking(.lost(route: "/w/pi")) == (WindowMachine(state, recovered: false), []), "\(state)") }
 		// A sign-in step that could not reach the Pi, the second time.
@@ -427,7 +466,8 @@ import Testing
 		#expect(loading(asked: 4).taking(.ready(sequence: 4), recovered: true).0 == WindowMachine(shown(4), recovered: false))
 		let kept = loading(asked: 4, navigating: true, readyMeanwhile: true)
 		#expect(kept.taking(.navigationEnded(settled: true), recovered: true).0 == WindowMachine(shown(4), recovered: false))
-		#expect(loading(asked: 4, slow: true).taking(.showAnyway, recovered: true).0 == WindowMachine(shown(nil), recovered: false))
+		let anyway = loading(asked: 4, slow: true).taking(.showAnyway, recovered: true).0
+		#expect(anyway.state == shown(nil) && !anyway.recovered)
 		// Covered, it keeps it.
 		#expect(loading(asked: 4).taking(.ready(sequence: 3), recovered: true).0.recovered)
 		#expect(shown(4).taking(.committed(document: true, settled: true), recovered: true).0.recovered)
@@ -488,7 +528,7 @@ import Testing
 		#expect(!shown(nil).speaksBridge && shown(4).speaksBridge && loading(asked: nil).speaksBridge)
 		// Waiting for the person, the app says nothing (Astra, review round 41: a late signed-out result over a page
 		// shown anyway made it speak again).
-		#expect(shown(nil).after(.signedOut) == (.signedOut(origin: origin), []))
+		#expect(slow.then(.showAnyway, .signedOut(sequence: 4)).state == .signedOut(origin: origin))
 		#expect(!WindowState.signedOut(origin: origin).speaksBridge)
 		#expect(shown(nil).after(.hello) == (loading(asked: nil), [.hello]))
 		// Covered by a bye or a hello in another version, it stays silent until the page's hello or a commit (Astra,
@@ -640,7 +680,26 @@ import Testing
 	}
 }
 
+extension WindowMachine {
+	/// The window after `events`, one after the other.
+	func then(_ events: WindowState.Event...) -> WindowMachine {
+		then(events)
+	}
+
+	/// The window after `events`, one after the other.
+	func then(_ events: [WindowState.Event]) -> WindowMachine {
+		var machine = self
+		for event in events { _ = machine.take(event) }
+		return machine
+	}
+}
+
 extension WindowState {
+	/// The window in this state, not recovered and with no route, after `events`, one after the other.
+	func then(_ events: WindowState.Event...) -> WindowMachine {
+		WindowMachine(self, recovered: false).then(events)
+	}
+
 	/// The window in this state with its fields as given, and what it asks for, after `event`.
 	func taking(_ event: Event, recovered: Bool = false, route: String? = nil) -> (WindowMachine, [Effect]) {
 		var machine = WindowMachine(self, recovered: recovered, route: route)

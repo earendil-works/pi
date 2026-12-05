@@ -619,7 +619,7 @@ final class PiWindowModel {
 		case .ready(let sequence): apply(.ready(sequence: sequence))
 		case .pointer(let sequence, let ask, let control):
 			if state.takesAnswers(sequence) { drag?.take(PointerAnswer(ask: ask, control: control)) }
-		case .signedOut: apply(.signedOut)
+		case .signedOut(let sequence): apply(.signedOut(sequence: sequence))
 		case .route: break
 		}
 	}
