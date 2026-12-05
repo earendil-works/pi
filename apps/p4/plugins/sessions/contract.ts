@@ -6,42 +6,7 @@
 // (what the start pass holds to start a worker), and `AgentConversation`, one agent conversation on the session's
 // worker (the transcript plugin draws it). Data only; every facet imports it.
 
-import {
-	arr,
-	bool,
-	bytes,
-	ConversationKey,
-	defineMark,
-	defineSummary,
-	defineThing,
-	defineWorkspace,
-	type EpochMs,
-	type IdOf,
-	int,
-	KindName,
-	Location,
-	listOf,
-	lit,
-	MAKE_ANY,
-	type MachineId,
-	ModelChoice,
-	map,
-	method,
-	nul,
-	obj,
-	oneOf,
-	opt,
-	remote,
-	Server,
-	Session,
-	SessionId,
-	type Static,
-	str,
-	ThingId,
-	union,
-	unknown,
-	ViewId,
-} from "@earendil-works/p4/v1";
+import { arr, bool, bytes, ConversationKey, defineMark, defineSummary, defineThing, defineWorkspace, type EpochMs, type IdOf, int, KindName, Location, listOf, lit, MAKE_ANY, type MachineId, ModelChoice, map, method, nul, obj, oneOf, opt, remote, Server, Session, SessionId, type Static, str, ThingId, union, unknown, ViewId, NO_TIME } from "@earendil-works/p4/v1";
 import type { EntryId } from "@earendil-works/pi-durable";
 import { messages } from "./messages.ts";
 
@@ -220,12 +185,6 @@ export const SessionSummary = defineSummary({
 
 /** A session's summary (see `SessionSummary`). */
 export type SessionSummary = Static<typeof SessionSummary.schema>;
-
-/**
- * No time (0): an agent row's newest message and answer before the first, no wake set, and the read mark's fallback.
- * The one `EpochMs` not made from a clock.
- */
-export const NO_TIME = 0 as EpochMs;
 
 /**
  * A person's read mark on a session (target §20, "Sessions in lists"): the time of the newest answer they have seen

@@ -78,6 +78,14 @@ export function epochNow(): EpochMs {
 	return Date.now() as EpochMs;
 }
 
+/** The time `ms` milliseconds after `at` (before it for a negative `ms`): a time from a time and a span. */
+export function epochPlus(at: EpochMs, ms: number): EpochMs {
+	return (at + ms) as EpochMs;
+}
+
+/** No time: a time column's value while nothing happened yet (0, before every real time; never `NULL`). */
+export const NO_TIME = 0 as EpochMs;
+
 /** A full folder path on a machine (POSIX: starting with `/`), checked by its schema at the wire. */
 export type FolderPath = Brand<string, "folder">;
 export const FolderPath = str<FolderPath>({ min: 1, max: 4096, pattern: "^/" });

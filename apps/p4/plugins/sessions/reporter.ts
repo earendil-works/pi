@@ -14,25 +14,7 @@
 // armed: the harness counts it busy); `stale` can't come from the worker the base records and is reported; `gone` (the
 // agent thing went) ends it.
 
-import {
-	BACKGROUND_CONTEXT,
-	type Context,
-	type ConversationKey,
-	contribute,
-	conversationId,
-	type EpochMs,
-	epochNow,
-	type FacetHost,
-	MAIN_CONVERSATION,
-	type ModelChoice,
-	type ModelId,
-	type P4Principal,
-	type ProviderId,
-	type Reference,
-	type RegistryValue,
-	reportError,
-	untilAborted,
-} from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, type Context, type ConversationKey, contribute, conversationId, type EpochMs, epochNow, type FacetHost, MAIN_CONVERSATION, type ModelChoice, type ModelId, type P4Principal, type ProviderId, type Reference, type RegistryValue, reportError, untilAborted, NO_TIME } from "@earendil-works/p4/v1";
 import {
 	type ConversationView,
 	LiveDoc,
@@ -45,7 +27,6 @@ import {
 import {
 	type ConversationInfo,
 	type ModelChoiceOrNull,
-	NO_TIME,
 	OwnAgent,
 	type Report,
 	type RunState,
