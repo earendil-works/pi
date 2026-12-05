@@ -4193,9 +4193,11 @@ row is marked in `things.things.fixed`, written in its workspace's make commit.
 Sections 3 to 6 show the kind, the store's members, the facets and the shape of `implement`. This section adds what
 they don't: the store's tables and a named query, `implement` with the authors' names, and one tool.
 
-The kind's types (`contract.ts`): `NoteText`, 1 to 10,000 characters; `Note { note, text, writtenAt, author }`, where `writtenAt` is
-when it was written last (ms, unique in its notebook) and `Author` is a person with their name now, a session's agent,
-or the server; `NotesOrder`, `"newest" | "oldest"`; `NotesPage { order, rows, next? }`, whose `next` goes into `after`.
+The kind's types (`contract.ts`): `NoteText`, 1 to 10,000 characters; `Note { note, text, writtenAt, author }`, where
+`note` is the note's own id (`NoteId`, `Brand<string, "notes.note">`), `writtenAt` when it was written last (an
+`EpochMs`, unique in its notebook) and `Author` is a person with their name now, a session's agent, or the server;
+`NotesOrder`, `"newest" | "oldest"`; `NotesPage { order, rows, next? }`, whose `next` goes into `after`. A notebook's
+id is a `NotebookId` (`IdOf<typeof NotesKind>`).
 
 ### `notes/store.ts`: tables and a named query
 
@@ -4298,12 +4300,12 @@ function notesWrite(things: readonly Notebook[]) {
 }
 ```
 
-- **`find(things, id, may)`** looks among the notebooks the tool was offered for (those it may `read` or `write`, as
+- **`find(things, notebook, may)`** looks among the notebooks the tool was offered for (those it may `read` or `write`, as
   published) and answers any other id as the model's mistake, an `invalid("args", ...)` naming what it may do there and
   pointing to `notes_list`.
-- **The other tools:** `notes_list` (each notebook's `id`, `name`, may `read`, may `write`; `replay: "safe"`),
+- **The other tools:** `notes_list` (each notebook's `notebook`, `name`, may `read`, may `write`; `replay: "safe"`),
   `notes_read` (a page via `page`, checked at the call; `next` goes into `after`; `replay: "safe"`; output `NotesPage`),
-  `notes_create` (`session.make(NotesKind, { name, input })`, optional first note `text`; output `{ id }`;
+  `notes_create` (`session.make(NotesKind, { name, input })`, optional first note `text`; output `{ notebook }`;
   ERNDL-1419, planned).
 - **Page side:** the full `NotesView` (`notes-view.tsx`) also wires `more`, `edit`, `remove` and `action.error`;
   `NotesSettings` (`notes-settings.tsx`) shows nothing without Read, the order as text without `setOrder`, else an order
