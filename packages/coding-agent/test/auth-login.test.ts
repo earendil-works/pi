@@ -195,6 +195,17 @@ describe("pi auth login", () => {
 		expect(terminal.lines.some((line) => line.startsWith("Logged in to Login Test."))).toBe(true);
 	});
 
+	test("reports the sign-in with the provider's own text", async () => {
+		const { modelRuntime } = await setup({
+			oauth: { ...bothMethods.oauth!, signedInLabel: "Login Test plan connected" },
+		});
+		const terminal = scriptedTerminal(["the-code"]);
+		expect(await run([PROVIDER_ID], modelRuntime, terminal)).toBe(0);
+		expect(terminal.lines.some((line) => line.startsWith("Login Test plan connected. Credentials saved to"))).toBe(
+			true,
+		);
+	});
+
 	test("lists several other sign-in methods", async () => {
 		const { modelRuntime } = await setup({
 			oauth: {
