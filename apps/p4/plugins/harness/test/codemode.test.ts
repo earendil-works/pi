@@ -656,10 +656,10 @@ describe("the notes tools through code mode", () => {
 		[
 			"const books = await tools.notes_list({});",
 			'const groceries = books.find((book) => book.name === "Groceries");',
-			"const page = await tools.notes_read({ notebook: groceries.id });",
+			"const page = await tools.notes_read({ notebook: groceries.notebook });",
 			`for (const text of ${JSON.stringify(titles)}) {`,
 			"  if (!page.rows.some((note) => note.text === text)) {",
-			'    try { await tools.notes_write({ notebook: groceries.id, change: { kind: "add", text } }); }',
+			'    try { await tools.notes_write({ notebook: groceries.notebook, change: { kind: "add", text } }); }',
 			'    catch (error) { return "refused " + text + ": " + error.message; }',
 			"    await tools.pause({});",
 			"  }",
