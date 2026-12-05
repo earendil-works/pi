@@ -67,7 +67,7 @@ export type RegisteredApp = {
  */
 export type RegisteredApps = {
 	readonly byId: ReadonlyMap<string, TableItem<RegisteredApp>>;
-	readonly byRoot: ReadonlyMap<string, RegisteredApp>;
+	readonly byRoot: ReadonlyMap<KindName, RegisteredApp>;
 	readonly firstGlobal: RegisteredApp | undefined;
 };
 
@@ -95,7 +95,7 @@ export function serveApps(host: FacetHost<P4Principal>): void {
 	host.serve(Apps, {
 		compose: (table, { report }) => {
 			const byId = collectedByKey(table, (entry) => entry.app, report);
-			const byRoot = new Map<string, RegisteredApp>();
+			const byRoot = new Map<KindName, RegisteredApp>();
 			let firstGlobal: RegisteredApp | undefined;
 			for (const { value } of byId.values()) {
 				if (value.root === undefined) firstGlobal ??= value;

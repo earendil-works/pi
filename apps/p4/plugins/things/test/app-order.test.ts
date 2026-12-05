@@ -27,7 +27,7 @@ function app(id: string, root?: KindName): RegisteredApp {
 
 /** The apps as the registry composes them, in plugin order. */
 function registered(...apps: readonly RegisteredApp[]): RegisteredApps {
-	const byRoot = new Map<string, RegisteredApp>();
+	const byRoot = new Map<KindName, RegisteredApp>();
 	for (const each of apps) if (each.root !== undefined && !byRoot.has(each.root)) byRoot.set(each.root, each);
 	return {
 		byId: new Map(apps.map((value) => [value.app, { value, plugin: "test" }])),
