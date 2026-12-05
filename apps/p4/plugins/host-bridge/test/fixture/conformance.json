@@ -2198,6 +2198,308 @@
 			]
 		},
 		{
+			"name": "a kept signedOut goes with Show anyway; the end without a commit then applies it",
+			"apps": "both",
+			"steps": [
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "checking", "recovered": false },
+					"effects": [{ "kind": "check" }]
+				},
+				{
+					"event": { "kind": "checked", "result": "valid", "measured": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "load", "route": "/" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "hello" }]
+				},
+				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
+				{
+					"event": { "kind": "crashed" },
+					"view": { "state": "loading", "recovered": true },
+					"effects": [{ "kind": "giveAgain" }, { "kind": "reload" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "loading", "recovered": true },
+					"effects": [{ "kind": "hello" }]
+				},
+				{
+					"event": { "kind": "navigationStarted" },
+					"view": { "state": "loading", "recovered": true },
+					"effects": []
+				},
+				{ "event": { "kind": "signedOut" }, "view": { "state": "loading", "recovered": true }, "effects": [] },
+				{
+					"event": { "kind": "lost" },
+					"view": { "state": "fallback", "recovered": true, "reason": "unreachable" },
+					"effects": [{ "kind": "giveAgain" }]
+				},
+				{ "event": { "kind": "showAnyway" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "signedOut", "recovered": false },
+					"effects": []
+				}
+			]
+		},
+		{
+			"name": "under the fallback a commit drops a kept signedOut: the next end leaves the page to Show anyway",
+			"apps": "both",
+			"steps": [
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "checking", "recovered": false },
+					"effects": [{ "kind": "check" }]
+				},
+				{
+					"event": { "kind": "checked", "result": "valid", "measured": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "load", "route": "/" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "hello" }]
+				},
+				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
+				{
+					"event": { "kind": "crashed" },
+					"view": { "state": "loading", "recovered": true },
+					"effects": [{ "kind": "giveAgain" }, { "kind": "reload" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "loading", "recovered": true },
+					"effects": [{ "kind": "hello" }]
+				},
+				{
+					"event": { "kind": "navigationStarted" },
+					"view": { "state": "loading", "recovered": true },
+					"effects": []
+				},
+				{ "event": { "kind": "signedOut" }, "view": { "state": "loading", "recovered": true }, "effects": [] },
+				{
+					"event": { "kind": "lost" },
+					"view": { "state": "fallback", "recovered": true, "reason": "unreachable" },
+					"effects": [{ "kind": "giveAgain" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "fallback", "recovered": true, "reason": "unreachable" },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "fallback", "recovered": true, "reason": "unreachable" },
+					"effects": []
+				},
+				{ "event": { "kind": "showAnyway" }, "view": { "state": "shown", "recovered": false }, "effects": [] }
+			]
+		},
+		{
+			"name": "under the fallback an end without a commit applies a kept signedOut: Sign in, not Show anyway",
+			"apps": "both",
+			"steps": [
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "checking", "recovered": false },
+					"effects": [{ "kind": "check" }]
+				},
+				{
+					"event": { "kind": "checked", "result": "valid", "measured": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "load", "route": "/" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "hello" }]
+				},
+				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
+				{
+					"event": { "kind": "crashed" },
+					"view": { "state": "loading", "recovered": true },
+					"effects": [{ "kind": "giveAgain" }, { "kind": "reload" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "loading", "recovered": true },
+					"effects": [{ "kind": "hello" }]
+				},
+				{
+					"event": { "kind": "navigationStarted" },
+					"view": { "state": "loading", "recovered": true },
+					"effects": []
+				},
+				{ "event": { "kind": "signedOut" }, "view": { "state": "loading", "recovered": true }, "effects": [] },
+				{
+					"event": { "kind": "lost" },
+					"view": { "state": "fallback", "recovered": true, "reason": "unreachable" },
+					"effects": [{ "kind": "giveAgain" }]
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "signedOut", "recovered": true },
+					"effects": []
+				}
+			]
+		},
+		{
+			"name": "a crash drops a kept signedOut: a failed reload is the Pi lost, not signed out",
+			"apps": "both",
+			"steps": [
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "checking", "recovered": false },
+					"effects": [{ "kind": "check" }]
+				},
+				{
+					"event": { "kind": "checked", "result": "valid", "measured": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "load", "route": "/" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "hello" }]
+				},
+				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
+				{
+					"event": { "kind": "navigationStarted" },
+					"view": { "state": "shown", "recovered": false },
+					"effects": []
+				},
+				{ "event": { "kind": "signedOut" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
+				{
+					"event": { "kind": "crashed" },
+					"view": { "state": "loading", "recovered": true },
+					"effects": [{ "kind": "giveAgain" }, { "kind": "reload" }]
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "loading", "recovered": true },
+					"effects": []
+				},
+				{
+					"event": { "kind": "lost" },
+					"view": { "state": "fallback", "recovered": true, "reason": "unreachable" },
+					"effects": [{ "kind": "giveAgain" }]
+				}
+			]
+		},
+		{
+			"name": "a sign-in drops a kept signedOut: its route's load ending without a commit leaves the window loading",
+			"apps": "both",
+			"steps": [
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "checking", "recovered": false },
+					"effects": [{ "kind": "check" }]
+				},
+				{
+					"event": { "kind": "checked", "result": "valid", "measured": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "load", "route": "/" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "hello" }]
+				},
+				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
+				{
+					"event": { "kind": "navigationStarted" },
+					"view": { "state": "shown", "recovered": false },
+					"effects": []
+				},
+				{ "event": { "kind": "signedOut" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
+				{
+					"event": { "kind": "signInStarted" },
+					"view": { "state": "connecting", "recovered": false },
+					"effects": [{ "kind": "giveAgain" }, { "kind": "ask" }]
+				},
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "checking", "recovered": false },
+					"effects": [{ "kind": "check" }]
+				},
+				{
+					"event": { "kind": "checked", "result": "valid", "measured": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "load", "route": "/" }]
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": []
+				}
+			]
+		},
+		{
 			"name": "a late signedOut of a crashed document counts for nothing: the reload's page is shown",
 			"apps": "both",
 			"steps": [

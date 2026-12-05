@@ -263,9 +263,21 @@ export class ReferenceWindow {
 				// The document is gone: Show anyway would show nothing.
 				if (this.#state === "fallback") this.#document = false;
 				return [];
-			case "navigationStarted":
-			case "navigationEnded":
 			case "committed":
+				if (this.#state !== "fallback") return [];
+				this.#signedOutMeanwhile = false;
+				return this.#follow(event);
+			case "navigationEnded": {
+				if (this.#state !== "fallback") return [];
+				const effects = this.#follow(event);
+				// A signedOut kept from before: that document is there and has no sign-in, so Sign in is the offer.
+				if (event.settled && this.#signedOutMeanwhile) {
+					this.#signedOutMeanwhile = false;
+					this.#to("signedOut");
+				}
+				return effects;
+			}
+			case "navigationStarted":
 			case "delivered":
 				// Under the fallback the page goes on: its navigation, retry and document follow it as in `loading`, for
 				// Show anyway (a commit sets what it would show: Pi's page, or `about:blank`, an error page).
@@ -360,6 +372,7 @@ export class ReferenceWindow {
 	#signIn(route: string | undefined): WindowEffect[] {
 		this.#learn(route);
 		this.#recovered = false;
+		this.#signedOutMeanwhile = false;
 		this.#to("connecting");
 		return [{ kind: "giveAgain" }, ...this.#needWebView(), { kind: "ask" }];
 	}
@@ -394,6 +407,8 @@ export class ReferenceWindow {
 		this.#document = false;
 		this.#navigating = true;
 		this.#retry = "clear";
+		// A load of its own (a crash's reload, a new web view's, a sign-in's): the document that said it is gone.
+		this.#signedOutMeanwhile = false;
 	}
 
 	#learn(route: string | undefined): void {
