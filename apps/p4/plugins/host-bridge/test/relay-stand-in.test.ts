@@ -56,7 +56,7 @@ const SHELL = "http://radius.localhost:8787";
 const PUBLIC_ORIGIN = "http://pi-test.radius.localhost:8787";
 
 /** The stand-in's sign-in route, its provider's page. */
-const SIGN_IN_ROUTE = "/_p4/sign-in/relay-stand-in/";
+const SIGN_IN_ROUTE = "/_p4/sign-in/radius/";
 
 /**
  * A test plugin: `POST /_test/echo` answers what the request carried; the socket `/_test/echo` echoes, `bye` closes.
