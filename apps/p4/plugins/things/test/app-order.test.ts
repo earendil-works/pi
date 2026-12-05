@@ -14,7 +14,7 @@ import { pickApp, pickHomeApp } from "../app-order.ts";
 import type { RegisteredApp, RegisteredApps } from "../apps.ts";
 
 /** An app with id `app`, anchored to `root` (none: global). */
-function app(id: string, root?: string): RegisteredApp {
+function app(id: string, root?: KindName): RegisteredApp {
 	return {
 		app: ids.view(id),
 		title: { namespace: "test", key: id, params: [] },
@@ -27,7 +27,7 @@ function app(id: string, root?: string): RegisteredApp {
 
 /** The apps as the registry composes them, in plugin order. */
 function registered(...apps: readonly RegisteredApp[]): RegisteredApps {
-	const byRoot = new Map<string, RegisteredApp>();
+	const byRoot = new Map<KindName, RegisteredApp>();
 	for (const each of apps) if (each.root !== undefined && !byRoot.has(each.root)) byRoot.set(each.root, each);
 	return {
 		byId: new Map(apps.map((value) => [value.app, { value, plugin: "test" }])),
@@ -44,9 +44,9 @@ const row = (id: string, kind: KindName, present = true): PathRow => ({
 	present,
 });
 
-const CODING = app("coding.app", "coding.coding");
-const SECOND = app("other.coding", "coding.coding");
-const NESTED = app("nested.app", "nested.kind");
+const CODING = app("coding.app", ids.kind("coding.coding"));
+const SECOND = app("other.coding", ids.kind("coding.coding"));
+const NESTED = app("nested.app", ids.kind("nested.kind"));
 const ADMIN = app("admin.app");
 const LAUNCHER = app("test.launcher");
 const APPS = registered(ADMIN, CODING, SECOND, NESTED, LAUNCHER);

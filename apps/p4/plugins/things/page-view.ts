@@ -18,7 +18,7 @@
 // piece and resolved on the new path). That holds for the open page and for a Back or Forward to an entry from before
 // the move. Hooks only: the base bundle carries this file through `/v1/web`.
 
-import type { Contract, ParamsOf, PathRow, ViewId } from "@earendil-works/p4/v1";
+import type { Contract, ParamsOf, PathRow, ViewId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	type Face,
 	homePath,
@@ -59,7 +59,7 @@ export type PageShown =
 			readonly kind: "app";
 			readonly app: RegisteredApp;
 			/** The app's root on the path (`null`: a global app, or none of its root kind on the path). */
-			readonly root: string | null;
+			readonly root: WorkspaceId | null;
 			/** The address's target, `undefined` at home. */
 			readonly target: Target | undefined;
 			readonly path: readonly PathRow[];

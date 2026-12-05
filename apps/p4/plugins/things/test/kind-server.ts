@@ -21,6 +21,7 @@ import {
 	type Reference,
 	type SessionId,
 	type ThingId,
+	type ThingOrWorkspaceId,
 	type Watchable,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
@@ -62,7 +63,7 @@ export type KindServer<K extends ThingKind> = {
 	/** Makes a thing of the kind named `name` in `where`, by the test (no maker's grant), with `input`; its id. */
 	thingIn(where: WorkspaceId, name?: string, input?: JsonValue): Promise<IdOf<K>>;
 	/** Gives (`gives: true`) or withholds tick `tick` from `party` on `thing` in `where`. */
-	tick(where: WorkspaceId, thing: ThingId, party: Party, tick: string, gives: boolean): Promise<unknown>;
+	tick(where: WorkspaceId, thing: ThingOrWorkspaceId, party: Party, tick: string, gives: boolean): Promise<unknown>;
 	/** Runs `fn` with `principal`'s thing `thing` held in `where`. */
 	holding<T>(
 		principal: P4Principal,
