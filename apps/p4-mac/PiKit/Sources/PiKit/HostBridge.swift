@@ -2,10 +2,11 @@
 // format: `apps/p4/plugins/host-bridge/bridge.ts`):
 //
 // - The page says `hello` as its bridge starts, with its light or dark preference; the app answers with its own `hello`
-//   (`hello()`): its values, numbered, and the capability it speaks (`pointer`). It sends one after each commit too.
-//   The page answers each with `ready` once those values (or newer) are on screen; when to uncover is the window's
-//   state's (WindowState.swift). A change of the values is `values` (`update(_:)`), not answered. The page renders
-//   under the cover until the app's `hello` comes: nothing goes into the page before its scripts run.
+//   (`hello()`): its values, numbered, and the capabilities it speaks (`pointer`, `signIn`). It sends one after each
+//   commit too. The page answers each with `ready` once those values (or newer) are on screen, a page with no sign-in
+//   with `signedOut` first (`signed-out.ts`); when to uncover is the window's state's (WindowState.swift). A change of
+//   the values is `values` (`update(_:)`), not answered. The page renders under the cover until the app's `hello`
+//   comes: nothing goes into the page before its scripts run.
 // - Every message the app sends with values takes the next number (`sequence`): it grows, and never starts again for
 //   this bridge's web view, also not at a sign-in, so a number of the document before never counts for the next.
 // - The pointer in the titlebar area goes to the page as `pointer` (`pointer(_:)`), numbered (`ask`, growing with
@@ -50,6 +51,8 @@ enum PageMessage: Equatable {
 	case pointer(sequence: Int, ask: Int, control: CGRect?)
 	/// The page's route (the capability `route`, which the app does not speak: read as the spec has it, then dropped).
 	case route
+	/// The page has no sign-in (the capability `signIn`): its `ready` after it does not uncover it.
+	case signedOut
 }
 
 /// How the app takes what the page posted (ERNDL-1474, section 8): a message, or nothing, quietly or reported.
@@ -94,6 +97,8 @@ extension PageMessage {
 			return .message(.bye)
 		case "pointer":
 			return pointer(message)
+		case "signedOut":
+			return .message(.signedOut)
 		default:
 			return route(message)
 		}
@@ -107,6 +112,7 @@ extension PageMessage {
 		"bye": ["kind", "version"],
 		"pointer": ["kind", "version", "sequence", "ask", "control"],
 		"route": ["kind", "version", "key", "title", "entry"],
+		"signedOut": ["kind", "version"],
 	]
 
 	private static func pointer(_ message: [String: Any]) -> PageReading {
@@ -177,8 +183,9 @@ enum HostMessage: Encodable, Equatable {
 	/// The pointer in the titlebar area at `at`, or gone (`nil`), numbered `ask`.
 	case pointer(ask: Int, at: CGPoint?)
 
-	/// The capabilities the app speaks.
-	static let capabilities = ["pointer"]
+	/// The capabilities the app speaks: the pointer in the titlebar area, and signing the person in (a page with no
+	/// sign-in says `signedOut`).
+	static let capabilities = ["pointer", "signIn"]
 
 	private enum Keys: String, CodingKey { case kind, version, sequence, values, capabilities, ask, at, x, y }
 

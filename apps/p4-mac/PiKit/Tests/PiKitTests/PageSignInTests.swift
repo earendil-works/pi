@@ -6,8 +6,8 @@
 // `/_p4/signed-in` with the kept one as `Bearer`, which a 200 makes `valid` (with the one it asked about), a 401
 // `refused` and anything else `failed`, removing none, also when another one was kept meanwhile; another window's
 // sign-in is checked without being kept, and kept only over the one the document held when read. All fail in any other
-// document, also another origin's `/_p4/signed-in`, asking nothing. `keepsSignIn` tells whether a sign-in is kept,
-// nothing in a document of another origin. (The model's tests sign in against a stand-in Pi: PiWindowModelTests.swift.)
+// document, also another origin's `/_p4/signed-in`, asking nothing. (The model's tests sign in against a stand-in Pi:
+// PiWindowModelTests.swift.)
 import AppKit
 import Darwin
 import Foundation
@@ -65,7 +65,6 @@ import WebKit
 		let page = try await Self.signInDocument(of: pi)
 		#expect(await checkKeptSignIn(on: Self.origin(pi), in: page) == .none)
 		#expect(pi.requests.count == 1, "the document's load only: \(pi.requests)")
-		#expect(await keepsSignIn(on: Self.origin(pi), in: page) == false)
 	}
 
 	@Test func theKeptSignInIsAskedAsBearerAndA200IsValidA401RefusedAnythingElseFailed() async throws {
@@ -85,7 +84,6 @@ import WebKit
 			#expect(pi.requests.filter { $0.contains("/elsewhere") }.isEmpty, "no redirect followed: \(status)")
 			// Never removed, a refused one neither (Astra, review round 40): a redeem replaces it.
 			#expect(try await Self.kept(in: page) == "kept-token", "\(status)")
-			#expect(await keepsSignIn(on: Self.origin(pi), in: page) == true, "\(status)")
 		}
 	}
 
@@ -100,8 +98,6 @@ import WebKit
 		#expect(await redeem(Self.link(pi), on: Self.origin(pi), in: page) == .failed)
 		#expect(pi.requests.count == asked, "\(pi.requests)")
 		#expect(try await Self.kept(in: page) == "kept-token")
-		for try await _ in page.load(URL(string: "about:blank")!) {}
-		#expect(await keepsSignIn(on: Self.origin(pi), in: page) == nil, "a document of no origin")
 	}
 
 	@Test(arguments: [("200 OK", KeptSignIn.valid("kept-token")), ("401 Unauthorized", .refused("kept-token"))])
@@ -163,7 +159,6 @@ import WebKit
 		#expect(await keep("handed-token", over: "kept-token", on: Self.origin(pi), in: page) == .failed)
 		#expect(await checkSignIn("handed-token", on: Self.origin(pi), in: page) == .failed)
 		#expect(pi.requests.isEmpty && other.requests.count == 1, "\(pi.requests), \(other.requests)")
-		#expect(await keepsSignIn(on: Self.origin(pi), in: page) == nil)
 		#expect(try await Self.kept(in: page) == "kept-token", "no other Pi's sign-in kept here")
 	}
 

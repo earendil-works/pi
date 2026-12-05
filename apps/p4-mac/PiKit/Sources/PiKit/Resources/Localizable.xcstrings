@@ -33,8 +33,8 @@
       "comment": "Heads a dialog (alert, confirm, prompt) of a frame embedded in Pi's page whose site has no name (a sandboxed frame)",
       "extractionState": "manual"
     },
-    "Signed out": {
-      "comment": "Says on the window's cover that Pi's page showed itself signed out",
+    "Signed out of Pi": {
+      "comment": "Says on the window's cover that Pi's page has no sign-in: the person is signed out of Pi",
       "extractionState": "manual"
     },
     "Sign In": {

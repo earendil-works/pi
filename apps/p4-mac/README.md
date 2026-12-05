@@ -107,6 +107,11 @@ manifest's sha256 and checks it there. A Debug build carries no payload and show
   and Show anyway (ERNDL-1185, "Recovery"). A crashed page is reloaded once and a lost Pi waited for once; a second
   failure before a page is shown leaves the fallback on the cover, saying what happened, with Reload (and Show anyway
   over a document of the Pi). Its look and its words are proposals until ERNDL-1213.
+- A page with no sign-in says so over the bridge (`signedOut`, ERNDL-1474 section 6) only once p4's base runs the
+  signed-out page's script in it (a proposal, to ship with or before this app): until then, after p4's Sign out the
+  window stays covered and after 8 s offers Reload and Show anyway, not Sign in (its Reload signs the person back in
+  with a fresh owner link); and a page whose sign-in the server
+  refuses shows its signed-out view in place, the window staying `shown` on it.
 - A window whose task SwiftUI starts again while its owner link's post is under way loads a new sign-in document over
   the one that would keep the answer: that sign-in stays unused on `/me`, and the window redeems another link.
 - The window drags only from the parts of the top bar the page marks for dragging (`--app-region: drag`, as CSS

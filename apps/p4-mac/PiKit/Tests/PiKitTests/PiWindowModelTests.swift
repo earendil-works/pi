@@ -3,46 +3,47 @@
 // link's page; a sign-in again (a run started again, which loads the page's route, a second window on the Pi) checks
 // the kept sign-in and reuses it, and redeems a fresh link only when the Pi refuses it; an owner link used up before
 // the app redeemed it is replaced by a fresh one at once; a sign-in document that never comes times out and the window
-// waits, spending no link; a page that shows itself signed out signs the window out until the person signs in; Back
-// from the first root to the sign-in's document is cancelled, and the document before a sign-in cannot navigate while
-// the window connects; each Pi has a data store of its own, persistent, and its page reads its own sign-in; the page
-// stays covered after its document committed and finished loading, until it said `ready` in the app's version to the
-// latest `hello` the app sent (after its commit, or answering the page's own `hello`), and again for each new document
-// (a reload, a page restored from the back-forward cache, which gets the current values again) and each page `hello`;
-// an older number or another version show nothing; a `bye` covers until a `ready` answers a later `hello`; the app's
-// `hello` reaches the page before the pointer given again after it; the shared stand-in page (p4's real page bridge) is
-// shown by its own bridge with the window's values, and answers the pointer: its control a box, its bar free; the app's
-// messages reach only a document on the Pi's origin; the window and its cover follow the page's light or dark
-// preference; the window takes only the current document's answers about the pointer, in its version; a `hello` in
-// another version covers a shown page; a document that is being navigated away from cannot show itself (also one still
-// loading whose load the navigation replaced), but is shown once that navigation is cancelled if it said `ready`
-// meanwhile, not while another navigation replaced it, and once that one ends without a commit too; the document of a
-// navigation that replaced a stalled load is shown once it said `ready`; a page `hello` or a commit before the window
-// is measured has the app say `hello` once it is; a document cut off mid-load is waited for and its route signed in to
-// again, also once its bridge said `bye`, and cut off again it gets the fallback, whose Show anyway shows it; a page
-// whose process ended is reloaded in place, never signed in to again, its route loaded when its document had not
-// committed yet, and ended again before it was shown it gets the fallback (also when its document said `ready` during a
-// navigation), whose Reload signs in with the kept sign-in; a covered page whose scripts fail is said one fresh
-// `hello`, then gets the fallback; a page that never says `ready` offers Show anyway after 8 s in `loading`, not after
-// 8 s since an entry before; a document of no origin is no document of the Pi; a load the Pi answered but that ended
-// without a document (a redirect loop) ends only that navigation, and one the Pi garbled after its commit does not sign
-// in again; a run given up changes nothing in the next run's window, and a load of its failing while the next run signs
-// in starts no second sign-in; a Pi that went away is waited for a second and signed in to again, one whose page never
-// comes (its channel and its sign-in answering) gets the fallback after the second try, whose Reload shows it, and the
-// document it showed is trusted no more, also once the app signed in again on the same origin: its `ready` does not
-// show it, also after its `hello` was answered; a window that hosts the page anew counts nothing free until the page
-// answers, and a closed window's measurement loads no root of the next run, and its drag, forwarder and keyboard are
-// gone with it, a page dialog open on it is answered with cancel and none comes to it any more, as is one whose
-// document another replaced or whose process ended, and none comes while no document of the signed-in Pi is current
-// (signing in, its Pi gone, its root loading), one of the current document does also before its `ready`; a dialog of a
-// frame from another site says whose it is; a window has no tabs; two windows on one Pi are both shown, sharing its one
-// sign-in, also when they open at once with nothing kept (one link redeemed, also when one closes while it waits for
-// its turn); a link to another site opens outside, a script going there opens nothing, and the window stays; the
-// pointer goes to the page, the latest once the one before came, is taken back while a new document loads covered (the
-// window drags as any then), goes to it once it is shown, and again with a new number, also when away (`nil`), to a
-// document restored from the back-forward cache and to a new bridge in it; a bridge that stops (`bye`) has it given
-// again, its free answer counting no more. The tests name p4's path and key as p4 does (`/_p4/signed-in`,
-// `p4.sign-in`), not by the app's constants.
+// waits, spending no link; a page that says `signedOut` (with no sign-in, the signed-out page's real script) signs the
+// window out, its `ready` after it changing nothing, until the person signs in; Back from the first root to the
+// sign-in's document is cancelled, and the document before a sign-in cannot navigate while the window connects; each Pi
+// has a data store of its own, persistent, and its page reads its own sign-in; the page stays covered after its
+// document committed and finished loading, until it said `ready` in the app's version to the latest `hello` the app
+// sent (after its commit, or answering the page's own `hello`), and again for each new document (a reload, a page
+// restored from the back-forward cache, which gets the current values again) and each page `hello`; an older number or
+// another version show nothing; a `bye` covers until a `ready` answers a later `hello`; the app's `hello` reaches the
+// page before the pointer given again after it; the shared stand-in page (p4's real page bridge) is shown by its own
+// bridge with the window's values, and answers the pointer: its control a box, its bar free; the app's messages reach
+// only a document on the Pi's origin; the window and its cover follow the page's light or dark preference; the window
+// takes only the current document's answers about the pointer, in its version; a `hello` in another version covers a
+// shown page; a document that is being navigated away from cannot show itself (also one still loading whose load the
+// navigation replaced), but is shown once that navigation is cancelled if it said `ready` meanwhile, not while another
+// navigation replaced it, and once that one ends without a commit too; the document of a navigation that replaced a
+// stalled load is shown once it said `ready`; a page `hello` or a commit before the window is measured has the app say
+// `hello` once it is; a document cut off mid-load is waited for and its route signed in to again, also once its bridge
+// said `bye`, and cut off again it gets the fallback, whose Show anyway shows it; a page whose process ended is
+// reloaded in place, never signed in to again, its route loaded when its document had not committed yet, and ended
+// again before it was shown it gets the fallback (also when its document said `ready` during a navigation), whose
+// Reload signs in with the kept sign-in; a covered page whose scripts fail is said one fresh `hello`, then gets the
+// fallback; a page that never says `ready` offers Show anyway after 8 s in `loading`, not after 8 s since an entry
+// before; a document of no origin is no document of the Pi; a load the Pi answered but that ended without a document (a
+// redirect loop) ends only that navigation, and one the Pi garbled after its commit does not sign in again; a run given
+// up changes nothing in the next run's window, and a load of its failing while the next run signs in starts no second
+// sign-in; a Pi that went away is waited for a second and signed in to again, one whose page never comes (its channel
+// and its sign-in answering) gets the fallback after the second try, whose Reload shows it, and the document it showed
+// is trusted no more, also once the app signed in again on the same origin: its `ready` does not show it, also after
+// its `hello` was answered; a window that hosts the page anew counts nothing free until the page answers, and a closed
+// window's measurement loads no root of the next run, and its drag, forwarder and keyboard are gone with it, a page
+// dialog open on it is answered with cancel and none comes to it any more, as is one whose document another replaced or
+// whose process ended, and none comes while no document of the signed-in Pi is current (signing in, its Pi gone, its
+// root loading), one of the current document does also before its `ready`; a dialog of a frame from another site says
+// whose it is; a window has no tabs; two windows on one Pi are both shown, sharing its one sign-in, also when they open
+// at once with nothing kept (one link redeemed, also when one closes while it waits for its turn); a link to another
+// site opens outside, a script going there opens nothing, and the window stays; the pointer goes to the page, the
+// latest once the one before came, is taken back while a new document loads covered (the window drags as any then),
+// goes to it once it is shown, and again with a new number, also when away (`nil`), to a document restored from the
+// back-forward cache and to a new bridge in it; a bridge that stops (`bye`) has it given again, its free answer
+// counting no more. The tests name p4's path and key as p4 does (`/_p4/signed-in`, `p4.sign-in`), not by the app's
+// constants.
 import AppKit
 import Foundation
 import SwiftUI
@@ -222,8 +223,11 @@ import WebKit
 
 	/// Waits until the Pi's page loaded.
 	private func loaded(_ model: PiWindowModel, _ pi: TestPi) async throws {
+		// The model's committed document too: WebKit names a load's address, and may say it loads nothing, before the
+		// load starts (a test went on before the root committed, under load).
 		try await until("the Pi's page loaded") {
 			!model.page.isLoading && model.page.url?.port == pi.port && model.page.url?.path() != TestPi.signedIn
+				&& model.state.page?.document == true
 		}
 	}
 
@@ -425,25 +429,45 @@ import WebKit
 		}
 	}
 
-	@Test func aPageThatShowsItselfSignedOutSignsTheWindowOutUntilThePersonSignsIn() async throws {
+	@Test func aPageThatSaysSignedOutSignsTheWindowOutUntilThePersonSignsInAndItsRouteIsLoadedAgain() async throws {
+		// ERNDL-1474, section 6: the page with no sign-in runs the signed-out page's real script, which says
+		// `signedOut` to the app's `hello` naming `signIn`, then `ready` once its frame is on screen (the page drawn in
+		// a window: Opus and Astra, review round 46).
 		let pi = try TestPi()
 		defer { pi.close() }
-		try await running(pi) { model, _ in
+		try await running(pi) { model, window in
+			window.isReleasedWhenClosed = false
+			let host = NSHostingView(rootView: WebView(model.page))
+			window.contentView = host
+			window.orderBack(nil)
+			defer {
+				window.orderOut(nil)
+				window.contentView = nil
+			}
+			try await until("the page's web view is in the window") { host.anyWebView != nil }
+			try #require(host.anyWebView).drawWhileOccluded()
 			try await loaded(model, pi)
 			try await ready(model)
-			// Signed out elsewhere (p4's Sign out removes the kept sign-in); the reload starts with none.
+			_ = try await model.page.callJavaScript("history.pushState(null, '', '/w/pi?tab=2#end')")
+			// Signed out elsewhere (p4's Sign out removes the kept sign-in and reloads).
 			_ = try await model.page.callJavaScript("localStorage.removeItem('p4.sign-in')")
 			_ = model.page.reload()
 			try await until("signed out") { model.state == .signedOut(origin: pi.origin) }
 			#expect(!model.state.isLoading, "the cover offers Sign in, no indicator")
-			try await readyForAny(model)
-			#expect(model.state == .signedOut(origin: pi.origin), "the page's own words change nothing")
+			try await until("the script's own ready came after its signedOut") {
+				let posted = try await model.page.callJavaScript("return window.posted") as? [String] ?? []
+				return posted.firstIndex(of: "signedOut").map { posted[$0...].contains("ready") } ?? false
+			}
+			#expect(model.state == .signedOut(origin: pi.origin), "its ready leaves the cover up")
 			model.signIn()
 			try await until("signed in again") { pi.redeemed.count == 2 }
-			try await until("the root committed") {
+			try await until("the route committed") {
 				if case .loading(let loading) = model.state { return loading.document && loading.asked != nil }
 				return false
 			}
+			// The route signed in to again (a cached load may ask the Pi nothing: Astra, review round 47).
+			let url = try #require(model.page.url)
+			#expect(url.path() == "/w/pi" && url.query() == "tab=2" && url.fragment() == "end", "\(url)")
 			try await ready(model)
 			#expect(model.state.isShown)
 			#expect(try await signInAtStart(of: model) == TestPi.signIn(for: pi.redeemed[1]))

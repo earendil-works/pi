@@ -41,6 +41,8 @@
 // - The bridge's scripts: the latest `hello` that ran, or can no longer fail (the bridge fell silent with it on its
 //   way, or said none), is `delivered`; a script sent since the latest `hello` that failed is `scriptFailed`
 //   (HostBridge.swift).
+// - The page's bridge: `hello`, a `hello` in another version, `bye`, `ready` and `signedOut` (a page with no sign-in,
+//   to the capability `signIn`) are the table's events of those names.
 // - `slow`: 8 s after the window entered `loading`, while it stays there.
 // - SwiftUI starting the window's task again (`run`) is `runStarted`: the run before is given up, with its effects.
 // - The person's Reload (on the fallback or a slow cover) and Sign in (on a signed-out one) are `signInStarted`, Show
@@ -67,9 +69,6 @@ final class PiWindowModel {
 	@ObservationIgnored private var signIns = 0
 	/// The current run's effects that take time, which its task group runs; none after it ended.
 	@ObservationIgnored private var pending: AsyncStream<Pending>.Continuation?
-	/// How many documents committed or ended with their process: a document's effect's result counts only while it is
-	/// the current one.
-	@ObservationIgnored private var documents = 0
 	/// How many times the window entered `loading`: the 8 s count only for the latest.
 	@ObservationIgnored private var loadings = 0
 	/// The page's light or dark preference, as it said last.
@@ -214,22 +213,19 @@ final class PiWindowModel {
 	/// What the current run's task group runs: an effect that takes time and the sign-in that asked for it, or the
 	/// 8 s of the window's `loading` numbered `loading`.
 	private enum Pending {
-		case effect(WindowState.Effect, signIn: Int, document: Int)
+		case effect(WindowState.Effect, signIn: Int)
 		case slow(loading: Int)
 	}
 
 	/// Runs `pending` and applies its result, if it still counts.
 	private func perform(_ pending: Pending) async {
 		switch pending {
-		case .effect(let effect, let signIn, let document):
+		case .effect(let effect, let signIn):
 			// A sign-in anew gave up this one: its effects neither start nor count (a link redeemed for nothing would
 			// use up another window's).
 			guard !Task.isCancelled, signIn == signIns, let event = await result(of: effect, signIn), !Task.isCancelled,
 				signIn == signIns
 			else { return }
-			// A document's sign-in counts only while it is the current one (Astra, review round 39: a replaced one's
-			// signed out the next; as the Windows app's PageModel).
-			if case .signedInPage = event, document != documents { return }
 			apply(event)
 		case .slow(let loading):
 			guard (try? await Task.sleep(for: Self.slowAfter)) != nil, loading == loadings else { return }
@@ -251,8 +247,6 @@ final class PiWindowModel {
 			.checked(checked(await checkKeptSignIn(on: origin, in: page)))
 		case .redeem(let origin):
 			.redeemed(await redeemed(origin, signIn))
-		case .checkSignedIn(let origin):
-			await keepsSignIn(on: origin, in: page).map { .signedInPage($0) }
 		case .open, .load, .reload, .hello, .giveAgain:
 			nil
 		}
@@ -384,12 +378,6 @@ final class PiWindowModel {
 		// whoever develops the app reads (`log stream --level info --predicate 'subsystem == "com.earendil.pi"'`).
 		if next.state != before { Self.log.info("window: \(next.state.description, privacy: .public)") }
 		// A sign-in starts (also the run's): the results of the effects before belong to no window any more.
-		// A document's effects count only while it is there: a commit replaces it, a crash ends it (Astra, review
-		// round 40).
-		switch event {
-		case .committed, .crashed: documents += 1
-		default: break
-		}
 		let runStarted = if case .runStarted = event { true } else { false }
 		if runStarted || (!before.isSigningIn && next.state.isSigningIn) { signIns += 1 }
 		machine = next
@@ -423,8 +411,8 @@ final class PiWindowModel {
 			// One the silent bridge does not say cannot fail: it leaves no retry asking (Astra, review round 42).
 			case .hello: apply(bridge.hello().map { .said(hello: $0) } ?? .delivered)
 			case .giveAgain: drag?.giveAgain()
-			case .ask, .wait, .check, .redeem, .checkSignedIn:
-				pending?.yield(.effect(effect, signIn: signIns, document: documents))
+			case .ask, .wait, .check, .redeem:
+				pending?.yield(.effect(effect, signIn: signIns))
 			}
 		}
 	}
@@ -548,6 +536,7 @@ final class PiWindowModel {
 		case .ready(let sequence): apply(.ready(sequence: sequence))
 		case .pointer(let sequence, let ask, let control):
 			if state.takesAnswers(sequence) { drag?.take(PointerAnswer(ask: ask, control: control)) }
+		case .signedOut: apply(.signedOut)
 		case .route: break
 		}
 	}

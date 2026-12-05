@@ -1,14 +1,13 @@
 // The sign-in's steps that run in a document of the Pi (owner, 2026-12-04: the app signs in itself, and reuses the kept
-// sign-in as a p4 browser does; the effects `check`, `redeem` and `checkSignedIn` of ERNDL-1474's "The window's
-// states"). p4's page reads its sign-in token from its origin's local storage (`p4.sign-in`; no cookie), which only a
-// document of that origin can read and write. So the window first opens `/_p4/signed-in` (p4's own path: it answers 401
-// without a sign-in, and its document is the origin's all the same), and each step runs as a script there, as p4's own
-// link page does (`apps/p4/plugins/sign-in/link-page.ts`): its requests carry the web view's own user agent, which
-// names the sign-in on `/me`. The sign-in's two steps first check that the document is still `origin/_p4/signed-in`,
-// else fail (another navigation may have replaced it); the read of a page's sign-in checks only that its document is
-// the Pi's. Each request goes to an address written out on the Pi's origin (no base of the document's moves it), gives
-// up after the command channel's time (a local Pi answers at once; one that does not is asked again) and follows no
-// redirect, so a token goes to the Pi's origin only.
+// sign-in as a p4 browser does; the effects `check` and `redeem` of ERNDL-1474's "The window's states"). p4's page
+// reads its sign-in token from its origin's local storage (`p4.sign-in`; no cookie), which only a document of that
+// origin can read and write. So the window first opens `/_p4/signed-in` (p4's own path: it answers 401 without a
+// sign-in, and its document is the origin's all the same), and each step runs as a script there, as p4's own link page
+// does (`apps/p4/plugins/sign-in/link-page.ts`): its requests carry the web view's own user agent, which names the
+// sign-in on `/me`. The sign-in's two steps first check that the document is still `origin/_p4/signed-in`, else fail
+// (another navigation may have replaced it). Each request goes to an address written out on the Pi's origin (no base of
+// the document's moves it), gives up after the command channel's time (a local Pi answers at once; one that does not is
+// asked again) and follows no redirect, so a token goes to the Pi's origin only.
 //
 // Why not open the owner link in the web view: a link is used up by the next one anyone asks for (`p4` in a terminal
 // prints one). The link page's script would then show "This link is used up or expired.", which the app cannot tell
@@ -147,18 +146,6 @@ func keep(_ token: String, over: String?, on origin: URL, in page: WebPage) asyn
 	case "other": return .other
 	default: return .failed
 	}
-}
-
-/// Whether the storage of `page`'s document of `origin` holds a sign-in; none when the script fails or the document is
-/// another origin's (gone meanwhile).
-@MainActor
-func keepsSignIn(on origin: URL, in page: WebPage) async -> Bool? {
-	let answer = try? await page.callJavaScript(
-		"""
-		if (location.origin !== origin) return null;
-		return localStorage.getItem(key) !== null;
-		""", arguments: arguments(origin))
-	return answer as? Bool
 }
 
 /// The scripts' first step: the document is still `origin/_p4/signed-in`.

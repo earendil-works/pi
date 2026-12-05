@@ -148,7 +148,7 @@ import WebKit
 			}
 		case "ready": return .ready(sequence: latest)
 		case "delivered": return .delivered
-		case "signedInPage": return .signedInPage(try #require(event["signedIn"] as? Bool))
+		case "signedOut": return .signedOut
 		case "signInStarted": return .signInStarted(route: event["route"] as? String)
 		case "crashed": return .crashed
 		case "lost": return .lost(route: event["route"] as? String)
@@ -180,7 +180,6 @@ import WebKit
 			case .redeem: self.init(kind: "redeem", route: nil)
 			case .load(_, let route): self.init(kind: "load", route: route)
 			case .reload: self.init(kind: "reload", route: nil)
-			case .checkSignedIn: self.init(kind: "checkSignedIn", route: nil)
 			case .hello: self.init(kind: "hello", route: nil)
 			case .giveAgain: self.init(kind: "giveAgain", route: nil)
 			}
@@ -260,7 +259,9 @@ import WebKit
 				case .foreignHello: apply(.foreignHello)
 				case .bye: apply(.bye)
 				case .ready(let sequence): apply(.ready(sequence: sequence))
-				case .appearance, .pointer, .route: break
+				// The host's core takes `signedOut` and does nothing with it (`reference-host.ts`); the window's table
+				// does (the window traces).
+				case .appearance, .pointer, .route, .signedOut: break
 				}
 			case "commit":
 				apply(.committed(document: true, settled: true))

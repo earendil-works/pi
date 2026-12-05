@@ -12,9 +12,10 @@
 // `localStorage["p4.sign-in"]`, shared by the Pi's windows as by a browser's tabs. A window opens `/_p4/signed-in`
 // (`opening`), checks the kept sign-in there (`checking`), redeems an owner link only when none is kept or the kept one
 // is refused (`redeeming`), then measures the window and loads its last known route (`route`; the Pi's root when there
-// is none). A page that shows itself signed out puts the window in `signedOut`, whose cover offers Sign in. Every state
-// past `connecting` and `waitingForPi` names the Pi's origin: the bridge, the navigation decider and the dialogs trust
-// what the state names, and nothing else (`trustedOrigin`, `navigations`).
+// is none). A page that says `signedOut` (it has no sign-in: ERNDL-1474, section 6, `signIn`) puts the window in
+// `signedOut`, whose cover offers Sign in; the `ready` after it does not uncover it. Every state past `connecting` and
+// `waitingForPi` names the Pi's origin: the bridge, the navigation decider and the dialogs trust what the state names,
+// and nothing else (`trustedOrigin`, `navigations`).
 //
 // Recovery (ERNDL-1185, owner 2026-12-04) beside the state, in two fields: `recovered`, set by an automatic recovery
 // and cleared when a page is shown or the person reloads or signs in, so a failure that finds it set goes to the
@@ -53,8 +54,12 @@
 //   the commit's carries what it carried; else the app says one fresh `hello`, and that one failing too leaves a shown
 //   page shown, asking no more until a commit or a later `hello` that ran, and gives a covered one the fallback.
 //
-// Known limits (the table's): a page that finds its token refused shows itself signed out in the same document, with no
-// commit, so the window may stay `shown` on p4's signed-out page.
+// Known limits: `signedOut` carries no number, so one of the document before that came after the next document's commit
+// (the two arrive on different channels) would sign that document out too; it does not happen as long as both
+// documents' messages and the commit come from one web content process, in order, the old document's handled first
+// (measured; with a number, `signedOut { sequence }` taken as `ready` is, if a host measures otherwise). And until p4's
+// base reloads a page whose sign-in the server refuses (a proposal, ERNDL-1474, "As built"), such a page shows itself
+// signed out in the same document, without the signed-out script: the window stays `shown` on it.
 import Foundation
 
 /// The window as its table runs: the state, and the two fields recovery reads (ERNDL-1185).
@@ -101,10 +106,10 @@ struct WindowMachine: Equatable {
 			return signIn(route)
 		case .connected, .noPi, .waited, .checked, .redeemed:
 			return signingIn(event)
-		case .signedInPage(let signedIn):
-			// Only a document of the Pi there can show itself signed out: a dead or replaced one's result changes
-			// nothing (Astra, review round 40).
-			guard !signedIn, let page = state.page, page.document else { return [] }
+		case .signedOut:
+			// Only while a document of the Pi is committed: one a crash ended, or whose replacement has not committed
+			// yet, counts for nothing, and the new document's commit asks again (ERNDL-1474, the window's states).
+			guard let page = state.page, page.document else { return [] }
 			state = .signedOut(origin: page.origin)
 			return []
 		case .measured:
@@ -308,7 +313,7 @@ struct WindowMachine: Equatable {
 	private mutating func commit(_ origin: URL, document: Bool, navigating: Bool) -> [WindowState.Effect] {
 		let navigation = navigating ? WindowState.Navigation() : nil
 		state = .loading(WindowState.Loading(origin: origin, document: document, navigation: navigation))
-		return document ? [.hello, .checkSignedIn(origin: origin)] : [.hello]
+		return [.hello]
 	}
 
 	private mutating func navigationEnded(settled: Bool) -> [WindowState.Effect] {
@@ -471,7 +476,7 @@ enum WindowState: Equatable {
 	case checking(origin: URL)
 	/// Redeeming a fresh owner link; `refusedOnce`: the link before was refused (used up meanwhile).
 	case redeeming(origin: URL, refusedOnce: Bool)
-	/// The page showed itself signed out: the cover offers Sign in.
+	/// The page said it has no sign-in: the cover offers Sign in.
 	case signedOut(origin: URL)
 	/// Signed in: the route loads once the window's first safe areas are measured; a page `hello` or a commit of a
 	/// document of the Pi meanwhile (`helloOwed`) has the app say `hello` then, once it has values to say it with
@@ -595,8 +600,8 @@ enum WindowState: Equatable {
 		case checked(Checked)
 		/// The `redeem` effect's result.
 		case redeemed(Redeemed)
-		/// The `checkSignedIn` script's result: whether the committed document's storage holds a sign-in.
-		case signedInPage(Bool)
+		/// The page says it has no sign-in (the bridge's `signedOut`, capability `signIn`; ERNDL-1474, section 6).
+		case signedOut
 		/// The window's safe areas were measured.
 		case measured
 		/// A navigation of the main frame started.
@@ -638,8 +643,8 @@ enum WindowState: Equatable {
 		case runStarted(route: String?)
 	}
 
-	/// What the window model does for a transition. `ask`, `wait`, `check`, `redeem` and `checkSignedIn` take time and
-	/// bring their result back as an event; the others are done at once.
+	/// What the window model does for a transition. `ask`, `wait`, `check` and `redeem` take time and bring their
+	/// result back as an event; the others are done at once.
 	enum Effect: Equatable {
 		/// Ask the command channel for the Pi's origin: `connected` or `noPi`.
 		case ask
@@ -656,9 +661,6 @@ enum WindowState: Equatable {
 		/// Reload the current address in place; `origin` + `route` when it is none of the Pi's pages (the sign-in's
 		/// document, whose load the decider cancels now).
 		case reload(origin: URL, route: String)
-		/// Read whether the committed document of `origin` holds a sign-in in its storage: `signedInPage`, or nothing
-		/// if it is gone.
-		case checkSignedIn(origin: URL)
 		/// Send the app's `hello` and tell its number (`Event.said`), then how it ended (`delivered`: it ran or can no
 		/// longer fail; `scriptFailed`).
 		case hello

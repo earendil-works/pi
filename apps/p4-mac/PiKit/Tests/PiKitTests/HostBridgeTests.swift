@@ -133,7 +133,7 @@ import WebKit
 		let hello = try object(HostMessage.hello(sequence: 3, values: values).json)
 		#expect(Set(hello.keys) == ["kind", "version", "sequence", "values", "capabilities"])
 		#expect(hello["kind"] as? String == "hello" && hello["version"] as? Int == 1 && hello["sequence"] as? Int == 3)
-		#expect(hello["capabilities"] as? [String] == ["pointer"])
+		#expect(hello["capabilities"] as? [String] == ["pointer", "signIn"])
 		#expect((hello["values"] as? NSDictionary) == (expected as NSDictionary))
 		let change = try object(HostMessage.values(sequence: 4, values: values).json)
 		#expect(Set(change.keys) == ["kind", "version", "sequence", "values"])
