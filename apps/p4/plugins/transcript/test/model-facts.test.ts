@@ -44,7 +44,7 @@ describe("modelFacts", () => {
 	});
 
 	it("takes the choice as the picker's value, its name and level, its provider's name", () => {
-		const facts = modelFacts(MODELS, { provider: PROVIDER, model: "opus", thinking: "high" });
+		const facts = modelFacts(MODELS, { provider: PROVIDER, model: ids.model("opus"), thinking: "high" });
 		assert.equal(facts.value, value("opus"));
 		assert.equal(facts.name, "Claude Opus");
 		assert.equal(facts.provider, "Anthropic");
@@ -53,7 +53,7 @@ describe("modelFacts", () => {
 	});
 
 	it("offers no thinking levels for a chosen model without reasoning", () => {
-		const facts = modelFacts(MODELS, { provider: PROVIDER, model: "haiku", thinking: "medium" });
+		const facts = modelFacts(MODELS, { provider: PROVIDER, model: ids.model("haiku"), thinking: "medium" });
 		assert.deepEqual(facts.thinkingLevels, []);
 	});
 
@@ -65,7 +65,7 @@ describe("modelFacts", () => {
 	});
 
 	it("keeps a choice no longer listed by its id, with no picker value", () => {
-		const facts = modelFacts(MODELS, { provider: PROVIDER, model: "gone", thinking: "low" });
+		const facts = modelFacts(MODELS, { provider: PROVIDER, model: ids.model("gone"), thinking: "low" });
 		assert.equal(facts.value, null);
 		assert.equal(facts.name, "gone");
 		assert.equal(facts.thinkingLevel, "low");

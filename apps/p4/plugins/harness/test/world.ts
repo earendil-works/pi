@@ -80,7 +80,7 @@ export const FAUX = fauxProvider({
 export const PROVIDER_ID = ids.thing("provider-1", ModelProviderV1);
 
 /** The model choice naming the faux provider's model. */
-export const CHOICE = { provider: PROVIDER_ID, model: "m1", thinking: "off" } as const;
+export const CHOICE = { provider: PROVIDER_ID, model: ids.model("m1"), thinking: "off" } as const;
 
 /** The held model provider of the fixture. */
 export const PROVIDER = { thing: "provider-1" } as unknown as HeldThing;

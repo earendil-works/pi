@@ -32,7 +32,11 @@ import { ConversationSettings } from "../settings.ts";
 
 /** The test's model-provider thing `provider-1` gives a provider under its id, with models `m1` and `m2`. */
 const faux = fauxProvider({ provider: "provider-1", models: [{ id: "m1" }, { id: "m2" }] });
-const CHOICE: ModelChoice = { provider: ids.thing("provider-1", ModelProviderV1), model: "m1", thinking: "high" };
+const CHOICE: ModelChoice = {
+	provider: ids.thing("provider-1", ModelProviderV1),
+	model: ids.model("m1"),
+	thinking: "high",
+};
 const MACHINE = { machine: ids.thing("this-device", MachineV1), folder: ids.folder("/work") };
 
 /** A subagent's owner task (never run here). */
@@ -153,7 +157,7 @@ describe("the session's model", () => {
 		const t = await opened(settingsOf(CHOICE));
 		t.compose();
 		await t.durable.root(context);
-		t.state.settings = settingsOf({ ...CHOICE, model: "m2" });
+		t.state.settings = settingsOf({ ...CHOICE, model: ids.model("m2") });
 		await t.settings.follow(context);
 		const later = await t.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
 		assert.deepEqual(
@@ -193,7 +197,7 @@ describe("a conversation's own choice", () => {
 		await t.durable.root(context);
 		const child = await subagentOf(t.durable);
 		const compaction = { reserveTokens: 1000, keepRecentTokens: 2000 };
-		const entry = { model: { ...CHOICE, model: "m2", thinking: "low" as const }, compaction };
+		const entry = { model: { ...CHOICE, model: ids.model("m2"), thinking: "low" as const }, compaction };
 		t.state.settings = settingsOf(null, new Map([[conversationKey(child), entry]]));
 		await t.settings.follow(context);
 		assert.deepEqual(await t.agent(child), {
@@ -246,7 +250,10 @@ describe("a conversation's own choice", () => {
 		const t = await opened(settingsOf(null));
 		const root = await t.durable.root(context);
 		await root.configure({ model: { provider: "provider-1", modelId: "m1" } }, context);
-		t.state.settings = settingsOf(null, new Map([[MAIN_CONVERSATION, { model: { ...CHOICE, model: "m2" } }]]));
+		t.state.settings = settingsOf(
+			null,
+			new Map([[MAIN_CONVERSATION, { model: { ...CHOICE, model: ids.model("m2") } }]]),
+		);
 		await t.settings.follow(context);
 		assert.equal((await t.agent(root.id)).model?.modelId, "m1");
 		t.compose();
@@ -313,7 +320,7 @@ describe("a conversation's own choice", () => {
 			t.state.settings = settingsOf(
 				null,
 				new Map([
-					[MAIN_CONVERSATION, { model: { ...CHOICE, model: "m2" } }],
+					[MAIN_CONVERSATION, { model: { ...CHOICE, model: ids.model("m2") } }],
 					[conversationKey(other.id), { compaction }],
 				]),
 			);
@@ -446,7 +453,10 @@ describe("a conversation's own choice", () => {
 		const root = await t.durable.root(context);
 		await root.configure({ model: { provider: "provider-1", modelId: "m1" } }, context);
 		await t.settings.follow(context);
-		t.state.settings = settingsOf(null, new Map([[MAIN_CONVERSATION, { model: { ...CHOICE, model: "m2" } }]]));
+		t.state.settings = settingsOf(
+			null,
+			new Map([[MAIN_CONVERSATION, { model: { ...CHOICE, model: ids.model("m2") } }]]),
+		);
 		const entered = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
 		const commit = t.durable.commit.bind(t.durable);
@@ -476,7 +486,7 @@ describe("a conversation's own choice", () => {
 	it("records no agent document change for a pass with nothing to change", async () => {
 		// Durable records nothing for an equal value assigned (`configure`): a pass writes only what differs.
 		const compaction = { reserveTokens: 512, keepRecentTokens: 1000 };
-		const entry = () => ({ model: { ...CHOICE, model: "m2" }, compaction: { ...compaction } });
+		const entry = () => ({ model: { ...CHOICE, model: ids.model("m2") }, compaction: { ...compaction } });
 		const t = await opened(settingsOf(CHOICE, new Map([[MAIN_CONVERSATION, entry()]])));
 		t.compose();
 		const root = await t.durable.root(context);

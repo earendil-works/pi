@@ -115,7 +115,7 @@ describe("the two reads", () => {
 	});
 	const model = (provider: string) => ({
 		provider: ids.thing(provider, ModelProviderV1),
-		model: "m",
+		model: ids.model("m"),
 		thinking: "off" as const,
 	});
 	const agent = (name: string) => ids.thing(name, AgentKind);

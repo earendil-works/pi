@@ -73,7 +73,7 @@ describe("the end-to-end walk", () => {
 			// Named as a model provider: the agent thing's store takes it unchecked.
 			const named = ids.thing(provider, ModelProviderV1);
 			await agents.setModel(
-				{ agentThing: row!.agentThing, model: { provider: named, model: "m1", thinking: "off" } },
+				{ agentThing: row!.agentThing, model: { provider: named, model: ids.model("m1"), thinking: "off" } },
 				ctx,
 			);
 			const walk = await ctx.get(Walk, { session });

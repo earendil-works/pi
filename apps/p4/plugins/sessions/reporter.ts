@@ -25,6 +25,7 @@ import {
 	type FacetHost,
 	MAIN_CONVERSATION,
 	type ModelChoice,
+	type ModelId,
 	type P4Principal,
 	type ProviderId,
 	type Reference,
@@ -448,9 +449,10 @@ function modelOf(view: ConversationView): ModelChoiceOrNull {
 	if (agent?.model === undefined) return null;
 	// The levels Durable stores are pi-ai's, `ThinkingLevel`'s names; none stored: off.
 	const thinking = (agent.thinkingLevel ?? "off") as ModelChoice["thinking"];
-	// The harness configures a conversation's model by the model provider's id (`changeOf`, harness/settings.ts).
+	// The harness configures a conversation's model by the model provider's id and the model's id there (`changeOf`,
+	// harness/settings.ts): Durable's agent document names them back.
 	const provider = agent.model.provider as ProviderId;
-	return { provider, model: agent.model.modelId, thinking };
+	return { provider, model: agent.model.modelId as ModelId, thinking };
 }
 
 /**

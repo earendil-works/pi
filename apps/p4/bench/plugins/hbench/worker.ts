@@ -19,6 +19,7 @@ import {
 	contribute,
 	defineFacet,
 	defineThing,
+	type ModelId,
 	obj,
 	type PersonId,
 	type ProviderId,
@@ -150,7 +151,7 @@ export default defineFacet((host, facet) => {
 		});
 		self.contribute(SessionSettings, {
 			ended: false,
-			model: { provider: PROVIDER, model: model.id, thinking: "off" },
+			model: { provider: PROVIDER, model: model.id as ModelId, thinking: "off" },
 			location: null,
 			conversations: new Map(),
 		});

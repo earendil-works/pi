@@ -334,7 +334,7 @@ describe("applying a report", () => {
 	it("never writes a choice, and its times only move forward", async () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
-		const model = { provider: ids.thing("p1", ModelProviderV1), model: "m1", thinking: "high" } as const;
+		const model = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m1"), thinking: "high" } as const;
 		await s.store.setModel({ agentThing: agent, model }, context);
 		await s.store.moveLocation(
 			{ agentThing: agent, location: { machine: ids.thing("m1", MachineV1), folder: ids.folder("/w") } },
@@ -410,7 +410,7 @@ describe("the things a choice names", () => {
 	const at = (machine: string) => ({ machine: ids.thing(machine, MachineV1), folder: ids.folder("/w") });
 	const model = (provider: string) => ({
 		provider: ids.thing(provider, ModelProviderV1),
-		model: "m",
+		model: ids.model("m"),
 		thinking: "off" as const,
 	});
 	/** The stored choices naming one of `named` (A's and the conversations', by machine and by provider), sorted. */

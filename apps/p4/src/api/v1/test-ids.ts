@@ -3,6 +3,7 @@
 
 import type { Contract } from "@earendil-works/chord";
 import type { ConversationKey } from "../../../plugins/harness/contract.ts";
+import type { ModelId } from "../../../plugins/providers/contract.ts";
 import type { IdOf } from "../../../plugins/things/kind.ts";
 import type {
 	EpochMs,
@@ -47,4 +48,6 @@ export const ids = {
 	view: (id: string) => id as ViewId,
 	/** A conversation's key (Durable's conversation id as decimal text, `"1"` the main one). */
 	conversation: (key: string) => key as ConversationKey,
+	/** A model's id within its model provider (pi-ai's `Model.id`). */
+	model: (id: string) => id as ModelId,
 } as const;

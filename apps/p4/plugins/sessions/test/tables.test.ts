@@ -47,7 +47,7 @@ const SESSION = ids.session("s1");
 const MACHINE = ids.thing("m1", MachineV1);
 const PROVIDER = ids.thing("p1", ModelProviderV1);
 const LOCATION = { machine: MACHINE, folder: ids.folder("/w") };
-const MODEL = { provider: PROVIDER, model: "m", thinking: "off" } as const;
+const MODEL = { provider: PROVIDER, model: ids.model("m"), thinking: "off" } as const;
 const SUB = ids.conversation("2");
 
 /** A busy run as version 1 stored it: its start as `since`. */

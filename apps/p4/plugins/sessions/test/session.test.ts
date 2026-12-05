@@ -91,7 +91,7 @@ describe("making a session", () => {
 			await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context),
 			ModelProviderV1,
 		);
-		const MODEL = { provider, model: "faux-1", thinking: "medium" } as const;
+		const MODEL = { provider, model: ids.model("faux-1"), thinking: "medium" } as const;
 		await piDefaults({ model: MODEL, location: null, shared: true, opensWith: null });
 		const inherited = await s.session("Inherited");
 		assert.deepEqual((await rowOf(inherited))?.model, MODEL);
@@ -105,8 +105,8 @@ describe("making a session", () => {
 			await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context),
 			ModelProviderV1,
 		);
-		const far = { provider, model: "faux-1", thinking: "medium" } as const;
-		const near = { provider, model: "faux-thinking", thinking: "low" } as const;
+		const far = { provider, model: ids.model("faux-1"), thinking: "medium" } as const;
+		const near = { provider, model: ids.model("faux-thinking"), thinking: "low" } as const;
 		await piDefaults({ model: far, location: null, shared: true, opensWith: null });
 		assert.deepEqual((await rowOf(await s.session("In Pi")))?.model, far);
 		const plain = (parent: WorkspaceId, name: string) =>
@@ -136,13 +136,13 @@ describe("making a session", () => {
 		const rows = async () => (await s.store.agents.all.page({}, 100, context)).items.length;
 		const before = await rows();
 		await refused(
-			s.session("Refused", { model: { provider, model: "no-such-model", thinking: "off" } }),
+			s.session("Refused", { model: { provider, model: ids.model("no-such-model"), thinking: "off" } }),
 			"forbidden",
 			"modelNotOffered",
 		);
 		// The agent thing's `deleted` runs once the make is refused (the things layer's job).
 		await eventually(rows, (count) => count === before);
-		await s.session("Made", { model: { provider, model: "faux-1", thinking: "off" } });
+		await s.session("Made", { model: { provider, model: ids.model("faux-1"), thinking: "off" } });
 		assert.equal(await rows(), before + 1);
 	});
 

@@ -216,7 +216,7 @@ describe("the settings", () => {
 		const settings = await worker.host.registry(SessionSettings, context);
 		const first = await until(settings, (value) => value !== undefined, within("the settings", context));
 		assert.deepEqual([first?.ended, first?.model], [false, null]);
-		const model = { provider: ids.thing("p1", ModelProviderV1), model: "m1", thinking: "low" } as const;
+		const model = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m1"), thinking: "low" } as const;
 		await s.store.setModel({ agentThing: agent, model }, context);
 		await until(settings, (value) => value?.model?.model === "m1", within("the model", context));
 		await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
@@ -240,7 +240,7 @@ describe("the settings", () => {
 			within("the choice", context),
 		);
 		assert.deepEqual(moved?.conversations.get(MAIN_CONVERSATION), { conversation: MAIN_CONVERSATION, location });
-		const model = { provider: ids.thing("p1", ModelProviderV1), model: "m1", thinking: "low" } as const;
+		const model = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m1"), thinking: "low" } as const;
 		await s.store.setModel({ agentThing: agent, model }, context);
 		const defaults = await until(settings, (value) => value?.model?.model === "m1", within("the model", context));
 		// The harness applies no conversation's entry again for a change of the defaults alone.
@@ -1299,7 +1299,7 @@ describe("reloads while in use", () => {
 		await worker.reload(SESSIONS, context);
 		await until(held, (value) => (value?.things.get(slot)?.length ?? 0) > 0, within("the holding again", context));
 		const settings = await worker.host.registry(SessionSettings, context);
-		const model = { provider: ids.thing("p1", ModelProviderV1), model: "m9", thinking: "low" } as const;
+		const model = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m9"), thinking: "low" } as const;
 		await s.store.setModel({ agentThing: agent, model }, context);
 		await until(settings, (value) => value?.model?.model === "m9", within("the model after the reload", context));
 		const harness = await worker.harness(context);
@@ -1363,7 +1363,7 @@ describe("reloads while in use", () => {
 		const settings = await worker.host.registry(SessionSettings, context);
 		await until(settings, (value) => value !== undefined, within("the settings", context));
 		await s.n.world.reload(SESSIONS, context);
-		const model = { provider: ids.thing("p1", ModelProviderV1), model: "m8", thinking: "low" } as const;
+		const model = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m8"), thinking: "low" } as const;
 		await s.store.setModel({ agentThing: agent, model }, context);
 		await until(settings, (value) => value?.model?.model === "m8", within("the model after the reload", context));
 	});

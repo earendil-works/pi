@@ -5,6 +5,7 @@
 
 import {
 	type ModelChoice,
+	type ModelId,
 	type ModelInfo,
 	type ProviderId,
 	type ProviderRows,
@@ -46,7 +47,8 @@ export function modelFacts(models: readonly ProviderRows[] | undefined, chosen: 
 		for (const model of row.models) {
 			const value = `${row.id}${SEP}${model.id}`;
 			byValue.set(value, { provider: row.id as ProviderId, providerName: row.providerName, model });
-			listed.push({ value, provider: row.providerName, name: model.name, model: model.id });
+			// The model's id at its provider (pi-ai's `Model.id`, as `ModelInfo` lists it).
+			listed.push({ value, provider: row.providerName, name: model.name, model: model.id as ModelId });
 		}
 	}
 	const entry = chosen === null ? undefined : byValue.get(`${chosen.provider}${SEP}${chosen.model}`);

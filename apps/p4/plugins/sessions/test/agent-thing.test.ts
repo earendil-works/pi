@@ -112,7 +112,11 @@ describe("reading it", () => {
 				[ref.model.value, ref.location.value, none],
 				[null, location, { rows: [], moreAfter: false }],
 			);
-			const model = { provider: ids.thing("p1", ModelProviderV1), model: "m1", thinking: "high" } as const;
+			const model = {
+				provider: ids.thing("p1", ModelProviderV1),
+				model: ids.model("m1"),
+				thinking: "high",
+			} as const;
 			await s.store.setModel({ agentThing: agent, model }, context);
 			await until(ref.model, (value) => value?.model === "m1", within("the model", ctx));
 			// A choice set reaches the readers; dropped (no choice of its own left), it leaves the list.
@@ -166,7 +170,7 @@ describe("a reload while held", () => {
 		const ann = await s.n.person("Ann");
 		await s.n.holding(ann, session, agent, async (ref, ctx) => {
 			await s.n.world.reload(SESSIONS, context);
-			const model = { provider: ids.thing("p1", ModelProviderV1), model: "m3", thinking: "off" } as const;
+			const model = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m3"), thinking: "off" } as const;
 			await s.store.setModel({ agentThing: agent, model }, context);
 			await until(ref.model, (value) => value?.model === "m3", within("the model after the reload", ctx));
 		});
@@ -182,7 +186,7 @@ describe("choosing", () => {
 		);
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
-		const model = { provider, model: "faux-thinking", thinking: "low" } as const;
+		const model = { provider, model: ids.model("faux-thinking"), thinking: "low" } as const;
 		await s.n.holding({ kind: "worker", session }, session, agent, async (ref, ctx) => {
 			await ref.setModel!({ model }, ctx);
 		});
@@ -201,20 +205,26 @@ describe("choosing", () => {
 		const model = async () => (await s.store.agents.one.page({ agentThing: agent }, 1, context)).items[0]?.model;
 		await s.n.holding({ kind: "worker", session }, session, agent, async (ref, ctx) => {
 			await refused(
-				ref.setModel!({ model: { provider, model: "no-such-model", thinking: "off" } }, ctx),
+				ref.setModel!({ model: { provider, model: ids.model("no-such-model"), thinking: "off" } }, ctx),
 				"forbidden",
 				"modelNotOffered",
 			);
 			await refused(
 				ref.setModel!(
-					{ model: { provider: ids.thing("no-provider", ModelProviderV1), model: "faux-1", thinking: "off" } },
+					{
+						model: {
+							provider: ids.thing("no-provider", ModelProviderV1),
+							model: ids.model("faux-1"),
+							thinking: "off",
+						},
+					},
 					ctx,
 				),
 				"forbidden",
 				"modelNotOffered",
 			);
 			assert.equal(await model(), null);
-			await ref.setModel!({ model: { provider, model: "faux-1", thinking: "off" } }, ctx);
+			await ref.setModel!({ model: { provider, model: ids.model("faux-1"), thinking: "off" } }, ctx);
 			await ref.setModel!({ model: null }, ctx);
 		});
 		assert.equal(await model(), null);

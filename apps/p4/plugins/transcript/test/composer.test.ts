@@ -342,7 +342,11 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 						(await ctx.get(AgentStore, {})).setModel(
 							{
 								agentThing,
-								model: { provider: ids.thing(provider, ModelProviderV1), model: "m1", thinking: "off" },
+								model: {
+									provider: ids.thing(provider, ModelProviderV1),
+									model: ids.model("m1"),
+									thinking: "off",
+								},
 							},
 							ctx,
 						),
@@ -422,7 +426,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				await w.world.page.browser.wait(
 					`document.querySelector("[data-composer-model]")?.textContent.includes("faux-1")`,
 				);
-				await modelBecomes(w.world, w.agent, { provider, model: "faux-1", thinking: "medium" });
+				await modelBecomes(w.world, w.agent, { provider, model: ids.model("faux-1"), thinking: "medium" });
 				// Held on the wire until the provider is gone: the server refuses a model no longer offered; the pick
 				// showed at once, and the previous choice comes back with a notice above the field.
 				await gateFrames(w.world.page, '"faux-thinking"');
@@ -440,7 +444,11 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				await w.world.page.browser.wait(
 					`document.querySelector("[data-composer-model]")?.textContent.includes("faux-1") && !document.querySelector("[data-composer-model]").textContent.includes("faux-thinking")`,
 				);
-				assert.deepEqual(await mainModel(w.world, w.agent), { provider, model: "faux-1", thinking: "medium" });
+				assert.deepEqual(await mainModel(w.world, w.agent), {
+					provider,
+					model: ids.model("faux-1"),
+					thinking: "medium",
+				});
 			});
 
 			// Astra, round 2 (must 3): two refused sends came back in the reverse order.

@@ -8,6 +8,7 @@ import {
 	FolderPath,
 	lit,
 	type MachineId,
+	type ModelId,
 	obj,
 	oneOf,
 	PersonId,
@@ -60,7 +61,7 @@ export const ThinkingLevel = oneOf(...THINKING_LEVELS);
  */
 export const ModelChoice = obj({
 	provider: str<ProviderId>({ max: 200 }),
-	model: str({ max: 200 }),
+	model: str<ModelId>({ max: 200 }),
 	thinking: ThinkingLevel,
 });
 

@@ -3,7 +3,7 @@
 // refused, the previous choice shows again and a notice above the field says why. A taken model pick records its
 // provider as the one used last on this device (model-list.ts).
 
-import { BACKGROUND_CONTEXT, type Context, type ModelChoice } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, type Context, type ModelChoice, type ModelId } from "@earendil-works/p4/v1";
 import { useErrorText, useMessages } from "@earendil-works/p4/v1/web";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { ComposerProps } from "./contract.web.ts";
@@ -118,7 +118,8 @@ export function shownPick(pending: Pending | undefined, saved: ModelChoice | nul
 export function pickedChoice(current: ModelChoice | null, choice: Choice): ModelChoice | undefined {
 	if (choice.kind === "model") {
 		const { provider, model } = choice.entry;
-		return { provider, model: model.id, thinking: current?.thinking ?? "medium" };
+		// The model list's model id (pi-ai's `Model.id`, a model provider's `ModelInfo`).
+		return { provider, model: model.id as ModelId, thinking: current?.thinking ?? "medium" };
 	}
 	return current === null ? undefined : { ...current, thinking: choice.level };
 }

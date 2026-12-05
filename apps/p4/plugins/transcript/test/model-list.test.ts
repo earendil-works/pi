@@ -5,6 +5,7 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	groupedModels,
 	type ListedModel,
@@ -15,10 +16,10 @@ import {
 } from "../model-list.ts";
 
 const MODELS: readonly ListedModel[] = [
-	{ value: "a/opus-4-1", provider: "Anthropic", name: "Claude Opus 4.1", model: "opus-4-1" },
-	{ value: "a/sonnet-5", provider: "Anthropic", name: "Claude Sonnet 5", model: "sonnet-5" },
-	{ value: "o/gpt-5", provider: "OpenAI", name: "GPT-5", model: "gpt-5" },
-	{ value: "r/claude-opus", provider: "OpenRouter", name: "Anthropic: Claude Opus", model: "claude-opus" },
+	{ value: "a/opus-4-1", provider: "Anthropic", name: "Claude Opus 4.1", model: ids.model("opus-4-1") },
+	{ value: "a/sonnet-5", provider: "Anthropic", name: "Claude Sonnet 5", model: ids.model("sonnet-5") },
+	{ value: "o/gpt-5", provider: "OpenAI", name: "GPT-5", model: ids.model("gpt-5") },
+	{ value: "r/claude-opus", provider: "OpenRouter", name: "Anthropic: Claude Opus", model: ids.model("claude-opus") },
 ];
 
 describe("providerOrder", () => {
@@ -52,7 +53,7 @@ describe("groupedModels", () => {
 					return provider;
 				},
 				value: `${provider}:${n}`,
-				model: `m${n}`,
+				model: ids.model(`m${n}`),
 				name: `Model ${n}`,
 			})),
 		);

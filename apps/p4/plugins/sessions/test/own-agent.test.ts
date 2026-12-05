@@ -94,7 +94,7 @@ describe("the settings", () => {
 		await holding({ kind: "worker", session }, session, async (own, ctx) => {
 			assert.deepEqual(own.settings.value, { model: null, location: null });
 			await until(own.choices, (list) => list !== undefined && list.rows.length === 0, within("no choices", ctx));
-			const model = { provider: ids.thing("p1", ModelProviderV1), model: "m1", thinking: "low" } as const;
+			const model = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m1"), thinking: "low" } as const;
 			await s.store.setModel({ agentThing: agent, model }, context);
 			await until(own.settings, (value) => value?.model?.model === "m1", within("the default model", ctx));
 			// The main conversation moved: its own choice; the move dropped: no choice of its own left.

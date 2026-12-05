@@ -13,6 +13,7 @@ import {
 	contribute,
 	defineFacet,
 	defineThing,
+	type ModelId,
 	obj,
 	type ProviderId,
 	str,
@@ -41,6 +42,9 @@ import { scriptGave, textOf } from "./result.ts";
 const ModelProvider = defineThing("cmbench.model-provider", { version: 1, ticks: {}, input: obj({}) });
 // A bench plugin mints its fixture ids (it can't use `ids`): this one names the bench's model-provider thing.
 const PROVIDER = "provider-1" as ProviderId;
+
+/** The bench provider's one model (a fixture id). */
+const MODEL = "m1" as ModelId;
 
 /** The bench's kind: its part gives the parked tool, in the namespace `cmbench`. */
 const Bench = defineThing("cmbench.bench", { version: 1, ticks: {}, input: obj({}) });
@@ -118,7 +122,7 @@ export default defineFacet((host, facet) => {
 		});
 		self.contribute(SessionSettings, {
 			ended: false,
-			model: { provider: PROVIDER, model: "m1", thinking: "off" },
+			model: { provider: PROVIDER, model: MODEL, thinking: "off" },
 			location: null,
 			conversations: new Map(),
 		});

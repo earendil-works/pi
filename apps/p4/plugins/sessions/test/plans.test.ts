@@ -54,7 +54,7 @@ const D2 = ids.thing("d2", SessionDefaultsKind);
 
 /** A machine and a model's provider every seeded choice names. */
 const AT = { kind: "at", location: { machine: ids.thing("m1", MachineV1), folder: ids.folder("/w") } } as const;
-const MODEL = { provider: ids.thing("p1", ModelProviderV1), model: "m", thinking: "off" } as const;
+const MODEL = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m"), thinking: "off" } as const;
 
 describe("the plans of the agent thing's store's reads", () => {
 	it("search their index or the key, and never sort", async () => {

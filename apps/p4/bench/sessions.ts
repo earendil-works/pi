@@ -101,7 +101,11 @@ const reached: number[] = [];
 		agents[0]!,
 	);
 	for (let round = 0; round < ROUNDS; round++) {
-		const model = { provider: ids.thing("p1", ModelProviderV1), model: `m${round}`, thinking: "off" } as const;
+		const model = {
+			provider: ids.thing("p1", ModelProviderV1),
+			model: ids.model(`m${round}`),
+			thinking: "off",
+		} as const;
 		const started = performance.now();
 		await s.store.setModel({ agentThing: agents[0]!, model }, context);
 		await Promise.all(
