@@ -105,7 +105,7 @@ The rules (whole or paged, no caps, `more`): [plugins.md](plugins.md) §7. On th
 - Paged lists (`useArchived`, `useSelection`, a kind's `listOf`) answer `{ rows, moreAfter }`; More calls `more`.
 - The paged World hooks (`useArchived`, `useSelection`) keep one list per screen: `screen` defaults to the history
   entry's key, so Back finds its ends; one that outlives navigation in an app names the app's screen
-  (`useSelection(…, { under, screen: "coding.app" })`). A kind's own `listOf` lives on its held reference.
+  (`useSelection(…, { workspace, screen: "coding.app" })`). A kind's own `listOf` lives on its held reference.
 
 ## Memo and keys
 
@@ -281,7 +281,7 @@ const mine = useLive(useHeld(MySignIns, {}, LIST)); // right
 | A page hold: one hook, renders null, gated by params | `plugins/chrome/web.tsx:17-41`, `plugins/chrome/plugins-chip.tsx:24-30` |
 | `useHeld`, `useHeldOutcome` (the API, not `HeldStore`); a follow set as a module constant | `src/api/v1/held.ts:46-96`, `plugins/chrome/me-page.tsx:29` |
 | `useThing`, `useWorkspace` over `useThingHold`; a hook of your own copies this shape | `plugins/things/thing-page.ts:211-296` |
-| Whole and paged list hooks | `plugins/things/lists-page.ts:84-118, 165-187` |
+| Whole and paged list hooks | `plugins/things/lists-page.ts:83-117, 175-201` |
 | A page hold fed by recursive components into a batched store | `plugins/chrome/app-reach.tsx:35-110`, `plugins/chrome/reach-store.ts:23-72` |
 | A one-shot hold with `until` | `plugins/things/view-host.ts:258-277` |
 | A sheet: `open`, render while `isOpen`, `SheetFrame` | `plugins/chrome/corner-button.tsx:35-64`, `plugins/things/sheet-frame.tsx:16-59` |

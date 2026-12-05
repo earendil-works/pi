@@ -2367,3 +2367,26 @@ builds it.
      - **The wire moves with it:** `Workspace` goes to version 2 as an `evolve` of 1 (`putGuestsBack`, given by Manage
        people), so a workspace's tick rows written at 1 keep reading through its history; the store's contract to 5;
        the people lists and `Locate` to 3 (`guests` on a row; a move's report keeps its row without it).
+222. DECIDED (Mario, 2026-12-05: "why does server code not have selections?", "server as selection viewer and
+     sessionindex > selection are a must", "then why not call it workspace and not scope? we should name things after
+     what they are", "i think we want 'only the last 7 days'"; the main session on the plan of [ERNDL-1541 Selections
+     for server code; SessionIndex replaced by a Selection; SelectionList's params named for what they
+     are](https://linear.app/earendil/issue/ERNDL-1541), confirmed by Mario): **server code holds Selections; a time
+     window ages out; `SessionIndex` goes.** Amends 206's Selections (`since` and `useSelection(…, { under, since })`).
+     - **The server is a Selection viewer:** it holds `SelectionList` like a page (one list object per screen of its
+       own naming), present wherever a workspace exists, sees every row (lines and things), and has no marks: a
+       `marked`/`unread` condition reads every mark at its fallback. Rejected: a one-shot server query of a spec (two
+       APIs for one question).
+     - **Params named for what they are:** `SelectionList { screen, selection, workspace }` (version 2); `PI_WORKSPACE`
+       names Pi for every holder; `screen` never names the viewer, which is always the hold's principal.
+     - **A time window instead of the screen's `since`:** `touchedWithin(ms, field?)` (`{ op: "within" }`) passes a row
+       while its field is after `now - ms`; the World takes it out when the window ends. Time only turns a window
+       false, so only a held row needs a re-check, at the earliest end of the windows it passes: one indexed heap and
+       one timer per World, entries only for views with a window, nothing stored; the World takes its clock (`now`,
+       `setTimer`). `since` and `touchedSince` go (nothing used them). Rejected: keeping both.
+     - **`SessionIndex` goes:** the backup registers `LiveSessions` (every session line in Pi, id order) and its
+       catch-up walks it as the server a page at a time, holding the list for the run; the list keeps the rows it
+       paged through until the run ends (bounded by the live sessions, about 0.5 KiB a row; Chord has no window that
+       starts after a key). A report's session is checked with `Things.archivedOf`.
+     - **A viewer who sees every line** (an owner, the server) is concerned by no member or switch change: its views
+       are not built again for one (a line made, cut or put back still reaches every viewer).

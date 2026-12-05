@@ -57,7 +57,7 @@ rewrites the path text of the line and of every line below it, archived ones inc
 removal under way changes nothing for it. Races are decided at the commit: an archive or removal committed first
 leaves no live line and the move is refused as for none; one committed after sees the new path. The World follows the
 parent change: memos and watchers at and below it are asked again; open views at or below it are built again, those
-above its old or new place take only the moved row (`world-views.ts:722-754`).
+above its old or new place take only the moved row (`world-views.ts:777-818`).
 
 **The pre-move report** (`store.ts:535-559`) runs the move's own check first, so it reveals nothing the move
 wouldn't. It reads three World answers (`move-report.ts`: what the workspace's agents stop getting from above, who
@@ -76,7 +76,7 @@ choices naming a lost thing, and flags archived lines below with one index seek 
 | Answer watchers | `world.ts` `attach`, `admission.ts` | `Gives { workspace, callerKey }`; every kind's admission reads its caller's answer there |
 | Group views | `world.ts` `attachGroup` | `GroupAccess` (`change`, `see`, `none`) for `Group`'s admission |
 | Computed lists | `world-rows.ts`, `list-rows.ts`, `picker.ts`, `who-may-lines.ts` | Whole lists (things, managed, linkable, people, picker, Who may) and keyed values (`Locate`, Who may's head). Asked again whole when access may have changed, patched by key when only a shown field or label changed |
-| Open views | `world-views.ts`, `world-view.ts`, `selection-spec.ts` | Selections, `Workspace.children`, descendants: one sorted array of cached records per spec and frame, shared, settled per commit |
+| Open views | `world-views.ts`, `world-view.ts`, `selection-spec.ts`, `expiries.ts` | Selections (a person's or the server's), `Workspace.children`, descendants: one sorted array of cached records per spec and frame, shared, settled per commit; rows held through a time window re-checked as it ends (one timer queue, the World's clock) |
 | Presence paths | `presence-paths.ts`, `list-watches.ts` | Each reader's workspaces on a path to presence: inert ancestors and children read it |
 | Lines | `line-infos.ts` | `Workspace.info` per held workspace |
 | Archived folds | `archived-lists.ts` | Read from the store (three statements), only while open |
@@ -113,7 +113,7 @@ denied.
 | --- | --- |
 | A hold is denied, or `catchingUp` | `admission.ts`; the caller's answer from `Things.answerOf`; `rules.ts` for why; `workspace-object.ts` for a workspace |
 | A list misses a row, or a row doesn't update | `list-rows.ts` (the row rules: hidden, bare, from), `world.ts` `apply` and `#askLists` (what asks or patches it), `world-rows.ts` (splices), `caches.ts` (what is in memory: live rows, listed columns) |
-| A Selection's rows or order | `selection-spec.ts`, `world-view.ts` (order fields, settle) |
+| A Selection's rows or order | `selection-spec.ts`, `world-view.ts` (order fields, settle); a row that stays past its window: `expiries.ts` |
 | A make is refused | `make.ts`, `requires.ts`, `makes.ts` (the offer), `tree.ts` refusal functions |
 | A `made` hook never ran or keeps failing | `pending-makes.ts`; `Things.madePending` |
 | A `deleted` or `workspaceGone` hook | `lifecycle.ts`, `removal.ts`, `jobs.ts` |
@@ -150,8 +150,8 @@ the rest are [testing.md](testing.md)'s.
 - **Typed ids:** the layer makes the `ThingId`s, `WorkspaceId`s (a session's as `SessionId` through `sessionOf`),
   `PersonId`s and `GroupId`s, every key (`partyKey`, `callerKeyOf`, `sourceKey`, `itemKey`, `managedByKey`,
   `linkKey`) and its constants (`EVERYONE`, `AGENTS`, `AGENTS_CALLER`; `NO_PARENT`, the parent of Pi's line; `NO_KIND`,
-  any kind in a list filter; `NO_VIEW`, `NOT_ARCHIVED`, `NO_GROUP`, `NO_PERSON`, `NOT_ASKED`, `NO_SINCE`; the two
-  times name `/v1`'s `NO_TIME`, and a time ahead is `epochPlus`'s). A plugin's name is a `PluginName`, read from Chord's
+  any kind in a list filter; `NO_VIEW`, `NOT_ARCHIVED`, `NO_GROUP`, `NO_PERSON`, `NOT_ASKED`; `NOT_ARCHIVED`
+  names `/v1`'s `NO_TIME`, and a time ahead is `epochPlus`'s). A plugin's name is a `PluginName`, read from Chord's
   registry rows by `pluginOf`; `givesTo` takes `AGENTS_CALLER` for the Agents party. A grant
   row's `thing`, a list row, a mark's or a row fact's `row` is a `ThingOrWorkspaceId` (a workspace's own grants name
   the workspace); a Selection row's `row` a `SelectionRowKey` (a line's workspace id, a link's `LinkKey`). Its
@@ -172,6 +172,7 @@ adapter). Use the counters to pin a plugin's own cost and to see whether a cost 
 | `things.world.makes` | `makes` computed |
 | `things.world.lists` / `patches` | computed lists asked again whole / patched by key |
 | `things.world.group_asks`, `paths`, `archived` | group views asked, presence paths built, archived folds read |
+| `things.world.aged` | rows re-checked as their time window ended |
 | `things.picker.reads` | person, group and session lines a picker read |
 | `things.world.apply` (histogram) | the World's time inside each commit |
 
@@ -265,7 +266,7 @@ To understand how the layer works (read, don't copy into plugins):
 | One rule set, two readers | `access-rules.ts:1-8`, `153-555`, `557-604` |
 | Cached tables: `where`, indexes, ordered | `caches.ts:25-116` |
 | How the World works | `world.ts:1-27` (head); identity reuse `1170-1195`; memos `954-971`, `1222-1248` |
-| A view's settle by cost | `world-view.ts:1-28`, `468-563` |
+| A view's settle by cost | `world-view.ts:1-32`, `508-608` |
 | Splices and patch by key | `world-rows.ts:95-318` |
 | The admission and `Gives` | `admission.ts:47-143`; `contract.server.ts:797-922` |
 

@@ -123,8 +123,8 @@ One per level, in the app's piece, generic: `coding/settings-screen.tsx` imports
 
 - **Holds name their follow sets; token components once per list** ([page.md](page.md#holds-and-follow-sets)). A
   rail level once opened keeps following while the frame holds it, so it reopens at once.
-- **Paged lists in chrome take the app's screen:** `useSelection(ActiveSessions, { under: root, screen: "coding.app"
-  })` is one list for the app's life; without `screen` it belongs to the history entry.
+- **Paged lists in chrome take the app's screen:** `useSelection(ActiveSessions, { workspace: root, screen:
+  "coding.app" })` is one list for the app's life; without `screen` it belongs to the history entry.
 - **An anchored app costs every page.** The chrome's `AppReach` page hold walks the reader's places for the switcher,
   adding a request wave to a reload
   ([ERNDL-1510 The switcher's app reach adds a request wave to every reload once an anchored app is installed](https://linear.app/earendil/issue/ERNDL-1510)).

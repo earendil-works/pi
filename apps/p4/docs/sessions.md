@@ -12,7 +12,7 @@ server and worker side.
 | page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `toolCard`, `entryRenderer`; the view `transcript.session` |
 
 The shared names come through `/v1`: `SessionWorkspace`, `AgentKind`, `ReadAt`, `SessionSummary`, `AgentConversation`,
-`MAIN_CONVERSATION`, `conversationKey`; server code gets `SessionIndex` and `SessionStart` from `/v1/server`.
+`MAIN_CONVERSATION`, `conversationKey`; server code gets `SessionStart` from `/v1/server`.
 
 ### The session workspace
 
@@ -99,8 +99,9 @@ World; a denial (archived, removed) ends the worker, and a restored session's ne
 fenced by the worker's `ctx.incarnation` (Chord's, never from the report) and a `seq` the server keeps
 (`store.ts` `fence`); then `FactsPublisher` writes the session's World row facts if they changed. The worker stays up
 while a run or a Durable sleep is armed. Whenever the runner changes, the start pass sweeps data of sessions with no A
-row and starts each session whose row reports work or a wake (`SessionStart`). Other plugins list sessions through
-`SessionIndex` (`/v1/server`); nothing there starts a worker.
+row and starts each session whose row reports work or a wake (`SessionStart`). Other plugins' server code lists sessions
+through a Selection of `SessionWorkspace` held as the server (the backup's `LiveSessions`, target §9); nothing there
+starts a worker.
 
 ### The transcript
 
@@ -241,11 +242,11 @@ Paths under `apps/p4/plugins/`.
 
 - Facet files listing one `serveX(host)` per concept: `sessions/server.ts:21-34`, `sessions/worker.ts:14-21`.
 - Kind, workspace, summary and mark: `sessions/contract.ts:158-255`; worker-server objects `:307-404`.
-- A private store and its tables: `sessions/store.ts:105-495`, `sessions/tables.ts:71-185`; the smallest kind with its
+- A private store and its tables: `sessions/store.ts:104-479`, `sessions/tables.ts:71-185`; the smallest kind with its
   own data: `sessions/defaults.ts:66-152`.
 - The agent thing: `sessions/agent-thing.ts:16-48`; the session's `making`: `sessions/session.ts:15-42`;
   `sessions/start-location.ts:43-69`; checks beyond a tick: `sessions/choice-checks.ts:25-57`.
-- The report fence: `sessions/store.ts:342-374, 540-550`; live admission from the World: `sessions/own-agent.ts:27-74`.
+- The report fence: `sessions/store.ts:326-358, 524-534`; live admission from the World: `sessions/own-agent.ts:27-74`.
 - Publishing a projection after your own commit: `sessions/facts.ts:84-162`; the start pass:
   `sessions/start-pass.ts:50-118`; a paged walk: `sessions/pages.ts:15-22`.
 - `markOf` and its component: `sessions/status.ts:22-29`, `sessions/session-mark.tsx:20-70`.
