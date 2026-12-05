@@ -394,12 +394,15 @@ export const LinkOpened = defineRegistry<LinkOpenedHook, LinkOpenedHook>("p4.lin
  * only when the page holds no sign-in, before the base's own scripts. It runs for whoever reaches the page, with no
  * principal and no link: no data or secret goes there.
  */
-export type SignedOutScript = { readonly source: string };
+export type SignedOutPageScript = { readonly source: string };
 
 /** The scripts of a page with no sign-in, in plugin order. */
-export const SignedOutScripts = defineRegistry<SignedOutScript, readonly SignedOutScript[]>("p4.signed-out-scripts", {
-	version: 1,
-});
+export const SignedOutPageScripts = defineRegistry<SignedOutPageScript, readonly SignedOutPageScript[]>(
+	"p4.signed-out-page-scripts",
+	{
+		version: 1,
+	},
+);
 
 /**
  * A command the owner's `p4` runs on the server over the data directory's socket (`server.sock`: the control plugin's

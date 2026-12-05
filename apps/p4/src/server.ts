@@ -66,8 +66,8 @@ import {
 	ServerCommands,
 	ServerRuntime,
 	SessionAccess,
-	type SignedOutScript,
-	SignedOutScripts,
+	type SignedOutPageScript,
+	SignedOutPageScripts,
 	type StartedWorker,
 	type WorkerRunner,
 	WorkerRunners,
@@ -205,7 +205,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		// The composed hook, read at each link (a read composes the current table).
 		let linkOpened: { readonly value: LinkOpenedHook } | undefined;
 		// The scripts of a page with no sign-in, read at each page request.
-		let signedOutScripts: { readonly value: readonly SignedOutScript[] } | undefined;
+		let signedOutPageScripts: { readonly value: readonly SignedOutPageScript[] } | undefined;
 		// Every signed-in person's open links, by sign-in: recorded before the hooks run.
 		const signInLinks = new SignInLinks();
 		const http = createHttp(
@@ -270,7 +270,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				plugins,
 				entry: WEB_ENTRY,
 				paths: ["/", "/*"],
-				page: (request, assets) => pageHtml(request.nonce, assets, signedOutScripts?.value ?? []),
+				page: (request, assets) => pageHtml(request.nonce, assets, signedOutPageScripts?.value ?? []),
 				// The page, its scripts and assets load signed out: a navigation or a `<script src>` carries no token.
 				// Page code and plugin names are no secret; every piece of data flows over the authenticated link only.
 				public: true,
@@ -385,7 +385,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		for (const failed of loaded.failed) options.onError({ kind: "plugin_failed", error: failed });
 		failures.serverStarted(loaded);
 		linkOpened = await host.registry(LinkOpened, context);
-		signedOutScripts = await host.registry(SignedOutScripts, context);
+		signedOutPageScripts = await host.registry(SignedOutPageScripts, context);
 		// Its registries read now: a status while the host closes (which refuses reads) still names the workers.
 		await used.now(context);
 		answering.runner = used;
@@ -588,7 +588,7 @@ export function serverCoreFacet(runtime: ServerRuntime): Facet<P4Principal> {
 		});
 		host.serve(WorkerRunnerWraps, { compose: (table) => table.map(({ value }) => value) });
 		host.serve(LinkOpened, { compose: (table) => (request, close) => linkOpened(table, request, close) });
-		host.serve(SignedOutScripts, { compose: (table) => table.map(({ value }) => value) });
+		host.serve(SignedOutPageScripts, { compose: (table) => table.map(({ value }) => value) });
 		host.serve(ServerCommands, {
 			compose: (table, { report }) => {
 				const keyed = keyedEntries(table, (command) => ({ [command.name]: command }), report);
@@ -658,7 +658,7 @@ export function admitRoute(principal: P4Principal, address: Address<typeof Sessi
  * tokens as stable files (`pageAssets`), then the surface's bootstrap, stylesheets and scripts, and the root the page's
  * entry renders into.
  */
-function pageHtml(nonce: string, assets: PageAssets, signedOut: readonly SignedOutScript[]): string {
+function pageHtml(nonce: string, assets: PageAssets, signedOut: readonly SignedOutPageScript[]): string {
 	return [
 		"<!doctype html>",
 		'<html lang="en">',
@@ -666,7 +666,7 @@ function pageHtml(nonce: string, assets: PageAssets, signedOut: readonly SignedO
 		'<meta charset="utf-8">',
 		'<meta name="viewport" content="width=device-width, initial-scale=1">',
 		"<title>Pi</title>",
-		...signedOut.map((script) => signedOutScript(script, nonce)),
+		...signedOut.map((script) => signedOutPageScript(script, nonce)),
 		...PAGE_STYLESHEETS.map((href) => `<link rel="stylesheet" href="${href}">`),
 		pageScripts(assets, nonce),
 		"</head>",
@@ -679,7 +679,7 @@ function pageHtml(nonce: string, assets: PageAssets, signedOut: readonly SignedO
  * `script` as the page's HTML carries it: inline with the response's nonce (the CSP runs no other inline script), run
  * only while the page holds no sign-in (the token the page's entry signs in with, `src/web/page.tsx`).
  */
-function signedOutScript(script: SignedOutScript, nonce: string): string {
+function signedOutPageScript(script: SignedOutPageScript, nonce: string): string {
 	// A `</script` in the source would end the element early: the HTML parser reads no JavaScript.
 	const source = script.source.replaceAll(/<\/script/gi, "<\\/script");
 	return `<script nonce="${nonce}">if (localStorage.getItem(${JSON.stringify(SIGN_IN_STORAGE)}) === null) {\n${source}\n}</script>`;

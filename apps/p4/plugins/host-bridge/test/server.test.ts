@@ -1,5 +1,5 @@
 // The host bridge plugin's server facet (`server.ts`): it contributes the signed-out page's script (`signed-out.ts`,
-// built into `signed-out-script.ts`) to the base's `SignedOutScripts`. On p4's server: the page's HTML carries it, run
+// built into `signed-out-script.ts`) to the base's `SignedOutPageScripts`. On p4's server: the page's HTML carries it, run
 // only while the page holds no sign-in. In Chromium (only when asked: `P4_BROWSER_TESTS=1` with `CHROMIUM_BIN`), in an
 // app naming `signIn`: a page opened with no sign-in says `hello`, `signedOut` and `ready` through that script; a page
 // holding a sign-in runs no signed-out script, and its bridge, the plugin's, says no `signedOut`.
@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
-import { SignedOutScripts } from "@earendil-works/p4/v1/server";
+import { SignedOutPageScripts } from "@earendil-works/p4/v1/server";
 import {
 	BROWSER_SKIP,
 	type Browser,
@@ -27,7 +27,9 @@ describe("the server facet", () => {
 	it("contributes the signed-out page's script", async () => {
 		const t = await testPlugin(ROOT, { kind: "server" }, context);
 		try {
-			assert.deepEqual((await t.host.registry(SignedOutScripts, context)).value, [{ source: SIGNED_OUT_SCRIPT }]);
+			assert.deepEqual((await t.host.registry(SignedOutPageScripts, context)).value, [
+				{ source: SIGNED_OUT_SCRIPT },
+			]);
 		} finally {
 			await t.close(context);
 		}

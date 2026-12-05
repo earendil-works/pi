@@ -3,11 +3,11 @@
 // and no plugin runs, so the page's host learns it is signed out (ERNDL-1474, section 6).
 
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
-import { SignedOutScripts } from "@earendil-works/p4/v1/server";
+import { SignedOutPageScripts } from "@earendil-works/p4/v1/server";
 import { SIGNED_OUT_SCRIPT } from "./signed-out-script.ts";
 
 export default defineFacet((host) => {
 	contribute(host, "host-bridge.signed-out", (self) => {
-		self.contribute(SignedOutScripts, { source: SIGNED_OUT_SCRIPT });
+		self.contribute(SignedOutPageScripts, { source: SIGNED_OUT_SCRIPT });
 	});
 });
