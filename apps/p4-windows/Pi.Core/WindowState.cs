@@ -77,9 +77,9 @@
 //   navigation away belongs to the document that said it and waits for the navigation's end, as a `ready` meanwhile
 //   does (`SignedOutMeanwhile`): a commit drops it, a settled end without one applies it, also under a fallback with a
 //   document of the Pi there (Sign in, not Show anyway); Show anyway keeps it, and a crash, the browser's end, a
-//   sign-in, a refused load of the app's or a fallback with no document drop it. The limits: until p4's base reloads a
-//   page whose sign-in the server refuses, such a page shows itself signed out in place and says nothing, and the
-//   window stays shown on it; and a `signedOut` carries no number, so one of the document before that WebView2 hands
+//   sign-in, a refused load of the app's or a fallback with no document drop it. p4's base runs the bridge's
+//   signed-out script in every page whose head reads no sign-in, and reloads a page whose sign-in the server refuses
+//   into such a document. The limit: a `signedOut` carries no number, so one of the document before that WebView2 hands
 //   over after the next document's commit signs that document out too.
 //
 // Trust. A document of the Pi is one on its origin, no error page and no `about:` page (`Document`); in `Loading` one

@@ -18,10 +18,11 @@ channel to be safe on Windows (ERNDL-1059).
 macOS app on ERNDL-1474): the web view keeps one sign-in per Pi in the origin's storage, as a p4 browser does. The
 window opens the Pi's `/_p4/signed-in` under the cover, checks the sign-in kept there, redeems an owner link from the
 channel only when none is kept or the Pi refused it, then loads the page's last known route (the Pi's root at first). A
-page with no sign-in says so (the host bridge's `signedOut`, capability `signIn`, ERNDL-1474, section 6): the window
-covers it, signed out, with Sign in, which signs in as above. The stand-in serves its page with no sign-in whenever no
-sign-in it gave is on: once its own sign out (`POST /stand-in/sign-out`, which ends the sign-in it names as `Bearer`)
-ended the last.
+page with no sign-in says so (the host bridge's `signedOut`, capability `signIn`, ERNDL-1474, section 6): p4's base runs
+the bridge's signed-out script in every page whose head reads no sign-in, and reloads a page whose sign-in the server
+refuses into such a document; the window covers it, signed out, with Sign in, which signs in as above. The stand-in
+serves its page with no sign-in whenever no sign-in it gave is on: once a sign out (p4's `POST /_p4/sign-out`, which
+ends the sign-in it names as `Bearer`) ended the last.
 
 **Recovery** is ERNDL-1185's, in the same table as the macOS app's: the app never ends for a failure of the page or the
 Pi. The page's process ended reloads the page in place (never a sign-in); WebView2's browser process ended while the
@@ -207,11 +208,6 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
   the page's top bar until the page's next `hello` (the caption buttons work). Nor is the page laid out as one without
   safe areas (ERNDL-1474, section 5): it keeps the values of its last `hello`, and a resize meanwhile reaches it at its
   next `hello` (as in the macOS app).
-- A page with no sign-in says `signedOut` only once p4's base runs the signed-out script in it (a proposal; the stand-in
-  runs it already): until then, after p4's Sign out the window stays covered and loading, with no Sign in, and offers
-  Reload and Show anyway after 8 s. And until p4's base reloads a page whose sign-in the server refuses, such a page
-  shows itself signed out in the same document and says nothing: the window stays shown on it (ERNDL-1474, the window's
-  states, "Known limits").
 - A `signedOut` carries no number: one of the document before that WebView2 hands over after the next document's
   commit (the two come in no order) signs that document out too, and the window waits for Sign in.
 - F11 is a hot key while the window is active: WebView2 keeps the keys the page does not handle away from XAML, so a

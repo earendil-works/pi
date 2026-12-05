@@ -528,10 +528,10 @@ public sealed class WindowTests
 		string Status(string path, string method, string? token) => again.DevTools.Evaluate(
 			$"fetch('{path}', {{ method: '{method}', headers: " +
 			(token is null ? "{}" : $"{{ authorization: 'Bearer {token}' }}") + " }).then((response) => response.status)");
-		Assert.AreEqual("401", Status("/stand-in/sign-out", "POST", null));
-		Assert.AreEqual("401", Status("/stand-in/sign-out", "POST", "never-given"));
+		Assert.AreEqual("401", Status("/_p4/sign-out", "POST", null));
+		Assert.AreEqual("401", Status("/_p4/sign-out", "POST", "never-given"));
 		Assert.AreEqual("200", Status("/_p4/signed-in", "GET", first));
-		Assert.AreEqual("204", Status("/stand-in/sign-out", "POST", first));
+		Assert.AreEqual("204", Status("/_p4/sign-out", "POST", first));
 		Assert.AreEqual("401", Status("/_p4/signed-in", "GET", first), "ended");
 		Assert.AreEqual("200", Status("/_p4/signed-in", "GET", kept), "the other stays");
 		Assert.AreEqual("\"Pi stand-in\"", again.DevTools.Evaluate(
@@ -636,14 +636,14 @@ public sealed class WindowTests
 	}
 
 	/// <summary>
-	/// Signs the page in <paramref name="devTools"/> out as p4's Sign out does: its sign-in ends (the stand-in's own
-	/// route, which must end it), the page drops its token and goes to a page with no sign-in through
-	/// <paramref name="move"/>, a reload by default.
+	/// Signs the page in <paramref name="devTools"/> out as p4's Sign out does: its sign-in ends (`POST /_p4/sign-out`,
+	/// which must end it), the page drops its token and goes to a page with no sign-in through <paramref name="move"/>,
+	/// a reload by default.
 	/// </summary>
 	static void SignOut(DevTools devTools, string move = "location.reload()")
 	{
 		string status = devTools.Evaluate(
-			"fetch('/stand-in/sign-out', { method: 'POST', headers: { authorization: 'Bearer ' + " +
+			"fetch('/_p4/sign-out', { method: 'POST', headers: { authorization: 'Bearer ' + " +
 			"localStorage.getItem('p4.sign-in') } }).then((response) => { if (response.status === 204) { " +
 			$"localStorage.removeItem('p4.sign-in'); setTimeout(() => {move}, 0); }} return response.status; }})");
 		Assert.AreEqual("204", status, "signed out");
