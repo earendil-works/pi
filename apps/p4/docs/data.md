@@ -26,6 +26,13 @@ A brand changes nothing stored: `str<ThingId>()` is `str()` in the fingerprint, 
 `tx.get`, `update`, `delete` or a cache lookup, a condition such as `eq` or `inArray`): a swapped or plain id there
 doesn't compile. Renaming a column changes the fingerprint: an `evolveTable` step, unless made in place (above).
 
+**Planned:** [ERNDL-1539 Names: every declared name is `<package>.<name>`, checked at
+registration](https://linear.app/earendil/issue/ERNDL-1539) moves every built-in name to `<package>.<name>` in one
+step, and with it the names stored data holds: things-store rows naming a kind, tick rows' `@make:<kind>`, marks,
+Selection and preference names, Chord tables and documents. Those change in place, an exception to this doc's rules:
+no version, no migration and no test opening the old store for names; the deploy that lands it starts from fresh data
+([target-api.md](target-api.md) §2 "Names", §23).
+
 ## A table: `evolveTable`
 
 ```ts

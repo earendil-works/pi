@@ -32,6 +32,13 @@ plugins/<plugin>/
   elsewhere is loaded with `testServer({ plugins: [dir] })`. A built-in folder passed there is refused as a duplicate.
 - **Apply** rebuilds changed plugins and restarts their objects; tables stay. Changing what `/v1*` re-exports (a
   built-in kind's `contract.ts` too) answers "restart needed".
+- **Names** ([ERNDL-1539 Names: every declared name is `<package>.<name>`, checked at
+  registration](https://linear.app/earendil/issue/ERNDL-1539), planned): `const notes =
+  plugin("@earendil-works/p4-notes")` (the `package.json` name) makes every name the plugin declares
+  (`notes.thing("notes", …)` is `@earendil-works/p4-notes.notes`, `notes.table("rows", …)`,
+  `notes.messages(catalog)`); the raw definers this doc shows (`defineThing`, `defineTable`, `local`,
+  `defineMessages`, …) leave `/v1`, and a registration refuses a name of another package. Until then, names are
+  written by hand as below. [target-api.md](target-api.md) §2 "Names".
 
 ## 2. A kind: `defineThing`
 
@@ -211,7 +218,8 @@ reach an error, log or state. Tests assert the code and the key.
 
 **Routes** carry bytes a browser reads or sends directly (downloads, uploads, streams); everything else is a member.
 Contribute `Http`'s `routes` from `contribute(host, "<plugin>.<route>", …)` (`sign-in/providers.ts:15-44`); a handler
-answers an `HttpResponse` (`json`, `bytes`, `error`). A route about a
+answers an `HttpResponse` (`json`, `bytes`, `error`). With ERNDL-1539 (planned) a plugin's routes live under
+`/x/<package>/`, made by `plugin("<package>").route(path)`. A route about a
 thing reads `request.query` as the trust boundary it is, holds the thing **as the person**
 (`ctx.get(Kind.contract, { workspace, thing })`: admission applies), answers 403 when the member is absent, and ends a
 body the moment the hold loses it (`abortWhenLost(ref, member, controller, ctx)`, `/v1/server`). Every way out releases what
@@ -286,6 +294,8 @@ no flag parameters, tagged unions, casts with their why). Also:
 - Ids come typed: params, rows and answers carry their brands through their schemas. A cast to a brand happens only
   where the value is made (names.md "Ids, keys and fields"), with its why. Import the owner's constant
   (`ThisDevice.name`), never a kind name written out.
+- Never join or split an id with a separator of your own (an id or a name may hold any of Chord's name characters):
+  the key function, or `pathName(id)` / `idOfPath(segment)` (`/v1/web`) for an address (ERNDL-1539, planned).
 - Use Chord's primitive (`keyedEntries`, `self.follow`, lists), never a hand-made one.
 
 ## 8. Latency and cost

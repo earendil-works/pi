@@ -7,6 +7,10 @@ kind: a number people and agents count up), `rc-team` (workspace kinds, apps and
 and `rc-ops` (server code and people driving a real server). Every block below is an excerpt from those checked files,
 with the imports it uses; `cd apps/p4 && npm run check` type-checks them and `npm run test:recipes` runs their tests.
 They aren't installed: copy one into `apps/p4/plugins/<name>/` (fixing its relative test imports) and rename.
+Their names are written by hand with the raw definers, as main has them; [ERNDL-1539 Names: every declared name is
+`<package>.<name>`, checked at registration](https://linear.app/earendil/issue/ERNDL-1539) (planned) makes them
+`<package>.<name>` through `plugin("<package>")` ([target-api.md](target-api.md) §2 "Names"), and the recipes follow
+when it lands.
 
 ---
 

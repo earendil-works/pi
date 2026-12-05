@@ -2391,3 +2391,35 @@ builds it.
        starts after a key). A report's session is checked with `Things.archivedOf`.
      - **A viewer who sees every line** (an owner, the server) is concerned by no member or switch change: its views
        are not built again for one (a line made, cut or put back still reaches every viewer).
+
+## Every declared name is `<package>.<name>` (ERNDL-1539, 2026-12-05)
+
+223. DECIDED (Mario, 2026-12-05, on the brief of [ERNDL-1539 Names: every declared name is `<package>.<name>`, checked
+     at registration](https://linear.app/earendil/issue/ERNDL-1539); planned, target §2 "Names"): **every name a plugin
+     declares is its `package.json` name, a dot and a short name, made only through `plugin("<package>")`.** Main's
+     hand-written prefixes (`notes.store`, `coding.pinned`) are checked by nothing, and a clash behaved three ways:
+     Chord refused the second plugin whole for a served name, a mark, view or app id, component, preference or route
+     went silently to the first plugin by name, message namespaces merged.
+     - **The package name, not a declared namespace:** no second name to manage. A package rename renames its stored
+       data (accepted).
+     - **`plugin()` alone:** `plugin("<package>")` makes every name (`.thing`, `.workspace`, `.interface`, `.local`,
+       `.remote`, `.registry`, `.table`, `.document`, `.job`, `.messages`, `.mark`, `.selection`, `.preference`,
+       `.view`, `.app`, `.component`, `.route`, `.entry`); `/v1` stops exporting the raw definers. The base keeps them
+       for its own names, which start with `p4.`, reserved.
+     - **The check is one fact:** every token `plugin()` makes carries its package, and a registration declaring a name
+       refuses a token whose package isn't the registering plugin's (a fork keeping the original's package name, a
+       typo in it). Contributing to a name another package declared (a translation catalog, an implementation of a
+       component token, an entry renderer, a registry entry) declares nothing and is not checked. The check lives in
+       p4's registrations: Chord's "served twice" already refuses a served name declared twice.
+     - **Not prefixed:** ticks, members, events, columns, index names, message keys, summary fields, the segments of a
+       view's piece, and tool names and code-mode namespaces, which the model sees and model APIs bound; the harness
+       reports their clashes.
+     - **Addresses:** full ids in query values; inside a path segment `/` written `:` (`pathName`, `idOfPath` in
+       `/v1/web`); a plugin's HTTP routes under `/x/<package>/`. Rejected: short aliases in addresses (they bring the
+       clashes back). The view and app id pattern widens to Chord's name characters, which lose `~` (a Chord change:
+       `[a-z0-9@/._-]`), so a host's `~` delimiter (Super Admin's tab keys) never meets a name, and Chord's published
+       plugin files, which write a name's `/` as `~`, can't collide.
+     - **One step for every built-in:** all built-in names and the names their data stores (things-store rows' kinds,
+       tick rows' `@make:<kind>`, marks, Selection and preference names, Chord tables and documents) change in place
+       in one change, and the deploy that lands it starts from fresh data. Rejected (Mario, 2026-12-05): versioned
+       migrations with tests opening the old store for names.

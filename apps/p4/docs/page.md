@@ -203,6 +203,11 @@ const sheet = useSheet();
   the path, keeps an app where that app draws the target, and inside a host (a Super Admin tab) opens it there.
 - Code holding the full path links to `targetPath(path, target, face?, piece?)` or `homePath(piece, app?)`: one push,
   no lookup; its `href` from `useLinkHref()` (see "Back and history").
+- **Ids in the address** ([ERNDL-1539 Names: every declared name is `<package>.<name>`, checked at
+  registration](https://linear.app/earendil/issue/ERNDL-1539), planned): view and app ids become full names
+  (`@earendil-works/p4-transcript.session`), as they are in a query value (`?view=`, `?app=`) and with `/` written `:`
+  inside a path segment (a piece, a tab key: `~v.@earendil-works:p4-transcript.session`), through `pathName(id)` and
+  `idOfPath(segment)` (`/v1/web`); never written by hand.
 - **A view never writes the address.** Its host hands it its piece (after `-`) as `route: ViewRoute<R>`, parsed by
   the `RouteShape<R>` it registers; `go` pushes, `replace` replaces. A view hosting others passes `route.inner` on.
 
@@ -250,6 +255,21 @@ navigate(path); // right, from inside the open sheet
 ```tsx
 navigate(`/w/${session}`); // wrong: "Not available"
 useViewHost().openTarget({ kind: "workspace", workspace: session }); // right
+```
+
+**An id packed into a piece** (ERNDL-1539, planned): an id or a name may hold `/` and `.` (Chord's name characters;
+never `~`). An id goes in its own segment through `pathName(id)` / `idOfPath(segment)`; when it must share a
+segment, the separator is one no id holds (`~`, as Super Admin's tab keys), never a character an id may hold.
+
+```tsx
+// wrong: a "/" in an id splits the segment, and every package name holds "."
+format: ({ thing, view }) => [`${thing}.${view}`],
+parse: ([segment, ...inner]) => { const [thing, view] = segment.split("."); /* … */ },
+// right: each id in its own segment, through pathName / idOfPath (/v1/web)
+format: ({ thing, view }) => [pathName(thing), pathName(view)],
+parse: ([thing, view, ...inner]) => ({ value: { thing: idOfPath(thing), view: idOfPath(view) }, inner }),
+// right, one segment: joined with "~", which no id holds
+format: ({ thing, view }) => [`${pathName(thing)}~v.${pathName(view)}`],
 ```
 
 **A form chosen by measuring.**
