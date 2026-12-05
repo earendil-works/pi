@@ -11,7 +11,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1343: Move to a workspace by its parent's Link",
 		file: `${A}/admin-actions.tsx`,
-		find: 'items.push({ id: "move", label: t("moveTo"), kind: "do", run: () => admin.move(target) });',
+		find: 'items.push({ action: "move", label: t("moveTo"), kind: "do", run: () => admin.move(target) });',
 		replace: "",
 		tests: [`${A}/test/admin-actions.test.ts`],
 		fails: "'move',",
@@ -51,7 +51,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1274: a tab key names its target (a thing with the workspace it is seen from), its face after `~`",
 		file: `${A}/admin-route.ts`,
-		find: 'return { kind: "thing", workspace, thing: other };',
+		find: 'return { kind: "thing", workspace, thing: other as ThingId };',
 		replace: 'return { kind: "thing", workspace: other, thing: workspace };',
 		tests: [`${A}/test/admin-route.test.ts`],
 		fails: "a tab key round-trips",
@@ -155,8 +155,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1509: a tab's content renders again only for its own key, face, piece and host",
 		file: `${A}/admin-tabs.tsx`,
-		find: "\t(a, b) =>\n\t\ta.tabKey === b.tabKey &&",
-		replace: "\t(a, b) =>\n\t\tfalse &&\n\t\ta.tabKey === b.tabKey &&",
+		find: "\t(a, b) =>\n\t\ta.pane === b.pane &&",
+		replace: "\t(a, b) =>\n\t\tfalse &&\n\t\ta.pane === b.pane &&",
 		tests: [`${A}/test/tab-renders.test.ts`],
 		fails: "Coding's tab rendered for Recipes' opening",
 	},
@@ -227,7 +227,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1274: Open in app picks the app on a thing's linked path, not where it is seen from",
 		file: `${A}/admin-tabs.tsx`,
-		find: "const linked = from === null ? rows : rows.slice(0, rows.findIndex(({ id }) => id === from) + 1);",
+		find: "const linked = from === null ? rows : rows.slice(0, rows.findIndex(({ workspace }) => workspace === from) + 1);",
 		replace: "const linked = rows;",
 		tests: [`${A}/test/open-in-app.test.ts`],
 		fails: "a thing linked above the app's root offers no app",
@@ -251,8 +251,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1274: an address naming an open thing from another workspace takes over its tab",
 		file: `${A}/admin-grid.ts`,
-		find: "const other = start.tabs[focused.key] === undefined ? thingTab(start, focused.key) : undefined;",
-		replace: "const other: string | undefined = undefined;",
+		find: "const other = start.tabs[focused.pane] === undefined ? thingTab(start, focused.pane) : undefined;",
+		replace: "const other: PaneId | undefined = undefined;",
 		tests: [`${A}/test/admin-tabs.test.ts`],
 		fails: "paneTab).length === 1 && [",
 	},

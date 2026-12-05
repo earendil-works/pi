@@ -67,13 +67,14 @@ export function activatePane(tree: PaneNode, pane: PaneId): PaneNode {
 
 /**
  * `tree` with `pane` opened, active: where it is already; else as a tab of the first group that does not hold `anchor`
- * (the group beside it); else in a new group split off to the right of `anchor`'s group (or of the whole tree).
+ * (the group beside it; with no anchor, the first group); else in a new group split off to the right of `anchor`'s
+ * group (or of the whole tree).
  */
-export function openPane(tree: PaneNode, pane: PaneId, anchor: PaneId): PaneNode {
+export function openPane(tree: PaneNode, pane: PaneId, anchor?: PaneId): PaneNode {
 	if (groupOf(tree, pane) !== undefined) return activatePane(tree, pane);
-	const beside = groupsOf(tree).find((group) => !group.tabs.includes(anchor));
+	const beside = groupsOf(tree).find((group) => anchor === undefined || !group.tabs.includes(anchor));
 	if (beside !== undefined) return insertTab(tree, beside.paneGroup, pane, beside.tabs.length);
-	const target = groupOf(tree, anchor) ?? groupsOf(tree)[0];
+	const target = (anchor === undefined ? undefined : groupOf(tree, anchor)) ?? groupsOf(tree)[0];
 	if (target === undefined) return paneTree([pane]);
 	return splitGroup(tree, target.paneGroup, pane, "right");
 }

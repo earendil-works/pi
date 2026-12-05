@@ -6,6 +6,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import type { WorkspaceId } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { adminPage, gone, PAINTED, press, shows } from "./admin-page.ts";
@@ -19,7 +20,7 @@ async function centre(page: OpenedPage, selector: string): Promise<{ x: number; 
 describe("Super Admin's tree: moving a workspace by drag and drop", { skip: BROWSER_SKIP }, () => {
 	it("drops Family onto Coding, opened by hovering, moves it at once and Undo moves it back (desktop)", async () => {
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world, writes) => {
-			const parentOf = (workspace: string) =>
+			const parentOf = (workspace: WorkspaceId) =>
 				writes.store(
 					async (store, ctx) => (await store.workspaces.one.page({ workspace }, 1, ctx)).items[0]?.parent,
 				);

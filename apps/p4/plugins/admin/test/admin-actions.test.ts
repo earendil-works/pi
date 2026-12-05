@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, ThisDevice, until } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
 import { SessionDefaultsKind, SessionWorkspace } from "../../sessions/contract.ts";
 import { AgentStore } from "../../sessions/store.ts";
 import { adminPage, gone, press, shows } from "./admin-page.ts";
@@ -177,7 +177,7 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			{ viewport: DESKTOP, plugins: ["test/plugins/fixed-probe"] },
 			async (page, world, writes) => {
-				const crew = await writes.workspace("Crew", world.coding, "fixed-probe.crew");
+				const crew = await writes.workspace("Crew", world.coding, ids.kind("fixed-probe.crew"));
 				await page.open("/?app=admin.app");
 				await press(page, `[data-admin-toggle='${world.coding}']`);
 				await press(page, `[data-admin-toggle='${crew}']`);
@@ -323,7 +323,7 @@ describe("Super Admin's Move to after the move", { skip: BROWSER_SKIP }, () => {
 			const machine = await until(dev.thing, (id) => id !== "", context);
 			const session = await writes.workspace("S", w.coding, SessionWorkspace.name);
 			const agents = await page.server.host.get(AgentStore, {}, context);
-			const agent = (await agents.agents.ofSession.page({ session }, 1, context)).items[0]!.agent;
+			const agent = ids.thing((await agents.agents.ofSession.page({ session }, 1, context)).items[0]!.agent);
 			const defaults = { model: null, location: { machine, folder: "/target" }, shared: true, opensWith: null };
 			await writes.store((store, ctx) =>
 				store.make(

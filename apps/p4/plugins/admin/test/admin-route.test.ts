@@ -3,7 +3,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { adminRoute, keyText, tabOf } from "../admin-route.ts";
+import { ids } from "@earendil-works/p4/v1/testing";
+import { adminRoute, paneOf, type TabKey, tabOf } from "../admin-route.ts";
 
 /** `segments` parsed then formatted again. */
 function roundTrip(segments: readonly string[]): readonly string[] | undefined {
@@ -38,7 +39,7 @@ describe("adminRoute", () => {
 			value: { kind: "level", workspace: "ws-1" },
 			inner: [],
 		});
-		assert.deepEqual(adminRoute.format({ kind: "level", workspace: "ws-1" }), ["w.ws-1~tree"]);
+		assert.deepEqual(adminRoute.format({ kind: "level", workspace: ids.workspace("ws-1") }), ["w.ws-1~tree"]);
 	});
 
 	it("refuses malformed pieces", () => {
@@ -60,13 +61,14 @@ describe("adminRoute", () => {
 	});
 
 	it("names each tab by the text its key is kept under, and reads it back", () => {
-		for (const tab of [
+		const a = ids.workspace("a");
+		const tabs: readonly TabKey[] = [
 			{ kind: "plugins" },
-			{ kind: "workspace", workspace: "a" },
-			{ kind: "thing", workspace: "a", thing: "b" },
-			{ kind: "person", workspace: "a", person: "c" },
-			{ kind: "group", workspace: "a", group: "d" },
-		] as const)
-			assert.deepEqual(tabOf(keyText(tab)), tab);
+			{ kind: "workspace", workspace: a },
+			{ kind: "thing", workspace: a, thing: ids.thing("b") },
+			{ kind: "person", workspace: a, person: ids.person("c") },
+			{ kind: "group", workspace: a, group: ids.group("d") },
+		];
+		for (const tab of tabs) assert.deepEqual(tabOf(paneOf(tab)), tab);
 	});
 });

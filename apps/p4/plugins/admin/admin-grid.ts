@@ -3,11 +3,13 @@
 // Admin is opened on; what the address's focused tab makes of it (`withFocused`; one tab per thing, whichever workspace
 // it is seen from: `thingTab`); and the grid read back from storage (`parseGrid`, a trust boundary).
 
+import type { ViewId } from "@earendil-works/p4/v1";
 import {
 	activatePane,
 	groupOf,
 	keepPanes,
 	openPane,
+	type PaneId,
 	type PaneNode,
 	panesOf,
 	paneTree,
@@ -21,20 +23,26 @@ import { type TabFace, type TabKey, tabOf } from "./admin-route.ts";
  */
 export type TabState = {
 	readonly settings: boolean;
-	readonly view: string | undefined;
+	readonly view: ViewId | undefined;
 	readonly piece: readonly string[];
 };
 
-/** Super Admin's stored grid: the pane tree, and each tab's state by its key's text. */
-export type AdminGrid = { readonly tree: PaneNode; readonly tabs: Readonly<Record<string, TabState>> };
+/** Super Admin's stored grid: the pane tree, and each tab's state by its key's text (its pane id). */
+export type AdminGrid = { readonly tree: PaneNode; readonly tabs: Readonly<Record<PaneId, TabState>> };
 
 /** The focused tab as the address names it: its key, its face (`undefined` until resolved) and its view's piece. */
 export type FocusedTab = {
-	readonly key: string;
+	readonly pane: PaneId;
 	readonly tab: TabKey;
 	readonly face: TabFace | undefined;
 	readonly piece: readonly string[];
 };
+
+/** `grid`'s tabs with their pane ids, in the record's order. */
+export function tabEntries(grid: AdminGrid): [PaneId, TabState][] {
+	// The record's keys are its tabs' pane ids.
+	return Object.entries(grid.tabs) as [PaneId, TabState][];
+}
 
 /** The Settings face. */
 export const SETTINGS: TabFace = { kind: "settings" };
@@ -72,46 +80,46 @@ export function withFace(state: TabState, face: TabFace, piece: readonly string[
  * under another key (seen from another workspace) is that tab, taking the address's key: one thing, one tab.
  */
 export function withFocused(start: AdminGrid, focused: FocusedTab): AdminGrid {
-	const other = start.tabs[focused.key] === undefined ? thingTab(start, focused.key) : undefined;
-	const grid = other === undefined ? start : renamed(start, other, focused.key);
-	const old = grid.tabs[focused.key];
+	const other = start.tabs[focused.pane] === undefined ? thingTab(start, focused.pane) : undefined;
+	const grid = other === undefined ? start : renamed(start, other, focused.pane);
+	const old = grid.tabs[focused.pane];
 	const state: TabState =
 		focused.face === undefined ? (old ?? UNRESOLVED) : withFace(old ?? UNRESOLVED, focused.face, focused.piece);
-	const group = groupOf(grid.tree, focused.key);
+	const group = groupOf(grid.tree, focused.pane);
 	// A new tab goes into the first group (the layout's `openPane` with no anchor).
 	const tree =
 		group === undefined
-			? openPane(grid.tree, focused.key, "")
-			: group.active === focused.key
+			? openPane(grid.tree, focused.pane)
+			: group.active === focused.pane
 				? grid.tree
-				: activatePane(grid.tree, focused.key);
+				: activatePane(grid.tree, focused.pane);
 	const same =
 		old !== undefined &&
 		old.settings === state.settings &&
 		old.view === state.view &&
 		samePiece(old.piece, state.piece);
 	if (tree === grid.tree && same) return grid;
-	return { tree, tabs: { ...grid.tabs, [focused.key]: state } };
+	return { tree, tabs: { ...grid.tabs, [focused.pane]: state } };
 }
 
 /** The key another tab of the thing tab `key` names is open under (`undefined`: none, or `key` names no thing). */
-export function thingTab(grid: AdminGrid, key: string): string | undefined {
+export function thingTab(grid: AdminGrid, key: PaneId): PaneId | undefined {
 	const tab = tabOf(key);
 	if (tab?.kind !== "thing") return undefined;
-	return Object.keys(grid.tabs).find((other) => {
+	return tabEntries(grid).find(([other]) => {
 		const open = tabOf(other);
 		return other !== key && open?.kind === "thing" && open.thing === tab.thing;
-	});
+	})?.[0];
 }
 
 /** `grid` with tab `from` renamed `to`, in its place in the tree, its state kept. */
-function renamed(grid: AdminGrid, from: string, to: string): AdminGrid {
+function renamed(grid: AdminGrid, from: PaneId, to: PaneId): AdminGrid {
 	const { [from]: state, ...tabs } = grid.tabs;
 	return { tree: renamedPane(grid.tree, from, to), tabs: { ...tabs, [to]: state } };
 }
 
 /** `node` with pane `from` named `to` (in its group's tabs and as its active pane). */
-function renamedPane(node: PaneNode, from: string, to: string): PaneNode {
+function renamedPane(node: PaneNode, from: PaneId, to: PaneId): PaneNode {
 	if (node.kind === "split") return { ...node, children: node.children.map((child) => renamedPane(child, from, to)) };
 	return {
 		...node,
@@ -134,14 +142,17 @@ export function parseGrid(value: unknown): AdminGrid | undefined {
 	const { tree, tabs } = value as Record<string, unknown>;
 	const parsed = parsePaneTree(tree);
 	if (parsed === undefined || typeof tabs !== "object" || tabs === null) return undefined;
-	const states: Record<string, TabState> = {};
+	const states: Record<PaneId, TabState> = {};
 	for (const [key, state] of Object.entries(tabs)) {
 		const read = stateOf(state);
-		if (tabOf(key) !== undefined && read !== undefined) states[key] = read;
+		// A stored key that names a tab is that tab's pane id.
+		if (tabOf(key) !== undefined && read !== undefined) states[key as PaneId] = read;
 	}
 	const kept = keepPanes(parsed, (key) => Object.hasOwn(states, key)) ?? paneTree([]);
 	const panes = new Set(panesOf(kept));
-	return { tree: kept, tabs: Object.fromEntries(Object.entries(states).filter(([key]) => panes.has(key))) };
+	// The record's keys are its tabs' pane ids.
+	const entries = Object.entries(states) as [PaneId, TabState][];
+	return { tree: kept, tabs: Object.fromEntries(entries.filter(([key]) => panes.has(key))) };
 }
 
 /** A stored tab state, or `undefined` when it isn't one. */
@@ -150,5 +161,6 @@ function stateOf(value: unknown): TabState | undefined {
 	const { settings, view, piece } = value as Record<string, unknown>;
 	if (typeof settings !== "boolean" || !(view === undefined || typeof view === "string")) return undefined;
 	if (!Array.isArray(piece) || !piece.every((segment) => typeof segment === "string")) return undefined;
-	return { settings, view, piece };
+	// A view id this code stored, read back as one.
+	return { settings, view: view as ViewId | undefined, piece };
 }

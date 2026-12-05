@@ -15,6 +15,7 @@ import {
 	NotesKind,
 	type PersonId,
 	type ThingId,
+	type ThingOrWorkspaceId,
 	type ViewId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
@@ -114,9 +115,11 @@ function Probe({
 						<AddThing
 							workspace={w}
 							onClose={close}
-							onAdded={(id) => {
-								added(id);
-								navigate(`/w/${w}/t/${id}`);
+							onAdded={(made) => {
+								// A thing is made here (the probe offers things only).
+								const thing = made.kind === "thing" ? made.thing : made.workspace;
+								added(thing);
+								navigate(`/w/${w}/t/${thing}`);
 							}}
 						/>
 					)}
@@ -124,7 +127,16 @@ function Probe({
 			);
 		case "add":
 			return (
-				<Dialog render={(close, added) => <AddThing kind={of} onAdded={added} onClose={close} workspace={w} />} />
+				<Dialog
+					render={(close, added) => (
+						<AddThing
+							kind={of}
+							onAdded={(made) => added(made.kind === "thing" ? made.thing : made.workspace)}
+							onClose={close}
+							workspace={w}
+						/>
+					)}
+				/>
 			);
 		case "manage-what":
 			return <Dialog render={(close) => <ManageDialog onClose={close} part="what" workspace={w} />} />;
@@ -139,7 +151,13 @@ function Probe({
 					<Dialog
 						closed
 						name="add"
-						render={(close, added) => <AddThing onAdded={added} onClose={close} workspace={w} />}
+						render={(close, added) => (
+							<AddThing
+								onAdded={(made) => added(made.kind === "thing" ? made.thing : made.workspace)}
+								onClose={close}
+								workspace={w}
+							/>
+						)}
 					/>
 				</>
 			);
@@ -191,11 +209,11 @@ function Dialog({
 	name = "",
 	closed = false,
 }: {
-	readonly render: (close: () => void, added: (thing: string) => void) => React.ReactNode;
+	readonly render: (close: () => void, added: (made: ThingOrWorkspaceId) => void) => React.ReactNode;
 	readonly name?: string;
 	readonly closed?: boolean;
 }) {
-	const [state, setState] = useState<{ open: boolean; added: string }>({ open: !closed, added: "" });
+	const [state, setState] = useState<{ open: boolean; added: ThingOrWorkspaceId | "" }>({ open: !closed, added: "" });
 	return (
 		<>
 			<button type="button" data-open-dialog={name} onClick={() => setState({ ...state, open: true })}>
