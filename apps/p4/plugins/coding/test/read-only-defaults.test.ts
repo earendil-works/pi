@@ -6,9 +6,11 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, SessionDefaultsKind } from "@earendil-works/p4/v1";
+import { BUILT_IN_MODEL_PROVIDERS, BACKGROUND_CONTEXT as context, SessionDefaultsKind } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { CredentialSignIns, ModelProviderStore } from "../../providers/contract.server.ts";
+import { flowOf } from "../../providers/contract.ts";
+import { own } from "../../providers/test/own-ids.ts";
 import { DefaultsStore } from "../../sessions/defaults.ts";
 import { anna, attribute, DEFAULTS, drawn, EMPTY, settingsAt, shown, storedDefaults } from "./settings-world.ts";
 import { BY, codingWorld } from "./world.ts";
@@ -168,21 +170,28 @@ describe("the read-only defaults", { skip: BROWSER_SKIP }, () => {
 			const { browser } = w.page;
 			const person = w.page.as.person;
 			// A real provider kind's account (a test credential: no network, no model use), in Coding.
-			const provider = "github-copilot";
-			const kind = ids.kind(`providers.${provider}`);
-			const thing = await w.page.server.host.root(async (ctx) => {
+			const providerType = own.providerType("github-copilot");
+			const Kind = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === `providers.${providerType}`)!;
+			const made = await w.page.server.host.root(async (ctx) => {
 				const signIns = await ctx.get(CredentialSignIns, { person });
 				const attempt = await signIns.hold(
-					{ flow: kind, credential: { type: "api_key", key: "test-fixture" } },
+					{ flow: flowOf(Kind), credential: { type: "api_key", key: "test-fixture" } },
 					ctx,
 				);
 				return w.store((store, sctx) =>
 					store.make(
-						{ kind, workspace: w.coding, name: "Account", input: { attempt }, by: { kind: "person", person } },
+						{
+							kind: Kind.name,
+							workspace: w.coding,
+							name: "Account",
+							input: { attempt },
+							by: { kind: "person", person },
+						},
 						sctx,
 					),
 				);
 			}, context);
+			const thing = ids.thing(made, Kind);
 			await w.page.open(w.at([w.pi, w.coding, w.p3]));
 			await browser.wait(shown("[data-coding-project] [data-coding-settings-gear]"));
 			await browser.click("[data-coding-project] [data-coding-settings-gear]");
@@ -194,8 +203,8 @@ describe("the read-only defaults", { skip: BROWSER_SKIP }, () => {
 				async (ctx) =>
 					(await ctx.get(ModelProviderStore, {})).replace(
 						{
-							thing,
-							provider,
+							provider: thing,
+							providerType,
 							credential: {
 								type: "oauth",
 								access: "fixture",

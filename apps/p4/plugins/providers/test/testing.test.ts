@@ -37,7 +37,7 @@ describe("testModelProvider", () => {
 				assert.deepEqual(list.providers.value, [thing]);
 				const [rows] = await list.list!({}, ctx);
 				assert.deepEqual(
-					rows?.models.map(({ id }) => id),
+					rows?.models.map(({ model }) => model),
 					["faux-1", "faux-thinking"],
 				);
 				const ref = await ctx.get(FauxModelProvider.contract, { workspace: session, thing });

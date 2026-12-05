@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, defineFacet, type P4Principal, type PluginFacet } from "@earendil-works/p4/v1";
-import { type TestedPlugin, testPlugin } from "@earendil-works/p4/v1/testing";
+import { ids, type TestedPlugin, testPlugin } from "@earendil-works/p4/v1/testing";
 import {
 	type HarnessSession,
 	type HeldThing,
@@ -35,14 +35,14 @@ const STUBS: readonly PluginFacet<P4Principal>[] = [
 let tested: TestedPlugin<P4Principal>;
 
 before(async () => {
-	tested = await testPlugin(ROOT, { kind: "worker", session: "s1", stubs: STUBS }, context);
+	tested = await testPlugin(ROOT, { kind: "worker", session: ids.session("s1"), stubs: STUBS }, context);
 });
 
 after(() => tested.close(context));
 
 const SESSION: HarnessSession = {
-	session: "s1",
-	workspace: "s1",
+	session: ids.session("s1"),
+	workspace: ids.workspace("s1"),
 	things: () => [],
 	hold: () => {
 		throw new Error("no session-scoped object here");

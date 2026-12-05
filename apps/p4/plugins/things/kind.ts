@@ -368,22 +368,20 @@ export type ViewIds = readonly string[];
  * thing of another kind's does. Generic code (lists, ticks) keeps `ThingId`; `idOf(Kind, row)` narrows a mixed row.
  */
 export type IdOf<K extends { readonly contract: Contract; readonly "~interface"?: unknown }> = ThingId &
-	Brand<string, NamesOf<K>>;
-
-/** The brand names of `IdOf<K>`: its contract's name and its interface's. */
-type NamesOf<K extends { readonly contract: Contract; readonly "~interface"?: unknown }> =
-	| K["contract"]["name"]
-	| InterfaceNameOf<NonNullable<K["~interface"]>>;
+	Brand<string, K["contract"]["name"]> &
+	InterfaceBrandOf<NonNullable<K["~interface"]>>;
 
 /**
- * The name of interface `F` (none for a kind implementing none: `F` is `never` then, which would otherwise infer the
- * constraint `Contract` and its name `string`, a brand every thing id passes).
+ * The brand of interface `F`'s things, a brand of its own beside the kind's so it holds whatever the kind's name is (a
+ * kind named by a pattern, `providers.${string}`, would otherwise absorb the interface's name); none for a kind
+ * implementing none (`F` is `never` then, which would otherwise infer the constraint `Contract` and its name `string`, a
+ * brand every thing id passes).
  */
-type InterfaceNameOf<F> = [F] extends [never]
-	? never
+type InterfaceBrandOf<F> = [F] extends [never]
+	? unknown
 	: F extends { readonly contract: infer IC extends Contract }
-		? IC["name"]
-		: never;
+		? Brand<string, IC["name"]>
+		: unknown;
 
 /**
  * Row `row`'s thing as a thing of `Kind` (a kind, or an interface: `row.implements` names it), else `undefined`: how

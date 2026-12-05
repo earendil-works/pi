@@ -12,8 +12,8 @@ export function modelsList(inUse: ModelsInUse) {
 	return defineTool({
 		name: "models_list",
 		description:
-			"Lists the models you may use, grouped by model provider: each provider's `id` and `providerName` and its " +
-			"models (`id`, `name`, `reasoning`, `contextWindow`, `cost` per million tokens). `query` filters by provider " +
+			"Lists the models you may use, grouped by model provider: each provider's id (`provider`) and `providerName` and " +
+			"its models (`model`, `name`, `reasoning`, `contextWindow`, `cost` per million tokens). `query` filters by provider " +
 			"and model name, each word a prefix.",
 		parameters: obj({ query: opt(str({ max: 200 })) }),
 		structuredOutputSchema: arr(ProviderRows),

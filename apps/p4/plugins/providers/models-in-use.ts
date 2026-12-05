@@ -20,6 +20,7 @@
 import {
 	type Api,
 	type Context,
+	type KindName,
 	type Model,
 	PluginError,
 	type Provider,
@@ -29,7 +30,15 @@ import {
 	withCancel,
 } from "@earendil-works/p4/v1";
 import type { HarnessSession, InterfaceHeld, SessionSettings } from "@earendil-works/p4/v1/worker";
-import { type ModelInfo, ModelProviderModels, type ModelProviderV1, NOT_OFFERED, SessionModels } from "./contract.ts";
+import {
+	type ModelId,
+	type ModelInfo,
+	ModelProviderModels,
+	type ModelProviderV1,
+	NOT_OFFERED,
+	type ProviderId,
+	SessionModels,
+} from "./contract.ts";
 import type { ModelProviderRequests } from "./contract.worker.ts";
 import { heldProvider } from "./held-provider.ts";
 
@@ -47,7 +56,7 @@ type Attached = {
 	readonly ref: Reference<typeof SessionModels>;
 	readonly context: Context;
 	readonly session: HarnessSession;
-	providers: readonly string[] | undefined;
+	providers: readonly ProviderId[] | undefined;
 	complete: boolean;
 };
 
@@ -58,30 +67,30 @@ type Attached = {
  * models as one array (made once per change).
  */
 type ProviderState = {
-	offered: ReadonlySet<string> | undefined;
+	offered: ReadonlySet<ModelId> | undefined;
 	seen: readonly ModelInfo[] | undefined;
 	rows: number;
 	stop: (() => void) | undefined;
-	readonly definitions: Map<string, { readonly model: Model<Api>; readonly rows: number }>;
-	readonly fetching: Map<string, number>;
-	readonly refused: Map<string, number>;
+	readonly definitions: Map<ModelId, { readonly model: Model<Api>; readonly rows: number }>;
+	readonly fetching: Map<ModelId, number>;
+	readonly refused: Map<ModelId, number>;
 	list: readonly Model<Api>[] | undefined;
 };
 
 /** The session's models in use and their definitions; see the file's head. */
 export class ModelsInUse {
 	readonly #settings: () => SessionSettings | undefined | null;
-	readonly #code: (kind: string) => ModelProviderRequests | undefined;
+	readonly #code: (kind: KindName) => ModelProviderRequests | undefined;
 	/** `SessionModels`, held by the part's effect (`undefined`: none now). */
 	#held: Attached | undefined;
-	/** The models the settings named during the worker's life, by thing. */
-	readonly #named = new Map<string, Set<string>>();
+	/** The models the settings named during the worker's life, by provider. */
+	readonly #named = new Map<ProviderId, Set<ModelId>>();
 	/** Each listed provider with a named model (kept across a new effect's hold, its rows followed again). */
-	readonly #states = new Map<string, ProviderState>();
+	readonly #states = new Map<ProviderId, ProviderState>();
 	/** The request code each contribution loads, once (a failed load is tried again; a new contribution loads anew). */
 	readonly #loaded = new WeakMap<ModelProviderRequests, Promise<Provider>>();
-	/** Each held thing's provider, while its reference is the same. */
-	#providers = new Map<string, { readonly ref: Held["ref"]; readonly provider: Provider }>();
+	/** Each held model provider's pi-ai provider, while its reference is the same. */
+	#providers = new Map<ProviderId, { readonly ref: Held["ref"]; readonly provider: Provider }>();
 	/** The parts' refreshes (`again`) and the waits for the next change (`ready`). */
 	readonly #listeners = new Set<() => void>();
 	readonly #waiters = new Set<() => void>();
@@ -89,7 +98,7 @@ export class ModelsInUse {
 	/** Models in use as `settings` name them, with each kind's request code from `code`. */
 	constructor(
 		settings: () => SessionSettings | undefined | null,
-		code: (kind: string) => ModelProviderRequests | undefined,
+		code: (kind: KindName) => ModelProviderRequests | undefined,
 	) {
 		this.#settings = settings;
 		this.#code = code;
@@ -128,7 +137,7 @@ export class ModelsInUse {
 	 */
 	sync(): void {
 		for (const choice of choicesOf(this.#settings())) {
-			const named = this.#named.get(choice.provider) ?? new Set<string>();
+			const named = this.#named.get(choice.provider) ?? new Set<ModelId>();
 			named.add(choice.model);
 			this.#named.set(choice.provider, named);
 		}
@@ -136,14 +145,14 @@ export class ModelsInUse {
 		let changed = false;
 		if (held?.providers !== undefined) {
 			const listed = new Set(held.providers);
-			for (const [thing, state] of this.#states) {
-				if (listed.has(thing)) continue;
+			for (const [provider, state] of this.#states) {
+				if (listed.has(provider)) continue;
 				this.#unfollow(state);
-				this.#states.delete(thing);
+				this.#states.delete(provider);
 				changed ||= state.definitions.size > 0;
 			}
-			for (const [thing, models] of this.#named)
-				if (listed.has(thing)) changed = this.#reconcile(held, thing, models) || changed;
+			for (const [provider, models] of this.#named)
+				if (listed.has(provider)) changed = this.#reconcile(held, provider, models) || changed;
 		}
 		if (changed) this.#changed();
 		else this.#wake();
@@ -160,7 +169,7 @@ export class ModelsInUse {
 
 	/** Forgets the providers of things no longer in `usable` (the part's held things given last). */
 	keep(usable: readonly Held[]): void {
-		const kept = new Map<string, { readonly ref: Held["ref"]; readonly provider: Provider }>();
+		const kept = new Map<ProviderId, { readonly ref: Held["ref"]; readonly provider: Provider }>();
 		for (const { thing } of usable) {
 			const known = this.#providers.get(thing);
 			if (known !== undefined) kept.set(thing, known);
@@ -168,9 +177,9 @@ export class ModelsInUse {
 		this.#providers = kept;
 	}
 
-	/** Thing `thing`'s models as defined, under its id (the same array while its definitions are unchanged). */
-	models(thing: string): readonly Model<Api>[] {
-		const state = this.#states.get(thing);
+	/** Model provider `provider`'s models as defined, under its id (the same array while its definitions are unchanged). */
+	models(provider: ProviderId): readonly Model<Api>[] {
+		const state = this.#states.get(provider);
 		if (state === undefined) return NONE;
 		state.list ??= [...state.definitions.values()].map(({ model }) => model);
 		return state.list;
@@ -211,9 +220,9 @@ export class ModelsInUse {
 		}
 	}
 
-	/** Reconciles listed provider `thing`'s named `models`; answers whether its definitions changed. */
-	#reconcile(held: Attached, thing: string, models: ReadonlySet<string>): boolean {
-		let state = this.#states.get(thing);
+	/** Reconciles listed provider `provider`'s named `models`; answers whether its definitions changed. */
+	#reconcile(held: Attached, provider: ProviderId, models: ReadonlySet<ModelId>): boolean {
+		let state = this.#states.get(provider);
 		if (state === undefined) {
 			state = {
 				offered: undefined,
@@ -225,9 +234,9 @@ export class ModelsInUse {
 				refused: new Map(),
 				list: undefined,
 			};
-			this.#states.set(thing, state);
+			this.#states.set(provider, state);
 		}
-		if (state.stop === undefined) this.#follow(held, thing, state);
+		if (state.stop === undefined) this.#follow(held, provider, state);
 		// Nothing is fetched before the rows say what the provider offers.
 		const offered = state.offered;
 		if (offered === undefined) return false;
@@ -243,29 +252,29 @@ export class ModelsInUse {
 				state.refused.get(model) === state.rows
 			)
 				continue;
-			this.#fetch(held, thing, state, model);
+			this.#fetch(held, provider, state, model);
 		}
 		if (changed) state.list = undefined;
 		return changed;
 	}
 
 	/**
-	 * Fetches `thing`'s `model` for its current rows through `held`'s `SessionModels`; its answer counts only while the
+	 * Fetches `provider`'s `model` for its current rows through `held`'s `SessionModels`; its answer counts only while the
 	 * hold, the provider's state and its rows are still those it started for (else the reconciliation decides again).
 	 */
-	#fetch(held: Attached, thing: string, state: ProviderState, model: string): void {
+	#fetch(held: Attached, provider: ProviderId, state: ProviderState, model: ModelId): void {
 		const rows = state.rows;
 		state.fetching.set(model, rows);
 		const current = () =>
-			this.#held === held && this.#states.get(thing) === state && state.fetching.get(model) === rows;
+			this.#held === held && this.#states.get(provider) === state && state.fetching.get(model) === rows;
 		// Granted to the session's own worker (`worker`): the only holder this runs as.
-		void held.ref.definition!({ provider: thing, model }, held.context).then(
+		void held.ref.definition!({ provider, model }, held.context).then(
 			(found) => {
 				if (!current()) return;
 				state.fetching.delete(model);
 				// Fetched against these rows, still offered: pi-ai's definition, under the model provider's id here.
 				if (state.rows === rows && state.offered?.has(model) === true) {
-					state.definitions.set(model, { model: { ...(found as Model<Api>), provider: thing }, rows });
+					state.definitions.set(model, { model: { ...(found as Model<Api>), provider }, rows });
 					state.list = undefined;
 					this.#changed();
 				} else this.sync();
@@ -273,7 +282,7 @@ export class ModelsInUse {
 			(error: unknown) => {
 				if (!current()) return;
 				state.fetching.delete(model);
-				reportError(`providers: the definition of ${model} (${thing})`, error, held.context);
+				reportError(`providers: the definition of ${model} (${provider})`, error, held.context);
 				// Only the server's refusal says these rows can't give it; any other failure (a link down, a reload) is
 				// tried again at the next reconciliation, the model loading meanwhile.
 				if (error instanceof PluginError && error.code === NOT_OFFERED) {
@@ -284,19 +293,19 @@ export class ModelsInUse {
 		);
 	}
 
-	/** Follows listed provider `thing`'s rows under `held` until its state stops following them. */
-	#follow(held: Attached, thing: string, state: ProviderState): void {
+	/** Follows listed provider `provider`'s rows under `held` until its state stops following them. */
+	#follow(held: Attached, provider: ProviderId, state: ProviderState): void {
 		const { context, cancel } = withCancel(held.context);
 		state.stop = cancel;
 		state.offered = undefined;
-		const rows = held.session.hold(ModelProviderModels, { provider: thing }, context).models;
+		const rows = held.session.hold(ModelProviderModels, { provider: provider }, context).models;
 		this.#watch(rows, context, (value: readonly ModelInfo[]) => {
 			// The same rows as before (a new hold's first frame, say) keep the definitions fetched against them.
 			if (state.seen === undefined || !sameRows(state.seen, value)) {
 				state.seen = value;
 				state.rows++;
 			}
-			state.offered = new Set(value.map(({ id }) => id));
+			state.offered = new Set(value.map((info) => info.model));
 		});
 	}
 
@@ -331,17 +340,17 @@ export class ModelsInUse {
 		});
 	}
 
-	/** Whether listed provider `thing` is still loading: `SessionModels` doesn't list it yet, or a model in use isn't in. */
-	#loading(thing: string): boolean {
-		if (!(this.#held?.providers ?? []).includes(thing)) return true;
-		const state = this.#states.get(thing);
+	/** Whether listed provider `provider` is still loading: `SessionModels` doesn't list it yet, or a model in use isn't in. */
+	#loading(provider: ProviderId): boolean {
+		if (!(this.#held?.providers ?? []).includes(provider)) return true;
+		const state = this.#states.get(provider);
 		if (state?.offered === undefined) return true;
 		return choicesOf(this.#settings()).some(
-			({ provider, model }) =>
-				provider === thing &&
-				state.offered!.has(model) &&
-				state.definitions.get(model)?.rows !== state.rows &&
-				state.refused.get(model) !== state.rows,
+			(choice) =>
+				choice.provider === provider &&
+				state.offered!.has(choice.model) &&
+				state.definitions.get(choice.model)?.rows !== state.rows &&
+				state.refused.get(choice.model) !== state.rows,
 		);
 	}
 
@@ -400,7 +409,7 @@ export class ModelsInUse {
 	 * Kind `kind`'s request code: its current contribution's, loaded once per contribution (a reload's new contribution
 	 * loads anew); a failed load is tried again at the next request.
 	 */
-	#load(kind: string): Promise<Provider> {
+	#load(kind: KindName): Promise<Provider> {
 		const entry = this.#code(kind);
 		if (entry === undefined)
 			return Promise.reject(new PluginError("providers.noCode", `providers: no request code for ${kind}`));
@@ -423,7 +432,7 @@ function sameRows(a: readonly ModelInfo[], b: readonly ModelInfo[]): boolean {
 		a.every((one, at) => {
 			const other = b[at]!;
 			return (
-				one.id === other.id &&
+				one.model === other.model &&
 				one.name === other.name &&
 				one.reasoning === other.reasoning &&
 				one.contextWindow === other.contextWindow &&
@@ -437,9 +446,9 @@ function sameRows(a: readonly ModelInfo[], b: readonly ModelInfo[]): boolean {
 }
 
 /** The model choices `settings` name now: the session's model and each conversation's own. */
-function choicesOf(settings: SessionSettings | undefined | null): { provider: string; model: string }[] {
+function choicesOf(settings: SessionSettings | undefined | null): { provider: ProviderId; model: ModelId }[] {
 	if (settings === undefined || settings === null) return [];
-	const choices: { provider: string; model: string }[] = [];
+	const choices: { provider: ProviderId; model: ModelId }[] = [];
 	if (settings.model !== null) choices.push(settings.model);
 	for (const own of settings.conversations.values())
 		if (own.model !== undefined && own.model !== null) choices.push(own.model);

@@ -184,9 +184,9 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a location's folder is a full path",
-		file: "plugins/harness/contract.ts",
-		find: 'folder: str({ min: 1, max: 4096, pattern: "^/" })',
-		replace: "folder: str({ min: 1, max: 4096 })",
+		file: "src/api/v1/ids.ts",
+		find: 'str<FolderPath>({ min: 1, max: 4096, pattern: "^/" })',
+		replace: "str<FolderPath>({ min: 1, max: 4096 })",
 		tests: LOCATION,
 	},
 ];

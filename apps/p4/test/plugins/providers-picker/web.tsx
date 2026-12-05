@@ -5,27 +5,42 @@
 // (`{ workspace, session }`) it shows instead what the hooks answer: `useNewSessionModels` of the workspace from two
 // components, and `useSessionModels` of the session.
 
-import { defineFacet, defineMessages, type ModelChoice, Translations } from "@earendil-works/p4/v1";
+import {
+	defineFacet,
+	defineMessages,
+	type ModelChoice,
+	type ModelId,
+	type ProviderId,
+	type SessionId,
+	Translations,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import { appView, FolderIcon, ModelPicker, useNewSessionModels, useSessionModels } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 
 const messages = defineMessages("providers-picker", { en: { home: "Picker" } });
 
+/** A fixed provider's id: the test plugin's own, made here. */
+const providerId = (id: string) => id as ProviderId;
+
+/** A fixed model's id: the test plugin's own, made here. */
+const modelId = (id: string) => id as ModelId;
+
 /** Two model providers' rows, nearest last: Anthropic's two models (one reasoning), then the nearer OpenAI's one. */
 const COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 const ROWS = [
 	{
-		id: "a",
+		provider: providerId("a"),
 		providerName: "Anthropic",
 		models: [
-			{ id: "haiku", name: "Claude Haiku", reasoning: false, contextWindow: 200_000, cost: COST },
-			{ id: "sonnet", name: "Claude Sonnet", reasoning: true, contextWindow: 1_000_000, cost: COST },
+			{ model: modelId("haiku"), name: "Claude Haiku", reasoning: false, contextWindow: 200_000, cost: COST },
+			{ model: modelId("sonnet"), name: "Claude Sonnet", reasoning: true, contextWindow: 1_000_000, cost: COST },
 		],
 	},
 	{
-		id: "b",
+		provider: providerId("b"),
 		providerName: "OpenAI",
-		models: [{ id: "gpt", name: "GPT", reasoning: false, contextWindow: 128_000, cost: COST }],
+		models: [{ model: modelId("gpt"), name: "GPT", reasoning: false, contextWindow: 128_000, cost: COST }],
 	},
 ];
 
@@ -42,14 +57,15 @@ function Pickers() {
 	// The test sets what the hooks are asked for before it opens the page (home's address names only its app).
 	const asked = localStorage.getItem(HOOKS);
 	if (asked !== null) {
-		const { workspace, session } = JSON.parse(asked) as { workspace: string; session: string };
+		// The test's ids, as it stored them: made here.
+		const { workspace, session } = JSON.parse(asked) as { workspace: WorkspaceId; session: SessionId };
 		return <Hooks session={session} workspace={workspace} />;
 	}
 	return <Choosing />;
 }
 
 /** What the hooks answer: a new session's models in `workspace` (twice, as two components ask), a session's. */
-function Hooks({ workspace, session }: { readonly workspace: string; readonly session: string | undefined }) {
+function Hooks({ workspace, session }: { readonly workspace: WorkspaceId; readonly session: SessionId | undefined }) {
 	return (
 		<div>
 			<NewRows id="one" workspace={workspace} />
@@ -60,17 +76,17 @@ function Hooks({ workspace, session }: { readonly workspace: string; readonly se
 }
 
 /** `useNewSessionModels(workspace)` as JSON (`undefined` while loading or denied). */
-function NewRows({ id, workspace }: { readonly id: string; readonly workspace: string }) {
+function NewRows({ id, workspace }: { readonly id: string; readonly workspace: WorkspaceId }) {
 	const rows = useNewSessionModels(workspace);
 	return (
 		<pre data-rows={id}>
-			{rows === undefined ? "undefined" : JSON.stringify(rows.map(({ models }) => models.map((model) => model.id)))}
+			{rows === undefined ? "undefined" : JSON.stringify(rows.map(({ models }) => models.map((info) => info.model)))}
 		</pre>
 	);
 }
 
 /** `useSessionModels(session)` as JSON. */
-function SessionRows({ session }: { readonly session: string | undefined }) {
+function SessionRows({ session }: { readonly session: SessionId | undefined }) {
 	const rows = useSessionModels(session);
 	return <pre data-rows="session">{rows === undefined ? "undefined" : JSON.stringify(rows)}</pre>;
 }
@@ -85,7 +101,10 @@ function Choosing() {
 				<output data-choice="">{value === null ? "" : `${value.provider}/${value.model}/${value.thinking}`}</output>
 			</div>
 			<div data-picker="read">
-				<ModelPicker models={ROWS} value={{ provider: "a", model: "sonnet", thinking: "high" }} />
+				<ModelPicker
+					models={ROWS}
+					value={{ provider: providerId("a"), model: modelId("sonnet"), thinking: "high" }}
+				/>
 			</div>
 			<div data-picker="loading">
 				<ModelPicker models={undefined} onChange={setValue} value={null} />
@@ -94,13 +113,17 @@ function Choosing() {
 				<ModelPicker models={[]} onChange={setValue} value={null} />
 			</div>
 			<div data-picker="gone">
-				<ModelPicker models={ROWS} value={{ provider: "x", model: "gone", thinking: "off" }} />
+				<ModelPicker models={ROWS} value={{ provider: providerId("x"), model: modelId("gone"), thinking: "off" }} />
 			</div>
 			<div data-picker="empty-account">
 				<ModelPicker models={[{ ...ROWS[0]!, models: [] }]} onChange={setValue} value={null} />
 			</div>
 			<div data-picker="gone-none">
-				<ModelPicker models={[]} onChange={setValue} value={{ provider: "x", model: "gone", thinking: "off" }} />
+				<ModelPicker
+					models={[]}
+					onChange={setValue}
+					value={{ provider: providerId("x"), model: modelId("gone"), thinking: "off" }}
+				/>
 			</div>
 		</div>
 	);

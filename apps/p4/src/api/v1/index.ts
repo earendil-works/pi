@@ -348,6 +348,7 @@ export { NotesKind } from "../../../plugins/notes/contract.ts";
 export {
 	BUILT_IN_MODEL_PROVIDERS,
 	type BuiltInModelProvider,
+	ModelId,
 	ModelInfo,
 	ModelProviderInfo,
 	ModelProviderModels,
@@ -355,6 +356,7 @@ export {
 	NewSessionModels,
 	type ProviderId,
 	ProviderRows,
+	type ProviderTypeId,
 	SessionModels,
 } from "../../../plugins/providers/contract.ts";
 export { FileVaultKind, VaultV1 } from "../../../plugins/secrets/contract.ts";

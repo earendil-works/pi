@@ -13,7 +13,7 @@ import {
 	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, useState } from "react";
-import type { BuiltInModelProvider, ModelInfo } from "./contract.ts";
+import type { BuiltInModelProvider, FlowName, ModelInfo } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./model-provider-settings.module.css";
 import { filteredModels } from "./search.ts";
@@ -26,7 +26,7 @@ const SEARCH_FROM = 12;
 const SIGN_IN_SHEET = "sign-in-again";
 
 /** The Settings part of the model provider kind whose flow is `flow` (its kind's name). */
-export function modelProviderSettings(flow: string): ComponentType<ThingSettingsProps<BuiltInModelProvider>> {
+export function modelProviderSettings(flow: FlowName): ComponentType<ThingSettingsProps<BuiltInModelProvider>> {
 	return function Settings({ ref, readOnly }) {
 		return <ModelProviderSettings flow={flow} readOnly={readOnly} ref={ref} />;
 	};
@@ -38,7 +38,7 @@ function ModelProviderSettings({
 	ref,
 	readOnly,
 }: {
-	readonly flow: string;
+	readonly flow: FlowName;
 	readonly ref: ThingSettingsProps<BuiltInModelProvider>["ref"];
 	readonly readOnly: boolean;
 }) {
@@ -109,8 +109,8 @@ function ModelList({ models, providerName }: { readonly models: readonly ModelIn
 			{models.length === 0 ? <Text>{t("noModels")}</Text> : null}
 			{models.length > 0 && shown.length === 0 ? <Text>{t("noneFound")}</Text> : null}
 			<List.Root className={styles.models}>
-				{shown.map(({ id, name }) => (
-					<List.Item data-providers-model={id} key={id}>
+				{shown.map(({ model, name }) => (
+					<List.Item data-providers-model={model} key={model}>
 						{name}
 					</List.Item>
 				))}

@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, PI_WORKSPACE } from "@earendil-works/p4/v1";
 import { Things } from "@earendil-works/p4/v1/server";
 import {
 	BROWSER_SKIP,
@@ -22,7 +22,7 @@ const PICKER_PAGE = fileURLToPath(new URL("../../../test/plugins/providers-picke
 
 describe("the model hooks", { skip: BROWSER_SKIP }, () => {
 	it("answer a workspace's rows once complete, one hold per provider for the page; a denied session's undefined", async () => {
-		let pi = "";
+		let pi = PI_WORKSPACE;
 		const page = await openPage(
 			{
 				plugins: [PICKER_PAGE, TEST_MODEL_PROVIDER],

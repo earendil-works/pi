@@ -23,10 +23,12 @@ import {
 	type CredentialStore,
 	defineDocument,
 	defineTable,
+	EpochMs,
+	epochNow,
 	eq,
+	evolveTable,
 	type FacetHost,
 	type Host,
-	int,
 	invalid,
 	isChordError,
 	json,
@@ -52,50 +54,62 @@ import {
 	ServerRuntime,
 	withSecret,
 } from "@earendil-works/p4/v1/server";
-import { ModelProviderStore, ModelProviderTypes, ProviderChange } from "./contract.server.ts";
-import { type RequestAuth, SignInMethod } from "./contract.ts";
+import { DeviceId, ModelProviderStore, ModelProviderTypes, OperationId, ProviderChange } from "./contract.server.ts";
+import { ModelId, ProviderId, ProviderTypeId, type RequestAuth, SignInMethod } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { Turns } from "./turns.ts";
 
 /**
- * Every model provider: its provider, how it signs in, its opaque Secrets token and revision, when its last refresh
- * failed (0: it did not), its model ids (`null`: all of the provider's), and which server process holds it for a
- * refresh (`""`: none).
+ * Every model provider (`thing`: its id; `provider`: its pi-ai provider's), how it signs in, its opaque Secrets token
+ * and revision, when its last refresh failed (0: it did not), its model ids (`null`: all of the provider's), and which
+ * server process holds it for a refresh (`""`: none).
  */
-const Rows = defineTable("providers.model-providers", {
+export const RowsV1 = defineTable("providers.model-providers", {
 	version: 1,
 	columns: {
-		thing: str(),
-		provider: str(),
+		thing: ProviderId,
+		provider: ProviderTypeId,
 		method: json(SignInMethod, { version: 1 }),
 		token: str(),
 		revision: str(),
-		failedAt: int(),
-		models: json(union([arr(str()), nul()]), { version: 1 }),
+		failedAt: EpochMs,
+		models: json(union([arr(ModelId), nul()]), { version: 1 }),
 		holder: str(),
 	},
 	key: ["thing"],
 });
 
-/** This Pi's device id, one row (`device` `"pi"`), made by the first sign-in that needs it. */
-const Device = defineTable("providers.device", {
+/** Version 2: the model provider's id is `provider`, its pi-ai provider's `providerType`. */
+export const Rows = evolveTable(RowsV1, (t) => t.rename("provider", "providerType").rename("thing", "provider"));
+
+/** This Pi's device id (`id`), one row (`device` `"pi"`), made by the first sign-in that needs it. */
+export const DeviceV1 = defineTable("providers.device", {
 	version: 1,
-	columns: { device: str(), id: str() },
+	columns: { device: str(), id: DeviceId },
 	key: ["device"],
 });
 
-/** Safe metadata staged before a credential replacement crosses into Secrets. */
-const PendingCredentials = defineTable("providers.pending-credentials", {
+/** Version 2: the row's key is `slot` (`"pi"`), the device id `device`. */
+export const Device = evolveTable(DeviceV1, (t) => t.rename("device", "slot").rename("id", "device"));
+
+/** Safe metadata staged before a credential replacement crosses into Secrets (`thing`: the model provider's id). */
+export const PendingCredentialsV1 = defineTable("providers.pending-credentials", {
 	version: 1,
 	columns: {
-		thing: str(),
-		operation: str(),
+		thing: ProviderId,
+		operation: OperationId,
 		signIn: bool(),
 		expectedRevision: str(),
 		change: json(ProviderChange, { version: 1 }),
 	},
 	key: ["thing"],
 });
+
+/** Version 2: the model provider's id is `provider`. */
+export const PendingCredentials = evolveTable(PendingCredentialsV1, (t) => t.rename("thing", "provider"));
+
+/** The one device row's slot. */
+const PI_SLOT = "pi";
 
 /** Records which server host checked pending writes before accepting new ones. */
 const CredentialRecovery = defineDocument("providers.credential-recovery", {
@@ -122,6 +136,9 @@ const RETRY_AFTER_MS = 2 * 60_000;
 const WAIT_MS = 60_000;
 const POLL_MS = 50;
 
+/** No refresh failed: the epoch's start, a time no failure has. */
+const NOT_FAILED = 0 as EpochMs;
+
 /** A lease released: nobody holds the model provider. */
 const RELEASED = { holder: "" } as const;
 
@@ -147,18 +164,21 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 			const secrets = self.get(Secrets, {});
 			const turns = new Turns();
 			const replacements = new Turns();
-			const read = (thing: string, context: Context) => self.tx((tx: Tx) => tx.get(rows, { thing }), context);
+			const read = (provider: ProviderId, context: Context) =>
+				self.tx((tx: Tx) => tx.get(rows, { provider }), context);
 			const credentialOf = (row: NonNullable<Awaited<ReturnType<typeof read>>>, context: Context) =>
 				withSecret(
 					secrets,
-					{ thing: row.thing, token: row.token },
+					{ thing: row.provider, token: row.token },
 					(value, revision) => ({ credential: decodeCredential(value), revision }),
 					context,
 				);
-			/** pi-ai's provider `id`, loaded at its first use (the registry's entry keeps it). */
-			const providerOf = async (id: string): Promise<Provider> => {
-				const found = types.value.get(id)?.value;
-				if (found === undefined) throw new PluginError("providers.unknown", `providers: no provider ${id} here`);
+			/** pi-ai's provider `providerType`, loaded at its first use (the registry's entry keeps it). */
+			const providerOf = async (providerType: ProviderTypeId): Promise<Provider> => {
+				const found = types.value.get(providerType)?.value;
+				if (found === undefined) {
+					throw new PluginError("providers.unknown", `providers: no provider ${providerType} here`);
+				}
 				try {
 					return await found.load();
 				} catch {
@@ -167,17 +187,17 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 			};
 			// This server process: its id and its start; a process id alone comes back after a restart.
 			const me = `${process.pid}@${performance.timeOrigin}`;
-			/** Changes model provider `thing` while its metadata still represents `expectedRevision`. */
+			/** Changes model provider `provider` while its metadata still represents `expectedRevision`. */
 			const settle = (
-				thing: string,
+				provider: ProviderId,
 				expectedRevision: string,
 				change: ProviderChange,
 				context: Context,
 				nextRevision = expectedRevision,
 			) =>
 				self.tx(async (tx) => {
-					if ((await tx.get(rows, { thing }))?.revision !== expectedRevision) return false;
-					tx.update(rows, { thing }, { ...change, revision: nextRevision });
+					if ((await tx.get(rows, { provider }))?.revision !== expectedRevision) return false;
+					tx.update(rows, { provider }, { ...change, revision: nextRevision });
 					return true;
 				}, context);
 			/**
@@ -187,71 +207,75 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 			 */
 			const ifStill = async (
 				host: Host<P4Principal>,
-				thing: string,
+				provider: ProviderId,
 				expectedRevision: string,
 				change: ProviderChange,
 			) => {
 				try {
-					await settle(thing, expectedRevision, change, BACKGROUND_CONTEXT);
+					await settle(provider, expectedRevision, change, BACKGROUND_CONTEXT);
 				} catch {
 					await host.root(async (ctx) => {
-						await (await ctx.get(ModelProviderStore, {})).settle({ thing, expectedRevision, change }, ctx);
+						await (await ctx.get(ModelProviderStore, {})).settle({ provider, expectedRevision, change }, ctx);
 					}, BACKGROUND_CONTEXT);
 				}
 			};
-			const prepareCredential = ({ operation, kind, thing, expectedRevision, change }: Preparation, ctx: Context) =>
+			const prepareCredential = (
+				{ operation, kind, provider, expectedRevision, change }: Preparation,
+				ctx: Context,
+			) =>
 				self.tx(async (tx) => {
-					if ((await tx.get(rows, { thing }))?.revision !== expectedRevision) return { kind: "changed" } as const;
-					const pending = await tx.get(pendingCredentials, { thing });
+					if ((await tx.get(rows, { provider }))?.revision !== expectedRevision)
+						return { kind: "changed" } as const;
+					const pending = await tx.get(pendingCredentials, { provider });
 					if (pending !== undefined) {
 						return pending.operation === operation
 							? ({ kind: "prepared" } as const)
 							: ({ kind: "busy" } as const);
 					}
-					tx.put(pendingCredentials, { operation, signIn: kind === "signIn", thing, expectedRevision, change });
+					tx.put(pendingCredentials, { operation, signIn: kind === "signIn", provider, expectedRevision, change });
 					return { kind: "prepared" } as const;
 				}, ctx);
-			const cancelCredential = ({ thing, operation }: Cancellation, ctx: Context) =>
+			const cancelCredential = ({ provider, operation }: Cancellation, ctx: Context) =>
 				self.tx(async (tx) => {
-					if ((await tx.get(pendingCredentials, { thing }))?.operation === operation) {
-						tx.delete(pendingCredentials, { thing });
+					if ((await tx.get(pendingCredentials, { provider }))?.operation === operation) {
+						tx.delete(pendingCredentials, { provider });
 					}
 					return null;
 				}, ctx);
 			const settlePrepared = (
-				thing: string,
+				provider: ProviderId,
 				expectedRevision: string,
 				revision: string,
-				operation: string,
+				operation: OperationId,
 				change: ProviderChange,
 				ctx: Context,
 			) =>
 				self.tx(async (tx) => {
-					if ((await tx.get(rows, { thing }))?.revision !== expectedRevision) return false;
-					tx.update(rows, { thing }, { ...change, revision });
-					if ((await tx.get(pendingCredentials, { thing }))?.operation === operation) {
-						tx.delete(pendingCredentials, { thing });
+					if ((await tx.get(rows, { provider }))?.revision !== expectedRevision) return false;
+					tx.update(rows, { provider }, { ...change, revision });
+					if ((await tx.get(pendingCredentials, { provider }))?.operation === operation) {
+						tx.delete(pendingCredentials, { provider });
 					}
 					return true;
 				}, ctx);
 			const settleCredential = async (
-				{ operation, kind, thing, expectedRevision, revision, change }: Settlement,
+				{ operation, kind, provider, expectedRevision, revision, change }: Settlement,
 				ctx: Context,
 			) => {
-				if (await settlePrepared(thing, expectedRevision, revision, operation, change, ctx)) return null;
+				if (await settlePrepared(provider, expectedRevision, revision, operation, change, ctx)) return null;
 				// A refresh can read a new sign-in's revision before its metadata write. Reconcile the model cut,
 				// but leave the current lease and cooling state alone.
 				const { method, models } = change;
 				const metadata = kind === "signIn" ? change : { method, ...(models === undefined ? {} : { models }) };
 				for (;;) {
-					const row = await read(thing, ctx);
+					const row = await read(provider, ctx);
 					if (row === undefined || row.revision === revision) break;
-					const current = await withSecret(secrets, { thing, token: row.token }, (_, rev) => rev, ctx);
+					const current = await withSecret(secrets, { thing: provider, token: row.token }, (_, rev) => rev, ctx);
 					// A newer credential superseded this write; never rewrite the credential to settle metadata.
 					if (revision !== current) break;
-					if (await settlePrepared(thing, row.revision, revision, operation, metadata, ctx)) return null;
+					if (await settlePrepared(provider, row.revision, revision, operation, metadata, ctx)) return null;
 				}
-				await cancelCredential({ thing, operation }, ctx);
+				await cancelCredential({ provider, operation }, ctx);
 				return null;
 			};
 			const prepareMetadata = async (host: Host<P4Principal>, args: Preparation) => {
@@ -290,7 +314,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 			};
 			const reconcileReplacementFailure = async (
 				host: Host<P4Principal>,
-				row: { readonly thing: string; readonly token: string },
+				row: { readonly provider: ProviderId; readonly token: string },
 				expectedSecretRevision: string,
 				prepared: PendingCredential,
 				error: unknown,
@@ -304,7 +328,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						async (ctx) =>
 							withSecret(
 								await ctx.get(Secrets, {}),
-								{ thing: row.thing, token: row.token },
+								{ thing: row.provider, token: row.token },
 								(_, rev) => rev,
 								ctx,
 							),
@@ -317,21 +341,22 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				}
 			};
 			/**
-			 * Holds model provider `thing` for a refresh: waits while another request of this process holds it (one of the
+			 * Holds model provider `provider` for a refresh: waits while another request of this process holds it (one of the
 			 * store's previous object, after a reload), then takes it; `gone` once the model provider is, `cooling` while the
 			 * last refresh failed a moment ago (the one this request waited for, perhaps), `busy` when the one it waited for
 			 * still runs, or `pending` while a replacement owns the credential's next write.
 			 */
-			const lease = async (thing: string, context: Context) => {
+			const lease = async (provider: ProviderId, context: Context) => {
 				const until = performance.now() + WAIT_MS;
 				for (;;) {
 					const leased = await self.tx(async (tx) => {
-						const row = await tx.get(rows, { thing });
+						const row = await tx.get(rows, { provider });
 						if (row === undefined) return { kind: "gone" } as const;
 						if (cooling(row.failedAt)) return { kind: "cooling" } as const;
 						if (row.holder === me) return { kind: "held" } as const;
-						if ((await tx.get(pendingCredentials, { thing })) !== undefined) return { kind: "pending" } as const;
-						tx.update(rows, { thing }, { holder: me });
+						if ((await tx.get(pendingCredentials, { provider })) !== undefined)
+							return { kind: "pending" } as const;
+						tx.update(rows, { provider }, { holder: me });
 						return { kind: "leased", row } as const;
 					}, context);
 					if (leased.kind !== "held") return leased;
@@ -339,24 +364,24 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					await sleep(POLL_MS, context);
 				}
 			};
-			/** Model provider `thing`'s credential as pi-ai's store (one provider: its own), read fresh at every use. */
+			/** Model provider `provider`'s credential as pi-ai's store (one provider: its own), read fresh at every use. */
 			const credentialsOf = (
 				host: Host<P4Principal>,
-				thing: string,
-				provider: Provider,
+				provider: ProviderId,
+				pi: Provider,
 				refresh: Refresh,
 				context: Context,
 			): CredentialStore => ({
 				read: async () => {
-					const row = await read(thing, context);
+					const row = await read(provider, context);
 					return row === undefined ? undefined : (await credentialOf(row, context)).credential;
 				},
 				list: async () => {
-					const row = await read(thing, context);
-					return row === undefined ? [] : [{ providerId: provider.id, type: row.method }];
+					const row = await read(provider, context);
+					return row === undefined ? [] : [{ providerId: pi.id, type: row.method }];
 				},
 				modify: async (_provider, fn) => {
-					const leased = await lease(thing, context);
+					const leased = await lease(provider, context);
 					if (leased.kind === "gone") return undefined;
 					if (leased.kind === "cooling") {
 						refresh.failed = true;
@@ -379,21 +404,22 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 							throw error;
 						}
 						if (next === undefined) {
-							await ifStill(host, thing, row.revision, RELEASED);
+							await ifStill(host, provider, row.revision, RELEASED);
 							return current;
 						}
-						const models = rotatedModels(thing, provider, next, context);
+						const models = rotatedModels(provider, pi, next, context);
 						const change = {
 							...RELEASED,
 							method: next.type,
 							...(models === undefined ? {} : { models }),
-							failedAt: 0,
+							failedAt: NOT_FAILED,
 						};
-						const operation = crypto.randomUUID();
+						// One credential write's id, made here.
+						const operation = crypto.randomUUID() as OperationId;
 						const prepared = await prepareMetadata(host, {
 							operation,
 							kind: "refresh",
-							thing,
+							provider,
 							expectedRevision: row.revision,
 							change,
 						});
@@ -407,7 +433,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 								host,
 								row,
 								revision,
-								{ operation, kind: "refresh", thing, expectedRevision: row.revision, change },
+								{ operation, kind: "refresh", provider, expectedRevision: row.revision, change },
 								error,
 							);
 							throw error;
@@ -415,7 +441,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						await persistMetadata(host, {
 							operation,
 							kind: "refresh",
-							thing,
+							provider,
 							expectedRevision: row.revision,
 							revision: written,
 							change,
@@ -425,9 +451,9 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						// Vault errors and a stale revision release the lease without cooling the account.
 						await ifStill(
 							host,
-							thing,
+							provider,
 							row.revision,
-							refresh.failed ? { ...RELEASED, failedAt: Date.now() } : RELEASED,
+							refresh.failed ? { ...RELEASED, failedAt: epochNow() } : RELEASED,
 						);
 						throw error;
 					}
@@ -436,15 +462,15 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					throw new Error("providers: a model provider is removed through its store");
 				},
 			});
-			const signedIn = async (id: string, credential: Credential) => {
-				const provider = await providerOf(id);
-				let models: string[] | null;
+			const signedIn = async (providerType: ProviderTypeId, credential: Credential) => {
+				const pi = await providerOf(providerType);
+				let models: ModelId[] | null;
 				try {
-					models = modelsOf(provider, credential);
+					models = modelsOf(pi, credential);
 				} catch {
 					throw new PluginError("providers.modelsFailed", "providers: its provider could not tell its models");
 				}
-				return { method: credential.type, models, failedAt: 0, ...RELEASED };
+				return { method: credential.type, models, failedAt: NOT_FAILED, ...RELEASED };
 			};
 			self.open(
 				async (ctx) => {
@@ -452,7 +478,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					// that no writer from the previous host can still commit.
 					const { incarnation } = runtime.value.host;
 					if (recovery.value.incarnation === incarnation) return;
-					const pending = query(PendingCredentials).orderBy((row) => row.thing, "asc");
+					const pending = query(PendingCredentials).orderBy((row) => row.provider, "asc");
 					let after: string | undefined;
 					do {
 						const {
@@ -464,14 +490,19 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 						);
 						after = next;
 						if (prepared === undefined) break;
-						const row = await read(prepared.thing, ctx);
+						const row = await read(prepared.provider, ctx);
 						if (row === undefined || row.revision !== prepared.expectedRevision) {
 							await cancelCredential(prepared, ctx);
 							continue;
 						}
 						let revision: string;
 						try {
-							revision = await withSecret(secrets, { thing: row.thing, token: row.token }, (_, rev) => rev, ctx);
+							revision = await withSecret(
+								secrets,
+								{ thing: row.provider, token: row.token },
+								(_, rev) => rev,
+								ctx,
+							);
 						} catch (error) {
 							ctx.abortSignal?.throwIfAborted();
 							if (
@@ -503,63 +534,69 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				rows: self.queries(
 					rows,
 					{
-						map: ({ thing, provider, method, failedAt, models }) => ({
-							thing,
+						map: ({ provider, providerType, method, failedAt, models }) => ({
 							provider,
+							providerType,
 							method,
 							status: failedAt > 0 ? ("signInAgain" as const) : ("signedIn" as const),
 							models,
 						}),
 						// The Secrets token and revision are never read for the many holders of a model provider.
-						reads: ["thing", "provider", "method", "failedAt", "models"],
+						reads: ["provider", "providerType", "method", "failedAt", "models"],
 					},
 					// The key.
-					{ one: ({ thing }: { thing: string }) => query(Rows).where((row) => eq(row.thing, thing)) },
+					{
+						one: ({ provider }: { provider: ProviderId }) =>
+							query(Rows).where((row) => eq(row.provider, provider)),
+					},
 				),
-				create: async ({ thing, provider, credential }, ctx) => {
+				create: async ({ provider, providerType, credential }, ctx) => {
 					// Only this plugin's server code writes a pi-ai credential from the kind's adopted attempt.
 					const saved = credential as Credential;
-					const change = await signedIn(provider, saved);
-					if ((await read(thing, ctx)) !== undefined) {
+					const change = await signedIn(providerType, saved);
+					if ((await read(provider, ctx)) !== undefined) {
 						throw invalid("args", "providers: this model provider already has a credential");
 					}
-					const { token, revision } = await writeCredential(saved, (value) => secrets.put({ thing, value }, ctx));
+					const { token, revision } = await writeCredential(saved, (value) =>
+						secrets.put({ thing: provider, value }, ctx),
+					);
 					const kept = await self.tx(async (tx) => {
-						if ((await tx.get(rows, { thing })) !== undefined) return false;
-						tx.put(rows, { thing, provider, token, revision, ...change });
+						if ((await tx.get(rows, { provider })) !== undefined) return false;
+						tx.put(rows, { provider, providerType, token, revision, ...change });
 						return true;
 					}, ctx);
 					if (!kept) {
-						await secrets.remove({ thing, token }, ctx);
+						await secrets.remove({ thing: provider, token }, ctx);
 						throw invalid("args", "providers: this model provider already has a credential");
 					}
 					return null;
 				},
-				replace: ({ thing, provider, credential }, ctx) =>
-					replacements.run(thing, async () => {
+				replace: ({ provider, providerType, credential }, ctx) =>
+					replacements.run(provider, async () => {
 						// Only this plugin's server code writes a pi-ai credential from the kind's adopted attempt.
 						const saved = credential as Credential;
-						const metadata = await signedIn(provider, saved);
+						const metadata = await signedIn(providerType, saved);
 						const { host } = runtime.value;
 						let busyUntil: number | undefined;
 						for (;;) {
-							const row = await read(thing, ctx);
-							if (row?.provider !== provider) {
+							const row = await read(provider, ctx);
+							if (row?.providerType !== providerType) {
 								throw invalid("args", "providers: this model provider cannot sign in again");
 							}
 							ctx.abortSignal?.throwIfAborted();
-							const operation = crypto.randomUUID();
+							// One credential write's id, made here.
+							const operation = crypto.randomUUID() as OperationId;
 							const prepared = await prepareMetadata(host, {
 								operation,
 								kind: "signIn",
-								thing,
+								provider,
 								expectedRevision: row.revision,
 								change: metadata,
 							});
 							if (prepared.kind === "busy") {
 								if (busyUntil === undefined) {
 									// Recovery can leave this row fenced. Surface a vault refusal instead of polling it.
-									await withSecret(secrets, { thing, token: row.token }, () => null, ctx);
+									await withSecret(secrets, { thing: provider, token: row.token }, () => null, ctx);
 									busyUntil = performance.now() + WAIT_MS;
 								} else if (performance.now() >= busyUntil) {
 									throw new PluginError("providers.credentialBusy", "A credential replacement is unresolved", {
@@ -578,7 +615,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 									host,
 									row,
 									row.revision,
-									{ operation, kind: "signIn", thing, expectedRevision: row.revision, change: metadata },
+									{ operation, kind: "signIn", provider, expectedRevision: row.revision, change: metadata },
 									error,
 								);
 								if (error instanceof PluginError && error.code === "secrets.changed") continue;
@@ -587,54 +624,54 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 							return persistMetadata(host, {
 								operation,
 								kind: "signIn",
-								thing,
+								provider,
 								expectedRevision: row.revision,
 								revision,
 								change: metadata,
 							});
 						}
 					}),
-				remove: ({ thing }, ctx) =>
+				remove: ({ provider }, ctx) =>
 					self.tx(async (tx) => {
-						tx.delete(pendingCredentials, { thing });
-						tx.delete(rows, { thing });
+						tx.delete(pendingCredentials, { provider });
+						tx.delete(rows, { provider });
 						return null;
 					}, ctx),
-				authorize: ({ thing }, ctx) =>
-					turns.run(thing, async () => {
-						const row = await read(thing, ctx);
-						if (row === undefined) throw invalid("args", `providers: no model provider ${thing}`);
-						if (cooling(row.failedAt)) throw needsSignIn(thing);
+				authorize: ({ provider }, ctx) =>
+					turns.run(provider, async () => {
+						const row = await read(provider, ctx);
+						if (row === undefined) throw invalid("args", `providers: no model provider ${provider}`);
+						if (cooling(row.failedAt)) throw needsSignIn(provider);
 						const { host } = runtime.value;
-						const provider = await providerOf(row.provider);
+						const pi = await providerOf(row.providerType);
 						const refresh: Refresh = { failed: false };
 						const models = createModels({
-							credentials: credentialsOf(host, thing, provider, refresh, ctx),
+							credentials: credentialsOf(host, provider, pi, refresh, ctx),
 							authContext: NO_AMBIENT,
 						});
-						models.setProvider(provider);
+						models.setProvider(pi);
 						let result: AuthResult | undefined;
 						try {
-							result = await models.getAuth(provider.id);
+							result = await models.getAuth(pi.id);
 						} catch (error) {
-							reportError(`providers: model provider ${thing}: its request auth failed`, nameOf(error), ctx);
+							reportError(`providers: model provider ${provider}: its request auth failed`, nameOf(error), ctx);
 							// A refresh that failed (refused, or the network): refused for a while, then tried again.
-							if (refresh.failed) throw needsSignIn(thing);
+							if (refresh.failed) throw needsSignIn(provider);
 							throw new PluginError(
 								"providers.authFailed",
-								`providers: model provider ${thing}: its request auth failed`,
+								`providers: model provider ${provider}: its request auth failed`,
 							);
 						}
 						if (result === undefined) {
-							await ifStill(host, thing, row.revision, { failedAt: Date.now() });
-							throw needsSignIn(thing);
+							await ifStill(host, provider, row.revision, { failedAt: epochNow() });
+							throw needsSignIn(provider);
 						}
 						// Working again without a refresh (a refresh wrote a new revision, its own clearing).
-						if (row.failedAt > 0) await settle(thing, row.revision, { failedAt: 0 }, ctx);
+						if (row.failedAt > 0) await settle(provider, row.revision, { failedAt: NOT_FAILED }, ctx);
 						return requestAuth(result);
 					}),
-				settle: async ({ thing, expectedRevision, change }, ctx) => {
-					await settle(thing, expectedRevision, change, ctx);
+				settle: async ({ provider, expectedRevision, change }, ctx) => {
+					await settle(provider, expectedRevision, change, ctx);
 					return null;
 				},
 				prepareCredential,
@@ -642,11 +679,12 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				cancelCredential,
 				device: (_args, ctx) =>
 					self.tx(async (tx) => {
-						const found = await tx.get(device, { device: "pi" });
-						if (found !== undefined) return found.id;
-						const id = crypto.randomUUID();
-						tx.put(device, { device: "pi", id });
-						return id;
+						const found = await tx.get(device, { slot: PI_SLOT });
+						if (found !== undefined) return found.device;
+						// A new device id, made here once per Pi.
+						const made = crypto.randomUUID() as DeviceId;
+						tx.put(device, { slot: PI_SLOT, device: made });
+						return made;
 					}, ctx),
 			};
 		},
@@ -657,7 +695,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 /** Replaces on a fresh reference that outlives an old Providers object or a cancelled caller. */
 function replaceCredential(
 	host: Host<P4Principal>,
-	row: { readonly thing: string; readonly token: string },
+	row: { readonly provider: ProviderId; readonly token: string },
 	credential: Credential,
 	expectedRevision: string,
 ): Promise<string> {
@@ -666,7 +704,7 @@ function replaceCredential(
 		return writeCredential(credential, (value) =>
 			vault.replace(
 				{
-					thing: row.thing,
+					thing: row.provider,
 					token: row.token,
 					value,
 					expectedRevision,
@@ -712,36 +750,37 @@ function encodeCredential(credential: Credential): Uint8Array {
 	return Buffer.from(text, "utf8");
 }
 
-/** The ids of the models `credential`'s account has among its provider's (`null`: the provider says all of them). */
-function modelsOf(provider: Provider, credential: Credential): string[] | null {
-	if (provider.filterModels === undefined) return null;
-	return provider.filterModels(provider.getModels() as readonly Model<Api>[], credential).map(({ id }) => id);
+/** The ids of the models `credential`'s account has among `pi`'s (`null`: the provider says all of them). */
+function modelsOf(pi: Provider, credential: Credential): ModelId[] | null {
+	if (pi.filterModels === undefined) return null;
+	// pi-ai's model ids, each a model of this provider's: the ids are made here.
+	return pi.filterModels(pi.getModels() as readonly Model<Api>[], credential).map(({ id }) => id as ModelId);
 }
 
-/** The models of model provider `thing`'s account after rotation. A failed cut leaves the known model list alone. */
+/** The models of model provider `provider`'s account after rotation. A failed cut leaves the known model list alone. */
 function rotatedModels(
-	thing: string,
-	provider: Provider,
+	provider: ProviderId,
+	pi: Provider,
 	next: Credential,
 	context: Context,
-): string[] | null | undefined {
+): ModelId[] | null | undefined {
 	try {
-		return modelsOf(provider, next);
+		return modelsOf(pi, next);
 	} catch {
 		// Nothing of the thrown value: a provider's (its name, its text) may carry anything, or throw itself.
-		reportError(`providers: model provider ${thing}: its models`, "its provider could not tell them", context);
+		reportError(`providers: model provider ${provider}: its models`, "its provider could not tell them", context);
 		return undefined;
 	}
 }
 
 /** Whether a refresh failed (at `failedAt`, 0: none did) a moment ago: its model provider is refused at once. */
-function cooling(failedAt: number): boolean {
+function cooling(failedAt: EpochMs): boolean {
 	return failedAt > 0 && Date.now() - failedAt < RETRY_AFTER_MS;
 }
 
 /** The error of a model provider that needs a sign-in again: a fixed text, never the provider's. */
-function needsSignIn(thing: string): PluginError {
-	return new PluginError("providers.signInAgain", `providers: model provider ${thing} needs a sign-in again`, {
+function needsSignIn(provider: ProviderId): PluginError {
+	return new PluginError("providers.signInAgain", `providers: model provider ${provider} needs a sign-in again`, {
 		message: messages.message("signInFirst"),
 	});
 }

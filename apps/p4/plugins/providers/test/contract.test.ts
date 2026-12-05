@@ -13,7 +13,7 @@ describe("the built-in kinds", () => {
 	it("are one per built-in provider, named providers.<id>, none named like the interface", () => {
 		assert.deepEqual(
 			BUILT_IN_MODEL_PROVIDERS.map(({ name }) => name),
-			BUILT_IN_PROVIDERS.map(({ id }) => `providers.${id}`),
+			BUILT_IN_PROVIDERS.map(({ providerType }) => `providers.${providerType}`),
 		);
 		assert.ok(BUILT_IN_MODEL_PROVIDERS.every(({ name }) => name !== ModelProviderV1.name));
 	});

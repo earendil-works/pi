@@ -14,10 +14,10 @@ import {
 	obj,
 	opt,
 	str,
+	ThingId,
 	type Tx,
 } from "@earendil-works/p4/v1";
 import { ModelDefinitions, thingServer } from "@earendil-works/p4/v1/server";
-import { ThingId } from "../ids.ts";
 import { FAUX_MODELS, FAUX_PROVIDER, FauxModelProvider, SCRIPT_ENV } from "./contract.ts";
 
 /** Each test model provider's script. */
@@ -40,7 +40,7 @@ const ScriptStore = local("test-models.store", {
 
 /** The models as `info` shows them. */
 const INFOS = FAUX_MODELS.map(({ id, name, reasoning, contextWindow, cost }) => ({
-	id,
+	model: id,
 	name,
 	reasoning,
 	contextWindow,
@@ -70,7 +70,7 @@ export default defineFacet((host, self) => {
 			const store = object.get(ScriptStore, {});
 			return {
 				info: constant({
-					provider: FAUX_PROVIDER,
+					providerType: FAUX_PROVIDER,
 					providerName: "Faux",
 					method: "api_key" as const,
 					status: "signedIn" as const,

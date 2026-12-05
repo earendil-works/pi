@@ -5,15 +5,16 @@ import { rename } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { it } from "node:test";
-import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, until, type WorkspaceId } from "@earendil-works/p4/v1";
 import { OneThing, ThingSecrets } from "@earendil-works/p4/v1/server";
-import { owner, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ids, owner, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
 import { FileVaultKind } from "../../secrets/contract.ts";
 import { fileVaultKeyPath } from "../../secrets/file-vault.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { ModelProviderStore } from "../contract.server.ts";
-import { BUILT_IN_MODEL_PROVIDERS, CredentialSignIn } from "../contract.ts";
+import { BUILT_IN_MODEL_PROVIDERS, CredentialSignIn, flowOf, type ProviderId } from "../contract.ts";
+import { own } from "./own-ids.ts";
 import { storedPendingCredentialCount, storedProvider } from "./server-world.ts";
 
 const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "providers.anthropic")!;
@@ -34,11 +35,11 @@ it("opens the Provider store and retires an unreadable pending credential after 
 		const binding = (await thingSecrets.secrets.ofThing.page({ thing }, 1, context)).items[0];
 		assert.ok(binding);
 		const preparation = {
-			operation: "interrupted-sign-in",
+			operation: own.operation("interrupted-sign-in"),
 			kind: "signIn" as const,
-			thing,
+			provider: thing,
 			expectedRevision: before.revision,
-			change: { method: "api_key" as const, models: null, failedAt: 0, holder: "" },
+			change: { method: "api_key" as const, models: null, failedAt: ids.epochMs(0), holder: "" },
 		};
 		const previous = await server.host.get(ModelProviderStore, {}, context);
 		assert.deepEqual(await previous.prepareCredential(preparation, context), { kind: "prepared" });
@@ -54,19 +55,26 @@ it("opens the Provider store and retires an unreadable pending credential after 
 			within("the Provider store after restart without the key", context),
 		);
 		assert.equal(state.kind, "live", "an unreadable preparation blocked Provider startup");
-		assert.equal((await store.rows.one.page({ thing }, 1, context)).items[0]?.method, "api_key");
+		assert.equal((await store.rows.one.page({ provider: thing }, 1, context)).items[0]?.method, "api_key");
 		await assert.rejects(
 			store.replace(
-				{ thing, provider: "anthropic", credential: { type: "api_key", key: "sk-faux-again" } },
+				{
+					provider: thing,
+					providerType: own.providerType("anthropic"),
+					credential: { type: "api_key", key: "sk-faux-again" },
+				},
 				context,
 			),
 			{ code: "secrets.key_missing" },
 			"signing in again did not report the missing vault key",
 		);
 		assert.equal(storedPendingCredentialCount({ path }, thing), 1);
-		assert.deepEqual(await store.prepareCredential({ ...preparation, operation: "another-sign-in" }, context), {
-			kind: "busy",
-		});
+		assert.deepEqual(
+			await store.prepareCredential({ ...preparation, operation: own.operation("another-sign-in") }, context),
+			{
+				kind: "busy",
+			},
+		);
 
 		using db = new DatabaseSync(path, { readOnly: true });
 		const ciphertext = db.prepare(
@@ -90,26 +98,26 @@ it("opens the Provider store and retires an unreadable pending credential after 
 });
 
 /** Makes a real Provider Thing with a synthetic API-key sign-in; never calls the provider. */
-async function makeProvider(server: TestServer, workspace: string): Promise<string> {
+async function makeProvider(server: TestServer, workspace: WorkspaceId): Promise<ProviderId> {
 	const person = await owner(server, context);
 	return server.host.root(
 		async (ctx) => {
 			const signIn = await ctx.get(CredentialSignIn, {});
-			const attempt = await signIn.start({ flow: Anthropic.name, method: "api_key" }, ctx);
+			const attempt = await signIn.start({ flow: flowOf(Anthropic), method: "api_key" }, ctx);
 			const ask = await until(
 				signIn.attempt,
 				(value) => value?.attempt === attempt && (value.status !== "working" || value.prompt !== null),
 				within("the provider sign-in prompt", ctx),
 			);
 			assert.ok(ask?.status === "working" && ask.prompt !== null);
-			await signIn.answer({ prompt: ask.prompt.id, value: "sk-faux-recovery" }, ctx);
+			await signIn.answer({ prompt: ask.prompt.prompt, value: "sk-faux-recovery" }, ctx);
 			const done = await until(
 				signIn.attempt,
 				(value) => value?.attempt === attempt && value.status !== "working",
 				within("the provider sign-in result", ctx),
 			);
 			assert.equal(done?.status, "done");
-			return (await ctx.get(ThingsStore, {})).make(
+			const made = await (await ctx.get(ThingsStore, {})).make(
 				{
 					kind: Anthropic.name,
 					name: "Test provider",
@@ -119,6 +127,7 @@ async function makeProvider(server: TestServer, workspace: string): Promise<stri
 				},
 				ctx,
 			);
+			return ids.thing(made, Anthropic);
 		},
 		context,
 		{ principal: person },

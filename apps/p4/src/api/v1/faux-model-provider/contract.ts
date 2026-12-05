@@ -3,7 +3,16 @@
 // get a session with models without a sign-in. Its make input is the script (each request's answer, in turn; the last
 // one repeats); its data is its own store's (`server.ts`).
 
-import { arr, defineThing, ModelProviderV1, obj, opt, str } from "@earendil-works/p4/v1";
+import {
+	arr,
+	defineThing,
+	type ModelId,
+	ModelProviderV1,
+	obj,
+	opt,
+	type ProviderTypeId,
+	str,
+} from "@earendil-works/p4/v1";
 
 /** The test model provider kind. */
 export const FauxModelProvider = defineThing("test-models.faux", {
@@ -14,12 +23,13 @@ export const FauxModelProvider = defineThing("test-models.faux", {
 	input: obj({ script: opt(arr(str({ max: 10_000 }))) }),
 });
 
-/** The pi-ai provider id of its models. */
-export const FAUX_PROVIDER = "faux";
+/** The pi-ai provider id of its models (made here, the test kind's own). */
+export const FAUX_PROVIDER = "faux" as ProviderTypeId;
 
 /** Its models' definitions (pi-ai's `Model`, plain JSON): one plain, one reasoning. */
 export const FAUX_MODELS = ["faux-1", "faux-thinking"].map((id) => ({
-	id,
+	// Its models' ids, made here.
+	id: id as ModelId,
 	name: id,
 	api: "faux",
 	provider: FAUX_PROVIDER,

@@ -20,19 +20,30 @@ import {
 import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";
 import { type MakeProps, useAction, useHeld, useMessages, useMessageText, useWatch } from "@earendil-works/p4/v1/web";
 import { type ComponentType, useEffect, useRef, useState } from "react";
-import { type Attempt, CredentialSignIn, type Notice, type Prompt } from "./contract.ts";
+import {
+	type Attempt,
+	type AttemptId,
+	CredentialSignIn,
+	type FlowName,
+	type Notice,
+	type Prompt,
+	type PromptId,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./sign-in-form.module.css";
 
 /** What the form needs: the flow, the provider's name (its address button), and where a finished attempt goes. */
 export type SignInFormProps = {
-	readonly flow: string;
+	readonly flow: FlowName;
 	readonly providerName: string;
-	readonly onDone: (attempt: string) => void;
+	readonly onDone: (attempt: AttemptId) => void;
 };
 
 /** The make step of the model provider kind whose flow is `flow` (signing in to `providerName`). */
-export function signInMake(flow: string, providerName: string): ComponentType<MakeProps<{ readonly attempt: string }>> {
+export function signInMake(
+	flow: FlowName,
+	providerName: string,
+): ComponentType<MakeProps<{ readonly attempt: AttemptId }>> {
 	return function SignInMake({ onReady }) {
 		return <SignInForm flow={flow} onDone={(attempt) => onReady({ attempt })} providerName={providerName} />;
 	};
@@ -56,7 +67,9 @@ export function SignInForm({ flow, providerName, onDone }: SignInFormProps) {
 		if (sign !== undefined) action.run((ctx) => sign.start({ flow, method: next }, ctx));
 	};
 	// A running attempt is cancelled when the form goes (Cancel, Escape, Back); a finished one stays for the make.
-	const running = useRef<{ readonly attempt: Attempt | undefined; readonly cancel: (id: string) => void }>(undefined);
+	const running = useRef<{ readonly attempt: Attempt | undefined; readonly cancel: (id: AttemptId) => void }>(
+		undefined,
+	);
 	running.current = {
 		attempt: mine,
 		// The cancel at unmount outlives the component: no context of its own.
@@ -77,7 +90,7 @@ export function SignInForm({ flow, providerName, onDone }: SignInFormProps) {
 		if (mine !== undefined && mine.method === chosen && mine.status !== "ended") return;
 		action.run((ctx) => sign.start({ flow, method: chosen }, ctx));
 	}, [sign, chosen, attempt, mine, flow, action]);
-	const handed = useRef<string | undefined>(undefined);
+	const handed = useRef<AttemptId | undefined>(undefined);
 	useEffect(() => {
 		if (mine?.status !== "done" || handed.current === mine.attempt) return;
 		handed.current = mine.attempt;
@@ -131,7 +144,7 @@ function AttemptSteps({
 }: {
 	readonly attempt: Attempt;
 	readonly providerName: string;
-	readonly onAnswer: (prompt: string, value: string) => void;
+	readonly onAnswer: (prompt: PromptId, value: string) => void;
 	readonly onRetry: () => void;
 }) {
 	const { t } = useMessages(messages);
@@ -143,7 +156,7 @@ function AttemptSteps({
 				<NoticeLine key={at} notice={notice} providerName={providerName} />
 			))}
 			{attempt.status === "working" && attempt.prompt !== null ? (
-				<PromptField key={attempt.prompt.id} onAnswer={onAnswer} prompt={attempt.prompt} />
+				<PromptField key={attempt.prompt.prompt} onAnswer={onAnswer} prompt={attempt.prompt} />
 			) : null}
 			{attempt.status === "working" && attempt.prompt === null ? <Text>{t("working")}</Text> : null}
 			{attempt.status === "done" ? <Text data-providers-done>{t("done")}</Text> : null}
@@ -209,7 +222,7 @@ function PromptField({
 	onAnswer,
 }: {
 	readonly prompt: Prompt;
-	readonly onAnswer: (prompt: string, value: string) => void;
+	readonly onAnswer: (prompt: PromptId, value: string) => void;
 }) {
 	const { t } = useMessages(messages);
 	const [value, setValue] = useState("");
@@ -219,12 +232,12 @@ function PromptField({
 			<Field.Root>
 				<Field.Label>{prompt.message}</Field.Label>
 				<Stack align="start" gap="xxSmall">
-					{prompt.options.map(({ id, label, description }) => (
+					{prompt.options.map(({ option, label, description }) => (
 						<Button
-							data-providers-option={id}
+							data-providers-option={option}
 							hierarchy="secondary"
-							key={id}
-							onClick={() => onAnswer(prompt.id, id)}
+							key={option}
+							onClick={() => onAnswer(prompt.prompt, option)}
 						>
 							{description === undefined ? label : `${label}: ${description}`}
 						</Button>
@@ -241,7 +254,7 @@ function PromptField({
 				event.preventDefault();
 				// The flow decides what a text answer may be (Copilot's blank enterprise address means github.com); a secret is
 				// never blank.
-				if (!secret || value.length > 0) onAnswer(prompt.id, value);
+				if (!secret || value.length > 0) onAnswer(prompt.prompt, value);
 			}}
 		>
 			<Field.Root>
