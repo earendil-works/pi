@@ -1943,7 +1943,7 @@ import { TallyRoute } from "./tally-route.ts";
 import { TallySettings } from "./tally-settings.tsx";
 import { TallyView } from "./tally-view.tsx";
 
-  pluginTitle(self, { title: messages.message("plugin"), Icon: BuildIcon });
+  pluginTitle(self, { plugin: tallyPlugin.name, title: messages.message("plugin"), Icon: BuildIcon });
   thingPage(self, TallyKind, {
     title: messages.message("kindTitle"),
     Icon: BuildIcon,

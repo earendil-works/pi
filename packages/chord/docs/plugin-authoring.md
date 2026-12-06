@@ -44,16 +44,18 @@ plugins/acme-suite/           several plugins, one package.json
   declares is named the app's way (its docs say how).
 - **`chord.plugins`** lists a repository's plugin folders: `"chord": { "plugins": ["./notes", "plugins/*",
   "!plugins/draft"] }` (paths, globs and `!` exclusions; `.` is the repository itself; a listed folder inside another
-  listed one, or one without a facet file, is reported). Without it the repository is one plugin: its facet files at
-  its top, else in `src/`; neither is reported ("no plugin found: list your plugins in chord.plugins"). A root whose own
-  `package.json` has `chord.plugins` is one repository itself (an app's built-in plugins).
+  listed one, or one without a facet file, is reported; a glob follows a link inside the repository). Without it the
+  repository is one plugin: its facet files at its top, else in `src/`; neither is reported ("no plugin found: list
+  your plugins in chord.plugins"). A root whose own `package.json` has `chord.plugins` is one repository itself (an
+  app's built-in plugins); one whose `package.json` can't be read is reported and lists nothing.
 - **Dependencies:** a plugin's are those of the nearest `package.json` at or above its facet files inside its
-  repository: the repository's, or its own folder's in npm workspaces (the workspace top lists it in `workspaces`).
-  They are installed once per such `package.json` (at the workspace top for a workspace), so plugins sharing one share
-  one install. `"chord": { "external": ["better-sqlite3"] }` keeps named packages external in Node facets (native
-  addons). A plugin without a `package.json` above it has no dependencies.
+  repository: the repository's, or its own folder's in npm workspaces (the workspace top lists it in `workspaces`). They
+  are installed once per such `package.json` (at the workspace top for a workspace, `workspaces` matched as npm does),
+  so plugins sharing one share one install; an edit of it (or of the workspace top's) asks for the install. `"chord": {
+  "external": ["better-sqlite3"] }` keeps named packages external in Node facets (native addons). A plugin without a
+  `package.json` above it has no dependencies.
 - **Files of the root outside any plugin** (a repository's `shared/`) are plain files: a plugin that imports one gets a
-  copy, rebuilt when it changes.
+  copy, rebuilt when it changes. A repository linked into the root from elsewhere counts as the root's.
 - A **single-file plugin** is a file at the top of a root (one that is no repository itself) named `<name>.<kind>.ts`
   (or `.tsx`, `.js`, `.mjs`): `hello.server.ts` and `hello.web.tsx` are the plugin `hello` with two facets. No
   `package.json`, so no dependencies; it imports only the app's API and defines its contracts inline. When it needs
@@ -587,8 +589,10 @@ export const messages = defineMessages("bob.stats", {
   shallow clone of the branch, tag or commit into `<root>/stats`; its plugins are the folders its `chord.plugins`
   lists, else the repository itself. `{ kind: "npm", npm: "@bob/stats", version: "1.2.0" }`: the package extracted
   into `<root>/@bob/stats`. Then their dependencies are installed, once per install top (`npm install --omit=dev
-  --ignore-scripts`; no lifecycle scripts run). Refused: a plugin path the app has already, an existing directory, a
-  ref or name starting with `-`.
+  --ignore-scripts`; no lifecycle scripts run). The app's component passes its facet kinds; the standalone
+  `installPlugin(source, root, kinds, ctx, options)` takes them. Refused: a root that is one repository (its
+  `package.json` lists its plugins), a repository discovery reports a problem in (plugins overlapping through a link
+  included), a plugin path the app has already, an existing directory, a ref or name starting with `-`.
 - Removing is deleting the directory. To update, install another ref (a new directory) or delete and install again.
 
 ## Testing a plugin alone
@@ -604,7 +608,7 @@ const notesStub = apiV3.defineFacet((host) => host.serve(Notes, () => ({ text: a
 
 const t = await testPlugin("./plugins/stats", {             // a plugin folder, or a single-file plugin's file
 	kind: "worker",
-	kinds: ["server", "worker", "web"],                                  // the app's kinds (by default: those its files name)
+	kinds: ["server", "worker", "web"],                                  // the facet kinds to find (by default: [kind])
 	api: { name: "@acme/app", versions: ["v3"] },
 	modules: { "@acme/app/v3": apiV3, "@acme/app/v3/worker": apiV3Worker },   // the real API modules
 	stubs: [{ name: "@acme/notes", facet: notesStub }],                   // facets serving what it uses
@@ -617,9 +621,10 @@ await t.root(async (ctx) => ..., ctx, { principal: { kind: "user", id: "u1" } })
 await t.close(ctx);
 ```
 
-The plugin is built as production builds it and loaded on an in-memory host (a `:memory:` store); its root is found
-as the app's would be (the nearest repository above the folder that lists it in `chord.plugins`, else the folder's own
-repository), so its relative imports and dependencies resolve as in the app. Stubs are ordinary
+The plugin is built as production builds it and loaded on an in-memory host (a `:memory:` store). Its root is the
+folder holding its repository: the nearest repository above it that lists it in `chord.plugins`, else its own folder
+(above a scope folder `@scope`), so its relative imports and dependencies resolve as in the app; a root that is one
+repository is taken as a repository of its parent (an app's `notes` tests as `plugins/notes`). Stubs are ordinary
 facets with fake data; `hostStubs(host, store)` makes stubs once the test's host exists, for an app registry that
 hands out the host or its store. A test imports the API by its package name and the plugin's own contracts from its
 `contract.ts` (the build bundles its own copy; contracts are data: the same name, version and schema bind); contracts
@@ -632,7 +637,8 @@ of plugins it has no files of, it declares again, as `Notes` above.
 2. One facet file per kind it runs on; each default-exports `defineFacet(...)`.
 3. Imports: the app's API at one version, own files, other files of the root by relative path (copies), other
    repositories' by package name pinned in `dependencies`.
-4. Contracts prefixed with the plugin's name; a version bump for every change of shape.
+4. Contracts named the app's way (prefixed with the plugin's declared name, `bob.stats`, never its folder's path);
+   a version bump for every change of shape.
 5. Live rows of a table through `self.query(table, q, limit)` (your own windows) or a named query read with
    `self.liveQuery` (other objects), never a read in `self.open`; an index named for every named query; touches as
    `update`.

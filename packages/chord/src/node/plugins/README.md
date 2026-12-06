@@ -32,44 +32,52 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   (`notes`, `acme-suite/polls`; segments of letters, digits, `.`, `_` and `-`, a first one perhaps a scope `@acme`): the
   name builds, marks, reload reports and installs know it by (decision "A plugin is a folder of a repository"). A root
   whose own `package.json` has `chord.plugins` is one repository; else every folder at its top is one, and a top folder
-  `@scope` holds repositories as `node_modules` holds scoped packages. A repository's `package.json` may list its
-  plugin folders, `"chord": { "plugins": ["./notes", "plugins/*", "!plugins/draft"] }` (paths, globs and `!`
-  exclusions, as pi's `pi.extensions`; `.` the repository itself; globs follow links; a listed folder inside another
-  listed one, or one without a facet file, is a problem); without a list the repository is one plugin, its facet files
-  at its top or, when its top has none, in `src/`; neither found is a problem ("no plugin found: list your plugins in
-  chord.plugins"). One file per facet kind the app names (`server.ts`, `worker.ts`, `web.tsx`, `tui.ts`; `.ts`, `.tsx`,
-  `.js` or `.mjs`), its default export a facet. A plugin's **package** is the nearest `package.json` at or above its
-  facet files inside its repository (none: no dependencies): its `dependencies` are bundled, `"chord": { "external":
-  [...] }` keeps named packages external in Node builds (loaded from its `node_modules`, native addons included; they
-  stay in Node's module cache until a restart); its **install top** is where `npm install` runs, the nearest directory
-  above it inside the repository whose `package.json` lists it in `workspaces`, else its own. A package's `name` plays
-  no role. A **single-file plugin** is a file `<name>.<kind>.<ext>` at the top of a root that is no repository: the
-  files of one `<name>` are one plugin (`layout: "file"`, `dir` the root), importing host packages only.
+  `@scope` holds repositories as `node_modules` holds scoped packages. A repository's `package.json` may list its plugin
+  folders, `"chord": { "plugins": ["./notes", "plugins/*", "!plugins/draft"] }` (paths, globs and `!` exclusions, as
+  pi's `pi.extensions`; `.` the repository itself; globs follow links; a listed folder inside another listed one, or one
+  without a facet file, is a problem); without a list the repository is one plugin, its facet files at its top or, when
+  its top has none, in `src/`; neither found is a problem ("no plugin found: list your plugins in chord.plugins"). One
+  file per facet kind the app names (`server.ts`, `worker.ts`, `web.tsx`, `tui.ts`; `.ts`, `.tsx`, `.js` or `.mjs`), its
+  default export a facet. A plugin's **package** is the nearest `package.json` at or above its facet files inside its
+  repository (none: no dependencies): its `dependencies` are bundled, `"chord": { "external": [...] }` keeps named
+  packages external in Node builds (loaded from its `node_modules`, native addons included; they stay in Node's module
+  cache until a restart); its **install top** is where `npm install` runs, the nearest directory above it inside the
+  repository whose `package.json` lists it in `workspaces` (matched as npm matches them: braces, `!` exclusions), else
+  its own. A package's `name` plays no role. Whether a `package.json` lists plugins is one rule (`pluginListing`), which
+  discovery, `installPlugin` and `testPlugin` share. A **single-file plugin** is a file `<name>.<kind>.<ext>` at the top
+  of a root that is no repository: the files of one `<name>` are one plugin (`layout: "file"`, `dir` the root),
+  importing host packages only.
 - `discoverPlugins(roots, { kinds }, ctx)`: `roots` are paths or `{ path, required }`. Lists each root, reads only
-  `package.json` files, follows symlinks to real paths (a linked repository named by its link); single-file plugins
-  grouped by name. The first root wins a duplicate name, a repository's plugin a single-file one of its root.
-  `{ plugins, problems }`: a repository with no plugin found, an invalid `package.json` or manifest, a listed folder
-  without a facet file or leaving the repository, a folder named no plugin name, two files of one kind, an invalid
-  single-file name, a later duplicate, a plugin inside or around an earlier root's plugin directory (plugins never
-  overlap: every path has one owner), or a required root that does not exist is a problem (with its `root` and
-  `required`), not a plugin. Each `Plugin` records its `root`, its `repo`, whether that root is `required` and its
-  `package` (`dir`, `top`, `dependencies`, `external`, the bytes' `hash`).
-- `buildFacet(plugin, kind, { hostPackages, platform, api?, plugins?, publicPath? }, ctx)`: one esbuild build from
-  cold. Inlined: the plugin's own files, every other file of its root it imports by relative path (another plugin's, a
+  `package.json` files, follows symlinks to real paths (a linked repository named by its link; a `chord.plugins` glob
+  follows a link inside the repository while segments are left to match, never in a cycle, the plugin named by the path
+  it matched; a glob reads a folder only while a remaining segment may match below it, a plain `*` the top alone);
+  single-file plugins grouped by name. The first root wins a duplicate name, a repository's plugin a single-file one of
+  its root. `{ plugins, problems }`: a root whose own `package.json` can't be read (none of its folders taken under
+  another rule), a repository with no plugin found, an invalid `package.json` or manifest, a listed folder without a
+  facet file or leaving the repository, a folder named no plugin name, two files of one kind, an invalid single-file
+  name, a later duplicate, a plugin inside or around an earlier root's plugin directory (plugins never overlap: every
+  path has one owner), or a required root that does not exist is a problem (with its `root` and `required`), not a
+  plugin. Each `Plugin` records its `root`, its `repo`, whether that root is `required` and its `package` (`dir`, `top`,
+  `dependencies`, `external`, and `hash`: of the bytes an install reads, its own with its install top's when that is
+  another `package.json`).
+- `buildFacet(plugin, kind, { hostPackages, platform, api?, plugins?, publicPath? }, ctx)`: one esbuild build from cold.
+  Inlined: the plugin's own files, every other file of its root it imports by relative path (another plugin's, a
   repository's `shared/`, another repository's, also one linked into the root, which `plugins`, the discovery's, tells:
-  copies, listed in `copied` and `inputs`, so an edit rebuilds the importer; decision
-  "Contracts come from where the plugin's code came from"), and npm packages: a bare import from any source file
-  resolves the Node way and must be in the `dependencies` of that file's nearest `package.json` inside its repository,
-  its files lying, by their real paths, in a `node_modules` at or above that `package.json` up to its install top (a
-  `file:` link out, a package's relative import or link leaving them, a stray copy above the install top: refused). A
+  copies, listed in `copied` and `inputs`, with every link a file was reached through, so an edit or a retargeted link
+  rebuilds the importer; decision "Contracts come from where the plugin's code came from"), and npm packages: a bare
+  import from any source file resolves the Node way and must be in the `dependencies` of that file's nearest
+  `package.json` inside its repository, its files lying, by their real paths, in a `node_modules` at or above that
+  `package.json` up to its install top (a `file:` link out, a package's relative import or link leaving them, a stray
+  copy above the install top: refused), each checked against that file's own `package.json` (a package's imports against
+  the one that admitted it), never another file's; the result's `tops` name the install tops its packages came from. A
   relative path leaving the root and a package outside those `dependencies` are build errors naming the file; a facet
   file linked elsewhere must be its plugin's. With `api` (slice 12 §1): an API import at a version the app does not
   list, a module the kind's `hostPackages` lack, two versions in one facet, and Chord itself (`@earendil-works/chord`,
   but `/plugins`) are refused. A plugin's root may lie under a `node_modules` (an app installed from npm with its
   plugins): only the path below the root counts. A single-file plugin imports host packages only. External: host
   packages, `@earendil-works/chord/plugins`, the plugin's `chord.external` packages and Node builtins (Node builds; a
-  browser build refuses both). Browser builds collect CSS into one stylesheet (`css`; a `*.module.css` file scoped to its
-  plugin and file: its classes renamed `chord_<hash>_<file>_<class>`, its import esbuild's mapping, `composes` and
+  browser build refuses both). Browser builds collect CSS into one stylesheet (`css`; a `*.module.css` file scoped to
+  its plugin and file: its classes renamed `chord_<hash>_<file>_<class>`, its import esbuild's mapping, `composes` and
   escaped names included, `css-modules.ts`; a stylesheet's `url()` is an asset, an `@import`ed file plain CSS) and
   assets (`import url from "./icon.svg?url"`, `.wasm`) into content-hashed files (`assets`) under `publicPath`. Refused,
   with the file and line: `import.meta`, `__dirname`, `__filename` (each use, found through the script's source map), a
@@ -79,13 +87,13 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   inline source map of positions only, relative to the plugin, so the digest is the same on every checkout; `inputs`
   hashed as esbuild read them) or `{ kind: "failed", errors }`, never a throw.
 - `evaluateFacet(built, { hostPackages, plugin })`: `vm.Script` in this context under a stable filename per (plugin,
-  kind, digest), the default export checked to be a facet. Its `require` answers the host packages (a CommonJS
-  package's exports as they are, an ESM namespace wrapped once with `__esModule` so default and named imports both
-  work), `@earendil-works/chord/plugins` with `pluginFile` bound to the plugin's directory, its package's
-  `chord.external` packages and Node builtins from its package's directory; anything else throws naming the facet. A computed
-  `require` is refused what the build refuses: another API version than the script's (the first one required pins it
-  when the build saw none), Chord under an app's API, anything but host packages in a single-file plugin. No module
-  map, no cache: an old facet's closures are collected once nothing holds them.
+  kind, digest), the default export checked to be a facet. Its `require` answers the host packages (a CommonJS package's
+  exports as they are, an ESM namespace wrapped once with `__esModule` so default and named imports both work),
+  `@earendil-works/chord/plugins` with `pluginFile` bound to the plugin's directory, its package's `chord.external`
+  packages and Node builtins from its package's directory; anything else throws naming the facet. A computed `require`
+  is refused what the build refuses: another API version than the script's (the first one required pins it when the
+  build saw none), Chord under an app's API, anything but host packages in a single-file plugin. No module map, no
+  cache: an old facet's closures are collected once nothing holds them.
 - `pluginFile(path)` (inside a facet script): the absolute path of a file of its own plugin; `..` out of it refused, and
   every path of a single-file plugin (it has no directory of its own).
 - `mapStack(error)`: the error's stack with plugin scripts' positions mapped through their source maps
@@ -96,20 +104,23 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   that top gets its packages; a plugin without a `package.json` has none to install. A plugin inside another
   repository is a dependency on that whole repository, imported by path into it (`@bob/plugins/notes/contract.ts`) or
   through its `exports`.
-- `installPlugin(source, root, ctx, { npmCommand?, kinds?, roots? })`: `{ git, ref }` shallow-clones the ref (branch,
-  tag or commit) into `<root>/<repository>`, `{ npm, version }` extracts the packed package into `<root>/<name>`
-  (`<root>/@scope/name` for a scoped one); the repository's plugins are its `chord.plugins` folders, else itself; then
-  the dependencies, once per install top. Returns their names. It claims the directory first (`mkdir`, no
-  `recursive`), stages the repository in a hidden directory of the root, checks it as discovery does and renames it into
-  place; refused: a root that is one repository, a ref, URL, name or version starting with `-` (git and npm get
-  positional arguments after `--`), an invalid npm name or one naming no plugin folder, an existing directory (no
-  updating in place), a repository with a discovery problem or no plugin, a plugin name another of `roots` has. On
-  failure only what it created is removed; staging directories older than an hour (a crashed install's) are removed at
-  the next one.
+- `installPlugin(source, root, kinds, ctx, { npmCommand?, roots? })` (`kinds`: the app's facet kinds, which discovery
+  finds plugins by): `{ git, ref }` shallow-clones the ref (branch, tag or commit) into `<root>/<repository>`, `{ npm,
+  version }` extracts the packed package into `<root>/<name>` (`<root>/@scope/name` for a scoped one); the repository's
+  plugins are its `chord.plugins` folders, else itself; then the dependencies, once per install top. Returns their
+  names. It claims the directory first (`mkdir`, no `recursive`), stages the repository in a hidden directory of the
+  root, checks it as discovery does (its problems, overlapping plugins inside it, names) and renames it into place;
+  refused: a root that is one repository (its `package.json` lists plugins: a folder put in it would be no plugin) or
+  whose `package.json` can't be read, a ref, URL, name or version starting with `-` (git and npm get positional
+  arguments after `--`), an invalid npm name or one naming no plugin folder, an existing directory (no updating in
+  place), a repository with a discovery problem or no plugin, a plugin name another of `roots` has. On failure only what
+  it created is removed; staging directories older than an hour (a crashed install's) are removed at the next one.
 - `testPlugin(dir, { kind, modules, api?, kinds?, platform?, stubs?, principal?, address? }, ctx)` (`testing.ts`): the
   plugin (a folder, or a single-file plugin's file), discovered in the root that holds the nearest repository above it
-  listing it in `chord.plugins` (else that repository taken as the root, else its parent folder as the root), built as
-  production builds it (`kinds` by default `[kind]`; `api` required when `modules` hold versioned API modules) and evaluated with `modules`,
+  listing it in `chord.plugins` (else that repository taken as the root, else its parent folder as the root; the
+  folder above a scope folder `@scope` for a repository inside one; a `package.json` above it that can't be read fails
+  the test), built as production builds it (`kinds` by default `[kind]`; `api` required when `modules` hold versioned
+  API modules) and evaluated with `modules`,
   loaded on a new host with a `:memory:` store beside `stubs`; every registry with contributions and no provider after
   the load is served by a collecting facet, again until no new one appears (`t.contributions(R)`: its entries).
   `t.unserved()` lists the names requests wait for unbound that nobody serves, `t.root(fn, ctx, { principal })` runs as
@@ -167,8 +178,10 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
     plugins applied on every host of every step and unchanged since the build: a plugin whose build failed (whether or
     not a host reported it), failed on any host, or of a step's kinds on a host listed with an error, or with a built
     kind no step shipped, stays dirty. Given a copy of a build (not the object `build` returned), it clears no marks.
-  - `installDependencies(name, ctx)` (the install mark clears, the plugin turns dirty), `installPlugin(source, root,
-    ctx)` (`root` one of the roots; marks `set`), `close()` (the watcher stops).
+  - `installDependencies(name, ctx)` (a discovery first; the install of its top counts the bytes that discovery read as
+    installed for every plugin sharing the top, their marks clear unless a later change asked again, and they turn
+    dirty, as does every facet whose build bundled a package from that top), `installPlugin(source, root, ctx)` (`root`
+    one of the roots; marks `set`), `close()` (the watcher stops).
 - **The watcher** (`fs.watch` on every directory of the roots, the base code and plugin directories linked from outside
   the roots, never on `node_modules` or `.git`; a root marked `installed` is discovered once and built but never
   watched, nor is a plugin it links; a directory appearing later under a watched one gets its watch, a root
@@ -177,8 +190,11 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   what it read; a directory removed or replaced in place dirties every plugin that used a file beneath it) and the
   plugin whose directory holds it (a discovery whose record of a plugin moved, a single file become a directory or a
   facet file added, dirties it and the next build rebuilds it; a plugin no longer discovered loses its builds and the
-  files they read); a `package.json` sets `install` (and the next build reads the plugin's metadata again; a plugin the
-  next discovery no longer has, or finds a single-file plugin, loses its install mark); a directory under a root, a
+  files they read); a `package.json` a plugin installs from (its own, its install top's) sets `install`, and every
+  discovery compares each plugin's package hash with what is installed for it (as first found, or as the last install
+  read it): other bytes, a first `package.json` included, ask for an install, the same bytes clear a mark the discovery
+  saw the cause of (and the next build reads the plugin's metadata again; a plugin the next discovery no longer has, or
+  finds without a package, loses its install mark); a directory under a root, a
   facet file at a plugin's top, or a file at a root's top (a single-file plugin's appearing or disappearing) sets `set`;
   a single-file plugin's file dirties that plugin; `base` (the app restarts its hosts) is computed, not latched: it
   names, in order (empty when none), exactly the files that differ from what a running base artifact read (`base`, the
@@ -242,12 +258,12 @@ from and install, a `shared/` file copied and rebuilt). Authoring plugins: `docs
 ## Inside the directory
 
 `discover.ts` (discovery: repositories, their plugin folders, single files), `build.ts` (one build, its import rules:
-the API, the root's files, dependencies by the importing file's `package.json`, and input capture), `evaluate.ts` (evaluation, the `require` a script gets, `pluginFile`),
-`stack.ts` (the source maps of evaluated scripts while their facets live, `mapStack`), `install.ts` (dependencies,
-git folder packages, plugins from git and npm), `watcher.ts` (the watcher and its marks, a JSON watchable),
-`base-inputs.ts` (what a base build read: each file's bytes hashed as esbuild's loader gets them),
-`fingerprints.ts` (what each reader read of the tracked files, the tracked directories' listings), `content-reads.ts`
-(the watcher's bounded, non-blocking reads of file contents and listings),
+the API, the root's files, dependencies by the importing file's `package.json`, and input capture), `evaluate.ts`
+(evaluation, the `require` a script gets, `pluginFile`), `stack.ts` (the source maps of evaluated scripts while their
+facets live, `mapStack`), `install.ts` (dependencies, git folder packages, plugins from git and npm), `watcher.ts` (the
+watcher and its marks, a JSON watchable), `base-inputs.ts` (what a base build read: each file's bytes hashed as
+esbuild's loader gets them), `fingerprints.ts` (what each reader read of the tracked files, the tracked directories'
+listings), `content-reads.ts` (the watcher's bounded, non-blocking reads of file contents and listings),
 `css-modules.ts` (CSS modules scoped per plugin and file), `runtime.ts` (evaluated scripts as complete sets for the
-portable `LoadedFacets` of `src/surfaces`, required roots, no esbuild), `plugins.ts` (the
-component: kinds, current sets, `build`, `load`, `reload`, `step`, `rollout`, installs), `testing.ts` (`testPlugin`).
+portable `LoadedFacets` of `src/surfaces`, required roots, no esbuild), `plugins.ts` (the component: kinds, current
+sets, `build`, `load`, `reload`, `step`, `rollout`, installs), `testing.ts` (`testPlugin`).

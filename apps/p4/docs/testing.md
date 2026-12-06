@@ -152,22 +152,23 @@ afterEach(() => n.close());
   the runtime (the part called again as the holding changes, a reload, a restart) with stand-in `HeldThing`s only,
   so a section that reads a reference's values can't render there.
 - **The part with an agent** (any plugin): `testHarness(t, { plugins: [ROOT] }, ctx)` on `testServer({ plugins: [ROOT,
-  TEST_MODEL_PROVIDER] })`. The agent works in `h.workspace`, a plain workspace below Pi made for it: not a session
-  workspace, so no session row exists and the server starts no worker of its own. Its session id is that workspace's, as
-  a session's is, because the sessions plugin's holding holds the agent's things where the session's id names its
-  workspace; `src/api/v1/test-harness.ts` is the one place a plain workspace's id becomes a session's (`sessionOf`). A
-  thing made there is held by its kind's `defaultTicks.agents` a moment after the make: `await h.held(thing, until,
-  ctx)` waits for its held entry (`until` reads it: `(held) => !held.granted.has("write")` after a withhold). Then
-  `h.respond([...])` with pi-ai's faux steps (`fauxToolCall("codemode", { code })` runs a script; a direct tool is the
-  model's own tool call) and `h.ask(text, ctx)` (the settled submission's record). `h.results()` and `h.sections()` read
-  the main conversation's latest request as the model received it (after the plugins' `beforeRequest` hooks): its tool
-  results, its prompt sections as sent (`<key>…</key>`). A grant changed on the server reruns the part. `h.restart`
-  stops the worker and starts the next on its store (Durable resumes; a restart asked while one runs joins it); `ask`
-  sends under a fresh request id and waits on the current worker, so for work under way across a restart submit with
-  `(await h.harness(ctx)).submit(...)` and wait in the next worker (`durable.submission(id, ctx)`). After an edit,
-  `t.apply`, then `h.reload` ships the new worker facet. `close` is for good: a restart after it is refused, and it
-  waits for a restart under way. A failed or cancelled `testHarness` leaves no worker and no directory. Teardown closes
-  the harness, then the server in a `finally` (`docs/recipes/rc-tally/test/harness.test.ts`,
+  TEST_MODEL_PROVIDER] })`; `ROOT` a plugin's folder or a repository of several (every plugin of it the server loads, at
+  the start, a reload and a restart). The agent works in `h.workspace`, a plain workspace below Pi made for it: not a
+  session workspace, so no session row exists and the server starts no worker of its own. Its session id is that
+  workspace's, as a session's is, because the sessions plugin's holding holds the agent's things where the session's id
+  names its workspace; `src/api/v1/test-harness.ts` is the one place a plain workspace's id becomes a session's
+  (`sessionOf`). A thing made there is held by its kind's `defaultTicks.agents` a moment after the make: `await
+  h.held(thing, until, ctx)` waits for its held entry (`until` reads it: `(held) => !held.granted.has("write")` after a
+  withhold). Then `h.respond([...])` with pi-ai's faux steps (`fauxToolCall("codemode", { code })` runs a script; a
+  direct tool is the model's own tool call) and `h.ask(text, ctx)` (the settled submission's record). `h.results()` and
+  `h.sections()` read the main conversation's latest request as the model received it (after the plugins'
+  `beforeRequest` hooks): its tool results, its prompt sections as sent (`<key>…</key>`). A grant changed on the server
+  reruns the part. `h.restart` stops the worker and starts the next on its store (Durable resumes; a restart asked while
+  one runs joins it); `ask` sends under a fresh request id and waits on the current worker, so for work under way across
+  a restart submit with `(await h.harness(ctx)).submit(...)` and wait in the next worker (`durable.submission(id,
+  ctx)`). After an edit, `t.apply`, then `h.reload` ships the new worker facet. `close` is for good: a restart after it
+  is refused, and it waits for a restart under way. A failed or cancelled `testHarness` leaves no worker and no
+  directory. Teardown closes the harness, then the server in a `finally` (`docs/recipes/rc-tally/test/harness.test.ts`,
   `test/test-harness.test.ts`). The settings are a fixture with no location: a part needing an environment (`env`) isn't
   covered.
 - **Plans:** `assertPlans` checks that every statement reads its own table by the named index (a search, or an
@@ -224,11 +225,11 @@ afterEach(() => n.close());
   chosen times come from `test/plugins/transcript-answer`. Test A → B → A: going to a session the page doesn't hold
   remounts anyway, so a missing key shows only on the way back to a still-held one (`:249-262`).
 - **An apply while open:** a new plugin goes into `server.userRoot`; the next `apply` loads it (no dirty mark comes:
-  `plugins/chrome/test/plugins-chip.test.ts:46-49`). A built-in: copy it into one root with every built-in it imports
-  by path (transcript imports `things/`: alone it fails to build), `leaveOut` the originals and pass the copies in
-  `plugins` (`plugins/notes/test/notes-view.test.ts:95-114`; each copy passed is a repository of its own in the
-  tested root, and a relative import between them resolves as between the built-ins), or `testServer({ builtIn })` on a copy of `plugins/`
-  (`kindE2E`). Edit, wait for its dirty mark in `server.plugins`, `apply(ctx)`, check each step's `failed`
+  `plugins/chrome/test/plugins-chip.test.ts:46-49`). A built-in: copy it into one root with every built-in it imports by
+  path (transcript imports `things/`: alone it fails to build), `leaveOut` the originals and pass the copies in
+  `plugins` (`plugins/notes/test/notes-view.test.ts:95-114`; each copy passed is a repository of its own in the tested
+  root, and a relative import between them resolves as between the built-ins), or `testServer({ builtIn })` on a copy of
+  `plugins/` (`kindE2E`). Edit, wait for its dirty mark in `server.plugins`, `apply(ctx)`, check each step's `failed`
   (`plugins/control/test/plugins-e2e.test.ts:144`).
 
 ## Footguns

@@ -4954,13 +4954,18 @@ where the plugin's code came from" hold.
   installed together; a changed `package.json` marks every plugin using it.
 - **Builds resolve every file of the root alike.** A relative import may reach any file of the root (the plugin's own,
   another plugin's, a repository's `shared/`, another repository's): a copy, recorded, so an edit rebuilds every
-  importer; a path out of the root is refused. A bare import from any source file resolves the Node way and must be in
+  importer; a repository linked into the root from elsewhere counts as the root's (its files are copies like any
+  other); a path out of the root is refused. A bare import from any source file resolves the Node way and must be in
   the `dependencies` of that file's own nearest `package.json` inside its repository, its files lying in a
   `node_modules` at or above that `package.json` up to its install top. The app's API rules (versions, per-kind API
   modules, Chord refused), host packages, `chord.external` and Node builtins are unchanged.
 - **The host-kind import check is removed:** no rule on `.server.ts`/`.web.ts` file names or another kind's facet file
   reached from a facet, no chain error, no restriction on what a copied file imports. A kind's own API module
   (`@acme/app/v3/web`) still comes only to that kind's facets, and a browser build still refuses Node builtins.
+- **Installs:** `installPlugin` refuses a root that is one repository (its own `package.json` lists its plugins): a
+  repository put in it would be a folder its list doesn't name (builder decision 1's consequence, kept by the main
+  session, round 1). A root whose own `package.json` can't be read lists nothing and is reported. Install marks
+  compare what is installed (the package's bytes with its install top's), not events alone.
 - **Rejected:** a `package.json` per plugin naming it (a plugin's name lived in two places, and a repository of several
   plugins needed one per plugin); a root option or prefix to tell repositories apart (the root's own `package.json`
   says it); keeping the host-kind check (file-name conventions a library need not follow, `pdf.worker.mjs`, and a

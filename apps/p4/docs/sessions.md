@@ -139,11 +139,11 @@ A request id is its sender's own: a retry with the same id sends once. The serve
 hold worker objects (the route and `admitBySessionAccess` admit them; the start pass holds `SessionStart`), but an input has an
 author, so `submit` refuses them; agents' inputs go through `SessionHarness.submit` with an author of their own.
 
-**Who sent an input:** the feed records the admitted person as the input's author: Durable's entry
-`p4.harness.input` (`INPUT_ENTRY`) with `{ author }` (`InputAuthor`: a person, another session's agent, a subagent), and the model's user message starts
-with a sender block the harness writes. Read the author with `inputAuthor(entry)` and the words with `saidParts`
-(`/v1`), never by parsing text. The transcript places `SenderLine` on anyone else's message and names the reader's
-own "You".
+**Who sent an input:** the feed records the admitted person as the input's author: Durable's entry `p4.harness.input`
+(`INPUT_ENTRY`) with `{ author }` (`InputAuthor`: a person, another session's agent, a subagent), and the model's user
+message starts with a sender block the harness writes. Read the author with `inputAuthor(entry)` and the words with
+`saidParts` (`/v1`), never by parsing text. The transcript places `SenderLine` on anyone else's message and names the
+reader's own "You".
 
 ### Read marks
 

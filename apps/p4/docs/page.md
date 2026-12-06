@@ -272,10 +272,11 @@ format: ({ thing, view }) => [`${thing}.${view}`],
 parse: ([segment, ...inner]) => { const [thing, view] = segment.split("."); /* … */ },
 // right: each id in its own segment, checked against each brand's schema
 format: ({ thing, view }) => [thing, view],
-parse: ([thing, view, ...inner]) =>
-	thing === undefined || view === undefined || checkValue(ThingId, thing) !== undefined || checkValue(ViewId, view) !== undefined
-		? undefined
-		: { value: { thing: thing as ThingId, view: view as ViewId }, inner },
+parse: ([thing, view, ...inner]) => {
+	if (thing === undefined || view === undefined) return undefined;
+	if (checkValue(ThingId, thing) !== undefined || checkValue(ViewId, view) !== undefined) return undefined;
+	return { value: { thing: thing as ThingId, view: view as ViewId }, inner };
+},
 // right, one segment: joined with "~", which no id holds
 format: ({ thing, view }) => [`${thing}~v.${view}`],
 ```

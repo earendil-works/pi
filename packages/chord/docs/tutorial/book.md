@@ -414,8 +414,8 @@ caller has only if the type's admission granted them: the owner's `Todos` has `c
 ## The worker facet
 
 The lists plugin is a folder of the plugin root, named by it (`lists`), with one file per host kind it runs on; its
-`package.json` only holds its dependencies. `worker.ts` is its **worker facet**: what every list's worker serves. It keeps the todos in a **table** of the
-worker's store:
+`package.json` only holds its dependencies. `worker.ts` is its **worker facet**: what every list's worker serves. It
+keeps the todos in a **table** of the worker's store:
 
 <!-- quote: plugins/lists/worker.ts -->
 ```ts
