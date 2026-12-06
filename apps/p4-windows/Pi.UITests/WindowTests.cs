@@ -629,7 +629,9 @@ public sealed class WindowTests
 		string signIn = Page.SignIn;
 		int signIns = Page.SignIns;
 		Page.DevTools.Evaluate("localStorage.setItem('p4.sign-in', 'never-given')");
-		Page.Post($"{{ kind: 'signedOut', version: {HostBridge.Version} }}");
+		// Numbered as the app's latest hello, which a new handshake gives the test.
+		long asked = Page.Handshake();
+		Page.Post($"{{ kind: 'signedOut', version: {HostBridge.Version}, sequence: {asked} }}");
 		App.SignIn();
 		PiApp.Until(() => "a new sign-in", () => SignedInAgain(signIns));
 		App.WaitForPage();

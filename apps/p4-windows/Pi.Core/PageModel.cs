@@ -397,10 +397,10 @@ public sealed class PageModel(IPiChannel channel, IPageView view, WindowStart st
 				// Silent, the app asked nothing (shown anyway): an answer counts for nothing.
 				if (State.SpeaksBridge) view.Answered(answer);
 				break;
-			case PageReading.Take { Message: PageMessage.SignedOut }:
-				// During a navigation away (the document there being replaced among it) the table keeps it until the
-				// navigation ends: a commit drops it, an end without one applies it.
-				Handle(new WindowEvent.SignedOut());
+			case PageReading.Take { Message: PageMessage.SignedOut signedOut }:
+				// Told by number, as `ready`. During a navigation away (the document there being replaced among it) the
+				// table keeps it until the navigation ends: a commit drops it, an end without one applies it.
+				Handle(new WindowEvent.SignedOut(signedOut.Sequence));
 				break;
 			case PageReading.Foreign:
 				Handle(new WindowEvent.ForeignHello());
