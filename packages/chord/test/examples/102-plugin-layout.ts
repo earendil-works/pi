@@ -72,8 +72,12 @@ for (const { plugin, built } of scripts.filter(({ plugin }) => plugin.name.start
 	if (built.kind === "script") console.log(`2. ${plugin.name} copied: ${built.copied.map(shown).join(", ")}`);
 }
 await writeFile(join(root, "polls-suite", "shared", "vote.ts"), 'export const VOTE = "vote v2";\n');
-// The watcher's event comes when it comes: wait for it, as an app's apply control does.
-while (plugins.state.value.dirty.length < 2) await new Promise((resolve) => setTimeout(resolve, 10));
+// The watcher's event comes when it comes: wait for it (10 s at most), as an app's apply control does.
+const deadline = Date.now() + 10_000;
+while (plugins.state.value.dirty.length < 2) {
+	if (Date.now() > deadline) throw new Error("the watcher marked no edit within 10 s");
+	await new Promise((resolve) => setTimeout(resolve, 10));
+}
 console.log("3. the shared file edited, dirty:", plugins.state.value.dirty.join(", "));
 
 plugins.close();

@@ -2,8 +2,9 @@
 // repository"): a plugin's npm dependencies as coding-agent installs a package's (`npm install` at its package's
 // install top, once for every plugin sharing it, without dev dependencies, host peers or lifecycle scripts; the
 // command overridable), and new repositories of plugins from git (a shallow clone of a ref) or npm (a packed tarball
-// extracted), each staged in a hidden directory of the root, checked as discovery sees it, then renamed into place. Nothing a source supplies reaches git or npm as an
-// option: refs, URLs and names starting with `-` are refused, and positional arguments follow `--`.
+// extracted), each staged in a hidden directory of the root, checked as discovery sees it (its problems, overlaps and
+// names), then renamed into place. Nothing a source supplies reaches git or npm as an option: refs, URLs and names
+// starting with `-` are refused, and positional arguments follow `--`.
 
 import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, readdir, rename, rm, rmdir, stat } from "node:fs/promises";

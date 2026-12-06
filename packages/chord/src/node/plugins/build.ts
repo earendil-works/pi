@@ -98,7 +98,7 @@ export async function buildFacet(
 	const named = plugin.facets[kind];
 	if (named === undefined) return failed([`plugin "${plugin.name}" has no ${kind} facet`]);
 	context.abortSignal?.throwIfAborted();
-	// A facet file may be a link: its real file must be the plugin's, and of no other kind. One gone since its discovery
+	// A facet file may be a link: its real file must be the plugin's. One gone since its discovery
 	// (a root's kept listing, D207, or a removal racing the build) fails the build: the plugin keeps its loaded facet.
 	let entry: string;
 	try {
