@@ -5,11 +5,14 @@
 
 import { connect } from "node:net";
 import { join } from "node:path";
-import { contribute, defineFacet } from "@earendil-works/p4/v1";
+import { contribute, defineFacet, plugin } from "@earendil-works/p4/v1";
 import { WorkerRuntime } from "@earendil-works/p4/v1/worker";
 
+/** The maker of the fixture's names. */
+const runnerTestGatedPlugin = plugin("p4-runner-test-gated");
+
 export default defineFacet((host) => {
-	contribute(host, "runner-test.gated", (self) => {
+	contribute(host, runnerTestGatedPlugin.id("gated"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
 		self.open(
 			async () => join(runtime.value.dir, "..", "..", "gate.sock"),

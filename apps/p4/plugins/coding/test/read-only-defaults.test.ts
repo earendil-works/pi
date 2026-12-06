@@ -185,7 +185,9 @@ describe("the read-only defaults", { skip: BROWSER_SKIP }, () => {
 			const person = w.page.as.person;
 			// A real provider kind's account (a test credential: no network, no model use), in Coding.
 			const providerType = own.providerType("github-copilot");
-			const Kind = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === `providers.${providerType}`)!;
+			const Kind = BUILT_IN_MODEL_PROVIDERS.find(
+				({ name }) => name === `@earendil-works/p4-providers.${providerType}`,
+			)!;
 			const made = await w.page.server.host.root(async (ctx) => {
 				const signIns = await ctx.get(CredentialSignIns, { person });
 				const attempt = await signIns.hold(

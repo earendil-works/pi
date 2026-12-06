@@ -72,7 +72,7 @@ first apply; a release records none, its code changes by an upgrade).
   locks and the command's channel (`local-socket.ts`), what p4 is (`app.ts`: its API, kinds and principals), and the
   API (`src/api/v1/`).
 - `plugins/`: everything else, one directory per plugin: `runner` (a process per session); `control` (the command's
-  `apply` and the owner's `control.plugins`); `things` (the things layer: kinds, workspaces, people and groups, ticks,
+  `apply` and the owner's `ControlPlugins`); `things` (the things layer: kinds, workspaces, people and groups, ticks,
   the World, and on the page its components, the view host and the view order); `sign-in` (sign-ins by token, never a
   cookie, and the owner link); `harness` (the agent's runtime on a session's worker: Durable with the kinds' parts);
   `sessions` (the session workspace kind and its agent thing); `transcript` (a conversation, and on the page the

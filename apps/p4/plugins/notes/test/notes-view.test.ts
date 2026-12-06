@@ -46,8 +46,8 @@ it("a note added leaves every other row's props as they were, its callbacks incl
 		useMessages: () => ({ t: (key: string) => key }),
 		useWatch: (value: unknown) => value,
 		useAgentName: () => "an agent",
-		// `contract.web.ts` defines its component tokens when it loads; none is rendered here.
-		defineComponent: () => () => null,
+		// `contract.web.ts` declares its component tokens when it loads; none is rendered here.
+		plugin: () => ({ component: () => () => null }),
 	};
 	const modules: Record<string, unknown> = {
 		react: React,

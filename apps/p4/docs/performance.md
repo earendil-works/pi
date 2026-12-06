@@ -98,7 +98,7 @@ plugin builds dominate (15 of 16.7 s idle waiting), a build cache across starts]
 the main thread was idle 15 of 16.7 s, waiting on esbuild's plugin builds in a child process; module loading took
 about 0.4 s and Chord's code about 0.4 s. An idle main thread is a wait on something else, not slow JavaScript.
 Workers are forked with `WORKER_V8_FLAGS` (`src/install.ts`); to profile them, put `--cpu-prof` in `NODE_OPTIONS`:
-the runner forks them with the server's environment (`plugins/runner/worker-process.ts:133`).
+the runner forks them with the server's environment (`plugins/runner/worker-process.ts:135`).
 
 **Memory.**
 
@@ -252,7 +252,7 @@ after a start, whichever comes first: time them in the order a Pi meets them.
 ## Don't copy
 
 - `plugins/notes/test/notes-view.test.ts:26-83`: renders counted in a `vm` with a stubbed page API, not on the page.
-- `plugins/coding/test/rail-cost.test.ts:17-48`: a second copy of the DevTools render counter; use `COUNT_RENDERS`.
+- `plugins/coding/test/rail-cost.test.ts:23-56`: a second copy of the DevTools render counter; use `COUNT_RENDERS`.
 
 ## Where to read next
 

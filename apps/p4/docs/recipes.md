@@ -663,7 +663,7 @@ apps"](target-api.md#views-and-apps).
 
 What an app shows on every screen (a sidebar, a phone's drawer) is held by the app's frame, at its root, for the app's
 whole life, and passed down by context: a drawer reopened, or a navigation inside the app, sends nothing. The example
-is the coding app's rail: `plugins/coding/rail-tree.tsx:47-140` and `plugins/coding/coding-app.tsx:36-81`.
+is the coding app's rail: `plugins/coding/rail-tree.tsx:48-141` and `plugins/coding/coding-app.tsx:36-81`.
 
 - Expansion state lives in the frame too; no cache of your own (the frame's holds are the page's, `useHeld`).
 - A paged list without `screen` belongs to the history entry: right for a view's own list, wrong for an app's chrome.
@@ -2311,7 +2311,7 @@ const S1 = ids.session("s1");
 
 - Never a stand-in object imitating a held reference: a withheld tick must remove the member. A tick taken back
   reaches the held reference after the write: wait on its `state` (the test above), as
-  `plugins/notes/test/worker.test.ts:146-168` does.
+  `plugins/notes/test/worker.test.ts:147-169` does.
 - `runTool` calls `execute` and returns the output text: a tool that drops `structuredOutput` still passes it (the
   types require the schema, not the value). Only a script through code mode catches that:
   `plugins/harness/test/codemode.test.ts:650-722`.

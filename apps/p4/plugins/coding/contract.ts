@@ -4,7 +4,6 @@
 
 import {
 	FolderPath,
-	type KindName,
 	type MachineId,
 	ModelChoiceOrNull,
 	makeTick,
@@ -36,8 +35,8 @@ export const Project = codingPlugin.workspace("project", {
 	leaf: false,
 	makers: "people",
 	// Coding's name, from the maker: Coding below names Project in its default ticks, so Project can't name
-	// `Coding.name`; a workspace kind's name is a `KindName` (made where it is declared).
-	madeIn: [codingPlugin.id("coding") as string as KindName],
+	// `Coding.name`.
+	madeIn: [codingPlugin.kindName("coding")],
 	input: ProjectInput,
 	defaultTicks: {
 		everyone: [makeTick(SessionWorkspace), makeTick(NotesKind), "link", "hide", "rename"],
