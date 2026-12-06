@@ -3,8 +3,8 @@
 // start, found again after a restart and fixed there: its last link can't be removed (`OneThing`); its status is
 // `ready` while its plugin serves it; who gets what (a person present and the owner Use, the agents Work, a share's
 // guest nothing); `@make:@earendil-works/p4-environments.machine` offers every machine kind people may make, never This
-// device; uninstalled, its holders wait and the interface's holders are told `uninstalled`, reinstalled it is back as
-// it was.
+// device; uninstalled, its holders wait and the interface's holders are refused `UNINSTALLED` (the things layer's
+// code), reinstalled it is back as it was.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -214,7 +214,7 @@ describe("making machines", () => {
 });
 
 describe("uninstalled", () => {
-	it("its holders wait, the interface's are told uninstalled; reinstalled, it is back as it was", async () => {
+	it("its holders wait, the interface's are refused UNINSTALLED; reinstalled, it is back as it was", async () => {
 		const device = await thisDevice(n.host);
 		const leo = await n.person("Leo");
 		const probe = await n.host.get(AsMachine, {}, context);

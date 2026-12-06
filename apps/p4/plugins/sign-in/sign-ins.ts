@@ -300,7 +300,7 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
  * `Object.getOwnPropertyDescriptors`) keeps it too: the mark tells this plugin's principals from another
  * authenticator's, it is no test of the object's identity.
  */
-const ISSUED: unique symbol = Symbol.for("@earendil-works/p4-sign-in.issued");
+const ISSUED: unique symbol = Symbol.for(signInPlugin.id("issued"));
 
 /** A principal this plugin's authenticator signed a request in as: `ISSUED`'s mark on it. */
 type Issued = P4Principal & { readonly [ISSUED]?: true };
