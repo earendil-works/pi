@@ -14,7 +14,6 @@
 import {
 	type Caller,
 	type Context,
-	defineRegistry,
 	forbidden,
 	idOf,
 	type KindName,
@@ -27,6 +26,7 @@ import type { Things } from "../things/contract.server.ts";
 import { callerKeyOf } from "../things/contract.ts";
 import { type MachineId, MachineV1 } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { environmentsPlugin } from "./plugin.ts";
 
 /** A caller's answer on a machine in a workspace, as the things layer gives it: absent when it gets nothing there. */
 export type MachineAnswer = { readonly ticks: readonly string[] } | undefined;
@@ -91,8 +91,8 @@ export type MachineConnector = {
 };
 
 /** The machine kinds' connectors, by kind: each machine kind's server facet contributes its own. */
-export const MachineHosts = defineRegistry<MachineConnector, ReadonlyMap<KindName, MachineConnector>>(
-	"environments.hosts",
+export const MachineHosts = environmentsPlugin.registry<MachineConnector, ReadonlyMap<KindName, MachineConnector>>(
+	"hosts",
 	{ version: 1 },
 );
 

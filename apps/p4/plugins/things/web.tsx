@@ -47,6 +47,7 @@ import { servePageRegistries } from "./page-registries.ts";
 import { PageViewPart } from "./page-view.tsx";
 import { PersonDetails as PersonDetailsView } from "./person-details.tsx";
 import { PersonView } from "./person-view.tsx";
+import { thingsPlugin } from "./plugin.ts";
 import { SettingsButton as SettingsButtonView } from "./settings-button.tsx";
 import { Settings as SettingsView } from "./settings-view.tsx";
 import { ShareAndTicks as ShareAndTicksView } from "./share-and-ticks.tsx";
@@ -73,8 +74,8 @@ export default defineFacet((host, self) => {
 		componentOf(HostedView, HostedViewPart),
 		componentOf(PageView, PageViewPart),
 	]);
-	personView(self, { view: "things.person", title: page.message("personView"), View: PersonView });
-	groupView(self, { view: "things.group", title: page.message("groupView"), View: GroupView });
+	personView(self, { view: thingsPlugin.view("person"), title: page.message("personView"), View: PersonView });
+	groupView(self, { view: thingsPlugin.view("group"), title: page.message("groupView"), View: GroupView });
 	pageHold(self, DefaultAppHold);
 	pageHold(self, PageHostBinding);
 });

@@ -29,11 +29,12 @@ import {
 import type { DeviceId } from "./contract.ts";
 import { BackupDevice } from "./device.ts";
 import { messages } from "./messages.ts";
+import { backupPlugin } from "./plugin.ts";
 import { BackupTargets, type BackupTargetType, type Opened } from "./targets.ts";
 
 /** Contributes the folder target type on `host`, its slots named with this Pi server's device. */
 export function serveFolderTarget(host: FacetHost<P4Principal>): void {
-	contribute(host, "backup.folder-target", (self) => {
+	contribute(host, backupPlugin.id("folder-target"), (self) => {
 		const hosts = self.registry(MachineHosts);
 		const things = self.get(Things, {});
 		const device = self.get(BackupDevice, {});

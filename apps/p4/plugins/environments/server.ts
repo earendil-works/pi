@@ -14,13 +14,14 @@ import {
 import { MachineV1, ThisDevice } from "./contract.ts";
 import { serveHosts } from "./hosts.ts";
 import { serveMachines } from "./machines.ts";
+import { environmentsPlugin } from "./plugin.ts";
 
 export default defineFacet((host) => {
 	thingInterface(host, MachineV1);
 	thingServer(host, ThisDevice, { implement: () => ({ status: constant("ready" as const) }) });
 	serveMachines(host);
 	serveHosts(host);
-	contribute(host, "environments.this-device-host", (self) => {
+	contribute(host, environmentsPlugin.id("this-device-host"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		// One host for every connect: the server's file system needs no connection.
 		const env = new NodeExecutionEnv({ cwd: "/" });

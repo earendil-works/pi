@@ -29,6 +29,7 @@ import { KeptHeights } from "./list/heights.ts";
 import { FRAMES } from "./live-store.ts";
 import { MessageSenderLine } from "./message-sender.tsx";
 import { messages } from "./messages.ts";
+import { transcriptPlugin } from "./plugin.ts";
 import { ScriptDetail } from "./script-detail.tsx";
 import { SessionComposerView } from "./session-composer.tsx";
 import { SessionView } from "./session-view.tsx";
@@ -51,7 +52,7 @@ export default defineFacet((host, self) => {
 	]);
 	toolCard(self, CODEMODE_TOOL, { ...codemodeWords, Detail: ScriptDetail });
 	workspaceView(self, {
-		view: "transcript.session",
+		view: transcriptPlugin.view("session"),
 		title: messages.message("sessionView"),
 		View: SessionView,
 		kinds: [SessionWorkspace],

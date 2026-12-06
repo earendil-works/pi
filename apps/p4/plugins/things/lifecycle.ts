@@ -9,7 +9,6 @@
 
 import {
 	type Ctx,
-	defineJob,
 	type JobHandle,
 	KindName,
 	obj,
@@ -31,6 +30,7 @@ import {
 	untilRegistered,
 	untilRegistrationChange,
 } from "./jobs.ts";
+import { thingsPlugin } from "./plugin.ts";
 
 /**
  * A thing or workspace removed (or never made after its `making` started) whose kind has not cleared it yet: its id
@@ -42,7 +42,7 @@ export const RetireArgs = obj({ thing: ThingOrWorkspaceId, kind: KindName, ...CH
 export type RetireArgs = Static<typeof RetireArgs>;
 
 /** A removed thing's retirement, one run per thing (see the file's head). */
-export const Retire = defineJob("things.retire", {
+export const Retire = thingsPlugin.job("retire", {
 	version: 1,
 	args: RetireArgs,
 	result: obj({}),

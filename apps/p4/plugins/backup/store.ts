@@ -8,15 +8,12 @@ import {
 	and,
 	bool,
 	type Ctx,
-	defineDocument,
-	defineTable,
 	EpochMs,
 	eq,
 	type FacetHost,
 	invalid,
 	type JsonValue,
 	json,
-	local,
 	method,
 	NO_TIME,
 	ne,
@@ -44,13 +41,14 @@ import {
 	TargetChoice,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { backupPlugin } from "./plugin.ts";
 import { BackupTargets, type BackupTargetType, openChoice } from "./targets.ts";
 
 /**
  * The backup's store, once per server: whether the Pi is backed up, where backups go, and each session's backup
  * state.
  */
-export const BackupStore = local("backup.store", {
+export const BackupStore = backupPlugin.local("store", {
 	version: 1,
 	params: {},
 	members: {
@@ -86,7 +84,7 @@ export const BackupStore = local("backup.store", {
 });
 
 /** Whether the Pi is backed up: off until the owner turns it on. */
-const Settings = defineDocument("backup.settings", {
+const Settings = backupPlugin.document("settings", {
 	schema: obj({ enabled: bool() }),
 	version: 1,
 	initial: () => ({ enabled: false }),
@@ -102,7 +100,7 @@ const Settings = defineDocument("backup.settings", {
  * made when the owner chooses a target of another type, kept while they edit its settings: sessions keep their upload
  * bookmark per target id.
  */
-const Targets = defineTable("backup.target", {
+const Targets = backupPlugin.table("target", {
 	version: 1,
 	columns: { slot: str(), target: BackupTargetId, type: str(), settings: json(unknown(), { version: 1 }) },
 	key: ["slot"],
@@ -117,7 +115,7 @@ const PI = { slot: "pi" };
  * kind as text, `none` without one, because the owner's list reads it through the index `by_state`, and a `json(...)`
  * column has no index.
  */
-const Sessions = defineTable("backup.sessions", {
+const Sessions = backupPlugin.table("sessions", {
 	version: 1,
 	columns: { session: SessionId, kind: str(), state: opt(json(BackupState, { version: 1 })), changedAt: EpochMs },
 	key: ["session"],
@@ -129,7 +127,7 @@ const Sessions = defineTable("backup.sessions", {
  * Why not count the rows: a count reads every row in the state each time a row changes state, so an outage that turns
  * every session to `retrying` and back would read the whole table once per session.
  */
-const StateCounts = defineDocument("backup.counts", {
+const StateCounts = backupPlugin.document("counts", {
 	schema: Counts,
 	version: 1,
 	initial: () => ({ synced: 0, retrying: 0, paused: 0, stopped: 0 }),

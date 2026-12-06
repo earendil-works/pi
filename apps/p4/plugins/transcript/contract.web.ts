@@ -6,24 +6,27 @@
 // the first by plugin name wins, a second is reported. Tokens, types and registrations only: the base bundle carries
 // this file; the components behind the tokens are the transcript plugin's web facet's (`web.tsx`).
 
-import type { ImageReference } from "@earendil-works/p4/v1";
-import {
-	type Context,
-	type ConversationKey,
-	defineRegistry,
-	type Entry,
-	type EpochMs,
-	type FacetSelf,
-	type JsonObject,
-	type JsonValue,
-	type MessageData,
-	type SessionId,
-	type TableItem,
-	type WorkspaceId,
+import type {
+	Context,
+	ConversationKey,
+	Entry,
+	EpochMs,
+	FacetSelf,
+	ImageReference,
+	JsonObject,
+	JsonValue,
+	MessageData,
+	SessionId,
+	TableItem,
+	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { defineComponent, type EntryRecord } from "@earendil-works/p4/v1/web";
+import { type EntryRecord, plugin } from "@earendil-works/p4/v1/web";
 import type { ComponentType, ReactNode, Ref } from "react";
 import { collect } from "../things/collect.ts";
+import { transcriptPlugin } from "./plugin.ts";
+
+/** The plugin's names on the page: its component tokens. */
+const transcriptWeb = plugin("@earendil-works/p4-transcript");
 
 /**
  * What a transcript shows and reports: a session's conversation, and `onShown`, called with the newest answer's time
@@ -39,7 +42,7 @@ export type TranscriptProps = {
 };
 
 /** A conversation's transcript: the rows only, with tool cards and entry renderers (the transcript plugin's). */
-export const Transcript = defineComponent<TranscriptProps>("transcript.transcript");
+export const Transcript = transcriptWeb.component<TranscriptProps>("transcript");
 
 /**
  * What the session's composer takes: the conversation it writes to, and `ref`, which receives the composer's handle
@@ -56,7 +59,7 @@ export type SessionComposerProps = {
  * agent in its footer (a holder of Configure picks; anyone else sees them disabled); nothing for a reader without
  * Send.
  */
-export const SessionComposer = defineComponent<SessionComposerProps>("transcript.session-composer");
+export const SessionComposer = transcriptWeb.component<SessionComposerProps>("session-composer");
 
 /**
  * What the composer is placed with. Layout for the placing view (p3's notes): the field fills its place. Set
@@ -128,7 +131,7 @@ export type Quote =
  * The composer (see `ComposerProps`), on Elanor's `Composer`: words and chips (mentions, long pastes, quoted answers)
  * in one field.
  */
-export const Composer = defineComponent<ComposerProps>("transcript.composer");
+export const Composer = transcriptWeb.component<ComposerProps>("composer");
 
 /**
  * Who sent a message that is not the reader's: a person (`name` `undefined` for one a transcript doesn't know: another
@@ -154,7 +157,7 @@ export type SenderLineProps = { readonly sender: MessageSender };
  * an agent's name. The transcript's own rows place it first in every message not the reader's, from the input entry's
  * author; a token, so every transcript draws senders alike.
  */
-export const SenderLine = defineComponent<SenderLineProps>("transcript.sender-line");
+export const SenderLine = transcriptWeb.component<SenderLineProps>("sender-line");
 
 /** What an entry renderer gets: the entry, its data typed by its entry kind, and where it is. */
 export type EntryRendererProps<D extends JsonValue> = {
@@ -170,10 +173,10 @@ export type EntryRendererEntry = {
 };
 
 /** Every entry kind's renderer, by kind (the first by plugin name wins a kind; a second is reported). */
-export const EntryRenderers = defineRegistry<
+export const EntryRenderers = transcriptPlugin.registry<
 	readonly EntryRendererEntry[],
 	ReadonlyMap<string, TableItem<EntryRendererEntry>>
->("transcript.entry-renderers", { version: 1 });
+>("entry-renderers", { version: 1 });
 
 /**
  * Draws the entries of `entry`'s kind with `Render` in every transcript (its data typed by the kind, never checked).
@@ -269,10 +272,10 @@ export type ToolCard = {
 export type ToolCardEntry = { readonly tool: string; readonly card: ToolCard };
 
 /** Every tool's card, by tool name (the first by plugin name wins a name; a second is reported). */
-export const ToolCards = defineRegistry<readonly ToolCardEntry[], ReadonlyMap<string, TableItem<ToolCardEntry>>>(
-	"transcript.tool-cards",
-	{ version: 1 },
-);
+export const ToolCards = transcriptPlugin.registry<
+	readonly ToolCardEntry[],
+	ReadonlyMap<string, TableItem<ToolCardEntry>>
+>("tool-cards", { version: 1 });
 
 /** Gives tool `tool`'s calls the card `card` in every transcript. */
 export function toolCard(self: FacetSelf, tool: string, card: ToolCard): void {

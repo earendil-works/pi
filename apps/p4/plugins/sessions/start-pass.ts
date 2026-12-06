@@ -40,6 +40,7 @@ import {
 } from "@earendil-works/p4/v1/server";
 import { SessionStart } from "./contract.ts";
 import { pages } from "./pages.ts";
+import { sessionsPlugin } from "./plugin.ts";
 import { AgentStore } from "./store.ts";
 import { sweepGone } from "./sweep.ts";
 
@@ -48,7 +49,7 @@ const AT_ONCE = 4;
 
 /** Serves the start pass on `host`: an object of the host's life, its pass a routine over the runner the route uses. */
 export function serveStartPass(host: FacetHost<P4Principal>): void {
-	contribute(host, "sessions.start-pass", (self) => {
+	contribute(host, sessionsPlugin.id("start-pass"), (self) => {
 		const store = self.get(AgentStore, {});
 		const things = self.get(Things, {});
 		const runtime = self.registry(ServerRuntime);

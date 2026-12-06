@@ -1,9 +1,9 @@
 // The home plugin's texts people see (decision 65): the app's title, the first-login card and the About Radius card.
 
-import { defineMessages } from "@earendil-works/p4/v1";
+import { homePlugin } from "./plugin.ts";
 
 /** The home plugin's texts, by key. */
-export const messages = defineMessages("home", {
+export const messages = homePlugin.messages({
 	en: {
 		plugin: "Home",
 		app: "Home",

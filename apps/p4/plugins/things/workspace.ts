@@ -27,7 +27,6 @@ import {
 	obj,
 	oneOf,
 	opt,
-	remote,
 	type Schema,
 	Server,
 	type Static,
@@ -43,12 +42,13 @@ import {
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ATTENTION, Party, RowSummary, THINGS_PLUGIN, WORKSPACE_KIND } from "./contract.ts";
-import { checkDefaults, checkName } from "./declaration.ts";
+import { checkDefaults } from "./declaration.ts";
 import { type KindInfo, kindOf, type Makers } from "./kind.ts";
 import { ChildRow } from "./lists.ts";
 import { isMakeTick, Makes, type MakeTick } from "./makes.ts";
 import { messages } from "./messages.ts";
 import { MovedUses, MoveReport } from "./moves.ts";
+import { thingsPlugin } from "./plugin.ts";
 import type { SummaryDeclaration } from "./summary.ts";
 
 /**
@@ -111,7 +111,7 @@ const MakeArgs = obj({
 });
 
 /** `Workspace` as version 1 declared it (see `Workspace`). */
-const WorkspaceV1 = remote("things.workspace", {
+const WorkspaceV1 = thingsPlugin.remote("workspace", {
 	version: 1,
 	// `""` is Pi, resolved on the server: a page starts a reader's tree at `useWorkspace()` without naming Pi's id (a
 	// param can't be optional: Chord's params are required scalars).
@@ -358,7 +358,6 @@ export function defineWorkspace<const I extends Schema, const W extends readonly
 	name: string,
 	declaration: WorkspaceDeclaration<I, W>,
 ): WorkspaceKind<Static<I>, W> {
-	checkName(name, "a workspace kind's name");
 	checkWorkspaceKind(name, declaration);
 	// A workspace kind's name is made here.
 	const kind = name as KindName;
@@ -429,14 +428,14 @@ export const WorkspaceContractKind = kindOf<typeof Workspace, Record<never, neve
 export const WORKSPACE_ITEM: TableItem<KindInfo> = { value: WorkspaceContractKind.info, plugin: THINGS_PLUGIN };
 
 /** Pi, the root (target §8): made by the things store at its first start, never made otherwise. */
-export const Pi = defineWorkspace("things.pi", {
+export const Pi = thingsPlugin.workspace("pi", {
 	leaf: false,
 	makers: "plugin",
 	input: obj({}),
 });
 
 /** A plain workspace (a project, Family): holds things, people and workspaces; made by people. */
-export const Plain = defineWorkspace("things.plain", {
+export const Plain = thingsPlugin.workspace("plain", {
 	leaf: false,
 	makers: "people",
 	input: obj({}),

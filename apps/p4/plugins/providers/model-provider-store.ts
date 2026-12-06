@@ -21,8 +21,6 @@ import {
 	type Context,
 	type Credential,
 	type CredentialStore,
-	defineDocument,
-	defineTable,
 	EpochMs,
 	epochNow,
 	eq,
@@ -57,6 +55,7 @@ import {
 import { DeviceId, ModelProviderStore, ModelProviderTypes, OperationId, ProviderChange } from "./contract.server.ts";
 import { ModelId, ProviderId, ProviderTypeId, type RequestAuth, SignInMethod } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { providersPlugin } from "./plugin.ts";
 import { Turns } from "./turns.ts";
 
 /**
@@ -64,7 +63,7 @@ import { Turns } from "./turns.ts";
  * token and revision, when its last refresh failed (0: it did not), its model ids (`null`: all of the provider's), and
  * which server process holds it for a refresh (`""`: none).
  */
-const Rows = defineTable("providers.model-providers", {
+const Rows = providersPlugin.table("model-providers", {
 	version: 1,
 	columns: {
 		provider: ProviderId,
@@ -80,14 +79,14 @@ const Rows = defineTable("providers.model-providers", {
 });
 
 /** This Pi's device id (`device`), one row (`slot` `"pi"`), made by the first sign-in that needs it. */
-const Device = defineTable("providers.device", {
+const Device = providersPlugin.table("device", {
 	version: 1,
 	columns: { slot: str(), device: DeviceId },
 	key: ["slot"],
 });
 
 /** Safe metadata staged before a credential replacement crosses into Secrets (`provider`: the model provider's id). */
-const PendingCredentials = defineTable("providers.pending-credentials", {
+const PendingCredentials = providersPlugin.table("pending-credentials", {
 	version: 1,
 	columns: {
 		provider: ProviderId,
@@ -103,7 +102,7 @@ const PendingCredentials = defineTable("providers.pending-credentials", {
 const PI_SLOT = "pi";
 
 /** Records which server host checked pending writes before accepting new ones. */
-const CredentialRecovery = defineDocument("providers.credential-recovery", {
+const CredentialRecovery = providersPlugin.document("credential-recovery", {
 	schema: obj({ incarnation: str() }),
 	version: 1,
 	initial: () => ({ incarnation: "" }),

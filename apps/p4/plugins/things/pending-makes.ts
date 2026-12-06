@@ -16,7 +16,6 @@
 
 import {
 	type Ctx,
-	defineJob,
 	type JobHandle,
 	KindName,
 	lit,
@@ -47,6 +46,7 @@ import {
 	retrying,
 } from "./jobs.ts";
 import type { RetireArgs } from "./lifecycle.ts";
+import { thingsPlugin } from "./plugin.ts";
 
 /**
  * What a make's two jobs know of it: the new thing (or workspace), the workspace it is made in (a workspace's: its
@@ -55,7 +55,7 @@ import type { RetireArgs } from "./lifecycle.ts";
 const MAKE_FIELDS = { thing: ThingOrWorkspaceId, workspace: WorkspaceId, kind: KindName };
 
 /** A make between its first write and its commit: abandoned after a crash, its `finish` cleans up (the file's head). */
-const MakingJob = defineJob("things.making", {
+const MakingJob = thingsPlugin.job("making", {
 	version: 1,
 	args: obj(MAKE_FIELDS),
 	result: obj({}),
@@ -72,7 +72,7 @@ const MadeAsSchema = union([obj({ of: lit("thing"), input: unknown() }), obj({ o
 export type MadeAs = Static<typeof MadeAsSchema>;
 
 /** A committed make's `made` hooks, rerun after a crash (the file's head). */
-const MadeJob = defineJob("things.made", {
+const MadeJob = thingsPlugin.job("made", {
 	version: 1,
 	/** What it is of (with a thing's input), who made it, and the chained run's crash. */
 	args: obj({ ...MAKE_FIELDS, made: MadeAsSchema, by: SourceSchema, ...CHAINED }),

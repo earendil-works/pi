@@ -2,7 +2,8 @@
 // rows' words (markers, notices, the activity's summary and the generic card), the composer's texts, and when a message
 // was written, in the reader's language.
 
-import { defineMessages, formatNumber, formatTime } from "@earendil-works/p4/v1";
+import { formatNumber, formatTime } from "@earendil-works/p4/v1";
+import { transcriptPlugin } from "./plugin.ts";
 
 // Module constants: `formatTime` caches its formatter per language and options object (Ramiz's, 0aadb2233).
 /** A time of day, 24-hour, as Max's Message spec has it: 14:05. */
@@ -12,7 +13,7 @@ const DAY: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" };
 const DAY_IN_YEAR: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };
 
 /** The transcript plugin's texts, by key. */
-export const messages = defineMessages("transcript", {
+export const messages = transcriptPlugin.messages({
 	en: {
 		sessionView: "Conversation",
 		denied: "You can't read this conversation.",

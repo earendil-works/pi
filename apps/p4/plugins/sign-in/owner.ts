@@ -11,6 +11,7 @@ import { browserLabel } from "./browser-label.ts";
 import { SIGN_IN_PREFIX, SignInFlow, SignInProviders } from "./contract.server.ts";
 import { linkAnswer, linkPage, linkStylesheet } from "./link-page.ts";
 import { messages } from "./messages.ts";
+import { signInPlugin } from "./plugin.ts";
 
 /** How long an owner link is valid: 10 minutes. */
 const OWNER_LINK_MS = 10 * 60_000;
@@ -24,7 +25,7 @@ export const OWNER_PATH = `${SIGN_IN_PREFIX}${OWNER}/`;
 /** Serves the owner provider and the command `owner-link` on `host`. */
 export function serveOwner(host: FacetHost<P4Principal>): void {
 	const ownerLink = new OwnerLink();
-	contribute(host, "sign-in.owner", (self) => {
+	contribute(host, signInPlugin.id("owner"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		self.contribute(SignInProviders, {
 			name: OWNER,

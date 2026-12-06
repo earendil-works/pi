@@ -27,13 +27,14 @@ import { browserLabel } from "./browser-label.ts";
 import { SignInFlow, SignInProviders, SignIns } from "./contract.server.ts";
 import { inviteLinkPage, linkAnswer, linkStylesheet } from "./link-page.ts";
 import { messages } from "./messages.ts";
+import { signInPlugin } from "./plugin.ts";
 
 /** The invite provider's name, and so its routes' prefix (`INVITE_PATH`). */
 export const INVITE = "invite";
 
 /** Serves the invite provider on `host`. */
 export function serveInvite(host: FacetHost<P4Principal>): void {
-	contribute(host, "sign-in.invite", (self) => {
+	contribute(host, signInPlugin.id("invite"), (self) => {
 		self.contribute(SignInProviders, {
 			name: INVITE,
 			title: messages.message("invite"),

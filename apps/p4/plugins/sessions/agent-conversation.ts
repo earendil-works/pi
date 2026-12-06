@@ -13,7 +13,6 @@ import {
 	forbidden,
 	type InputAuthor,
 	invalid,
-	local,
 	type P4Principal,
 	unknown,
 	until,
@@ -27,12 +26,13 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import { AgentConversation, type EntriesQuery, type ImageRef } from "./contract.ts";
 import { entryContent, imageBytes, shownEntry, viewMapper } from "./image-references.ts";
+import { sessionsPlugin } from "./plugin.ts";
 
 /**
  * One conversation's view, followed once for every reader of it: `raw` as Durable gives it (`null` for a key that is
  * no conversation of the session), `view` with images as references.
  */
-const Followed = local("sessions.followed-conversation", {
+const Followed = sessionsPlugin.local("followed-conversation", {
 	version: 1,
 	params: { conversation: ConversationKey },
 	members: { raw: unknown(), view: unknown() },

@@ -13,7 +13,6 @@
 import {
 	type Context,
 	type FacetHost,
-	local,
 	method,
 	obj,
 	type P4Principal,
@@ -24,12 +23,13 @@ import {
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { CatchUp } from "./catch-up.ts";
+import { backupPlugin } from "./plugin.ts";
 import { BackupStore } from "./store.ts";
 import { BackupTargets, type BackupTargetType } from "./targets.ts";
 import { openOwnersTarget, Uploads } from "./uploads.ts";
 
 /** The deletion of a deleted session's backup, for the backup kind's `workspaceGone`. */
-export const Deletions = local("backup.deletions", {
+export const Deletions = backupPlugin.local("deletions", {
 	version: 1,
 	params: {},
 	members: {

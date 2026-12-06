@@ -4,9 +4,10 @@
 // anyone else sees of a person is their row in the people lists (`Locate`, `usePeople`). Data only: every host imports
 // it, and `/v1` promises `Person`.
 
-import { bool, GroupId, listOf, method, obj, PersonId, remote, Server, type Static, str } from "@earendil-works/p4/v1";
+import { bool, GroupId, listOf, method, obj, PersonId, Server, type Static, str } from "@earendil-works/p4/v1";
 import { ManagedBy, Source } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { thingsPlugin } from "./plugin.ts";
 
 /** A person as they and the owners see them: their id, name now, and whether they are an owner. */
 export const PersonInfo = obj({ person: PersonId, name: str(), owner: bool() });
@@ -24,7 +25,7 @@ export const PersonGroup = obj({ group: GroupId, name: str(), managedBy: Managed
 export type PersonGroup = Static<typeof PersonGroup>;
 
 /** A person: their info and groups for themselves and the owners; their name changed by themselves. */
-export const Person = remote("things.person", {
+export const Person = thingsPlugin.remote("person", {
 	version: 1,
 	params: { person: PersonId },
 	hostAddress: () => Server(),

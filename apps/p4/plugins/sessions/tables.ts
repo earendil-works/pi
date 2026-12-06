@@ -10,7 +10,6 @@
 import {
 	type ColumnsOf,
 	type ConversationKey,
-	defineTable,
 	EpochMs,
 	int,
 	json,
@@ -26,6 +25,7 @@ import {
 	union,
 } from "@earendil-works/p4/v1";
 import { AgentThingId, CompactionOrNull, LocationOrNull, ModelChoiceOrNull, RunState } from "./contract.ts";
+import { sessionsPlugin } from "./plugin.ts";
 
 /** A thing a choice names, as its column stores it: a machine's or a provider's id, `""` for none. */
 const NAMED_MACHINE = str<MachineId>();
@@ -48,7 +48,7 @@ const CONVERSATION = str<ConversationKey>();
  * the newest message's and answer's times over the top-level conversations, and the next wake (`NO_TIME`: none);
  * `pending`, the start pass's index column: 1 while `busy > 0` or a wake is set, else 0.
  */
-export const Agents = defineTable("sessions.agents", {
+export const Agents = sessionsPlugin.table("agents", {
 	version: 1,
 	columns: {
 		agentThing: AgentThingId,
@@ -93,7 +93,7 @@ export type Choice<T> = { readonly kind: "unset" } | { readonly kind: "set"; rea
  * settings again, and a clear reaches a worker at its first follow too), and the things a set model and location name
  * (`machine`, `provider`: `NO_MACHINE`, `NO_PROVIDER` for none; indexes `by_machine`, `by_provider`, as on `Agents`).
  */
-export const Settings = defineTable("sessions.settings", {
+export const Settings = sessionsPlugin.table("settings", {
 	version: 1,
 	columns: {
 		agentThing: AgentThingId,
@@ -119,7 +119,7 @@ export type SettingLine = RowOf<ColumnsOf<typeof Settings>>;
  * One row per conversation the worker reported (the main one included): its name, model, location, run and newest
  * entry's time, as the last report naming it said. Index `by_activity`: an agent thing's conversations newest first.
  */
-export const Conversations = defineTable("sessions.conversations", {
+export const Conversations = sessionsPlugin.table("conversations", {
 	version: 1,
 	columns: {
 		agentThing: AgentThingId,

@@ -8,9 +8,7 @@ import type { Ctx } from "@earendil-works/p4/v1";
 import {
 	arr,
 	bool,
-	defineRegistry,
 	EpochMs,
-	local,
 	type MessageData,
 	method,
 	nul,
@@ -25,6 +23,7 @@ import {
 	union,
 } from "@earendil-works/p4/v1";
 import type { HttpRequest, HttpResponse } from "@earendil-works/p4/v1/server";
+import { signInPlugin } from "./plugin.ts";
 
 /** Where every provider's routes live: `/_p4/sign-in/<name>/` and below, public. */
 export const SIGN_IN_PREFIX = "/_p4/sign-in/";
@@ -49,7 +48,7 @@ const SignInRow = obj({
  * The server's sign-ins (one per server): their rows as named queries, issue, verify, revoke, and single-use URL tokens
  * for navigations that carry no header (a download, a terminal attach).
  */
-export const SignIns = local("sign-in.sign-ins", {
+export const SignIns = signInPlugin.local("sign-ins", {
 	version: 1,
 	params: {},
 	members: {
@@ -112,7 +111,7 @@ const Completed = union([
  * the provider already knows (the owner link's: the machine's owner); `revokeIdentity` ends every sign-in of an
  * identity.
  */
-export const SignInFlow = local("sign-in.flow", {
+export const SignInFlow = signInPlugin.local("flow", {
 	version: 1,
 	params: {},
 	members: {
@@ -147,7 +146,6 @@ export type SignInProvider = {
 };
 
 /** Every sign-in provider by name: one value per provider; a second of one name is reported, the first kept. */
-export const SignInProviders = defineRegistry<SignInProvider, ReadonlyMap<string, SignInProvider>>(
-	"sign-in.providers",
-	{ version: 1 },
-);
+export const SignInProviders = signInPlugin.registry<SignInProvider, ReadonlyMap<string, SignInProvider>>("providers", {
+	version: 1,
+});

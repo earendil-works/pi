@@ -10,8 +10,6 @@ import {
 	arr,
 	type Brand,
 	bool,
-	defineInterface,
-	defineThing,
 	type IdOf,
 	type KindName,
 	lit,
@@ -23,7 +21,6 @@ import {
 	obj,
 	oneOf,
 	opt,
-	remote,
 	Server,
 	SessionId,
 	type Static,
@@ -35,21 +32,22 @@ import {
 } from "@earendil-works/p4/v1";
 import { BUILT_IN_PROVIDERS } from "./kinds.ts";
 import { messages } from "./messages.ts";
+import { providersPlugin } from "./plugin.ts";
 
 /** A model's id within its model provider (pi-ai's `Model.id`): made where pi-ai's models become a provider's. */
-export type ModelId = Brand<string, "providers.model">;
+export type ModelId = Brand<string, "@earendil-works/p4-providers.model">;
 export const ModelId = str<ModelId>();
 
 /** A pi-ai provider's id (`anthropic`): what a built-in kind signs in, refreshes and lists models with. */
-export type ProviderTypeId = Brand<string, "providers.providerType">;
+export type ProviderTypeId = Brand<string, "@earendil-works/p4-providers.providerType">;
 export const ProviderTypeId = str<ProviderTypeId>();
 
 /** A sign-in attempt's id: made when the attempt starts (or is held for server code's make). */
-export type AttemptId = Brand<string, "providers.attempt">;
+export type AttemptId = Brand<string, "@earendil-works/p4-providers.attempt">;
 export const AttemptId = str<AttemptId>();
 
 /** A sign-in flow's name (a model provider kind's flow is named as the kind): made where the flow is contributed. */
-export type FlowName = Brand<string, "providers.flow">;
+export type FlowName = Brand<string, "@earendil-works/p4-providers.flow">;
 export const FlowName = str<FlowName>();
 
 /** The sign-in flow of model provider kind `Kind`: named as the kind (the flow's name is made here). */
@@ -58,7 +56,7 @@ export function flowOf(Kind: { readonly name: KindName }): FlowName {
 }
 
 /** A sign-in's question's id: made when the sign-in asks it. */
-export type PromptId = Brand<string, "providers.prompt">;
+export type PromptId = Brand<string, "@earendil-works/p4-providers.prompt">;
 export const PromptId = str<PromptId>();
 
 /** How a model provider signs in: an API key (perhaps with provider settings) or OAuth. */
@@ -114,7 +112,7 @@ export type RequestAuth = Static<typeof RequestAuth>;
  * finished sign-in replaces the credential). A new link gives the agents Use; its maker and the owner hold every tick,
  * nobody else anything.
  */
-export const ModelProviderV1 = defineInterface("providers.model-provider", {
+export const ModelProviderV1 = providersPlugin.interface("model-provider", {
 	version: 1,
 	// Plain: everyone let in sees it.
 	state: { info: ModelProviderInfo },
@@ -138,9 +136,11 @@ export const ProviderId = str<ProviderId>();
 /** A model provider kind's make input: the maker's finished sign-in (its attempt id), never a secret. */
 export const ModelProviderInput = obj({ attempt: AttemptId });
 
-/** The kind of pi-ai's built-in provider `providerType`, `providers.<id>`: a model provider people make by signing in. */
+/**
+ * The kind of pi-ai's built-in provider `providerType`, `<package>.<id>`: a model provider people make by signing in.
+ */
 function builtInModelProvider(providerType: string) {
-	return defineThing(`providers.${providerType}`, {
+	return providersPlugin.thing(providerType, {
 		implements: ModelProviderV1,
 		version: 1,
 		makers: "people",
@@ -172,7 +172,7 @@ export type ProviderRows = Static<typeof ProviderRows>;
  * provider's name and, computed and sent only while watched, its account's models, as its `info` gives them. For the
  * server, sessions' workers and any signed-in person: nothing in it is secret or names a workspace or a thing.
  */
-export const ModelProviderModels = remote("providers.model-provider-models", {
+export const ModelProviderModels = providersPlugin.remote("model-provider-models", {
 	version: 1,
 	params: { provider: ProviderId },
 	hostAddress: () => Server(),
@@ -187,7 +187,7 @@ export const ModelProviderModels = remote("providers.model-provider-models", {
  * once). The session's own worker and the server (`worker`) also get one model's definition (pi-ai's `Model`) as its
  * provider's account has it now, and the merged rows filtered by a search.
  */
-export const SessionModels = remote("providers.session-models", {
+export const SessionModels = providersPlugin.remote("session-models", {
 	version: 1,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
@@ -212,7 +212,7 @@ export const NOT_OFFERED = "providers.notOffered";
  * The model providers a new session's agents in `workspace` would get (the Agents party's Use there), nearest last,
  * for everyone present in `workspace`; `complete` as in `SessionModels`.
  */
-export const NewSessionModels = remote("providers.new-session-models", {
+export const NewSessionModels = providersPlugin.remote("new-session-models", {
 	version: 1,
 	params: { workspace: WorkspaceId },
 	hostAddress: () => Server(),
@@ -293,7 +293,7 @@ export type FlowChoice = Static<typeof FlowChoice>;
  * steps. A finished sign-in's attempt id is what a make or a sign-in again hands over (Make is checked there); the
  * credential stays on the server, with the person who signed in, until then.
  */
-export const CredentialSignIn = remote("providers.credential-sign-in", {
+export const CredentialSignIn = providersPlugin.remote("credential-sign-in", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),

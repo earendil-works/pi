@@ -6,10 +6,8 @@ import {
 	arr,
 	constant,
 	defineFacet,
-	defineTable,
 	invalid,
 	json,
-	local,
 	method,
 	obj,
 	opt,
@@ -18,17 +16,17 @@ import {
 	type Tx,
 } from "@earendil-works/p4/v1";
 import { ModelDefinitions, thingServer } from "@earendil-works/p4/v1/server";
-import { FAUX_MODELS, FAUX_PROVIDER, FauxModelProvider, SCRIPT_ENV } from "./contract.ts";
+import { FAUX_MODELS, FAUX_PROVIDER, FauxModelProvider, fauxPlugin, SCRIPT_ENV } from "./contract.ts";
 
 /** Each test model provider's script. */
-const Scripts = defineTable("test-models.scripts", {
+const Scripts = fauxPlugin.table("scripts", {
 	version: 1,
 	columns: { thing: ThingId, script: json(arr(str()), { version: 1 }) },
 	key: ["thing"],
 });
 
 /** The store of the scripts (server code of this plugin). */
-const ScriptStore = local("test-models.store", {
+const ScriptStore = fauxPlugin.local("store", {
 	version: 1,
 	params: {},
 	members: {

@@ -8,7 +8,6 @@
 import {
 	type Ctx,
 	contribute,
-	defineRegistry,
 	type FacetHost,
 	type KindName,
 	type P4Principal,
@@ -17,6 +16,7 @@ import {
 } from "@earendil-works/p4/v1";
 import type { Caches } from "./caches.ts";
 import type { ChoiceCount } from "./moves.ts";
+import { thingsPlugin } from "./plugin.ts";
 
 /**
  * The live workspaces at and below a moved one and the things linked in them: one snapshot, taken at the report's
@@ -43,8 +43,8 @@ export type ThingReferences = {
 };
 
 /** Every plugin's `ThingReferences`, in plugin order (`serveThingReferences`). */
-export const ThingReferencesRegistry = defineRegistry<ThingReferences, readonly ThingReferences[]>(
-	"things.thing-references",
+export const ThingReferencesRegistry = thingsPlugin.registry<ThingReferences, readonly ThingReferences[]>(
+	"thing-references",
 	{ version: 1 },
 );
 

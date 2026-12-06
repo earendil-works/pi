@@ -7,11 +7,12 @@
 // second for one interface reported). The holding that publishes the held things and the harness that calls the parts
 // are ERNDL-1250's and ERNDL-1265's.
 
-import { defineRegistry, type FacetSelf, type KindName, type TableItem } from "@earendil-works/p4/v1";
+import type { FacetSelf, KindName, TableItem } from "@earendil-works/p4/v1";
 import { collect } from "./collect.ts";
 import type { HarnessPart, HarnessSession, HeldThing, InterfaceHeld } from "./contract.worker.ts";
 import type { InterfaceIdentity, ThingInterface } from "./interface.ts";
 import type { AnyKind, KindInfo } from "./kind.ts";
+import { thingsPlugin } from "./plugin.ts";
 
 /**
  * A kind as `things.harness-parts` holds it: its name, its data with its version chain (what a holder through an
@@ -27,10 +28,10 @@ export type ThingHarness = {
 export type KindPart = (things: readonly HeldThing[], session: HarnessSession) => HarnessPart;
 
 /** The kinds on this worker, by kind name (the first by plugin name wins a kind; a second is reported). */
-export const ThingHarnessParts = defineRegistry<readonly ThingHarness[], ReadonlyMap<string, TableItem<ThingHarness>>>(
-	"things.harness-parts",
-	{ version: 1 },
-);
+export const ThingHarnessParts = thingsPlugin.registry<
+	readonly ThingHarness[],
+	ReadonlyMap<string, TableItem<ThingHarness>>
+>("harness-parts", { version: 1 });
 
 /** An interface-wide part as `things.interface-harness-parts` holds it: the interface version it was built against. */
 export type InterfaceHarness = {
@@ -39,10 +40,10 @@ export type InterfaceHarness = {
 };
 
 /** The interface-wide parts by interface name: each plugin's, by plugin name, all applied. */
-export const InterfaceHarnessParts = defineRegistry<
+export const InterfaceHarnessParts = thingsPlugin.registry<
 	readonly InterfaceHarness[],
 	ReadonlyMap<string, readonly TableItem<InterfaceHarness>[]>
->("things.interface-harness-parts", { version: 1 });
+>("interface-harness-parts", { version: 1 });
 
 /**
  * The slot of plugin `plugin`'s interface-wide part for interface `name` (`InterfaceHarnessParts`):

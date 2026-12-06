@@ -5,7 +5,6 @@ import {
 	BACKGROUND_CONTEXT,
 	type Context,
 	defineFacet,
-	local,
 	method,
 	obj,
 	type Reference,
@@ -25,6 +24,7 @@ import {
 import { FileVaultKind, VaultV1 } from "./contract.ts";
 import { EncryptedValueStore, serveEncryptedValueStore } from "./encrypted-value-store.ts";
 import { FileVaultCustodian, provisionFileVaultKey } from "./file-vault.ts";
+import { secretsPlugin } from "./plugin.ts";
 import { decrypt, encrypt, type ValueBinding } from "./secret-encryption.ts";
 import { SECRET_KEY_BYTES, sanitizeVaultError, secretError } from "./vault-backends.ts";
 
@@ -42,7 +42,7 @@ type BoundValue = {
 	readonly reference: string;
 };
 
-const FileVaultProvisioner = local("secrets.file.provisioner", {
+const FileVaultProvisioner = secretsPlugin.local("file-provisioner", {
 	version: 1,
 	params: {},
 	members: { provision: method(obj({ vault: ThingId })) },

@@ -22,7 +22,6 @@ import {
 	inArray,
 	int,
 	invalid,
-	local,
 	MAIN_CONVERSATION,
 	type MachineId,
 	method,
@@ -54,6 +53,7 @@ import {
 	StartLocation,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { sessionsPlugin } from "./plugin.ts";
 import {
 	type AgentLine,
 	Agents,
@@ -101,7 +101,7 @@ export const ChoiceRow = obj({
 export type ChoiceRow = Static<typeof ChoiceRow>;
 
 /** The agent thing's store: its rows as named queries (each a key or index search), and every write. */
-export const AgentStore = local("sessions.store", {
+export const AgentStore = sessionsPlugin.local("store", {
 	version: 2,
 	params: {},
 	members: {

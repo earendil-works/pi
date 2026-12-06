@@ -1,10 +1,10 @@
 // Super Admin's texts (decision 65): the app's title, the tree's groups and rows, the actions and their confirms, the
 // tabs and the Plugins tab.
 
-import { defineMessages } from "@earendil-works/p4/v1";
+import { adminPlugin } from "./plugin.ts";
 
 /** Super Admin's messages, by key. */
-export const messages = defineMessages("admin", {
+export const messages = adminPlugin.messages({
 	en: {
 		superAdmin: "Super Admin",
 		tree: "Tree",

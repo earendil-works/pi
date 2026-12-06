@@ -3,14 +3,15 @@
 // store (`things.home`); every person holds `DefaultApp` to read it, and only an owner's reference has `setApp`. A
 // stored id no app has now is skipped by the page host. Data only: every host imports it.
 
-import { method, nul, obj, remote, Server, union, ViewId } from "@earendil-works/p4/v1";
+import { method, nul, obj, Server, union, ViewId } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
+import { thingsPlugin } from "./plugin.ts";
 
 /**
  * The install's default app, for every signed-in person: `app` its id (`null`: none set, the first global app by plugin
  * name draws home). The tick `set`, granted to owners only (live with their flag), gives `setApp`.
  */
-export const DefaultApp = remote("things.default-app", {
+export const DefaultApp = thingsPlugin.remote("default-app", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),

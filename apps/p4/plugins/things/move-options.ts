@@ -5,16 +5,8 @@
 // when no option offers anything and the report is empty (`move-drop.ts`). Page registry and its helper only: the
 // base bundle carries this file through `/v1/web`.
 
-import {
-	type Context,
-	defineRegistry,
-	type FacetSelf,
-	type Host,
-	type KindName,
-	type MessageData,
-	type P4Principal,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
+import type { Context, FacetSelf, Host, KindName, MessageData, P4Principal, WorkspaceId } from "@earendil-works/p4/v1";
+import { thingsPlugin } from "./plugin.ts";
 
 /** One option's offer for one move: its line, whether it is on at first, and its step after the move. */
 export type MoveOffer = {
@@ -40,7 +32,7 @@ export type MoveOption = {
 };
 
 /** Every plugin's move options, in plugin order. */
-export const MoveOptions = defineRegistry<MoveOption, readonly MoveOption[]>("things.move-options", { version: 1 });
+export const MoveOptions = thingsPlugin.registry<MoveOption, readonly MoveOption[]>("move-options", { version: 1 });
 
 /** Registers `option` on the page (a plugin's web facet). */
 export function moveOption(self: FacetSelf, option: MoveOption): void {

@@ -8,22 +8,22 @@
 // entry's own shape and hands the view that shape's value. Tokens and data: the base bundle carries this file through
 // `/v1/web`.
 
-import {
-	defineRegistry,
-	type FacetHost,
-	type FacetSelf,
-	type GroupId,
-	type KindName,
-	type MessageData,
-	type P4Principal,
-	type PersonId,
-	type TableItem,
-	type ViewId,
-	type WorkspaceId,
+import type {
+	FacetHost,
+	FacetSelf,
+	GroupId,
+	KindName,
+	MessageData,
+	P4Principal,
+	PersonId,
+	TableItem,
+	ViewId,
+	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { RouteShape, ViewRoute } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
 import { collect, collectedByKey } from "./collect.ts";
+import { thingsPlugin } from "./plugin.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
 /** What a workspace's view gets: the workspace it shows and its piece of the address. */
@@ -102,20 +102,20 @@ export type RegisteredWorkspaceViews = {
 };
 
 /** Every all-workspace view (see `RegisteredWorkspaceViews`). */
-export const WorkspaceViews = defineRegistry<readonly WorkspaceEntry[], RegisteredWorkspaceViews>(
-	"things.workspace-views",
+export const WorkspaceViews = thingsPlugin.registry<readonly WorkspaceEntry[], RegisteredWorkspaceViews>(
+	"workspace-views",
 	{ version: 1 },
 );
 
 /** Every person view by id, in plugin order (the first by plugin name wins an id; a second is reported). */
-export const PersonViews = defineRegistry<readonly PersonEntry[], ReadonlyMap<string, TableItem<PersonEntry>>>(
-	"things.person-views",
+export const PersonViews = thingsPlugin.registry<readonly PersonEntry[], ReadonlyMap<string, TableItem<PersonEntry>>>(
+	"person-views",
 	{ version: 1 },
 );
 
 /** Every group view by id, in plugin order (the first by plugin name wins an id; a second is reported). */
-export const GroupViews = defineRegistry<readonly GroupEntry[], ReadonlyMap<string, TableItem<GroupEntry>>>(
-	"things.group-views",
+export const GroupViews = thingsPlugin.registry<readonly GroupEntry[], ReadonlyMap<string, TableItem<GroupEntry>>>(
+	"group-views",
 	{ version: 1 },
 );
 

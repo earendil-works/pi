@@ -41,11 +41,12 @@ import {
 import { type Advertised, advertisedKinds, pageBinding } from "../things/binding.ts";
 import { ThingKindsView } from "../things/kinds-view.ts";
 import { AgentThings, type GivenThing } from "./contract.ts";
+import { sessionsPlugin } from "./plugin.ts";
 
 /** Serves the holding on `host`: it follows the agent's things, the parts and the server's bindings. */
 export function serveHolding(host: FacetHost<P4Principal>): void {
 	// Once per worker: it lives as long as the worker's host.
-	contribute(host, "sessions.holding", (self) => {
+	contribute(host, sessionsPlugin.id("holding"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
 		const kinds = self.registry(ThingHarnessParts);
 		const interfaces = self.registry(InterfaceHarnessParts);

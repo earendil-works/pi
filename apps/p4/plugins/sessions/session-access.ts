@@ -5,10 +5,11 @@
 // ticks give (the things layer's answers carry their closure). It reads only the World and the stores: it never wakes
 // a worker. An archived or removed session gives nobody anything, so it answers `null` for everyone.
 
-import { type CallerKey, type FacetHost, forbidden, local, type P4Principal, SessionId } from "@earendil-works/p4/v1";
+import { type CallerKey, type FacetHost, forbidden, type P4Principal, SessionId } from "@earendil-works/p4/v1";
 import { callerKey, SessionAccess } from "@earendil-works/p4/v1/server";
 import { Gives, ThingsStore } from "../things/contract.server.ts";
 import { AgentKind, AgentThingId, SessionWorkspace } from "./contract.ts";
+import { sessionsPlugin } from "./plugin.ts";
 import { AgentStore } from "./store.ts";
 
 /**
@@ -16,7 +17,7 @@ import { AgentStore } from "./store.ts";
  * (`NO_AGENT_THING`: none: no workspace of the session kind, or no agent thing yet). One per session, shared by its
  * callers' answers.
  */
-export const SessionOf = local("sessions.session-of", {
+export const SessionOf = sessionsPlugin.local("session-of", {
 	version: 1,
 	params: { session: SessionId },
 	members: { agentThing: AgentThingId },

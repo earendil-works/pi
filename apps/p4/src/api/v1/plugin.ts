@@ -1,0 +1,228 @@
+// `plugin(name)`, the one way a plugin makes a name (target §2, "Names"): every name a plugin declares is its
+// `package.json` name, a dot and a short name (`@acme/p4-polls.poll`). The short name holds no `.`, `/` or `@`, so a
+// name's package is everything before its last dot (the things layer's `packageOf`), and only that package declares
+// it: a registration refuses a name whose package isn't the registering plugin's (its `foreignName`). The base's own
+// names start with `p4.`, reserved: it declares them with the raw definers, which `/v1` doesn't export.
+//
+// The things layer's modules call `plugin()` at their top level while `/v1` (which re-exports this module) is still
+// loading, so this module's top level is declarations only: no constant a call reads before the module ran.
+
+import {
+	type Catalog,
+	type CatalogShape,
+	defineDocument,
+	defineJob,
+	defineMessages,
+	defineRegistry,
+	defineTable,
+	type KindShape,
+	local,
+	type Messages,
+	type obj,
+	type Registry,
+	remote,
+	type Schema,
+	type Static,
+} from "@earendil-works/chord";
+import type { JsonValue } from "@earendil-works/chord/json";
+import { defineEntry, type Entry } from "@earendil-works/pi-durable";
+import type { THING_PARAMS, ThingAdmission } from "../../../plugins/things/contract.ts";
+import type { ChordTicks, Events, Methods, States } from "../../../plugins/things/declaration.ts";
+import {
+	type InterfaceContract,
+	type InterfaceDeclaration,
+	type ThingInterface,
+	defineInterface as thingsInterface,
+} from "../../../plugins/things/interface.ts";
+import {
+	type Declaration,
+	type MergedContract,
+	type ThingKind,
+	defineThing as thingsKind,
+	type ViewIds,
+} from "../../../plugins/things/kind.ts";
+import { defineMark, type Mark, type MarkOptions, type MarkValue } from "../../../plugins/things/marks.ts";
+import { defineSelection, type Selection, type SelectionDefinition } from "../../../plugins/things/selection-spec.ts";
+import { defineWorkspace, type WorkspaceDeclaration, type WorkspaceKind } from "../../../plugins/things/workspace.ts";
+import type { PluginName, ViewId } from "./ids.ts";
+
+/** Chord's params of a contract (any host kind's params). */
+type Params = NonNullable<KindShape["~params"]>;
+
+/** What a local contract's members may be (Chord's `local` states it). */
+type LocalMembers = Parameters<typeof local>[1]["members"];
+
+/**
+ * What `plugin(name)` answers: the package's name, and every way to make one of its names, each on `<package>.<short>`.
+ * The definers whose name is plain text keep Chord's own type (`typeof defineTable`, its first argument then the short
+ * name); the others are typed by their definer instantiated with the full name.
+ */
+export type Plugin<P extends string> = {
+	readonly name: PluginName;
+	/** `<package>.<short>`: the name every method below declares. */
+	id<const S extends string>(short: S): `${P}.${S}`;
+	/** A kind (target §3): the things layer's `defineThing`. */
+	thing<
+		const S extends string,
+		const V extends number,
+		const T extends ChordTicks,
+		const St extends States = Record<never, never>,
+		const M extends Methods = Record<never, never>,
+		const E extends Events = Record<never, never>,
+		const I extends Schema = ReturnType<typeof obj<Record<never, never>>>,
+		const F extends ThingInterface | undefined = undefined,
+		const W extends ViewIds = readonly [],
+	>(
+		short: S,
+		declaration: Declaration<`${P}.${S}`, V, St, M, E, T, I, F, W>,
+	): ThingKind<MergedContract<`${P}.${S}`, V, St, M, E, T, F>, Static<I>, F, W>;
+	/** A workspace kind (target §8). */
+	workspace<const I extends Schema, const W extends readonly string[] = readonly []>(
+		short: string,
+		declaration: WorkspaceDeclaration<I, W>,
+	): WorkspaceKind<Static<I>, W>;
+	/** An interface (target §7). */
+	interface<
+		const S extends string,
+		const V extends number,
+		const T extends ChordTicks,
+		const St extends States = Record<never, never>,
+		const M extends Methods = Record<never, never>,
+		const E extends Events = Record<never, never>,
+	>(
+		short: S,
+		declaration: InterfaceDeclaration<`${P}.${S}`, V, St, M, E, T>,
+	): ThingInterface<InterfaceContract<`${P}.${S}`, V, St, M, E, T>>;
+	/** A local contract: Chord's `local`. */
+	local<const S extends string, const Pa extends Params, const V extends number, const M extends LocalMembers>(
+		short: S,
+		declaration: Parameters<typeof local<`${P}.${S}`, Pa, V, M>>[1],
+	): ReturnType<typeof local<`${P}.${S}`, Pa, V, M>>;
+	/** A remote contract: Chord's `remote`. */
+	remote<
+		const S extends string,
+		const Pa extends Params,
+		const V extends number,
+		const St extends States = Record<never, never>,
+		const M extends Methods = Record<never, never>,
+		const E extends Events = Record<never, never>,
+		const T extends ChordTicks = Record<never, never>,
+		A extends Schema = never,
+	>(
+		short: S,
+		declaration: Parameters<typeof remote<`${P}.${S}`, Pa, V, St, M, E, T, A>>[1],
+	): ReturnType<typeof remote<`${P}.${S}`, Pa, V, St, M, E, T, A>>;
+	/** A table: Chord's `defineTable`. */
+	table: typeof defineTable;
+	/** A job: Chord's `defineJob`. */
+	job: typeof defineJob;
+	/** A document: Chord's `defineDocument`. */
+	document: typeof defineDocument;
+	/** A registry: Chord's `defineRegistry<C, V>`. */
+	registry: typeof defineRegistry;
+	/** The plugin's catalog: Chord's `defineMessages`, its namespace the package's name. */
+	messages<M extends Catalog>(catalogs: { readonly [locale: string]: CatalogShape<M> }): Messages<P, CatalogShape<M>>;
+	/** A second catalog of the plugin's own, `<package>.<short>` (one base files need apart from the page's). */
+	messages<M extends Catalog, const S extends string>(
+		catalogs: { readonly [locale: string]: CatalogShape<M> },
+		short: S,
+	): Messages<`${P}.${S}`, CatalogShape<M>>;
+	/** A mark (target §14). */
+	mark<S extends Schema<MarkValue>>(
+		short: string,
+		schema: S,
+		fallback: Static<S>,
+		options?: MarkOptions,
+	): Mark<Static<S>>;
+	/** A Selection (target §14). */
+	selection(short: string, definition: SelectionDefinition): Selection;
+	/** A view's id (target §21). */
+	view(short: string): ViewId;
+	/** An app's id (target §21). */
+	app(short: string): ViewId;
+	/** An HTTP route's path, `/x/<package>/<path>` (`path` without a leading `/`). */
+	route(path: string): string;
+	/** A Durable entry kind: `defineEntry<D>`. */
+	entry<D extends JsonValue = never>(short: string): Entry<D>;
+};
+
+/**
+ * The maker of every name package `name` declares (its `package.json` name: `plugin("@acme/p4-polls")`). Throws for
+ * a name that is no lowercase npm package name of Chord's name characters, and for `p4` and `p4.…`, the base's.
+ */
+export function plugin<const P extends string>(name: P): Plugin<P> {
+	checkPackage(name);
+	const id = <const S extends string>(short: S): `${P}.${S}` => {
+		checkShort(name, short);
+		return `${name}.${short}`;
+	};
+	function messages(catalogs: { readonly [locale: string]: Catalog }, short?: string) {
+		return defineMessages(short === undefined ? name : id(short), catalogs);
+	}
+	return {
+		// The one place a plugin's name is made, checked above.
+		name: name as string as PluginName,
+		id,
+		thing: (short, declaration) => thingsKind(id(short), declaration, remote),
+		workspace: (short, declaration) => defineWorkspace(id(short), declaration),
+		interface: (short, declaration) => thingsInterface(id(short), declaration, remote),
+		// The declaration is `local`'s (`remote`'s) own for the full name, which TypeScript can't infer again through the
+		// definer's `NoInfer` parts.
+		local: (short, declaration) => local(id(short), declaration as never) as never,
+		remote: (short, declaration) => remote(id(short), declaration as never) as never,
+		table: (short, options) => defineTable(id(short), options),
+		job: (short, options) => defineJob(id(short), options),
+		// `defineDocument`'s overloads differ only in the type of `persist`; the call passes `options` as it came.
+		document: ((short: string, options: never) => defineDocument(id(short), options)) as typeof defineDocument,
+		registry: (short, options) => defineRegistry(id(short), options),
+		messages: messages as Plugin<P>["messages"],
+		mark: (short, schema, fallback, options) => defineMark(id(short), schema, fallback, options),
+		selection: (short, definition) => defineSelection(id(short), definition),
+		// A view's and an app's ids are made here.
+		view: (short) => id(short) as string as ViewId,
+		app: (short) => id(short) as string as ViewId,
+		route: (path) => `/x/${name}/${path}`,
+		entry: (short) => defineEntry(id(short)),
+	};
+}
+
+/**
+ * Chord's `remote` as a type: what `plugin()` hands the things layer's `defineThing` and `defineInterface`, which make a
+ * kind's or an interface's contract with it (`/v1` exports no `remote` the things layer could import).
+ */
+export type Remote = typeof remote;
+
+/** The declaration Chord's `remote` takes for a kind or an interface of these members (the things layer's params). */
+export type ThingRemoteInput<
+	N extends string,
+	V extends number,
+	S extends States,
+	M extends Methods,
+	E extends Events,
+	T extends ChordTicks,
+> = Parameters<typeof remote<N, typeof THING_PARAMS, V, S, M, E, T, typeof ThingAdmission>>[1];
+
+/** The contract Chord's `remote` makes for a kind or an interface of these members. */
+export type ThingRemoteContract<
+	N extends string,
+	V extends number,
+	S extends States,
+	M extends Methods,
+	E extends Events,
+	T extends ChordTicks,
+> = ReturnType<typeof remote<N, typeof THING_PARAMS, V, S, M, E, T, typeof ThingAdmission>>;
+
+/** Throws unless `name` is a lowercase npm package name of Chord's name characters, and not the base's `p4`. */
+function checkPackage(name: string): void {
+	// Declaration policy: JavaScript callers reach this check.
+	if (typeof name !== "string" || !/^(@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/.test(name))
+		throw new Error(`plugin ${JSON.stringify(name)}: expected a lowercase npm package name`);
+	if (name === "p4" || name.startsWith("p4.")) throw new Error(`plugin "${name}": p4's names are the base's`);
+}
+
+/** Throws unless `short` is a short name: lowercase letters, digits, `_` and `-` (no `.`, `/` or `@`). */
+function checkShort(name: string, short: string): void {
+	// Declaration policy: JavaScript callers reach this check.
+	if (typeof short !== "string" || !/^[a-z0-9][a-z0-9_-]*$/.test(short))
+		throw new Error(`plugin "${name}": ${JSON.stringify(short)} is no short name (lowercase [a-z0-9_-])`);
+}

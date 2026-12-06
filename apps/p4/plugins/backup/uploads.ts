@@ -21,7 +21,6 @@ import {
 	type FacetHost,
 	int,
 	invalid,
-	local,
 	type MessageData,
 	method,
 	obj,
@@ -49,6 +48,7 @@ import {
 	UploadId,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { backupPlugin } from "./plugin.ts";
 import { BackupStore } from "./store.ts";
 import { StreamedUpload } from "./streamed-upload.ts";
 import { BackupTargets, type BackupTargetType, type OpenTarget, openChoice } from "./targets.ts";
@@ -57,7 +57,7 @@ import { BackupTargets, type BackupTargetType, type OpenTarget, openChoice } fro
 const BeginArgs = obj({ session: SessionId, after: int(), to: int(), archive: opt(bool()), copy: opt(CopyId) });
 
 /** The uploads of every session's slots, by session: `SessionBackup`'s methods with the session filled in. */
-export const Uploads = local("backup.uploads", {
+export const Uploads = backupPlugin.local("uploads", {
 	version: 1,
 	params: {},
 	members: {

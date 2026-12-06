@@ -18,6 +18,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { type InterfaceEntry, type RegisteredKind, ThingInterfaces, ThingKinds } from "./contract.server.ts";
 import { contradicts, historyOf, type ThingInterface } from "./interface.ts";
+import { thingsPlugin } from "./plugin.ts";
 
 /** Registers `face`'s owner on `host`: its history in `ThingInterfaces`, from an object of its own (`<name>.kind`). */
 export function thingInterface(host: FacetHost<P4Principal>, face: ThingInterface): void {
@@ -82,7 +83,7 @@ export function interfaceReports(
  * Tells, from a host-lifetime object of the things plugin, each of `interfaceReports` once per pair of registrations.
  */
 export function serveInterfaceReports(host: FacetHost<P4Principal>): void {
-	contribute(host, "things.interface-reports", (self) => {
+	contribute(host, thingsPlugin.id("interface-reports"), (self) => {
 		const kinds = self.registry(ThingKinds);
 		const owners = self.registry(ThingInterfaces);
 		// Keyed by both registrations: a re-registration of either is told again; a gone one's entries go with it.

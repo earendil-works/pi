@@ -23,7 +23,6 @@ import {
 	type Ctx,
 	type FacetHost,
 	invalid,
-	local,
 	NO_TIME,
 	nul,
 	type OrderedValueObserver,
@@ -53,6 +52,7 @@ import { NO_KIND } from "./contract.ts";
 import { LineInfo } from "./line-infos.ts";
 import type { Makes } from "./makes.ts";
 import { messages } from "./messages.ts";
+import { thingsPlugin } from "./plugin.ts";
 import { Workspace, type WorkspaceInfo } from "./workspace.ts";
 import type { Ref } from "./world-view.ts";
 import type { ViewHold } from "./world-views.ts";
@@ -61,7 +61,7 @@ import type { ViewHold } from "./world-views.ts";
 type WorkspaceAdmitted = { readonly granted: TickName<typeof Workspace>[]; readonly workspace: WorkspaceId };
 
 /** A workspace's line as `Workspace.info` follows it, from the World's line cache (`line-infos.ts`). */
-const WorkspaceLineInfo = local("things.workspace-line", {
+const WorkspaceLineInfo = thingsPlugin.local("workspace-line", {
 	version: 1,
 	params: { workspace: WorkspaceId },
 	members: { line: union([LineInfo, nul()]) },
@@ -71,7 +71,7 @@ const WorkspaceLineInfo = local("things.workspace-line", {
  * The workspaces right below one as one caller sees them (`Workspace.children`): the World's children view of that
  * workspace and viewer, its rows the cached lines projected for the caller (present or inert).
  */
-const ChildRows = local("things.child-rows", {
+const ChildRows = thingsPlugin.local("child-rows", {
 	version: 1,
 	params: { workspace: WorkspaceId, callerKey: CallerKey },
 	members: { rows: ChildRowOrder },

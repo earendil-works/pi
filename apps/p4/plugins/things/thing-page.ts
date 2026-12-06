@@ -8,7 +8,6 @@
 
 import {
 	type Contract,
-	defineRegistry,
 	type FacetSelf,
 	type KindName,
 	type MessageData,
@@ -37,6 +36,7 @@ import type { MakeProps } from "./hooks.ts";
 import type { InterfaceIdentity, ThingInterface } from "./interface.ts";
 import type { InterfaceRef } from "./interface-ref.ts";
 import type { AnyKind, IdOf, KindInfo } from "./kind.ts";
+import { thingsPlugin } from "./plugin.ts";
 import { useErrorText } from "./texts.ts";
 import { useThingAs } from "./thing-as-page.ts";
 import { type HostedEntry, hostedEntry, type ViewOf, type WorkspaceEntry, type WorkspaceViewProps } from "./views.ts";
@@ -135,8 +135,8 @@ export type ThingPage = {
 };
 
 /** Every kind's page entry, by kind name (the first by plugin name wins a kind; a second is reported). */
-export const ThingPages = defineRegistry<readonly ThingPage[], ReadonlyMap<string, TableItem<ThingPage>>>(
-	"things.pages",
+export const ThingPages = thingsPlugin.registry<readonly ThingPage[], ReadonlyMap<string, TableItem<ThingPage>>>(
+	"pages",
 	{ version: 1 },
 );
 
@@ -144,8 +144,8 @@ export const ThingPages = defineRegistry<readonly ThingPage[], ReadonlyMap<strin
 export type PluginTitle = { readonly title: MessageData; readonly Icon: ComponentType };
 
 /** The plugins' titles by plugin name; a plugin contributes its own once (`pluginTitle`). */
-export const PluginTitles = defineRegistry<PluginTitle, ReadonlyMap<string, TableItem<PluginTitle>>>(
-	"things.plugin-titles",
+export const PluginTitles = thingsPlugin.registry<PluginTitle, ReadonlyMap<string, TableItem<PluginTitle>>>(
+	"plugin-titles",
 	{ version: 1 },
 );
 
@@ -420,10 +420,10 @@ export type WorkspacePage = {
 };
 
 /** Every workspace kind's page entry, by kind name (the first by plugin name wins a kind; a second is reported). */
-export const WorkspacePages = defineRegistry<readonly WorkspacePage[], ReadonlyMap<string, TableItem<WorkspacePage>>>(
-	"things.workspace-pages",
-	{ version: 1 },
-);
+export const WorkspacePages = thingsPlugin.registry<
+	readonly WorkspacePage[],
+	ReadonlyMap<string, TableItem<WorkspacePage>>
+>("workspace-pages", { version: 1 });
 
 /**
  * Tells the page how to name, make and show workspaces of workspace kind `Kind` (target §8), and how its fixed things'
@@ -467,10 +467,10 @@ export type InterfaceHeading = {
 };
 
 /** The interfaces' headings by interface name: each plugin's, by plugin name (`headingOf` picks the owner's). */
-export const InterfaceHeadings = defineRegistry<
+export const InterfaceHeadings = thingsPlugin.registry<
 	readonly InterfaceHeading[],
 	ReadonlyMap<string, readonly TableItem<InterfaceHeading>[]>
->("things.interface-headings", { version: 1 });
+>("interface-headings", { version: 1 });
 
 /**
  * Gives the add dialog the heading of `Interface`'s group: counted only from the plugin that owns the interface (the
@@ -534,10 +534,10 @@ export type InterfaceViewSet = {
 };
 
 /** The interface-wide views by interface name: each plugin's, by plugin name, all offered. */
-export const InterfaceViews = defineRegistry<
+export const InterfaceViews = thingsPlugin.registry<
 	readonly InterfaceViewSet[],
 	ReadonlyMap<string, readonly TableItem<InterfaceViewSet>[]>
->("things.interface-views", { version: 1 });
+>("interface-views", { version: 1 });
 
 /**
  * Offers `views` for every thing implementing `Interface`, beside its kind's own views: from any plugin, one entry per

@@ -19,6 +19,7 @@ import {
 	union,
 } from "@earendil-works/p4/v1";
 import type { ConversationId, InputEntry, UserInput } from "@earendil-works/pi-durable";
+import { harnessPlugin } from "./plugin.ts";
 
 /** Durable's `ConversationId` as decimal text: a conversation's one spelling outside Durable (as on main). */
 export const ConversationKey = str<ConversationKey>({ max: 20, pattern: "^[1-9][0-9]*$" });
@@ -27,7 +28,7 @@ export const ConversationKey = str<ConversationKey>({ max: 20, pattern: "^[1-9][
  * A conversation's key (see `ConversationKey`): made only by `conversationKey`. Its brand's name is the harness's own
  * (`<plugin>.<noun>`), so another plugin's conversation id never passes for it.
  */
-export type ConversationKey = Brand<string, "harness.conversation">;
+export type ConversationKey = Brand<string, "@earendil-works/p4-harness.conversation">;
 
 /** The key of Durable's conversation `id`. */
 export function conversationKey(id: ConversationId): ConversationKey {
@@ -75,7 +76,7 @@ export type ModelChoice = Static<typeof ModelChoice>;
  * The entry kind of every input the harness places (Durable's input entry: its `model` is the input's user message,
  * its data `InputData`). A `pi.user` entry is Durable's own: a hook's continuation.
  */
-export const INPUT_ENTRY = "harness.input";
+export const INPUT_ENTRY = harnessPlugin.id("input");
 
 /**
  * Who sent an input, by what renders at once and the id for later lookups: a person (their id, and their name when

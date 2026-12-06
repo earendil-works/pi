@@ -15,7 +15,6 @@ import {
 	obj,
 	oneOf,
 	PluginName,
-	remote,
 	Server,
 	SessionId,
 	type Static,
@@ -23,6 +22,7 @@ import {
 	union,
 	whileFollowed,
 } from "@earendil-works/p4/v1";
+import { controlPlugin } from "./plugin.ts";
 
 /**
  * One plugin's failure on one host: Chord's message as Chord formats it (`file:line:column: text` where located), a
@@ -125,7 +125,7 @@ export type PluginMarks = Static<typeof PluginMarks>;
  * current failures, `lastApply` the last apply as recorded (history: a host it names may have restarted since);
  * `apply()` runs the base's one apply path and answers its record's number, the record itself arriving as `lastApply`.
  */
-export const ControlPlugins = remote("control.plugins", {
+export const ControlPlugins = controlPlugin.remote("plugins", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),

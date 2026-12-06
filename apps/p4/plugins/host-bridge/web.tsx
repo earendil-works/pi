@@ -5,11 +5,12 @@
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
 import { LinkBase } from "./contract.web.ts";
 import { pageBridge } from "./page-bridge.ts";
+import { hostBridgePlugin } from "./plugin.ts";
 import { withdrawLayout } from "./safe-areas.ts";
 
 export default defineFacet((host) => {
 	host.serve(LinkBase, { compose: ([first]) => first?.value ?? null });
-	contribute(host, "host-bridge.page", (self) => {
+	contribute(host, hostBridgePlugin.id("page"), (self) => {
 		const linkBase = self.writable<string | null>(null);
 		self.contribute(LinkBase, linkBase);
 		self.open(

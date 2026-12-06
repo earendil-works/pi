@@ -36,9 +36,13 @@ import {
 	unknown,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { thingsPlugin } from "./plugin.ts";
+
+/** The things plugin's package name: the source of what it writes itself (Pi, the owner's person). */
+export const THINGS_PLUGIN: PluginName = thingsPlugin.name;
 
 /** The `Workspace` contract's name: the kind a workspace's own tick rows are of (a workspace is no thing). */
-export const WORKSPACE_KIND = "things.workspace" as KindName;
+export const WORKSPACE_KIND = thingsPlugin.id("workspace") as string as KindName;
 
 /** No kind: what names none where a kind name is asked (no interface implemented, a filter of every kind). */
 export const NO_KIND = "" as KindName;
@@ -52,15 +56,25 @@ export const TickFor = oneOf("agents", "people", "all");
 /** Whom a tick can be given (see `TickFor`). */
 export type TickFor = Static<typeof TickFor>;
 
-/** The things plugin's package name: the source of what it writes itself (Pi, the owner's person). */
-export const THINGS_PLUGIN = "@earendil-works/p4-things" as PluginName;
-
 /**
  * The plugin that contributed registry row `item`: Chord's registry rows name it as text (a package name), so this is
  * where the things layer reads one as a `PluginName`.
  */
 export function pluginOf(item: { readonly plugin: string }): PluginName {
 	return item.plugin as PluginName;
+}
+
+/**
+ * The refusal of a registration by plugin `plugin` declaring name `name` (target §2, "Names": only package P declares
+ * `P.<short>`): what the registration throws or reports, or `undefined` when `name` is `plugin`'s.
+ */
+export function foreignName(plugin: string, name: string): string | undefined {
+	return packageOf(name) === plugin ? undefined : `${plugin} registers ${name}: not its package`;
+}
+
+/** The package a declared name belongs to: everything before its last dot (a short name holds none). */
+export function packageOf(name: string): string {
+	return name.slice(0, Math.max(name.lastIndexOf("."), 0));
 }
 
 /**

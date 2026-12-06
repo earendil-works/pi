@@ -1,7 +1,8 @@
 // The server-only API for storing secret bytes for things, retrieving them by opaque token, and rejecting stale
 // replacements.
 
-import { bytes, type Context, local, method, obj, opt, type Reference, str, ThingId } from "@earendil-works/p4/v1";
+import { bytes, type Context, method, obj, opt, type Reference, str, ThingId } from "@earendil-works/p4/v1";
+import { secretsPlugin } from "./plugin.ts";
 
 /** The largest plaintext secret value accepted by the shared API. */
 export const MAX_SECRET_VALUE_BYTES = 64 * 1024;
@@ -22,7 +23,7 @@ const SecretWrite = obj({ token: SecretToken, revision: Revision });
  * Server-only secret storage. `thing` is the ordinary thing whose lifecycle controls the secret; workers and pages
  * cannot hold this contract.
  */
-export const Secrets = local("secrets.secrets", {
+export const Secrets = secretsPlugin.local("secrets", {
 	version: 2,
 	params: {},
 	members: {

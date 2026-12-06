@@ -10,12 +10,13 @@
 // duplicates"). How devices get their ids (ERNDL-731) decides whether this file stays.
 
 import { randomUUID } from "node:crypto";
-import { type Context, type FacetHost, local, type P4Principal } from "@earendil-works/p4/v1";
+import type { Context, FacetHost, P4Principal } from "@earendil-works/p4/v1";
 import { type ExecutionEnv, NodeExecutionEnv, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { DeviceId } from "./contract.ts";
+import { backupPlugin } from "./plugin.ts";
 
 /** This Pi server's device id: read or made when the object starts, before it goes live. */
-export const BackupDevice = local("backup.device", { version: 1, params: {}, members: { device: DeviceId } });
+export const BackupDevice = backupPlugin.local("device", { version: 1, params: {}, members: { device: DeviceId } });
 
 /** Serves `BackupDevice` on `host`: a failure to read the id fails the object, and the next hold tries again. */
 export function serveDevice(host: FacetHost<P4Principal>): void {

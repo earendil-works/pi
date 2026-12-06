@@ -3,9 +3,10 @@
 // `addMember` and `removeMember`, given by its one tick `change`. Who sees a group and who passes the manager check is
 // `group-object.ts`'s. Data only: every host imports it, and `/v1` promises `Group`.
 
-import { GroupId, listOf, method, obj, PersonId, remote, Server, type Static, str } from "@earendil-works/p4/v1";
+import { GroupId, listOf, method, obj, PersonId, Server, type Static, str } from "@earendil-works/p4/v1";
 import { ManagedBy, Source } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { thingsPlugin } from "./plugin.ts";
 
 /** A group as those who may see it see it: its name and who changes its members (neither changes once made). */
 export const GroupInfo = obj({ group: GroupId, name: str(), managedBy: ManagedBy });
@@ -20,7 +21,7 @@ export const GroupMember = obj({ person: PersonId, name: str(), source: Source }
 export type GroupMember = Static<typeof GroupMember>;
 
 /** A group: its info and members for whoever may see it; members changed by whoever passes its manager check. */
-export const Group = remote("things.group", {
+export const Group = thingsPlugin.remote("group", {
 	version: 1,
 	params: { group: GroupId },
 	hostAddress: () => Server(),

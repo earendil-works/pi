@@ -20,7 +20,6 @@ import {
 	type Context,
 	contribute,
 	type FacetHost,
-	local,
 	method,
 	nul,
 	type P4Principal,
@@ -40,6 +39,7 @@ import {
 } from "@earendil-works/p4/v1/server";
 import { BackupStatus } from "./contract.ts";
 import { BackupDevice } from "./device.ts";
+import { backupPlugin } from "./plugin.ts";
 import { BackupStore } from "./store.ts";
 import { StoreUploads } from "./store-uploads.ts";
 import { BackupTargets } from "./targets.ts";
@@ -47,7 +47,7 @@ import { BackupUploader } from "./uploader.ts";
 import { openOwnersTarget, Uploads } from "./uploads.ts";
 
 /** The server store's backup: where it stands, and one upload now (the relay's, before a session's slot). */
-export const ServerBackup = local("backup.server", {
+export const ServerBackup = backupPlugin.local("server", {
 	version: 1,
 	params: {},
 	members: {
@@ -114,7 +114,7 @@ export function serveServerBackup(host: FacetHost<P4Principal>): void {
 	});
 
 	// The server store's backup runs from the start, not once something asks for it.
-	contribute(host, "backup.server-run", (self) => {
+	contribute(host, backupPlugin.id("server-run"), (self) => {
 		const server = self.get(ServerBackup, {});
 		self.onLive(async (ctx) => {
 			const watch = await server.status.watch(ctx);

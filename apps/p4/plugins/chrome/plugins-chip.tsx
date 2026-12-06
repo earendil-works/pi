@@ -39,7 +39,7 @@ export function usePluginsChip(): ChipState {
 }
 
 /** Super Admin's app id: its registration's (the chrome names it here, the admin plugin being no import of its). */
-const ADMIN_APP = "admin.app" as ViewId;
+const ADMIN_APP = "@earendil-works/p4-admin.app" as ViewId;
 
 /** Super Admin's Plugins tab, in the home form (the app's id and the tab's key are Super Admin's, ERNDL-1274). */
 const PLUGINS_TAB = homePath(["plugins"], ADMIN_APP);

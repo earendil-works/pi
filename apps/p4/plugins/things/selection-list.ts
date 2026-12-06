@@ -17,7 +17,6 @@ import {
 	deny,
 	type FacetHost,
 	type KindName,
-	local,
 	type OrderedValueObserver,
 	type P4Principal,
 	SelectionList,
@@ -41,6 +40,7 @@ import {
 } from "./contract.server.ts";
 import type { Caller } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { thingsPlugin } from "./plugin.ts";
 import type { Selection, SelectionSpec } from "./selection-spec.ts";
 import type { WorkspaceKindInfo } from "./workspace.ts";
 import type { SelectionViewer } from "./world.ts";
@@ -64,7 +64,7 @@ const PAGE = 50;
  * The rows of a registered Selection as `callerKey` (a person's or the server's) sees it under `workspace`: the World's
  * view of that key, one source for every screen asking it (each screen's list keeps its own windows over it).
  */
-const SelectionSource = local("things.selection-source", {
+const SelectionSource = thingsPlugin.local("selection-source", {
 	version: 2,
 	params: { selection: str(), workspace: WorkspaceId, callerKey: CallerKey },
 	members: { rows: SelectionRowOrder },

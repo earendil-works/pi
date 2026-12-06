@@ -12,12 +12,12 @@ import {
 	obj,
 	oneOf,
 	opt,
-	remote,
 	Server,
 	SignInId,
 	type Static,
 	str,
 } from "@earendil-works/p4/v1";
+import { signInPlugin } from "./plugin.ts";
 
 /**
  * One of the caller's sign-ins: its id, the provider it came through and that provider's title (`via`, as people read
@@ -43,7 +43,7 @@ export type MySignIn = Static<typeof MySignIn>;
  * it says nothing of the device's own: a page knows its sign-in by its token (`pageSignIn`). A person's only: a worker
  * or the server is refused.
  */
-export const MySignIns = remote("sign-in.mine", {
+export const MySignIns = signInPlugin.remote("mine", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),

@@ -12,7 +12,6 @@ import {
 	bool,
 	type Context,
 	type Ctx,
-	defineDocument,
 	int,
 	type JobCtx,
 	type JobHandle,
@@ -31,6 +30,7 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import type { KindHook } from "./contract.server.ts";
+import { thingsPlugin } from "./plugin.ts";
 
 /**
  * A run's tries of work that throws (how many failed, and the last failure's text), and whether it passed its crash
@@ -39,7 +39,7 @@ import type { KindHook } from "./contract.server.ts";
 const Retries = obj({ attempts: int(), error: opt(str()), passed: opt(bool()) });
 
 /** The state document of a job whose run retries (`retrying`), persisted with the run. */
-export const RetryState = defineDocument("things.job.retry", {
+export const RetryState = thingsPlugin.document("job-retry", {
 	schema: Retries,
 	version: 1,
 	initial: () => ({ attempts: 0 }),

@@ -3,19 +3,13 @@
 // get a session with models without a sign-in. Its make input is the script (each request's answer, in turn; the last
 // one repeats); its data is its own store's (`server.ts`).
 
-import {
-	arr,
-	defineThing,
-	type ModelId,
-	ModelProviderV1,
-	obj,
-	opt,
-	type ProviderTypeId,
-	str,
-} from "@earendil-works/p4/v1";
+import { arr, type ModelId, ModelProviderV1, obj, opt, type ProviderTypeId, plugin, str } from "@earendil-works/p4/v1";
+
+/** The maker of the test model provider's names (its package's, target §2 "Names"). */
+export const fauxPlugin = plugin("p4-test-model-provider");
 
 /** The test model provider kind. */
-export const FauxModelProvider = defineThing("test-models.faux", {
+export const FauxModelProvider = fauxPlugin.thing("faux", {
 	implements: ModelProviderV1,
 	version: 1,
 	makers: "people",

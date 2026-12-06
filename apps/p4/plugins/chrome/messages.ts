@@ -2,13 +2,14 @@
 // View menu and sheet, the Plugins chip, the connection, the account menu, the corner button, `/me` and its sign-ins,
 // the page's notes and what a view that throws shows.
 
-import { defineMessages, formatTime } from "@earendil-works/p4/v1";
+import { formatTime } from "@earendil-works/p4/v1";
+import { chromePlugin } from "./plugin.ts";
 
 /** How a sign-in's times show: one options object, so Chord keeps one formatter for it per reader's language. */
 const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
 /** The chrome's messages, by key. */
-export const messages = defineMessages("chrome", {
+export const messages = chromePlugin.messages({
 	en: {
 		wordmark: "Pi",
 		home: "Home",

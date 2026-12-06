@@ -1,5 +1,5 @@
 // Marks (target §14, "Row facts, summaries and marks"): a person's own facts about a row (pinned, read up to), an open
-// set each plugin declares (`defineMark("coding.pinned", bool(), false)`: namespaced by the plugin, typed by its
+// set each plugin declares (`plugin(...).mark("pinned", bool(), false)`: named by the plugin's package, typed by its
 // schema, with the value a row has when nothing is stored). The things store keeps every set mark in one table
 // (`things.marks`): no row is a mark at its fallback. Marks are private: only their person sets them (`MyMarks`) and
 // only that person's lists read them. A plugin's marks stay stored when it is uninstalled; no list can name a mark
@@ -12,7 +12,6 @@ import {
 	method,
 	obj,
 	PersonId,
-	remote,
 	type Schema,
 	Server,
 	type Static,
@@ -21,12 +20,13 @@ import {
 	unknown,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { thingsPlugin } from "./plugin.ts";
 
 /** A mark's fallback: a flag, a number or a text (what a row has when no value is stored). */
 export type MarkValue = boolean | number | string;
 
 /**
- * A declared mark: its name (`<plugin>.<mark>`), its schema, its fallback, and whether it only rises (`rises`: a number
+ * A declared mark: its name (`<package>.<mark>`), its schema, its fallback, and whether it only rises (`rises`: a number
  * mark whose set below the stored value is refused).
  */
 export type Mark<T extends MarkValue = MarkValue> = {
@@ -39,14 +39,11 @@ export type Mark<T extends MarkValue = MarkValue> = {
 /** How a mark is declared beyond its schema: `rises` for a number mark that only rises (a read-at). */
 export type MarkOptions = { readonly rises?: true };
 
-/** A mark's name: a plugin's name, a dot, the mark's (lowercase words joined by `-`). */
-const MARK_NAME = /^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/;
-
 /**
- * Declares mark `name` of `schema` (a flag, a number or a text: marks are what a person notes about a row, never
- * content), `fallback` when nothing is stored; `options.rises` for a number mark that only rises. Checked here what
- * types can't state: the name's shape, and that a rising mark's schema is a number's (`int()` or `num()`: the
- * declaration's policy; that the fallback is a value of the schema is checked where the mark is registered,
+ * Declares mark `name` (`<package>.<mark>`, made by `plugin(...).mark`) of `schema` (a flag, a number or a text:
+ * marks are what a person notes about a row, never content), `fallback` when nothing is stored; `options.rises` for a
+ * number mark that only rises. Checked here what types can't state: that a rising mark's schema is a number's (`int()`
+ * or `num()`: the declaration's policy; that the fallback is a value of the schema is checked where the mark is registered,
  * `serveMarks`: shared code has no validator).
  */
 export function defineMark<S extends Schema<MarkValue>>(
@@ -55,7 +52,6 @@ export function defineMark<S extends Schema<MarkValue>>(
 	fallback: Static<S>,
 	options: MarkOptions = {},
 ): Mark<Static<S>> {
-	if (!MARK_NAME.test(name)) throw new Error(`defineMark: "${name}" is no <plugin>.<mark>`);
 	const rises = options.rises === true;
 	// A schema is plain JSON Schema: its `type` says whether it holds numbers.
 	if (rises && schema.type !== "integer" && schema.type !== "number")
@@ -72,7 +68,7 @@ export function defineMark<S extends Schema<MarkValue>>(
  * oracle), and for a rising mark a value below the one stored (`invalid` with the message key `markBelow`; one equal
  * to it writes nothing).
  */
-export const MyMarks = remote("things.my-marks", {
+export const MyMarks = thingsPlugin.remote("my-marks", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),

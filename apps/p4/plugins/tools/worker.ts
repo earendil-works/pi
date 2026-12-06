@@ -17,6 +17,7 @@ import {
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
 import { CodingToolsKind } from "./contract.ts";
+import { toolsPlugin } from "./plugin.ts";
 
 /** A coding tools thing the agent holds. */
 type Held = HeldThing<typeof CodingToolsKind>;
@@ -30,7 +31,7 @@ type DurableTool = NonNullable<Extension["tools"]>[number];
 export default defineFacet((host) => {
 	// The part reads `WorkerRuntime`: a registry is read from an object's `self` (a facet's setup only contributes), so
 	// the part comes from a host-lifetime object of its own.
-	contribute(host, "tools.coding-part", (self) => {
+	contribute(host, toolsPlugin.id("coding-part"), (self) => {
 		const { images } = self.registry(WorkerRuntime).value;
 		thingHarness(self, CodingToolsKind, (things) => {
 			const nearest = things.at(-1);

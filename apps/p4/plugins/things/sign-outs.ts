@@ -6,7 +6,6 @@
 
 import {
 	arr,
-	defineJob,
 	type JobHandle,
 	obj,
 	type P4Principal,
@@ -19,6 +18,7 @@ import {
 } from "@earendil-works/p4/v1";
 import type { SignOut } from "./contract.server.ts";
 import { CHAINED, chainOnRestartLimit, passCrashGate, RetryState, retrying } from "./jobs.ts";
+import { thingsPlugin } from "./plugin.ts";
 
 /** The persons a commit removed, whose sign-ins end. */
 export const SignOutArgs = obj({ persons: arr(PersonId), ...CHAINED });
@@ -27,7 +27,7 @@ export const SignOutArgs = obj({ persons: arr(PersonId), ...CHAINED });
 export type SignOutArgs = Static<typeof SignOutArgs>;
 
 /** The sign-ins of removed persons ended (see the file's head). */
-export const SignOutJob = defineJob("things.sign-out", {
+export const SignOutJob = thingsPlugin.job("sign-out", {
 	version: 1,
 	args: SignOutArgs,
 	result: obj({}),

@@ -22,7 +22,6 @@ import {
 	opt,
 	ordered,
 	PartyKey,
-	remote,
 	Server,
 	type Static,
 	str,
@@ -32,6 +31,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { Party, TickFor } from "./contract.ts";
 import { MessageValue } from "./kinds-view.ts";
+import { thingsPlugin } from "./plugin.ts";
 
 /** A cell's own value here: none, given, withheld (its manual row). */
 export const CellValue = oneOf("none", "given", "withheld");
@@ -111,7 +111,7 @@ export const LineOrder = ordered(Line, { key: ["partyKey"], order: ["rank", "unn
  * The Who may table of `thing` (the workspace itself when it is `workspace`) in `workspace`, for one screen (`screen`),
  * with the lines of persons, groups and named agents as asked (Everyone here and Agents always).
  */
-export const WhoMay = remote("things.who-may", {
+export const WhoMay = thingsPlugin.remote("who-may", {
 	version: 1,
 	params: {
 		workspace: WorkspaceId,

@@ -26,11 +26,12 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import { ChunkedRemote } from "./chunked-remote.ts";
 import { SessionBackup } from "./contract.ts";
+import { backupPlugin } from "./plugin.ts";
 import { StoreUploads } from "./store-uploads.ts";
 import { BackupUploader } from "./uploader.ts";
 
 export default defineFacet((host) => {
-	contribute(host, "backup.outbox", (self) => {
+	contribute(host, backupPlugin.id("outbox"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
 		const backup = self.get(SessionBackup, {});
 		self.on(backup.enabled, async ({ value }, ctx) => {
@@ -38,7 +39,7 @@ export default defineFacet((host) => {
 		});
 	});
 
-	contribute(host, "backup.uploads", (self) => {
+	contribute(host, backupPlugin.id("uploads"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
 		const backup = self.get(SessionBackup, {});
 		const harness = self.registry(SessionHarness);

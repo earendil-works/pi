@@ -7,26 +7,15 @@
 // machines a caller is let in on there, whole, each with whether the machine rule lets them use it and whether the
 // agents may work there. Data only: every facet imports it, and `/v1` promises it.
 
-import {
-	arr,
-	bool,
-	defineInterface,
-	defineThing,
-	type IdOf,
-	obj,
-	oneOf,
-	remote,
-	Server,
-	str,
-	WorkspaceId,
-} from "@earendil-works/p4/v1";
+import { arr, bool, type IdOf, obj, oneOf, Server, str, WorkspaceId } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
+import { environmentsPlugin } from "./plugin.ts";
 
 /** Whether a machine can be used now. */
 export const MachineStatus = oneOf("ready", "unavailable");
 
 /** What every machine is: its status, and the people's and the agents' ticks on it. */
-export const MachineV1 = defineInterface("environments.machine", {
+export const MachineV1 = environmentsPlugin.interface("machine", {
 	version: 1,
 	// Plain: everyone let in sees it.
 	state: { status: MachineStatus },
@@ -43,7 +32,7 @@ export const MachineV1 = defineInterface("environments.machine", {
 export type MachineId = IdOf<typeof MachineV1>;
 
 /** This device: the machine p4 runs on, one per Pi, made by this plugin in Pi (made again if deleted). */
-export const ThisDevice = defineThing("environments.this-device", {
+export const ThisDevice = environmentsPlugin.thing("this-device", {
 	implements: MachineV1,
 	version: 1,
 	makers: "plugin",
@@ -68,7 +57,7 @@ export const MachineRow = obj({
  * The machines a caller is let in on in `workspace`, of every kind implementing `environments.machine`, whole and live,
  * in id order (`useMachines` sorts them by name). For a person or an agent present in `workspace`.
  */
-export const Machines = remote("environments.machines", {
+export const Machines = environmentsPlugin.remote("machines", {
 	version: 1,
 	params: { workspace: WorkspaceId },
 	hostAddress: () => Server(),

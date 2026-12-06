@@ -8,13 +8,11 @@
 import {
 	arr,
 	type Ctx,
-	defineTable,
 	eq,
 	type FacetHost,
 	idOf,
 	inArray,
 	json,
-	local,
 	type MachineId,
 	method,
 	obj,
@@ -30,13 +28,14 @@ import {
 } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";
 import { SessionDefaults, SessionDefaultsId, SessionDefaultsKind } from "./contract.ts";
+import { sessionsPlugin } from "./plugin.ts";
 import { machineOf, providerOf } from "./tables.ts";
 
 /**
  * Each defaults thing's values, and the things they name (`machine`, `provider`: `NO_MACHINE`, `NO_PROVIDER` for none;
  * indexes `by_machine`, `by_provider`).
  */
-const Rows = defineTable("sessions.defaults", {
+const Rows = sessionsPlugin.table("defaults", {
 	version: 1,
 	columns: {
 		sessionDefaults: SessionDefaultsId,
@@ -59,7 +58,7 @@ export const DefaultsNames = obj({
 export type DefaultsNames = Static<typeof DefaultsNames>;
 
 /** The defaults things' values: one by thing, and the writes. Server code of this plugin only: it checks no caller. */
-export const DefaultsStore = local("sessions.defaults-store", {
+export const DefaultsStore = sessionsPlugin.local("defaults-store", {
 	version: 1,
 	params: {},
 	members: {

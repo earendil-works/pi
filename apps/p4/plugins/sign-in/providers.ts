@@ -7,6 +7,7 @@
 import { contribute, type FacetHost, keyedEntries, type P4Principal } from "@earendil-works/p4/v1";
 import { Http, type HttpRoute } from "@earendil-works/p4/v1/server";
 import { SIGN_IN_PREFIX, SignInProviders } from "./contract.server.ts";
+import { signInPlugin } from "./plugin.ts";
 
 /** The methods a provider's routes may answer. */
 const METHODS = ["GET", "POST"] as const;
@@ -19,7 +20,7 @@ export function serveProviders(host: FacetHost<P4Principal>): void {
 			return new Map([...byName].map(([name, { value }]) => [name, value] as const));
 		},
 	});
-	contribute(host, "sign-in.routes", (self) => {
+	contribute(host, signInPlugin.id("routes"), (self) => {
 		const providers = self.registry(SignInProviders);
 		// One route per method under the prefix, dispatched at each request to the provider registered now: a
 		// provider's routes come and go with it, and a name no provider contributes gets 404.

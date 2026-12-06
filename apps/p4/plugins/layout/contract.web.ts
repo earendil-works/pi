@@ -5,10 +5,13 @@
 // grid's storage, per person, device and host (`useStoredGrid`). Dragging and resizing are the component's; which panes
 // close, and what the history does then, is the host's (`onClose`). `/v1/web` re-exports this file.
 
-import { defineComponent } from "@earendil-works/p4/v1/web";
+import { plugin } from "@earendil-works/p4/v1/web";
 import type { ReactNode } from "react";
 import type { PaneDrop } from "./pane-drag.ts";
 import type { PaneEdge, PaneGroupId, PaneId, PaneNode } from "./tree.ts";
+
+/** The plugin's names on the page: its component tokens. */
+const layoutWeb = plugin("@earendil-works/p4-layout");
 
 export { type StoredGrid, useStoredGrid } from "./grid-store.ts";
 export { type PaneDrop, startPaneDrag } from "./pane-drag.ts";
@@ -70,4 +73,4 @@ export type PaneLayoutProps = {
  * neighbour. Both show the same tree. Layouts nest: each takes drops only on its own groups, and a swipe acts on the
  * innermost.
  */
-export const PaneLayout = defineComponent<PaneLayoutProps>("layout.panes");
+export const PaneLayout = layoutWeb.component<PaneLayoutProps>("panes");

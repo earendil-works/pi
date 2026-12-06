@@ -10,7 +10,6 @@ import {
 	type Brand,
 	bool,
 	defineColumns,
-	defineTable,
 	EpochMs,
 	eq,
 	evolveTable,
@@ -39,9 +38,10 @@ import {
 	sourceKey,
 	takenByRemoveMember,
 } from "./contract.ts";
+import { thingsPlugin } from "./plugin.ts";
 
 /** A person's id and name, joined to their memberships' rows (a group's members, with names). */
-export const PersonColumns = defineColumns("things.person-columns", {
+export const PersonColumns = defineColumns(thingsPlugin.id("person-columns"), {
 	columns: { person: PersonId, name: str() },
 	key: ["person"],
 });
@@ -50,7 +50,7 @@ export const PersonColumns = defineColumns("things.person-columns", {
  * Every person: name, the owner flag (1: an owner; an index column, so an int), who made them. By owner; by maker (the
  * persons a source made go with it when nothing else is left of them).
  */
-export const Persons = defineTable("things.persons", {
+export const Persons = thingsPlugin.table("persons", {
 	version: 1,
 	columns: {
 		person: PersonId,
@@ -65,13 +65,13 @@ export const Persons = defineTable("things.persons", {
 });
 
 /** A group's id, name, manager's key and whether it is outside, joined to its members' rows. */
-export const GroupColumns = defineColumns("things.group-columns", {
+export const GroupColumns = defineColumns(thingsPlugin.id("group-columns"), {
 	columns: { group: GroupId, name: str(), managedByKey: ManagedByKey, outside: bool() },
 	key: ["group"],
 });
 
 /** Every group: name, who changes its members, whether it is outside. By manager (its cleanup). */
-export const Groups = defineTable("things.groups", {
+export const Groups = thingsPlugin.table("groups", {
 	version: 1,
 	columns: {
 		group: GroupId,
@@ -87,7 +87,7 @@ export const Groups = defineTable("things.groups", {
 });
 
 /** A person in a group, as one source put them there (two sources: two rows). By person; by source. */
-export const GroupMembers = defineTable("things.group-members", {
+export const GroupMembers = thingsPlugin.table("group-members", {
 	version: 1,
 	columns: { group: GroupId, person: PersonId, source: json(SourceSchema, { version: 1 }), sourceKey: SourceKey },
 	key: ["group", "person", "sourceKey"],
@@ -95,7 +95,7 @@ export const GroupMembers = defineTable("things.group-members", {
 });
 
 /** The machine's owner (row `owner`): the person the store made at its first start, whom the owner link signs in as. */
-export const OwnerMark = defineTable("things.owner", {
+export const OwnerMark = thingsPlugin.table("owner", {
 	version: 1,
 	columns: { mark: str(), person: PersonId },
 	key: ["mark"],
@@ -105,7 +105,7 @@ export const OwnerMark = defineTable("things.owner", {
  * An invite link as first stored: the name its new person was made with (`name`); the rest as in `Invites`. Kept as
  * the start of the table's history: a store written by it migrates to the newest version when the store opens.
  */
-export const InvitesV1 = defineTable("things.invites", {
+export const InvitesV1 = thingsPlugin.table("invites", {
 	version: 1,
 	columns: {
 		invite: str<InviteId>(),
@@ -137,7 +137,7 @@ export const InvitesV1 = defineTable("things.invites", {
 export const Invites = evolveTable(InvitesV1, (t) => t.rename("name", "note"));
 
 /** An invite link's id (`<invite>.<secret>` is the link): made by `InviteWrites.create`. */
-export type InviteId = Brand<string, "things.invite">;
+export type InviteId = Brand<string, "@earendil-works/p4-things.invite">;
 
 /** A new person's id: the one place a person's id is made. */
 function newPerson(): PersonId {

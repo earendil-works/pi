@@ -2,13 +2,14 @@
 // heading, the notebook view's and Settings part's texts, and the refusals a person can cause. Imported by the kind,
 // the store and every facet that renders.
 
-import { defineMessages, formatTime } from "@earendil-works/p4/v1";
+import { formatTime } from "@earendil-works/p4/v1";
+import { notesPlugin } from "./plugin.ts";
 
 /** How `written` shows a note's time: one options object, so Chord keeps one formatter for it per reader's language. */
 const WRITTEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
 /** The notes plugin's texts, by key. */
-export const messages = defineMessages("notes", {
+export const messages = notesPlugin.messages({
 	en: {
 		plugin: "Notes",
 		kindTitle: "Notebook",

@@ -3,10 +3,10 @@
 // a move's dialog shows of them (the stored choices it counts, the folder option). Imported by the kinds, the store and
 // every facet that renders.
 
-import { defineMessages } from "@earendil-works/p4/v1";
+import { sessionsPlugin } from "./plugin.ts";
 
 /** The sessions plugin's texts, by key. */
-export const messages = defineMessages("sessions", {
+export const messages = sessionsPlugin.messages({
 	en: {
 		plugin: "Sessions",
 		agentTitle: "Agent",

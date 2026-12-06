@@ -36,7 +36,6 @@ import {
 	Locate,
 	LocateAnswer,
 	lit,
-	local,
 	ManagedRowOrder,
 	ManagedThingsList,
 	type OrderedRows,
@@ -70,6 +69,7 @@ import { AccessHandles, attachToWorld, Gives, OnPath } from "./contract.server.t
 import { NO_PERSON } from "./contract.ts";
 import type { ComputedSource } from "./list-rows.ts";
 import { messages } from "./messages.ts";
+import { thingsPlugin } from "./plugin.ts";
 import { pathOf } from "./tables.ts";
 import type { Ref } from "./world-view.ts";
 
@@ -80,35 +80,35 @@ const PAGE = 50;
 const From = oneOf("", "here", "above");
 
 /** The things a caller sees in a workspace (`ThingsList`), nearest last, one source per caller and filter. */
-const ThingRows = local("things.thing-rows", {
+const ThingRows = thingsPlugin.local("thing-rows", {
 	version: 1,
 	params: { workspace: WorkspaceId, callerKey: CallerKey, kind: KindName, from: From },
 	members: { rows: ThingRowOrder },
 });
 
 /** The things a caller may link into a workspace, of `kind` (`LinkableList`). */
-const LinkableRows = local("things.linkable-rows", {
+const LinkableRows = thingsPlugin.local("linkable-rows", {
 	version: 1,
 	params: { workspace: WorkspaceId, callerKey: CallerKey, kind: KindName },
 	members: { rows: ThingRowOrder },
 });
 
 /** The persons and groups a picker offers one caller in a workspace (`PickerList`), "people" or "inviteGroup". */
-const PickerRows = local("things.picker-rows", {
+const PickerRows = thingsPlugin.local("picker-rows", {
 	version: 1,
 	params: { workspace: WorkspaceId, callerKey: CallerKey, purpose: oneOf("people", "inviteGroup") },
 	members: { rows: PickerRowOrder },
 });
 
 /** The management listing of a workspace for one caller and filter (`ManagedThingsList`). */
-const ManagedRows = local("things.managed-rows", {
+const ManagedRows = thingsPlugin.local("managed-rows", {
 	version: 1,
 	params: { workspace: WorkspaceId, callerKey: CallerKey, kind: KindName, from: From },
 	members: { rows: ManagedRowOrder },
 });
 
 /** The parties present in a workspace as one caller sees them (`PeopleList`). */
-const PartyRows = local("things.party-rows", {
+const PartyRows = thingsPlugin.local("party-rows", {
 	// Version 2: rows carry `owner`; 3: and `guests`.
 	version: 3,
 	params: { workspace: WorkspaceId, callerKey: CallerKey },
@@ -116,14 +116,14 @@ const PartyRows = local("things.party-rows", {
 });
 
 /** The archived fold of a workspace for one person (`ArchivedList`), read from the store. */
-const ArchivedRows = local("things.archived-rows", {
+const ArchivedRows = thingsPlugin.local("archived-rows", {
 	version: 1,
 	params: { workspace: WorkspaceId, callerKey: CallerKey },
 	members: { rows: ArchivedRowOrder },
 });
 
 /** The live workspaces below one, at any depth, one person is present in, of some kinds (`DescendantsList`). */
-const DescendantRows = local("things.descendant-rows", {
+const DescendantRows = thingsPlugin.local("descendant-rows", {
 	version: 1,
 	params: { workspace: WorkspaceId, callerKey: CallerKey, kinds: str() },
 	members: { rows: DescendantRowOrder },
@@ -295,7 +295,7 @@ function descendantRowOf(line: WorkspaceLine): DescendantRow {
 }
 
 /** Where one target sits for one caller (`Locate`): the World's keyed answer, followed. */
-const Located = local("things.located", {
+const Located = thingsPlugin.local("located", {
 	// Version 2: a person's row carries `owner`; 3: every row carries `guests`.
 	version: 3,
 	params: {
@@ -346,7 +346,7 @@ function serveLocate(host: FacetHost<P4Principal>): void {
 const WhoMayHead = union([obj({ kind: lit("denied") }), obj({ kind: lit("ready"), ticks: arr(Column) })]);
 
 /** A Who may table for one caller (`WhoMay`): its head (admission and columns) and its lines, both the World's. */
-const WhoMayTable = local("things.who-may-table", {
+const WhoMayTable = thingsPlugin.local("who-may-table", {
 	version: 1,
 	params: {
 		workspace: WorkspaceId,

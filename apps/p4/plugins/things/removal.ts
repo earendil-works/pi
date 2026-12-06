@@ -11,7 +11,6 @@
 
 import {
 	type Ctx,
-	defineJob,
 	type JobHandle,
 	KindName,
 	obj,
@@ -32,6 +31,7 @@ import {
 	retrying,
 	untilAnyRegistrationChange,
 } from "./jobs.ts";
+import { thingsPlugin } from "./plugin.ts";
 
 /**
  * A workspace being removed, with its workspace kind (its line is cut in the removal's commit, so its kind is kept here
@@ -43,7 +43,7 @@ export const RemoveArgs = obj({ workspace: WorkspaceId, kind: KindName, ...CHAIN
 export type RemoveArgs = Static<typeof RemoveArgs>;
 
 /** A workspace's removal: its subtree cleared, then itself (see the file's head). */
-export const Remove = defineJob("things.remove", {
+export const Remove = thingsPlugin.job("remove", {
 	version: 1,
 	args: RemoveArgs,
 	result: obj({}),
@@ -58,7 +58,7 @@ export const GoneArgs = obj({ workspace: WorkspaceId, ...CHAINED });
 export type GoneArgs = Static<typeof GoneArgs>;
 
 /** Every kind's `workspaceGone` for one gone workspace (see the file's head). */
-export const Gone = defineJob("things.gone", {
+export const Gone = thingsPlugin.job("gone", {
 	version: 1,
 	args: GoneArgs,
 	result: obj({}),

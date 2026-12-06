@@ -29,7 +29,6 @@ import {
 	opt,
 	ordered,
 	PartyKey,
-	remote,
 	Server,
 	type Static,
 	str,
@@ -39,6 +38,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ATTENTION, Party, RowMarks, RowSummary } from "./contract.ts";
+import { thingsPlugin } from "./plugin.ts";
 import { SelectionRow } from "./selection-spec.ts";
 
 /**
@@ -197,7 +197,7 @@ const From = oneOf("", "here", "above");
  * workspace above first, then down the path, those linked here last, ties by key (the page sorts them by name to show
  * them).
  */
-export const ThingsList = remote("things.things-list", {
+export const ThingsList = thingsPlugin.remote("things-list", {
 	version: 1,
 	params: { workspace: WorkspaceId, kind: KindName, from: From },
 	hostAddress: () => Server(),
@@ -209,7 +209,7 @@ export const ThingsList = remote("things.things-list", {
  * Everything linked in `workspace` or coming down to it, bare rows too, for a Hide, Link or Manage ticks holder there;
  * for anyone else present `ThingsList`'s rows (target §14, the management listing, `useManagedThings`).
  */
-export const ManagedThingsList = remote("things.managed-things-list", {
+export const ManagedThingsList = thingsPlugin.remote("managed-things-list", {
 	version: 1,
 	params: { workspace: WorkspaceId, kind: KindName, from: From },
 	hostAddress: () => Server(),
@@ -221,7 +221,7 @@ export const ManagedThingsList = remote("things.managed-things-list", {
  * Things the caller may link into `workspace`: let in where they are linked now, with Link there and here, not hidden
  * on the way (`useLinkable`; the page filters them by words).
  */
-export const LinkableList = remote("things.linkable-list", {
+export const LinkableList = thingsPlugin.remote("linkable-list", {
 	version: 1,
 	params: { workspace: WorkspaceId, kind: KindName },
 	hostAddress: () => Server(),
@@ -234,7 +234,7 @@ export const LinkableList = remote("things.linkable-list", {
  * (`/`-joined names), by key (the page sorts them by name: `useDescendants`, the roots of an app's kind in the app
  * switcher). Whole: a reader's roots of an app's kind are a handful.
  */
-export const DescendantsList = remote("things.descendants-list", {
+export const DescendantsList = thingsPlugin.remote("descendants-list", {
 	version: 1,
 	params: { workspace: WorkspaceId, kinds: str() },
 	hostAddress: () => Server(),
@@ -243,7 +243,7 @@ export const DescendantsList = remote("things.descendants-list", {
 });
 
 /** The parties present in `workspace` (persons, groups, named agents), under the people rules (`usePeople`). */
-export const PeopleList = remote("things.people-list", {
+export const PeopleList = thingsPlugin.remote("people-list", {
 	// Version 2: rows carry `owner`; 3: and `guests`.
 	version: 3,
 	params: { workspace: WorkspaceId },
@@ -258,7 +258,7 @@ export const PeopleList = remote("things.people-list", {
  * (`"inviteGroup"`), whole and live (the page filters them by words); a pick no longer offered is refused by the
  * write.
  */
-export const PickerList = remote("things.picker-list", {
+export const PickerList = thingsPlugin.remote("picker-list", {
 	version: 1,
 	params: { workspace: WorkspaceId, purpose: oneOf("people", "inviteGroup") },
 	hostAddress: () => Server(),
@@ -285,7 +285,7 @@ export type AgentsPage = Static<typeof AgentsPage>;
  * newest first or by name from the query (whose name's words start with it), from `after`; nothing is held between
  * pages.
  */
-export const AgentsPicker = remote("things.agents-picker", {
+export const AgentsPicker = thingsPlugin.remote("agents-picker", {
 	version: 1,
 	params: { workspace: WorkspaceId },
 	hostAddress: () => Server(),
@@ -297,7 +297,7 @@ export const AgentsPicker = remote("things.agents-picker", {
  * The archived fold of `workspace` (`useArchived`), one per screen: the archived workspaces right below it the caller
  * would be present in, for a caller present or inert there, by name, a page at a time.
  */
-export const ArchivedList = remote("things.archived-list", {
+export const ArchivedList = thingsPlugin.remote("archived-list", {
 	version: 1,
 	params: { workspace: WorkspaceId, screen: str() },
 	hostAddress: () => Server(),
@@ -312,7 +312,7 @@ export const ArchivedList = remote("things.archived-list", {
  * eyes: the viewer is the caller), paged. The viewer is a person present in `workspace` (a Selection of thing kinds an
  * owner's only), or the server (present everywhere, every row, no marks); an unknown name is denied.
  */
-export const SelectionList = remote("things.selection-list", {
+export const SelectionList = thingsPlugin.remote("selection-list", {
 	version: 2,
 	params: { screen: str(), selection: str(), workspace: WorkspaceId },
 	hostAddress: () => Server(),

@@ -7,9 +7,10 @@
 // quota failure. The store lives as long as the layout plugin's page facet (`GridStores`, no module state);
 // `useStoredGrid` is a host's hold on one record.
 
-import { defineRegistry, type JsonValue, type PersonId } from "@earendil-works/p4/v1";
+import type { JsonValue, PersonId } from "@earendil-works/p4/v1";
 import { useMe, useRegistry } from "@earendil-works/p4/v1/web";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { layoutPlugin } from "./plugin.ts";
 
 /** A grid's arrangement as a host keeps it: its value, its change, and its record's drop (its target is denied). */
 export type StoredGrid<G> = readonly [grid: G, set: (grid: G) => void, drop: () => void];
@@ -132,7 +133,7 @@ function tryWrite(storage: GridStorage, name: string, text: string): "written" |
 }
 
 /** The page's grid store: the layout plugin's web facet makes one for the page's life. */
-export const GridStores = defineRegistry<GridStore, GridStore | undefined>("layout.grids", { version: 1 });
+export const GridStores = layoutPlugin.registry<GridStore, GridStore | undefined>("grids", { version: 1 });
 
 /**
  * A host's grid `key` for the signed-in person on this device: its stored value read back through `parse` (a trust

@@ -10,6 +10,7 @@ import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1, type ProviderTypeId } from "
 import { ModelProviderCode, type ModelProviderRequests } from "./contract.worker.ts";
 import { BUILT_IN_PROVIDERS, providerTypeOf } from "./kinds.ts";
 import { ModelsInUse } from "./models-in-use.ts";
+import { providersPlugin } from "./plugin.ts";
 import { firstByKey } from "./registries.ts";
 import { modelsList } from "./tools.ts";
 
@@ -23,7 +24,7 @@ export default defineFacet((host, self) => {
 			load: () => builtIn(providerTypeOf(BUILT_IN_PROVIDERS[at]!)),
 		})),
 	);
-	contribute(host, "providers.worker", (object) => {
+	contribute(host, providersPlugin.id("worker"), (object) => {
 		const code = object.registry(ModelProviderCode);
 		// The models chosen: the registry the harness follows (base-internal; the sessions plugin contributes it).
 		const settings = object.registry(SessionSettings);

@@ -7,7 +7,7 @@
 
 import type { Context, ModelChoice, Reference, Watchable } from "@earendil-works/p4/v1";
 import { BACKGROUND_CONTEXT, type SessionId, type WorkspaceId, withCancel } from "@earendil-works/p4/v1";
-import { defineComponent, useHeld, useHeldAll, useWatch } from "@earendil-works/p4/v1/web";
+import { plugin, useHeld, useHeldAll, useWatch } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
 	type ModelInfo,
@@ -18,6 +18,9 @@ import {
 	SessionModels,
 } from "./contract.ts";
 
+/** The plugin's names on the page: its component tokens. */
+const providersWeb = plugin("@earendil-works/p4-providers");
+
 /** What the picker takes: the model providers' rows (`undefined` while loading), the choice, and how to change it. */
 export type ModelPickerProps = {
 	readonly models: readonly ProviderRows[] | undefined;
@@ -27,7 +30,7 @@ export type ModelPickerProps = {
 };
 
 /** The model picker (`model-picker.tsx`): a chip that opens a searchable list of the models, grouped by provider. */
-export const ModelPicker = defineComponent<ModelPickerProps>("providers.model-picker");
+export const ModelPicker = providersWeb.component<ModelPickerProps>("model-picker");
 
 /** The models session `session`'s agent may use, as the picker takes them; `undefined` while loading or denied. */
 export function useSessionModels(session: SessionId | undefined): readonly ProviderRows[] | undefined {

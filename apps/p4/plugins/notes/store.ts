@@ -5,7 +5,6 @@
 
 import {
 	Caller,
-	defineTable,
 	EpochMs,
 	epochNow,
 	epochPlus,
@@ -13,7 +12,6 @@ import {
 	type FacetHost,
 	invalid,
 	json,
-	local,
 	method,
 	NO_TIME,
 	obj,
@@ -26,6 +24,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { NotebookId, NoteId, NotesOrder, NoteText } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { notesPlugin } from "./plugin.ts";
 
 /** A note as stored: the author as their admission said (a person's id, not their name). */
 export const StoredNote = obj({ note: NoteId, text: str(), writtenAt: EpochMs, author: Caller });
@@ -34,7 +33,7 @@ export const StoredNote = obj({ note: NoteId, text: str(), writtenAt: EpochMs, a
 export type StoredNote = Static<typeof StoredNote>;
 
 /** Every notebook's notes and order, keyed by the notebook's thing id; its named queries and every write. */
-export const NotesStore = local("notes.store", {
+export const NotesStore = notesPlugin.local("store", {
 	version: 1,
 	params: {},
 	members: {
@@ -56,7 +55,7 @@ export const NotesStore = local("notes.store", {
 });
 
 /** One row per note. Index `by_time`: a notebook's notes in the order they were written last. */
-const Rows = defineTable("notes.rows", {
+const Rows = notesPlugin.table("rows", {
 	version: 1,
 	columns: {
 		notebook: NotebookId,
@@ -70,7 +69,7 @@ const Rows = defineTable("notes.rows", {
 });
 
 /** One row per notebook whose order someone set; no row means `newest`. */
-const Orders = defineTable("notes.orders", {
+const Orders = notesPlugin.table("orders", {
 	version: 1,
 	columns: { notebook: NotebookId, order: json(NotesOrder, { version: 1 }) },
 	key: ["notebook"],

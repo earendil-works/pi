@@ -55,6 +55,7 @@ import { AgentParts, type Plugins } from "./agent-parts.ts";
 import { sessionCodemode, workerSandbox } from "./codemode.ts";
 import { effectsOf } from "./effects.ts";
 import { messages } from "./messages.ts";
+import { harnessPlugin } from "./plugin.ts";
 import { SENDERS } from "./senders.ts";
 import { type OpenSession, openSession } from "./session.ts";
 import { ConversationSettings } from "./settings.ts";
@@ -89,7 +90,7 @@ type Opened = {
 /** Why an ending worker's harness opens nothing. */
 const ENDING = new Error("harness: the worker is ending");
 
-/** The harness object's setup (`contribute(host, "harness.runtime", harnessRuntime)`). */
+/** The harness object's setup (`contribute(host, harnessPlugin.id("runtime"), harnessRuntime)`). */
 export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	const runtime = self.registry(WorkerRuntime);
 	const parts = self.registry(ThingHarnessParts);

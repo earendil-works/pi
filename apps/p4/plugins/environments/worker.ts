@@ -28,6 +28,7 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import { MachineV1, ThisDevice } from "./contract.ts";
 import { type MachineEnvironment, MachineEnvs } from "./contract.worker.ts";
+import { environmentsPlugin } from "./plugin.ts";
 
 /** A machine the agent holds, of any kind. */
 type Machine = InterfaceHeld<typeof MachineV1>;
@@ -40,7 +41,7 @@ export default defineFacet((host, self) => {
 	]);
 	// The part reads `MachineEnvs`: a registry is read from an object's `self` (a facet's setup only contributes), so the
 	// part comes from a host-lifetime object of its own.
-	contribute(host, "environments.machine-part", (part) => {
+	contribute(host, environmentsPlugin.id("machine-part"), (part) => {
 		const envs = part.registry(MachineEnvs);
 		// Each environment the part gave, with the name of the machine it is on: the prompt names the machine of the
 		// request's own environment (Durable resolves it before the sections), never a location read again.

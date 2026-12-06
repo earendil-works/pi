@@ -11,10 +11,7 @@ import {
 	bool,
 	bytes,
 	ConversationKey,
-	defineMark,
 	defineSummary,
-	defineThing,
-	defineWorkspace,
 	type EpochMs,
 	type IdOf,
 	int,
@@ -32,7 +29,6 @@ import {
 	obj,
 	oneOf,
 	opt,
-	remote,
 	Server,
 	Session,
 	SessionId,
@@ -45,6 +41,7 @@ import {
 } from "@earendil-works/p4/v1";
 import type { EntryId } from "@earendil-works/pi-durable";
 import { messages } from "./messages.ts";
+import { sessionsPlugin } from "./plugin.ts";
 
 /** A model choice, or none (`null`: no model chosen). */
 export const ModelChoiceOrNull = union([ModelChoice, nul()]);
@@ -155,7 +152,7 @@ export type StartLocation = Static<typeof StartLocation>;
  * message, a queued follow-up), Stop stops a run, both including Read; Configure chooses models, locations and
  * compaction, without Read (the agents hold it by default, which must not open every session's transcripts to them).
  */
-export const AgentKind = defineThing("sessions.agent", {
+export const AgentKind = sessionsPlugin.thing("agent", {
 	version: 1,
 	makers: "plugin",
 	workspaces: "one",
@@ -229,7 +226,7 @@ export type SessionSummary = Static<typeof SessionSummary.schema>;
  * `markOf` on the page); none stored (its fallback) is never unread. It only rises, so a stale device can't make an
  * answer unread again. Set only by what shows the session, as it shows it.
  */
-export const ReadAt = defineMark("sessions.read-at", int<EpochMs>({ min: 0 }), NO_TIME, { rises: true });
+export const ReadAt = sessionsPlugin.mark("read-at", int<EpochMs>({ min: 0 }), NO_TIME, { rises: true });
 
 /** A view's id, or none (`null`: the workspace kind's first). */
 export const ViewOrNull = union([ViewId, nul()]);
@@ -240,7 +237,7 @@ export const ViewOrNull = union([ViewId, nul()]);
  * own), its agents may make the content kinds in it, and its rows' summary is `SessionSummary`. Its data is its agent
  * thing's (`AgentKind`), its fixed thing.
  */
-export const SessionWorkspace = defineWorkspace("sessions.session", {
+export const SessionWorkspace = sessionsPlugin.workspace("session", {
 	leaf: true,
 	agent: true,
 	makers: "anyone",
@@ -276,7 +273,7 @@ const FIRST_DEFAULTS: SessionDefaults = { model: null, location: null, shared: t
  * there starts with. Read sees them, Use lets the agents read them, Edit includes Read and sets them. A Pi has its one
  * "Defaults" thing; people make more in their workspaces.
  */
-export const SessionDefaultsKind = defineThing("sessions.defaults", {
+export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
 	version: 1,
 	makers: "people",
 	stacking: "nearest",
@@ -364,7 +361,7 @@ export type FollowedSettings = Static<typeof FollowedSettings>;
  * worker's incarnation and `seq`. A report's count is the worker's own: `busy` the reported conversations with a run,
  * the main one included; a conversation's run changing names it in `conversations`, and the main one's is `run` too.
  */
-export const OwnAgent = remote("sessions.own-agent", {
+export const OwnAgent = sessionsPlugin.remote("own-agent", {
 	version: 1,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
@@ -383,7 +380,7 @@ export type GivenThing = Static<typeof GivenThing>;
  * What session `session`'s agent party is given there, nearest last (by depth, then id), for its worker only: what the
  * worker's holding holds.
  */
-export const AgentThings = remote("sessions.agent-things", {
+export const AgentThings = sessionsPlugin.remote("agent-things", {
 	version: 1,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
@@ -395,7 +392,7 @@ export const AgentThings = remote("sessions.agent-things", {
  * The session's worker's object the start pass holds to start it (the server only): answering it means the worker's
  * host is up.
  */
-export const SessionStart = remote("sessions.start", {
+export const SessionStart = sessionsPlugin.remote("start", {
 	version: 1,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
@@ -457,7 +454,7 @@ export const Send = obj({ text: str({ min: 1, max: 1_000_000 }), requestId: str(
  * Images travel as references (`ImageReference`), never as bytes: a window of screenshots would weigh megabytes. The
  * transcript plugin draws it; `/v1` re-exports it.
  */
-export const AgentConversation = remote("sessions.agent-conversation", {
+export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
 	version: 1,
 	params: { session: SessionId, conversation: ConversationKey },
 	hostAddress: ({ session }) => Session({ session }),

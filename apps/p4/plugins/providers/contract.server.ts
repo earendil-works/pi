@@ -14,11 +14,9 @@ import {
 	type Brand,
 	bool,
 	type Ctx,
-	defineRegistry,
 	EpochMs,
 	type JsonValue,
 	KindName,
-	local,
 	type MessageData,
 	map,
 	method,
@@ -51,6 +49,7 @@ import {
 	RequestAuth,
 	SignInMethod,
 } from "./contract.ts";
+import { providersPlugin } from "./plugin.ts";
 
 /**
  * A model provider as its many holders read it: its thing, its pi-ai provider, how it signed in, whether its last
@@ -68,11 +67,11 @@ export const ModelProviderRow = obj({
 export type ModelProviderRow = Static<typeof ModelProviderRow>;
 
 /** This Pi's device id, which some providers' OAuth sign-ins send: made by the store at its first use. */
-export type DeviceId = Brand<string, "providers.device">;
+export type DeviceId = Brand<string, "@earendil-works/p4-providers.device">;
 export const DeviceId = str<DeviceId>();
 
 /** One credential write's id (its pending row's `operation`): made when the write is prepared. */
-export type OperationId = Brand<string, "providers.operation">;
+export type OperationId = Brand<string, "@earendil-works/p4-providers.operation">;
 export const OperationId = str<OperationId>();
 
 /** Provider metadata that may be updated while the row remains at the Secrets revision the writer read. */
@@ -91,7 +90,7 @@ export type ProviderChange = Static<typeof ProviderChange>;
  * ids, and its request auth, refreshed here and only here. Server code of this plugin only: it checks
  * no caller (the things layer admits them).
  */
-export const ModelProviderStore = local("providers.model-providers", {
+export const ModelProviderStore = providersPlugin.local("model-providers", {
 	version: 3,
 	params: {},
 	members: {
@@ -148,10 +147,10 @@ export type ModelProviderType = {
 };
 
 /** pi-ai's providers the built-in kinds use, by provider id (the first by plugin name wins). */
-export const ModelProviderTypes = defineRegistry<
+export const ModelProviderTypes = providersPlugin.registry<
 	readonly ModelProviderType[],
 	ReadonlyMap<ProviderTypeId, TableItem<ModelProviderType>>
->("providers.model-provider-types", { version: 1 });
+>("model-provider-types", { version: 1 });
 
 /**
  * Where a model provider kind's models are defined: its kind's name, and model `model` of its thing `provider` as pi-ai's
@@ -165,10 +164,10 @@ export type ModelDefinitionSource = {
 };
 
 /** The model definitions by kind name: one entry per kind; the first by plugin name wins, a duplicate is reported. */
-export const ModelDefinitions = defineRegistry<
+export const ModelDefinitions = providersPlugin.registry<
 	readonly ModelDefinitionSource[],
 	ReadonlyMap<KindName, TableItem<ModelDefinitionSource>>
->("providers.model-definitions", { version: 1 });
+>("model-definitions", { version: 1 });
 
 /** What a flow asks and tells the person while it runs (pi-ai's login interaction). */
 export type CredentialInteraction = {
@@ -195,10 +194,10 @@ export type CredentialFlow = {
 };
 
 /** The sign-in flows, by flow name: one entry per flow; the first by plugin name wins, a duplicate is reported. */
-export const CredentialFlows = defineRegistry<
+export const CredentialFlows = providersPlugin.registry<
 	readonly CredentialFlow[],
 	ReadonlyMap<FlowName, TableItem<CredentialFlow>>
->("providers.credential-flows", { version: 1 });
+>("credential-flows", { version: 1 });
 
 /** A finished sign-in, adopted: its flow and its credential. */
 export const Adopted = obj({ flow: FlowName, credential: unknown() });
@@ -208,7 +207,7 @@ export const Adopted = obj({ flow: FlowName, credential: unknown() });
  * finished ones, each waiting for a while for the make or sign-in again that adopts it. Server code of this plugin
  * only: `CredentialSignIn` forwards a person's page to their own object.
  */
-export const CredentialSignIns = local("providers.credential-sign-ins", {
+export const CredentialSignIns = providersPlugin.local("credential-sign-ins", {
 	version: 1,
 	params: { person: PersonId },
 	members: {
@@ -235,7 +234,7 @@ export const CredentialSignIns = local("providers.credential-sign-ins", {
  * pi-ai provider, its provider's name, its account's models as pi-ai's definitions (plain JSON) and as summaries; `null`
  * while it has no row of that provider (or its provider is gone). Live once its provider is loaded.
  */
-export const ModelProviderAccount = local("providers.model-provider-account", {
+export const ModelProviderAccount = providersPlugin.local("model-provider-account", {
 	version: 1,
 	params: { provider: ProviderId, providerType: ProviderTypeId },
 	members: {
@@ -253,7 +252,7 @@ export const ModelProviderAccount = local("providers.model-provider-account", {
 const ProviderSet = { complete: bool(), providers: arr(ProviderId), rows: arr(ProviderRows), kinds: map(KindName) };
 
 /** The model providers session `session`'s agent may Use: one computation for every holder of `SessionModels`. */
-export const SessionModelSet = local("providers.session-model-set", {
+export const SessionModelSet = providersPlugin.local("session-model-set", {
 	version: 1,
 	params: { session: SessionId },
 	members: ProviderSet,
@@ -263,7 +262,7 @@ export const SessionModelSet = local("providers.session-model-set", {
  * The model providers a new session's agents in `workspace` would get: one computation for every holder of
  * `NewSessionModels` there.
  */
-export const NewSessionModelSet = local("providers.new-session-model-set", {
+export const NewSessionModelSet = providersPlugin.local("new-session-model-set", {
 	version: 1,
 	params: { workspace: WorkspaceId },
 	members: ProviderSet,

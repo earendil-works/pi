@@ -46,10 +46,11 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import { type ConversationInfo, type ModelChoiceOrNull, OwnAgent, type Report, type RunState } from "./contract.ts";
 import { Subagents, type SubagentsMap } from "./contract.worker.ts";
+import { sessionsPlugin } from "./plugin.ts";
 
 /** Serves the reporter on `host`. */
 export function serveReporter(host: FacetHost<P4Principal>): void {
-	contribute(host, "sessions.reporter", (self) => {
+	contribute(host, sessionsPlugin.id("reporter"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
 		const harnesses = self.registry(SessionHarness);
 		const agents = self.registry(Subagents);

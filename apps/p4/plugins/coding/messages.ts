@@ -2,10 +2,10 @@
 // session frame, rail, sheets, settings) and the refusals a person can cause. Imported by the kinds, the server and
 // the page.
 
-import { defineMessages } from "@earendil-works/p4/v1";
+import { codingPlugin } from "./plugin.ts";
 
 /** The coding plugin's texts, by key. */
-export const messages = defineMessages("coding", {
+export const messages = codingPlugin.messages({
 	en: {
 		plugin: "Coding",
 		app: "Coding",

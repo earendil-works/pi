@@ -157,11 +157,8 @@ export type ViewSpec = Static<typeof ViewSpec>;
 /** What a view says besides its viewer and workspace: a registered spec, or one the things layer builds. */
 export type ViewShape = Omit<ViewSpec, "viewer" | "under">;
 
-/** A Selection as a plugin registers it and a page names it: its name (`<plugin>.<selection>`) and its spec. */
+/** A Selection as a plugin registers it and a page names it: its name (`<package>.<selection>`) and its spec. */
 export type Selection = { readonly name: string; readonly spec: SelectionSpec };
-
-/** A Selection's name: a plugin's name, a dot, the Selection's (lowercase words joined by `-`). */
-const SELECTION_NAME = /^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/;
 
 /** Which kinds a Selection selects: these kinds (tokens), the kinds implementing an interface, or every kind. */
 export type SelectionKinds =
@@ -175,13 +172,12 @@ export type SelectionKinds =
 export type SelectionDefinition = Omit<SelectionSpec, "rows"> & { readonly kinds: SelectionKinds };
 
 /**
- * Defines Selection `name` (`<plugin>.<selection>`): its spec's data from `definition`'s tokens, checked here against
+ * Defines Selection `name` (`<package>.<selection>`, made by `plugin(...).selection`): its spec's data from `definition`'s tokens, checked here against
  * its schema (it is code, so a wrong one is the plugin's bug, thrown at load) and the sort rule the schema can't state.
  * What the World checks when a view opens (a mark nobody declares, a summary field a selected kind lacks) depends on
  * what is installed then.
  */
 export function defineSelection(name: string, definition: SelectionDefinition): Selection {
-	if (!SELECTION_NAME.test(name)) throw new Error(`defineSelection: "${name}" is no <plugin>.<selection>`);
 	const { kinds, ...rest } = definition;
 	const spec: SelectionSpec = { ...rest, rows: rowsOf(kinds) };
 	const reason = checkValue(SelectionSpec, spec) ?? sortRefusal(spec.sort);

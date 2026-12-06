@@ -7,7 +7,6 @@
 import {
 	arr,
 	type Brand,
-	defineThing,
 	EpochMs,
 	type IdOf,
 	listOf,
@@ -23,9 +22,10 @@ import {
 	union,
 } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
+import { notesPlugin } from "./plugin.ts";
 
 /** A note's id in its notebook: made by the store's `add`. */
-export type NoteId = Brand<string, "notes.note">;
+export type NoteId = Brand<string, "@earendil-works/p4-notes.note">;
 export const NoteId = str<NoteId>();
 
 /** A note's text: 1 to 10,000 characters. */
@@ -65,11 +65,11 @@ export type NotesPage = Static<typeof NotesPage>;
 /**
  * A notebook: Read sees its notes and order; Write includes Read and adds, edits and removes notes and sets the order.
  */
-export const NotesKind = defineThing("notes.notes", {
+export const NotesKind = notesPlugin.thing("notes", {
 	version: 1,
 	makers: "anyone",
 	// Its one view (`web.tsx` registers exactly these: target §5).
-	views: ["notes.notes"],
+	views: [notesPlugin.view("notes")],
 	state: {
 		/** The notebook's order: its stored one, `newest` while none was set; live for every reader, watched or not. */
 		order: NotesOrder,

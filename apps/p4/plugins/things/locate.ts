@@ -18,7 +18,6 @@ import {
 	obj,
 	oneOf,
 	PersonId,
-	remote,
 	Server,
 	type Static,
 	str,
@@ -27,6 +26,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ManagedRow, PartyRow } from "./lists.ts";
+import { thingsPlugin } from "./plugin.ts";
 
 /**
  * A workspace on the path from Pi down to a target's workspace, as the reader sees it: its id, workspace kind and name
@@ -66,7 +66,7 @@ export type LocateAnswer = Static<typeof LocateAnswer>;
  * Where `thing`, `person` or `group` (at most one; `""` for the others, all three for the workspace itself) sits as
  * seen from `workspace`, under `under` when it is set: live, so a revoke turns it `denied`.
  */
-export const Locate = remote("things.locate", {
+export const Locate = thingsPlugin.remote("locate", {
 	// Version 2: a person's row carries `owner`; 3: every row carries `guests`.
 	version: 3,
 	params: { workspace: WorkspaceId, thing: ThingId, person: PersonId, group: GroupId, under: WorkspaceId },

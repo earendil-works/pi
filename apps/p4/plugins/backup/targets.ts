@@ -8,7 +8,6 @@
 import {
 	type Context,
 	checkValue,
-	defineRegistry,
 	type FacetHost,
 	type MessageData,
 	type P4Principal,
@@ -19,6 +18,7 @@ import {
 import type { SessionSyncStore } from "@earendil-works/p4/v1/server";
 import type { DeviceId, TargetChoice } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { backupPlugin } from "./plugin.ts";
 
 /**
  * An open target: where sync writes a store's slots, this Pi as the slots name it, and the deletion of a session's
@@ -63,8 +63,8 @@ export type BackupTargetType = {
 };
 
 /** The target types, by name: plugins contribute them (the first by plugin name wins a name). */
-export const BackupTargets = defineRegistry<BackupTargetType, ReadonlyMap<string, TableItem<BackupTargetType>>>(
-	"backup.targets",
+export const BackupTargets = backupPlugin.registry<BackupTargetType, ReadonlyMap<string, TableItem<BackupTargetType>>>(
+	"targets",
 	{ version: 1 },
 );
 

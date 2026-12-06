@@ -16,7 +16,6 @@ import {
 	type Brand,
 	bool,
 	bytes,
-	defineThing,
 	EpochMs,
 	type IdOf,
 	int,
@@ -28,7 +27,6 @@ import {
 	obj,
 	oneOf,
 	opt,
-	remote,
 	Server,
 	SessionId,
 	type Static,
@@ -38,17 +36,18 @@ import {
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
+import { backupPlugin } from "./plugin.ts";
 
 /** A backup target's own id: made when the owner chooses a target of another place (`store.ts`'s `setTarget`). */
-export type BackupTargetId = Brand<string, "backup.target">;
+export type BackupTargetId = Brand<string, "@earendil-works/p4-backup.target">;
 export const BackupTargetId = str<BackupTargetId>();
 
 /** A Pi server's device id, as its backup slots name it: made once per installation (`device.ts`). */
-export type DeviceId = Brand<string, "backup.device">;
+export type DeviceId = Brand<string, "@earendil-works/p4-backup.device">;
 export const DeviceId = str<DeviceId>();
 
 /** An upload's id, a slot's body under way: made by `begin` (`uploads.ts`). */
-export type UploadId = Brand<string, "backup.upload">;
+export type UploadId = Brand<string, "@earendil-works/p4-backup.upload">;
 export const UploadId = str<UploadId>();
 
 /**
@@ -138,7 +137,7 @@ export type ChosenTarget = Static<typeof ChosenTarget>;
  * default: nobody but the owner holds it (the owner gets every people tick) until the owner gives it in Who may. The
  * data is the plugin's, Pi-wide, not the thing's.
  */
-export const BackupKind = defineThing("backup.backup", {
+export const BackupKind = backupPlugin.thing("backup", {
 	version: 1,
 	makers: "plugin",
 	one: { name: "Backup", input: {} },
@@ -176,7 +175,7 @@ export const BackupId = str<BackupId>();
  * id). `more` loads the next page. For a holder of Manage on the backup thing `backup` held in `workspace` (one tick
  * decides the overview and its lists).
  */
-export const BackupsList = remote("backup.list", {
+export const BackupsList = backupPlugin.remote("list", {
 	version: 1,
 	params: { workspace: WorkspaceId, backup: BackupId, screen: str(), state: StateKind },
 	hostAddress: () => Server(),
@@ -213,7 +212,7 @@ export type Begun = Static<typeof Begun>;
  * A copy's id: a session continued on two Pis diverges, and the one finding the target's history is not its own uploads
  * its whole store as a copy, under the name `<session>.<copy>` (`copyName`), like a conflicted copy.
  */
-export type CopyId = Brand<string, "backup.copy">;
+export type CopyId = Brand<string, "@earendil-works/p4-backup.copy">;
 export const CopyId = str<CopyId>({ pattern: "^[0-9a-f]{8}$" });
 
 /** Where a copy came from, as the target keeps it in the copy's metadata. */
@@ -254,7 +253,7 @@ export const INVALID_TARGET = "backup.invalidTarget";
  * Copies: `begin`'s `copy` uploads to the session's copy instead (`copyName`); `describe` writes the copy's
  * metadata at the target, what it is a copy of and from which Pi server filled in by the server, never the worker.
  */
-export const SessionBackup = remote("backup.session", {
+export const SessionBackup = backupPlugin.remote("session", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),

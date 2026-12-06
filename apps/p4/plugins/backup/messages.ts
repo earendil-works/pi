@@ -1,13 +1,14 @@
 // The backup plugin's texts people see: the kind's title and its tick, the Settings part's texts, its refusals the
 // owner can cause, and why a target does not open.
 
-import { defineMessages, formatTime } from "@earendil-works/p4/v1";
+import { formatTime } from "@earendil-works/p4/v1";
+import { backupPlugin } from "./plugin.ts";
 
 /** How `since` shows when a session's state began: one options object, so one formatter per reader's language. */
 const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
 /** The backup plugin's messages, by key. */
-export const messages = defineMessages("backup", {
+export const messages = backupPlugin.messages({
 	en: {
 		plugin: "Backup",
 		kindTitle: "Backup",

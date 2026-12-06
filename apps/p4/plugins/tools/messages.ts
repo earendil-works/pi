@@ -1,10 +1,10 @@
 // The tools plugin's texts people see (decision 65): the coding tools' title and their ticks' labels, as Who may and
 // the management listing show them. Imported by the kind and the web facet.
 
-import { defineMessages } from "@earendil-works/p4/v1";
+import { toolsPlugin } from "./plugin.ts";
 
 /** The tools plugin's texts, by key. */
-export const messages = defineMessages("tools", {
+export const messages = toolsPlugin.messages({
 	en: {
 		kindTitle: "Coding tools",
 		tickRead: "Read files",

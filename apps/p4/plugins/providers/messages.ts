@@ -2,10 +2,10 @@
 // dialog's heading, the sign-in form's, the Settings part's and the model picker's texts, and the refusals a person can
 // cause. Imported by the contract, the server's objects and every facet that renders.
 
-import { defineMessages } from "@earendil-works/p4/v1";
+import { providersPlugin } from "./plugin.ts";
 
 /** The providers plugin's texts, by key. */
-export const messages = defineMessages("providers", {
+export const messages = providersPlugin.messages({
 	en: {
 		modelProviders: "Model providers",
 		tickUse: "Use",

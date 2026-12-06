@@ -6,10 +6,10 @@
 // file before `@earendil-works/p4/v1` throws a `ReferenceError` (a name used before the cycle initialized it). Plugin
 // authors import only `/v1`; the things plugin's own tests import `/v1` first (testing.md).
 
-import { defineMessages } from "@earendil-works/p4/v1";
+import { thingsPlugin } from "./plugin.ts";
 
 /** The things plugin's messages, by key. */
-export const messages = defineMessages("things", {
+export const messages = thingsPlugin.messages({
 	en: {
 		notGiven: "You have no access to this here.",
 		// A denied target names nothing: no name, kind or icon of it reaches the page (the hidden-names rule).

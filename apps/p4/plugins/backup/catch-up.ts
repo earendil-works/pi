@@ -30,8 +30,6 @@ import {
 	type Context,
 	type Ctx,
 	contribute,
-	defineSelection,
-	defineTable,
 	type EpochMs,
 	epochNow,
 	epochPlus,
@@ -40,7 +38,6 @@ import {
 	type Host,
 	inArray,
 	int,
-	local,
 	method,
 	NO_TIME,
 	num,
@@ -65,20 +62,21 @@ import {
 } from "@earendil-works/p4/v1";
 import { ServerRuntime, SessionStart, serveSelections, Things } from "@earendil-works/p4/v1/server";
 import { BackupStatus, BackupTargetId, StateKind } from "./contract.ts";
+import { backupPlugin } from "./plugin.ts";
 import { BackupStore } from "./store.ts";
 
 /**
  * Every live session, in id order (no sort keys: the key's order, stable for paging): what the catch-up walks, held as
  * the server under Pi.
  */
-const LiveSessions = defineSelection("backup.live-sessions", {
+const LiveSessions = backupPlugin.selection("live-sessions", {
 	kinds: [SessionWorkspace],
 	depth: "everything",
 	sort: [],
 });
 
 /** The catch-up's own data and its wait for a session's report, for the server's door and its loop. */
-export const CatchUp = local("backup.catch-up", {
+export const CatchUp = backupPlugin.local("catch-up", {
 	version: 2,
 	params: {},
 	members: {
@@ -113,7 +111,7 @@ export const CatchUp = local("backup.catch-up", {
  * failed, since when (`firstFailedAt`), when it may be tried again (`retryAt`) and whether it was given up. One row per
  * session: a row of another target counts as none.
  */
-const CaughtUp = defineTable("backup.caught-up", {
+const CaughtUp = backupPlugin.table("caught-up", {
 	version: 1,
 	columns: {
 		session: SessionId,
@@ -266,7 +264,7 @@ export function serveCatchUp(host: FacetHost<P4Principal>): void {
 		};
 	});
 
-	contribute(host, "backup.catch-up-run", (self) => {
+	contribute(host, backupPlugin.id("catch-up-run"), (self) => {
 		const store = self.get(BackupStore, {});
 		const catchUp = self.get(CatchUp, {});
 		const runtime = self.registry(ServerRuntime);

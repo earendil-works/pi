@@ -5,23 +5,16 @@
 // removal took the person meanwhile (a removal ends the sign-ins it sees after its commit, the flow checks after
 // issuing, so none outlives both).
 
-import {
-	type Ctx,
-	defineTable,
-	type FacetHost,
-	type P4Principal,
-	PersonId,
-	type SignInId,
-	str,
-} from "@earendil-works/p4/v1";
+import { type Ctx, type FacetHost, type P4Principal, PersonId, type SignInId, str } from "@earendil-works/p4/v1";
 import { ThingsStore } from "../things/contract.server.ts";
 import { SignInFlow, SignIns } from "./contract.server.ts";
+import { signInPlugin } from "./plugin.ts";
 
 /**
  * One row per identity: the provider, the subject it proved, the person it is. One whose person a removal took counts
  * as unknown at its next completion (its row replaced).
  */
-export const Identities = defineTable("sign-in.identities", {
+export const Identities = signInPlugin.table("identities", {
 	version: 1,
 	columns: { provider: str(), subject: str(), person: PersonId },
 	key: ["provider", "subject"],

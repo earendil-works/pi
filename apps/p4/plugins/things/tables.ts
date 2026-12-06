@@ -13,7 +13,6 @@ import {
 	arr,
 	bool,
 	defineColumns,
-	defineTable,
 	EpochMs,
 	type GroupId,
 	ItemKey,
@@ -41,12 +40,13 @@ import {
 import { Item, Party, Source as SourceSchema, TickFor } from "./contract.ts";
 import type { RetireArgs } from "./lifecycle.ts";
 import type { PeopleTables } from "./people.ts";
+import { thingsPlugin } from "./plugin.ts";
 
 /**
  * A thing's facts that decide no access, joined to its links (a list's thing rows) and to its grants (the kind their
  * ticks are of): its kind, its name, and how many workspaces it is linked in.
  */
-export const ThingColumns = defineColumns("things.thing-columns", {
+export const ThingColumns = defineColumns(thingsPlugin.id("thing-columns"), {
 	columns: {
 		thing: ThingId,
 		kind: KindName,
@@ -86,7 +86,7 @@ const ROW_FACTS = {
  * commit of every link and unlink by the store, its one writer: decision 176), whether it is a fixed thing (written
  * in its workspace's make commit, never changed: target §8), and its row facts.
  */
-export const Things = defineTable("things.things", {
+export const Things = thingsPlugin.table("things", {
 	version: 1,
 	columns: {
 		thing: ThingId,
@@ -114,7 +114,7 @@ export const Things = defineTable("things.things", {
  * (decision 107), one statement rewriting a moved subtree's (`replacePrefix`); its row facts (a session's activity and
  * summary); and its archive (see the file's head).
  */
-export const Workspaces = defineTable("things.workspaces", {
+export const Workspaces = thingsPlugin.table("workspaces", {
 	version: 1,
 	columns: {
 		workspace: WorkspaceId,
@@ -174,7 +174,7 @@ export function pathOf(pathText: WorkspacePath): WorkspaceId[] {
  * workspace's things of one (the one-per-workspace check of a nearest-stacking kind; "things implementing X here" is
  * the kinds implementing X, from the registry, over it).
  */
-export const Links = defineTable("things.links", {
+export const Links = thingsPlugin.table("links", {
 	version: 1,
 	columns: { workspace: WorkspaceId, thing: ThingId, kind: KindName, ...ARCHIVED_AT },
 	key: ["workspace", "thing"],
@@ -185,7 +185,7 @@ export const Links = defineTable("things.links", {
  * Each secret associated with an ordinary Thing, including Pi's fixed vault and encrypted-value reference. Things
  * holds neither encrypted values nor keys.
  */
-export const Secrets = defineTable("things.secrets", {
+export const Secrets = thingsPlugin.table("secrets", {
 	version: 1,
 	columns: { tokenHash: str(), thing: ThingId, vault: ThingId, reference: str() },
 	key: ["tokenHash"],
@@ -193,7 +193,7 @@ export const Secrets = defineTable("things.secrets", {
 });
 
 /** One secret write not yet committed to `things.secrets`, fenced by the current Secrets object. */
-export const PendingSecrets = defineTable("things.pending-secrets", {
+export const PendingSecrets = thingsPlugin.table("pending-secrets", {
 	version: 1,
 	columns: {
 		writer: str(),
@@ -208,14 +208,14 @@ export const PendingSecrets = defineTable("things.pending-secrets", {
 });
 
 /** The Secrets object currently allowed to reserve and commit secret writes. */
-export const SecretWriter = defineTable("things.secret-writer", {
+export const SecretWriter = thingsPlugin.table("secret-writer", {
 	version: 1,
 	columns: { row: str(), writer: str() },
 	key: ["row"],
 });
 
 /** A party put into a workspace, and who did it. By party; by source (its cleanup). */
-export const WorkspaceMembers = defineTable("things.workspace-members", {
+export const WorkspaceMembers = thingsPlugin.table("workspace-members", {
 	version: 1,
 	columns: {
 		workspace: WorkspaceId,
@@ -240,7 +240,7 @@ export const WorkspaceMembers = defineTable("things.workspace-members", {
  * the mark's schema says (`marks.ts`). Private: only the person's own lists read it. By row (a removed row's marks go
  * with it); by person and mark (a list's plan over one person's marks).
  */
-export const Marks = defineTable("things.marks", {
+export const Marks = thingsPlugin.table("marks", {
 	version: 1,
 	columns: {
 		person: PersonId,
@@ -283,7 +283,7 @@ export type RecordedTicks = Static<typeof RecordedTicks>;
  * written in; version 0: none recorded) and a thing kind's ticks (`null`: a workspace kind's, whose ticks are the
  * `Workspace` contract's).
  */
-export const KindForms = defineTable("things.kind-forms", {
+export const KindForms = thingsPlugin.table("kind-forms", {
 	version: 1,
 	columns: {
 		kind: KindName,
@@ -298,14 +298,14 @@ export const KindForms = defineTable("things.kind-forms", {
  * The last archive's value (`archive.ts`): one row. An archive takes the clock's time, or one past the last value when
  * the clock went back, so no two archives share a value and a restore brings back exactly what its archive took.
  */
-export const ArchiveClock = defineTable("things.archive-clock", {
+export const ArchiveClock = thingsPlugin.table("archive-clock", {
 	version: 1,
 	columns: { clock: str(), archivedAt: EpochMs },
 	key: ["clock"],
 });
 
 /** A thing or party from above, shown or hidden in a workspace by hand. By item: a deleted thing's switches. */
-export const Switches = defineTable("things.switches", {
+export const Switches = thingsPlugin.table("switches", {
 	version: 1,
 	columns: {
 		workspace: WorkspaceId,
@@ -330,7 +330,7 @@ export const Switches = defineTable("things.switches", {
  * `tickMapping`). The kind on the row spares a workspace's read a join to its things (which a workspace's own rows
  * would miss). By source (its cleanup), by party (a deleted group's), by thing (a deleted thing's, wherever written).
  */
-export const TickRows = defineTable("things.ticks", {
+export const TickRows = thingsPlugin.table("ticks", {
 	version: 1,
 	columns: {
 		workspace: WorkspaceId,
@@ -357,7 +357,7 @@ export const TickRows = defineTable("things.ticks", {
 });
 
 /** The install's default app (row `home`; `DefaultApp`): its app id, set by an owner. No row: none set. */
-export const HomeMark = defineTable("things.home", {
+export const HomeMark = thingsPlugin.table("home", {
 	version: 1,
 	columns: { mark: str(), app: str<ViewId>() },
 	key: ["mark"],

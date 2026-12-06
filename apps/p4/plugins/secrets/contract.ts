@@ -1,15 +1,16 @@
 // The vault interface and Pi's built-in file-vault kind.
 
-import { defineInterface, defineThing, obj } from "@earendil-works/p4/v1";
+import { obj } from "@earendil-works/p4/v1";
+import { secretsPlugin } from "./plugin.ts";
 
 /** Identifies Pi's built-in key-custodian role; Secrets stores values separately and exposes no MVP extension point. */
-export const VaultV1 = defineInterface("secrets.vault", {
+export const VaultV1 = secretsPlugin.interface("vault", {
 	version: 1,
 	ticks: {},
 });
 
 /** Pi's file-backed key custodian, maintained as the secrets plugin's one thing. */
-export const FileVaultKind = defineThing("secrets.file", {
+export const FileVaultKind = secretsPlugin.thing("file", {
 	implements: VaultV1,
 	version: 1,
 	makers: "plugin",

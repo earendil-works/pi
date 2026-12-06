@@ -5,14 +5,7 @@
 // an optional dependency is a registry its dependent owns). `SessionHarness`: the open harness, for the transcript and
 // the reporter. `/v1/worker` re-exports it.
 
-import {
-	type Context,
-	defineRegistry,
-	type EpochMs,
-	type NativeWatchable,
-	type TableItem,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
+import type { Context, EpochMs, NativeWatchable, TableItem, WorkspaceId } from "@earendil-works/p4/v1";
 import type { HeldThing } from "@earendil-works/p4/v1/worker";
 import type {
 	CompactionSettings,
@@ -22,6 +15,7 @@ import type {
 	SubmissionId,
 } from "@earendil-works/pi-durable";
 import type { ConversationKey, InputAuthor, Location, ModelChoice } from "./contract.ts";
+import { harnessPlugin } from "./plugin.ts";
 
 /**
  * Extensions installed in every conversation of the session, before work resumes: one contribution per facet, an array.
@@ -31,8 +25,8 @@ import type { ConversationKey, InputAuthor, Location, ModelChoice } from "./cont
  * a tool made without `defineTool` is outside its type check, and one behind code mode without an output schema
  * resolves in a script as its text (Durable's rule for any schema-less tool).
  */
-export const HarnessPlugins = defineRegistry<readonly Extension[], ReadonlyMap<string, TableItem<Extension>>>(
-	"harness.plugins",
+export const HarnessPlugins = harnessPlugin.registry<readonly Extension[], ReadonlyMap<string, TableItem<Extension>>>(
+	"plugins",
 	{ version: 1 },
 );
 
@@ -44,7 +38,7 @@ export type RunSettings = Omit<DurableSettings, "extensions">;
  * by plugin name that sets it; another that sets it too is reported and that field of it left out. An object field
  * (`stream`, `retry`, `compaction`) is one field, not merged across plugins. No contribution: Durable's defaults.
  */
-export const HarnessSettings = defineRegistry<RunSettings, RunSettings>("harness.settings", { version: 1 });
+export const HarnessSettings = harnessPlugin.registry<RunSettings, RunSettings>("settings", { version: 1 });
 
 /** One value of the holding: the workspace its things are held in, and the held things by slot. */
 export type Holding = {
@@ -60,7 +54,7 @@ export type Holding = {
  * What the session's agent holds: `undefined` while the holding is not ready yet; `null` when no plugin contributes one
  * (no holding on this worker: the agent holds nothing, no part is called and nothing a part gave stays).
  */
-export const HeldThings = defineRegistry<Holding | undefined, Holding | undefined | null>("harness.held", {
+export const HeldThings = harnessPlugin.registry<Holding | undefined, Holding | undefined | null>("held", {
 	version: 1,
 });
 
@@ -96,8 +90,8 @@ export type SessionSettings = {
  * The session's settings: `undefined` while the sessions plugin has none yet; `null` when nothing contributes them (no
  * session on this worker: no model is chosen, no conversation works anywhere).
  */
-export const SessionSettings = defineRegistry<SessionSettings | undefined, SessionSettings | undefined | null>(
-	"harness.session-settings",
+export const SessionSettings = harnessPlugin.registry<SessionSettings | undefined, SessionSettings | undefined | null>(
+	"session-settings",
 	{ version: 1 },
 );
 
@@ -130,4 +124,4 @@ export type OpenHarness = {
 };
 
 /** The open harness (see `OpenHarness`); `undefined` until it is open. */
-export const SessionHarness = defineRegistry<OpenHarness, OpenHarness | undefined>("harness.session", { version: 1 });
+export const SessionHarness = harnessPlugin.registry<OpenHarness, OpenHarness | undefined>("session", { version: 1 });

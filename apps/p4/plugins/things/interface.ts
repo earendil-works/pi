@@ -17,15 +17,16 @@ import {
 	type Followed,
 	type KindName,
 	lit,
-	local,
 	type MessageData,
 	type Method,
 	method,
 	obj,
-	remote,
+	type Remote,
 	type Schema,
 	Server,
 	str,
+	type ThingRemoteContract,
+	type ThingRemoteInput,
 	type TickInfo,
 	type TickName,
 	tickMapping,
@@ -35,7 +36,6 @@ import { NO_KIND, THING_PARAMS, ThingAdmission, type TickFor } from "./contract.
 import {
 	type ChordTicks,
 	checkDefaults,
-	checkName,
 	checkTicks,
 	chordTicks,
 	type DefaultTicks,
@@ -51,6 +51,7 @@ import {
 	type States,
 	type VersionOfContract,
 } from "./declaration.ts";
+import { thingsPlugin } from "./plugin.ts";
 
 /** An interface's identity: its name, version and fingerprint (its contract's with whom each tick is for). */
 export type InterfaceIdentity = { readonly name: KindName; readonly version: number; readonly fingerprint: string };
@@ -165,7 +166,7 @@ export type InterfaceContract<
 	M extends Methods,
 	E extends Events,
 	T extends ChordTicks,
-> = ReturnType<typeof remote<N, typeof THING_PARAMS, V, S & NameState, M, E, T, typeof ThingAdmission>>;
+> = ThingRemoteContract<N, V, S & NameState, M, E, T>;
 
 /** `remote`'s checked input for an interface of these members (the types read `gives` exactly). */
 type InterfaceInput<
@@ -175,7 +176,7 @@ type InterfaceInput<
 	M extends Methods,
 	E extends Events,
 	T extends ChordTicks,
-> = Parameters<typeof remote<N, typeof THING_PARAMS, V, S, M, E, T, typeof ThingAdmission>>[1];
+> = ThingRemoteInput<N, V, S, M, E, T>;
 
 /** An interface's declaration: its members, its ticks `T` (each with its label and audience), their default ticks. */
 export type InterfaceDeclaration<
@@ -197,7 +198,8 @@ export type InterfaceDeclaration<
 };
 
 /**
- * Declares interface `name` (`<plugin>.<name>`): its members (`state`, `methods`, `events`; `name` is on every
+ * Declares interface `name` (`<package>.<name>`, made by `plugin(...).interface` with Chord's `remote`, which `/v1`
+ * doesn't export): its members (`state`, `methods`, `events`; `name` is on every
  * reference and may not be declared), its `ticks` (each a label, whom it is for, what it gives), and the default ticks
  * of its ticks, which every kind implementing it starts with. Keyed, `queries` and ordered members are refused: they
  * exist only in local contracts, and a kind's contract is remote.
@@ -209,8 +211,11 @@ export function defineInterface<
 	const S extends States = Record<never, never>,
 	const M extends Methods = Record<never, never>,
 	const E extends Events = Record<never, never>,
->(name: N, declaration: InterfaceDeclaration<N, V, S, M, E, T>): ThingInterface<InterfaceContract<N, V, S, M, E, T>> {
-	checkName(name, "an interface's name");
+>(
+	name: N,
+	declaration: InterfaceDeclaration<N, V, S, M, E, T>,
+	remote: Remote,
+): ThingInterface<InterfaceContract<N, V, S, M, E, T>> {
 	// Declaration policy JavaScript callers can skip (the types refuse it): `name` is the things layer's.
 	if (Object.hasOwn(declaration.state ?? {}, "name"))
 		throw new Error(`${name}: "name" is on every reference, not declared`);
@@ -384,7 +389,7 @@ function interfaceOf<C extends Contract>(
  */
 function identityFingerprint(contract: Contract, data: InterfaceData): string {
 	const audiences = Object.fromEntries(Object.entries(data.ticks).map(([tick, { for: of }]) => [tick, lit(of)]));
-	return local("things.interface-identity", {
+	return thingsPlugin.local("interface-identity", {
 		version: 1,
 		params: {},
 		members: { contract: lit(contract.fingerprint), audiences: obj(audiences) },

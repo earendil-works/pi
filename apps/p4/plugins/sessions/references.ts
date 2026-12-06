@@ -19,6 +19,7 @@ import { type SubtreeSessions, serveThingReferences } from "@earendil-works/p4/v
 import { type AgentThingId, type SessionDefaultsId, SessionDefaultsKind } from "./contract.ts";
 import { DefaultsStore } from "./defaults.ts";
 import { messages } from "./messages.ts";
+import { sessionsPlugin } from "./plugin.ts";
 import { AgentStore } from "./store.ts";
 
 /** How many choices of one kind (`what`: its message) name `thing`. */
@@ -27,7 +28,7 @@ type Tally = { readonly thing: ThingId; readonly what: MessageData; readonly cou
 /** Serves the sessions plugin's `ThingReferences` on `host`. */
 export function serveReferences(host: FacetHost<P4Principal>): void {
 	serveThingReferences(host, {
-		name: "sessions.choices",
+		name: sessionsPlugin.id("choices"),
 		references: async (things, under, ctx) => {
 			const [sessions, defaults] = await Promise.all([
 				sessionChoices(things, under, ctx),

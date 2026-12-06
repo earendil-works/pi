@@ -6,21 +6,21 @@
 // only: the server never reads which kind roots which app (a page reads `Apps` with `useRegistry`). Tokens and data:
 // the base bundle carries this file through `/v1/web`.
 
-import {
-	defineRegistry,
-	type FacetHost,
-	type FacetSelf,
-	type KindName,
-	type MessageData,
-	type P4Principal,
-	type PathRow,
-	type TableItem,
-	type ViewId,
-	type WorkspaceId,
+import type {
+	FacetHost,
+	FacetSelf,
+	KindName,
+	MessageData,
+	P4Principal,
+	PathRow,
+	TableItem,
+	ViewId,
+	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { RouteShape, Target, ViewRoute } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
 import { collect, collectedByKey } from "./collect.ts";
+import { thingsPlugin } from "./plugin.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
 /**
@@ -72,7 +72,7 @@ export type RegisteredApps = {
 };
 
 /** Every app (see `RegisteredApps`). */
-export const Apps = defineRegistry<readonly RegisteredApp[], RegisteredApps>("things.apps", { version: 1 });
+export const Apps = thingsPlugin.registry<readonly RegisteredApp[], RegisteredApps>("apps", { version: 1 });
 
 /** Registers an app: anchored to `root`'s workspace kind, or global without it. */
 export function appView<R = undefined>(self: FacetSelf, app: AppView<R>): void {

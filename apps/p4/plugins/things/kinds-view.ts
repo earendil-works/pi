@@ -14,7 +14,6 @@ import {
 	obj,
 	opt,
 	PluginName,
-	remote,
 	Server,
 	type Static,
 	str,
@@ -25,6 +24,7 @@ import type { RegisteredKind } from "./contract.server.ts";
 import { TickFor } from "./contract.ts";
 import { implementedName, type OwnerHistories } from "./interface.ts";
 import { tickFor } from "./kind.ts";
+import { thingsPlugin } from "./plugin.ts";
 import type { WorkspaceKindInfo } from "./workspace.ts";
 
 /** A message as data (Chord's `MessageSchema`, which `/v1` does not export). */
@@ -86,7 +86,7 @@ export type WorkspaceKindView = Static<typeof WorkspaceKindView>;
 /**
  * Every registered kind's and workspace kind's data, by name, for workers and pages: plain data, for anyone connected.
  */
-export const ThingKindsView = remote("things.kinds", {
+export const ThingKindsView = thingsPlugin.remote("kinds", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),

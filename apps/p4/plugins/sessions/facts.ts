@@ -16,7 +16,6 @@ import {
 	type Context,
 	type EpochMs,
 	type FacetHost,
-	local,
 	method,
 	obj,
 	type P4Principal,
@@ -27,13 +26,14 @@ import {
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
 import { type RunState, type SessionSummary, SessionWorkspace } from "./contract.ts";
 import { pages } from "./pages.ts";
+import { sessionsPlugin } from "./plugin.ts";
 import { AgentStore } from "./store.ts";
 
 /** A session's facts: when it was last active, what it asks of its viewers, its summary. */
 type Facts = { readonly touchedAt: EpochMs; readonly attention: Attention; readonly summary: SessionSummary };
 
 /** The sessions' facts publisher (server code of this plugin): see the file's head. */
-export const FactsPublisher = local("sessions.facts-publisher", {
+export const FactsPublisher = sessionsPlugin.local("facts-publisher", {
 	version: 1,
 	params: {},
 	members: {

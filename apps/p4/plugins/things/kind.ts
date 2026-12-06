@@ -21,13 +21,15 @@ import {
 	type MessageData,
 	memberNames,
 	obj,
-	remote,
+	type Remote,
 	type Schema,
 	Server,
 	type Static,
 	type StringSchema,
 	str,
 	type ThingId,
+	type ThingRemoteContract,
+	type ThingRemoteInput,
 	type TickName,
 	tickMapping,
 	ticksOf,
@@ -36,7 +38,6 @@ import { THING_PARAMS, ThingAdmission, type TickFor } from "./contract.ts";
 import {
 	type ChordTicks,
 	checkDefaults,
-	checkName,
 	checkTicks,
 	chordTicks,
 	type DefaultTicks,
@@ -425,7 +426,7 @@ type RemoteInput<
 	M extends Methods,
 	E extends Events,
 	T extends ChordTicks,
-> = Parameters<typeof remote<N, typeof THING_PARAMS, V, WithName<S>, M, E, T, typeof ThingAdmission>>[1];
+> = ThingRemoteInput<N, V, WithName<S>, M, E, T>;
 
 /** The contract `defineThing` makes. */
 export type ThingContract<
@@ -435,7 +436,7 @@ export type ThingContract<
 	M extends Methods,
 	E extends Events,
 	T extends ChordTicks,
-> = ReturnType<typeof remote<N, typeof THING_PARAMS, V, WithName<S>, M, E, T, typeof ThingAdmission>>;
+> = ThingRemoteContract<N, V, WithName<S>, M, E, T>;
 
 /**
  * What a declaration's ticks are checked against: `remote`'s input for the declared members alone, so `name` (added to
@@ -448,7 +449,7 @@ type DeclaredInput<
 	M extends Methods,
 	E extends Events,
 	T extends ChordTicks,
-> = Parameters<typeof remote<N, typeof THING_PARAMS, V, S, M, E, T, typeof ThingAdmission>>[1];
+> = ThingRemoteInput<N, V, S, M, E, T>;
 
 /**
  * A kind's declaration, with its ticks `T` (the default ticks name them) and the interface `F` it implements: its own
@@ -514,7 +515,8 @@ export type MergedContract<
 >;
 
 /**
- * Declares kind `name` (`<plugin>.<kind>`): the interface it implements (none by default: then never), its members
+ * Declares kind `name` (`<package>.<kind>`, made by `plugin(...).thing` with Chord's `remote`, which `/v1` doesn't
+ * export): the interface it implements (none by default: then never), its members
  * (`state`, `methods`, `events`; `name` is on every reference and may not be declared), its `ticks` (each a label,
  * whom it is for, and what it gives: members and other ticks, the interface's too), its default ticks (of its own
  * ticks: the interface's come with it), who makes its things (`plugin` by default), in how many workspaces one may be
@@ -534,8 +536,8 @@ export function defineThing<
 >(
 	name: N,
 	declaration: Declaration<N, V, S, M, E, T, I, F, W>,
+	remote: Remote,
 ): ThingKind<MergedContract<N, V, S, M, E, T, F>, Static<I>, F, W> {
-	checkName(name, "a kind's name");
 	// Declaration policy JavaScript callers can skip (the types refuse it): `name` is the things layer's, on every
 	// reference.
 	if (Object.hasOwn(declaration.state ?? {}, "name"))
