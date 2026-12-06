@@ -10,6 +10,7 @@ import { collected, eventually } from "../../../test/until.ts";
 import type { KindInfo } from "../kind.ts";
 import { FormRecorder, type KindFormRow, recordedTicksOf } from "../kind-forms.ts";
 import { lookupOf } from "../lookup.ts";
+import { ADMIN_REACH } from "../rungs.ts";
 import type { RecordedTicks } from "../tables.ts";
 import { BOARD_PATH, Board, Chained, Defaults } from "./kinds.ts";
 import { probe } from "./world-probe.ts";
@@ -24,15 +25,15 @@ const registered = (...kinds: readonly { readonly name: KindName; readonly info:
 const BOARD_TICKS: RecordedTicks = {
 	version: 1,
 	ticks: [
-		{ name: "bash", for: "agents", gives: [] },
-		{ name: "draw", for: "all", gives: [] },
-		{ name: "look", for: "people", gives: [] },
-		{ name: "moderate", for: "all", gives: [] },
-		{ name: "read", for: "all", gives: [] },
-		{ name: "write", for: "all", gives: ["read"] },
+		{ name: "bash", for: "agents", atLeast: ADMIN_REACH, gives: [] },
+		{ name: "draw", for: "all", atLeast: ADMIN_REACH, gives: [] },
+		{ name: "look", for: "people", atLeast: ADMIN_REACH, gives: [] },
+		{ name: "moderate", for: "all", atLeast: ADMIN_REACH, gives: [] },
+		{ name: "read", for: "all", atLeast: ADMIN_REACH, gives: [] },
+		{ name: "write", for: "all", atLeast: ADMIN_REACH, gives: ["read"] },
 	],
 	guests: ["read"],
-	stacking: "all",
+	override: false,
 	history: [],
 };
 
@@ -62,12 +63,12 @@ describe("a kind's ticks recorded at registration", () => {
 			(ticks) => ticks !== undefined,
 		);
 		assert.deepEqual(p.caches.forms.get({ kind: Board.name })?.ticks, BOARD_TICKS);
-		// A tick giving a tick names it; the kind's stacking kept.
+		// A tick giving a tick names it; whether the kind overrides kept.
 		assert.deepEqual(p.caches.forms.get({ kind: Chained.name })?.ticks?.ticks, [
-			{ name: "moderate", for: "all", gives: ["publish"] },
-			{ name: "publish", for: "all", gives: [] },
+			{ name: "moderate", for: "all", atLeast: ADMIN_REACH, gives: ["publish"] },
+			{ name: "publish", for: "all", atLeast: ADMIN_REACH, gives: [] },
 		]);
-		assert.equal(p.caches.forms.get({ kind: Defaults.name })?.ticks?.stacking, "nearest");
+		assert.equal(p.caches.forms.get({ kind: Defaults.name })?.ticks?.override, true);
 		// No summary form followed: version 0.
 		assert.equal(p.caches.forms.get({ kind: Board.name })?.summary, undefined);
 		// Registered again, the same declarations (built anew): nothing differs, no commit.
@@ -128,13 +129,13 @@ describe("a kind no plugin registers, read from its recorded ticks", () => {
 	const KEPT: RecordedTicks = {
 		version: 3,
 		ticks: [
-			{ name: "use", for: "all", gives: [] },
-			{ name: "run", for: "agents", gives: [] },
-			{ name: "moderate", for: "people", gives: ["publish"] },
-			{ name: "publish", for: "all", gives: ["use"] },
+			{ name: "use", for: "all", atLeast: ADMIN_REACH, gives: [] },
+			{ name: "run", for: "agents", atLeast: ADMIN_REACH, gives: [] },
+			{ name: "moderate", for: "people", atLeast: ADMIN_REACH, gives: ["publish"] },
+			{ name: "publish", for: "all", atLeast: ADMIN_REACH, gives: ["use"] },
 		],
 		guests: ["use"],
-		stacking: "nearest",
+		override: true,
 		// Version 1's `work` became `use` and `run`; version 2's names were today's but for `broadcast`, now `publish`.
 		history: [
 			{ version: 1, ticks: [{ name: "work", now: ["use", "run"] }] },
@@ -158,7 +159,7 @@ describe("a kind no plugin registers, read from its recorded ticks", () => {
 		assert.deepEqual([...kinds.givenBy(ids.kind(GONE), "moderate")].sort(), ["publish", "use"]);
 		assert.deepEqual([...kinds.givenBy(ids.kind(GONE), "run")], []);
 		assert.deepEqual(kinds.guestsOf(ids.kind(GONE)), ["use"]);
-		assert.equal(kinds.stackingOf(ids.kind(GONE)), "nearest");
+		assert.equal(kinds.overrides(ids.kind(GONE)), true);
 		assert.equal(kinds.versionOf(ids.kind(GONE)), 0);
 		assert.equal(kinds.info(ids.kind(GONE)), undefined);
 		assert.equal(kinds.interfaceOf(ids.kind(GONE)), "");
@@ -196,7 +197,7 @@ describe("a kind no plugin registers, read from its recorded ticks", () => {
 		assert.deepEqual(kinds.ticksOf(ids.kind(GONE)), []);
 		assert.deepEqual(kinds.peopleTicksOf(ids.kind(GONE)), []);
 		assert.deepEqual(kinds.guestsOf(ids.kind(GONE)), []);
-		assert.equal(kinds.stackingOf(ids.kind(GONE)), "all");
+		assert.equal(kinds.overrides(ids.kind(GONE)), false);
 	});
 
 	it("reads a record once (the same lists every time) and lets the reading go with the record", async () => {

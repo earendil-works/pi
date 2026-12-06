@@ -6,7 +6,7 @@
 // it. The World sees the kinds as the snapshot the store installs at each registry change; a check reads the registries
 // now. Each kind's summary in use is judged synchronously (`summaries.ts`). Effects come after the commit: the
 // `deleted` hooks and secret retirement for what it removed (`lifecycle.ts`), the sign-ins of the persons it removed
-// (`sign-outs.ts`), a kind's one thing made again (`one.ts`). Pi and the machine owner's person are made at the first
+// (`sign-outs.ts`), a kind's seeded thing made again (`one.ts`). Pi and the machine owner's person are made at the first
 // start. The writes themselves are the tree's (`tree.ts`), the tick rows' (`ticks.ts`), the people's (`people.ts`),
 // the cleanup's (`cleanup.ts`), secret records' (`secret-records.ts`) and the make path's (`make.ts`); the tables are
 // `tables.ts`'s.
@@ -332,7 +332,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			pi: () => world!.pi,
 			archived: async (source, observer) => world?.attachArchived(source, observer),
 		});
-		// The store's own context while it is live: what effects after a commit and a kind's one thing run under.
+		// The store's own context while it is live: what effects after a commit and a kind's seeded thing run under.
 		let live: Ctx<P4Principal> | undefined;
 		/**
 		 * One write: its transaction under `ctx`, its check (when given) decided in its commit step, the World
@@ -473,7 +473,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			return true;
 		};
 		// A plugin loaded, reloaded or removed: the summaries judged, the new kinds installed (ticks read anew, every
-		// view asked again, the World's views resolved again); a kind's one thing made (a delete waiting for the kind
+		// view asked again, the World's views resolved again); a kind's seeded thing made (a delete waiting for the kind
 		// wakes on the registries itself, in its job).
 		self.on(kinds, async (_kinds, ctx) => {
 			const summariesChanged = notifySummaries(ctx);
@@ -876,7 +876,7 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 				one: ({ thing }: { thing: ThingId }) => query(Things).where((r) => eq(r.thing, thing)),
 				// The key, IN: the things of a list (their kinds and names).
 				ofIds: ({ things }: { things: ThingId[] }) => query(Things).where((r) => inArray(r.thing, things)),
-				// Index `by_maker`: what a source made of a kind (a one thing: `OneThing`).
+				// Index `by_maker`: what a source made of a kind (a seeded thing: `OneThing`).
 				ofMaker: ({ sourceKey, kind }: { sourceKey: SourceKey; kind: KindName }) =>
 					query(Things).where((r) => and(eq(r.madeByKey, sourceKey), eq(r.kind, kind))),
 			},

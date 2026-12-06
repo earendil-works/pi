@@ -32,7 +32,7 @@ export const MotdKind = teamPlugin.thing("motd", {
 		edit: { label: messages.message("tickEdit"), for: "people", gives: ["read", "setText"] },
 	},
 	defaultTicks: { everyone: ["read"], agents: ["read"], guests: ["read"] },
-	one: { name: "Message of the day", input: {} },
+	seed: { name: "Message of the day", input: {} },
 });
 
 /** The message of the day's id. */

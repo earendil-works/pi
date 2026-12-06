@@ -589,6 +589,15 @@ export { type Mark, type MarkOptions, type MarkValue, MyMarks } from "../../../p
 export { ChoiceCount, LostThing, MovedUses, MoveReport } from "../../../plugins/things/moves.ts";
 export { Person, PersonGroup, PersonInfo } from "../../../plugins/things/person.ts";
 export {
+	admin,
+	editor,
+	type PluginRole,
+	participant,
+	Role,
+	Rung,
+	viewer,
+} from "../../../plugins/things/rungs.ts";
+export {
 	allOf,
 	anyOf,
 	attention,

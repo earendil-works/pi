@@ -20,6 +20,7 @@ import {
 	hostKind,
 	type KindShape,
 	local,
+	type MessageData,
 	type Messages,
 	type obj,
 	remote,
@@ -44,6 +45,7 @@ import {
 	type ViewIds,
 } from "../../../plugins/things/kind.ts";
 import { defineMark, type Mark, type MarkOptions, type MarkValue } from "../../../plugins/things/marks.ts";
+import { type PluginRole, pluginRole } from "../../../plugins/things/rungs.ts";
 import { defineSelection, type Selection, type SelectionDefinition } from "../../../plugins/things/selection-spec.ts";
 import { defineWorkspace, type WorkspaceDeclaration, type WorkspaceKind } from "../../../plugins/things/workspace.ts";
 import { type PluginName, VIEW_ID_PATTERN } from "./ids.ts";
@@ -154,6 +156,11 @@ export type Plugin<P extends string> = {
 	 * names it back.
 	 */
 	kindName<const S extends string>(short: S): Brand<`${P}.${S}`, "kind">;
+	/**
+	 * A plugin role (target §11): an extra on a role row, read only by the kinds naming it in a tick's `atLeast`; its
+	 * label is what Share shows.
+	 */
+	role<const S extends string>(short: S, options: { readonly label: MessageData }): PluginRole<`${P}.${S}`>;
 	/** An HTTP route's path, `/x/<plugin>/<path>` (`path` without a leading `/`). */
 	route(path: string): string;
 	/** A Durable entry kind: `defineEntry<D>`. */
@@ -201,6 +208,7 @@ export function plugin<const P extends string>(name: P): Plugin<P> {
 		app: (short) => viewIdOf(name, id(short)) as Brand<`${P}.${typeof short}`, "view">,
 		// A kind's name is made here too, as `thing` and `workspace` make theirs.
 		kindName: (short) => id(short) as Brand<`${P}.${typeof short}`, "kind">,
+		role: (short, { label }) => pluginRole(id(short), label),
 		route: (path) => `/x/${name}/${path}`,
 		entry: (short) => defineEntry(id(short)),
 	};

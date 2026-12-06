@@ -21,7 +21,6 @@ import {
 	NO_TIME,
 	nul,
 	obj,
-	oneOf,
 	PartyKey,
 	PersonId,
 	SourceKey,
@@ -40,6 +39,7 @@ import { Item, Party, Source as SourceSchema, TickFor } from "./contract.ts";
 import type { RetireArgs } from "./lifecycle.ts";
 import type { PeopleTables } from "./people.ts";
 import { thingsPlugin } from "./plugin.ts";
+import { Reach } from "./rungs.ts";
 
 /**
  * A thing's facts that decide no access, joined to its links (a list's thing rows) and to its grants (the kind their
@@ -101,7 +101,7 @@ export const Things = thingsPlugin.table("things", {
 		...ARCHIVED_AT,
 	},
 	key: ["thing"],
-	// A plugin's one thing of a kind (`one.ts`), and the cleanup's "made by a source"; the live rows (the cache's load).
+	// A plugin's seeded thing of a kind (`one.ts`), and the cleanup's "made by a source"; the live rows (the cache's load).
 	indexes: { by_maker: ["madeByKey", "kind"], live: ["archivedAt", "thing"] },
 	exposes: ThingColumns,
 });
@@ -170,7 +170,7 @@ export function pathOf(pathText: WorkspacePath): WorkspaceId[] {
 
 /**
  * A thing linked into a workspace, with its kind (no second read for it). By thing: where it is linked; by kind: a
- * workspace's things of one (the one-per-workspace check of a nearest-stacking kind; "things implementing X here" is
+ * workspace's things of one (the one-per-workspace check of an `override` kind; "things implementing X here" is
  * the kinds implementing X, from the registry, over it).
  */
 export const Links = thingsPlugin.table("links", {
@@ -260,16 +260,16 @@ export const Marks = thingsPlugin.table("marks", {
 
 /**
  * A kind's ticks as it last registered them (`kind-forms.ts`): its contract's version; each tick the things layer
- * knows, whom it is for and the known ticks it gives directly; the ticks its guests' defaults name; how several of its
- * things reaching one workspace combine; and its tick history: for each older version its contract's history has, what
+ * knows, whom it is for, its reach (the lowest rung and the plugin roles that have it) and the known ticks it gives
+ * directly; the ticks its guests' defaults name; whether a nearer thing of it overrides those above; and its tick history: for each older version its contract's history has, what
  * each tick of that version became (its own name, a new one, a split's targets, none: Chord's `tickMapping`), so a row
  * written at any of them reads in the current names. What an uninstalled kind's things are answered by.
  */
 export const RecordedTicks = obj({
 	version: int(),
-	ticks: arr(obj({ name: str(), for: TickFor, gives: arr(str()) })),
+	ticks: arr(obj({ name: str(), for: TickFor, atLeast: Reach, gives: arr(str()) })),
 	guests: arr(str()),
-	stacking: oneOf("all", "nearest"),
+	override: bool(),
 	history: arr(obj({ version: int(), ticks: arr(obj({ name: str(), now: arr(str()) })) })),
 });
 

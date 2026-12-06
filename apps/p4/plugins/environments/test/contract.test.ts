@@ -34,9 +34,10 @@ describe("This device", () => {
 		assert.deepEqual(memberNames(ThisDevice.contract).methods, []);
 	});
 
-	it("is made only by its plugin, as its one thing in Pi", () => {
+	it("is made only by its plugin, as its seeded thing in Pi", () => {
 		assert.equal(ThisDevice.info.makers, "plugin");
-		assert.deepEqual(ThisDevice.info.one, { name: "This device", input: {} });
+		assert.equal(ThisDevice.info.make, undefined);
+		assert.deepEqual(ThisDevice.info.seed, { name: "This device", input: {} });
 	});
 });
 

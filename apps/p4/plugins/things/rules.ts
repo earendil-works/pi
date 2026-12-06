@@ -33,7 +33,6 @@ import {
 	thingItemKey,
 	WORKSPACE_KIND,
 } from "./contract.ts";
-import type { Stacking } from "./kind.ts";
 import { isMakeTick, type MakeRows, sameMakes } from "./makes.ts";
 
 /** Whether party key `key` names a person, a group or one session's agent (everyone here and the agents are lines). */
@@ -141,8 +140,8 @@ export type KindsLookup = {
 	versionOf(kind: KindName): number;
 	/** The ticks a workspace's Guests group starts with on a thing of the kind (its guests defaults). */
 	guestsOf(kind: KindName): readonly string[];
-	/** How several things of the kind reaching one workspace combine (`all` for a kind no plugin registers). */
-	stackingOf(kind: KindName): Stacking;
+	/** Whether a nearer thing of the kind overrides those above (`false` for a kind no plugin registers). */
+	overrides(kind: KindName): boolean;
 	/** The interface it implements as registered now (`""`: none, or a kind no plugin registers; target §7). */
 	interfaceOf(kind: KindName): KindName;
 };
@@ -271,7 +270,7 @@ function thingsHere(
  * and below; its things from above stop being available (the same goes for a thing of it linked nearer still).
  */
 function dropFarther(here: Map<ThingId, ThingHere>, own: WorkspaceEntries, kinds: KindsLookup): void {
-	const nearest = new Set([...own.links.values()].filter((kind) => kinds.stackingOf(kind) === "nearest"));
+	const nearest = new Set([...own.links.values()].filter((kind) => kinds.overrides(kind)));
 	if (nearest.size === 0) return;
 	for (const [thing, given] of here) if (nearest.has(given.kind) && !own.links.has(thing)) here.delete(thing);
 }

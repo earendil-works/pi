@@ -416,7 +416,7 @@ export class TreeWrites {
 	}
 
 	/**
-	 * `make` of a kind's one thing, fixed in Pi (target §8: no caller removes, moves or links it elsewhere), unless `by`
+	 * `make` of a kind's seeded thing, fixed in Pi (target §8: no caller removes, moves or links it elsewhere), unless `by`
 	 * made a thing of `made.kind` meanwhile: answers the thing that stands.
 	 */
 	async makeOne(tx: Tx, made: Made<ThingId>): Promise<ThingId> {
@@ -429,7 +429,7 @@ export class TreeWrites {
 	}
 
 	/**
-	 * Links `thing` into `workspace` with its kind's default ticks (once; a kind of `workspaces: "one"` once at all),
+	 * Links `thing` into `workspace` with its kind's default ticks (once; a kind that isn't `linkable` once at all),
 	 * but those `without` names (target §8). A workspace is placed by its parent, never linked.
 	 */
 	async link(
@@ -493,7 +493,7 @@ export class TreeWrites {
 	 * Moves `thing` from `from`, where it is linked, to `workspace` in one write (target §8): the link at `from` goes
 	 * with its tick rows, the thing is linked here with its kind's default ticks but those `without` names, its link
 	 * count stays (it never passes through zero links: no `deleted` hook runs). Refused (`invalid`, nothing written):
-	 * no link at `from`, linked here already, a second nearest-stacking thing here.
+	 * no link at `from`, linked here already, a second `override` thing here.
 	 */
 	async move(
 		tx: Tx,
@@ -814,11 +814,11 @@ export function mustBeLive(c: Pick<Reads, "workspaces">, workspace: WorkspaceId)
 }
 
 /**
- * Refuses a second thing of nearest-stacking kind `info` linked in `workspace` (target §14, "One here"; decision 75):
+ * Refuses a second thing of `override` kind `info` linked in `workspace` (target §14, "One here"; decision 75):
  * one keyed read of its links of that kind (index `ofKind`).
  */
 function oneHere(c: Pick<Reads, "links">, workspace: WorkspaceId, info: KindInfo): void {
-	if (info.stacking !== "nearest" || c.links.index("ofKind").get(workspace, info.name).size === 0) return;
+	if (!info.override || c.links.index("ofKind").get(workspace, info.name).size === 0) return;
 	throw invalid("args", `things: one ${info.name} here already`, { message: messages.message("oneHere") });
 }
 
@@ -917,7 +917,7 @@ export function liveBelowRefusal(c: Reads, parent: WorkspaceId, workspace: Works
 /**
  * Throws why `thing` may not be linked in `workspace` (`TreeWrites.link`'s check): no such thing, no live workspace, a
  * fixed thing (linked in its workspace only: `fixedHereOnly`), a one-workspace kind linked elsewhere, a second
- * nearest-stacking thing here; linked here already is no refusal.
+ * `override` thing here; linked here already is no refusal.
  */
 export function linkRefusal(c: Reads, kinds: TreeKinds, { workspace, thing }: LinkArgs): void {
 	const row = c.things.get({ thing });
@@ -931,7 +931,7 @@ export function linkRefusal(c: Reads, kinds: TreeKinds, { workspace, thing }: Li
 		});
 	}
 	const item = kinds.kind(row.kind);
-	if (item.value.workspaces === "one" && row.linkCount > 0) {
+	if (!item.value.linkable && row.linkCount > 0) {
 		throw invalid("args", `things: a ${row.kind} is linked in one workspace only`);
 	}
 	oneHere(c, workspace, item.value);
@@ -939,7 +939,7 @@ export function linkRefusal(c: Reads, kinds: TreeKinds, { workspace, thing }: Li
 
 /**
  * Throws why `thing` may not move from `from` to `workspace` (`TreeWrites.move`'s check): not linked at `from`, a fixed
- * thing (`fixedStays`), no live workspace, linked there already, a second nearest-stacking thing there.
+ * thing (`fixedStays`), no live workspace, linked there already, a second `override` thing there.
  */
 export function moveRefusal(c: Reads, kinds: TreeKinds, { workspace, from, thing }: MoveArgs): void {
 	const row = c.things.get({ thing });

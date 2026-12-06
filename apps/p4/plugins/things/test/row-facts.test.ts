@@ -518,7 +518,7 @@ const Waiting = testNames.thing("one-waiting", {
 	version: 1,
 	ticks: { read: { label: label("read") } },
 	input: obj({}),
-	one: { name: "one", input: {} },
+	seed: { name: "one", input: {} },
 });
 
 /**

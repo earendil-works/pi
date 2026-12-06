@@ -56,7 +56,7 @@ export type KindsOver = (recorded: RecordedKinds) => Kinds;
  * The kinds of `table` (the `ThingKinds` registry's value, one generation) as `Kinds`, with the interfaces' owners
  * `owners` installed with it: each kind's ticks listed once, whom each is for a keyed read (`tickFor`), never a scan
  * per question; what it implements as its installed owner agrees (`implementedName`). A kind `table` lacks is read from
- * the `recorded` the answer is given: its ticks, guests and stacking as last registered, at version 0, implementing
+ * the `recorded` the answer is given: its ticks, guests and whether it overrides as last registered, at version 0, implementing
  * nothing (the store's own caches for the World, a step check's view of them for a check).
  */
 export function lookupOf(table: ReadonlyMap<KindName, TableItem<KindInfo>>, owners: OwnerHistories): KindsOver {
@@ -79,7 +79,7 @@ export function lookupOf(table: ReadonlyMap<KindName, TableItem<KindInfo>>, owne
 				const info = table.get(kind)?.value;
 				return info === undefined ? (recorded(kind)?.guests ?? NO_GUESTS) : (info.defaultTicks.guests ?? NO_GUESTS);
 			},
-			stackingOf: (kind) => table.get(kind)?.value.stacking ?? recorded(kind)?.stacking ?? "all",
+			overrides: (kind) => table.get(kind)?.value.override ?? recorded(kind)?.override ?? false,
 			interfaceOf: (kind) => implementedName(table.get(kind)?.value.interface, owners),
 			info: (kind) => table.get(kind)?.value,
 			readingOf: (kind, version) => {

@@ -192,7 +192,7 @@ export const Login = testNames.thing("login", {
 export const Defaults = testNames.thing("defaults", {
 	version: 1,
 	makers: "anyone",
-	stacking: "nearest",
+	override: true,
 	ticks: { use: { label: label("use") } },
 	defaultTicks: { everyone: ["use"], agents: ["use"] },
 });

@@ -16,7 +16,7 @@ import { toolsPlugin } from "./plugin.ts";
 export const CodingToolsKind = toolsPlugin.thing("coding", {
 	version: 1,
 	makers: "plugin",
-	stacking: "nearest",
+	override: true,
 	ticks: {
 		read: { label: messages.message("tickRead"), for: "agents" },
 		write: { label: messages.message("tickWrite"), for: "agents" },

@@ -1,7 +1,7 @@
 // The things plugin's contracts for server facets: the store (`ThingsStore`: every table's rows as named queries, and
 // every write; trusted server code private to the things plugin, it checks no caller), the promised server objects
 // (`Things`: making and answers for server code of any plugin; `People`: persons' names, a facade over the store,
-// ERNDL-1290; `OneThing`: a kind's one thing), `Gives` (what a workspace gives one caller, what every thing's admission
+// ERNDL-1290; `OneThing`: a kind's seeded thing), `Gives` (what a workspace gives one caller, what every thing's admission
 // derives from), the registry the store hands its World to admissions through (`AccessHandles`, decision 84),
 // the kinds' and workspace kinds' data and their hooks (`ThingKinds`, `WorkspaceKinds`, `KindHooks`), the interfaces'
 // owner registrations (`ThingInterfaces`), Things-owned secret records and their Secrets integration (`SecretRecords`,
@@ -1071,7 +1071,7 @@ export const GroupAccess = thingsPlugin.local("group-access", {
 });
 
 /**
- * The one thing of a kind (target §3's `one`) for server code of any plugin: `thing` its id, live (`""` while it is
+ * The seeded thing of a kind (target §3's `seed`) for server code of any plugin: `thing` its id, live (`""` while it is
  * made). Deleted (its last link gone), it is made again in Pi at once and `thing` names the new one.
  */
 export const OneThing = thingsPlugin.local("one", {

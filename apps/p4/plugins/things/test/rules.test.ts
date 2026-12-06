@@ -505,7 +505,7 @@ describe("the rules alone", () => {
 		givenBy: () => new Set(),
 		versionOf: () => 1,
 		guestsOf: () => [],
-		stackingOf: () => "all",
+		overrides: () => false,
 		interfaceOf: () => ids.kind(""),
 	});
 	const lookup = kindsOf(() => "all", ["draw", "read"]);

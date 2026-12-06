@@ -1,6 +1,6 @@
 // Here, on a level's settings screen (ERNDL-1279; target §20, "Flat settings screens": "the things at its level with
 // their Settings parts embedded"): the things linked at the level, by name, each its name and its kind's Settings part
-// (written here, with the thing's own ticks), but those of nearest-stacking kinds (Applies here shows them); Add opens
+// (written here, with the thing's own ticks), but those of `override` kinds (Applies here shows them); Add opens
 // the add dialog where the reader may make or link anything here.
 
 import { Heading, Stack, Text } from "@earendil-works/elanor-react";
@@ -20,7 +20,7 @@ export function HereThings({ level, rows, kinds, makes, ws }: LevelThings) {
 		() =>
 			rows === undefined || kinds === undefined
 				? undefined
-				: rows.filter((row) => row.from === null && kinds[row.kind]?.stacking !== "nearest").sort(compareNames),
+				: rows.filter((row) => row.from === null && kinds[row.kind]?.override !== true).sort(compareNames),
 		[rows, kinds],
 	);
 	if (here === undefined) return null;

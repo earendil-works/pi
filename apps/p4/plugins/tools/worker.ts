@@ -1,5 +1,5 @@
 // The tools plugin on a session's worker: the coding tools' harness part (target §6). The agent gets Durable's coding
-// tools whose ticks the nearest coding tools thing it holds grants (stacking `nearest`: the last held), each named as
+// tools whose ticks the nearest coding tools thing it holds grants (`override`: the last held), each named as
 // its tick, offered to the model (`direct`) and callable from scripts. A grant is checked twice: the published grant
 // decides which tools are offered; each call checks the tick on the held reference once it is live (it waits out
 // `loading`), so a call the model emitted before the harness dropped a tool is refused, and a call already running

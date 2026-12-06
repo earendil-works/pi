@@ -61,7 +61,7 @@ const Machine = testNames.thing("machine", {
 	methods: { doUse: method() },
 	ticks: { use: { label: label("use"), gives: ["doUse"] } },
 	input: obj({ folder: str() }),
-	one: { name: "This machine", input: { folder: "/" } },
+	seed: { name: "This machine", input: { folder: "/" } },
 });
 
 /** A world with the machine kind's plugin, its hooks recorded in `calls`. */

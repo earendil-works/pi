@@ -53,6 +53,7 @@ import { foldName } from "../fold.ts";
 import { Group } from "../group.ts";
 import { EVERY_THING, hereOf, thingAt } from "../list-rows.ts";
 import { thingsPlugin } from "../plugin.ts";
+import { ADMIN_REACH } from "../rungs.ts";
 import { NO_PARENT } from "../tables.ts";
 import { whoMayList } from "../who-may-lines.ts";
 import { Plain, Workspace, WorkspaceContractKind } from "../workspace.ts";
@@ -1028,9 +1029,9 @@ describe("the World's own mechanics, on its caches", () => {
 				fingerprint: "",
 				ticks: {
 					version: 3,
-					ticks: [{ name: "use", for: "all", gives: [] }],
+					ticks: [{ name: "use", for: "all", atLeast: ADMIN_REACH, gives: [] }],
 					guests: [],
-					stacking: "all",
+					override: false,
 					history: [],
 				},
 			}),

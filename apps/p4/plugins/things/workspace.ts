@@ -44,12 +44,13 @@ import {
 } from "@earendil-works/p4/v1";
 import { ATTENTION, Party, RowSummary, THINGS_PLUGIN, WORKSPACE_KIND } from "./contract.ts";
 import { checkDefaults } from "./declaration.ts";
-import { type KindInfo, kindOf, type Makers } from "./kind.ts";
+import { type KindInfo, kindOf, type Make, type MakeDeclaration, type Makers, makeOf } from "./kind.ts";
 import { ChildRow } from "./lists.ts";
 import { isMakeTick, Makes, type MakeTick } from "./makes.ts";
 import { messages } from "./messages.ts";
 import { MovedUses, MoveReport } from "./moves.ts";
 import { thingsPlugin } from "./plugin.ts";
+import { ADMIN_REACH } from "./rungs.ts";
 import type { SummaryDeclaration } from "./summary.ts";
 
 /**
@@ -318,6 +319,8 @@ export type WorkspaceDeclaration<I extends Schema = Schema, W extends readonly s
 	/** `true`: its named agent party (`{ kind: "agent", session: <its id> }`) is put in in the make's commit. */
 	readonly agent?: boolean;
 	readonly makers: Makers;
+	/** Who may make one (left out: only its plugin's server code; target §8). */
+	readonly make?: MakeDeclaration;
 	/** The workspace kinds of the workspaces it may be made in, as plain names (absent: any that holds workspaces). */
 	readonly madeIn?: readonly KindName[];
 	/** The make step's input, its one schema: `making` resolves what it needs inside itself, and nothing is stored. */
@@ -336,8 +339,14 @@ export type WorkspaceDeclaration<I extends Schema = Schema, W extends readonly s
 	readonly summary?: SummaryDeclaration;
 };
 
-/** A workspace kind as the things layer reads it from the plugin that registered it: its name and declaration. */
-export type WorkspaceKindInfo = WorkspaceDeclaration & { readonly name: KindName };
+/**
+ * A workspace kind as the things layer reads it from the plugin that registered it: its name and declaration, `make`
+ * as the things layer reads it (`for` filled in).
+ */
+export type WorkspaceKindInfo = Omit<WorkspaceDeclaration, "make"> & {
+	readonly name: KindName;
+	readonly make: Make | undefined;
+};
 
 /**
  * A workspace kind (target §8): its name and its data; its input `I` rides on it in the types (what its `making` gets,
@@ -365,7 +374,7 @@ export function defineWorkspace<const I extends Schema, const W extends readonly
 	checkWorkspaceKind(name, declaration);
 	// A workspace kind's name is made here.
 	const kind = name as KindName;
-	return { name: kind, info: { ...declaration, name: kind } };
+	return { name: kind, info: { ...declaration, name: kind, make: makeOf(declaration.make, name) } };
 }
 
 /**
@@ -397,7 +406,7 @@ function checkWorkspaceKind(
  * of a workspace's own tick rows (their version, whom each tick is for). Its ticks are for all (a setup agent may hold
  * them, decision 81). No thing is of it, and nobody makes one: workspaces are made by their workspace kinds.
  */
-const WORKSPACE_INFO: KindInfo = {
+const WORKSPACE_INFO: Omit<KindInfo, "table"> = {
 	name: WORKSPACE_KIND,
 	contract: Workspace,
 	// Read from the contract: every stored workspace tick, for all (the internal ones have none: never written).
@@ -406,12 +415,15 @@ const WORKSPACE_INFO: KindInfo = {
 			.filter(({ name }) => !INTERNAL_TICKS.has(name))
 			.map(({ name }) => [name, "all" as const]),
 	),
+	// Admin's for every tick: no workspace tick is read by rung here.
+	atLeast: Object.fromEntries(ticksOf(Workspace).map(({ name }) => [name, ADMIN_REACH])),
 	defaultTicks: {},
 	makers: "plugin",
-	workspaces: "one",
-	stacking: "all",
+	make: undefined,
+	linkable: false,
+	override: false,
 	input: obj({}),
-	one: undefined,
+	seed: undefined,
 	views: [],
 	interface: undefined,
 	summary: undefined,

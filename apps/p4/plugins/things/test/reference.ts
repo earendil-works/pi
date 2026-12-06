@@ -59,7 +59,7 @@ export type KindTicks = ReadonlyMap<
 	string,
 	{
 		readonly ticks: ReadonlyMap<string, "agents" | "people" | "all">;
-		readonly stacking: "all" | "nearest";
+		readonly override: boolean;
 		readonly implements?: string;
 		/** The ticks a Guests group gets where the Everyone row gives them (the kind's `guests` defaults). */
 		readonly guests: readonly string[];
@@ -70,13 +70,13 @@ export type KindTicks = ReadonlyMap<
 	}
 >;
 
-/** The reference's data of `kinds` (each kind's ticks with whom they are for, and its stacking). */
+/** The reference's data of `kinds` (each kind's ticks with whom they are for, and whether it overrides). */
 export function kindTicksOf(
 	kinds: readonly {
 		readonly name: string;
 		readonly info: {
 			readonly for: Readonly<Record<string, "agents" | "people" | "all">>;
-			readonly stacking: "all" | "nearest";
+			readonly override: boolean;
 			readonly defaultTicks: { readonly guests?: readonly string[] };
 			readonly contract: Contract;
 		};
@@ -89,7 +89,7 @@ export function kindTicksOf(
 				ticksOf(info.contract).map((tick) => [tick.name, tick.gives.filter((given) => ticks.has(given))] as const),
 			);
 			const version = info.contract.version;
-			return [name, { ticks, stacking: info.stacking, guests: info.defaultTicks.guests ?? [], gives, version }];
+			return [name, { ticks, override: info.override, guests: info.defaultTicks.guests ?? [], gives, version }];
 		}),
 	);
 }
@@ -497,7 +497,7 @@ function walk(all: Everything, kinds: KindTicks, workspace: string, thing: strin
 			state.kind = undefined;
 		} else if (
 			state.kind !== undefined &&
-			kinds.get(state.kind)?.stacking === "nearest" &&
+			kinds.get(state.kind)?.override === true &&
 			all.links.some((l) => l.workspace === here.id && l.kind === state.kind)
 		) {
 			// Decision 75: another thing of a `nearest` kind linked here replaces this one here and below.

@@ -17,7 +17,7 @@
 // is checked first: for a caller over the wire, that `makes` still offers the kind there (so presence and Make still
 // hold); for every caller, that every part's registration is still that one (an uninstall, a reinstall or a reload of
 // its plugin refuses it; another plugin's reload doesn't), the tree's rules (the parent and every workspace above it
-// there, a leaf holds no workspaces, `madeIn`, one nearest-stacking thing per workspace) and the workspace kind's
+// there, a leaf holds no workspaces, `madeIn`, one `override` thing per workspace) and the workspace kind's
 // requirements (`requires.ts`). When a `making` throws or the commit is refused, every part whose `making` started has
 // its kind's `deleted` run as the lifecycle's `p4.things.retire` job (started under the store's own
 // context, so a cancelled call still clears what it prepared); a part whose `making` never started clears nothing, and

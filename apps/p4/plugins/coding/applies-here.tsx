@@ -30,11 +30,11 @@ import { useMemo, useState } from "react";
 import { messages } from "./messages.ts";
 import type { LevelThings } from "./settings-screen.tsx";
 
-/** One nearest-stacking kind at the level, and what applies there (none: nothing does). */
+/** One `override` kind at the level, and what applies there (none: nothing does). */
 type Entry = { readonly kind: KindName; readonly row: ThingListRow | undefined };
 
 /**
- * Each nearest-stacking kind that applies at the level or may be made there, by the kind's title (as its heading
+ * Each `override` kind that applies at the level or may be made there, by the kind's title (as its heading
  * reads); the entries are computed once per input, and their few titles sorted as the section renders, which is only
  * when its inputs change.
  */
@@ -54,8 +54,8 @@ export function AppliesHere({ level, rows, kinds, makes, ws }: LevelThings) {
 }
 
 /**
- * The entries: the last row not hidden of each nearest-stacking kind among `rows` (nearest last), and each
- * nearest-stacking kind in `makes` with none (the page sorts them by the kinds' titles).
+ * The entries: the last row not hidden of each `override` kind among `rows` (nearest last), and each
+ * `override` kind in `makes` with none (the page sorts them by the kinds' titles).
  */
 function entriesOf(
 	rows: readonly ThingListRow[],
@@ -63,9 +63,9 @@ function entriesOf(
 	makes: Makes | undefined,
 ): readonly Entry[] {
 	const nearest = new Map<KindName, ThingListRow | undefined>();
-	for (const row of rows) if (!row.hidden && kinds[row.kind]?.stacking === "nearest") nearest.set(row.kind, row);
+	for (const row of rows) if (!row.hidden && kinds[row.kind]?.override === true) nearest.set(row.kind, row);
 	for (const kind of makes ?? [])
-		if (kinds[kind]?.stacking === "nearest" && !nearest.has(kind)) nearest.set(kind, undefined);
+		if (kinds[kind]?.override === true && !nearest.has(kind)) nearest.set(kind, undefined);
 	return [...nearest].map(([kind, row]) => ({ kind, row }));
 }
 

@@ -534,7 +534,7 @@ describe("the commit's checks", () => {
 		const deleted: string[] = [];
 		const Once = testNames.thing("once", {
 			version: 1,
-			stacking: "nearest",
+			override: true,
 			ticks: { use: { label: { namespace: "test", key: "use", params: [] } } },
 		});
 		const facet = defineFacet((host) =>

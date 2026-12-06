@@ -30,11 +30,11 @@ describe("the coding tools kind", () => {
 		assert.deepEqual(info.defaultTicks, { agents: ["read", "write", "edit", "bash"] });
 	});
 
-	it("is made by plugins only, stacks nearest, links in many workspaces, and no thing is made by itself", () => {
+	it("is made by plugins only, overrides, links in many workspaces, and no thing is made by itself", () => {
 		const { info } = CodingToolsKind;
 		assert.deepEqual(
-			[info.makers, info.stacking, info.workspaces, info.one],
-			["plugin", "nearest", "many", undefined],
+			[info.makers, info.make, info.override, info.linkable, info.seed],
+			["plugin", undefined, true, true, undefined],
 		);
 	});
 });

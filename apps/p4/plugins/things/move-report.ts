@@ -36,10 +36,10 @@ export function moveLosses(
 	const now = rules.accessOf(workspace);
 	const after = rules.accessOf(to);
 	const kinds = r.kinds();
-	// The kinds stacking `nearest` the agents get a thing of at `to`: a thing of one of them from above is replaced.
+	// The `override` kinds the agents get a thing of at `to`: a thing of one of them from above is replaced.
 	const replaced = new Set<string>();
 	for (const [thing, given] of after.things) {
-		if (kinds.stackingOf(given.kind) === "nearest" && rules.answer(to, thing, AGENTS) !== undefined) {
+		if (kinds.overrides(given.kind) && rules.answer(to, thing, AGENTS) !== undefined) {
 			replaced.add(given.kind);
 		}
 	}

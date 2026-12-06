@@ -155,7 +155,7 @@ describe("linking", () => {
 	it("links a kind of one workspace in one only", async (t) => {
 		const Single = testNames.thing("single", {
 			version: 1,
-			workspaces: "one",
+			linkable: false,
 			ticks: { use: { label: label("use") } },
 		});
 		const at = await world(context, [

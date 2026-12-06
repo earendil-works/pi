@@ -156,7 +156,7 @@ export type StartLocation = Static<typeof StartLocation>;
 export const AgentKind = sessionsPlugin.thing("agent", {
 	version: 1,
 	makers: "plugin",
-	workspaces: "one",
+	linkable: false,
 	/** The session's resolved start values, named in the session's `making`. */
 	input: obj({ model: ModelChoiceOrNull, location: StartLocation }),
 	state: {
@@ -279,7 +279,7 @@ const FIRST_DEFAULTS: SessionDefaults = { model: null, location: null, shared: t
 export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
 	version: 1,
 	makers: "people",
-	stacking: "nearest",
+	override: true,
 	state: { defaults: SessionDefaults },
 	methods: { set: method(obj({ defaults: SessionDefaults })) },
 	ticks: {
@@ -290,7 +290,7 @@ export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
 	},
 	defaultTicks: { everyone: ["read"], agents: ["use"] },
 	input: obj({ defaults: SessionDefaults }),
-	one: { name: "Defaults", input: { defaults: FIRST_DEFAULTS } },
+	seed: { name: "Defaults", input: { defaults: FIRST_DEFAULTS } },
 });
 
 /** A session defaults thing's id (see `SessionDefaultsKind`). */

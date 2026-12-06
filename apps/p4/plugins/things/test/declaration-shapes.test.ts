@@ -41,7 +41,7 @@ const ThisDevice = environmentsPlugin.thing("this-device", {
 	implements: MachineV1,
 	version: 1,
 	makers: "plugin",
-	one: { name: "This device", input: {} },
+	seed: { name: "This device", input: {} },
 	input: obj({}),
 	ticks: {},
 });

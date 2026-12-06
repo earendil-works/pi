@@ -51,7 +51,7 @@ export const Local = testNames.thing("local", {
 	implements: Device,
 	version: 1,
 	ticks: {},
-	one: { name: "Local", input: {} },
+	seed: { name: "Local", input: {} },
 });
 
 /** A remote device's address: its own data, in its plugin's store. */
