@@ -2474,6 +2474,11 @@ builds it.
        server and page alike); Chord's name of the folder appears only where it locates one (a load report's
        parenthesis, the Plugins tab). The things store's index reaches admissions as the one contribution to
        `AccessHandles` (server code is trusted: no mark tells it apart).
+     - **Plugin order is Chord's** (Mario, 2026-12-06, withdrawing a declared-name order: the built-ins keep their
+       order, third parties sort alike under both names): orders and picks across plugins (a registry's first
+       contribution winning, the View menu's views, apps and home's first global app, a coding session's parts, move
+       options) follow Chord's plugin order: by `PluginPath`, each plugin's folder path in its root (the built-ins
+       `admin`, `chrome`, ..., a third party's `acme-suite/polls`), not its declared name.
      - **`pathName` and `idOfPath` go:** no name holds `/`, so a view id goes into a path segment as it is (Super
        Admin's tab keys read it back after the first `~` against `ViewId`); a Durable signal's name is
        `<plugin>Plugin.id(short)` as it is. `VIEW_ID_PATTERN` narrows to a plugin name's characters.

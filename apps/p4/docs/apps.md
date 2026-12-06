@@ -56,11 +56,12 @@ fix only, gets the coding app rooted at Coding. While the next address loads, th
 frame survives every move inside it.
 
 **Home** (`/`) is drawn by an app with no path and no focus: `?app=`, else `DefaultApp` where registered, else the first
-global app by plugin name (`pickHomeApp`). A fresh Pi's default is the home plugin's global app
-`p4.home.app`: its server calls `Things.offerDefaultApp({ app })` at start, which sets the default only
-while none is set, so an owner's choice ("Use as home for everyone" in the switcher) is never replaced. It draws every
-app the reader reaches as tiles (`AppTiles`, `/v1/web`: the switcher's entries). At home the switcher leaves out the app
-home resolves to without `?app=` (`chrome/switcher.ts:106-136`); the tiles also leave out the app drawing the page.
+global app in plugin order (`pickHomeApp`; Chord's plugin order, by `PluginPath`, the folder path). A fresh Pi's default
+is the home plugin's global app `p4.home.app`: its server calls `Things.offerDefaultApp({ app })` at start, which sets
+the default only while none is set, so an owner's choice ("Use as home for everyone" in the switcher) is never replaced.
+It draws every app the reader reaches as tiles (`AppTiles`, `/v1/web`: the switcher's entries). At home the switcher
+leaves out the app home resolves to without `?app=` (`chrome/switcher.ts:106-136`); the tiles also leave out the app
+drawing the page.
 
 ## Rules
 

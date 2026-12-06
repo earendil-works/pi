@@ -268,8 +268,14 @@ and the things layer's helpers (`thingServer`, `thingPage`, `thingHarness`), whi
   people type (`p4 owner-link`): the registry reports a duplicate.
 - **No registration check.** Nothing checks that a plugin declares only its own plugin name's names: authors make their
   names unique, and a clash surfaces where it does harm, through Chord's "served twice" (a kind, an object, a
-  Selection) and the registries' duplicate reports (a view, an app, a mark, a component: the first by plugin wins and
-  the second is reported).
+  Selection) and the registries' duplicate reports (a view, an app, a mark, a component: the first in plugin order
+  wins and the second is reported).
+- **Plugin order.** Wherever this document orders or picks across plugins "in plugin order" (a registry's first
+  contribution winning a key, the View menu's views, apps and the first global app home falls back to, a coding
+  session's parts, the move dialog's options), it is Chord's plugin order: by `PluginPath`, each plugin's folder path in
+  its root (the built-ins `admin`, `chrome`, ..., a third party's `acme-suite/polls`), not its declared name. The
+  built-ins keep the order they had; a third party's plugin sorts by its folder, wherever it is installed under the same
+  folder name.
 - **Stored rows name a plugin by its declared name** (`madeBy`, `managedBy`, a cleanup's source: `{ kind: "plugin",
   plugin: "acme.polls" }`), taken from a kind's name (`pluginOfName`), never Chord's name of the plugin (its folder's
   path, `PluginPath`), which moves with a folder and is the host's alone.
@@ -391,7 +397,7 @@ Kind names are `<plugin>.<name>`, made by `<plugin>Plugin.thing(name)` (section 
 kinds and interfaces share one name space (each serves `<name>.kind`, so Chord refuses a second at load), which Make
 ticks read (`@make:<name>`). One plugin serves a kind: a second plugin serving the same kind fails to load (its error
 names the kind and the plugin serving it), and the first keeps working. A duplicate kind is two plugins claiming one
-contract, an author's error, so it is refused, not resolved; "the first by plugin name wins, the second is reported"
+contract, an author's error, so it is refused, not resolved; "the first in plugin order wins, the second is reported"
 holds for entries of registries (tool cards, `appView`, an app's own registries), not for kinds, workspace kinds or
 interfaces. No registration checks whose name an entry declares (section 2, "Names"): a name two plugins declare
 surfaces as "served twice" for a kind and as the registry's duplicate report for an entry.
@@ -1014,7 +1020,7 @@ contract, checked in the types and again at runtime, in the declaration and in e
   kind's `{ kind, env(thing, location, ctx) }`, contributed by its worker facet; the owner's interface-wide part asks
   the entry of a held machine's kind for `env` (offered while the published grant has Work; the machine's reference,
   live with Work, decides at the call), so it never names a kind, and a kind without an entry on the worker gives no
-  environment (an SSH host until its worker side exists, section 25). The first by plugin name keeps a kind; the second
+  environment (an SSH host until its worker side exists, section 25). The first in plugin order keeps a kind; the second
   is reported.
 - **Lists:** `thingsSourceOf(self, { workspace, callerKey, kind: MachineV1 })` (ERNDL-1427, planned) lists the things of
   every kind implementing the interface, `{ kind: SshHost }` one kind's; list filters take `kind` the same way (section
@@ -2030,7 +2036,7 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   the list (section 14).
 - **The person and group pages** are the things plugin's views `p4.things.person` and
   `p4.things.group` (`personView`, `groupView`; another plugin's view of persons or groups registered
-  first by plugin name comes first). A person's page: their row from the workspace (name, where they come from, the
+  first in plugin order comes first). A person's page: their row from the workspace (name, where they come from, the
   group they are here through, "Owner" for an owner, "Hidden here" for a Manage people holder, "You" on their own), then
   `PersonDetails { person }` (`/v1/web`) for themself and the owners (their name with Rename for themself, their groups
   with who manages each and how they came in), on their own page a link to `/me`. A group's page: its row (name, from,
@@ -2674,7 +2680,7 @@ export const OtherSessions = codingPlugin.selection("other-sessions", {
   ),
   sort: [{ by: "touchedAt", dir: "desc" }],
 });
-// server: registered while the plugin is installed (`Selections`, the first by plugin name wins a name)
+// server: registered while the plugin is installed (`Selections`, the first in plugin order wins a name)
 serveSelections(host, [OtherSessions]);
 // page: one list object per screen (`SelectionList { screen, selection, workspace }`), the viewer the caller
 const rows = useSelection(OtherSessions, { workspace: project });   // PagedHold<SelectionRow>
@@ -2906,7 +2912,8 @@ imported(thing: string, input: ArchiveIn, fromVersion: number, ctx: Ctx): Promis
 ## 18. Reusing built-ins
 
 The components and hooks a plugin or app can reuse on the page (`/v1/web`). Server and worker entry points are in
-section 2's table.
+section 2's table. Where several plugins contribute, "in plugin order" is Chord's plugin order (section 2, "Names":
+by `PluginPath`, the folder path).
 
 | Component | What |
 |---|---|
@@ -2924,7 +2931,7 @@ section 2's table.
 | `FromLabel { from }` | where a row comes from in words: "Set here" for `null`, else "from Coding", naming the workspace `from` (an id on the reader's own path) through its own hold, "from above" while it loads |
 | `SettingsButton { workspace }` | opens **that** workspace's Settings: on the host's own target it switches the face to Settings, otherwise it asks the host (`useViewHost().openTarget({ kind: "workspace", workspace }, { kind: "settings" })`): in Super Admin's Coding tab showing session S, S's gear opens S's tab on Settings; full page it navigates to `/w/<S>/settings` |
 | `Transcript { session, conversation, onShown?, onQuote? }` | a conversation's transcript (the rows only, newest at the bottom), with tool cards and entry renderers, in a virtual list (only the rows near the viewport in the DOM, their heights kept for the 8 conversations shown last, following the end, earlier pages loaded as the reader nears the start). `onShown(answeredAt)` reports the newest answer shown (its row on screen while the page is visible), at most once per answer; whoever hosts the transcript writes the read mark, never the transcript (the session's own view, `p4.transcript.session`, writes the reader's `ReadAt` as the coding app's frame does). With `onQuote`, each finished answer has a Quote action that hands it to the host (which quotes it into its composer through the handle). `SessionComposer { session, conversation, ref? }` (the composer wired to the conversation's `submit` and `abort`, with `ModelPicker` (`variant="ghost"`) over the session's agent thing in its footer: its conversation's choice (its own, else the session's model for the main conversation and a subagent's reported model for another), set with `setModel({ conversation })` by a holder of Configure, a pick shown at once and a refused one back with its reason above the field; a pick and a send go out at once, unordered (the settings reach the worker eventually: a send right after a pick may go to the previous model); nothing for a reader without Send; `ref` receives the composer's handle) and `Composer { draft, workspace, send, stop?, sending?, notice?, footer?, ref? }` (the field, on Elanor's `Composer`: words and chips (`@` mentions of the workspace's people and its agent, a paste of more than ten lines, a quoted long answer) in one field; Enter sends and Shift+Enter adds a line, on a touch screen Enter adds a line and only Send sends; a refusal comes back before what was written since with its reason above the field, several in the order they were sent; a send not yet answered lives only in the page (a page load or a closed tab before then loses it); Stop while the agent works for a holder with Stop and only while the field is empty, and Escape under the same rule; the draft per person and `draft` key, kept across page loads; `ComposerHandle.quote(Quote)` inserts a quote, a long answer as a chip, once per answer) are tokens of their own, so an app swaps each alone; all three hold the conversation's `AgentConversation` through `useHeld`, one reference per page. `SenderLine { sender }` (`MessageSender`: a person by name, a subagent with what its message is, another agent; drawn as Elanor's `Message.Sender`, a robot before an agent's name) is a token as well, so every transcript names senders alike. Who sent a message is the input entry's author (section 6, "Who sent an input"), never its text: the reader's own message sits at the end side, named "You", with room for the status before its time; anyone else's at the start side with the transcript's rows placing `SenderLine` first in it (a person by their name now, looked up by id in the session's people list, held once per page; one not in it by the name the entry stored; a subagent's report after a robot, "· failed" for a failure; another session's agent by its session's name; Durable's own `pi.user` as "Agent"; another plugin's message without a renderer as "Someone"); every reader sees the names; a run of queued messages carries its one "Queued" note on the last of one sender's run queued the same way. A person's message shows its quotes as short references in plain text (`Message.Quote`), its own words as written |
-| the transcript's extension points | what renders inside any transcript: **entry renderers**, `entryRenderer(self, Entry, Render)` drawing another plugin's entry kind (`EntryRendererProps<D>`: `entry` typed by Durable's `plugin(...).entry<D>(name)`, never checked at run time, `session`, `conversation`), one per entry kind, the first by plugin name winning and a second reported, a kind with none rendering its model message or nothing; **tool cards** (`toolCard`, below); the composer's contributions, buttons and completions in `ComposerParts`, all used in plugin order (ERNDL-1430, planned). Which transcript and composer an app uses is the app's (the coding app's `CodingSessionParts`, section 20); other layouts of a transcript (reshuffling and merging its entries) are [ERNDL-1393 p4: transcript layouts: reshuffle and merge visible entries into a component](https://linear.app/earendil/issue/ERNDL-1393), whether another session view suffices still open |
+| the transcript's extension points | what renders inside any transcript: **entry renderers**, `entryRenderer(self, Entry, Render)` drawing another plugin's entry kind (`EntryRendererProps<D>`: `entry` typed by Durable's `plugin(...).entry<D>(name)`, never checked at run time, `session`, `conversation`), one per entry kind, the first in plugin order winning and a second reported, a kind with none rendering its model message or nothing; **tool cards** (`toolCard`, below); the composer's contributions, buttons and completions in `ComposerParts`, all used in plugin order (ERNDL-1430, planned). Which transcript and composer an app uses is the app's (the coding app's `CodingSessionParts`, section 20); other layouts of a transcript (reshuffling and merging its entries) are [ERNDL-1393 p4: transcript layouts: reshuffle and merge visible entries into a component](https://linear.app/earendil/issue/ERNDL-1393), whether another session view suffices still open |
 | `FilesBrowser`, `Terminal` *(reference)* | the files' and terminals' views |
 | `SessionMark { row }`, `markOf(row)` with `RowStatus`, `SessionStatus`, `SessionMarkProps` | a session's status mark over a row's facts, summary and marks (`RowStatus`: a Selection's row, or a level's child's presence when present), page functions with no data hook (sessions' web contract, section 20) |
 | `WorkspaceSwitcher { page }`, `AppShell` *(reference)* | the chrome's app switcher of `page` (what `usePageView()` answers): Home and every app the reader can reach, grouped by app (an app reaching one workspace under Apps), those on the page's path first, and "Pi settings"; a pick sets `?app=` keeping the path (section 21, "The chrome"); a sidebar-and-main layout for apps |
@@ -2951,7 +2958,7 @@ container of the view in it, section 21), never a form chosen by measuring.
 **A component's token is a component.** Each component above is a token its plugin makes with `<plugin>Web.component`
 (`/v1/web`'s `plugin`), and the token renders as written: `<Settings target={{ kind: "workspace", workspace }} />`
 renders the implementation `Components` has for it (the things plugin's, or an app's contributed before it by plugin
-name: the first by plugin name wins), and nothing while none does. `useComponent(Settings)` still gives the
+name: the first in plugin order wins), and nothing while none does. `useComponent(Settings)` still gives the
 implementation itself (a layout that needs the component type). The tokens live in the base (`/v1/web`), the
 implementations in their plugin, so a live apply of the plugin changes them on every open page.
 
@@ -3063,7 +3070,7 @@ type ToolCard = {
 - **Built-in cards:** code mode's; read, write, edit and bash come with their tools' plugin
   ([ERNDL-1268 Coding Tools](https://linear.app/earendil/issue/ERNDL-1268), planned); terminal (ERNDL-1263, planned)
   and subagent (ERNDL-1428, planned).
-- **One card per tool name;** the first by plugin name wins, a second is reported.
+- **One card per tool name;** the first in plugin order wins, a second is reported.
 
 ---
 
@@ -3075,7 +3082,7 @@ when one facet brings several entries. The helpers (`thingPage`, `workspacePage`
 several times in a facet; each collects its calls into the facet's one contribution. `thingServer`, `workspaceServer`
 and `thingInterface` take the host instead and contribute each kind, workspace kind or interface from an object of its
 own (`<name>.kind`, for the host's life), so a second plugin serving the same name fails to load (section 3); on the
-other registries a duplicate entry is reported and the first by plugin name wins (Chord's order of its plugins, by
+other registries a duplicate entry is reported and the first in plugin order wins (Chord's order of its plugins, by
 their folders' paths; no registration checks whose name it declares: section 2, "Names").
 **New** marks a registry this rework adds; the last column says what happens to main's.
 
@@ -3090,7 +3097,7 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | server | `serveThingReferences` (`p4.things.thing-references`) | a plugin's stored choices naming things (a location's machine, a model's login), counted for a move's report (section 8) (new) | |
 | server | `Http` (`chord.http`) | HTTP routes and CSP (terminal attach, file transfers); a plugin's routes under `/x/<plugin>/` | kept |
 | server | `MachineHosts` (`p4.environments.hosts`) | a machine kind's connector to a machine's host, read through `reachMachine` by the backup's folder target, and by Files and Terminals (ERNDL-1262, planned) | kept, fed by each machine kind's connector |
-| server | `BackupTargets` (`p4.backup.targets`, the backup plugin's) | a backup target type: its name, its settings' schema, how to open a target with them, and whether two settings name the same place (another place is another target, its sessions uploaded whole); the folder first, one Pi's alone (two Pis never share a backup folder: a folder is on a machine's own disk, and a Pi restored on a new machine backs up to its own); the first by plugin name wins a name (not promised yet: through `/v1/server` with its first other contributor) | kept |
+| server | `BackupTargets` (`p4.backup.targets`, the backup plugin's) | a backup target type: its name, its settings' schema, how to open a target with them, and whether two settings name the same place (another place is another target, its sessions uploaded whole); the folder first, one Pi's alone (two Pis never share a backup folder: a folder is on a machine's own disk, and a Pi restored on a new machine backs up to its own); the first in plugin order wins a name (not promised yet: through `/v1/server` with its first other contributor) | kept |
 | server | `TerminalHosts` (`p4.environments.terminals`) | the terminal daemon's host (ERNDL-1263, planned) | kept, private to environments and terminals |
 | server | `SignInProviders` (`p4.sign-in.providers`, the sign-in plugin's) | a sign-in provider: its name, title and routes under `/_p4/sign-in/<name>/` (new) | |
 | server | `Authenticators` (`chord.http.authenticators`) | how a request is signed in; the sign-in plugin's reads its tokens | kept |
@@ -3102,18 +3109,18 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | page | `moveOption` (`p4.things.move-options`) | a workspace kind's plugin's line in a move's dialog: an offer, on or off at first, run after the move (section 8) (new) | |
 | page | `interfaceHeading` (`p4.things.interface-headings`), `interfaceViews` (`p4.things.interface-views`) | an interface group's heading in the add dialog (the owner's only); views offered for every thing implementing the interface, one entry per plugin and interface (new) | |
 | page | `workspaceView` | all-workspace views, on every workspace of every workspace kind, or with `kinds` on those workspace kinds only: `{ view, title, View, kinds?, route?, nests?, area? }` (new; Super Admin is one until it becomes a global app, section 21) | |
-| page | `appView` (`p4.things.apps`, `Apps`) | apps: `{ app, title, Icon, View, root?, route? }`, anchored to a workspace kind (`root`) or global, one per id (a second of an id is reported, the first by plugin name keeps it); which one draws is the address's (section 21) (new) | |
+| page | `appView` (`p4.things.apps`, `Apps`) | apps: `{ app, title, Icon, View, root?, route? }`, anchored to a workspace kind (`root`) or global, one per id (a second of an id is reported, the first in plugin order keeps it); which one draws is the address's (section 21) (new) | |
 | page | `pluginTitle` | the plugin's heading in the add dialog, keyed by its declared name (`{ plugin: <maker>.name, title, Icon }`) | replaces `PluginTitles` |
 | page | `pageHold` (`p4.things.page-holds`) | a component the chrome's frame renders for the page's life, outside every view, holding through `useHeld` (section 21, "The chrome") (new) | |
 | page | `preferenceView` | parts in `/me` → Preferences (new) | replaces `MeSections` |
 | page | `<plugin>Web.component` / `Components` *(reference)* | replaceable components (`Settings`, `AddThing`, `Invite`, `PaneLayout`, ...) | kept |
-| page | `toolCard` (`ToolCards`, the transcript plugin's) | tools' transcript cards, one per tool name, the first by plugin name winning (new) | |
+| page | `toolCard` (`ToolCards`, the transcript plugin's) | tools' transcript cards, one per tool name, the first in plugin order winning (new) | |
 | page | `entryRenderer` (`EntryRenderers`, the transcript plugin's) and `ComposerParts` | renderers keyed by entry kind; composer buttons and completions (ERNDL-1430, planned) (new) | |
 | worker | `thingHarness` (`p4.things.harness-parts`; `p4.things.interface-harness-parts` for an interface) | a kind's registration and harness part; an interface-wide part, one per plugin and interface, all applied (the harness gives it the holding's list at its slot `<interface>@<plugin>`: the things implementing the interface, of every kind, nearest last, at the binding selected for its interface version) | replaces `ThingHarnessParts`; the model providers' interface-wide part replaces `LoginProviders` (`providers.providers`) |
 | worker | `ModelProviderCode` (`p4.providers.code`) | a model provider kind's request code, keyed by kind, loaded at its first request (new) | replaces `LoginProviders`' request code |
 | worker | `HarnessPlugins` *(reference)* | extensions always installed, opened before resume, their tools installed as a part's (behind code mode unless `direct`; a tool made without `defineTool` is outside its type check: section 6) (new, decision 135) | |
 | worker | `MachineEnvs` (`p4.environments.envs`) | a machine kind's execution environment, by kind, read by the machine interface's part (new) | replaces the machine part's check of a type by name |
-| worker | `HarnessSettings` (`p4.harness.settings`) | Durable's run settings for the session (`RunSettings`: compaction, retries, ...), fixed or a watchable; each top-level field from the first contribution by plugin name that sets it, a second reported (an object field is one field, never merged); read at each use, so a change reaches the next decision without a commit (new) | |
+| worker | `HarnessSettings` (`p4.harness.settings`) | Durable's run settings for the session (`RunSettings`: compaction, retries, ...), fixed or a watchable; each top-level field from the first contribution in plugin order that sets it, a second reported (an object field is one field, never merged); read at each use, so a change reaches the next decision without a commit (new) | |
 | worker | `SessionHarness` (`p4.harness.session`) | the open harness | kept, contributed by the harness, read by the transcript, the sessions plugin's reporter and the backup (its urgent commits) |
 | any | an app's own registries | `<plugin>Plugin.registry` in the app's contract: what other plugins contribute to the app, used as the app decides: the coding rail's rows from other plugins (as p2's sidebar has); the coding app's `CodingSessionParts` (`p4.coding.session-parts`: the session frame's transcript, composer and header items, section 20; in `/v1/web` with its entry type `CodingSessionPart`, so any plugin contributes) | |
 
@@ -3137,7 +3144,7 @@ The coding app ([ERNDL-1275 The coding and project workspace kinds and the app
 view](https://linear.app/earendil/issue/ERNDL-1275), [ERNDL-1277 The rail](https://linear.app/earendil/issue/ERNDL-1277)
 and [ERNDL-1278 The session pane and tool cards](https://linear.app/earendil/issue/ERNDL-1278), built as one piece on
 apps chosen by the address, section 21) is `apps/p4/plugins/coding/`: two workspace kinds, the app, its rail and its
-session frame.
+session frame. Its parts from several plugins come in Chord's plugin order (by `PluginPath`, section 2).
 
 - **The app is an `appView` anchored to Coding:** `appView(self, { app: CODING_APP, title, Icon, View: CodingApp, root:
   Coding })`. The page host picks it by `?app=p4.coding.app`, else as the nearest anchored app on the
@@ -3611,8 +3618,9 @@ area in place. On a phone the app's start shows the rail in its place, under Cod
 ## 21. Views, apps, routes and Super Admin
 
 Which app or view draws the main area, the address every view and app owns a piece of, Back, home, the View menu, the
-pane grid, and Super Admin, a global app (things-decisions 207: apps chosen by the address; home's several apps:
-decision 189).
+pane grid, and Super Admin (views and apps across plugins in Chord's plugin order, by `PluginPath`, the folder path:
+section 2, "Names"; the first global app home falls back to is the first in that order), a global app (things-decisions
+207: apps chosen by the address; home's several apps: decision 189).
 
 ### Views and apps
 
@@ -3633,7 +3641,7 @@ out. `area` is `"main"` (the default, under the top bar) or `"page"` (the whole 
 64).
 
 An **app** draws the whole main area for a path and a focus, its own way: `appView(self, { app, title, Icon, View,
-root?, route? })` (an id made by `<plugin>Plugin.app(name)`; one per id, the first by plugin name keeping it, a
+root?, route? })` (an id made by `<plugin>Plugin.app(name)`; one per id, the first in plugin order keeping it, a
 second reported). With `root` (a workspace kind: `root: Coding`) it is **anchored**:
 it applies wherever a workspace of that kind is on the address's path. Without, it is **global** (Super Admin,
 `p4.admin.app`; an app switcher), and home is drawn by one. Which kind anchors which app is the page's
@@ -3663,7 +3671,7 @@ app. **Rule,** first match wins (`app-order.ts`):
 - **`?view=`:** no app; the target's view by the order below (an asked view not offered is the order's pick, written
   in place);
 - **the path's nearest anchored app:** the deepest path row, present or inert, whose workspace kind roots an app (the
-  first such app by plugin name; `?app=` picks another);
+  first such app in plugin order; `?app=` picks another);
 - **no app:** the target's view by the order.
 
 **While the next address loads** (its path rows, its pick), the app the page showed last stays drawn as it was, the
@@ -3677,7 +3685,7 @@ face, another app or view), a cold link to an unreadable target, and an open the
 An unregistered `?app=` is passed over as if absent. The Settings face (`/settings`) is no app's: it carries neither
 `?app=` nor `?view=`. **Home** (`/`) is drawn by an app with no path and no focus: `?app=` naming a registered app (an
 anchored one with `root: null`), else the install's default (`DefaultApp`, below) where registered, else the first
-global app by plugin name; with none registered, "nothing to show yet", and `/` stays as it is. A Pi's home is the home
+global app in plugin order; with none registered, "nothing to show yet", and `/` stays as it is. A Pi's home is the home
 plugin's launcher (`p4.home.app`, "Home" below), the install's default from the plugin's first start;
 Super Admin (`p4.admin.app`) is one of its tiles, drawn at home by `?app=p4.admin.app`
 or when an owner makes it everyone's home.
@@ -4152,7 +4160,7 @@ views above.
   workspace (a fresh Pi's coding app with its one Coding reads "Coding" once, not a group "Coding" holding "Coding"; a
   second Coding the reader reaches, live, gives it its group). "Apps" holds those one-place apps whose workspace is on
   the current path, then the global apps, by title, then the other one-place apps; but, at home, not the global app home
-  resolves to (the install's default, else the first global app by plugin name): there its entry would open the same
+  resolves to (the install's default, else the first global app in plugin order): there its entry would open the same
   address as Home. On a target it stays, opening the target's path with the app, another screen (Super Admin's tree
   starting there). The groups of the anchored apps with a root on the current path come first, then "Apps", then the
   other anchored apps' groups. At the bottom, "Pi settings" for a reader present at Pi (an owner, anyone put in there),
@@ -4559,7 +4567,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | one generic tool call view | `toolCard`, a parked state, code mode's card |
 | things with no people tick invisible to their managers | the management listing: bare rows for Hide, Link and Manage ticks holders, Who may for Manage ticks holders |
 | `Views` registered per kind | all-workspace views (`workspaceView`) and each workspace kind's; a View menu, the last choice remembered per person and workspace |
-| the navigator; `/` opening the first topmost workspace | home (`/`) is drawn by an app (`?app=`, the owner's default for everyone, the first global app by plugin name): the home app's launcher (`p4.home.app`, a fresh Pi's default), with Super Admin (`p4.admin.app`, a plugin of its own on `/v1*`: the tree from Pi and a nested pane grid) among its tiles, or another; Start in only on a page load at `/` |
+| the navigator; `/` opening the first topmost workspace | home (`/`) is drawn by an app (`?app=`, the owner's default for everyone, the first global app in plugin order): the home app's launcher (`p4.home.app`, a fresh Pi's default), with Super Admin (`p4.admin.app`, a plugin of its own on `/v1*`: the tree from Pi and a nested pane grid) among its tiles, or another; Start in only on a page load at `/` |
 | a view reading `useRoute`'s `rest` and calling `navigate` with `targetPath`; one view per target in the address | each view's piece through its host (`ViewRoute`, `RouteShape`, `HostedView`; `navigate` for the base and hosts only); nested views, each address naming its app or view (`?app=`, `?view=`) and its target's full path from Pi; apps chosen by the address (`appView` with a root kind, `AppProps` `{ root, path, focus, route }`), `WorkspaceViewProps` `{ workspace, route }` |
 | groups a workspace manages, used anywhere | put in and given ticks only inside that workspace's subtree; its Manage people holders change the members |
 | the old person page (name, groups, sign-ins), no rename | the things plugin's person and group pages (`p4.things.person`, `p4.things.group`), `Person` for the person themself and the owners, `PersonDetails` on the page and `/me`, a person's own rename (a label patch); a member here through a group opens through it (`Locate`'s `through`) |

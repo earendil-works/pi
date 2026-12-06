@@ -690,7 +690,7 @@ registry `CodingSessionParts` (`/v1/web`). Contribute an entry from your web fac
 `rc-team/session-chip.tsx`).
 
 
-- `transcript` and `composer` take the first entry by plugin name, else the transcript plugin's; `header` takes every
+- `transcript` and `composer` take the first entry in plugin order, else the transcript plugin's; `header` takes every
   entry in plugin order, after the gear.
 - A transcript gets `TranscriptProps` with `onShown`: call it with the newest answer's time shown, and the frame marks
   the session read.
@@ -2073,7 +2073,7 @@ See: target [§21 "Views and apps", "Which app or view draws"](target-api.md#vie
 ### I want a global app (home)
 
 Home is drawn by an app with no path and no focus: `?app=`, the install's default (an owner's "Use as home for
-everyone" in the app switcher), the first global app by plugin name. A Pi's default is the home plugin's launcher
+everyone" in the app switcher), the first global app in plugin order. A Pi's default is the home plugin's launcher
 (`p4.home.app`, set at its first start), so a new global app shows there as a tile and in the
 switcher's Apps, and draws home only by `?app=` or when an owner makes it everyone's home. A global app is an `appView`
 without `root`; it also draws anywhere `?app=` names it.
@@ -2148,7 +2148,7 @@ workspace />`, `<WhoIsHere workspace />`, `<ShareAndTicks workspace thing />`, `
 widths. The overview ([the workspaces below](#i-want-the-workspaces-below-or-the-readers-topmost-ones)) places
 `<WhoIsHere workspace />` under its list; the board places `<WhatIsHere>` and `<SettingsButton>`.
 
-- An app may replace one by contributing to `Components` before the things plugin (the first by plugin name wins).
+- An app may replace one by contributing to `Components` before the things plugin (the first in plugin order wins).
 - `ThingPart` finds the thing's kind where it sits, never from the caller; nothing for a bare row. With `readOnly`
   its Settings part shows the values and offers no write.
 
@@ -2226,7 +2226,7 @@ import { messages } from "./messages.ts";
 
 - `call.status` is the call's state, live from its slot, then from its result: `parked` while its slot sleeps,
   `interrupted` (a restart cut it) counts as an error. `call.session` is the session, for `useThing` in a card.
-- The first card by plugin name wins a tool name; a second is reported.
+- The first card in plugin order wins a tool name; a second is reported.
 - The transcript draws `Result` and `Detail` only when the call's activity row is open; keep them cheap.
 
 Test: `apps/p4/plugins/transcript/test/transcript-view.test.ts`, "tool cards", with the probe's card
@@ -2253,7 +2253,7 @@ import { TallyNote } from "./contract.ts";
   entryRenderer(self, TallyNote, ({ entry }) => <p>{`${entry.data.from}: ${entry.data.text}`}</p>);
 ```
 
-- One renderer per entry kind: the first by plugin name wins, a second is reported. A kind with none renders its model
+- One renderer per entry kind: the first in plugin order wins, a second is reported. A kind with none renders its model
   message as a person's message if it carries one, else nothing.
 - The renderer gets `session` and `conversation` beside the entry: it renders inside that conversation's transcript.
 

@@ -77,7 +77,9 @@ table gives the short names; `<name>` is the plugin name.
 
 Chord names a plugin otherwise, by its folder's path in its root (`notes`, `acme-suite/polls`; `PluginPath`): what the
 Plugins tab, marks and reload reports show. It is the host's alone and never stored; stored rows naming a plugin
-(`madeBy`, `managedBy`, a source) hold its plugin name (`PluginName`), taken from a kind's name.
+(`madeBy`, `managedBy`, a source) hold its plugin name (`PluginName`), taken from a kind's name. Orders across plugins
+(a registry's first contribution winning, the View menu's views, apps, home's first global app) follow Chord's plugin
+order, by `PluginPath`.
 
 | What | Its name | Example |
 | --- | --- | --- |
