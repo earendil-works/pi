@@ -15,7 +15,6 @@ import {
 	method,
 	obj,
 	type P4Principal,
-	type PluginName,
 	queries,
 	query,
 	type Source,
@@ -27,7 +26,7 @@ import { codingPlugin } from "./plugin.ts";
 
 /** The coding plugin, as the maker of a fresh Pi's Coding. */
 // Its own package name: the name the base discovers it by.
-const PLUGIN: Source = { kind: "plugin", plugin: "@earendil-works/p4-coding" as PluginName };
+const PLUGIN: Source = { kind: "plugin", plugin: codingPlugin.name };
 
 /** The starter Coding's name: stored data, so one language (people rename it). */
 const NAME = "Coding";

@@ -506,8 +506,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the sign-in plugin's mark survives a rebuild of the plugin",
 		file: "plugins/sign-in/sign-ins.ts",
-		find: 'Symbol.for("@earendil-works/p4-sign-in.issued")',
-		replace: 'Symbol("@earendil-works/p4-sign-in.issued")',
+		find: 'Symbol.for(signInPlugin.id("issued"))',
+		replace: 'Symbol(signInPlugin.id("issued"))',
 		tests: ["plugins/sign-in/test/sign-out.test.ts"],
 	},
 	{
