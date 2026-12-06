@@ -7,7 +7,7 @@
 // picker's projection: the machines a caller is let in on there, whole, each with whether the machine rule lets them
 // use it and whether the agents may work there. Data only: every facet imports it, and `/v1` promises it.
 
-import { arr, bool, type IdOf, obj, oneOf, Server, str, WorkspaceId } from "@earendil-works/p4/v1";
+import { arr, bool, type IdOf, obj, oneOf, participant, Server, str, viewer, WorkspaceId } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 import { environmentsPlugin } from "./plugin.ts";
 
@@ -21,9 +21,11 @@ export const MachineV1 = environmentsPlugin.interface("machine", {
 	state: { status: MachineStatus },
 	ticks: {
 		// May start sessions and work here (gives no member).
-		use: { label: messages.message("tickUse"), for: "people" },
+		// Participant: a thing from above is at most Participant through a place below it, so a project's Editor
+		// without a role at Pi still starts sessions on Pi's This device.
+		use: { label: messages.message("tickUse"), for: "people", atLeast: participant },
 		// The agents run commands here (gives no member).
-		work: { label: messages.message("tickWork"), for: "agents" },
+		work: { label: messages.message("tickWork"), for: "agents", atLeast: viewer },
 	},
 	defaultTicks: { everyone: ["use"], agents: ["work"] },
 });

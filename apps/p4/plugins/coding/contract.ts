@@ -3,6 +3,7 @@
 // here (the page anchors the app to Coding, `web.tsx`), the hooks are `server.ts`'s and the looks `web.tsx`'s.
 
 import {
+	editor,
 	FolderPath,
 	type MachineId,
 	ModelChoiceOrNull,
@@ -34,6 +35,7 @@ export type ProjectInput = Static<typeof ProjectInput>;
 export const Project = codingPlugin.workspace("project", {
 	leaf: false,
 	makers: "people",
+	make: { atLeast: editor },
 	// Coding's name, from the maker: Coding below names Project in its default ticks, so Project can't name
 	// `Coding.name`.
 	madeIn: [codingPlugin.kindName("coding")],

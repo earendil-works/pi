@@ -50,7 +50,7 @@ import { isMakeTick, Makes, type MakeTick } from "./makes.ts";
 import { messages } from "./messages.ts";
 import { MovedUses, MoveReport } from "./moves.ts";
 import { thingsPlugin } from "./plugin.ts";
-import { ADMIN_REACH } from "./rungs.ts";
+import { ADMIN_REACH, editor } from "./rungs.ts";
 import type { SummaryDeclaration } from "./summary.ts";
 
 /**
@@ -454,5 +454,6 @@ export const Pi = thingsPlugin.workspace("pi", {
 export const Plain = thingsPlugin.workspace("plain", {
 	leaf: false,
 	makers: "people",
+	make: { atLeast: editor },
 	input: obj({}),
 });

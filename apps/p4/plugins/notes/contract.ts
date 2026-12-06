@@ -8,6 +8,7 @@ import {
 	arr,
 	type Brand,
 	EpochMs,
+	editor,
 	type IdOf,
 	listOf,
 	lit,
@@ -16,10 +17,12 @@ import {
 	oneOf,
 	opt,
 	PersonId,
+	participant,
 	SessionId,
 	type Static,
 	str,
 	union,
+	viewer,
 } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 import { notesPlugin } from "./plugin.ts";
@@ -68,6 +71,7 @@ export type NotesPage = Static<typeof NotesPage>;
 export const NotesKind = notesPlugin.thing("notes", {
 	version: 1,
 	makers: "anyone",
+	make: { atLeast: editor },
 	// Its one view (`web.tsx` registers exactly these: target §5).
 	views: [notesPlugin.view("notes")],
 	state: {
@@ -95,9 +99,13 @@ export const NotesKind = notesPlugin.thing("notes", {
 		setOrder: method(obj({ order: NotesOrder })),
 	},
 	ticks: {
-		read: { label: messages.message("tickRead"), gives: ["order", "list", "more", "page"] },
+		read: { label: messages.message("tickRead"), gives: ["order", "list", "more", "page"], atLeast: viewer },
 		// An editing tick gives the reading one (target §3): nobody adds notes they can't see.
-		write: { label: messages.message("tickWrite"), gives: ["read", "add", "edit", "remove", "setOrder"] },
+		write: {
+			label: messages.message("tickWrite"),
+			gives: ["read", "add", "edit", "remove", "setOrder"],
+			atLeast: participant,
+		},
 	},
 	defaultTicks: { everyone: ["read", "write"], agents: ["read", "write"], guests: ["read"] },
 	/** An optional first note. */

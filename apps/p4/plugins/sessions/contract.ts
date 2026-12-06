@@ -13,6 +13,7 @@ import {
 	ConversationKey,
 	defineSummary,
 	type EpochMs,
+	editor,
 	type IdOf,
 	int,
 	KindName,
@@ -30,6 +31,7 @@ import {
 	obj,
 	oneOf,
 	opt,
+	participant,
 	Server,
 	Session,
 	SessionId,
@@ -39,6 +41,7 @@ import {
 	union,
 	unknown,
 	ViewId,
+	viewer,
 } from "@earendil-works/p4/v1";
 import type { EntryId } from "@earendil-works/pi-durable";
 import { messages } from "./messages.ts";
@@ -180,15 +183,17 @@ export const AgentKind = sessionsPlugin.thing("agent", {
 		setCompaction: method(obj({ conversation: ConversationKey, compaction: CompactionOrNull })),
 	},
 	ticks: {
-		read: { label: messages.message("tickRead"), for: "all" },
+		read: { label: messages.message("tickRead"), for: "all", atLeast: viewer },
 		// An editing tick gives the reading one (target §3): nobody writes to or configures agents whose transcripts they
 		// can't see.
-		send: { label: messages.message("tickSend"), for: "people", gives: ["read"] },
-		stop: { label: messages.message("tickStop"), for: "people", gives: ["read"] },
+		// People's until agents may reach other sessions (ERNDL-726).
+		send: { label: messages.message("tickSend"), for: "people", gives: ["read"], atLeast: participant },
+		stop: { label: messages.message("tickStop"), for: "people", gives: ["read"], atLeast: participant },
 		configure: {
 			label: messages.message("tickConfigure"),
 			for: "all",
 			gives: ["read", "setModel", "moveLocation", "setCompaction"],
+			atLeast: editor,
 		},
 	},
 	defaultTicks: { everyone: ["read", "send"], agents: ["configure"], guests: ["read"] },
@@ -244,6 +249,7 @@ export const SessionWorkspace = sessionsPlugin.workspace("session", {
 	leaf: true,
 	agent: true,
 	makers: "anyone",
+	make: { atLeast: editor },
 	input: obj({
 		shared: opt(bool()),
 		model: opt(ModelChoiceOrNull),
@@ -279,14 +285,15 @@ const FIRST_DEFAULTS: SessionDefaults = { model: null, location: null, shared: t
 export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
 	version: 1,
 	makers: "people",
+	make: { atLeast: editor, for: "people" },
 	override: true,
 	state: { defaults: SessionDefaults },
 	methods: { set: method(obj({ defaults: SessionDefaults })) },
 	ticks: {
-		read: { label: messages.message("tickRead"), for: "people", gives: ["defaults"] },
-		use: { label: messages.message("tickUse"), for: "agents", gives: ["defaults"] },
+		read: { label: messages.message("tickRead"), for: "people", gives: ["defaults"], atLeast: viewer },
+		use: { label: messages.message("tickUse"), for: "agents", gives: ["defaults"], atLeast: viewer },
 		// An editing tick gives the reading one (target §3).
-		edit: { label: messages.message("tickEdit"), for: "people", gives: ["read", "set"] },
+		edit: { label: messages.message("tickEdit"), for: "people", gives: ["read", "set"], atLeast: editor },
 	},
 	defaultTicks: { everyone: ["read"], agents: ["use"] },
 	input: obj({ defaults: SessionDefaults }),

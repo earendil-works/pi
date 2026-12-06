@@ -10,6 +10,7 @@ import {
 	arr,
 	type Brand,
 	bool,
+	editor,
 	type IdOf,
 	type KindName,
 	lit,
@@ -27,6 +28,7 @@ import {
 	str,
 	union,
 	unknown,
+	viewer,
 	WorkspaceId,
 	whileFollowed,
 } from "@earendil-works/p4/v1";
@@ -125,7 +127,8 @@ export const ModelProviderV1 = providersPlugin.interface("model-provider", {
 		signInAgain: method(obj({ attempt: AttemptId })),
 	},
 	ticks: {
-		use: { label: messages.message("tickUse"), for: "agents", gives: ["authorize"] },
+		// Agents use a login that comes down at any rung; signing in again is its Admin's (its maker is).
+		use: { label: messages.message("tickUse"), for: "agents", gives: ["authorize"], atLeast: viewer },
 		manage: { label: messages.message("tickManage"), for: "people", gives: ["signInAgain"] },
 	},
 	defaultTicks: { agents: ["use"] },
@@ -146,6 +149,8 @@ function builtInModelProvider(providerType: string) {
 		implements: ModelProviderV1,
 		version: 1,
 		makers: "people",
+		// A person signs in; an agent asks.
+		make: { atLeast: editor, for: "people" },
 		// The interface's ticks only (target §7: a built-in kind adds none now).
 		ticks: {},
 		input: ModelProviderInput,

@@ -8,7 +8,7 @@
 // conversation's location, never on the thing. Data only: every facet imports it, and `/v1` promises it
 // (`CodingToolsKind`).
 
-import type { IdOf } from "@earendil-works/p4/v1";
+import { type IdOf, viewer } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 import { toolsPlugin } from "./plugin.ts";
 
@@ -18,10 +18,10 @@ export const CodingToolsKind = toolsPlugin.thing("coding", {
 	makers: "plugin",
 	override: true,
 	ticks: {
-		read: { label: messages.message("tickRead"), for: "agents" },
-		write: { label: messages.message("tickWrite"), for: "agents" },
-		edit: { label: messages.message("tickEdit"), for: "agents" },
-		bash: { label: messages.message("tickBash"), for: "agents" },
+		read: { label: messages.message("tickRead"), for: "agents", atLeast: viewer },
+		write: { label: messages.message("tickWrite"), for: "agents", atLeast: viewer },
+		edit: { label: messages.message("tickEdit"), for: "agents", atLeast: viewer },
+		bash: { label: messages.message("tickBash"), for: "agents", atLeast: viewer },
 	},
 	defaultTicks: { agents: ["read", "write", "edit", "bash"] },
 });
