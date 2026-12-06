@@ -3,7 +3,8 @@
 // here (the page anchors the app to Coding, `web.tsx`), the hooks are `server.ts`'s and the looks `web.tsx`'s.
 
 import {
-	defineWorkspace,
+	FolderPath,
+	type MachineId,
 	ModelChoiceOrNull,
 	makeTick,
 	NotesKind,
@@ -13,11 +14,12 @@ import {
 	type Static,
 	str,
 } from "@earendil-works/p4/v1";
+import { codingPlugin } from "./plugin.ts";
 
 /** A project's make input (see `Project`). */
 export const ProjectInput = obj({
-	folder: str({ min: 1, max: 4096, pattern: "^/" }),
-	machine: opt(str({ min: 1, max: 200 })),
+	folder: FolderPath,
+	machine: opt(str<MachineId>({ min: 1, max: 200 })),
 	model: opt(ModelChoiceOrNull),
 });
 
@@ -29,10 +31,12 @@ export type ProjectInput = Static<typeof ProjectInput>;
  * on (this device's when left out) and the model its sessions start with (the nearest defaults' when left out), which
  * its `making` turns into its fixed Defaults; everyone present may make sessions and notes there.
  */
-export const Project = defineWorkspace("coding.project", {
+export const Project = codingPlugin.workspace("project", {
 	leaf: false,
 	makers: "people",
-	madeIn: ["coding.coding"],
+	// Coding's name, from the maker: Coding below names Project in its default ticks, so Project can't name
+	// `Coding.name`.
+	madeIn: [codingPlugin.kindName("coding")],
 	input: ProjectInput,
 	defaultTicks: {
 		everyone: [makeTick(SessionWorkspace), makeTick(NotesKind), "link", "hide", "rename"],
@@ -41,7 +45,7 @@ export const Project = defineWorkspace("coding.project", {
 });
 
 /** Coding: projects and sessions below it; everyone present may make a project or a session right here. */
-export const Coding = defineWorkspace("coding.coding", {
+export const Coding = codingPlugin.workspace("coding", {
 	leaf: false,
 	makers: "people",
 	input: obj({}),

@@ -18,7 +18,7 @@
 // piece and resolved on the new path). That holds for the open page and for a Back or Forward to an entry from before
 // the move. Hooks only: the base bundle carries this file through `/v1/web`.
 
-import type { Contract, ParamsOf, PathRow } from "@earendil-works/p4/v1";
+import type { Contract, ParamsOf, PathRow, ViewId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	type Face,
 	homePath,
@@ -59,7 +59,7 @@ export type PageShown =
 			readonly kind: "app";
 			readonly app: RegisteredApp;
 			/** The app's root on the path (`null`: a global app, or none of its root kind on the path). */
-			readonly root: string | null;
+			readonly root: WorkspaceId | null;
 			/** The address's target, `undefined` at home. */
 			readonly target: Target | undefined;
 			readonly path: readonly PathRow[];
@@ -75,7 +75,7 @@ export type PageShown =
 			readonly end: string | undefined;
 			/** Its view, its Settings face, or none (no view of it is offered to this reader). */
 			readonly face:
-				| { readonly kind: "view"; readonly view: string }
+				| { readonly kind: "view"; readonly view: ViewId }
 				| { readonly kind: "settings" }
 				| { readonly kind: "none" };
 			readonly area: "main" | "page";
@@ -84,9 +84,9 @@ export type PageShown =
 
 /** What renders a target with no app: a view with its piece, the Settings face, or none. */
 export type PageContent =
-	| { readonly of: "view"; readonly shown: Shown; readonly piece: readonly string[] }
-	| { readonly of: "settings" }
-	| { readonly of: "none" };
+	| { readonly kind: "view"; readonly shown: Shown; readonly piece: readonly string[] }
+	| { readonly kind: "settings" }
+	| { readonly kind: "none" };
 
 /**
  * What the page shows for its address, the address replaced in place where it doesn't name its screen, and "Not
@@ -295,7 +295,7 @@ function settingsFace(
 				end,
 				face: SETTINGS,
 				area: "main",
-				content: { of: "settings" },
+				content: { kind: "settings" },
 			});
 	}
 }
@@ -316,7 +316,7 @@ function fromPick(
 		case "settings":
 			return { kind: "replace", path: targetPath(route.path, target, SETTINGS) };
 		case "none":
-			return shown({ kind: "target", target, path, end, face: NONE, area: "main", content: { of: "none" } });
+			return shown({ kind: "target", target, path, end, face: NONE, area: "main", content: { kind: "none" } });
 		case "view": {
 			const { entry } = pick.shown;
 			if (!namesView(face, entry.view)) {
@@ -329,7 +329,7 @@ function fromPick(
 				end,
 				face: { kind: "view", view: entry.view },
 				area: entry.area,
-				content: { of: "view", shown: pick.shown, piece },
+				content: { kind: "view", shown: pick.shown, piece },
 			});
 		}
 	}
@@ -338,7 +338,7 @@ function fromPick(
 const NONE = { kind: "none" } as const;
 
 /** Whether `face` names view `view`. */
-function namesView(face: Face, view: string): boolean {
+function namesView(face: Face, view: ViewId): boolean {
 	return face.kind === "view" && face.view === view;
 }
 
@@ -353,7 +353,7 @@ function followed(
 	apps: RegisteredApps | undefined,
 ): Decided {
 	if (apps === undefined) return WAIT;
-	const ids = rows.map(({ id }) => id);
+	const ids = rows.map(({ workspace }) => workspace);
 	const { target, face, piece } = route;
 	if (face.kind === "app") {
 		const asked = apps.byId.get(face.app)?.value;

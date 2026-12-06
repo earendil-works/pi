@@ -1,12 +1,11 @@
-// The machines' numbers (ERNDL-1261; target §7, §14 "Machine picker"): a team below Pi where the person gets answers for
-// 200 things (boards linked in the team) beside This device (in Pi) and 3 boxes (another machine kind's, in the team).
-// Measured: `Machines { workspace }`'s first value as the person; one tick change (the Agents' Work on This device
-// withheld, then given back) until an open picker shows it; the heap an open picker holds (100 of them, one per person,
-// after full collections, per picker); the work a tick change costs (Chord's query runs, counted on a host with the
-// recorder: none, the picker is a derive over the World's answers); and on the worker the machine part's `env` per call
-// (the held machine found, its kind's entry asked) beside a direct `new NodeExecutionEnv`. Run from apps/p4 with Node 26,
-// through heavy.sh bench:
-//   node --conditions=source --disable-warning=ExperimentalWarning bench/environments.ts
+// The machines' numbers (ERNDL-1261; target §7, §14 "Machine picker"): a team below Pi where the person gets answers
+// for 200 things (boards linked in the team) beside This device (in Pi) and 3 boxes (another machine kind's, in the
+// team). Measured: `Machines { workspace }`'s first value as the person; one tick change (the Agents' Work on This
+// device withheld, then given back) until an open picker shows it; the heap an open picker holds (100 of them, one per
+// person, after full collections, per picker); the work a tick change costs (Chord's query runs, counted on a host with
+// the recorder: none, the picker is a derive over the World's answers); and on the worker the machine part's `env` per
+// call (the held machine found, its kind's entry asked) beside a direct `new NodeExecutionEnv`. Run from apps/p4 with
+// Node 26, through heavy.sh bench: node --conditions=source --disable-warning=ExperimentalWarning bench/environments.ts
 
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
@@ -18,16 +17,19 @@ import {
 	type P4Principal,
 	type PluginFacet,
 	type Reference,
+	type ThingId,
 	ThisDevice,
 	until,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { testPlugin } from "@earendil-works/p4/v1/testing";
+import { ids, testPlugin } from "@earendil-works/p4/v1/testing";
 import { type HarnessSession, type InterfaceHeld, NodeExecutionEnv } from "@earendil-works/p4/v1/worker";
 import environmentsServer from "../plugins/environments/server.ts";
 import { BOXES, TestBox } from "../plugins/environments/test/test-machine.ts";
 import { ThingsStore } from "../plugins/things/contract.server.ts";
 import type { Party, Source } from "../plugins/things/contract.ts";
+import { NO_PARENT } from "../plugins/things/tables.ts";
 import { Board } from "../plugins/things/test/kinds.ts";
 import { type Recording, type World, world } from "../plugins/things/test/world.ts";
 import { InterfaceHarnessParts } from "../plugins/things/thing-harness.ts";
@@ -39,7 +41,7 @@ const ROUNDS = results.runs(20, 3);
 const PICKERS = results.runs(100, 10);
 const ENV_CALLS = results.runs(10_000, 1_000);
 const BOARDS = 200;
-const BY: Source = { kind: "plugin", plugin: "bench" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("bench") };
 const AGENTS: Party = { kind: "agents" };
 const ENVIRONMENTS: PluginFacet<P4Principal> = { name: "@earendil-works/p4-environments", facet: environmentsServer };
 
@@ -57,15 +59,20 @@ async function heap(): Promise<number> {
 }
 
 /** A seeded world: Pi with This device, a team with the boards and boxes, and `persons` put into the team. */
-type Seeded = { readonly w: World; readonly team: string; readonly device: string; readonly persons: P4Principal[] };
+type Seeded = {
+	readonly w: World;
+	readonly team: WorkspaceId;
+	readonly device: ThingId;
+	readonly persons: P4Principal[];
+};
 
 /** Seeds a world recording as `recording`, with `persons` people in the team. */
 async function seeded(recording: Recording, persons: number): Promise<Seeded> {
 	const w = await world(context, [ENVIRONMENTS, BOXES], { recording });
 	const store = await w.host.get(ThingsStore, {}, context);
-	const pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 	const team = await store.makeWorkspace(
-		{ kind: "things.plain", workspace: pi, name: "Team", input: {}, by: BY },
+		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
 		context,
 	);
 	for (let i = 0; i < BOARDS; i++)
@@ -77,7 +84,7 @@ async function seeded(recording: Recording, persons: number): Promise<Seeded> {
 		const name = `person ${i}`;
 		const id = await store.createPerson({ name, madeBy: BY }, context);
 		await store.putParty({ workspace: team, party: { kind: "person", person: id }, source: BY }, context);
-		people.push({ kind: "person", id, name });
+		people.push({ kind: "person", person: id, name });
 	}
 	const one = await w.host.get(OneThing, { kind: ThisDevice.name }, context);
 	const device = await until(one.thing, (thing) => thing !== "", context);
@@ -88,7 +95,7 @@ async function seeded(recording: Recording, persons: number): Promise<Seeded> {
 /** Withholds (`gives: false`) or clears the Agents' Work on This device in Pi. */
 async function agentsWork(s: Seeded, gives: false | undefined): Promise<void> {
 	const store = await s.w.host.get(ThingsStore, {}, context);
-	const pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 	await store.setTicks(
 		{ source: BY, ticks: [{ workspace: pi, thing: s.device, party: AGENTS, tick: "work", gives }] },
 		context,
@@ -105,7 +112,7 @@ function picking<T>(
 }
 
 /** `Machines { workspace }` held in `ctx`, its rows watched, once they have a value. */
-async function holdMachines(ctx: Ctx<P4Principal>, workspace: string): Promise<Reference<typeof Machines>> {
+async function holdMachines(ctx: Ctx<P4Principal>, workspace: WorkspaceId): Promise<Reference<typeof Machines>> {
 	const picker = await ctx.get(Machines, { workspace });
 	(await picker.machines.watch(ctx)).start(async () => {});
 	await until(picker.machines, (rows) => rows.length > 0, ctx);
@@ -124,12 +131,16 @@ for (let round = 0; round < ROUNDS; round++) {
 		await agentsWork(timed, false);
 		await until(
 			picker.machines,
-			(rows) => rows.some(({ id, agentsWork }) => id === timed.device && !agentsWork),
+			(rows) => rows.some(({ machine, agentsWork }) => machine === timed.device && !agentsWork),
 			ctx,
 		);
 		changes.push(performance.now() - changed);
 		await agentsWork(timed, undefined);
-		await until(picker.machines, (rows) => rows.some(({ id, agentsWork }) => id === timed.device && agentsWork), ctx);
+		await until(
+			picker.machines,
+			(rows) => rows.some(({ machine, agentsWork }) => machine === timed.device && agentsWork),
+			ctx,
+		);
 		picker.release();
 	});
 }
@@ -174,7 +185,11 @@ const counted = await seeded("recorded", 1);
 const runs = await picking(counted, counted.persons[0]!, async (picker, ctx) => {
 	const runsBefore = counted.w.count("chord.query.runs");
 	await agentsWork(counted, false);
-	await until(picker.machines, (rows) => rows.some(({ id, agentsWork }) => id === counted.device && !agentsWork), ctx);
+	await until(
+		picker.machines,
+		(rows) => rows.some(({ machine, agentsWork }) => machine === counted.device && !agentsWork),
+		ctx,
+	);
 	picker.release();
 	return counted.w.count("chord.query.runs") - runsBefore;
 });
@@ -184,7 +199,7 @@ await counted.w.close(context);
 // The machine part's `env` per call on a worker, beside a direct `new NodeExecutionEnv`.
 const worker = await testPlugin(
 	new URL("../plugins/environments/", import.meta.url).pathname,
-	{ kind: "worker", session: "s1", stubs: [{ name: "@earendil-works/p4-things", facet: thingsWorker }] },
+	{ kind: "worker", session: ids.session("s1"), stubs: [{ name: "@earendil-works/p4-things", facet: thingsWorker }] },
 	context,
 );
 const parts = await until(
@@ -193,8 +208,8 @@ const parts = await until(
 	context,
 );
 const machinePart = parts.get(MachineV1.name)![0]!.value.part;
-// A held This device as the holding gives it: the part reads its thing, kind and grant, and its reference's state, grant
-// and name at the call.
+// A held This device as the holding gives it: the part reads its thing, kind and grant, and its reference's state,
+// grant and name at the call.
 const held1 = {
 	thing: "device",
 	workspace: "s1",
@@ -205,8 +220,8 @@ const held1 = {
 	granted: new Set(["work"]),
 } as unknown as InterfaceHeld;
 const session: HarnessSession = {
-	session: "s1",
-	workspace: "s1",
+	session: ids.session("s1"),
+	workspace: ids.workspace("s1"),
 	things: () => [],
 	hold: () => {
 		throw new Error("bench: no session-scoped object");
@@ -214,7 +229,7 @@ const session: HarnessSession = {
 	location: async () => undefined,
 };
 const env = machinePart([held1], session).env!;
-const location = { machine: "device", folder: "/tmp" };
+const location = { machine: ids.thing("device"), folder: ids.folder("/tmp") };
 const viaPart: number[] = [];
 const direct: number[] = [];
 for (let round = 0; round < ROUNDS; round++) {

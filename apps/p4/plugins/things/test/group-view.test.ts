@@ -1,17 +1,18 @@
-// The group page (`group-view.tsx`, the view `things.group`) in a browser, hosted as a host's tab shows it (the
-// components probe's `group`, by the view order), on the real store, `Locate` and `Group`: Kids (owners manage it, put
-// into Team) with Leo in it shows its members, one row per person with every source, to the owner (with Add member and
-// Remove) and to a member of Team (no changes); a guest gets "Not available"; Add member's sheet lists only persons,
-// filtered by words, adds the pick live and closes, and Back closes it first; Remove takes a person's own rows, and a
-// person in only through a provider has none; a member's name opens their person page through the view host; the sheet
-// commits only one pick while its write is on its way, shows a stale pick's refusal and takes picks again; on a phone a
-// long name wraps and Remove stays on screen under it, each a 48 px tap target; the page reads the plugins' titles
-// once, not per member; a hidden group shows a Manage people holder its header and that they can't see its members. At
-// both widths, light and dark. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The group page (`group-view.tsx`, the view `@earendil-works/p4-things.group`) in a browser, hosted as a host's tab
+// shows it (the components probe's `group`, by the view order), on the real store, `Locate` and `Group`: Kids (owners
+// manage it, put into Team) with Leo in it shows its members, one row per person with every source, to the owner (with
+// Add member and Remove) and to a member of Team (no changes); a guest gets "Not available"; Add member's sheet lists
+// only persons, filtered by words, adds the pick live and closes, and Back closes it first; Remove takes a person's own
+// rows, and a person in only through a provider has none; a member's name opens their person page through the view
+// host; the sheet commits only one pick while its write is on its way, shows a stale pick's refusal and takes picks
+// again; on a phone a long name wraps and Remove stays on screen under it, each a 48 px tap target; the page reads the
+// plugins' titles once, not per member; a hidden group shows a Manage people holder its header and that they can't see
+// its members. At both widths, light and dark. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, PHONE } from "@earendil-works/p4/v1/testing";
+import type { GroupId, PersonId } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import {
 	gatedFrames,
 	gateFrames,
@@ -26,17 +27,19 @@ import {
 
 /**
  * Kids put into `workspace` (Team by default; owners manage it), Leo in it by hand and through a provider and put in
- * nowhere himself: their ids.
+ * nowhere himself: their idList.
  */
-async function withKids(w: PageWorld, workspace = w.team): Promise<{ readonly kids: string; readonly leo: string }> {
+async function withKids(w: PageWorld, workspace = w.team): Promise<{ readonly kids: GroupId; readonly leo: PersonId }> {
 	const kids = await w.group("Kids", workspace);
 	// Leo is here through Kids alone (no row of his own in Team): what a group's members mostly are.
 	const leo = await w.store((store, ctx) => store.createPerson({ name: "Leo", madeBy: { kind: "manual" } }, ctx));
-	await w.store((store, ctx) => store.addToGroup({ group: kids, person: leo, source: { kind: "manual" } }, ctx));
 	await w.store((store, ctx) =>
-		store.addToGroup({ group: kids, person: leo, source: { kind: "provider", name: "radius" } }, ctx),
+		store.addToGroup({ group: ids.group(kids), person: leo, source: { kind: "manual" } }, ctx),
 	);
-	return { kids, leo };
+	await w.store((store, ctx) =>
+		store.addToGroup({ group: ids.group(kids), person: leo, source: { kind: "provider", name: "radius" } }, ctx),
+	);
+	return { kids: ids.group(kids), leo };
 }
 
 describe("a group's page on every page", { skip: BROWSER_SKIP }, () => {
@@ -69,7 +72,7 @@ describe("a group's hold", { skip: BROWSER_SKIP }, () => {
 			await recordFrames(w.page);
 			await w.probe("group", { g: kids });
 			await w.shows(`[data-things-member="${leo}"]`);
-			const hold = (await sentHolds(w.page)).find((frame) => frame.contract === "things.group");
+			const hold = (await sentHolds(w.page)).find((frame) => frame.contract === "@earendil-works/p4-things.group");
 			assert.ok(hold !== undefined);
 			const follows = (await sentFrames(w.page)).filter((frame) => frame.kind === "follow" && frame.id === hold.id);
 			assert.deepEqual(follows, []);
@@ -89,14 +92,17 @@ describe("a group's manager", { skip: BROWSER_SKIP }, () => {
 			await w.group("Kids club");
 			const ann = await w.person("Ann");
 			await w.store((store, ctx) =>
-				store.addToGroup({ group: kids, person: ann, source: { kind: "provider", name: "radius" } }, ctx),
+				store.addToGroup(
+					{ group: kids, person: ids.person(ann), source: { kind: "provider", name: "radius" } },
+					ctx,
+				),
 			);
 			await w.recordFrames();
 			await w.probe("group", { g: kids });
 			await w.shows(`[data-things-member="${ann}"]`);
 			assert.ok(await w.gone(`[data-things-member-remove="${ann}"]`), "a provider's row stays: no Remove");
 			// The picker is held only while the sheet is open.
-			assert.ok(!(await w.holds()).some(({ contract }) => contract === "things.picker-list"));
+			assert.ok(!(await w.holds()).some(({ contract }) => contract === "@earendil-works/p4-things.picker-list"));
 			await w.page.browser.click("[data-things-add-member]");
 			await w.shows(`[data-things-add-member-sheet] [data-things-pick="person/${kim}"]`);
 			assert.ok(
@@ -180,10 +186,12 @@ describe("the Add member sheet", { skip: BROWSER_SKIP }, () => {
 			await releaseFrames(w.page);
 			await w.shows(`[data-things-member="${leo}"]`);
 			await browser.wait(`document.querySelector("[data-things-add-member-sheet]") === null`);
-			const ids = await w.store(async (store, ctx) =>
-				(await store.groupMembersNamed.ofGroup.page({ group: kids }, 10, ctx)).items.map(({ id }) => id),
+			const idList = await w.store(async (store, ctx) =>
+				(await store.groupMembersNamed.ofGroup.page({ group: ids.group(kids) }, 10, ctx)).items.map(
+					({ person }) => person,
+				),
 			);
-			assert.deepEqual(ids, [leo]);
+			assert.deepEqual(idList, [leo]);
 		} finally {
 			await w.close();
 		}
@@ -206,7 +214,7 @@ describe("the Add member sheet", { skip: BROWSER_SKIP }, () => {
 			await gateFrames(w.page, kim);
 			await browser.click(`[data-things-pick="person/${kim}"]`);
 			await gatedFrames(w.page);
-			await w.takeOut({ kind: "person", person: kim }, w.team);
+			await w.takeOut({ kind: "person", person: ids.person(kim) }, w.team);
 			await releaseFrames(w.page);
 			await w.shows("[data-things-add-member-sheet] [data-things-error]");
 			await browser.wait(`document.querySelector('[data-things-pick="person/${tom}"]')?.disabled === false`);
@@ -227,7 +235,7 @@ describe("a member's row on a phone", { skip: BROWSER_SKIP }, () => {
 			const kids = await w.group("Kids");
 			const long = await w.person("J".repeat(100));
 			await w.store((store, ctx) =>
-				store.addToGroup({ group: kids, person: long, source: { kind: "manual" } }, ctx),
+				store.addToGroup({ group: ids.group(kids), person: ids.person(long), source: { kind: "manual" } }, ctx),
 			);
 			await w.probe("group", { g: kids });
 			await w.shows(`[data-things-member-remove="${long}"]`);
@@ -278,7 +286,7 @@ describe("a group page's cost", { skip: BROWSER_SKIP }, () => {
 			for (const name of ["Pat", "Kim", "Sam", "Ann", "Leo", "Jo"]) {
 				const id = await w.person(name);
 				await w.store((store, ctx) =>
-					store.addToGroup({ group: kids, person: id, source: { kind: "manual" } }, ctx),
+					store.addToGroup({ group: ids.group(kids), person: ids.person(id), source: { kind: "manual" } }, ctx),
 				);
 				await w.shows(`[data-things-member="${id}"]`);
 			}

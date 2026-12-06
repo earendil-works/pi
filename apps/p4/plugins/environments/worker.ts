@@ -8,7 +8,15 @@
 // on a machine not held (deleted, hidden, Work withheld: no tick, not held) has none either, and nothing falls back
 // (things-decisions 116).
 
-import { type ComposeContext, type Context, contribute, defineFacet, type RegistryTable } from "@earendil-works/p4/v1";
+import {
+	type ComposeContext,
+	type Context,
+	contribute,
+	defineFacet,
+	type KindName,
+	type RegistryTable,
+	type ThingId,
+} from "@earendil-works/p4/v1";
 import {
 	type ExecutionEnv,
 	type HarnessLocation,
@@ -20,6 +28,7 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import { MachineV1, ThisDevice } from "./contract.ts";
 import { type MachineEnvironment, MachineEnvs } from "./contract.worker.ts";
+import { environmentsPlugin } from "./plugin.ts";
 
 /** A machine the agent holds, of any kind. */
 type Machine = InterfaceHeld<typeof MachineV1>;
@@ -32,7 +41,7 @@ export default defineFacet((host, self) => {
 	]);
 	// The part reads `MachineEnvs`: a registry is read from an object's `self` (a facet's setup only contributes), so the
 	// part comes from a host-lifetime object of its own.
-	contribute(host, "environments.machine-part", (part) => {
+	contribute(host, environmentsPlugin.id("machine-part"), (part) => {
 		const envs = part.registry(MachineEnvs);
 		// Each environment the part gave, with the name of the machine it is on: the prompt names the machine of the
 		// request's own environment (Durable resolves it before the sections), never a location read again.
@@ -49,12 +58,12 @@ export default defineFacet((host, self) => {
  */
 function machinePart(
 	things: readonly Machine[],
-	envs: { readonly value: ReadonlyMap<string, MachineEnvironment> },
+	envs: { readonly value: ReadonlyMap<KindName, MachineEnvironment> },
 	given: WeakMap<ExecutionEnv, string>,
 ): HarnessPart {
 	const prompt = whereSection(given);
 	if (things.length === 0) return { prompt };
-	const working = (machine: string) =>
+	const working = (machine: ThingId) =>
 		things.find((held) => held.thing === machine && held.granted.has("work") && envs.value.has(held.kind));
 	return {
 		prompt,
@@ -91,9 +100,9 @@ function whereSection(given: WeakMap<ExecutionEnv, string>): PromptSection {
 function envsByKind(
 	table: RegistryTable<readonly MachineEnvironment[]>,
 	{ report }: ComposeContext,
-): ReadonlyMap<string, MachineEnvironment> {
-	const byKind = new Map<string, MachineEnvironment>();
-	const owners = new Map<string, string>();
+): ReadonlyMap<KindName, MachineEnvironment> {
+	const byKind = new Map<KindName, MachineEnvironment>();
+	const owners = new Map<KindName, string>();
 	for (const { value, plugin } of table) {
 		for (const entry of value) {
 			const owner = owners.get(entry.kind);

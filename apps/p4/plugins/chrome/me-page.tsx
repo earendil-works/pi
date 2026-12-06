@@ -2,9 +2,9 @@
 // any width: the browser or device it was made on ("A browser" in the reader's language when it named neither), then
 // how it signed in (the provider's title), since when and when last used; in the server's order (the latest used
 // first). This browser's (the sign-in of the token the page started with, wherever it falls) is marked and has Sign
-// out; the others have End (that sign-in's links close). Only they see it. The heading marks an owner ("Owner"); between
-// it and the sign-ins, their details (`PersonDetails`, the things plugin's: their name with Rename, their groups);
-// preferences come with the preferences.
+// out; the others have End (that sign-in's links close). Only they see it. The heading marks an owner ("Owner");
+// between it and the sign-ins, their details (`PersonDetails`, the things plugin's: their name with Rename, their
+// groups); preferences come with the preferences.
 
 import { Button, Chip, Heading, PageHeader, Table } from "@earendil-works/elanor-react";
 import { type MySignIn, MySignIns } from "@earendil-works/p4/v1";
@@ -52,7 +52,7 @@ export function MePage() {
 				</Heading>
 				<PageHeader.Description>{t("meHint")}</PageHeader.Description>
 			</PageHeader.Root>
-			{me?.kind === "person" ? <PersonDetails person={me.id} /> : null}
+			{me?.kind === "person" ? <PersonDetails person={me.person} /> : null}
 			<section className={styles.section} data-sign-ins="">
 				<PageHeader.Root>
 					<Heading level={2} size={5}>
@@ -66,9 +66,9 @@ export function MePage() {
 						<Table.Root data-sign-in-list="">
 							<Table.Body>
 								{list.rows.map((row) =>
-									row.id === own ? (
+									row.signIn === own ? (
 										<SignInItem
-											key={row.id}
+											key={row.signIn}
 											row={row}
 											mark={
 												<Chip.Root data-this-browser="" density="compact" variant="soft">
@@ -86,12 +86,12 @@ export function MePage() {
 											</Button>
 										</SignInItem>
 									) : (
-										<SignInItem key={row.id} row={row} mark={null}>
+										<SignInItem key={row.signIn} row={row} mark={null}>
 											<Button
-												data-sign-in-end={row.id}
+												data-sign-in-end={row.signIn}
 												disabled={action.pending}
 												hierarchy="secondary"
-												onClick={() => action.run((ctx) => mine.revoke({ id: row.id }, ctx))}
+												onClick={() => action.run((ctx) => mine.revoke({ signIn: row.signIn }, ctx))}
 											>
 												{t("end")}
 											</Button>
@@ -118,7 +118,7 @@ function SignInItem(props: { readonly row: MySignIn; readonly mark: ReactNode; r
 	const text = useMessageText();
 	const { row } = props;
 	return (
-		<Table.Row data-sign-in={row.id}>
+		<Table.Row data-sign-in={row.signIn}>
 			<Table.Cell>
 				<Table.CellPrimary>
 					<span className={styles.name}>
@@ -129,8 +129,8 @@ function SignInItem(props: { readonly row: MySignIn; readonly mark: ReactNode; r
 				<Table.CellSecondary className={styles.details}>
 					{[
 						...(row.via === undefined ? [] : [["via", text(row.via)] as const]),
-						["since", t("since", row.created)] as const,
-						["lastUsed", t("lastUsedAt", row.lastUsed)] as const,
+						["since", t("since", row.createdAt)] as const,
+						["lastUsed", t("lastUsedAt", row.lastUsedAt)] as const,
 					].map(([part, words]) => (
 						<span className={styles.part} data-detail={part} key={part}>
 							{words}

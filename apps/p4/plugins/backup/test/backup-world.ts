@@ -12,22 +12,28 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	type Host,
+	idOf,
+	type KindName,
 	type P4Principal,
 	type PluginFacet,
+	type SessionId,
+	sessionOf,
+	type ThingId,
 	ThisDevice,
 	until,
 	type WithTicks,
+	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { OneThing, ServerRuntime } from "@earendil-works/p4/v1/server";
-import { testPlugin } from "@earendil-works/p4/v1/testing";
+import { ids, testPlugin } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
 import environmentsServer from "../../environments/server.ts";
 import sessionsServer from "../../sessions/server.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import thingsServer from "../../things/server.ts";
 import { BY } from "../../things/test/kind-server.ts";
-import { BackupsList, type ChosenTarget, type StateKind, type TargetChoice } from "../contract.ts";
+import { type BackupId, BackupsList, type ChosenTarget, type StateKind, type TargetChoice } from "../contract.ts";
 import { BackupTargets, type Opened } from "../targets.ts";
 
 /** The plugin's directory. */
@@ -38,9 +44,9 @@ export type BackupWorld = {
 	readonly t: Awaited<ReturnType<typeof testPlugin>>;
 	readonly owner: P4Principal;
 	/** Pi's workspace. */
-	readonly pi: string;
+	readonly pi: WorkspaceId;
 	/** This device's machine id. */
-	readonly machine: string;
+	readonly machine: ThingId;
 	readonly dataDir: string;
 	/** A folder of the test's own, removed after it. */
 	readonly folder: string;
@@ -65,7 +71,7 @@ export async function withBackup(
 		const pi = await store.pi({}, context);
 		const machine = await oneOf(t, ThisDevice.name);
 		const { dataDir } = (await t.host.registry(ServerRuntime, context)).value;
-		await test({ t, owner: { kind: "person", id: person, name }, pi, machine, dataDir, folder });
+		await test({ t, owner: { kind: "person", person: person, name }, pi, machine, dataDir, folder });
 	} finally {
 		await t.close(context);
 		await rm(folder, { recursive: true, force: true });
@@ -73,7 +79,7 @@ export async function withBackup(
 }
 
 /** The one thing of kind `kind` in Pi, once the things layer made it, read on `host` (a test's or a server's). */
-export async function oneOf({ host }: { readonly host: Host<P4Principal> }, kind: string): Promise<string> {
+export async function oneOf({ host }: { readonly host: Host<P4Principal> }, kind: KindName): Promise<ThingId> {
 	const one = await host.get(OneThing, { kind }, context);
 	try {
 		return await until(one.thing, (thing) => thing !== "", within(`the one ${kind}`, context));
@@ -109,13 +115,13 @@ export async function listed(
 	world: BackupWorld,
 	state: StateKind,
 	principal: P4Principal = world.owner,
-): Promise<string[]> {
-	const thing = await oneOf(world.t, BackupKind.name);
+): Promise<SessionId[]> {
+	const backup = backupOf(await oneOf(world.t, BackupKind.name));
 	return world.t.root(
 		async (ctx) => {
 			const list = await ctx.get(
 				BackupsList,
-				{ workspace: world.pi, thing, view: "test", state },
+				{ workspace: world.pi, backup, screen: "test", state },
 				{ readyTimeout: 500 },
 			);
 			// A `listOf` member has rows while followed (ERNDL-1242): read as a page showing it does.
@@ -147,15 +153,21 @@ export function folderChoice(world: BackupWorld, path = world.folder): TargetCho
 }
 
 /** Makes session `name` in Pi as server code does (no Make tick checked); its id. */
-export async function newSession({ t, pi }: BackupWorld, name: string): Promise<string> {
+export async function newSession({ t, pi }: BackupWorld, name: string): Promise<SessionId> {
 	const store = await t.host.get(ThingsStore, {}, context);
-	return store.makeWorkspace({ kind: "sessions.session", workspace: pi, name, input: {}, by: BY }, context);
+	const kind = ids.kind("@earendil-works/p4-sessions.session");
+	return sessionOf(await store.makeWorkspace({ kind, workspace: pi, name, input: {}, by: BY }, context));
+}
+
+/** The backup thing `thing` (the one of `BackupKind`, read through `OneThing`) as its kind's. */
+export function backupOf(thing: ThingId): BackupId {
+	return idOf(BackupKind, { thing, kind: BackupKind.name })!;
 }
 
 /** Archives session `session` in Pi, as server code does. */
-export async function archive({ t, pi }: BackupWorld, session: string): Promise<void> {
+export async function archive({ t, pi }: BackupWorld, session: SessionId): Promise<void> {
 	const store = await t.host.get(ThingsStore, {}, context);
-	await store.setArchived({ parent: pi, thing: session, archived: true }, context);
+	await store.setArchived({ parent: pi, workspace: session, archived: true }, context);
 }
 
 /** Opens target type `type` with `settings` through the registry, as the uploads will. */

@@ -15,7 +15,8 @@
 // (the latest only): a hidden document's window is gone by the time its message arrives (it comes with no `source`), so
 // its `bye` goes there (`depart`).
 
-import { CHANNEL, type Framed, HANDLER, HOST_EVENT, type HostMessage, type PageMessage, VERSION } from "./bridge.ts";
+import type { Framed, HostMessage, PageMessage } from "./bridge.ts";
+import { CHANNEL, HANDLER, HOST_EVENT, VERSION } from "./wire.ts";
 
 /**
  * A transport to the host: `send` a message; `depart`, the `bye` of a document being hidden (framed: on the departure
@@ -28,8 +29,14 @@ export type Transport = {
 	listen(received: Received): () => void;
 };
 
-/** Takes a host's message from `origin` (`undefined`: the app's); the message checked, or `undefined`: no valid one. */
-export type Received = (message: unknown, origin: string | undefined) => HostMessage | undefined;
+/**
+ * Takes a host's message from `origin` (`undefined`: the app's); the kind of the message when it was valid (a `hello`
+ * fixes a framed host's origin), or `undefined`: no valid one.
+ */
+export type Received = (message: unknown, origin: string | undefined) => Taken | undefined;
+
+/** A valid host message, as far as the transport reads it. */
+export type Taken = { readonly kind: HostMessage["kind"] };
 
 /** The page's transport to its host, or `undefined` without a host (a browser tab, a same-origin frame). */
 export function hostTransport(): Transport | undefined {

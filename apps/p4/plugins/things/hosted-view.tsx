@@ -52,7 +52,7 @@ export function HostedShown({
 	readonly onPiece: OnPiece;
 }) {
 	const route = useHostedRoute(shown.entry.route, piece, onPiece);
-	switch (shown.of) {
+	switch (shown.kind) {
 		case "workspace":
 			return <shown.entry.View workspace={target.workspace} route={route} />;
 		case "thing":

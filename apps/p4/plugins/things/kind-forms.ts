@@ -1,17 +1,18 @@
-// Each kind as this store last registered it (`things.kind-forms`, a cached table): the form of its summary in use
-// (`summaries.ts`) and a thing kind's ticks (its contract's version, whom each tick is for, the ticks each gives, its
-// guests' defaults, how several of its things combine, and what each older version's ticks became). Recorded by one
-// commit for every kind whose row a registration finds otherwise (the store's registry handlers, and a fact write that
-// judges its kind first), the row put whole. A kind uninstalled since is answered by its recorded ticks (`lookup.ts`):
-// its things stay in the lists of those let in on them, marked not available (target §14), exactly as before it went (a
-// row written at an older version read in the names it had become, one of a version not recorded failing closed,
-// `entries.ts`), until its next registration records it anew; a kind never registered on this store has none, and its
-// rows count for nobody.
+// Each kind as this store last registered it (`@earendil-works/p4-things.kind-forms`, a cached table): the form of its
+// summary in use (`summaries.ts`) and a thing kind's ticks (its contract's version, whom each tick is for, the ticks
+// each gives, its guests' defaults, how several of its things combine, and what each older version's ticks became).
+// Recorded by one commit for every kind whose row a registration finds otherwise (the store's registry handlers, and a
+// fact write that judges its kind first), the row put whole. A kind uninstalled since is answered by its recorded ticks
+// (`lookup.ts`): its things stay in the lists of those let in on them, marked not available (target §14), exactly as
+// before it went (a row written at an older version read in the names it had become, one of a version not recorded
+// failing closed, `entries.ts`), until its next registration records it anew; a kind never registered on this store has
+// none, and its rows count for nobody.
 
 import {
 	type CachedRead,
 	type Context,
 	isChordError,
+	type KindName,
 	reportError,
 	type TableItem,
 	tickMapping,
@@ -23,14 +24,14 @@ import type { RecordedTicks } from "./tables.ts";
 
 /** A kind's recorded row as the cache holds it: its summary's form (`undefined`: none recorded) and its ticks. */
 export type KindForm = {
-	readonly kind: string;
+	readonly kind: KindName;
 	readonly summary: SummaryForm | undefined;
 	readonly ticks: RecordedTicks | undefined;
 };
 
-/** A row of `things.kind-forms` as the store puts it. */
+/** A row of `@earendil-works/p4-things.kind-forms` as the store puts it. */
 export type KindFormRow = {
-	readonly kind: string;
+	readonly kind: KindName;
 	readonly version: number;
 	readonly fingerprint: string;
 	readonly ticks: RecordedTicks | null;
@@ -50,14 +51,14 @@ export type WriteForms = (rows: readonly KindFormRow[], ctx: Context) => Promise
 
 /** Records what the store registers now where its recorded row differs (see the file's head). */
 export class FormRecorder {
-	readonly #forms: CachedRead<KindForm, { readonly kind: string }>;
-	readonly #followed: (kind: string) => SummaryForm | undefined;
+	readonly #forms: CachedRead<KindForm, { readonly kind: KindName }>;
+	readonly #followed: (kind: KindName) => SummaryForm | undefined;
 	readonly #write: WriteForms;
 
 	/** Over the recorded rows `forms` (the cache), with the summary forms this store follows (`followed`). */
 	constructor(
-		forms: CachedRead<KindForm, { readonly kind: string }>,
-		followed: (kind: string) => SummaryForm | undefined,
+		forms: CachedRead<KindForm, { readonly kind: KindName }>,
+		followed: (kind: KindName) => SummaryForm | undefined,
 		write: WriteForms,
 	) {
 		this.#forms = forms;
@@ -71,7 +72,7 @@ export class FormRecorder {
 	 * reported, and the next registration records again. One the store attempt's end let go of (`released`) is no
 	 * failure: the next attempt records at its start.
 	 */
-	record(registered: ReadonlyMap<string, TableItem<KindInfo>>, kinds: Iterable<string>, ctx: Context): void {
+	record(registered: ReadonlyMap<KindName, TableItem<KindInfo>>, kinds: Iterable<KindName>, ctx: Context): void {
 		const rows: KindFormRow[] = [];
 		for (const kind of kinds) {
 			const recorded = this.#forms.get({ kind });
@@ -127,8 +128,8 @@ export function declaredTicksOf(info: KindInfo): RecordedTicks["ticks"] {
 }
 
 /**
- * What each tick of every older version of `info`'s contract became (Chord's `tickMapping`; a version its history lacks,
- * before its base, is none of them): what a row written at that version reads as once the kind is uninstalled.
+ * What each tick of every older version of `info`'s contract became (Chord's `tickMapping`; a version its history
+ * lacks, before its base, is none of them): what a row written at that version reads as once the kind is uninstalled.
  */
 function tickHistoryOf(info: KindInfo): RecordedTicks["history"] {
 	const history: RecordedTicks["history"][number][] = [];

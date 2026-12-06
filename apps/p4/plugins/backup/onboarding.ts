@@ -13,7 +13,6 @@ import {
 	type Context,
 	type FacetHost,
 	invalid,
-	local,
 	method,
 	obj,
 	type P4Principal,
@@ -23,12 +22,13 @@ import {
 import { completeStaged, NodeExecutionEnv, ServerRuntime, stagedDir, Things } from "@earendil-works/p4/v1/server";
 import { TargetChoice } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { backupPlugin } from "./plugin.ts";
 import { backupsAt, RestoreRefused, restorePi } from "./restore.ts";
 import { BackupTargets, type BackupTargetType, type OpenTarget } from "./targets.ts";
 import { openOwnersTarget } from "./uploads.ts";
 
 /** The onboarding's restore, for the backup thing's members (`server.ts`). */
-export const Onboarding = local("backup.onboarding", {
+export const Onboarding = backupPlugin.local("onboarding", {
 	version: 1,
 	params: {},
 	members: {

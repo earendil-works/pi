@@ -93,7 +93,7 @@ describe("the rail's expansion", { skip: BROWSER_SKIP }, () => {
 			await browser.click("[data-coding-rail-open]");
 			await browser.wait(`document.querySelector("[data-coding-drawer] [data-coding-row='${w.loose}']") !== null`);
 			// The page loads the next address's path; meanwhile the app (and its rail data) stays.
-			await gateFrames(w.page, "things.locate");
+			await gateFrames(w.page, "@earendil-works/p4-things.locate");
 			await browser.click(`[data-coding-drawer] [data-coding-row='${w.loose}']`);
 			await gatedFrames(w.page);
 			assert.equal(await browser.evaluate(`document.querySelector("[data-coding-app]") !== null`), true);

@@ -5,14 +5,8 @@
 // when no option offers anything and the report is empty (`move-drop.ts`). Page registry and its helper only: the
 // base bundle carries this file through `/v1/web`.
 
-import {
-	type Context,
-	defineRegistry,
-	type FacetSelf,
-	type Host,
-	type MessageData,
-	type P4Principal,
-} from "@earendil-works/p4/v1";
+import type { Context, FacetSelf, Host, KindName, MessageData, P4Principal, WorkspaceId } from "@earendil-works/p4/v1";
+import { thingsPlugin } from "./plugin.ts";
 
 /** One option's offer for one move: its line, whether it is on at first, and its step after the move. */
 export type MoveOffer = {
@@ -24,21 +18,21 @@ export type MoveOffer = {
 
 /** What an option is asked: the moved workspace, its kind, and where it goes; the page's host to hold through. */
 export type MoveOfferArgs = {
-	readonly workspace: string;
-	readonly kind: string;
-	readonly to: string;
+	readonly workspace: WorkspaceId;
+	readonly kind: KindName;
+	readonly to: WorkspaceId;
 	readonly host: Host<P4Principal>;
 };
 
 /** A workspace kind's plugin's option for moves of workspaces of `kinds` (see the file's head). */
 export type MoveOption = {
-	readonly kinds: readonly string[];
+	readonly kinds: readonly KindName[];
 	/** Its offer for this move, or `undefined` when it has nothing to offer. */
 	offer(args: MoveOfferArgs, context: Context): Promise<MoveOffer | undefined>;
 };
 
 /** Every plugin's move options, in plugin order. */
-export const MoveOptions = defineRegistry<MoveOption, readonly MoveOption[]>("things.move-options", { version: 1 });
+export const MoveOptions = thingsPlugin.registry<MoveOption, readonly MoveOption[]>("move-options", { version: 1 });
 
 /** Registers `option` on the page (a plugin's web facet). */
 export function moveOption(self: FacetSelf, option: MoveOption): void {

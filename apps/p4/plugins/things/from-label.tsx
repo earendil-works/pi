@@ -3,6 +3,7 @@
 // hold's `info.name`); "from above" while that hold loads.
 
 import { Text } from "@earendil-works/elanor-react";
+import type { WorkspaceId } from "@earendil-works/p4/v1";
 import { useMessages, useWatch } from "@earendil-works/p4/v1/web";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
@@ -10,7 +11,7 @@ import { useThingHold } from "./thing-page.ts";
 import { Workspace } from "./workspace.ts";
 
 /** Where something comes from, in words: `from` the workspace's id, `null` for here. */
-export function FromLabel({ from }: { readonly from: string | null }) {
+export function FromLabel({ from }: { readonly from: WorkspaceId | null }) {
 	return (
 		<Text className={styles.from} data-things-from={from === null ? "here" : "above"} render={<span />}>
 			{useFromText(from)}
@@ -19,7 +20,7 @@ export function FromLabel({ from }: { readonly from: string | null }) {
 }
 
 /** Where something comes from, in words (for a component that places the text itself). */
-export function useFromText(from: string | null): string {
+export function useFromText(from: WorkspaceId | null): string {
 	const { t } = useMessages(page);
 	// Nothing held for here.
 	const held = useThingHold(Workspace, from === null ? undefined : { workspace: from });

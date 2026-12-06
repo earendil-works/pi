@@ -5,29 +5,32 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import {
+	type Contract,
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
-	defineThing,
 	type Host,
 	memoryLinkPair,
 	obj,
 	type P4Principal,
-	remote,
+	plugin,
 	Server,
 	Session,
 	until,
 	withCancel,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import type { HeldThing, Holding, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { SERVER } from "../../../src/app.ts";
 import { collected } from "../../../test/until.ts";
 import { openSession } from "../session.ts";
 
+const testNames = plugin("test");
+
 /** A remote object on the server, as a part holds one (the declaration evaluated anew: a reload, a copy). */
-const declare = () => remote("test.placed", { version: 1, params: {}, hostAddress: () => Server(), state: {} });
+const declare = () => testNames.remote("placed", { version: 1, params: {}, hostAddress: () => Server(), state: {} });
 const Placed = declare();
-const Kind = defineThing("test.kind", { version: 1, ticks: {}, input: obj({}) });
+const Kind = testNames.thing("kind", { version: 1, ticks: {}, input: obj({}) });
 
 let hosts: Host<P4Principal>[] = [];
 
@@ -41,15 +44,15 @@ async function linked(): Promise<{ server: Host<P4Principal>; runtime: WorkerRun
 	const server = createHost<P4Principal>({ address: Server(), principal: SERVER, onError: () => {} });
 	await server.load([{ name: "test", facet: defineFacet((h) => h.serve(Placed, () => ({}))) }], context);
 	const worker = createHost<P4Principal>({
-		address: Session({ id: "s1" }),
-		principal: { kind: "worker", session: "s1" },
+		address: Session({ session: ids.session("s1") }),
+		principal: { kind: "worker", session: ids.session("s1") },
 		onError: () => {},
 	});
 	await worker.load([], context);
 	hosts.push(server, worker);
 	const [up, down] = memoryLinkPair();
 	worker.connect(up, { principal: SERVER, trusted: true }, context);
-	server.accept(down, { principal: { kind: "worker", session: "s1" }, trusted: true }, context);
+	server.accept(down, { principal: { kind: "worker", session: ids.session("s1") }, trusted: true }, context);
 	// The session object reads only the runtime's session id and host.
 	return { server, runtime: { session: "s1", host: worker } as unknown as WorkerRuntime };
 }
@@ -103,12 +106,12 @@ describe("the session object", () => {
 		const { server, runtime } = await linked();
 		const { session, release } = sessionOf(runtime);
 		const held = async (i: number) => {
-			const code = `export const declare = (remote, Server) => remote("test.placed", { version: 1, params: {}, hostAddress: () => Server(), state: {} }); // copy ${i}`;
+			const code = `export const declare = (names, Server) => names.remote("placed", { version: 1, params: {}, hostAddress: () => Server(), state: {} }); // copy ${i}`;
 			const copy = (await import(`data:text/javascript,${encodeURIComponent(code)}`)) as {
-				declare: (make: typeof remote, at: typeof Server) => ReturnType<typeof remote>;
+				declare: (names: typeof testNames, at: typeof Server) => Contract;
 			};
 			const { context: give, cancel } = withCancel(context);
-			const declared = copy.declare(remote, Server);
+			const declared = copy.declare(testNames, Server);
 			const ref = session.hold(declared, {}, give);
 			await until(ref.state, (state) => state.kind === "live", context);
 			assert.equal(wireHolds(server), 1);
@@ -125,7 +128,7 @@ describe("the session object", () => {
 	it("answers the holding's things of a kind, none for a kind it doesn't hold", async () => {
 		const { runtime } = await linked();
 		const thing = { thing: "n1" } as unknown as HeldThing;
-		const holding: Holding = { workspace: "w1", things: new Map([[Kind.name, [thing]]]) };
+		const holding: Holding = { workspace: ids.workspace("w1"), things: new Map([[Kind.name, [thing]]]) };
 		const { session } = openSession(
 			runtime,
 			() => holding,
@@ -133,6 +136,6 @@ describe("the session object", () => {
 		);
 		assert.deepEqual(session.things(Kind), [thing]);
 		assert.equal(session.workspace, "w1");
-		assert.deepEqual(session.things(defineThing("test.other", { version: 1, ticks: {}, input: obj({}) })), []);
+		assert.deepEqual(session.things(testNames.thing("other", { version: 1, ticks: {}, input: obj({}) })), []);
 	});
 });

@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, defineFacet, defineThing, obj, str } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, defineFacet, obj, plugin, str } from "@earendil-works/p4/v1";
 import {
 	type ConversationId,
 	defineExtension,
@@ -29,6 +29,8 @@ import {
 	SENDER,
 	SETTINGS,
 } from "./world.ts";
+
+const testNames = plugin("test");
 
 let world: HarnessWorld | undefined;
 
@@ -92,7 +94,7 @@ describe("installing a part's tool", () => {
 });
 
 /** The `main` case's kind: a subagent tool, and a main-only tool the model and scripts can call. */
-const Desk = defineThing("test.desk", { version: 1, ticks: {}, input: obj({}) });
+const Desk = testNames.thing("desk", { version: 1, ticks: {}, input: obj({}) });
 
 describe("a tool kept to the main conversation", () => {
 	for (const given of ["a kind's part", "an always-installed extension"] as const) {

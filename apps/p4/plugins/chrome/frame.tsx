@@ -67,7 +67,7 @@ function Chrome({ onSlot }: { readonly onSlot: (element: HTMLElement | null) => 
 			onSlot={onSlot}
 			page={page}
 			slot={slot}
-			view={shownView(page)}
+			shown={shownView(page)}
 		/>
 	) : (
 		<TopBar chip={chip} crumbs={crumbs} home={home} menu={menu} page={page} />
@@ -125,7 +125,7 @@ function shownView(page: PageShown): string | undefined {
 function codeOf(page: PageShown): unknown {
 	if (page.kind === "app") return page.app;
 	if (page.kind !== "target") return undefined;
-	return page.content.of === "view" ? page.content.shown.entry : undefined;
+	return page.content.kind === "view" ? page.content.shown.entry : undefined;
 }
 
 /** A sentence the chrome says in the main area. */

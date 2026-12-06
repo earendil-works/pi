@@ -11,12 +11,13 @@ import {
 	BACKGROUND_CONTEXT as context,
 	MyMarks,
 	ReadAt,
+	type SessionId,
 	SessionWorkspace,
 	until,
 	Workspace,
 } from "@earendil-works/p4/v1";
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, DESKTOP } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids } from "@earendil-works/p4/v1/testing";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import { within } from "../../../test/until.ts";
 import { frames } from "../../transcript/test/page-tools.ts";
@@ -34,7 +35,7 @@ function readMarkIs(w: CodingWorld, value: number): Promise<void> {
 				(list) =>
 					list?.rows.some(
 						(row) =>
-							row.id === w.deployFix &&
+							row.workspace === w.deployFix &&
 							row.presence.kind === "present" &&
 							row.presence.marks[ReadAt.name] === value,
 					) === true,
@@ -42,7 +43,7 @@ function readMarkIs(w: CodingWorld, value: number): Promise<void> {
 			);
 		},
 		context,
-		{ principal: { kind: "person", id: w.page.as.id, name: w.page.as.name } },
+		{ principal: { kind: "person", person: w.page.as.person, name: w.page.as.name } },
 	);
 }
 /** A test plugin that writes a finished answer into a session's main conversation. */
@@ -66,7 +67,9 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 			// The default composer: the registry has none.
 			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
 			// The model is the composer's: its pickers, no chip in the header.
-			await browser.wait(`document.querySelector("[data-coding-session] [data-composer-model]") !== null`);
+			await browser.wait(
+				`document.querySelector("[data-coding-session] [data-composer-footer] [data-providers-picker]") !== null`,
+			);
 			assert.equal(
 				await browser.evaluate(
 					`document.querySelector("[data-coding-session-header] [data-providers-picker]") === null`,
@@ -84,7 +87,7 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 		const w = await codingWorld(DESKTOP, "light", "owner", PARTS);
 		try {
 			const { browser } = w.page;
-			const person = { kind: "person", id: w.page.as.id, name: w.page.as.name } as const;
+			const person = { kind: "person", person: w.page.as.person, name: w.page.as.name } as const;
 			const readMark = (value: number) => readMarkIs(w, value);
 			// Anna read up to 1; the session answered at 1000: unread.
 			await w.page.server.host.root(
@@ -103,7 +106,7 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 					SessionWorkspace,
 					{
 						row: w.deployFix,
-						touchedAt: 1000,
+						touchedAt: ids.epochMs(1000),
 						attention: "none",
 						summary: { run: "idle", busy: 0, answeredAt: 1000 },
 					},
@@ -150,7 +153,7 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 	// Astra on ERNDL-1267: a warm view switching sessions kept the transcript's shown state; the frame is keyed by session.
 	it("marks a newer answer read on return after the rail switched sessions (desktop)", async () => {
 		const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
-		const answer = (session: string, text: string, at: number) =>
+		const answer = (session: SessionId, text: string, at: number) =>
 			w.page.server.host.root(
 				async (ctx) => (await ctx.get(TranscriptAnswer, { session })).answer({ text, at }, ctx),
 				context,

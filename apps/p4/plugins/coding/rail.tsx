@@ -15,14 +15,14 @@ import { useRailTree } from "./rail-tree.tsx";
 /** The rail of the app's frame around it. */
 export function Rail() {
 	const { t } = useMessages(messages);
-	const { levels, root, rootIds } = useRailTree();
+	const { levels, root, rootPath } = useRailTree();
 	return (
 		<nav aria-label={t("rail")} className={styles.rail} data-coding-rail={root}>
 			<div className={styles.railActions}>
-				<MakeButtons coding={root} data="rail" ids={rootIds} makes={levels.get(root)?.makes} />
+				<MakeButtons coding={root} data="rail" makes={levels.get(root)?.makes} path={rootPath} />
 			</div>
 			<RailActive />
-			<RailLevel id={root} ids={rootIds} />
+			<RailLevel path={rootPath} workspace={root} />
 		</nav>
 	);
 }

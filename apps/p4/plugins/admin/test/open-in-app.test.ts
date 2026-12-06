@@ -8,19 +8,21 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
+import { HOLD_TRAVERSALS, TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../test/held-traversals.ts";
 import { address, adminPage, at, PAINTED, press, shows } from "./admin-page.ts";
 
 /** The test app's anchored app, rooted at workspaces of its kind. */
-const APP = "test-app.app";
+const APP = ids.kind("p4-test-app.app");
 
 /** A user-root plugin's app anchored on plain workspaces (test code), and the same plugin without it. */
-const PLAIN_APP = `import { defineFacet, defineMessages, Translations } from "@earendil-works/p4/v1";
+const PLAIN_APP = `import { defineFacet, plugin, Translations } from "@earendil-works/p4/v1";
 import { appView, FolderIcon } from "@earendil-works/p4/v1/web";
-const messages = defineMessages("plain-app", { en: { plain: "Plain" } });
+const plainApp = plugin("plain-app");
+const messages = plainApp.messages({ en: { plain: "Plain" } });
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
-	appView(self, { app: "plain-app.one", title: messages.message("plain"), Icon: FolderIcon, View: () => null, root: { name: "things.plain" } });
+	appView(self, { app: "plain-app.one", title: messages.message("plain"), Icon: FolderIcon, View: () => null, root: { name: "@earendil-works/p4-things.plain" } });
 });
 `;
 const NO_APP = 'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n';
@@ -41,7 +43,7 @@ describe("Super Admin's Open in app", { skip: BROWSER_SKIP }, () => {
 				{ viewport: DESKTOP, plugins: ["test/plugins/test-app"] },
 				async (page, world, writes) => {
 					const apps = await writes.workspace("Apps", world.pi, APP);
-					await page.open("/?app=admin.app");
+					await page.open("/?app=@earendil-works/p4-admin.app");
 					await press(page, `[data-admin-node='${apps}']`);
 					await shows(page, `[data-admin-open-app='${APP}']`);
 					assert.equal(await page.browser.text(`[data-admin-open-app='${APP}']`), "Open in App");
@@ -80,7 +82,7 @@ describe("Super Admin's Open in app", { skip: BROWSER_SKIP }, () => {
 				{ viewport: PHONE, plugins: ["test/plugins/test-app"] },
 				async (page, world, writes) => {
 					const apps = await writes.workspace("Apps", world.pi, APP);
-					const tab = `/-/w.${apps}~settings?app=admin.app`;
+					const tab = `/-/w.${apps}~settings?app=@earendil-works/p4-admin.app`;
 					await page.open(tab);
 					await shows(page, "[data-admin-tab-settings]");
 					await press(page, "[data-view-button]");
@@ -113,7 +115,7 @@ describe("Super Admin's Open in app", { skip: BROWSER_SKIP }, () => {
 				await mkdir(page.server.userRoot, { recursive: true });
 				await writeFile(plugin, PLAIN_APP);
 				await page.server.apply(context);
-				await page.open(`/-/w.${world.family}~settings?app=admin.app`);
+				await page.open(`/-/w.${world.family}~settings?app=@earendil-works/p4-admin.app`);
 				await press(page, "[data-view-button]");
 				await shows(page, "[data-view-sheet-tab] [data-admin-open-app='plain-app.one']");
 				await writeFile(plugin, NO_APP);
@@ -121,6 +123,56 @@ describe("Super Admin's Open in app", { skip: BROWSER_SKIP }, () => {
 				await page.browser.wait(`document.querySelector("[data-view-button]") === null`);
 				// No empty View sheet nor its entry left.
 				await page.browser.wait(`document.querySelector("[data-view-sheet]") === null && !history.state?.p4sheet`);
+			});
+		},
+	);
+	it(
+		"cancels a View sheet still opening when its only Open in app goes with the app: it never shows (phone)",
+		{ timeout: CASE_MS },
+		async () => {
+			// The view a View sheet was asked for on is kept while it opens: with nothing left to offer there (the page's
+			// address unchanged, so no navigation ends it), the opening is cancelled, never retargeted and shown.
+			await adminPage("anna", { viewport: PHONE }, async (page, world) => {
+				const { browser } = page;
+				const plugin = join(page.server.userRoot, "plain-app.web.tsx");
+				await mkdir(page.server.userRoot, { recursive: true });
+				await writeFile(plugin, PLAIN_APP);
+				await page.server.apply(context);
+				await page.open(`/-/w.${world.family}~settings?app=@earendil-works/p4-admin.app`);
+				await shows(page, "[data-view-button]");
+				const start = (await browser.history()).index;
+				// An open waits to push only behind a close on its way: the places sheet's close, held.
+				await press(page, "[data-place]");
+				await shows(page, "[data-places-sheet]");
+				await browser.settled("[data-sheet-frame]");
+				await browser.evaluate(HOLD_TRAVERSALS);
+				await press(page, "[data-sheet-close]");
+				await browser.wait(`document.querySelector("[data-places-sheet]") === null`);
+				await press(page, "[data-view-button]");
+				await writeFile(plugin, NO_APP);
+				await page.server.apply(context);
+				await browser.wait(`document.querySelector("[data-view-button]") === null`);
+				// Whether the sheet ever shows from here on: it must not.
+				await browser.evaluate(`(() => {
+					window.sheetShown = false;
+					new MutationObserver(() => {
+						if (document.querySelector("[data-view-sheet]") !== null) window.sheetShown = true;
+					}).observe(document.body, { childList: true, subtree: true });
+				})()`);
+				await browser.evaluate(TRACK_TRAVERSALS);
+				await browser.evaluate("window.releaseTraversals()");
+				await browser.evaluate(TRAVERSALS_SETTLED);
+				await browser.evaluate(PAINTED);
+				assert.deepEqual(
+					[
+						await browser.evaluate("window.sheetShown"),
+						await browser.evaluate(`document.querySelector("[data-view-sheet]") === null`),
+						await browser.evaluate("history.state?.p4sheet === undefined"),
+						(await browser.history()).index,
+					],
+					[false, true, true, start],
+					"the View sheet still opening was cancelled, never shown",
+				);
 			});
 		},
 	);
@@ -136,11 +188,15 @@ describe("Super Admin's Open in app", { skip: BROWSER_SKIP }, () => {
 				async (page, world, writes) => {
 					const apps = await writes.workspace("Apps", world.pi, APP);
 					const inside = await writes.thing("Inside", { workspace: apps });
-					await page.open(`/-/t.${apps}.${inside}~v.notes.notes?app=admin.app`);
+					await page.open(
+						`/-/t.${apps}.${inside}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`,
+					);
 					await shows(page, `[data-admin-open-app='${APP}']`);
 					// Recipes is linked in Pi: seen from Apps (from above there) no app draws it.
-					await page.open(`/-/t.${apps}.${world.recipes}~v.notes.notes?app=admin.app`);
-					await shows(page, "[data-admin-tab-view='notes.notes']");
+					await page.open(
+						`/-/t.${apps}.${world.recipes}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`,
+					);
+					await shows(page, "[data-admin-tab-view='@earendil-works/p4-notes.notes']");
 					await page.browser.wait(
 						`document.querySelector("[data-pane-tab='t.${apps}.${world.recipes}'] [role='tab']")?.textContent === "Recipes"`,
 					);
@@ -168,8 +224,10 @@ describe("Super Admin's Open in app", { skip: BROWSER_SKIP }, () => {
 					const child = await writes.workspace("Child", root);
 					const thing = await writes.thing("Shared manual", { workspace: root });
 					await writes.putIn({ kind: "person", person: world.person.leo }, child);
-					await page.open(`/-/t.${child}.${thing}~v.notes.notes?app=admin.app`);
-					await shows(page, "[data-admin-tab-view='notes.notes']");
+					await page.open(
+						`/-/t.${child}.${thing}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`,
+					);
+					await shows(page, "[data-admin-tab-view='@earendil-works/p4-notes.notes']");
 					await press(page, "[data-view-button]");
 					await press(page, `[data-view-sheet-tab] [data-admin-open-app='${APP}']`);
 					await at(page, `/w/${world.pi}/${root}/${child}/t/${thing}?app=${APP}`);

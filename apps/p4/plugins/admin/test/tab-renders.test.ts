@@ -5,11 +5,12 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import type { PersonId } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
-import { adminPage, at, PAINTED, press, shows } from "./admin-page.ts";
+import { adminPage, adminRecord, at, PAINTED, press, shows } from "./admin-page.ts";
 
 /** The probe's view. */
-const PROBE = "render-probe.count";
+const PROBE = "p4-test-render-probe.count";
 
 /** A stored tab on the probe's view. */
 const ON_PROBE = { settings: false, view: PROBE, piece: [] };
@@ -20,11 +21,11 @@ function renders(page: OpenedPage, workspace: string): Promise<number> {
 }
 
 /** Stores Anna's grid at home as `grid` (before the page that reads it opens). */
-async function storeGrid(page: OpenedPage, anna: string, grid: object): Promise<void> {
-	await page.open("/?app=admin.app");
+async function storeGrid(page: OpenedPage, anna: PersonId, grid: object): Promise<void> {
+	await page.open("/?app=@earendil-works/p4-admin.app");
 	await shows(page, "[data-admin-app]");
 	await page.browser.evaluate(
-		`localStorage.setItem(${JSON.stringify(`p4.grid.${anna}.admin.home`)}, ${JSON.stringify(
+		`localStorage.setItem(${JSON.stringify(adminRecord(anna))}, ${JSON.stringify(
 			JSON.stringify({ lastUse: 1, grid }),
 		)})`,
 	);
@@ -37,8 +38,8 @@ function sideBySide(a: string, b: string, state: object): object {
 			kind: "split",
 			direction: "row",
 			children: [
-				{ kind: "group", id: "g1", tabs: [a], active: a },
-				{ kind: "group", id: "g2", tabs: [b], active: b },
+				{ kind: "group", paneGroup: "g1", tabs: [a], active: a },
+				{ kind: "group", paneGroup: "g2", tabs: [b], active: b },
 			],
 			sizes: [0.5, 0.5],
 		},
@@ -71,15 +72,15 @@ describe("Super Admin's tabs render only what changed", { skip: BROWSER_SKIP }, 
 				const recipes = `t.${world.pi}.${world.recipes}`;
 				// Family's tab in one group, Coding's in the other, both on the probe's view.
 				await storeGrid(page, world.person.anna, sideBySide(family, coding, ON_PROBE));
-				await page.open(`/-/${family}~v.${PROBE}?app=admin.app`);
+				await page.open(`/-/${family}~v.${PROBE}?app=@earendil-works/p4-admin.app`);
 				await shows(page, `[data-render-probe='${world.family}']`);
 				await shows(page, `[data-render-probe='${world.coding}']`);
 				await settled(page);
 				const codingBefore = await renders(page, world.coding);
 				// Recipes opens in the first group, beside Family.
 				await press(page, `[data-admin-thing='${world.recipes}']`);
-				await at(page, `/-/${recipes}~v.notes.notes?app=admin.app`);
-				await shows(page, "[data-admin-tab-view='notes.notes']");
+				await at(page, `/-/${recipes}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`);
+				await shows(page, "[data-admin-tab-view='@earendil-works/p4-notes.notes']");
 				await settled(page);
 				assert.equal(await renders(page, world.coding), codingBefore, "Coding's tab rendered for Recipes' opening");
 				// Recipes closes by hand: Family is its group's tab again.
@@ -90,11 +91,11 @@ describe("Super Admin's tabs render only what changed", { skip: BROWSER_SKIP }, 
 				// The focus to Coding (from the tree), then back to Family.
 				const familyBefore = await renders(page, world.family);
 				await press(page, `[data-admin-node='${world.coding}']`);
-				await at(page, `/-/${coding}~v.${PROBE}?app=admin.app`);
+				await at(page, `/-/${coding}~v.${PROBE}?app=@earendil-works/p4-admin.app`);
 				await settled(page);
 				assert.equal(await renders(page, world.family), familyBefore, "Family's tab rendered for Coding's focus");
 				await press(page, `[data-admin-node='${world.family}']`);
-				await at(page, `/-/${family}~v.${PROBE}?app=admin.app`);
+				await at(page, `/-/${family}~v.${PROBE}?app=@earendil-works/p4-admin.app`);
 				await settled(page);
 				assert.equal(await renders(page, world.coding), codingBefore, "Coding's tab rendered for Family's focus");
 			});
@@ -107,10 +108,10 @@ describe("Super Admin's tabs render only what changed", { skip: BROWSER_SKIP }, 
 			const coding = `w.${world.coding}`;
 			const p3 = `w.${world.p3}`;
 			await storeGrid(page, world.person.anna, {
-				tree: { kind: "group", id: "g1", tabs: [family, coding, p3], active: family },
+				tree: { kind: "group", paneGroup: "g1", tabs: [family, coding, p3], active: family },
 				tabs: { [family]: ON_PROBE, [coding]: ON_PROBE, [p3]: ON_PROBE },
 			});
-			await page.open(`/-/${family}~v.${PROBE}?app=admin.app`);
+			await page.open(`/-/${family}~v.${PROBE}?app=@earendil-works/p4-admin.app`);
 			await shows(page, `[data-render-probe='${world.family}']`);
 			await shows(page, `[data-pane-chip='${p3}']`);
 			await settled(page);
@@ -123,7 +124,7 @@ describe("Super Admin's tabs render only what changed", { skip: BROWSER_SKIP }, 
 			await page.browser.wait(`document.querySelector("[data-pane-chip='${p3}']") === null`);
 			await settled(page);
 			assert.equal(await renders(page, world.family), before, "Family's tab rendered for p3's close");
-			await at(page, `/-/${family}~v.${PROBE}?app=admin.app`);
+			await at(page, `/-/${family}~v.${PROBE}?app=@earendil-works/p4-admin.app`);
 		});
 	});
 	it("keeps a tab mounted when the other side of its split closes (desktop)", { timeout: CASE_MS }, async () => {
@@ -133,7 +134,7 @@ describe("Super Admin's tabs render only what changed", { skip: BROWSER_SKIP }, 
 			const coding = `w.${world.coding}`;
 			const probe = `[data-render-probe='${world.family}']`;
 			await storeGrid(page, world.person.anna, sideBySide(family, coding, ON_PROBE));
-			await page.open(`/-/${family}~v.${PROBE}?app=admin.app`);
+			await page.open(`/-/${family}~v.${PROBE}?app=@earendil-works/p4-admin.app`);
 			await shows(page, probe);
 			await shows(page, `[data-render-probe='${world.coding}']`);
 			await settled(page);
@@ -155,14 +156,14 @@ describe("Super Admin's tabs render only what changed", { skip: BROWSER_SKIP }, 
 		// Astra, ERNDL-1509 review, must 4: a skip must never keep the old piece on screen.
 		await adminPage("anna", { viewport: DESKTOP, plugins: ["test/plugins/test-app"] }, async (page, world) => {
 			const items = `[data-items='${world.family}']`;
-			const tab = `/-/w.${world.family}~v.test-app.items`;
-			await page.open(`${tab}/p1?app=admin.app`);
+			const tab = `/-/w.${world.family}~v.p4-test-app.items`;
+			await page.open(`${tab}/p1?app=@earendil-works/p4-admin.app`);
 			await shows(page, `${items}[data-focused='p1']`);
 			await page.browser.click(`${items} [data-pane-tab='p2'] [role='tab']`);
-			await at(page, `${tab}/p2?app=admin.app`);
+			await at(page, `${tab}/p2?app=@earendil-works/p4-admin.app`);
 			await shows(page, `${items}[data-focused='p2']`);
 			await page.browser.back();
-			await at(page, `${tab}/p1?app=admin.app`);
+			await at(page, `${tab}/p1?app=@earendil-works/p4-admin.app`);
 			await shows(page, `${items}[data-focused='p1']`);
 		});
 	});
@@ -175,12 +176,12 @@ describe("Super Admin's tabs render only what changed", { skip: BROWSER_SKIP }, 
 			await adminPage("anna", { viewport: PHONE, plugins: ["test/plugins/render-probe"] }, async (page, world) => {
 				const family = `w.${world.family}`;
 				const coding = `w.${world.coding}`;
-				const record = JSON.stringify(`p4.grid.${world.person.anna}.admin.home`);
+				const record = JSON.stringify(adminRecord(world.person.anna));
 				await storeGrid(page, world.person.anna, {
-					tree: { kind: "group", id: "g1", tabs: [family, coding], active: family },
+					tree: { kind: "group", paneGroup: "g1", tabs: [family, coding], active: family },
 					tabs: { [family]: ON_PROBE, [coding]: { settings: false, piece: [] } },
 				});
-				await page.open(`/-/${family}~v.${PROBE}?app=admin.app`);
+				await page.open(`/-/${family}~v.${PROBE}?app=@earendil-works/p4-admin.app`);
 				await shows(page, `[data-render-probe='${world.family}']`);
 				await page.browser.wait(
 					`JSON.parse(localStorage.getItem(${record})).grid.tabs[${JSON.stringify(coding)}].view !== undefined`,

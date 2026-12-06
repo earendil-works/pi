@@ -22,7 +22,9 @@ import {
 	BackupKind,
 	BACKGROUND_CONTEXT as context,
 	type P4Principal,
+	type SessionId,
 	SessionWorkspace,
+	sessionOf,
 	ThisDevice,
 	type WithTicks,
 	withTicks,
@@ -32,10 +34,9 @@ import {
 	makeWorkspace,
 	NodeExecutionEnv,
 	ServerRuntime,
-	SessionIndex,
 	Things,
 } from "@earendil-works/p4/v1/server";
-import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ids, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { BackupProbe } from "../../../test/plugins/backup-probe/contract.ts";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
@@ -48,7 +49,7 @@ import { storeWithWriter } from "./store-with-writer.ts";
 const PROBE = fileURLToPath(new URL("../../../test/plugins/backup-probe/", import.meta.url));
 
 /** Who makes the tests' sessions. */
-const BY = { kind: "plugin", plugin: "p4-test-backup-probe" } as const;
+const BY = { kind: "plugin", plugin: ids.plugin("p4-test-backup-probe") } as const;
 
 /** A finished slot's names in the folder's store `name`. */
 async function slotsOf(folder: string, name: string): Promise<string[]> {
@@ -63,7 +64,7 @@ async function asOwner<T>(
 	fn: (backup: WithTicks<typeof BackupKind.contract, ["manage"]>) => Promise<T>,
 ): Promise<T> {
 	const { person, name } = await (await t.host.get(ThingsStore, {}, context)).machineOwner({}, context);
-	const owner: P4Principal = { kind: "person", id: person, name };
+	const owner: P4Principal = { kind: "person", person: person, name };
 	const client = await t.client(owner, context);
 	try {
 		const pi = await (await t.host.get(Things, {}, context)).pi({}, context);
@@ -81,17 +82,18 @@ async function asOwner<T>(
 }
 
 /** Makes session `name` in Pi, as the test's own server code; its id. */
-async function newSession(t: TestServer, name: string): Promise<string> {
+async function newSession(t: TestServer, name: string): Promise<SessionId> {
 	return t.host.root(async (ctx) => {
 		const things = await ctx.get(Things, {});
 		const pi = await things.pi({}, ctx);
 		const input = { model: null, location: null };
-		return (await makeWorkspace(things, SessionWorkspace, { workspace: pi, name, input, by: BY }, ctx)).workspace;
+		const made = await makeWorkspace(things, SessionWorkspace, { workspace: pi, name, input, by: BY }, ctx);
+		return sessionOf(made.workspace);
 	}, context);
 }
 
 /** Commits row `n` to session `session`'s store, through its worker (started for it). */
-async function write(t: TestServer, session: string, n: number): Promise<void> {
+async function write(t: TestServer, session: SessionId, n: number): Promise<void> {
 	await t.host.root(async (ctx) => (await ctx.get(BackupProbe, { session })).write(n, ctx), context);
 }
 
@@ -109,7 +111,7 @@ describe("a Pi restored", () => {
 				await backup.setTarget({ type: "folder", settings: { machine, path: folder } }, context);
 				await backup.setEnabled(true, context);
 			});
-			const sessions: string[] = [];
+			const sessions: SessionId[] = [];
 			for (const name of ["one", "two", "gone"]) {
 				const session = await newSession(first, name);
 				await write(first, session, 1);
@@ -119,7 +121,7 @@ describe("a Pi restored", () => {
 				);
 				sessions.push(session);
 			}
-			const [one, two, gone] = sessions as [string, string, string];
+			const [one, two, gone] = sessions as [SessionId, SessionId, SessionId];
 			await (await first.host.get(ThingsStore, {}, context)).removeWorkspace({ workspace: gone }, context);
 			await eventually(
 				() => existsSync(join(folder, gone)),
@@ -128,7 +130,7 @@ describe("a Pi restored", () => {
 			// The server store up to date, its deletion of "gone" included: its bookmark at its latest commit.
 			const serverStore = (await first.host.registry(ServerRuntime, context)).value.store;
 			const ours = (await first.host.get(BackupDevice, {}, context)).device.value;
-			const targetId = (await asOwner(first, async (backup) => backup.target.value))!.id;
+			const targetId = (await asOwner(first, async (backup) => backup.target.value))!.target;
 			const bookmark = join(first.dataDir, "backup", targetId, `server-${ours}.json`);
 			await eventually(
 				async () => JSON.parse(await readFile(bookmark, "utf8").catch(() => "{}")).syncedHead,
@@ -149,13 +151,13 @@ describe("a Pi restored", () => {
 			const done = await restorePi(restored, remote, new NodeExecutionEnv({ cwd: dir }), context);
 			assert.deepEqual([...done.sessions].sort(), [one, two].sort());
 			second = await testServer({ plugins: [PROBE], dataDir: restored, idleMs: 30_000 }, context);
-			const index = await second.host.get(SessionIndex, {}, context);
-			const all = (await index.sessions.all.page({}, 10, context)).items.map(({ session }) => session);
+			// The restored Pi has its sessions' workspaces (live), and not the removed one's.
+			const things = await second.host.get(Things, {}, context);
+			const found = await things.archivedOf({ workspaces: [one, two, gone] }, context);
 			assert.deepEqual(
-				[one, two].every((session) => all.includes(session)),
-				true,
+				found.map(({ workspace, archived }) => `${workspace} ${archived}`).sort(),
+				[`${one} false`, `${two} false`].sort(),
 			);
-			assert.equal(all.includes(gone), false);
 			// Each session's sync state where its uploads look: a new commit goes up after what it had, no copy made.
 			await write(second, one, 2);
 			await eventually(

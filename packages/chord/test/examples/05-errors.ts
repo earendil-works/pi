@@ -86,7 +86,8 @@ await attempt("contract mismatch", () => host.get(EchoV2, { id: 1 }, context, { 
 // A factory that throws fails broken: the get rejects at once with its error, and no object is left behind.
 await attempt("throwing factory", () => host.get(Broken, { id: 1 }, context));
 
-// After release, every use of a reference throws released.
+// After release, a call, a watch or an event subscription through a reference rejects released (its reads keep its
+// last state).
 echo.release();
 await attempt("released reference", () => echo.echo({ text: "hi" }, context));
 

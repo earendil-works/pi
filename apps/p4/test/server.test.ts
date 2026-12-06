@@ -26,7 +26,7 @@ import {
 	WorkerRunners,
 	WorkerRunnerWraps,
 } from "@earendil-works/p4/v1/server";
-import { testServer } from "@earendil-works/p4/v1/testing";
+import { ids, testServer } from "@earendil-works/p4/v1/testing";
 import { PLUGINS, WORKER } from "../src/install.ts";
 import { exchange, serverSocket } from "../src/local-socket.ts";
 import {
@@ -225,7 +225,7 @@ const HELD = { "held.worker.ts": constantPlugin("held", "here") };
 /** Holds the worker of a new session of `running` (the server's own hold) until the hold's call returns: it starts. */
 async function startOne(running: RunningServer): Promise<string> {
 	const id = `s${++sessions}`;
-	await running.runtime.host.root(async (ctx) => void (await ctx.get(Held, { session: id })), context);
+	await running.runtime.host.root(async (ctx) => void (await ctx.get(Held, { session: ids.session(id) })), context);
 	return id;
 }
 
@@ -236,7 +236,7 @@ let sessions = 0;
 function passing(inner: WorkerRunner, seen: string[]): WorkerRunner {
 	return {
 		start: (address, ctx) => {
-			seen.push(`start ${address.params.id}`);
+			seen.push(`start ${address.params.session}`);
 			return inner.start(address, ctx);
 		},
 		stop: (id) => inner.stop(id),
@@ -391,10 +391,14 @@ describe("the route's start of a worker", () => {
 		const used = usedRunner(host, context);
 		const before = new AbortController();
 		before.abort(new Error("the hold ended before"));
-		const early = startWorker(used, Session({ id: "s" }), withAbortSignal(before.signal, context));
+		const early = startWorker(used, Session({ session: ids.session("s") }), withAbortSignal(before.signal, context));
 		await assert.rejects(early, /the hold ended before/);
 		const during = new AbortController();
-		const waiting = startWorker(used, Session({ id: "s" }), withAbortSignal(during.signal, context));
+		const waiting = startWorker(
+			used,
+			Session({ session: ids.session("s") }),
+			withAbortSignal(during.signal, context),
+		);
 		await new Promise((resolve) => setImmediate(resolve));
 		during.abort(new Error("the hold ended"));
 		await assert.rejects(waiting, /the hold ended/);
@@ -428,13 +432,13 @@ describe("the route's start of a worker", () => {
 				start: async (address, ctx) => {
 					entered.resolve();
 					await gate.promise;
-					return new Started(await inner.start(address, ctx), address.params.id);
+					return new Started(await inner.start(address, ctx), address.params.session);
 				},
 			})),
 		);
 		const { running } = await server(t, [{ name: "test.gating", facet: gating }], HELD);
 		const { host } = running.runtime;
-		const id = "refused";
+		const id = ids.session("refused");
 		const worker = host.hold(Held, { session: id }, context);
 		await entered.promise;
 		const runner = await running.runner.now(context);
@@ -566,7 +570,7 @@ describe("a restart the runner asks while the route has not settled the session'
 			}
 			return current;
 		};
-		const id = "slow";
+		const id = ids.session("slow");
 		const holder = runtime.host.hold(Held, { session: id }, context);
 		t.after(() => holder.release());
 		await reading.promise;
@@ -586,7 +590,7 @@ describe("a restart the runner asks while the route has not settled the session'
 			const gate = Promise.withResolvers<void>();
 			t.after(() => gate.resolve());
 			const { running } = await server(t, [{ name: "test.late", facet: late(entered, gate) }], HELD);
-			const id = "late";
+			const id = ids.session("late");
 			let holder = running.runtime.host.hold(Held, { session: id }, context);
 			t.after(() => holder.release());
 			await entered.promise;
@@ -657,7 +661,7 @@ describe("a restart the runner asks while the route has not settled the session'
 			})),
 		);
 		const { running } = await server(t, [{ name: "test.eof", facet: eof }], HELD);
-		const id = "eof";
+		const id = ids.session("eof");
 		const holder = running.runtime.host.hold(Held, { session: id }, context);
 		t.after(() => holder.release());
 		await hello.promise;
@@ -681,7 +685,7 @@ describe("a restart the runner asks while the route has not settled the session'
 				t.after(() => gate.resolve());
 				const builtIn = await builtInCopy(t);
 				const { running } = await server(t, [{ name: "test.late", facet: late(entered, gate) }], HELD, builtIn);
-				const id = "pending";
+				const id = ids.session("pending");
 				const holder = running.runtime.host.hold(Held, { session: id }, context);
 				t.after(() => holder.release());
 				const old = (await running.runner.now(context)) ?? assert.fail("no runner");
@@ -733,7 +737,7 @@ describe("a restart the runner asks while the route has not settled the session'
 			})),
 		);
 		const { running } = await server(t, [{ name: "test.keeping", facet: keeping }], HELD);
-		const holder = running.runtime.host.hold(Held, { session: "kept" }, context);
+		const holder = running.runtime.host.hold(Held, { session: ids.session("kept") }, context);
 		t.after(() => holder.release());
 		await until(holder.state, (state) => state.kind === "live", within("the holder live", context));
 		assert.ok(owner !== undefined && (await collected([owner])), "the live link keeps the refusal's resources");
@@ -781,7 +785,7 @@ describe("a restart the runner asks while the route has not settled the session'
 		);
 		const { running } = await server(t, [{ name: "test.port-bridge", facet: broker }], HELD);
 		const runner = (await running.runner.now(context)) ?? assert.fail("no runner");
-		const id = "relay";
+		const id = ids.session("relay");
 		const holder = running.runtime.host.hold(Held, { session: id }, context);
 		t.after(() => holder.release());
 		await eventually(
@@ -814,7 +818,7 @@ describe("a restart the runner asks while the route has not settled the session'
 		const gate = Promise.withResolvers<void>();
 		t.after(() => gate.resolve());
 		const { running } = await server(t, [{ name: "test.late", facet: late(entered, gate) }], HELD);
-		const id = "control";
+		const id = ids.session("control");
 		const holder = running.runtime.host.hold(Held, { session: id }, context);
 		t.after(() => holder.release());
 		await entered.promise;

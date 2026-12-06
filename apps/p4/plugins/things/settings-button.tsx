@@ -4,12 +4,13 @@
 // target that is the face switch. Back returns.
 
 import { IconButton } from "@earendil-works/elanor-react";
+import type { WorkspaceId } from "@earendil-works/p4/v1";
 import { SettingsIcon, useMessages, useViewHost, useWatch } from "@earendil-works/p4/v1/web";
 import { page } from "./page-messages.ts";
 import { useWorkspace } from "./thing-page.ts";
 
 /** The gear of `workspace`'s Settings. */
-export function SettingsButton({ workspace }: { readonly workspace: string }) {
+export function SettingsButton({ workspace }: { readonly workspace: WorkspaceId }) {
 	const { t } = useMessages(page);
 	const host = useViewHost();
 	const held = useWorkspace(workspace);

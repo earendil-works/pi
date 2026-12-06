@@ -7,6 +7,7 @@ import { NotesKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { NotesSettings } from "./notes-settings.tsx";
 import { NotesView } from "./notes-view.tsx";
+import { notesPlugin } from "./plugin.ts";
 
 export default defineFacet((_host, self) => {
 	pluginTitle(self, { title: messages.message("plugin"), Icon: DescriptionIcon });
@@ -14,7 +15,13 @@ export default defineFacet((_host, self) => {
 		title: messages.message("kindTitle"),
 		Icon: DescriptionIcon,
 		views: [
-			{ view: "notes.notes", title: messages.message("view"), area: "main", View: NotesView, follow: ["list"] },
+			{
+				view: notesPlugin.view("notes"),
+				title: messages.message("view"),
+				area: "main",
+				View: NotesView,
+				follow: ["list"],
+			},
 		],
 		Settings: NotesSettings,
 	});

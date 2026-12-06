@@ -23,22 +23,32 @@ import {
 	and,
 	type ColumnRef,
 	type Condition,
+	type EpochMs,
+	epochNow,
+	epochPlus,
 	eq,
 	gt,
+	type ItemKey,
 	inArray,
 	invalid,
 	not,
+	type PartyKey,
 	prefix,
 	query,
+	type SessionId,
+	type ThingId,
 	type Tx,
+	type WorkspaceId,
+	type WorkspacePath,
 } from "@earendil-works/p4/v1";
 import type { Caches, Reads } from "./caches.ts";
 import { type CheckIn, notWorkspaceBelow, type Permission } from "./checks.ts";
-import { partyKey } from "./contract.ts";
+import { partyKey, sessionOf } from "./contract.ts";
 import { messages } from "./messages.ts";
 import {
 	type Changes,
 	Links,
+	NOT_ARCHIVED,
 	pathOf,
 	Switches,
 	type Tables,
@@ -48,7 +58,7 @@ import {
 } from "./tables.ts";
 
 /** What an archive or a restore names: the workspace it acts on, and the live workspace it is asked through. */
-export type ArchiveArgs = { readonly parent: string; readonly thing: string };
+export type ArchiveArgs = { readonly parent: WorkspaceId; readonly workspace: WorkspaceId };
 
 /** Whether one is archived after the write. */
 export type ArchivedAfter = { readonly archived: boolean };
@@ -60,26 +70,26 @@ export type ArchivedAfter = { readonly archived: boolean };
 type Archiving =
 	| {
 			readonly kind: "archive";
-			readonly workspaces: readonly string[];
-			readonly things: readonly string[];
+			readonly workspaces: readonly WorkspaceId[];
+			readonly things: readonly ThingId[];
 			/** Whether a make in the subtree has not run its `made` yet. */
 			readonly making: boolean;
 	  }
-	| { readonly kind: "archived"; readonly parent: string }
+	| { readonly kind: "archived"; readonly parent: WorkspaceId }
 	| { readonly kind: "none" };
 
 /**
  * What a restore found at its turn: its target's archive and the archived workspaces between it and the parent, each
  * with its own archive's value; or its target live (nothing to do), or no archived workspace below the parent.
  */
-type Restoring = Restore | { readonly kind: "live"; readonly path: readonly string[] } | { readonly kind: "none" };
+type Restoring = Restore | { readonly kind: "live"; readonly path: readonly WorkspaceId[] } | { readonly kind: "none" };
 
 /** A restore to make: its target's path and archive, and the archived workspaces between with their archives. */
 type Restore = {
 	readonly kind: "restore";
-	readonly pathText: string;
-	readonly value: number;
-	readonly between: readonly { readonly workspace: string; readonly value: number }[];
+	readonly pathText: WorkspacePath;
+	readonly value: EpochMs;
+	readonly between: readonly { readonly workspace: WorkspaceId; readonly value: EpochMs }[];
 };
 
 /**
@@ -89,24 +99,29 @@ type Restore = {
  * (back elsewhere, or held out), grouped by that stamp.
  */
 type RestorePlan = {
-	readonly values: readonly number[];
-	readonly coming: readonly string[];
-	readonly things: readonly string[];
-	readonly held: readonly string[];
-	readonly moves: ReadonlyMap<PartyRowsName, ReadonlyMap<number, Group>>;
+	readonly values: readonly EpochMs[];
+	readonly coming: readonly WorkspaceId[];
+	readonly things: readonly ThingId[];
+	readonly held: readonly (PartyKey | ItemKey)[];
+	readonly moves: ReadonlyMap<PartyRowsName, ReadonlyMap<EpochMs, Group>>;
 };
 
 /** Rows taking one stamp: the workspaces they sit in and the party keys they name, as the reads matched them. */
-type Group = { readonly workspaces: Set<string>; readonly keys: Set<string> };
+type Group = { readonly workspaces: Set<WorkspaceId>; readonly keys: Set<PartyKey | ItemKey> };
 
 /** A row a restore found naming a party, and the workspace whose stamp it takes (`""`: none, it comes back). */
-type Stay = { readonly rows: PartyRowsName; readonly workspace: string; readonly key: string; readonly holder: string };
+type Stay = {
+	readonly rows: PartyRowsName;
+	readonly workspace: WorkspaceId;
+	readonly key: PartyKey | ItemKey;
+	readonly holder: WorkspaceId;
+};
 
 /** The archive's writes inside the store's transactions (see the file's head). */
 export class ArchiveWrites {
 	readonly #t: Tables;
 	readonly #c: Caches;
-	readonly #making: (workspaces: ReadonlySet<string>, things: ReadonlySet<string>) => boolean;
+	readonly #making: (workspaces: ReadonlySet<WorkspaceId>, things: ReadonlySet<ThingId>) => boolean;
 
 	/**
 	 * Writes in `t`, reading the live rows from `c`; `making` tells whether a committed make whose `made` has not run yet
@@ -116,7 +131,7 @@ export class ArchiveWrites {
 	constructor(
 		t: Tables,
 		c: Caches,
-		making: (workspaces: ReadonlySet<string>, things: ReadonlySet<string>) => boolean,
+		making: (workspaces: ReadonlySet<WorkspaceId>, things: ReadonlySet<ThingId>) => boolean,
 	) {
 		this.#t = t;
 		this.#c = c;
@@ -124,7 +139,7 @@ export class ArchiveWrites {
 	}
 
 	/**
-	 * Archives workspace `thing`, right below `parent`, with everything live in its subtree, under `permission` (none:
+	 * Archives workspace `workspace`, right below `parent`, with everything live in its subtree, under `permission` (none:
 	 * server code): one value for every row it takes. One archived already changes nothing.
 	 */
 	async archive(
@@ -134,7 +149,7 @@ export class ArchiveWrites {
 		check: CheckIn,
 		changes: Pick<Changes, "archivedUnder">,
 	): Promise<ArchivedAfter> {
-		const found = await this.#archiving(tx, args.thing);
+		const found = await this.#archiving(tx, args.workspace);
 		check({ permission, structure: (asks) => archiveRefusal(asks.reads, args, found) });
 		if (found.kind !== "archive") return ARCHIVED;
 		changes.archivedUnder.add(args.parent);
@@ -143,14 +158,14 @@ export class ArchiveWrites {
 		const set = { archivedAt: value };
 		const { workspaces, things } = found;
 		this.#take(tx, workspaces, value);
-		tx.updateWhere(t.things, (r) => and(inArray(r.thing, things), eq(r.archivedAt, 0)), set);
+		tx.updateWhere(t.things, (r) => and(inArray(r.thing, things), eq(r.archivedAt, NOT_ARCHIVED)), set);
 		const rows = [...workspaces, ...things];
-		tx.updateWhere(t.marks, (m) => and(inArray(m.row, rows), eq(m.archivedAt, 0)), set);
+		tx.updateWhere(t.marks, (m) => and(inArray(m.row, rows), eq(m.archivedAt, NOT_ARCHIVED)), set);
 		return ARCHIVED;
 	}
 
 	/**
-	 * Restores workspace `thing`, archived below `parent` (the nearest live workspace above it), under `permission`
+	 * Restores workspace `workspace`, archived below `parent` (the nearest live workspace above it), under `permission`
 	 * (none: server code): what its archive took, and each archived workspace between with every row at it. One live
 	 * changes nothing. One computation (`#restorePlan`): every read first, then the writes, each naming the rows it
 	 * moves by the workspaces and parties the reads matched them by.
@@ -178,21 +193,25 @@ export class ArchiveWrites {
 	 * there). A row an archive took before keeps its stamp: a workspace it names is archived with it, and a restore gives
 	 * it the stamp of one staying archived until every one it names is live.
 	 */
-	#take(tx: Tx, workspaces: readonly string[], value: number): void {
+	#take(tx: Tx, workspaces: readonly WorkspaceId[], value: EpochMs): void {
 		const t = this.#t;
 		const set = { archivedAt: value };
-		const agents = agentsOf(workspaces);
-		tx.updateWhere(t.workspaces, (w) => and(inArray(w.workspace, workspaces), eq(w.archivedAt, 0)), {
+		const agents = agentKeysOf(workspaces);
+		tx.updateWhere(t.workspaces, (w) => and(inArray(w.workspace, workspaces), eq(w.archivedAt, NOT_ARCHIVED)), {
 			...set,
 			archived: true,
 		});
-		tx.updateWhere(t.links, (l) => and(inArray(l.workspace, workspaces), eq(l.archivedAt, 0)), set);
-		tx.updateWhere(t.ticks, (g) => and(inArray(g.workspace, workspaces), eq(g.archivedAt, 0)), set);
-		tx.updateWhere(t.switches, (s) => and(inArray(s.workspace, workspaces), eq(s.archivedAt, 0)), set);
-		tx.updateWhere(t.workspaceMembers, (m) => and(inArray(m.workspace, workspaces), eq(m.archivedAt, 0)), set);
-		tx.updateWhere(t.workspaceMembers, (m) => and(inArray(m.partyKey, agents), eq(m.archivedAt, 0)), set);
-		tx.updateWhere(t.ticks, (g) => and(inArray(g.partyKey, agents), eq(g.archivedAt, 0)), set);
-		tx.updateWhere(t.switches, (s) => and(inArray(s.itemKey, agents), eq(s.archivedAt, 0)), set);
+		tx.updateWhere(t.links, (l) => and(inArray(l.workspace, workspaces), eq(l.archivedAt, NOT_ARCHIVED)), set);
+		tx.updateWhere(t.ticks, (g) => and(inArray(g.workspace, workspaces), eq(g.archivedAt, NOT_ARCHIVED)), set);
+		tx.updateWhere(t.switches, (s) => and(inArray(s.workspace, workspaces), eq(s.archivedAt, NOT_ARCHIVED)), set);
+		tx.updateWhere(
+			t.workspaceMembers,
+			(m) => and(inArray(m.workspace, workspaces), eq(m.archivedAt, NOT_ARCHIVED)),
+			set,
+		);
+		tx.updateWhere(t.workspaceMembers, (m) => and(inArray(m.partyKey, agents), eq(m.archivedAt, NOT_ARCHIVED)), set);
+		tx.updateWhere(t.ticks, (g) => and(inArray(g.partyKey, agents), eq(g.archivedAt, NOT_ARCHIVED)), set);
+		tx.updateWhere(t.switches, (s) => and(inArray(s.itemKey, agents), eq(s.archivedAt, NOT_ARCHIVED)), set);
 	}
 
 	/**
@@ -212,46 +231,47 @@ export class ArchiveWrites {
 	async #restorePlan(tx: Tx, found: Restore): Promise<RestorePlan> {
 		const t = this.#t;
 		const values = [...new Set([found.value, ...found.between.map(({ value }) => value)])];
-		const coming: string[] = [];
+		const coming: WorkspaceId[] = [];
 		const taken = query(Workspaces)
 			.where((w) => and(eq(w.archivedAt, found.value), prefix(w.pathText, found.pathText)))
 			.orderBy((w) => w.pathText, "asc");
 		for await (const line of tx.rows(t.workspaces, taken)) coming.push(line.workspace);
 		for (const { workspace } of found.between) coming.push(workspace);
 		const back = new Set(coming);
-		const liveAfter = (workspace: string) =>
+		const liveAfter = (workspace: WorkspaceId) =>
 			back.has(workspace) || this.#c.workspaces.get({ workspace }) !== undefined;
-		const things = new Set<string>();
+		const things = new Set<ThingId>();
 		const links = query(Links)
 			.where((l) => and(inArray(l.archivedAt, values), inArray(l.workspace, coming)))
 			.orderBy((l) => l.archivedAt, "asc");
 		for await (const link of tx.rows(t.links, links)) things.add(link.thing);
-		const agents = agentsOf(coming);
+
 		const stays: Stay[] = [];
+		const agents = agentKeysOf(coming);
 		for (const rows of partyRows(t)) {
 			for await (const { workspace, key } of rows.agentsIn(tx, values, coming)) {
-				const session = sessionOf(key);
+				const session = sessionOfAgent(key);
 				if (!liveAfter(session)) stays.push({ rows: rows.name, workspace, key, holder: session });
 			}
 			for await (const { workspace, key } of rows.naming(tx, values, agents)) {
 				if (back.has(workspace)) continue;
-				stays.push({ rows: rows.name, workspace, key, holder: liveAfter(workspace) ? "" : workspace });
+				stays.push({ rows: rows.name, workspace, key, holder: liveAfter(workspace) ? NO_HOLDER : workspace });
 			}
 		}
-		const stamps = new Map<string, number | undefined>([["", 0]]);
+		const stamps = new Map<WorkspaceId, EpochMs | undefined>([[NO_HOLDER, NOT_ARCHIVED]]);
 		for (const { holder } of stays) {
 			if (!stamps.has(holder)) stamps.set(holder, (await tx.get(t.workspaces, { workspace: holder }))?.archivedAt);
 		}
-		const held = new Set<string>();
-		const moves = new Map<PartyRowsName, Map<number, Group>>();
+		const held = new Set<PartyKey | ItemKey>();
+		const moves = new Map<PartyRowsName, Map<EpochMs, Group>>();
 		for (const { rows, workspace, key, holder } of stays) {
 			const stamp = stamps.get(holder);
 			// A holder gone (its rows went with it) moves nothing.
 			if (stamp === undefined) continue;
 			if (back.has(workspace)) held.add(key);
-			const groups = moves.get(rows) ?? new Map<number, Group>();
+			const groups = moves.get(rows) ?? new Map<EpochMs, Group>();
 			moves.set(rows, groups);
-			const group = groups.get(stamp) ?? { workspaces: new Set<string>(), keys: new Set<string>() };
+			const group = groups.get(stamp) ?? { workspaces: new Set<WorkspaceId>(), keys: new Set<PartyKey | ItemKey>() };
 			groups.set(stamp, group);
 			group.workspaces.add(workspace);
 			group.keys.add(key);
@@ -272,21 +292,21 @@ export class ArchiveWrites {
 	#writeRestore(tx: Tx, plan: RestorePlan): void {
 		const t = this.#t;
 		const { values, coming, held } = plan;
-		const live = { archivedAt: 0 };
+		const live = { archivedAt: NOT_ARCHIVED };
 		tx.updateWhere(t.workspaces, (w) => and(inArray(w.workspace, coming), inArray(w.archivedAt, values)), {
 			...live,
 			archived: false,
 		});
 		tx.updateWhere(t.links, (l) => and(inArray(l.workspace, coming), inArray(l.archivedAt, values)), live);
 		for (const rows of partyRows(t)) {
-			rows.move(tx, { workspaces: coming, values, without: held }, 0);
+			rows.move(tx, { workspaces: coming, values, without: held }, NOT_ARCHIVED);
 			for (const [stamp, group] of plan.moves.get(rows.name) ?? []) {
 				rows.move(tx, { workspaces: [...group.workspaces], values, keys: [...group.keys] }, stamp);
 			}
 		}
-		tx.updateWhere(t.things, (r) => and(inArray(r.thing, plan.things), gt(r.archivedAt, 0)), live);
+		tx.updateWhere(t.things, (r) => and(inArray(r.thing, plan.things), gt(r.archivedAt, NOT_ARCHIVED)), live);
 		const rows = [...coming, ...plan.things];
-		tx.updateWhere(t.marks, (m) => and(inArray(m.row, rows), gt(m.archivedAt, 0)), live);
+		tx.updateWhere(t.marks, (m) => and(inArray(m.row, rows), gt(m.archivedAt, NOT_ARCHIVED)), live);
 	}
 
 	/**
@@ -294,17 +314,17 @@ export class ArchiveWrites {
 	 * the caches its live subtree (index `under`), the things linked there that no live link elsewhere keeps (index
 	 * `byThing`), whether a make among them is still to run `made`; or none to take.
 	 */
-	async #archiving(tx: Tx, workspace: string): Promise<Archiving> {
+	async #archiving(tx: Tx, workspace: WorkspaceId): Promise<Archiving> {
 		const line = await tx.get(this.#t.workspaces, { workspace });
 		if (line === undefined) return NO_ARCHIVE;
-		if (line.archivedAt !== 0) return { kind: "archived", parent: line.parent };
+		if (line.archivedAt !== NOT_ARCHIVED) return { kind: "archived", parent: line.parent };
 		// What it takes is live: the caches' rows (the body holds the store's line, so they are as of its turn).
 		const c = this.#c;
-		const workspaces: string[] = [];
+		const workspaces: WorkspaceId[] = [];
 		for (const row of c.workspaces.index("under").get(line.pathText).values()) workspaces.push(row.workspace);
 		const inside = new Set(workspaces);
-		const seen = new Set<string>();
-		const things: string[] = [];
+		const seen = new Set<ThingId>();
+		const things: ThingId[] = [];
 		for (const at of workspaces) {
 			for (const { thing } of c.links.index("here").get(at).values()) {
 				if (seen.has(thing)) continue;
@@ -317,18 +337,18 @@ export class ArchiveWrites {
 	}
 
 	/**
-	 * What restoring `thing` through `parent` brings back, read on disk at the write's turn: its archive's value and the
+	 * What restoring `workspace` through `parent` brings back, read on disk at the write's turn: its archive's value and the
 	 * workspaces between `parent` and it (each with its value); or its line live, or no workspace of it below `parent`.
 	 */
-	async #restoring(tx: Tx, { parent, thing }: ArchiveArgs): Promise<Restoring> {
+	async #restoring(tx: Tx, { parent, workspace }: ArchiveArgs): Promise<Restoring> {
 		const t = this.#t;
-		const line = await tx.get(t.workspaces, { workspace: thing });
+		const line = await tx.get(t.workspaces, { workspace });
 		if (line === undefined) return NONE;
 		const path = pathOf(line.pathText);
-		if (line.archivedAt === 0) return { kind: "live", path };
+		if (line.archivedAt === NOT_ARCHIVED) return { kind: "live", path };
 		const at = path.indexOf(parent);
 		if (at === -1 || at === path.length - 1) return NONE;
-		const between: { workspace: string; value: number }[] = [];
+		const between: { workspace: WorkspaceId; value: EpochMs }[] = [];
 		for (const workspace of path.slice(at + 1, -1)) {
 			const above = await tx.get(t.workspaces, { workspace });
 			if (above === undefined) return NONE;
@@ -341,60 +361,71 @@ export class ArchiveWrites {
 	 * The next archive's value: the clock's time, or one past the last value when the clock went back (one row,
 	 * `ArchiveClock`), written in the archive's commit.
 	 */
-	async #nextValue(tx: Tx): Promise<number> {
-		const last = (await tx.get(this.#t.archiveClock, CLOCK))?.last ?? 0;
-		const value = Math.max(Date.now(), last + 1);
-		tx.put(this.#t.archiveClock, { ...CLOCK, last: value });
+	async #nextValue(tx: Tx): Promise<EpochMs> {
+		const last = (await tx.get(this.#t.archiveClock, CLOCK))?.archivedAt ?? NOT_ARCHIVED;
+		const now = epochNow();
+		const value = now > last ? now : epochPlus(last, 1);
+		tx.put(this.#t.archiveClock, { ...CLOCK, archivedAt: value });
 		return value;
 	}
 }
 
 const CLOCK = { clock: "archive" } as const;
+
+/** A stay's holder when none holds it: its row comes back with the restore. */
+const NO_HOLDER = "" as WorkspaceId;
 const ARCHIVED: ArchivedAfter = { archived: true };
 const LIVE: ArchivedAfter = { archived: false };
 const NO_ARCHIVE: Archiving = { kind: "none" };
 const NONE: Restoring = { kind: "none" };
 
 /**
- * Throws unless the archive may proceed, over the caches through its step (`c`) and what it found: `thing` a live
+ * Throws unless the archive may proceed, over the caches through its step (`c`) and what it found: `workspace` a live
  * workspace right below `parent` whose makes have run `made`, or one archived already right below it (nothing to do: a
  * repeat).
  */
-export function archiveRefusal(c: Reads, { parent, thing }: ArchiveArgs, found: Archiving): void {
+export function archiveRefusal(c: Reads, { parent, workspace }: ArchiveArgs, found: Archiving): void {
 	if (found.kind === "archived" && found.parent === parent) return;
-	const line = c.workspaces.get({ workspace: thing });
+	const line = c.workspaces.get({ workspace });
 	if (found.kind !== "archive" || line === undefined || line.parent !== parent || parent === "") {
-		throw notWorkspaceBelow(thing, parent);
+		throw notWorkspaceBelow(workspace, parent);
 	}
 	if (found.making) {
-		throw invalid("args", `things: ${thing} is still being made`, { message: messages.message("stillMaking") });
+		throw invalid("args", `things: ${workspace} is still being made`, { message: messages.message("stillMaking") });
 	}
 }
 
 /**
  * Throws unless the restore may proceed, over the caches through its step (`c`) and what it found: `parent` live,
- * `thing` archived below it with every workspace between archived (`parent` the nearest live one above it), or
- * `thing` live below it (nothing to do: a repeat).
+ * `workspace` archived below it with every workspace between archived (`parent` the nearest live one above it), or
+ * `workspace` live below it (nothing to do: a repeat).
  */
-export function restoreRefusal(c: Reads, { parent, thing }: ArchiveArgs, found: Restoring): void {
+export function restoreRefusal(c: Reads, { parent, workspace }: ArchiveArgs, found: Restoring): void {
 	if (found.kind === "live" && found.path.slice(0, -1).includes(parent)) return;
-	if (found.kind === "live") throw notWorkspaceBelow(thing, parent);
+	if (found.kind === "live") throw notWorkspaceBelow(workspace, parent);
 	if (found.kind === "none" || c.workspaces.get({ workspace: parent }) === undefined)
-		throw notWorkspaceBelow(thing, parent);
+		throw notWorkspaceBelow(workspace, parent);
 	if (found.between.some(({ value }) => value === 0)) {
-		throw invalid("args", `things: ${thing} is restored through the nearest live workspace above it`, {
+		throw invalid("args", `things: ${workspace} is restored through the nearest live workspace above it`, {
 			message: messages.message("restoreFromNearest"),
 		});
 	}
 }
 
-/** The party keys of the agents of sessions `workspaces` (what rows naming them carry). */
-function agentsOf(workspaces: readonly string[]): string[] {
-	return workspaces.map((session) => partyKey({ kind: "agent", session }));
+/** An agent's key, valid as a party key and as an item key. */
+type AgentKey = PartyKey & ItemKey;
+
+/**
+ * The keys of the agents of sessions `workspaces` (what rows naming them carry: members' and ticks' party keys,
+ * switches' item keys), built once per archive or restore and read by every table.
+ */
+function agentKeysOf(workspaces: readonly WorkspaceId[]): readonly AgentKey[] {
+	// A party's item key is its party key (`partyItemKey`): one text, valid in either column.
+	return workspaces.map((workspace) => partyKey({ kind: "agent", session: sessionOf(workspace) }) as AgentKey);
 }
 
 /** Whether `thing` has a live link outside the workspaces `inside` (the links cache's index by thing). */
-function linkedOutside(c: Caches, thing: string, inside: ReadonlySet<string>): boolean {
+function linkedOutside(c: Caches, thing: ThingId, inside: ReadonlySet<WorkspaceId>): boolean {
 	for (const { workspace } of c.links.index("byThing").get(thing).values()) if (!inside.has(workspace)) return true;
 	return false;
 }
@@ -402,26 +433,29 @@ function linkedOutside(c: Caches, thing: string, inside: ReadonlySet<string>): b
 /** The tables whose rows name a party: who is put in, tick rows, switches. */
 type PartyRowsName = "members" | "ticks" | "switches";
 
-/** A row naming a party, as a restore reads it: where it sits and the party's key (an item's, for a switch). */
-type PartyRow = { readonly workspace: string; readonly key: string };
+/**
+ * A row naming a party, as a restore reads it: where it sits and the party's key (a switch's item key, the same text):
+ * a text, as it is compared across the three tables.
+ */
+type PartyRow = { readonly workspace: WorkspaceId; readonly key: PartyKey | ItemKey };
 
 /** Which rows a restore's write moves: in `workspaces`, of the involved archives `values`, naming `keys` or none of `without`. */
 type PartyMove = {
-	readonly workspaces: readonly string[];
-	readonly values: readonly number[];
-	readonly keys?: readonly string[];
-	readonly without?: readonly string[];
+	readonly workspaces: readonly WorkspaceId[];
+	readonly values: readonly EpochMs[];
+	readonly keys?: readonly (PartyKey | ItemKey)[];
+	readonly without?: readonly (PartyKey | ItemKey)[];
 };
 
 /** A table naming parties, read and written by a restore. */
 type PartyRows = {
 	readonly name: PartyRowsName;
 	/** Its rows in `workspaces` of the archives `values` naming an agent (index `live`). */
-	agentsIn(tx: Tx, values: readonly number[], workspaces: readonly string[]): AsyncIterable<PartyRow>;
+	agentsIn(tx: Tx, values: readonly EpochMs[], workspaces: readonly WorkspaceId[]): AsyncIterable<PartyRow>;
 	/** Its rows of the archives `values` naming one of `agents` (index `archived_party`, a switch's `archived_item`). */
-	naming(tx: Tx, values: readonly number[], agents: readonly string[]): AsyncIterable<PartyRow>;
+	naming(tx: Tx, values: readonly EpochMs[], agents: readonly AgentKey[]): AsyncIterable<PartyRow>;
 	/** Moves the rows `which` picks to stamp `to`. */
-	move(tx: Tx, which: PartyMove, to: number): void;
+	move(tx: Tx, which: PartyMove, to: EpochMs): void;
 };
 
 /** The three tables naming parties, over the store's tables `t`. */
@@ -514,14 +548,15 @@ function partyRows(t: Tables): readonly PartyRows[] {
 const AGENT = "agent/";
 
 /** The session an agent's party key names. */
-function sessionOf(key: string): string {
-	return key.slice(AGENT.length);
+function sessionOfAgent(key: PartyKey | ItemKey): SessionId {
+	// The id `partyKey` wrote after `agent/`.
+	return key.slice(AGENT.length) as SessionId;
 }
 
 /** Each of `rows` as where it sits and the key `keyOf` reads. */
-async function* keyed<R extends { readonly workspace: string }>(
+async function* keyed<R extends { readonly workspace: WorkspaceId }>(
 	rows: AsyncIterable<R>,
-	keyOf: (row: R) => string,
+	keyOf: (row: R) => PartyKey | ItemKey,
 ): AsyncGenerator<PartyRow> {
 	for await (const row of rows) yield { workspace: row.workspace, key: keyOf(row) };
 }
@@ -529,9 +564,9 @@ async function* keyed<R extends { readonly workspace: string }>(
 /** The condition of a restore's move `which` over a table's workspace, stamp and party key columns. */
 function moving(
 	which: PartyMove,
-	workspace: ColumnRef<string, "str">,
-	archivedAt: ColumnRef<number, "int">,
-	key: ColumnRef<string, "str">,
+	workspace: ColumnRef<WorkspaceId, "str">,
+	archivedAt: ColumnRef<EpochMs, "int">,
+	key: ColumnRef<PartyKey | ItemKey, "str">,
 ): Condition {
 	const conditions = [inArray(workspace, which.workspaces), inArray(archivedAt, which.values)];
 	if (which.keys !== undefined) conditions.push(inArray(key, which.keys));

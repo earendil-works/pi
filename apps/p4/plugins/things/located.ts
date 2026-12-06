@@ -4,6 +4,7 @@
 // beside the lists' rows it reuses (`list-rows.ts`: the management row of a thing, the people row of a party, the rule
 // that hides a thing from all but a Hide holder).
 
+import type { GroupId, PersonId, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { Asker } from "./callers.ts";
 import { type Party, partyKey } from "./contract.ts";
 import {
@@ -17,15 +18,16 @@ import {
 	thingAt,
 } from "./list-rows.ts";
 import type { LocateAnswer, PathRow } from "./locate.ts";
+import { NO_PARENT } from "./tables.ts";
 
 /** Where one target sits, as `Locate` asks: from `workspace`, for `asker`, a thing, a person or a group (`""`: not). */
 export type LocateSource = {
-	readonly workspace: string;
+	readonly workspace: WorkspaceId;
 	readonly asker: Asker;
-	readonly thing: string;
-	readonly person: string;
-	readonly group: string;
-	readonly under: string;
+	readonly thing: ThingId;
+	readonly person: PersonId;
+	readonly group: GroupId;
+	readonly under: WorkspaceId;
 };
 
 /**
@@ -70,12 +72,12 @@ const DENIED: LocateAnswer = { kind: "denied" };
  */
 function pathOf(r: ListReads, here: Here, under: string): PathRow[] | undefined {
 	const rows: PathRow[] = [];
-	for (let at = here.workspace; at !== ""; ) {
+	for (let at = here.workspace; at !== NO_PARENT; ) {
 		const { kind, name, parent } = r.c.workspaces.get({ workspace: at })!;
-		rows.push({ id: at, kind, name, present: at === here.workspace || r.rules.presentAt(at, here.who) });
+		rows.push({ workspace: at, kind, name, present: at === here.workspace || r.rules.presentAt(at, here.who) });
 		at = parent;
 	}
 	rows.reverse();
-	if (under !== "" && !rows.some(({ id, present }) => id === under && present)) return undefined;
+	if (under !== "" && !rows.some(({ workspace, present }) => workspace === under && present)) return undefined;
 	return rows;
 }

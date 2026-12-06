@@ -54,14 +54,16 @@ try {
 	if (isChordError(error, "invalid")) console.log("refused:", error.reason, error.message);
 }
 
-// The same params share one object; releasing the last reference ends it.
+// The same params share one object; releasing the last reference ends it. A released reference keeps its last state:
+// its reads answer what it had, its state says it ended, and its calls reject.
 const again = await host.get(Greeter, { language: "de" }, context);
 german.release();
 again.release();
+console.log("after release:", german.language.value, german.state.value.kind);
 try {
-	german.language.value;
+	await german.greet({ name: "Mario" }, context);
 } catch (error) {
-	if (isChordError(error, "released")) console.log("after release:", error.message);
+	if (isChordError(error, "released")) console.log("a call after release:", error.message);
 }
 
 // close ends every object.

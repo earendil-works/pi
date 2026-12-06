@@ -3,8 +3,8 @@
 // owner, Pi held once by the frame), a pick taking the sheet's entry for the new page (no sheet entry left
 // behind), Back closing it first; once its close resolves (the history back on its base entry), nothing of it is shown
 // or hit-testable, light and dark; the View sheet's "This workspace" choices, and its "This tab" filled by the top
-// view's slot (home's app's too, home having no View menu). In an app (ERNDL-1209) the places sheet, a `SheetFrame` drawer,
-// keeps out of the top inset and the titlebar area. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// view's slot (home's app's too, home having no View menu). In an app (ERNDL-1209) the places sheet, a `SheetFrame`
+// drawer, keeps out of the top inset and the titlebar area. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -19,7 +19,7 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 		await chromePage(
 			"anna",
 			async (page, { pi, A, C }) => {
-				await page.open(`/w/${pi}/${A}/${C}?app=test-app.app`);
+				await page.open(`/w/${pi}/${A}/${C}?app=p4-test-app.app`);
 				await page.browser.click("[data-place]");
 				await page.browser.wait(`document.querySelector("[data-places-sheet] [data-crumb]") !== null`);
 				// Pi, above Anna's presence, is named as text, never a link.
@@ -31,11 +31,11 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 				);
 				await page.browser.back();
 				await page.browser.wait(`document.querySelector("[data-places-sheet]") === null`);
-				await at(page, `/w/${pi}/${A}/${C}?app=test-app.app`);
+				await at(page, `/w/${pi}/${A}/${C}?app=p4-test-app.app`);
 				const before = (await page.browser.history()).index;
 				await page.browser.click("[data-place]");
 				await page.browser.click(`[data-places-sheet] [data-crumb="${A}"]`);
-				await at(page, `/w/${pi}/${A}?app=test-app.app`);
+				await at(page, `/w/${pi}/${A}?app=p4-test-app.app`);
 				const after = await page.browser.history();
 				// The sheet's entry is gone: the navigation is one step, and the last entry.
 				assert.equal(after.index, before + 1);
@@ -119,19 +119,19 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 		await chromePage(
 			"kim",
 			async (page, { pi, A, C }) => {
-				await page.open(pathTo([pi, A, C], "?app=test-app.app"));
+				await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
 				await page.browser.click("[data-place]");
 				const href = (selector: string) =>
 					`document.querySelector('[data-places-sheet] ${selector}')?.getAttribute("href")`;
 				// The entries' places follow the path's rows, which may come after the sheet drew: wait for each link.
 				await page.browser.wait(
-					`${href(`[data-switcher-app="test-home.launcher"]`)} === ${JSON.stringify(pathTo([pi, A, C], "?app=test-home.launcher"))}`,
+					`${href(`[data-switcher-app="p4-test-home.launcher"]`)} === ${JSON.stringify(pathTo([pi, A, C], "?app=p4-test-home.launcher"))}`,
 				);
 				await page.browser.wait(
-					`${href(`[data-switcher-root="${A}"]`)} === ${JSON.stringify(pathTo([pi, A, C], "?app=test-app.app"))}`,
+					`${href(`[data-switcher-root="${A}"]`)} === ${JSON.stringify(pathTo([pi, A, C], "?app=p4-test-app.app"))}`,
 				);
-				await page.browser.click(`[data-places-sheet] [data-switcher-app="test-home.launcher"]`);
-				await at(page, pathTo([pi, A, C], "?app=test-home.launcher"));
+				await page.browser.click(`[data-places-sheet] [data-switcher-app="p4-test-home.launcher"]`);
+				await at(page, pathTo([pi, A, C], "?app=p4-test-home.launcher"));
 			},
 			{ viewport: PHONE, plugins: ["test/plugins/test-home"] },
 		);
@@ -142,13 +142,13 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 		await chromePage(
 			"anna",
 			async (page, { pi, A, C }) => {
-				const start = pathTo([pi, A, C], "?app=test-app.app");
+				const start = pathTo([pi, A, C], "?app=p4-test-app.app");
 				await page.open(start);
 				await page.browser.click("[data-place]");
-				const entry = `[data-places-sheet] [data-switcher-app="test-home.launcher"]`;
+				const entry = `[data-places-sheet] [data-switcher-app="p4-test-home.launcher"]`;
 				// Aimed once the sheet is in place and the entry at its place: its link follows the path's rows.
 				await page.browser.wait(
-					`document.querySelector('${entry}')?.getAttribute("href") === ${JSON.stringify(pathTo([pi, A, C], "?app=test-home.launcher"))}`,
+					`document.querySelector('${entry}')?.getAttribute("href") === ${JSON.stringify(pathTo([pi, A, C], "?app=p4-test-home.launcher"))}`,
 				);
 				await page.browser.settled(`[data-sheet-frame="drawer"]`);
 				const pages = await openPages(page);
@@ -174,7 +174,8 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 			// Pi held as `useWorkspace()` does (`""`): by the frame, with no app to reach, before the sheet opens.
 			const piHolds = async () =>
 				(await sentHolds(page)).filter(
-					({ contract, params }) => contract === "things.workspace" && JSON.parse(params).workspace === "",
+					({ contract, params }) =>
+						contract === "@earendil-works/p4-things.workspace" && JSON.parse(params).workspace === "",
 				).length;
 			await eventually(piHolds, (n) => n === 1);
 			await page.browser.click("[data-place]");
@@ -187,11 +188,11 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 		await chromePage(
 			"anna",
 			async (page, { pi, A }) => {
-				await page.open(`/w/${pi}/${A}?view=test-app.tabs`);
+				await page.open(`/w/${pi}/${A}?view=p4-test-app.tabs`);
 				await page.browser.click("[data-view-button]");
 				await page.browser.wait(`document.querySelector("[data-view-sheet-tab] [data-slot='tabs']") !== null`);
-				await page.browser.click(`[data-view-sheet-workspace] [data-view-choice="view:test-app.wide"]`);
-				await at(page, `/w/${pi}/${A}?view=test-app.wide`);
+				await page.browser.click(`[data-view-sheet-workspace] [data-view-choice="view:p4-test-app.wide"]`);
+				await at(page, `/w/${pi}/${A}?view=p4-test-app.wide`);
 				await page.open("/");
 				await page.browser.click("[data-view-button]");
 				await page.browser.wait(`document.querySelector("[data-view-sheet-tab] [data-slot='global']") !== null`);

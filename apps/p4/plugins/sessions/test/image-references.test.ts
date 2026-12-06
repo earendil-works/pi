@@ -5,6 +5,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { ids } from "@earendil-works/p4/v1/testing";
 import type { ConversationView, EntryRecord } from "@earendil-works/p4/v1/worker";
 import type { ImageReference } from "../contract.ts";
 import { entryContent, imageBytes, shownEntry, viewMapper } from "../image-references.ts";
@@ -47,7 +48,7 @@ describe("images as references", () => {
 		assert.deepEqual(reference, {
 			type: "image",
 			mimeType: "image/png",
-			ref: { kind: "entry", entry: 2, message: 0, part: 1 },
+			ref: { kind: "entry", entry: ids.entry(2), message: 0, part: 1 },
 			width: 2,
 			height: 3,
 		});
@@ -71,7 +72,12 @@ describe("images as references", () => {
 	});
 
 	it("answers an image part's bytes and refuses a part that is no image", () => {
-		const content = entryContent(shot as unknown as EntryRecord, { kind: "entry", entry: 2, message: 0, part: 1 });
+		const content = entryContent(shot as unknown as EntryRecord, {
+			kind: "entry",
+			entry: ids.entry(2),
+			message: 0,
+			part: 1,
+		});
 		assert.equal(Buffer.from(imageBytes(content, 1)).toString("base64"), PNG);
 		assert.throws(() => imageBytes(content, 0), /no image/);
 		assert.throws(() => imageBytes("text", 0), /no image/);

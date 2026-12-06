@@ -10,6 +10,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
+	type AgentThingId,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	conversationKey,
@@ -19,15 +20,16 @@ import {
 	MAIN_CONVERSATION,
 	type P4Principal,
 	type RefState,
+	type SessionId,
 	SystemEntry,
 	UserEntry,
 	until,
 	type WithTicks,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	AssistantEntry,
-	type ConversationId,
 	type ConversationView,
 	fauxAssistantMessage,
 	type OpenHarness,
@@ -56,15 +58,15 @@ const CONVERSATIONS = {
 
 let s: SessionsServer;
 let w: HarnessWorld;
-let session: string;
-let agent: string;
+let session: SessionId;
+let agent: AgentThingId;
 
 beforeEach(async () => {
 	s = await sessionsServer(context);
 	session = await s.session("Robot");
 	agent = await s.agentOf(session);
 	w = await harnessWorld(context, {
-		sessionId: session,
+		session,
 		server: s.n.host,
 		facets: [CONVERSATIONS],
 		holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
@@ -130,7 +132,7 @@ async function viewWith(feed: Reader, count: number, ctx: Ctx<P4Principal>) {
 describe("admission by the agent thing's ticks", () => {
 	it("Read gives the view, pages and images; Send the submit; Stop the abort; Configure alone Read", async () => {
 		const ann = await s.n.person("Ann");
-		const person = { kind: "person", person: ann.id } as const;
+		const person = { kind: "person", person: ann.person } as const;
 		// Everyone here: Read and Send by default.
 		assert.deepEqual(await grantedTo(ann), ["entries", "image", "read", "send", "submit", "view"]);
 		await s.n.tick(session, agent, person, "stop", true);
@@ -156,7 +158,7 @@ describe("admission by the agent thing's ticks", () => {
 		});
 		await s.n.tick(session, agent, { kind: "everyone" }, "read", true);
 		assert.ok((await grantedTo(ann))?.includes("view"));
-		await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+		await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
 		assert.equal(await grantedTo(ann), undefined);
 	});
 });
@@ -233,7 +235,7 @@ describe("conversations by key", () => {
 				await assert.rejects(feed.entries({ limit: 10 }, ctx), /no conversation 99/);
 				await assert.rejects(feed.submit({ text: "hi", requestId: "r9" }, ctx), /no conversation 99/);
 			},
-			"99",
+			ids.conversation("99"),
 		);
 		await feeding(ann, async (feed, ctx) => {
 			const view = (await until(feed.view, (value) => value !== null, ctx)) as ConversationView;
@@ -257,7 +259,7 @@ describe("images as references", () => {
 								{ type: "image" as const, data: screenshot, mimeType: "image/png" },
 							]
 						: `message ${i}`;
-				await tx.appendEntry(UserEntry, ROOT_CONVERSATION_ID as ConversationId, {
+				await tx.appendEntry(UserEntry, ROOT_CONVERSATION_ID, {
 					model: [{ role: "user", content, timestamp: i }],
 				});
 			}
@@ -273,7 +275,10 @@ describe("images as references", () => {
 			);
 			const bytes = await feed.image(reference.ref, ctx);
 			assert.equal(Buffer.from(bytes).toString("base64"), screenshot);
-			const page = (await feed.entries({ maxEntryId: view.entries[0]!.id - 1, limit: 10 }, ctx)) as EntriesPage;
+			const page = (await feed.entries(
+				{ maxEntry: ids.entry(view.entries[0]!.id - 1), limit: 10 },
+				ctx,
+			)) as EntriesPage;
 			assert.equal(page.items.length, 10);
 			assert.ok(JSON.stringify(page).length < 20 * 1024, "the page carries references");
 			assert.equal(page.more, false);
@@ -297,7 +302,7 @@ describe("a queued input's images", () => {
 		const shot = pngOf(100_000, 64, 32);
 		await feeding(ann, async (feed, ctx) => {
 			await feed.submit({ text: "first", requestId: "r1" }, ctx);
-			const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID as ConversationId, ctx))!;
+			const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, ctx))!;
 			await root.submit(
 				{
 					type: "input",
@@ -330,9 +335,9 @@ describe("who sends", () => {
 			assert.deepEqual(
 				{ data: input?.data, content: input?.model?.[0]?.content },
 				{
-					data: { author: { kind: "person", id: ann.id, name: "Ann" } },
+					data: { author: { kind: "person", person: ann.person, name: "Ann" } },
 					content: [
-						{ type: "text", text: `<sender kind="person" id="${ann.id}" name="Ann"/>` },
+						{ type: "text", text: `<sender kind="person" person="${ann.person}" name="Ann"/>` },
 						{ type: "text", text: "hi" },
 					],
 				},
@@ -345,8 +350,8 @@ describe("who sends", () => {
 	// the sign-in that made it, not the caller's.
 	it("a send records its own caller's name: another sign-in of the same person, renamed since, sends as itself", async () => {
 		const ann = await s.n.person("Ann");
-		const phone = { ...ann, signIn: "phone", name: "Ann" };
-		const desktop = { ...ann, signIn: "desktop", name: "Anne" };
+		const phone = { ...ann, signIn: ids.signIn("phone"), name: "Ann" };
+		const desktop = { ...ann, signIn: ids.signIn("desktop"), name: "Anne" };
 		FAUX.setResponses([fauxAssistantMessage("hello")]);
 		await feeding(phone, () =>
 			feeding(desktop, async (feed, ctx) => {
@@ -354,7 +359,7 @@ describe("who sends", () => {
 				const input = (await viewWith(feed, 1, ctx)).entries.find(({ kind }) => kind === INPUT_ENTRY);
 				assert.deepEqual(
 					(input?.data as { author?: unknown } | undefined)?.author,
-					{ kind: "person", id: ann.id, name: "Anne" },
+					{ kind: "person", person: ann.person, name: "Anne" },
 					"the desktop sign-in's name",
 				);
 			}),

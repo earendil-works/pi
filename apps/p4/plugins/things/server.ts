@@ -5,9 +5,10 @@
 // every installed interface's owner and history), and the registries kinds and admissions meet in: `ThingKinds` (each
 // kind's data), `WorkspaceKinds` (each workspace kind's), `KindHooks` (their hooks), `ThingInterfaces` (each
 // interface's owner registration), `AccessHandles` (the store's index, decision 84) and `SignOuts` (the sign-in
-// plugin's); and the things plugin's workspace kinds `things.pi` and `things.plain`.
+// plugin's); and the things plugin's workspace kinds `@earendil-works/p4-things.pi` and
+// `@earendil-works/p4-things.plain`.
 
-import { defineFacet, keyedEntries } from "@earendil-works/p4/v1";
+import { defineFacet, type KindName, keyedEntries, type TableItem } from "@earendil-works/p4/v1";
 import { serveGives } from "./admission.ts";
 import {
 	AccessHandles,
@@ -19,7 +20,7 @@ import {
 	ThingMarks,
 	WorkspaceKinds,
 } from "./contract.server.ts";
-import { THINGS_PLUGIN } from "./contract.ts";
+import { pluginOf, THINGS_PLUGIN } from "./contract.ts";
 import { serveDefaultApp } from "./default-app-object.ts";
 import { serveGroup } from "./group-object.ts";
 import type { InterfaceIdentity } from "./interface.ts";
@@ -42,16 +43,16 @@ import { serveWorkspace } from "./workspace-object.ts";
 
 export default defineFacet((host) => {
 	host.serve(ThingKinds, {
-		compose: (table, { report }) => keyedEntries(table, (info) => ({ [info.name]: info }), report),
+		compose: (table, { report }) => byKind(keyedEntries(table, (info) => ({ [info.name]: info }), report)),
 	});
 	host.serve(WorkspaceKinds, {
-		compose: (table, { report }) => keyedEntries(table, (info) => ({ [info.name]: info }), report),
+		compose: (table, { report }) => byKind(keyedEntries(table, (info) => ({ [info.name]: info }), report)),
 	});
 	host.serve(ThingInterfaces, {
-		compose: (table, { report }) => keyedEntries(table, (entry) => ({ [entry.name]: entry }), report),
+		compose: (table, { report }) => byKind(keyedEntries(table, (entry) => ({ [entry.name]: entry }), report)),
 	});
 	host.serve(KindHooks, {
-		compose: (table, { report }) => keyedEntries(table, (hook) => ({ [hook.kind]: hook }), report),
+		compose: (table, { report }) => byKind(keyedEntries(table, (hook) => ({ [hook.kind]: hook }), report)),
 	});
 	host.serve(ThingMarks, {
 		compose: (table, { report }) => keyedEntries(table, (mark) => ({ [mark.name]: mark }), report),
@@ -66,19 +67,19 @@ export default defineFacet((host) => {
 	// Every kind's and workspace kind's data for workers and pages, following the registries.
 	host.serve(ThingKindsView, (_params, _principal, self) => ({
 		kinds: self.derive([self.registry(ThingKinds), self.registry(ThingInterfaces)], ([table, owners]) =>
-			Object.fromEntries([...table].map(([name, { value, plugin }]) => [name, kindView(value, plugin, owners)])),
+			Object.fromEntries([...table].map(([name, item]) => [name, kindView(item.value, pluginOf(item), owners)])),
 		),
 		interfaces: self.derive([self.registry(ThingInterfaces)], ([owners]) =>
 			Object.fromEntries(
 				// The owner's history handed on, not copied (values handed to Chord never change; see `kindView`).
-				[...owners].map(([name, { value, plugin }]) => [
+				[...owners].map(([name, item]) => [
 					name,
-					{ plugin, versions: value.versions as InterfaceIdentity[] },
+					{ plugin: pluginOf(item), versions: item.value.versions as InterfaceIdentity[] },
 				]),
 			),
 		),
 		workspaceKinds: self.derive([self.registry(WorkspaceKinds)], ([table]) =>
-			Object.fromEntries([...table].map(([name, { value, plugin }]) => [name, workspaceKindView(value, plugin)])),
+			Object.fromEntries([...table].map(([name, item]) => [name, workspaceKindView(item.value, pluginOf(item))])),
 		),
 	}));
 	// The things plugin's own workspace kinds.
@@ -100,3 +101,9 @@ export default defineFacet((host) => {
 	serveOwnerAccess(host);
 	serveMyMarks(host);
 });
+
+/** A registry's entries keyed by their kind names, as `keyedEntries` keyed them (by each entry's `name` or `kind`). */
+function byKind<I>(entries: ReadonlyMap<string, TableItem<I>>): ReadonlyMap<KindName, TableItem<I>> {
+	// `keyedEntries` keys by the entry's own kind name: its keys are kind names, typed as text by `Object.entries`.
+	return entries as ReadonlyMap<KindName, TableItem<I>>;
+}

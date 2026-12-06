@@ -4,7 +4,7 @@
 // available" in place, the address kept.
 
 import { Button, Heading, Text } from "@earendil-works/elanor-react";
-import { mayMake, type PathRow, SessionWorkspace } from "@earendil-works/p4/v1";
+import { mayMake, type PathRow, SessionWorkspace, type WorkspaceId } from "@earendil-works/p4/v1";
 import { useMessages, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { useNearestDefaults } from "../sessions/nearest-defaults.ts";
@@ -17,7 +17,7 @@ import { NewSession } from "./new-session.tsx";
 import { SettingsGear } from "./settings-gear.tsx";
 
 /** Project `project`'s screen (`path`: Pi down to it). */
-export function ProjectScreen({ project, path }: { readonly project: string; readonly path: readonly PathRow[] }) {
+export function ProjectScreen({ project, path }: { readonly project: WorkspaceId; readonly path: readonly PathRow[] }) {
 	const { t } = useMessages(messages);
 	const held = useWorkspace(project);
 	const ws = held.kind === "ready" ? held.ref : undefined;
@@ -48,7 +48,7 @@ export function ProjectScreen({ project, path }: { readonly project: string; rea
 				</>
 			) : null}
 			{making ? (
-				<NewSession level={project} levelPath={path.map((r) => r.id)} onClose={() => setMaking(false)} />
+				<NewSession level={project} levelPath={path.map((r) => r.workspace)} onClose={() => setMaking(false)} />
 			) : null}
 		</div>
 	);

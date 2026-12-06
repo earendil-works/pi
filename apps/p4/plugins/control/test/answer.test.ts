@@ -5,13 +5,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ApplyRecord } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { applyAnswer } from "../answer.ts";
 
 /** A record with `fields` over one that rolled out nothing and needs nothing. */
 function recordWith(fields: Partial<ApplyRecord>): ApplyRecord {
 	return {
 		seq: 3,
-		at: 1_700_000_000_000,
+		appliedAt: ids.epochMs(1_700_000_000_000),
 		steps: [],
 		stopped: null,
 		restartNeeded: [],
@@ -33,10 +34,10 @@ describe("the apply's answer", () => {
 							host: "s1",
 							failed: [
 								{
-									plugin: "probe",
+									plugin: ids.plugin("probe"),
 									lines: ['plugin "probe": its worker facet failed to build:', 'worker.ts:3:7: Expected ";"'],
 								},
-								{ plugin: "other", lines: ["other: broken"] },
+								{ plugin: ids.plugin("other"), lines: ["other: broken"] },
 							],
 						},
 						{ kind: "stopped", host: "s2" },

@@ -6,13 +6,16 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
+	type CallerKey,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	type P4Principal,
 	type Reference,
+	type SessionId,
 	until,
 } from "@earendil-works/p4/v1";
 import { callerKey, SessionAccess } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { collected, within } from "../../../test/until.ts";
 import { BY } from "../../things/test/kind-server.ts";
 import { type SessionsServer, sessionsServer } from "./sessions.ts";
@@ -25,15 +28,16 @@ beforeEach(async () => {
 
 afterEach(() => s.close());
 
-/** Runs `fn` with `principal` holding `SessionAccess { session, caller }`. */
+/** Runs `fn` with `principal` holding `SessionAccess { session, callerKey: caller }`. */
 function asking<T>(
 	principal: P4Principal,
-	session: string,
-	caller: string,
+	session: SessionId,
+	caller: CallerKey,
 	fn: (answer: Reference<typeof SessionAccess>["answer"], ctx: Ctx<P4Principal>) => Promise<T>,
 ) {
 	return s.n.host.root(
-		async (ctx) => fn((await ctx.get(SessionAccess, { session, caller }, { readyTimeout: 500 })).answer, ctx),
+		async (ctx) =>
+			fn((await ctx.get(SessionAccess, { session, callerKey: caller }, { readyTimeout: 500 })).answer, ctx),
 		context,
 		{ principal },
 	);
@@ -47,7 +51,9 @@ describe("who may ask", () => {
 		await asking(ann, session, callerKey(ann), async () => {});
 		await assert.rejects(asking(ann, session, callerKey(leo), async () => {}));
 		await asking({ kind: "worker", session }, session, callerKey(ann), async () => {});
-		await assert.rejects(asking({ kind: "worker", session: "other" }, session, callerKey(ann), async () => {}));
+		await assert.rejects(
+			asking({ kind: "worker", session: ids.session("other") }, session, callerKey(ann), async () => {}),
+		);
 		await asking({ kind: "server" }, session, callerKey(leo), async () => {});
 	});
 });
@@ -57,9 +63,9 @@ describe("the answer", () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		const ann = await s.n.person("Ann");
-		const party = { kind: "person", person: ann.id } as const;
+		const party = { kind: "person", person: ann.person } as const;
 		await asking({ kind: "server" }, session, callerKey(ann), async (answer, ctx) => {
-			assert.deepEqual(answer.value, { agent, ticks: ["read", "send"] });
+			assert.deepEqual(answer.value, { agentThing: agent, ticks: ["read", "send"] });
 			await s.n.tick(session, agent, { kind: "everyone" }, "send", false);
 			await until(answer, (value) => value?.ticks.join() === "read", within("Send withheld", ctx));
 			await s.n.tick(session, agent, { kind: "everyone" }, "read", false);
@@ -73,14 +79,17 @@ describe("the answer", () => {
 	it("is null for a plain workspace, an archived session and a private session's outsider", async () => {
 		const ann = await s.n.person("Ann");
 		const plain = await s.n.things.makeWorkspace(
-			{ kind: "things.plain", workspace: s.n.pi, name: "Plain", input: {}, by: BY },
+			{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: s.n.pi, name: "Plain", input: {}, by: BY },
 			context,
 		);
-		await asking({ kind: "server" }, plain, callerKey(ann), async (answer) => assert.equal(answer.value, null));
+		// Asked about a workspace that is no session.
+		await asking({ kind: "server" }, ids.session(plain), callerKey(ann), async (answer) =>
+			assert.equal(answer.value, null),
+		);
 		const secret = await s.session("Secret", { shared: false });
 		await asking({ kind: "server" }, secret, callerKey(ann), async (answer) => assert.equal(answer.value, null));
 		const archived = await s.session("Archived");
-		await s.n.things.setArchived({ parent: s.n.pi, thing: archived, archived: true }, context);
+		await s.n.things.setArchived({ parent: s.n.pi, workspace: archived, archived: true }, context);
 		await asking({ kind: "server" }, archived, callerKey(ann), async (answer) => assert.equal(answer.value, null));
 	});
 });

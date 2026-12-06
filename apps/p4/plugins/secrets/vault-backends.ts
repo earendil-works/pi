@@ -2,6 +2,7 @@
 
 import { PluginError } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
+import { secretsPlugin } from "./plugin.ts";
 
 /** Required size of an encryption key supplied to Secrets. */
 export const SECRET_KEY_BYTES = 32;
@@ -19,17 +20,17 @@ type SecretErrorCode = keyof typeof ERRORS;
 /** Returns a known Secrets error containing no custodian details. */
 export function secretError(code: SecretErrorCode): PluginError {
 	const error = ERRORS[code];
-	return new PluginError(`secrets.${code}`, error.text, { message: error.message });
+	return new PluginError(secretsPlugin.id(code), error.text, { message: error.message });
 }
 
-/** Preserves an allowed custody error and replaces every other thrown value with `secrets.vault_failed`. */
+/** Preserves an allowed custody error and replaces every other thrown value with `vault_failed`. */
 export function sanitizeVaultError(error: unknown): PluginError {
 	try {
 		if (error instanceof PluginError) {
 			switch (error.code) {
-				case "secrets.key_missing":
+				case secretsPlugin.id("key_missing"):
 					return secretError("key_missing");
-				case "secrets.access_denied":
+				case secretsPlugin.id("access_denied"):
 					return secretError("access_denied");
 			}
 		}

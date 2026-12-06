@@ -1,5 +1,5 @@
-// Failures as `control.plugins` and `p4 apply` show them (`src/failure-lines.ts`): an error's message a line each, as
-// Chord formats it, nothing parsed out.
+// Failures as `@earendil-works/p4-control.plugins` and `p4 apply` show them (`src/failure-lines.ts`): an error's
+// message a line each, as Chord formats it, nothing parsed out.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

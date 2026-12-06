@@ -50,6 +50,6 @@ function admitDefaultApp(
 	self: AdmitSelf,
 ): Watchable<Admission<DefaultAppAdmitted>> {
 	if (principal.kind !== "person") return constant(NOT_A_PERSON);
-	const access = self.get(OwnerAccess, { caller: callerKey(principal) });
+	const access = self.get(OwnerAccess, { callerKey: callerKey(principal) });
 	return self.derive([access.owner], ([owner]) => (owner ? OWNER : PERSON));
 }

@@ -11,16 +11,30 @@
 // (`/v1/web` re-exports it); the components behind the tokens are the things plugin's web facet's (`web.tsx`), so a
 // live apply of the plugin changes them on every open page.
 
-import { BACKGROUND_CONTEXT, type Context, type Contract, type P4Principal } from "@earendil-works/p4/v1";
-import { defineComponent, type OnPiece, type Target, useHost } from "@earendil-works/p4/v1/web";
+import {
+	BACKGROUND_CONTEXT,
+	type Context,
+	type Contract,
+	type KindName,
+	type P4Principal,
+	type PersonId,
+	type ThingId,
+	type ThingOrWorkspaceId,
+	type ViewId,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { type OnPiece, plugin, type Target, useHost } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useCallback, useState } from "react";
 import type { Party } from "./contract.ts";
 import { type MakeFields, makeThrough } from "./held-make.ts";
 import type { AnyKind, ThingKind } from "./kind.ts";
-import type { ListOf } from "./lists-page.ts";
+import type { ListKind } from "./lists-page.ts";
 import type { PageShown } from "./page-view.ts";
 import { useErrorText } from "./texts.ts";
 import { Workspace } from "./workspace.ts";
+
+/** The things plugin's names on the page: its component tokens. */
+const thingsWeb = plugin("@earendil-works/p4-things");
 
 export { type AppPick, keepsApp, pickApp, pickHomeApp } from "./app-order.ts";
 export {
@@ -37,7 +51,7 @@ export { useHostedRoute } from "./hosted-route.ts";
 export { InHostedView, useHostedView } from "./hosted-view-scope.ts";
 export {
 	type ListFrom,
-	type ListOf,
+	type ListKind,
 	type ListScreen,
 	type PagedHold,
 	useAgentsPicker,
@@ -115,7 +129,7 @@ export { useWhoMay, type WhoMayHold, type WhoMayParties } from "./who-may-page.t
 /** What `HostedView` takes: the target, the view (an id its host resolved), its piece, and where its changes go. */
 export type HostedViewProps = {
 	readonly target: Target;
-	readonly view: string;
+	readonly view: ViewId;
 	readonly piece: readonly string[];
 	readonly onPiece: OnPiece;
 };
@@ -124,10 +138,10 @@ export type HostedViewProps = {
  * Shows a registered view of `target` as a hosted part (target §18, §21): hands it its piece and receives each change.
  * A view not offered to this reader shows "Not available"; no app is applied inside it.
  */
-export const HostedView = defineComponent<HostedViewProps>("things.hosted-view");
+export const HostedView = thingsWeb.component<HostedViewProps>("hosted-view");
 
 /** The page host: renders what `usePageView()` decided (the chrome's frame calls the hook once and renders this). */
-export const PageView = defineComponent<{ readonly page: PageShown }>("things.page-view");
+export const PageView = thingsWeb.component<{ readonly page: PageShown }>("page-view");
 
 /** What a sheet frame shows: its title, its content, and what a dismissal asks of its owner. */
 export type SheetFrameProps = {
@@ -141,49 +155,53 @@ export type SheetFrameProps = {
  * The frame every sheet and dialog draws in: Elanor's modal from 48rem of the viewport, a full-screen drawer below
  * (target §18). Its owner opens and closes it through `useSheet` and renders it while its sheet is open.
  */
-export const SheetFrame = defineComponent<SheetFrameProps>("things.sheet-frame");
+export const SheetFrame = thingsWeb.component<SheetFrameProps>("sheet-frame");
 
 /** A workspace, or a thing as seen from a workspace: what the generic Settings view shows. */
 export type SettingsTarget =
-	| { readonly kind: "workspace"; readonly workspace: string }
-	| { readonly kind: "thing"; readonly workspace: string; readonly thing: string };
+	| { readonly kind: "workspace"; readonly workspace: WorkspaceId }
+	| { readonly kind: "thing"; readonly workspace: WorkspaceId; readonly thing: ThingId };
 
 /** The generic Settings view of a workspace or a thing (target §18). */
-export const Settings = defineComponent<{ readonly target: SettingsTarget }>("things.settings");
+export const Settings = thingsWeb.component<{ readonly target: SettingsTarget }>("settings");
 
 /** Things here and from above, with their switches and the workspace's default; `of` narrows them to a kind. */
-export const WhatIsHere = defineComponent<{ readonly workspace: string; readonly of?: ListOf }>("things.what-is-here");
+export const WhatIsHere = thingsWeb.component<{ readonly workspace: WorkspaceId; readonly kind?: ListKind }>(
+	"what-is-here",
+);
 
 /** People here and from above, with their switches, Take out, Invite, Make group and Add. */
-export const WhoIsHere = defineComponent<{ readonly workspace: string }>("things.who-is-here");
+export const WhoIsHere = thingsWeb.component<{ readonly workspace: WorkspaceId }>("who-is-here");
 
 /** What an add made or linked: a thing, or a workspace right below. */
-export type Added = "thing" | "workspace";
+export type Added =
+	| { readonly kind: "thing"; readonly thing: ThingId }
+	| { readonly kind: "workspace"; readonly workspace: WorkspaceId };
 
 /**
  * The add dialog: make what `makes` offers, or link what may be linked; `of` narrows both to a kind or interface;
- * `part` is the one it opens on (Make by default). Done, `onAdded` gets the new id and whether it is a thing (made or
- * linked) or a workspace (made right below).
+ * `part` is the one it opens on (Make by default). Done, `onAdded` gets what was added: a thing (made or linked) or a
+ * workspace (made right below).
  */
-export const AddThing = defineComponent<{
-	readonly workspace: string;
-	readonly of?: ListOf;
+export const AddThing = thingsWeb.component<{
+	readonly workspace: WorkspaceId;
+	readonly kind?: ListKind;
 	readonly part?: "make" | "link";
-	readonly onAdded: (made: string, what: Added) => void;
+	readonly onAdded: (added: Added) => void;
 	readonly onClose: () => void;
-}>("things.add-thing");
+}>("add-thing");
 
 /** What `MoveDialog` moves and where it starts. */
 export type MoveDialogProps = {
 	/** The workspace it is right below now (where `moveWorkspace` is called). */
-	readonly parent: string;
-	readonly workspace: string;
+	readonly parent: WorkspaceId;
+	readonly workspace: WorkspaceId;
 	/** Its workspace kind (a row's `kind`): what `madeIn` and the options are read by. */
-	readonly kind: string;
+	readonly kind: KindName;
 	/** The destination chosen already (a drop's), else none. */
-	readonly to?: string;
+	readonly to?: WorkspaceId;
 	/** After the move committed (and its options' steps ran), with where it went. */
-	readonly onMoved?: (to: string) => void;
+	readonly onMoved?: (to: WorkspaceId) => void;
 	readonly onClose: () => void;
 };
 
@@ -191,57 +209,57 @@ export type MoveDialogProps = {
  * Moving a workspace, in a sheet (target §8): a destination picked level by level, what the move would take, the
  * kinds' options, and Move.
  */
-export const MoveDialog = defineComponent<MoveDialogProps>("things.move-dialog");
+export const MoveDialog = thingsWeb.component<MoveDialogProps>("move-dialog");
 
 /**
  * What a drop that moved a workspace at once says, with its Undo, for a few seconds or until the page navigates (a
  * stand-in until Elanor has a toast). The app places it.
  */
-export const MovedNotice = defineComponent<{
+export const MovedNotice = thingsWeb.component<{
 	/** The moved workspace's name and its destination's, as the app shows them. */
 	readonly name: string;
 	readonly toName: string;
 	readonly onUndo: () => void;
 	readonly onDone: () => void;
-}>("things.moved-notice");
+}>("moved-notice");
 
 /** The invite dialog: an optional note, member or guest, uses, expiry, an optional group; the link to copy. */
-export const Invite = defineComponent<{ readonly workspace: string; readonly onClose: () => void }>("things.invite");
+export const Invite = thingsWeb.component<{ readonly workspace: WorkspaceId; readonly onClose: () => void }>("invite");
 
 /** Which party lines Who may shows (all by default). */
 export type PartyKind = Party["kind"];
 
 /** The Who may table of `thing` in `workspace` (the workspace itself when `thing` is it), as a table or cards. */
-export const ShareAndTicks = defineComponent<{
-	readonly workspace: string;
-	readonly thing: string;
+export const ShareAndTicks = thingsWeb.component<{
+	readonly workspace: WorkspaceId;
+	readonly thing: ThingOrWorkspaceId;
 	readonly layout?: "table" | "cards";
 	readonly ticks?: readonly string[];
 	readonly parties?: readonly PartyKind[];
-}>("things.share-and-ticks");
+}>("share-and-ticks");
 
 /** What is here, or the Share dialog of one thing (its Who may), in a sheet. */
-export const ManageDialog = defineComponent<
-	{ readonly workspace: string; readonly onClose: () => void } & (
+export const ManageDialog = thingsWeb.component<
+	{ readonly workspace: WorkspaceId; readonly onClose: () => void } & (
 		| { readonly part: "what" }
-		| { readonly part: "share"; readonly thing: string }
+		| { readonly part: "share"; readonly thing: ThingOrWorkspaceId }
 	)
->("things.manage-dialog");
+>("manage-dialog");
 
 /**
  * Where something comes from: "set here" (`from` null), else "from Coding", the workspace above (on the reader's own
  * path: its name is theirs to see).
  */
-export const FromLabel = defineComponent<{ readonly from: string | null }>("things.from-label");
+export const FromLabel = thingsWeb.component<{ readonly from: WorkspaceId | null }>("from-label");
 
 /**
  * A person's details as they and the owners see them (target §10, §18): their name (with Rename for themself), the
  * owner flag and their groups; nothing for anyone else. The person page and `/me` show it.
  */
-export const PersonDetails = defineComponent<{ readonly person: string }>("things.person-details");
+export const PersonDetails = thingsWeb.component<{ readonly person: PersonId }>("person-details");
 
 /** A gear that opens `workspace`'s Settings through the nearest view host. */
-export const SettingsButton = defineComponent<{ readonly workspace: string }>("things.settings-button");
+export const SettingsButton = thingsWeb.component<{ readonly workspace: WorkspaceId }>("settings-button");
 
 /** A view's calls: whether any of them runs, and the text of the last failure as the person reads it. */
 export type Action = {
@@ -277,17 +295,17 @@ export function useAction(): Action {
  * kind. Answers its id; refused for an ordinary reason (no Make there, the input refused) with the refusal.
  */
 export type MakeIn = <C extends Contract, I, F>(
-	workspace: string,
+	workspace: WorkspaceId,
 	Kind: ThingKind<C, I, F>,
 	args: MakeFields<NoInfer<I>>,
 	context: Context,
-) => Promise<{ readonly thing: string }>;
+) => Promise<{ readonly thing: ThingId }>;
 
 /** `makeIn` (see `MakeIn`): holds the workspace for the call and releases it after. */
 export function useMakeIn(): MakeIn {
 	const host = useHost<P4Principal>();
 	return useCallback(
-		async (workspace: string, Kind: AnyKind, args: MakeFields<unknown>, context: Context) => {
+		async (workspace: WorkspaceId, Kind: AnyKind, args: MakeFields<unknown>, context: Context) => {
 			const ref = await host.get(Workspace, { workspace }, context);
 			try {
 				return await makeThrough(ref, Kind, args, context);

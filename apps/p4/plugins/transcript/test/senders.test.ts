@@ -6,16 +6,22 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { InputAuthor } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { type Senders, sameAuthor, senderOf } from "../senders.ts";
 
 /** Anna reads; the page knows Leo's name now. */
-const SENDERS: Senders = { reader: "anna", nameOf: (person) => (person === "leo" ? "Leo" : undefined) };
+const SENDERS: Senders = { reader: ids.person("anna"), nameOf: (person) => (person === "leo" ? "Leo" : undefined) };
 
-const anna: InputAuthor = { kind: "person", id: "anna", name: "Anna" };
-const leo: InputAuthor = { kind: "person", id: "leo", name: "Leo (then)" };
-const mara: InputAuthor = { kind: "person", id: "mara", name: "Mara" };
-const report: InputAuthor = { kind: "subagent", conversation: "3", name: "reviewer", outcome: "failed" };
-const coordinator: InputAuthor = { kind: "agent", session: "s2", name: "Deploy fix" };
+const anna: InputAuthor = { kind: "person", person: ids.person("anna"), name: "Anna" };
+const leo: InputAuthor = { kind: "person", person: ids.person("leo"), name: "Leo (then)" };
+const mara: InputAuthor = { kind: "person", person: ids.person("mara"), name: "Mara" };
+const report: InputAuthor = {
+	kind: "subagent",
+	conversation: ids.conversation("3"),
+	name: "reviewer",
+	outcome: "failed",
+};
+const coordinator: InputAuthor = { kind: "agent", session: ids.session("s2"), name: "Deploy fix" };
 
 describe("a message's sender", () => {
 	it("is the reader for their own person id, and for every person while the reader isn't known", () => {
@@ -46,9 +52,9 @@ describe("one sender's inputs", () => {
 		assert.equal(sameAuthor(leo, { ...leo, name: "Leo" }), true, "a person by id");
 		assert.equal(sameAuthor(leo, mara), false);
 		assert.equal(sameAuthor(coordinator, { ...coordinator, name: "renamed" }), true);
-		assert.equal(sameAuthor(coordinator, { ...coordinator, session: "s3" }), false);
+		assert.equal(sameAuthor(coordinator, { ...coordinator, session: ids.session("s3") }), false);
 		assert.equal(sameAuthor(report, { ...report, outcome: "answered" }), true);
-		assert.equal(sameAuthor(report, { ...report, conversation: "4" }), false);
+		assert.equal(sameAuthor(report, { ...report, conversation: ids.conversation("4") }), false);
 		assert.equal(sameAuthor(undefined, undefined), true);
 		assert.equal(sameAuthor(leo, undefined), false);
 	});

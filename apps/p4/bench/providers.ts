@@ -27,19 +27,26 @@ import {
 	type P4Principal,
 	type ParamsOf,
 	type Reference,
+	type SessionId,
 	until,
 	untilAborted,
 	withCancel,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { loadProvider } from "@earendil-works/p4/v1/worker";
-import { BUILT_IN_MODEL_PROVIDERS, ModelProviderModels, SessionModels } from "../plugins/providers/contract.ts";
+import {
+	BUILT_IN_MODEL_PROVIDERS,
+	ModelProviderModels,
+	type ProviderId,
+	SessionModels,
+} from "../plugins/providers/contract.ts";
 import { BUILT_IN_PROVIDERS } from "../plugins/providers/kinds.ts";
 import { type Person, type ProvidersServer, providersServer } from "../plugins/providers/test/server-world.ts";
 import { benchResults } from "./support/result.ts";
 
 /** The kinds of the model providers made in Pi, in order: the 1-provider rows use the first. */
 const KINDS = ["anthropic", "openai", "google", "openrouter", "groq"].map(
-	(id) => BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === `providers.${id}`)!.name,
+	(id) => BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === `@earendil-works/p4-providers.${id}`)!,
 );
 
 /**
@@ -109,16 +116,16 @@ async function main(): Promise<void> {
 }
 
 /** A providers server whose Pi has `count` model providers (the first `count` of `KINDS`), made by Ann. */
-async function piWith(count: number): Promise<ProvidersServer & { readonly ann: Person; readonly made: string[] }> {
+async function piWith(count: number): Promise<ProvidersServer & { readonly ann: Person; readonly made: ProviderId[] }> {
 	const s = await providersServer();
 	const ann = await s.person("Ann");
-	const made: string[] = [];
-	for (const kind of KINDS.slice(0, count)) made.push(await s.make(ann, s.pi, kind, kind));
+	const made: ProviderId[] = [];
+	for (const Kind of KINDS.slice(0, count)) made.push(await s.make(ann, s.pi, Kind, Kind.name));
 	return { ...s, ann, made };
 }
 
 /** Session `session`'s worker. */
-function worker(session: string): P4Principal {
+function worker(session: SessionId): P4Principal {
 	return { kind: "worker", session };
 }
 
@@ -149,7 +156,7 @@ async function holdAs<C extends Contract>(
 
 /** 100 sessions' `SessionModels` held complete: the time until the Agents' Use of one model provider reaches the last. */
 async function changeRow(
-	s: ProvidersServer & { readonly made: string[] },
+	s: ProvidersServer & { readonly made: ProviderId[] },
 	runs: number,
 	results: ReturnType<typeof benchResults>,
 ): Promise<void> {
@@ -167,7 +174,7 @@ async function changeRow(
 		const started = performance.now();
 		await s.things.setTicks(
 			{
-				source: { kind: "plugin", plugin: "bench" },
+				source: { kind: "plugin", plugin: ids.plugin("bench") },
 				ticks: [{ workspace: s.pi, thing, party: { kind: "agents" }, tick: "use", gives }],
 			},
 			context,
@@ -183,7 +190,7 @@ async function changeRow(
 	// Given again outside the timed runs, whichever way the last run left it: the rows after this one read it.
 	await s.things.setTicks(
 		{
-			source: { kind: "plugin", plugin: "bench" },
+			source: { kind: "plugin", plugin: ids.plugin("bench") },
 			ticks: [{ workspace: s.pi, thing, party: { kind: "agents" }, tick: "use", gives: true }],
 		},
 		context,
@@ -194,7 +201,7 @@ async function changeRow(
 
 /** The heap per session holding `SessionModels` (complete) with the 5 model providers, `sessions` sessions at once. */
 async function heapRow(s: ProvidersServer, sessions: number, results: ReturnType<typeof benchResults>): Promise<void> {
-	const ids: string[] = [];
+	const ids: SessionId[] = [];
 	for (let i = 0; i < sessions; i++) ids.push(await s.workspace(`heap-${sessions}-${i}`));
 	// The shared objects warm first (one session's list held and let go), so the rows count each session's own share.
 	const warm = await holdAs(s, worker(ids[0]!), SessionModels, { session: ids[0]! });
@@ -216,7 +223,7 @@ async function heapRow(s: ProvidersServer, sessions: number, results: ReturnType
 
 /** The JSON size of the definitions of the models in use (`IN_USE` of one provider's) against its whole list. */
 async function definitionsRow(
-	s: ProvidersServer & { readonly made: string[] },
+	s: ProvidersServer & { readonly made: ProviderId[] },
 	results: ReturnType<typeof benchResults>,
 ): Promise<void> {
 	const session = await s.workspace("definitions");
@@ -226,12 +233,12 @@ async function definitionsRow(
 	const rows = await holdAs(s, worker(session), ModelProviderModels, { provider });
 	const models = await until(rows.ref.models, (list) => list.length >= IN_USE, context);
 	const definitions = await s.host.root(
-		(ctx) => Promise.all(models.slice(0, IN_USE).map(({ id }) => held.ref.definition!({ provider, model: id }, ctx))),
+		(ctx) => Promise.all(models.slice(0, IN_USE).map(({ model }) => held.ref.definition!({ provider, model }, ctx))),
 		context,
 		{ principal: worker(session) },
 	);
 	const whole = await s.host.root(
-		(ctx) => Promise.all(models.map(({ id }) => held.ref.definition!({ provider, model: id }, ctx))),
+		(ctx) => Promise.all(models.map(({ model }) => held.ref.definition!({ provider, model }, ctx))),
 		context,
 		{ principal: worker(session) },
 	);
@@ -266,7 +273,9 @@ function codeHeapApart(code: CodeSide): number {
 async function codeHeap(code: CodeSide): Promise<number> {
 	const before = heapAfterGc();
 	const kept = await Promise.all(
-		(code === "one" ? ["anthropic"] : BUILT_IN_PROVIDERS.map(({ id }) => id)).map((id) => loadProvider(id)),
+		(code === "one" ? ["anthropic"] : BUILT_IN_PROVIDERS.map(({ providerType }) => providerType)).map((id) =>
+			loadProvider(id),
+		),
 	);
 	const after = heapAfterGc();
 	// Kept until read: the providers' modules and what they made stay reachable through `kept`.

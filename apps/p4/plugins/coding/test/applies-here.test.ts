@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { SessionDefaultsKind, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, Browser, DESKTOP } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, Browser, DESKTOP, ids } from "@earendil-works/p4/v1/testing";
 import { gatedFrames, gateFrames, recordFrames, releaseFrames } from "../../things/test/page-world.ts";
 import {
 	attribute,
@@ -30,14 +30,14 @@ describe("Applies here", { skip: BROWSER_SKIP }, () => {
 			await w.page.open(settingsAt([w.pi, w.coding, w.p3, w.deployFix]));
 			await browser.wait(shown(`${DEFAULTS}[data-coding-applies-from="above"]`));
 			const p3Defaults = (await attribute(browser, DEFAULTS, "data-coding-applies-thing"))!;
-			const above = (await storedDefaults(w, p3Defaults))!;
+			const above = (await storedDefaults(w, ids.thing(p3Defaults, SessionDefaultsKind)))!;
 			// The form starts from p3's values: one change (shared off), every other field from above.
 			await upToMake(browser, w.deployFix, "[data-sessions-shared]");
 			await browser.click("[data-things-make-go]");
 			await browser.wait(shown(`${DEFAULTS}[data-coding-applies-from="here"]`));
 			const own = (await attribute(browser, DEFAULTS, "data-coding-applies-thing"))!;
 			assert.notEqual(own, p3Defaults);
-			assert.deepEqual(await storedDefaults(w, own), { ...above, shared: false });
+			assert.deepEqual(await storedDefaults(w, ids.thing(own, SessionDefaultsKind)), { ...above, shared: false });
 			// Here, the owner's Edit saves it in place.
 			await browser.wait(shown(`${DEFAULTS} [data-sessions-defaults-done]`));
 			await browser.wait(shown(`${DEFAULTS} [data-coding-use-inherited]`));
@@ -71,7 +71,12 @@ describe("Applies here", { skip: BROWSER_SKIP }, () => {
 			await browser.click("[data-things-make-go]");
 			await browser.wait(shown(`${DEFAULTS}[data-coding-applies-from="here"] [data-sessions-defaults]`));
 			const own = (await attribute(browser, DEFAULTS, "data-coding-applies-thing"))!;
-			assert.deepEqual(await storedDefaults(w, own), { model: null, location: null, shared: true, opensWith: null });
+			assert.deepEqual(await storedDefaults(w, ids.thing(own, SessionDefaultsKind)), {
+				model: null,
+				location: null,
+				shared: true,
+				opensWith: null,
+			});
 			// Use inherited: none again (p3's still hidden here); the switch shows p3's again.
 			await browser.click(`${DEFAULTS} [data-coding-use-inherited]`);
 			await browser.wait(shown(`${DEFAULTS}[data-coding-applies-from="none"]`));

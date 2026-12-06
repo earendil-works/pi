@@ -25,7 +25,7 @@ import { createHttp, type HttpError } from "@earendil-works/chord/http";
 import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
 import { type P4Principal, Server, Session } from "@earendil-works/p4/v1";
 import type { ServerRuntime } from "@earendil-works/p4/v1/server";
-import type { WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import controlServer from "../plugins/control/server.ts";
@@ -38,7 +38,7 @@ import { CurrentWorkers } from "../src/current-workers.ts";
 import { idlePluginsView } from "../src/idle-plugins-view.ts";
 import { PluginFailures } from "../src/plugin-failures.ts";
 import { admitRoute, serverCoreFacet, usedRunner } from "../src/server.ts";
-import { workerCoreFacet, workerEnding } from "../src/worker.ts";
+import { workerCoreFacet, workerRuntime } from "../src/worker.ts";
 import agentsProbeServer from "./plugins/agents-probe/server.ts";
 import probeServer from "./plugins/probe/server.ts";
 import probeWorker from "./plugins/probe/worker.ts";
@@ -130,7 +130,7 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 	// Each session's current worker, as the server records it: the sessions plugin's report fence reads it.
 	const current = new CurrentWorkers();
 	const startWorker = async (address: Address<typeof Session>) => {
-		const session = address.params.id;
+		const session = address.params.session;
 		const workerStore = await storeAt(context);
 		const host = createHost<P4Principal>({
 			address,
@@ -141,8 +141,7 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 			onError: (error) => errors.push(error),
 		});
 		const images = await createNodePiImages({ worker: false });
-		const ending = workerEnding(session, () => void closed.push(session));
-		const runtime: WorkerRuntime = {
+		const runtime = workerRuntime({
 			session,
 			host,
 			store: workerStore,
@@ -151,12 +150,7 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 			images,
 			codemode: { worker: undefined },
 			close: () => void closed.push(session),
-			end: ending.end,
-			atEnd: ending.atEnd,
-			get ending() {
-				return ending.ending;
-			},
-		};
+		});
 		const facets = [{ name: "p4.worker", facet: workerCoreFacet(runtime) }, ...WORKER_PLUGINS];
 		workers.set(session, { host, store: workerStore, facets });
 		const [up, down] = memoryLinkPair();
@@ -207,7 +201,7 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 		workers,
 		errors,
 		closed,
-		currentWorker: (session) => current.of(session),
+		currentWorker: (session) => current.of(ids.session(session)),
 		count: (name) =>
 			telemetry
 				.getMetrics()

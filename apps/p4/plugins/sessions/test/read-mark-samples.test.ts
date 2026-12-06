@@ -15,12 +15,15 @@ import { runInNewContext } from "node:vm";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	type EpochMs,
 	isChordError,
 	MyMarks,
 	type P4Principal,
 	ReadAt,
 	type Reference,
+	type SessionId,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { BY } from "../../things/test/kind-server.ts";
 import { type SessionsServer, sessionsServer } from "./sessions.ts";
 
@@ -49,8 +52,8 @@ function messageOf(error: unknown): { readonly key: string } | undefined {
 /** The transcript plugin's `markRead` (`transcript/mark-read.ts`), with this file's `messageOf`. */
 async function markRead(
 	marks: Reference<typeof MyMarks>,
-	session: string,
-	answeredAt: number,
+	session: SessionId,
+	answeredAt: EpochMs,
 	ctx: Ctx<P4Principal>,
 ): Promise<void> {
 	try {
@@ -104,7 +107,7 @@ const SAMPLES: readonly { readonly name: string; readonly code: () => string; re
 	{
 		name: "target §20's useMarkRead",
 		code: () =>
-			cut("target-api.md", "function useMarkRead(session: string)", "  }")
+			cut("target-api.md", "function useMarkRead(session: SessionId)", "  }")
 				.split("\n")
 				.map((line) => line.slice(2))
 				.join("\n"),
@@ -125,19 +128,19 @@ const SAMPLES: readonly { readonly name: string; readonly code: () => string; re
 ];
 
 let s: SessionsServer;
-let session: string;
+let session: SessionId;
 let leo: Extract<P4Principal, { kind: "person" }>;
 
 beforeEach(async () => {
 	s = await sessionsServer(context);
 	const team = await s.n.things.makeWorkspace(
-		{ kind: "things.plain", workspace: s.n.pi, name: "Team", input: {}, by: BY },
+		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: s.n.pi, name: "Team", input: {}, by: BY },
 		context,
 	);
 	leo = await s.n.person("Leo", team);
 	session = await s.session("Release notes", {}, team);
 	await s.n.things.setMark(
-		{ person: leo.id, workspace: session, row: session, mark: ReadAt.name, value: 1200 },
+		{ person: leo.person, workspace: session, row: session, mark: ReadAt.name, value: ids.epochMs(1200) },
 		context,
 	);
 });
@@ -167,7 +170,7 @@ function run(sample: (typeof SAMPLES)[number], target: string, value: number): P
 
 /** Leo's read mark on the session, stored. */
 async function stored(): Promise<unknown> {
-	const marks = s.n.world.rows("marks").filter((row) => row.person === leo.id && row.mark === ReadAt.name);
+	const marks = s.n.world.rows("marks").filter((row) => row.person === leo.person && row.mark === ReadAt.name);
 	return marks.length === 0 ? undefined : JSON.parse(String(marks[0]!.value));
 }
 

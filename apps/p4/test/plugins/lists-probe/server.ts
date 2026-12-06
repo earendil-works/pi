@@ -2,10 +2,10 @@
 
 import { defineFacet } from "@earendil-works/p4/v1";
 import { serveSelections, workspaceServer } from "@earendil-works/p4/v1/server";
-import { Alpha, Beta, ByPlace, ProbeSession, Recent } from "./views.ts";
+import { Alpha, Beta, ByPlace, Here, ProbeSession, Recent } from "./views.ts";
 
 export default defineFacet((host) => {
-	serveSelections(host, [Recent, ByPlace]);
+	serveSelections(host, [Here, Recent, ByPlace]);
 	workspaceServer(host, Alpha, {});
 	workspaceServer(host, Beta, {});
 	workspaceServer(host, ProbeSession, {});

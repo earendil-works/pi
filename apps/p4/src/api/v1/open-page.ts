@@ -47,11 +47,18 @@ export async function openPage(options: OpenPageOptions, context: Context): Prom
 	const server = await testServer({ plugins: options.plugins, leaveOut: options.leaveOut }, context);
 	let browser: Browser | undefined;
 	try {
-		const { id, name } = typeof options.as === "function" ? await options.as(server, context) : options.as;
+		const { person, name } = typeof options.as === "function" ? await options.as(server, context) : options.as;
 		const issued = await server.host.root(
 			async (ctx) =>
 				(await ctx.get(SignIns, {})).issue(
-					{ person: { id, name }, provider: "test", subject: id, label: "browser test", kind: "browser" },
+					{
+						person,
+						name,
+						provider: "test",
+						subject: person,
+						label: "browser test",
+						kind: "browser",
+					},
 					ctx,
 				),
 			context,
@@ -69,7 +76,7 @@ export async function openPage(options: OpenPageOptions, context: Context): Prom
 		return {
 			server,
 			browser: opened,
-			as: { kind: "person", id, name },
+			as: { kind: "person", person, name },
 			origin,
 			open: (path) => opened.open(`${origin}${path}`),
 			close: async (ctx) => {

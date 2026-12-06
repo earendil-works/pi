@@ -2,7 +2,7 @@
 // catalog has a text, and a second catalog of the same keys renders in its place.
 
 import assert from "node:assert/strict";
-import { type Catalog, defineMessages, type Messages } from "@earendil-works/p4/v1";
+import { type Catalog, type Messages, plugin } from "@earendil-works/p4/v1";
 
 /** Asserts that every key of `messages`' own catalog renders a text, and that a second catalog renders instead. */
 export function checkCatalog(messages: Messages<string, Catalog>): void {
@@ -20,7 +20,8 @@ export function checkCatalog(messages: Messages<string, Catalog>): void {
 	const second: Catalog = Object.fromEntries(
 		keys.map((key) => [key, typeof own.messages[key] === "function" ? () => `xx ${key}` : `xx ${key}`]),
 	);
-	const both = defineMessages(messages.namespace, { de: second, en: own.messages });
+	// The same namespace again (a package's, or `<package>.<short>`, valid as a package name too).
+	const both = plugin(messages.namespace).messages({ de: second, en: own.messages });
 	for (const key of keys) {
 		const text = (both as unknown as (key: string, ...args: unknown[]) => string)(key, ...args(key));
 		assert.equal(text, `xx ${key}`);

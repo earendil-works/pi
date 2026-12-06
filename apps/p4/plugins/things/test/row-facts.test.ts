@@ -11,32 +11,39 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	defineSummary,
-	defineThing,
-	defineWorkspace,
 	int,
 	isChordError,
-	local,
+	type KindName,
 	method,
 	obj,
 	opt,
+	plugin,
 	type Reference,
 	type SummaryDeclaration,
 	str,
+	type ThingId,
+	type ThingOrWorkspaceId,
 	unknown,
 	until,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { setRowFacts, Things, thingServer, workspaceServer } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { ThingKinds, ThingsStore, WorkspaceKinds } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
+import { thingsPlugin } from "../plugin.ts";
 import { RowFacts } from "../row-facts.ts";
 import type { ViewSpec } from "../selection-spec.ts";
 import { Summaries } from "../summaries.ts";
+import { NO_PARENT } from "../tables.ts";
 import type { World as TheWorld } from "../world.ts";
 import { Board } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const testNames = plugin("test");
+
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
 /** A note's summary at first: when it was last answered, its title. */
@@ -57,7 +64,7 @@ const NotedV2 = defineSummary({
 	},
 });
 
-const Noted = defineThing("test.noted", {
+const Noted = testNames.thing("noted", {
 	version: 1,
 	makers: "anyone",
 	ticks: { read: { label: label("read") } },
@@ -66,14 +73,14 @@ const Noted = defineThing("test.noted", {
 });
 
 /** A session's shape with a summary of its own. */
-const Chat = defineWorkspace("test.chat", {
+const Chat = testNames.workspace("chat", {
 	leaf: true,
 	makers: "anyone",
 	input: obj({}),
 	summary: defineSummary({ version: 1, schema: obj({ turns: int() }), fields: ["turns"] }),
 });
 
-const PLUGIN = "p4-test-noted";
+const PLUGIN = ids.plugin("p4-test-noted");
 
 /** The noted plugin serving `kind` (the first version or the next). */
 const notedFacet = (kind: typeof Noted | ReturnType<typeof Noted.evolve>) =>
@@ -85,7 +92,7 @@ const notedFacet = (kind: typeof Noted | ReturnType<typeof Noted.evolve>) =>
 let w: World;
 let store: Reference<typeof ThingsStore>;
 let things: Reference<typeof Things>;
-let pi: string;
+let pi: WorkspaceId;
 
 let engine: TheWorld;
 
@@ -94,7 +101,7 @@ beforeEach(async () => {
 	({ w, engine } = await worldWithEngine(context, [{ name: PLUGIN, facet: notedFacet(Noted) }]));
 	store = await w.host.get(ThingsStore, {}, context);
 	things = await w.host.get(Things, {}, context);
-	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 });
 
 afterEach(() => w.close(context));
@@ -102,7 +109,7 @@ afterEach(() => w.close(context));
 const noted = (name = "n") => store.make({ kind: Noted.name, name, workspace: pi, input: {}, by: BY }, context);
 
 /** Row `row`'s facts on disk (`table`: things or workspaces). */
-function factsOf(table: "things" | "workspaces", row: string) {
+function factsOf(table: "things" | "workspaces", row: ThingOrWorkspaceId) {
 	const key = table === "things" ? "thing" : "workspace";
 	const found = w.rows(table).find((r) => r[key] === row)!;
 	return {
@@ -121,14 +128,14 @@ describe("setting a row's facts", () => {
 		const thing = await noted();
 		const made = factsOf("things", thing);
 		assert.deepEqual(
-			{ ...made, touchedAt: 0 },
-			{ touchedAt: 0, attention: "none", summary: null, summaryVersion: 0 },
+			{ ...made, touchedAt: ids.epochMs(0) },
+			{ touchedAt: ids.epochMs(0), attention: "none", summary: null, summaryVersion: 0 },
 		);
 		assert.ok(made.touchedAt > 0);
-		await setRowFacts(things, Noted, { row: thing, touchedAt: 5, attention: "working" }, context);
+		await setRowFacts(things, Noted, { row: thing, touchedAt: ids.epochMs(5), attention: "working" }, context);
 		await setRowFacts(things, Noted, { row: thing, summary: { title: "Plan" } }, context);
 		assert.deepEqual(factsOf("things", thing), {
-			touchedAt: 5,
+			touchedAt: ids.epochMs(5),
 			attention: "working",
 			summary: { title: "Plan" },
 			summaryVersion: 1,
@@ -140,11 +147,11 @@ describe("setting a row's facts", () => {
 		await setRowFacts(
 			things,
 			Chat,
-			{ row: chat, touchedAt: 9, attention: "needs-you", summary: { turns: 3 } },
+			{ row: chat, touchedAt: ids.epochMs(9), attention: "needs-you", summary: { turns: 3 } },
 			context,
 		);
 		assert.deepEqual(factsOf("workspaces", chat), {
-			touchedAt: 9,
+			touchedAt: ids.epochMs(9),
 			attention: "needs-you",
 			summary: { turns: 3 },
 			summaryVersion: 1,
@@ -154,23 +161,25 @@ describe("setting a row's facts", () => {
 	it("refuses another kind's row, a kind with no summary, a summary its schema refuses, an attention of none", async () => {
 		const thing = await noted();
 		const board = await store.make({ kind: Board.name, name: "b", workspace: pi, input: {}, by: BY }, context);
-		await refused(setRowFacts(things, Noted, { row: board, touchedAt: 1 }, context));
+		await refused(setRowFacts(things, Noted, { row: board, touchedAt: ids.epochMs(1) }, context));
 		await refused(setRowFacts(things, Board, { row: board, summary: {} }, context));
 		await refused(setRowFacts(things, Noted, { row: thing, summary: { title: 7 } }, context));
 		await refused(things.setFacts({ row: thing, kind: Noted.name, attention: "bored" as "none" }, context));
-		await refused(setRowFacts(things, { name: "test.nobody" }, { row: thing, touchedAt: 1 }, context));
+		await refused(
+			setRowFacts(things, { name: ids.kind("test.nobody") }, { row: thing, touchedAt: ids.epochMs(1) }, context),
+		);
 		// Nothing of it was written.
 		assert.deepEqual(factsOf("things", thing).summary, null);
 	});
 });
 
 /** Thing `thing`'s summary as lists read it now (the World's views: in its kind's summary in use). */
-const listed = (thing: string) => engine.views.summaryOf(engine.c.things.get({ thing })!);
+const listed = (thing: ThingId) => engine.views.summaryOf(engine.c.things.get({ thing })!);
 /** Workspace `workspace`'s, the same. */
-const listedLine = (workspace: string) => engine.views.summaryOf(engine.c.workspaces.get({ workspace })!);
+const listedLine = (workspace: WorkspaceId) => engine.views.summaryOf(engine.c.workspaces.get({ workspace })!);
 
 /** Once kind `kind`'s summary in use is at `version` (the store's registry handler judged the reload). */
-const inUseAt = (kind: string, version: number) =>
+const inUseAt = (kind: KindName, version: number) =>
 	eventually(
 		() => Promise.resolve(engine.views.summaryIn(kind)?.version),
 		(at) => at === version,
@@ -203,29 +212,29 @@ describe("the World's facts of rows (`Things.factsOf`)", () => {
 		await setRowFacts(
 			things,
 			Noted,
-			{ row: thing, touchedAt: 5, attention: "working", summary: { title: "P" } },
+			{ row: thing, touchedAt: ids.epochMs(5), attention: "working", summary: { title: "P" } },
 			context,
 		);
 		await setRowFacts(
 			things,
 			Chat,
-			{ row: chat, touchedAt: 9, attention: "needs-you", summary: { turns: 3 } },
+			{ row: chat, touchedAt: ids.epochMs(9), attention: "needs-you", summary: { turns: 3 } },
 			context,
 		);
-		await store.setArchived({ parent: pi, thing: archived, archived: true }, context);
+		await store.setArchived({ parent: pi, workspace: archived, archived: true }, context);
 		await store.removeWorkspace({ workspace: removed }, context);
 		const runs = w.count("chord.query.runs");
-		const found = await things.factsOf({ rows: [thing, chat, archived, removed, "nobody"] }, context);
+		const found = await things.factsOf({ rows: [thing, chat, archived, removed, ids.thing("nobody")] }, context);
 		assert.equal(w.count("chord.query.runs"), runs, "no SQL read");
 		assert.deepEqual(found, [
-			{ row: thing, touchedAt: 5, attention: "working", summary: { title: "P" } },
-			{ row: chat, touchedAt: 9, attention: "needs-you", summary: { turns: 3 } },
+			{ row: thing, touchedAt: ids.epochMs(5), attention: "working", summary: { title: "P" } },
+			{ row: chat, touchedAt: ids.epochMs(9), attention: "needs-you", summary: { turns: 3 } },
 		]);
 	});
 
 	it("answers a summary in its kind's shape in use", async (t) => {
 		const thing = await noted();
-		await setRowFacts(things, Noted, { row: thing, summary: { answeredAt: 4 } }, context);
+		await setRowFacts(things, Noted, { row: thing, summary: { answeredAt: ids.epochMs(4) } }, context);
 		await nextSummary(t, NotedV2);
 		assert.deepEqual((await things.factsOf({ rows: [thing] }, context))[0]?.summary, { title: "untitled" });
 	});
@@ -241,7 +250,7 @@ describe("a kind's next summary", () => {
 	async function four(t: TestContext) {
 		const rows = [await noted("a"), await noted("b"), await noted("c"), await noted("d")];
 		await setRowFacts(things, Noted, { row: rows[0]!, summary: { title: "Plan" } }, context);
-		await setRowFacts(things, Noted, { row: rows[1]!, summary: { answeredAt: 4 } }, context);
+		await setRowFacts(things, Noted, { row: rows[1]!, summary: { answeredAt: ids.epochMs(4) } }, context);
 		await setRowFacts(things, Noted, { row: rows[2]!, summary: { title: "bad" } }, context);
 		const reported = await nextSummary(t, NotedV2);
 		return { rows, reported };
@@ -303,7 +312,7 @@ describe("reading in the shape in use", () => {
 		const rows = [await noted("a"), await noted("boom"), await noted("c")];
 		for (const row of rows)
 			await setRowFacts(things, Noted, { row, summary: { title: row === rows[1] ? "boom" : "ok" } }, context);
-		const chats: string[] = [];
+		const chats: WorkspaceId[] = [];
 		for (let i = 0; i < 3; i++) {
 			const chat = await store.makeWorkspace(
 				{ kind: Chat.name, workspace: pi, name: `c${i}`, input: {}, by: BY },
@@ -329,7 +338,7 @@ describe("reading in the shape in use", () => {
 			migrate: throwing((old) => (old as { turns: number }).turns === 13),
 		});
 		const reported = t.mock.method(console, "error", () => {});
-		const ChatV2 = defineWorkspace(Chat.name, { ...Chat.info, summary: ChatNext });
+		const ChatV2 = testNames.workspace("chat", { ...Chat.info, summary: ChatNext });
 		await w.reload(
 			PLUGIN,
 			context,
@@ -397,7 +406,7 @@ describe("a fact write and the summary in use", () => {
 	it("one ahead of the store's registry handler after its kind dropped its summary is refused, nothing written", async (t) => {
 		const thing = await noted();
 		t.mock.method(Summaries.prototype, "notify", () => []);
-		const Bare = defineThing(Noted.name, {
+		const Bare = testNames.thing("noted", {
 			version: 1,
 			makers: "anyone",
 			ticks: { read: { label: label("read") } },
@@ -485,7 +494,7 @@ describe("a fact write while the store's registry handler is busy", () => {
 			viewer: { kind: "person", person: owner },
 			under: busy.pi,
 			depth: "here",
-			of: { kind: "kinds", kinds: [Noted.name] },
+			rows: { kind: "kinds", kinds: [Noted.name] },
 			sort: [{ by: "summary", field: "answeredAt", dir: "desc" }],
 		};
 		const view = busy.engine.views.open("held", spec);
@@ -496,16 +505,16 @@ describe("a fact write while the store's registry handler is busy", () => {
 		await setRowFacts(busy.things, Noted, { row: busy.row, summary: { title: "v2" } }, context);
 		const during = view.rows.length;
 		// v3 has it again: its first publication judges it and must reach the view.
-		const NotedV3 = defineSummary({ ...NotedV1, version: 3, migrate: () => ({ answeredAt: 1 }) });
+		const NotedV3 = defineSummary({ ...NotedV1, version: 3, migrate: () => ({ answeredAt: ids.epochMs(1) }) });
 		await busy.register(Noted.evolve((e) => e, { summary: NotedV3 }));
-		await setRowFacts(busy.things, Noted, { row: busy.row, summary: { answeredAt: 3 } }, context);
+		await setRowFacts(busy.things, Noted, { row: busy.row, summary: { answeredAt: ids.epochMs(3) } }, context);
 		const built = busy.engine.views.open("oracle", spec).rows.length;
 		assert.deepEqual([before, during, view.rows.length, built], [1, 0, 1, 1]);
 	});
 });
 
 /** The kind of a plugin whose one thing's `making` waits: its registration keeps the store's handler busy. */
-const Waiting = defineThing("test.one-waiting", {
+const Waiting = testNames.thing("one-waiting", {
 	version: 1,
 	ticks: { read: { label: label("read") } },
 	input: obj({}),
@@ -536,7 +545,7 @@ async function busyRegistryHandler(t: TestContext) {
 	});
 	const busyStore = await at.host.get(ThingsStore, {}, context);
 	const busyThings = await at.host.get(Things, {}, context);
-	const pi = (await busyStore.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	const pi = (await busyStore.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 	const row = await busyStore.make({ workspace: pi, kind: Noted.name, name: "one", input: {}, by: BY }, context);
 	const kinds = await at.host.registry(ThingKinds, context);
 	const waiting = defineFacet((host) =>
@@ -557,7 +566,7 @@ async function busyRegistryHandler(t: TestContext) {
 		pi,
 		row,
 		/** The version thing `thing`'s summary is stored at (0: none). */
-		versionOf: (thing: string) => Number(at.rows("things").find((r) => r.thing === thing)!.summaryVersion),
+		versionOf: (thing: ThingId) => Number(at.rows("things").find((r) => r.thing === thing)!.summaryVersion),
 		register: async (kind: ReturnType<typeof Noted.evolve>) => {
 			await at.reload(PLUGIN, context, notedOf(kind));
 			await until(kinds, (table) => table.get(Noted.name)?.value.summary === kind.info.summary, context);
@@ -571,9 +580,9 @@ describe("facts and the World", () => {
 		t.after(() => fresh.close(context));
 		const s = await fresh.host.get(ThingsStore, {}, context);
 		const t2 = await fresh.host.get(Things, {}, context);
-		const root = (await s.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const root = (await s.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 		const team = await s.makeWorkspace(
-			{ kind: "things.plain", workspace: root, name: "Team", input: {}, by: BY },
+			{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: root, name: "Team", input: {}, by: BY },
 			context,
 		);
 		const chat = await s.makeWorkspace({ kind: Chat.name, workspace: team, name: "c", input: {}, by: BY }, context);
@@ -585,9 +594,11 @@ describe("facts and the World", () => {
 		];
 		const group = await s.makeWorkspaceGroup({ workspace: team, name: "g", source: BY }, context);
 		const groupView = await engine.attachGroup(group, { kind: "person", person: owner }, quiet);
-		const [asks, computes, groupAsks] = ["things.world.asks", "things.world.computes", "things.world.group_asks"].map(
-			(n) => fresh.count(n),
-		);
+		const [asks, computes, groupAsks] = [
+			thingsPlugin.id("world-asks"),
+			thingsPlugin.id("world-computes"),
+			thingsPlugin.id("world-group-asks"),
+		].map((n) => fresh.count(n));
 		const iterate = Map.prototype[Symbol.iterator];
 		let visited = 0;
 		Map.prototype[Symbol.iterator] = function (this: Map<unknown, unknown>) {
@@ -598,14 +609,16 @@ describe("facts and the World", () => {
 			await setRowFacts(
 				t2,
 				Chat,
-				{ row: chat, touchedAt: 99, attention: "working", summary: { turns: 4 } },
+				{ row: chat, touchedAt: ids.epochMs(99), attention: "working", summary: { turns: 4 } },
 				context,
 			);
 		} finally {
 			Map.prototype[Symbol.iterator] = iterate;
 		}
 		assert.deepEqual(
-			["things.world.asks", "things.world.computes", "things.world.group_asks"].map((n) => fresh.count(n)),
+			[thingsPlugin.id("world-asks"), thingsPlugin.id("world-computes"), thingsPlugin.id("world-group-asks")].map(
+				(n) => fresh.count(n),
+			),
 			[asks, computes, groupAsks],
 		);
 		assert.ok(visited < 16, `${visited} Map entries visited`);
@@ -622,7 +635,8 @@ describe("facts and the World", () => {
 				host.serve(Reconcile, (_params, self) => {
 					const t2 = self.get(Things, {});
 					self.onLive(async (ctx) => {
-						for (const [row, turns] of own) await setRowFacts(t2, Chat, { row, summary: { turns } }, ctx);
+						for (const [row, turns] of own)
+							await setRowFacts(t2, Chat, { row: ids.thing(row), summary: { turns } }, ctx);
 					});
 					return { ready: async () => null };
 				});
@@ -646,4 +660,4 @@ describe("facts and the World", () => {
 });
 
 /** The reconciling kind's object (`a kind publishes its rows' facts again at its start`). */
-const Reconcile = local("test.noted-reconcile", { version: 1, params: {}, members: { ready: method() } });
+const Reconcile = testNames.local("noted-reconcile", { version: 1, params: {}, members: { ready: method() } });

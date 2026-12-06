@@ -10,20 +10,28 @@ import {
 	type Context,
 	type Ctx,
 	type Facet,
+	type IdOf,
+	type IdOfEither,
 	isChordError,
 	type JsonValue,
 	memberNames,
 	type P4Principal,
 	type ParamsOf,
+	Plain,
 	type PluginFacet,
 	type Reference,
+	type SessionId,
+	type ThingId,
+	type ThingOrWorkspaceId,
 	type Watchable,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { type TestedPlugin, testPlugin } from "@earendil-works/p4/v1/testing";
+import { ids, type TestedPlugin, testPlugin } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../contract.server.ts";
-import type { Party, Source } from "../contract.ts";
+import { NO_KIND, type Party, type Source } from "../contract.ts";
 import type { HarnessPart, HarnessSession, HeldThing } from "../contract.worker.ts";
 import type { ThingKind } from "../kind.ts";
+import { NO_PARENT } from "../tables.ts";
 import { ThingHarnessParts } from "../thing-harness.ts";
 import { type Recording, type World, world } from "./world.ts";
 
@@ -31,7 +39,7 @@ import { type Recording, type World, world } from "./world.ts";
 export type Person = Extract<P4Principal, { kind: "person" }>;
 
 /** Who sets things up in a kind's tests. */
-export const BY: Source = { kind: "plugin", plugin: "test" };
+export const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 /** The kind's plugin: its name, its root (for its worker facet), and its server facet. */
 export type KindPlugin = { readonly name: string; readonly root: string; readonly server: Facet<P4Principal> };
@@ -48,26 +56,26 @@ export type KindServer<K extends ThingKind> = {
 	readonly world: World;
 	readonly things: Reference<typeof ThingsStore>;
 	/** Pi's workspace, the root. */
-	readonly pi: string;
+	readonly pi: WorkspaceId;
 	/** Makes person `name`, put into `workspace` (Pi by default); their principal. */
-	person(name: string, workspace?: string): Promise<Person>;
+	person(name: string, workspace?: WorkspaceId): Promise<Person>;
 	/** A plain workspace under Pi with session `session`'s agent put in (as a session's will be). */
-	workspace(session: string): Promise<string>;
+	workspace(session: SessionId): Promise<WorkspaceId>;
 	/** Makes a thing of the kind named `name` in `where`, by the test (no maker's grant), with `input`; its id. */
-	thingIn(where: string, name?: string, input?: JsonValue): Promise<string>;
+	thingIn(where: WorkspaceId, name?: string, input?: JsonValue): Promise<IdOf<K>>;
 	/** Gives (`gives: true`) or withholds tick `tick` from `party` on `thing` in `where`. */
-	tick(where: string, thing: string, party: Party, tick: string, gives: boolean): Promise<unknown>;
+	tick(where: WorkspaceId, thing: ThingOrWorkspaceId, party: Party, tick: string, gives: boolean): Promise<unknown>;
 	/** Runs `fn` with `principal`'s thing `thing` held in `where`. */
 	holding<T>(
 		principal: P4Principal,
-		where: string,
-		thing: string,
+		where: WorkspaceId,
+		thing: ThingId,
 		fn: (ref: Reference<K["contract"]>, ctx: Ctx<P4Principal>) => Promise<T>,
 	): Promise<T>;
 	/** What `principal` is granted on `thing` in `where` (ticks and members), sorted. */
-	granted(principal: P4Principal, where: string, thing: string): Promise<string[]>;
+	granted(principal: P4Principal, where: WorkspaceId, thing: ThingId): Promise<string[]>;
 	/** Holds `thing` in `where` as each of `principals` at once, in order, until `release`. */
-	holders(principals: readonly P4Principal[], where: string, thing: string): Promise<Holders<K>>;
+	holders(principals: readonly P4Principal[], where: WorkspaceId, thing: ThingId): Promise<Holders<K>>;
 	/** The sum of metric `name` so far (`chord.query.runs`, ...); a host without the recorder throws. */
 	count(name: string): number;
 	/** Renews the kind's server facet, as after an edit: its objects restart. */
@@ -77,12 +85,12 @@ export type KindServer<K extends ThingKind> = {
 	 * for them, and the held things.
 	 */
 	giving<T>(
-		at: { readonly session: string; readonly workspace: string },
-		things: readonly string[],
+		at: { readonly session: SessionId; readonly workspace: WorkspaceId },
+		things: readonly IdOf<K>[],
 		fn: (part: HarnessPart, ctx: Ctx<P4Principal>, held: readonly HeldThing<K>[]) => Promise<T>,
 	): Promise<T>;
 	/** The kind's worker facet, built for session `session`'s worker as it builds it (once per session). */
-	worker(session: string): Promise<TestedPlugin<P4Principal>>;
+	worker(session: SessionId): Promise<TestedPlugin<P4Principal>>;
 	close(): Promise<void>;
 };
 
@@ -100,10 +108,10 @@ export async function kindServer<K extends ThingKind>(
 	const w = await world(context, [...beside, { name: plugin.name, facet: plugin.server }], { recording });
 	const { host } = w;
 	const things = await host.get(ThingsStore, {}, context);
-	const pi = (await things.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	const pi = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 	// A test's caller follows every state member it holds, as a page showing them does (ERNDL-1242: a `listOf` member
 	// has a value only while followed); the watches end with the reference.
-	const get = async (ctx: Ctx<P4Principal>, workspace: string, thing: string) => {
+	const get = async (ctx: Ctx<P4Principal>, workspace: WorkspaceId, thing: ThingId) => {
 		// A kind's contract has the things layer's params, which a generic contract's type cannot say.
 		const params = { workspace, thing } as ParamsOf<K["contract"]>;
 		// `ctx.get` of a generic contract answers a reference TypeScript cannot match to `Reference<K["contract"]>`.
@@ -112,7 +120,7 @@ export async function kindServer<K extends ThingKind>(
 		return ref;
 	};
 	const workers = new Map<string, Promise<TestedPlugin<P4Principal>>>();
-	const worker = (session: string) => {
+	const worker = (session: SessionId) => {
 		const built = workers.get(session) ?? testPlugin(plugin.root, { kind: "worker", session }, context);
 		workers.set(session, built);
 		return built;
@@ -123,20 +131,21 @@ export async function kindServer<K extends ThingKind>(
 		things,
 		pi,
 		person: async (name, workspace = pi) => {
-			const id = await things.createPerson({ name, madeBy: BY }, context);
-			await things.putParty({ workspace, party: { kind: "person", person: id }, source: BY }, context);
-			return { kind: "person", id, name };
+			const person = await things.createPerson({ name, madeBy: BY }, context);
+			await things.putParty({ workspace, party: { kind: "person", person }, source: BY }, context);
+			return { kind: "person", person, name };
 		},
 		workspace: async (session) => {
 			const id = await things.makeWorkspace(
-				{ kind: "things.plain", workspace: pi, name: session, input: {}, by: BY },
+				{ kind: Plain.name, workspace: pi, name: session, input: {}, by: BY },
 				context,
 			);
 			await things.putParty({ workspace: id, party: { kind: "agent", session }, source: BY }, context);
 			return id;
 		},
 		thingIn: (where, name = "Thing", input = {}) =>
-			things.make({ kind: Kind.name, name, workspace: where, input, by: BY }, context),
+			// The make made a thing of `Kind`.
+			things.make({ kind: Kind.name, name, workspace: where, input, by: BY }, context) as Promise<IdOf<K>>,
 		tick: (where, thing, party, tick, gives) =>
 			things.setTicks({ source: BY, ticks: [{ workspace: where, thing, party, tick, gives }] }, context),
 		holding: (principal, where, thing, fn) =>
@@ -154,7 +163,7 @@ export async function kindServer<K extends ThingKind>(
 		holders: (principals, where, thing) => holdAll<K>(host, principals, (ctx) => get(ctx, where, thing), context),
 		count: (name) => w.count(name),
 		reload: () => w.reload(plugin.name, context),
-		giving: async ({ session, workspace }, ids, fn) => {
+		giving: async ({ session, workspace }, idList, fn) => {
 			const contributed = (await worker(session)).contributions(ThingHarnessParts);
 			const entry = contributed.flatMap(({ value }) => value).find(({ kind }) => kind === Kind.name);
 			if (entry === undefined) throw new Error(`${Kind.name}: the worker facet contributes no harness part`);
@@ -162,17 +171,18 @@ export async function kindServer<K extends ThingKind>(
 			return host.root(
 				async (ctx) => {
 					const held: HeldThing<K>[] = [];
-					for (const thing of ids) {
+					for (const thing of idList) {
 						const ref = await get(ctx, workspace, thing);
 						// A kind's contract is remote, so its reference has `granted`; the holding reads it the same
 						// way.
 						const granted = (ref as unknown as { readonly granted: ReadonlySet<string> }).granted;
 						held.push({
-							thing,
+							// `K` is one kind: `IdOfEither<K>` is its `IdOf`, which TypeScript can't resolve for a generic `K`.
+							thing: thing as IdOfEither<K>,
 							workspace,
 							depth: 0,
 							kind: Kind.name,
-							implements: Kind.info.interface?.name ?? "",
+							implements: Kind.info.interface?.name ?? NO_KIND,
 							ref,
 							granted,
 						});

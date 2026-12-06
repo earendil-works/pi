@@ -5,12 +5,14 @@
 // record) against delete-then-close at a revoke leaves no window: either the check sees the row gone, or the close
 // finds the link. Nothing is kept for a sign-in without open links.
 
+import type { SignInId } from "./api/v1/ids.ts";
+
 /** The open links of each sign-in, by its id. */
 export class SignInLinks {
-	readonly #closes = new Map<string, Set<() => void>>();
+	readonly #closes = new Map<SignInId, Set<() => void>>();
 
 	/** A link of sign-in `signIn` opened; `close` ends it. Answers what to call once the link closed. */
-	record(signIn: string, close: () => void): () => void {
+	record(signIn: SignInId, close: () => void): () => void {
 		const closes = this.#closes.get(signIn) ?? new Set<() => void>();
 		this.#closes.set(signIn, closes.add(close));
 		return () => {
@@ -20,7 +22,7 @@ export class SignInLinks {
 	}
 
 	/** Closes every open link of sign-in `signIn` (each drops itself as it closes). */
-	close(signIn: string): void {
+	close(signIn: SignInId): void {
 		for (const close of [...(this.#closes.get(signIn) ?? [])]) close();
 	}
 

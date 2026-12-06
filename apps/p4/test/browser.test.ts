@@ -9,11 +9,11 @@ import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, openPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { eventually } from "./until.ts";
 
 const PROBE = "test/plugins/page-probe";
-const ANNA = { kind: "person", id: "anna", name: "Anna" } as const;
+const ANNA = { kind: "person", person: ids.person("anna"), name: "Anna" } as const;
 
 /** A page test on the probe as Anna, closed however `fn` ends. */
 async function probing(options: Partial<Parameters<typeof openPage>[0]>, fn: (page: OpenedPage) => Promise<void>) {

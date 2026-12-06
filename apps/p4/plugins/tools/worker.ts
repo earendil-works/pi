@@ -1,12 +1,12 @@
 // The tools plugin on a session's worker: the coding tools' harness part (target §6). The agent gets Durable's coding
 // tools whose ticks the nearest coding tools thing it holds grants (stacking `nearest`: the last held), each named as
 // its tick, offered to the model (`direct`) and callable from scripts. A grant is checked twice: the published grant
-// decides which tools are offered; each call checks the tick on the held reference, so a call the model emitted
-// before the harness dropped a tool is refused, and a call already running finishes (decision 116). The tools act on
-// the conversation's environment (`api.env`, the machine part's), never on the thing; `read` fits the images it returns
-// with the worker's one image processor (`WorkerRuntime.images`).
+// decides which tools are offered; each call checks the tick on the held reference once it is live (it waits out
+// `loading`), so a call the model emitted before the harness dropped a tool is refused, and a call already running
+// finishes (decision 116). The tools act on the conversation's environment (`api.env`, the machine part's), never on
+// the thing; `read` fits the images it returns with the worker's one image processor (`WorkerRuntime.images`).
 
-import { contribute, defineFacet, forbidden } from "@earendil-works/p4/v1";
+import { type Context, contribute, defineFacet, forbidden, until } from "@earendil-works/p4/v1";
 import {
 	createCodingTools,
 	type Extension,
@@ -17,6 +17,7 @@ import {
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
 import { CodingToolsKind } from "./contract.ts";
+import { toolsPlugin } from "./plugin.ts";
 
 /** A coding tools thing the agent holds. */
 type Held = HeldThing<typeof CodingToolsKind>;
@@ -30,7 +31,7 @@ type DurableTool = NonNullable<Extension["tools"]>[number];
 export default defineFacet((host) => {
 	// The part reads `WorkerRuntime`: a registry is read from an object's `self` (a facet's setup only contributes), so
 	// the part comes from a host-lifetime object of its own.
-	contribute(host, "tools.coding-part", (self) => {
+	contribute(host, toolsPlugin.id("coding-part"), (self) => {
 		const { images } = self.registry(WorkerRuntime).value;
 		thingHarness(self, CodingToolsKind, (things) => {
 			const nearest = things.at(-1);
@@ -52,15 +53,29 @@ function codingTools(held: Held, images: ImageProcessor): readonly HarnessTool[]
 		(tool: DurableTool): HarnessTool => ({
 			...tool,
 			direct: true,
-			execute: (args, api, context) => {
-				// The grant alone decides a live or loading reference: a denied one grants nothing, and one loading again
-				// (a link to the server down a moment) keeps its last grant, so the call runs on it rather than failing.
-				// An ended one (the holding let the thing go) has no grant to read: it throws on `granted`.
-				if (live.state.value.kind === "ended" || !live.granted.has(tool.name)) {
+			execute: async (args, api, context) => {
+				// A tool acts on the environment, never through the thing: nothing would reject it, so the reference's state
+				// decides first, then its grant. Loading (a link down a moment, a reload, an allow being bound) says nothing
+				// about access: the call waits until it settles. In every other state but live (failed, denied included, or
+				// ended) `granted` is only its last state: refused, on purpose.
+				if (live.state.value.kind === "loading") await settled(live.state, context);
+				if (live.state.value.kind !== "live" || !live.granted.has(tool.name)) {
 					throw forbidden(`tools: ${tool.name} is no longer given here (its tick was taken back)`);
 				}
 				return tool.execute(args, api, context);
 			},
 		}),
 	);
+}
+
+/**
+ * Waits until `state` leaves `loading` (its reference ending ends the wait too, the watch with it); rejects only with
+ * `context`'s abort reason.
+ */
+async function settled(state: Held["ref"]["state"], context: Context): Promise<void> {
+	try {
+		await until(state, (now) => now.kind !== "loading", context);
+	} catch {
+		context.abortSignal?.throwIfAborted();
+	}
 }

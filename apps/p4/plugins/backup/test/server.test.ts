@@ -9,6 +9,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BackupKind, BACKGROUND_CONTEXT as context, isChordError, type P4Principal } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { BY, refused } from "../../things/test/kind-server.ts";
 import { SessionBackup } from "../contract.ts";
@@ -24,7 +25,7 @@ import {
 } from "./backup-world.ts";
 
 /** A session's worker. */
-const WORKER: P4Principal = { kind: "worker", session: "s1" };
+const WORKER: P4Principal = { kind: "worker", session: ids.session("s1") };
 
 /** Whether `SessionBackup.enabled` shows backup on, for session `s1`'s worker. */
 function workerSees({ t }: BackupWorld): Promise<boolean> {
@@ -80,7 +81,7 @@ describe("who may use what", () => {
 			const store = await world.t.host.get(ThingsStore, {}, context);
 			const id = await store.createPerson({ name: "Leo", madeBy: BY }, context);
 			await store.putParty({ workspace: world.pi, party: { kind: "person", person: id }, source: BY }, context);
-			const leo: P4Principal = { kind: "person", id, name: "Leo" };
+			const leo: P4Principal = { kind: "person", person: id, name: "Leo" };
 			for (const principal of [leo, WORKER]) {
 				await assert.rejects(asOwner(world, async () => null, principal));
 				await assert.rejects(listed(world, "synced", principal), (error) => isChordError(error, "forbidden"));
@@ -112,7 +113,7 @@ describe("who may use what", () => {
 			assert.equal((await seen()).target, null);
 			await setTarget(world, folderChoice(world));
 			const { target, device } = await seen();
-			assert.equal(target, (await targetOf(world))?.id);
+			assert.equal(target, (await targetOf(world))?.target);
 			assert.deepEqual(JSON.parse(await readFile(join(world.dataDir, "backup-device.json"), "utf8")), { device });
 		});
 	});

@@ -642,7 +642,11 @@ describe("GC of a retired contract", () => {
 		expect(ref.granted.has("show")).toBe(true);
 		await h.reload(picture(declarePicture(), false), context);
 		await delivered();
-		expect([ref.state.value, ref.granted.size]).toMatchObject([{ kind: "failed", cause: { kind: "denied" } }, 0]);
+		// Denied, the reference keeps its last grant (ERNDL-1536): a set of names, which keeps no contract.
+		expect([ref.state.value, [...ref.granted]]).toMatchObject([
+			{ kind: "failed", cause: { kind: "denied" } },
+			["show"],
+		]);
 		await expectCollected(retired.Type);
 		ref.release();
 		await h.close(context);

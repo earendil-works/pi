@@ -14,7 +14,7 @@ describe("a session made from the sheet", { skip: BROWSER_SKIP }, () => {
 			const w = await codingWorld(viewport);
 			try {
 				const { browser } = w.page;
-				const person = { kind: "person", id: w.page.as.id, name: w.page.as.name } as const;
+				const person = { kind: "person", person: w.page.as.person, name: w.page.as.name } as const;
 				await testModelProvider(w.page.server, { workspace: w.coding, by: person }, context);
 				const start = w.at([w.pi, w.coding]);
 				await w.page.open(start);

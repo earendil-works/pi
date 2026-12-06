@@ -4,6 +4,7 @@
 // read live by admissions. The API's modules ship this file.
 
 import { lit, obj, opt, type Static, str, union } from "@earendil-works/chord";
+import { type CallerKey, PersonId, SessionId, SignInId } from "./api/v1/ids.ts";
 
 /**
  * Who someone is in p4: a person (an owner is one: their row in the things store has the owner flag), a session's
@@ -11,8 +12,8 @@ import { lit, obj, opt, type Static, str, union } from "@earendil-works/chord";
  * link under it, so a revoke closes that sign-in's links; absent for a person server code acts as.
  */
 export const P4Principal = union([
-	obj({ kind: lit("person"), id: str(), name: str(), signIn: opt(str()) }),
-	obj({ kind: lit("worker"), session: str() }),
+	obj({ kind: lit("person"), person: PersonId, name: str(), signIn: opt(SignInId) }),
+	obj({ kind: lit("worker"), session: SessionId }),
 	obj({ kind: lit("server") }),
 ]);
 
@@ -61,9 +62,9 @@ export const KINDS = {
 /** The server's principal. */
 export const SERVER: P4Principal = { kind: "server" };
 
-/** The principal of session `id`'s worker. */
-export function workerPrincipal(id: string): P4Principal {
-	return { kind: "worker", session: id };
+/** The principal of session `session`'s worker. */
+export function workerPrincipal(session: SessionId): P4Principal {
+	return { kind: "worker", session };
 }
 
 /**
@@ -72,14 +73,15 @@ export function workerPrincipal(id: string): P4Principal {
  * person is one caller on every device, whatever their sign-in (Chord's default key, the whole principal as JSON, would
  * split their objects per sign-in).
  */
-export function callerKey(principal: P4Principal): string {
+export function callerKey(principal: P4Principal): CallerKey {
+	// The one writer of a principal's caller key (the things layer's `callerKeyOf` writes the same texts of a caller).
 	switch (principal.kind) {
 		case "server":
-			return principal.kind;
+			return "server" as CallerKey;
 		case "person":
-			return `person:${principal.id}`;
+			return `person:${principal.person}` as CallerKey;
 		case "worker":
-			return `worker:${principal.session}`;
+			return `worker:${principal.session}` as CallerKey;
 	}
 }
 

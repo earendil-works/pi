@@ -11,9 +11,9 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, Plain, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, ModelProviderV1, Plain, sessionOf, until } from "@earendil-works/p4/v1";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
-import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ids, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { Walk, WalkGate, WalkProvider } from "../../../test/plugins/walk/contract.ts";
 import { within } from "../../../test/until.ts";
 import { NotesKind } from "../../notes/contract.ts";
@@ -25,7 +25,7 @@ import { AgentStore } from "../store.ts";
 const WALK = fileURLToPath(new URL("../../../test/plugins/walk/", import.meta.url));
 
 /** Who makes the walk's things: the walk plugin. */
-const BY = { kind: "plugin", plugin: "p4-test-walk" } as const;
+const BY = { kind: "plugin", plugin: ids.plugin("p4-test-walk") } as const;
 
 let t: TestServer;
 
@@ -59,17 +59,23 @@ describe("the end-to-end walk", () => {
 				{ workspace: home, name: "Faux", input: {}, by: BY },
 				ctx,
 			);
-			const { workspace: session } = await makeWorkspace(
+			const { workspace } = await makeWorkspace(
 				things,
 				SessionWorkspace,
 				{ workspace: home, name: "Errands", input: { model: null, location: null }, by: BY },
 				ctx,
 			);
+			const session = sessionOf(workspace);
 			// The walk's provider is no model provider the providers plugin lists (a kind's part gives it to the harness):
 			// its model is chosen in the agent thing's store, past the check of offered models.
 			const agents = await ctx.get(AgentStore, {});
 			const [row] = (await agents.agents.ofSession.page({ session }, 1, ctx)).items;
-			await agents.setModel({ agent: row!.agent, model: { provider, model: "m1", thinking: "off" } }, ctx);
+			// Named as a model provider: the agent thing's store takes it unchecked.
+			const named = ids.thing(provider, ModelProviderV1);
+			await agents.setModel(
+				{ agentThing: row!.agentThing, model: { provider: named, model: ids.model("m1"), thinking: "off" } },
+				ctx,
+			);
 			const walk = await ctx.get(Walk, { session });
 			const gate = await ctx.get(WalkGate, {});
 			const sent = walk.send({ text: "Add eggs and coffee to Groceries.", notebook: groceries }, ctx);
@@ -94,7 +100,7 @@ describe("the end-to-end walk", () => {
 			);
 			assert.match(tool, /Tool notes_write is not available/);
 			assert.match(tool, /notes_write \(ok\), walk_wait \(ok\), notes_write \(error\)/);
-			const notes = await (await ctx.get(NotesStore, {})).notes.of.page(
+			const notes = await (await ctx.get(NotesStore, {})).notes.ofNotebook.page(
 				{ notebook: groceries, order: "newest" },
 				10,
 				ctx,

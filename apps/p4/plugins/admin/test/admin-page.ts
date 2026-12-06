@@ -12,28 +12,39 @@ import {
 	BACKGROUND_CONTEXT as context,
 	NotesKind,
 	type P4Principal,
+	type PersonId,
 	type Source,
+	type ThingId,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { DESKTOP, type OpenedPage, openPage, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
+import { DESKTOP, ids, type OpenedPage, openPage, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
+import { gridRecord } from "../../layout/grid-store.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
+import { NO_PARENT } from "../../things/tables.ts";
 import { type StoreWrites, storeWrites } from "../../things/test/page-world.ts";
+import { adminGridKey } from "../admin-grid.ts";
+
+/** The browser-storage name of `person`'s Super Admin grid opened on `workspace` (at home when `undefined`). */
+export function adminRecord(person: PersonId, workspace?: WorkspaceId): string {
+	return gridRecord(person, adminGridKey(workspace));
+}
 
 /** Who writes the tree. */
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 /** Who a page is signed in as: the owner Anna, the member Leo, or Kim, a guest of Deploy fix. */
 export type Who = "anna" | "leo" | "kim";
 
 /** The world's workspaces, things and persons (see the file's head). */
 export type World = {
-	readonly pi: string;
-	readonly family: string;
-	readonly coding: string;
-	readonly p3: string;
-	readonly deploy: string;
-	readonly recipes: string;
-	readonly plan: string;
-	readonly person: Readonly<Record<Who, string>>;
+	readonly pi: WorkspaceId;
+	readonly family: WorkspaceId;
+	readonly coding: WorkspaceId;
+	readonly p3: WorkspaceId;
+	readonly deploy: WorkspaceId;
+	readonly recipes: ThingId;
+	readonly plan: ThingId;
+	readonly person: Readonly<Record<Who, PersonId>>;
 };
 
 /** How a page is drawn, and the test plugins it loads besides the built-ins. */
@@ -59,7 +70,7 @@ export async function adminPage(
 			plugins: [...(look.plugins ?? [])],
 			as: async (server, ctx) => {
 				world = await server.host.root((rctx) => plant(rctx), ctx);
-				return { kind: "person", id: world.person[who], name: who };
+				return { kind: "person", person: world.person[who], name: who };
 			},
 			viewport: look.viewport ?? DESKTOP,
 			colorScheme: look.colorScheme,
@@ -85,14 +96,17 @@ export async function adminPage(
 /** Makes the world (see the file's head). */
 async function plant(ctx: Ctx<P4Principal>): Promise<World> {
 	const store = await ctx.get(ThingsStore, {});
-	const pi = (await store.workspaces.children.page({ parent: "" }, 1, ctx)).items[0]!.workspace;
-	const make = (parent: string, name: string) =>
-		store.makeWorkspace({ kind: "things.plain", workspace: parent, name, input: {}, by: BY }, ctx);
+	const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
+	const make = (parent: WorkspaceId, name: string) =>
+		store.makeWorkspace(
+			{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
+			ctx,
+		);
 	const family = await make(pi, "Family");
 	const coding = await make(pi, "Coding");
 	const p3 = await make(coding, "p3");
 	const deploy = await make(p3, "Deploy fix");
-	const thing = (workspace: string, name: string) =>
+	const thing = (workspace: WorkspaceId, name: string) =>
 		store.make({ kind: NotesKind.name, workspace, name, input: {}, by: BY }, ctx);
 	const recipes = await thing(pi, "Recipes");
 	const plan = await thing(p3, "Plan");
@@ -130,10 +144,15 @@ export function gone(page: OpenedPage, selector: string): Promise<boolean> {
 	return page.browser.evaluate(`document.querySelector(${JSON.stringify(selector)}) === null`);
 }
 
-/** Clicks the element `selector` matches once it shows (a click event on the element itself). */
+/**
+ * Clicks the element `selector` matches once it shows and is enabled (a click event on the element itself): a click
+ * on a disabled button does nothing, and a button waiting for its data (the move's Move until the destination's report
+ * is read) is disabled until then.
+ */
 export async function press(page: OpenedPage, selector: string): Promise<void> {
-	await shows(page, selector);
-	await page.browser.evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+	const at = `document.querySelector(${JSON.stringify(selector)})`;
+	await page.browser.wait(`${at} !== null && ${at}.disabled !== true`);
+	await page.browser.evaluate(`${at}.click()`);
 }
 
 /** The page's address now: its path and query. */

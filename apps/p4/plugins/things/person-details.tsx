@@ -5,18 +5,18 @@
 // for the person themself or an owner (`useMe`), whom it admits, and draws nothing for anyone else.
 
 import { Heading, Stack, Table } from "@earendil-works/elanor-react";
-import { type Reference, withTicks } from "@earendil-works/p4/v1";
+import { type PersonId, type Reference, withTicks } from "@earendil-works/p4/v1";
 import { useMe, useMessages, usePerson, useWatch } from "@earendil-works/p4/v1/web";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
-import { type Joined, joinedById, type PeopleTexts, useManagingWorkspace, usePeopleTexts } from "./people-lines.ts";
+import { type Joined, joinedBy, type PeopleTexts, useManagingWorkspace, usePeopleTexts } from "./people-lines.ts";
 import type { Person, PersonGroup } from "./person.ts";
 import { RenameField } from "./rename-field.tsx";
 
 /** Person `person`'s details, for themself and the owners. */
-export function PersonDetails({ person }: { readonly person: string }) {
+export function PersonDetails({ person }: { readonly person: PersonId }) {
 	const me = useMe();
-	const admitted = me?.kind === "person" && (me.id === person || me.owner);
+	const admitted = me?.kind === "person" && (me.person === person || me.owner);
 	const ref = usePerson(admitted ? person : undefined, GROUPS);
 	return ref === undefined ? null : <Details person={ref} />;
 }
@@ -33,7 +33,7 @@ function Details({ person }: { readonly person: Reference<typeof Person> }) {
 	const rename = withTicks(person, "rename");
 	if (info === undefined) return null;
 	return (
-		<Stack data-things-person-details={info.id} gap="medium">
+		<Stack data-things-person-details={info.person} gap="medium">
 			{rename === undefined ? null : (
 				<RenameField name={info.name} onRename={(name, ctx) => rename.renamePerson({ name }, ctx)} />
 			)}
@@ -47,8 +47,8 @@ function Details({ person }: { readonly person: Reference<typeof Person> }) {
 					<Table.Container>
 						<Table.Root>
 							<Table.Body>
-								{joinedById(groups.rows).map((joined) => (
-									<GroupRow joined={joined} key={joined.row.id} texts={texts} />
+								{joinedBy(groups.rows, (row) => row.group).map((joined) => (
+									<GroupRow joined={joined} key={joined.row.group} texts={texts} />
 								))}
 							</Table.Body>
 						</Table.Root>
@@ -63,7 +63,7 @@ function Details({ person }: { readonly person: Reference<typeof Person> }) {
 function GroupRow({ joined, texts }: { readonly joined: Joined<PersonGroup>; readonly texts: PeopleTexts }) {
 	const workspace = useManagingWorkspace(joined.row.managedBy);
 	return (
-		<Table.Row data-things-person-group={joined.row.id}>
+		<Table.Row data-things-person-group={joined.row.group}>
 			<Table.Cell>
 				<Table.CellPrimary>{joined.row.name}</Table.CellPrimary>
 				<Table.CellSecondary>

@@ -13,7 +13,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
 import { deflateSync } from "node:zlib";
-import { BACKGROUND_CONTEXT as context, type JsonObject, MachineV1, ThisDevice } from "@earendil-works/p4/v1";
+import {
+	type CodingToolsId,
+	BACKGROUND_CONTEXT as context,
+	type JsonObject,
+	MachineV1,
+	ThisDevice,
+} from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	fauxAssistantMessage,
 	fauxText,
@@ -38,12 +45,12 @@ import { CodingToolsKind } from "../contract.ts";
 import toolsWorker from "../worker.ts";
 
 /** This device's thing in the fixture. */
-const DEVICE = "this-device-1";
+const DEVICE = ids.thing("this-device-1", ThisDevice);
 
 /** This device as the holding gives it, held with Work. */
 const DEVICE_HELD = {
 	thing: DEVICE,
-	workspace: "w1",
+	workspace: ids.workspace("w1"),
 	depth: 1,
 	kind: ThisDevice.name,
 	implements: MachineV1.name,
@@ -58,10 +65,10 @@ const MACHINES_SLOT = interfaceSlot(MachineV1.name, "@earendil-works/p4-environm
  * Coding tools thing `thing` as the holding gives it, granting `ticks`: its stand-in reference is live with the same
  * grant (what the part's call-time check reads).
  */
-const toolsHeld = (thing: string, ticks: readonly string[]) =>
+const toolsHeld = (thing: CodingToolsId, ticks: readonly string[]) =>
 	({
 		thing,
-		workspace: "w1",
+		workspace: ids.workspace("w1"),
 		depth: 1,
 		kind: CodingToolsKind.name,
 		implements: "",
@@ -85,7 +92,7 @@ function holdTools(world: HarnessWorld, tools: readonly HeldThing[]): void {
 const ALL = ["read", "write", "edit", "bash"];
 
 /** Coding's coding tools thing, from above. */
-const CODING = "coding-tools-coding";
+const CODING = ids.thing("coding-tools-coding", CodingToolsKind);
 
 let world: HarnessWorld | undefined;
 let folder: string | undefined;
@@ -101,7 +108,7 @@ afterEach(async () => {
 async function codingWorld(): Promise<{ world: HarnessWorld; harness: OpenHarness; folder: string }> {
 	folder = await realpath(await mkdtemp(join(tmpdir(), "p4-tools-e2e-")));
 	world = await harnessWorld(context, {
-		settings: { ...SETTINGS, location: { machine: DEVICE, folder } },
+		settings: { ...SETTINGS, location: { machine: DEVICE, folder: ids.folder(folder) } },
 		facets: [
 			{ name: "@earendil-works/p4-environments", facet: environmentsWorker },
 			{ name: "@earendil-works/p4-tools", facet: toolsWorker },
@@ -186,7 +193,10 @@ describe("the coding tools in the harness", () => {
 
 	it("gives the nearest coding tools' tools alone: a session's own with Read only, then Coding's four again", async () => {
 		const { harness, folder, world } = await codingWorld();
-		holdTools(world, [toolsHeld(CODING, ALL), toolsHeld("coding-tools-session", ["read"])]);
+		holdTools(world, [
+			toolsHeld(CODING, ALL),
+			toolsHeld(ids.thing("coding-tools-session", CodingToolsKind), ["read"]),
+		]);
 		await turn(harness, [["write", { path: "a.txt", content: "x" }]], "r-own");
 		assert.deepEqual(await offered(harness), ["codemode", "read"], "the nearest thing's tools alone");
 		await assert.rejects(readFile(join(folder, "a.txt")), { code: "ENOENT" });

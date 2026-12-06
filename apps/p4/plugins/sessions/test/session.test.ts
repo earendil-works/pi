@@ -9,11 +9,24 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, ThingsList, ThisDevice, ticksOf, until } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	type MachineId,
+	MachineV1,
+	ModelProviderV1,
+	type SessionId,
+	sessionOf,
+	ThingsList,
+	ThisDevice,
+	ticksOf,
+	until,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { testModelProvider } from "@earendil-works/p4/v1/testing";
+import { ids, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
 import { TestBox } from "../../environments/test/test-machine.ts";
+import { NO_KIND } from "../../things/contract.ts";
 import { BY, refused } from "../../things/test/kind-server.ts";
 import { type SessionDefaults, SessionDefaultsKind, SessionWorkspace } from "../contract.ts";
 import { DefaultsStore } from "../defaults.ts";
@@ -31,11 +44,13 @@ afterEach(() => s.close());
 async function piDefaults(defaults: SessionDefaults): Promise<void> {
 	const one = await s.n.host.get(OneThing, { kind: SessionDefaultsKind.name }, context);
 	const thing = await until(one.thing, (id) => id !== "", within("Pi's defaults", context));
-	await (await s.n.host.get(DefaultsStore, {}, context)).set({ thing, defaults }, context);
+	// The one thing of the defaults kind.
+	const sessionDefaults = ids.thing(thing, SessionDefaultsKind);
+	await (await s.n.host.get(DefaultsStore, {}, context)).set({ sessionDefaults, defaults }, context);
 }
 
 /** Session `session`'s agent thing's row. */
-async function rowOf(session: string) {
+async function rowOf(session: SessionId) {
 	return (await s.store.agents.ofSession.page({ session }, 1, context)).items[0];
 }
 
@@ -44,7 +59,7 @@ describe("making a session", () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		const [thing] = s.n.world.rows("things").filter((row) => row.thing === agent);
-		assert.deepEqual([thing?.kind, thing?.fixed, thing?.linkCount], ["sessions.agent", 1, 1]);
+		assert.deepEqual([thing?.kind, thing?.fixed, thing?.linkCount], ["@earendil-works/p4-sessions.agent", 1, 1]);
 		const links = s.n.world.rows("links").filter((row) => row.thing === agent);
 		assert.deepEqual(
 			links.map((row) => row.workspace),
@@ -58,22 +73,25 @@ describe("making a session", () => {
 		const agent = await s.agentOf(session);
 		const rows = await s.n.host.root(
 			async (ctx) => {
-				const list = await ctx.get(ThingsList, { workspace: session, of: "", from: "here" });
+				const list = await ctx.get(ThingsList, { workspace: session, kind: NO_KIND, from: "here" });
 				return (await until(list.list, (value) => value !== undefined, within("the list", ctx))).rows;
 			},
 			context,
 			{ principal: ann },
 		);
 		assert.deepEqual(
-			rows.map(({ id, fixed }) => [id, fixed]),
+			rows.map(({ thing, fixed }) => [thing, fixed]),
 			[[agent, true]],
 		);
 	});
 
 	it("takes what the form left out from the nearest defaults; an explicit null stays", async () => {
 		const ann = await s.n.person("Ann");
-		const provider = await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context);
-		const MODEL = { provider, model: "faux-1", thinking: "medium" } as const;
+		const provider = ids.thing(
+			await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context),
+			ModelProviderV1,
+		);
+		const MODEL = { provider, model: ids.model("faux-1"), thinking: "medium" } as const;
 		await piDefaults({ model: MODEL, location: null, shared: true, opensWith: null });
 		const inherited = await s.session("Inherited");
 		assert.deepEqual((await rowOf(inherited))?.model, MODEL);
@@ -83,13 +101,19 @@ describe("making a session", () => {
 
 	it("takes the nearest defaults from the things list: a nearer one wins; hidden where made, none", async () => {
 		const ann = await s.n.person("Ann");
-		const provider = await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context);
-		const far = { provider, model: "faux-1", thinking: "medium" } as const;
-		const near = { provider, model: "faux-thinking", thinking: "low" } as const;
+		const provider = ids.thing(
+			await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context),
+			ModelProviderV1,
+		);
+		const far = { provider, model: ids.model("faux-1"), thinking: "medium" } as const;
+		const near = { provider, model: ids.model("faux-thinking"), thinking: "low" } as const;
 		await piDefaults({ model: far, location: null, shared: true, opensWith: null });
 		assert.deepEqual((await rowOf(await s.session("In Pi")))?.model, far);
-		const plain = (parent: string, name: string) =>
-			s.n.things.makeWorkspace({ kind: "things.plain", workspace: parent, name, input: {}, by: BY }, context);
+		const plain = (parent: WorkspaceId, name: string) =>
+			s.n.things.makeWorkspace(
+				{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
+				context,
+			);
 		const project = await plain(s.n.pi, "Project");
 		const defaults = { model: near, location: null, shared: true, opensWith: null };
 		const nearer = await s.n.things.make(
@@ -105,17 +129,20 @@ describe("making a session", () => {
 
 	it("refuses a model the new session's agents aren't offered there, its agent thing's making undone", async () => {
 		const ann = await s.n.person("Ann");
-		const provider = await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context);
+		const provider = ids.thing(
+			await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context),
+			ModelProviderV1,
+		);
 		const rows = async () => (await s.store.agents.all.page({}, 100, context)).items.length;
 		const before = await rows();
 		await refused(
-			s.session("Refused", { model: { provider, model: "no-such-model", thinking: "off" } }),
+			s.session("Refused", { model: { provider, model: ids.model("no-such-model"), thinking: "off" } }),
 			"forbidden",
 			"modelNotOffered",
 		);
 		// The agent thing's `deleted` runs once the make is refused (the things layer's job).
 		await eventually(rows, (count) => count === before);
-		await s.session("Made", { model: { provider, model: "faux-1", thinking: "off" } });
+		await s.session("Made", { model: { provider, model: ids.model("faux-1"), thinking: "off" } });
 		assert.equal(await rows(), before + 1);
 	});
 
@@ -135,28 +162,34 @@ describe("where a session starts (R41)", () => {
 	/** Ann (present in Pi, seeing `box` without Use through its Edit), a box in Pi, This device. */
 	async function machines() {
 		const ann = await s.n.person("Ann");
-		const person = { kind: "person", person: ann.id } as const;
-		const box = await s.n.things.make(
-			{ kind: TestBox.name, workspace: s.n.pi, name: "Box", input: {}, by: BY },
-			context,
+		const person = { kind: "person", person: ann.person } as const;
+		// A box is a machine.
+		const box = ids.thing(
+			await s.n.things.make({ kind: TestBox.name, workspace: s.n.pi, name: "Box", input: {}, by: BY }, context),
+			MachineV1,
 		);
 		await s.n.tick(s.n.pi, box, person, "edit", true);
 		const one = await s.n.host.get(OneThing, { kind: ThisDevice.name }, context);
-		const device = await until(one.thing, (id) => id !== "", within("This device", context));
+		const device = ids.thing(await until(one.thing, (id) => id !== "", within("This device", context)), MachineV1);
 		/** Session `name` made by Ann with `input`; its id. */
-		const byAnn = (name: string, input: object) =>
-			s.n.things.makeWorkspace({ kind: SessionWorkspace.name, workspace: s.n.pi, name, input, by: person }, context);
+		const byAnn = async (name: string, input: object) =>
+			sessionOf(
+				await s.n.things.makeWorkspace(
+					{ kind: SessionWorkspace.name, workspace: s.n.pi, name, input, by: person },
+					context,
+				),
+			);
 		/** Ann's Use on `machine` given or withheld. */
-		const use = (machine: string, gives: boolean) => s.n.tick(s.n.pi, machine, person, "use", gives);
+		const use = (machine: MachineId, gives: boolean) => s.n.tick(s.n.pi, machine, person, "use", gives);
 		return { box, device, byAnn, use };
 	}
 
 	/** Session `session`'s own folder: `<workRoot>/<Pi's id>/<session>`. */
-	const ownFolder = (session: string) => join(s.workRoot, s.n.pi, session);
+	const ownFolder = (session: SessionId) => join(s.workRoot, s.n.pi, session);
 
 	it("an asked location: there when the maker may use its machine; else the make is refused", async () => {
 		const { box, byAnn, use } = await machines();
-		const at = { machine: box, folder: "/x" };
+		const at = { machine: box, folder: ids.folder("/x") };
 		assert.deepEqual((await rowOf(await byAnn("Asked", { location: at })))?.location, at);
 		await use(box, false);
 		await refused(byAnn("Refused", { location: at }), "forbidden", "noUse");
@@ -172,7 +205,7 @@ describe("where a session starts (R41)", () => {
 
 	it("left out: the defaults' preset with a folder on a machine the maker may use", async () => {
 		const { box, byAnn } = await machines();
-		const preset = { machine: box, folder: "/preset" };
+		const preset = { machine: box, folder: ids.folder("/preset") };
 		await piDefaults({ model: null, location: preset, shared: true, opensWith: null });
 		assert.deepEqual((await rowOf(await byAnn("Preset", {})))?.location, preset);
 	});
@@ -181,7 +214,12 @@ describe("where a session starts (R41)", () => {
 		const { box, device, byAnn, use } = await machines();
 		const none = await byAnn("None", {});
 		assert.deepEqual((await rowOf(none))?.location, { machine: device, folder: ownFolder(none) });
-		await piDefaults({ model: null, location: { machine: box, folder: "/preset" }, shared: true, opensWith: null });
+		await piDefaults({
+			model: null,
+			location: { machine: box, folder: ids.folder("/preset") },
+			shared: true,
+			opensWith: null,
+		});
 		await use(box, false);
 		const unusable = await byAnn("Unusable", {});
 		assert.deepEqual((await rowOf(unusable))?.location, { machine: device, folder: ownFolder(unusable) });
@@ -189,14 +227,14 @@ describe("where a session starts (R41)", () => {
 
 	it("server code: the given location as it is; else the preset if its machine still exists; else its own folder", async () => {
 		const { box, device } = await machines();
-		const given = { machine: "elsewhere", folder: "/given" };
+		const given = { machine: ids.thing("elsewhere", MachineV1), folder: ids.folder("/given") };
 		assert.deepEqual((await rowOf(await s.session("Given", { location: given })))?.location, given);
-		const preset = { machine: box, folder: "/preset" };
+		const preset = { machine: box, folder: ids.folder("/preset") };
 		await piDefaults({ model: null, location: preset, shared: true, opensWith: null });
 		assert.deepEqual((await rowOf(await s.session("Preset")))?.location, preset);
 		await piDefaults({
 			model: null,
-			location: { machine: "gone", folder: "/preset" },
+			location: { machine: ids.thing("gone", MachineV1), folder: ids.folder("/preset") },
 			shared: true,
 			opensWith: null,
 		});
@@ -223,7 +261,7 @@ describe("the defaults kind", () => {
 	it("keeps Pi's Defaults fixed in Pi: removed, moved or linked elsewhere by nobody", async () => {
 		const one = await s.n.host.get(OneThing, { kind: SessionDefaultsKind.name }, context);
 		const thing = await until(one.thing, (id) => id !== "", within("Pi's defaults", context));
-		const project = await s.n.workspace("s0");
+		const project = await s.n.workspace(ids.session("s0"));
 		await refused(s.n.things.unlink({ workspace: s.n.pi, thing }, context), "invalid", "fixedStays");
 		await refused(s.n.things.move({ workspace: project, from: s.n.pi, thing }, context), "invalid", "fixedStays");
 		await refused(s.n.things.link({ workspace: project, thing }, context), "invalid", "fixedHereOnly");

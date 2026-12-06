@@ -4,26 +4,29 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import type { KindName } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { defaultsOf, groupOffers, listed, withoutOf } from "../add-offers.ts";
+import { EVERYONE } from "../contract.ts";
 
-const offer = (kind: string, plugin: string, title: string, face = "") =>
-	({ of: "thing", kind, plugin, implements: face, title }) as const;
+const offer = (kind: KindName, plugin: string, title: string, face = "") =>
+	({ makes: "thing", kind, plugin: ids.plugin(plugin), implements: ids.kind(face), title }) as const;
 
 describe("the add dialog's offers", () => {
 	const offers = [
-		offer("ssh.host", "ssh", "SSH host", "environments.machine"),
-		offer("env.device", "env", "This device", "environments.machine"),
-		offer("env.cloud", "env", "Cloud box", "environments.machine"),
-		offer("notes.notes", "notes", "Notes"),
-		offer("check.list", "check", "Checklist"),
-		offer("check.board", "check", "Board"),
+		offer(ids.kind("ssh.host"), "ssh", "SSH host", "@earendil-works/p4-environments.machine"),
+		offer(ids.kind("env.device"), "env", "This device", "@earendil-works/p4-environments.machine"),
+		offer(ids.kind("env.cloud"), "env", "Cloud box", "@earendil-works/p4-environments.machine"),
+		offer(ids.kind("@earendil-works/p4-notes.notes"), "notes", "Notes"),
+		offer(ids.kind("check.list"), "check", "Checklist"),
+		offer(ids.kind("check.board"), "check", "Board"),
 	];
 
 	it("groups by interface, then by plugin; a one-entry plugin is a plain row; titles in order", () => {
 		assert.deepEqual(groupOffers(offers, ""), [
 			{
 				kind: "interface",
-				name: "environments.machine",
+				name: "@earendil-works/p4-environments.machine",
 				plugins: [
 					{ plugin: "env", heading: true, offers: [offers[2], offers[1]] },
 					{ plugin: "ssh", heading: false, offers: [offers[0]] },
@@ -39,7 +42,7 @@ describe("the add dialog's offers", () => {
 		assert.deepEqual(found, [
 			{
 				kind: "interface",
-				name: "environments.machine",
+				name: "@earendil-works/p4-environments.machine",
 				plugins: [{ plugin: "env", heading: false, offers: [offers[2]] }],
 			},
 		]);
@@ -47,7 +50,7 @@ describe("the add dialog's offers", () => {
 
 	it("groups in work linear in the offers: twice the offers, about twice the array visits (no copy per insertion)", () => {
 		const visits = (count: number) => {
-			const many = Array.from({ length: count }, (_, i) => offer(`p.k${i}`, "p", `K${i}`, "face"));
+			const many = Array.from({ length: count }, (_, i) => offer(ids.kind(`p.k${i}`), "p", `K${i}`, "face"));
 			const iterate = Array.prototype[Symbol.iterator];
 			let counted = 0;
 			// Counts every array iteration groupOffers makes (spreads and for-of loops alike).
@@ -73,7 +76,7 @@ describe("the add dialog's offers", () => {
 		const labels: Record<string, string> = { read: "Read", write: "Write" };
 		assert.deepEqual(
 			defaultsOf({ everyone: ["read", "write"], agents: [] }, (tick) => labels[tick] ?? tick),
-			[{ party: "everyone", ticks: ["Read", "Write"] }],
+			[{ party: EVERYONE, ticks: ["Read", "Write"] }],
 		);
 		assert.equal(listed(["Read", "Write", "Edit"], " and "), "Read, Write and Edit");
 		assert.equal(listed(["Read"], " and "), "Read");

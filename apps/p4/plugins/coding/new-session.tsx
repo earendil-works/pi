@@ -4,8 +4,8 @@
 // entry (things-decisions 198): Back from the new session lands where the person was. One make at a time; one that
 // finishes after the sheet closed (Back) moves nothing (`sheet-make.ts`).
 
-import { Button, Field, Input, Stack, Text } from "@earendil-works/elanor-react";
-import { type ModelChoice, SessionWorkspace, withTicks } from "@earendil-works/p4/v1";
+import { Button, Field, Fieldset, Input, Stack, Text } from "@earendil-works/elanor-react";
+import { type ModelChoice, SessionWorkspace, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import {
 	ModelPicker,
 	SheetFrame,
@@ -28,8 +28,8 @@ export function NewSession({
 	levelPath,
 	onClose,
 }: {
-	readonly level: string;
-	readonly levelPath: readonly string[];
+	readonly level: WorkspaceId;
+	readonly levelPath: readonly WorkspaceId[];
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(messages);
@@ -71,10 +71,10 @@ export function NewSession({
 							value={name}
 						/>
 					</Field.Root>
-					<Field.Root>
-						<Field.Label>{t("model")}</Field.Label>
+					<Fieldset.Root>
+						<Fieldset.Legend>{t("model")}</Fieldset.Legend>
 						<ModelPicker models={models} onChange={setModel} value={model ?? defaults?.model ?? null} />
-					</Field.Root>
+					</Fieldset.Root>
 					<Button data-coding-make-session="" disabled={!ready} type="submit">
 						{t("make")}
 					</Button>

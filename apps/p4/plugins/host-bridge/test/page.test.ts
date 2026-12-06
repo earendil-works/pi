@@ -59,7 +59,8 @@ import {
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
-import { PageMessage, type Point, type Rect, type Values, VERSION } from "../bridge.ts";
+import { PageMessage, type Point, type Rect, type Values } from "../bridge.ts";
+import { VERSION } from "../wire.ts";
 import { type EditedPi, editedPi } from "./edited-pi.ts";
 
 /** Values as an app with a `top` px bar and its window buttons at the leading edge gives them for `width`. */
@@ -1246,7 +1247,8 @@ describe("the host bridge's page side", { skip: BROWSER_SKIP }, () => {
 				navigator.windowControlsOverlay.addEventListener("geometrychange", (event) => { window.__visible = event.visible; });
 			})()`);
 			assert.equal(await browser.evaluate("window.__visible"), true);
-			const file = join(builtIn, "host-bridge", "bridge.ts");
+			// The version every message says lives in `wire.ts` (the constants apart from the schemas).
+			const file = join(builtIn, "host-bridge", "wire.ts");
 			const source = await readFile(file, "utf8");
 			const apply = async (code: string) => {
 				await writeFile(file, code);

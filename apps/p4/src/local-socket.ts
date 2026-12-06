@@ -25,6 +25,7 @@ import { connect, createServer, type Server, type Socket } from "node:net";
 import { dirname, join } from "node:path";
 import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import { processLock } from "@earendil-works/chord/workers/child";
+import type { EpochMs } from "./api/v1/ids.ts";
 
 /** A held socket: `release` closes it and removes its file (the process's exit does too). */
 export type HeldSocket = { release(): Promise<void> };
@@ -50,8 +51,8 @@ export type ServerStatus =
 			readonly workers: readonly number[];
 			readonly port: number;
 			readonly version: string;
-			/** When it listened, in ms since the epoch. */
-			readonly startedAt: number;
+			/** When it listened. */
+			readonly startedAt: EpochMs;
 	  };
 
 /** What the server answers a `command`, or a request it does not know. */

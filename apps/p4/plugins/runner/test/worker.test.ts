@@ -9,21 +9,23 @@ import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	local,
 	method,
 	type P4Principal,
+	plugin,
 	str,
 } from "@earendil-works/p4/v1";
-import { type TestedPlugin, testPlugin } from "@earendil-works/p4/v1/testing";
+import { ids, type TestedPlugin, testPlugin } from "@earendil-works/p4/v1/testing";
+
+const testNames = plugin("test");
 
 /** The worker's idle time in the test. */
 const IDLE_MS = 1000;
 
 /** A method that runs until the test lets it end. */
-const Gate = local("test.gate", { version: 1, params: {}, members: { wait: method() } });
+const Gate = testNames.local("gate", { version: 1, params: {}, members: { wait: method() } });
 
 /** An object that lingers for `LINGER_MS` after its last reference. */
-const Lingering = local("test.lingering", { version: 1, params: { id: str() }, members: { touch: method() } });
+const Lingering = testNames.local("lingering", { version: 1, params: { id: str() }, members: { touch: method() } });
 
 /** How long a `Lingering` stays after its last reference: longer than the idle time. */
 const LINGER_MS = IDLE_MS * 10;
@@ -62,7 +64,7 @@ describe("the runner plugin on a worker", () => {
 			fileURLToPath(new URL("../", import.meta.url)),
 			{
 				kind: "worker",
-				session: "s",
+				session: ids.session("s"),
 				idleMs: IDLE_MS,
 				close: () => void closes++,
 				stubs: [{ name: "test.gate", facet: gateFacet(entered, open) }],

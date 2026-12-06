@@ -4,7 +4,7 @@
 // transcript plugin.
 
 import { Composer, type ComposerSuggestionTrigger } from "@earendil-works/elanor-react";
-import type { Party } from "@earendil-works/p4/v1";
+import type { Party, WorkspaceId } from "@earendil-works/p4/v1";
 import { PersonIcon, SmartToyIcon, useMessages, usePeople } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
 import type { MessageChip } from "./chips.tsx";
@@ -23,7 +23,7 @@ const TRIGGERS: readonly ComposerSuggestionTrigger[] = [{ character: "@" }];
 const AGENT_HANDLE = "pi";
 
 /** The `@` suggestions for workspace `workspace`; renders inside a `Composer.Root`. */
-export function MessageSuggestions(props: { readonly workspace: string }) {
+export function MessageSuggestions(props: { readonly workspace: WorkspaceId }) {
 	const match = Composer.useSuggestionMatch(TRIGGERS);
 	// p4's people list follows whenever it is held (p3 watched a held list only while a trigger was typed): it is held
 	// only while one is.
@@ -33,7 +33,7 @@ export function MessageSuggestions(props: { readonly workspace: string }) {
 /** The suggestions while `match` (a typed `@` and what follows it) holds. */
 function Matching(props: {
 	readonly match: NonNullable<ReturnType<typeof Composer.useSuggestionMatch>>;
-	readonly workspace: string;
+	readonly workspace: WorkspaceId;
 }) {
 	const { t } = useMessages(messages);
 	const { insert } = Composer.useActions<MessageChip>();
@@ -89,7 +89,7 @@ function Matching(props: {
 type PeopleRow = { readonly party: Party; readonly name: string; readonly hidden: boolean };
 
 /** Who in `rows` can be mentioned: the agent of session `workspace` first, then the visible people, in list order. */
-function mentionable(rows: readonly PeopleRow[], workspace: string): readonly Mentionable[] {
+function mentionable(rows: readonly PeopleRow[], workspace: WorkspaceId): readonly Mentionable[] {
 	const people = rows.flatMap(({ party, name, hidden }): Mentionable[] =>
 		!hidden && party.kind === "person" && name !== "" ? [{ key: party.person, party: "person", name }] : [],
 	);

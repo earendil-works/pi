@@ -8,6 +8,7 @@ import {
 } from "../../src/context/index.ts";
 import {
 	arr,
+	bool,
 	event,
 	evolve,
 	int,
@@ -34,7 +35,7 @@ import {
 	type Self,
 } from "../../src/host/index.ts";
 import { ChordObject } from "../../src/host/object.ts";
-import { Binding, followMembers } from "../../src/host/reference.ts";
+import { Binding, followMembers, resolveWatchable } from "../../src/host/reference.ts";
 import { memoryLinkPair } from "../../src/link/index.ts";
 import { jsonPart } from "../../src/link/internal.ts";
 import { Hold } from "../../src/remote/hold.ts";
@@ -113,15 +114,61 @@ describe("references", () => {
 		expect(counter.doc.value).toEqual({ n: 1 });
 	});
 
-	it("throw released on every use after release, which is idempotent", async () => {
+	it("keep their last state after release, which is idempotent; a watch, a call and a member's source reject released", async () => {
 		const { host } = await loaded((h) => h.serve(Counter, (_, self) => serveCounter(self)));
 		const counter = await host.get(Counter, {}, context);
+		await counter.bump(context);
 		counter.release();
 		counter.release();
 		const released = { code: "released", message: "app.counter: released" };
-		expect(() => counter.doc.value).toThrow("app.counter: released");
+		// Never read before the release: its last value all the same (every member of the binding).
+		expect(counter.doc.value).toEqual({ n: 1 });
+		expect(counter.state.value).toMatchObject({ kind: "ended", error: released });
 		expect(await rejection(counter.doc.watch(context))).toEqual(released);
 		expect(await rejection(counter.bump(context))).toEqual(released);
+		expect(() => resolveWatchable(counter.doc)).toThrow("app.counter: released");
+	});
+
+	it("keep each member at release as their object has it: a computed derive is not computed again, a dirty one once", async () => {
+		const Twice = local("app.twice", { version: 1, params: {}, members: { a: int(), b: int(), set: method(int()) } });
+		const computes: string[] = [];
+		const { host } = await loaded((h) =>
+			h.serve(Twice, (_, self) => {
+				const n = self.writable(2);
+				const counted = (name: string, factor: number) =>
+					self.derive([n], ([v]) => {
+						computes.push(name);
+						return v * factor;
+					});
+				return {
+					a: counted("a", 2),
+					b: counted("b", 3),
+					set: async (value) => {
+						n.set(value);
+						return null;
+					},
+				};
+			}),
+		);
+		const first = await host.get(Twice, {}, context);
+		const second = await host.get(Twice, {}, context);
+		expect(first.a.value).toBe(4);
+		computes.length = 0;
+		first.release();
+		// Computed (at activation, or read): taken as they are.
+		expect([first.a.value, first.b.value, computes]).toEqual([4, 6, []]);
+		// Changed and read by nobody: dirty, each computes once when the release takes it.
+		await second.set(3, context);
+		second.release();
+		expect([second.a.value, second.b.value, computes]).toEqual([6, 9, ["a", "b"]]);
+	});
+
+	it("that never had a value throw their end after release", async () => {
+		const { host } = await loaded((h) => h.serve(Viewer, ({ id }) => ({ n: constant(id) })));
+		// Its object activates after this turn: the reference was never live.
+		const viewer = host.hold(Viewer, { id: 1 }, context);
+		viewer.release();
+		expect(() => viewer.n.value).toThrow("app.viewer: released");
 	});
 
 	it("end their watches when released, while other references keep the object", async () => {
@@ -223,7 +270,7 @@ describe("GC", () => {
 		expect((await settledHeap()) - before).toBeLessThan(500_000);
 	});
 
-	it("a released reference keeps neither its contract nor its object", async () => {
+	it("a released reference keeps neither its contract nor its object, only its last values", async () => {
 		const objects: WeakRef<object>[] = [];
 		const { host } = await loaded((h) =>
 			h.serve(Viewer, ({ id }, self) => {
@@ -240,7 +287,7 @@ describe("GC", () => {
 			return { reference, contract: new WeakRef(Same) };
 		})();
 		await expectCollected(contract, ...objects);
-		expect(() => reference.n.value).toThrow("app.viewer: released");
+		expect(reference.n.value).toBe(1);
 	});
 
 	it("a released reference whose state was read keeps no host", async () => {
@@ -254,6 +301,8 @@ describe("GC", () => {
 		})();
 		await expectCollected(host);
 		expect(reference.state.value).toMatchObject({ kind: "ended", error: { code: "released" } });
+		// Never read, kept as a plain value: no source, instance or batch (which keeps the host).
+		expect(reference.n.value).toBe(1);
 	});
 
 	it("a released reference whose state was read after a failure keeps neither the failure's error nor the host", async () => {
@@ -353,7 +402,7 @@ describe("release", () => {
 		expect(aborted).toHaveLength(2);
 	});
 
-	it("reads, watches and calls after the object ended carry the end's reason; the holder's own release has none", async () => {
+	it("after the object ended, reads keep its last values and watches and calls carry the end's reason; the holder's own release has none", async () => {
 		const Ended = local("app.ended", { version: 1, params: {}, members: { n: int(), m: method() } });
 		const { host } = await loaded((h) => h.serve(Ended, () => ({ n: constant(1), m: async () => null })));
 		const ended = await host.get(Ended, {}, context);
@@ -364,25 +413,19 @@ describe("release", () => {
 			const { code, reason } = error as ChordError;
 			return `${code}/${reason}`;
 		};
-		const thrown = (read: () => unknown) => {
-			try {
-				read();
-				return "no throw";
-			} catch (error) {
-				return reasonOf(error);
-			}
-		};
+		const endOf = (state: RefState) => (state.kind === "ended" ? reasonOf(state.error) : state.kind);
 		expect([
-			thrown(() => ended.n.value),
+			ended.n.value,
+			endOf(ended.state.value),
 			reasonOf(await ended.n.watch(context).catch((error: unknown) => error)),
 			reasonOf(await ended.m(context).catch((error: unknown) => error)),
-		]).toEqual(["released/ended", "released/ended", "released/ended"]);
-		expect(thrown(() => released.n.value)).toBe("released/undefined");
+		]).toEqual([1, "released/ended", "released/ended", "released/ended"]);
+		expect([released.n.value, endOf(released.state.value)]).toEqual([1, "released/undefined"]);
 	});
 });
 
 describe("remote references", () => {
-	it("have the plain members always and the grantable ones while granted; granted is empty before live, released after", async () => {
+	it("have the plain members always and the grantable ones while granted; granted is empty before live, the last after the release", async () => {
 		const Two = remote("app.two", {
 			version: 1,
 			params: {},
@@ -415,8 +458,183 @@ describe("remote references", () => {
 		const two = await host.get(Two, {}, context);
 		expect([two.n, two.bump, [...two.granted], two.m.value]).toEqual([undefined, undefined, ["export"], 1]);
 		two.release();
-		expect(() => two.granted).toThrow("app.two: released");
-		expect(() => two.n).toThrow("app.two: released");
+		expect([two.n, two.bump, [...two.granted], two.m.value]).toEqual([undefined, undefined, ["export"], 1]);
+	});
+});
+
+describe("a given member its last grant lacks, at its reference's end (ERNDL-1536)", () => {
+	const Two = remote("test.two", {
+		version: 1,
+		params: {},
+		hostAddress: () => Server(),
+		state: { n: int() },
+		ticks: { counter: { gives: ["n"] } },
+	});
+
+	/** A reference to `Two` bound without its tick, and the handle of `n` taken before its first binding. */
+	async function ungranted() {
+		const h = createHost<TestPrincipal>({ address: Server(), principal: { kind: "owner" }, onError: () => {} });
+		const facet = defineFacet<TestPrincipal>((host) =>
+			host.serve(Two, () => ({ n: () => constant(7) }), { admit: () => constant(allow({})) }),
+		);
+		await h.load([], context);
+		const ref = h.hold(Two, {}, context);
+		// Before its first binding every given member is there (slice 15 §1.4).
+		const n = ref.n!;
+		await h.reload([{ name: "@test/app", facet }], context);
+		await waitLive(ref);
+		return { h, ref, n };
+	}
+
+	// Astra, round 1: the end walked the last grant's members only, so the handle's own failure became the end's error.
+	it("read before the release, keeps its own failure after it, its getter answering undefined", async () => {
+		const { h, ref, n } = await ungranted();
+		expect(() => n.value).toThrow(/has not granted/);
+		ref.release();
+		expect(() => n.value).toThrow(/has not granted/);
+		expect(ref.n).toBeUndefined();
+		await h.close(context);
+	});
+
+	// Astra, round 1 (part C): a handle never read made no source, so the end had nothing of it to keep.
+	it("never read before the release, fails after it as it would have before", async () => {
+		const { h, ref, n } = await ungranted();
+		ref.release();
+		expect(() => n.value).toThrow('test.two has not granted "n"');
+		expect(ref.n).toBeUndefined();
+		await h.close(context);
+	});
+
+	// Opus, round 1 (part C recheck): the member's source ended with nothing kept, so what follows it read the end.
+	it("its source keeps the not-granted failure after the release, as the reference's reads do", async () => {
+		const { h, ref, n } = await ungranted();
+		const source = resolveWatchable(n)!;
+		expect(() => source.value).toThrow('test.two has not granted "n"');
+		ref.release();
+		expect(() => n.value).toThrow('test.two has not granted "n"');
+		expect(() => source.value).toThrow('test.two has not granted "n"');
+		await h.close(context);
+	});
+
+	// Astra, round 1 (part C recheck): a live object's derive wired over the member before its tick was taken back.
+	it("a live derive over it keeps the not-granted failure when the reference ends", async () => {
+		const Leaf = remote("test.leaf", {
+			version: 1,
+			params: {},
+			hostAddress: () => Server(),
+			state: { n: int() },
+			ticks: { counter: { gives: ["n"] } },
+		});
+		const Reader = local("test.reader", { version: 1, params: {}, members: { plus: int() } });
+		const Prefs = local("test.prefs", { version: 1, params: {}, members: { on: bool(), off: method() } });
+		const h = createHost<TestPrincipal>({ address: Server(), principal: { kind: "owner" }, onError: () => {} });
+		let dep!: Reference<typeof Leaf>;
+		const facet = defineFacet<TestPrincipal>((f) => {
+			f.serve(Prefs, (_, self) => {
+				const on = self.writable(true);
+				return {
+					on: self.derive([on], ([value]) => value),
+					off: async () => {
+						on.set(false);
+						return null;
+					},
+				};
+			});
+			f.serve(Leaf, () => ({ n: () => constant(7) }), {
+				admit: (_, __, self) =>
+					self.derive([self.get(Prefs, {}).on], ([on]) => (on ? allow({ granted: ["counter"] }) : allow({}))),
+			});
+			f.serve(Reader, (_, self) => {
+				dep = self.get(Leaf, {});
+				return { plus: self.derive([dep.n!], ([n]) => n + 1) };
+			});
+		});
+		try {
+			await h.load([{ name: "@test/app", facet }], context);
+			const reader = await h.get(Reader, {}, context);
+			const n = dep.n!;
+			expect(reader.plus.value).toBe(8);
+			await (await h.get(Prefs, {}, context)).off(context);
+			await waitFor(() => expect(dep.state.value.kind === "live" && dep.n === undefined).toBe(true));
+			expect(() => reader.plus.value).toThrow('test.leaf has not granted "n"');
+			dep.release();
+			expect(reader.state.value.kind).toBe("live");
+			expect(() => n.value).toThrow('test.leaf has not granted "n"');
+			expect(() => reader.plus.value).toThrow('test.leaf has not granted "n"');
+		} finally {
+			await h.close(context);
+		}
+	});
+
+	// Astra, round 1 (recheck 2): the not-granted error made at the end kept the closed host through its stack's frames.
+	it("a released re-exposure of it keeps the not-granted failure but not the closed host (GC)", async () => {
+		const Leaf = remote("test.leaf", {
+			version: 1,
+			params: {},
+			hostAddress: () => Server(),
+			state: { n: int() },
+			ticks: { counter: { gives: ["n"] } },
+		});
+		const Reader = local("test.reader", { version: 1, params: {}, members: { plus: int() } });
+		const Prefs = local("test.prefs", { version: 1, params: {}, members: { on: bool(), off: method() } });
+		const { reader, closed } = await (async () => {
+			const h = createHost<TestPrincipal>({ address: Server(), principal: { kind: "owner" }, onError: () => {} });
+			let dep!: Reference<typeof Leaf>;
+			const facet = defineFacet<TestPrincipal>((f) => {
+				f.serve(Prefs, (_, self) => {
+					const on = self.writable(true);
+					return {
+						on: self.derive([on], ([value]) => value),
+						off: async () => {
+							on.set(false);
+							return null;
+						},
+					};
+				});
+				f.serve(Leaf, () => ({ n: () => constant(7) }), {
+					admit: (_, __, self) =>
+						self.derive([self.get(Prefs, {}).on], ([on]) => (on ? allow({ granted: ["counter"] }) : allow({}))),
+				});
+				f.serve(Reader, (_, self) => {
+					dep = self.get(Leaf, {});
+					return { plus: dep.n! };
+				});
+			});
+			try {
+				await h.load([{ name: "@test/app", facet }], context);
+				const reader = await h.get(Reader, {}, context);
+				expect(reader.plus.value).toBe(7);
+				await (await h.get(Prefs, {}, context)).off(context);
+				await waitFor(() => expect(dep.state.value.kind === "live" && dep.n === undefined).toBe(true));
+				dep.release();
+				reader.release();
+				return { reader, closed: new WeakRef(h) };
+			} finally {
+				await h.close(context);
+			}
+		})();
+		await expectCollected(closed);
+		expect(() => reader.plus.value).toThrow('test.leaf has not granted "n"');
+	});
+
+	// Astra, round 1 (part C recheck): denied on its first admission, it never had a live grant that could lack a member.
+	it("a reference never live (denied first) has no last grant: a handle reads the end's error", async () => {
+		const h = createHost<TestPrincipal>({ address: Server(), principal: { kind: "owner" }, onError: () => {} });
+		const facet = defineFacet<TestPrincipal>((f) =>
+			f.serve(Two, () => ({ n: () => constant(7) }), { admit: () => constant(deny("not admitted")) }),
+		);
+		try {
+			await h.load([], context);
+			const ref = h.hold(Two, {}, context);
+			const n = ref.n!;
+			await h.reload([{ name: "@test/app", facet }], context);
+			await waitFor(() => expect(ref.state.value.kind).toBe("failed"));
+			expect(() => n.value).toThrow("not admitted");
+			ref.release();
+			expect(() => n.value).toThrow("test.two: released");
+		} finally {
+			await h.close(context);
+		}
 	});
 });
 
@@ -625,7 +843,7 @@ describe("keyed state members (slice 6a §12)", () => {
 		await host.close(context);
 	});
 
-	it("a retained released factory reference keeps no provider: its at(key) drops the source", async () => {
+	it("a retained released factory reference keeps no provider: its at(key) keeps the last value, not the source", async () => {
 		const from = chordObjects.length;
 		const { host, store, refs, pinned } = await notes();
 		await store.write({ id: "a", title: "x" }, context);
@@ -636,7 +854,23 @@ describe("keyed state members (slice 6a §12)", () => {
 		// The factory's reference and its at(key) are still held here (and by the host's factory).
 		expect(refs).toHaveLength(1);
 		await expectCollected(...chordObjects.slice(from));
-		expect(() => (pinned[0] as unknown as { value: unknown }).value).toThrow("released");
+		const at = pinned[0] as unknown as Watchable<unknown>;
+		// A read of what it kept makes no error (Astra, round 1: the released error was made for every read).
+		let made = 0;
+		Object.defineProperty(ChordError.prototype, "name", {
+			configurable: true,
+			set() {
+				made++;
+			},
+		});
+		try {
+			expect(at.value).toEqual({ title: "x" });
+			expect(at.value).toEqual({ title: "x" });
+		} finally {
+			Reflect.deleteProperty(ChordError.prototype, "name");
+		}
+		expect(made).toBe(0);
+		expect(await rejection(at.watch(context))).toMatchObject({ code: "released" });
 	});
 
 	/** Serves `NoteStore` over `definition` (persisted) on `store`, and views pinning one key each. */
@@ -1482,7 +1716,7 @@ describe("a hold's declared follow set (ERNDL-1476)", () => {
 		await w.close();
 	});
 
-	it("is the reference's for its life: its watches closing let go of nothing, its release of everything", async () => {
+	it("is the reference's for its life: its watches closing let go of nothing, its release of everything but the last value", async () => {
 		const w = await world();
 		const ref = await w.client.get(Panel, {}, context, { follow: ["rows"] });
 		const watch = await ref.rows.watch(context);
@@ -1491,7 +1725,21 @@ describe("a hold's declared follow set (ERNDL-1476)", () => {
 		expect(ref.rows.value).toBe(7);
 		expect(w.sent.filter((kind) => kind === "follow")).toEqual([]);
 		ref.release();
-		expect(() => ref.rows.value).toThrow();
+		// Followed when it ended: its last value stays readable; nothing follows it any more.
+		expect(ref.rows.value).toBe(7);
+		expect(() => followMembers(ref, ["rows"])).toThrow("released");
+		await w.close();
+	});
+
+	it("a followed member not followed through its reference when it ends keeps no value: its read throws the end", async () => {
+		const w = await world();
+		// Another reference sharing the hold follows it: the replica has a value, which is not this reference's.
+		const other = await w.client.get(Panel, {}, context, { follow: ["rows"] });
+		const ref = await w.client.get(Panel, {}, context);
+		ref.release();
+		expect(() => ref.rows.value).toThrow("released");
+		expect(other.rows.value).toBe(7);
+		other.release();
 		await w.close();
 	});
 
@@ -1715,7 +1963,7 @@ describe("a hold's declared follow set (ERNDL-1476)", () => {
 	});
 
 	// Astra, round 3, should 3: a denial dropped the binding and kept the replica a joiner had waited for.
-	it("a denial discards the replica a joiner waited for: collected while the plain holder lives (GC)", async () => {
+	it("a denial keeps the replica a joiner waited for as a last value: collected once its last holder goes (GC)", async () => {
 		const { client, peer } = await rawProvider();
 		const Rows = remote("test.denied-wait", {
 			version: 1,
@@ -1744,6 +1992,8 @@ describe("a hold's declared follow set (ERNDL-1476)", () => {
 			joiner.release();
 			await transported();
 			expect(waited).toBeDefined();
+			// The denied binding keeps its replicas as last values, as any failed one: they go with its last holder.
+			plain.release();
 			await expectCollected(waited!);
 		} finally {
 			FirstOutcomes.prototype.has = has;

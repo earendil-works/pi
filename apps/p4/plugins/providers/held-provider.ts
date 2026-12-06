@@ -7,16 +7,23 @@
 // `authorize` gives at that request (as the agent: Use taken back refuses the next request; the value lives in memory
 // for that request only). A model no longer held is refused, never sent.
 
-import { type Api, BACKGROUND_CONTEXT, type Model, PluginError, type Provider } from "@earendil-works/p4/v1";
+import {
+	type Api,
+	BACKGROUND_CONTEXT,
+	type KindName,
+	type Model,
+	PluginError,
+	type Provider,
+} from "@earendil-works/p4/v1";
 import { type InterfaceHeld, lazyStream } from "@earendil-works/p4/v1/worker";
-import type { ModelProviderV1 } from "./contract.ts";
+import { type ModelProviderV1, NOT_OFFERED, type ProviderId } from "./contract.ts";
 
 /** What a held provider reads of the session: its definitions now, and its kind's request code (loaded once). */
 export type ProviderSource = {
-	/** Thing `thing`'s models as fetched, under the thing's id (the same array while they are unchanged). */
-	readonly models: (thing: string) => readonly Model<Api>[];
+	/** Model provider `provider`'s models as fetched, under its id (the same array while they are unchanged). */
+	readonly models: (provider: ProviderId) => readonly Model<Api>[];
 	/** The request code of kind `kind`: pi-ai's provider, loaded at its first use. */
-	readonly code: (kind: string) => Promise<Provider>;
+	readonly code: (kind: KindName) => Promise<Provider>;
 };
 
 /** Model provider `held`'s provider: see the file's head. */
@@ -38,7 +45,7 @@ export function heldProvider(held: InterfaceHeld<typeof ModelProviderV1>, source
 				const provider = await source.code(kind);
 				const now = source.models(thing).find(({ id }) => id === model.id);
 				if (now === undefined)
-					throw new PluginError("providers.notOffered", `providers: ${thing} offers no model ${model.id}`);
+					throw new PluginError(NOT_OFFERED, `providers: ${thing} offers no model ${model.id}`);
 				// The request's own address kept: pi-ai lays the auth's per-credential endpoint over it (Copilot's).
 				return run(provider, { ...now, baseUrl: model.baseUrl, provider: provider.id });
 			},

@@ -17,7 +17,7 @@ describe("the Rename field", { skip: BROWSER_SKIP }, () => {
 		const w = await pageWorld();
 		try {
 			await w.recordFrames();
-			await w.probe("person", { p: w.page.as.id });
+			await w.probe("person", { p: w.page.as.person });
 			const browser = w.page.browser;
 			await w.shows(INPUT);
 			await browser.type(INPUT, " Marie");
@@ -40,7 +40,7 @@ describe("the Rename field", { skip: BROWSER_SKIP }, () => {
 	it("shows a refused rename under the field and keeps the draft", async () => {
 		const w = await pageWorld();
 		try {
-			await w.probe("person", { p: w.page.as.id });
+			await w.probe("person", { p: w.page.as.person });
 			const browser = w.page.browser;
 			await w.shows(INPUT);
 			// Past the name's bound (200): the server refuses it.

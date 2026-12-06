@@ -15,59 +15,63 @@ import {
 	bool,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	defineMark,
-	defineWorkspace,
 	obj,
+	plugin,
 	type Reference,
 	until,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { serveMarks, workspaceServer } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore, WorkspaceKinds } from "../contract.server.ts";
-import { type Party, partyKey, type Source } from "../contract.ts";
+import { type Party, partyKey, type Source, sessionOf } from "../contract.ts";
+import { NO_PARENT } from "../tables.ts";
 import { TreeWrites } from "../tree.ts";
 import type { World as TheWorld } from "../world.ts";
 import { Board, FIXED_FACET, Fixture, resetFixed, TestLeaf, TestRoom, TestSession } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
-const Pinned = defineMark("test.pinned", bool(), false);
+const testNames = plugin("test");
+
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+const Pinned = testNames.mark("pinned", bool(), false);
 const MARKS = { name: "p4-test-marks", facet: defineFacet((host) => serveMarks(host, [Pinned])) };
 /** A workspace kind that holds workspaces and has a session's agents (a coordinator's). */
-const AgentContainer = defineWorkspace("test.cohort", { leaf: false, agent: true, makers: "anyone", input: obj({}) });
+const AgentContainer = testNames.workspace("cohort", { leaf: false, agent: true, makers: "anyone", input: obj({}) });
 const COHORT = { name: "p4-test-cohort", facet: defineFacet((host) => workspaceServer(host, AgentContainer, {})) };
 
 let w: World;
 let engine: TheWorld;
 let store: Reference<typeof ThingsStore>;
-let pi: string;
+let pi: WorkspaceId;
 
 beforeEach(async () => {
 	({ w, engine } = await worldWithEngine(context, [MARKS, COHORT]));
 	store = await w.host.get(ThingsStore, {}, context);
-	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 });
 
 afterEach(() => w.close(context));
 
 /** A workspace of kind `kind` (plain) under `parent`. */
-const workspace = (parent: string, name: string, kind = "things.plain") =>
-	store.makeWorkspace({ kind, workspace: parent, name, input: {}, by: BY }, context);
+const workspace = (parent: WorkspaceId, name: string, kind = "@earendil-works/p4-things.plain") =>
+	store.makeWorkspace({ kind: ids.kind(kind), workspace: parent, name, input: {}, by: BY }, context);
 
 /** A board made in `workspace`. */
 const board = (where: string, name: string) =>
-	store.make({ kind: Board.name, name, workspace: where, input: {}, by: BY }, context);
+	store.make({ kind: Board.name, name, workspace: ids.workspace(where), input: {}, by: BY }, context);
 
 /** A person put into `where`; their party. */
 async function person(name: string, where: string): Promise<Party & { kind: "person" }> {
 	const party = { kind: "person", person: await store.createPerson({ name, madeBy: BY }, context) } as const;
-	await store.putParty({ workspace: where, party, source: BY }, context);
+	await store.putParty({ workspace: ids.workspace(where), party, source: BY }, context);
 	return party;
 }
 
 /** Archives (`archived`) or restores `thing` through `parent`, as server code. */
-const archive = (parent: string, thing: string, archived = true) =>
-	store.setArchived({ parent, thing, archived }, context);
+const archive = (parent: WorkspaceId, workspace: WorkspaceId, archived = true) =>
+	store.setArchived({ parent, workspace, archived }, context);
 
 /** The `archivedAt` of the rows of things store table `table` that `match` picks, as the file has them. */
 function valuesOf(table: string, match: (row: Record<string, unknown>) => boolean): number[] {
@@ -88,7 +92,7 @@ describe("one archive, one value", () => {
 		const team = await workspace(pi, "Team");
 		const kids = await workspace(team, "Kids");
 		const session = await workspace(kids, "S", TestLeaf.name);
-		const agent: Party = { kind: "agent", session };
+		const agent: Party = { kind: "agent", session: sessionOf(session) };
 		const ada = await person("Ada", team);
 		const plan = await board(kids, "Plan");
 		const shared = await board(pi, "Shared");
@@ -178,8 +182,8 @@ describe("one archive, one value", () => {
 		const s1 = await workspace(y, "S1", TestLeaf.name);
 		const s2 = await workspace(y, "S2", TestLeaf.name);
 		// S1's agent put in at Y: a row at Y that S1's archive takes, not Y's.
-		const agentAtY = partyKey({ kind: "agent", session: s1 });
-		await store.putParty({ workspace: y, party: { kind: "agent", session: s1 }, source: BY }, context);
+		const agentAtY = partyKey({ kind: "agent", session: sessionOf(s1) });
+		await store.putParty({ workspace: y, party: { kind: "agent", session: sessionOf(s1) }, source: BY }, context);
 		const atY = (row: Record<string, unknown>) => row.workspace === y && row.partyKey === agentAtY;
 		// A mark on S1: S1's archive takes it, Y's restore leaves it.
 		const ada = await person("Ada", y);
@@ -299,13 +303,13 @@ describe("around an archive", () => {
 		await archive(team, kids);
 		await store.removeWorkspace({ workspace: team }, context);
 		await eventually(
-			() => w.runs("things.remove"),
+			() => w.runs("@earendil-works/p4-things.remove"),
 			(n) => n === 0,
 		);
 		const gone = new Set([team, kids, inner]);
-		assert.ok(!w.rows("workspaces").some((row) => gone.has(String(row.workspace))));
-		assert.ok(!w.rows("links").some((row) => gone.has(String(row.workspace))));
-		assert.ok(!w.rows("workspace-members").some((row) => gone.has(String(row.workspace))));
+		assert.ok(!w.rows("workspaces").some((row) => gone.has(ids.workspace(String(row.workspace)))));
+		assert.ok(!w.rows("links").some((row) => gone.has(ids.workspace(String(row.workspace)))));
+		assert.ok(!w.rows("workspace-members").some((row) => gone.has(ids.workspace(String(row.workspace)))));
 		assert.ok(!w.rows("things").some((row) => row.thing === plan));
 	});
 
@@ -334,7 +338,7 @@ describe("around an archive", () => {
 		await store.unlink({ workspace: team, thing: notes }, context);
 		await store.removeWorkspace({ workspace: club }, context);
 		await eventually(
-			() => w.runs("things.remove"),
+			() => w.runs("@earendil-works/p4-things.remove"),
 			(n) => n === 0,
 		);
 		assert.deepEqual(
@@ -382,7 +386,7 @@ describe("a row's stamp is the archive that holds it out (Astra, round 8)", () =
 	it("restoring one of two archives leaves out a row the other still holds: a session's agent put in a sibling", async () => {
 		const a = await workspace(pi, "A", TestLeaf.name);
 		const b = await workspace(pi, "B");
-		const agent: Party = { kind: "agent", session: a };
+		const agent: Party = { kind: "agent", session: sessionOf(a) };
 		const inB = (row: Record<string, unknown>) => row.workspace === b && row.partyKey === partyKey(agent);
 		await store.putParty({ workspace: b, party: agent, source: BY }, context);
 		await archive(pi, a);
@@ -398,7 +402,7 @@ describe("a row's stamp is the archive that holds it out (Astra, round 8)", () =
 	it("restoring the sibling first leaves out the row its archived session holds, and the session's restore brings it", async () => {
 		const a = await workspace(pi, "A", TestLeaf.name);
 		const b = await workspace(pi, "B");
-		const agent: Party = { kind: "agent", session: a };
+		const agent: Party = { kind: "agent", session: sessionOf(a) };
 		const inB = (row: Record<string, unknown>) => row.workspace === b && row.partyKey === partyKey(agent);
 		await store.putParty({ workspace: b, party: agent, source: BY }, context);
 		await archive(pi, b);
@@ -428,7 +432,7 @@ describe("a restore is one computation: a row of an archive it involves comes ba
 			const team = await workspace(pi, "Team");
 			const a = await workspace(team, "A", TestSession.name);
 			const b = await workspace(team, "B");
-			const agent: Party = { kind: "agent", session: a };
+			const agent: Party = { kind: "agent", session: sessionOf(a) };
 			const key = partyKey(agent);
 			await store.putParty({ workspace: b, party: agent, source: BY }, context);
 			await store.setTicks(
@@ -459,8 +463,8 @@ describe("a restore is one computation: a row of an archive it involves comes ba
 		const inside = await workspace(team, "Inside");
 		const s = await workspace(team, "S", TestSession.name);
 		const other = await workspace(pi, "Other");
-		const sAgent: Party = { kind: "agent", session: s };
-		const teamAgent: Party = { kind: "agent", session: team };
+		const sAgent: Party = { kind: "agent", session: sessionOf(s) };
+		const teamAgent: Party = { kind: "agent", session: sessionOf(team) };
 		await store.putParty({ workspace: inside, party: sAgent, source: BY }, context);
 		await store.putParty({ workspace: other, party: teamAgent, source: BY }, context);
 		await drained();
@@ -496,7 +500,10 @@ describe("a restore is one computation: a row of an archive it involves comes ba
 			for (let i = 0; i < n; i++) {
 				const session = await workspace(project, `S${i}`, TestSession.name);
 				const destination = await workspace(elsewhere, `B${i}`);
-				await store.putParty({ workspace: destination, party: { kind: "agent", session }, source: BY }, context);
+				await store.putParty(
+					{ workspace: destination, party: { kind: "agent", session: sessionOf(session) }, source: BY },
+					context,
+				);
 			}
 			await drained();
 			await archive(pi, project);
@@ -533,7 +540,7 @@ describe("a restore is one computation: a row of an archive it involves comes ba
 			for (let i = 0; i < n; i++) chain.push(await workspace(chain.at(-1)!, `W${n}.${i}`));
 			await drained();
 			for (let i = n; i > 0; i--) await archive(chain[i - 1]!, chain[i]!);
-			const ids = new Set(chain.slice(1));
+			const idList = new Set(chain.slice(1));
 			const db = new DatabaseSync(":memory:");
 			const statement = Object.getPrototypeOf(db.prepare("select 1"));
 			let keys = 0;
@@ -544,7 +551,8 @@ describe("a restore is one computation: a row of an archive it involves comes ba
 						if (typeof value !== "string" || !value.startsWith("[")) continue;
 						const listed: unknown = JSON.parse(value);
 						if (!Array.isArray(listed)) continue;
-						for (const id of listed) if (typeof id === "string" && ids.has(id.replace(/^agent\//, ""))) keys++;
+						for (const id of listed)
+							if (typeof id === "string" && idList.has(ids.workspace(id.replace(/^agent\//, "")))) keys++;
 					}
 					return original.apply(this, params);
 				});
@@ -569,7 +577,7 @@ describe("a fixed thing archived with its workspace", () => {
 		({ w, engine } = await worldWithEngine(context, [MARKS, COHORT, FIXED_FACET]));
 		store = await w.host.get(ThingsStore, {}, context);
 		await until(await w.host.registry(WorkspaceKinds, context), (kinds) => kinds.has(TestRoom.name), context);
-		pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 		resetFixed();
 		const team = await workspace(pi, "Team");
 		const ada = await person("Ada", team);
@@ -577,7 +585,7 @@ describe("a fixed thing archived with its workspace", () => {
 			{ kind: TestRoom.name, name: "Room", workspace: team, input: {}, by: ada },
 			context,
 		);
-		const fixture = String(w.rows("things").find((row) => row.kind === Fixture.name)?.thing);
+		const fixture = ids.thing(String(w.rows("things").find((row) => row.kind === Fixture.name)?.thing));
 		/** What `promise` ends in: `made`, or its rejection's text. */
 		const refused = (promise: Promise<unknown>) =>
 			promise.then(
@@ -606,9 +614,12 @@ describe("a fixed thing archived with its workspace", () => {
 		assert.equal(caches().things.get({ thing: fixture })?.fixed, true);
 		assert.deepEqual(onDisk(), [1, false, [room]]);
 		// Still fixed for good: no link elsewhere, no unlink, no move.
-		assert.match(await refused(store.link({ workspace: team, thing: fixture }, context)), /fixed/);
-		assert.match(await refused(store.unlink({ workspace: room, thing: fixture }, context)), /fixed/);
-		assert.match(await refused(store.move({ workspace: team, from: room, thing: fixture }, context)), /fixed/);
+		assert.match(await refused(store.link({ workspace: team, thing: ids.thing(fixture) }, context)), /fixed/);
+		assert.match(await refused(store.unlink({ workspace: room, thing: ids.thing(fixture) }, context)), /fixed/);
+		assert.match(
+			await refused(store.move({ workspace: team, from: room, thing: ids.thing(fixture) }, context)),
+			/fixed/,
+		);
 		assert.deepEqual(onDisk(), [1, false, [room]]);
 	});
 });
@@ -620,10 +631,11 @@ describe("whether a workspace of a kind exists, not removed", () => {
 		assert.equal(await store.hasWorkspaceOfKind({ kind: AgentContainer.name }, context), true);
 		await archive(team, cohort);
 		assert.equal(await store.hasWorkspaceOfKind({ kind: AgentContainer.name }, context), true);
-		assert.equal(await store.hasWorkspaceOfKind({ kind: "test.none" }, context), false);
+		assert.equal(await store.hasWorkspaceOfKind({ kind: ids.kind("test.none") }, context), false);
 	});
 
-	// Astra, coding round-1 recheck: a line below a removed workspace, its subtree cut and not swept yet, is no workspace.
+	// Astra, coding round-1 recheck: a line below a removed workspace, its subtree cut and not swept yet, is no
+	// workspace.
 	it("doesn't count one below a removed workspace before the sweep, and finds a later one that stands", async (t) => {
 		const team = await workspace(pi, "Team");
 		const gone = await workspace(team, "Gone", AgentContainer.name);

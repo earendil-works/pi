@@ -5,14 +5,15 @@
 
 import type { Context } from "@earendil-works/chord/context";
 import { ThingsStore } from "../../../plugins/things/contract.server.ts";
+import type { WorkspaceId } from "./ids.ts";
 import type { PagePerson } from "./open-page.ts";
 import type { TestServer } from "./testing.ts";
 
 /** The machine's owner, as a link or a page signs in: `openPage({ as: owner, … })`. */
 export function owner(server: Pick<TestServer, "host">, context: Context): Promise<PagePerson> {
 	return server.host.root(async (ctx) => {
-		const { person: id, name } = await (await ctx.get(ThingsStore, {})).machineOwner({}, ctx);
-		return { kind: "person", id, name };
+		const { person, name } = await (await ctx.get(ThingsStore, {})).machineOwner({}, ctx);
+		return { kind: "person", person, name };
 	}, context);
 }
 
@@ -25,16 +26,16 @@ const MANUAL = { kind: "manual" } as const;
  */
 export function person(
 	server: Pick<TestServer, "host">,
-	args: { readonly name: string; readonly in?: readonly string[] },
+	args: { readonly name: string; readonly in?: readonly WorkspaceId[] },
 	context: Context,
 ): Promise<PagePerson> {
 	const { name, in: workspaces = [] } = args;
 	return server.host.root(async (ctx) => {
 		const store = await ctx.get(ThingsStore, {});
-		const id = await store.createPerson({ name, madeBy: MANUAL }, ctx);
+		const person = await store.createPerson({ name, madeBy: MANUAL }, ctx);
 		for (const workspace of workspaces) {
-			await store.putParty({ workspace, party: { kind: "person", person: id }, source: MANUAL }, ctx);
+			await store.putParty({ workspace, party: { kind: "person", person }, source: MANUAL }, ctx);
 		}
-		return { kind: "person", id, name };
+		return { kind: "person", person, name };
 	}, context);
 }

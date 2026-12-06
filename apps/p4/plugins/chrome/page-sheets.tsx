@@ -56,7 +56,7 @@ export function PlacesSheet(props: {
 					<Entry
 						data={{
 							"data-switcher-app": entry.app.app,
-							...(entry.kind === "root" ? { "data-switcher-root": entry.root.id } : {}),
+							...(entry.kind === "root" ? { "data-switcher-root": entry.root.workspace } : {}),
 						}}
 						href={href(entry.path)}
 						key={entry.key}
@@ -102,13 +102,18 @@ export function PlacesSheet(props: {
 							{crumbs.path.map((row, index) => {
 								const path = crumbPath(crumbs, index);
 								return path === undefined ? (
-									<SideNavigation.Item key={row.id}>
-										<span className={styles.inert} data-crumb-inert={row.id}>
+									<SideNavigation.Item key={row.workspace}>
+										<span className={styles.inert} data-crumb-inert={row.workspace}>
 											{row.name}
 										</span>
 									</SideNavigation.Item>
 								) : (
-									<Entry data={{ "data-crumb": row.id }} href={href(path)} key={row.id} path={path}>
+									<Entry
+										data={{ "data-crumb": row.workspace }}
+										href={href(path)}
+										key={row.workspace}
+										path={path}
+									>
 										{row.name}
 									</Entry>
 								);

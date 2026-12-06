@@ -9,6 +9,7 @@
 // app shows that turns unreadable at the address it drew (its target, path, app and piece: archived while shown) stays
 // in the app, which shows it "Not available" itself (target §21), and comes back there once it is readable again.
 
+import type { WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	homePath,
 	navigate,
@@ -66,7 +67,7 @@ function shows(page: AppPage, route: Route): boolean {
 	if (route.face.kind !== "app" || route.face.app !== page.app.app) return false;
 	return (
 		sameIds(
-			page.path.map((row) => row.id),
+			page.path.map((row) => row.workspace),
 			route.path,
 		) && sameIds(page.piece, route.piece)
 	);
@@ -97,7 +98,7 @@ type AppPage = Extract<PageShown, { readonly kind: "app" }>;
 /** The app drawing the main area, its changes at the same path (or home) with its id pinned. */
 function App({ page }: { readonly page: AppPage }) {
 	const { app, target, path } = page;
-	const ids = useMemo(() => path.map(({ id }) => id), [path]);
+	const ids = useMemo(() => path.map(({ workspace }) => workspace), [path]);
 	const onPiece = useCallback<OnPiece>(
 		(next, how) => step(target === undefined ? homePath(next, app.app) : at(ids, target, app, next), how),
 		[ids, target, app],
@@ -107,7 +108,7 @@ function App({ page }: { readonly page: AppPage }) {
 }
 
 /** `target`'s address at path `ids` drawn by `app`, with `piece`. */
-function at(ids: readonly string[], target: Target, app: RegisteredApp, piece: readonly string[]): string {
+function at(ids: readonly WorkspaceId[], target: Target, app: RegisteredApp, piece: readonly string[]): string {
 	return targetPath(ids, target, { kind: "app", app: app.app }, piece);
 }
 
@@ -115,12 +116,12 @@ function at(ids: readonly string[], target: Target, app: RegisteredApp, piece: r
 function Shown({ page }: { readonly page: Extract<PageShown, { readonly kind: "target" }> }) {
 	const { target, face, content, path } = page;
 	const view = face.kind === "view" ? face.view : undefined;
-	const ids = useMemo(() => path.map(({ id }) => id), [path]);
+	const ids = useMemo(() => path.map(({ workspace }) => workspace), [path]);
 	const onPiece = useCallback<OnPiece>(
 		(piece, how) => step(targetPath(ids, target, view === undefined ? NONE : { kind: "view", view }, piece), how),
 		[ids, target, view],
 	);
-	switch (content.of) {
+	switch (content.kind) {
 		case "view":
 			return <HostedShown target={target} shown={content.shown} piece={content.piece} onPiece={onPiece} />;
 		case "settings":

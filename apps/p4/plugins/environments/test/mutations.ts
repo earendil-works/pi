@@ -71,15 +71,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the picker lists only things of a kind implementing the machine interface",
 		file: `${E}/machines.ts`,
-		find: ".filter(([, answer]) => answer.implements === MachineV1.name)",
-		replace: "",
+		find: "idOf(MachineV1, { thing: thing as ThingId, kind, implements: face })",
+		replace: "(thing as MachineId)",
 		tests: MACHINES,
 	},
 	{
 		rule: "a row's usable is the machine rule's answer",
 		file: `${E}/machines.ts`,
-		find: "usable: machineAvailable(caller, answer),",
-		replace: "usable: true,",
+		find: "const usable = machineAvailable(caller, answer);",
+		replace: "const usable = true;",
 		tests: MACHINES,
 	},
 	{
@@ -99,7 +99,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the picker's rows are in id order",
 		file: `${E}/machines.ts`,
-		find: ".sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))",
+		find: ".sort((a, b) => (a.machine < b.machine ? -1 : a.machine > b.machine ? 1 : 0))",
 		replace: "",
 		tests: MACHINES,
 		fails: "the machines by id",
@@ -184,9 +184,9 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a location's folder is a full path",
-		file: "plugins/harness/contract.ts",
-		find: 'folder: str({ min: 1, max: 4096, pattern: "^/" })',
-		replace: "folder: str({ min: 1, max: 4096 })",
+		file: "src/api/v1/ids.ts",
+		find: 'str<FolderPath>({ min: 1, max: 4096, pattern: "^/" })',
+		replace: "str<FolderPath>({ min: 1, max: 4096 })",
 		tests: LOCATION,
 	},
 ];

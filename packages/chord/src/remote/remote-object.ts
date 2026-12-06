@@ -1,10 +1,10 @@
 // An object held over a link (§7): what the remote references of this host with one sharing key are bound to, across
 // the links of its path (the parent, or a route address); one hold for all of them (decision "References share one wire
-// hold"). Its state, the replicas of the members its last binding was granted (kept while its link is down), the nodes
-// its events arrive at (decision "Events: fire-and-forget members"), its bindings (each reference's own release, calls
-// and seen members), its hold on the path's current link and calls through it: its hold in a `chord.hold` span until
-// bound (shared work: a root on the host's adapter), each call in a `chord.call` span, their carriers on the wire
-// (slice 9).
+// hold"). Its state, the replicas of the members its last binding was granted (kept while its link is down, failed or
+// denied: its references' last values), the nodes its events arrive at (decision "Events: fire-and-forget members"),
+// its bindings (each reference's own release, calls and seen members), its hold on the path's current link and calls
+// through it: its hold in a `chord.hold` span until bound (shared work: a root on the host's adapter), each call in a
+// `chord.call` span, their carriers on the wire (slice 9).
 
 import type { TelemetryCarrier, TelemetryContext, TelemetrySpan } from "@earendil-works/pi-telemetry";
 import { BACKGROUND_CONTEXT, type Context, withTelemetry } from "../context/index.ts";
@@ -312,7 +312,7 @@ export class RemoteObject implements Target {
 		return this.#lastFailure;
 	}
 
-	/** What its last binding was granted (kept while loading or failed); none before the first and once denied. */
+	/** What its last binding was granted (kept while loading, failed or denied); none before the first. */
 	get granted(): ReadonlySet<string> {
 		return this.#bound?.granted ?? NO_GRANTS;
 	}
@@ -473,12 +473,6 @@ export class RemoteObject implements Target {
 		return unseen;
 	}
 
-	/** Drops its binding (denied, or ended): no reference waits for a first outcome of its replicas any more. */
-	#discardBinding(): void {
-		this.#firsts?.end();
-		this.#bound = undefined;
-	}
-
 	/** How many values the replica of `member` took; `undefined` without one. */
 	generationOf(member: string): number | undefined {
 		return this.#bound?.replicas.get(member)?.generation;
@@ -556,8 +550,8 @@ export class RemoteObject implements Target {
 
 	/**
 	 * Its route's admission holds it back with `cause` (slice 14 §2.3): released at its provider when it is held there
-	 * (its calls reject, `forbidden/revoked` for a denial), and `failed` with the cause; a denial drops its replicas.
-	 * It stays on its path: an allow holds it again.
+	 * (its calls reject, `forbidden/revoked` for a denial), and `failed` with the cause; its replicas stay as its
+	 * references' last values. It stays on its path: an allow holds it again.
 	 */
 	withheld(cause: FailureCause): void {
 		const side = this.#side;
@@ -566,7 +560,6 @@ export class RemoteObject implements Target {
 		side?.release(this.#holdId, cause.kind === "denied" ? revoked(this.label, error) : error);
 		this.#lastFailure = error;
 		this.#held("failed", error);
-		if (cause.kind === "denied") this.#discardBinding();
 		if (this.#state.kind !== "ended") this.#move({ kind: "failed", cause, retryAt: undefined });
 	}
 
@@ -640,11 +633,8 @@ export class RemoteObject implements Target {
 			if (replica !== undefined) return { kind: "live", source: replica, instance: bound };
 			return { kind: "lacking", error: lacking(this.label, this.contract, member, "state member") };
 		}
-		if (state.kind === "failed") {
-			const { kind, error } = state.cause;
-			if (kind === "denied") return { kind: "denied", error };
-			return { kind: "failed", error, last: replica, instance: bound };
-		}
+		// A denial too: its references keep their last values, their calls reject.
+		if (state.kind === "failed") return { kind: "failed", error: state.cause.error, last: replica, instance: bound };
 		return { kind: "loading", last: replica, instance: bound };
 	}
 
@@ -949,15 +939,14 @@ export class RemoteObject implements Target {
 	/**
 	 * `failed`: the provider's object failed and no attempt runs (`retryIn`: the rest of its backoff window), or the hold
 	 * is unbound there or its object parked on a failed dependency (`waiting`), each new cause a new message. On a bound
-	 * hold it unbinds it (slice 7b, model §5): the members keep their last values until the next `bound`. `denied` (an
-	 * admission refused this hold's caller, slice 14 §2.2) drops its replicas: no value of it stays readable here.
+	 * hold it unbinds it (slice 7b, model §5): the members keep their last values until the next `bound`, also for
+	 * `denied` (an admission refused this hold's caller, slice 14 §2.2), whose calls reject.
 	 */
 	failed(message: Extract<Message, { readonly kind: "failed" }>): void {
 		// A plugin's error a provider failed with is this object's failure, as a ChordError.
 		const error = asChordError(errorFromWire(message.cause.error), this.label);
 		this.#lastFailure = error;
 		this.#held("failed", error);
-		if (message.cause.kind === "denied") this.#discardBinding();
 		const retryAt = message.retryIn === undefined ? undefined : Date.now() + message.retryIn;
 		this.#move({ kind: "failed", cause: { kind: message.cause.kind, error }, retryAt });
 	}
@@ -1083,27 +1072,40 @@ export class RemoteObject implements Target {
 
 	/**
 	 * `gone`, or the host closes: every reference ends, their calls reject with `error`. The bindings are taken and the
-	 * object ends first, so each ends exactly once whatever ending one does.
+	 * object ends first, so each ends exactly once whatever ending one does; its binding goes after them, so each keeps
+	 * its last values read from the replicas (`followed`), as references on the object's host read its sealed instance.
 	 */
 	lost(error: ChordError): void {
 		const bindings = this.#bindings.list();
 		this.#unpublish();
 		this.#side?.forget(this.#holdId, error);
-		this.#end(error);
+		this.#markEnded(error);
 		for (const binding of bindings) binding.end(error);
+		this.#dropBinding(error);
 	}
 
 	/** Ends the object: out of the table, detached from its path, replicas ended; keeps none of its references. */
 	#end(error: ChordError): void {
+		this.#markEnded(error);
+		this.#dropBinding(error);
+	}
+
+	/** Marks it ended, out of the table and detached from its path, keeping none of its references (its binding stays). */
+	#markEnded(error: ChordError): void {
 		this.#unpublish();
 		this.#held("ended");
-		const bound = this.#bound;
 		this.#state = { kind: "ended", error };
 		this.#bindings.clear();
 		this.#dependent = undefined;
 		this.#side = undefined;
-		this.#discardBinding();
 		this.#path.detach(this);
+	}
+
+	/** Drops its binding, ending its replicas: no reference waits for a first outcome of them any more. */
+	#dropBinding(error: ChordError): void {
+		const bound = this.#bound;
+		this.#firsts?.end();
+		this.#bound = undefined;
 		for (const replica of bound?.replicas.values() ?? []) replica.end(error);
 	}
 

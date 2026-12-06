@@ -4,6 +4,7 @@ import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { BuildIcon, entryRenderer, pluginTitle, thingPage, toolCard } from "@earendil-works/p4/v1/web";
 import { TallyKind, TallyNote } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { tallyPlugin } from "./plugin.ts";
 import { TallyRoute } from "./tally-route.ts";
 import { TallySettings } from "./tally-settings.tsx";
 import { TallyView } from "./tally-view.tsx";
@@ -14,7 +15,13 @@ export default defineFacet((_host, self) => {
 		title: messages.message("kindTitle"),
 		Icon: BuildIcon,
 		views: [
-			{ view: "tally.tally", title: messages.message("view"), area: "main", View: TallyView, route: TallyRoute },
+			{
+				view: tallyPlugin.view("tally"),
+				title: messages.message("view"),
+				area: "main",
+				View: TallyView,
+				route: TallyRoute,
+			},
 		],
 		Settings: TallySettings,
 	});

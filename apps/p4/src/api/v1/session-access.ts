@@ -4,16 +4,20 @@
 // tick they give included). Until a plugin serves it, no page or person reaches a session's worker.
 
 import { arr, nul, obj, remote, str, union } from "@earendil-works/chord";
+import type { AgentThingId } from "../../../plugins/sessions/contract.ts";
+import { CallerKey, SessionId } from "./ids.ts";
 import { Server } from "./index.ts";
 
 /**
- * Session `session`'s agent thing as `caller` (`callerKey` of a principal, filled by trusted admission code, never from
+ * Session `session`'s agent thing as `callerKey` (of a principal, filled by trusted admission code, never from
  * input) is let in on it: `null` when not let in (no agent thing, or no tick on it), else the agent thing's id and the
  * ticks the caller holds there.
  */
 export const SessionAccess = remote("p4.session-access", {
 	version: 1,
-	params: { session: str(), caller: str() },
+	params: { session: SessionId, callerKey: CallerKey },
 	hostAddress: () => Server(),
-	state: { answer: union([nul(), obj({ agent: str(), ticks: arr(str()) })]) },
+	// `str<AgentThingId>()`, not the sessions contract's schema constant: the base imports that contract for its types
+	// only (a value import would load the plugin's contract into the base).
+	state: { answer: union([nul(), obj({ agentThing: str<AgentThingId>(), ticks: arr(str()) })]) },
 });

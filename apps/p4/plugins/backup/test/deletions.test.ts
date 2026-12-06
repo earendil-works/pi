@@ -10,7 +10,8 @@ import { existsSync } from "node:fs";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type SessionId, type WorkspaceId } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { SessionBackup } from "../contract.ts";
@@ -30,17 +31,22 @@ import {
 /**
  * Runs `test` with backup on, a folder target, and two sessions made in Pi, each backed up (synced, a folder there).
  */
-async function withBackedUp(test: (world: BackupWorld, sessions: [string, string]) => Promise<void>): Promise<void> {
+async function withBackedUp(
+	test: (world: BackupWorld, sessions: [SessionId, SessionId]) => Promise<void>,
+): Promise<void> {
 	await withBackup(async (world) => {
 		await setEnabled(world, true);
 		await setTarget(world, folderChoice(world));
-		const target = (await targetOf(world))!.id;
-		const made: string[] = [];
+		const target = (await targetOf(world))!.target;
+		const made: SessionId[] = [];
 		for (const name of ["one", "two"]) {
 			const session = await newSession(world, name);
 			await world.t.root(
 				async (ctx) =>
-					(await ctx.get(SessionBackup, {})).report({ status: { state: { kind: "synced" }, at: 1 }, target }, ctx),
+					(await ctx.get(SessionBackup, {})).report(
+						{ status: { state: { kind: "synced" }, reportedAt: ids.epochMs(1) }, target },
+						ctx,
+					),
 				context,
 				{ principal: { kind: "worker", session } },
 			);
@@ -53,7 +59,7 @@ async function withBackedUp(test: (world: BackupWorld, sessions: [string, string
 }
 
 /** Whether backup has a row for session `session`. */
-async function has({ t }: BackupWorld, session: string): Promise<boolean> {
+async function has({ t }: BackupWorld, session: SessionId): Promise<boolean> {
 	return (await t.host.get(BackupStore, {}, context)).has({ session }, context);
 }
 
@@ -63,7 +69,7 @@ function synced(world: BackupWorld): Promise<number> {
 }
 
 /** Deletes workspace `workspace`'s backup as the kind's `workspaceGone` does, called directly. */
-async function deleted({ t }: BackupWorld, workspace: string): Promise<void> {
+async function deleted({ t }: BackupWorld, workspace: WorkspaceId): Promise<void> {
 	await (await t.host.get(Deletions, {}, context)).deleted({ workspace }, context);
 }
 
@@ -114,7 +120,7 @@ describe("a deleted session's backup", () => {
 			// Unplugged: a target opened for it would reject, and every removed project would be tried again forever.
 			const away = `${world.folder}-away`;
 			await rename(world.folder, away);
-			await deleted(world, "no-such-session");
+			await deleted(world, ids.workspace("no-such-session"));
 			await rename(away, world.folder);
 			assert.equal(existsSync(join(world.folder, one)), true);
 			assert.equal(await synced(world), 2);

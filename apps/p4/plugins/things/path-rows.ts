@@ -4,7 +4,7 @@
 // them): today from `Locate`'s answer, held through the page's one reference, so the page host, the breadcrumb and the
 // View menu share it. Hooks only: the base bundle carries this file through `/v1/web`.
 
-import type { PathRow } from "@earendil-works/p4/v1";
+import type { GroupId, PathRow, PersonId, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { Target } from "@earendil-works/p4/v1/web";
 import { useLocate } from "./lists-page.ts";
 
@@ -31,15 +31,15 @@ export function usePathRows(target: Target | undefined): PathRows {
 
 /** Whether `rows` are exactly the workspaces `path` names, id by id: an address names its target's real path. */
 export function isPathOf(rows: readonly PathRow[], path: readonly string[]): boolean {
-	return rows.length === path.length && rows.every(({ id }, at) => id === path[at]);
+	return rows.length === path.length && rows.every(({ workspace }, at) => workspace === path[at]);
 }
 
 /** What `Locate` is asked for `target`. */
 export function locateOf(target: Target): {
-	readonly workspace: string;
-	readonly thing?: string;
-	readonly person?: string;
-	readonly group?: string;
+	readonly workspace: WorkspaceId;
+	readonly thing?: ThingId;
+	readonly person?: PersonId;
+	readonly group?: GroupId;
 } {
 	switch (target.kind) {
 		case "workspace":

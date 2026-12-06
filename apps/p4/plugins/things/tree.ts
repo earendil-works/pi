@@ -5,7 +5,28 @@
 // A thing's link count is kept here, in the commit of every link and unlink (the store is its one writer). None checks
 // a caller: server code.
 
-import { and, eq, gt, invalid, prefix, query, replacePrefix, type TableItem, type Tx } from "@earendil-works/p4/v1";
+import {
+	and,
+	type EpochMs,
+	epochNow,
+	eq,
+	gt,
+	invalid,
+	type KindName,
+	type PartyKey,
+	type PluginName,
+	prefix,
+	query,
+	replacePrefix,
+	type SourceKey,
+	type TableItem,
+	type ThingId,
+	type ThingOrWorkspaceId,
+	type Tx,
+	type ViewId,
+	type WorkspaceId,
+	type WorkspacePath,
+} from "@earendil-works/p4/v1";
 import type { Reads } from "./caches.ts";
 import { notWorkspaceBelow } from "./checks.ts";
 import type { Cleanup } from "./cleanup.ts";
@@ -16,6 +37,7 @@ import {
 	type Party,
 	partyKey,
 	type Source,
+	sessionOf,
 	sourceKey,
 	THINGS_PLUGIN,
 	WORKSPACE_KIND,
@@ -25,11 +47,14 @@ import type { KindInfo } from "./kind.ts";
 import { MAKE_ANY } from "./makes.ts";
 import { messages } from "./messages.ts";
 import type { MovedUses } from "./moves.ts";
-import { Invites } from "./people.ts";
+import { type InviteId, Invites } from "./people.ts";
 import { placeParty } from "./placement.ts";
 import {
 	type Changes,
 	Links,
+	NO_PARENT,
+	NO_VIEW,
+	NOT_ARCHIVED,
 	pathOf,
 	type Retired,
 	type Tables,
@@ -44,25 +69,26 @@ import { Pi, type Without, type WorkspaceKindInfo } from "./workspace.ts";
 /** What the tree's writes read of the kinds: a registered kind, and a registered workspace kind's data. */
 export type TreeKinds = {
 	/** Kind `kind` as registered; `invalid` for one no plugin registers. */
-	kind(kind: string): TableItem<KindInfo>;
+	kind(kind: KindName): TableItem<KindInfo>;
 	/** Kind `kind` as registered, or `undefined` (a checked write's body, which refuses nothing). */
-	find(kind: string): TableItem<KindInfo> | undefined;
+	find(kind: KindName): TableItem<KindInfo> | undefined;
 	/** The data of workspace kind `kind` (`undefined`: no plugin registers it now). */
-	workspaceKind(kind: string): WorkspaceKindInfo | undefined;
+	workspaceKind(kind: KindName): WorkspaceKindInfo | undefined;
 };
 
 /**
  * What a thing (or a workspace) is made as, once its `making` ran: its id, kind, and where.
  */
-export type Made = {
-	readonly thing: string;
-	readonly kind: string;
+export type Made<I extends ThingOrWorkspaceId = ThingOrWorkspaceId> = {
+	/** Its new id: a thing's, or for a workspace kind's make the workspace's. */
+	readonly thing: I;
+	readonly kind: KindName;
 	readonly name: string;
-	readonly workspace: string;
+	readonly workspace: WorkspaceId;
 	readonly by: Source;
 	readonly without: Without | undefined;
 	/** Its own default view, from `making`'s answer (`""`: none). */
-	readonly view: string;
+	readonly view: ViewId;
 	/** A workspace's: whether things from above show at first, from `making`'s answer (its kind's when left out). */
 	readonly showsThings?: boolean;
 	/** A workspace's: whether people from above show at first, from `making`'s answer (its kind's when left out). */
@@ -73,14 +99,14 @@ export type Made = {
 	 */
 	readonly fixed: boolean;
 	/** The plugin of its kind: the source of what the make puts in. */
-	readonly plugin: string;
+	readonly plugin: PluginName;
 };
 
 /** A workspace's line as the tree's writes read it: its id, kind and path text (the root first, itself last). */
-type WorkspaceLine = { readonly workspace: string; readonly kind: string; readonly pathText: string };
+type WorkspaceLine = { readonly workspace: WorkspaceId; readonly kind: KindName; readonly pathText: WorkspacePath };
 
 /** A workspace's cached line as the rules read it: its id, kind and parent. */
-type CachedLine = { readonly workspace: string; readonly kind: string; readonly parent: string };
+type CachedLine = { readonly workspace: WorkspaceId; readonly kind: KindName; readonly parent: WorkspaceId };
 
 /** A workspace's line as a write finds it: live, missing, or cut off (a workspace above it removed). */
 type LineFound =
@@ -118,19 +144,22 @@ export class TreeWrites {
 		this.#cleanup = cleanup;
 	}
 
-	/** Pi, the root workspace, unless it exists: its line (workspace kind `things.pi`), by the plugin. */
+	/**
+	 * Pi, the root workspace, unless it exists: its line (workspace kind `@earendil-works/p4-things.pi`), by the plugin.
+	 */
 	async ensurePi(tx: Tx): Promise<null> {
 		if ((await this.root(tx)) !== undefined) return null;
 		const by: Source = { kind: "plugin", plugin: THINGS_PLUGIN };
-		const workspace = crypto.randomUUID();
+		// Pi's id is made here, once per store.
+		const workspace = crypto.randomUUID() as WorkspaceId;
 		const shows = { showsThings: true, showsPeople: true };
-		this.#putWorkspace(tx, { workspace, kind: Pi.name, name: "Pi", by, view: "" }, undefined, shows);
+		this.#putWorkspace(tx, { workspace, kind: Pi.name, name: "Pi", by, view: NO_VIEW }, undefined, shows);
 		return null;
 	}
 
 	/** Pi, the root workspace (none only before the store first opened). */
-	async root(tx: Tx): Promise<string | undefined> {
-		const roots = query(Workspaces).where((w) => eq(w.parent, ""));
+	async root(tx: Tx): Promise<WorkspaceId | undefined> {
+		const roots = query(Workspaces).where((w) => eq(w.parent, NO_PARENT));
 		return (await tx.page(this.#t.workspaces, roots, 1)).items[0]?.workspace;
 	}
 
@@ -138,10 +167,10 @@ export class TreeWrites {
 	 * Thing `made` linked in its workspace: its row (link count 1, marked when it is a fixed thing), the link with the
 	 * kind's default grants but those `without` names, every tick fitting its maker (decision 90).
 	 */
-	async make(tx: Tx, made: Made): Promise<null> {
+	async make(tx: Tx, made: Made<ThingId>): Promise<null> {
 		const item = this.#kinds.kind(made.kind);
 		this.#putThing(tx, made, 1);
-		tx.put(this.#t.links, { workspace: made.workspace, thing: made.thing, of: made.kind });
+		tx.put(this.#t.links, { workspace: made.workspace, thing: made.thing, kind: made.kind });
 		this.#grants.defaults(tx, {
 			workspace: made.workspace,
 			thing: made.thing,
@@ -157,10 +186,11 @@ export class TreeWrites {
 	 * Workspace `made` (of workspace kind `made.kind`, data `data`) under its parent `made.workspace`, which holds
 	 * workspaces (not a leaf, its kind registered) and is one `data.madeIn` names: its line (its path the parent's and
 	 * itself), its maker put in with every workspace tick that fits them (an agent maker: Link, Hide, Rename only) and
-	 * `@make:*`, its named agent party put in when `data.agent` (the kind's plugin its source, so no maker's cleanup takes
-	 * a session's agent out of it), and the kind's default ticks written at itself (item 88) but those `without` names.
+	 * `@make:*`, its named agent party put in when `data.agent` (the kind's plugin its source, so no maker's cleanup
+	 * takes a session's agent out of it), and the kind's default ticks written at itself (item 88) but those `without`
+	 * names.
 	 */
-	async makeWorkspace(tx: Tx, made: Made, data: WorkspaceKindInfo): Promise<null> {
+	async makeWorkspace(tx: Tx, made: Made<WorkspaceId>, data: WorkspaceKindInfo): Promise<null> {
 		const item = this.#kinds.kind(WORKSPACE_KIND);
 		// Its path is its parent's and itself (the parent's decided live by the make's check).
 		const above = await tx.get(this.#t.workspaces, { workspace: made.workspace });
@@ -187,7 +217,8 @@ export class TreeWrites {
 		}
 		if (data.agent === true) {
 			const plugin: Source = { kind: "plugin", plugin: made.plugin };
-			this.#member(tx, workspace, { kind: "agent", session: workspace }, plugin);
+			// An agent workspace is a session: its id is its session's.
+			this.#member(tx, workspace, { kind: "agent", session: sessionOf(workspace) }, plugin);
 		}
 		const granted = data.defaultTicks ?? {};
 		this.#grants.defaults(tx, { workspace, thing: workspace, item, granted, without: made.without });
@@ -199,16 +230,16 @@ export class TreeWrites {
 	 * removal due (`changes.cut`: its job starts with this commit): from this commit on its subtree gives nothing; the
 	 * rest is `clear`ed in the background.
 	 */
-	async cut(tx: Tx, changes: Changes, workspace: string, parent: string | undefined): Promise<null> {
+	async cut(tx: Tx, changes: Changes, workspace: WorkspaceId, parent: WorkspaceId | undefined): Promise<null> {
 		const line = await tx.get(this.#t.workspaces, { workspace });
 		// Read at the write's turn (the store's line held from here through its commit): a move before it is seen.
 		if (parent !== undefined && line?.parent !== parent) throw notWorkspaceBelow(workspace, parent);
 		if (line === undefined) return null;
-		if (line.parent === "") throw invalid("args", "things: Pi is never removed");
+		if (line.parent === NO_PARENT) throw invalid("args", "things: Pi is never removed");
 		tx.delete(this.#t.workspaces, { workspace });
 		changes.cut.push({ workspace, kind: line.kind });
 		// An archived one leaves its parent's archived children.
-		if (line.archivedAt !== 0) changes.archivedUnder.add(line.parent);
+		if (line.archivedAt !== NOT_ARCHIVED) changes.archivedUnder.add(line.parent);
 		return null;
 	}
 
@@ -217,9 +248,10 @@ export class TreeWrites {
 	 * goes, with its `deleted` hooks; one linked elsewhere counts one link less), every grant, switch and member
 	 * written there, the entries naming a leaf's agent elsewhere, and its line; its kind's `deleted` hook runs after the
 	 * commit (`kind`: its workspace kind when its line was cut, else read from its line; none when neither, a clear
-	 * repeated), and the kinds are told it is gone (`changes.cleared`: their job starts with this commit). Safe to repeat.
+	 * repeated), and the kinds are told it is gone (`changes.cleared`: their job starts with this commit). Safe to
+	 * repeat.
 	 */
-	async clear(tx: Tx, changes: Changes, workspace: string, kind: string | undefined): Promise<void> {
+	async clear(tx: Tx, changes: Changes, workspace: WorkspaceId, kind: KindName | undefined): Promise<void> {
 		const t = this.#t;
 		// Reads first: Chord refuses a `get` on a table after a `deleteWhere` on it in the same transaction.
 		const line = await tx.get(t.workspaces, { workspace });
@@ -227,7 +259,7 @@ export class TreeWrites {
 		const going = [];
 		const staying = [];
 		// The things staying only through archived links: archived with them (an archive's restore brings them back).
-		const archived = new Map<string, number>();
+		const archived = new Map<ThingId, EpochMs>();
 		for await (const link of tx.rows(
 			t.links,
 			query(Links).where((l) => eq(l.workspace, workspace)),
@@ -250,12 +282,14 @@ export class TreeWrites {
 		tx.deleteWhere(t.workspaceMembers, (m) => eq(m.workspace, workspace));
 		// Its invite links: nobody can be brought into it any more (index `by_workspace`).
 		tx.deleteWhere(t.invites, (i) => eq(i.workspace, workspace));
-		const agent = partyKey({ kind: "agent", session: workspace });
+		// A session's id is its workspace's: the agent party this workspace has if it is one.
+		const party: Party = { kind: "agent", session: sessionOf(workspace) };
+		const agent = partyKey(party);
 		// Its agent put in elsewhere goes too: who is present there changed.
 		tx.deleteWhere(t.workspaceMembers, (m) => eq(m.partyKey, agent));
 		tx.deleteWhere(t.ticks, (g) => eq(g.partyKey, agent));
 		// What other workspaces wrote about it: switches on its agent elsewhere (index `by_item`).
-		tx.deleteWhere(t.switches, (w) => eq(w.itemKey, agent));
+		tx.deleteWhere(t.switches, (w) => eq(w.itemKey, itemKey({ kind: "party", party })));
 		// Everyone's marks on it (index `by_row`).
 		tx.deleteWhere(t.marks, (m) => eq(m.row, workspace));
 		tx.delete(t.workspaces, { workspace });
@@ -270,15 +304,19 @@ export class TreeWrites {
 	 * group's manager (`#outsideUses`); none to make when either is missing or archived, or it is right below `to`
 	 * already.
 	 */
-	async moving(tx: Tx, { workspace, to }: { readonly workspace: string; readonly to: string }): Promise<Moving> {
+	async moving(
+		tx: Tx,
+		{ workspace, to }: { readonly workspace: WorkspaceId; readonly to: WorkspaceId },
+	): Promise<Moving> {
 		const t = this.#t;
 		const line = await tx.get(t.workspaces, { workspace });
 		const target = await tx.get(t.workspaces, { workspace: to });
-		if (line === undefined || line.archivedAt !== 0) return NO_MOVE;
-		if (target === undefined || target.archivedAt !== 0) return NO_TARGET;
+		if (line === undefined || line.archivedAt !== NOT_ARCHIVED) return NO_MOVE;
+		if (target === undefined || target.archivedAt !== NOT_ARCHIVED) return NO_TARGET;
 		if (line.parent === to) return { kind: "there" };
 		const uses = await this.#outsideUses(tx, line.pathText, target.pathText);
-		return { kind: "move", from: line.pathText, into: `${target.pathText}${workspace}/`, uses };
+		// The moved line's path text below `to`: the target's, then its own id.
+		return { kind: "move", from: line.pathText, into: `${target.pathText}${workspace}/` as WorkspacePath, uses };
 	}
 
 	/**
@@ -286,7 +324,7 @@ export class TreeWrites {
 	 * sessions out of its counts and says so): the first row of index `archived_paths`'s range, in its order (one seek,
 	 * no sort), read at the transaction's turn.
 	 */
-	async archivedBelow(tx: Tx, pathText: string): Promise<boolean> {
+	async archivedBelow(tx: Tx, pathText: WorkspacePath): Promise<boolean> {
 		const archived = query(Workspaces)
 			.where((w) => and(eq(w.archived, true), prefix(w.pathText, pathText)))
 			.orderBy((w) => w.pathText);
@@ -301,7 +339,7 @@ export class TreeWrites {
 	 */
 	moveWorkspace(
 		tx: Tx,
-		{ workspace, to }: { readonly workspace: string; readonly to: string },
+		{ workspace, to }: { readonly workspace: WorkspaceId; readonly to: WorkspaceId },
 		found: Moving,
 	): MovedUses {
 		if (found.kind !== "move") return NO_USES;
@@ -320,14 +358,14 @@ export class TreeWrites {
 	}
 
 	/**
-	 * The rows at or below the workspace with path text `from` naming a group managed by a workspace it leaves (one above
-	 * it that is not `to`, whose path text is `toPath`, nor above `to`): after the move they would name the group outside
-	 * its manager's subtree (decision 162), so the move removes them (put-ins, tick rows, invites joining it), archived
-	 * ones too. The leaving managers' groups by manager (cached), the rows naming each by party or group (indexes
-	 * `by_party`, `by_group`), each kept if its workspace is at or below `from` (its line, cached or archived on disk):
-	 * O(the rows naming those groups), never the subtree.
+	 * The rows at or below the workspace with path text `from` naming a group managed by a workspace it leaves (one
+	 * above it that is not `to`, whose path text is `toPath`, nor above `to`): after the move they would name the group
+	 * outside its manager's subtree (decision 162), so the move removes them (put-ins, tick rows, invites joining it),
+	 * archived ones too. The leaving managers' groups by manager (cached), the rows naming each by party or group
+	 * (indexes `by_party`, `by_group`), each kept if its workspace is at or below `from` (its line, cached or archived
+	 * on disk): O(the rows naming those groups), never the subtree.
 	 */
-	async #outsideUses(tx: Tx, from: string, toPath: string): Promise<GroupUses> {
+	async #outsideUses(tx: Tx, from: WorkspacePath, toPath: WorkspacePath): Promise<GroupUses> {
 		const t = this.#t;
 		const staying = new Set(pathOf(toPath));
 		const leaving = pathOf(from)
@@ -335,8 +373,8 @@ export class TreeWrites {
 			.filter((at) => !staying.has(at));
 		const uses: GroupUses = { members: [], ticks: [], invites: [] };
 		if (leaving.length === 0) return uses;
-		const paths = new Map<string, string | undefined>();
-		const inside = async (workspace: string) => {
+		const paths = new Map<WorkspaceId, WorkspacePath | undefined>();
+		const inside = async (workspace: WorkspaceId) => {
 			if (!paths.has(workspace)) {
 				const cached = this.#c.workspaces.get({ workspace })?.pathText;
 				paths.set(workspace, cached ?? (await tx.get(t.workspaces, { workspace }))?.pathText);
@@ -371,7 +409,7 @@ export class TreeWrites {
 	}
 
 	/** The thing of `kind` that `by` made, if any (a plugin's one thing: index `by_maker`). */
-	async one(tx: Tx, kind: string, by: Source): Promise<string | undefined> {
+	async one(tx: Tx, kind: KindName, by: Source): Promise<ThingId | undefined> {
 		const key = sourceKey(by);
 		const mine = query(Things).where((r) => and(eq(r.madeByKey, key), eq(r.kind, kind)));
 		return (await tx.page(this.#t.things, mine, 1)).items[0]?.thing;
@@ -381,7 +419,7 @@ export class TreeWrites {
 	 * `make` of a kind's one thing, fixed in Pi (target §8: no caller removes, moves or links it elsewhere), unless `by`
 	 * made a thing of `made.kind` meanwhile: answers the thing that stands.
 	 */
-	async makeOne(tx: Tx, made: Made): Promise<string> {
+	async makeOne(tx: Tx, made: Made<ThingId>): Promise<ThingId> {
 		const found = await this.one(tx, made.kind, made.by);
 		if (found !== undefined) return found;
 		// A store write: decided here, over the caches as of its turn.
@@ -396,14 +434,14 @@ export class TreeWrites {
 	 */
 	async link(
 		tx: Tx,
-		{ workspace, thing, without }: { workspace: string; thing: string; without?: Without },
+		{ workspace, thing, without }: { workspace: WorkspaceId; thing: ThingId; without?: Without },
 	): Promise<null> {
 		// Decided by its check (`linkRefusal`): the thing exists and may be linked here.
 		const row = await tx.get(this.#t.things, { thing });
 		if (row === undefined || (await tx.get(this.#t.links, { workspace, thing })) !== undefined) return null;
 		const item = this.#kinds.find(row.kind);
 		if (item === undefined) return null;
-		tx.put(this.#t.links, { workspace, thing, of: row.kind });
+		tx.put(this.#t.links, { workspace, thing, kind: row.kind });
 		this.#grants.defaults(tx, { workspace, thing, item, granted: item.value.defaultTicks, without });
 		await this.#countLinks(tx, thing, 1);
 		return null;
@@ -418,7 +456,7 @@ export class TreeWrites {
 	async unlink(
 		tx: Tx,
 		changes: Changes,
-		{ workspace, thing, expect }: { workspace: string; thing: string; expect?: "remove" | "delete" },
+		{ workspace, thing, expect }: { workspace: WorkspaceId; thing: ThingId; expect?: "remove" | "delete" },
 	): Promise<Unlinked> {
 		const link = await tx.get(this.#t.links, { workspace, thing });
 		if (link === undefined) return REMOVED;
@@ -431,7 +469,8 @@ export class TreeWrites {
 		tx.delete(this.#t.links, { workspace, thing });
 		if (!last) {
 			await this.#countLinks(tx, thing, -1);
-			// Its last live link gone, its archived ones keep it: archived with them (an archive's restore brings it back).
+			// Its last live link gone, its archived ones keep it: archived with them (an archive's restore brings it
+			// back).
 			if (archived !== undefined) this.#archiveThing(tx, thing, archived);
 			return REMOVED;
 		}
@@ -440,12 +479,14 @@ export class TreeWrites {
 	}
 
 	/**
-	 * Archives `thing` with `value`, the archive holding its last links: its row and everyone's marks on it (marks follow
-	 * their row out of memory, as an archive's own do: `archive.ts`).
+	 * Archives `thing` with `value`, the archive holding its last links: its row and everyone's marks on it (marks
+	 * follow their row out of memory, as an archive's own do: `archive.ts`).
 	 */
-	#archiveThing(tx: Tx, thing: string, value: number): void {
+	#archiveThing(tx: Tx, thing: ThingId, value: EpochMs): void {
 		tx.update(this.#t.things, { thing }, { archivedAt: value });
-		tx.updateWhere(this.#t.marks, (m) => and(eq(m.row, thing), eq(m.archivedAt, 0)), { archivedAt: value });
+		tx.updateWhere(this.#t.marks, (m) => and(eq(m.row, thing), eq(m.archivedAt, NOT_ARCHIVED)), {
+			archivedAt: value,
+		});
 	}
 
 	/**
@@ -456,7 +497,12 @@ export class TreeWrites {
 	 */
 	async move(
 		tx: Tx,
-		{ workspace, from, thing, without }: { workspace: string; from: string; thing: string; without?: Without },
+		{
+			workspace,
+			from,
+			thing,
+			without,
+		}: { workspace: WorkspaceId; from: WorkspaceId; thing: ThingId; without?: Without },
 	): Promise<null> {
 		// Decided by its check (`moveRefusal`): linked at `from`, not here, and may be linked here.
 		const row = await tx.get(this.#t.things, { thing });
@@ -464,17 +510,17 @@ export class TreeWrites {
 		if (row === undefined || item === undefined) return null;
 		tx.deleteWhere(this.#t.ticks, (g) => and(eq(g.workspace, from), eq(g.thing, thing)));
 		tx.delete(this.#t.links, { workspace: from, thing });
-		tx.put(this.#t.links, { workspace, thing, of: row.kind });
+		tx.put(this.#t.links, { workspace, thing, kind: row.kind });
 		this.#grants.defaults(tx, { workspace, thing, item, granted: item.value.defaultTicks, without });
 		return null;
 	}
 
 	/**
-	 * Removes `thing`: its links, grants and switches wherever written, its row; its `deleted` hooks run after the commit
-	 * (`retired`: the store starts their job in it, `lifecycle.ts`). A thing is a source (a share, a bot): what it wrote,
-	 * the groups it manages and the persons it made go with it, in this commit (the cleanup).
+	 * Removes `thing`: its links, grants and switches wherever written, its row; its `deleted` hooks run after the
+	 * commit (`retired`: the store starts their job in it, `lifecycle.ts`). A thing is a source (a share, a bot): what
+	 * it wrote, the groups it manages and the persons it made go with it, in this commit (the cleanup).
 	 */
-	async removeThing(tx: Tx, changes: Changes, thing: string): Promise<null> {
+	async removeThing(tx: Tx, changes: Changes, thing: ThingId): Promise<null> {
 		const t = this.#t;
 		const row = await tx.get(t.things, { thing });
 		if (row === undefined) return null;
@@ -495,22 +541,24 @@ export class TreeWrites {
 	 * Renames `thing`: a thing (a fact patched by key, decision 176), or a workspace (its line's name: the workspace is
 	 * read again).
 	 */
-	async rename(tx: Tx, thing: string, name: string): Promise<null> {
-		if ((await tx.get(this.#t.things, { thing })) !== undefined) {
-			tx.update(this.#t.things, { thing }, { name });
+	async rename(tx: Tx, thing: ThingOrWorkspaceId, name: string): Promise<null> {
+		// Read as either: an id names a thing's row or a workspace's line, never both.
+		if ((await tx.get(this.#t.things, { thing: thing as ThingId })) !== undefined) {
+			tx.update(this.#t.things, { thing: thing as ThingId }, { name });
 			return null;
 		}
-		if ((await tx.get(this.#t.workspaces, { workspace: thing })) === undefined) {
+		const workspace = thing as WorkspaceId;
+		if ((await tx.get(this.#t.workspaces, { workspace })) === undefined) {
 			throw invalid("args", `things: no thing ${thing}`);
 		}
-		return this.renameWorkspace(tx, thing, name);
+		return this.renameWorkspace(tx, workspace, name);
 	}
 
 	/**
 	 * Renames workspace `workspace`'s line, if there is one: the caller's check decides (`Workspace.renameWorkspace`'s
 	 * refuses an id of no live workspace right below, an archived one as one of none).
 	 */
-	async renameWorkspace(tx: Tx, workspace: string, name: string): Promise<null> {
+	async renameWorkspace(tx: Tx, workspace: WorkspaceId, name: string): Promise<null> {
 		if ((await tx.get(this.#t.workspaces, { workspace })) !== undefined) {
 			tx.update(this.#t.workspaces, { workspace }, { name, sort: foldName(name) });
 		}
@@ -518,19 +566,23 @@ export class TreeWrites {
 	}
 
 	/** Sets the view `thing` (a thing or a workspace) opens with (`""`: its kind's first); no access fact. */
-	async setView(tx: Tx, thing: string, view: string): Promise<null> {
-		if ((await tx.get(this.#t.things, { thing })) !== undefined) {
-			tx.update(this.#t.things, { thing }, { view });
+	async setView(tx: Tx, thing: ThingOrWorkspaceId, view: ViewId): Promise<null> {
+		// Read as either: an id names a thing's row or a workspace's line, never both.
+		if ((await tx.get(this.#t.things, { thing: thing as ThingId })) !== undefined) {
+			tx.update(this.#t.things, { thing: thing as ThingId }, { view });
 			return null;
 		}
-		if ((await tx.get(this.#t.workspaces, { workspace: thing })) === undefined) {
+		const workspace = thing as WorkspaceId;
+		if ((await tx.get(this.#t.workspaces, { workspace })) === undefined) {
 			throw invalid("args", `things: no thing ${thing}`);
 		}
-		return this.setWorkspaceView(tx, thing, view);
+		return this.setWorkspaceView(tx, workspace, view);
 	}
 
-	/** Sets the view workspace `workspace` opens with, if there is one: the caller's check decides (`renameWorkspace`). */
-	async setWorkspaceView(tx: Tx, workspace: string, view: string): Promise<null> {
+	/**
+	 * Sets the view workspace `workspace` opens with, if there is one: the caller's check decides (`renameWorkspace`).
+	 */
+	async setWorkspaceView(tx: Tx, workspace: WorkspaceId, view: ViewId): Promise<null> {
 		if ((await tx.get(this.#t.workspaces, { workspace })) !== undefined) {
 			tx.update(this.#t.workspaces, { workspace }, { view });
 		}
@@ -540,7 +592,7 @@ export class TreeWrites {
 	/** Sets or removes (`shown` left out) the switch for `item` in `workspace`. */
 	async setSwitch(
 		tx: Tx,
-		{ workspace, item, shown }: { workspace: string; item: Item; shown?: boolean },
+		{ workspace, item, shown }: { workspace: WorkspaceId; item: Item; shown?: boolean },
 	): Promise<null> {
 		mustBeLive(this.#c, workspace);
 		if (shown === undefined) tx.delete(this.#t.switches, { workspace, itemKey: itemKey(item) });
@@ -551,7 +603,7 @@ export class TreeWrites {
 	/** Sets a workspace's defaults for things and people from above. */
 	async setDefaults(
 		tx: Tx,
-		{ workspace, showsThings, showsPeople }: { workspace: string; showsThings?: boolean; showsPeople?: boolean },
+		{ workspace, showsThings, showsPeople }: { workspace: WorkspaceId; showsThings?: boolean; showsPeople?: boolean },
 	): Promise<null> {
 		mustBeLive(this.#c, workspace);
 		tx.update(
@@ -569,30 +621,30 @@ export class TreeWrites {
 	 * Puts a person, a group or a session's agent into a workspace: a group a workspace manages only at or below it
 	 * (decision 162, `placeParty`).
 	 */
-	putParty(tx: Tx, args: { workspace: string; party: Party; source: Source }): null {
+	putParty(tx: Tx, args: { workspace: WorkspaceId; party: Party; source: Source }): null {
 		putPartyRefusal(this.#c, args);
 		return this.putIn(tx, args);
 	}
 
 	/** Puts `party` into `workspace` as `source`, decided by the write's check (`putPartyRefusal`). */
-	putIn(tx: Tx, { workspace, party, source }: { workspace: string; party: Party; source: Source }): null {
+	putIn(tx: Tx, { workspace, party, source }: { workspace: WorkspaceId; party: Party; source: Source }): null {
 		this.#member(tx, workspace, party, source);
 		return null;
 	}
 
 	/** Takes `party`, put into `workspace`, out of it. */
-	removeParty(tx: Tx, { workspace, party }: { workspace: string; party: Party }): null {
+	removeParty(tx: Tx, { workspace, party }: { workspace: WorkspaceId; party: Party }): null {
 		tx.delete(this.#t.workspaceMembers, { workspace, partyKey: partyKey(party) });
 		return null;
 	}
 
 	/** Whether `party` has an entry of its own in `workspace` (put in there, by any source). */
-	async isPutIn(tx: Tx, workspace: string, party: Party): Promise<boolean> {
+	async isPutIn(tx: Tx, workspace: WorkspaceId, party: Party): Promise<boolean> {
 		return (await tx.get(this.#t.workspaceMembers, { workspace, partyKey: partyKey(party) })) !== undefined;
 	}
 
 	/** Whether `workspace` and every workspace on its path exist, as of the write's turn (the store's caches). */
-	isLive(workspace: string): boolean {
+	isLive(workspace: WorkspaceId): boolean {
 		return lineOf(this.#c, workspace).kind === "live";
 	}
 
@@ -600,8 +652,8 @@ export class TreeWrites {
 	 * Whether `workspace` is one of `cut` (workspaces whose lines a removal just cut) or below one, as the store's
 	 * caches have it: a keyed walk up its path, which ends at the first missing line (a cut one's, or none).
 	 */
-	isUnder(workspace: string, cut: ReadonlySet<string>): boolean {
-		for (let at = workspace; at !== ""; ) {
+	isUnder(workspace: WorkspaceId, cut: ReadonlySet<string>): boolean {
+		for (let at = workspace; at !== NO_PARENT; ) {
 			const line = this.#c.workspaces.get({ workspace: at });
 			if (line === undefined) return cut.has(at);
 			at = line.parent;
@@ -609,13 +661,15 @@ export class TreeWrites {
 		return false;
 	}
 
-	/** Throws (`invalid`) unless `workspace` and every workspace on its path exist (`mustBeLive`, the store's caches). */
-	mustBeWorkspace(workspace: string): void {
+	/**
+	 * Throws (`invalid`) unless `workspace` and every workspace on its path exist (`mustBeLive`, the store's caches).
+	 */
+	mustBeWorkspace(workspace: WorkspaceId): void {
 		mustBeLive(this.#c, workspace);
 	}
 
 	/** Whether `thing` is linked nowhere but in `workspace` (index `by_thing`, two rows): with that link it goes. */
-	async #linkedOnlyIn(tx: Tx, workspace: string, thing: string): Promise<boolean> {
+	async #linkedOnlyIn(tx: Tx, workspace: WorkspaceId, thing: ThingId): Promise<boolean> {
 		const links = await tx.page(
 			this.#t.links,
 			query(Links).where((l) => eq(l.thing, thing)),
@@ -629,24 +683,24 @@ export class TreeWrites {
 	 * (the thing then goes with its archived links, target §8); `undefined` when another live link keeps it live, or
 	 * none is archived. Two reads of at most two links each (index `by_thing`).
 	 */
-	async #archivedOnlyElsewhere(tx: Tx, workspace: string, thing: string): Promise<number | undefined> {
+	async #archivedOnlyElsewhere(tx: Tx, workspace: WorkspaceId, thing: ThingId): Promise<EpochMs | undefined> {
 		const t = this.#t;
 		const live = await tx.page(
 			t.links,
-			query(Links).where((l) => and(eq(l.thing, thing), eq(l.archivedAt, 0))),
+			query(Links).where((l) => and(eq(l.thing, thing), eq(l.archivedAt, NOT_ARCHIVED))),
 			2,
 		);
 		if (live.items.some((other) => other.workspace !== workspace)) return undefined;
 		const archived = await tx.page(
 			t.links,
-			query(Links).where((l) => and(eq(l.thing, thing), gt(l.archivedAt, 0))),
+			query(Links).where((l) => and(eq(l.thing, thing), gt(l.archivedAt, NOT_ARCHIVED))),
 			1,
 		);
 		return archived.items[0]?.archivedAt;
 	}
 
 	/** Adds `delta` to `thing`'s link count (the lists read it; no answer does). */
-	async #countLinks(tx: Tx, thing: string, delta: 1 | -1): Promise<void> {
+	async #countLinks(tx: Tx, thing: ThingId, delta: 1 | -1): Promise<void> {
 		const row = (await tx.get(this.#t.things, { thing }))!;
 		tx.update(this.#t.things, { thing }, { linkCount: row.linkCount + delta });
 	}
@@ -654,10 +708,10 @@ export class TreeWrites {
 	/** Puts a new thing's row: link count `links`. */
 	#putThing(
 		tx: Tx,
-		{ thing, kind, name, by, view, fixed }: Pick<Made, "thing" | "kind" | "name" | "by" | "view" | "fixed">,
+		{ thing, kind, name, by, view, fixed }: Pick<Made<ThingId>, "thing" | "kind" | "name" | "by" | "view" | "fixed">,
 		links: number,
 	): void {
-		const now = Date.now();
+		const now = epochNow();
 		tx.put(this.#t.things, {
 			thing,
 			kind,
@@ -675,12 +729,13 @@ export class TreeWrites {
 	/** Puts a new workspace's line under `parent` (`undefined`: the root), its path the parent's and itself. */
 	#putWorkspace(
 		tx: Tx,
-		made: Pick<Made, "kind" | "name" | "by" | "view"> & { workspace: string },
+		made: Pick<Made, "kind" | "name" | "by" | "view"> & { workspace: WorkspaceId },
 		parent: WorkspaceLine | undefined,
 		shows: { readonly showsThings: boolean; readonly showsPeople: boolean },
 	): void {
-		const pathText = `${parent?.pathText ?? ""}${made.workspace}/`;
-		const now = Date.now();
+		// The path text is made here: the parent's, then this workspace's id and a `/`.
+		const pathText = `${parent?.pathText ?? ""}${made.workspace}/` as WorkspacePath;
+		const now = epochNow();
 		tx.put(this.#t.workspaces, {
 			workspace: made.workspace,
 			kind: made.kind,
@@ -690,7 +745,7 @@ export class TreeWrites {
 			madeBy: made.by,
 			madeByKey: sourceKey(made.by),
 			madeAt: now,
-			parent: parent?.workspace ?? "",
+			parent: parent?.workspace ?? NO_PARENT,
 			...shows,
 			pathText,
 			...newFacts(now),
@@ -698,7 +753,7 @@ export class TreeWrites {
 	}
 
 	/** Puts `party` into `workspace` (`source` did it). */
-	#member(tx: Tx, workspace: string, party: Party, source: Source): void {
+	#member(tx: Tx, workspace: WorkspaceId, party: Party, source: Source): void {
 		tx.put(this.#t.workspaceMembers, {
 			workspace,
 			partyKey: partyKey(party),
@@ -719,14 +774,14 @@ const REMOVED: Unlinked = { kind: "removed" };
 export const DELETED: Unlinked = { kind: "deleted" };
 
 /** The refusal of a Remove a person confirmed on what has become the thing's last link (target §8, `last_link`). */
-export function lastLink(thing: string) {
+export function lastLink(thing: ThingId) {
 	return invalid("args", `things: last_link: ${thing} has no other link now`, {
 		message: messages.message("lastLink"),
 	});
 }
 
 /** A new row's facts: touched when made, asking nothing, no summary yet. */
-function newFacts(now: number) {
+function newFacts(now: EpochMs) {
 	return { touchedAt: now, attention: "none", summary: null, summaryVersion: 0 };
 }
 
@@ -734,10 +789,10 @@ function newFacts(now: number) {
  * Workspace `workspace`'s line in `c` if it and every workspace on its path exist (a removal cuts a subtree's top line
  * in its commit and sweeps the lines below it later, so a line alone is no live workspace): a keyed walk up.
  */
-function lineOf(c: Pick<Reads, "workspaces">, workspace: string): LineFound {
+function lineOf(c: Pick<Reads, "workspaces">, workspace: WorkspaceId): LineFound {
 	const line = c.workspaces.get({ workspace });
 	if (line === undefined) return MISSING;
-	for (let at = line.parent; at !== ""; ) {
+	for (let at = line.parent; at !== NO_PARENT; ) {
 		const up = c.workspaces.get({ workspace: at });
 		if (up === undefined) return CUT;
 		at = up.parent;
@@ -746,7 +801,7 @@ function lineOf(c: Pick<Reads, "workspaces">, workspace: string): LineFound {
 }
 
 /** Throws (`invalid`) unless `workspace` and every workspace on its path exist in `c`; answers its line. */
-export function mustBeLive(c: Pick<Reads, "workspaces">, workspace: string): CachedLine {
+export function mustBeLive(c: Pick<Reads, "workspaces">, workspace: WorkspaceId): CachedLine {
 	const found = lineOf(c, workspace);
 	switch (found.kind) {
 		case "live":
@@ -762,7 +817,7 @@ export function mustBeLive(c: Pick<Reads, "workspaces">, workspace: string): Cac
  * Refuses a second thing of nearest-stacking kind `info` linked in `workspace` (target §14, "One here"; decision 75):
  * one keyed read of its links of that kind (index `ofKind`).
  */
-function oneHere(c: Pick<Reads, "links">, workspace: string, info: KindInfo): void {
+function oneHere(c: Pick<Reads, "links">, workspace: WorkspaceId, info: KindInfo): void {
 	if (info.stacking !== "nearest" || c.links.index("ofKind").get(workspace, info.name).size === 0) return;
 	throw invalid("args", `things: one ${info.name} here already`, { message: messages.message("oneHere") });
 }
@@ -798,7 +853,11 @@ export function makeWorkspaceRefusal(
 export function moveWorkspaceRefusal(
 	c: Reads,
 	workspaceKind: TreeKinds["workspaceKind"],
-	{ parent, workspace, to }: { readonly parent: string; readonly workspace: string; readonly to: string },
+	{
+		parent,
+		workspace,
+		to,
+	}: { readonly parent: WorkspaceId; readonly workspace: WorkspaceId; readonly to: WorkspaceId },
 	found: Moving,
 ): void {
 	const line = c.workspaces.get({ workspace });
@@ -830,7 +889,7 @@ export function moveWorkspaceRefusal(
 function placeRefusal(
 	workspaceKind: TreeKinds["workspaceKind"],
 	above: CachedLine,
-	kind: string,
+	kind: KindName,
 	data: WorkspaceKindInfo,
 	wrongPlace: "notMadeHere" | "notMovedHere",
 ): void {
@@ -851,7 +910,7 @@ function placeRefusal(
  * Throws unless `workspace` is a live workspace right below `parent`, over the live lines at the write's turn (a
  * workspace's rename and Opens with): an archived one is refused as for none.
  */
-export function liveBelowRefusal(c: Reads, parent: string, workspace: string): void {
+export function liveBelowRefusal(c: Reads, parent: WorkspaceId, workspace: WorkspaceId): void {
 	if (c.workspaces.get({ workspace })?.parent !== parent) throw notWorkspaceBelow(workspace, parent);
 }
 
@@ -901,7 +960,10 @@ export function moveRefusal(c: Reads, kinds: TreeKinds, { workspace, from, thing
  * Throws why `party` may not be put into `workspace` (`TreeWrites.putIn`'s check): everyone here and the agents are no
  * one to put in; the workspace is live; a group a workspace manages only at or below it (decision 162, `placeParty`).
  */
-export function putPartyRefusal(c: Reads, { workspace, party }: { readonly workspace: string; readonly party: Party }) {
+export function putPartyRefusal(
+	c: Reads,
+	{ workspace, party }: { readonly workspace: WorkspaceId; readonly party: Party },
+) {
 	if (party.kind === "everyone" || party.kind === "agents") {
 		throw invalid("args", `things: ${party.kind} is no party one puts in`);
 	}
@@ -910,21 +972,21 @@ export function putPartyRefusal(c: Reads, { workspace, party }: { readonly works
 }
 
 /** The refusal of an unlink or a move of a fixed thing (target §8, "Things a workspace is made with"). */
-function fixedStays(thing: string): Error {
+function fixedStays(thing: ThingId): Error {
 	return invalid("args", `things: ${thing} is fixed in its workspace`, { message: messages.message("fixedStays") });
 }
 
 /** The keys of the rows a move removes: put-ins, tick rows and invites naming a group outside its manager's subtree. */
 type GroupUses = {
-	readonly members: { readonly workspace: string; readonly partyKey: string }[];
+	readonly members: { readonly workspace: WorkspaceId; readonly partyKey: PartyKey }[];
 	readonly ticks: {
-		readonly workspace: string;
-		readonly thing: string;
-		readonly partyKey: string;
+		readonly workspace: WorkspaceId;
+		readonly thing: ThingOrWorkspaceId;
+		readonly partyKey: PartyKey;
 		readonly tick: string;
-		readonly sourceKey: string;
+		readonly sourceKey: SourceKey;
 	}[];
-	readonly invites: string[];
+	readonly invites: InviteId[];
 };
 
 /**
@@ -933,7 +995,7 @@ type GroupUses = {
  * destination's line missing or archived: refused as such, not as the moved one).
  */
 export type Moving =
-	| { readonly kind: "move"; readonly from: string; readonly into: string; readonly uses: GroupUses }
+	| { readonly kind: "move"; readonly from: WorkspacePath; readonly into: WorkspacePath; readonly uses: GroupUses }
 	| { readonly kind: "there" }
 	| { readonly kind: "none" }
 	| { readonly kind: "noTarget" };
@@ -950,7 +1012,7 @@ export function usesCount(uses: GroupUses): MovedUses {
 }
 
 /** What a link asks for. */
-type LinkArgs = { readonly workspace: string; readonly thing: string };
+type LinkArgs = { readonly workspace: WorkspaceId; readonly thing: ThingId };
 
 /** What a move asks for. */
-type MoveArgs = { readonly workspace: string; readonly from: string; readonly thing: string };
+type MoveArgs = { readonly workspace: WorkspaceId; readonly from: WorkspaceId; readonly thing: ThingId };

@@ -87,6 +87,23 @@ admit: (params, principal, self) => self.derive([role], ([r]) => allow({ granted
 The same for a writable: `items.set([...items.value, item])`, never `items.value.push(item); items.set(items.value)`.
 Nothing freezes values or checks this; a mutated value simply never arrives.
 
+Ids are values like any: give each kind of id a brand so TypeScript tells them apart, at no cost on the wire or in the
+store (`test/examples/101-branded-ids.ts`):
+
+```ts
+type WorkspaceId = Brand<string, "workspace">;
+const WorkspaceId = str<WorkspaceId>();                    // the same JSON, check and fingerprint as str()
+const newWorkspace = () => crypto.randomUUID() as WorkspaceId;   // the one place its values are made
+params: { workspace: WorkspaceId, note: NoteId }            // a swapped id in a get, a row or a query: a type error
+```
+
+Keys and conditions are checked by brand: `tx.get(rows, { notebook, note })` refuses the two swapped, and
+`eq(r.workspace, thing)` a thing's id where a workspace's belongs (a condition infers from its column alone; name a
+wider type to compare as it: `inArray<ThingId>(r.machine, things)`).
+
+The helpers take any subtype of `string` or `number`, so another library's ids fit as they are (Durable's
+`int<EntryId>()`); a literal union (`str<"on" | "off">()`) is your promise, not a check: `oneOf` checks it.
+
 ## Tables shown live
 
 A table has no watch. To show its rows live, the object owning it declares a live query with a limit:
@@ -369,9 +386,12 @@ host.serve(Transcript, (params, principal, { mode, granted }, self) => ({
   names your plugin stored at an older version. Another value
   rebuilds the person's object; an equal one changes nothing. What a list shows is not in it: a list's condition is
   an argument of its named query.
-- A denial shows `failed { denied }` and keeps no value: reads throw `forbidden`, running calls reject
-  `forbidden/revoked`. What your UI already rendered is yours to hide: watch `ref.state`. An object that had failed
-  shows the denial too; when the person is allowed again it is retried.
+- A denial shows `failed { denied }`; running calls reject `forbidden/revoked`, later ones `forbidden`. Sync reads
+  keep the last state (values, `ref.granted` and its given members), as they do once a reference ended (released, its
+  object ended, gone, its host closed): one gone thing never fails a whole render or turn. Watch `ref.state` to let go
+  of it, and never act on a grant alone for work that is not a call on the reference (a flag tick): wait out `loading`
+  and act only while the reference is `live` and grants the tick. An object that had failed shows the denial too;
+  when the person is allowed again it is retried.
 - **In a component, read the reference with `useLive(ref)`** (a terminal: `scope.live(ref)`) and ask for the right
   you need: `ref?.say && <Send />`, `useWatch(ref?.history)`, `ref?.granted.has("export")`. `useLive` gives the
   reference while it is live (and while it rebinds after it was), `undefined` otherwise, and re-renders when the

@@ -18,17 +18,17 @@ import styles from "./rows.module.css";
 import { UserMessage } from "./user-row.tsx";
 
 /**
- * Queued input `id`, while it is queued, by its sender: faded, no time; the last of a run queued the same way by one
+ * Queued input `item`, while it is queued, by its sender: faded, no time; the last of a run queued the same way by one
  * sender carries the run's note (steer or follow-up; Ramiz's 0aadb2233 and c6fedb0e8, without his Edit beside the
  * reader's own, moved to ERNDL-981).
  */
-export function QueuedRow({ id }: { readonly id: number }) {
+export function QueuedRow({ item }: { readonly item: number }) {
 	const labels = useMessageLabels();
 	const senders = use(SendersContext);
 	const inputs = useLiveSlice("queued").filter(
 		(input): input is QueuedInput & { readonly mode: "steer" | "followUp" } => input.mode !== "write",
 	);
-	const at = inputs.findIndex((input) => input.id === id);
+	const at = inputs.findIndex((input) => input.id === item);
 	const queued = inputs[at];
 	if (queued === undefined) return null;
 	const { author, content } = saidOf(queued.entry, queued.content);

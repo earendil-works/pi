@@ -3,18 +3,36 @@
 // sent an input (target §6): the entry every input is placed as, its author, and the sender block the model reads
 // first. Data only; browser-safe (Durable's types only, nothing of Durable loads).
 
-import { lit, obj, oneOf, type Static, str, union } from "@earendil-works/p4/v1";
+import {
+	type Brand,
+	FolderPath,
+	lit,
+	type MachineId,
+	type ModelId,
+	obj,
+	oneOf,
+	PersonId,
+	type ProviderId,
+	SessionId,
+	type Static,
+	str,
+	union,
+} from "@earendil-works/p4/v1";
 import type { ConversationId, InputEntry, UserInput } from "@earendil-works/pi-durable";
+import { harnessPlugin } from "./plugin.ts";
 
 /** Durable's `ConversationId` as decimal text: a conversation's one spelling outside Durable (as on main). */
-export const ConversationKey = str({ max: 20, pattern: "^[1-9][0-9]*$" });
+export const ConversationKey = str<ConversationKey>({ max: 20, pattern: "^[1-9][0-9]*$" });
 
-/** A conversation's key (see `ConversationKey`). */
-export type ConversationKey = Static<typeof ConversationKey>;
+/**
+ * A conversation's key (see `ConversationKey`): made only by `conversationKey`. Its brand's name is the harness's own
+ * (`<plugin>.<noun>`), so another plugin's conversation id never passes for it.
+ */
+export type ConversationKey = Brand<string, "@earendil-works/p4-harness.conversation">;
 
 /** The key of Durable's conversation `id`. */
 export function conversationKey(id: ConversationId): ConversationKey {
-	return String(id);
+	return String(id) as ConversationKey;
 }
 
 /** Durable's conversation id of `key` (a key is the decimal text of an id: `ConversationKey`). */
@@ -24,13 +42,13 @@ export function conversationId(key: ConversationKey): ConversationId {
 }
 
 /** The session's main conversation: Durable's root (`ROOT_CONVERSATION_ID`, always 1). */
-export const MAIN_CONVERSATION: ConversationKey = "1";
+export const MAIN_CONVERSATION = conversationKey(1 as ConversationId);
 
 /**
  * Where a conversation works: a machine (its thing's id) and a full folder path on it (POSIX: starting with `/`), so
  * every writer (a move, a session's input, session defaults) gets the rule from the schema's check at the wire.
  */
-export const Location = obj({ machine: str({ min: 1, max: 200 }), folder: str({ min: 1, max: 4096, pattern: "^/" }) });
+export const Location = obj({ machine: str<MachineId>({ min: 1, max: 200 }), folder: FolderPath });
 
 /** Where a conversation works (see `Location`). */
 export type Location = Static<typeof Location>;
@@ -45,7 +63,11 @@ export const ThinkingLevel = oneOf(...THINKING_LEVELS);
  * A model choice: the model provider (its thing's id: a provider is registered under it), the model's id there, and
  * the thinking level.
  */
-export const ModelChoice = obj({ provider: str({ max: 200 }), model: str({ max: 200 }), thinking: ThinkingLevel });
+export const ModelChoice = obj({
+	provider: str<ProviderId>({ max: 200 }),
+	model: str<ModelId>({ max: 200 }),
+	thinking: ThinkingLevel,
+});
 
 /** A model choice (see `ModelChoice`). */
 export type ModelChoice = Static<typeof ModelChoice>;
@@ -54,7 +76,7 @@ export type ModelChoice = Static<typeof ModelChoice>;
  * The entry kind of every input the harness places (Durable's input entry: its `model` is the input's user message,
  * its data `InputData`). A `pi.user` entry is Durable's own: a hook's continuation.
  */
-export const INPUT_ENTRY = "harness.input";
+export const INPUT_ENTRY = harnessPlugin.id("input");
 
 /**
  * Who sent an input, by what renders at once and the id for later lookups: a person (their id, and their name when
@@ -63,8 +85,8 @@ export const INPUT_ENTRY = "harness.input";
  * answered or failed). Written by trusted code from who called, never from what a page says.
  */
 export const InputAuthor = union([
-	obj({ kind: lit("person"), id: str(), name: str() }),
-	obj({ kind: lit("agent"), session: str(), name: str() }),
+	obj({ kind: lit("person"), person: PersonId, name: str() }),
+	obj({ kind: lit("agent"), session: SessionId, name: str() }),
 	obj({ kind: lit("subagent"), conversation: ConversationKey, name: str(), outcome: oneOf("answered", "failed") }),
 ]);
 
@@ -94,7 +116,7 @@ export function inputDraft(
 }
 
 /**
- * The sender block the model reads first (`<sender kind="person" id="p1" name="Anna"/>`), its attributes in a fixed
+ * The sender block the model reads first (`<sender kind="person" person="p1" name="Anna"/>`), its attributes in a fixed
  * order per kind (the same author is the same text, for the prompt cache) and every value escaped: names are chosen by
  * people. The system prompt's `senders` section says how to read it; nothing reads it back.
  */
@@ -103,7 +125,7 @@ export function senderText(author: InputAuthor): string {
 		case "person":
 			return block([
 				["kind", "person"],
-				["id", author.id],
+				["person", author.person],
 				["name", author.name],
 			]);
 		case "agent":

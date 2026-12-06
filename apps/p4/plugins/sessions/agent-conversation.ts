@@ -7,15 +7,13 @@
 // input's author from the call's caller (target §6, "Who sent an input"). The transcript plugin draws it on the page.
 import {
 	type Context,
-	type ConversationKey,
+	ConversationKey,
 	conversationId,
 	type FacetHost,
 	forbidden,
 	type InputAuthor,
 	invalid,
-	local,
 	type P4Principal,
-	str,
 	unknown,
 	until,
 } from "@earendil-works/p4/v1";
@@ -23,20 +21,20 @@ import {
 	admitBySessionAccess,
 	type Conversation,
 	type ConversationView,
-	type EntryId,
 	type OpenHarness,
 	SessionHarness,
 } from "@earendil-works/p4/v1/worker";
 import { AgentConversation, type EntriesQuery, type ImageRef } from "./contract.ts";
 import { entryContent, imageBytes, shownEntry, viewMapper } from "./image-references.ts";
+import { sessionsPlugin } from "./plugin.ts";
 
 /**
  * One conversation's view, followed once for every reader of it: `raw` as Durable gives it (`null` for a key that is
  * no conversation of the session), `view` with images as references.
  */
-const Followed = local("sessions.followed-conversation", {
+const Followed = sessionsPlugin.local("followed-conversation", {
 	version: 1,
-	params: { conversation: str() },
+	params: { conversation: ConversationKey },
 	members: { raw: unknown(), view: unknown() },
 });
 
@@ -47,7 +45,7 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 		const harness = self.registry(SessionHarness);
 		// A failed first attachment wakes again with the next harness given (Chord's follow over a registry value).
 		self.retryOn(harness);
-		const id = conversationId(conversation as ConversationKey);
+		const id = conversationId(conversation);
 		const raw = self.follow(harness, async (open: OpenHarness, observer, ctx) => {
 			if ((await open.durable.conversation(id, ctx)) === undefined) return { value: null, detach: () => {} };
 			return open.durable.observeConversation(id, observer, ctx);
@@ -80,12 +78,7 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 				image: async (ref: ImageRef, ctx: Context) => {
 					const { conversation: found } = await open(ctx);
 					if (ref.kind === "entry") {
-						const page = await found.entries(
-							{ minEntryId: ref.entry as EntryId, maxEntryId: ref.entry as EntryId },
-							1,
-							undefined,
-							ctx,
-						);
+						const page = await found.entries({ minEntryId: ref.entry, maxEntryId: ref.entry }, 1, undefined, ctx);
 						const entry = page.items[0];
 						if (entry === undefined) throw invalid("args", "sessions: no image there");
 						return imageBytes(entryContent(entry, ref), ref.part);
@@ -98,7 +91,7 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 					const author = authorOf(ctx.principal);
 					await (await open(ctx)).harness.submit(
 						conversation,
-						{ text, requestId: `sessions:${author.id}:${requestId}`, author },
+						{ text, requestId: `sessions:${author.person}:${requestId}`, author },
 						ctx,
 					);
 					return null;
@@ -123,16 +116,16 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
 function authorOf(principal: P4Principal | undefined): Extract<InputAuthor, { kind: "person" }> {
 	// `undefined`: no principal, which Chord never runs a remote call with; refused all the same, as no person.
 	if (principal?.kind !== "person") throw forbidden(`sessions: a ${principal?.kind} sends through SessionHarness`);
-	return { kind: "person", id: principal.id, name: principal.name };
+	return { kind: "person", person: principal.person, name: principal.name };
 }
 
-/** A page of `conversation`'s entries, newest last: the ones right before `maxEntryId` unless `ascending`. */
+/** A page of `conversation`'s entries, newest last: the ones right before `maxEntry` unless `ascending`. */
 async function entriesOf(conversation: Conversation, query: EntriesQuery, context: Context) {
 	const order = query.order ?? "descending";
 	const page = await conversation.entries(
 		{
-			...(query.minEntryId === undefined ? {} : { minEntryId: query.minEntryId as EntryId }),
-			...(query.maxEntryId === undefined ? {} : { maxEntryId: query.maxEntryId as EntryId }),
+			...(query.minEntry === undefined ? {} : { minEntryId: query.minEntry }),
+			...(query.maxEntry === undefined ? {} : { maxEntryId: query.maxEntry }),
 			order,
 		},
 		query.limit,

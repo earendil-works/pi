@@ -6,9 +6,10 @@
 
 import { contribute, defineFacet, untilAborted } from "@earendil-works/p4/v1";
 import { WorkerBusy, WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import { runnerPlugin } from "./plugin.ts";
 
 export default defineFacet((host) => {
-	contribute(host, "runner.idle", (self) => {
+	contribute(host, runnerPlugin.id("idle"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
 		const busy = self.registry(WorkerBusy);
 		self.onLive(async (ctx) => {

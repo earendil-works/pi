@@ -8,8 +8,8 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { type Attention, ReadAt } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, SHOTS } from "@earendil-works/p4/v1/testing";
+import { type Attention, ReadAt, type SessionId, SessionWorkspace, sessionOf } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, ids, SHOTS } from "@earendil-works/p4/v1/testing";
 import { LOOKS, type PageWorld, pageWorld } from "../../things/test/page-world.ts";
 import type { SessionSummary } from "../contract.ts";
 
@@ -20,17 +20,21 @@ async function session(
 	w: PageWorld,
 	name: string,
 	{ attention, summary, read }: { attention: Attention; summary: SessionSummary; read?: number },
-): Promise<string> {
-	const id = await w.workspace(name, w.team, "sessions.session");
-	await w.store((s, ctx) => s.setFacts({ kind: "sessions.session", row: id, touchedAt: 1, attention, summary }, ctx));
-	if (read !== undefined) await setRead(w, id, read);
-	return id;
+): Promise<SessionId> {
+	const session = sessionOf(await w.workspace(name, w.team, SessionWorkspace.name));
+	await w.store((s, ctx) =>
+		s.setFacts({ kind: SessionWorkspace.name, row: session, touchedAt: ids.epochMs(1), attention, summary }, ctx),
+	);
+	if (read !== undefined) await setRead(w, session, read);
+	return session;
 }
 
 /** The page's person's read mark on `session`, set as server code. */
-async function setRead(w: PageWorld, session: string, value: number): Promise<void> {
-	const person = w.page.as.id;
-	await w.store((s, ctx) => s.setMark({ person, workspace: session, row: session, mark: ReadAt.name, value }, ctx));
+async function setRead(w: PageWorld, session: SessionId, value: number): Promise<void> {
+	const person = w.page.as.person;
+	await w.store((s, ctx) =>
+		s.setMark({ person, workspace: session, row: session, mark: ReadAt.name, value: ids.epochMs(value) }, ctx),
+	);
 }
 
 /** The mark drawn in row `id`: its status and accessible name (`null`: none, hidden from assistive technology). */
@@ -53,28 +57,28 @@ describe("a session row's status mark", { skip: BROWSER_SKIP }, () => {
 			try {
 				const failed = await session(w, "Failed", {
 					attention: "failed",
-					summary: { run: "failed", reason: "model_error", busy: 0, answeredAt: 1200 },
+					summary: { run: "failed", reason: "model_error", busy: 0, answeredAt: ids.epochMs(1200) },
 					read: 900,
 				});
 				// Failed comes before unread; without a reason it is named by its status alone.
 				const failedUnread = await session(w, "Failed unread", {
 					attention: "failed",
-					summary: { run: "failed", busy: 0, answeredAt: 1200 },
+					summary: { run: "failed", busy: 0, answeredAt: ids.epochMs(1200) },
 					read: 900,
 				});
 				const unread = await session(w, "Unread", {
 					attention: "none",
-					summary: { run: "idle", busy: 0, answeredAt: 1200 },
+					summary: { run: "idle", busy: 0, answeredAt: ids.epochMs(1200) },
 					read: 900,
 				});
 				const working = await session(w, "Working", {
 					attention: "working",
-					summary: { run: "busy", busy: 1, answeredAt: 300 },
+					summary: { run: "busy", busy: 1, answeredAt: ids.epochMs(300) },
 					read: 300,
 				});
 				const idle = await session(w, "Idle", {
 					attention: "none",
-					summary: { run: "idle", busy: 0, answeredAt: 1200 },
+					summary: { run: "idle", busy: 0, answeredAt: ids.epochMs(1200) },
 				});
 				const expected = [
 					[failed, { status: "failed", name: "Failed: model_error", hidden: false }],
@@ -88,7 +92,8 @@ describe("a session row's status mark", { skip: BROWSER_SKIP }, () => {
 					await w.shows(`[data-row="${idle}"] [data-session-mark]`);
 					for (const [id, mark] of expected) assert.deepEqual(await markIn(w, id), mark, `${probe}: ${id}`);
 				}
-				// Nothing in a mark is interactive (a row may be one button with the mark inside): no focus stop, no button.
+				// Nothing in a mark is interactive (a row may be one button with the mark inside): no focus stop, no
+				// button.
 				assert.equal(
 					await w.page.browser.evaluate(
 						`document.querySelector("[data-marks-probe] [tabindex], [data-marks-probe] button") === null`,
@@ -118,13 +123,13 @@ describe("a session row's status mark", { skip: BROWSER_SKIP }, () => {
 	it("reads the components' registry once for a list, not once per row (Astra, round 1)", async () => {
 		const w = await pageWorld({ plugins: PLUGINS });
 		try {
-			const first = await w.workspace("First", w.team, "sessions.session");
+			const first = await w.workspace("First", w.team, ids.kind("@earendil-works/p4-sessions.session"));
 			await w.probe("selection");
 			await w.shows(`[data-row="${first}"] [data-session-mark]`);
 			const reads = () => w.page.browser.evaluate("Number(document.body.dataset.componentReads)");
 			const before = await reads();
 			for (const name of ["Second", "Third", "Fourth"]) {
-				const id = await w.workspace(name, w.team, "sessions.session");
+				const id = await w.workspace(name, w.team, ids.kind("@earendil-works/p4-sessions.session"));
 				await w.shows(`[data-row="${id}"] [data-session-mark]`);
 			}
 			assert.equal(await reads(), before);

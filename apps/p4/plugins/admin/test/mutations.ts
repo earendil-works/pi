@@ -11,7 +11,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1343: Move to a workspace by its parent's Link",
 		file: `${A}/admin-actions.tsx`,
-		find: 'items.push({ id: "move", label: t("moveTo"), kind: "do", run: () => admin.move(target) });',
+		find: 'items.push({ action: "move", label: t("moveTo"), kind: "do", run: () => admin.move(target) });',
 		replace: "",
 		tests: [`${A}/test/admin-actions.test.ts`],
 		fails: "'move',",
@@ -51,7 +51,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1274: a tab key names its target (a thing with the workspace it is seen from), its face after `~`",
 		file: `${A}/admin-route.ts`,
-		find: 'return { kind: "thing", workspace, thing: other };',
+		find: 'return { kind: "thing", workspace, thing: other as ThingId };',
 		replace: 'return { kind: "thing", workspace: other, thing: workspace };',
 		tests: [`${A}/test/admin-route.test.ts`],
 		fails: "a tab key round-trips",
@@ -73,12 +73,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a thing linked twice offers Remove from here",
 	},
 	{
-		rule: "ERNDL-1274: the Plugins tab holds control.plugins for an owner only",
+		rule: "ERNDL-1274: the Plugins tab holds @earendil-works/p4-control.plugins for an owner only",
 		file: `${A}/plugins-tab.tsx`,
 		find: "useHeld(ControlPlugins, owner ? {} : undefined,",
 		replace: "useHeld(ControlPlugins, {},",
 		tests: [`${A}/test/plugins-tab.test.ts`],
-		fails: "a non-owner never holds control.plugins",
+		fails: "a non-owner never holds @earendil-works/p4-control.plugins",
 	},
 	{
 		rule: "ERNDL-1274: the Plugins node is the owner's only",
@@ -134,7 +134,17 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "const changed = resolved !== undefined && !sameFace(resolved, written);",
 		replace: "const changed = resolved !== undefined && written === undefined;",
 		tests: [`${A}/test/tab-faces.test.ts`],
-		fails: '~v.notes.notes?app=admin.app"',
+		fails: '~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app"',
+	},
+	{
+		rule: "ERNDL-1539 round 1: Super Admin's grid key is no other package's name",
+		file: `${A}/admin-grid.ts`,
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text searched for, a template literal there.
+		find: 'return `${GRID}:${workspace ?? "home"}`;',
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text put in its place, a template literal there.
+		replace: 'return `${GRID}.${workspace ?? "home"}`;',
+		tests: [`${A}/test/admin-grid.test.ts`],
+		fails: "no other package's name makes Super Admin's grid record",
 	},
 	{
 		rule: "ERNDL-1274 recheck: a key met again reads its record again",
@@ -155,8 +165,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1509: a tab's content renders again only for its own key, face, piece and host",
 		file: `${A}/admin-tabs.tsx`,
-		find: "\t(a, b) =>\n\t\ta.tabKey === b.tabKey &&",
-		replace: "\t(a, b) =>\n\t\tfalse &&\n\t\ta.tabKey === b.tabKey &&",
+		find: "\t(a, b) =>\n\t\ta.pane === b.pane &&",
+		replace: "\t(a, b) =>\n\t\tfalse &&\n\t\ta.pane === b.pane &&",
 		tests: [`${A}/test/tab-renders.test.ts`],
 		fails: "Coding's tab rendered for Recipes' opening",
 	},
@@ -166,7 +176,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'const NO_FACE = { kind: "none" } as const;',
 		replace: 'const NO_FACE = { kind: "view", view: "" } as const;',
 		tests: [`${A}/test/open-in-app.test.ts`],
-		fails: "[data-admin-open-app='test-app.app']",
+		fails: "[data-admin-open-app='p4-test-app.app']",
 	},
 	{
 		rule: "ERNDL-1509: Open in app is a push, Back returning to the tab",
@@ -196,7 +206,7 @@ const MUTATIONS: readonly Mutation[] = [
 		rule: "ERNDL-1509 review: no Open in app where no app draws the target",
 		file: `${A}/admin-tabs.tsx`,
 		find: "const pick = pickApp(NO_FACE, linked, apps);",
-		replace: 'const pick = pickApp({ kind: "app", app: "test-app.app" }, linked, apps);',
+		replace: 'const pick = pickApp({ kind: "app", app: "p4-test-app.app" }, linked, apps);',
 		tests: [`${A}/test/open-in-app.test.ts`],
 		fails: "a plain workspace's tab offers no app",
 	},
@@ -211,8 +221,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1509 review: a View sheet asked for closes once it has nothing left to offer",
 		file: "plugins/chrome/phone-bar.tsx",
-		find: "(askedOn.current.view !== props.view || !offers)",
-		replace: "askedOn.current.view !== props.view",
+		find: "(askedOn.current.shown !== props.shown || !offers)",
+		replace: "askedOn.current.shown !== props.shown",
 		tests: [`${A}/test/open-in-app.test.ts`],
 		fails: '"[data-view-sheet]") === null && !history.state?.p4sheet',
 	},
@@ -227,7 +237,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1274: Open in app picks the app on a thing's linked path, not where it is seen from",
 		file: `${A}/admin-tabs.tsx`,
-		find: "const linked = from === null ? rows : rows.slice(0, rows.findIndex(({ id }) => id === from) + 1);",
+		find: "const linked = from === null ? rows : rows.slice(0, rows.findIndex(({ workspace }) => workspace === from) + 1);",
 		replace: "const linked = rows;",
 		tests: [`${A}/test/open-in-app.test.ts`],
 		fails: "a thing linked above the app's root offers no app",
@@ -251,8 +261,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1274: an address naming an open thing from another workspace takes over its tab",
 		file: `${A}/admin-grid.ts`,
-		find: "const other = start.tabs[focused.key] === undefined ? thingTab(start, focused.key) : undefined;",
-		replace: "const other: string | undefined = undefined;",
+		find: "const other = start.tabs[focused.pane] === undefined ? thingTab(start, focused.pane) : undefined;",
+		replace: "const other: PaneId | undefined = undefined;",
 		tests: [`${A}/test/admin-tabs.test.ts`],
 		fails: "paneTab).length === 1 && [",
 	},
@@ -279,6 +289,15 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "\t\t\t\t{narrow ? null : <TabAdmissions tabs={tabs} />}\n",
 		tests: [`${A}/test/admin-tabs.test.ts`],
 		fails: "the occurrence tapped opened",
+	},
+	{
+		rule: "ERNDL-1274: a tab switch sorts no unchanged list of the tree",
+		file: `${A}/admin-tree.tsx`,
+		find: "\t}, [rows]);\n\tconst focusedAbove",
+		// The things' list sorted again whenever the focus moves (a tab switch), its rows unchanged.
+		replace: "\t}, [rows, useAdminMark((marks) => marks.focused)]);\n\tconst focusedAbove",
+		tests: [`${A}/test/admin-tree.test.ts`],
+		fails: "a tree list sorted again on the tab switch",
 	},
 ];
 

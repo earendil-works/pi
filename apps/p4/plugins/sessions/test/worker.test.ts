@@ -18,14 +18,18 @@ import {
 	defineFacet,
 	type Link,
 	MAIN_CONVERSATION,
+	MachineV1,
+	ModelProviderV1,
 	memoryLinkPair,
 	type P4Principal,
 	type RefState,
+	type SessionId,
 	until,
 	untilAborted,
 	type Writable,
 } from "@earendil-works/p4/v1";
 import { OneThing, Things } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	defineExtension,
 	defineTask,
@@ -87,7 +91,7 @@ const Sleeper = defineTask<null, { phase: "sleep" } | { phase: "end" }, null>({
 });
 
 /** A deadline an hour from the test's start: every `FixedSleeper` sleeps until it. */
-const AT = Date.now() + 3_600_000;
+const AT = ids.epochMs(Date.now() + 3_600_000);
 
 /** A sleep until `AT` (two of them, one after the other, arm the same deadline). */
 const FixedSleeper = defineTask<null, { phase: "sleep" } | { phase: "end" }, null>({
@@ -180,10 +184,10 @@ const parts = defineFacet((_host, self) => {
  * Session `session`'s worker, linked to the sessions server, as the current worker the base records; with `at`, on the
  * store a stopped worker left (the next worker); with `options`, the harness world's own.
  */
-async function workerOf(session: string, at?: string, options: WorldOptions = {}): Promise<HarnessWorld> {
+async function workerOf(session: SessionId, at?: string, options: WorldOptions = {}): Promise<HarnessWorld> {
 	w = await harnessWorld(context, {
-		session: false,
-		sessionId: session,
+		standIn: false,
+		session,
 		server: s.n.host,
 		facets: [
 			{ name: SESSIONS, facet: sessionsWorker },
@@ -197,7 +201,7 @@ async function workerOf(session: string, at?: string, options: WorldOptions = {}
 }
 
 /** Stops the current worker (as its close does) and starts the next one on its store: a worker after a restore. */
-async function nextWorker(session: string): Promise<HarnessWorld> {
+async function nextWorker(session: SessionId): Promise<HarnessWorld> {
 	const last = w!;
 	await last.stop(context);
 	stopped.push(last);
@@ -212,13 +216,13 @@ describe("the settings", () => {
 		const settings = await worker.host.registry(SessionSettings, context);
 		const first = await until(settings, (value) => value !== undefined, within("the settings", context));
 		assert.deepEqual([first?.ended, first?.model], [false, null]);
-		const model = { provider: "p1", model: "m1", thinking: "low" } as const;
-		await s.store.setModel({ agent, model }, context);
+		const model = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m1"), thinking: "low" } as const;
+		await s.store.setModel({ agentThing: agent, model }, context);
 		await until(settings, (value) => value?.model?.model === "m1", within("the model", context));
-		await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+		await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
 		const ended = await until(settings, (value) => value?.ended === true, within("the end", context));
 		assert.equal(ended?.model?.model, "m1", "the choices last followed are kept");
-		await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: false }, context);
+		await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: false }, context);
 		await until(settings, (value) => value?.ended === false, within("the restore", context));
 	});
 
@@ -228,20 +232,20 @@ describe("the settings", () => {
 		const worker = await workerOf(session);
 		const settings = await worker.host.registry(SessionSettings, context);
 		await until(settings, (value) => value !== undefined, within("the settings", context));
-		const location = { machine: "box", folder: "/w" };
-		await s.store.moveLocation({ agent, conversation: MAIN_CONVERSATION, location }, context);
+		const location = { machine: ids.thing("box", MachineV1), folder: ids.folder("/w") };
+		await s.store.moveLocation({ agentThing: agent, conversation: MAIN_CONVERSATION, location }, context);
 		const moved = await until(
 			settings,
 			(value) => value?.conversations.get(MAIN_CONVERSATION)?.location !== undefined,
 			within("the choice", context),
 		);
 		assert.deepEqual(moved?.conversations.get(MAIN_CONVERSATION), { conversation: MAIN_CONVERSATION, location });
-		const model = { provider: "p1", model: "m1", thinking: "low" } as const;
-		await s.store.setModel({ agent, model }, context);
+		const model = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m1"), thinking: "low" } as const;
+		await s.store.setModel({ agentThing: agent, model }, context);
 		const defaults = await until(settings, (value) => value?.model?.model === "m1", within("the model", context));
 		// The harness applies no conversation's entry again for a change of the defaults alone.
 		assert.equal(defaults?.conversations, moved?.conversations);
-		await s.store.moveLocation({ agent, conversation: MAIN_CONVERSATION, location: null }, context);
+		await s.store.moveLocation({ agentThing: agent, conversation: MAIN_CONVERSATION, location: null }, context);
 		await until(settings, (value) => value?.conversations.size === 0, within("the move dropped", context));
 	});
 });
@@ -263,14 +267,14 @@ describe("an archive freezes the session's work", () => {
 				}),
 			context,
 		);
-		await until(harness.deadline, ({ at }) => at !== undefined, within("the sleep armed", context));
-		await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+		await until(harness.deadline, ({ wakeAt }) => wakeAt !== undefined, within("the sleep armed", context));
+		await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
 		await eventually(
 			() => worker.closes(),
 			(count) => count === 1,
 		);
 		await assert.rejects(harness.durable.inspect(context));
-		await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: false }, context);
+		await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: false }, context);
 		const next = await nextWorker(session);
 		const resumed = await next.harness(context);
 		await eventually(
@@ -301,7 +305,7 @@ describe("an archive freezes the session's work", () => {
 				context,
 			);
 			assert.equal((await harness.durable.inspect(context)).scheduling, "paused");
-			await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+			await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
 			await eventually(
 				() => worker.closes(),
 				(count) => count === 1,
@@ -309,7 +313,7 @@ describe("an archive freezes the session's work", () => {
 			gate.release();
 			// Closed: nothing of this worker runs any more, and nothing ran.
 			assert.equal(counted, 0);
-			await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: false }, context);
+			await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: false }, context);
 			const next = await nextWorker(session);
 			const resumed = await next.harness(context);
 			await eventually(
@@ -335,7 +339,7 @@ describe("an archive freezes the session's work", () => {
 			const settings = await worker.host.registry(SessionSettings, context);
 			const own = worker.host.hold(OwnAgent, { session }, context);
 			const archive = (archived: boolean) =>
-				s.n.things.setArchived({ parent: s.n.pi, thing: session, archived }, context);
+				s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived }, context);
 			try {
 				await archive(true);
 				await until(settings, (value) => value?.ended === true, within("the first end", context));
@@ -346,8 +350,8 @@ describe("an archive freezes the session's work", () => {
 				await until(own.state, (state) => state.kind === "failed", within("the second denial", context));
 				await worker.reload(SESSIONS, context);
 				await until(settings, (value) => value?.ended === true, within("ended after the reload", context));
-				const location = { machine: "box", folder: "/w" };
-				await s.store.moveLocation({ agent, conversation: MAIN_CONVERSATION, location }, context);
+				const location = { machine: ids.thing("box", MachineV1), folder: ids.folder("/w") };
+				await s.store.moveLocation({ agentThing: agent, conversation: MAIN_CONVERSATION, location }, context);
 				await archive(false);
 				await until(
 					settings,
@@ -401,16 +405,22 @@ describe("an archive freezes the session's work", () => {
 				named!.set(new Map([[key, { name: "helper" }]]));
 				await holding.entered.promise;
 				await eventually(
-					async () => (await s.store.conversations.of.page({ agent }, 5, context)).items,
+					async () => (await s.store.conversations.ofAgentThing.page({ agentThing: agent }, 5, context)).items,
 					(items) => items.some((row) => row.conversation === key),
 				);
 				if (end === "removal") await s.n.things.removeWorkspace({ workspace: session }, context);
-				else await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+				else await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
 				await holding.cancelled.promise;
 				await until(settings, (value) => value?.ended === true, within("the end", context));
 				if (end === "restore during the close") {
-					await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: false }, context);
-					await s.store.moveLocation({ agent, location: { machine: "box", folder: "/restored" } }, context);
+					await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: false }, context);
+					await s.store.moveLocation(
+						{
+							agentThing: agent,
+							location: { machine: ids.thing("box", MachineV1), folder: ids.folder("/restored") },
+						},
+						context,
+					);
 					await until(
 						settings,
 						(value) => value?.location?.folder === "/restored",
@@ -430,8 +440,9 @@ describe("an archive freezes the session's work", () => {
 		});
 	}
 
-	// Astra, ERNDL-1250 close recheck: a reload of the harness plugin while the close joined a task cancelled the routine
-	// that stopped the worker, and the replacement harness reopened Durable on the same worker and ran the task again.
+	// Astra, ERNDL-1250 close recheck: a reload of the harness plugin while the close joined a task cancelled the
+	// routine that stopped the worker, and the replacement harness reopened Durable on the same worker and ran the task
+	// again.
 	it("ends the worker whatever reloads while its Durable closes: the replacement harness opens nothing", async (t) => {
 		holdingAnew();
 		const session = await s.session("Robot");
@@ -440,7 +451,7 @@ describe("an archive freezes the session's work", () => {
 		const settings = await worker.host.registry(SessionSettings, context);
 		const harnesses = await worker.host.registry(SessionHarness, context);
 		const archive = (archived: boolean) =>
-			s.n.things.setArchived({ parent: s.n.pi, thing: session, archived }, context);
+			s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived }, context);
 		// Durable opened on this worker once it is ending (a second Durable on the store the first still closes).
 		let late = 0;
 		const open = Harness.open.bind(Harness);
@@ -511,9 +522,9 @@ describe("an archive freezes the session's work", () => {
 				context,
 			);
 			await holding.entered.promise;
-			await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+			await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
 			await holding.cancelled.promise;
-			await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: false }, context);
+			await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: false }, context);
 			await until(settings, (value) => value?.ended === false, within("the restore", context));
 			await s.n.tick(s.n.pi, device, agents, "work", true);
 			await until(
@@ -570,8 +581,8 @@ describe("an archive freezes the session's work", () => {
 			);
 			const loading = harnessWorld(context, {
 				at: seed.path,
-				session: false,
-				sessionId: session,
+				standIn: false,
+				session,
 				server: s.n.host,
 				facets: [
 					{ name: SESSIONS, facet: sessionsWorker },
@@ -585,7 +596,7 @@ describe("an archive freezes the session's work", () => {
 				const settings = await runtime.host.registry(SessionSettings, context);
 				await until(settings, (value) => value?.ended === false, within("the settings", context));
 				const archive = (archived: boolean) =>
-					s.n.things.setArchived({ parent: s.n.pi, thing: session, archived }, context);
+					s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived }, context);
 				await archive(true);
 				await until(settings, (value) => value?.ended === true, within("the end", context));
 				assert.equal(runtime.ending, true, "the end latched at once, before the harness opened");
@@ -629,8 +640,8 @@ describe("an archive freezes the session's work", () => {
 		const ran: boolean[] = [];
 		deviceEffect = async () => void ran.push(true);
 		const loading = harnessWorld(context, {
-			session: false,
-			sessionId: session,
+			standIn: false,
+			session,
 			server: s.n.host,
 			facets: [
 				{ name: SESSIONS, facet: sessionsWorker },
@@ -684,7 +695,7 @@ describe("an archive freezes the session's work", () => {
 		try {
 			await holding.cancelled.promise;
 			await until(harnesses, (value) => value !== harness, within("the old harness withdrawn", context));
-			await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+			await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
 			await until(settings, (value) => value?.ended === true, within("the end", context));
 			assert.equal(worker.closes(), 0, "the worker waits for the join the reload's close owes");
 		} finally {
@@ -730,7 +741,7 @@ describe("an archive freezes the session's work", () => {
 				() => worker.errors,
 				(errors) => errors.some((error) => error.kind === "close_timeout"),
 			);
-			await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+			await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
 			await until(settings, (value) => value?.ended === true, within("the end", context));
 			await new Promise((resolve) => setImmediate(resolve));
 			assert.deepEqual(stops, [], "no stop before the join");
@@ -752,8 +763,8 @@ describe("an archive freezes the session's work", () => {
 		const session = await s.session("Robot");
 		const idleMs = 50;
 		const worker = await harnessWorld(context, {
-			session: false,
-			sessionId: session,
+			standIn: false,
+			session,
 			server: s.n.host,
 			idleMs,
 			facets: [
@@ -778,9 +789,9 @@ describe("an archive freezes the session's work", () => {
 		try {
 			await holding.cancelled.promise;
 			await until(harnesses, (value) => value !== harness, within("the old harness withdrawn", context));
-			await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+			await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
 			await until(settings, (value) => value?.ended === true, within("the end", context));
-			await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: false }, context);
+			await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: false }, context);
 			await until(settings, (value) => value?.ended === false, within("the restore", context));
 			// Nothing on the worker is busy or held any more; several idle times pass while the join holds.
 			await eventually(
@@ -846,8 +857,8 @@ describe("an archive freezes the session's work", () => {
 			// Whether Durable had closed at each stop the worker asked for.
 			const stops: boolean[] = [];
 			const loading = harnessWorld(context, {
-				session: false,
-				sessionId: session,
+				standIn: false,
+				session,
 				server: s.n.host,
 				facets: [
 					{ name: SESSIONS, facet: sessionsWorker },
@@ -864,7 +875,7 @@ describe("an archive freezes the session's work", () => {
 				if (failure === "fails") fail.resolve();
 				// The cleanup holds; the end comes meanwhile (the cancelled open after the activation deadline, 5 s).
 				await inCleanup.promise;
-				await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+				await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
 				await until(settings, (value) => value?.ended === true, within("the end", context));
 				await new Promise((resolve) => setImmediate(resolve));
 				assert.deepEqual(stops, [], "no stop while the cleanup still closes Durable");
@@ -908,8 +919,8 @@ describe("an archive freezes the session's work", () => {
 		// Whether the acquired Durable had closed at each stop the worker asked for.
 		const stops: boolean[] = [];
 		const loading = harnessWorld(context, {
-			session: false,
-			sessionId: session,
+			standIn: false,
+			session,
 			server: s.n.host,
 			facets: [
 				{ name: SESSIONS, facet: sessionsWorker },
@@ -923,7 +934,7 @@ describe("an archive freezes the session's work", () => {
 			const runtime = await runtimes.promise;
 			const settings = await runtime.host.registry(SessionSettings, context);
 			await until(settings, (value) => value?.ended === false, within("the settings", context));
-			await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+			await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
 			await until(settings, (value) => value?.ended === true, within("the end", context));
 			assert.equal(runtime.ending, true);
 			await new Promise((resolve) => setImmediate(resolve));
@@ -976,21 +987,22 @@ describe("the settings while their members open", () => {
 			);
 			const own = worker.host.hold(OwnAgent, { session }, context);
 			try {
-				await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: true }, context);
+				await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
 				await until(own.state, (state) => state.kind === "failed", within("the denial", context));
 				gate.release();
-				// Ended first: the pending sleep never runs (it would arm the deadline after the harness's readiness bound).
+				// Ended first: the pending sleep never runs (it would arm the deadline after the harness's readiness
+				// bound).
 				const first = await Promise.race([
 					until(settings, (value) => value?.ended === true, within("the end", context)).then(() => "ended"),
-					until(harness.deadline, (value) => value.at === AT, within("the sleep", context)).then(
+					until(harness.deadline, (value) => value.wakeAt === AT, within("the sleep", context)).then(
 						() => "the archived session's work ran",
 					),
 				]);
 				assert.equal(first, "ended");
-				await s.n.things.setArchived({ parent: s.n.pi, thing: session, archived: false }, context);
+				await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: false }, context);
 				await until(settings, (value) => value?.ended === false, within("the restore", context));
-				const location = { machine: "box", folder: "/w" };
-				await s.store.moveLocation({ agent, conversation: MAIN_CONVERSATION, location }, context);
+				const location = { machine: ids.thing("box", MachineV1), folder: ids.folder("/w") };
+				await s.store.moveLocation({ agentThing: agent, conversation: MAIN_CONVERSATION, location }, context);
 				await until(
 					settings,
 					(value) => value?.conversations.get(MAIN_CONVERSATION)?.location?.folder === "/w",
@@ -1068,7 +1080,7 @@ describe("the reporter", () => {
 		const agent = await s.agentOf(session);
 		const worker = await workerOf(session);
 		await eventually(
-			async () => (await s.store.agents.one.page({ agent }, 1, context)).items[0],
+			async () => (await s.store.agents.one.page({ agentThing: agent }, 1, context)).items[0],
 			(row) => row?.incarnation === worker.host.incarnation && row.seq >= 1,
 		);
 		// No model chosen: the run ends `no_model`, a failure the reporter maps and the World shows.
@@ -1080,7 +1092,7 @@ describe("the reporter", () => {
 			async () => (await things.factsOf({ rows: [session] }, context))[0],
 			(facts) => facts?.attention === "failed",
 		);
-		const conversations = (await s.store.conversations.of.page({ agent }, 10, context)).items;
+		const conversations = (await s.store.conversations.ofAgentThing.page({ agentThing: agent }, 10, context)).items;
 		assert.deepEqual(
 			conversations.map(({ conversation, run }) => [conversation, run.kind]),
 			[[MAIN_CONVERSATION, "failed"]],
@@ -1093,13 +1105,17 @@ describe("the reporter", () => {
 		const worker = await workerOf(session);
 		const harness = await worker.harness(context);
 		const busy = await worker.host.registry(WorkerBusy, context);
-		const wakeAt = async () => (await s.store.agents.one.page({ agent }, 1, context)).items[0]?.wakeAt;
+		const wakeAt = async () => (await s.store.agents.one.page({ agentThing: agent }, 1, context)).items[0]?.wakeAt;
 		const sleeper = await harness.durable.commit(
 			(tx) =>
 				tx.createTask(Sleeper, null, { ownership: { kind: "conversation" }, conversationId: ROOT_CONVERSATION_ID }),
 			context,
 		);
-		const { at } = await until(harness.deadline, (value) => value.at !== undefined, within("the deadline", context));
+		const { wakeAt: at } = await until(
+			harness.deadline,
+			(value) => value.wakeAt !== undefined,
+			within("the deadline", context),
+		);
 		await eventually(wakeAt, (stored) => stored === at);
 		assert.equal(busy.value, 1);
 		await harness.durable.abortTask(sleeper, context);
@@ -1156,7 +1172,7 @@ describe("the reporter", () => {
 		await new Promise<void>((resolve) => setImmediate(resolve));
 		withheld = false;
 		const second = await sleep();
-		await until(harness.deadline, (value) => value.at === AT, within("armed again", context));
+		await until(harness.deadline, (value) => value.wakeAt === AT, within("armed again", context));
 		// The same worker linked again.
 		const [up, down] = memoryLinkPair();
 		worker.host.connect(up, { principal: { kind: "server" }, trusted: true }, context);
@@ -1177,12 +1193,13 @@ describe("the reporter's locations", () => {
 		const agent = await s.agentOf(session);
 		const worker = await workerOf(session);
 		const harness = await worker.harness(context);
-		const reported = async () => (await s.store.conversations.of.page({ agent }, 2, context)).items[0];
+		const reported = async () =>
+			(await s.store.conversations.ofAgentThing.page({ agentThing: agent }, 2, context)).items[0];
 		await eventually(reported, (row) => row?.conversation === MAIN_CONVERSATION);
-		const { location } = (await s.store.agents.one.page({ agent }, 1, context)).items[0]!;
-		const to = { machine: location!.machine, folder: "/work" };
+		const { location } = (await s.store.agents.one.page({ agentThing: agent }, 1, context)).items[0]!;
+		const to = { machine: location!.machine, folder: ids.folder("/work") };
 		const ann = await s.n.person("Ann");
-		await s.n.tick(session, agent, { kind: "person", person: ann.id }, "configure", true);
+		await s.n.tick(session, agent, { kind: "person", person: ann.person }, "configure", true);
 		await s.n.holding(ann, session, agent, (ref, ctx) =>
 			ref.moveLocation!({ conversation: MAIN_CONVERSATION, location: to }, ctx),
 		);
@@ -1209,7 +1226,9 @@ describe("the reporter's conversations", () => {
 		}, context);
 		const key = conversationKey(child);
 		const keys = async () =>
-			(await s.store.conversations.of.page({ agent }, 10, context)).items.map(({ conversation }) => conversation);
+			(await s.store.conversations.ofAgentThing.page({ agentThing: agent }, 10, context)).items.map(
+				({ conversation }) => conversation,
+			);
 		named!.set(new Map([[key, { name: "helper" }]]));
 		await eventually(keys, (found) => found.includes(key) && found.includes(MAIN_CONVERSATION));
 		named!.set(new Map());
@@ -1282,8 +1301,8 @@ describe("reloads while in use", () => {
 		await worker.reload(SESSIONS, context);
 		await until(held, (value) => (value?.things.get(slot)?.length ?? 0) > 0, within("the holding again", context));
 		const settings = await worker.host.registry(SessionSettings, context);
-		const model = { provider: "p1", model: "m9", thinking: "low" } as const;
-		await s.store.setModel({ agent, model }, context);
+		const model = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m9"), thinking: "low" } as const;
+		await s.store.setModel({ agentThing: agent, model }, context);
 		await until(settings, (value) => value?.model?.model === "m9", within("the model after the reload", context));
 		const harness = await worker.harness(context);
 		const id = await harness.submit(undefined, { text: "hi", requestId: "r-reload", author: SENDER }, context);
@@ -1309,8 +1328,8 @@ describe("reloads while in use", () => {
 			run: { kind: "idle" },
 			busy: 0,
 			conversations: [],
-			lastMessage: 0,
-			answeredAt: 0,
+			lastMessageAt: ids.epochMs(0),
+			answeredAt: ids.epochMs(0),
 			wakeAt: null,
 		};
 		await s.store.report({ session, incarnation: worker.host.incarnation, report }, context);
@@ -1318,7 +1337,7 @@ describe("reloads while in use", () => {
 		let reads = 0;
 		const all = StatementSync.prototype.all;
 		t.mock.method(StatementSync.prototype, "all", function (this: StatementSync, ...args: Parameters<typeof all>) {
-			if (this.sourceSQL.includes("sessions.agents")) reads++;
+			if (this.sourceSQL.includes("@earendil-works/p4-sessions.agents")) reads++;
 			return all.apply(this, args);
 		});
 		await worker.reload(SESSIONS, context);
@@ -1327,7 +1346,11 @@ describe("reloads while in use", () => {
 				tx.createTask(Sleeper, null, { ownership: { kind: "conversation" }, conversationId: ROOT_CONVERSATION_ID }),
 			context,
 		);
-		const { at } = await until(harness.deadline, (value) => value.at !== undefined, within("the deadline", context));
+		const { wakeAt: at } = await until(
+			harness.deadline,
+			(value) => value.wakeAt !== undefined,
+			within("the deadline", context),
+		);
 		const after = await eventually(row, (now) => now.wakeAt === at);
 		// Answered behind once, then a whole report right after the server's seq: a few reads, never one per seq.
 		assert.ok(after.seq > far, `${after.seq}`);
@@ -1342,8 +1365,8 @@ describe("reloads while in use", () => {
 		const settings = await worker.host.registry(SessionSettings, context);
 		await until(settings, (value) => value !== undefined, within("the settings", context));
 		await s.n.world.reload(SESSIONS, context);
-		const model = { provider: "p1", model: "m8", thinking: "low" } as const;
-		await s.store.setModel({ agent, model }, context);
+		const model = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m8"), thinking: "low" } as const;
+		await s.store.setModel({ agentThing: agent, model }, context);
 		await until(settings, (value) => value?.model?.model === "m8", within("the model after the reload", context));
 	});
 });
@@ -1359,6 +1382,6 @@ describe("SessionStart", () => {
 				{ principal },
 			);
 		assert.equal(((await state({ kind: "server" })) as RefState).kind, "live");
-		await assert.rejects(state({ kind: "person", id: "p1", name: "Ann" }));
+		await assert.rejects(state({ kind: "person", person: ids.person("p1"), name: "Ann" }));
 	});
 });

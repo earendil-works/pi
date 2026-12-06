@@ -174,8 +174,8 @@ export const MOVES: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1343: the dialog opens on the destination given, at its level",
 		file: `${T}/move-dialog.tsx`,
-		find: "useState<string | undefined>(start ?? parent);",
-		replace: "useState<string | undefined>(parent);",
+		find: "useState<WorkspaceId | undefined>(start ?? parent);",
+		replace: "useState<WorkspaceId | undefined>(parent);",
 		tests: [DIALOG],
 		fails: "opened on the destination's level, chosen",
 	},

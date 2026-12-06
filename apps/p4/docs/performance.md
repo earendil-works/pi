@@ -21,7 +21,7 @@ idle memory), `runner` (20 workers, rollouts), `apply`, `harness` (the worker's 
 (the access index, heap per held thing), `lists`, `archive`, `move`, `sessions`, `session-lists`, `environments`,
 `providers`, `route`, `backup`, `transcript` and `admin` (both in a browser).
 
-On a running Pi the server's and the workers' hosts are made with no telemetry adapter (`src/server.ts:168-174`,
+On a running Pi the server's and the workers' hosts are made with no telemetry adapter (`src/server.ts:179-185`,
 `src/worker.ts:147-154`), so Chord's NOOP adapter records nothing there. Counters are read only where a test or a bench
 installs the in-memory adapter.
 
@@ -98,7 +98,7 @@ plugin builds dominate (15 of 16.7 s idle waiting), a build cache across starts]
 the main thread was idle 15 of 16.7 s, waiting on esbuild's plugin builds in a child process; module loading took
 about 0.4 s and Chord's code about 0.4 s. An idle main thread is a wait on something else, not slow JavaScript.
 Workers are forked with `WORKER_V8_FLAGS` (`src/install.ts`); to profile them, put `--cpu-prof` in `NODE_OPTIONS`:
-the runner forks them with the server's environment (`plugins/runner/worker-process.ts:132`).
+the runner forks them with the server's environment (`plugins/runner/worker-process.ts:135`).
 
 **Memory.**
 
@@ -127,21 +127,21 @@ one action, through `count(name)` of `kindServer`, `world` (`plugins/things/test
 | `chord.link.bytes` (`direction`), `chord.link.state_messages` | bytes on a host's links; `state` messages sent |
 | `chord.cache.loaded`, `.read_back`, `.splices` | cached tables' loads and keyed read-backs |
 | `chord.backpressure.wait` (histogram) | how long an origin's state waited for a slot of its window |
-| `things.world.attaches`, `.asks`, `.computes`, `.lists`, `.patches`, `.paths` | the World's views attached and asked, answers and lists computed, facts patched by key, paths to presence |
-| `things.world.archived`, `things.picker.reads` | archived folds read; the picker's reads |
+| `@earendil-works/p4-things.world-attaches`, `-asks`, `-computes`, `-lists`, `-patches`, `-paths` (`thingsPlugin.id("world-attaches")`) | the World's views attached and asked, answers and lists computed, facts patched by key, paths to presence |
+| `…world-archived`, `…picker-reads` | archived folds read; the picker's reads |
 
 ```ts
-// plugins/things/test/admission.test.ts:272-283
+// plugins/things/test/admission.test.ts:280-291
 	it("40 things held in one workspace by one caller: one attach, no live query", async () => {
 		const ada = await person("Ada");
-		await put(pi, { kind: "person", person: ada.id });
-		const things: string[] = [];
+		await put(pi, { kind: "person", person: ada.person });
+		const things: ThingId[] = [];
 		for (let i = 0; i < 40; i++) things.push(await board(pi));
-		const [attaches, runs] = [w.count("things.world.attaches"), w.count("chord.query.runs")];
+		const [attaches, runs] = [w.count(thingsPlugin.id("world-attaches")), w.count("chord.query.runs")];
 		await as(ada, async (ctx) => {
 			for (const thing of things) await ctx.get(Board.contract, { workspace: pi, thing });
 		});
-		assert.equal(w.count("things.world.attaches") - attaches, 1);
+		assert.equal(w.count(thingsPlugin.id("world-attaches")) - attaches, 1);
 		assert.equal(w.count("chord.query.runs") - runs, 0);
 	});
 ```
@@ -166,7 +166,7 @@ fixture: pin it at two sizes when the rule is "constant".
   renders per row against the frames drawn:
 
 ```ts
-// plugins/transcript/test/transcript-view.test.ts:729-731
+// plugins/transcript/test/transcript-view.test.ts:748-750
 				const others = Object.entries(renders).filter(([key]) => key !== streamed && before.has(key));
 				assert.deepEqual(others, [], `no committed row rendered: ${JSON.stringify(renders)}`);
 				assert.ok(renders[streamed]! <= drawn + 2, `${renders[streamed]} renders in ${drawn} frames`);
@@ -244,15 +244,15 @@ after a start, whichever comes first: time them in the order a Pi meets them.
 
 - Benches: `bench/skeleton.ts` (phases in a Pi's order, both layouts, settled memory), `bench/support/result.ts`,
   `bench/support/memory.ts`, `bench/compare/`; a bench's quick test `bench/test/skeleton.test.ts`.
-- Counted work: `plugins/things/test/admission.test.ts:271-299`, `plugins/notes/test/server.test.ts:489-519`.
+- Counted work: `plugins/things/test/admission.test.ts:279-332`, `plugins/notes/test/server.test.ts:499-530`.
 - Plans: `plugins/sessions/test/plans.test.ts`, `plugins/things/test/plans.ts`.
-- The page: `test/open-request-waves.test.ts`; `plugins/transcript/test/transcript-view.test.ts:710-732` with
+- The page: `test/open-request-waves.test.ts`; `plugins/transcript/test/transcript-view.test.ts:729-751` with
   `page-tools.ts:14-48`.
 
 ## Don't copy
 
 - `plugins/notes/test/notes-view.test.ts:26-83`: renders counted in a `vm` with a stubbed page API, not on the page.
-- `plugins/coding/test/rail-cost.test.ts:17-48`: a second copy of the DevTools render counter; use `COUNT_RENDERS`.
+- `plugins/coding/test/rail-cost.test.ts:23-56`: a second copy of the DevTools render counter; use `COUNT_RENDERS`.
 
 ## Where to read next
 

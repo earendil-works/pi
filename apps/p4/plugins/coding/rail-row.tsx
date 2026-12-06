@@ -4,31 +4,31 @@
 // while unread (`markOf`); an inert one is text.
 
 import { SideNavigation } from "@earendil-works/elanor-react";
-import type { ChildRow } from "@earendil-works/p4/v1";
+import type { ChildRow, WorkspaceId } from "@earendil-works/p4/v1";
 import { followLink, markOf, type SessionMarkProps, targetPath } from "@earendil-works/p4/v1/web";
 import { type ComponentType, type MouseEvent, memo, type ReactNode } from "react";
 import { APP } from "./app-id.ts";
 import styles from "./coding.module.css";
 
-/** The link to `row` below the level at `ids`; the selected one is marked current. */
+/** The link to `row` below the level at `path`; the selected one is marked current. */
 export function RowLink({
 	row,
-	ids,
+	path,
 	selected,
 	children,
 }: {
 	readonly row: ChildRow;
-	readonly ids: readonly string[];
+	readonly path: readonly WorkspaceId[];
 	readonly selected: boolean;
 	readonly children?: ReactNode;
 }) {
-	const path = targetPath([...ids, row.id], { kind: "workspace", workspace: row.id }, APP);
+	const address = targetPath([...path, row.workspace], { kind: "workspace", workspace: row.workspace }, APP);
 	return (
 		<SideNavigation.Link
 			active={selected}
-			data-coding-row={row.id}
-			href={path}
-			onClick={(event: MouseEvent) => followLink(event, path)}
+			data-coding-row={row.workspace}
+			href={address}
+			onClick={(event: MouseEvent) => followLink(event, address)}
 		>
 			{children ?? row.name}
 		</SideNavigation.Link>
@@ -38,12 +38,12 @@ export function RowLink({
 /** A session's row: its mark and name (bold while unread); text when inert. */
 export const SessionRow = memo(function SessionRow({
 	row,
-	ids,
+	path,
 	selected,
 	Mark,
 }: {
 	readonly row: ChildRow;
-	readonly ids: readonly string[];
+	readonly path: readonly WorkspaceId[];
 	readonly selected: boolean;
 	/** `SessionMark`'s implementation, looked up once per list (a token per row would subscribe per row). */
 	readonly Mark: ComponentType<SessionMarkProps> | undefined;
@@ -51,17 +51,17 @@ export const SessionRow = memo(function SessionRow({
 	if (row.presence.kind === "inert")
 		return (
 			<SideNavigation.Item>
-				<span className={styles.inert} data-coding-inert={row.id}>
+				<span className={styles.inert} data-coding-inert={row.workspace}>
 					{row.name}
 				</span>
 			</SideNavigation.Item>
 		);
 	const unread = markOf(row.presence) === "unread";
 	return (
-		<SideNavigation.Item data-coding-session-row={row.id}>
+		<SideNavigation.Item data-coding-session-row={row.workspace}>
 			<div className={styles.levelRow}>
 				{Mark === undefined ? null : <Mark row={row.presence} />}
-				<RowLink ids={ids} row={row} selected={selected}>
+				<RowLink path={path} row={row} selected={selected}>
 					<span className={unread ? styles.unread : styles.title} data-coding-unread={unread ? "" : undefined}>
 						{row.name}
 					</span>

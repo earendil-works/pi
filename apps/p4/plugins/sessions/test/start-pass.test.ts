@@ -14,10 +14,12 @@ import {
 	contribute,
 	createHost,
 	defineFacet,
+	type EpochMs,
 	type P4Principal,
 	type PluginFacet,
 	Server,
 	Session,
+	type SessionId,
 } from "@earendil-works/p4/v1";
 import {
 	callerKey,
@@ -27,6 +29,7 @@ import {
 	type WorkerRunnerWrap,
 	WorkerRunnerWraps,
 } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { admitRoute, startWorker, usedRunner } from "../../../src/server.ts";
 import { eventually } from "../../../test/until.ts";
 import { OwnAgent, type Report } from "../contract.ts";
@@ -37,14 +40,14 @@ let s: SessionsServer;
 afterEach(() => s.close());
 
 /** A whole report of `seq`: `busy` conversations at work, the next wake. */
-const whole = (seq: number, busy: number, wakeAt: number | null): Report => ({
+const whole = (seq: number, busy: number, wakeAt: EpochMs | null): Report => ({
 	kind: "whole",
 	seq,
 	run: busy > 0 ? { kind: "busy" } : { kind: "idle" },
 	busy,
 	conversations: [],
-	lastMessage: 0,
-	answeredAt: 0,
+	lastMessageAt: ids.epochMs(0),
+	answeredAt: ids.epochMs(0),
 	wakeAt,
 });
 
@@ -52,7 +55,7 @@ const whole = (seq: number, busy: number, wakeAt: number | null): Report => ({
 let seq = 0;
 
 /** Session `session`'s worker reports `busy` conversations at work and its next wake, through its `OwnAgent`. */
-async function reported(session: string, busy: number, wakeAt: number | null): Promise<void> {
+async function reported(session: SessionId, busy: number, wakeAt: EpochMs | null): Promise<void> {
 	s.current.set(session, s.n.host.incarnation);
 	await asWorker(
 		s,
@@ -108,12 +111,12 @@ describe("a runner appearing", () => {
 			["Working", "Due", "Later", "Idle", "Archived"].map((name) => s.session(name)),
 		);
 		await reported(working!, 1, null);
-		await reported(due!, 0, Date.now() - 1);
-		await reported(later!, 0, Date.now() + 60_000);
+		await reported(due!, 0, ids.epochMs(Date.now() - 1));
+		await reported(later!, 0, ids.epochMs(Date.now() + 60_000));
 		await reported(idle!, 0, null);
 		await reported(archived!, 1, null);
-		await s.n.things.setArchived({ parent: s.n.pi, thing: archived!, archived: true }, context);
-		s.runners.at(-1)!.kept.add("gone");
+		await s.n.things.setArchived({ parent: s.n.pi, workspace: archived!, archived: true }, context);
+		s.runners.at(-1)!.kept.add(ids.session("gone"));
 		s.starts.length = 0;
 		await s.newRunner();
 		await eventually(
@@ -126,7 +129,7 @@ describe("a runner appearing", () => {
 
 	it("starts a session at work and with a wake once", async () => {
 		const [both, other] = [await s.session("Both"), await s.session("Other")];
-		await reported(both, 1, Date.now() - 1);
+		await reported(both, 1, ids.epochMs(Date.now() - 1));
 		await reported(other, 1, null);
 		s.starts.length = 0;
 		await s.newRunner();
@@ -197,8 +200,8 @@ describe("between runner changes", () => {
 	it("a report starts nothing, a wake due or not", async () => {
 		const [due, later] = [await s.session("Due"), await s.session("Later")];
 		s.starts.length = 0;
-		await reported(due, 0, Date.now() - 1);
-		await reported(later, 1, Date.now() + 50);
+		await reported(due, 0, ids.epochMs(Date.now() - 1));
+		await reported(later, 1, ids.epochMs(Date.now() + 50));
 		await settled();
 		assert.equal(s.starts.length, 0);
 		// The next runner's pass starts both, once each.
@@ -215,7 +218,7 @@ describe("between runner changes", () => {
 describe("the runner the route uses", () => {
 	it("sweeps and removes the data a wrap keeps elsewhere, as the local runner's", async () => {
 		// A wrap running some workers elsewhere, with storage of its own.
-		const elsewhere = new Set(["elsewhere-orphan"]);
+		const elsewhere = new Set([ids.session("elsewhere-orphan")]);
 		const wrap: WorkerRunnerWrap = (inner) => ({
 			...inner,
 			stored: async (ctx) => [...(await inner.stored(ctx)), ...elsewhere],
@@ -231,10 +234,10 @@ describe("the runner the route uses", () => {
 			() => elsewhere.has(session),
 			(kept) => !kept,
 		);
-		s.runners.at(-1)!.kept.add("local-orphan");
+		s.runners.at(-1)!.kept.add(ids.session("local-orphan"));
 		await s.newRunner();
 		await eventually(
-			() => s.removed().includes("local-orphan"),
+			() => s.removed().includes(ids.session("local-orphan")),
 			(swept) => swept,
 		);
 		assert.deepEqual([...elsewhere], []);
@@ -242,7 +245,7 @@ describe("the runner the route uses", () => {
 
 	it("a wrap's change is a pass of its own: the new composition swept, then the sessions started", async () => {
 		const events: string[] = [];
-		const kept = new Set(["wrap-orphan"]);
+		const kept = new Set([ids.session("wrap-orphan")]);
 		s = await sessionsServer(context, [{ name: "test.wrap", facet: wrapsPlugin((inner) => inner) }]);
 		const session = await s.session("Working");
 		await reported(session, 1, null);
@@ -296,7 +299,7 @@ describe("the runner the route uses", () => {
 					const started = await startWorker(used, address, ctx);
 					return {
 						link: started.link,
-						principal: { kind: "worker", session: address.params.id },
+						principal: { kind: "worker", session: address.params.session },
 						trusted: true,
 						refused: () => started.refused(),
 					};
@@ -402,7 +405,7 @@ describe("while no runner is contributed", () => {
 			},
 		};
 		await s.n.world.reload("p4.server", context, await baseWith(undefined, root));
-		await reported(session, 1, Date.now() - 1);
+		await reported(session, 1, ids.epochMs(Date.now() - 1));
 		await settled();
 		assert.equal(calls.length, 0);
 		await s.n.world.reload("p4.server", context, await baseWith(next, root));

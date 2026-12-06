@@ -8,7 +8,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, openPage, owner } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, openPage, owner } from "@earendil-works/p4/v1/testing";
 import {
 	at,
 	chromePage,
@@ -108,7 +108,7 @@ describe("the account menu", { skip: BROWSER_SKIP }, () => {
 	it("truncates a long name on a desktop, whole as its text, the menu reachable", async () => {
 		const name = "W".repeat(115);
 		const page = await openPage(
-			{ plugins: [], as: { kind: "person", id: "anna", name }, viewport: DESKTOP },
+			{ plugins: [], as: { kind: "person", person: ids.person("anna"), name }, viewport: DESKTOP },
 			context,
 		);
 		try {

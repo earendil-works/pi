@@ -1,7 +1,7 @@
 // A team's workspaces as rows that move: each a drag source and a drop target (a drop takes the one move rule,
 // `useMoveDrop`), and Move to opening the move's dialog (the phone's way, and a menu's).
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
-import { type ChildRow, withTicks } from "@earendil-works/p4/v1";
+import { type ChildRow, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import {
 	MoveDialog,
 	useMessages,
@@ -15,7 +15,7 @@ import { useState } from "react";
 import { messages } from "./messages.ts";
 
 /** The workspaces right below `team` (`path`: the ids from Pi to the team), each draggable onto another. */
-export function TeamRows({ team, path }: { readonly team: string; readonly path: readonly string[] }) {
+export function TeamRows({ team, path }: { readonly team: WorkspaceId; readonly path: readonly WorkspaceId[] }) {
 	const held = useWorkspace(team, { follow: ["children"] });
 	const level = useWatch(held.kind === "ready" ? held.ref.children : undefined);
 	const moves = useMoveDrop();
@@ -28,10 +28,15 @@ export function TeamRows({ team, path }: { readonly team: string; readonly path:
 			{moves.view /* the dialog, or the notice of a move made at once */}
 			{moves.error === undefined ? null : <Text role="alert">{moves.error}</Text>}
 			{moving === undefined ? null : (
-				<MoveDialog kind={moving.kind} onClose={() => setMoving(undefined)} parent={team} workspace={moving.id} />
+				<MoveDialog
+					kind={moving.kind}
+					onClose={() => setMoving(undefined)}
+					parent={team}
+					workspace={moving.workspace}
+				/>
 			)}
 			{(level?.rows ?? []).map((row) => (
-				<TeamRow drag={drag} key={row.id} onMove={setMoving} path={path} row={row} team={team} />
+				<TeamRow drag={drag} key={row.workspace} onMove={setMoving} path={path} row={row} team={team} />
 			))}
 		</Stack>
 	);
@@ -39,20 +44,26 @@ export function TeamRows({ team, path }: { readonly team: string; readonly path:
 
 /** One row: Link there (its own hold) decides whether a workspace may be dropped on it. */
 function TeamRow(props: {
-	readonly team: string;
-	readonly path: readonly string[];
+	readonly team: WorkspaceId;
+	readonly path: readonly WorkspaceId[];
 	readonly row: ChildRow;
 	readonly drag: WorkspaceDrag;
 	readonly onMove: (row: ChildRow) => void;
 }) {
 	const { team, path, row, drag, onMove } = props;
-	const here = useWorkspace(row.id);
+	const here = useWorkspace(row.workspace);
 	const link = here.kind === "ready" && withTicks(here.ref, "link") !== undefined;
 	const { t } = useMessages(messages);
 	return (
 		<span
-			{...drag.source({ parent: team, workspace: row.id, kind: row.kind, name: row.name })}
-			{...drag.target({ workspace: row.id, kind: row.kind, name: row.name, path: [...path, row.id], link })}
+			{...drag.source({ parent: team, workspace: row.workspace, kind: row.kind, name: row.name })}
+			{...drag.target({
+				workspace: row.workspace,
+				kind: row.kind,
+				name: row.name,
+				path: [...path, row.workspace],
+				link,
+			})}
 		>
 			{row.name}
 			<Button onClick={() => onMove(row)}>{t("moveTo")}</Button>

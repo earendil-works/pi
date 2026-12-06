@@ -2,10 +2,10 @@
 // add dialog's heading of the machines' group, This device's title, and what a refused machine says. Imported by the
 // contract and by every facet that renders.
 
-import { defineMessages } from "@earendil-works/p4/v1";
+import { environmentsPlugin } from "./plugin.ts";
 
 /** The environments plugin's texts, by key. */
-export const messages = defineMessages("environments", {
+export const messages = environmentsPlugin.messages({
 	en: {
 		tickUse: "Use",
 		tickWork: "Work here",

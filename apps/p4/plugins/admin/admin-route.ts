@@ -1,17 +1,18 @@
 // Super Admin's piece of the address (target §21, "Super Admin"): after `-`, the focused tab's key and its face, then
 // the hosted view's own piece; or, on a phone, a tree level. A tab is keyed by its target only (`w.<ws>`,
 // `t.<ws>.<thing>`, `p.<ws>.<person>`, `g.<ws>.<group>`, or `plugins`), so View | Settings or another view keeps the
-// tab; its face (`~v.<viewId>` or `~settings`) is written once it is resolved. A key without a face (typed, or just
-// opened) is the tab with its face to resolve, which Super Admin writes in place. A phone tree level is
-// `w.<ws>~tree`. Anything else is malformed: the host falls back to no tab with a replace.
+// tab; its face (`~v.<viewId>`, the id through `pathName`, or `~settings`) is written once it is resolved. A key
+// without a face (typed, or just opened) is the tab with its face to resolve, which Super Admin writes in place. A
+// phone tree level is `w.<ws>~tree`. Anything else is malformed: the host falls back to no tab with a replace.
 
-import type { RouteShape, Target } from "@earendil-works/p4/v1/web";
+import { type GroupId, type PersonId, type ThingId, ViewId, type WorkspaceId } from "@earendil-works/p4/v1";
+import { idOfPath, type PaneId, pathName, type RouteShape, type Target } from "@earendil-works/p4/v1/web";
 
 /** A tab's key: its target (a workspace, a thing, a person or a group as seen from a workspace), or the Plugins tab. */
 export type TabKey = Target | { readonly kind: "plugins" };
 
 /** A tab's face: one of its target's views, or its Settings face. */
-export type TabFace = { readonly kind: "view"; readonly view: string } | { readonly kind: "settings" };
+export type TabFace = { readonly kind: "view"; readonly view: ViewId } | { readonly kind: "settings" };
 
 /**
  * Super Admin's own segment: the focused tab (its face `undefined` until resolved; the Plugins tab has none), a phone
@@ -19,7 +20,7 @@ export type TabFace = { readonly kind: "view"; readonly view: string } | { reado
  */
 export type AdminPiece =
 	| { readonly kind: "tab"; readonly tab: TabKey; readonly face: TabFace | undefined }
-	| { readonly kind: "level"; readonly workspace: string }
+	| { readonly kind: "level"; readonly workspace: WorkspaceId }
 	| undefined;
 
 /** Reads and writes Super Admin's segment (see the file's head). */
@@ -35,36 +36,38 @@ export const adminRoute: RouteShape<AdminPiece> = {
 /** The Plugins tab's key. */
 const PLUGINS = "plugins";
 
-/** `tab`'s key as text: the pane id the grid keeps it under, and the front of its segment. */
-export function keyText(tab: TabKey): string {
+/** `tab`'s key as text: the pane id the grid keeps it under (a tab's pane id is made here), and its segment's front. */
+export function paneOf(tab: TabKey): PaneId {
 	switch (tab.kind) {
 		case "plugins":
-			return PLUGINS;
+			return PLUGINS as PaneId;
 		case "workspace":
-			return `w.${tab.workspace}`;
+			return `w.${tab.workspace}` as PaneId;
 		case "thing":
-			return `t.${tab.workspace}.${tab.thing}`;
+			return `t.${tab.workspace}.${tab.thing}` as PaneId;
 		case "person":
-			return `p.${tab.workspace}.${tab.person}`;
+			return `p.${tab.workspace}.${tab.person}` as PaneId;
 		case "group":
-			return `g.${tab.workspace}.${tab.group}`;
+			return `g.${tab.workspace}.${tab.group}` as PaneId;
 	}
 }
 
-/** The tab a key's text names (`keyText`'s inverse), or `undefined` for a malformed one (a trust boundary). */
+/** The tab a key's text names (`paneOf`'s inverse), or `undefined` for a malformed one (a trust boundary). */
 export function tabOf(text: string): TabKey | undefined {
 	if (text === PLUGINS) return { kind: "plugins" };
-	const [letter, workspace, other, ...rest] = text.split(".");
-	if (rest.length > 0 || workspace === undefined || !ID.test(workspace)) return undefined;
+	const [letter, ws, other, ...rest] = text.split(".");
+	if (rest.length > 0 || ws === undefined || !ID.test(ws)) return undefined;
+	// The address's ids are made here, as the page's route parser makes its own.
+	const workspace = ws as WorkspaceId;
 	if (letter === "w") return other === undefined ? { kind: "workspace", workspace } : undefined;
 	if (other === undefined || !ID.test(other)) return undefined;
 	switch (letter) {
 		case "t":
-			return { kind: "thing", workspace, thing: other };
+			return { kind: "thing", workspace, thing: other as ThingId };
 		case "p":
-			return { kind: "person", workspace, person: other };
+			return { kind: "person", workspace, person: other as PersonId };
 		case "g":
-			return { kind: "group", workspace, group: other };
+			return { kind: "group", workspace, group: other as GroupId };
 		default:
 			return undefined;
 	}
@@ -72,9 +75,6 @@ export function tabOf(text: string): TabKey | undefined {
 
 /** An id's characters (ids are UUIDs; never a `.` or a `~`, which separate the segment's parts). */
 const ID = /^[A-Za-z0-9_-]+$/;
-
-/** A view id's characters (`/v1`'s `VIEW_ID_PATTERN`). */
-const VIEW = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 
 /** One segment as Super Admin's piece, or `undefined` when malformed. */
 function pieceOf(segment: string): Exclude<AdminPiece, undefined> | undefined {
@@ -90,14 +90,15 @@ function pieceOf(segment: string): Exclude<AdminPiece, undefined> | undefined {
 			? undefined
 			: { kind: "tab", tab, face: { kind: "settings" } };
 	if (!face.startsWith("v.")) return undefined;
-	const view = face.slice(2);
-	return VIEW.test(view) ? { kind: "tab", tab, face: { kind: "view", view } } : undefined;
+	// The view id last, after the first `~` (no view id holds one), as `pathName` wrote it.
+	const view = idOfPath(face.slice(2), ViewId);
+	return view === undefined ? undefined : { kind: "tab", tab, face: { kind: "view", view } };
 }
 
 /** Super Admin's piece as its segment. */
 function segmentOf(piece: Exclude<AdminPiece, undefined>): string {
 	if (piece.kind === "level") return `w.${piece.workspace}~tree`;
-	const key = keyText(piece.tab);
-	if (piece.face === undefined) return key;
-	return piece.face.kind === "settings" ? `${key}~settings` : `${key}~v.${piece.face.view}`;
+	const pane = paneOf(piece.tab);
+	if (piece.face === undefined) return pane;
+	return piece.face.kind === "settings" ? `${pane}~settings` : `${pane}~v.${pathName(piece.face.view)}`;
 }

@@ -42,7 +42,7 @@ describe("the notes end to end", () => {
 			running = e;
 			const [ann, ben] = [await e.person("Ann"), await e.person("Ben")];
 			const thing = await e.thingIn(NotesKind.name, "Plan");
-			await e.ticks(thing, { kind: "person", person: ben.id }, ["write"], false);
+			await e.ticks(thing, { kind: "person", person: ben.person }, ["write"], false);
 			const notebook = { workspace: e.pi, thing };
 			const anns = await (await e.client(ann)).get(NotesKind.contract, notebook, context);
 			const bens = await (await e.client(ben)).get(NotesKind.contract, notebook, context);

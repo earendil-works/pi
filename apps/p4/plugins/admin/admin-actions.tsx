@@ -6,7 +6,15 @@
 // the tree.
 
 import { Button, ContextMenu, Field, IconButton, Input, Menu, Stack, Text } from "@earendil-works/elanor-react";
-import { type Context, type Reference, type ThingListRow, type Workspace, withTicks } from "@earendil-works/p4/v1";
+import {
+	type ArchivedRow,
+	type Context,
+	type Reference,
+	type ThingListRow,
+	type Workspace,
+	type WorkspaceId,
+	withTicks,
+} from "@earendil-works/p4/v1";
 import {
 	AddThing,
 	type DragProps,
@@ -27,9 +35,12 @@ import styles from "./admin.module.css";
 import { useAdmin } from "./admin-context.ts";
 import { messages } from "./messages.ts";
 
-/** One action of a node: its label, and what it does (`open` navigates; `do` opens a dialog or calls). */
+/**
+ * One action of a node: its name (its `data-admin-action` hook), its label, and what it does (`open` navigates; `do`
+ * opens a dialog or calls).
+ */
 export type ActionItem = {
-	readonly id: string;
+	readonly action: string;
 	readonly label: string;
 	readonly kind: "open" | "do";
 	readonly run: () => void;
@@ -109,7 +120,7 @@ function DesktopActions({
 						<Menu.Positioner align="end" sideOffset={4}>
 							<Menu.Popup data-admin-menu="">
 								{items.map((item) => (
-									<Menu.Item data-admin-action={item.id} key={item.id} onClick={item.run}>
+									<Menu.Item data-admin-action={item.action} key={item.action} onClick={item.run}>
 										{item.label}
 									</Menu.Item>
 								))}
@@ -122,7 +133,7 @@ function DesktopActions({
 				<ContextMenu.Positioner>
 					<ContextMenu.Popup data-admin-context-menu="">
 						{items.map((item) => (
-							<ContextMenu.Item data-admin-action={item.id} key={item.id} onClick={item.run}>
+							<ContextMenu.Item data-admin-action={item.action} key={item.action} onClick={item.run}>
 								{item.label}
 							</ContextMenu.Item>
 						))}
@@ -170,9 +181,9 @@ function PhoneActions({
 						{items.map((item) => (
 							<Button
 								className={styles.touch}
-								data-admin-action={item.id}
+								data-admin-action={item.action}
 								hierarchy="tertiary"
-								key={item.id}
+								key={item.action}
 								onClick={() => {
 									if (item.kind === "do") sheet.close();
 									item.run();
@@ -230,9 +241,9 @@ function useLongPress(onLong: () => void) {
 	};
 }
 
-/** A workspace node as its actions need it: its id and name, its reference, its parent's, whether present there. */
+/** A workspace node as its actions need it: the workspace and its name, its reference, its parent's, whether present there. */
 export type WorkspaceNodeRef = {
-	readonly id: string;
+	readonly workspace: WorkspaceId;
 	readonly name: string;
 	readonly ws: Reference<typeof Workspace> | undefined;
 	readonly parent: Reference<typeof Workspace> | undefined;
@@ -258,9 +269,9 @@ export function useWorkspaceActions(node: WorkspaceNodeRef): Actions {
 	const admin = useAdmin();
 	const [dialog, setDialog] = useState<WorkspaceDialog | undefined>(undefined);
 	const makes = useWatch(node.ws?.makes);
-	// Its kind and its parent's id, for Move to, from its own info (a phone's level row has no row kind or path to pass).
+	// Its kind and its parent's workspace, for Move to, from its own info (a phone's level row has no row kind or path to pass).
 	const info = useWatch(node.ws?.info);
-	const { id, name, ws, parent } = node;
+	const { workspace, name, ws, parent } = node;
 	if (!node.present || ws === undefined) return { items: [], dialog: null };
 	const link = withTicks(ws, "link");
 	const people = withTicks(ws, "managePeople");
@@ -269,30 +280,31 @@ export function useWorkspaceActions(node: WorkspaceNodeRef): Actions {
 	const opened = (next: WorkspaceDialog) => () => setDialog(next);
 	const ended = (shown: WorkspaceDialog) => () => setDialog((now) => (now === shown ? undefined : now));
 	const items: ActionItem[] = [
-		{ id: "open", label: t("open"), kind: "open", run: () => admin.open({ kind: "workspace", workspace: id }) },
+		{ action: "open", label: t("open"), kind: "open", run: () => admin.open({ kind: "workspace", workspace }) },
 	];
 	if (makes !== undefined && makes.length > 0)
-		items.push({ id: "new", label: t("newThing"), kind: "do", run: opened({ kind: "add", part: "make" }) });
-	if (link) items.push({ id: "add", label: t("addExisting"), kind: "do", run: opened({ kind: "add", part: "link" }) });
-	if (parentRename) items.push({ id: "rename", label: t("rename"), kind: "do", run: opened({ kind: "rename" }) });
+		items.push({ action: "new", label: t("newThing"), kind: "do", run: opened({ kind: "add", part: "make" }) });
+	if (link)
+		items.push({ action: "add", label: t("addExisting"), kind: "do", run: opened({ kind: "add", part: "link" }) });
+	if (parentRename) items.push({ action: "rename", label: t("rename"), kind: "do", run: opened({ kind: "rename" }) });
 	if (parentLink) {
 		// The app's dialog (`admin.move`): this node leaves its level when the move commits.
 		if (info?.present === true && info.parent !== null) {
-			const target = { parent: info.parent, workspace: id, kind: info.kind };
-			items.push({ id: "move", label: t("moveTo"), kind: "do", run: () => admin.move(target) });
+			const target = { parent: info.parent, workspace, kind: info.kind };
+			items.push({ action: "move", label: t("moveTo"), kind: "do", run: () => admin.move(target) });
 		}
 		items.push({
-			id: "archive",
+			action: "archive",
 			label: t("archive"),
 			kind: "do",
-			run: () => admin.run((ctx) => parentLink.archiveWorkspace({ workspace: id, archived: true }, ctx)),
+			run: () => admin.run((ctx) => parentLink.archiveWorkspace({ workspace, archived: true }, ctx)),
 		});
-		items.push({ id: "delete", label: t("delete"), kind: "do", run: opened({ kind: "delete" }) });
+		items.push({ action: "delete", label: t("delete"), kind: "do", run: opened({ kind: "delete" }) });
 	}
-	items.push({ id: "whoMay", label: t("whoMay"), kind: "do", run: opened({ kind: "whoMay" }) });
+	items.push({ action: "whoMay", label: t("whoMay"), kind: "do", run: opened({ kind: "whoMay" }) });
 	if (people) {
-		items.push({ id: "invite", label: t("invite"), kind: "do", run: opened({ kind: "invite" }) });
-		items.push({ id: "makeGroup", label: t("makeGroup"), kind: "do", run: opened({ kind: "makeGroup" }) });
+		items.push({ action: "invite", label: t("invite"), kind: "do", run: opened({ kind: "invite" }) });
+		items.push({ action: "makeGroup", label: t("makeGroup"), kind: "do", run: opened({ kind: "makeGroup" }) });
 	}
 	return { items, dialog: dialog === undefined ? null : workspaceDialog(dialog) };
 
@@ -303,16 +315,12 @@ export function useWorkspaceActions(node: WorkspaceNodeRef): Actions {
 				return (
 					<AddThing
 						part={shown.part}
-						workspace={id}
+						workspace={workspace}
 						onClose={close}
 						// The made or linked one's tab opens at once, whichever level shows (its row follows).
-						onAdded={(made, what) => {
+						onAdded={(added) => {
 							close();
-							admin.open(
-								what === "workspace"
-									? { kind: "workspace", workspace: made }
-									: { kind: "thing", workspace: id, thing: made },
-							);
+							admin.open(added.kind === "workspace" ? added : { kind: "thing", workspace, thing: added.thing });
 						}}
 					/>
 				);
@@ -323,7 +331,7 @@ export function useWorkspaceActions(node: WorkspaceNodeRef): Actions {
 						label={t("name")}
 						initial={name}
 						onClose={close}
-						onSave={(next, ctx) => parentRename.renameWorkspace({ workspace: id, name: next }, ctx)}
+						onSave={(next, ctx) => parentRename.renameWorkspace({ workspace, name: next }, ctx)}
 					/>
 				) : null;
 			case "delete":
@@ -333,13 +341,13 @@ export function useWorkspaceActions(node: WorkspaceNodeRef): Actions {
 						text={t("confirmDeleteWorkspace", name)}
 						confirm={t("delete")}
 						onClose={close}
-						onConfirm={(ctx) => parentLink.removeWorkspace({ workspace: id }, ctx).then((): Confirmed => "done")}
+						onConfirm={(ctx) => parentLink.removeWorkspace({ workspace }, ctx).then((): Confirmed => "done")}
 					/>
 				) : null;
 			case "whoMay":
-				return <ManageDialog workspace={id} part="share" thing={id} onClose={close} />;
+				return <ManageDialog workspace={workspace} part="share" thing={workspace} onClose={close} />;
 			case "invite":
-				return <Invite workspace={id} onClose={close} />;
+				return <Invite workspace={workspace} onClose={close} />;
 			case "makeGroup":
 				return people ? (
 					<NameDialog
@@ -356,7 +364,7 @@ export function useWorkspaceActions(node: WorkspaceNodeRef): Actions {
 
 /** A thing row in a workspace, as its actions need it: the workspace, its reference, the row, whether its only link. */
 export type ThingRowRef = {
-	readonly workspace: string;
+	readonly workspace: WorkspaceId;
 	readonly ws: Reference<typeof Workspace>;
 	readonly row: ThingListRow;
 	readonly onlyHere: boolean;
@@ -393,25 +401,25 @@ export function useThingActions({ workspace, ws, row, onlyHere, ticks }: ThingRo
 	const rename = withTicks(ws, "rename");
 	const link = withTicks(ws, "link");
 	const here = row.from === null;
-	const target = { kind: "thing", workspace, thing: row.id } as const;
+	const target = { kind: "thing", workspace, thing: row.thing } as const;
 	const opened = (next: ThingDialog) => () => setDialog(next);
 	const items: ActionItem[] = [];
 	if (opens)
 		items.push({
-			id: "open",
+			action: "open",
 			label: t("open"),
 			kind: "open",
 			run: () => admin.open(target, row.letIn ? undefined : "settings"),
 		});
 	if (row.letIn && here && rename)
-		items.push({ id: "rename", label: t("rename"), kind: "do", run: opened({ kind: "rename" }) });
+		items.push({ action: "rename", label: t("rename"), kind: "do", run: opened({ kind: "rename" }) });
 	if (here && !row.fixed && link)
 		items.push(
 			onlyHere
-				? { id: "delete", label: t("delete"), kind: "do", run: opened({ kind: "unlink", expect: "delete" }) }
-				: { id: "remove", label: t("remove"), kind: "do", run: opened({ kind: "unlink", expect: "remove" }) },
+				? { action: "delete", label: t("delete"), kind: "do", run: opened({ kind: "unlink", expect: "delete" }) }
+				: { action: "remove", label: t("remove"), kind: "do", run: opened({ kind: "unlink", expect: "remove" }) },
 		);
-	if (opens) items.push({ id: "whoMay", label: t("whoMay"), kind: "do", run: opened({ kind: "whoMay" }) });
+	if (opens) items.push({ action: "whoMay", label: t("whoMay"), kind: "do", run: opened({ kind: "whoMay" }) });
 	return { items, dialog: dialog === undefined ? null : thingDialog(dialog), opens };
 
 	function thingDialog(shown: ThingDialog): ReactNode {
@@ -424,7 +432,7 @@ export function useThingActions({ workspace, ws, row, onlyHere, ticks }: ThingRo
 						label={t("name")}
 						initial={row.name}
 						onClose={close}
-						onSave={(next, ctx) => rename.renameThing({ thing: row.id, name: next }, ctx)}
+						onSave={(next, ctx) => rename.renameThing({ thing: row.thing, name: next }, ctx)}
 					/>
 				) : null;
 			case "unlink":
@@ -439,7 +447,7 @@ export function useThingActions({ workspace, ws, row, onlyHere, ticks }: ThingRo
 						onClose={close}
 						onConfirm={async (ctx): Promise<Confirmed> => {
 							try {
-								const answer = await link.unlinkThing({ thing: row.id, expect: shown.expect }, ctx);
+								const answer = await link.unlinkThing({ thing: row.thing, expect: shown.expect }, ctx);
 								admin.marks.say(answer.kind === "deleted" ? t("deleted", row.name) : t("removed", row.name));
 								return "done";
 							} catch (failure) {
@@ -452,7 +460,7 @@ export function useThingActions({ workspace, ws, row, onlyHere, ticks }: ThingRo
 					/>
 				) : null;
 			case "whoMay":
-				return <ManageDialog workspace={workspace} part="share" thing={row.id} onClose={close} />;
+				return <ManageDialog workspace={workspace} part="share" thing={row.thing} onClose={close} />;
 		}
 	}
 }
@@ -463,7 +471,7 @@ export function useArchivedActions({
 	row,
 }: {
 	readonly ws: Reference<typeof Workspace>;
-	readonly row: { readonly id: string; readonly name: string };
+	readonly row: Pick<ArchivedRow, "workspace" | "name">;
 }): Actions {
 	const { t } = useMessages(messages);
 	const admin = useAdmin();
@@ -472,12 +480,12 @@ export function useArchivedActions({
 	if (!link) return { items: [], dialog: null };
 	const items: ActionItem[] = [
 		{
-			id: "restore",
+			action: "restore",
 			label: t("restore"),
 			kind: "do",
-			run: () => admin.run((ctx) => link.archiveWorkspace({ workspace: row.id, archived: false }, ctx)),
+			run: () => admin.run((ctx) => link.archiveWorkspace({ workspace: row.workspace, archived: false }, ctx)),
 		},
-		{ id: "delete", label: t("delete"), kind: "do", run: () => setDeleting(true) },
+		{ action: "delete", label: t("delete"), kind: "do", run: () => setDeleting(true) },
 	];
 	return {
 		items,
@@ -487,7 +495,7 @@ export function useArchivedActions({
 				text={t("confirmDeleteWorkspace", row.name)}
 				confirm={t("delete")}
 				onClose={() => setDeleting(false)}
-				onConfirm={(ctx) => link.removeWorkspace({ workspace: row.id }, ctx).then((): Confirmed => "done")}
+				onConfirm={(ctx) => link.removeWorkspace({ workspace: row.workspace }, ctx).then((): Confirmed => "done")}
 			/>
 		) : null,
 	};

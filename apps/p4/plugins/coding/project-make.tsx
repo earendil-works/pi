@@ -1,11 +1,13 @@
 // The project's make step (`ProjectMake`, ERNDL-1275; `MakeProps`): its folder (a full path, required), the model its
 // sessions start with (prefilled from the nearest defaults; left untouched it is left out and the server copies it)
-// and the machine (this device's unless the reader picks another they may use). Next hands the input on; the generic
-// make flow makes the project with it. The app's New project sheet uses the same form (`ProjectForm`) with its own
-// fields before it (the name) and its own submit (Make, held while its make is out).
+// and the machine (this device's unless the reader picks another they may use; the pick is kept as made, also when its
+// row goes from the live list: it shows as no longer available and the make, checking the machine rule, refuses it,
+// never a silent switch to this device). Next hands the input on; the generic make flow makes the project with it. The
+// app's New project sheet uses the same form (`ProjectForm`) with its own fields before it (the name) and its own
+// submit (Make, held while its make is out).
 
-import { Button, Dropdown, Field, Input, Stack } from "@earendil-works/elanor-react";
-import type { ModelChoice } from "@earendil-works/p4/v1";
+import { Button, Dropdown, Field, Fieldset, Input, Stack } from "@earendil-works/elanor-react";
+import type { FolderPath, MachineId, ModelChoice, WorkspaceId } from "@earendil-works/p4/v1";
 import { type MakeProps, ModelPicker, useMachines, useMessages, useNewSessionModels } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useState } from "react";
 import { useNearestDefaults } from "../sessions/nearest-defaults.ts";
@@ -14,6 +16,9 @@ import { messages } from "./messages.ts";
 
 /** The machine choice's value for this device (no machine has this id): left out, the server takes this device. */
 const THIS_DEVICE = "";
+
+/** A machine the reader picked, as its row was when they picked it. */
+type Picked = { readonly machine: MachineId; readonly name: string };
 
 /** The make step (see the file's head). */
 export function ProjectMake({ workspace, onReady }: MakeProps<ProjectInput>) {
@@ -32,7 +37,7 @@ export function ProjectForm({
 	blocked = false,
 	onSubmit,
 }: {
-	readonly workspace: string;
+	readonly workspace: WorkspaceId;
 	readonly before?: ReactNode;
 	readonly submit: string;
 	readonly blocked?: boolean;
@@ -44,11 +49,21 @@ export function ProjectForm({
 	const { defaults } = useNearestDefaults(workspace);
 	const [folder, setFolder] = useState("");
 	const [model, setModel] = useState<ModelChoice | undefined>(undefined);
-	const [machine, setMachine] = useState(THIS_DEVICE);
+	// None: this device.
+	const [picked, setPicked] = useState<Picked | undefined>(undefined);
+	const usable = (machines ?? []).filter((row) => row.usable);
+	// The picked machine's row went (deleted, unlinked, Use withheld): it stays picked, shown as no longer available.
+	const gone = picked !== undefined && !usable.some((row) => row.machine === picked.machine);
 	const items = [
 		{ value: THIS_DEVICE, label: t("thisDevice") },
-		...(machines ?? []).filter((row) => row.usable).map((row) => ({ value: row.id, label: row.name })),
+		...usable.map((row) => ({ value: row.machine, label: row.name })),
+		...(gone ? [{ value: picked.machine, label: t("machineGone", picked.name) }] : []),
 	];
+	const pick = (value: string | null) => {
+		if (value === null || value === THIS_DEVICE) return setPicked(undefined);
+		const row = usable.find((each) => each.machine === value);
+		if (row !== undefined) setPicked({ machine: row.machine, name: row.name });
+	};
 	const ready = folder.startsWith("/") && !blocked;
 	return (
 		<form
@@ -57,9 +72,10 @@ export function ProjectForm({
 				event.preventDefault();
 				if (!ready) return;
 				onSubmit({
-					folder,
+					// The person's text, a full path: `ProjectInput`'s schema checks it again at the make.
+					folder: folder as FolderPath,
 					...(model === undefined ? {} : { model }),
-					...(machine === THIS_DEVICE ? {} : { machine }),
+					...(picked === undefined ? {} : { machine: picked.machine }),
 				});
 			}}
 		>
@@ -75,17 +91,13 @@ export function ProjectForm({
 					/>
 					{folder.startsWith("/") ? null : <Field.Description>{t("fullPath")}</Field.Description>}
 				</Field.Root>
-				<Field.Root>
-					<Field.Label>{t("model")}</Field.Label>
+				<Fieldset.Root>
+					<Fieldset.Legend>{t("model")}</Fieldset.Legend>
 					<ModelPicker models={models} onChange={setModel} value={model ?? defaults?.model ?? null} />
-				</Field.Root>
-				<Dropdown.Root
-					items={items}
-					onValueChange={(next: string | null) => setMachine(next ?? THIS_DEVICE)}
-					value={machine}
-				>
+				</Fieldset.Root>
+				<Dropdown.Root items={items} onValueChange={pick} value={picked?.machine ?? THIS_DEVICE}>
 					<Dropdown.Label>{t("machine")}</Dropdown.Label>
-					<Dropdown.Trigger data-coding-machine="">
+					<Dropdown.Trigger data-coding-machine="" data-coding-machine-gone={gone ? "" : undefined}>
 						<Dropdown.Value />
 						<Dropdown.Icon />
 					</Dropdown.Trigger>

@@ -1,7 +1,7 @@
-// Super Admin as a global app (admin-app.tsx): home draws it by its tile's address (`/?app=admin.app`),
-// `?app=admin.app` opens it on any path with its `AppProps`, the app switcher lists it under Apps (its pick keeping the
-// path), opened on a path it opens the path's nodes and the focus's tab with its face written in place, and on a phone
-// it shows one tree level or one tab at a time.
+// Super Admin as a global app (admin-app.tsx): home draws it by its tile's address
+// (`/?app=@earendil-works/p4-admin.app`), `?app=@earendil-works/p4-admin.app` opens it on any path with its `AppProps`,
+// the app switcher lists it under Apps (its pick keeping the path), opened on a path it opens the path's nodes and the
+// focus's tab with its face written in place, and on a phone it shows one tree level or one tab at a time.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -15,12 +15,12 @@ describe("Super Admin as a global app", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			{ viewport: DESKTOP },
 			async (page, world) => {
-				await page.open("/?app=admin.app");
+				await page.open("/?app=@earendil-works/p4-admin.app");
 				await shows(page, "[data-admin-app='desktop']");
 				await shows(page, `[data-admin-node='${world.coding}']`);
 				await press(page, `[data-admin-node='${world.coding}']`);
 				await shows(page, `[data-admin-tab-settings]`);
-				await at(page, `/-/w.${world.coding}~settings?app=admin.app`);
+				await at(page, `/-/w.${world.coding}~settings?app=@earendil-works/p4-admin.app`);
 			},
 			"home-owner-desktop",
 		);
@@ -31,14 +31,17 @@ describe("Super Admin as a global app", { skip: BROWSER_SKIP }, () => {
 			await page.open(`/w/${world.pi}`);
 			await page.browser.wait(`location.pathname + location.search !== "/w/${world.pi}"`);
 			assert.equal(await page.browser.evaluate(`document.querySelector("[data-admin-app]")`), null);
-			assert.doesNotMatch(await page.browser.evaluate<string>("location.search"), /app=admin\.app/);
+			assert.doesNotMatch(
+				await page.browser.evaluate<string>("location.search"),
+				/app=@earendil-works\/p4-admin\.app/,
+			);
 		});
 	});
 
 	it("falls back to no tab, in place, from a malformed piece (desktop)", async () => {
 		await adminPage("anna", { viewport: DESKTOP }, async (page) => {
-			await page.open("/-/nonsense~x?app=admin.app");
-			await at(page, "/?app=admin.app");
+			await page.open("/-/nonsense~x?app=@earendil-works/p4-admin.app");
+			await at(page, "/?app=@earendil-works/p4-admin.app");
 			await shows(page, "[data-admin-app='desktop']");
 		});
 	});
@@ -52,14 +55,14 @@ describe("Super Admin as a global app", { skip: BROWSER_SKIP }, () => {
 				await page.open(`/w/${world.pi}/${world.coding}`);
 				await press(page, "[data-switcher]");
 				// The entry links to its destination once the switcher knows the page's path (its page hold).
-				const entry = "[data-switcher-popup] [data-switcher-app='admin.app']";
+				const entry = "[data-switcher-popup] [data-switcher-app='@earendil-works/p4-admin.app']";
 				await page.browser.wait(
 					`document.querySelector(${JSON.stringify(entry)})?.getAttribute("href")
 						?.startsWith("/w/${world.pi}/${world.coding}") === true`,
 				);
 				await press(page, entry);
 				await page.browser.wait(
-					`location.pathname.startsWith("/w/${world.pi}/${world.coding}") && location.search === "?app=admin.app"`,
+					`location.pathname.startsWith("/w/${world.pi}/${world.coding}") && location.search === "?app=@earendil-works/p4-admin.app"`,
 				);
 				await shows(page, "[data-admin-app='desktop']");
 			},
@@ -72,8 +75,11 @@ describe("Super Admin as a global app", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			{ viewport: DESKTOP },
 			async (page, world) => {
-				await page.open(`/w/${world.pi}/${world.coding}/${world.p3}?app=admin.app`);
-				await at(page, `/w/${world.pi}/${world.coding}/${world.p3}/-/w.${world.p3}~settings?app=admin.app`);
+				await page.open(`/w/${world.pi}/${world.coding}/${world.p3}?app=@earendil-works/p4-admin.app`);
+				await at(
+					page,
+					`/w/${world.pi}/${world.coding}/${world.p3}/-/w.${world.p3}~settings?app=@earendil-works/p4-admin.app`,
+				);
 				await shows(page, `[data-admin-node='${world.deploy}']`);
 				await shows(page, `[data-admin-focused][data-admin-node='${world.p3}']`);
 			},
@@ -86,7 +92,9 @@ describe("Super Admin as a global app", { skip: BROWSER_SKIP }, () => {
 			"kim",
 			{ viewport: DESKTOP },
 			async (page, world) => {
-				await page.open(`/w/${world.pi}/${world.coding}/${world.p3}/${world.deploy}?app=admin.app`);
+				await page.open(
+					`/w/${world.pi}/${world.coding}/${world.p3}/${world.deploy}?app=@earendil-works/p4-admin.app`,
+				);
 				await shows(page, `[data-admin-node='${world.deploy}']`);
 				for (const inert of [world.pi, world.coding, world.p3])
 					await shows(page, `[data-admin-inert][data-admin-node='${inert}']`);
@@ -104,11 +112,11 @@ describe("Super Admin as a global app", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			{ viewport: PHONE },
 			async (page, world) => {
-				await page.open("/?app=admin.app");
+				await page.open("/?app=@earendil-works/p4-admin.app");
 				await shows(page, "[data-admin-app='phone']");
 				await shows(page, `[data-admin-node='${world.coding}']`);
 				await press(page, `[data-admin-node='${world.coding}']`);
-				await at(page, `/-/w.${world.coding}~tree?app=admin.app`);
+				await at(page, `/-/w.${world.coding}~tree?app=@earendil-works/p4-admin.app`);
 				await shows(page, `[data-admin-open-level='${world.coding}']`);
 				await press(page, `[data-admin-open-level='${world.coding}']`);
 				await shows(page, "[data-admin-tab-settings]");

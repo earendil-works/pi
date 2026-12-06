@@ -9,13 +9,14 @@
 // only where the caller is let in on it at the parent, a party only where the caller's people list there shows it; the
 // rest are counted. The stored choices naming a lost thing are their plugins' (`thing-references.ts`).
 
+import type { PartyKey, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { Asker } from "./callers.ts";
 import { partyOf } from "./contract.ts";
 import { hereOf, isOwner, type ListReads, peopleOf, personOf } from "./list-rows.ts";
 import type { LostParty, LostThing, MovedUses } from "./moves.ts";
 
 /** What a move takes from a workspace, found in the World (see the file's head). */
-export type MoveLosses = { readonly things: readonly string[]; readonly parties: readonly string[] };
+export type MoveLosses = { readonly things: readonly ThingId[]; readonly parties: readonly PartyKey[] };
 
 /** The Agents party, as an asker of the rules. */
 const AGENTS: Asker = { kind: "agents" };
@@ -29,7 +30,7 @@ const AGENTS: Asker = { kind: "agents" };
  */
 export function moveLosses(
 	r: Pick<ListReads, "rules" | "c" | "kinds">,
-	{ workspace, to }: { readonly workspace: string; readonly to: string },
+	{ workspace, to }: { readonly workspace: WorkspaceId; readonly to: WorkspaceId },
 ): MoveLosses {
 	const { rules, c } = r;
 	const now = rules.accessOf(workspace);
@@ -42,13 +43,13 @@ export function moveLosses(
 			replaced.add(given.kind);
 		}
 	}
-	const things: string[] = [];
+	const things: ThingId[] = [];
 	for (const [thing, given] of now.things) {
 		if (replaced.has(given.kind) || c.links.get({ workspace, thing }) !== undefined) continue;
 		if (rules.answer(workspace, thing, AGENTS) === undefined) continue;
 		if (rules.answer(to, thing, AGENTS) === undefined) things.push(thing);
 	}
-	const parties: string[] = [];
+	const parties: PartyKey[] = [];
 	for (const party of now.present) {
 		if (after.present.has(party) || isOwner(personOf(c, partyOf(party)))) continue;
 		if (c.members.get({ workspace, partyKey: party }) === undefined) parties.push(party);
@@ -71,7 +72,7 @@ export type ReportedLosses = {
  */
 export function reportedLosses(
 	r: ListReads,
-	parent: string,
+	parent: WorkspaceId,
 	caller: Asker,
 	losses: MoveLosses,
 	groupUses: MovedUses,
@@ -81,7 +82,7 @@ export function reportedLosses(
 	for (const thing of losses.things) {
 		const row = r.c.things.get({ thing });
 		if (row === undefined || r.rules.answer(parent, thing, caller) === undefined) unseenThings++;
-		else things.push({ id: thing, kind: row.kind, name: row.name });
+		else things.push({ thing, kind: row.kind, name: row.name });
 	}
 	const here = hereOf(r, parent, caller);
 	const people = here === undefined ? undefined : peopleOf(r, here);

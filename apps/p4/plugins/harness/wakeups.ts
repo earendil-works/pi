@@ -3,7 +3,7 @@
 // timer that resumes Durable at the deadline), and publishes each change of the deadline (`Deadline`): the worker stays
 // up while one is armed (`WorkerBusy`), and the reporter hands it to the server for its start pass.
 
-import type { Writable } from "@earendil-works/p4/v1";
+import { epochOf, type Writable } from "@earendil-works/p4/v1";
 import type { Deadline, Wake } from "@earendil-works/p4/v1/worker";
 
 /** setTimeout's longest delay; a later deadline is armed again when this one fires. */
@@ -27,8 +27,10 @@ export class Wakeups {
 	/** Durable's `onWake`: publishes it (a changed deadline as a new publication) and arms the deadline's timer. */
 	woken = (wake: Wake): void => {
 		this.#active.set(wake.active);
-		if (wake.at === this.#deadline.value.at) return;
-		this.#deadline.set({ at: wake.at });
+		// Durable's deadline, milliseconds since the epoch.
+		const wakeAt = wake.at === undefined ? undefined : epochOf(wake.at);
+		if (wakeAt === this.#deadline.value.wakeAt) return;
+		this.#deadline.set({ wakeAt });
 		this.#arm();
 	};
 
@@ -51,7 +53,7 @@ export class Wakeups {
 	 */
 	#arm(): void {
 		clearTimeout(this.#timer);
-		const { at } = this.#deadline.value;
+		const { wakeAt: at } = this.#deadline.value;
 		if (!this.#resumed || at === undefined) return;
 		this.#timer = setTimeout(
 			() => {

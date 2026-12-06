@@ -1,12 +1,12 @@
-// The base's one apply path (target §2, §21): `p4 apply` (the control plugin's command), `control.plugins`' `apply()`
+// The base's one apply path (target §2, §21): `p4 apply` (the control plugin's command), `ControlPlugins`' `apply()`
 // and an agent's shell all call it. It compares the bases, has Chord build the changed plugins and roll them out (the
 // server, the running workers, the page's publish; one apply at a time, Chord's queue), and records the outcome once
 // the rollout settled: the record's number comes next in rollout order (Chord starts an apply only after the previous
-// one settled, and no rollout ends without I/O, so an earlier apply's record is always taken first), `control.plugins`
+// one settled, and no rollout ends without I/O, so an earlier apply's record is always taken first), `ControlPlugins`
 // gets it at once and its file follows. The record outlives whoever asked: the requester's abort counts only until the
-// rollout's first step starts (before it, the apply builds nothing, as Chord's rule for a wait or a sweep); from then on
-// the rollout runs under the server's own context to its end and is recorded, and only the requester's wait ends. So a
-// control object restarted by the apply it asked for, or a `p4 apply` that hung up, leaves a whole rollout and its
+// rollout's first step starts (before it, the apply builds nothing, as Chord's rule for a wait or a sweep); from then
+// on the rollout runs under the server's own context to its end and is recorded, and only the requester's wait ends. So
+// a control object restarted by the apply it asked for, or a `p4 apply` that hung up, leaves a whole rollout and its
 // record. The server's and the page's steps report their hosts' complete failure lists into the base's entries (the
 // step says which, never a host's name, which a session may share); a worker's reports come from its runner. The apply
 // path edits no other host's failures.
@@ -19,7 +19,7 @@ import {
 	withoutAbortSignal,
 } from "@earendil-works/chord/context";
 import type { AppliedChanges, Built, Plugins, RolloutHost, RolloutStep } from "@earendil-works/chord/plugins";
-import type { AppliedHost, ApplyRecord, BaseComparison } from "@earendil-works/p4/v1";
+import { type AppliedHost, type ApplyRecord, type BaseComparison, epochNow } from "@earendil-works/p4/v1";
 import type { ApplyResult } from "@earendil-works/p4/v1/server";
 import type { ApplyRecords } from "./apply-records.ts";
 import type { Bases } from "./base-code.ts";
@@ -100,7 +100,7 @@ export class Applying {
 		const { records } = this.#options;
 		const record: ApplyRecord = {
 			seq: records.next(),
-			at: Date.now(),
+			appliedAt: epochNow(),
 			steps: applied.steps.map(({ name, hosts }) => ({ name, hosts: hosts.map(appliedHost) })),
 			stopped:
 				applied.stopped === undefined

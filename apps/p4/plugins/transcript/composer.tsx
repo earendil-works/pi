@@ -8,7 +8,7 @@
 // `sending`).
 
 import { Composer, type ComposerActions, type ComposerSubmitDetails } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, type PersonId } from "@earendil-works/p4/v1";
 import { useErrorText, useMe, useMessages } from "@earendil-works/p4/v1/web";
 import {
 	memo,
@@ -44,7 +44,7 @@ import { useTouch } from "./touch.ts";
 /** The composer, rendered once the person is known: the draft is theirs. */
 export function MessageComposer(props: ComposerProps) {
 	const me = useMe();
-	return me?.kind === "person" ? <PersonComposer {...props} person={me.id} /> : null;
+	return me?.kind === "person" ? <PersonComposer {...props} person={me.person} /> : null;
 }
 
 /**
@@ -52,7 +52,7 @@ export function MessageComposer(props: ComposerProps) {
  * with new `send` and `stop` functions. Those are read when used, and the field, prompt and suggestions are memoized,
  * so such a render reaches only the view's footer.
  */
-function PersonComposer(props: ComposerProps & { readonly person: string }) {
+function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	const { t } = useMessages(messages);
 	const errorText = useErrorText();
 	const touch = useTouch();

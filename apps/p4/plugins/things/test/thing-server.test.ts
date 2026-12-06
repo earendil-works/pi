@@ -18,30 +18,35 @@ import {
 	method,
 	NotesKind,
 	obj,
+	plugin,
 	type Reference,
 	str,
 	until,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { KindHooks, People, ThingKinds, Things, ThingsStore } from "../contract.server.ts";
-import type { Source } from "../contract.ts";
+import { callerKeyOf, type Source } from "../contract.ts";
 import type { WorkspaceMaking } from "../hooks.ts";
-import { defineThing } from "../kind.ts";
+import { NO_PARENT } from "../tables.ts";
 import { thingServer, workspaceServer } from "../thing-server.ts";
 import { makeThing, makeWorkspace } from "../things-object.ts";
-import { defineWorkspace, Plain } from "../workspace.ts";
+import { Plain } from "../workspace.ts";
 import { DEVICES, Device, REMOTE, Remote } from "./devices.ts";
 import { BOARD_PLUGIN, Board, FAIL, HOOKS, TestLeaf } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const testNames = plugin("test");
+
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
 /**
  * A kind whose Read gives a state member and whose Drop (a drop box: writing without reading, a tick of its own) a
  * method, recording who it was built for and what `implement` got.
  */
-const Diary = defineThing("test.diary", {
+const Diary = testNames.thing("diary", {
 	version: 1,
 	makers: "anyone",
 	state: { pages: str() },
@@ -80,12 +85,12 @@ const diaryFacet = defineFacet((host) =>
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
-let pi: string;
+let pi: WorkspaceId;
 
 beforeEach(async () => {
 	w = await world(context, [{ name: "test-diary", facet: diaryFacet }]);
 	store = await w.host.get(ThingsStore, {}, context);
-	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 	HOOKS.length = 0;
 	BUILT.length = 0;
 	READS.length = 0;
@@ -135,7 +140,7 @@ describe("a kind's object", () => {
 				assert.ok(ref.doDrop !== undefined);
 			},
 			context,
-			{ principal: { kind: "person", id: ada, name: "Ada" } },
+			{ principal: { kind: "person", person: ada, name: "Ada" } },
 		);
 		assert.deepEqual(BUILT, [`${ada} thing here doDrop,drop`]);
 		assert.deepEqual(READS, []);
@@ -167,13 +172,13 @@ describe("the make path", () => {
 		);
 		// Its `deleted` runs after the refusal, in its job.
 		await eventually(
-			() => w.runs("things.retire"),
+			() => w.runs("@earendil-works/p4-things.retire"),
 			(count) => count === 0,
 		);
 		FAIL.making = false;
 		HOOKS.length = 0;
 		await assert.rejects(
-			store.make({ kind: Board.name, name: "b", workspace: "nowhere", input: {}, by: BY }, context),
+			store.make({ kind: Board.name, name: "b", workspace: ids.workspace("nowhere"), input: {}, by: BY }, context),
 			/no workspace/,
 		);
 		const thing = HOOKS[0]!.slice("making ".length);
@@ -182,7 +187,7 @@ describe("the make path", () => {
 			(hooks) => hooks.join() === [`making ${thing}`, `deleted ${thing}`].join(),
 		);
 		await eventually(
-			() => w.runs("things.retire"),
+			() => w.runs("@earendil-works/p4-things.retire"),
 			(count) => count === 0,
 		);
 	});
@@ -198,9 +203,12 @@ describe("the make path", () => {
 		assert.deepEqual(HOOKS, [`making ${thing} first`]);
 		const made = await makeWorkspace(things, Plain, { workspace: pi, name: "Team", input: {}, by: BY }, context);
 		const [line] = (await store.workspaces.one.page({ workspace: made.workspace }, 1, context)).items;
-		assert.deepEqual([line?.kind, line?.parent, line?.path], ["things.plain", pi, [pi, made.workspace]]);
-		// A workspace is no thing: it has its line, no row of `things.things`.
-		assert.deepEqual((await store.things.one.page({ thing: made.workspace }, 1, context)).items, []);
+		assert.deepEqual(
+			[line?.kind, line?.parent, line?.path],
+			["@earendil-works/p4-things.plain", pi, [pi, made.workspace]],
+		);
+		// A workspace is no thing: it has its line, no row of `@earendil-works/p4-things.things`.
+		assert.deepEqual((await store.things.one.page({ thing: ids.thing(made.workspace) }, 1, context)).items, []);
 		const leaf = await makeWorkspace(
 			things,
 			TestLeaf,
@@ -232,7 +240,7 @@ describe("the make path", () => {
 			// @ts-expect-error an input field the kind lacks
 			makeThing(things, NotesKind, { workspace: pi, name: "Shopping", by, input: { title: "x" } }, context);
 			makeThing(things, NotesKind, { workspace: pi, name: "Shopping", by, input: { text: "milk" } }, context);
-			const Project = defineWorkspace("test.project", {
+			const Project = testNames.workspace("project", {
 				leaf: false,
 				makers: "people",
 				input: obj({ title: str() }),
@@ -252,15 +260,27 @@ describe("the make path", () => {
 		await store.putParty({ workspace: pi, party: { kind: "person", person: ada }, source: BY }, context);
 		const thing = await store.make({ kind: Board.name, name: "Plan", workspace: pi, input: {}, by: BY }, context);
 		const things = await w.host.get(Things, {}, context);
-		assert.deepEqual(await things.answerOf({ workspace: pi, thing, caller: `person:${ada}` }, context), {
-			kind: Board.name,
-			version: 1,
-			ticks: ["read"],
-			depth: 0,
-			name: "Plan",
-			implements: "",
-		});
-		assert.equal(await things.answerOf({ workspace: pi, thing, caller: "person:nobody" }, context), null);
+		assert.deepEqual(
+			await things.answerOf(
+				{ workspace: pi, thing, callerKey: callerKeyOf({ kind: "person", person: ada }) },
+				context,
+			),
+			{
+				kind: Board.name,
+				version: 1,
+				ticks: ["read"],
+				depth: 0,
+				name: "Plan",
+				implements: "",
+			},
+		);
+		assert.equal(
+			await things.answerOf(
+				{ workspace: pi, thing, callerKey: callerKeyOf({ kind: "person", person: ids.person("nobody") }) },
+				context,
+			),
+			null,
+		);
 		things.release();
 		const people = await w.host.get(People, {}, context);
 		assert.deepEqual((await people.persons.ofIds.page({ persons: [ada] }, 10, context)).items, [
@@ -273,7 +293,7 @@ describe("the make path", () => {
 describe("a workspace kind's `making`", () => {
 	it("gets the new workspace as `workspace` and its parent as `parent` (target §8)", async (t) => {
 		const made: WorkspaceMaking<unknown>[] = [];
-		const Proj = defineWorkspace("test.proj", {
+		const Proj = testNames.workspace("proj", {
 			leaf: false,
 			makers: "people",
 			input: obj({}),
@@ -282,7 +302,7 @@ describe("a workspace kind's `making`", () => {
 		const at = await world(context, [{ name: "test-proj", facet }]);
 		t.after(() => at.close(context));
 		const things = await at.host.get(ThingsStore, {}, context);
-		const root = (await things.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const root = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 		const id = await things.makeWorkspace(
 			{ kind: Proj.name, workspace: root, name: "P", input: {}, by: BY },
 			context,
@@ -300,7 +320,7 @@ describe("a kind implementing an interface", () => {
 		await w.close(context);
 		w = await world(context, [DEVICES, REMOTE]);
 		store = await w.host.get(ThingsStore, {}, context);
-		pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 		const box = await store.make(
 			{ kind: Remote.name, name: "box", workspace: pi, input: { address: { host: "box" } }, by: BY },
 			context,
@@ -315,13 +335,19 @@ describe("a kind implementing an interface", () => {
 			return [await remote.doUse!(ctx), await until(remote.address!, (address) => address !== "", ctx)];
 		}, context);
 		assert.deepEqual(used, [`remote box ${box}`, "box"]);
-		const answer = await store.answerOf({ workspace: pi, thing: box, caller: "server" }, context);
+		const answer = await store.answerOf(
+			{ workspace: pi, thing: box, callerKey: callerKeyOf({ kind: "server" }) },
+			context,
+		);
 		assert.deepEqual([answer?.kind, answer?.implements], [Remote.name, Device.name]);
 	});
 
 	it("gives a Work-only agent the interface's plain members and no member its own Edit gives", async () => {
 		const { box } = await devices();
-		await store.putParty({ workspace: pi, party: { kind: "agent", session: "s1" }, source: BY }, context);
+		await store.putParty(
+			{ workspace: pi, party: { kind: "agent", session: ids.session("s1") }, source: BY },
+			context,
+		);
 		await w.host.root(
 			async (ctx) => {
 				const ref = await ctx.get(Remote.contract, { workspace: pi, thing: box });
@@ -330,7 +356,7 @@ describe("a kind implementing an interface", () => {
 				assert.ok(ref.granted.has("work"));
 			},
 			context,
-			{ principal: { kind: "worker", session: "s1" } },
+			{ principal: { kind: "worker", session: ids.session("s1") } },
 		);
 	});
 });

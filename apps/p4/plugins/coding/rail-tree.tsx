@@ -6,10 +6,11 @@
 // components that render nothing but nested holders, one per level row, each publishing what it holds into the
 // frame's map.
 
-import type { ChildRow, Makes, PathRow, SelectionRow } from "@earendil-works/p4/v1";
+import type { ChildRow, Makes, PathRow, SelectionRow, WorkspaceId } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1";
 import { type PagedHold, type Target, useSelection, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import { createContext, memo, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { codingPlugin } from "./plugin.ts";
 import { ActiveSessions } from "./views.ts";
 
 /** One held level: its `makes`, and its `children` while expanded. */
@@ -19,17 +20,17 @@ export type Level = {
 };
 
 /**
- * What the rail renders from: the active sessions (the app's Selection), the levels held, by id; the root's path ids;
- * expansion; the selected row.
+ * What the rail renders from: the active sessions (the app's Selection), the levels held, by workspace; the root's
+ * path (its workspaces, Pi down to it); expansion; the selected row.
  */
 export type RailTree = {
 	readonly active: PagedHold<SelectionRow>;
-	readonly levels: ReadonlyMap<string, Level>;
-	readonly root: string;
-	readonly rootIds: readonly string[];
-	readonly expanded: (id: string) => boolean;
-	readonly toggle: (id: string, open: boolean) => void;
-	readonly selected: string | undefined;
+	readonly levels: ReadonlyMap<WorkspaceId, Level>;
+	readonly root: WorkspaceId;
+	readonly rootPath: readonly WorkspaceId[];
+	readonly expanded: (workspace: WorkspaceId) => boolean;
+	readonly toggle: (workspace: WorkspaceId, open: boolean) => void;
+	readonly selected: WorkspaceId | undefined;
 };
 
 /** The frame's rail data (see the file's head). */
@@ -42,7 +43,7 @@ export function useRailTree(): RailTree {
 }
 
 /** The screen the app's frame keeps its paged lists under. */
-const APP_SCREEN = "coding.app";
+const APP_SCREEN = codingPlugin.id("app");
 
 /** Holds the rail's data for the app rooted at `rootPath`'s last row, and provides it to `children`. */
 export function RailTreeProvider({
@@ -56,36 +57,41 @@ export function RailTreeProvider({
 	readonly focus: Target | null;
 	readonly children: ReactNode;
 }) {
-	const [levels, setLevels] = useState<ReadonlyMap<string, Level>>(new Map());
-	const [opened, setOpened] = useState<ReadonlyMap<string, boolean>>(() => new Map(path.map((row) => [row.id, true])));
-	const root = rootPath.at(-1)!.id;
-	const rootIds = useMemo(() => rootPath.map((row) => row.id), [rootPath]);
+	const [levels, setLevels] = useState<ReadonlyMap<WorkspaceId, Level>>(new Map());
+	const [opened, setOpened] = useState<ReadonlyMap<WorkspaceId, boolean>>(
+		() => new Map(path.map((row) => [row.workspace, true])),
+	);
+	const root = rootPath.at(-1)!.workspace;
+	const rootWorkspaces = useMemo(() => rootPath.map((row) => row.workspace), [rootPath]);
 	// A level on the address's path opens the first time the path reaches it; from then on only the person's folds and
 	// expansions decide (leaving the path folds nothing). Set while rendering, so the first frame already shows it.
-	const unseen = path.filter((row) => !opened.has(row.id));
-	if (unseen.length > 0) setOpened(new Map([...opened, ...unseen.map((row) => [row.id, true] as const)]));
-	const expanded = useCallback((id: string) => opened.get(id) === true, [opened]);
-	const toggle = useCallback((id: string, open: boolean) => setOpened((before) => new Map(before).set(id, open)), []);
+	const unseen = path.filter((row) => !opened.has(row.workspace));
+	if (unseen.length > 0) setOpened(new Map([...opened, ...unseen.map((row) => [row.workspace, true] as const)]));
+	const expanded = useCallback((workspace: WorkspaceId) => opened.get(workspace) === true, [opened]);
+	const toggle = useCallback(
+		(workspace: WorkspaceId, open: boolean) => setOpened((before) => new Map(before).set(workspace, open)),
+		[],
+	);
 	const publish = useCallback(
-		(id: string, level: Level | undefined) =>
+		(workspace: WorkspaceId, level: Level | undefined) =>
 			setLevels((before) => {
 				const next = new Map(before);
-				if (level === undefined) next.delete(id);
-				else next.set(id, level);
+				if (level === undefined) next.delete(workspace);
+				else next.set(workspace, level);
 				return next;
 			}),
 		[],
 	);
 	// The app's own screen, not the history entry's: one list for the app's whole life, across its navigations.
-	const active = useSelection(ActiveSessions, { under: root, screen: APP_SCREEN });
+	const active = useSelection(ActiveSessions, { workspace: root, screen: APP_SCREEN });
 	const selected = focus?.kind === "workspace" ? focus.workspace : undefined;
 	const tree = useMemo<RailTree>(
-		() => ({ active, levels, root, rootIds, expanded, toggle, selected }),
-		[active, levels, root, rootIds, expanded, toggle, selected],
+		() => ({ active, levels, root, rootPath: rootWorkspaces, expanded, toggle, selected }),
+		[active, levels, root, rootWorkspaces, expanded, toggle, selected],
 	);
 	return (
 		<RailTreeContext.Provider value={tree}>
-			<LevelHolder expanded={expanded} id={root} open publish={publish} />
+			<LevelHolder expanded={expanded} open publish={publish} workspace={root} />
 			{children}
 		</RailTreeContext.Provider>
 	);
@@ -98,38 +104,38 @@ const CHILDREN = { follow: ["children"] } as const;
 const NO_FOLLOW = {} as const;
 
 /**
- * Holds level `id` (its `children` followed while `open`), publishes it, and holds each of its level rows below: an
+ * Holds level `workspace` (its `children` followed while `open`), publishes it, and holds each of its level rows below: an
  * inert one always open (its children are the way to the reader's presence), a present one while expanded.
  */
 const LevelHolder = memo(function LevelHolder({
-	id,
+	workspace,
 	open,
 	expanded,
 	publish,
 }: {
-	readonly id: string;
+	readonly workspace: WorkspaceId;
 	readonly open: boolean;
-	readonly expanded: (id: string) => boolean;
-	readonly publish: (id: string, level: Level | undefined) => void;
+	readonly expanded: (workspace: WorkspaceId) => boolean;
+	readonly publish: (workspace: WorkspaceId, level: Level | undefined) => void;
 }) {
 	// An open level's hold names `children` (its first answer carries them); a folded one follows none until opened. A
 	// level once opened keeps following them while the frame holds it, so it reopens at once.
-	const hold = useWorkspace(id, open ? CHILDREN : NO_FOLLOW);
+	const hold = useWorkspace(workspace, open ? CHILDREN : NO_FOLLOW);
 	const ref = hold.kind === "ready" ? hold.ref : undefined;
 	const makes = useWatch(ref?.makes);
 	const listed = useWatch(open ? ref?.children : undefined);
 	const children = listed?.rows;
-	useEffect(() => publish(id, { makes, children }), [id, makes, children, publish]);
-	useEffect(() => () => publish(id, undefined), [id, publish]);
+	useEffect(() => publish(workspace, { makes, children }), [workspace, makes, children, publish]);
+	useEffect(() => () => publish(workspace, undefined), [workspace, publish]);
 	return children
 		?.filter((row) => row.kind !== SessionWorkspace.name)
 		.map((row) => (
 			<LevelHolder
 				expanded={expanded}
-				id={row.id}
-				key={row.id}
-				open={row.presence.kind === "inert" || expanded(row.id)}
+				key={row.workspace}
+				open={row.presence.kind === "inert" || expanded(row.workspace)}
 				publish={publish}
+				workspace={row.workspace}
 			/>
 		));
 });

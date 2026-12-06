@@ -6,6 +6,7 @@
 // text.
 
 import { Message } from "@earendil-works/elanor-react";
+import { type EpochMs, epochOf } from "@earendil-works/p4/v1";
 import type { EntryRecord } from "@earendil-works/p4/v1/web";
 import { type ReactNode, use, useMemo } from "react";
 import { imagesOf, saidOf, textOf } from "../content.ts";
@@ -21,27 +22,27 @@ import styles from "./rows.module.css";
 export function UserRow({ entry }: { readonly entry: EntryRecord }) {
 	const senders = use(SendersContext);
 	const { author, content } = saidOf(entry, entry.model?.[0]?.content);
-	const at = (entry.model?.[0] as { timestamp?: number } | undefined)?.timestamp;
+	const timestamp = (entry.model?.[0] as { timestamp?: number } | undefined)?.timestamp;
 	return (
 		<UserMessage
 			sender={senderOf(author, senders)}
 			text={textOf(content)}
 			images={<Images images={imagesOf(content)} />}
-			at={at}
+			sentAt={timestamp === undefined ? undefined : epochOf(timestamp)}
 		/>
 	);
 }
 
 /**
  * A message bubble by `sender`: the reader's at the end side, anyone else's at the start side under its sender line;
- * its pictures, its text, its time (`at`; none for a queued one, which is faded) and an optional footer (a queued
+ * its pictures, its text, its time (`sentAt`; none for a queued one, which is faded) and an optional footer (a queued
  * one's note).
  */
 export function UserMessage(props: {
 	readonly sender: Sender;
 	readonly text: string;
 	readonly images?: ReactNode;
-	readonly at?: number | undefined;
+	readonly sentAt?: EpochMs | undefined;
 	readonly pending?: boolean;
 	readonly footer?: string | undefined;
 }) {
@@ -50,7 +51,7 @@ export function UserMessage(props: {
 	const { sender } = props;
 	const own = sender.kind === "reader";
 	// Trust boundary: a stored entry may lack its time, and an invalid date throws in `toISOString` (Ramiz's).
-	const sent = props.at === undefined || !Number.isFinite(props.at) ? undefined : time(props.at);
+	const sent = props.sentAt === undefined || !Number.isFinite(props.sentAt) ? undefined : time(props.sentAt);
 	return (
 		<Message.Root
 			align={own ? "end" : "start"}

@@ -6,6 +6,7 @@
 
 import type { Credential, FacetHost, JsonValue, P4Principal, Provider } from "@earendil-works/p4/v1";
 import { type CredentialFlow, CredentialFlows, type CredentialMethod, ModelProviderStore } from "./contract.server.ts";
+import type { FlowName } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { firstByKey } from "./registries.ts";
 
@@ -21,7 +22,7 @@ export type SignInLabels = { readonly oauth?: string; readonly apiKey?: string }
  * The flow of model provider kind `flow` (its kind's name), signing in with the pi-ai provider `load` answers: by OAuth
  * when `labels` has it (first: a subscription, mostly), by an API key when it has the key's.
  */
-export function modelProviderFlow(flow: string, labels: SignInLabels, load: () => Promise<Provider>): CredentialFlow {
+export function modelProviderFlow(flow: FlowName, labels: SignInLabels, load: () => Promise<Provider>): CredentialFlow {
 	const methods: CredentialMethod[] = [
 		...(labels.oauth === undefined
 			? []

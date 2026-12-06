@@ -1,30 +1,39 @@
 // The test app's page tests' world (`page-view.test.ts`, `page-hosting.test.ts`, the chrome's `chrome-page.ts`): a test
 // server with the test app (`test/plugins/test-app/`), a tree below Pi of A (the root kind of the anchored app
-// `test-app.app`), its children C (with a view of its own) and O (none), N below A (the nested app's root kind) with a
-// child M, and Secret beside A that nobody is in; the persons Anna (in A), Kim (only in C) and Lea (only in O), made in
-// the things store before the page signs in as one of them. What a case adds (things, people, ticks, a rename) it
+// `p4-test-app.app`), its children C (with a view of its own) and O (none), N below A (the nested app's root kind) with
+// a child M, and Secret beside A that nobody is in; the persons Anna (in A), Kim (only in C) and Lea (only in O), made
+// in the things store before the page signs in as one of them. What a case adds (things, people, ticks, a rename) it
 // writes through the real store (`StoreWrites`), which the World serves to the page's lists and `Locate` as in a Pi.
 
 import assert from "node:assert/strict";
-import { type Ctx, BACKGROUND_CONTEXT as context, type P4Principal, type Source } from "@earendil-works/p4/v1";
-import { DESKTOP, type OpenedPage, openPage, type Viewport } from "@earendil-works/p4/v1/testing";
+import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	type KindName,
+	type P4Principal,
+	type PersonId,
+	type Source,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { DESKTOP, ids, type OpenedPage, openPage, type Viewport } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../contract.server.ts";
+import { NO_PARENT } from "../tables.ts";
 import { type StoreWrites, storeWrites } from "./page-world.ts";
 
 /** Who writes the tree. */
-export const BY: Source = { kind: "plugin", plugin: "test" };
+export const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 /** The test app's workspaces (see the file's head). */
 export type Tree = {
-	readonly pi: string;
-	readonly A: string;
-	readonly C: string;
-	readonly O: string;
-	readonly N: string;
-	readonly M: string;
-	readonly secret: string;
+	readonly pi: WorkspaceId;
+	readonly A: WorkspaceId;
+	readonly C: WorkspaceId;
+	readonly O: WorkspaceId;
+	readonly N: WorkspaceId;
+	readonly M: WorkspaceId;
+	readonly secret: WorkspaceId;
 	/** The persons' ids. */
-	readonly person: Readonly<Record<Who, string>>;
+	readonly person: Readonly<Record<Who, PersonId>>;
 };
 
 /** Who a page is signed in as. */
@@ -59,12 +68,12 @@ export async function paging(
 	const page = await openPage(
 		{
 			plugins,
-			// Super Admin and Home left out: home's global apps are the test app's (`test-app.global`, then `test-home`),
-			// and no install default is offered.
+			// Super Admin and Home left out: home's global apps are the test app's (`p4-test-app.global`, then
+			// `test-home`), and no install default is offered.
 			leaveOut: options.chrome === true ? ["admin", "home"] : ["chrome", "admin", "home"],
 			as: async (server, ctx) => {
 				tree = await server.host.root((rctx) => plantTree(name, who, rctx), ctx);
-				return { kind: "person", id: tree.person[who], name };
+				return { kind: "person", person: tree.person[who], name };
 			},
 			viewport,
 			colorScheme: options.colorScheme,
@@ -112,16 +121,16 @@ export function personOf(tree: Tree, who: Who) {
 /** Makes the tree and its persons (the page's person named `name`, the others by their `Who`). */
 async function plantTree(name: string, who: Who, ctx: Ctx<P4Principal>): Promise<Tree> {
 	const store = await ctx.get(ThingsStore, {});
-	const pi = (await store.workspaces.children.page({ parent: "" }, 1, ctx)).items[0]!.workspace;
-	const make = (kind: string, parent: string, title: string) =>
+	const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
+	const make = (kind: KindName, parent: WorkspaceId, title: string) =>
 		store.makeWorkspace({ kind, workspace: parent, name: title, input: {}, by: BY }, ctx);
-	const A = await make("test-app.app", pi, "App");
-	const C = await make("test-app.child", A, "Child");
-	const O = await make("test-app.other", A, "Other");
-	const N = await make("test-app.nested", A, "Nested");
-	const M = await make("test-app.child", N, "Inner");
-	const secret = await make("things.plain", pi, "Secret");
-	const person = async (each: Who, workspace: string) => {
+	const A = await make(ids.kind("p4-test-app.app"), pi, "App");
+	const C = await make(ids.kind("p4-test-app.child"), A, "Child");
+	const O = await make(ids.kind("p4-test-app.other"), A, "Other");
+	const N = await make(ids.kind("p4-test-app.nested"), A, "Nested");
+	const M = await make(ids.kind("p4-test-app.child"), N, "Inner");
+	const secret = await make(ids.kind("@earendil-works/p4-things.plain"), pi, "Secret");
+	const person = async (each: Who, workspace: WorkspaceId) => {
 		const id = await store.createPerson({ name: each === who ? name : each, madeBy: BY }, ctx);
 		await store.putParty({ workspace, party: { kind: "person", person: id }, source: BY }, ctx);
 		return id;
@@ -132,9 +141,11 @@ async function plantTree(name: string, who: Who, ctx: Ctx<P4Principal>): Promise
 	return { pi, A, C, O, N, M, secret, person: { anna, kim, lea } };
 }
 
-/** A target's address at the workspace path `ids` (every id from Pi down), with `rest` after it (`/t/x`, `?app=a`). */
-export function pathTo(ids: readonly string[], rest = ""): string {
-	return `/w/${ids.join("/")}${rest}`;
+/**
+ * A target's address at the workspace path `idList` (every id from Pi down), with `rest` after it (`/t/x`, `?app=a`).
+ */
+export function pathTo(idList: readonly string[], rest = ""): string {
+	return `/w/${idList.join("/")}${rest}`;
 }
 
 /** Waits until the page's address is `path`. */

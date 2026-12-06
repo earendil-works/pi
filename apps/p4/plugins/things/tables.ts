@@ -12,39 +12,57 @@
 import {
 	arr,
 	bool,
-	defineColumns,
-	defineTable,
+	EpochMs,
+	type GroupId,
+	ItemKey,
 	int,
 	json,
+	KindName,
+	NO_TIME,
 	nul,
 	obj,
 	oneOf,
+	PartyKey,
+	PersonId,
+	SourceKey,
 	type Static,
 	str,
 	type TableOf,
+	ThingId,
+	ThingOrWorkspaceId,
 	union,
 	unknown,
+	type ViewId,
+	WorkspaceId,
+	WorkspacePath,
 } from "@earendil-works/p4/v1";
 import { Item, Party, Source as SourceSchema, TickFor } from "./contract.ts";
 import type { RetireArgs } from "./lifecycle.ts";
 import type { PeopleTables } from "./people.ts";
+import { thingsPlugin } from "./plugin.ts";
 
 /**
  * A thing's facts that decide no access, joined to its links (a list's thing rows) and to its grants (the kind their
  * ticks are of): its kind, its name, and how many workspaces it is linked in.
  */
-export const ThingColumns = defineColumns("things.thing-columns", {
+export const ThingColumns = thingsPlugin.columns("thing-columns", {
 	columns: {
-		thing: str(),
-		kind: str(),
+		thing: ThingId,
+		kind: KindName,
 		name: str(),
 		linkCount: int(),
 	},
 	key: ["thing"],
 });
 
+/** A thing's or workspace's own default view when it has none (its kind's first opens). */
+export const NO_VIEW = "" as ViewId;
+
+/** A live row's `archivedAt`: no archive took it. */
+export const NOT_ARCHIVED = NO_TIME;
+
 /** 0 while a row is live, else the value of the archive that took it (see the file's head). */
-const ARCHIVED_AT = { archivedAt: int({ default: 0 }) };
+const ARCHIVED_AT = { archivedAt: int<EpochMs>({ default: NOT_ARCHIVED }) };
 
 /**
  * A row's facts every list may show, filter and sort by (target §14, "Row facts, summaries and marks"), on things and
@@ -55,7 +73,7 @@ const ARCHIVED_AT = { archivedAt: int({ default: 0 }) };
  * rewritten by a job.
  */
 const ROW_FACTS = {
-	touchedAt: int(),
+	touchedAt: EpochMs,
 	attention: str(),
 	summary: json(unknown(), { version: 1 }),
 	summaryVersion: int(),
@@ -67,16 +85,16 @@ const ROW_FACTS = {
  * commit of every link and unlink by the store, its one writer: decision 176), whether it is a fixed thing (written
  * in its workspace's make commit, never changed: target §8), and its row facts.
  */
-export const Things = defineTable("things.things", {
+export const Things = thingsPlugin.table("things", {
 	version: 1,
 	columns: {
-		thing: str(),
-		kind: str(),
+		thing: ThingId,
+		kind: KindName,
 		name: str(),
-		view: str(),
+		view: str<ViewId>(),
 		madeBy: json(SourceSchema, { version: 1 }),
-		madeByKey: str(),
-		madeAt: int(),
+		madeByKey: SourceKey,
+		madeAt: EpochMs,
 		linkCount: int(),
 		fixed: bool(),
 		...ROW_FACTS,
@@ -95,25 +113,25 @@ export const Things = defineTable("things.things", {
  * (decision 107), one statement rewriting a moved subtree's (`replacePrefix`); its row facts (a session's activity and
  * summary); and its archive (see the file's head).
  */
-export const Workspaces = defineTable("things.workspaces", {
+export const Workspaces = thingsPlugin.table("workspaces", {
 	version: 1,
 	columns: {
-		workspace: str(),
-		kind: str(),
+		workspace: WorkspaceId,
+		kind: KindName,
 		name: str(),
 		/**
-		 * The name folded (`foldName`): what lists order and the picker searches by, written with every name. Stored, so a
-		 * change of `foldName`'s rule is a change of this column's data: it needs a migration (a new table version).
+		 * The name folded (`foldName`): what lists order and the picker searches by, written with every name. Stored, so
+		 * a change of `foldName`'s rule is a change of this column's data: it needs a migration (a new table version).
 		 */
 		sort: str(),
-		view: str(),
+		view: str<ViewId>(),
 		madeBy: json(SourceSchema, { version: 1 }),
-		madeByKey: str(),
-		madeAt: int(),
-		parent: str(),
+		madeByKey: SourceKey,
+		madeAt: EpochMs,
+		parent: WorkspaceId,
 		showsThings: bool(),
 		showsPeople: bool(),
-		pathText: str(),
+		pathText: WorkspacePath,
 		...ROW_FACTS,
 		...ARCHIVED_AT,
 		/** Whether `archivedAt` holds an archive's value: an equality index can seek the archived lines of a subtree. */
@@ -142,9 +160,13 @@ export const Workspaces = defineTable("things.workspaces", {
 	},
 });
 
+/** Pi's line's `parent`: above the root (Pi is the one line whose parent names no workspace). */
+export const NO_PARENT = "" as WorkspaceId;
+
 /** The ids of path text `pathText`, from the root down (each id is followed by a `/`). */
-export function pathOf(pathText: string): string[] {
-	return pathText.split("/").slice(0, -1);
+export function pathOf(pathText: WorkspacePath): WorkspaceId[] {
+	// The ids the tree wrote into the path text, typed as they were (the text holds no type).
+	return pathText.split("/").slice(0, -1) as WorkspaceId[];
 }
 
 /**
@@ -152,32 +174,32 @@ export function pathOf(pathText: string): string[] {
  * workspace's things of one (the one-per-workspace check of a nearest-stacking kind; "things implementing X here" is
  * the kinds implementing X, from the registry, over it).
  */
-export const Links = defineTable("things.links", {
+export const Links = thingsPlugin.table("links", {
 	version: 1,
-	columns: { workspace: str(), thing: str(), of: str(), ...ARCHIVED_AT },
+	columns: { workspace: WorkspaceId, thing: ThingId, kind: KindName, ...ARCHIVED_AT },
 	key: ["workspace", "thing"],
-	indexes: { by_thing: ["thing"], by_kind: ["workspace", "of"], live: ["archivedAt", "workspace", "thing"] },
+	indexes: { by_thing: ["thing"], by_kind: ["workspace", "kind"], live: ["archivedAt", "workspace", "thing"] },
 });
 
 /**
  * Each secret associated with an ordinary Thing, including Pi's fixed vault and encrypted-value reference. Things
  * holds neither encrypted values nor keys.
  */
-export const Secrets = defineTable("things.secrets", {
+export const Secrets = thingsPlugin.table("secrets", {
 	version: 1,
-	columns: { tokenHash: str(), thing: str(), vault: str(), reference: str() },
+	columns: { tokenHash: str(), thing: ThingId, vault: ThingId, reference: str() },
 	key: ["tokenHash"],
 	indexes: { by_thing: ["thing", "tokenHash"], by_vault: ["vault", "tokenHash"] },
 });
 
-/** One secret write not yet committed to `things.secrets`, fenced by the current Secrets object. */
-export const PendingSecrets = defineTable("things.pending-secrets", {
+/** One secret write not yet committed to `@earendil-works/p4-things.secrets`, fenced by the current Secrets object. */
+export const PendingSecrets = thingsPlugin.table("pending-secrets", {
 	version: 1,
 	columns: {
 		writer: str(),
 		tokenHash: str(),
-		thing: str(),
-		vault: str(),
+		thing: ThingId,
+		vault: ThingId,
 		reference: str(),
 		revision: str(),
 	},
@@ -186,21 +208,21 @@ export const PendingSecrets = defineTable("things.pending-secrets", {
 });
 
 /** The Secrets object currently allowed to reserve and commit secret writes. */
-export const SecretWriter = defineTable("things.secret-writer", {
+export const SecretWriter = thingsPlugin.table("secret-writer", {
 	version: 1,
 	columns: { row: str(), writer: str() },
 	key: ["row"],
 });
 
 /** A party put into a workspace, and who did it. By party; by source (its cleanup). */
-export const WorkspaceMembers = defineTable("things.workspace-members", {
+export const WorkspaceMembers = thingsPlugin.table("workspace-members", {
 	version: 1,
 	columns: {
-		workspace: str(),
-		partyKey: str(),
+		workspace: WorkspaceId,
+		partyKey: PartyKey,
 		party: json(Party, { version: 1 }),
 		source: json(SourceSchema, { version: 1 }),
-		sourceKey: str(),
+		sourceKey: SourceKey,
 		...ARCHIVED_AT,
 	},
 	key: ["workspace", "partyKey"],
@@ -218,9 +240,15 @@ export const WorkspaceMembers = defineTable("things.workspace-members", {
  * the mark's schema says (`marks.ts`). Private: only the person's own lists read it. By row (a removed row's marks go
  * with it); by person and mark (a list's plan over one person's marks).
  */
-export const Marks = defineTable("things.marks", {
+export const Marks = thingsPlugin.table("marks", {
 	version: 1,
-	columns: { person: str(), row: str(), mark: str(), value: json(unknown(), { version: 1 }), ...ARCHIVED_AT },
+	columns: {
+		person: PersonId,
+		row: ThingOrWorkspaceId,
+		mark: str(),
+		value: json(unknown(), { version: 1 }),
+		...ARCHIVED_AT,
+	},
 	key: ["person", "row", "mark"],
 	// A row's marks by archive (an archive's marks: index `live` would walk every live mark).
 	indexes: {
@@ -255,10 +283,10 @@ export type RecordedTicks = Static<typeof RecordedTicks>;
  * written in; version 0: none recorded) and a thing kind's ticks (`null`: a workspace kind's, whose ticks are the
  * `Workspace` contract's).
  */
-export const KindForms = defineTable("things.kind-forms", {
+export const KindForms = thingsPlugin.table("kind-forms", {
 	version: 1,
 	columns: {
-		kind: str(),
+		kind: KindName,
 		version: int(),
 		fingerprint: str(),
 		ticks: json(union([RecordedTicks, nul()]), { version: 1 }),
@@ -270,16 +298,22 @@ export const KindForms = defineTable("things.kind-forms", {
  * The last archive's value (`archive.ts`): one row. An archive takes the clock's time, or one past the last value when
  * the clock went back, so no two archives share a value and a restore brings back exactly what its archive took.
  */
-export const ArchiveClock = defineTable("things.archive-clock", {
+export const ArchiveClock = thingsPlugin.table("archive-clock", {
 	version: 1,
-	columns: { clock: str(), last: int() },
+	columns: { clock: str(), archivedAt: EpochMs },
 	key: ["clock"],
 });
 
 /** A thing or party from above, shown or hidden in a workspace by hand. By item: a deleted thing's switches. */
-export const Switches = defineTable("things.switches", {
+export const Switches = thingsPlugin.table("switches", {
 	version: 1,
-	columns: { workspace: str(), itemKey: str(), item: json(Item, { version: 1 }), shown: bool(), ...ARCHIVED_AT },
+	columns: {
+		workspace: WorkspaceId,
+		itemKey: ItemKey,
+		item: json(Item, { version: 1 }),
+		shown: bool(),
+		...ARCHIVED_AT,
+	},
 	key: ["workspace", "itemKey"],
 	// An item's switches by archive (an archive's agents' switches: index `live` would walk every live switch).
 	indexes: {
@@ -296,19 +330,19 @@ export const Switches = defineTable("things.switches", {
  * `tickMapping`). The kind on the row spares a workspace's read a join to its things (which a workspace's own rows
  * would miss). By source (its cleanup), by party (a deleted group's), by thing (a deleted thing's, wherever written).
  */
-export const TickRows = defineTable("things.ticks", {
+export const TickRows = thingsPlugin.table("ticks", {
 	version: 1,
 	columns: {
-		workspace: str(),
-		thing: str(),
-		kind: str(),
-		partyKey: str(),
+		workspace: WorkspaceId,
+		thing: ThingOrWorkspaceId,
+		kind: KindName,
+		partyKey: PartyKey,
 		party: json(Party, { version: 1 }),
 		tick: str(),
 		gives: bool(),
 		version: int(),
 		source: json(SourceSchema, { version: 1 }),
-		sourceKey: str(),
+		sourceKey: SourceKey,
 		...ARCHIVED_AT,
 	},
 	key: ["workspace", "thing", "partyKey", "tick", "sourceKey"],
@@ -323,9 +357,9 @@ export const TickRows = defineTable("things.ticks", {
 });
 
 /** The install's default app (row `home`; `DefaultApp`): its app id, set by an owner. No row: none set. */
-export const HomeMark = defineTable("things.home", {
+export const HomeMark = thingsPlugin.table("home", {
 	version: 1,
-	columns: { mark: str(), app: str() },
+	columns: { mark: str(), app: str<ViewId>() },
 	key: ["mark"],
 });
 
@@ -336,17 +370,17 @@ export const HomeMark = defineTable("things.home", {
  */
 export type Changes = {
 	readonly retired: Retired[];
-	readonly signedOut: string[];
+	readonly signedOut: PersonId[];
 	/** The workspaces whose lines the write cut: their subtrees are cleared after it. */
-	readonly cut: { readonly workspace: string; readonly kind: string }[];
+	readonly cut: { readonly workspace: WorkspaceId; readonly kind: KindName }[];
 	/** The workspaces the write cleared: their kinds are told they are gone after it. */
-	readonly cleared: string[];
+	readonly cleared: WorkspaceId[];
 	/**
 	 * The live workspaces whose archived children the write changed (an archive, a restore, the removal of an archived
 	 * workspace: the only writes of archived rows a caller makes): their archived folds, and every archived roots list,
 	 * are asked after it (the caches tell nothing of an archived row).
 	 */
-	readonly archivedUnder: Set<string>;
+	readonly archivedUnder: Set<WorkspaceId>;
 	readonly retiring: Retiring;
 };
 
@@ -356,10 +390,10 @@ export type Changes = {
  * those rows: the survival check counts them as gone.
  */
 export type Retiring = {
-	readonly sources: Set<string>;
-	readonly things: Set<string>;
-	readonly groups: Set<string>;
-	readonly workspaces: Set<string>;
+	readonly sources: Set<SourceKey>;
+	readonly things: Set<ThingId>;
+	readonly groups: Set<GroupId>;
+	readonly workspaces: Set<WorkspaceId>;
 };
 
 /** A thing or workspace removed: its kind, whose `deleted` hook runs after the commit. */

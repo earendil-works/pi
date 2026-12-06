@@ -1,25 +1,27 @@
-// The environments tests' second machine kind: `test.box`, implementing `environments.machine` from a plugin of its
-// own, made by people, with an Edit tick of its own (giving its `label`, no member of the interface), as an SSH host
-// would; its server facet (`BOXES`), and a worker facet contributing a stand-in environment for it to `MachineEnvs`
-// (`BOX_ENVS`), what the machine part hands on unchanged.
+// The environments tests' second machine kind: `test.box`, implementing `@earendil-works/p4-environments.machine` from
+// a plugin of its own, made by people, with an Edit tick of its own (giving its `label`, no member of the interface),
+// as an SSH host would; its server facet (`BOXES`), and a worker facet contributing a stand-in environment for it to
+// `MachineEnvs` (`BOX_ENVS`), what the machine part hands on unchanged.
 
 import {
 	constant,
 	defineFacet,
-	defineThing,
 	MachineV1,
 	obj,
 	type P4Principal,
 	type PluginFacet,
+	plugin,
 	str,
 } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";
 import { type ExecutionEnv, MachineEnvs } from "@earendil-works/p4/v1/worker";
 
+const testNames = plugin("test");
+
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
 /** A box: a machine kind of another plugin, with its own Edit tick. */
-export const TestBox = defineThing("test.box", {
+export const TestBox = testNames.thing("box", {
 	implements: MachineV1,
 	version: 1,
 	makers: "people",

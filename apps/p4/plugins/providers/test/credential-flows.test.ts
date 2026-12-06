@@ -8,7 +8,9 @@ import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, defineFacet, type Provider } from "@earendil-works/p4/v1";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { type CredentialFlow, CredentialFlows } from "../contract.server.ts";
+import type { FlowName } from "../contract.ts";
 import { modelProviderFlow } from "../credential-flows.ts";
+import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
 let s: ProvidersServer | undefined;
@@ -19,7 +21,7 @@ afterEach(async () => {
 });
 
 /** A flow named `flow` of no model provider. */
-const flowOf = (flow: string): CredentialFlow => ({
+const flowOf = (flow: FlowName): CredentialFlow => ({
 	flow,
 	methods: [{ method: "token", label: { namespace: "test", key: "token", params: [] } }],
 	run: async () => ({}),
@@ -27,8 +29,8 @@ const flowOf = (flow: string): CredentialFlow => ({
 
 describe("the flows registry", () => {
 	it("keeps the first by plugin name of a flow two plugins contribute, and reports the second", async () => {
-		const first = flowOf("test.twice");
-		const second = flowOf("test.twice");
+		const first = flowOf(own.flow("test.twice"));
+		const second = flowOf(own.flow("test.twice"));
 		s = await providersServer(
 			[],
 			[
@@ -37,8 +39,8 @@ describe("the flows registry", () => {
 			],
 		);
 		const flows = (await s.host.registry(CredentialFlows, context)).value;
-		assert.equal(flows.get("test.twice")?.value, first);
-		assert.equal(flows.get("test.twice")?.plugin, "test-a");
+		assert.equal(flows.get(own.flow("test.twice"))?.value, first);
+		assert.equal(flows.get(own.flow("test.twice"))?.plugin, "test-a");
 		assert.ok(s.w.errors.some((error) => JSON.stringify(error).includes("contributed twice")));
 	});
 });
@@ -52,9 +54,13 @@ describe("a model provider kind's flow", () => {
 	const interaction = { signal: new AbortController().signal, prompt: async () => "", notify: () => {} };
 
 	it("offers OAuth first, then the API key, labelled with the provider's own text", () => {
-		const flow = modelProviderFlow("test.kind", { oauth: "Sign in with Test", apiKey: "Test API key" }, async () => {
-			throw new Error("not loaded to list its methods");
-		});
+		const flow = modelProviderFlow(
+			own.flow("test.kind"),
+			{ oauth: "Sign in with Test", apiKey: "Test API key" },
+			async () => {
+				throw new Error("not loaded to list its methods");
+			},
+		);
 		assert.deepEqual(
 			flow.methods.map(({ method, label }) => [method, label.params[0]]),
 			[
@@ -62,12 +68,12 @@ describe("a model provider kind's flow", () => {
 				["api_key", "Test API key"],
 			],
 		);
-		assert.deepEqual(modelProviderFlow("test.kind", {}, async () => provider).methods, []);
+		assert.deepEqual(modelProviderFlow(own.flow("test.kind"), {}, async () => provider).methods, []);
 	});
 
 	it("loads its provider only when a sign-in runs, and runs that provider's login", async () => {
 		let loads = 0;
-		const flow = modelProviderFlow("test.kind", { apiKey: "Test API key" }, async () => {
+		const flow = modelProviderFlow(own.flow("test.kind"), { apiKey: "Test API key" }, async () => {
 			loads++;
 			return provider;
 		});
@@ -95,7 +101,7 @@ describe("a model provider kind's flow", () => {
 				},
 			},
 		};
-		const flow = modelProviderFlow("test.gated", { apiKey: "Test API key" }, async () => {
+		const flow = modelProviderFlow(own.flow("test.gated"), { apiKey: "Test API key" }, async () => {
 			entered.resolve();
 			await release.promise;
 			return recording;
@@ -106,7 +112,7 @@ describe("a model provider kind's flow", () => {
 		);
 		const ann = await s.person("Ann");
 		await s.signInAs(ann, async (sign, ctx) => {
-			const attempt = await sign.start({ flow: "test.gated", method: "api_key" }, ctx);
+			const attempt = await sign.start({ flow: own.flow("test.gated"), method: "api_key" }, ctx);
 			await entered.promise;
 			await sign.cancel({ attempt }, ctx);
 		});

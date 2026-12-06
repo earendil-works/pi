@@ -32,7 +32,7 @@ describe("Coding", () => {
 			.filter((row) => row.workspace === coding)
 			.map((link) => s.n.world.rows("things").find((row) => row.thing === link.thing))
 			.map((row) => [row?.kind, row?.fixed]);
-		assert.deepEqual(kinds, [["tools.coding", 1]]);
+		assert.deepEqual(kinds, [["@earendil-works/p4-tools.coding", 1]]);
 		for (const kind of [Project.name, SessionWorkspace.name]) {
 			const input = kind === Project.name ? { folder: "/p" } : {};
 			await s.n.things.makeWorkspace({ kind, workspace: coding, name: kind, input, by: BY }, context);

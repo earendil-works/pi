@@ -151,8 +151,13 @@ export function lacking(
 	what: "method" | "state member",
 	version = currentVersion(contract),
 ): ChordError {
-	if (version.grantable.has(member)) return forbidden(`${label} has not granted "${member}"`);
+	if (version.grantable.has(member)) return notGranted(label, member);
 	return invalid("member", `${label} has no ${what} "${member}"`);
+}
+
+/** The failure of a given member `member` of `label`'s object that its binding was not granted (slice 15 §1.4). */
+export function notGranted(label: string, member: string): ChordError {
+	return forbidden(`${label} has not granted "${member}"`);
 }
 
 /** No `queries` members: shared, never written. */

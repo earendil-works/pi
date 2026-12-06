@@ -5,7 +5,7 @@
 // group uses the move removes, and the stored choices naming a lost thing in its live sessions (archived ones left out
 // and said so).
 
-import { arr, bool, int, MessageSchema, obj, type Static, str } from "@earendil-works/p4/v1";
+import { arr, bool, int, KindName, MessageSchema, obj, type Static, str, ThingId } from "@earendil-works/p4/v1";
 import { partyRowFields } from "./lists.ts";
 
 /** How many uses of groups managed by a workspace it leaves a move removed: put-ins, tick rows, invites. */
@@ -15,13 +15,13 @@ export const MovedUses = obj({ members: int(), ticks: int(), invites: int() });
 export type MovedUses = Static<typeof MovedUses>;
 
 /** A thing a move takes away, in the one row shape: its id, kind and name. */
-export const LostThing = obj({ id: str(), kind: str(), name: str() });
+export const LostThing = obj({ thing: ThingId, kind: KindName, name: str() });
 
 /** A thing a move takes away (see `LostThing`). */
 export type LostThing = Static<typeof LostThing>;
 
 /** How many stored choices of one kind (`what`: its plugin's message) name a lost thing in the moved subtree. */
-export const ChoiceCount = obj({ thing: str(), what: MessageSchema, count: int() });
+export const ChoiceCount = obj({ thing: ThingId, what: MessageSchema, count: int() });
 
 /** Stored choices naming a lost thing (see `ChoiceCount`). */
 export type ChoiceCount = Static<typeof ChoiceCount>;

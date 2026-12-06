@@ -1,6 +1,7 @@
 // The overview on every workspace (an all-workspace view) and the teams' home app: the workspaces right below, or the
 // reader's topmost ones, each opening in its own view; the overview adds the built-in Who is here.
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
+import type { WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	type AppProps,
 	compareNames,
@@ -25,11 +26,11 @@ export function Overview({ workspace }: WorkspaceViewProps<undefined>) {
 
 /** Home (no path): the reader's topmost workspaces (Pi's children); elsewhere, the ones below the path's workspace. */
 export function TeamsHome({ path }: AppProps) {
-	return <Workspaces workspace={path.at(-1)?.id} />;
+	return <Workspaces workspace={path.at(-1)?.workspace} />;
 }
 
 /** The workspaces right below `workspace` (Pi when left out), by name; a click opens one in its own view. */
-function Workspaces({ workspace }: { readonly workspace?: string }) {
+function Workspaces({ workspace }: { readonly workspace?: WorkspaceId }) {
 	const held = useWorkspace(workspace, { follow: ["children"] }); // the level comes with the hold
 	const level = useWatch(held.kind === "ready" ? held.ref.children : undefined); // whole, live
 	const host = useViewHost();
@@ -41,15 +42,15 @@ function Workspaces({ workspace }: { readonly workspace?: string }) {
 			{[...level.rows].sort(compareNames).map((row) =>
 				row.presence.kind === "present" ? (
 					<Button
-						key={row.id}
+						key={row.workspace}
 						hierarchy="tertiary"
-						data-team-workspace={row.id}
-						onClick={() => host.openTarget({ kind: "workspace", workspace: row.id })}
+						data-team-workspace={row.workspace}
+						onClick={() => host.openTarget({ kind: "workspace", workspace: row.workspace })}
 					>
 						{row.name}
 					</Button>
 				) : (
-					<Workspaces key={row.id} workspace={row.id} /> // inert: the places below it in its stead
+					<Workspaces key={row.workspace} workspace={row.workspace} /> // inert: the places below it in its stead
 				),
 			)}
 		</Stack>

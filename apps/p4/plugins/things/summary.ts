@@ -7,7 +7,7 @@
 // from the one before; stored summaries are read through it (`summaries.ts`), never migrated by a job, and a row is
 // stored in the new shape when its summary is next written.
 
-import { type Schema, type Static, schemaFingerprint } from "@earendil-works/p4/v1";
+import { type KindName, type Schema, type Static, schemaFingerprint } from "@earendil-works/p4/v1";
 
 /** The keys of object type `T` whose values are numbers or texts (optional or not): what a list may sort by. */
 export type SummaryField<T> = {
@@ -71,7 +71,7 @@ export type SummaryForm = { readonly version: number; readonly fingerprint: stri
  * `declared`'s form (kind `kind`'s summary): the fingerprint of its schema's normal form, the same for a schema built
  * anew with the same shape (a reloaded plugin's).
  */
-export function summaryForm(kind: string, declared: SummaryDeclaration): SummaryForm {
+export function summaryForm(kind: KindName, declared: SummaryDeclaration): SummaryForm {
 	return { version: declared.version, fingerprint: schemaFingerprint(declared.schema, `${kind}'s summary`) };
 }
 
@@ -81,7 +81,7 @@ export function summaryForm(kind: string, declared: SummaryDeclaration): Summary
  * reads the stored summaries in its shape.
  */
 export function nextSummaryRefusal(
-	kind: string,
+	kind: KindName,
 	before: SummaryForm | undefined,
 	next: SummaryForm,
 ): string | undefined {
@@ -95,7 +95,11 @@ export function nextSummaryRefusal(
 }
 
 /** Throws unless a kind's next summary `next` follows `before` (`nextSummaryRefusal`): a thing kind's `evolve`. */
-export function checkNextSummary(kind: string, before: SummaryDeclaration | undefined, next: SummaryDeclaration): void {
+export function checkNextSummary(
+	kind: KindName,
+	before: SummaryDeclaration | undefined,
+	next: SummaryDeclaration,
+): void {
 	if (before === undefined || next === before) return;
 	const refused = nextSummaryRefusal(kind, summaryForm(kind, before), summaryForm(kind, next));
 	if (refused !== undefined) throw new Error(refused);

@@ -1,12 +1,12 @@
 // Who sent an input, on a session's worker (`runtime.ts`'s submit, `senders.ts`; target §6): a submit places one input
-// entry (`harness.input`) with its author, its model the sender block and then the text; queued behind a run, the
-// input keeps its entry until it is placed; the harness's `senders` section follows code mode's and comes before a
-// part's section, and a next request adds no system entry; Durable's own user message (a handoff) carries no block,
-// and the section claims none for it.
+// entry (`@earendil-works/p4-harness.input`) with its author, its model the sender block and then the text; queued
+// behind a run, the input keeps its entry until it is placed; the harness's `senders` section follows code mode's and
+// comes before a part's section, and a next request adds no system entry; Durable's own user message (a handoff)
+// carries no block, and the section claims none for it.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, defineThing, INPUT_ENTRY, obj, untilAborted } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, INPUT_ENTRY, obj, plugin, untilAborted } from "@earendil-works/p4/v1";
 import {
 	defineTool,
 	fauxAssistantMessage,
@@ -30,6 +30,8 @@ import {
 	SETTINGS,
 } from "./world.ts";
 
+const testNames = plugin("test");
+
 let world: HarnessWorld | undefined;
 
 afterEach(async () => {
@@ -38,7 +40,7 @@ afterEach(async () => {
 });
 
 /** A kind whose part gives a prompt section and one tool, `held_wait`, which waits for the test's gate. */
-const Held = defineThing("test.held", { version: 1, ticks: {}, input: obj({}) });
+const Held = testNames.thing("held", { version: 1, ticks: {}, input: obj({}) });
 
 /** Lets a running `held_wait` call end; `entered` resolves once one runs. */
 let gate = Promise.withResolvers<void>();
@@ -92,20 +94,24 @@ const placed = (text: string) => ({
 	kind: INPUT_ENTRY,
 	data: { author: SENDER },
 	content: [
-		{ type: "text", text: '<sender kind="person" id="p1" name="Ann"/>' },
+		{ type: "text", text: '<sender kind="person" person="p1" name="Ann"/>' },
 		{ type: "text", text },
 	],
 });
 
 describe("an input's entry", () => {
-	it("is one harness.input entry with its author, the model reading the sender block before the text", async () => {
+	it("is one @earendil-works/p4-harness.input entry with its author, the model reading the sender block before the text", async () => {
 		world = await heldWorld();
 		const harness = await world.harness(context);
 		FAUX.setResponses([fauxAssistantMessage("hello")]);
 		const id = await harness.submit(undefined, { text: "hi", requestId: "r-author", author: SENDER }, context);
 		assert.equal(await settled(harness, id), "done");
 		const inputs = (await entries(harness)).filter(({ kind }) => kind !== "pi.system" && kind !== "pi.assistant");
-		assert.deepEqual(inputs.map(inputOf), [placed("hi")], "placed as harness.input with its author, the block first");
+		assert.deepEqual(
+			inputs.map(inputOf),
+			[placed("hi")],
+			"placed as @earendil-works/p4-harness.input with its author, the block first",
+		);
 	});
 
 	it("keeps its entry while it waits behind a run, and is placed as it", async () => {
@@ -193,7 +199,7 @@ describe("the senders section", () => {
 			);
 		assert.deepEqual(
 			users,
-			["Carry over the chosen color: blue.", '<sender kind="person" id="p1" name="Ann"/> Continue.'],
+			["Carry over the chosen color: blue.", '<sender kind="person" person="p1" name="Ann"/> Continue.'],
 			"the handoff has no block, the input has",
 		);
 		assert.doesNotMatch(SENDERS_TEXT, /Every user message/, "the section claims no block for Durable's own context");

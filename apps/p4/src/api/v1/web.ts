@@ -1,17 +1,17 @@
 // p4's API v1 for web facets (`@earendil-works/p4/v1/web`): Chord's React bindings, the page's one slot (`PageRoot`,
 // the chrome plugin's), the connection state, the components plugins offer each other as typed tokens
-// (`defineComponent`, `Components`, `useComponent`), the page's address (`route.ts`: `Target`, `Route`, `useRoute`,
-// `targetPath`, `navigate`, `redirect`, a view's piece `ViewRoute`, `RouteShape`, `OnPiece`), and the icons p4 offers.
-// The built-in plugins' web contracts (target-api.md §2, §18): the things layer's (`thingPage`, `pluginTitle`, its
-// hooks and props), the environments plugin's machine picker (`useMachines`) and the sessions plugin's status mark
-// (`markOf`, `SessionMark`); later items add theirs. Browser only.
+// (`plugin(...).component`, `Components`, `useComponent`), the page's address (`route.ts`: `Target`, `Route`,
+// `useRoute`, `targetPath`, `navigate`, `redirect`, a view's piece `ViewRoute`, `RouteShape`, `OnPiece`), and the icons
+// p4 offers. The built-in plugins' web contracts (target-api.md §2, §18): the things layer's (`thingPage`,
+// `pluginTitle`, its hooks and props), the environments plugin's machine picker (`useMachines`) and the sessions
+// plugin's status mark (`markOf`, `SessionMark`); later items add theirs. Browser only.
 
 /// <reference path="./css.d.ts" />
 
 import { type ConnectionState, defineRegistry, type TableItem } from "@earendil-works/chord";
 import { useRegistry } from "@earendil-works/chord/react";
 import { type ComponentType, createElement, type FunctionComponent, type ReactNode, useEffect } from "react";
-import { BACKGROUND_CONTEXT, reportError } from "./index.ts";
+import { BACKGROUND_CONTEXT, type Plugin, reportError, plugin as sharedPlugin } from "./index.ts";
 
 export * from "@earendil-works/chord/react";
 // The icons p4 offers web facets, by name: Elanor's whole set would weigh 695 KB gzipped in every page, so a plugin
@@ -118,6 +118,8 @@ export {
 	type PaneDropAt,
 	type PaneEdge,
 	type PaneGroup,
+	type PaneGroupId,
+	type PaneId,
 	PaneLayout,
 	type PaneLayoutProps,
 	type PaneNode,
@@ -166,7 +168,7 @@ export {
 	type KindMakeProps,
 	keepsApp,
 	type ListFrom,
-	type ListOf,
+	type ListKind,
 	type ListScreen,
 	type MakeProps,
 	ManageDialog,
@@ -304,6 +306,7 @@ export {
 	useHeldAll,
 	useHeldOutcome,
 } from "./held.ts";
+export { idOfPath, pathName } from "./path-name.ts";
 export { type Popup, usePopup } from "./popup.ts";
 export {
 	type Face,
@@ -339,11 +342,26 @@ export const PageConnection = defineRegistry<ConnectionState, ConnectionState>("
 export type ComponentToken<Props> = { readonly name: string; readonly "~props"?: (props: Props) => Props };
 
 /**
- * Defines a component (in its plugin's `contract.web.ts`): its name and, by type, its props. The token is a component
- * too: `<Settings target={target} />` renders the implementation `Components` has for it, nothing while none does;
- * `useComponent(Settings)` gives that implementation itself.
+ * `/v1`'s `plugin(name)` with `component(short)`, a component token named `<package>.<short>` (target §18; a token is a
+ * React component, and `/v1` holds no React): what a plugin's `contract.web.ts` declares its components with.
  */
-export function defineComponent<Props extends object>(name: string): ComponentToken<Props> & FunctionComponent<Props> {
+export function plugin<const P extends string>(name: P): WebPlugin<P> {
+	const made = sharedPlugin(name);
+	return { ...made, component: <Props extends object>(short: string) => defineComponent<Props>(made.id(short)) };
+}
+
+/** What `/v1/web`'s `plugin(name)` answers: `/v1`'s `Plugin` and `component`. */
+export type WebPlugin<P extends string> = Plugin<P> & {
+	/** A component token named `<package>.<short>` (see `defineComponent`). */
+	component<Props extends object>(short: string): ComponentToken<Props> & FunctionComponent<Props>;
+};
+
+/**
+ * Defines a component named `name`: its name and, by type, its props. The token is a component too: `<Settings
+ * target={target} />` renders the implementation `Components` has for it, nothing while none does;
+ * `useComponent(Settings)` gives that implementation itself. Plugins declare theirs through `plugin(...).component`.
+ */
+function defineComponent<Props extends object>(name: string): ComponentToken<Props> & FunctionComponent<Props> {
 	const Placed = (props: Props): ReactNode => {
 		const Component = useComponent(token);
 		return Component === undefined ? null : createElement(Component, props);

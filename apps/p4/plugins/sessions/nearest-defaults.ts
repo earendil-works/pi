@@ -3,18 +3,18 @@
 // while the reader may read them. What a make form prefills from (the defaults' own make step, the coding app's
 // new-session sheet and `ProjectMake`), and where the coding app's project screen finds its folder.
 
-import { SessionDefaultsKind, withTicks } from "@earendil-works/p4/v1";
+import { SessionDefaultsKind, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import { useHeld, useLive, useThings, useWatch } from "@earendil-works/p4/v1/web";
 
 /**
  * The nearest defaults' row (`from` null: linked right here) and values, each `undefined` until known; `known` once
  * both are in, or the list says there are none (a person let in on a defaults thing reads it: Read, or Edit with it).
  */
-export function useNearestDefaults(workspace: string) {
-	const listed = useThings(workspace, { of: SessionDefaultsKind });
+export function useNearestDefaults(workspace: WorkspaceId) {
+	const listed = useThings(workspace, { kind: SessionDefaultsKind });
 	const row = listed.kind === "ready" ? listed.rows.findLast((each) => !each.hidden) : undefined;
 	const ref = useLive(
-		useHeld(SessionDefaultsKind.contract, row === undefined ? undefined : { workspace, thing: row.id }),
+		useHeld(SessionDefaultsKind.contract, row === undefined ? undefined : { workspace, thing: row.thing }),
 	);
 	const defaults = useWatch(ref === undefined ? undefined : withTicks(ref, "read")?.defaults);
 	const known = listed.kind !== "loading" && (row === undefined || defaults !== undefined);

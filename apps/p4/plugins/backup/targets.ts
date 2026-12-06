@@ -8,16 +8,17 @@
 import {
 	type Context,
 	checkValue,
-	defineRegistry,
 	type FacetHost,
 	type MessageData,
 	type P4Principal,
 	type Schema,
+	type SessionId,
 	type TableItem,
 } from "@earendil-works/p4/v1";
 import type { SessionSyncStore } from "@earendil-works/p4/v1/server";
-import type { TargetChoice } from "./contract.ts";
+import type { DeviceId, TargetChoice } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { backupPlugin } from "./plugin.ts";
 
 /**
  * An open target: where sync writes a store's slots, this Pi as the slots name it, and the deletion of a session's
@@ -25,12 +26,12 @@ import { messages } from "./messages.ts";
  */
 export type OpenTarget = {
 	readonly remote: SessionSyncStore;
-	readonly device: string;
+	readonly device: DeviceId;
 	/**
 	 * Deletes session `session`'s backup (its slots, snapshots and metadata); nothing when there is none. Its copies
 	 * (`<session>.<id>`: another Pi's version of it) stay.
 	 */
-	deleteSession(session: string, context: Context): Promise<void>;
+	deleteSession(session: SessionId, context: Context): Promise<void>;
 	/** Ends what the open started (a connection); nothing for a folder. */
 	close(context: Context): Promise<void>;
 };
@@ -62,8 +63,8 @@ export type BackupTargetType = {
 };
 
 /** The target types, by name: plugins contribute them (the first by plugin name wins a name). */
-export const BackupTargets = defineRegistry<BackupTargetType, ReadonlyMap<string, TableItem<BackupTargetType>>>(
-	"backup.targets",
+export const BackupTargets = backupPlugin.registry<BackupTargetType, ReadonlyMap<string, TableItem<BackupTargetType>>>(
+	"targets",
 	{ version: 1 },
 );
 

@@ -5,7 +5,7 @@
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { Components, componentOf, interfaceHeading, KeyIcon, thingPage } from "@earendil-works/p4/v1/web";
-import { BUILT_IN_MODEL_PROVIDERS, ModelProviderV1 } from "./contract.ts";
+import { BUILT_IN_MODEL_PROVIDERS, flowOf, ModelProviderV1 } from "./contract.ts";
 import { ModelPicker } from "./contract.web.ts";
 import { BUILT_IN_PROVIDERS } from "./kinds.ts";
 import { messages } from "./messages.ts";
@@ -22,8 +22,8 @@ export default defineFacet((_host, self) => {
 			title: messages.message("providerText", name),
 			Icon: KeyIcon,
 			views: [],
-			Make: signInMake(Kind.name, name),
-			Settings: modelProviderSettings(Kind.name),
+			Make: signInMake(flowOf(Kind), name),
+			Settings: modelProviderSettings(flowOf(Kind)),
 		});
 	}
 	self.contribute(Components, [componentOf(ModelPicker, ModelPickerView)]);

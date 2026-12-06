@@ -6,18 +6,21 @@
 // only: the server never reads which kind roots which app (a page reads `Apps` with `useRegistry`). Tokens and data:
 // the base bundle carries this file through `/v1/web`.
 
-import {
-	defineRegistry,
-	type FacetHost,
-	type FacetSelf,
-	type MessageData,
-	type P4Principal,
-	type PathRow,
-	type TableItem,
+import type {
+	FacetHost,
+	FacetSelf,
+	KindName,
+	MessageData,
+	P4Principal,
+	PathRow,
+	TableItem,
+	ViewId,
+	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { RouteShape, Target, ViewRoute } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
 import { collect, collectedByKey } from "./collect.ts";
+import { thingsPlugin } from "./plugin.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
 /**
@@ -27,7 +30,7 @@ import type { WorkspaceKind } from "./workspace.ts";
  * person or group), and its own piece of the address (after `-`), as views get theirs.
  */
 export type AppProps<R = undefined> = {
-	readonly root: string | null;
+	readonly root: WorkspaceId | null;
 	readonly path: readonly PathRow[];
 	readonly focus: Target | null;
 	readonly route: ViewRoute<R>;
@@ -49,11 +52,11 @@ export type AppView<R = undefined> = {
 
 /** An app as the page keeps it: its piece's type erased, its root as the workspace kind's name. */
 export type RegisteredApp = {
-	readonly app: string;
+	readonly app: ViewId;
 	readonly title: MessageData;
 	readonly Icon: ComponentType;
 	readonly View: ComponentType<AppProps<unknown>>;
-	readonly root: string | undefined;
+	readonly root: KindName | undefined;
 	readonly route: RouteShape<unknown> | undefined;
 };
 
@@ -64,18 +67,19 @@ export type RegisteredApp = {
  */
 export type RegisteredApps = {
 	readonly byId: ReadonlyMap<string, TableItem<RegisteredApp>>;
-	readonly byRoot: ReadonlyMap<string, RegisteredApp>;
+	readonly byRoot: ReadonlyMap<KindName, RegisteredApp>;
 	readonly firstGlobal: RegisteredApp | undefined;
 };
 
 /** Every app (see `RegisteredApps`). */
-export const Apps = defineRegistry<readonly RegisteredApp[], RegisteredApps>("things.apps", { version: 1 });
+export const Apps = thingsPlugin.registry<readonly RegisteredApp[], RegisteredApps>("apps", { version: 1 });
 
 /** Registers an app: anchored to `root`'s workspace kind, or global without it. */
 export function appView<R = undefined>(self: FacetSelf, app: AppView<R>): void {
 	collect(self, Apps, [
 		{
-			app: app.app,
+			// An app's id is made here, as it registers.
+			app: app.app as ViewId,
 			title: app.title,
 			Icon: app.Icon,
 			// The host parses the piece with this entry's own shape, so the app only ever gets values of `R`.
@@ -91,7 +95,7 @@ export function serveApps(host: FacetHost<P4Principal>): void {
 	host.serve(Apps, {
 		compose: (table, { report }) => {
 			const byId = collectedByKey(table, (entry) => entry.app, report);
-			const byRoot = new Map<string, RegisteredApp>();
+			const byRoot = new Map<KindName, RegisteredApp>();
 			let firstGlobal: RegisteredApp | undefined;
 			for (const { value } of byId.values()) {
 				if (value.root === undefined) firstGlobal ??= value;

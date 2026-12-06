@@ -19,7 +19,7 @@ import {
 	Switch,
 	Text,
 } from "@earendil-works/elanor-react";
-import { withTicks } from "@earendil-works/p4/v1";
+import { type MachineId, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import {
 	ChevronRightIcon,
 	type ThingViewProps,
@@ -35,6 +35,7 @@ import {
 import { useState } from "react";
 import styles from "./backup.module.css";
 import {
+	type BackupId,
 	type BackupKind,
 	type BackupState,
 	type BackupStatus,
@@ -99,7 +100,7 @@ export function BackupSettings({ workspace, thing, ref }: ThingViewProps<typeof 
 					{t("sessions")}
 				</Heading>
 				{STATES.map((state) => (
-					<StateFold count={counts[state]} key={state} state={state} thing={thing} workspace={workspace} />
+					<StateFold backup={thing} count={counts[state]} key={state} state={state} workspace={workspace} />
 				))}
 			</Stack>
 		</div>
@@ -107,10 +108,10 @@ export function BackupSettings({ workspace, thing, ref }: ThingViewProps<typeof 
 }
 
 /** A folder target's settings, as the part reads them from the chosen target (another type's: none). */
-function folderOf(target: ChosenTarget | null): { machine: string; path: string } | undefined {
+function folderOf(target: ChosenTarget | null): { machine: MachineId; path: string } | undefined {
 	if (target?.type !== "folder") return undefined;
 	// The store checked them against the folder type's schema when they were chosen.
-	return target.settings as { machine: string; path: string };
+	return target.settings as { machine: MachineId; path: string };
 }
 
 /**
@@ -124,24 +125,24 @@ function TargetForm({
 	onSave,
 	onClear,
 }: {
-	readonly workspace: string;
+	readonly workspace: WorkspaceId;
 	readonly target: ChosenTarget | null;
 	readonly pending: boolean;
-	readonly onSave: (machine: string, path: string) => void;
+	readonly onSave: (machine: MachineId, path: string) => void;
 	readonly onClear: () => void;
 }) {
 	const { t } = useMessages(messages);
 	const machines = useMachines(workspace);
 	const chosen = folderOf(target);
 	// What the owner typed or picked; absent while untouched (the chosen target shows).
-	const [machine, setMachine] = useState<string>();
+	const [machine, setMachine] = useState<MachineId | null>();
 	const [path, setPath] = useState<string>();
-	const shownMachine = machine ?? chosen?.machine ?? "";
+	const shownMachine = machine === undefined ? (chosen?.machine ?? null) : machine;
 	const shownPath = path ?? chosen?.path ?? "";
 	const items = (machines ?? [])
-		.filter(({ id, usable }) => usable || id === shownMachine)
-		.map(({ id, name }) => ({ value: id, label: name }));
-	const complete = shownMachine !== "" && shownPath.startsWith("/");
+		.filter((row) => row.usable || row.machine === shownMachine)
+		.map(({ machine, name }) => ({ value: machine, label: name }));
+	const complete = shownMachine !== null && shownPath.startsWith("/");
 	return (
 		<form
 			data-backup-target=""
@@ -157,8 +158,8 @@ function TargetForm({
 				{target !== null && chosen === undefined ? <Text>{t("otherTarget", target.type)}</Text> : null}
 				<Dropdown.Root
 					items={items}
-					onValueChange={(next: string | null) => setMachine(next ?? "")}
-					value={shownMachine === "" ? null : shownMachine}
+					onValueChange={(next: MachineId | null) => setMachine(next)}
+					value={shownMachine}
 				>
 					<Dropdown.Label>{t("machine")}</Dropdown.Label>
 					<Dropdown.Trigger data-backup-machine="">
@@ -216,7 +217,7 @@ function TargetForm({
 }
 
 /** Where the backup thing is held: the Settings part's workspace and thing. */
-type Held = { readonly workspace: string; readonly thing: string };
+type Held = { readonly workspace: WorkspaceId; readonly backup: BackupId };
 
 /** How many sessions are in `state`, folding open the sessions in it (held only while open). */
 function StateFold({ state, count, ...held }: Held & { readonly state: StateKind; readonly count: number }) {
@@ -235,12 +236,12 @@ function StateFold({ state, count, ...held }: Held & { readonly state: StateKind
 }
 
 /** The sessions in `state`, the longest in it first, a page at a time (`BackupsList`, one per screen and state). */
-function SessionsIn({ state, workspace, thing }: Held & { readonly state: StateKind }) {
+function SessionsIn({ state, workspace, backup }: Held & { readonly state: StateKind }) {
 	const { t } = useMessages(messages);
-	const view = useScreenId();
+	const screen = useScreenId();
 	const held = useLive(
 		// The hold names the list it shows: its first answer carries the rows.
-		useHeld(BackupsList, { workspace, thing, view, state }, { follow: ["list"] }),
+		useHeld(BackupsList, { workspace, backup, screen, state }, { follow: ["list"] }),
 	);
 	const list = useWatch(held?.list);
 	const action = useAction();
@@ -277,7 +278,7 @@ function SessionLine({ row }: { readonly row: SessionBackupRow }) {
 			<Text className={styles.detail}>
 				<StateText state={row.state} />
 			</Text>
-			<Text className={styles.detail}>{t("since", row.since)}</Text>
+			<Text className={styles.detail}>{t("since", row.changedAt)}</Text>
 		</li>
 	);
 }

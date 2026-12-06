@@ -5,9 +5,18 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, MyMarks, ReadAt, SessionWorkspace } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	type EpochMs,
+	epochNow,
+	MyMarks,
+	NO_TIME,
+	ReadAt,
+	type SessionId,
+	SessionWorkspace,
+} from "@earendil-works/p4/v1";
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import {
 	gatedFrames,
@@ -21,10 +30,10 @@ import { frames } from "../../transcript/test/page-tools.ts";
 import { codingWorld } from "./world.ts";
 
 /** A session row's facts: `attention` and the newest answer at `answeredAt`. */
-function facts(attention: "none" | "working" | "failed", answeredAt: number) {
+function facts(attention: "none" | "working" | "failed", answeredAt: EpochMs) {
 	const run = attention === "working" ? "busy" : attention === "failed" ? "failed" : "idle";
 	return {
-		touchedAt: Date.now(),
+		touchedAt: epochNow(),
 		attention,
 		summary: { run, busy: attention === "working" ? 1 : 0, answeredAt },
 	} as const;
@@ -37,8 +46,8 @@ describe("the rail's Active section", { skip: BROWSER_SKIP }, () => {
 			const w = await codingWorld(viewport);
 			try {
 				const { browser } = w.page;
-				const person = { kind: "person", id: w.page.as.id, name: w.page.as.name } as const;
-				const publish = (row: string, values: ReturnType<typeof facts>) =>
+				const person = { kind: "person", person: w.page.as.person, name: w.page.as.name } as const;
+				const publish = (row: SessionId, values: ReturnType<typeof facts>) =>
 					w.page.server.host.root(async (ctx) => {
 						await setRowFacts(await ctx.get(Things, {}), SessionWorkspace, { row, ...values }, ctx);
 					}, context);
@@ -57,11 +66,11 @@ describe("the rail's Active section", { skip: BROWSER_SKIP }, () => {
 				await w.page.open(w.at([w.pi, w.coding]));
 				await browser.wait(`document.querySelector("[data-coding-rail]") !== null`);
 				assert.equal(await browser.evaluate(`document.querySelector("[data-coding-active]") === null`), true);
-				await publish(w.deployFix, facts("working", 0));
-				await publish(w.loose, facts("failed", 0));
+				await publish(w.deployFix, facts("working", NO_TIME));
+				await publish(w.loose, facts("failed", NO_TIME));
 				await browser.wait(`${row(w.deployFix)} !== null && ${row(w.loose)} !== null`);
 				// Idle with an answer its reader hasn't seen: still active (unread), then read: gone; the failed one stays.
-				await publish(w.deployFix, facts("none", 1000));
+				await publish(w.deployFix, facts("none", ids.epochMs(1000)));
 				await browser.wait(`${row(w.deployFix)}?.querySelector("[data-session-mark='unread']") != null`);
 				await read(1000);
 				await browser.wait(`${row(w.deployFix)} === null`);
@@ -89,7 +98,7 @@ describe("an Active pick and Back", { skip: BROWSER_SKIP }, () => {
 				await setRowFacts(
 					await ctx.get(Things, {}),
 					SessionWorkspace,
-					{ row: w.loose, ...facts("failed", 0) },
+					{ row: w.loose, ...facts("failed", NO_TIME) },
 					ctx,
 				);
 			}, context);
@@ -100,7 +109,7 @@ describe("an Active pick and Back", { skip: BROWSER_SKIP }, () => {
 			await browser.click("[data-coding-rail-open]");
 			const pick = `[data-coding-active-row='${w.loose}'] [data-coding-active-open]`;
 			await browser.wait(`document.querySelector(${JSON.stringify(pick)}) !== null`);
-			await gateFrames(w.page, "things.locate");
+			await gateFrames(w.page, "@earendil-works/p4-things.locate");
 			await browser.click(pick);
 			await gatedFrames(w.page);
 			const [lookup] = await heldFrames(w.page);

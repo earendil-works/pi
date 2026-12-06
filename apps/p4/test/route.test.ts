@@ -2,8 +2,8 @@
 // target at its full path of workspace ids in a face (Settings, an app, a view, nothing named) with its piece after
 // `-` (a Settings face carrying a choice marked stray), and nothing else (both `?app=` and `?view=` anywhere, a
 // person's or group's Settings face, a reserved segment out of place, a home piece without `-`);
-// `targetPath` and `homePath` write them back, so every address round-trips; a malformed escape is no address; the
-// reserved segments are the base's.
+// `targetPath` and `homePath` write them back, so every address round-trips (a view's or an app's id as it is in the
+// query, `@` and `:` as they are in a segment); a malformed escape is no address; the reserved segments are the base's.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -26,10 +26,14 @@ function pathOf(route: Route): string {
 describe("routeOf", () => {
 	it("reads home with the app `?app=` names and its piece after `-`", () => {
 		assert.deepEqual(routeOf("/"), { kind: "home", app: undefined, piece: [] });
-		assert.deepEqual(routeOf("/?app=admin.app"), { kind: "home", app: "admin.app", piece: [] });
-		assert.deepEqual(routeOf("/-/w.coding~v.notes.notes/n1?app=admin.app"), {
+		assert.deepEqual(routeOf("/?app=@earendil-works/p4-admin.app"), {
 			kind: "home",
-			app: "admin.app",
+			app: "@earendil-works/p4-admin.app",
+			piece: [],
+		});
+		assert.deepEqual(routeOf("/-/w.coding~v.notes.notes/n1?app=@earendil-works/p4-admin.app"), {
+			kind: "home",
+			app: "@earendil-works/p4-admin.app",
 			piece: ["w.coding~v.notes.notes", "n1"],
 		});
 	});
@@ -42,11 +46,11 @@ describe("routeOf", () => {
 	});
 
 	it("reads a target at its full path, the last id its workspace, with its choice and its piece after `-`", () => {
-		assert.deepEqual(routeOf("/w/pi/coding/p3/deploy-fix/-/checklist?app=coding.app"), {
+		assert.deepEqual(routeOf("/w/pi/coding/p3/deploy-fix/-/checklist?app=@earendil-works/p4-coding.app"), {
 			kind: "target",
 			path: ["pi", "coding", "p3", "deploy-fix"],
 			target: { kind: "workspace", workspace: "deploy-fix" },
-			face: { kind: "app", app: "coding.app" },
+			face: { kind: "app", app: "@earendil-works/p4-coding.app" },
 			piece: ["checklist"],
 			stray: false,
 		});
@@ -97,6 +101,28 @@ describe("routeOf", () => {
 		assert.deepEqual(routeOf("/w/pi/f/g/kids/settings"), { kind: "unknown" });
 	});
 
+	// Astra should 1, round 1: the formatter writes an id as it is, so the parser takes only an id's characters.
+	it("reads an `?app=` or `?view=` of other characters as none named, and writes the address back as it read it", () => {
+		assert.deepEqual(
+			routeOf("/?app=flowers%26view%3Dgarden"),
+			{ kind: "home", app: undefined, piece: [] },
+			"a malformed app names nothing",
+		);
+		for (const at of ["/?app=flowers%26view%3Dgarden", "/w/pi/f?view=Bad%20view", "/w/pi/f?app=a~b"]) {
+			const route = routeOf(at);
+			assert.notEqual(route.kind, "unknown", at);
+			assert.deepEqual(routeOf(pathOf(route)), route, at);
+		}
+	});
+
+	// Astra's recheck, round 1: both choices, and Settings' stray choice, are decided by the query as written.
+	it("reads both `?app=` and `?view=` as no address, and a choice on Settings as stray, also with a malformed id", () => {
+		for (const prefix of ["/", "/me", "/w/pi"])
+			assert.deepEqual(routeOf(`${prefix}?app=flowers&view=`), { kind: "unknown" }, "both choices are no address");
+		const parsed = routeOf("/w/pi/settings?view=");
+		assert.equal(parsed.kind === "target" && parsed.stray, true, "a malformed choice on Settings is stray");
+	});
+
 	it("reads a malformed escape as no address", () => {
 		assert.deepEqual(routeOf("/w/%E0%A4%A"), { kind: "unknown" });
 	});
@@ -104,14 +130,14 @@ describe("routeOf", () => {
 	it("round-trips every address the formatters write, ids with any characters", () => {
 		for (const path of [
 			"/",
-			"/?app=admin.app",
-			"/-/w.coding~v.notes.notes?app=admin.app",
+			"/?app=@earendil-works/p4-admin.app",
+			"/-/w.coding~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app",
 			"/me",
-			"/w/pi?app=admin.app",
-			"/w/pi/coding/p3/deploy-fix?app=coding.app",
-			"/w/pi/coding/p3/deploy-fix/-/checklist/item-4?app=coding.app",
+			"/w/pi?app=@earendil-works/p4-admin.app",
+			"/w/pi/coding/p3/deploy-fix?app=@earendil-works/p4-coding.app",
+			"/w/pi/coding/p3/deploy-fix/-/checklist/item-4?app=@earendil-works/p4-coding.app",
 			"/w/pi/f/settings",
-			"/w/pi/f/t/n?view=notes.notes",
+			"/w/pi/f/t/n?view=@earendil-works/p4-notes.notes",
 			"/w/pi/f/t/n/settings",
 			"/w/pi/f/p/leo?view=test.person",
 			"/w/pi/a%2Fb/x%20y?view=test.app",
@@ -122,9 +148,10 @@ describe("routeOf", () => {
 });
 
 describe("the base's segments", () => {
-	it("reserves t, p, g, settings and -, and takes view and app ids of slug characters", () => {
+	it("reserves t, p, g, settings and -, and takes view and app ids of Chord's name characters", () => {
 		assert.deepEqual([...RESERVED_SEGMENTS].sort(), ["-", "g", "p", "settings", "t"]);
-		assert.ok(VIEW_ID.test("coding.app") && VIEW_ID.test("transcript.session"));
-		assert.ok(!VIEW_ID.test("Coding") && !VIEW_ID.test("a/b") && !VIEW_ID.test(""));
+		assert.ok(VIEW_ID.test("@earendil-works/p4-coding.app") && VIEW_ID.test("@acme/p4.polls.results"));
+		assert.ok(!VIEW_ID.test("Coding") && !VIEW_ID.test("a~b") && !VIEW_ID.test("a:b") && !VIEW_ID.test(""));
+		assert.ok(VIEW_ID.test(`@${"a".repeat(255)}`) && !VIEW_ID.test(`@${"a".repeat(256)}`));
 	});
 });

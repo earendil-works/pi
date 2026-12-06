@@ -17,6 +17,10 @@ import {
 	type P4Principal,
 	type PluginFacet,
 	type Reference,
+	type SessionId,
+	SessionWorkspace,
+	sessionOf,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ServerRuntime, type WorkerRunner, WorkerRunners, WorkerRunnerWraps } from "@earendil-works/p4/v1/server";
 import fauxServer from "../../../src/api/v1/faux-model-provider/server.ts";
@@ -26,7 +30,7 @@ import { BOXES } from "../../environments/test/test-machine.ts";
 import providersServer from "../../providers/server.ts";
 import { BY, type KindServer, kindServer } from "../../things/test/kind-server.ts";
 import type { Recording } from "../../things/test/world.ts";
-import { AgentKind, SessionStart } from "../contract.ts";
+import { AgentKind, type AgentThingId, SessionStart } from "../contract.ts";
 import sessionsFacet from "../server.ts";
 import { AgentStore } from "../store.ts";
 
@@ -53,10 +57,10 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
  * that fails while `failing` names it.
  */
 export type TestRunner = WorkerRunner & {
-	readonly kept: Set<string>;
-	readonly attempts: string[];
-	readonly removed: string[];
-	readonly failing: Set<string>;
+	readonly kept: Set<SessionId>;
+	readonly attempts: SessionId[];
+	readonly removed: SessionId[];
+	readonly failing: Set<SessionId>;
 };
 
 /** A test's sessions server: the kind server, and the base's parts a test sets. */
@@ -64,9 +68,9 @@ export type SessionsServer = {
 	readonly n: KindServer<typeof AgentKind>;
 	readonly store: Reference<typeof AgentStore>;
 	/** Each session's current worker's incarnation, as the base records it. */
-	readonly current: Map<string, string>;
+	readonly current: Map<SessionId, string>;
 	/** The sessions the start pass started, in order. */
-	readonly starts: string[];
+	readonly starts: SessionId[];
 	/** The most starts the start pass had under way at once. */
 	readonly mostAtOnce: () => number;
 	/** Holds every start from now until the returned function lets them all answer. */
@@ -76,17 +80,17 @@ export type SessionsServer = {
 	/** Renews the base's facet: its runner is withdrawn and a new one appears, as after a reload of the runner plugin. */
 	newRunner(): Promise<void>;
 	/** The sessions every runner so far removed the data of, in order. */
-	removed(): string[];
+	removed(): SessionId[];
 	readonly workRoot: string;
 	/** Makes session `name` below `parent` (Pi by default), as server code with `input`; its id. */
-	session(name: string, input?: object, parent?: string): Promise<string>;
+	session(name: string, input?: object, parent?: WorkspaceId): Promise<SessionId>;
 	/** Session `session`'s agent thing. */
-	agentOf(session: string): Promise<string>;
+	agentOf(session: SessionId): Promise<AgentThingId>;
 	close(): Promise<void>;
 };
 
 /** A runner that keeps `kept` and records removals (see `TestRunner`). */
-export function testRunner(kept: Iterable<string> = []): TestRunner {
+export function testRunner(kept: Iterable<SessionId> = []): TestRunner {
 	const runner: TestRunner = {
 		kept: new Set(kept),
 		attempts: [],
@@ -119,13 +123,13 @@ export async function sessionsServer(
 	telemetry: Recording = "recorded",
 ): Promise<SessionsServer> {
 	const workRoot = await mkdtemp(join(tmpdir(), "p4-sessions-"));
-	const current = new Map<string, string>();
-	const starts: string[] = [];
+	const current = new Map<SessionId, string>();
+	const starts: SessionId[] = [];
 	let held: Promise<void> | undefined;
 	let underWay = 0;
 	let most = 0;
 	/** A start the start pass asks (its hold of `SessionStart`), recorded, answering at once (or once `held` is). */
-	const start = async (session: string) => {
+	const start = async (session: SessionId) => {
 		starts.push(session);
 		most = Math.max(most, ++underWay);
 		try {
@@ -149,7 +153,7 @@ export async function sessionsServer(
 								const value = Reflect.get(target, name, target);
 								return typeof value === "function" ? value.bind(target) : value;
 							}
-							return (type: unknown, params: { session: string }, ...rest: unknown[]) =>
+							return (type: unknown, params: { session: SessionId }, ...rest: unknown[]) =>
 								type === SessionStart
 									? start(params.session)
 									: (target.get as (...args: unknown[]) => unknown)(type, params, ...rest);
@@ -184,7 +188,7 @@ export async function sessionsServer(
 					({
 						machine: { user: "ann", hostname: "test" },
 						workRoot,
-						currentWorker: (session: string) => current.get(session),
+						currentWorker: (session: SessionId) => current.get(session),
 						runner,
 						host: recording,
 					}) as unknown as ServerRuntime,
@@ -226,9 +230,14 @@ export async function sessionsServer(
 		newRunner: () => n.world.reload("p4.server", context),
 		removed: () => runners.flatMap((runner) => runner.removed),
 		workRoot,
-		session: (name, input = {}, parent = n.pi) =>
-			n.things.makeWorkspace({ kind: "sessions.session", workspace: parent, name, input, by: BY }, context),
-		agentOf: async (session) => (await store.agents.ofSession.page({ session }, 1, context)).items[0]!.agent,
+		session: async (name, input = {}, parent = n.pi) =>
+			sessionOf(
+				await n.things.makeWorkspace(
+					{ kind: SessionWorkspace.name, workspace: parent, name, input, by: BY },
+					context,
+				),
+			),
+		agentOf: async (session) => (await store.agents.ofSession.page({ session }, 1, context)).items[0]!.agentThing,
 		close: async () => {
 			try {
 				await n.close();
@@ -242,7 +251,7 @@ export async function sessionsServer(
 /** Runs `fn` as session `session`'s worker on `s`'s host. */
 export function asWorker<T>(
 	s: SessionsServer,
-	session: string,
+	session: SessionId,
 	fn: (ctx: Ctx<P4Principal>) => Promise<T>,
 	context: Context,
 ): Promise<T> {

@@ -44,7 +44,7 @@ describe("the owner link", () => {
 		const { token: signIn } = (await signed.json()) as { token: string };
 		const owner = await machineOwner(w, context);
 		const principal = await (await w.host.get(SignIns, {}, context)).verify(signIn, context);
-		assert.equal(principal?.kind === "person" ? principal.id : undefined, owner.id);
+		assert.equal(principal?.kind === "person" ? principal.person : undefined, owner.person);
 		assert.equal((await post(w, { token })).status, 403, "used up");
 	});
 

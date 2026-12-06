@@ -4,20 +4,22 @@
 // part never names a kind; a kind with no entry on this worker gives no environment. The first by plugin name keeps a
 // kind contributed twice; the second is reported.
 
-import { type Context, defineRegistry } from "@earendil-works/p4/v1";
+import type { Context, KindName } from "@earendil-works/p4/v1";
 import type { ExecutionEnv, HarnessLocation } from "@earendil-works/p4/v1/worker";
+import type { MachineId } from "./contract.ts";
+import { environmentsPlugin } from "./plugin.ts";
 
 /**
- * A machine kind's native side on a session's worker: the execution environment at `location` on its thing `thing`
+ * A machine kind's native side on a session's worker: the execution environment at `location` on its machine `machine`
  * (held by the session's agent with Work).
  */
 export type MachineEnvironment = {
-	readonly kind: string;
-	env(thing: string, location: HarnessLocation, context: Context): Promise<ExecutionEnv>;
+	readonly kind: KindName;
+	env(machine: MachineId, location: HarnessLocation, context: Context): Promise<ExecutionEnv>;
 };
 
 /** The machine kinds' environments on this worker, by kind name. */
-export const MachineEnvs = defineRegistry<readonly MachineEnvironment[], ReadonlyMap<string, MachineEnvironment>>(
-	"environments.envs",
-	{ version: 1 },
-);
+export const MachineEnvs = environmentsPlugin.registry<
+	readonly MachineEnvironment[],
+	ReadonlyMap<KindName, MachineEnvironment>
+>("envs", { version: 1 });

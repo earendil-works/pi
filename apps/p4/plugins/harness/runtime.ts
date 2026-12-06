@@ -55,6 +55,7 @@ import { AgentParts, type Plugins } from "./agent-parts.ts";
 import { sessionCodemode, workerSandbox } from "./codemode.ts";
 import { effectsOf } from "./effects.ts";
 import { messages } from "./messages.ts";
+import { harnessPlugin } from "./plugin.ts";
 import { SENDERS } from "./senders.ts";
 import { type OpenSession, openSession } from "./session.ts";
 import { ConversationSettings } from "./settings.ts";
@@ -73,8 +74,11 @@ const ENDED = new Error("harness: the session's work ended");
 /** What a withdrawn holding leaves the session object: no things (the same map each time). */
 const NO_THINGS: Holding["things"] = new Map();
 
-/** The owner name of Durable's tables and documents in the session's store. */
-const STORAGE_OWNER = "harness";
+/**
+ * The owner name of Durable's tables and documents in the session's store: the first part of their SQL names, beside
+ * every object's contract name there, so the plugin's name prefixes it.
+ */
+const STORAGE_OWNER = harnessPlugin.id("durable");
 
 /** The open harness: Durable, what the agent holds applied, its session object and its settings. */
 type Opened = {
@@ -89,7 +93,7 @@ type Opened = {
 /** Why an ending worker's harness opens nothing. */
 const ENDING = new Error("harness: the worker is ending");
 
-/** The harness object's setup (`contribute(host, "harness.runtime", harnessRuntime)`). */
+/** The harness object's setup (`contribute(host, harnessPlugin.id("runtime"), harnessRuntime)`). */
 export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	const runtime = self.registry(WorkerRuntime);
 	const parts = self.registry(ThingHarnessParts);
@@ -105,7 +109,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	 */
 	const changes = self.writable(0);
 	const changed = (): void => changes.set(changes.value + 1);
-	const deadline = self.writable<Deadline>({ at: undefined });
+	const deadline = self.writable<Deadline>({ wakeAt: undefined });
 	const wakeups = new Wakeups(active, deadline, () => opened.value.durable.resume());
 	/** Whether the session's work ended (archived or removed): its Durable closes and the worker stops, sends refused. */
 	const ended = self.derive([settings], ([now]) => now?.ended === true);
@@ -233,7 +237,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	};
 	self.contribute(
 		WorkerBusy,
-		self.derive([active, deadline], ([now, { at }]) => (now || at !== undefined ? 1 : 0)),
+		self.derive([active, deadline], ([now, { wakeAt }]) => (now || wakeAt !== undefined ? 1 : 0)),
 	);
 	self.on(holding, apply);
 	self.on(parts, apply);

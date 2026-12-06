@@ -10,42 +10,43 @@
 import {
 	type Ctx,
 	contribute,
-	defineTable,
 	eq,
 	type FacetHost,
-	local,
 	method,
 	obj,
 	type P4Principal,
 	queries,
 	query,
-	str,
+	type Source,
+	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import { Coding } from "./contract.ts";
+import { codingPlugin } from "./plugin.ts";
 
 /** The coding plugin, as the maker of a fresh Pi's Coding. */
-const PLUGIN = { kind: "plugin", plugin: "@earendil-works/p4-coding" } as const;
+// Its own package name: the name the base discovers it by.
+const PLUGIN: Source = { kind: "plugin", plugin: codingPlugin.name };
 
 /** The starter Coding's name: stored data, so one language (people rename it). */
 const NAME = "Coding";
 
 /** The record that Pi's starter Coding was decided (made, or not needed): one row per Pi. */
-const Rows = defineTable("coding.starter", {
+const Rows = codingPlugin.table("starter", {
 	version: 1,
-	columns: { pi: str() },
+	columns: { pi: WorkspaceId },
 	key: ["pi"],
 });
 
 /** The starter's record: Pi's row, and its write. Server code of this plugin only: it checks no caller. */
-export const StarterStore = local("coding.starter-store", {
+export const StarterStore = codingPlugin.local("starter-store", {
 	version: 1,
 	params: {},
 	members: {
 		/** Pi `pi`'s record (none: not decided yet). */
-		decided: queries(obj({ pi: str() }), { of: obj({ pi: str() }) }),
+		decided: queries(obj({ pi: WorkspaceId }), { one: obj({ pi: WorkspaceId }) }),
 		/** Records that Pi `pi`'s starter Coding was decided. */
-		decide: method(obj({ pi: str() })),
+		decide: method(obj({ pi: WorkspaceId })),
 	},
 });
 
@@ -57,7 +58,7 @@ export function serveStarter(host: FacetHost<P4Principal>): void {
 			decided: self.queries(
 				rows,
 				{ map: ({ pi }) => ({ pi }) },
-				{ of: ({ pi }: { pi: string }) => query(Rows).where((row) => eq(row.pi, pi)) },
+				{ one: ({ pi }: { pi: WorkspaceId }) => query(Rows).where((row) => eq(row.pi, pi)) },
 			),
 			decide: ({ pi }, ctx) =>
 				self.tx(async (tx) => {
@@ -66,7 +67,7 @@ export function serveStarter(host: FacetHost<P4Principal>): void {
 				}, ctx),
 		};
 	});
-	contribute(host, "coding.starter", (self) => {
+	contribute(host, codingPlugin.id("starter"), (self) => {
 		// Once at the start; a pass that throws runs again after the backoff.
 		self.onLive((ctx) => starterPass(ctx));
 		return {};
@@ -78,7 +79,7 @@ async function starterPass(ctx: Ctx<P4Principal>): Promise<void> {
 	const things = await ctx.get(Things, {});
 	const store = await ctx.get(StarterStore, {});
 	const pi = await things.pi({}, ctx);
-	if ((await store.decided.of.page({ pi }, 1, ctx)).items.length > 0) return;
+	if ((await store.decided.one.page({ pi }, 1, ctx)).items.length > 0) return;
 	if (!(await things.hasWorkspaceOfKind({ kind: Coding.name }, ctx)))
 		await makeWorkspace(things, Coding, { workspace: pi, name: NAME, input: {}, by: PLUGIN }, ctx);
 	await store.decide({ pi }, ctx);

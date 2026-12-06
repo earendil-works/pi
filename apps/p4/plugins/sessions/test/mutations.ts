@@ -19,6 +19,15 @@ const HOLDING = [`${S}/test/holding.test.ts`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
+	// Moved here from the providers plugin's mutations (the order is the holding's, from `AgentThings`, since the
+	// harness takes each slot's list as the holding gives it).
+	{
+		rule: "an interface part's things farthest first",
+		file: `${S}/agent-things.ts`,
+		find: "return b.depth - a.depth ||",
+		replace: "return a.depth - b.depth ||",
+		tests: [`${S}/test/agent-things.test.ts`],
+	},
 	{
 		rule: "the fence: decided again in the commit's step against the base's current worker",
 		file: `${S}/store.ts`,
@@ -142,7 +151,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a refused make runs the agent thing's deleted",
 		file: `${S}/agent-thing.ts`,
-		find: "await (await ctx.get(AgentStore, {})).remove({ agent: thing }, ctx);",
+		find: "await (await ctx.get(AgentStore, {})).remove({ agentThing }, ctx);",
 		replace: "",
 		tests: SESSION,
 	},
@@ -163,7 +172,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a chosen model is one the session's providers offer",
 		file: `${S}/agent-thing.ts`,
-		find: "if (args.model !== null) await checkModel(runtime.value.host, workspace, args.model, ctx);",
+		find: "if (args.model !== null) await checkModel(runtime.value.host, session, args.model, ctx);",
 		replace: "",
 		tests: THING,
 	},
@@ -222,15 +231,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the agent thing gives its conversations' choices",
 		file: `${S}/agent-thing.ts`,
-		find: 'self.list("settings", [[store.settings.of, { agent: thing }]])',
-		replace: 'self.list("settings", [[store.settings.of, { agent: "" }]])',
+		find: 'self.list("settings", [[store.settings.ofAgentThing, { agentThing }]])',
+		replace: 'self.list("settings", [[store.settings.ofAgentThing, { agentThing: "" }]])',
 		tests: THING,
 	},
 	{
 		rule: "OwnAgent gives the session's choices",
 		file: `${S}/own-agent.ts`,
-		find: 'self.list("choices", [[store.settings.of, agent]])',
-		replace: 'self.list("choices", [[store.settings.of, { agent: "" }]])',
+		find: 'self.list("choices", [[store.settings.ofAgentThing, agentThing]])',
+		replace: 'self.list("choices", [[store.settings.ofAgentThing, { agentThing: "" }]])',
 		tests: OWN,
 	},
 	{
@@ -263,7 +272,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "the nearest defaults leave out a thing hidden where the session is made",
-		file: `${S}/session.ts`,
+		file: `${S}/defaults.ts`,
 		find: "findLast((row) => !row.hidden)",
 		replace: "findLast(() => true)",
 		tests: SESSION,
@@ -327,16 +336,16 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1343: A's defaults keep the provider a model names",
 		file: `${S}/store.ts`,
-		find: "tx.update(agents, { agent }, { model, provider: providerOf(model) })",
-		replace: "tx.update(agents, { agent }, { model })",
+		find: "tx.update(agents, { agentThing }, { model, provider: providerOf(model) })",
+		replace: "tx.update(agents, { agentThing }, { model })",
 		tests: [`${S}/test/store.test.ts`],
 		fails: "A's defaults no longer name what they named before",
 	},
 	{
 		rule: "ERNDL-1343: a conversation's own choices keep the machine their location names",
 		file: `${S}/store.ts`,
-		find: 'const machine = location.kind === "set" ? machineOf(location.value) : "";',
-		replace: 'const machine = "";',
+		find: 'const machine = location.kind === "set" ? machineOf(location.value) : NO_MACHINE;',
+		replace: "const machine = NO_MACHINE;",
 		tests: [`${S}/test/store.test.ts`],
 		fails: "a conversation's own choices name their machine and provider",
 	},
@@ -420,7 +429,7 @@ const MUTATIONS: readonly Mutation[] = [
 		rule: "ERNDL-1485: a send's author is its admitted person; a request id each sender's own",
 		file: `${S}/agent-conversation.ts`,
 		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text searched for, a template literal there.
-		find: "requestId: `sessions:${author.id}:${requestId}`",
+		find: "requestId: `sessions:${author.person}:${requestId}`",
 		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text put in place, a template literal there.
 		replace: "requestId: `sessions:${requestId}`",
 		tests: [`${S}/test/agent-conversation.test.ts`],

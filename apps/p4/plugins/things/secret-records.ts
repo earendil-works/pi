@@ -1,6 +1,15 @@
 // Things-owned secret records: writer fencing, pending-write recovery and final association with Pi's fixed vault.
 
-import { type FacetHost, invalid, ne, type P4Principal, query, type Static, type Tx } from "@earendil-works/p4/v1";
+import {
+	type FacetHost,
+	invalid,
+	ne,
+	type P4Principal,
+	query,
+	type Static,
+	type ThingId,
+	type Tx,
+} from "@earendil-works/p4/v1";
 import {
 	type PendingSecretRow,
 	type SecretCommitResult,
@@ -9,8 +18,7 @@ import {
 	type SecretWriteArgs,
 	ThingsStore,
 } from "./contract.server.ts";
-import type { Tables } from "./tables.ts";
-import { PendingSecrets } from "./tables.ts";
+import { NOT_ARCHIVED, PendingSecrets, type Tables } from "./tables.ts";
 
 type PendingSecret = Static<typeof PendingSecretRow>;
 type SecretWrite = Static<typeof SecretWriteArgs>;
@@ -43,9 +51,9 @@ const WRITER_ROW = "current";
 /** Fences writers and moves secret metadata from pending to committed over one store object's tables. */
 export class SecretRecordWrites {
 	readonly #tables: ThingSecretTables;
-	readonly #makingThingKind: (thing: string) => string | undefined;
+	readonly #makingThingKind: (thing: ThingId) => string | undefined;
 
-	constructor(tables: ThingSecretTables, makingThingKind: (thing: string) => string | undefined) {
+	constructor(tables: ThingSecretTables, makingThingKind: (thing: ThingId) => string | undefined) {
 		this.#tables = tables;
 		this.#makingThingKind = makingThingKind;
 	}
@@ -61,7 +69,7 @@ export class SecretRecordWrites {
 	}
 
 	/** Refuses unless `thing` is a live ordinary Thing or its ordinary make is still pending. */
-	async checkOwner(tx: Tx, thing: string): Promise<null> {
+	async checkOwner(tx: Tx, thing: ThingId): Promise<null> {
 		if ((await this.#thingPhase(tx, thing)) === "none") throw invalid("args", "things: no secret Thing");
 		return null;
 	}
@@ -143,7 +151,7 @@ export class SecretRecordWrites {
 	}
 
 	/** Removes one Thing's secret; another Thing cannot remove it, and repetition is safe. */
-	async remove(tx: Tx, tokenHash: string, thing: string): Promise<null> {
+	async remove(tx: Tx, tokenHash: string, thing: ThingId): Promise<null> {
 		const row = await tx.get(this.#tables.secrets, { tokenHash });
 		if (row?.thing === thing) tx.delete(this.#tables.secrets, { tokenHash });
 		return null;
@@ -153,7 +161,7 @@ export class SecretRecordWrites {
 		return (await tx.get(this.#tables.secretWriter, { row: WRITER_ROW }))?.writer === writer;
 	}
 
-	#checkMaking(tx: Tx, thing: string, phase: ThingSecretPhase): void {
+	#checkMaking(tx: Tx, thing: ThingId, phase: ThingSecretPhase): void {
 		if (phase === "making") {
 			tx.check(() => {
 				if (!this.#thingIsMaking(thing)) throw new SecretWriteChanged();
@@ -162,14 +170,14 @@ export class SecretRecordWrites {
 	}
 
 	/** An archived Thing is not live, and a workspace has neither an ordinary Thing row nor making phase. */
-	async #thingPhase(tx: Tx, thing: string): Promise<ThingSecretPhase> {
+	async #thingPhase(tx: Tx, thing: ThingId): Promise<ThingSecretPhase> {
 		const row = await tx.get(this.#tables.things, { thing });
-		if (row !== undefined) return row.archivedAt === 0 ? "live" : "none";
+		if (row !== undefined) return row.archivedAt === NOT_ARCHIVED ? "live" : "none";
 		return this.#thingIsMaking(thing) ? "making" : "none";
 	}
 
 	/** Whether an ordinary Thing's make can still acquire secrets. */
-	#thingIsMaking(thing: string): boolean {
+	#thingIsMaking(thing: ThingId): boolean {
 		return this.#makingThingKind(thing) !== undefined;
 	}
 }

@@ -1,0 +1,87 @@
+// The harness probe on a session's worker: in the code-mode namespace `counter`, `counter_list` while the agent holds a
+// counter, `counter_add` while one gives Count, `counter_peek` (direct: offered to the model too) answering one count,
+// and a prompt section naming each held counter's count.
+
+import { arr, bool, defineFacet, forbidden, int, invalid, obj, withTicks } from "@earendil-works/p4/v1";
+import { defineTool, type HeldThing, thingHarness } from "@earendil-works/p4/v1/worker";
+import { CounterId, CounterKind } from "./contract.ts";
+
+/** A counter the agent holds. */
+type Counter = HeldThing<typeof CounterKind>;
+
+export default defineFacet((_host, self) => {
+	thingHarness(self, CounterKind, (things) => {
+		if (things.length === 0) return {};
+		const countable = things.filter((counter) => counter.granted.has("count"));
+		return {
+			namespace: { name: "counter", description: "Counters: numbers people and agents count up." },
+			tools: [counterList(things), counterPeek(things), ...(countable.length > 0 ? [counterAdd(countable)] : [])],
+			// Reads the held counters, so it is made with them: the part reruns only when they or a grant change.
+			prompt: {
+				key: "counters",
+				render: () => things.map(({ thing, ref }) => `${thing}: ${ref.value?.value ?? "?"}`).join("\n"),
+			},
+		};
+	});
+});
+
+/** counter_list: the counters the agent holds, with their counts and whether it may count. */
+function counterList(things: readonly Counter[]) {
+	return defineTool({
+		name: "counter_list",
+		description: "Lists your counters: each one's `counter` (its id), `count` and whether you may `add`.",
+		parameters: obj({}),
+		structuredOutputSchema: arr(obj({ counter: CounterId, count: int(), add: bool() })),
+		replay: "safe",
+		execute: async () => {
+			const rows = things.map(({ thing, ref, granted }) => ({
+				counter: thing,
+				count: ref.value?.value ?? 0,
+				add: granted.has("count"),
+			}));
+			return { output: [{ type: "text", text: JSON.stringify(rows) }], structuredOutput: rows };
+		},
+	});
+}
+
+/** counter_peek: one counter's count, offered to the model directly. */
+function counterPeek(things: readonly Counter[]) {
+	return defineTool({
+		name: "counter_peek",
+		description: "Answers a counter's count (`counter` from counter_list).",
+		parameters: obj({ counter: CounterId }),
+		structuredOutputSchema: obj({ count: int() }),
+		replay: "safe",
+		direct: true,
+		execute: async ({ counter }) => {
+			const result = { count: heldOf(things, counter).ref.value?.value ?? 0 };
+			return { output: [{ type: "text", text: `count: ${result.count}` }], structuredOutput: result };
+		},
+	});
+}
+
+/** counter_add: counts a counter up. */
+function counterAdd(things: readonly Counter[]) {
+	return defineTool({
+		name: "counter_add",
+		description:
+			"Adds `by` (1 to 1000) to a counter you may count (`counter` from counter_list). Answers `{ count }`.",
+		parameters: obj({ counter: CounterId, by: int({ min: 1, max: 1_000 }) }),
+		structuredOutputSchema: obj({ count: int() }),
+		execute: async ({ counter, by }, _api, context) => {
+			const count = withTicks(heldOf(things, counter).ref, "count"); // Count as it is now, not as offered
+			if (count === undefined) throw forbidden(`harness-probe: you may not count ${counter}`);
+			const result = { count: await count.add({ by }, context) };
+			return { output: [{ type: "text", text: JSON.stringify(result) }], structuredOutput: result };
+		},
+	});
+}
+
+/** The held counter `counter`; one the agent doesn't hold is refused, naming the list. */
+function heldOf(things: readonly Counter[], counter: CounterId): Counter {
+	const held = things.find(({ thing }) => thing === counter);
+	if (held === undefined) {
+		throw invalid("args", `harness-probe: you have no counter ${JSON.stringify(counter)} (see counter_list)`);
+	}
+	return held;
+}

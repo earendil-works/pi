@@ -7,25 +7,34 @@ import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type Context, type Host, type P4Principal, until } from "@earendil-works/p4/v1";
+import {
+	type Context,
+	type Host,
+	type KindName,
+	type P4Principal,
+	type ThingId,
+	until,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import type { ApplyResult, RolloutResult } from "@earendil-works/p4/v1/server";
 import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
 import type { Party } from "../contract.ts";
+import { NO_PARENT } from "../tables.ts";
 import { BY, type Person } from "./kind-server.ts";
 
 /** p4's real server on a copy of the built-in plugins, and what a kind's end-to-end cases do there. */
 export type KindE2E = {
 	readonly t: TestServer;
 	/** Pi's workspace, the root. */
-	readonly pi: string;
+	readonly pi: WorkspaceId;
 	/** Makes person `name`, put into Pi; their principal. */
 	person(name: string): Promise<Person>;
 	/** Makes a thing of `kind` named `name` in Pi with `input`, by the test (no maker's ticks); its id. */
-	thingIn(kind: string, name: string, input?: unknown): Promise<string>;
+	thingIn(kind: KindName, name: string, input?: unknown): Promise<ThingId>;
 	/** Gives (`gives: true`) or withholds `ticks` from `party` on `thing` in Pi. */
-	ticks(thing: string, party: Party, ticks: readonly string[], gives: boolean): Promise<unknown>;
+	ticks(thing: ThingId, party: Party, ticks: readonly string[], gives: boolean): Promise<unknown>;
 	/** A client signed in as `principal`. */
 	client(principal: P4Principal): Promise<Host<P4Principal>>;
 	/**
@@ -50,7 +59,7 @@ export async function kindE2E(context: Context): Promise<KindE2E> {
 		throw error;
 	});
 	const things = await t.host.get(ThingsStore, {}, context);
-	const pi = (await things.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	const pi = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 	let edits = 0;
 	return {
 		t,
@@ -58,7 +67,7 @@ export async function kindE2E(context: Context): Promise<KindE2E> {
 		person: async (name) => {
 			const id = await things.createPerson({ name, madeBy: BY }, context);
 			await things.putParty({ workspace: pi, party: { kind: "person", person: id }, source: BY }, context);
-			return { kind: "person", id, name };
+			return { kind: "person", person: id, name };
 		},
 		thingIn: (kind, name, input = {}) => things.make({ kind, name, workspace: pi, input, by: BY }, context),
 		ticks: (thing, party, ticks, gives) =>

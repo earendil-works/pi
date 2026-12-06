@@ -1,19 +1,19 @@
 // A kind's page side (`thing-page.ts`, target §5, §19) on a host with the things plugin's web facet: a facet's several
-// `thingPage` calls go into one contribution to `things.pages` (one entry per kind, its views and Settings holding the
-// thing themselves, its make step kept); a second plugin's page entry for a taken kind is reported and the first by
-// plugin name keeps it; `pluginTitle` gives each plugin its one heading; the things plugin's own heading, texts and its
-// workspace kinds' page entries (`workspacePage`, `things.workspace-pages`) are there; a kind implementing an interface
-// takes a page entry as any kind, its views getting its merged contract's reference; a kind registers without its look
-// too; a kind's and a workspace kind's page register exactly the views it declares; an interface's group heading is its
-// owner's only (`headingOf`), and every plugin's interface-wide views are offered. The view and app registries
-// (`views.ts`, `apps.ts`): apps are kept by id in plugin order with the first anchored app of each root kind and the
-// first global app, and a second app, all-workspace, person or group view of one id is reported, the first by plugin
-// name keeping it. In a browser, on the hooks probe
-// (`hooks-world.ts`): a kind's view as `thingPage` holds it draws nothing while the thing loads, the denial's message
-// when it is denied, the view with the live reference when ready, and stays up (never remounted) while the thing loads
-// again after it was live; `useThing` and `useWorkspace` answer loading, then ready with the reference (its ticks and
-// info followed live), denied where the person is not, and denied live once taken out. Those cases are skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// `thingPage` calls go into one contribution to `@earendil-works/p4-things.pages` (one entry per kind, its views and
+// Settings holding the thing themselves, its make step kept); a second plugin's page entry for a taken kind is reported
+// and the first by plugin name keeps it; `pluginTitle` gives each plugin its one heading; the things plugin's own
+// heading, texts and its workspace kinds' page entries (`workspacePage`, `@earendil-works/p4-things.workspace-pages`)
+// are there; a kind implementing an interface takes a page entry as any kind, its views getting its merged contract's
+// reference; a kind registers without its look too; a kind's and a workspace kind's page register exactly the views it
+// declares; an interface's group heading is its owner's only (`headingOf`), and every plugin's interface-wide views are
+// offered. The view and app registries (`views.ts`, `apps.ts`): apps are kept by id in plugin order with the first
+// anchored app of each root kind and the first global app, and a second app, all-workspace, person or group view of one
+// id is reported, the first by plugin name keeping it. In a browser, on the hooks probe (`hooks-world.ts`): a kind's
+// view as `thingPage` holds it draws nothing while the thing loads, the denial's message when it is denied, the view
+// with the live reference when ready, and stays up (never remounted) while the thing loads again after it was live;
+// `useThing` and `useWorkspace` answer loading, then ready with the reference (its ticks and info followed live),
+// denied where the person is not, and denied live once taken out. Those cases are skipped without `P4_BROWSER_TESTS=1`
+// and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -21,7 +21,6 @@ import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
-	defineWorkspace,
 	type FacetSelf,
 	type Host,
 	type HostError,
@@ -29,11 +28,14 @@ import {
 	obj,
 	type P4Principal,
 	type PluginFacet,
+	plugin,
 	Translations,
 	translationsFacet,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
 import { BellKind } from "../../../test/plugins/hooks-probe/contract.ts";
+import { notesPlugin } from "../../notes/plugin.ts";
 import { Apps, appView } from "../apps.ts";
 import { messages as thingsMessages } from "../messages.ts";
 import { servePageRegistries } from "../page-registries.ts";
@@ -57,6 +59,8 @@ import { GroupViews, groupView, PersonViews, personView, WorkspaceViews, workspa
 import { Device, Remote } from "./devices.ts";
 import { BY, closeChecked, type HooksWorld, hooksWorld } from "./hooks-world.ts";
 import { Board, Defaults, TestLeaf } from "./kinds.ts";
+
+const testNames = plugin("test");
 
 const title = (key: string) => ({ namespace: "test", key, params: [] });
 
@@ -270,17 +274,17 @@ describe("a kind's declared views (typed parts)", () => {
 		// Type tests: never run, only checked.
 		const _typed = (self: FacetSelf) => {
 			const parts = { title: title("notes"), Icon: View };
-			const notes = { view: "notes.notes" as const, title: title("notes"), area: "main" as const, View };
+			const notes = { view: notesPlugin.view("notes"), title: title("notes"), area: "main" as const, View };
 			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, follow: ["list"] }] });
 			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, follow: "all" }] });
 			// @ts-expect-error `order` is a plain member: it always comes
 			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, follow: ["order"] }] });
 			// @ts-expect-error no such member
 			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, follow: ["lists"] }] });
-			useThing(NotesKind, "w", "t", { follow: ["list"] });
+			useThing(NotesKind, ids.workspace("w"), ids.thing("t", NotesKind), { follow: ["list"] });
 			// @ts-expect-error a plain member
 			useThing(NotesKind, "w", "t", { follow: ["order"] });
-			useWorkspace("w", { follow: ["children"] });
+			useWorkspace(ids.workspace("w"), { follow: ["children"] });
 			// @ts-expect-error a plain member
 			useWorkspace("w", { follow: ["info"] });
 		};
@@ -288,13 +292,13 @@ describe("a kind's declared views (typed parts)", () => {
 });
 
 describe("a workspace kind's declared views", () => {
-	const Declaring = defineWorkspace("test.declaring", {
+	const Declaring = testNames.workspace("declaring", {
 		leaf: false,
 		makers: "people",
 		input: obj({}),
 		views: ["test.own", "test.named"],
 	});
-	const Plain = defineWorkspace("test.plain", { leaf: false, makers: "people", input: obj({}) });
+	const Plain = testNames.workspace("plain", { leaf: false, makers: "people", input: obj({}) });
 	const own = { view: "test.own", title: title("own"), View } as const;
 	const admin = { view: "test.named" } as const;
 
@@ -358,9 +362,12 @@ describe("the things plugin's web facet", () => {
 			["test-board", "plugin"],
 		]);
 		const workspaceKinds = (await page.registry(WorkspacePages, context)).value;
-		assert.deepEqual([...workspaceKinds.keys()].sort(), ["things.pi", "things.plain"]);
+		assert.deepEqual([...workspaceKinds.keys()].sort(), [
+			"@earendil-works/p4-things.pi",
+			"@earendil-works/p4-things.plain",
+		]);
 		const catalogs = (await page.registry(Translations, context)).value.catalogs;
-		assert.ok(catalogs.get("things")?.get("en") !== undefined);
+		assert.ok(catalogs.get("@earendil-works/p4-things")?.get("en") !== undefined);
 	});
 });
 
@@ -406,7 +413,7 @@ describe("a kind's view as thingPage holds it, in a browser", { skip: BROWSER_SK
 	afterEach(() => closeChecked(w));
 
 	/** Opens the bell's view of `bell` seen from `workspace` through `ThingPart`, mounted on a click. */
-	async function view(workspace: string, bell: string): Promise<void> {
+	async function view(workspace: WorkspaceId, bell: string): Promise<void> {
 		await w.probe("view", { w: workspace, t: bell, part: BellKind.name, lazy: "1" });
 		await w.shows("[data-mount]");
 	}
@@ -440,13 +447,16 @@ describe("a kind's view as thingPage holds it, in a browser", { skip: BROWSER_SK
 				{
 					source: BY,
 					ticks: [
-						{ workspace: w.pi, thing: bell, party: anna, tick: "hear", gives: true },
+						{ workspace: w.pi, thing: ids.thing(bell), party: anna, tick: "hear", gives: true },
 						{ workspace: w.team, thing: w.team, party: anna, tick: "hide", gives: true },
 					],
 				},
 				ctx,
 			);
-			await store.setSwitch({ workspace: w.team, item: { kind: "thing", thing: bell }, shown: false }, ctx);
+			await store.setSwitch(
+				{ workspace: w.team, item: { kind: "thing", thing: ids.thing(bell) }, shown: false },
+				ctx,
+			);
 		});
 		await view(w.team, bell);
 		await w.page.browser.click("[data-mount]");
@@ -506,16 +516,16 @@ describe("useThing and useWorkspace, in a browser", { skip: BROWSER_SKIP }, () =
 		await w.shows(`[data-thing="loading"]`);
 		await w.release();
 		await w.shows(`[data-thing="ready"][data-hear="true"][data-pull="true"][data-rings="0"]`);
-		await w.tick(bell, "hear", false);
+		await w.tick(ids.thing(bell), "hear", false);
 		await w.shows(`[data-thing="ready"][data-hear="false"][data-pull="true"]`);
-		await w.tick(bell, "hear");
+		await w.tick(ids.thing(bell), "hear");
 		await w.shows(`[data-thing="ready"][data-hear="true"][data-rings="0"]`);
 		await takeOut();
 		await w.shows(`[data-thing="denied"]`);
 	});
 
 	it("useThing: denied for a thing where the person is not", async () => {
-		const bell = await w.bell({ workspace: w.secret });
+		const bell = await w.bell({ workspace: ids.workspace(w.secret) });
 		await w.probe("thing", { w: w.secret, t: bell });
 		await w.shows(`[data-thing="denied"]`);
 	});

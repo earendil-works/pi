@@ -1220,9 +1220,9 @@ problem and recommendation.
      - **Images:** the worker has one image processor (`WorkerRuntime.images`), and the harness fits every tool
        result's image to the conversation model's limits before it is stored (Durable's `fit-images`, after the
        always-installed extensions).
-     - **Testing a part in the real harness:** `plugins/harness/test/world.ts` for the built-in plugins;
-       `testHarness` in `/v1/testing` for third-party ones is
-       [ERNDL-1331 p4: testHarness in /v1/testing for third-party plugins' harness parts](https://linear.app/earendil/issue/ERNDL-1331).
+     - **Testing a part in the real harness:** `plugins/harness/test/world.ts` for the built-in plugins (stand-ins);
+       a plugin's part with an agent: `testHarness` in `/v1/testing`
+       ([ERNDL-1331 p4: testHarness in /v1/testing for third-party plugins' harness parts](https://linear.app/earendil/issue/ERNDL-1331)).
 
 ## T1's polish (ERNDL-1244, 2026-12-01)
 
@@ -1392,7 +1392,9 @@ problem and recommendation.
      contract per workspace kind (every holder would resolve a kind first).
 
 186. DECIDED (main session, 2026-12-01; plan of the presence, people and tick rules item, Mario's 147, 163 and 182
-     applied; its review round 1): **one cell is its manual row; invites and the Guests group.**
+     applied; its review round 1): **one cell is its manual row; invites and the Guests group.** Its Guests group part
+     ("never rows of its own", the store refusing a row naming it) and its redemption refusals are amended by 220 and
+     221.
      - **A cell write sets the manual source's row only** (`Workspace.setTick`): the cell's rows of other sources (the
        maker's, a kind's defaults, a share's later) stay and count as routes, so a ✕ beside a maker's ✓ withholds and
        clearing it gives again. Who clicked is not stored (`manual`, item 182); no cleanup takes the row back. Rejected:
@@ -1900,7 +1902,8 @@ builds it.
        since })`, `SelectionRow`, `SelectionList`, the registry `Selections`), written with kind tokens and helpers
        (`touchedSince`, `attention`, `unread`, `marked`, `anyOf`, `allOf`; a summary field through `Summary.field`);
        `keep` goes (a screen merges what it has open itself), and with it its 10,000-id bound. A row carries the marks
-       its viewer has stored.
+       its viewer has stored. Amended by 222: `useSelection(Selection, { workspace })`, `touchedWithin` for the
+       screen's `since`, the server a viewer.
 
 ## Apps chosen by the address (ERNDL-1409, 2026-12-02)
 
@@ -2110,9 +2113,21 @@ builds it.
      `FileVaultKind` keeps its one declaration, so the things layer creates its one thing fixed in Pi under 212: nobody,
      server code included, removes, deletes, moves or links it elsewhere. Every secret uses that vault; the MVP has no
      nearest-vault choice, per-workspace or per-person vault, override, reservation against vault removal, or
-     "vault in use" refusal. `VaultV1` stays the marker interface for the built-in key-custodian role, not an extension
-     mechanism in the MVP. Multiple, removable, pluggable, workspace-specific and per-person vaults require a later
-     decision.
+     "vault in use" refusal.
+     - `VaultV1` marks the built-in key-custodian role; it is not a public extension mechanism. Secrets resolves the
+       fixed file vault and its custodian directly. There is no backend registry, and another implementing kind is not
+       eligible for writes.
+     - The file vault keeps versioned encryption keys only. Secrets owns authenticated ciphertext, key references,
+       nonces, tags and revisions in its private Chord store; Things owns only the ordinary Thing, fixed vault,
+       token hash and encrypted-value reference.
+     - `put` persists writer-fenced pending Things metadata, writes provisional ciphertext, then promotes the exact
+       reservation while its ordinary Thing remains eligible. Startup fences stale writers, settles pending writes and
+       removes encrypted rows with no committed Things record.
+     - Provider credential replacement is separately fenced by persisted safe metadata. An ambiguous result is settled
+       from Secrets' current revision or retained for startup; it never copies the credential into Provider metadata.
+     - Future custody is a single active-vault migration problem, not workspace routing. Key transfer, re-encryption,
+       recovery and retirement are deferred to [ERNDL-1521 Pluggable secret vaults: one active vault, key transfer and
+       migration](https://linear.app/earendil/issue/ERNDL-1521).
 
 
 ## The transcript built (ERNDL-1267, 2026-12-03)
@@ -2218,7 +2233,7 @@ builds it.
        change) and a defaults row of the app's own (the screen would import the kind). Use inherited unlinks the one
        there (Link, not fixed).
      - **The model picker with nothing to pick** (no providers, or providers whose accounts offer no model) shows the
-       no-models line, or a chosen model marked not available; its chip, and the sheet it owns, go.
+       no-models line, or a chosen model marked not available; its model trigger, and the sheet it owns, go.
      - **Known consequences:** a project's Defaults are fixed, so its screen never offers Use inherited; a session is a
        leaf, so its own defaults change nothing below it; hiding the defaults that apply where a nearer thing of the
        kind dropped the farther ones (decision 75) leaves none applying there.
@@ -2280,8 +2295,9 @@ builds it.
 
 ## The owners in the people lists (ERNDL-1524, 2026-12-04)
 
-219. DECIDED (Mario: "members should see who the owners are", "owners need to be listed for everyone"; the main session
-     on the plan of [ERNDL-1524 Members see who the owners are: the owners in People lists](https://linear.app/earendil/issue/ERNDL-1524)):
+219. DECIDED (Mario: "members should see who the owners are", "owners need to be listed for everyone"; the main
+     session on the plan of [ERNDL-1524 Members see who the owners are: the owners in People
+     lists](https://linear.app/earendil/issue/ERNDL-1524)):
      **every people list shows every owner, marked.** An owner is no party (target §3: their access is a route of its
      own), so no member row named them and a member could not read who owns the Pi: `Person` is the person's and the
      owners' only.
@@ -2289,8 +2305,8 @@ builds it.
        also put in somewhere stays one row per key; a party kind would be a party no grant can name.
      - **From Pi, never hidden, for every reader:** the owner route is Pi-wide, so the row comes from Pi (`from: null`
        in Pi's own list) whatever member rows or switches name them, and a guest, who sees no other member, sees the
-       owners too. The page offers no Take out or switch on it; an owner's own member row is no longer taken out from Who
-       is here (it gives nothing while they are an owner).
+       owners too. The page offers no Take out or switch on it; an owner's own member row is no longer taken out from
+       Who is here (it gives nothing while they are an owner).
      - **Cost:** the owners come from the persons cache's owner index (a few), added after the present keys; an owner
        made, gone or turned is patched by key into every people list, as a session made or gone is. `Locate` reuses the
        rule, so an owner's name opens their page for every reader of the list.
@@ -2325,7 +2341,7 @@ builds it.
        (a base change for one form).
      - **The table moved to version 2** (`things.invites`, `name` renamed `note`): an old link's name reads as its note.
 
-## The Guests group's rows and honest refusals (ERNDL-1502, planned)
+## The Guests group's rows and honest refusals (ERNDL-1502, 2026-12-04)
 
 221. DECIDED (Mario, 2026-12-03: "i expect to be able to set the ticks of a guest group capped to everyone here"; the
      main session: the Take out trap and the refusals with it; the main session on the plan of [ERNDL-1502 Invites and
@@ -2344,4 +2360,88 @@ builds it.
        a guests state on `Workspace` for a proactive notice (World work for one dialog).
      - **Refusals name their reason** (`invalid`, `expired`, `gone`, `inviter`, `guestsOut`, `groupGone`) to whoever
        holds the link's secret; an expired link stays until the sweep so it keeps saying "expired". Used up and never
-       valid stay one reason: a spent link leaves no row.
+       valid stay one reason: a spent link leaves no row. A link into a workspace gone (removed, or archived) is
+       cleared at its first visit, so a second says `invalid` (accepted).
+     - **Only the workspace's own Guests group** is marked in Who is here and asks before Take out (`PartyRow.guests`):
+       another workspace's Guests group put in here carries no guest link of this workspace's. The confirm counts its
+       members and says that anyone here only through it loses access; Take out waits for that count.
+     - **The wire moves with it:** `Workspace` goes to version 2 as an `evolve` of 1 (`putGuestsBack`, given by Manage
+       people), so a workspace's tick rows written at 1 keep reading through its history; the store's contract to 5;
+       the people lists and `Locate` to 3 (`guests` on a row; a move's report keeps its row without it).
+222. DECIDED (Mario, 2026-12-05: "why does server code not have selections?", "server as selection viewer and
+     sessionindex > selection are a must", "then why not call it workspace and not scope? we should name things after
+     what they are", "i think we want 'only the last 7 days'"; the main session on the plan of [ERNDL-1541 Selections
+     for server code; SessionIndex replaced by a Selection; SelectionList's params named for what they
+     are](https://linear.app/earendil/issue/ERNDL-1541), confirmed by Mario): **server code holds Selections; a time
+     window ages out; `SessionIndex` goes.** Amends 206's Selections (`since` and `useSelection(…, { under, since })`).
+     - **The server is a Selection viewer:** it holds `SelectionList` like a page (one list object per screen of its
+       own naming), for any workspace id (one of no workspace is an empty view), sees every row (lines and things),
+       and has no marks: a `marked`/`unread` condition reads every mark at its fallback. Rejected: a one-shot server
+       query of a spec (two APIs for one question).
+     - **Params named for what they are:** `SelectionList { screen, selection, workspace }` (version 2); `PI_WORKSPACE`
+       names Pi for every holder; `screen` never names the viewer, which is always the hold's principal.
+     - **A time window instead of the screen's `since`:** `touchedWithin(ms, field?)` (`{ op: "within" }`) passes a row
+       while its field is after `now - ms`; the World takes it out when the window ends. Time only turns a window
+       false, so only a held row needs a re-check, at the earliest end of the windows it passes: one indexed heap and
+       one timer per World, entries only for views with a window, nothing stored; the World takes its clock (`now`,
+       `setTimer`). `since` and `touchedSince` go (nothing used them). Rejected: keeping both.
+     - **`SessionIndex` goes:** the backup registers `LiveSessions` (every session line in Pi, id order) and its
+       catch-up walks it as the server a page at a time, holding the list for the run; the list keeps the rows it
+       paged through until the run ends (bounded by the live sessions, about 0.5 KiB a row; Chord has no window that
+       starts after a key). A report's session is checked with `Things.archivedOf`.
+     - **A viewer who sees every line** (an owner, the server) is concerned by no member or switch change: its views
+       are not built again for one (a line made, cut or put back still reaches every viewer).
+
+## Every declared name is `<package>.<name>` (ERNDL-1539, 2026-12-05)
+
+223. DECIDED (Mario, 2026-12-05, on the brief of [ERNDL-1539 Names: every declared name is `<package>.<name>`, checked
+     at registration](https://linear.app/earendil/issue/ERNDL-1539); target §2 "Names"): **every name a plugin
+     declares is its `package.json` name, a dot and a short name, made only through `plugin("<package>")`.** The
+     hand-written prefixes (`notes.store`, `coding.pinned`) were checked by nothing, and a clash behaved three ways:
+     Chord refused the second plugin whole for a served name, a mark, view or app id, component, preference or route
+     went silently to the first plugin by name, message namespaces merged.
+     - **The package name, not a declared namespace:** no second name to manage. A package rename renames its stored
+       data (accepted).
+     - **`plugin()` alone:** `plugin("<package>")` makes every name (`.thing`, `.workspace`, `.interface`, `.local`,
+       `.remote`, `.registry`, `.table`, `.document`, `.job`, `.messages`, `.mark`, `.selection`, `.view`, `.app`,
+       `.route`, `.entry`, `.kindName`, `.columns`, `.hostKind`, `.id`; `/v1/web`'s adds `.component`, a React component
+       `/v1` can't hold; a preference is named by the item that builds preferences); `/v1` exports no raw definer. The
+       base keeps them for its own names, which start with `p4.`, reserved. `.messages(catalog)` names the plugin's
+       catalog by the package; `.messages(catalog, short)` a second catalog of its own, `<package>.<short>`, for texts
+       kept apart (the things layer's page components, live-applied, beside the texts its base files read; the main
+       session, 2026-12-06).
+     - **Each plugin's maker in its own `plugin.ts`,** `export const <plugin>Plugin = plugin("<package>")` (the main
+       session, 2026-12-06): `contract.ts` imports `messages.ts` for its ticks' labels, and both name things, so the
+       maker in either is an import cycle at load. The things layer's `defineThing` and `defineInterface` get Chord's
+       `remote` from `plugin()` (the layer can't import Chord, `/v1` no longer exports it), `/v1` giving the layer its
+       types only.
+     - **A short name is `[a-z0-9][a-z0-9_-]*`** (the main session, 2026-12-06): no `.`, `/` or `@`, so a name's
+       package is everything before its last dot, and the check is one function of the registering plugin's name and
+       the declared name (`foreignName(plugin, name)`). Two built-in short names held dots (`things.job.retry`,
+       `secrets.file.provisioner`) and lost them (`job-retry`, `file-provisioner`).
+     - **The check is one fact:** a registration declaring a name refuses one whose package isn't the registering
+       plugin's (a fork keeping the original's package name, a typo in it). Contributing to a name another package
+       declared (a translation catalog, an implementation of a component token, an entry renderer, a registry entry)
+       declares nothing and is not checked. The check lives in p4's registrations: Chord's "served twice" already
+       refuses a served name declared twice. Where it runs (at a facet's setup, or as a registry composes) is Mario's
+       open question.
+     - **Prefixed is every name in a space several plugins share** (the main session, 2026-12-06), through
+       `<plugin>Plugin.id(short)` where no method makes it: `contribute` objects, `ThingReferences` names, page-state
+       and localStorage keys, list screen ids, Durable extension and signal names, store owners (the harness's Durable
+       storage, `harnessPlugin.id("durable")`), telemetry counter names,
+       `PluginError` codes; where the space forbids `/` (Durable signals, an address's segment) written through
+       `pathName` (`/` as `:`). A key composed of a name and other parts joins them with `:` (no name holds one).
+       **Not prefixed:** what one plugin's own object scopes (ticks, members, events, columns, index names, message
+       keys, summary fields, the segments of a view's piece), tool names and code-mode namespaces, which the model sees
+       and model APIs bound (the harness reports their clashes), and `ServerCommands` names, which people type at the
+       command line (the registry reports a duplicate).
+     - **Addresses:** full ids in query values; inside a path segment `/` written `:` (`pathName`, `idOfPath` in
+       `/v1`, the second checking against the brand's schema); a plugin's HTTP routes under `/x/<package>/`.
+       Rejected: short aliases in addresses (they bring the clashes back). The view and app id pattern widens to
+       Chord's name characters, which lose `~` (a Chord change: `[a-z0-9@/._-]`), so a host's `~` delimiter (Super
+       Admin's tab keys) never meets a name, and Chord's published plugin files, which write a name's `/` as `~`,
+       can't collide.
+     - **One step for every built-in:** all built-in names, their plugin-own brands and the names their data stores
+       (things-store rows' kinds, tick rows' `@make:<kind>`, marks, Selection and preference names, Chord tables and
+       documents) changed in place in one change, and the deploy that landed it started from fresh data. Rejected
+       (Mario, 2026-12-05): versioned migrations with tests opening the old store for names.

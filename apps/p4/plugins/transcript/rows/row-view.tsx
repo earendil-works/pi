@@ -38,7 +38,7 @@ export const RowView = memo(function RowView({ row }: { readonly row: AnyRow }) 
 		case "streaming":
 			return <StreamingRow />;
 		case "queued":
-			return <QueuedRow id={row.id} />;
+			return <QueuedRow item={row.item} />;
 		case "compacting":
 			return <CompactingRow />;
 		case "run-failed":

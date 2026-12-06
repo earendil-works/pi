@@ -3,28 +3,42 @@
 // (Leo), and Pi > Coding (the one a fresh Pi comes with) > p3 (folder /home/anna/p3) with the session Deploy fix, plus
 // a session right in Coding; the ids and the paths the cases open.
 
-import { type Context, BACKGROUND_CONTEXT as context, type Reference, type Source } from "@earendil-works/p4/v1";
-import { type OpenedPage, openPage, TEST_MODEL_PROVIDER, type Viewport } from "@earendil-works/p4/v1/testing";
+import {
+	type Context,
+	BACKGROUND_CONTEXT as context,
+	type KindName,
+	type Reference,
+	type SessionId,
+	SessionWorkspace,
+	type Source,
+	sessionOf,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { ids, type OpenedPage, openPage, TEST_MODEL_PROVIDER, type Viewport } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../things/contract.server.ts";
+import { NO_PARENT } from "../../things/tables.ts";
 import { pathTo } from "../../things/test/test-app-page.ts";
 import { Project } from "../contract.ts";
 import { starterCoding } from "./starter-coding.ts";
 
+/** Not made yet: the world's ids before its rows are made (a session's id passes as a workspace's too). */
+const NOT_MADE = ids.session("");
+
 /** Who writes the world's rows. */
-export const BY: Source = { kind: "plugin", plugin: "test" };
+export const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 /** The world's ids, its page, and how to reach its screens. */
 export type CodingWorld = {
 	readonly page: OpenedPage;
-	readonly pi: string;
-	readonly coding: string;
-	readonly p3: string;
-	readonly deployFix: string;
-	readonly loose: string;
+	readonly pi: WorkspaceId;
+	readonly coding: WorkspaceId;
+	readonly p3: WorkspaceId;
+	readonly deployFix: SessionId;
+	readonly loose: SessionId;
 	/** Runs `write` with the things store, as the server. */
 	store<T>(write: (store: Reference<typeof ThingsStore>, ctx: Context) => Promise<T>): Promise<T>;
-	/** The address of `ids` in the coding app. */
-	at(ids: readonly string[]): string;
+	/** The address of `path` (Pi down to its workspace) in the coding app. */
+	at(path: readonly WorkspaceId[]): string;
 	close(): Promise<void>;
 };
 
@@ -38,7 +52,13 @@ export async function codingWorld(
 	role: "owner" | "guest" | "member" = "owner",
 	plugins: readonly string[] = [],
 ): Promise<CodingWorld> {
-	const ids = { pi: "", coding: "", p3: "", deployFix: "", loose: "" };
+	const made: { pi: WorkspaceId; coding: WorkspaceId; p3: WorkspaceId; deployFix: SessionId; loose: SessionId } = {
+		pi: NOT_MADE,
+		coding: NOT_MADE,
+		p3: NOT_MADE,
+		deployFix: NOT_MADE,
+		loose: NOT_MADE,
+	};
 	const page = await openPage(
 		{
 			plugins: [TEST_MODEL_PROVIDER, ...plugins],
@@ -47,33 +67,33 @@ export async function codingWorld(
 			as: (server, ctx) =>
 				server.host.root(async (rctx) => {
 					const store = await rctx.get(ThingsStore, {});
-					ids.pi = (await store.workspaces.children.page({ parent: "" }, 1, ctx)).items[0]!.workspace;
-					const make = (kind: string, workspace: string, name: string, input: object) =>
+					made.pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
+					const make = (kind: KindName, workspace: WorkspaceId, name: string, input: object) =>
 						store.makeWorkspace({ kind, workspace, name, input, by: BY }, ctx);
-					ids.coding = await starterCoding(store, ids.pi, ctx);
-					ids.p3 = await make(Project.name, ids.coding, "p3", { folder: "/home/anna/p3" });
-					ids.deployFix = await make("sessions.session", ids.p3, "Deploy fix", {});
-					ids.loose = await make("sessions.session", ids.coding, "Loose ends", {});
+					made.coding = await starterCoding(store, made.pi, ctx);
+					made.p3 = await make(Project.name, made.coding, "p3", { folder: "/home/anna/p3" });
+					made.deployFix = sessionOf(await make(SessionWorkspace.name, made.p3, "Deploy fix", {}));
+					made.loose = sessionOf(await make(SessionWorkspace.name, made.coding, "Loose ends", {}));
 					const owner = (await store.machineOwner({}, ctx)).person;
-					if (role === "owner") return { kind: "person", id: owner, name: "Anna" } as const;
+					if (role === "owner") return { kind: "person", person: owner, name: "Anna" } as const;
 					const invited =
-						role === "guest" ? { workspace: ids.deployFix, name: "Kim" } : { workspace: ids.p3, name: "Leo" };
+						role === "guest" ? { workspace: made.deployFix, name: "Kim" } : { workspace: made.p3, name: "Leo" };
 					const link = await store.createInvite(
 						{ workspace: invited.workspace, role, by: { kind: "person", person: owner } },
 						ctx,
 					);
 					const redeemed = await store.redeemInvite({ link, name: invited.name }, ctx);
 					if (redeemed.kind !== "made") throw new Error(`an invite redeemed as ${redeemed.kind}`);
-					return { kind: "person", id: redeemed.person, name: invited.name } as const;
+					return { kind: "person", person: redeemed.person, name: invited.name } as const;
 				}, ctx),
 		},
 		context,
 	);
 	return {
 		page,
-		...ids,
+		...made,
 		store: (write) => page.server.host.root(async (ctx) => write(await ctx.get(ThingsStore, {}), ctx), context),
-		at: (path) => pathTo(path, "?app=coding.app"),
+		at: (path) => pathTo(path, "?app=@earendil-works/p4-coding.app"),
 		close: () => page.close(context),
 	};
 }

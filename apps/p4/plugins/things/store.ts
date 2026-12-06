@@ -17,14 +17,22 @@ import {
 	type Ctx,
 	eq,
 	type FacetHost,
+	type GroupId,
 	inArray,
 	invalid,
+	type KindName,
+	type ManagedByKey,
 	type P4Principal,
+	type PartyKey,
+	type PersonId,
 	prefix,
 	query,
+	type SourceKey,
 	type StoreSelf,
 	type TableItem,
+	type ThingId,
 	type Tx,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { checkValue, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ArchiveWrites } from "./archive.ts";
@@ -60,7 +68,8 @@ import {
 	WorkspaceKinds,
 	type WorldFacts,
 } from "./contract.server.ts";
-import { type Attention, managedByOf, WORKSPACE_KIND } from "./contract.ts";
+import { type Attention, asThing, asWorkspace, managedByOf, WORKSPACE_KIND } from "./contract.ts";
+import { SYSTEM_CLOCK } from "./expiries.ts";
 import type { OwnerHistories } from "./interface.ts";
 import { InviteWrites, inviteRefusal, makeCheck, redeemerOf, refusedRedemption } from "./invites.ts";
 import { incarnationOf, untilRegistrationChange } from "./jobs.ts";
@@ -100,6 +109,7 @@ import {
 	KindForms,
 	Links,
 	Marks,
+	NOT_ARCHIVED,
 	PendingSecrets,
 	pathOf,
 	type Retired,
@@ -129,7 +139,7 @@ import {
 import { WORKSPACE_ITEM, type WorkspaceKindInfo } from "./workspace.ts";
 import { World } from "./world.ts";
 
-/** The key of the install's default app's one row (`things.home`). */
+/** The key of the install's default app's one row (`@earendil-works/p4-things.home`). */
 const HOME = "home";
 
 /** Server code asking, as the rules name it (a report asked with no caller). */
@@ -177,7 +187,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const people = new PeopleWrites(t);
 		// The kinds as the World sees them: one snapshot, installed at each registry change (`kindsChanged`), so a
 		// question of the World never mixes two generations of a kind.
-		let installed: ReadonlyMap<string, TableItem<KindInfo>> | undefined;
+		let installed: ReadonlyMap<KindName, TableItem<KindInfo>> | undefined;
 		// The interfaces' owners installed with them: what a kind is listed as implementing follows its owner.
 		let installedOwners: OwnerHistories | undefined;
 		let lookup: Kinds | undefined;
@@ -190,20 +200,20 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			return installedOwners;
 		};
 		// An uninstalled kind's ticks as the store recorded them (`kind-forms.ts`), as adopted.
-		const recordedTicks = (kind: string) => caches.forms.get({ kind })?.ticks;
+		const recordedTicks = (kind: KindName) => caches.forms.get({ kind })?.ticks;
 		// The World reads a workspace's own tick rows as the `Workspace` contract's: its entry beside the kinds.
 		const kindsNow = () => {
 			lookup ??= kindsLookupOf(kindTable(), ownerTable())(recordedTicks);
 			return lookup;
 		};
-		const kindItem = (kind: string): TableItem<KindInfo> | undefined =>
+		const kindItem = (kind: KindName): TableItem<KindInfo> | undefined =>
 			kind === WORKSPACE_KIND ? WORKSPACE_ITEM : kindTable().get(kind);
-		const kindOf = (kind: string): TableItem<KindInfo> => {
+		const kindOf = (kind: KindName): TableItem<KindInfo> => {
 			const item = kindItem(kind);
 			if (item === undefined) throw invalid("args", `things: no kind ${kind}`);
 			return item;
 		};
-		const workspaceKind = (kind: string) => workspaceKinds.value.get(kind)?.value;
+		const workspaceKind = (kind: KindName) => workspaceKinds.value.get(kind)?.value;
 		const cleanup = new Cleanup(t);
 		const secretRecords = new SecretRecordWrites(t, (thing) => pendingRun.makingThingKind(thing));
 		const grants = new TickWrites(t, caches, kindItem, (name) =>
@@ -232,24 +242,25 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		);
 		// Every registered kind's declared summary now, judged, and every registered kind recorded as it is now (the
 		// views reading summaries resolve again if one in use changed). Answers the kinds whose summary in use changed.
-		const notifySummaries = (ctx: Context): readonly string[] => {
-			const declared = new Map<string, SummaryDeclaration>();
-			for (const [name, { value }] of kinds.value)
-				if (value.summary !== undefined) declared.set(name, value.summary);
-			for (const [name, { value }] of workspaceKinds.value) {
-				if (value.summary !== undefined) declared.set(name, value.summary);
+		const notifySummaries = (ctx: Context): readonly KindName[] => {
+			const declared = new Map<KindName, SummaryDeclaration>();
+			for (const { value } of kinds.value.values())
+				if (value.summary !== undefined) declared.set(value.name, value.summary);
+			for (const { value } of workspaceKinds.value.values()) {
+				if (value.summary !== undefined) declared.set(value.name, value.summary);
 			}
 			const changed = summaries.notify(declared, ctx);
 			forms.record(kinds.value, new Set([...kinds.value.keys(), ...summaries.followedKinds()]), ctx);
 			return changed;
 		};
 		// A kind's summary as its registry declares it now.
-		const declaredKind = (name: string) => kinds.value.get(name)?.value ?? workspaceKinds.value.get(name)?.value;
+		const declaredKind = (name: KindName) => kinds.value.get(name)?.value ?? workspaceKinds.value.get(name)?.value;
 		const facts = new RowFacts(
 			t,
 			caches,
 			{
-				of: (name) => (kinds.value.has(name) ? "thing" : workspaceKinds.value.has(name) ? "workspace" : undefined),
+				levelOf: (name) =>
+					kinds.value.has(name) ? "thing" : workspaceKinds.value.has(name) ? "workspace" : undefined,
 				declared: (name) => declaredKind(name)?.summary,
 			},
 			summaries,
@@ -289,6 +300,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 								started();
 								return archivedRows(tx, t, world!.listReads(), source);
 							}, ctx),
+						clock: SYSTEM_CLOCK,
 					},
 					ctx,
 				);
@@ -333,9 +345,9 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			checked?: Checked,
 		): Promise<R> => {
 			const retired: Retired[] = [];
-			const signedOut: string[] = [];
-			const archivedUnder = new Set<string>();
-			const cut = new Set<string>();
+			const signedOut: PersonId[] = [];
+			const archivedUnder = new Set<WorkspaceId>();
+			const cut = new Set<WorkspaceId>();
 			const result = await self.tx(async (tx) => {
 				if (checked !== undefined) checks.put(tx, checked);
 				const retiring: Retiring = {
@@ -373,7 +385,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				await pendingRun.cut((workspace) => tree.isUnder(workspace, cut), live);
 			// The `made` still pending for what the write removed: aborted, once for all of them.
 			if (retired.length > 0 && live !== undefined) {
-				pendingRun.removed(new Set(retired.map((row) => row.thing)), live);
+				// A removed thing's `made` may still run; a workspace's is ended by its cut.
+				pendingRun.removed(new Set(retired.map((row) => row.thing as ThingId)), live);
 			}
 			return result;
 		};
@@ -381,7 +394,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const incarnation = () => incarnationOf(live!);
 		const removal = serveRemoval(self, {
 			below: async (workspace, ctx) => {
-				let deepest: string | undefined;
+				let deepest: WorkspaceId | undefined;
 				for (let at = workspace; ; ) {
 					const child = (await q.workspaces.children.page({ parent: at }, 1, ctx)).items[0]?.workspace;
 					if (child === undefined) return deepest;
@@ -415,8 +428,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			// A workspace's make stands once its line is there; a thing's once its row is.
 			live: (workspace) => tree.isLive(workspace),
 			exists: async (tx, thing) =>
-				(await tx.get(t.things, { thing })) !== undefined ||
-				(await tx.get(t.workspaces, { workspace: thing })) !== undefined,
+				(await tx.get(t.things, { thing: asThing(thing) })) !== undefined ||
+				(await tx.get(t.workspaces, { workspace: asWorkspace(thing) })) !== undefined,
 			madeNow: (make) => madeOf(kinds.value, workspaceKinds.value, hooks.value, make),
 			changed: (make, ctx) => untilRegistrationChange(hooks, make.kind, ctx),
 			retireIn: (tx, row) => lifecycle.retireIn(tx, row),
@@ -484,8 +497,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		});
 		return {
 			...q,
-			make: (args, ctx) => make(makeStore, { ...args, of: "thing" }, ctx),
-			makeWorkspace: (args, ctx) => make(makeStore, { ...args, of: "workspace" }, ctx),
+			make: (args, ctx) => make(makeStore, { ...args, makes: "thing" }, ctx),
+			makeWorkspace: (args, ctx) => make(makeStore, { ...args, makes: "workspace" }, ctx),
 			link: ({ caller, ...args }, ctx) =>
 				write(
 					(tx) => tree.link(tx, args),
@@ -551,8 +564,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					return { losses, reported, under, archived: await tree.archivedBelow(tx, found.from) };
 				}, ctx);
 				if (read === undefined) return EMPTY_REPORT;
-				// The stored choices, from each plugin that keeps them, in the subtree taken at the report's turn. A failed read
-				// fails the report: one without a plugin's choices is not the report a person confirms.
+				// The stored choices, from each plugin that keeps them, in the subtree taken at the report's turn. A failed
+				// read fails the report: one without a plugin's choices is not the report a person confirms.
 				const counts = await Promise.all(
 					referencesRegistry.value.map((references) => references.references(read.losses.things, read.under, ctx)),
 				);
@@ -648,6 +661,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						(asks) => inviteRefusal(asks.reads, args),
 					),
 				),
+			putGuestsBack: ({ workspace, source }, ctx) =>
+				write(async (tx) => invites.putGuestsBack(tx, workspace, source), ctx),
 			redeemInvite: ({ link, person, name }, ctx) =>
 				write(
 					(tx) => invites.redeem(tx, link, redeemerOf(person, name), (checked) => checks.put(tx, checked)),
@@ -665,8 +680,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			},
 			deleteEverythingFrom: ({ source }, ctx) =>
 				write((tx, changes) => cleanup.deleteEverythingFrom(tx, changes, source), ctx),
-			answerOf: async ({ workspace, thing, caller }) =>
-				world!.answerNow(workspace, thing, callerOfKey(caller)) ?? null,
+			answerOf: async ({ workspace, thing, callerKey }) =>
+				world!.answerNow(workspace, thing, callerOfKey(callerKey)) ?? null,
 			setFacts: async (args, ctx) => {
 				// A summary is written at its kind's summary in use: the one its registry declares now (none included),
 				// judged first when a plugin's start publishes before the store's registry handler ran (a record it
@@ -682,7 +697,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				const found: WorldFacts[] = [];
 				for (const row of rows) {
 					// The World's cached lines: live rows only, so an archived or gone one is none.
-					const line = caches.workspaces.get({ workspace: row }) ?? caches.things.get({ thing: row });
+					const line =
+						caches.workspaces.get({ workspace: asWorkspace(row) }) ?? caches.things.get({ thing: asThing(row) });
 					if (line === undefined) continue;
 					const { touchedAt, attention } = line;
 					// The column holds only what `setFacts` wrote: one of `ATTENTION` (the wire checked it).
@@ -725,13 +741,13 @@ export function serveStore(host: FacetHost<P4Principal>): void {
  */
 async function archivedOf(
 	q: ReturnType<typeof namedQueries>,
-	workspaces: readonly string[],
+	workspaces: readonly WorkspaceId[],
 	ctx: Context,
 ): Promise<ArchivedOf[]> {
 	const lines = await readAll(q.workspaces.ofIds, { workspaces: [...new Set(workspaces)] }, ctx);
 	return (await standing(q, lines, ctx)).map(({ workspace, archivedAt }) => ({
 		workspace,
-		archived: archivedAt !== 0,
+		archived: archivedAt !== NOT_ARCHIVED,
 	}));
 }
 
@@ -740,13 +756,13 @@ async function archivedOf(
  * line at once and sweeps the lines below later: a line whose ancestor is gone is no workspace any more). One keyed
  * read of the ancestors not among `lines`, none when there are none.
  */
-async function standing<Line extends { readonly workspace: string; readonly path: readonly string[] }>(
+async function standing<Line extends { readonly workspace: WorkspaceId; readonly path: readonly WorkspaceId[] }>(
 	q: ReturnType<typeof namedQueries>,
 	lines: readonly Line[],
 	ctx: Context,
 ): Promise<Line[]> {
 	const found = new Set(lines.map(({ workspace }) => workspace));
-	const ancestors = new Set<string>();
+	const ancestors = new Set<WorkspaceId>();
 	for (const { path } of lines) for (const at of path.slice(0, -1)) if (!found.has(at)) ancestors.add(at);
 	if (ancestors.size > 0) {
 		for (const { workspace } of await readAll(q.workspaces.ofIds, { workspaces: [...ancestors] }, ctx)) {
@@ -765,7 +781,7 @@ const KIND_PAGE = 100;
  * it stops at the first page with a line that stands. A Pi's lines of one kind under removed workspaces are few, so
  * this is one page and one read of its ancestors.
  */
-async function hasWorkspaceOfKind(q: ReturnType<typeof namedQueries>, kind: string, ctx: Context): Promise<boolean> {
+async function hasWorkspaceOfKind(q: ReturnType<typeof namedQueries>, kind: KindName, ctx: Context): Promise<boolean> {
 	let after: string | undefined;
 	do {
 		const page = await q.workspaces.ofKind.page({ kind }, KIND_PAGE, ctx, after === undefined ? {} : { after });
@@ -797,10 +813,10 @@ async function madeByPersonOrAgent(q: ReturnType<typeof namedQueries>, ctx: Cont
  * don't describe. A workspace's make stores no input: its kind registered is all it waits for.
  */
 function madeOf(
-	kinds: ReadonlyMap<string, TableItem<KindInfo>>,
-	workspaceKinds: ReadonlyMap<string, TableItem<WorkspaceKindInfo>>,
-	hooks: ReadonlyMap<string, TableItem<KindHook>>,
-	make: { readonly kind: string; readonly made: MadeAs },
+	kinds: ReadonlyMap<KindName, TableItem<KindInfo>>,
+	workspaceKinds: ReadonlyMap<KindName, TableItem<WorkspaceKindInfo>>,
+	hooks: ReadonlyMap<KindName, TableItem<KindHook>>,
+	make: { readonly kind: KindName; readonly made: MadeAs },
 ): MadeNow {
 	const own = hooks.get(make.kind)?.value;
 	if (own === undefined) return ABSENT;
@@ -824,7 +840,7 @@ const ABSENT: MadeNow = { kind: "absent" };
  * What clears removed `row` as registered now: its kind's `deleted` hook, or none; a wait while no plugin registers its
  * kind. Looked up at each call, never kept across an await (Chord §17: a contribution may end meanwhile).
  */
-function deleteOf(hooks: ReadonlyMap<string, TableItem<KindHook>>, { kind }: RetireArgs): DeleteOf {
+function deleteOf(hooks: ReadonlyMap<KindName, TableItem<KindHook>>, { kind }: RetireArgs): DeleteOf {
 	const own = hooks.get(kind)?.value;
 	if (own === undefined) return WAIT;
 	return own.deleted === undefined ? NONE : { kind: "hook", deleted: own.deleted };
@@ -840,10 +856,10 @@ const WAIT: DeleteOf = { kind: "wait" };
  * name nobody registers now.
  */
 function makeTargetOf(
-	kinds: ReadonlyMap<string, TableItem<KindInfo>>,
-	workspaceKinds: ReadonlyMap<string, TableItem<WorkspaceKindInfo>>,
-	interfaces: ReadonlyMap<string, unknown>,
-	name: string,
+	kinds: ReadonlyMap<KindName, TableItem<KindInfo>>,
+	workspaceKinds: ReadonlyMap<KindName, TableItem<WorkspaceKindInfo>>,
+	interfaces: ReadonlyMap<KindName, unknown>,
+	name: KindName,
 ): MakeTarget | undefined {
 	const kind = kinds.get(name)?.value ?? workspaceKinds.get(name)?.value;
 	if (kind !== undefined) return { kind: "makers", makers: kind.makers };
@@ -874,11 +890,11 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 			},
 			{
 				// The key.
-				one: ({ thing }: { thing: string }) => query(Things).where((r) => eq(r.thing, thing)),
+				one: ({ thing }: { thing: ThingId }) => query(Things).where((r) => eq(r.thing, thing)),
 				// The key, IN: the things of a list (their kinds and names).
-				ofIds: ({ things }: { things: string[] }) => query(Things).where((r) => inArray(r.thing, things)),
+				ofIds: ({ things }: { things: ThingId[] }) => query(Things).where((r) => inArray(r.thing, things)),
 				// Index `by_maker`: what a source made of a kind (a one thing: `OneThing`).
-				ofMaker: ({ sourceKey, kind }: { sourceKey: string; kind: string }) =>
+				ofMaker: ({ sourceKey, kind }: { sourceKey: SourceKey; kind: KindName }) =>
 					query(Things).where((r) => and(eq(r.madeByKey, sourceKey), eq(r.kind, kind))),
 				// Index `by_maker`: what the makers whose keys begin with `start` made (`Things.madeByPersonOrAgent`).
 				ofMakers: ({ start }: { start: string }) =>
@@ -907,12 +923,13 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 			},
 			{
 				// The key.
-				one: ({ workspace }: { workspace: string }) => query(Workspaces).where((w) => eq(w.workspace, workspace)),
+				one: ({ workspace }: { workspace: WorkspaceId }) =>
+					query(Workspaces).where((w) => eq(w.workspace, workspace)),
 				// The key, IN: the lines of a set of workspaces (`Things.archivedOf`'s, and their paths' ancestors).
-				ofIds: ({ workspaces }: { workspaces: string[] }) =>
+				ofIds: ({ workspaces }: { workspaces: WorkspaceId[] }) =>
 					query(Workspaces).where((w) => inArray(w.workspace, workspaces)),
 				// Index `children`: `parent` fixed, in the order of the key.
-				children: ({ parent }: { parent: string }) =>
+				children: ({ parent }: { parent: WorkspaceId }) =>
 					query(Workspaces)
 						.where((w) => eq(w.parent, parent))
 						.orderBy((w) => w.workspace, "asc"),
@@ -922,7 +939,7 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 						.where((w) => prefix(w.madeByKey, start))
 						.orderBy((w) => w.madeByKey, "asc"),
 				// Index `by_name`: a kind's lines, live and archived, by folded name (`Things.hasWorkspaceOfKind`).
-				ofKind: ({ kind }: { kind: string }) =>
+				ofKind: ({ kind }: { kind: KindName }) =>
 					query(Workspaces)
 						.where((w) => eq(w.kind, kind))
 						.orderBy((w) => w.sort, "asc"),
@@ -933,27 +950,27 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 			{
 				// The joined set is `ThingColumns` (the thing's facts that decide no access, decision 176): a link's
 				// thing exists.
-				map: ({ workspace, thing, of }, partner) => ({
+				map: ({ workspace, thing, kind }, partner) => ({
 					workspace,
 					thing,
-					kind: of,
+					kind,
 					name: partner.name as string,
 					linkCount: partner.linkCount as number,
 				}),
 			},
 			{
 				// The key: whether a thing is linked in a workspace.
-				one: ({ workspace, thing }: { workspace: string; thing: string }) =>
+				one: ({ workspace, thing }: { workspace: WorkspaceId; thing: ThingId }) =>
 					query(Links)
 						.where((l) => and(eq(l.workspace, workspace), eq(l.thing, thing)))
 						.join(ThingColumns, (l) => ({ thing: l.thing })),
 				// The key's prefix; each joined with its thing by key.
-				here: ({ workspace }: { workspace: string }) =>
+				here: ({ workspace }: { workspace: WorkspaceId }) =>
 					query(Links)
 						.where((l) => eq(l.workspace, workspace))
 						.join(ThingColumns, (l) => ({ thing: l.thing })),
 				// Index `by_thing`: where a thing is linked.
-				where: ({ thing }: { thing: string }) =>
+				where: ({ thing }: { thing: ThingId }) =>
 					query(Links)
 						.where((l) => eq(l.thing, thing))
 						.join(ThingColumns, (l) => ({ thing: l.thing })),
@@ -963,9 +980,9 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 			t.secrets,
 			{ map: ({ tokenHash, thing, vault, reference }) => ({ tokenHash, thing, vault, reference }) },
 			{
-				one: ({ tokenHash, thing }: { tokenHash: string; thing: string }) =>
+				one: ({ tokenHash, thing }: { tokenHash: string; thing: ThingId }) =>
 					query(Secrets).where((row) => and(eq(row.tokenHash, tokenHash), eq(row.thing, thing))),
-				ofThing: ({ thing }: { thing: string }) =>
+				ofThing: ({ thing }: { thing: ThingId }) =>
 					query(Secrets)
 						.where((row) => eq(row.thing, thing))
 						.orderBy((row) => row.tokenHash, "asc"),
@@ -976,10 +993,10 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 			{ map: ({ workspace, party, source }) => ({ workspace, party, source }) },
 			{
 				// The key's prefix.
-				here: ({ workspace }: { workspace: string }) =>
+				here: ({ workspace }: { workspace: WorkspaceId }) =>
 					query(WorkspaceMembers).where((m) => eq(m.workspace, workspace)),
 				// Index `archived_party`, in its order: where a party is put in, the live rows first.
-				where: ({ partyKey }: { partyKey: string }) =>
+				where: ({ partyKey }: { partyKey: PartyKey }) =>
 					query(WorkspaceMembers)
 						.where((m) => eq(m.partyKey, partyKey))
 						.orderBy((m) => m.archivedAt, "asc"),
@@ -990,7 +1007,8 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 			{ map: ({ workspace, item, shown }) => ({ workspace, item, shown }) },
 			{
 				// The key's prefix.
-				here: ({ workspace }: { workspace: string }) => query(Switches).where((w) => eq(w.workspace, workspace)),
+				here: ({ workspace }: { workspace: WorkspaceId }) =>
+					query(Switches).where((w) => eq(w.workspace, workspace)),
 			},
 		),
 		ticks: self.queries(
@@ -1009,7 +1027,8 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 			},
 			{
 				// The key's prefix: the rows written here, on things and on the workspace itself (item 88).
-				here: ({ workspace }: { workspace: string }) => query(TickRows).where((g) => eq(g.workspace, workspace)),
+				here: ({ workspace }: { workspace: WorkspaceId }) =>
+					query(TickRows).where((g) => eq(g.workspace, workspace)),
 			},
 		),
 		persons: self.queries(
@@ -1017,7 +1036,7 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 			{ map: ({ person, name, owner, madeBy }) => ({ person, name, owner: owner === 1, madeBy }) },
 			{
 				// The key.
-				one: ({ person }: { person: string }) => query(Persons).where((p) => eq(p.person, person)),
+				one: ({ person }: { person: PersonId }) => query(Persons).where((p) => eq(p.person, person)),
 				// Index `by_owner`: the persons with the owner flag.
 				owners: (_args: Record<never, never>) => query(Persons).where((p) => eq(p.owner, 1)),
 				// The key's order, whole: every person (the owner's picker, things-decisions 178).
@@ -1029,7 +1048,7 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 			{ map: ({ person, name }) => ({ person, name }), reads: ["person", "name"] },
 			{
 				// The key, IN: the persons of a list in one read (`People`: the notes' authors' names).
-				ofIds: ({ persons }: { persons: string[] }) => query(Persons).where((p) => inArray(p.person, persons)),
+				ofIds: ({ persons }: { persons: PersonId[] }) => query(Persons).where((p) => inArray(p.person, persons)),
 			},
 		),
 		groups: self.queries(
@@ -1037,9 +1056,9 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 			{ map: ({ group, name, managedBy, outside }) => ({ group, name, managedBy, outside }) },
 			{
 				// The key.
-				one: ({ group }: { group: string }) => query(Groups).where((g) => eq(g.group, group)),
+				one: ({ group }: { group: GroupId }) => query(Groups).where((g) => eq(g.group, group)),
 				// The key, IN: the groups of a list.
-				ofIds: ({ groups }: { groups: string[] }) => query(Groups).where((g) => inArray(g.group, groups)),
+				ofIds: ({ groups }: { groups: GroupId[] }) => query(Groups).where((g) => inArray(g.group, groups)),
 				// The key's order, whole: every group (the owner's picker, things-decisions 178).
 				all: (_args: Record<never, never>) => query(Groups),
 			},
@@ -1048,11 +1067,11 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 			t.groupMembers,
 			{
 				// What `Group.members` shows, as is (the joined set is `PersonColumns`: its `name` is a string).
-				map: ({ person, source }, partner) => ({ id: person, name: partner.name as string, source }),
+				map: ({ person, source }, partner) => ({ person, name: partner.name as string, source }),
 			},
 			{
 				// The key's prefix, in its order (person, then source); each joined with its person by key.
-				ofGroup: ({ group }: { group: string }) =>
+				ofGroup: ({ group }: { group: GroupId }) =>
 					query(GroupMembers)
 						.where((m) => eq(m.group, group))
 						.join(PersonColumns, (m) => ({ person: m.person })),
@@ -1063,15 +1082,15 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 			{
 				// What `Person.groups` shows (the joined set is `GroupColumns`: its `name` and `managedByKey` are strings).
 				map: ({ group, source }, partner) => ({
-					id: group,
+					group,
 					name: partner.name as string,
-					managedBy: managedByOf(partner.managedByKey as string),
+					managedBy: managedByOf(partner.managedByKey as ManagedByKey),
 					source,
 				}),
 			},
 			{
 				// Index `by_person`, then the key; each joined with its group by key.
-				ofPerson: ({ person }: { person: string }) =>
+				ofPerson: ({ person }: { person: PersonId }) =>
 					query(GroupMembers)
 						.where((m) => eq(m.person, person))
 						.join(GroupColumns, (m) => ({ group: m.group })),
@@ -1085,12 +1104,12 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 			},
 			{
 				// Index `by_person`, then the key; each joined with its group by key (a member of no group: none).
-				ofPerson: ({ person }: { person: string }) =>
+				ofPerson: ({ person }: { person: PersonId }) =>
 					query(GroupMembers)
 						.where((m) => eq(m.person, person))
 						.join(GroupColumns, (m) => ({ group: m.group })),
 				// The key's prefix: one person's rows in one group (whether they are in it).
-				of: ({ group, person }: { group: string; person: string }) =>
+				one: ({ group, person }: { group: GroupId; person: PersonId }) =>
 					query(GroupMembers)
 						.where((m) => and(eq(m.group, group), eq(m.person, person)))
 						.join(GroupColumns, (m) => ({ group: m.group })),

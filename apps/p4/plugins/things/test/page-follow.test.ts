@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, type OpenedPage } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids, type OpenedPage } from "@earendil-works/p4/v1/testing";
 import { at, paging, pathTo } from "./test-app-page.ts";
 
 /** Opens workspace `id` from inside the page (the test app's opening probe, through the view host): no new document. */
@@ -20,35 +20,44 @@ async function openInPage(page: OpenedPage, id: string): Promise<void> {
 describe("the page host following a move", { skip: BROWSER_SKIP }, () => {
 	it("replaces an open page's address with its new path, the app and the piece kept, no Back step", async () => {
 		await paging("anna", async (page, { pi, A, C, O }, writes) => {
-			await page.open(pathTo([pi, A, C], "/-/t2?app=test-app.app"));
+			await page.open(pathTo([pi, A, C], "/-/t2?app=p4-test-app.app"));
 			await page.browser.wait(`document.querySelector("[data-app]")?.dataset.tab === "t2"`);
 			const before = (await page.browser.history()).urls.length;
-			await writes.store((store, ctx) => store.moveWorkspace({ parent: A, workspace: C, to: O }, ctx));
-			await at(page, pathTo([pi, A, O, C], "/-/t2?app=test-app.app"));
+			await writes.store((store, ctx) =>
+				store.moveWorkspace({ parent: ids.workspace(A), workspace: ids.workspace(C), to: ids.workspace(O) }, ctx),
+			);
+			await at(page, pathTo([pi, A, O, C], "/-/t2?app=p4-test-app.app"));
 			assert.equal((await page.browser.history()).urls.length, before);
 		});
 	});
 
 	it("drops ?app= with its piece when the app's root leaves the path, and resolves what draws there", async () => {
 		await paging("kim", async (page, { pi, A, C, secret }, writes) => {
-			await page.open(pathTo([pi, A, C], "/-/t2?app=test-app.app"));
+			await page.open(pathTo([pi, A, C], "/-/t2?app=p4-test-app.app"));
 			await page.browser.wait(`document.querySelector("[data-app]") !== null`);
-			await writes.store((store, ctx) => store.moveWorkspace({ parent: A, workspace: C, to: secret }, ctx));
-			await at(page, pathTo([pi, secret, C], "?view=test-app.child"));
+			await writes.store((store, ctx) =>
+				store.moveWorkspace(
+					{ parent: ids.workspace(A), workspace: ids.workspace(C), to: ids.workspace(secret) },
+					ctx,
+				),
+			);
+			await at(page, pathTo([pi, secret, C], "?view=p4-test-app.child"));
 			await page.browser.wait(`document.querySelector("[data-child-own]") !== null`);
 		});
 	});
 
 	it("follows a Back to an entry from before the move; after a reload the old path is Not available", async () => {
 		await paging("anna", async (page, { pi, A, C, O }, writes) => {
-			await page.open(pathTo([pi, A, C], "?app=test-app.app"));
+			await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
 			await page.browser.wait(`document.querySelector("[data-app]") !== null`);
 			await openInPage(page, O);
-			await at(page, pathTo([pi, A, O], "?app=test-app.app"));
-			await writes.store((store, ctx) => store.moveWorkspace({ parent: A, workspace: C, to: O }, ctx));
+			await at(page, pathTo([pi, A, O], "?app=p4-test-app.app"));
+			await writes.store((store, ctx) =>
+				store.moveWorkspace({ parent: ids.workspace(A), workspace: ids.workspace(C), to: ids.workspace(O) }, ctx),
+			);
 			await page.browser.back();
-			await at(page, pathTo([pi, A, O, C], "?app=test-app.app"));
-			await page.open(pathTo([pi, A, C], "?app=test-app.app"));
+			await at(page, pathTo([pi, A, O, C], "?app=p4-test-app.app"));
+			await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
 			await page.browser.reload();
 			await page.browser.wait(`document.querySelector("[data-things-not-available]") !== null`);
 		});
@@ -61,12 +70,14 @@ it(
 	{ skip: BROWSER_SKIP },
 	async () => {
 		await paging("kim", async (page, { pi, A, C, secret }, writes) => {
-			await page.open(pathTo([pi, A, C], "/-/t2?app=test-app.global"));
-			await at(page, pathTo([pi, A, C], "/-/t2?app=test-app.global"));
+			await page.open(pathTo([pi, A, C], "/-/t2?app=p4-test-app.global"));
+			await at(page, pathTo([pi, A, C], "/-/t2?app=p4-test-app.global"));
 			await page.browser.wait(`document.querySelector("[data-app], [data-global]") !== null`);
 			const count = (await page.browser.history()).urls.length;
-			await writes.store((store, ctx) => store.moveWorkspace({ parent: pi, workspace: A, to: secret }, ctx));
-			await at(page, pathTo([pi, secret, A, C], "/-/t2?app=test-app.global"));
+			await writes.store((store, ctx) =>
+				store.moveWorkspace({ parent: pi, workspace: ids.workspace(A), to: ids.workspace(secret) }, ctx),
+			);
+			await at(page, pathTo([pi, secret, A, C], "/-/t2?app=p4-test-app.global"));
 			assert.equal((await page.browser.history()).urls.length, count);
 		});
 	},

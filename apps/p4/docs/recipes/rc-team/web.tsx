@@ -20,6 +20,7 @@ import { hubRoute } from "./hub-route.ts";
 import { messages } from "./messages.ts";
 import { opensOnBoard } from "./move-board.ts";
 import { Overview, TeamsHome } from "./overview.tsx";
+import { teamPlugin } from "./plugin.ts";
 import { SessionChip } from "./session-chip.tsx";
 import { Sessions } from "./sessions.tsx";
 import { TeamBoard } from "./team-board.tsx";
@@ -29,22 +30,27 @@ export default defineFacet((_host, self) => {
 	workspacePage(self, Team, {
 		title: messages.message("team"),
 		Icon: GroupIcon,
-		views: [{ view: "team.board", title: messages.message("board"), View: TeamBoard }],
+		views: [{ view: teamPlugin.view("board"), title: messages.message("board"), View: TeamBoard }],
 	});
 	workspacePage(self, Hub, { title: messages.message("hub"), Icon: GroupIcon });
 	appView(self, {
-		app: "team.hub",
+		app: teamPlugin.app("hub"),
 		title: messages.message("hub"),
 		Icon: GroupIcon,
 		root: Hub,
 		View: HubApp,
 		route: hubRoute,
 	});
-	personView(self, { view: "team.badge", title: messages.message("badge"), View: Badge });
-	workspaceView(self, { view: "team.overview", title: messages.message("overview"), View: Overview });
-	workspaceView(self, { view: "team.sessions", title: messages.message("sessions"), View: Sessions, kinds: [Plain] });
-	appView(self, { app: "team.home", title: messages.message("home"), Icon: GroupIcon, View: TeamsHome });
-	self.contribute(CodingSessionParts, [{ slot: "header", id: "team.chip", Item: SessionChip }]);
+	personView(self, { view: teamPlugin.view("badge"), title: messages.message("badge"), View: Badge });
+	workspaceView(self, { view: teamPlugin.view("overview"), title: messages.message("overview"), View: Overview });
+	workspaceView(self, {
+		view: teamPlugin.view("sessions"),
+		title: messages.message("sessions"),
+		View: Sessions,
+		kinds: [Plain],
+	});
+	appView(self, { app: teamPlugin.app("home"), title: messages.message("home"), Icon: GroupIcon, View: TeamsHome });
+	self.contribute(CodingSessionParts, [{ slot: "header", part: teamPlugin.id("chip"), Item: SessionChip }]);
 	moveOption(self, opensOnBoard);
 	thingPage(self, MotdKind); // known to the page; the generic Settings shows it
 	self.contribute(Translations, messages.translations);

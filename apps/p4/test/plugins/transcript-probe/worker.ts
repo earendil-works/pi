@@ -16,12 +16,12 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import {
-	type ConversationId,
 	fauxAssistantMessage,
 	fauxProvider,
 	LiveDoc,
 	type OpenHarness,
 	type Provider,
+	ROOT_CONVERSATION_ID,
 	SessionHarness,
 	type Tx,
 	thingHarness,
@@ -29,7 +29,7 @@ import {
 import { ProbeNote, ProbeProvider, TranscriptProbe } from "./contract.ts";
 
 /** The main conversation. */
-const MAIN = 1 as ConversationId;
+const MAIN = ROOT_CONVERSATION_ID;
 
 /** Answers' Markdown: a heading, a list, a code block, a paragraph. */
 const ANSWER = [
@@ -141,7 +141,8 @@ export default defineFacet((host, self) => {
 					}
 					return null;
 				},
-				stream: async ({ text, thinking = "", deltas, commit = true, at = now(), every }, ctx) => {
+				stream: async ({ text, thinking = "", deltas, commit = true, startedAt, every }, ctx) => {
+					const at = startedAt ?? now();
 					const durable = (await open(ctx)).durable;
 					await durable.commit(async (tx) => {
 						const live = await tx.doc(LiveDoc, MAIN);
@@ -286,9 +287,9 @@ export default defineFacet((host, self) => {
 					}, ctx);
 					return null;
 				},
-				settle: async ({ id, result: output }, ctx) => {
+				settle: async ({ toolCall, result: output }, ctx) => {
 					await (await open(ctx)).durable.commit(async (tx) => {
-						await result(tx, id, output, false);
+						await result(tx, toolCall, output, false);
 						const live = await tx.doc(LiveDoc, MAIN);
 						delete live.tools;
 						delete live.run;

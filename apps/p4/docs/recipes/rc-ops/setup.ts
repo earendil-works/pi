@@ -3,19 +3,24 @@
 import {
 	type Context,
 	type ModelChoice,
+	type NotebookId,
 	NotesKind,
+	type PersonId,
 	Plain,
 	type Reference,
+	type SessionId,
 	SessionWorkspace,
+	sessionOf,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { makeThing, makeWorkspace, type Things } from "@earendil-works/p4/v1/server";
 
 /** Makes "Home" below Pi for person `owner`, with the notebook "Groceries" the agents may only read; their ids. */
 export async function setUpHome(
 	things: Reference<typeof Things>,
-	owner: string,
+	owner: PersonId,
 	ctx: Context,
-): Promise<{ readonly home: string; readonly notebook: string }> {
+): Promise<{ readonly home: WorkspaceId; readonly notebook: NotebookId }> {
 	const pi = await things.pi({}, ctx);
 	const by = { kind: "person", person: owner } as const; // made for them: put in, with every workspace tick
 	const { workspace: home } = await makeWorkspace(things, Plain, { workspace: pi, name: "Home", input: {}, by }, ctx);
@@ -33,9 +38,9 @@ export async function setUpHome(
 /** Makes session `name` in `workspace` for person `owner`, its agents on `model`; its id. */
 export async function startSession(
 	things: Reference<typeof Things>,
-	{ workspace, name, owner, model }: { workspace: string; name: string; owner: string; model: ModelChoice },
+	{ workspace, name, owner, model }: { workspace: WorkspaceId; name: string; owner: PersonId; model: ModelChoice },
 	ctx: Context,
-): Promise<string> {
+): Promise<SessionId> {
 	const by = { kind: "person", person: owner } as const;
 	const { workspace: session } = await makeWorkspace(
 		things,
@@ -43,5 +48,5 @@ export async function startSession(
 		{ workspace, name, input: { model }, by },
 		ctx,
 	);
-	return session;
+	return sessionOf(session); // a session's workspace is the session
 }

@@ -1,13 +1,13 @@
-// The coding app (`coding.app`, ERNDL-1275; target §20): anchored to Coding, it holds the rail's data for its whole
-// life (`RailTreeProvider`) and draws the rail beside the main area, which follows the focus: the app's start (no
-// focus: the path ends at Coding), a session's frame, a project's screen, anything else below Coding (a plain
-// workspace, a thing, a person, a group) in its own view by the order, hosted with the rest of the app's piece; with
-// its piece `~settings` (`app-route.ts`, ERNDL-1279), the settings screen of the focused workspace (Coding at the
+// The coding app (`@earendil-works/p4-coding.app`, ERNDL-1275; target §20): anchored to Coding, it holds the rail's
+// data for its whole life (`RailTreeProvider`) and draws the rail beside the main area, which follows the focus: the
+// app's start (no focus: the path ends at Coding), a session's frame, a project's screen, anything else below Coding (a
+// plain workspace, a thing, a person, a group) in its own view by the order, hosted with the rest of the app's piece;
+// with its piece `~settings` (`app-route.ts`, ERNDL-1279), the settings screen of the focused workspace (Coding at the
 // start), which every gear inside the app opens. Named by `?app=` where no Coding is on the path, it draws its empty
 // state.
 
 import type { PathRow } from "@earendil-works/p4/v1";
-import { SessionWorkspace } from "@earendil-works/p4/v1";
+import { SessionWorkspace, sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	type AppProps,
 	HostedView,
@@ -36,7 +36,7 @@ import { Start, StartGear } from "./start.tsx";
 export function CodingApp({ root, path, focus, route }: AppProps<CodingRoute>) {
 	const { t } = useMessages(messages);
 	if (root === null) return <Empty data="no-coding" text={t("noCoding")} />;
-	const rootPath = path.slice(0, path.findIndex((row) => row.id === root) + 1);
+	const rootPath = path.slice(0, path.findIndex((row) => row.workspace === root) + 1);
 	return (
 		// One rail per root: another Coding's starts afresh.
 		<RailTreeProvider focus={focus} key={root} path={path} rootPath={rootPath}>
@@ -60,7 +60,7 @@ function Main({
 	focus,
 	route,
 }: {
-	readonly root: string;
+	readonly root: WorkspaceId;
 	readonly path: readonly PathRow[];
 	readonly focus: Target | null;
 	readonly route: ViewRoute<CodingRoute>;
@@ -73,7 +73,8 @@ function Main({
 	if (focus.kind === "workspace") {
 		// The focus's own path row: the path ends at the focused workspace.
 		const kind = path.at(-1)!.kind;
-		if (kind === SessionWorkspace.name) return <SessionFrame key={focus.workspace} session={focus.workspace} />;
+		if (kind === SessionWorkspace.name)
+			return <SessionFrame key={focus.workspace} session={sessionOf(focus.workspace)} />;
 		if (kind === Project.name) return <ProjectScreen key={focus.workspace} path={path} project={focus.workspace} />;
 	}
 	return <HostedFocus route={route} target={focus} />;

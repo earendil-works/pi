@@ -6,7 +6,7 @@
 // with its session, or the session's make was refused after A's `making`) stops the session's worker and deletes what
 // it kept, then A's rows.
 
-import type { FacetHost, P4Principal } from "@earendil-works/p4/v1";
+import { type FacetHost, type P4Principal, sessionOf } from "@earendil-works/p4/v1";
 import { ServerRuntime, thingServer } from "@earendil-works/p4/v1/server";
 import { checkModel, checkMove } from "./choice-checks.ts";
 import { AgentKind } from "./contract.ts";
@@ -15,32 +15,34 @@ import { AgentStore } from "./store.ts";
 /** Serves the agent kind on `host`. */
 export function serveAgentThing(host: FacetHost<P4Principal>): void {
 	thingServer(host, AgentKind, {
-		implement: ({ thing, workspace, caller, self }) => {
+		implement: ({ thing: agentThing, workspace, caller, self }) => {
 			const store = self.get(AgentStore, {});
 			const runtime = self.registry(ServerRuntime);
-			const row = self.liveQuery(store.agents.one, { agent: thing }, { first: 1 });
+			// A's one workspace is its session.
+			const session = sessionOf(workspace);
+			const row = self.liveQuery(store.agents.one, { agentThing }, { first: 1 });
 			return {
 				// Read whole, as a screen shows them; followed only while watched.
-				conversations: self.list("conversations", [[store.conversations.of, { agent: thing }]]).value,
-				settings: self.list("settings", [[store.settings.of, { agent: thing }]]).value,
+				conversations: self.list("conversations", [[store.conversations.ofAgentThing, { agentThing }]]).value,
+				settings: self.list("settings", [[store.settings.ofAgentThing, { agentThing }]]).value,
 				model: self.derive([row], ([{ rows }]) => rows[0]?.model ?? null),
 				location: self.derive([row], ([{ rows }]) => rows[0]?.location ?? null),
 				setModel: async (args, ctx) => {
-					if (args.model !== null) await checkModel(runtime.value.host, workspace, args.model, ctx);
-					return store.setModel({ agent: thing, ...args }, ctx);
+					if (args.model !== null) await checkModel(runtime.value.host, session, args.model, ctx);
+					return store.setModel({ agentThing, ...args }, ctx);
 				},
 				moveLocation: async (args, ctx) => {
-					if (args.location !== null) await checkMove(workspace, args.location, caller, ctx);
-					return store.moveLocation({ agent: thing, ...args }, ctx);
+					if (args.location !== null) await checkMove(session, args.location, caller, ctx);
+					return store.moveLocation({ agentThing, ...args }, ctx);
 				},
-				setCompaction: (args, ctx) => store.setCompaction({ agent: thing, ...args }, ctx),
+				setCompaction: (args, ctx) => store.setCompaction({ agentThing, ...args }, ctx),
 			};
 		},
-		making: async ({ thing, workspace, input }, ctx) => {
-			await (await ctx.get(AgentStore, {})).insert({ agent: thing, session: workspace, ...input }, ctx);
+		making: async ({ thing: agentThing, workspace, input }, ctx) => {
+			await (await ctx.get(AgentStore, {})).insert({ agentThing, session: sessionOf(workspace), ...input }, ctx);
 		},
-		deleted: async (thing, ctx) => {
-			await (await ctx.get(AgentStore, {})).remove({ agent: thing }, ctx);
+		deleted: async (agentThing, ctx) => {
+			await (await ctx.get(AgentStore, {})).remove({ agentThing }, ctx);
 		},
 	});
 }

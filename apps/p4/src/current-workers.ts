@@ -6,14 +6,15 @@
 // server"). A close of an older link (it may come after a newer link was greeted) clears nothing.
 
 import type { Link } from "@earendil-works/p4/v1";
+import type { SessionId } from "./api/v1/ids.ts";
 import { ClosingLink } from "./closing-link.ts";
 
 /** The current worker of each session with a greeted link: its incarnation, by session id. */
 export class CurrentWorkers {
-	readonly #current = new Map<string, string>();
+	readonly #current = new Map<SessionId, string>();
 
 	/** The incarnation of session `session`'s current worker (`undefined`: none, its link closed or never greeted). */
-	of(session: string): string | undefined {
+	of(session: SessionId): string | undefined {
 		return this.#current.get(session);
 	}
 
@@ -21,7 +22,7 @@ export class CurrentWorkers {
 	 * Session `session`'s started worker's link `link`, followed: the route's `opened` records its incarnation as the
 	 * current one, the link's close (told after the route's own listener) clears it if it still is.
 	 */
-	track(session: string, link: Link): { readonly link: Link; readonly opened: (incarnation: string) => void } {
+	track(session: SessionId, link: Link): { readonly link: Link; readonly opened: (incarnation: string) => void } {
 		let greeted: string | undefined;
 		return {
 			link: new ClosingLink(link, () => {

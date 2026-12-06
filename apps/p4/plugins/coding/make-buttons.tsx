@@ -2,7 +2,7 @@
 // start screen and at the top of the rail.
 
 import { Button } from "@earendil-works/elanor-react";
-import { type Makes, mayMake, SessionWorkspace } from "@earendil-works/p4/v1";
+import { type Makes, mayMake, SessionWorkspace, type WorkspaceId } from "@earendil-works/p4/v1";
 import { useMessages } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { Project } from "./contract.ts";
@@ -10,15 +10,15 @@ import { messages } from "./messages.ts";
 import { NewProject } from "./new-project.tsx";
 import { NewSession } from "./new-session.tsx";
 
-/** The two buttons for Coding `coding` (`ids`: Pi down to it), its `makes` (none while loading), marked `data`. */
+/** The two buttons for Coding `coding` (`path`: Pi down to it), its `makes` (none while loading), marked `data`. */
 export function MakeButtons({
 	coding,
-	ids,
+	path,
 	makes,
 	data,
 }: {
-	readonly coding: string;
-	readonly ids: readonly string[];
+	readonly coding: WorkspaceId;
+	readonly path: readonly WorkspaceId[];
 	readonly makes: Makes | undefined;
 	readonly data: string;
 }) {
@@ -37,10 +37,10 @@ export function MakeButtons({
 				</Button>
 			) : null}
 			{making === "project" ? (
-				<NewProject coding={coding} codingPath={ids} onClose={() => setMaking(undefined)} />
+				<NewProject coding={coding} codingPath={path} onClose={() => setMaking(undefined)} />
 			) : null}
 			{making === "session" ? (
-				<NewSession level={coding} levelPath={ids} onClose={() => setMaking(undefined)} />
+				<NewSession level={coding} levelPath={path} onClose={() => setMaking(undefined)} />
 			) : null}
 		</>
 	);

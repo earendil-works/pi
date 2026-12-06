@@ -87,10 +87,10 @@ export function DesktopCorner({ crumbs, menu }: CornerProps) {
 										// An inert crumb is named, never opened: a disabled item.
 										return (
 											<Menu.Item
-												data-crumb={path === undefined ? undefined : row.id}
-												data-crumb-inert={path === undefined ? row.id : undefined}
+												data-crumb={path === undefined ? undefined : row.workspace}
+												data-crumb-inert={path === undefined ? row.workspace : undefined}
 												disabled={path === undefined}
-												key={row.id}
+												key={row.workspace}
 												onClick={path === undefined ? undefined : () => navigate(path)}
 											>
 												{row.name}

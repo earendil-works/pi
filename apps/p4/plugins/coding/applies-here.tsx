@@ -9,7 +9,14 @@
 // here) unlinks it.
 
 import { Button, Heading, Stack, Text } from "@earendil-works/elanor-react";
-import { type Makes, mayMake, type ThingListRow, withTicks } from "@earendil-works/p4/v1";
+import {
+	type KindName,
+	type Makes,
+	mayMake,
+	type ThingListRow,
+	type WorkspaceId,
+	withTicks,
+} from "@earendil-works/p4/v1";
 import {
 	AddThing,
 	compareNames,
@@ -24,7 +31,7 @@ import { messages } from "./messages.ts";
 import type { LevelThings } from "./settings-screen.tsx";
 
 /** One nearest-stacking kind at the level, and what applies there (none: nothing does). */
-type Entry = { readonly kind: string; readonly row: ThingListRow | undefined };
+type Entry = { readonly kind: KindName; readonly row: ThingListRow | undefined };
 
 /**
  * Each nearest-stacking kind that applies at the level or may be made there, by the kind's title (as its heading
@@ -41,7 +48,7 @@ export function AppliesHere({ level, rows, kinds, makes, ws }: LevelThings) {
 	if (entries === undefined) return null;
 	if (entries.length === 0) return <Text>{t("nothingApplies")}</Text>;
 	return entries
-		.map((entry) => ({ entry, title: { id: entry.kind, name: names.kind(entry.kind) } }))
+		.map((entry) => ({ entry, title: { kind: entry.kind, name: names.kind(entry.kind) } }))
 		.sort((a, b) => compareNames(a.title, b.title))
 		.map(({ entry }) => <Applied entry={entry} key={entry.kind} level={level} makes={makes} ws={ws} />);
 }
@@ -55,7 +62,7 @@ function entriesOf(
 	kinds: NonNullable<LevelThings["kinds"]>,
 	makes: Makes | undefined,
 ): readonly Entry[] {
-	const nearest = new Map<string, ThingListRow | undefined>();
+	const nearest = new Map<KindName, ThingListRow | undefined>();
 	for (const row of rows) if (!row.hidden && kinds[row.kind]?.stacking === "nearest") nearest.set(row.kind, row);
 	for (const kind of makes ?? [])
 		if (kinds[kind]?.stacking === "nearest" && !nearest.has(kind)) nearest.set(kind, undefined);
@@ -69,7 +76,7 @@ function Applied({
 	makes,
 	ws,
 }: {
-	readonly level: string;
+	readonly level: WorkspaceId;
 	readonly entry: Entry;
 	readonly makes: Makes | undefined;
 	readonly ws: LevelThings["ws"];
@@ -86,7 +93,7 @@ function Applied({
 		<Stack
 			data-coding-applies={kind}
 			data-coding-applies-from={row === undefined ? "none" : here ? "here" : "above"}
-			data-coding-applies-thing={row?.id}
+			data-coding-applies-thing={row?.thing}
 			gap="xSmall"
 		>
 			<Heading level={4}>{names.kind(kind)}</Heading>
@@ -98,7 +105,7 @@ function Applied({
 						<Text>{names.thing(row.kind, row.name)}</Text>
 						<FromLabel from={row.from} />
 					</Stack>
-					<ThingPart part="Settings" readOnly={!here} thing={row.id} workspace={level} />
+					<ThingPart part="Settings" readOnly={!here} thing={row.thing} workspace={level} />
 				</>
 			)}
 			<Stack direction="row" gap="small" wrap="wrap">
@@ -112,7 +119,7 @@ function Applied({
 						data-coding-use-inherited={kind}
 						disabled={action.pending}
 						hierarchy="secondary"
-						onClick={() => action.run((ctx) => link.unlinkThing({ thing: row.id }, ctx))}
+						onClick={() => action.run((ctx) => link.unlinkThing({ thing: row.thing }, ctx))}
 					>
 						{t("useInherited")}
 					</Button>
@@ -121,7 +128,7 @@ function Applied({
 			{action.error === undefined ? null : <Text role="alert">{action.error}</Text>}
 			{overriding ? (
 				<AddThing
-					of={{ of: "thing", name: kind }}
+					kind={{ kind: "thing", name: kind }}
 					onAdded={() => setOverriding(false)}
 					onClose={() => setOverriding(false)}
 					workspace={level}

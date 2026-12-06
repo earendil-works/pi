@@ -5,15 +5,27 @@
 // the worker is replaced between the body and the commit's step), a new worker starts whole, the same one applies only
 // the next change, a whole report replaces what it no longer names, a report writes only the fence and the observed
 // columns (the worker's count as given; pending while at work or a wake is set), the times only move forward, an ended
-// conversation's row and choices go, and a report after A went is `gone`; the things a stored choice names (a location's
-// machine, a model's provider) follow every write of either and go with their rows, read by the thing and by the session.
+// conversation's row and choices go, and a report after A went is `gone`; the things a stored choice names (a
+// location's machine, a model's provider) follow every write of either and go with their rows, read by the thing and by
+// the session.
 
 import assert from "node:assert/strict";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { StatementSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, MAIN_CONVERSATION, withCancel } from "@earendil-works/p4/v1";
+import {
+	AgentKind,
+	type AgentThingId,
+	type ConversationKey,
+	BACKGROUND_CONTEXT as context,
+	MAIN_CONVERSATION,
+	MachineV1,
+	ModelProviderV1,
+	type SessionId,
+	withCancel,
+} from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import type { ConversationInfo, Report, RunState } from "../contract.ts";
 import { fence } from "../store.ts";
@@ -30,14 +42,20 @@ afterEach(() => s.close());
 const IDLE: RunState = { kind: "idle" };
 const BUSY: RunState = { kind: "busy" };
 
+/** Agent things and sessions the store is given directly (no session made). */
+const A1 = ids.thing("a1", AgentKind);
+const A2 = ids.thing("a2", AgentKind);
+const S1 = ids.session("s1");
+const S2 = ids.session("s2");
+
 /** A conversation as a report names it. */
-const conversation = (key: string, run: RunState = IDLE, lastActivity = 1): ConversationInfo => ({
+const conversation = (key: ConversationKey, run: RunState = IDLE, lastActivity = 1): ConversationInfo => ({
 	conversation: key,
 	name: key === MAIN_CONVERSATION ? "main" : `sub ${key}`,
 	model: null,
 	location: null,
 	run,
-	lastActivity,
+	lastActivityAt: ids.epochMs(lastActivity),
 });
 
 /** A whole report of `seq`. */
@@ -47,8 +65,8 @@ const whole = (seq: number, more: Partial<Extract<Report, { kind: "whole" }>> = 
 	run: IDLE,
 	busy: 0,
 	conversations: [conversation(MAIN_CONVERSATION)],
-	lastMessage: 0,
-	answeredAt: 0,
+	lastMessageAt: ids.epochMs(0),
+	answeredAt: ids.epochMs(0),
 	wakeAt: null,
 	...more,
 });
@@ -61,18 +79,20 @@ const changes = (seq: number, more: Partial<Extract<Report, { kind: "changes" }>
 });
 
 /** Session `session`'s worker `incarnation` reports `report`; the kind of what the store answered. */
-async function report(session: string, incarnation: string, value: Report) {
+async function report(session: SessionId, incarnation: string, value: Report) {
 	return (await s.store.report({ session, incarnation, report: value }, context)).kind;
 }
 
 /** Agent thing `agent`'s row now. */
-async function row(agent: string) {
-	return (await s.store.agents.one.page({ agent }, 1, context)).items[0];
+async function row(agent: AgentThingId) {
+	return (await s.store.agents.one.page({ agentThing: agent }, 1, context)).items[0];
 }
 
 /** Agent thing `agent`'s reported conversations' keys, newest first. */
-async function conversations(agent: string) {
-	return (await s.store.conversations.of.page({ agent }, 100, context)).items.map(({ conversation }) => conversation);
+async function conversations(agent: AgentThingId) {
+	return (await s.store.conversations.ofAgentThing.page({ agentThing: agent }, 100, context)).items.map(
+		({ conversation }) => conversation,
+	);
 }
 
 describe("A's row", () => {
@@ -88,10 +108,15 @@ describe("A's row", () => {
 
 	it("makes the session's own folder on its machine, mode 0700, before its row", async () => {
 		await s.store.insert(
-			{ agent: "a1", session: "s1", model: null, location: { kind: "ownFolder", machine: "m1" } },
+			{
+				agentThing: A1,
+				session: S1,
+				model: null,
+				location: { kind: "ownFolder", machine: ids.thing("m1", MachineV1) },
+			},
 			context,
 		);
-		const location = (await row("a1"))?.location;
+		const location = (await row(A1))?.location;
 		const pi = s.n.pi;
 		assert.deepEqual(location, { machine: "m1", folder: join(s.workRoot, pi, "s1") });
 		assert.equal((await stat(location!.folder)).mode & 0o777, 0o700);
@@ -100,12 +125,12 @@ describe("A's row", () => {
 	it("reads Pi's id at each own-folder make: a first read cancelled leaves the next make unharmed", async () => {
 		const first = withCancel(context);
 		first.cancel(new Error("test: the first make's caller left"));
-		const ownFolder = { kind: "ownFolder", machine: "m1" } as const;
+		const ownFolder = { kind: "ownFolder", machine: ids.thing("m1", MachineV1) } as const;
 		await assert.rejects(
-			s.store.insert({ agent: "a1", session: "s1", model: null, location: ownFolder }, first.context),
+			s.store.insert({ agentThing: A1, session: S1, model: null, location: ownFolder }, first.context),
 		);
-		await s.store.insert({ agent: "a2", session: "s2", model: null, location: ownFolder }, context);
-		assert.deepEqual((await row("a2"))?.location, { machine: "m1", folder: join(s.workRoot, s.n.pi, "s2") });
+		await s.store.insert({ agentThing: A2, session: S2, model: null, location: ownFolder }, context);
+		assert.deepEqual((await row(A2))?.location, { machine: "m1", folder: join(s.workRoot, s.n.pi, "s2") });
 	});
 });
 
@@ -140,26 +165,26 @@ describe("removing A", () => {
 	});
 
 	it("removes the worker's data first, then A's rows; a failing removal keeps them for the retry", async () => {
-		await s.store.insert({ agent: "a1", session: "s1", model: null, location: { kind: "nowhere" } }, context);
+		await s.store.insert({ agentThing: A1, session: S1, model: null, location: { kind: "nowhere" } }, context);
 		const runner = s.runners.at(-1)!;
-		runner.failing.add("s1");
-		await assert.rejects(s.store.remove({ agent: "a1" }, context));
-		assert.ok((await row("a1")) !== undefined);
-		runner.failing.delete("s1");
-		await s.store.remove({ agent: "a1" }, context);
-		assert.deepEqual([runner.removed, await row("a1")], [["s1"], undefined]);
+		runner.failing.add(ids.session("s1"));
+		await assert.rejects(s.store.remove({ agentThing: A1 }, context));
+		assert.ok((await row(A1)) !== undefined);
+		runner.failing.delete(ids.session("s1"));
+		await s.store.remove({ agentThing: A1 }, context);
+		assert.deepEqual([runner.removed, await row(A1)], [["s1"], undefined]);
 		// Again: nothing left to do.
-		await s.store.remove({ agent: "a1" }, context);
+		await s.store.remove({ agentThing: A1 }, context);
 		assert.deepEqual(runner.removed, ["s1"]);
 	});
 
 	it("leaves nothing a late report or choice could write", async () => {
-		await s.store.insert({ agent: "a1", session: "s1", model: null, location: { kind: "nowhere" } }, context);
-		await s.store.remove({ agent: "a1" }, context);
-		s.current.set("s1", "w1");
-		assert.equal(await report("s1", "w1", whole(1)), "gone");
-		await s.store.setModel({ agent: "a1", model: null }, context);
-		assert.equal(await row("a1"), undefined);
+		await s.store.insert({ agentThing: A1, session: S1, model: null, location: { kind: "nowhere" } }, context);
+		await s.store.remove({ agentThing: A1 }, context);
+		s.current.set(S1, "w1");
+		assert.equal(await report(S1, "w1", whole(1)), "gone");
+		await s.store.setModel({ agentThing: A1, model: null }, context);
+		assert.equal(await row(A1), undefined);
 	});
 });
 
@@ -231,7 +256,7 @@ describe("the fence", () => {
 		s.current.set(session, "w1");
 		for (let seq = 1; seq <= 5; seq++) assert.equal(await report(session, "w1", whole(seq, { busy: 1 })), "applied");
 		// The same worker's reporter started again (its facet reloaded): it counts from 1.
-		const restarted = whole(1, { busy: 0, wakeAt: 900 });
+		const restarted = whole(1, { busy: 0, wakeAt: ids.epochMs(900) });
 		assert.deepEqual(await s.store.report({ session, incarnation: "w1", report: restarted }, context), {
 			kind: "behind",
 			seq: 5,
@@ -251,7 +276,7 @@ describe("applying a report", () => {
 		const run = StatementSync.prototype.run;
 		const updates: string[] = [];
 		t.mock.method(StatementSync.prototype, "run", function (this: StatementSync, ...args: Parameters<typeof run>) {
-			if (this.sourceSQL.startsWith("UPDATE") && this.sourceSQL.includes("sessions.agents"))
+			if (this.sourceSQL.startsWith("UPDATE") && this.sourceSQL.includes("@earendil-works/p4-sessions.agents"))
 				updates.push(this.sourceSQL);
 			return run.apply(this, args);
 		});
@@ -266,7 +291,7 @@ describe("applying a report", () => {
 		s.current.set(session, "w1");
 		await report(session, "w1", whole(1, { busy: 2 }));
 		assert.equal((await row(agent))?.busy, 2);
-		await report(session, "w1", changes(2, { lastMessage: 5 }));
+		await report(session, "w1", changes(2, { lastMessageAt: ids.epochMs(5) }));
 		assert.equal((await row(agent))?.busy, 2);
 		await report(session, "w1", whole(3));
 		assert.equal((await row(agent))?.busy, 0);
@@ -279,14 +304,16 @@ describe("applying a report", () => {
 		await report(
 			session,
 			"w1",
-			whole(1, { conversations: [conversation("1", IDLE, 1), conversation("7", IDLE, 2)] }),
+			whole(1, {
+				conversations: [conversation(ids.conversation("1"), IDLE, 1), conversation(ids.conversation("7"), IDLE, 2)],
+			}),
 		);
-		await s.store.setModel({ agent, conversation: "7", model: null }, context);
+		await s.store.setModel({ agentThing: agent, conversation: ids.conversation("7"), model: null }, context);
 		assert.deepEqual(await conversations(agent), ["7", "1"]);
 		s.current.set(session, "w2");
-		await report(session, "w2", whole(1, { conversations: [conversation("1", IDLE, 3)] }));
+		await report(session, "w2", whole(1, { conversations: [conversation(ids.conversation("1"), IDLE, 3)] }));
 		assert.deepEqual(await conversations(agent), ["1"]);
-		assert.deepEqual((await s.store.settings.of.page({ agent }, 10, context)).items, []);
+		assert.deepEqual((await s.store.settings.ofAgentThing.page({ agentThing: agent }, 10, context)).items, []);
 	});
 
 	it("changes: upserts the named conversations, removes the ended ones with their choices", async () => {
@@ -294,36 +321,42 @@ describe("applying a report", () => {
 		const agent = await s.agentOf(session);
 		s.current.set(session, "w1");
 		await report(session, "w1", whole(1));
-		await report(session, "w1", changes(2, { conversations: [conversation("9", BUSY, 5)] }));
-		await s.store.setCompaction({ agent, conversation: "9", compaction: null }, context);
+		await report(session, "w1", changes(2, { conversations: [conversation(ids.conversation("9"), BUSY, 5)] }));
+		await s.store.setCompaction(
+			{ agentThing: agent, conversation: ids.conversation("9"), compaction: null },
+			context,
+		);
 		assert.deepEqual(await conversations(agent), ["9", "1"]);
-		await report(session, "w1", changes(3, { ended: ["9"] }));
+		await report(session, "w1", changes(3, { ended: [ids.conversation("9")] }));
 		assert.deepEqual(await conversations(agent), ["1"]);
-		assert.deepEqual((await s.store.settings.of.page({ agent }, 10, context)).items, []);
+		assert.deepEqual((await s.store.settings.ofAgentThing.page({ agentThing: agent }, 10, context)).items, []);
 	});
 
 	it("never writes a choice, and its times only move forward", async () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
-		const model = { provider: "p1", model: "m1", thinking: "high" } as const;
-		await s.store.setModel({ agent, model }, context);
-		await s.store.moveLocation({ agent, location: { machine: "m1", folder: "/w" } }, context);
+		const model = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m1"), thinking: "high" } as const;
+		await s.store.setModel({ agentThing: agent, model }, context);
+		await s.store.moveLocation(
+			{ agentThing: agent, location: { machine: ids.thing("m1", MachineV1), folder: ids.folder("/w") } },
+			context,
+		);
 		s.current.set(session, "w1");
-		await report(session, "w1", whole(1, { lastMessage: 20, answeredAt: 10 }));
-		await report(session, "w1", changes(2, { lastMessage: 5, answeredAt: 3 }));
+		await report(session, "w1", whole(1, { lastMessageAt: ids.epochMs(20), answeredAt: ids.epochMs(10) }));
+		await report(session, "w1", changes(2, { lastMessageAt: ids.epochMs(5), answeredAt: ids.epochMs(3) }));
 		const found = await row(agent);
 		assert.deepEqual(
-			[found?.model, found?.location, found?.lastMessage, found?.answeredAt],
-			[model, { machine: "m1", folder: "/w" }, 20, 10],
+			[found?.model, found?.location, found?.lastMessageAt, found?.answeredAt],
+			[model, { machine: ids.thing("m1", MachineV1), folder: ids.folder("/w") }, 20, 10],
 		);
 	});
 
 	it("keeps the next wake (none: 0); pending while at work or a wake is set", async () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
-		const pending = async () => (await s.store.agents.pending.page({}, 10, context)).items.map((r) => r.agent);
+		const pending = async () => (await s.store.agents.pending.page({}, 10, context)).items.map((r) => r.agentThing);
 		s.current.set(session, "w1");
-		await report(session, "w1", whole(1, { busy: 1, wakeAt: 500 }));
+		await report(session, "w1", whole(1, { busy: 1, wakeAt: ids.epochMs(500) }));
 		assert.deepEqual([(await row(agent))?.wakeAt, await pending()], [500, [agent]]);
 		await report(session, "w1", changes(2, { busy: 0 }));
 		assert.deepEqual(await pending(), [agent], "a wake set keeps it pending");
@@ -339,14 +372,14 @@ describe("choices", () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		await s.store.setCompaction(
-			{ agent, conversation: MAIN_CONVERSATION, compaction: { reserveTokens: 100 } },
+			{ agentThing: agent, conversation: MAIN_CONVERSATION, compaction: { reserveTokens: 100 } },
 			context,
 		);
-		assert.deepEqual((await s.store.settings.of.page({ agent }, 10, context)).items, [
+		assert.deepEqual((await s.store.settings.ofAgentThing.page({ agentThing: agent }, 10, context)).items, [
 			{ conversation: MAIN_CONVERSATION, compaction: { reserveTokens: 100 } },
 		]);
-		await s.store.setCompaction({ agent, conversation: MAIN_CONVERSATION, compaction: null }, context);
-		assert.deepEqual((await s.store.settings.of.page({ agent }, 10, context)).items, [
+		await s.store.setCompaction({ agentThing: agent, conversation: MAIN_CONVERSATION, compaction: null }, context);
+		assert.deepEqual((await s.store.settings.ofAgentThing.page({ agentThing: agent }, 10, context)).items, [
 			{ conversation: MAIN_CONVERSATION, compaction: null },
 		]);
 	});
@@ -354,28 +387,36 @@ describe("choices", () => {
 	it("refuse a conversation the worker never reported; the main one is always there", async () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
-		await assert.rejects(s.store.setModel({ agent, conversation: "5", model: null }, context), /no conversation 5/);
-		await s.store.setModel({ agent, conversation: MAIN_CONVERSATION, model: null }, context);
+		await assert.rejects(
+			s.store.setModel({ agentThing: agent, conversation: ids.conversation("5"), model: null }, context),
+			/no conversation 5/,
+		);
+		await s.store.setModel({ agentThing: agent, conversation: MAIN_CONVERSATION, model: null }, context);
 	});
 
 	it("drop a conversation's move with null: it follows its owner again", async () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
-		const at = { machine: "m1", folder: "/w" };
-		await s.store.moveLocation({ agent, conversation: MAIN_CONVERSATION, location: at }, context);
-		assert.deepEqual((await s.store.settings.of.page({ agent }, 10, context)).items, [
+		const at = { machine: ids.thing("m1", MachineV1), folder: ids.folder("/w") };
+		await s.store.moveLocation({ agentThing: agent, conversation: MAIN_CONVERSATION, location: at }, context);
+		assert.deepEqual((await s.store.settings.ofAgentThing.page({ agentThing: agent }, 10, context)).items, [
 			{ conversation: MAIN_CONVERSATION, location: at },
 		]);
-		await s.store.moveLocation({ agent, conversation: MAIN_CONVERSATION, location: null }, context);
-		assert.deepEqual((await s.store.settings.of.page({ agent }, 10, context)).items, []);
+		await s.store.moveLocation({ agentThing: agent, conversation: MAIN_CONVERSATION, location: null }, context);
+		assert.deepEqual((await s.store.settings.ofAgentThing.page({ agentThing: agent }, 10, context)).items, []);
 	});
 });
 
 describe("the things a choice names", () => {
-	const at = (machine: string) => ({ machine, folder: "/w" });
-	const model = (provider: string) => ({ provider, model: "m", thinking: "off" as const });
-	/** The stored choices naming one of `things` (A's and the conversations', by machine and by provider), sorted. */
-	const naming = async (things: string[]) => {
+	const at = (machine: string) => ({ machine: ids.thing(machine, MachineV1), folder: ids.folder("/w") });
+	const model = (provider: string) => ({
+		provider: ids.thing(provider, ModelProviderV1),
+		model: ids.model("m"),
+		thinking: "off" as const,
+	});
+	/** The stored choices naming one of `named` (A's and the conversations', by machine and by provider), sorted. */
+	const naming = async (named: string[]) => {
+		const things = named.map((thing) => ids.thing(thing));
 		const lines: string[] = [];
 		for (const [where, queries] of [
 			["a", s.store.agentChoices],
@@ -393,12 +434,12 @@ describe("the things a choice names", () => {
 
 	it("follow every write of a model or a location: A's insert, the defaults, a conversation's own, a drop", async () => {
 		await s.store.insert(
-			{ agent: "a1", session: "s1", model: model("p1"), location: { kind: "at", location: at("m1") } },
+			{ agentThing: A1, session: S1, model: model("p1"), location: { kind: "at", location: at("m1") } },
 			context,
 		);
 		assert.deepEqual(await naming(["m1", "p1"]), ["a s1 location m1", "a s1 model p1"]);
-		await s.store.setModel({ agent: "a1", model: model("p2") }, context);
-		await s.store.moveLocation({ agent: "a1", location: at("m2") }, context);
+		await s.store.setModel({ agentThing: A1, model: model("p2") }, context);
+		await s.store.moveLocation({ agentThing: A1, location: at("m2") }, context);
 		assert.deepEqual(await naming(["m1", "p1"]), [], "A's defaults no longer name what they named before");
 		assert.deepEqual(
 			await naming(["m2", "p2"]),
@@ -406,18 +447,18 @@ describe("the things a choice names", () => {
 			"A's defaults name the machine and the provider they were set to",
 		);
 		// A conversation's own choices: a compaction set later keeps the names its location and model stored.
-		await s.store.moveLocation({ agent: "a1", conversation: MAIN_CONVERSATION, location: at("m1") }, context);
-		await s.store.setModel({ agent: "a1", conversation: MAIN_CONVERSATION, model: model("p1") }, context);
-		await s.store.setCompaction({ agent: "a1", conversation: MAIN_CONVERSATION, compaction: null }, context);
+		await s.store.moveLocation({ agentThing: A1, conversation: MAIN_CONVERSATION, location: at("m1") }, context);
+		await s.store.setModel({ agentThing: A1, conversation: MAIN_CONVERSATION, model: model("p1") }, context);
+		await s.store.setCompaction({ agentThing: A1, conversation: MAIN_CONVERSATION, compaction: null }, context);
 		assert.deepEqual(
 			await naming(["m1", "p1"]),
 			["c s1 location m1", "c s1 model p1"],
 			"a conversation's own choices name their machine and provider",
 		);
 		// A dropped move and a cleared model name nothing.
-		await s.store.moveLocation({ agent: "a1", conversation: MAIN_CONVERSATION, location: null }, context);
-		await s.store.setModel({ agent: "a1", conversation: MAIN_CONVERSATION, model: null }, context);
-		await s.store.setModel({ agent: "a1", model: null }, context);
+		await s.store.moveLocation({ agentThing: A1, conversation: MAIN_CONVERSATION, location: null }, context);
+		await s.store.setModel({ agentThing: A1, conversation: MAIN_CONVERSATION, model: null }, context);
+		await s.store.setModel({ agentThing: A1, model: null }, context);
 		assert.deepEqual(await naming(["m1", "p1", "p2"]), []);
 		assert.deepEqual(await naming(["m2"]), ["a s1 location m2"]);
 	});
@@ -426,35 +467,41 @@ describe("the things a choice names", () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		s.current.set(session, "w1");
-		const conversations = [conversation(MAIN_CONVERSATION), conversation("2")];
+		const conversations = [conversation(MAIN_CONVERSATION), conversation(ids.conversation("2"))];
 		assert.equal(await report(session, "w1", whole(1, { conversations })), "applied");
-		await s.store.moveLocation({ agent, conversation: "2", location: at("m1") }, context);
+		await s.store.moveLocation(
+			{ agentThing: agent, conversation: ids.conversation("2"), location: at("m1") },
+			context,
+		);
 		assert.deepEqual(await naming(["m1"]), [`c ${session} location m1`]);
-		assert.equal(await report(session, "w1", changes(2, { ended: ["2"] })), "applied");
+		assert.equal(await report(session, "w1", changes(2, { ended: [ids.conversation("2")] })), "applied");
 		assert.deepEqual(await naming(["m1"]), []);
-		await s.store.moveLocation({ agent, location: at("m1") }, context);
-		await s.store.remove({ agent }, context);
+		await s.store.moveLocation({ agentThing: agent, location: at("m1") }, context);
+		await s.store.remove({ agentThing: agent }, context);
 		assert.deepEqual(await naming(["m1"]), []);
 	});
 
 	it("are read by session too: A's rows of sessions, their conversations' choices by agent", async () => {
 		await s.store.insert(
-			{ agent: "a1", session: "s1", model: model("p1"), location: { kind: "at", location: at("m1") } },
+			{ agentThing: A1, session: S1, model: model("p1"), location: { kind: "at", location: at("m1") } },
 			context,
 		);
 		await s.store.insert(
-			{ agent: "a2", session: "s2", model: model("p1"), location: { kind: "at", location: at("m2") } },
+			{ agentThing: A2, session: S2, model: model("p1"), location: { kind: "at", location: at("m2") } },
 			context,
 		);
-		await s.store.moveLocation({ agent: "a1", conversation: MAIN_CONVERSATION, location: at("m1") }, context);
-		const rows = await s.store.agentChoices.ofSessions.page({ sessions: ["s1", "s2", "elsewhere"] }, 10, context);
+		await s.store.moveLocation({ agentThing: A1, conversation: MAIN_CONVERSATION, location: at("m1") }, context);
+		const workspaces = [S1, S2, ids.workspace("elsewhere")];
+		const rows = await s.store.agentChoices.ofWorkspaces.page({ workspaces }, 10, context);
 		assert.deepEqual(
-			rows.items.map(({ session, agent, machine, provider }) => `${session} ${agent} ${machine} ${provider}`),
+			rows.items.map(
+				({ session, agentThing, machine, provider }) => `${session} ${agentThing} ${machine} ${provider}`,
+			),
 			["s1 a1 m1 p1", "s2 a2 m2 p1"],
 		);
-		const own = await s.store.settingChoices.ofAgents.page({ agents: ["a1", "a2"] }, 10, context);
+		const own = await s.store.settingChoices.ofAgentThings.page({ agentThings: [A1, A2] }, 10, context);
 		assert.deepEqual(
-			own.items.map(({ agent, machine, provider }) => `${agent} ${machine} ${provider}`),
+			own.items.map(({ agentThing, machine, provider }) => `${agentThing} ${machine} ${provider}`),
 			["a1 m1 "],
 		);
 	});

@@ -48,7 +48,17 @@ import {
 import { createPlugins, type PluginsError, type PluginsState, type RolloutStep } from "@earendil-works/chord/plugins";
 import { type PageAssets, pageScripts, WEB_PREFIX, webSurface } from "@earendil-works/chord/surfaces";
 import * as v1 from "@earendil-works/p4/v1";
-import { reportError, Server, type ServerBase, Session, until } from "@earendil-works/p4/v1";
+import {
+	type EpochMs,
+	epochNow,
+	epochOf,
+	type PluginName,
+	reportError,
+	Server,
+	type ServerBase,
+	Session,
+	until,
+} from "@earendil-works/p4/v1";
 import * as v1server from "@earendil-works/p4/v1/server";
 import {
 	LinkOpened,
@@ -231,7 +241,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		const failures = new PluginFailures();
 		const records = await ApplyRecords.open(dataDir, (error) => options.onError({ kind: "apply_record", error }));
 		closers.push(() => records.written());
-		// Every call into the plugins component goes through this one, so `control.plugins` sees every discovery.
+		// Every call into the plugins component goes through this one, so `ControlPlugins` sees every discovery.
 		const plugins = new ObservedPlugins(
 			createPlugins(
 				{
@@ -274,7 +284,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 							page: { entry: WEB_ENTRY, build: () => web.build() },
 							bootstrap: options.bases.bootstrap,
 							worker: options.worker,
-							since: performance.timeOrigin,
+							// The process clock's origin: when this process started, as ms since the epoch.
+							loadedAt: epochOf(performance.timeOrigin),
 							report: (base, error) => options.onError({ kind: "base", base, error }),
 						},
 						own.context,
@@ -288,16 +299,16 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				// Admission decides; a worker never reaches another session's worker.
 				authorize: () => true,
 				admit: admitRoute,
-				// Through the recovery: a restart the runner asks waits for the start the route resolves, and runs once that
-				// start settled (its link greeted, or its start failed, was refused or closed first), against that start only.
-				// The route must await `recovery.resolve`'s own promise: no `async` wrapper here, or the recovery's
-				// reaction to it would run before the route's.
+				// Through the recovery: a restart the runner asks waits for the start the route resolves, and runs once
+				// that start settled (its link greeted, or its start failed, was refused or closed first), against that
+				// start only. The route must await `recovery.resolve`'s own promise: no `async` wrapper here, or the
+				// recovery's reaction to it would run before the route's.
 				resolve: (address, routing) =>
 					recovery.resolve(address, async () => {
 						const started = await startWorker(used, address, routing);
 						return {
-							...current.track(address.params.id, started.link),
-							principal: workerPrincipal(address.params.id),
+							...current.track(address.params.session, started.link),
+							principal: workerPrincipal(address.params.session),
 							trusted: true,
 							// On the runner's own object: its `refused` may be a method.
 							refused: () => started.refused(),
@@ -376,7 +387,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		answering.runner = used;
 		listening = await Promise.race([http.listening(context), unheard.promise]);
 		starting = false;
-		answering.status = { kind: "running", port: listening.port, version: options.version, startedAt: Date.now() };
+		answering.status = { kind: "running", port: listening.port, version: options.version, startedAt: epochNow() };
 		answering.host = host;
 		return { dataDir, port: listening.port, runtime, runner: used, plugins: plugins.state, close };
 	} catch (error) {
@@ -511,7 +522,7 @@ async function closeAll(closers: readonly ((context: Context) => Promise<void> |
 type Answering = {
 	status:
 		| { readonly kind: "starting" }
-		| { readonly kind: "running"; readonly port: number; readonly version: string; readonly startedAt: number };
+		| { readonly kind: "running"; readonly port: number; readonly version: string; readonly startedAt: EpochMs };
 	host: Host<P4Principal> | undefined;
 	runner: UsedRunner | undefined;
 };
@@ -591,9 +602,11 @@ function linkOpened(
 	request: HttpRequest,
 	close: () => void,
 ): (() => void) | undefined {
-	const ends: { readonly plugin: string; readonly end: () => void }[] = [];
-	for (const { plugin, value } of table) {
-		const end = isolated(plugin, () => value(request, close));
+	const ends: { readonly plugin: PluginName; readonly end: () => void }[] = [];
+	for (const item of table) {
+		// Chord's registry rows name their plugin as text: its package name.
+		const plugin = item.plugin as PluginName;
+		const end = isolated(plugin, () => item.value(request, close));
 		if (end !== undefined) ends.push({ plugin, end });
 	}
 	return ends.length === 0 ? undefined : disposerOf(ends);
@@ -603,14 +616,14 @@ function linkOpened(
  * The disposer of a link's hooks: each one's `end`, on its own. Made apart from `linkOpened`, whose scope holds the
  * request: a closure there would keep the request for as long as the link stays open.
  */
-function disposerOf(ends: readonly { readonly plugin: string; readonly end: () => void }[]): () => void {
+function disposerOf(ends: readonly { readonly plugin: PluginName; readonly end: () => void }[]): () => void {
 	return () => {
 		for (const { plugin, end } of ends) isolated(plugin, end);
 	};
 }
 
 /** `run`'s result, or `undefined` when it threw: reported as `plugin`'s link hook failing. */
-function isolated<T>(plugin: string, run: () => T): T | undefined {
+function isolated<T>(plugin: PluginName, run: () => T): T | undefined {
 	try {
 		return run();
 	} catch (error) {
@@ -629,7 +642,7 @@ function isolated<T>(plugin: string, run: () => T): T | undefined {
 export function admitRoute(principal: P4Principal, address: Address<typeof Session>, self: AdmitSelf) {
 	if (principal.kind === "server") return constant(allow(null));
 	if (principal.kind === "worker") return constant(deny("a worker reaches no other session's worker"));
-	const agent = self.get(SessionAccess, { session: address.params.id, caller: callerKey(principal) });
+	const agent = self.get(SessionAccess, { session: address.params.session, callerKey: callerKey(principal) });
 	return self.derive([agent.answer], ([answer]) =>
 		answer === null ? deny("no access to this session") : allow(null),
 	);

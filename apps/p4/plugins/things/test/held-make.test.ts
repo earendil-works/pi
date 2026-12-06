@@ -15,29 +15,35 @@ import {
 	type P4Principal,
 	type Reference,
 	until,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
 import type { AgentMake, HeldThing } from "../contract.worker.ts";
 import { makeAsAgent, makeThrough } from "../held-make.ts";
 import { makeTick } from "../makes.ts";
+import { NO_PARENT } from "../tables.ts";
 import { Workspace } from "../workspace.ts";
 import { Remote } from "./devices.ts";
 import { Board } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
-let team: string;
+let team: WorkspaceId;
 
 beforeEach(async () => {
 	w = await world(context);
 	store = await w.host.get(ThingsStore, {}, context);
-	const pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
-	team = await store.makeWorkspace({ kind: "things.plain", workspace: pi, name: "Team", input: {}, by: BY }, context);
+	const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
+	team = await store.makeWorkspace(
+		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
+		context,
+	);
 });
 
 afterEach(() => w.close(context));
@@ -64,12 +70,12 @@ function holding<T>(
 }
 
 /** The boards linked in Team. */
-const boards = () => w.rows("links").filter((row) => row.workspace === team && row.of === Board.name);
+const boards = () => w.rows("links").filter((row) => row.workspace === team && row.kind === Board.name);
 
 describe("a make through a held `Workspace`", () => {
 	it("makes as the holder where their `makes` offers the kind, and is refused `forbidden` where it offers nothing", async () => {
 		const id = await store.createPerson({ name: "Ada", madeBy: BY }, context);
-		const ada: P4Principal = { kind: "person", id, name: "Ada" };
+		const ada: P4Principal = { kind: "person", person: id, name: "Ada" };
 		await store.putParty({ workspace: team, party: { kind: "person", person: id }, source: BY }, context);
 		const refusal = await holding(ada, (ref, ctx) =>
 			makeThrough(ref, Board, { name: "Plan", input: {} }, ctx).then(
@@ -91,9 +97,9 @@ describe("a make through a held `Workspace`", () => {
 	});
 
 	it("as an agent, answers only once the published held list has the new thing", async () => {
-		await mayMakeBoards({ kind: "agent", session: "s1" });
+		await mayMakeBoards({ kind: "agent", session: ids.session("s1") });
 		const list = new HeldList([]);
-		await holding({ kind: "worker", session: "s1" }, async (ref, ctx) => {
+		await holding({ kind: "worker", session: ids.session("s1") }, async (ref, ctx) => {
 			await until(ref.state, () => ref.makeThing !== undefined, within("Make", ctx));
 			let answered = false;
 			const making = makeAsAgent(ref, list, Board, { name: "Plan", input: {} }, ctx).then((made) => {

@@ -11,17 +11,20 @@
 import {
 	and,
 	type Context,
-	defineTable,
+	EpochMs,
+	epochNow,
+	epochPlus,
 	eq,
 	type FacetHost,
 	inArray,
-	int,
 	json,
 	lt,
 	oneOf,
 	P4Principal,
+	PersonId,
 	query,
 	reportError,
+	SignInId,
 	sleep,
 	str,
 	TOKEN_PROTOCOL,
@@ -39,11 +42,12 @@ import {
 import { SignOuts } from "../things/contract.server.ts";
 import { SignIns } from "./contract.server.ts";
 import { signInOf } from "./contract.ts";
+import { signInPlugin } from "./plugin.ts";
 
 /** How long a sign-in lives unused: 400 days. */
 const SIGN_IN_IDLE_MS = 400 * 24 * 60 * 60_000;
 
-/** How often a sign-in's `lastUsed` is written at most: once a minute. */
+/** How often a sign-in's `lastUsedAt` is written at most: once a minute. */
 const TOUCH_MS = 60_000;
 
 /** How long a URL token is valid: 60 s (a link is followed at once: a decided bound). */
@@ -57,30 +61,30 @@ export const URL_TOKEN_PARAM = "p4-token";
  * last used, and the person it signs in, by which `rows.ofPersonByLastUse` finds it (last used, latest first, then
  * id).
  */
-export const SignInsTable = defineTable("sign-in.sign-ins", {
+export const SignInsTable = signInPlugin.table("sign-ins", {
 	version: 1,
 	columns: {
-		id: str(),
+		signIn: SignInId,
 		hash: str(),
 		provider: str(),
 		subject: str(),
 		label: str(),
 		kind: json(oneOf("browser", "device"), { version: 1 }),
 		principal: json(P4Principal, { version: 1 }),
-		person: str(),
-		created: int(),
-		lastUsed: int(),
+		person: PersonId,
+		createdAt: EpochMs,
+		lastUsedAt: EpochMs,
 	},
-	key: ["id"],
+	key: ["signIn"],
 	indexes: {
-		by_person_last_used: ["person", "lastUsed", "id"],
-		by_identity: ["provider", "subject", "id"],
-		by_last_used: ["lastUsed", "id"],
+		by_person_last_used: ["person", "lastUsedAt", "signIn"],
+		by_identity: ["provider", "subject", "signIn"],
+		by_last_used: ["lastUsedAt", "signIn"],
 	},
 });
 
 /** A single-use URL token not yet used: its sign-in, path and end. */
-type UrlToken = { readonly signIn: string; readonly path: string; readonly expires: number };
+type UrlToken = { readonly signIn: SignInId; readonly path: string; readonly expiresAt: EpochMs };
 
 /** Serves `SignIns` on `host`, its authenticator, its link check and its sign-outs (`SignOuts`). */
 export function serveSignIns(host: FacetHost<P4Principal>): void {
@@ -93,17 +97,17 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 		const earliest = self.query(
 			table,
 			query(SignInsTable)
-				.orderBy((r) => r.lastUsed, "asc")
-				.orderBy((r) => r.id, "asc"),
+				.orderBy((r) => r.lastUsedAt, "asc")
+				.orderBy((r) => r.signIn, "asc"),
 			1,
 		);
-		/** Sign-ins `ids`, whose rows a commit deleted: their open links closed. */
-		const closeLinks = (ids: readonly string[]): null => {
-			for (const id of ids) runtime.value.closeLinks(id);
+		/** Sign-ins `signIns`, whose rows a commit deleted: their open links closed. */
+		const closeLinks = (signIns: readonly SignInId[]): null => {
+			for (const signIn of signIns) runtime.value.closeLinks(signIn);
 			return null;
 		};
-		/** Sign-in `id`'s row now (one keyed read of committed state), `undefined` once it ended. */
-		const rowOf = (id: string, context: Context) => table.get({ id }, context);
+		/** Sign-in `signIn`'s row now (one keyed read of committed state), `undefined` once it ended. */
+		const rowOf = (signIn: SignInId, context: Context) => table.get({ signIn }, context);
 		// The object's own context, set in the turn it goes live: the link check (a hook without one) reads under it.
 		let live: Context | undefined;
 		self.onLive(async (ctx) => {
@@ -121,21 +125,22 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 		const retireIdle = async (ctx: Context): Promise<void> => {
 			for (;;) {
 				const [first] = await until(earliest, (rows) => rows.length > 0, ctx);
-				const now = Date.now();
-				const due = first!.lastUsed + SIGN_IN_IDLE_MS;
+				const now = epochNow();
+				const due = first!.lastUsedAt + SIGN_IN_IDLE_MS;
 				// Not due yet: wait until it is, then look again (a use meanwhile moved it later).
 				if (due >= now) {
 					await sleep(due - now + 1, ctx);
 					continue;
 				}
 				const ended = await self.tx(async (tx) => {
-					const gone: string[] = [];
+					const gone: SignInId[] = [];
 					const dueRows = query(SignInsTable)
-						.where((r) => lt(r.lastUsed, now - SIGN_IN_IDLE_MS))
-						.orderBy((r) => r.lastUsed, "asc")
-						.orderBy((r) => r.id, "asc");
-					for await (const { id } of tx.rows(table, dueRows)) gone.push(id);
-					for (const id of gone) tx.delete(table, { id });
+						// Compared as numbers: the bound is a time less a span.
+						.where((r) => lt<number>(r.lastUsedAt, now - SIGN_IN_IDLE_MS))
+						.orderBy((r) => r.lastUsedAt, "asc")
+						.orderBy((r) => r.signIn, "asc");
+					for await (const { signIn } of tx.rows(table, dueRows)) gone.push(signIn);
+					for (const signIn of gone) tx.delete(table, { signIn });
 					return gone;
 				}, ctx);
 				closeLinks(ended);
@@ -148,37 +153,37 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 		 * write.
 		 */
 		const authenticate = async (token: string, context: Context): Promise<P4Principal | undefined> => {
-			const id = idOf(token);
-			// A trust boundary: `id` is the client's; the keyed read finds only a sign-in of that id.
-			if (id === undefined) return undefined;
+			const signIn = idOf(token);
+			// A trust boundary: `signIn` is the client's; the keyed read finds only a sign-in of that id.
+			if (signIn === undefined) return undefined;
 			const found = await self.tx(async (tx) => {
-				const now = Date.now();
-				const use = useOf(token, id, await tx.get(table, { id }), now);
-				if (use.kind === "idle") tx.delete(table, { id });
-				if (use.kind === "signed-in" && use.touch) tx.update(table, { id }, { lastUsed: now });
+				const now = epochNow();
+				const use = useOf(token, signIn, await tx.get(table, { signIn }), now);
+				if (use.kind === "idle") tx.delete(table, { signIn });
+				if (use.kind === "signed-in" && use.touch) tx.update(table, { signIn }, { lastUsedAt: now });
 				return use;
 			}, context);
-			if (found.kind === "idle") closeLinks([id]);
+			if (found.kind === "idle") closeLinks([signIn]);
 			return found.kind === "signed-in" ? found.principal : undefined;
 		};
-		const revokeOf = async (persons: readonly string[], ctx: Context): Promise<null> => {
-			const ids = await self.tx(async (tx) => {
-				const gone: string[] = [];
+		const revokeOf = async (persons: readonly PersonId[], ctx: Context): Promise<null> => {
+			const signIns = await self.tx(async (tx) => {
+				const gone: SignInId[] = [];
 				const theirs = query(SignInsTable)
 					.where((r) => inArray(r.person, persons))
 					.orderBy((r) => r.person, "desc")
-					.orderBy((r) => r.lastUsed, "desc")
-					.orderBy((r) => r.id, "desc");
-				for await (const { id } of tx.rows(table, theirs)) gone.push(id);
+					.orderBy((r) => r.lastUsedAt, "desc")
+					.orderBy((r) => r.signIn, "desc");
+				for await (const { signIn } of tx.rows(table, theirs)) gone.push(signIn);
 				tx.deleteWhere(table, (r) => inArray(r.person, persons));
 				return gone;
 			}, ctx);
-			return closeLinks(ids);
+			return closeLinks(signIns);
 		};
 		// The requests this attempt signed in with a URL token, with their sign-in (weakly: each lives as long as its
 		// request): a URL token is used up at its authentication, so the link check can't read its sign-in off it
 		// again.
-		const byUrlToken = new WeakMap<HttpRequest, string>();
+		const byUrlToken = new WeakMap<HttpRequest, SignInId>();
 		self.contribute(Authenticators, async (request, context) => {
 			const url = urlTokenOf(request, urlTokens);
 			if (url !== undefined) {
@@ -198,16 +203,16 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 		// whose sign-in is gone, or a URL token this attempt did not take (URL tokens don't outlive their attempt).
 		// Another authenticator's token (a test server's own, of another shape) is left alone.
 		self.contribute(LinkOpened, (request, close) => {
-			const id = request.query.has(URL_TOKEN_PARAM) ? byUrlToken.get(request) : idOf(requestToken(request));
-			if (id === undefined) {
+			const signIn = request.query.has(URL_TOKEN_PARAM) ? byUrlToken.get(request) : idOf(requestToken(request));
+			if (signIn === undefined) {
 				if (request.query.has(URL_TOKEN_PARAM)) close();
 				return undefined;
 			}
-			void rowOf(id, live!).then(
+			void rowOf(signIn, live!).then(
 				(row) => {
 					if (row === undefined) close();
 				},
-				(error: unknown) => reportError(`sign-in: ${id}: the link check`, error, live!),
+				(error: unknown) => reportError(`sign-in: ${signIn}: the link check`, error, live!),
 			);
 			return undefined;
 		});
@@ -220,62 +225,63 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 				{ map: ({ hash: _hash, person: _person, ...shown }) => shown },
 				{
 					// Index `by_person_last_used`, walked backwards: one person's, the latest used first, then by id
-					// (descending, so one walk serves both). `lastUsed` is written at most once a minute.
-					ofPersonByLastUse: ({ person }: { person: string }) =>
+					// (descending, so one walk serves both). `lastUsedAt` is written at most once a minute.
+					ofPersonByLastUse: ({ person }: { person: PersonId }) =>
 						query(SignInsTable)
 							.where((r) => eq(r.person, person))
-							.orderBy((r) => r.lastUsed, "desc")
-							.orderBy((r) => r.id, "desc"),
+							.orderBy((r) => r.lastUsedAt, "desc")
+							.orderBy((r) => r.signIn, "desc"),
 					// Index `by_identity`: one identity's.
 					ofIdentity: ({ provider, subject }: { provider: string; subject: string }) =>
 						query(SignInsTable)
 							.where((r) => and(eq(r.provider, provider), eq(r.subject, subject)))
-							.orderBy((r) => r.id, "asc"),
+							.orderBy((r) => r.signIn, "asc"),
 					// The key: every sign-in.
 					all: (_args: Record<never, never>) => query(SignInsTable),
 				},
 			),
-			issue: async ({ person, provider, subject, label, kind }, ctx) => {
-				const id = newToken(12);
+			issue: async ({ person, name, provider, subject, label, kind }, ctx) => {
+				// A sign-in's id is made here.
+				const signIn = newToken(12) as SignInId;
 				const secret = newToken(32);
-				const now = Date.now();
+				const now = epochNow();
 				const hash = hashToken(secret);
-				const signedIn: P4Principal = { kind: "person", id: person.id, name: person.name, signIn: id };
+				const signedIn: P4Principal = { kind: "person", person, name, signIn };
 				await self.tx(async (tx) => {
 					tx.put(table, {
-						id,
+						signIn,
 						hash,
 						provider,
 						subject,
 						label,
 						kind,
 						principal: signedIn,
-						person: person.id,
-						created: now,
-						lastUsed: now,
+						person,
+						createdAt: now,
+						lastUsedAt: now,
 					});
 					return null;
 				}, ctx);
-				return { id, token: `${id}.${secret}` };
+				return { signIn, token: `${signIn}.${secret}` };
 			},
 			verify: async (token, ctx) => (await authenticate(token, ctx)) ?? null,
-			revoke: async ({ person, id }, ctx) => {
+			revoke: async ({ person, signIn }, ctx) => {
 				// The check and the delete in one transaction: of two revokes at once, only the one that deleted the
 				// row says it ended one.
 				const ended = await self.tx(async (tx) => {
-					if ((await tx.get(table, { id }))?.person !== person) return false;
-					tx.delete(table, { id });
+					if ((await tx.get(table, { signIn }))?.person !== person) return false;
+					tx.delete(table, { signIn });
 					return true;
 				}, ctx);
-				if (ended) closeLinks([id]);
+				if (ended) closeLinks([signIn]);
 				return ended;
 			},
 			revokeOf: async ({ persons }, ctx) => revokeOf(persons, ctx),
 			urlToken: async ({ signIn, path }) => {
-				const now = Date.now();
+				const now = epochNow();
 				sweep(urlTokens, now);
 				const token = newToken();
-				urlTokens.set(hashToken(token), { signIn, path, expires: now + URL_TOKEN_MS });
+				urlTokens.set(hashToken(token), { signIn, path, expiresAt: epochPlus(now, URL_TOKEN_MS) });
 				return { url: `${path}?${URL_TOKEN_PARAM}=${token}` };
 			},
 		};
@@ -294,7 +300,7 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
  * `Object.getOwnPropertyDescriptors`) keeps it too: the mark tells this plugin's principals from another
  * authenticator's, it is no test of the object's identity.
  */
-const ISSUED: unique symbol = Symbol.for("@earendil-works/p4-sign-in.issued");
+const ISSUED: unique symbol = Symbol.for(signInPlugin.id("issued"));
 
 /** A principal this plugin's authenticator signed a request in as: `ISSUED`'s mark on it. */
 type Issued = P4Principal & { readonly [ISSUED]?: true };
@@ -310,10 +316,10 @@ export function issuedHere(principal: P4Principal): boolean {
 }
 
 /** A sign-in's row as the authenticator reads it: its hash, principal and last use. */
-type SignInRow = { readonly hash: string; readonly principal: P4Principal; readonly lastUsed: number };
+type SignInRow = { readonly hash: string; readonly principal: P4Principal; readonly lastUsedAt: EpochMs };
 
 /**
- * What a use of `token` (naming sign-in `id`, whose row is `row`) at `now` is: no sign-in (none of that id, or another
+ * What a use of `token` (naming sign-in `signIn`, whose row is `row`) at `now` is: no sign-in (none of that id, or another
  * secret), one unused too long (it ends), or its principal, with its last use written when that is a minute old.
  */
 type Use =
@@ -322,14 +328,14 @@ type Use =
 	| { readonly kind: "signed-in"; readonly principal: P4Principal; readonly touch: boolean };
 
 /** What a use of `token` is (see `Use`). */
-function useOf(token: string, id: string, row: SignInRow | undefined, now: number): Use {
-	if (row === undefined || !matchesHash(token.slice(id.length + 1), row.hash)) return { kind: "none" };
-	if (now - row.lastUsed > SIGN_IN_IDLE_MS) return { kind: "idle" };
-	return { kind: "signed-in", principal: row.principal, touch: now - row.lastUsed > TOUCH_MS };
+function useOf(token: string, signIn: SignInId, row: SignInRow | undefined, now: EpochMs): Use {
+	if (row === undefined || !matchesHash(token.slice(signIn.length + 1), row.hash)) return { kind: "none" };
+	if (now - row.lastUsedAt > SIGN_IN_IDLE_MS) return { kind: "idle" };
+	return { kind: "signed-in", principal: row.principal, touch: now - row.lastUsedAt > TOUCH_MS };
 }
 
 /** The id of the sign-in a token names (`signInOf`), none without a token. */
-function idOf(token: string | undefined): string | undefined {
+function idOf(token: string | undefined): SignInId | undefined {
 	return token === undefined ? undefined : signInOf(token);
 }
 
@@ -351,10 +357,10 @@ function requestToken(request: HttpRequest): string | undefined {
  * The sign-in a URL token in `request` names, used up now (only for the path it was issued for, before it expired);
  * `undefined` without one. Expired ones are dropped at each issue and use.
  */
-function urlTokenOf(request: HttpRequest, tokens: Map<string, UrlToken>): string | undefined {
+function urlTokenOf(request: HttpRequest, tokens: Map<string, UrlToken>): SignInId | undefined {
 	const token = request.query.get(URL_TOKEN_PARAM);
 	if (token === null) return undefined;
-	const now = Date.now();
+	const now = epochNow();
 	sweep(tokens, now);
 	const hash = hashToken(token);
 	const found = tokens.get(hash);
@@ -364,10 +370,10 @@ function urlTokenOf(request: HttpRequest, tokens: Map<string, UrlToken>): string
 }
 
 /** Drops the URL tokens expired by `now`: memory holds only the last 60 s. */
-function sweep(tokens: Map<string, UrlToken>, now: number): void {
+function sweep(tokens: Map<string, UrlToken>, now: EpochMs): void {
 	// Kept in the order issued, each valid the same 60 s: the expired ones come first.
-	for (const [hash, { expires }] of tokens) {
-		if (expires > now) return;
+	for (const [hash, { expiresAt }] of tokens) {
+		if (expiresAt > now) return;
 		tokens.delete(hash);
 	}
 }

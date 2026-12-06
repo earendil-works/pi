@@ -3,6 +3,7 @@
 // tracker of answers on screen and the host's quote (when it quotes into a composer); and the hook a row reads one
 // live slice with (it re-renders at the frames that change that slice alone).
 
+import type { ConversationKey, SessionId } from "@earendil-works/p4/v1";
 import { createContext, useContext, useSyncExternalStore } from "react";
 import type { Quote } from "./contract.web.ts";
 import type { ConversationModel } from "./conversation-model.ts";
@@ -12,8 +13,8 @@ import type { ShownTracker } from "./shown.ts";
 /** A transcript's shared parts (see the file's head). */
 export type TranscriptShared = {
 	readonly model: ConversationModel;
-	readonly session: string;
-	readonly conversation: string;
+	readonly session: SessionId;
+	readonly conversation: ConversationKey;
 	/** Opens or closes the activity of `key`. */
 	readonly toggle: (key: string, open: boolean) => void;
 	readonly shown: ShownTracker;

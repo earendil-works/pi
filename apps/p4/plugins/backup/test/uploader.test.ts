@@ -17,9 +17,13 @@ import {
 	uploadSession,
 } from "@earendil-works/p4/v1/worker";
 import { eventually } from "../../../test/until.ts";
-import { type BackupStatus, INVALID_TARGET, NO_TARGET, SESSION_GONE } from "../contract.ts";
+import { type BackupStatus, type DeviceId, INVALID_TARGET, NO_TARGET, SESSION_GONE } from "../contract.ts";
 import { BackupUploader } from "../uploader.ts";
 import { storeWithWriter } from "./store-with-writer.ts";
+
+/** Two Pi servers' device ids: the backup's own brand, made here for the test. */
+const DEV_A = "dev-a" as DeviceId;
+const DEV_B = "dev-b" as DeviceId;
 
 /** A remote and how many slots were asked of it. */
 type Counted = { readonly remote: SessionSyncUploader; readonly calls: () => number };
@@ -70,8 +74,8 @@ async function withStore(test: (world: World) => Promise<void>): Promise<void> {
 				const made = new BackupUploader({
 					sync: { uploadSession, FlushScheduler, FileSyncStateStore },
 					store,
-					session: "s1",
-					device: "dev-a",
+					name: "s1",
+					device: DEV_A,
 					remote,
 					bookmarks: join(dir, "backup", "t1"),
 					files,
@@ -276,8 +280,8 @@ async function anotherDevice(world: World) {
 			const uploader = new BackupUploader({
 				sync: { uploadSession, FlushScheduler, FileSyncStateStore },
 				store: opened.store,
-				session: "s1",
-				device: "dev-b",
+				name: "s1",
+				device: DEV_B,
 				remote: folder,
 				bookmarks,
 				files,

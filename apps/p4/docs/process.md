@@ -55,8 +55,8 @@ Earendil (keys `ERNDL-…`): an area's parent issue, its items as sub-issues, a 
 ## Review
 
 - **Opus and Astra**, each a fresh agent with full context: README, the reading path, the issue, the diff. Opus: fit
-  with the design and clean, simple code. Astra: adversarial: races, failures, cost. Their findings go into one
-  combined list (musts, shoulds, nits).
+  with the design and clean, simple code. Astra: correctness and robustness: concurrency, failures, cost. Their findings
+  go into one combined list (musts, shoulds, nits).
 - **Plugin items**: one round; musts and real bugs fixed and rechecked by whoever raised them; shoulds and nits in one
   polish pass after landing.
 - **Work on a frozen layer** (once Mario said yes): every finding fixed, rounds until both reviewers are clean.

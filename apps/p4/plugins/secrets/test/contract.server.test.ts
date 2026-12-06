@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type Reference } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { type Secrets, withSecret } from "../contract.server.ts";
 
 describe("withSecret", () => {
@@ -14,7 +15,7 @@ describe("withSecret", () => {
 
 		const result = await withSecret(
 			secrets,
-			{ thing: "thing", token: "token" },
+			{ thing: ids.thing("thing"), token: "token" },
 			(given, revision) => {
 				assert.equal(given, value);
 				assert.equal(revision, "revision");
@@ -36,7 +37,7 @@ describe("withSecret", () => {
 		await assert.rejects(
 			withSecret(
 				secrets,
-				{ thing: "thing", token: "token" },
+				{ thing: ids.thing("thing"), token: "token" },
 				() => {
 					throw new Error("use failed");
 				},

@@ -5,7 +5,8 @@
 // in as any principal the test names (`test-sign-in.ts`: p4's base has no sign-in of its own). `workerScripts`: the
 // worker scripts of a root's plugins as a Pi builds them, what a runner's (or a wrap's) start and reload ship.
 // `openPage` and `Browser`: a page test's server and headless browser (`open-page.ts`, `browser.ts`). `person` and
-// `owner`: the people a test signs in as (`test-people.ts`).
+// `owner`: the people a test signs in as (`test-people.ts`). `testHarness`: a plugin's harness part run with an agent
+// on a faux model, the session's worker in the test's process linked to a test server (`test-harness.ts`).
 
 import { mkdir, mkdtemp, readdir, realpath, rm, stat, symlink } from "node:fs/promises";
 import { hostname, tmpdir, userInfo } from "node:os";
@@ -47,13 +48,16 @@ import {
 	startServer,
 	usedRunner,
 } from "../../server.ts";
-import { WORKER_MODULES, workerCoreFacet, workerEnding } from "../../worker.ts";
+import { WORKER_MODULES, workerCoreFacet, workerRuntime } from "../../worker.ts";
+import type { SessionId } from "./ids.ts";
 import { testSignIns } from "./test-sign-in.ts";
 
 export type { TestedPlugin } from "@earendil-works/chord/plugins";
 export type { ServerError } from "../../server.ts";
 export { BROWSER_SKIP, Browser, DESKTOP, PHONE, SHOTS, type Viewport } from "./browser.ts";
 export { type OpenedPage, type OpenPageOptions, openPage, type PagePerson } from "./open-page.ts";
+export { type TestHarness, type TestHarnessOptions, type ToolResultText, testHarness } from "./test-harness.ts";
+export { ids } from "./test-ids.ts";
 export { TEST_MODEL_PROVIDER, testModelProvider } from "./test-model-provider.ts";
 export { owner, person } from "./test-people.ts";
 
@@ -68,7 +72,7 @@ export type TestedFacet =
 	| { readonly kind: "server"; readonly stubs?: readonly PluginFacet<P4Principal>[] }
 	| {
 			readonly kind: "worker";
-			readonly session: string;
+			readonly session: SessionId;
 			readonly idleMs?: number;
 			readonly close?: () => void;
 			readonly stubs?: readonly PluginFacet<P4Principal>[];
@@ -103,7 +107,7 @@ export async function testPlugin(
 			? { principal: SERVER, address: Server(), modules: SERVER_MODULES }
 			: {
 					principal: workerPrincipal(facet.session),
-					address: Session({ id: facet.session }),
+					address: Session({ session: facet.session }),
 					modules: WORKER_MODULES,
 				};
 	try {
@@ -145,7 +149,7 @@ export async function testPlugin(
  */
 function standInServer(
 	worker: Host<P4Principal>,
-	session: string,
+	session: SessionId,
 	facets: readonly PluginFacet<P4Principal>[],
 	context: Context,
 ): Host<P4Principal> {
@@ -211,9 +215,7 @@ function workerStubs(
 	dir: string,
 	images: ImageProcessor,
 ) {
-	const close = facet.close ?? (() => {});
-	const ending = workerEnding(facet.session, close);
-	const runtime = {
+	const runtime = workerRuntime({
 		session: facet.session,
 		host,
 		store,
@@ -222,13 +224,8 @@ function workerStubs(
 		images,
 		// From source and from an install's compiled API alike, pi-codemode finds its own worker file.
 		codemode: { worker: undefined },
-		close,
-		end: ending.end,
-		atEnd: ending.atEnd,
-		get ending() {
-			return ending.ending;
-		},
-	};
+		close: facet.close ?? (() => {}),
+	});
 	return [{ name: "p4.worker", facet: workerCoreFacet(runtime) }];
 }
 
@@ -302,7 +299,7 @@ export type TestServer = {
 	 */
 	token(principal: P4Principal): string;
 	/** Each session's worker as the runner the base uses sees it (the one runner with the wraps over it). */
-	workers(context: Context): Promise<Readonly<Record<string, WorkerState>>>;
+	workers(context: Context): Promise<Readonly<Record<SessionId, WorkerState>>>;
 	/**
 	 * Builds the changed plugins and rolls them out through the base's one apply path, as `p4 apply` does: the rollout,
 	 * the base files that need a restart, whether every base was compared, and the apply's record.

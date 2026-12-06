@@ -13,12 +13,17 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import {
 	AgentConversation,
+	type AgentThingId,
 	BACKGROUND_CONTEXT as context,
 	MAIN_CONVERSATION,
+	ModelProviderV1,
 	type P4Principal,
 	type Party,
 	type Reference,
+	type SessionId,
+	SessionWorkspace,
 	type Source,
+	sessionOf,
 	until,
 	withTicks,
 } from "@earendil-works/p4/v1";
@@ -26,6 +31,7 @@ import { SessionAccess } from "@earendil-works/p4/v1/server";
 import {
 	BROWSER_SKIP,
 	DESKTOP,
+	ids,
 	PHONE,
 	TEST_MODEL_PROVIDER,
 	testModelProvider,
@@ -43,7 +49,7 @@ const PROBE = fileURLToPath(new URL("../../../test/plugins/transcript-probe/", i
 type Person = Extract<P4Principal, { kind: "person" }>;
 
 /** Who makes the sessions: the test. */
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 const LOOKS: readonly { readonly name: string; readonly viewport: Viewport; readonly scheme: "light" | "dark" }[] = [
 	{ name: "phone", viewport: PHONE, scheme: "light" },
@@ -60,14 +66,16 @@ async function composerWorld(look: (typeof LOOKS)[number], role: "member" | "gue
 		name,
 	});
 	await world.recordFrames();
-	const session = await world.store((store, ctx) =>
-		store.makeWorkspace(
-			{ kind: "sessions.session", workspace: world.team, name: "Deploy fix", input: {}, by: BY },
-			ctx,
+	const session = sessionOf(
+		await world.store((store, ctx) =>
+			store.makeWorkspace(
+				{ kind: SessionWorkspace.name, workspace: world.team, name: "Deploy fix", input: {}, by: BY },
+				ctx,
+			),
 		),
 	);
 	const agent = await world.page.server.host.root(
-		async (ctx) => (await ctx.get(SessionAccess, { session, caller: world.caller })).answer.value!.agent,
+		async (ctx) => (await ctx.get(SessionAccess, { session, callerKey: world.callerKey })).answer.value!.agentThing,
 		context,
 	);
 	const tick = (party: Party, tick: string, gives: boolean) =>
@@ -85,7 +93,7 @@ async function composerWorld(look: (typeof LOOKS)[number], role: "member" | "gue
 		show: async (query = "") => {
 			await world.page.open(`${at}${query}`);
 			await world.page.browser.evaluate(
-				`for (const key of Object.keys(localStorage)) if (key.startsWith("p4.transcript.composer.")) localStorage.removeItem(key)`,
+				`for (const key of Object.keys(localStorage)) if (key.startsWith("@earendil-works/p4-transcript.composer:")) localStorage.removeItem(key)`,
 			);
 			await world.page.open(`${at}${query}`);
 		},
@@ -123,7 +131,7 @@ async function shiftEnter(world: PageWorld): Promise<void> {
 }
 
 /** Whether session `session`'s main conversation has a run going on (`pi.live.run`), read as the server. */
-function runGoesOn(world: PageWorld, session: string): Promise<boolean> {
+function runGoesOn(world: PageWorld, session: SessionId): Promise<boolean> {
 	return world.page.server.host.root(async (ctx) => {
 		const feed = withTicks(await ctx.get(AgentConversation, { session, conversation: MAIN_CONVERSATION }), "read")!;
 		const view = (await until(feed.view, (value) => value !== null, ctx)) as ConversationView;
@@ -132,16 +140,16 @@ function runGoesOn(world: PageWorld, session: string): Promise<boolean> {
 }
 
 /** The main conversation's own model on agent thing `agent`, as the agent thing's store has it. */
-async function mainModel(world: PageWorld, agent: string): Promise<unknown> {
+async function mainModel(world: PageWorld, agentThing: AgentThingId): Promise<unknown> {
 	return world.page.server.host.root(async (ctx) => {
 		const store = await ctx.get(AgentStore, {});
-		const { items } = await store.settings.of.page({ agent }, 100, ctx);
+		const { items } = await store.settings.ofAgentThing.page({ agentThing }, 100, ctx);
 		return items.find((row) => row.conversation === MAIN_CONVERSATION)?.model;
 	}, context);
 }
 
 /** Waits until agent thing `agent`'s main conversation's own model is `expected` (looked at once a frame, 600 times). */
-async function modelBecomes(world: PageWorld, agent: string, expected: unknown): Promise<void> {
+async function modelBecomes(world: PageWorld, agent: AgentThingId, expected: unknown): Promise<void> {
 	for (let tries = 0; tries < 600; tries++) {
 		if (isDeepStrictEqual(await mainModel(world, agent), expected)) return;
 		await frames(world.page.browser, 1);
@@ -306,21 +314,24 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 						ctx,
 					),
 				);
-				const running = await w.world.store((store, ctx) =>
-					store.makeWorkspace(
-						{
-							kind: "sessions.session",
-							workspace: w.world.team,
-							name: "Running",
-							input: { model: null, location: null },
-							by: BY,
-						},
-						ctx,
+				const running = sessionOf(
+					await w.world.store((store, ctx) =>
+						store.makeWorkspace(
+							{
+								kind: SessionWorkspace.name,
+								workspace: w.world.team,
+								name: "Running",
+								input: { model: null, location: null },
+								by: BY,
+							},
+							ctx,
+						),
 					),
 				);
-				const agent = await w.world.page.server.host.root(
+				const agentThing = await w.world.page.server.host.root(
 					async (ctx) =>
-						(await ctx.get(SessionAccess, { session: running, caller: w.world.caller })).answer.value!.agent,
+						(await ctx.get(SessionAccess, { session: running, callerKey: w.world.callerKey })).answer.value!
+							.agentThing,
 					context,
 				);
 				// The probe's provider is no model provider the providers plugin lists (its part gives it to the harness):
@@ -329,12 +340,19 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				await w.world.page.server.host.root(
 					async (ctx) =>
 						(await ctx.get(AgentStore, {})).setModel(
-							{ agent, model: { provider, model: "m1", thinking: "off" } },
+							{
+								agentThing,
+								model: {
+									provider: ids.thing(provider, ModelProviderV1),
+									model: ids.model("m1"),
+									thinking: "off",
+								},
+							},
 							ctx,
 						),
 					context,
 				);
-				await w.world.tick(agent, "stop", { party: w.world.party, workspace: running, gives: true });
+				await w.world.tick(agentThing, "stop", { party: w.world.party, workspace: running, gives: true });
 				await w.world.page.open(`/probe?session=${running}`);
 				await w.world.page.browser.type("[data-message]", "run until stopped");
 				await w.world.page.browser.click("[data-composer-send]");
@@ -390,43 +408,119 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await runGoesOn(w.world, running), false);
 			});
 
-			it("the pickers set the main conversation's model for a holder of Configure; a refused pick says why", async () => {
+			it("the picker sets the main conversation's model for a holder of Configure; a refused pick says why", async () => {
 				const provider = await testModelProvider(
 					w.world.page.server,
 					{ workspace: w.world.team, by: w.world.page.as as Person },
 					context,
 				);
 				await w.show();
-				// Without Configure the pickers show the choice, disabled.
-				await w.world.shows("[data-composer-footer] [data-composer-model][data-disabled]");
+				// Without Configure the picker shows the choice as plain text.
+				await w.world.shows('[data-composer-footer] [data-providers-picker="read"]');
 				await w.tick(w.world.party, "configure", true);
 				await w.world.page.browser.wait(
-					`document.querySelector("[data-composer-model]")?.hasAttribute("data-disabled") === false`,
+					`document.querySelector("[data-composer-footer] [data-providers-model-trigger]") !== null`,
 				);
-				await w.world.page.browser.click("[data-composer-model]");
-				await w.world.page.browser.click('[data-composer-model-item="faux-1"]');
+				await w.world.page.browser.click("[data-composer-footer] [data-providers-model-trigger]");
+				await w.world.page.browser.click('[data-providers-models] [data-providers-model="faux-1"]');
 				await w.world.page.browser.wait(
-					`document.querySelector("[data-composer-model]")?.textContent.includes("faux-1")`,
+					`document.querySelector("[data-composer-footer] [data-providers-model-trigger]")?.textContent.includes("faux-1")`,
 				);
-				await modelBecomes(w.world, w.agent, { provider, model: "faux-1", thinking: "medium" });
+				await modelBecomes(w.world, w.agent, { provider, model: ids.model("faux-1"), thinking: "medium" });
 				// Held on the wire until the provider is gone: the server refuses a model no longer offered; the pick
 				// showed at once, and the previous choice comes back with a notice above the field.
 				await gateFrames(w.world.page, '"faux-thinking"');
-				await w.world.page.browser.click("[data-composer-model]");
-				await w.world.page.browser.click('[data-composer-model-item="faux-thinking"]');
+				await w.world.page.browser.click("[data-composer-footer] [data-providers-model-trigger]");
+				await w.world.page.browser.click('[data-providers-models] [data-providers-model="faux-thinking"]');
 				await w.world.page.browser.wait(
-					`document.querySelector("[data-composer-model]")?.textContent.includes("faux-thinking")`,
+					`document.querySelector("[data-composer-footer] [data-providers-model-trigger]")?.textContent.includes("faux-thinking")`,
 				);
 				await gatedFrames(w.world.page);
 				await w.world.store((store, ctx) => store.unlink({ workspace: w.world.team, thing: provider }, ctx));
 				await releaseFrames(w.world.page);
 				await w.world.shows('[data-composer] [data-notice="negative"]');
 				assert.match(await w.world.page.browser.text('[data-composer] [data-notice="negative"]'), /faux-thinking/);
-				// The previous choice shows again on the trigger.
+				// The previous choice shows again (as text: with the provider gone there is nothing left to pick).
 				await w.world.page.browser.wait(
-					`document.querySelector("[data-composer-model]")?.textContent.includes("faux-1") && !document.querySelector("[data-composer-model]").textContent.includes("faux-thinking")`,
+					`document.querySelector("[data-composer-footer]")?.textContent.includes("faux-1") && !document.querySelector("[data-composer-footer]").textContent.includes("faux-thinking")`,
 				);
-				assert.deepEqual(await mainModel(w.world, w.agent), { provider, model: "faux-1", thinking: "medium" });
+				assert.deepEqual(await mainModel(w.world, w.agent), {
+					provider,
+					model: ids.model("faux-1"),
+					thinking: "medium",
+				});
+			});
+
+			// ERNDL-1545 round 1, Astra must 2: picking the chosen model again wrote it again, and a refusal named a
+			// thinking level.
+			it("the model shown, picked again, sends nothing", async () => {
+				const provider = await testModelProvider(
+					w.world.page.server,
+					{ workspace: w.world.team, by: w.world.page.as as Person },
+					context,
+				);
+				await w.tick(w.world.party, "configure", true);
+				await w.show();
+				const b = w.world.page.browser;
+				const trigger = "[data-composer-footer] [data-providers-model-trigger]";
+				const tall = (selector: string) =>
+					b.evaluate<boolean>(
+						`document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().height >= 48`,
+					);
+				try {
+					await b.click(trigger);
+					await b.click('[data-providers-models] [data-providers-model="faux-thinking"]');
+					await modelBecomes(w.world, w.agent, {
+						provider,
+						model: ids.model("faux-thinking"),
+						thinking: "medium",
+					});
+					// A phone's touch targets in the footer: at least 48 px tall (page.md).
+					await b.wait(`document.querySelector("[data-composer-footer] [data-providers-thinking]") !== null`);
+					if (look.viewport.phone) {
+						assert.equal(await tall(trigger), true, "the model trigger's touch target");
+						assert.equal(await tall("[data-composer-footer] [data-providers-thinking]"), true, "the level's");
+					}
+					// From here every frame naming the model is held: the first held is the first write after this.
+					await gateFrames(w.world.page, '"faux-thinking"');
+					await b.click(trigger);
+					await b.click('[data-providers-models] [data-providers-model="faux-thinking"]');
+					await b.wait(`document.querySelector("[data-providers-models]") === null`);
+					await b.click("[data-composer-footer] [data-providers-thinking]");
+					await b.click('[data-providers-levels] [data-providers-level="high"]');
+					await gatedFrames(w.world.page);
+					assert.equal(
+						await b.evaluate(
+							`new TextDecoder().decode(new Uint8Array(window.gate.held[0][2])).includes('"high"')`,
+						),
+						true,
+						"the reselected model sent no write before the level's",
+					);
+					await releaseFrames(w.world.page);
+					await modelBecomes(w.world, w.agent, { provider, model: ids.model("faux-thinking"), thinking: "high" });
+					// Astra's recheck: on a phone the footer's level trigger at "off" was 36.8 px wide.
+					if (look.viewport.phone) {
+						const level = "[data-composer-footer] [data-providers-thinking]";
+						await b.click(level);
+						await b.click('[data-providers-levels] [data-providers-level="off"]');
+						await modelBecomes(w.world, w.agent, {
+							provider,
+							model: ids.model("faux-thinking"),
+							thinking: "off",
+						});
+						await b.wait(`document.querySelector('${level}').getAttribute("aria-expanded") === "false"`);
+						assert.equal(
+							await b.evaluate<boolean>(
+								`(() => { const e = document.querySelector('${level}'), r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; return e.offsetWidth >= 48 && [-23, 23].every((d) => e.contains(document.elementFromPoint(x + d, y))); })()`,
+							),
+							true,
+							"the level trigger at off: 48 px wide",
+						);
+					}
+					assert.equal(await w.world.gone('[data-composer] [data-notice="negative"]'), true);
+				} finally {
+					await w.world.store((store, ctx) => store.unlink({ workspace: w.world.team, thing: provider }, ctx));
+				}
 			});
 
 			// Astra, round 2 (must 3): two refused sends came back in the reverse order.
@@ -551,11 +645,13 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				await w.tick(w.world.party, "configure", true);
 				await w.show();
 				const b = w.world.page.browser;
-				await b.wait(`document.querySelector("[data-composer-model]")?.hasAttribute("data-disabled") === false`);
+				await b.wait(`document.querySelector("[data-composer-footer] [data-providers-model-trigger]") !== null`);
 				try {
-					await b.click("[data-composer-model]");
-					await b.click('[data-composer-model-item="faux-1"]');
-					await b.wait(`document.querySelector("[data-composer-model]").textContent.includes("faux-1")`);
+					await b.click("[data-composer-footer] [data-providers-model-trigger]");
+					await b.click('[data-providers-models] [data-providers-model="faux-1"]');
+					await b.wait(
+						`document.querySelector("[data-composer-footer] [data-providers-model-trigger]").textContent.includes("faux-1")`,
+					);
 					// Ramiz's 5923e8a88: the focus goes back to the text, not on a touch screen (the keyboard would come
 					// up).
 					const focused = await b.evaluate<boolean>(
@@ -563,11 +659,16 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 					);
 					assert.equal(focused, !look.viewport.phone, "the focus after a pick");
 					await b.evaluate(`history.pushState(null, "", "#elsewhere")`);
-					await b.click("[data-composer-model]");
-					await w.world.shows("[data-composer-models]");
+					await b.click("[data-composer-footer] [data-providers-model-trigger]");
+					await w.world.shows("[data-providers-models]");
 					await b.back();
-					await b.wait(`location.hash === ""`);
-					await b.wait(`document.querySelector("[data-composer-model]").getAttribute("aria-expanded") !== "true"`);
+					// A phone's sheet is an entry of its own, which Back leaves; a wide viewport's popover closes as the
+					// page goes back.
+					await b.wait(look.viewport.phone ? `location.hash === "#elsewhere"` : `location.hash === ""`);
+					await b.wait(`document.querySelector("[data-providers-models]") === null`);
+					await b.wait(
+						`document.querySelector("[data-composer-footer] [data-providers-model-trigger]").getAttribute("aria-expanded") !== "true"`,
+					);
 				} finally {
 					await w.world.store((store, ctx) => store.unlink({ workspace: w.world.team, thing: provider }, ctx));
 				}

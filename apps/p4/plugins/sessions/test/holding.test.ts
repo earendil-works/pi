@@ -14,11 +14,11 @@ import {
 	BACKGROUND_CONTEXT as context,
 	contribute,
 	defineFacet,
-	defineInterface,
-	defineThing,
 	evolveInterface,
 	method,
 	oneOf,
+	plugin,
+	type SessionId,
 	str,
 	until,
 } from "@earendil-works/p4/v1";
@@ -31,10 +31,12 @@ import { BY } from "../../things/test/kind-server.ts";
 import sessionsWorker from "../worker.ts";
 import { SESSIONS, type SessionsServer, sessionsServer } from "./sessions.ts";
 
+const testNames = plugin("test");
+
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
 /** The interface: a status, `ping` (Work, for agents). */
-const Probe1 = defineInterface("test.probe", {
+const Probe1 = testNames.interface("probe", {
 	version: 1,
 	state: { status: oneOf("ready", "unavailable") },
 	methods: { ping: method(undefined, str()) },
@@ -53,7 +55,7 @@ const Probe3 = evolveInterface(Probe2, (e) => e.state("status", oneOf("up", "off
 });
 
 /** A box: on version 2 of the interface since its own version 2. */
-const BoxV1 = defineThing("test.box", { implements: Probe1, version: 1, makers: "anyone", ticks: {} });
+const BoxV1 = testNames.thing("box", { implements: Probe1, version: 1, makers: "anyone", ticks: {} });
 const BoxV2 = BoxV1.evolve((e) => e, { implements: Probe2 });
 
 /** The probe's owner, the box's server side (status `ok`), and the devices (a local one in Pi, its own slot). */
@@ -103,10 +105,10 @@ afterEach(async () => {
 });
 
 /** Session `session`'s worker, linked to the sessions server, as the current worker the base records. */
-async function workerOf(session: string): Promise<HarnessWorld> {
+async function workerOf(session: SessionId): Promise<HarnessWorld> {
 	w = await harnessWorld(context, {
-		session: false,
-		sessionId: session,
+		standIn: false,
+		session,
 		server: s.n.host,
 		facets: [{ name: SESSIONS, facet: sessionsWorker }, ...PARTS],
 	});
@@ -145,8 +147,8 @@ describe("the holding", () => {
 		const session = await s.session("Robot");
 		const seen: (Holding | null | undefined)[] = [];
 		w = await harnessWorld(context, {
-			session: false,
-			sessionId: session,
+			standIn: false,
+			session,
 			server: s.n.host,
 			facets: [
 				{ name: SESSIONS, facet: sessionsWorker },

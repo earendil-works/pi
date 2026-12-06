@@ -17,9 +17,12 @@ import {
 	type Reference,
 	Server,
 	sqliteBackend,
+	type ThingId,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { EncryptedValueStore, serveEncryptedValueStore } from "../encrypted-value-store.ts";
 import { messages } from "../messages.ts";
+import { secretsPlugin } from "../plugin.ts";
 
 const STORE_PLUGIN: PluginFacet<P4Principal> = {
 	name: "@earendil-works/p4-secrets",
@@ -29,8 +32,8 @@ const STORE_PLUGIN: PluginFacet<P4Principal> = {
 type ValueRow = {
 	readonly reference: string;
 	readonly tokenHash: string;
-	readonly thing: string;
-	readonly vault: string;
+	readonly thing: ThingId;
+	readonly vault: ThingId;
 	readonly keyReference: string;
 	readonly nonce: string;
 	readonly ciphertext: string;
@@ -41,8 +44,8 @@ type ValueRow = {
 const FIRST: ValueRow = {
 	reference: "reference",
 	tokenHash: "token-hash",
-	thing: "thing",
-	vault: "vault",
+	thing: ids.thing("thing"),
+	vault: ids.thing("vault"),
 	keyReference: "key-1",
 	nonce: "nonce-1",
 	ciphertext: "ciphertext-1",
@@ -96,7 +99,7 @@ const ERROR_MESSAGES = {
 async function refused(promise: Promise<unknown>, code: keyof typeof ERROR_MESSAGES) {
 	await assert.rejects(promise, (error: unknown) => {
 		assert.ok(error instanceof PluginError);
-		assert.equal(error.code, `secrets.${code}`);
+		assert.equal(error.code, secretsPlugin.id(code));
 		assert.equal(error.message, ERROR_MESSAGES[code].text);
 		assert.deepEqual(error.details, { message: ERROR_MESSAGES[code].message });
 		return true;
@@ -151,8 +154,8 @@ describe("the encrypted value store", () => {
 
 			for (const changed of [
 				{ ...association(FIRST), tokenHash: "another-token-hash" },
-				{ ...association(FIRST), thing: "another-thing" },
-				{ ...association(FIRST), vault: "another-vault" },
+				{ ...association(FIRST), thing: ids.thing("another-thing") },
+				{ ...association(FIRST), vault: ids.thing("another-vault") },
 			]) {
 				await refused(world.values.read(changed, context), "access_denied");
 			}
@@ -190,7 +193,8 @@ describe("the encrypted value store", () => {
 			let changed = 0;
 			for (const outcome of outcomes) {
 				if (outcome.status === "fulfilled") replaced++;
-				else if (outcome.reason instanceof PluginError && outcome.reason.code === "secrets.changed") changed++;
+				else if (outcome.reason instanceof PluginError && outcome.reason.code === secretsPlugin.id("changed"))
+					changed++;
 			}
 			assert.equal(replaced, 1);
 			assert.equal(changed, 1);
@@ -200,7 +204,10 @@ describe("the encrypted value store", () => {
 				sameRow(winner, SECOND) || sameRow(winner, THIRD),
 				"replacement did not retain exactly one complete row",
 			);
-			await refused(world.values.replace({ row: { ...FIRST, thing: "another-thing" } }, context), "access_denied");
+			await refused(
+				world.values.replace({ row: { ...FIRST, thing: ids.thing("another-thing") } }, context),
+				"access_denied",
+			);
 			await world.values.replace({ row: FIRST }, context);
 			await current(world.values, FIRST);
 

@@ -5,24 +5,27 @@
 // puts controls of its own into the top bar (on a phone, the View sheet's "This tab"; Super Admin's focused tab's View
 // | Settings and View ▾).
 
-import { defineComponent, type PageShown } from "@earendil-works/p4/v1/web";
+import { type PageShown, plugin } from "@earendil-works/p4/v1/web";
 import type { ReactNode } from "react";
+
+/** The plugin's names on the page: its component tokens. */
+const chromeWeb = plugin("@earendil-works/p4-chrome");
 
 /**
  * The app switcher of `page` (what `usePageView()` answers): Home and every app the reader can reach, those on the
  * page's path first, grouped by app; a pick sets the app keeping the path. Its trigger names the app drawing the
  * page, else where it is.
  */
-export const WorkspaceSwitcher = defineComponent<{ readonly page: PageShown }>("chrome.workspace-switcher");
+export const WorkspaceSwitcher = chromeWeb.component<{ readonly page: PageShown }>("workspace-switcher");
 
 /**
  * The apps of `page`'s switcher as a grid of tiles (the home app's main area): the same apps in the same order, each a
  * link to where its switcher entry goes, but for the app drawing the page.
  */
-export const AppTiles = defineComponent<{ readonly page: PageShown }>("chrome.app-tiles");
+export const AppTiles = chromeWeb.component<{ readonly page: PageShown }>("app-tiles");
 
 /**
  * Controls of the page's top view for the top bar: shown in the phone's View sheet, "This tab", while it is open;
  * nothing on a desktop (a view shows them itself there).
  */
-export const TopBarSlot = defineComponent<{ readonly children: ReactNode }>("chrome.top-bar-slot");
+export const TopBarSlot = chromeWeb.component<{ readonly children: ReactNode }>("top-bar-slot");

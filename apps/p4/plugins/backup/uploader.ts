@@ -7,7 +7,14 @@
 
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
-import { BACKGROUND_CONTEXT, type ChordStore, type Context, checkValue, PluginError } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT,
+	type ChordStore,
+	type Context,
+	checkValue,
+	epochNow,
+	PluginError,
+} from "@earendil-works/p4/v1";
 // Types only: a module both facets use loads neither facet's API at run time (the server's may not load `/v1/worker`);
 // the functions come with `sync`.
 import type {
@@ -21,8 +28,10 @@ import type {
 import {
 	type BackupState,
 	type BackupStatus,
+	type BackupTargetId,
 	CopyId,
 	copyName,
+	type DeviceId,
 	INVALID_TARGET,
 	NO_TARGET,
 	SESSION_GONE,
@@ -41,10 +50,10 @@ export type BackupUploaderOptions = {
 	readonly sync: SyncKit;
 	/** The session's store, its outbox on. */
 	readonly store: ChordStore;
-	/** The session: its store's name at the target. */
-	readonly session: string;
+	/** Its store's name at the target: the session's id, or the server store's name (`server-backup.ts`). */
+	readonly name: string;
 	/** This Pi server's device (`SessionBackup.device`), the one its slots carry. */
-	readonly device: string;
+	readonly device: DeviceId;
 	/** Where the store's slots are created: only `putBatch` (an upload never reads the target). */
 	readonly remote: SessionSyncUploader;
 	/** The folder the bookmark is kept in: `backup/<target id>` beside the store. */
@@ -53,7 +62,7 @@ export type BackupUploaderOptions = {
 	/** Where the backup stands, after each upload or failure. */
 	readonly report: (status: BackupStatus) => void;
 	/** Writes copy `copy`'s metadata at the target (`SessionBackup.describe`), made at `at` (ISO time). */
-	readonly describe: (copy: string, at: string, context: Context) => Promise<void>;
+	readonly describe: (copy: CopyId, at: string, context: Context) => Promise<void>;
 	/** Scheduler delays, for tests. */
 	readonly intervalMs?: number;
 	readonly urgentMs?: number;
@@ -136,7 +145,7 @@ export class BackupUploader {
 			await this.#state.delete(name, context);
 			result = await this.#upload(name, context);
 		}
-		if (result.type === "diverged" && name === this.#options.session) {
+		if (result.type === "diverged" && name === this.#options.name) {
 			// Another Pi continued the session first: this store goes up whole as a copy, both histories kept.
 			name = await this.#copy(context);
 			result = await this.#upload(name, context);
@@ -187,12 +196,12 @@ export class BackupUploader {
 	/** The store's name at the target: the session, or its copy once it diverged (`<session>.copy`, read once). */
 	async #name(context: Context): Promise<string> {
 		if (this.#current !== undefined) return this.#current;
-		const { files, bookmarks, session } = this.#options;
-		const read = await files.readTextFile(join(bookmarks, `${session}.copy`), context);
+		const { files, bookmarks, name } = this.#options;
+		const read = await files.readTextFile(join(bookmarks, `${name}.copy`), context);
 		// A missing pointer is a store not copied; any other failure to read it fails (the file system's answer).
 		if (!read.ok && (read.error as { readonly code?: unknown }).code !== "not_found") throw read.error;
 		const copy = read.ok ? copyOf(read.value) : undefined;
-		this.#current = copyName(session, copy);
+		this.#current = copyName(name, copy);
 		return this.#current;
 	}
 
@@ -202,15 +211,16 @@ export class BackupUploader {
 	 * A crash in between leaves a copy with metadata only, and the next start makes another.
 	 */
 	async #copy(context: Context): Promise<string> {
-		const { files, bookmarks, session, describe } = this.#options;
-		const copy = randomBytes(4).toString("hex");
+		const { files, bookmarks, name, describe } = this.#options;
+		// A copy's id is made here.
+		const copy = randomBytes(4).toString("hex") as CopyId;
 		const at = new Date().toISOString();
 		await describe(copy, at, context);
-		const pointer = join(bookmarks, `${session}.copy`);
+		const pointer = join(bookmarks, `${name}.copy`);
 		const temporary = `${pointer}.tmp`;
 		for (const step of [
 			() => files.createDir(bookmarks, { recursive: true }, context),
-			() => files.writeFile(temporary, JSON.stringify({ copy, copyOf: session, at }), context),
+			() => files.writeFile(temporary, JSON.stringify({ copy, copyOf: name, at }), context),
 			() => files.flushFile(temporary, context),
 			() => files.renameFile(temporary, pointer, context),
 			() => files.flushDir(bookmarks, context),
@@ -218,7 +228,7 @@ export class BackupUploader {
 			const done = await step();
 			if (!done.ok) throw done.error;
 		}
-		this.#current = copyName(session, copy);
+		this.#current = copyName(name, copy);
 		return this.#current;
 	}
 
@@ -232,7 +242,7 @@ export class BackupUploader {
 	}
 
 	#report(state: BackupStatus["state"], syncedHead: number | undefined): void {
-		this.#options.report({ state, ...(syncedHead === undefined ? {} : { syncedHead }), at: Date.now() });
+		this.#options.report({ state, ...(syncedHead === undefined ? {} : { syncedHead }), reportedAt: epochNow() });
 	}
 
 	async #synced(name: string, context: Context): Promise<number | undefined> {
@@ -241,17 +251,18 @@ export class BackupUploader {
 }
 
 /** The folder of a session's upload bookmarks for target `target`, beside its store in the worker's directory `dir`. */
-export function bookmarksOf(dir: string, target: string): string {
+export function bookmarksOf(dir: string, target: BackupTargetId): string {
 	return join(dir, "backup", target);
 }
 
 /** The copy a pointer file names, or `undefined` for one this code did not write (a file on disk: a trust boundary). */
-function copyOf(text: string): string | undefined {
+function copyOf(text: string): CopyId | undefined {
 	try {
 		const stored: unknown = JSON.parse(text);
 		const copy =
 			typeof stored === "object" && stored !== null ? (stored as { readonly copy?: unknown }).copy : undefined;
-		return checkValue(CopyId, copy) === undefined ? (copy as string) : undefined;
+		// Checked against its schema: a copy's id, read back as one.
+		return checkValue(CopyId, copy) === undefined ? (copy as CopyId) : undefined;
 	} catch {
 		return undefined;
 	}

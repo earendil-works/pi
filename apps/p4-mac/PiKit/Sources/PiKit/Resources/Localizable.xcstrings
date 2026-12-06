@@ -1,0 +1,70 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Debug": {
+      "comment": "The menu with the app's development switches",
+      "extractionState": "manual"
+    },
+    "Full-Screen Bar": {
+      "comment": "Debug menu: how the bar with the window buttons behaves over a full-screen window",
+      "extractionState": "manual"
+    },
+    "Transparent, Page Bar in Its Row": {
+      "comment": "Debug › Full-Screen Bar: the bar is see-through and the page keeps its top bar in the bar's row",
+      "extractionState": "manual"
+    },
+    "Opaque, Page Bar Below": {
+      "comment": "Debug › Full-Screen Bar: macOS's own opaque bar; the page lays out its top bar below it",
+      "extractionState": "manual"
+    },
+    "OK": {
+      "comment": "A button of the page's alert, confirm and prompt dialogs",
+      "extractionState": "manual"
+    },
+    "Cancel": {
+      "comment": "A button of the page's confirm and prompt dialogs",
+      "extractionState": "manual"
+    },
+    "An embedded page at %@ says:": {
+      "comment": "Heads a dialog (alert, confirm, prompt) of a frame embedded in Pi's page from another site; %@ is that site's origin, as https://example.com",
+      "extractionState": "manual"
+    },
+    "An embedded page says:": {
+      "comment": "Heads a dialog (alert, confirm, prompt) of a frame embedded in Pi's page whose site has no name (a sandboxed frame)",
+      "extractionState": "manual"
+    },
+    "Signed out of Pi": {
+      "comment": "Says on the window's cover that Pi's page has no sign-in: the person is signed out of Pi",
+      "extractionState": "manual"
+    },
+    "Sign In": {
+      "comment": "A button on the window's cover when Pi's page is signed out: signs the window in to Pi again",
+      "extractionState": "manual"
+    },
+    "Reload": {
+      "comment": "A button on the window's cover when Pi's page failed or is slow: signs in again and loads the page anew",
+      "extractionState": "manual"
+    },
+    "Show Anyway": {
+      "comment": "A button on the window's cover when Pi's page failed or is slow: shows the page as it is",
+      "extractionState": "manual"
+    },
+    "The page stopped working.": {
+      "comment": "Says on the window's cover that Pi's page crashed again before it was shown",
+      "extractionState": "manual"
+    },
+    "Pi isn't reachable.": {
+      "comment": "Says on the window's cover that Pi could not be reached again after a wait",
+      "extractionState": "manual"
+    },
+    "Couldn't sign in.": {
+      "comment": "Says on the window's cover that Pi refused the app's sign-in twice",
+      "extractionState": "manual"
+    },
+    "The page isn't responding.": {
+      "comment": "Says on the window's cover that Pi's page did not say it is ready",
+      "extractionState": "manual"
+    }
+  },
+  "version": "1.0"
+}

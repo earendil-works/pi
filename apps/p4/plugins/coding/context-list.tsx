@@ -28,23 +28,23 @@ export function ContextList({ level, ws }: Pick<LevelThings, "level" | "ws">) {
 			{rows.map((row) => (
 				<Stack
 					align="center"
-					data-coding-context={row.id}
+					data-coding-context={row.thing}
 					data-coding-bare={row.letIn ? undefined : ""}
 					direction="row"
 					gap="small"
-					key={row.id}
+					key={row.thing}
 					wrap="wrap"
 				>
 					<SelectionControlAndLabel
 						control={
 							<Switch.Root
 								checked={!row.hidden}
-								data-coding-hide={row.id}
+								data-coding-hide={row.thing}
 								disabled={hide === undefined}
 								onCheckedChange={(shown) =>
 									hide === undefined
 										? undefined
-										: action.run((ctx) => hide.hideThing({ thing: row.id, shown }, ctx))
+										: action.run((ctx) => hide.hideThing({ thing: row.thing, shown }, ctx))
 								}
 							>
 								<Switch.Thumb />

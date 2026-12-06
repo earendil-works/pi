@@ -1,0 +1,38 @@
+<!-- The window: the web view fills it (made in code, PiWindow.xaml.cs, and put after the cover, which Canvas.ZIndex
+     keeps on top), under the cover in every state but shown; the cover says the state (WindowState in Pi.Core), with a
+     progress ring while it is on its way to the page; signed out, it says so, naming Pi, above Sign in; in the
+     fallback, and over a page slow to say it is ready, it says what happened above Reload, and Show anyway where a
+     page of the Pi is there (ERNDL-1185). It holds the keyboard while it is up (CoverFocus: a panel cannot take focus),
+     so a covered page gets no key. -->
+<Window
+    x:Class="Pi.PiWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Pi"
+    Title="Pi">
+    <Grid x:Name="Root">
+        <local:PageCoverView x:Name="Cover" Canvas.ZIndex="1">
+            <ContentControl x:Name="CoverFocus" IsTabStop="True" UseSystemFocusVisuals="False"
+                            HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel Spacing="12">
+                    <ProgressRing x:Name="Progress" Width="24" Height="24" IsActive="True" />
+                    <TextBlock x:Name="SignedOutText" AutomationProperties.AutomationId="signed-out"
+                               HorizontalAlignment="Center" Text="Signed out of Pi" Visibility="Collapsed" />
+                    <Button x:Name="SignInButton" AutomationProperties.AutomationId="sign-in" Content="Sign in"
+                            HorizontalAlignment="Center" Visibility="Collapsed" Click="OnSignIn" />
+                    <TextBlock x:Name="TroubleText" AutomationProperties.AutomationId="trouble"
+                               HorizontalAlignment="Center" Visibility="Collapsed" />
+                    <StackPanel x:Name="TroubleActions" Orientation="Horizontal" Spacing="8"
+                                HorizontalAlignment="Center" Visibility="Collapsed">
+                        <Button x:Name="ReloadButton" AutomationProperties.AutomationId="reload" Content="Reload"
+                                Click="OnSignIn" />
+                        <Button x:Name="ShowAnywayButton" AutomationProperties.AutomationId="show-anyway"
+                                Content="Show anyway" Click="OnShowAnyway" />
+                    </StackPanel>
+                    <TextBlock x:Name="StateText" AutomationProperties.AutomationId="window-state" Opacity="0.6"
+                               HorizontalAlignment="Center" Text="connecting" />
+                </StackPanel>
+            </ContentControl>
+        </local:PageCoverView>
+    </Grid>
+</Window>

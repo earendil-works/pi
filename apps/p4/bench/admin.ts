@@ -10,9 +10,13 @@
 //   CHROMIUM_BIN=... node --conditions=source --disable-warning=ExperimentalWarning bench/admin.ts
 
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type Source } from "@earendil-works/p4/v1";
-import { DESKTOP, type OpenedPage, openPage } from "@earendil-works/p4/v1/testing";
+import { BACKGROUND_CONTEXT as context, type PersonId, type Source } from "@earendil-works/p4/v1";
+import { DESKTOP, ids, type OpenedPage, openPage } from "@earendil-works/p4/v1/testing";
+import { adminGridKey } from "../plugins/admin/admin-grid.ts";
+import { gridRecord } from "../plugins/layout/grid-store.ts";
 import { ThingsStore } from "../plugins/things/contract.server.ts";
+import { NO_PARENT } from "../plugins/things/tables.ts";
+import { Plain } from "../plugins/things/workspace.ts";
 import { benchResults } from "./support/result.ts";
 import { plantTeam } from "./support/team.ts";
 
@@ -21,7 +25,7 @@ if (process.env.CHROMIUM_BIN === undefined)
 
 const results = benchResults("admin");
 const ROUNDS = results.runs(5, 2);
-const BY: Source = { kind: "plugin", plugin: "bench" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("bench") };
 const GRID = fileURLToPath(new URL("./plugins/admin-grid/", import.meta.url));
 
 /** The bench's tree, as its server made it. */
@@ -31,7 +35,7 @@ type Made = {
 	readonly project: string;
 	readonly session: string;
 	readonly workspaces: readonly string[];
-	readonly owner: string;
+	readonly owner: PersonId;
 };
 
 let made: Made | undefined;
@@ -42,8 +46,8 @@ const page = await openPage(
 		as: (server, ctx) =>
 			server.host.root(async (rctx) => {
 				const store = await rctx.get(ThingsStore, {});
-				const pi = (await store.workspaces.children.page({ parent: "" }, 1, rctx)).items[0]!.workspace;
-				const team = await plantTeam(store, pi, { sessionKind: "things.plain", by: BY }, rctx);
+				const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, rctx)).items[0]!.workspace;
+				const team = await plantTeam(store, pi, { sessionKind: Plain.name, by: BY }, rctx);
 				const owner = await store.machineOwner({}, rctx);
 				made = {
 					pi,
@@ -53,7 +57,7 @@ const page = await openPage(
 					workspaces: [...team.projects, team.coding],
 					owner: owner.person,
 				};
-				return { kind: "person", id: owner.person, name: owner.name };
+				return { kind: "person", person: owner.person, name: owner.name };
 			}, ctx),
 	},
 	context,
@@ -73,16 +77,16 @@ await results.write();
 async function treeNumbers(page: OpenedPage, made: Made): Promise<void> {
 	const paints: number[] = [];
 	const perNode: number[] = [];
-	const deep = `/w/${made.pi}/${made.coding}/${made.project}/${made.session}?app=admin.app`;
+	const deep = `/w/${made.pi}/${made.coding}/${made.project}/${made.session}?app=@earendil-works/p4-admin.app`;
 	for (let round = 0; round < ROUNDS; round++) {
-		await clearStorage(page);
+		await clearStorage(page, made.owner);
 		const started = performance.now();
 		await page.open(deep);
 		await page.browser.wait(`document.querySelector("[data-admin-node='${made.session}']") !== null`);
 		paints.push(performance.now() - started);
 		// The heap per node with no tab: from home, the same levels opened by their toggles.
-		await clearStorage(page);
-		await page.open("/?app=admin.app");
+		await clearStorage(page, made.owner);
+		await page.open("/?app=@earendil-works/p4-admin.app");
 		await page.browser.wait(`document.querySelector("[data-admin-content='${made.pi}']") !== null`);
 		const home = await settledHeap(page);
 		const homeNodes = await openNodes(page);
@@ -102,27 +106,29 @@ async function treeNumbers(page: OpenedPage, made: Made): Promise<void> {
 async function tabNumbers(page: OpenedPage, made: Made): Promise<void> {
 	const keys = made.workspaces.map((workspace) => `w.${workspace}`);
 	const grid = {
-		tree: { kind: "group", id: "g1", tabs: keys, active: keys[0] },
+		tree: { kind: "group", paneGroup: "g1", tabs: keys, active: keys[0] },
 		tabs: Object.fromEntries(
 			keys.map((key, at) => [
 				key,
-				at === 0 ? { settings: false, view: "admin-grid.panes", piece: [] } : { settings: true, piece: [] },
+				at === 0
+					? { settings: false, view: "p4-bench-admin-grid.panes", piece: [] }
+					: { settings: true, piece: [] },
 			]),
 		),
 	};
 	const heaps: number[] = [];
 	const switches: number[] = [];
 	for (let round = 0; round < ROUNDS; round++) {
-		await clearStorage(page);
-		await page.open("/?app=admin.app");
+		await clearStorage(page, made.owner);
+		await page.open("/?app=@earendil-works/p4-admin.app");
 		await page.browser.wait(`document.querySelector("[data-admin-app]") !== null`);
 		const before = await settledHeap(page);
 		await page.browser.evaluate(
-			`localStorage.setItem(${JSON.stringify(`p4.grid.${made.owner}.admin.home`)}, ${JSON.stringify(
+			`localStorage.setItem(${JSON.stringify(gridRecord(made.owner, adminGridKey(undefined)))}, ${JSON.stringify(
 				JSON.stringify({ lastUse: 1, grid }),
 			)})`,
 		);
-		await page.open(`/-/${keys[0]}~v.admin-grid.panes?app=admin.app`);
+		await page.open(`/-/${keys[0]}~v.p4-bench-admin-grid.panes?app=@earendil-works/p4-admin.app`);
 		await page.browser.wait(`document.querySelectorAll("[data-admin-grid-pane]").length > 0`);
 		await page.browser.wait(`document.querySelectorAll("[data-pane-tab]").length >= ${keys.length}`);
 		heaps.push((await settledHeap(page)) - before);
@@ -168,12 +174,12 @@ function openNodes(page: OpenedPage): Promise<number> {
 	return page.browser.evaluate<number>(`document.querySelectorAll("[data-admin-content]").length`);
 }
 
-/** Forgets the stored grids (the sign-in stays), so each round starts as a first visit. */
-async function clearStorage(page: OpenedPage): Promise<void> {
-	await page.open("/?app=admin.app");
+/** Forgets `owner`'s stored grids (the sign-in stays), so each round starts as a first visit. */
+async function clearStorage(page: OpenedPage, owner: PersonId): Promise<void> {
+	await page.open("/?app=@earendil-works/p4-admin.app");
 	await page.browser.evaluate(
 		`Object.keys(localStorage)
-			.filter((key) => key.startsWith("p4.grid."))
+			.filter((key) => key.startsWith(${JSON.stringify(gridRecord(owner, ""))}))
 			.forEach((key) => localStorage.removeItem(key))`,
 	);
 }

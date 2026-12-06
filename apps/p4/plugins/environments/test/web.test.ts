@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { sourceKey, ThisDevice } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids, SHOTS } from "@earendil-works/p4/v1/testing";
 import { ComputerIcon } from "@earendil-works/p4/v1/web";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -20,7 +20,7 @@ const MACHINES_PROBE = "test/plugins/machines-probe";
 
 /** This device's thing in `w`'s store, once the things layer made it. */
 function thisDevice(w: PageWorld): Promise<string> {
-	const maker = sourceKey({ kind: "plugin", plugin: "@earendil-works/p4-environments" });
+	const maker = sourceKey({ kind: "plugin", plugin: ids.plugin("@earendil-works/p4-environments") });
 	return eventually(
 		() =>
 			w.store(
@@ -70,7 +70,7 @@ describe("the environments plugin's page side", { skip: BROWSER_SKIP }, () => {
 			await w.shows(`[data-machines^="["]`);
 			const rows = await w.page.browser.evaluate(`document.querySelector("[data-machines]").dataset.machines`);
 			assert.deepEqual(JSON.parse(String(rows)), [
-				{ id: device, name: "This device", usable: true, agentsWork: true },
+				{ machine: device, name: "This device", usable: true, agentsWork: true },
 			]);
 			// By name (`compareNames`: folded, the id breaking ties), whatever the ids' order: four boxes around This device.
 			for (const name of ["zulu box", "Alpha box", "Ärger box", "mango box"])

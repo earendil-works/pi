@@ -3,8 +3,8 @@
 // source a make names (`callerOf`, target §4: whom a kind's `making` writes as); and the source a principal writes as
 // (`sourceOfPrincipal`) and the one its acts are kept as in history (`actorOfPrincipal`).
 
-import { invalid, type P4Principal } from "@earendil-works/p4/v1";
-import { AGENTS, type Caller, type Source, THINGS_PLUGIN } from "./contract.ts";
+import { type CallerKey, invalid, type P4Principal, type PersonId, type SessionId } from "@earendil-works/p4/v1";
+import { AGENTS_CALLER, type Caller, type Source, THINGS_PLUGIN } from "./contract.ts";
 
 /** The server as a caller. */
 export const SERVER: Caller = { kind: "server" };
@@ -19,14 +19,15 @@ export type Asker = Caller | { readonly kind: "agents" };
 export const THE_AGENTS: Asker = { kind: "agents" };
 
 /** The asker of a `Gives` caller key: a caller key's caller (`callerOfKey`), or the Agents party for `agents`. */
-export function askerOfKey(key: string): Asker {
-	return key === AGENTS ? THE_AGENTS : callerOfKey(key);
+export function askerOfKey(key: CallerKey): Asker {
+	return key === AGENTS_CALLER ? THE_AGENTS : callerOfKey(key);
 }
 
 /** The caller of a caller key (`person:<id>`, `worker:<session>`, `server`); `invalid` for any other text. */
-export function callerOfKey(key: string): Caller {
-	if (key.startsWith("person:")) return { kind: "person", person: key.slice("person:".length) };
-	if (key.startsWith("worker:")) return { kind: "agent", session: key.slice("worker:".length) };
+export function callerOfKey(key: CallerKey): Caller {
+	// The ids `callerKey` wrote after the prefix, typed as they were (the key's text holds no type).
+	if (key.startsWith("person:")) return { kind: "person", person: key.slice("person:".length) as PersonId };
+	if (key.startsWith("worker:")) return { kind: "agent", session: key.slice("worker:".length) as SessionId };
 	if (key === "server") return SERVER;
 	throw invalid("params", `things: ${key} is no caller key`);
 }
@@ -35,7 +36,7 @@ export function callerOfKey(key: string): Caller {
 export function callerOfPrincipal(principal: P4Principal): Caller {
 	switch (principal.kind) {
 		case "person":
-			return { kind: "person", person: principal.id };
+			return { kind: "person", person: principal.person };
 		case "worker":
 			return { kind: "agent", session: principal.session };
 		case "server":
@@ -73,7 +74,7 @@ export function actsAs(by: Source): Source {
 export function actorOfPrincipal(principal: P4Principal): Source {
 	switch (principal.kind) {
 		case "person":
-			return { kind: "person", person: principal.id };
+			return { kind: "person", person: principal.person };
 		case "worker":
 			return { kind: "agent", session: principal.session };
 		case "server":

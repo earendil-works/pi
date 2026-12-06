@@ -19,6 +19,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type P4Principal,
 	SessionWorkspace,
+	sessionOf,
 	ThisDevice,
 	withTicks,
 } from "@earendil-works/p4/v1";
@@ -28,12 +29,11 @@ import {
 	makeWorkspace,
 	NodeExecutionEnv,
 	ServerRuntime,
-	SessionIndex,
 	stagedDir,
 	Things,
 	uploadSession,
 } from "@earendil-works/p4/v1/server";
-import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ids, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { BackupProbe } from "../../../test/plugins/backup-probe/contract.ts";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
@@ -174,12 +174,12 @@ describe("a restore", () => {
 const PROBE = fileURLToPath(new URL("../../../test/plugins/backup-probe/", import.meta.url));
 
 /** Who makes the end-to-end case's session. */
-const PROBE_BY = { kind: "plugin", plugin: "p4-test-backup-probe" } as const;
+const PROBE_BY = { kind: "plugin", plugin: ids.plugin("p4-test-backup-probe") } as const;
 
 /** Runs `fn` with the backup thing held by `t`'s owner, through a client of theirs. */
 async function heldByOwner<T>(t: TestServer, fn: (backup: Managed) => Promise<T>): Promise<T> {
 	const { person, name } = await (await t.host.get(ThingsStore, {}, context)).machineOwner({}, context);
-	const owner: P4Principal = { kind: "person", id: person, name };
+	const owner: P4Principal = { kind: "person", person, name };
 	const client = await t.client(owner, context);
 	try {
 		const pi = await (await t.host.get(Things, {}, context)).pi({}, context);
@@ -215,13 +215,13 @@ describe("a new Pi restored and restarted", () => {
 				const things = await ctx.get(Things, {});
 				const input = { model: null, location: null };
 				const args = { workspace: await things.pi({}, ctx), name: "kept", input, by: PROBE_BY };
-				return (await makeWorkspace(things, SessionWorkspace, args, ctx)).workspace;
+				return sessionOf((await makeWorkspace(things, SessionWorkspace, args, ctx)).workspace);
 			}, context);
 			await old.host.root(async (ctx) => (await ctx.get(BackupProbe, { session })).write(1, ctx), context);
 			// The server store up to date, the session's row in it: its bookmark at its latest commit.
 			const device = (await old.host.get(BackupDevice, {}, context)).device.value;
 			const store = (await old.host.registry(ServerRuntime, context)).value.store;
-			const targetId = (await heldByOwner(old, async (backup) => backup.target.value))!.id;
+			const targetId = (await heldByOwner(old, async (backup) => backup.target.value))!.target;
 			const bookmark = join(old.dataDir, "backup", targetId, `server-${device}.json`);
 			await eventually(
 				async () => JSON.parse(await readFile(bookmark, "utf8").catch(() => "{}")).syncedHead,
@@ -237,9 +237,13 @@ describe("a new Pi restored and restarted", () => {
 				await backup.restore({ target, device }, context);
 			});
 			fresh = await fresh.restart(context);
-			const index = await fresh.host.get(SessionIndex, {}, context);
-			const all = (await index.sessions.all.page({}, 10, context)).items.map((row) => row.session);
-			assert.deepEqual(all, [session], "the restarted Pi has the old Pi's session");
+			const things = await fresh.host.get(Things, {}, context);
+			const found = await things.archivedOf({ workspaces: [session] }, context);
+			assert.deepEqual(
+				found.map(({ workspace, archived }) => `${workspace} ${archived}`),
+				[`${session} false`],
+				"the restarted Pi has the old Pi's session",
+			);
 			assert.equal(existsSync(stagedDir(fresh.dataDir)), false, "the staged data was taken");
 		} finally {
 			await (fresh ?? old).close(context).catch(() => {});

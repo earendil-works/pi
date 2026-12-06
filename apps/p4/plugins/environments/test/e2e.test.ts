@@ -10,7 +10,8 @@ import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, defineThing, MachineV1, obj, ThisDevice } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, MachineV1, obj, plugin, ThisDevice } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	createCodingTools,
 	fauxAssistantMessage,
@@ -35,16 +36,18 @@ import {
 } from "../../harness/test/world.ts";
 import environmentsWorker from "../worker.ts";
 
+const testNames = plugin("test");
+
 /** This device's thing in the fixture. */
-const DEVICE = "this-device-1";
+const DEVICE = ids.thing("this-device-1", ThisDevice);
 
 /** A kind giving the coding tools' `bash`, direct, to whoever holds it (the coding tools kind comes with its item). */
-const Tools = defineThing("test.tools", { version: 1, ticks: {}, input: obj({}) });
+const Tools = testNames.thing("tools", { version: 1, ticks: {}, input: obj({}) });
 
 /** This device as the holding gives it, held with Work. */
 const DEVICE_HELD = {
 	thing: DEVICE,
-	workspace: "w1",
+	workspace: ids.workspace("w1"),
 	depth: 1,
 	kind: ThisDevice.name,
 	implements: MachineV1.name,
@@ -115,7 +118,7 @@ describe("the machine part in the harness", () => {
 		const bash = createCodingTools().tools!.find(({ name }) => name === "bash")!;
 		world = await harnessWorld(context, {
 			holding: holding(true),
-			settings: { ...SETTINGS, location: { machine: DEVICE, folder } },
+			settings: { ...SETTINGS, location: { machine: DEVICE, folder: ids.folder(folder) } },
 			facets: [
 				{ name: "@earendil-works/p4-environments", facet: environmentsWorker },
 				partFacet("test.tools", Tools, () => ({ tools: [{ ...bash, direct: true }] })),
@@ -138,7 +141,7 @@ describe("the machine part in the harness", () => {
 		const bash = createCodingTools().tools!.find(({ name }) => name === "bash")!;
 		world = await harnessWorld(context, {
 			holding: holding(true),
-			settings: { ...SETTINGS, location: { machine: DEVICE, folder } },
+			settings: { ...SETTINGS, location: { machine: DEVICE, folder: ids.folder(folder) } },
 			facets: [
 				{ name: "@earendil-works/p4-environments", facet: environmentsWorker },
 				partFacet("test.tools", Tools, () => ({ tools: [{ ...bash, direct: true }] })),

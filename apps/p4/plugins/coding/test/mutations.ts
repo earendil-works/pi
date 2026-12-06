@@ -9,7 +9,8 @@
 // Quote nor a composer without Send, code mode's card with its result, and the flat settings screens (ERNDL-1279: the
 // gears in the app's piece, the phone start's, a hosted thing's its own Settings face, All settings, `~settings` on a
 // thing, the effective thing, read-only from above and its drafts, Override here where none applies and its prefill,
-// Use inherited's ticks, From above's Hide switches, the Adds, hidden providers, the picker with no models left).
+// Use inherited's ticks, From above's Hide switches, the Adds, hidden providers, the picker with no models left), and
+// a picked machine kept when its row goes.
 // Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
 // test`:   node --conditions=source --disable-warning=ExperimentalWarning plugins/coding/test/mutations.ts
 
@@ -28,6 +29,14 @@ const SECTIONS = [`${C}/test/here-and-providers.test.ts`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
+	{
+		rule: "a picked machine whose row went stays picked, never This device",
+		file: `${C}/project-make.tsx`,
+		find: "...(picked === undefined ? {} : { machine: picked.machine }),",
+		replace: "...(picked === undefined || gone ? {} : { machine: picked.machine }),",
+		tests: [`${C}/test/project-make.test.ts`],
+		fails: "a gone machine's project was made on This device",
+	},
 	{
 		rule: "the project's Defaults are fixed",
 		file: `${C}/project.ts`,
@@ -66,8 +75,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a session focus draws the session frame",
 		file: `${C}/coding-app.tsx`,
-		find: "if (kind === SessionWorkspace.name) return",
-		replace: "if (false) return",
+		find: "if (kind === SessionWorkspace.name)\n",
+		replace: "if (false)\n",
 		tests: APP,
 	},
 	{
@@ -115,8 +124,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "leaving the path folds nothing",
 		file: `${C}/rail-tree.tsx`,
-		find: "opened.get(id) === true",
-		replace: "opened.get(id) === true && path.some((row) => row.id === id)",
+		find: "opened.get(workspace) === true",
+		replace: "opened.get(workspace) === true && path.some((row) => row.workspace === workspace)",
 		tests: [`${C}/test/rail-tree.test.ts`],
 	},
 	{
@@ -199,8 +208,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a row's address keeps the app",
 		file: `${C}/rail-row.tsx`,
-		find: '{ kind: "workspace", workspace: row.id }, APP);',
-		replace: '{ kind: "workspace", workspace: row.id });',
+		find: '{ kind: "workspace", workspace: row.workspace }, APP);',
+		replace: '{ kind: "workspace", workspace: row.workspace });',
 		tests: RAIL,
 	},
 	{

@@ -1,7 +1,7 @@
-// The owner's Plugins tab (plugins-tab.tsx) on p4's real `control.plugins`: the Plugins node and tab for the owner
-// only; the top bar's Plugins chip opens the tab (a history step, Back returns); each plugin's state, Apply, and a
-// failed build's lines with the chip's "Apply failed" above every tab; anyone else gets "Not available" and never holds
-// the object.
+// The owner's Plugins tab (plugins-tab.tsx) on p4's real `@earendil-works/p4-control.plugins`: the Plugins node and tab
+// for the owner only; the top bar's Plugins chip opens the tab (a history step, Back returns); each plugin's state,
+// Apply, and a failed build's lines with the chip's "Apply failed" above every tab; anyone else gets "Not available"
+// and never holds the object.
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -24,14 +24,14 @@ describe("the Plugins tab", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			{ viewport: DESKTOP },
 			async (page, world) => {
-				await page.open(`/w/${world.pi}/${world.family}?app=admin.app`);
+				await page.open(`/w/${world.pi}/${world.family}?app=@earendil-works/p4-admin.app`);
 				await shows(page, "[data-admin-plugins-node]");
 				await mkdir(page.server.userRoot, { recursive: true });
 				await writeFile(join(page.server.userRoot, "probe.web.tsx"), WEB_OK);
 				await page.server.apply(context);
 				await writeFile(join(page.server.userRoot, "probe.web.tsx"), `${WEB_OK}// edited\n`);
 				await press(page, "[data-plugins-link]");
-				await at(page, "/-/plugins?app=admin.app");
+				await at(page, "/-/plugins?app=@earendil-works/p4-admin.app");
 				await page.browser.wait(`${PROBE_STATE}.includes("changed")`);
 				await press(page, "[data-admin-apply]");
 				await page.browser.wait(`${PROBE_STATE}.includes("loaded")`);
@@ -48,22 +48,25 @@ describe("the Plugins tab", { skip: BROWSER_SKIP }, () => {
 					/probe/,
 				);
 				await page.browser.back();
-				await at(page, `/w/${world.pi}/${world.family}/-/w.${world.family}~settings?app=admin.app`);
+				await at(
+					page,
+					`/w/${world.pi}/${world.family}/-/w.${world.family}~settings?app=@earendil-works/p4-admin.app`,
+				);
 			},
 			"plugins-owner-desktop",
 		);
 	});
 
-	it("is no one's but an owner's: no node, Not available, control.plugins never held (desktop)", async () => {
+	it("is no one's but an owner's: no node, Not available, @earendil-works/p4-control.plugins never held (desktop)", async () => {
 		await adminPage("leo", { viewport: DESKTOP }, async (page, world) => {
 			await recordFrames(page);
-			await page.open("/-/plugins?app=admin.app");
+			await page.open("/-/plugins?app=@earendil-works/p4-admin.app");
 			await shows(page, "[data-admin-not-available]");
 			await shows(page, `[data-admin-node='${world.family}']`);
 			assert.ok(await gone(page, "[data-admin-plugins-node]"));
 			assert.ok(
-				!(await sentHolds(page)).some(({ contract }) => contract === "control.plugins"),
-				"a non-owner never holds control.plugins",
+				!(await sentHolds(page)).some(({ contract }) => contract === "@earendil-works/p4-control.plugins"),
+				"a non-owner never holds @earendil-works/p4-control.plugins",
 			);
 		});
 	});

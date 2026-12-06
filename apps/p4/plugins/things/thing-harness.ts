@@ -2,23 +2,24 @@
 // its data and version chain, and gives the agent tools and prompt text for the things of the kind it holds (no part:
 // the kind registered only); `thingHarness(self, Interface, part)` gives one part over the held things of every kind
 // implementing the interface, typed by it. Every call of a facet's setup goes into the facet's one contribution per
-// registry (the collector, target §19): `things.harness-parts`, where the first by plugin name wins a kind and a
-// second is reported; `things.interface-harness-parts`, one entry per plugin and interface, all applied (a plugin's
-// second for one interface reported). The holding that publishes the held things and the harness that calls the parts
-// are ERNDL-1250's and ERNDL-1265's.
+// registry (the collector, target §19): `@earendil-works/p4-things.harness-parts`, where the first by plugin name wins
+// a kind and a second is reported; `@earendil-works/p4-things.interface-harness-parts`, one entry per plugin and
+// interface, all applied (a plugin's second for one interface reported). The holding that publishes the held things and
+// the harness that calls the parts are ERNDL-1250's and ERNDL-1265's.
 
-import { defineRegistry, type FacetSelf, type TableItem } from "@earendil-works/p4/v1";
+import type { FacetSelf, KindName, TableItem } from "@earendil-works/p4/v1";
 import { collect } from "./collect.ts";
 import type { HarnessPart, HarnessSession, HeldThing, InterfaceHeld } from "./contract.worker.ts";
 import type { InterfaceIdentity, ThingInterface } from "./interface.ts";
 import type { AnyKind, KindInfo } from "./kind.ts";
+import { thingsPlugin } from "./plugin.ts";
 
 /**
- * A kind as `things.harness-parts` holds it: its name, its data with its version chain (what a holder through an
- * interface selects a binding from), and its part over the held things, if it gives one.
+ * A kind as `@earendil-works/p4-things.harness-parts` holds it: its name, its data with its version chain (what a
+ * holder through an interface selects a binding from), and its part over the held things, if it gives one.
  */
 export type ThingHarness = {
-	readonly kind: string;
+	readonly kind: KindName;
 	readonly info: KindInfo;
 	readonly part?: KindPart;
 };
@@ -27,27 +28,31 @@ export type ThingHarness = {
 export type KindPart = (things: readonly HeldThing[], session: HarnessSession) => HarnessPart;
 
 /** The kinds on this worker, by kind name (the first by plugin name wins a kind; a second is reported). */
-export const ThingHarnessParts = defineRegistry<readonly ThingHarness[], ReadonlyMap<string, TableItem<ThingHarness>>>(
-	"things.harness-parts",
-	{ version: 1 },
-);
+export const ThingHarnessParts = thingsPlugin.registry<
+	readonly ThingHarness[],
+	ReadonlyMap<string, TableItem<ThingHarness>>
+>("harness-parts", { version: 1 });
 
-/** An interface-wide part as `things.interface-harness-parts` holds it: the interface version it was built against. */
+/**
+ * An interface-wide part as `@earendil-works/p4-things.interface-harness-parts` holds it: the interface version it was
+ * built against.
+ */
 export type InterfaceHarness = {
 	readonly interface: InterfaceIdentity;
 	readonly part: (things: readonly InterfaceHeld[], session: HarnessSession) => HarnessPart;
 };
 
 /** The interface-wide parts by interface name: each plugin's, by plugin name, all applied. */
-export const InterfaceHarnessParts = defineRegistry<
+export const InterfaceHarnessParts = thingsPlugin.registry<
 	readonly InterfaceHarness[],
 	ReadonlyMap<string, readonly TableItem<InterfaceHarness>[]>
->("things.interface-harness-parts", { version: 1 });
+>("interface-harness-parts", { version: 1 });
 
 /**
  * The slot of plugin `plugin`'s interface-wide part for interface `name` (`InterfaceHarnessParts`):
  * `<interface>@<plugin>`, where the holding lists the things held as that interface for it, and the name its extension
- * is installed under (a kind's slot is its name; `@` is in no kind's name).
+ * is installed under (a kind's slot is its name, which holds `@` only first, a scoped package's; a slot holds one after
+ * its interface's name, so the two never meet).
  */
 export function interfaceSlot(name: string, plugin: string): string {
 	return `${name}@${plugin}`;
@@ -77,7 +82,7 @@ export function thingHarness(
 	target: AnyKind | ThingInterface,
 	part?: (things: never, session: HarnessSession) => HarnessPart,
 ): void {
-	if (target.of === "thing") {
+	if (target.kind === "thing") {
 		// The holding gives a kind's part only things of that kind: of its contract.
 		const entry: ThingHarness = { kind: target.name, info: target.info };
 		collect(self, ThingHarnessParts, [part === undefined ? entry : { ...entry, part: part as KindPart }]);

@@ -79,7 +79,7 @@ describe("the server store's backup", () => {
 			);
 			// The upload committed nothing to the store it uploads: else every upload would make another.
 			const store = await serverStore(world);
-			const target = (await targetOf(world))!.id;
+			const target = (await targetOf(world))!.target;
 			assert.equal(await syncedHead(world, target, name), store.lastSeq);
 		});
 	});
@@ -94,7 +94,7 @@ describe("the server store's backup", () => {
 				(status) => status?.state.kind === "synced",
 			);
 			const store = await serverStore(world);
-			const target = (await targetOf(world))!.id;
+			const target = (await targetOf(world))!.target;
 			// A commit of the index (a new session's row), then at once a session's slot: the index's next upload
 			// would come seconds later on its own.
 			const s1 = await newSession(world, "one");

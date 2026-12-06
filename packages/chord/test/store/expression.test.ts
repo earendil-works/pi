@@ -1,6 +1,6 @@
 // Tests of the table expression language: the builders and their compilation into the data vocabulary.
 import { describe, expect, it } from "vitest";
-import { bool, hostKind, int, nul, num, obj, opt, str } from "../../src/contracts/index.ts";
+import { type Brand, bool, hostKind, int, nul, num, obj, opt, str } from "../../src/contracts/index.ts";
 import {
 	add,
 	and,
@@ -201,5 +201,32 @@ describe("host(...) columns", () => {
 			"host(...) columns take plain values",
 		);
 		expect(() => compileSet(T, { path: h.session as never }, "set")).toThrow('no column "session"');
+	});
+});
+
+describe("typed comparisons", () => {
+	type Workspace = Brand<string, "workspace">;
+	type Session = Workspace & Brand<string, "session">;
+	type Note = Brand<string, "note">;
+	const D = defineTable("typed", {
+		version: 1,
+		columns: { ws: str<Workspace>(), session: str<Session>(), at: int() },
+		key: ["ws"],
+	});
+	const r = D.refs as ColumnRefs<typeof D extends { "~columns"?: infer X } ? NonNullable<X> : never>;
+	const [workspace, session, note] = ["w", "s", "n"] as [Workspace, Session, Note];
+	const text: string = "w";
+
+	it("infer from the column alone: another brand, a parent brand or a plain string is refused; a sub-brand passes", () => {
+		const accepted = [eq(r.ws, workspace), eq(r.ws, session), inArray(r.ws, [workspace, session]), lt(r.at, 1)];
+		// @ts-expect-error: a workspace is not always a session
+		const parent = eq(r.session, workspace);
+		// @ts-expect-error: a plain string is no workspace's id
+		const plain = eq(r.ws, text);
+		// @ts-expect-error: a note in a list of workspaces
+		const listed = inArray(r.ws, [workspace, note]);
+		// @ts-expect-error: a literal is no workspace's id
+		const literal = ne(r.ws, "w");
+		expect([...accepted, parent, plain, listed, literal]).toHaveLength(8);
 	});
 });

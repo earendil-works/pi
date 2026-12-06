@@ -41,7 +41,7 @@ export function WorkspaceSwitcherPart({ page }: { readonly page: PageShown }) {
 						data={{
 							"data-switcher-entry": entry.key,
 							"data-switcher-app": entry.app.app,
-							...(entry.kind === "root" ? { "data-switcher-root": entry.root.id } : {}),
+							...(entry.kind === "root" ? { "data-switcher-root": entry.root.workspace } : {}),
 						}}
 						href={href(entry.path)}
 						key={entry.key}

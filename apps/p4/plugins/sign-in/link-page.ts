@@ -8,6 +8,7 @@
 
 import { SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
 import type { HttpResponse, HttpRoute } from "@earendil-works/p4/v1/server";
+import type { RefusalReason } from "../things/contract.server.ts";
 import { messages } from "./messages.ts";
 
 /** The page's storage key, as script text. */
@@ -30,7 +31,8 @@ export function linkPage(path: string, nonce: string): string {
 /**
  * An invite link's page at `path`: as `linkPage`, with the browser's own sign-in token as a bearer token when it keeps
  * one (an invite link puts a person signed in already in as themself). When the answer asks for a name (a newcomer),
- * it shows "Your name", offering the inviter's note, and posts the token again with the name typed, trimmed.
+ * it shows "Your name", offering the inviter's note, and posts the token again with the name typed, trimmed. A refusal
+ * (403 with its reason) is worded by its reason; any other failure says to try again.
  */
 export function inviteLinkPage(path: string, nonce: string): string {
 	const body = [
@@ -52,12 +54,26 @@ export function inviteLinkPage(path: string, nonce: string): string {
 		"  if (answer?.open) { location.replace(answer.open); return; }",
 		"  if (answer?.ask) { status.hidden = true; form.hidden = false; name.value = answer.ask.note; name.focus();",
 		"    form.querySelector('button').disabled = false; return; }",
-		`  form.hidden = true; status.hidden = false; status.textContent = ${JSON.stringify(messages("linkUsed"))}; };`,
+		`  const refusals = ${JSON.stringify(refusals())};`,
+		"  form.hidden = true; status.hidden = false;",
+		`  status.textContent = refusals[answer?.refused] ?? ${JSON.stringify(messages("linkFailed"))}; };`,
 		"form.addEventListener('submit', (event) => { event.preventDefault();",
 		"  const typed = name.value.trim(); if (typed === '') return;",
 		"  form.querySelector('button').disabled = true; post({ token, name: typed }).then(done); });",
 		"post({ token }).then(done);",
 	]);
+}
+
+/** Each refusal's words on an invite link's page, by its reason. */
+function refusals(): { readonly [R in RefusalReason]: string } {
+	return {
+		invalid: messages("refusedInvalid"),
+		expired: messages("refusedExpired"),
+		gone: messages("refusedGone"),
+		inviter: messages("refusedInviter"),
+		guestsOut: messages("refusedGuestsOut"),
+		groupGone: messages("refusedGroupGone"),
+	};
 }
 
 /** The route of the link pages' stylesheet, `link.css` beside each provider's page: public, cached for a day. */
@@ -104,7 +120,8 @@ function prelude(path: string): string[] {
 		"const status = document.getElementById('status');",
 		"const headers = { 'content-type': 'application/json' };",
 		`const post = (body) => fetch(${JSON.stringify(path)}, { method: 'POST', headers, body: JSON.stringify(body) })`,
-		"  .then((r) => r.ok ? r.json() : undefined);",
+		// A refusal is a 403 that may say why (an invite's reason): read as JSON when it is.
+		"  .then((r) => r.ok || r.status === 403 ? r.json().catch(() => undefined) : undefined, () => undefined);",
 	];
 }
 

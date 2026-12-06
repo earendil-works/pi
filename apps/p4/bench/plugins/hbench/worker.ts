@@ -14,7 +14,19 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { getHeapStatistics } from "node:v8";
 import { deflateSync } from "node:zlib";
 import { pluginFile } from "@earendil-works/chord/plugins";
-import { constant, contribute, defineFacet, defineThing, obj, str, until } from "@earendil-works/p4/v1";
+import {
+	constant,
+	contribute,
+	defineFacet,
+	type ModelId,
+	obj,
+	type PersonId,
+	type ProviderId,
+	str,
+	type ThingId,
+	until,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import {
 	defineTool,
 	type HeldThing,
@@ -28,12 +40,13 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import type { Model } from "@earendil-works/pi-ai";
 import { HBench } from "./contract.ts";
+import { hbenchPlugin } from "./plugin.ts";
 
 /** The bench's model-provider kind: its part gives the provider of the held one. */
-const ModelProvider = defineThing("hbench.model-provider", { version: 1, ticks: {}, input: obj({}) });
+const ModelProvider = hbenchPlugin.thing("model-provider", { version: 1, ticks: {}, input: obj({}) });
 
 /** The bench's tools kind. */
-const Tools = defineThing("hbench.tools", { version: 1, ticks: {}, input: obj({}) });
+const Tools = hbenchPlugin.thing("tools", { version: 1, ticks: {}, input: obj({}) });
 
 /** About `bytes` of text. */
 function text(bytes: number): string {
@@ -41,7 +54,10 @@ function text(bytes: number): string {
 }
 
 /** The bench's one model-provider thing: its provider is registered under its id (a model choice names it). */
-const PROVIDER = "provider-1";
+// A bench plugin mints its fixture ids (it can't use `ids`): this one names the bench's model-provider thing.
+const PROVIDER = "provider-1" as ProviderId;
+/** The same thing as any thing: the bench's kind implements no model provider interface, so its held things compare so. */
+const PROVIDER_THING: ThingId = PROVIDER;
 
 /** The request code's file (`bench/harness.ts` bundles pi-ai's Anthropic provider into it). */
 const REQUEST_CODE = "request-code.cjs";
@@ -54,8 +70,8 @@ function anthropic(): Promise<Provider> {
 	return Promise.resolve(anthropicProvider());
 }
 
-/** Who the bench's turns are from: a person. */
-const BENCHER = { kind: "person", id: "bench", name: "Bench" } as const;
+/** Who the bench's turns are from: a person (a fixture's id). */
+const BENCHER = { kind: "person", person: "bench" as PersonId, name: "Bench" } as const;
 
 export default defineFacet((host, facet) => {
 	const stub = process.env.P4_HBENCH_STUB ?? "https://127.0.0.1:1";
@@ -106,7 +122,7 @@ export default defineFacet((host, facet) => {
 			),
 	};
 	thingHarness(facet, ModelProvider, (things) => ({
-		providers: things.some(({ thing }) => thing === PROVIDER) ? [provider] : [],
+		providers: things.some(({ thing }) => thing === PROVIDER_THING) ? [provider] : [],
 	}));
 	const tools = [
 		defineTool({
@@ -129,7 +145,8 @@ export default defineFacet((host, facet) => {
 		// The parts read only a held thing's id.
 		const held = { thing: PROVIDER } as unknown as HeldThing;
 		self.contribute(HeldThings, {
-			workspace: "hbench",
+			// The bench's session stand-in names no real workspace (a fixture id).
+			workspace: "hbench" as WorkspaceId,
 			things: new Map([
 				[ModelProvider.name, [held]],
 				[Tools.name, []],
@@ -137,7 +154,7 @@ export default defineFacet((host, facet) => {
 		});
 		self.contribute(SessionSettings, {
 			ended: false,
-			model: { provider: PROVIDER, model: model.id, thinking: "off" },
+			model: { provider: PROVIDER, model: model.id as ModelId, thinking: "off" },
 			location: null,
 			conversations: new Map(),
 		});

@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
 import { DEVICES, Device, Local } from "../../things/test/devices.ts";
 import { AgentThings } from "../contract.ts";
@@ -31,16 +32,16 @@ describe("AgentThings", () => {
 					within("the device", ctx),
 				);
 				const device = local.find(({ kind }) => kind === Local.name)!;
-				const defaults = local.find(({ kind }) => kind === "sessions.defaults")!;
+				const defaults = local.find(({ kind }) => kind === "@earendil-works/p4-sessions.defaults")!;
 				// Pi's (depth 1, by id), then the session's own agent thing (depth 0).
 				assert.deepEqual(
 					local.map(({ thing, kind, implements: face, depth }) => [thing, kind, face, depth]),
 					[
 						...[
 							[device.thing, Local.name, Device.name, 1],
-							[defaults.thing, "sessions.defaults", "", 1],
+							[defaults.thing, "@earendil-works/p4-sessions.defaults", "", 1],
 						].sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
-						[agent, "sessions.agent", "", 0],
+						[agent, "@earendil-works/p4-sessions.agent", "", 0],
 					],
 				);
 				await s.n.tick(s.n.pi, device.thing, { kind: "agent", session }, "work", false);
@@ -58,7 +59,11 @@ describe("AgentThings", () => {
 	it("is for the session's own worker only", async () => {
 		const session = await s.session("Robot");
 		const ann = await s.n.person("Ann");
-		for (const principal of [ann, { kind: "worker", session: "other" } as const, { kind: "server" } as const]) {
+		for (const principal of [
+			ann,
+			{ kind: "worker", session: ids.session("other") } as const,
+			{ kind: "server" } as const,
+		]) {
 			await assert.rejects(
 				s.n.host.root(async (ctx) => ctx.get(AgentThings, { session }, { readyTimeout: 300 }), context, {
 					principal,

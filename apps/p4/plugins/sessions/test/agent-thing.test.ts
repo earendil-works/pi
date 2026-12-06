@@ -1,13 +1,22 @@
 // The agent thing (target §9; ERNDL-1250 tests 1, 2, 9): its ticks (Read; Send and Stop including Read; Configure
 // giving the choices' writes and Read) and defaults (Everyone Read and Send, the agents Configure, guests Read; a
-// private session's agent thing without Everyone's); reading it (model, location, choices, the conversations) starts no
+// private session's agent thing without Everyone's); a guest's Send given by the Guests row, capped by Everyone
+// here's; reading it (model, location, choices, the conversations) starts no
 // worker; the conversations list is whole and live (a reported subagent appears, an ended one leaves), newest first;
 // the choices' writes go through Configure.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, MAIN_CONVERSATION, ticksOf, until } from "@earendil-works/p4/v1";
-import { testModelProvider } from "@earendil-works/p4/v1/testing";
+import {
+	type ConversationKey,
+	BACKGROUND_CONTEXT as context,
+	MAIN_CONVERSATION,
+	MachineV1,
+	ModelProviderV1,
+	ticksOf,
+	until,
+} from "@earendil-works/p4/v1";
+import { ids, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { collected, within } from "../../../test/until.ts";
 import { TestBox } from "../../environments/test/test-machine.ts";
 import { refused } from "../../things/test/kind-server.ts";
@@ -23,13 +32,13 @@ beforeEach(async () => {
 afterEach(() => s.close());
 
 /** A conversation as a report names it. */
-const conversation = (key: string, lastActivity: number): ConversationInfo => ({
+const conversation = (key: ConversationKey, lastActivity: number): ConversationInfo => ({
 	conversation: key,
 	name: key,
 	model: null,
 	location: null,
 	run: { kind: "idle" },
-	lastActivity,
+	lastActivityAt: ids.epochMs(lastActivity),
 });
 
 describe("the kind", () => {
@@ -66,6 +75,28 @@ describe("the kind", () => {
 	});
 });
 
+describe("a guest", () => {
+	it("reads by default; the Guests row's Send gives them Send while Everyone here has Send", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const things = s.n.things;
+		const by = { kind: "plugin", plugin: ids.plugin("test") } as const;
+		const group = await things.makeGroup(
+			{ name: "Guests", managedBy: { kind: "workspace", workspace: session }, outside: true },
+			context,
+		);
+		const kim = await things.createPerson({ name: "Kim", madeBy: by }, context);
+		await things.addToGroup({ group, person: kim, source: by }, context);
+		await things.putParty({ workspace: session, party: { kind: "group", group }, source: by }, context);
+		const guest = { kind: "person", person: kim, name: "Kim" } as const;
+		assert.deepEqual(await s.n.granted(guest, session, agent), ["read"]);
+		await s.n.tick(session, agent, { kind: "group", group }, "send", true);
+		assert.deepEqual(await s.n.granted(guest, session, agent), ["read", "send"], "the Guests row gives Send");
+		await s.n.tick(session, agent, { kind: "everyone" }, "send", false);
+		assert.deepEqual(await s.n.granted(guest, session, agent), ["read"], "capped by Everyone here");
+	});
+});
+
 describe("reading it", () => {
 	it("gives the model, the location and the choices (a whole list), live, and starts no worker", async () => {
 		const session = await s.session("Robot");
@@ -73,7 +104,7 @@ describe("reading it", () => {
 		const ann = await s.n.person("Ann");
 		s.starts.length = 0;
 		// Made by server code with This device in Pi: its own folder there.
-		const { location } = (await s.store.agents.one.page({ agent }, 1, context)).items[0]!;
+		const { location } = (await s.store.agents.one.page({ agentThing: agent }, 1, context)).items[0]!;
 		assert.ok(location !== null);
 		await s.n.holding(ann, session, agent, async (ref, ctx) => {
 			const none = await until(ref.settings, (list) => list !== undefined, within("the choices", ctx));
@@ -81,15 +112,19 @@ describe("reading it", () => {
 				[ref.model.value, ref.location.value, none],
 				[null, location, { rows: [], moreAfter: false }],
 			);
-			const model = { provider: "p1", model: "m1", thinking: "high" } as const;
-			await s.store.setModel({ agent, model }, context);
+			const model = {
+				provider: ids.thing("p1", ModelProviderV1),
+				model: ids.model("m1"),
+				thinking: "high",
+			} as const;
+			await s.store.setModel({ agentThing: agent, model }, context);
 			await until(ref.model, (value) => value?.model === "m1", within("the model", ctx));
 			// A choice set reaches the readers; dropped (no choice of its own left), it leaves the list.
-			const moved = { machine: location.machine, folder: "/elsewhere" };
-			await s.store.moveLocation({ agent, conversation: MAIN_CONVERSATION, location: moved }, context);
+			const moved = { machine: location.machine, folder: ids.folder("/elsewhere") };
+			await s.store.moveLocation({ agentThing: agent, conversation: MAIN_CONVERSATION, location: moved }, context);
 			const chosen = await until(ref.settings, (list) => list.rows.length === 1, within("the choice", ctx));
 			assert.deepEqual(chosen.rows, [{ conversation: MAIN_CONVERSATION, location: moved }]);
-			await s.store.moveLocation({ agent, conversation: MAIN_CONVERSATION, location: null }, context);
+			await s.store.moveLocation({ agentThing: agent, conversation: MAIN_CONVERSATION, location: null }, context);
 			await until(ref.settings, (list) => list.rows.length === 0, within("the move dropped", ctx));
 		});
 		assert.deepEqual(s.starts, []);
@@ -107,22 +142,22 @@ describe("reading it", () => {
 			run: { kind: "idle" },
 			busy: 0,
 			conversations: [conversation(MAIN_CONVERSATION, 1)],
-			lastMessage: 0,
-			answeredAt: 0,
+			lastMessageAt: ids.epochMs(0),
+			answeredAt: ids.epochMs(0),
 			wakeAt: null,
 		});
 		await s.n.holding(ann, session, agent, async (ref, ctx) => {
 			const keys = (value: { rows: readonly ConversationInfo[] }) =>
 				value.rows.map((row) => row.conversation).join();
 			await until(ref.conversations, (value) => keys(value) === MAIN_CONVERSATION, within("the main one", ctx));
-			await report({ kind: "changes", seq: 2, conversations: [conversation("7", 5)] });
+			await report({ kind: "changes", seq: 2, conversations: [conversation(ids.conversation("7"), 5)] });
 			await until(
 				ref.conversations,
 				(value) => keys(value) === `7,${MAIN_CONVERSATION}`,
 				within("the subagent", ctx),
 			);
 			assert.equal(ref.conversations.value.moreAfter, false);
-			await report({ kind: "changes", seq: 3, ended: ["7"] });
+			await report({ kind: "changes", seq: 3, ended: [ids.conversation("7")] });
 			await until(ref.conversations, (value) => keys(value) === MAIN_CONVERSATION, within("its end", ctx));
 		});
 	});
@@ -135,8 +170,8 @@ describe("a reload while held", () => {
 		const ann = await s.n.person("Ann");
 		await s.n.holding(ann, session, agent, async (ref, ctx) => {
 			await s.n.world.reload(SESSIONS, context);
-			const model = { provider: "p1", model: "m3", thinking: "off" } as const;
-			await s.store.setModel({ agent, model }, context);
+			const model = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m3"), thinking: "off" } as const;
+			await s.store.setModel({ agentThing: agent, model }, context);
 			await until(ref.model, (value) => value?.model === "m3", within("the model after the reload", ctx));
 		});
 	});
@@ -145,36 +180,51 @@ describe("a reload while held", () => {
 describe("choosing", () => {
 	it("goes through Configure: the session's agent switches its own model; a person present has no such method", async () => {
 		const ann = await s.n.person("Ann");
-		const provider = await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context);
+		const provider = ids.thing(
+			await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context),
+			ModelProviderV1,
+		);
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
-		const model = { provider, model: "faux-thinking", thinking: "low" } as const;
+		const model = { provider, model: ids.model("faux-thinking"), thinking: "low" } as const;
 		await s.n.holding({ kind: "worker", session }, session, agent, async (ref, ctx) => {
 			await ref.setModel!({ model }, ctx);
 		});
-		assert.deepEqual((await s.store.agents.one.page({ agent }, 1, context)).items[0]?.model, model);
+		assert.deepEqual((await s.store.agents.one.page({ agentThing: agent }, 1, context)).items[0]?.model, model);
 		await s.n.holding(ann, session, agent, async (ref) => assert.equal(ref.setModel, undefined));
 	});
 
 	it("takes a model the session's providers offer, refuses one they don't, and a cleared one always", async () => {
 		const ann = await s.n.person("Ann");
-		const provider = await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context);
+		const provider = ids.thing(
+			await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context),
+			ModelProviderV1,
+		);
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
-		const model = async () => (await s.store.agents.one.page({ agent }, 1, context)).items[0]?.model;
+		const model = async () => (await s.store.agents.one.page({ agentThing: agent }, 1, context)).items[0]?.model;
 		await s.n.holding({ kind: "worker", session }, session, agent, async (ref, ctx) => {
 			await refused(
-				ref.setModel!({ model: { provider, model: "no-such-model", thinking: "off" } }, ctx),
+				ref.setModel!({ model: { provider, model: ids.model("no-such-model"), thinking: "off" } }, ctx),
 				"forbidden",
 				"modelNotOffered",
 			);
 			await refused(
-				ref.setModel!({ model: { provider: "no-provider", model: "faux-1", thinking: "off" } }, ctx),
+				ref.setModel!(
+					{
+						model: {
+							provider: ids.thing("no-provider", ModelProviderV1),
+							model: ids.model("faux-1"),
+							thinking: "off",
+						},
+					},
+					ctx,
+				),
 				"forbidden",
 				"modelNotOffered",
 			);
 			assert.equal(await model(), null);
-			await ref.setModel!({ model: { provider, model: "faux-1", thinking: "off" } }, ctx);
+			await ref.setModel!({ model: { provider, model: ids.model("faux-1"), thinking: "off" } }, ctx);
 			await ref.setModel!({ model: null }, ctx);
 		});
 		assert.equal(await model(), null);
@@ -183,17 +233,17 @@ describe("choosing", () => {
 	it("moves only where the machine rule lets the caller use and the session's agents work; null drops a move", async () => {
 		const ann = await s.n.person("Ann");
 		const box = await s.n.things.make(
-			{ kind: TestBox.name, workspace: s.n.pi, name: "Box", input: {}, by: { kind: "person", person: ann.id } },
+			{ kind: TestBox.name, workspace: s.n.pi, name: "Box", input: {}, by: { kind: "person", person: ann.person } },
 			context,
 		);
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
-		const person = { kind: "person", person: ann.id } as const;
+		const person = { kind: "person", person: ann.person } as const;
 		// Ann may configure the session's agents, and sees the box without Use through its own Edit.
 		await s.n.tick(session, agent, person, "configure", true);
 		await s.n.tick(s.n.pi, box, person, "edit", true);
-		const where = { machine: box, folder: "/w" };
-		const moved = async () => (await s.store.agents.one.page({ agent }, 1, context)).items[0]?.location;
+		const where = { machine: ids.thing(box, MachineV1), folder: ids.folder("/w") };
+		const moved = async () => (await s.store.agents.one.page({ agentThing: agent }, 1, context)).items[0]?.location;
 		const move = (location: typeof where | null) =>
 			s.n.holding(ann, session, agent, (ref, ctx) => ref.moveLocation!({ location }, ctx));
 		// The session's agents without Work there (it was all they had on the box: they get nothing there).
@@ -209,7 +259,7 @@ describe("choosing", () => {
 		await move(null);
 		assert.equal(await moved(), null);
 		// A thing that is no machine is not available.
-		await refused(move({ machine: agent, folder: "/w" }), "forbidden", "notHere");
+		await refused(move({ machine: ids.thing(agent, MachineV1), folder: ids.folder("/w") }), "forbidden", "notHere");
 	});
 });
 
@@ -226,8 +276,8 @@ describe("cost and memory", () => {
 			run: { kind: "idle" },
 			busy: 0,
 			conversations: [],
-			lastMessage: 0,
-			answeredAt: 0,
+			lastMessageAt: ids.epochMs(0),
+			answeredAt: ids.epochMs(0),
 			wakeAt: null,
 		});
 		const names = (list: { readonly rows: readonly ConversationInfo[] }) =>

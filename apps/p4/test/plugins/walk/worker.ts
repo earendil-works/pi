@@ -2,7 +2,7 @@
 // tools' turn: a code-mode script adding Eggs and Coffee to the notebook, waiting at the gate between them), the `walk_wait`
 // tool, and `Walk`, through which the test sends to the main conversation.
 
-import { allow, constant, defineFacet, deny, obj, until } from "@earendil-works/p4/v1";
+import { allow, constant, defineFacet, deny, type NotebookId, obj, type PersonId, until } from "@earendil-works/p4/v1";
 import {
 	chord,
 	defineExtension,
@@ -18,18 +18,18 @@ import {
 import { Walk, WalkGate, WalkProvider } from "./contract.ts";
 
 /** The notes tools' script for notebook `notebook`, waiting at the gate between its two writes. */
-const script = (notebook: string) =>
+const script = (notebook: NotebookId) =>
 	[
 		`await tools.notes_write({ notebook: ${JSON.stringify(notebook)}, change: { kind: "add", text: "Eggs" } });`,
 		"await tools.walk_wait({});",
 		`await tools.notes_write({ notebook: ${JSON.stringify(notebook)}, change: { kind: "add", text: "Coffee" } });`,
 	].join("\n");
 
-/** The notebook the next send names (the script is the provider's next answer). */
-const next = { notebook: "" };
+/** The notebook the next send names (the script is the provider's next answer, asked only after a send). */
+const next: { notebook?: NotebookId } = {};
 
-/** Who the walk's inputs are from: a person. */
-const WALKER = { kind: "person", id: "walker", name: "Walker" } as const;
+/** Who the walk's inputs are from: a person (a fixture's id: a test plugin mints its own). */
+const WALKER = { kind: "person", person: "walker" as PersonId, name: "Walker" } as const;
 
 export default defineFacet((host, self) => {
 	// One faux provider per provider thing (a part is called again at every change of the holding).
@@ -41,7 +41,7 @@ export default defineFacet((host, self) => {
 				const faux = fauxProvider({ provider: thing, models: [{ id: "m1" }] });
 				faux.setResponses([
 					() =>
-						fauxAssistantMessage([fauxToolCall("codemode", { code: script(next.notebook) })], {
+						fauxAssistantMessage([fauxToolCall("codemode", { code: script(next.notebook!) })], {
 							stopReason: "toolUse",
 						}),
 					() => fauxAssistantMessage("done"),

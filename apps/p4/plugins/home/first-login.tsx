@@ -18,7 +18,7 @@ export function FirstLogin() {
 	const me = useMe();
 	const held = useWorkspace();
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
-	const pi = info?.present === true ? info.id : undefined;
+	const pi = info?.present === true ? info.workspace : undefined;
 	const list = useHeld(NewSessionModels, pi === undefined ? undefined : { workspace: pi });
 	const complete = useWatch(list?.complete);
 	const providers = useWatch(list?.providers);
@@ -44,7 +44,7 @@ export function FirstLogin() {
 			</Stack>
 			{adding ? (
 				<AddThing
-					of={ModelProviderV1}
+					kind={ModelProviderV1}
 					onAdded={() => setAdding(false)}
 					onClose={() => setAdding(false)}
 					workspace={pi}

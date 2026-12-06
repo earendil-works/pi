@@ -19,7 +19,7 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { defineTool, type HeldThing, thingHarness } from "@earendil-works/p4/v1/worker";
-import { NotesKind, NotesOrder, NotesPage, NoteText } from "./contract.ts";
+import { NotebookId, NoteId, NotesKind, NotesOrder, NotesPage, NoteText } from "./contract.ts";
 
 /** A notebook the agent holds. */
 type Notebook = HeldThing<typeof NotesKind>;
@@ -44,13 +44,13 @@ function notesList(things: readonly Notebook[]) {
 	return defineTool({
 		name: "notes_list",
 		description:
-			"Lists your notebooks: each one's `id` (what the other notes tools take), `name`, and whether you may `read` and `write` it.",
+			"Lists your notebooks: each one's id (`notebook`: what the other notes tools take), `name`, and whether you may `read` and `write` it.",
 		parameters: obj({}),
-		structuredOutputSchema: arr(obj({ id: str(), name: str(), read: bool(), write: bool() })),
+		structuredOutputSchema: arr(obj({ notebook: NotebookId, name: str(), read: bool(), write: bool() })),
 		replay: "safe",
 		execute: async () => {
 			const rows = things.map(({ thing, ref, granted }) => ({
-				id: thing,
+				notebook: thing,
 				name: ref.name.value,
 				read: granted.has("read"),
 				write: granted.has("write"),
@@ -66,7 +66,7 @@ function notesRead(things: readonly Notebook[]) {
 		name: "notes_read",
 		description:
 			"Reads a page of a notebook's notes in its order (`notebook` from notes_list). `next` goes into `after` for the next page; without `next` there are no more.",
-		parameters: obj({ notebook: str(), after: opt(str()) }),
+		parameters: obj({ notebook: NotebookId, after: opt(str()) }),
 		structuredOutputSchema: NotesPage,
 		replay: "safe",
 		execute: async ({ notebook, after }, _api, context) => {
@@ -82,8 +82,8 @@ function notesRead(things: readonly Notebook[]) {
 /** What notes_write does: add, edit or remove a note, or set the order. */
 const Change = union([
 	obj({ kind: lit("add"), text: NoteText }),
-	obj({ kind: lit("edit"), id: str(), text: NoteText }),
-	obj({ kind: lit("remove"), id: str() }),
+	obj({ kind: lit("edit"), note: NoteId, text: NoteText }),
+	obj({ kind: lit("remove"), note: NoteId }),
 	obj({ kind: lit("order"), order: NotesOrder }),
 ]);
 
@@ -93,24 +93,24 @@ function notesWrite(things: readonly Notebook[]) {
 		name: "notes_write",
 		description:
 			'Changes a notebook you may write (`notebook` from notes_list): `change` is `{ kind: "add", text }`, ' +
-			'`{ kind: "edit", id, text }` (an id from notes_read), `{ kind: "remove", id }` or `{ kind: "order", order }` ' +
-			"(`newest` or `oldest`). Answers `{ id }` for an added note, else `{}`.",
-		parameters: obj({ notebook: str(), change: Change }),
-		structuredOutputSchema: obj({ id: opt(str()) }),
+			'`{ kind: "edit", note, text }` (`note` from notes_read), `{ kind: "remove", note }` or ' +
+			'`{ kind: "order", order }` (`newest` or `oldest`). Answers `{ note }` for an added note, else `{}`.',
+		parameters: obj({ notebook: NotebookId, change: Change }),
+		structuredOutputSchema: obj({ note: opt(NoteId) }),
 		execute: async ({ notebook, change }, _api, context) => {
 			// Write, as it is now.
 			const write = withTicks(find(things, notebook, "write").ref, "write");
 			if (write === undefined) throw forbidden(`notes: you may not write ${notebook}`);
-			let result: { id?: string } = {};
+			let result: { note?: NoteId } = {};
 			switch (change.kind) {
 				case "add":
-					result = { id: await write.add({ text: change.text }, context) };
+					result = { note: await write.add({ text: change.text }, context) };
 					break;
 				case "edit":
-					await write.edit({ id: change.id, text: change.text }, context);
+					await write.edit({ note: change.note, text: change.text }, context);
 					break;
 				case "remove":
-					await write.remove({ id: change.id }, context);
+					await write.remove({ note: change.note }, context);
 					break;
 				case "order":
 					await write.setOrder({ order: change.order }, context);
@@ -122,13 +122,13 @@ function notesWrite(things: readonly Notebook[]) {
 }
 
 /**
- * The notebook `id` among `things`, those the tool was offered for (the ones the agent may `may` as published); another
- * id is the model's mistake, answered so it can correct itself.
+ * The notebook `notebook` among `things`, those the tool was offered for (the ones the agent may `may` as published);
+ * another id is the model's mistake, answered so it can correct itself.
  */
-function find(things: readonly Notebook[], id: string, may: "read" | "write"): Notebook {
-	const found = things.find(({ thing }) => thing === id);
+function find(things: readonly Notebook[], notebook: NotebookId, may: "read" | "write"): Notebook {
+	const found = things.find(({ thing }) => thing === notebook);
 	if (found === undefined) {
-		throw invalid("args", `notes: you have no notebook ${JSON.stringify(id)} you may ${may} (see notes_list)`);
+		throw invalid("args", `notes: you have no notebook ${JSON.stringify(notebook)} you may ${may} (see notes_list)`);
 	}
 	return found;
 }

@@ -1,39 +1,29 @@
 // The tally store: one row per tally, keyed by the thing's id (its name and links are the things layer's). Server code
 // of this plugin only: it checks no caller (the things layer admits them).
-import {
-	defineTable,
-	eq,
-	type FacetHost,
-	int,
-	local,
-	method,
-	obj,
-	type P4Principal,
-	queries,
-	query,
-	str,
-} from "@earendil-works/p4/v1";
+import { eq, type FacetHost, int, method, obj, type P4Principal, queries, query } from "@earendil-works/p4/v1";
+import { TallyId } from "./contract.ts";
+import { tallyPlugin } from "./plugin.ts";
 
 /** Every tally's count and goal, its named query and every write. */
-export const TallyStore = local("tally.store", {
+export const TallyStore = tallyPlugin.local("store", {
 	version: 1,
 	params: {},
 	members: {
 		/** Tally `tally`'s row; none while nothing was counted or set. */
-		rows: queries(obj({ count: int(), goal: int() }), { of: obj({ tally: str() }) }),
+		rows: queries(obj({ count: int(), goal: int() }), { one: obj({ tally: TallyId }) }),
 		/** Adds `by` to the count; answers the new count. */
-		add: method(obj({ tally: str(), by: int() }), int()),
+		add: method(obj({ tally: TallyId, by: int() }), int()),
 		/** Sets the goal. */
-		setGoal: method(obj({ tally: str(), goal: int() })),
+		setGoal: method(obj({ tally: TallyId, goal: int() })),
 		/** Removes a tally's row. Safe to repeat. */
-		clear: method(obj({ tally: str() })),
+		clear: method(obj({ tally: TallyId })),
 	},
 });
 
 /** One row per tally. */
-const Rows = defineTable("tally.rows", {
+const Rows = tallyPlugin.table("rows", {
 	version: 1,
-	columns: { tally: str(), count: int(), goal: int() },
+	columns: { tally: TallyId, count: int(), goal: int() },
 	key: ["tally"],
 });
 
@@ -45,8 +35,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			rows: self.queries(
 				rows,
 				{ map: ({ count, goal }) => ({ count, goal }), reads: ["count", "goal"] },
-				// The key.
-				{ of: ({ tally }: { tally: string }) => query(Rows).where((row) => eq(row.tally, tally)) },
+				// The key: typed by its column, so only a TallyId passes (keys and conditions are checked by brand).
+				{ one: ({ tally }: { tally: TallyId }) => query(Rows).where((row) => eq(row.tally, tally)) },
 			),
 			add: ({ tally, by }, ctx) =>
 				self.tx(async (tx) => {

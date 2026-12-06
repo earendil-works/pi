@@ -1123,7 +1123,10 @@ class Followed implements Subscriber {
 		this.#hold.advanced(this, call);
 	}
 
-	/** The member's source ended with its object, which ends this hold. */
+	/**
+	 * The member's source ended: with its object, which ends this hold; or, a re-exposed member, its object's dependency
+	 * ended while the object stays live, and its consumer keeps the last value it has (as a same-host holder's reads do).
+	 */
 	end(): void {}
 
 	endAfterDelivery(): void {}

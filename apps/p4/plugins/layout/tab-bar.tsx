@@ -10,41 +10,42 @@ import { Fragment, type PointerEvent as ReactPointerEvent, useEffect, useRef, us
 import type { Pane } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./tab-bar.module.css";
-import type { PaneGroup } from "./tree.ts";
+import type { PaneGroup, PaneId } from "./tree.ts";
 
 /** What a group's bar takes from its layout. */
 export type TabBarProps = {
 	readonly group: PaneGroup;
-	readonly panes: ReadonlyMap<string, Pane>;
+	readonly panes: ReadonlyMap<PaneId, Pane>;
 	/** Where a tab dragged over this bar would drop (an index among its tabs), shown as a mark. */
 	readonly insertAt: number | undefined;
-	readonly onShow: (pane: string) => void;
-	readonly onClose: (panes: readonly string[]) => void;
-	readonly onDrag: (pane: string, event: ReactPointerEvent) => void;
+	readonly onShow: (pane: PaneId) => void;
+	readonly onClose: (panes: readonly PaneId[]) => void;
+	readonly onDrag: (pane: PaneId, event: ReactPointerEvent) => void;
 };
 
 /** A group's tab bar (see the file's head). */
 export function TabBar({ group, panes, insertAt, onShow, onClose, onDrag }: TabBarProps) {
 	const scroller = useRef<HTMLDivElement>(null);
 	const hidden = useHiddenTabs(scroller, group.tabs);
-	const shown = group.tabs.filter((id) => panes.has(id));
+	const shown = group.tabs.filter((tab) => panes.has(tab));
 	// Whether a tab has a closable one to its right, from one walk: the bar renders on every drag move.
-	const lastClosable = shown.findLastIndex((id) => panes.get(id)!.closable);
+	const lastClosable = shown.findLastIndex((tab) => panes.get(tab)!.closable);
 	const insert = <span className={styles.insert} data-pane-insert="" />;
 	return (
 		<div className={styles.bar}>
-			<Tabs.Root value={group.active} onValueChange={(value) => onShow(String(value))}>
+			{/* Elanor's Tabs answers its value untyped: the values are this group's pane ids. */}
+			<Tabs.Root value={group.active} onValueChange={(value) => onShow(value as PaneId)}>
 				<div className={styles.scroller} ref={scroller}>
 					<Tabs.List className={styles.list} data-pane-tabs="">
-						{shown.map((id, index) => (
-							<Fragment key={id}>
+						{shown.map((tab, index) => (
+							<Fragment key={tab}>
 								{insertAt === index ? insert : null}
 								<PaneTab
-									id={id}
+									pane={tab}
 									index={index}
 									shown={shown}
 									panes={panes}
-									active={id === group.active}
+									active={tab === group.active}
 									closesRight={index < lastClosable}
 									onClose={onClose}
 									onDrag={onDrag}
@@ -65,7 +66,7 @@ export function TabBar({ group, panes, insertAt, onShow, onClose, onDrag }: TabB
  * group's `shown` tabs, chosen at the click); the menu closes when the page traverses (`usePopup`).
  */
 function PaneTab({
-	id,
+	pane,
 	index,
 	shown,
 	panes,
@@ -74,47 +75,47 @@ function PaneTab({
 	onClose,
 	onDrag,
 }: {
-	readonly id: string;
+	readonly pane: PaneId;
 	readonly index: number;
-	readonly shown: readonly string[];
-	readonly panes: ReadonlyMap<string, Pane>;
+	readonly shown: readonly PaneId[];
+	readonly panes: ReadonlyMap<PaneId, Pane>;
 	readonly active: boolean;
 	/** Whether a closable tab is to its right (Close to the right is offered). */
 	readonly closesRight: boolean;
-	readonly onClose: (panes: readonly string[]) => void;
-	readonly onDrag: (pane: string, event: ReactPointerEvent) => void;
+	readonly onClose: (panes: readonly PaneId[]) => void;
+	readonly onDrag: (pane: PaneId, event: ReactPointerEvent) => void;
 }) {
 	const { t } = useMessages(messages);
 	const popup = usePopup();
-	const pane = panes.get(id)!;
-	const close = (ids: readonly string[]) => onClose(closable(panes, ids));
+	const tab = panes.get(pane)!;
+	const close = (closed: readonly PaneId[]) => onClose(closable(panes, closed));
 	return (
 		<ContextMenu.Root {...popup}>
 			<ContextMenu.Trigger
-				render={<span className={styles.tab} data-active={active ? "" : undefined} data-pane-tab={id} />}
+				render={<span className={styles.tab} data-active={active ? "" : undefined} data-pane-tab={pane} />}
 			>
 				<Tabs.Tab
-					value={id}
+					value={pane}
 					onAuxClick={(event) => {
-						if (event.button === MIDDLE && pane.closable) onClose([id]);
+						if (event.button === MIDDLE && tab.closable) onClose([pane]);
 					}}
-					onPointerDown={(event) => onDrag(id, event)}
+					onPointerDown={(event) => onDrag(pane, event)}
 				>
-					{pane.title}
+					{tab.title}
 				</Tabs.Tab>
-				{pane.closable ? (
-					<IconButton aria-label={t("close", pane.title)} data-pane-close={id} onClick={() => onClose([id])}>
+				{tab.closable ? (
+					<IconButton aria-label={t("close", tab.title)} data-pane-close={pane} onClick={() => onClose([pane])}>
 						<CloseIcon />
 					</IconButton>
 				) : null}
 			</ContextMenu.Trigger>
 			<ContextMenu.Portal>
 				<ContextMenu.Positioner>
-					<ContextMenu.Popup data-pane-menu={id}>
-						<ContextMenu.Item disabled={!pane.closable} onClick={() => close([id])}>
+					<ContextMenu.Popup data-pane-menu={pane}>
+						<ContextMenu.Item disabled={!tab.closable} onClick={() => close([pane])}>
 							{t("closeTab")}
 						</ContextMenu.Item>
-						<ContextMenu.Item onClick={() => close(shown.filter((other) => other !== id))}>
+						<ContextMenu.Item onClick={() => close(shown.filter((other) => other !== pane))}>
 							{t("closeOthers")}
 						</ContextMenu.Item>
 						<ContextMenu.Item disabled={!closesRight} onClick={() => close(shown.slice(index + 1))}>
@@ -130,9 +131,9 @@ function PaneTab({
 
 /** "+n": the tabs out of sight, one shown on a pick. */
 function HiddenTabs(props: {
-	readonly hidden: readonly string[];
-	readonly panes: ReadonlyMap<string, Pane>;
-	readonly onShow: (pane: string) => void;
+	readonly hidden: readonly PaneId[];
+	readonly panes: ReadonlyMap<PaneId, Pane>;
+	readonly onShow: (pane: PaneId) => void;
 }) {
 	const { t } = useMessages(messages);
 	const popup = usePopup();
@@ -155,9 +156,9 @@ function HiddenTabs(props: {
 			<Menu.Portal>
 				<Menu.Positioner align="end" sideOffset={4}>
 					<Menu.Popup>
-						{hidden.map((id) => (
-							<Menu.Item key={id} data-pane-hidden={id} onClick={() => props.onShow(id)}>
-								{panes.get(id)?.title ?? id}
+						{hidden.map((pane) => (
+							<Menu.Item key={pane} data-pane-hidden={pane} onClick={() => props.onShow(pane)}>
+								{panes.get(pane)?.title ?? pane}
 							</Menu.Item>
 						))}
 					</Menu.Popup>
@@ -171,26 +172,27 @@ function HiddenTabs(props: {
 const MIDDLE = 1;
 
 /** Of `ids`, the panes the person may close. */
-function closable(panes: ReadonlyMap<string, Pane>, ids: readonly string[]): readonly string[] {
-	return ids.filter((id) => panes.get(id)?.closable === true);
+function closable(panes: ReadonlyMap<PaneId, Pane>, closed: readonly PaneId[]): readonly PaneId[] {
+	return closed.filter((pane) => panes.get(pane)?.closable === true);
 }
 
 /** The tabs of `tabs` out of sight in `scroller` (scrolled out of its width), following its scroll and size. */
-function useHiddenTabs(scroller: { readonly current: HTMLElement | null }, tabs: readonly string[]): readonly string[] {
-	const [hidden, setHidden] = useState<readonly string[]>([]);
+function useHiddenTabs(scroller: { readonly current: HTMLElement | null }, tabs: readonly PaneId[]): readonly PaneId[] {
+	const [hidden, setHidden] = useState<readonly PaneId[]>([]);
 	useEffect(() => {
 		const element = scroller.current;
 		if (element === null) return;
-		const out = new Set<string>();
+		const out = new Set<PaneId>();
 		const observer = new IntersectionObserver(
 			(entries) => {
 				for (const entry of entries) {
-					const id = (entry.target as HTMLElement).dataset.paneTab;
-					if (id === undefined) continue;
-					if (entry.intersectionRatio < 1) out.add(id);
-					else out.delete(id);
+					// A tab's element carries its pane's id (`data-pane-tab`): read back as one here.
+					const pane = (entry.target as HTMLElement).dataset.paneTab as PaneId | undefined;
+					if (pane === undefined) continue;
+					if (entry.intersectionRatio < 1) out.add(pane);
+					else out.delete(pane);
 				}
-				setHidden(tabs.filter((id) => out.has(id)));
+				setHidden(tabs.filter((tab) => out.has(tab)));
 			},
 			{ root: element, threshold: [1] },
 		);

@@ -9,7 +9,14 @@
 // are its extension point.
 
 import { Button, Checkbox, IconButton, SelectionControlAndLabel, Stack, Text } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, type P4Principal, withAbortSignal, withTicks } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT,
+	type KindName,
+	type P4Principal,
+	type WorkspaceId,
+	withAbortSignal,
+	withTicks,
+} from "@earendil-works/p4/v1";
 import {
 	ArrowUpwardIcon,
 	ChevronRightIcon,
@@ -46,8 +53,8 @@ export function MoveDialog({ parent, workspace, kind, to: start, onMoved, onClos
 	const { sheet, open } = useDialog(onClose);
 	const held = useWorkspace(workspace);
 	const name = useWatch(held.kind === "ready" ? held.ref.info : undefined)?.name ?? "";
-	const [to, setTo] = useState<string | undefined>(start);
-	const [level, setLevel] = useState<string | undefined>(start ?? parent);
+	const [to, setTo] = useState<WorkspaceId | undefined>(start);
+	const [level, setLevel] = useState<WorkspaceId | undefined>(start ?? parent);
 	const read = useMoveRead(parent, workspace, kind, to);
 	const [chosen, setChosen] = useState<ReadonlySet<MoveOffer>>(new Set());
 	// The options on at first, as each offer says, whenever a new report is read.
@@ -59,7 +66,7 @@ export function MoveDialog({ parent, workspace, kind, to: start, onMoved, onClos
 	const action = useAction();
 	const narrow = useNarrowViewport();
 	if (!open) return null;
-	const move = (destination: string) =>
+	const move = (destination: WorkspaceId) =>
 		action.run(async (ctx) => {
 			await moveFrom(host, { parent, workspace, to: destination }, ctx);
 			setMoved(true);
@@ -98,7 +105,7 @@ export function MoveDialog({ parent, workspace, kind, to: start, onMoved, onClos
 }
 
 /** The moved workspace as the picker reads it: its id, its kind and the parent it is right below. */
-type Moved = { readonly workspace: string; readonly kind: string; readonly parent: string };
+type Moved = { readonly workspace: WorkspaceId; readonly kind: KindName; readonly parent: WorkspaceId };
 
 /** A hold that lists its workspace's level: `children` comes with its first answer. */
 const LEVEL = { follow: ["children"] } as const;
@@ -111,11 +118,11 @@ function Level({
 	onChoose,
 	onLevel,
 }: {
-	readonly at: string | undefined;
+	readonly at: WorkspaceId | undefined;
 	readonly moved: Moved;
-	readonly to: string | undefined;
-	readonly onChoose: (to: string) => void;
-	readonly onLevel: (level: string | undefined) => void;
+	readonly to: WorkspaceId | undefined;
+	readonly onChoose: (to: WorkspaceId) => void;
+	readonly onLevel: (level: WorkspaceId | undefined) => void;
 }) {
 	const { t } = useMessages(page);
 	const held = useWorkspace(at, LEVEL);
@@ -125,7 +132,7 @@ function Level({
 	const kinds = useWatch(useHeld(ThingKindsView, {})?.workspaceKinds);
 	if (info === undefined || children === undefined || kinds === undefined) return null;
 	const rows = [...children.rows].sort(compareNames);
-	const here = { workspace: info.id, kind: info.kind, link: withTicks(ref, "link") !== undefined };
+	const here = { workspace: info.workspace, kind: info.kind, link: withTicks(ref, "link") !== undefined };
 	return (
 		<Stack className={own.level} gap="xSmall">
 			<Stack align="center" direction="row" gap="xSmall">
@@ -139,10 +146,10 @@ function Level({
 					</IconButton>
 				)}
 				<Button
-					data-things-move-here={info.id}
-					disabled={info.id === moved.workspace || !mayGo(kinds, moved, here)}
-					hierarchy={to === info.id ? "primary" : "secondary"}
-					onClick={() => onChoose(info.id)}
+					data-things-move-here={info.workspace}
+					disabled={info.workspace === moved.workspace || !mayGo(kinds, moved, here)}
+					hierarchy={to === info.workspace ? "primary" : "secondary"}
+					onClick={() => onChoose(info.workspace)}
 				>
 					{t("moveHere")}
 				</Button>
@@ -150,8 +157,8 @@ function Level({
 			<ul className={styles.rows}>
 				{rows.map((row) => (
 					<Destination
-						chosen={to === row.id}
-						key={row.id}
+						chosen={to === row.workspace}
+						key={row.workspace}
 						kinds={kinds}
 						moved={moved}
 						onChoose={onChoose}
@@ -181,31 +188,31 @@ function Destination({
 	readonly chosen: boolean;
 	readonly moved: Moved;
 	readonly kinds: Readonly<Record<string, WorkspaceKindView>>;
-	readonly onChoose: (to: string) => void;
-	readonly onLevel: (level: string) => void;
+	readonly onChoose: (to: WorkspaceId) => void;
+	readonly onLevel: (level: WorkspaceId) => void;
 }) {
 	const { t } = useMessages(page);
-	const self = row.id === moved.workspace;
-	const candidate = !self && mayGo(kinds, moved, { workspace: row.id, kind: row.kind, link: true });
-	const held = thingHoldOf(useThingHold(Workspace, candidate ? { workspace: row.id } : undefined));
+	const self = row.workspace === moved.workspace;
+	const candidate = !self && mayGo(kinds, moved, { workspace: row.workspace, kind: row.kind, link: true });
+	const held = thingHoldOf(useThingHold(Workspace, candidate ? { workspace: row.workspace } : undefined));
 	const link = held.kind === "ready" && withTicks(held.ref, "link") !== undefined;
 	const container = kinds[row.kind]?.leaf === false;
 	return (
 		<li className={styles.row}>
 			<Button
 				className={own.destination}
-				data-things-move-destination={row.id}
+				data-things-move-destination={row.workspace}
 				disabled={!candidate || !link}
 				hierarchy={chosen ? "primary" : "tertiary"}
-				onClick={() => onChoose(row.id)}
+				onClick={() => onChoose(row.workspace)}
 			>
 				{row.name}
 			</Button>
 			{container && !self ? (
 				<IconButton
 					aria-label={t("moveInto", row.name)}
-					data-things-move-into={row.id}
-					onClick={() => onLevel(row.id)}
+					data-things-move-into={row.workspace}
+					onClick={() => onLevel(row.workspace)}
 				>
 					<ChevronRightIcon />
 				</IconButton>
@@ -225,7 +232,12 @@ const NONE: MoveRead = { kind: "none" };
 const LOADING: MoveRead = { kind: "loading" };
 
 /** What moving `workspace` to `to` would take, and what the options offer: read again when `to` changes. */
-function useMoveRead(parent: string, workspace: string, kind: string, to: string | undefined): MoveRead {
+function useMoveRead(
+	parent: WorkspaceId,
+	workspace: WorkspaceId,
+	kind: KindName,
+	to: WorkspaceId | undefined,
+): MoveRead {
 	const host = useHost<P4Principal>();
 	const options = useRegistry(MoveOptions);
 	const [read, setRead] = useState<MoveRead>(NONE);
@@ -263,7 +275,7 @@ function Read({
 	if (read.kind === "failed") return <ActionError text={errorText(read.error)} />;
 	if (read.kind !== "ready") return null;
 	const { report, offers } = read;
-	const names = new Map(report.things.map((thing) => [thing.id, thing.name]));
+	const names = new Map(report.things.map(({ thing, name }) => [thing, name]));
 	const uses = report.groupUses.members + report.groupUses.ticks + report.groupUses.invites;
 	const people = report.parties.map((row) => (row.unnamed ? text(messages.message("anAgent")) : row.name));
 	return (

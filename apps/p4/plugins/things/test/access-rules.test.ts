@@ -5,37 +5,48 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
-import { BACKGROUND_CONTEXT as context, defineFacet, type Reference, until } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	type Reference,
+	until,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingKinds, ThingsStore } from "../contract.server.ts";
 import type { Caller, Party, Source } from "../contract.ts";
+import { NO_PARENT } from "../tables.ts";
 import type { World as TheWorld } from "../world.ts";
 import { BOARD_PLUGIN, Board } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
 let engine: TheWorld;
-let pi: string;
+let pi: WorkspaceId;
 
 beforeEach(async () => {
 	// The store's World: its caches are what the checks read through their step.
 	({ w, engine } = await worldWithEngine(context));
 	store = await w.host.get(ThingsStore, {}, context);
-	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 });
 
 afterEach(() => w.close(context));
 
-const plain = (parent: string, name: string) =>
-	store.makeWorkspace({ kind: "things.plain", workspace: parent, name, input: {}, by: BY }, context);
+const plain = (parent: WorkspaceId, name: string) =>
+	store.makeWorkspace(
+		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
+		context,
+	);
 
-const board = (workspace: string, name: string) =>
+const board = (workspace: WorkspaceId, name: string) =>
 	store.make({ kind: Board.name, workspace, name, input: {}, by: BY }, context);
 
 /** A person put into `workspace`, as a caller and a party. */
-async function person(name: string, workspace: string) {
+async function person(name: string, workspace: WorkspaceId) {
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	const party = { kind: "person", person: id } as const;
 	await store.putParty({ workspace, party, source: BY }, context);
@@ -44,7 +55,7 @@ async function person(name: string, workspace: string) {
 }
 
 /** Gives `party` the workspace ticks `ticks` at `workspace` itself. */
-const give = (workspace: string, party: Party, ticks: readonly string[]) =>
+const give = (workspace: WorkspaceId, party: Party, ticks: readonly string[]) =>
 	store.setTicks(
 		{ source: BY, ticks: ticks.map((tick) => ({ workspace, thing: workspace, party, tick, gives: true })) },
 		context,
@@ -55,49 +66,76 @@ describe("a checked write decides the caller's permission before its target", ()
 		const team = await plain(pi, "Team");
 		const { caller, party } = await person("Ada", team);
 		const cases: [string, () => Promise<unknown>, RegExp][] = [
-			["link", () => store.link({ workspace: team, thing: "missing", caller }, context), /no Link where/],
+			["link", () => store.link({ workspace: team, thing: ids.thing("missing"), caller }, context), /no Link where/],
 			[
 				"move",
-				() => store.move({ workspace: team, from: pi, thing: "missing", caller }, context),
+				() => store.move({ workspace: team, from: pi, thing: ids.thing("missing"), caller }, context),
 				/no Link where .* is and here/,
 			],
 			[
 				"setTick",
 				() =>
-					store.setTick({ workspace: team, thing: "missing", party, tick: "read", gives: true, caller }, context),
+					store.setTick(
+						{ workspace: team, thing: ids.thing("missing"), party, tick: "read", gives: true, caller },
+						context,
+					),
 				/is not available in/,
 			],
 			[
 				"putParty",
 				() =>
 					store.putParty(
-						{ workspace: "missing", party: { kind: "group", group: "missing" }, source: BY, caller },
+						{
+							workspace: ids.workspace("missing"),
+							party: { kind: "group", group: ids.group("missing") },
+							source: BY,
+							caller,
+						},
 						context,
 					),
 				/is not offered to the caller/,
 			],
 			[
 				"addToGroup",
-				() => store.addToGroup({ group: "missing", person: "missing", source: BY, caller }, context),
+				() =>
+					store.addToGroup(
+						{ group: ids.group("missing"), person: ids.person("missing"), source: BY, caller },
+						context,
+					),
 				/is not offered to the caller/,
 			],
 			[
 				"invite",
-				() => store.createInvite({ workspace: team, role: "member", group: "missing", by: BY, caller }, context),
+				() =>
+					store.createInvite(
+						{ workspace: team, role: "member", group: ids.group("missing"), by: BY, caller },
+						context,
+					),
 				/may not add people/,
 			],
 			[
 				"make",
 				() =>
 					store.makeWorkspace(
-						{ kind: "things.plain", workspace: "missing", name: "x", input: {}, by: party, caller },
+						{
+							kind: ids.kind("@earendil-works/p4-things.plain"),
+							workspace: ids.workspace("missing"),
+							name: "x",
+							input: {},
+							by: party,
+							caller,
+						},
 						context,
 					),
 				/no Make for/,
 			],
 			[
 				"setArchived",
-				() => store.setArchived({ parent: team, thing: "missing", archived: true, caller }, context),
+				() =>
+					store.setArchived(
+						{ parent: team, workspace: ids.workspace("missing"), archived: true, caller },
+						context,
+					),
 				/no Link in/,
 			],
 			[
@@ -107,7 +145,7 @@ describe("a checked write decides the caller's permission before its target", ()
 						{
 							person: party.person,
 							workspace: team,
-							row: "missing",
+							row: ids.thing("missing"),
 							mark: "test.none",
 							value: true,
 						},
@@ -142,13 +180,13 @@ describe("a checked write decides the caller's permission before its target", ()
 		const { caller, party } = await person("Ada", team);
 		await give(team, party, ["link", "managePeople"]);
 		await assert.rejects(
-			store.setArchived({ parent: team, thing: "missing", archived: true, caller }, context),
+			store.setArchived({ parent: team, workspace: ids.workspace("missing"), archived: true, caller }, context),
 			/is not a workspace below/,
 		);
 		// Server code skips the permission: the structure decides.
-		await assert.rejects(store.link({ workspace: team, thing: "missing" }, context), /no thing missing/);
+		await assert.rejects(store.link({ workspace: team, thing: ids.thing("missing") }, context), /no thing missing/);
 		await assert.rejects(
-			store.createInvite({ workspace: team, role: "member", group: "missing", by: BY }, context),
+			store.createInvite({ workspace: team, role: "member", group: ids.group("missing"), by: BY }, context),
 			/no group missing/,
 		);
 	});

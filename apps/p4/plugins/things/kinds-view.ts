@@ -6,13 +6,14 @@
 import {
 	arr,
 	bool,
+	KindName,
 	lit,
 	map,
 	nul,
 	num,
 	obj,
 	opt,
-	remote,
+	PluginName,
 	Server,
 	type Static,
 	str,
@@ -23,6 +24,7 @@ import type { RegisteredKind } from "./contract.server.ts";
 import { TickFor } from "./contract.ts";
 import { implementedName, type OwnerHistories } from "./interface.ts";
 import { tickFor } from "./kind.ts";
+import { thingsPlugin } from "./plugin.ts";
 import type { WorkspaceKindInfo } from "./workspace.ts";
 
 /** A message as data (Chord's `MessageSchema`, which `/v1` does not export). */
@@ -35,16 +37,16 @@ const DefaultTicksValue = obj({ everyone: opt(arr(str())), agents: opt(arr(str()
 const MakersValue = union([lit("anyone"), lit("people"), lit("plugin")]);
 
 /** An interface version's identity as data (see `InterfaceIdentity`). */
-const IdentityValue = obj({ name: str(), version: num(), fingerprint: str() });
+const IdentityValue = obj({ name: KindName, version: num(), fingerprint: str() });
 
 /** A version the server binds as data (see `BindingIdentity`). */
 const BindingValue = obj({ version: num(), fingerprint: str(), implements: opt(IdentityValue) });
 
 /** A kind's data as workers and pages read it: what the Who may table, the add dialog and harness parts need. */
 export const KindView = obj({
-	name: str(),
+	name: KindName,
 	/** The plugin that registered it (its package name). */
-	plugin: str(),
+	plugin: PluginName,
 	/** Its contract's version. */
 	version: num(),
 	ticks: arr(obj({ name: str(), label: MessageValue, for: TickFor, gives: arr(str()) })),
@@ -56,7 +58,7 @@ export const KindView = obj({
 	 * The interface it implements (`""`: none, and for a kind whose implemented version its installed owner declares
 	 * otherwise: it isn't listed as implementing).
 	 */
-	implements: str(),
+	implements: KindName,
 	/** The versions the server binds (its current one, each older one it serves): what holders select from. */
 	served: arr(BindingValue),
 });
@@ -66,13 +68,13 @@ export type KindView = Static<typeof KindView>;
 
 /** A workspace kind's data as workers and pages read it: what the add dialog needs. */
 export const WorkspaceKindView = obj({
-	name: str(),
+	name: KindName,
 	/** The plugin that registered it (its package name). */
-	plugin: str(),
+	plugin: PluginName,
 	leaf: bool(),
 	agent: bool(),
 	makers: MakersValue,
-	madeIn: opt(arr(str())),
+	madeIn: opt(arr(KindName)),
 	defaultTicks: DefaultTicksValue,
 	showsPeople: bool(),
 	showsThings: bool(),
@@ -84,7 +86,7 @@ export type WorkspaceKindView = Static<typeof WorkspaceKindView>;
 /**
  * Every registered kind's and workspace kind's data, by name, for workers and pages: plain data, for anyone connected.
  */
-export const ThingKindsView = remote("things.kinds", {
+export const ThingKindsView = thingsPlugin.remote("kinds", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
@@ -92,7 +94,7 @@ export const ThingKindsView = remote("things.kinds", {
 		kinds: map(KindView),
 		workspaceKinds: map(WorkspaceKindView),
 		/** Each installed interface's owner: its plugin and the identity of every version of its history. */
-		interfaces: map(obj({ plugin: str(), versions: arr(IdentityValue) })),
+		interfaces: map(obj({ plugin: PluginName, versions: arr(IdentityValue) })),
 	},
 });
 
@@ -100,7 +102,7 @@ export const ThingKindsView = remote("things.kinds", {
  * `info`, registered by `plugin`, as workers and pages read it, with the interfaces' owners `owners` installed now:
  * plain data, made once per registry change.
  */
-export function kindView(info: RegisteredKind, plugin: string, owners: OwnerHistories): KindView {
+export function kindView(info: RegisteredKind, plugin: PluginName, owners: OwnerHistories): KindView {
 	const { name, contract, defaultTicks, makers, workspaces, stacking } = info;
 	// The registered kind's own lists (labels' params, gives, default ticks) handed on, not copied: values handed to
 	// Chord are never changed (its rule); the schema's static type is mutable only because its builders write it.
@@ -131,7 +133,7 @@ export function kindView(info: RegisteredKind, plugin: string, owners: OwnerHist
 }
 
 /** Workspace kind `info`, registered by `plugin`, as workers and pages read it: plain data. */
-export function workspaceKindView(info: WorkspaceKindInfo, plugin: string): WorkspaceKindView {
+export function workspaceKindView(info: WorkspaceKindInfo, plugin: PluginName): WorkspaceKindView {
 	// The declared default ticks handed on, not copied (see `kindView`).
 	return {
 		name: info.name,

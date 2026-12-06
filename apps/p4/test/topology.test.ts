@@ -8,12 +8,13 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, isChordError, type P4Principal, until } from "@earendil-works/p4/v1";
 import { ServerCommands } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { Probe } from "./plugins/probe/contract.ts";
 import { ANN, letIn, shut } from "./support.ts";
 import { type Topology, topology } from "./topology.ts";
 import { eventually, within } from "./until.ts";
 
-const BOB: P4Principal = { kind: "person", id: "bob", name: "Bob" };
+const BOB: P4Principal = { kind: "person", person: ids.person("bob"), name: "Bob" };
 
 let running: Topology | undefined;
 
@@ -26,7 +27,7 @@ afterEach(async () => {
 async function withSession(idleMs?: number) {
 	const t = await topology(context, idleMs);
 	running = t;
-	const id = "s1";
+	const id = ids.session("s1");
 	await letIn(t.server, id, ANN, context);
 	return { t, id };
 }
@@ -59,15 +60,15 @@ describe("the route's admission", () => {
 
 	it("never lets a session's worker reach another session's worker, whatever the other's agent thing says", async () => {
 		const { t, id } = await withSession();
-		await letIn(t.server, "s2", { kind: "worker", session: id }, context);
-		const worker = await t.client({ kind: "worker", session: id });
-		await refused(worker.get(Probe, { session: "s2" }, context, { readyTimeout: 1000 }), "forbidden");
+		await letIn(t.server, ids.session("s2"), { kind: "worker", session: ids.session(id) }, context);
+		const worker = await t.client({ kind: "worker", session: ids.session(id) });
+		await refused(worker.get(Probe, { session: ids.session("s2") }, context, { readyTimeout: 1000 }), "forbidden");
 		assert.equal(t.workers.has("s2"), false, "no worker started for a refused principal");
 	});
 
 	it("admits the server's own holds without asking the agent thing", async () => {
 		const { t } = await withSession();
-		const probe = await t.server.get(Probe, { session: "nobody-let-in" }, context);
+		const probe = await t.server.get(Probe, { session: ids.session("nobody-let-in") }, context);
 		assert.equal(probe.state.value.kind, "live");
 	});
 });

@@ -2,10 +2,11 @@
 // address's `?probe=`: `dialog` (`MoveDialog` of workspace `ws=` of kind `kind=`, right below `w=`, opened on `to=`
 // when given; what it moved to shown), `tree` (the workspaces right below `w=` as rows a workspace can be dragged from
 // and dropped on, through `useWorkspaceDrag` and `useMoveDrop`, `w=` itself a drop target above them, with buttons
-// dropping one row on another without a pointer). A move option for `things.plain` workspaces when `option=on` (`MoveOptions`): its line (`probeStep`), on at
-// first, and its step's runs shown; its texts (its server's stored choices in a report). Test code: plain elements.
+// dropping one row on another without a pointer). A move option for `@earendil-works/p4-things.plain` workspaces when
+// `option=on` (`MoveOptions`): its line (`probeStep`), on at first, and its step's runs shown; its texts (its server's
+// stored choices in a report). Test code: plain elements.
 
-import { defineFacet, Translations } from "@earendil-works/p4/v1";
+import { defineFacet, type KindName, Plain, Translations, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	MoveDialog,
 	moveOption,
@@ -18,6 +19,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { messages } from "./messages.ts";
+import { moveProbePlugin } from "./plugin.ts";
 
 /** How often the probe's option's step ran (shown as `data-option-runs`). */
 let runs = 0;
@@ -26,11 +28,11 @@ export default defineFacet((_host, self) => {
 	self.contribute(PageRoot, MoveProbe);
 	self.contribute(Translations, messages.translations);
 	moveOption(self, {
-		kinds: ["things.plain"],
+		kinds: [Plain.name],
 		offer: async ({ to }) =>
 			new URLSearchParams(location.search).get("option") === "on"
 				? {
-						label: { namespace: "test", key: "probeStep", params: [] },
+						label: { namespace: moveProbePlugin.name, key: "probeStep", params: [] },
 						byDefault: true,
 						run: async () => {
 							runs += 1;
@@ -46,7 +48,8 @@ export default defineFacet((_host, self) => {
 function MoveProbe() {
 	useRoute();
 	const query = new URLSearchParams(location.search);
-	const w = query.get("w") ?? "";
+	// The address is where the probe's ids come from: made here, once.
+	const w = (query.get("w") ?? "") as WorkspaceId;
 	switch (query.get("probe")) {
 		case "dialog":
 			return <Dialog query={query} w={w} />;
@@ -57,21 +60,22 @@ function MoveProbe() {
 	}
 }
 
-function Dialog({ query, w }: { readonly query: URLSearchParams; readonly w: string }) {
+function Dialog({ query, w }: { readonly query: URLSearchParams; readonly w: WorkspaceId }) {
 	const [moved, setMoved] = useState<string | undefined>(undefined);
 	const [open, setOpen] = useState(true);
-	const to = query.get("to") ?? undefined;
+	const toId = query.get("to");
+	const to = toId === null ? undefined : (toId as WorkspaceId);
 	return (
 		<main data-move-probe>
 			<p data-moved>{moved ?? ""}</p>
 			<p data-closed>{open ? "" : "closed"}</p>
 			{open ? (
 				<MoveDialog
-					kind={query.get("kind") ?? "things.plain"}
+					kind={(query.get("kind") ?? "@earendil-works/p4-things.plain") as KindName}
 					onClose={() => setOpen(false)}
 					onMoved={setMoved}
 					parent={w}
-					workspace={query.get("ws") ?? ""}
+					workspace={(query.get("ws") ?? "") as WorkspaceId}
 					{...(to === undefined ? {} : { to })}
 				/>
 			) : null}
@@ -80,7 +84,7 @@ function Dialog({ query, w }: { readonly query: URLSearchParams; readonly w: str
 }
 
 /** The workspaces right below `w` as drag sources and drop targets, and pointer-free drops. */
-function Tree({ w }: { readonly w: string }) {
+function Tree({ w }: { readonly w: WorkspaceId }) {
 	const held = useWorkspace(w);
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
 	const children = useWatch(held.kind === "ready" ? held.ref.children : undefined);
@@ -98,40 +102,51 @@ function Tree({ w }: { readonly w: string }) {
 			{info === undefined ? null : (
 				<p
 					data-level=""
-					{...drag.target({ workspace: w, kind: info.kind, name: info.name, path: [w], link: true })}
+					{...drag.target({
+						workspace: w,
+						kind: info.kind,
+						name: info.name,
+						path: [w],
+						link: true,
+					})}
 				>
 					{info.name}
 				</p>
 			)}
 			<ul>
 				{rows.map((row) => (
-					<li key={row.id}>
+					<li key={row.workspace}>
 						<span
 							data-row={row.name}
-							{...drag.source({ parent: w, workspace: row.id, kind: row.kind, name: row.name })}
-							{...drag.target({
-								workspace: row.id,
+							{...drag.source({
+								parent: w,
+								workspace: row.workspace,
 								kind: row.kind,
 								name: row.name,
-								path: [w, row.id],
+							})}
+							{...drag.target({
+								workspace: row.workspace,
+								kind: row.kind,
+								name: row.name,
+								path: [w, row.workspace],
 								link: true,
 							})}
 						>
 							{row.name}
 						</span>
 						{rows
-							.filter((other) => other.id !== row.id)
+							.filter((other) => other.workspace !== row.workspace)
 							.map((other) => (
 								<button
 									data-drop={`${row.name}>${other.name}`}
-									key={other.id}
+									key={other.workspace}
 									onClick={() =>
 										moves.drop({
 											parent: w,
-											workspace: row.id,
+											workspace: row.workspace,
 											kind: row.kind,
 											name: row.name,
-											to: other.id,
+											to: other.workspace,
 											toName: other.name,
 										})
 									}

@@ -2,30 +2,31 @@
 // projects of 20 sessions each, and 50 teammates put into the first three projects. Written through the things
 // store as server code.
 
-import type { Context, Reference } from "@earendil-works/p4/v1";
+import type { Context, KindName, Reference, WorkspaceId } from "@earendil-works/p4/v1";
 import type { ThingsStore } from "../../plugins/things/contract.server.ts";
 import type { Source } from "../../plugins/things/contract.ts";
+import { Plain } from "../../plugins/things/workspace.ts";
 
 /** The team's workspaces: Coding, its projects in order, and each project's sessions in order, flat. */
 export type Team = {
-	readonly coding: string;
-	readonly projects: readonly string[];
-	readonly sessions: readonly string[];
+	readonly coding: WorkspaceId;
+	readonly projects: readonly WorkspaceId[];
+	readonly sessions: readonly WorkspaceId[];
 };
 
 /** Plants the team of 50 below `pi`, its sessions of workspace kind `sessionKind`, written by `by`. */
 export async function plantTeam(
 	store: Reference<typeof ThingsStore>,
-	pi: string,
-	options: { readonly sessionKind: string; readonly by: Source },
+	pi: WorkspaceId,
+	options: { readonly sessionKind: KindName; readonly by: Source },
 	context: Context,
 ): Promise<Team> {
 	const { sessionKind, by } = options;
-	const make = (parent: string, name: string, kind = "things.plain") =>
+	const make = (parent: WorkspaceId, name: string, kind = Plain.name) =>
 		store.makeWorkspace({ kind, workspace: parent, name, input: {}, by }, context);
 	const coding = await make(pi, "Coding");
-	const projects: string[] = [];
-	const sessions: string[] = [];
+	const projects: WorkspaceId[] = [];
+	const sessions: WorkspaceId[] = [];
 	for (let i = 0; i < 10; i++) {
 		const project = await make(coding, `project ${i}`);
 		projects.push(project);

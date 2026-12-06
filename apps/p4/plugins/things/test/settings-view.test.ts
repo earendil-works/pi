@@ -13,14 +13,14 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BACKGROUND_CONTEXT as context, type KindName } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
 import { attributeValues, LOOKS, onEveryPage, type PageWorld, pageWorld, recordAttribute } from "./page-world.ts";
 import { paging } from "./test-app-page.ts";
 
-const BY = { kind: "plugin", plugin: "test" } as const;
+const BY = { kind: "plugin", plugin: ids.plugin("test") } as const;
 
 /** The components probe the page tests load (`pageWorld`'s default). */
 const THINGS_PROBE = ["test/plugins/things-probe"];
@@ -52,17 +52,26 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 			// the parent's archive), the same hold is let in again.
 			await w.page.browser.click(`[data-things-archive="archive"]`);
 			await w.page.browser.wait(`document.querySelector("[data-things-general]") === null`);
-			await w.store((store, ctx) => store.setArchived({ parent: w.pi, thing: w.team, archived: false }, ctx));
+			await w.store((store, ctx) => store.setArchived({ parent: w.pi, workspace: w.team, archived: false }, ctx));
 			await w.shows(`[data-things-general="held"]`);
 			// A workspace below: no Archive there without Link in Team; Team archived, it is unreadable too.
 			const inner = await w.store((store, ctx) =>
-				store.makeWorkspace({ kind: "things.plain", workspace: w.team, name: "Inner", input: {}, by: BY }, ctx),
+				store.makeWorkspace(
+					{
+						kind: ids.kind("@earendil-works/p4-things.plain"),
+						workspace: w.team,
+						name: "Inner",
+						input: {},
+						by: BY,
+					},
+					ctx,
+				),
 			);
 			await w.probe("settings", { w: inner });
 			// Absence is read once the parent (Team) is held: Archive comes from its Link.
 			await w.shows(`[data-things-general="held"]`);
 			assert.ok(await w.gone("[data-things-archive]"));
-			await w.store((store, ctx) => store.setArchived({ parent: w.pi, thing: w.team, archived: true }, ctx));
+			await w.store((store, ctx) => store.setArchived({ parent: w.pi, workspace: w.team, archived: true }, ctx));
 			await w.page.browser.wait(`document.querySelector("[data-things-general]") === null`);
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
@@ -72,20 +81,21 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 
 	it("a workspace's Opens with offers its kind's views, those offered on its kind and the all-workspace views; a choice sets it on the parent", async () => {
 		await paging("anna", async (page, { pi, A, C }, writes) => {
-			await writes.tick(A, "rename");
+			await writes.tick(ids.thing(A), "rename");
 			await page.open(`/w/${pi}/${A}/${C}/settings`);
 			await page.browser.click("[data-things-opens-with]");
-			for (const view of ["test-app.child", "test-app.kids", "test-app.wide"])
+			for (const view of ["p4-test-app.child", "p4-test-app.kids", "p4-test-app.wide"])
 				await page.browser.wait(`document.querySelector('[data-things-view="${view}"]') !== null`);
-			await page.browser.click(`[data-things-view="test-app.child"]`);
+			await page.browser.click(`[data-things-view="p4-test-app.child"]`);
 			const chosen = async () =>
 				page.server.host.root(
 					async (ctx) =>
-						(await (await ctx.get(ThingsStore, {})).workspaces.one.page({ workspace: C }, 1, ctx)).items[0]?.view,
+						(await (await ctx.get(ThingsStore, {})).workspaces.one.page({ workspace: ids.workspace(C) }, 1, ctx))
+							.items[0]?.view,
 					context,
 				);
 			// The parent's setView wrote the child's view.
-			await eventually(chosen, (view) => view === "test-app.child");
+			await eventually(chosen, (view) => view === "p4-test-app.child");
 		});
 	});
 
@@ -100,7 +110,7 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 			await w.page.browser.click("[data-things-confirm-yes]");
 			await w.page.browser.wait(`location.pathname === "/w/${w.pi}/${w.team}/settings"`);
 			const gone = await w.store(
-				async (store, ctx) => (await store.things.one.page({ thing: plan }, 1, ctx)).items.length,
+				async (store, ctx) => (await store.things.one.page({ thing: ids.thing(plan) }, 1, ctx)).items.length,
 			);
 			assert.equal(gone, 0, "its last link: deleted");
 			assert.deepEqual(w.page.browser.errors, []);
@@ -153,18 +163,18 @@ describe("what the Settings view holds (counted from the frames the page sends)"
 			await w.probe("settings");
 			await w.shows(`[data-things-section="who-may"]`);
 			await w.shows("[data-things-what-is-here]");
-			const holds = (await w.holds()).filter(({ contract }) => contract.startsWith("things."));
+			const holds = (await w.holds()).filter(({ contract }) => contract.startsWith("@earendil-works/p4-things."));
 			const named = holds.map(({ contract, params }) => `${contract} ${params}`);
 			assert.equal(new Set(named).size, named.length, `no object held twice: ${named.join(" | ")}`);
 			const contracts = holds.map(({ contract }) => contract).sort();
 			assert.deepEqual(contracts, [
-				"things.managed-things-list",
-				"things.managed-things-list",
-				"things.people-list",
-				"things.who-may",
+				"@earendil-works/p4-things.managed-things-list",
+				"@earendil-works/p4-things.managed-things-list",
+				"@earendil-works/p4-things.people-list",
+				"@earendil-works/p4-things.who-may",
 				// The workspace itself, and its parent (General's rename and archive are its parent's methods).
-				"things.workspace",
-				"things.workspace",
+				"@earendil-works/p4-things.workspace",
+				"@earendil-works/p4-things.workspace",
 			]);
 		} finally {
 			await w.close();
@@ -178,7 +188,9 @@ describe("what the Settings view holds (counted from the frames the page sends)"
 			await w.probe("settings");
 			await w.shows("[data-things-general]");
 			const lists = async () =>
-				(await w.holds()).filter(({ contract }) => contract.endsWith("-list") || contract === "things.who-may");
+				(await w.holds()).filter(
+					({ contract }) => contract.endsWith("-list") || contract === "@earendil-works/p4-things.who-may",
+				);
 			assert.deepEqual(await lists(), [], "closed sections: no list held");
 			await w.page.browser.click(`[data-things-section-toggle="what"]`);
 			await w.shows("[data-things-what-is-here]");
@@ -187,7 +199,10 @@ describe("what the Settings view holds (counted from the frames the page sends)"
 				async () => (await lists()).map(({ contract }) => contract),
 				(contracts) => contracts.length === 2,
 			);
-			assert.deepEqual(opened, ["things.managed-things-list", "things.managed-things-list"]);
+			assert.deepEqual(opened, [
+				"@earendil-works/p4-things.managed-things-list",
+				"@earendil-works/p4-things.managed-things-list",
+			]);
 		} finally {
 			await w.close();
 		}
@@ -201,7 +216,7 @@ describe("a fixed thing's Settings", { skip: BROWSER_SKIP }, () => {
 			const w = await pageWorld({ plugins: [...THINGS_PROBE, "test/plugins/fixed-probe"], viewport, colorScheme });
 			try {
 				/** A workspace of `kind` in Pi, the page's person in it holding Rename, Link and Hide; and its badge. */
-				const made = (kind: string, name: string) =>
+				const made = (kind: KindName, name: string) =>
 					w.store(async (store, ctx) => {
 						const workspace = await store.makeWorkspace({ kind, workspace: w.pi, name, input: {}, by: BY }, ctx);
 						await store.putParty({ workspace, party: w.party, source: BY }, ctx);
@@ -221,21 +236,21 @@ describe("a fixed thing's Settings", { skip: BROWSER_SKIP }, () => {
 					w.page.browser.wait(
 						`document.querySelector("[data-things-fixed-line]")?.textContent === ${JSON.stringify(text)}`,
 					);
-				const crew = await made("fixed-probe.crew", "Crew");
+				const crew = await made(ids.kind("p4-test-fixed-probe.crew"), "Crew");
 				// Every value the line's marker takes, from the document's start: the line shows only once its workspace
 				// kind is known, never first with the generic words.
 				await recordAttribute(w.page, "data-things-fixed-line");
 				await w.probe("settings-thing", { w: crew.workspace, t: crew.badge });
 				await w.shows("[data-things-rename-input]");
 				await lineReads("Part of this crew: it can't be removed, moved or linked elsewhere.");
-				assert.deepEqual(await attributeValues(w.page, "data-things-fixed-line"), ["fixed-probe.crew"]);
+				assert.deepEqual(await attributeValues(w.page, "data-things-fixed-line"), ["p4-test-fixed-probe.crew"]);
 				assert.ok(await w.gone("[data-things-unlink]"));
 				await w.page.browser.screenshot(join(SHOTS, `settings-fixed-${look.replace(", ", "-")}.png`));
 				// Its row in What is here carries the lock, named.
 				await w.probe("what", { w: crew.workspace });
 				await w.shows(`[data-things-fixed="${crew.badge}"][aria-label="Part of its workspace"]`);
 				// A workspace kind that words no line: the things layer's.
-				const bare = await made("fixed-probe.bare", "Bare");
+				const bare = await made(ids.kind("p4-test-fixed-probe.bare"), "Bare");
 				await w.probe("settings-thing", { w: bare.workspace, t: bare.badge });
 				await lineReads("Part of this workspace: it can't be removed, moved or linked elsewhere.");
 				assert.deepEqual(w.page.browser.errors, []);
@@ -262,7 +277,7 @@ describe("the Settings view's sections by the viewport", { skip: BROWSER_SKIP },
 				assert.deepEqual(sections, [...opened].sort(), "every section opened, however briefly");
 				if (viewport.phone) {
 					const lists = (await w.holds()).filter(
-						({ contract }) => contract.endsWith("-list") || contract === "things.who-may",
+						({ contract }) => contract.endsWith("-list") || contract === "@earendil-works/p4-things.who-may",
 					);
 					assert.deepEqual(lists, [], "a phone's closed sections: no list held");
 				}

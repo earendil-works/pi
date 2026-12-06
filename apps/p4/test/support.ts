@@ -9,8 +9,9 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { type Context, type Host, type P4Principal, remote, Session, str } from "@earendil-works/p4/v1";
+import { type Context, type Host, type P4Principal, plugin, Session, SessionId, str } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { ProbeAgents } from "./plugins/probe/contract.ts";
 
 /** The probe (`test/plugins/probe/`): a test server's plugin under test (`testServer({ plugins: [PROBE] })`). */
@@ -29,7 +30,7 @@ export const AGENTS_PROBE = fileURLToPath(new URL("./plugins/agents-probe/", imp
 export const WITHOUT_SESSIONS = ["sessions", "coding"] as const;
 
 /** A person the tests sign in as. */
-export const ANN: P4Principal = { kind: "person", id: "ann", name: "Ann" };
+export const ANN: P4Principal = { kind: "person", person: ids.person("ann"), name: "Ann" };
 
 /**
  * Lets `principal` in on session `session`'s agent thing on the server `host` (the agents probe's `SessionAccess`), so
@@ -37,14 +38,14 @@ export const ANN: P4Principal = { kind: "person", id: "ann", name: "Ann" };
  */
 export function letIn(
 	host: Host<P4Principal>,
-	session: string,
+	session: SessionId,
 	principal: P4Principal,
 	context: Context,
 	ticks: readonly string[] = ["read", "send"],
 ): Promise<null> {
 	return host.root(
 		async (ctx) =>
-			(await ctx.get(ProbeAgents, {})).letIn({ session, caller: callerKey(principal), ticks: [...ticks] }, ctx),
+			(await ctx.get(ProbeAgents, {})).letIn({ session, callerKey: callerKey(principal), ticks: [...ticks] }, ctx),
 		context,
 	);
 }
@@ -52,12 +53,12 @@ export function letIn(
 /** Takes `principal` out of session `session`'s agent thing again: the route cuts its holds on the worker off. */
 export function shut(
 	host: Host<P4Principal>,
-	session: string,
+	session: SessionId,
 	principal: P4Principal,
 	context: Context,
 ): Promise<null> {
 	return host.root(
-		async (ctx) => (await ctx.get(ProbeAgents, {})).shut({ session, caller: callerKey(principal) }, ctx),
+		async (ctx) => (await ctx.get(ProbeAgents, {})).shut({ session, callerKey: callerKey(principal) }, ctx),
 		context,
 	);
 }
@@ -156,10 +157,10 @@ export async function childrenOf(pid: number): Promise<{ readonly pid: number; r
 
 /** The contract of a plugin `constantPlugin` writes: one value on a session's worker. */
 export function constantContract(name: string) {
-	return remote(`${name}.${name}`, {
+	return plugin(name).remote(name, {
 		version: 1,
-		params: { session: str() },
-		hostAddress: ({ session }) => Session({ id: session }),
+		params: { session: SessionId },
+		hostAddress: ({ session }) => Session({ session }),
 		state: { value: str() },
 	});
 }
@@ -169,11 +170,18 @@ export function constantContract(name: string) {
  * `constantContract(name)` with `value`: a test writes it again with another value and applies it.
  */
 export function constantPlugin(name: string, value: string): string {
-	return `import { constant, defineFacet, remote, Session, str } from "@earendil-works/p4/v1";
-const Constant = remote(${JSON.stringify(`${name}.${name}`)}, {
+	return `import {
+	constant,
+	defineFacet,
+	plugin,
+	Session,
+	SessionId,
+	str,
+} from "@earendil-works/p4/v1";
+const Constant = plugin(${JSON.stringify(name)}).remote(${JSON.stringify(name)}, {
 	version: 1,
-	params: { session: str() },
-	hostAddress: ({ session }) => Session({ id: session }),
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
 	state: { value: str() },
 });
 export default defineFacet((host) => {

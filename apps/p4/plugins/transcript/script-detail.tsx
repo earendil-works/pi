@@ -30,7 +30,7 @@ export function ScriptDetail({ call }: { readonly call: ToolCall }) {
 				</>
 			) : null}
 			{calls.map((nested) => (
-				<Nested call={nested} card={cards?.get(nested.name)?.value.card} key={nested.id} />
+				<Nested call={nested} card={cards?.get(nested.name)?.value.card} key={nested.toolCall} />
 			))}
 			<CallResult call={call} />
 		</div>

@@ -7,9 +7,10 @@ Copy notes (`plugins/notes/`).
 ```text
 plugins/<plugin>/
   package.json        { "name": "@earendil-works/p4-<plugin>", "private": true, "type": "module" }
+  plugin.ts           export const <plugin>Plugin = plugin("<package>"): the maker of every name it declares
   contract.ts         kinds and shared schemas: data only, imported by every facet (/v1 re-exports a built-in's)
   contract.server.ts  what other plugins' server code reaches: registries, local contracts (also .worker.ts, .web.ts)
-  messages.ts         defineMessages("<plugin>", …): every text a person reads
+  messages.ts         <plugin>Plugin.messages(…): every text a person reads
   store.ts            the store object: tables, named queries, writes
   server.ts           server facet: thingServer, the store, routes
   worker.ts           worker facet: thingHarness (harness.md)
@@ -32,13 +33,20 @@ plugins/<plugin>/
   elsewhere is loaded with `testServer({ plugins: [dir] })`. A built-in folder passed there is refused as a duplicate.
 - **Apply** rebuilds changed plugins and restarts their objects; tables stay. Changing what `/v1*` re-exports (a
   built-in kind's `contract.ts` too) answers "restart needed".
+- **Names** ([target-api.md](target-api.md) §2 "Names"): `plugin.ts`'s `notesPlugin =
+  plugin("@earendil-works/p4-notes")` (the `package.json` name) makes every name the plugin declares:
+  `notesPlugin.thing("notes", …)` is `@earendil-works/p4-notes.notes`, `notesPlugin.table("rows", …)`,
+  `notesPlugin.messages(catalog)`, `notesPlugin.view("notes")`; and `notesPlugin.id(short)` every other name in a space
+  plugins share (a `contribute` object, a page-state key, a telemetry counter, an error code). A short name is
+  `[a-z0-9][a-z0-9_-]*`. `/v1` exports no raw definer; a registration refusing a name of another package is ERNDL-1542,
+  planned. Ticks, members, columns, message keys, tool names and command names stay short.
 
-## 2. A kind: `defineThing`
+## 2. A kind: `<plugin>Plugin.thing`
 
 A kind is data holding one Chord contract (`Kind.contract`) with one `version`.
 
 ```ts
-export const NotesKind = defineThing("notes.notes", {
+export const NotesKind = notesPlugin.thing("notes", {
 	version: 1,
 	makers: "anyone",
 	state: { order: NotesOrder, list: listOf(Note) },
@@ -54,14 +62,14 @@ export const NotesKind = defineThing("notes.notes", {
 
 | Field | Rule |
 | --- | --- |
-| name | `<plugin>.<kind>`; kinds, workspace kinds and interfaces share one name space; one plugin serves a kind |
-| `ticks` | verbs; `label` a message; `for` `"people"`, `"agents"` or `"all"` (default); `gives` members and ticks. No `gives`: a flag tick, read as `granted.has("bash")` (`tools/contract.ts:14-25`) |
+| name | `<package>.<kind>` (its short name the first argument); kinds, workspace kinds and interfaces share one name space; one plugin serves a kind |
+| `ticks` | verbs; `label` a message; `for` `"people"`, `"agents"` or `"all"` (default); `gives` members and ticks. No `gives`: a flag tick, read as `granted.has("bash")` (`tools/contract.ts:16-27`); its grant is a last state too (§7, "References go away"): an action a flag tick gates waits out `loading` and runs only while the reference is `live` and grants the tick (`tools/worker.ts`) |
 | `defaultTicks` | what a new link starts with for `everyone`, `agents`, `guests`; decide `guests` on purpose |
 | `makers` | always stated: `"anyone"`, `"people"` (credentials, money, code), `"plugin"` (default: server code only) |
 | `workspaces`, `stacking` | only when not `"many"`, `"all"`; `stacking: "nearest"`: one per workspace, the nearest wins |
 | `input` | what a make hands over, checked on the server; never a secret |
 | `one` | `{ name, input }`: the plugin's single thing, fixed in Pi; server code finds it with `OneThing { kind }` |
-| `views` | the view ids its `thingPage` registers, exactly, in order (`views: ["notes.notes"]`), until [ERNDL-1404 p4: kinds declare no view ids](https://linear.app/earendil/issue/ERNDL-1404) |
+| `views` | the view ids its `thingPage` registers, exactly, in order (`views: [notesPlugin.view("notes")]`), until [ERNDL-1404 p4: kinds declare no view ids](https://linear.app/earendil/issue/ERNDL-1404) |
 
 - **One tick lets a party in;** a member no tick gives is there for everyone let in. Put every member under a tick or
   say in a comment why it is plain.
@@ -77,34 +85,42 @@ export const NotesKind = defineThing("notes.notes", {
 
 ## 3. Serving it: the store and `thingServer`
 
-**The store** is a `local` with empty params, `<plugin>.store` (`notes/store.ts:34-145`): it owns the tables, keys
-rows by thing id, reads through named queries, writes one transaction each, and checks no caller. Columns are plain
-`str()`, `int()`, `num()`, `bool()`, `opt(…)` or `json(…)`: no bounds or patterns (argument schemas check them).
+**The store** is a `local` with empty params, `<plugin>Plugin.local("store", …)` (`notes/store.ts:36-150`): it owns the
+tables, keys rows by thing id, reads through named queries, writes one transaction each, and checks no caller. An id, a
+key, a time or a kind name is its brand's schema from `/v1` (`ThingId`, `WorkspaceId`, `PartyKey`, `EpochMs`,
+`KindName`; your own `NoteId` from `str<NoteId>()`, its brand named `<package>.<noun>` so no other plugin's id passes
+for it, names.md "Ids, keys and fields"); the rest are plain `str()`, `int()`, `num()`, `bool()`, `opt(…)` or `json(…)`.
+Columns carry no bounds or patterns (argument schemas check them). Keys and conditions are checked by brand:
+`tx.get(rows, { notebook, note })` with the two swapped, or `eq(n.notebook, workspace)`, doesn't compile (a condition
+takes its column's type; name a wider one to compare as it: `inArray<ThingId>(r.machine, things)`).
 
 ```ts
-const Rows = defineTable("notes.rows", { version: 1,
-	columns: { notebook: str(), id: str(), text: str(), at: int(), author: json(Caller, { version: 1 }) },
-	key: ["notebook", "id"], indexes: { by_time: ["notebook", "at"] } });
+export type NoteId = Brand<string, "@earendil-works/p4-notes.note">; // the plugin's own id, named <package>.<noun>
+export const NoteId = str<NoteId>();
+const Rows = notesPlugin.table("rows", { version: 1,
+	columns: { notebook: NotebookId, note: NoteId, text: str(), writtenAt: EpochMs, author: json(Caller, { version: 1 }) },
+	key: ["notebook", "note"], indexes: { by_time: ["notebook", "writtenAt"] } });
 
 host.serve(NotesStore, (_params, self) => {
 	const rows = self.table(Rows);
 	return {
-		notes: self.queries(rows, { map, reads: ["id", "text", "at", "author"] }, {
-			// Index `by_time`: the notebook fixed, then `at` either way.
-			of: ({ notebook, order }) => query(Rows).where((n) => eq(n.notebook, notebook))
-				.orderBy((n) => n.at, order === "newest" ? "desc" : "asc"),
+		notes: self.queries(rows, { map, reads: ["note", "text", "writtenAt", "author"] }, {
+			// Index `by_time`: the notebook fixed, then `writtenAt` either way.
+			ofNotebook: ({ notebook, order }) => query(Rows).where((n) => eq(n.notebook, notebook))
+				.orderBy((n) => n.writtenAt, order === "newest" ? "desc" : "asc"),
 		}),
-		edit: ({ notebook, id, text, author }, ctx) => self.tx(async (tx) => {
-			if ((await tx.get(rows, { notebook, id })) === undefined) throw noNote(notebook, id);
-			tx.update(rows, { notebook, id }, { text, at: await nextAt(tx, notebook), author });
+		edit: ({ notebook, note, text, author }, ctx) => self.tx(async (tx) => {
+			if ((await tx.get(rows, { notebook, note })) === undefined) throw noNote(notebook, note);
+			tx.update(rows, { notebook, note }, { text, writtenAt: await nextAt(tx, notebook), author });
 			return null;
 		}, ctx),
 	};
 });
 ```
 
-**`thingServer`** registers the kind and serves one object per thing and caller (`notes/server.ts:31-63`). The things
-layer admits; `implement` only reads and writes.
+**`thingServer`** registers the kind and serves one object per thing and caller (`notes/server.ts:32-64`). The things
+layer admits; `implement` only reads and writes. Its `thing` and the hooks' come typed as the kind's
+(`IdOf<typeof NotesKind>`, aliased `NotebookId` beside the kind), so one kind's id can't reach another's store.
 
 ```ts
 thingServer(host, NotesKind, {
@@ -142,7 +158,7 @@ thingServer(host, NotesKind, {
 - **No access check** in `implement`: what is not granted does not exist on the object. Only a method naming
   *another* thing (a machine) checks the caller there: `givesTo(self, workspace, caller)` or `things.answerOf(…)`.
 - **Shared connections stay shared** (the store or a host-lifetime object); a native is owned with `self.open(open,
-  close)` (`runner/server.ts:9-21`).
+  close)` (`runner/server.ts:10-22`).
 
 ## 4. Making, workspace kinds, interfaces
 
@@ -164,7 +180,7 @@ input, by }, ctx)`, the page `useMakeIn()`, the agent `makeAsAgent` (`/v1/worker
 **Workspace kinds** are data plus hooks, unversioned ([things.md](things.md)):
 
 ```ts
-export const Coding = defineWorkspace("coding.coding", { leaf: false, makers: "people", input: obj({}),
+export const Coding = codingPlugin.workspace("coding", { leaf: false, makers: "people", input: obj({}),
 	defaultTicks: { everyone: [makeTick(Project), makeTick(SessionWorkspace)] } });
 workspaceServer(host, Coding, {
 	making: async () => ({ things: [{ kind: CodingToolsKind, name: "Coding tools", input: {}, fixed: true }] }),
@@ -174,17 +190,18 @@ workspaceServer(host, Coding, {
 A workspace's own state lives in things it is made with (`things` in `making`'s answer, one commit; `fixed: true`:
 never unlinked or moved). `madeIn` limits the parents.
 
-**Interfaces** are one contract many kinds implement (`environments/contract.ts:17-39`): the owner declares it
-(`defineInterface`) and registers it (`thingInterface`); a kind declares `implements`; consumers hold through it,
-never naming a kind (`thingAs` on the server, `useThingAs` on the page, `thingHarness(self, Interface, part)`).
+**Interfaces** are one contract many kinds implement (`environments/contract.ts:18-43`): the owner declares it
+(`<plugin>Plugin.interface`) and registers it (`thingInterface`); a kind declares `implements`; consumers hold through
+it, never naming a kind (`thingAs` on the server, `useThingAs` on the page, `thingHarness(self, Interface, part)`).
 
 Interface names are reserved in the kind; a plain interface member stays plain; a kind adds no members to an
 interface tick. Native code goes through the owner's registries keyed by kind
-(`environments/contract.server.ts:84-87`).
+(`environments/contract.server.ts:96-99`).
 
 ## 5. Messages, refusals, routes
 
-**Messages** (`notes/messages.ts:11-36`). The namespace is the plugin's name; keys are names (`noNote`), never English.
+**Messages** (`notes/messages.ts`). `notesPlugin.messages(catalog)`: the namespace is the package's name; keys are
+names (`noNote`), never English.
 A message sent as data is `messages.message("key", …)`; plurals and dates are catalog functions.
 Contribute `messages.translations` to `Translations`. Prompts, tool descriptions, logs and codes stay English. Test:
 `checkCatalog(messages)`.
@@ -192,8 +209,8 @@ Contribute `messages.translations` to `Translations`. Prompts, tool descriptions
 **Refusals** are thrown inside the write's transaction: English text for logs and agents, a message for people.
 
 ```ts
-function noNote(notebook: string, id: string) {
-	return invalid("args", `notes: ${notebook} has no note ${id}`, { message: messages.message("noNote") });
+function noNote(notebook: NotebookId, note: NoteId) {
+	return invalid("args", `notes: ${notebook} has no note ${note}`, { message: messages.message("noNote") });
 }
 ```
 
@@ -202,8 +219,9 @@ function noNote(notebook: string, id: string) {
 reach an error, log or state. Tests assert the code and the key.
 
 **Routes** carry bytes a browser reads or sends directly (downloads, uploads, streams); everything else is a member.
-Contribute `Http`'s `routes` from `contribute(host, "<plugin>.<route>", …)` (`sign-in/providers.ts:15-44`); a handler
-answers an `HttpResponse` (`json`, `bytes`, `error`). A route about a
+Contribute `Http`'s `routes` from `contribute(host, <plugin>Plugin.id("<route>"), …)` (`sign-in/providers.ts`); a
+handler answers an `HttpResponse` (`json`, `bytes`, `error`). With ERNDL-1542 (planned) a plugin's routes live under
+`/x/<package>/`, made by `<plugin>Plugin.route(path)`. A route about a
 thing reads `request.query` as the trust boundary it is, holds the thing **as the person**
 (`ctx.get(Kind.contract, { workspace, thing })`: admission applies), answers 403 when the member is absent, and ends a
 body the moment the hold loses it (`abortWhenLost(ref, member, controller, ctx)`, `/v1/server`). Every way out releases what
@@ -247,9 +265,25 @@ migration and a test that opens the old store; nothing is edited in place. How: 
 **Reload:** what survives is in tables and documents; writables start over. Reload every facet you touch while in
 use (a list open, a worker running), in a test.
 
-**Values handed to Chord** (state, admissions, params, arguments, results) are never changed afterwards: make a new
-one, as Chord compares by identity. What Chord calls back
-alone is a property (an arrow function), never a method.
+**State is read-only.** Values handed to Chord (state, admissions, params, arguments, results) and values read from
+it are shared and immutable by contract (nothing enforces it): never change one, never copy one to protect it; make a
+new one, as Chord compares by identity. Change things through methods; the accepted change comes back as state. A page
+may show a guess while a call runs ([page.md](page.md), "A thing that goes away, optimistic UI"). What Chord calls
+back alone is a property (an arrow function), never a method.
+
+**References go away.** A thing can go away between any two steps: deleted, unlinked, access withdrawn, released, its
+host closed. Nothing prevents it, so:
+- **sync reads keep the last state**: `ref.member.value`, `ref.granted`, `withTicks(ref, …)`, `at(key).value` answer
+  what arrived last; a member that never had a value, or failed on its own, throws its error (every value is a
+  network hop old anyway; a dead one just stops changing);
+- **calls reject**: the outcome for that one thing, never a failure of the whole render, loop or request;
+- **events stop**, with no end marker;
+- **`ref.state` says why** (`failed { denied }`, `ended`); a link down is `loading`: reads work, calls wait.
+
+Your code decides when to let go of the reference: a page through `useLive` (`undefined` once it isn't live;
+`useRefState` says why), the harness by rerunning its parts without the thing, server code where it holds one. A
+grant is a last state too: a flag tick (§2) gates work that is no call on the reference, which nothing rejects, so an
+action a flag tick gates waits out `loading` and runs only while the reference is `live` and grants the tick.
 
 **Code:** the root `AGENTS.md`'s Chord v2 style holds for plugins (one concept per file, a header line, doc comments,
 no flag parameters, tagged unions, casts with their why). Also:
@@ -257,21 +291,30 @@ no flag parameters, tagged unions, casts with their why). Also:
 - No runtime checks of typed values from our own modules.
 - No module-level state; caches: [testing.md](testing.md) rule 8.
 - No English in state (`""`; the view renders a message). No text keys built by hand (`` `person:${id}` ``): a key
-  comes from `callerKey`, `partyKey` or `sourceKey`; stored or compared, a tagged union or two columns. Import the owner's constant (`ThisDevice.name`), never a kind name written out.
+  comes from `callerKey`, `partyKey` or `sourceKey` and is typed as one (`CallerKey`, `PartyKey`, `SourceKey`), so a
+  text where a key belongs doesn't compile; stored or compared, a tagged union or two columns.
+- Ids come typed: params, rows and answers carry their brands through their schemas. A cast to a brand happens only
+  where the value is made (names.md "Ids, keys and fields"), with its why. Import the owner's constant
+  (`ThisDevice.name`), never a kind name written out.
+- Never join or split an id with a separator of your own (an id or a name may hold any of Chord's name characters):
+  the key function, or `pathName(id)` / `idOfPath(segment, schema)` (`/v1`) for an address or a signal's name.
 - Use Chord's primitive (`keyedEntries`, `self.follow`, lists), never a hand-made one.
 
 ## 8. Latency and cost
 
-- A change costs what it changed: keep unchanged row objects (`mapShared`, `notes/server.ts:156-163`); equal derived
+- A change costs what it changed: keep unchanged row objects (`mapShared`, `notes/server.ts:157-164`); equal derived
   arguments keep a query.
 
 ## 9. Footguns
 
+A reference can go away between any two steps: its reads keep the last state, its calls reject (§7, "References go
+away"; [harness.md](harness.md#footguns) shows a part).
+
 ```ts
 // A capped plain list: runs for every holder, hides row 1,001
-items: self.liveQuery(store.items.of, { thing }, { first: 1000 })
+items: self.liveQuery(store.items.ofThing, { thing }, { first: 1000 })
 // right: state `items: listOf(Item)`, built in its builder (only for callers granted it)
-items: () => self.list("items", [[store.items.of, { thing }]], { first: 50 }).value
+items: () => self.list("items", [[store.items.ofThing, { thing }]], { first: 50 }).value
 
 // An access check of your own
 add: (args, ctx) => { if (!granted.has("write")) throw forbidden("…"); … }
@@ -281,7 +324,7 @@ add: (args, ctx) => store.add({ thing, ...args, author: caller }, ctx)
 // A touch as a put: wakes every reader
 tx.put(rows, { ...row, seenAt: now })
 // right
-tx.update(rows, { thing, id }, { seenAt: now })
+tx.update(rows, { thing, item }, { seenAt: now })
 
 // A value changed after Chord got it: nothing updates
 state.rows.push(row); return state;
@@ -307,28 +350,39 @@ compose: (table, { report }) => keyedEntries(table, (vs) => Object.fromEntries(v
 methods: { edit: method(…) }, ticks: { edit: { label, gives: ["edit"] } }
 // right: rename the method
 methods: { change: method(…) }, ticks: { edit: { label, gives: ["change"] } }
+
+// A cast to a brand outside its minting point: a row of another kind passes for a notebook
+const notebook = row.thing as NotebookId;
+// right: narrow by the row's kind (undefined for another kind's), or take the id from the brand's mint (`makeThing`)
+const notebook = idOf(NotesKind, row);
+
+// A key or an id made by hand in a test: the test passes text the code never writes
+held.line("person/" + ann.person);
+await ctx.get(Workspace, { workspace: "w1" });
+// right: the key function, and a test's ids from `/v1/testing`
+held.line(partyKey({ kind: "person", person: ann.person }));
+await ctx.get(Workspace, { workspace: ids.workspace("w1") });
 ```
 
 ## 10. Reference code
 
 Under `apps/p4/plugins/`.
-- **notes**: `contract.ts:60-97`, `store.ts:34-145`, `server.ts:31-63` (`thingServer`), `server.ts:87-108` (a list
-  per caller with joined names), `server.ts:114-142` (a page read now), `messages.ts:11-36`, `web.tsx:11-22`.
-- **tools**: `contract.ts:14-25` (agents-only flag ticks, `nearest`), `server.ts:9-11` (the minimal `thingServer`).
-- **environments**: `contract.ts:17-39` (an interface, a kind implementing it), `contract.server.ts:28-67` (a
-  cross-plugin rule), `machines.ts:24-72` (constant admissions over `givesTo`).
-- **secrets**: `contract.server.ts:25-62` (plaintext zeroed in `finally`).
-- **sign-in**: `mine.ts:11-41` (a person's own list), `sign-ins.ts:121-143` (a timed job off a live query).
-- **backup**: `store.ts:276-295` (field-by-field comparison), `targets.ts:43-69`, `:81-96` (an extension registry
+- **notes**: `contract.ts:68-105`, `store.ts:36-150`, `server.ts:32-64` (`thingServer`), `server.ts:88-109` (a list
+  per caller with joined names), `server.ts:115-143` (a page read now), `messages.ts:12-37`, `web.tsx:12-29`.
+- **tools**: `contract.ts:16-27` (agents-only flag ticks, `nearest`), `server.ts:9-11` (the minimal `thingServer`).
+- **environments**: `contract.ts:18-43` (an interface, a kind implementing it), `contract.server.ts:38-79` (a
+  cross-plugin rule), `machines.ts:27-76` (constant admissions over `givesTo`).
+- **secrets**: `contract.server.ts:26-63` (plaintext zeroed in `finally`), `server.ts:133-246` (pending write and
+  startup recovery), `server.ts:255-305` (persisted-value and key-custodian trust boundaries).
+- **sign-in**: `mine.ts:11-41` (a person's own list), `sign-ins.ts:161-183` (a timed job off a live query).
+- **backup**: `store.ts:291-310` (field-by-field comparison), `targets.ts:43-69`, `:81-96` (an extension registry
   with a schema per type).
 
 ## 11. Don't copy
 
-- `environments/worker.ts:91-109`, `environments/hosts.ts:13-17`, `providers/registries.ts:11-29`,
+- `environments/worker.ts:100-118`, `environments/hosts.ts:13-17`, `providers/registries.ts:11-29`,
   `backup/targets.ts:71-79`: hand-made keyed compose (footgun above).
-- `secrets/server.ts:267-305`, `providers/model-provider-store.ts:723-730`: runtime
-  checks and `try/catch` against our own typed modules.
-- `providers/session-models.ts:285-297`: a caller built by hand (use `callerOfPrincipal`) and `now[ws] === undefined`
+- `providers/session-models.ts:303-315`: a caller built by hand (use `callerOfPrincipal`) and `now[ws] === undefined`
   (a prototype key passes; use `Object.hasOwn`).
 - History in comments, also in the model files: `notes/messages.ts:1`, `notes/worker.ts:6`,
   `notes/test/server.test.ts:490`, backup's headers, `runner/local-runner.ts:4`.

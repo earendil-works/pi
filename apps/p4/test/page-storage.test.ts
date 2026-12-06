@@ -15,9 +15,9 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import vm from "node:vm";
-import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE, type SignInId } from "@earendil-works/p4/v1";
 import { SignIns } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, type OpenedPage, openPage, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids, type OpenedPage, openPage, SHOTS } from "@earendil-works/p4/v1/testing";
 import { transform } from "esbuild";
 import { LOOKS, type Look } from "../plugins/things/test/page-world.ts";
 import { SIGNED_IN_PATH } from "../src/app.ts";
@@ -150,7 +150,7 @@ async function signedIn(name: string, look: Look, fn: (page: OpenedPage) => Prom
 		{
 			plugins: ["test/plugins/page-probe"],
 			leaveOut: ["chrome"],
-			as: { kind: "person", id: "anna", name: "Anna" },
+			as: { kind: "person", person: ids.person("anna"), name: "Anna" },
 			viewport: look.viewport,
 			colorScheme: look.colorScheme,
 		},
@@ -184,20 +184,20 @@ window.fetch = async (input, init) => {
 };`;
 
 /** Anna's sign-ins' ids. */
-async function signIns(page: OpenedPage): Promise<readonly string[]> {
+async function signIns(page: OpenedPage): Promise<readonly SignInId[]> {
 	return page.server.host.root(
 		async (ctx) =>
-			(await (await ctx.get(SignIns, {})).rows.ofPersonByLastUse.page({ person: "anna" }, 10, ctx)).items.map(
-				({ id }) => id,
-			),
+			(
+				await (await ctx.get(SignIns, {})).rows.ofPersonByLastUse.page({ person: ids.person("anna") }, 10, ctx)
+			).items.map(({ signIn }) => signIn),
 		context,
 	);
 }
 
-/** Revokes Anna's sign-in `id` as server code does (`/me` on another device alike): its links close. */
-function revoke(page: OpenedPage, id: string): Promise<boolean> {
+/** Revokes Anna's sign-in `signIn` as server code does (`/me` on another device alike): its links close. */
+function revoke(page: OpenedPage, signIn: SignInId): Promise<boolean> {
 	return page.server.host.root(
-		async (ctx) => (await ctx.get(SignIns, {})).revoke({ person: "anna", id }, ctx),
+		async (ctx) => (await ctx.get(SignIns, {})).revoke({ person: ids.person("anna"), signIn }, ctx),
 		context,
 	);
 }
@@ -267,7 +267,8 @@ describe("the page signed out, in a browser", { skip: BROWSER_SKIP }, () => {
 					async (ctx) =>
 						(await ctx.get(SignIns, {})).issue(
 							{
-								person: { id: "anna", name: "Anna" },
+								person: ids.person("anna"),
+								name: "Anna",
 								provider: "test",
 								subject: "anna",
 								label: "tab 2",

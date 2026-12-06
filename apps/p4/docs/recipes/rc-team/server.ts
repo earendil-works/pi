@@ -21,7 +21,7 @@ export default defineFacet((host) => {
 			return {
 				text: () =>
 					self.derive(
-						[self.liveQuery(store.texts.of, { motd: thing }, { first: 1 })],
+						[self.liveQuery(store.texts.one, { motd: thing }, { first: 1 })],
 						([{ rows }]) => rows[0]?.text ?? "",
 					),
 				setText: ({ text }, ctx) => store.setText({ motd: thing, text }, ctx),

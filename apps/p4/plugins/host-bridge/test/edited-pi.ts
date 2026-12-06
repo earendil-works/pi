@@ -36,11 +36,11 @@ export async function editedPi(context: Context): Promise<EditedPi> {
 	try {
 		server = await testServer({ builtIn }, context);
 		const started = server;
-		const { id, name } = await owner(started, context);
+		const { person, name } = await owner(started, context);
 		const issued = await started.host.root(
 			async (ctx) =>
 				(await ctx.get(SignIns, {})).issue(
-					{ person: { id, name }, provider: "test", subject: id, label: "browser test", kind: "browser" },
+					{ person, name, provider: "test", subject: person, label: "browser test", kind: "browser" },
 					ctx,
 				),
 			context,

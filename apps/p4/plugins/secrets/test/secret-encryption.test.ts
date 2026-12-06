@@ -4,16 +4,18 @@ import assert from "node:assert/strict";
 import { timingSafeEqual } from "node:crypto";
 import { describe, it } from "node:test";
 import { PluginError } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { MAX_SECRET_VALUE_BYTES } from "../contract.server.ts";
 import { messages } from "../messages.ts";
+import { secretsPlugin } from "../plugin.ts";
 import { decrypt, encrypt, type ValueBinding } from "../secret-encryption.ts";
 import { SECRET_KEY_BYTES } from "../vault-backends.ts";
 
 const BINDING: ValueBinding = {
 	tokenHash: "token-hash",
 	reference: "value-reference",
-	thing: "thing",
-	vault: "vault",
+	thing: ids.thing("thing"),
+	vault: ids.thing("vault"),
 	keyReference: "key-reference",
 	revision: "revision",
 };
@@ -29,7 +31,7 @@ function encrypted(binding: ValueBinding, value: Uint8Array, key: Uint8Array) {
 function refused(read: () => unknown): void {
 	assert.throws(read, (error: unknown) => {
 		assert.ok(error instanceof PluginError);
-		assert.equal(error.code, "secrets.access_denied");
+		assert.equal(error.code, secretsPlugin.id("access_denied"));
 		assert.equal(error.message, "Secret access denied");
 		assert.deepEqual(error.details, { message: messages.message("accessDenied") });
 		return true;
@@ -82,8 +84,8 @@ describe("authenticated secret values", () => {
 			for (const changed of [
 				{ ...first, tokenHash: "another-token-hash" },
 				{ ...first, reference: "another-value-reference" },
-				{ ...first, thing: "another-thing" },
-				{ ...first, vault: "another-vault" },
+				{ ...first, thing: ids.thing("another-thing") },
+				{ ...first, vault: ids.thing("another-vault") },
 				{ ...first, keyReference: "another-key-reference" },
 				{ ...first, revision: "another-revision" },
 			]) {

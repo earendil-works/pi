@@ -7,9 +7,9 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, ThisDevice, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, sessionOf, ThisDevice, until } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
 import { SessionDefaultsKind, SessionWorkspace } from "../../sessions/contract.ts";
 import { AgentStore } from "../../sessions/store.ts";
 import { adminPage, gone, press, shows } from "./admin-page.ts";
@@ -21,12 +21,22 @@ const OFFERED = `[...document.querySelectorAll([
 	"[data-admin-sheet] [data-admin-action]",
 ].join())].map((item) => item.dataset.adminAction)`;
 
+/** The ⋯ button of the row holding `selector`, as an expression. */
+const moreOf = (selector: string) =>
+	`document.querySelector(${JSON.stringify(selector)})?.parentElement.querySelector("[data-admin-more]")`;
+
+/**
+ * Waits until the row holding `selector` has its actions (its ⋯, a right click's menu, a long press's sheet): they come
+ * with the row's own hold, and a row shows its name from its parent's list first.
+ */
+async function actionsOf(page: OpenedPage, selector: string): Promise<void> {
+	await page.browser.wait(`${moreOf(selector)} != null`);
+}
+
 /** Opens the ⋯ menu of the row holding `selector`. */
 async function menuOf(page: OpenedPage, selector: string): Promise<void> {
-	const more = `document.querySelector(${JSON.stringify(selector)})?.parentElement.querySelector("[data-admin-more]")`;
-	// The menu comes with the row's own hold: a row shows its name from its parent's list first.
-	await page.browser.wait(`${more} != null`);
-	await page.browser.evaluate(`${more}.click()`);
+	await actionsOf(page, selector);
+	await page.browser.evaluate(`${moreOf(selector)}.click()`);
 	await page.browser.wait(`${OFFERED}.length > 0`);
 }
 
@@ -49,7 +59,7 @@ async function saveName(page: OpenedPage, text: string): Promise<void> {
 describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 	it("offers the owner every workspace action, and Pi none of its parent's (desktop)", async () => {
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
-			await page.open("/?app=admin.app");
+			await page.open("/?app=@earendil-works/p4-admin.app");
 			await menuOf(page, `[data-admin-node='${world.coding}']`);
 			assert.deepEqual(await page.browser.evaluate(OFFERED), [
 				"open",
@@ -76,13 +86,16 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 
 	it("makes a thing with New, its tab opened once its row shows; Add existing opens on Link (desktop)", async () => {
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
-			await page.open("/?app=admin.app");
+			await page.open("/?app=@earendil-works/p4-admin.app");
 			await menuOf(page, `[data-admin-node='${world.family}']`);
 			await pick(page, "new");
-			await press(page, `[data-things-add-thing][data-things-held] [data-things-make="notes.notes"]`);
+			await press(
+				page,
+				`[data-things-add-thing][data-things-held] [data-things-make="@earendil-works/p4-notes.notes"]`,
+			);
 			await press(page, "[data-things-make-go]");
 			await page.browser.wait(`location.pathname.startsWith("/-/t.${world.family}.")`);
-			await shows(page, "[data-admin-tab-view='notes.notes']");
+			await shows(page, "[data-admin-tab-view='@earendil-works/p4-notes.notes']");
 			await page.browser.wait(`document.querySelector("[data-sheet-frame]") === null`);
 			await menuOf(page, `[data-admin-node='${world.family}']`);
 			await pick(page, "add");
@@ -92,7 +105,7 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 
 	it("offers a member without ticks only what his presence gives (desktop)", async () => {
 		await adminPage("leo", { viewport: DESKTOP }, async (page, world) => {
-			await page.open("/?app=admin.app");
+			await page.open("/?app=@earendil-works/p4-admin.app");
 			await menuOf(page, `[data-admin-node='${world.coding}']`);
 			assert.deepEqual(await page.browser.evaluate(OFFERED), ["open", "whoMay"]);
 		});
@@ -100,7 +113,7 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 
 	it("renames, archives and restores a workspace, the row moving live (desktop)", async () => {
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
-			await page.open("/?app=admin.app");
+			await page.open("/?app=@earendil-works/p4-admin.app");
 			await menuOf(page, `[data-admin-node='${world.family}']`);
 			await pick(page, "rename");
 			await saveName(page, "Home");
@@ -121,7 +134,7 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 
 	it("deletes a workspace after its confirm, which names no counts (desktop)", async () => {
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
-			await page.open("/?app=admin.app");
+			await page.open("/?app=@earendil-works/p4-admin.app");
 			await menuOf(page, `[data-admin-node='${world.family}']`);
 			await pick(page, "delete");
 			await shows(page, "[data-admin-confirm]");
@@ -135,7 +148,7 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 	it("asks again with Delete when a Remove met the last link, and says what happened (desktop)", async () => {
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world, writes) => {
 			await writes.store((store, ctx) => store.link({ workspace: world.coding, thing: world.recipes }, ctx));
-			await page.open("/?app=admin.app");
+			await page.open("/?app=@earendil-works/p4-admin.app");
 			await press(page, `[data-admin-toggle='${world.coding}']`);
 			const row = `[data-admin-things='${world.coding}'] [data-admin-thing='${world.recipes}']`;
 			await menuOf(page, row);
@@ -162,13 +175,16 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 	it("opens a thing New made from a phone's child row in its tab, whichever level shows (phone)", async () => {
 		// Astra, ERNDL-1274 round 1, must 4.
 		await adminPage("anna", { viewport: PHONE }, async (page, world) => {
-			await page.open("/?app=admin.app");
+			await page.open("/?app=@earendil-works/p4-admin.app");
 			await menuOf(page, `[data-admin-node='${world.family}']`);
 			await pick(page, "new");
-			await press(page, `[data-things-add-thing][data-things-held] [data-things-make="notes.notes"]`);
+			await press(
+				page,
+				`[data-things-add-thing][data-things-held] [data-things-make="@earendil-works/p4-notes.notes"]`,
+			);
 			await press(page, "[data-things-make-go]");
 			await page.browser.wait(`location.pathname.startsWith("/-/t.${world.family}.")`);
-			await shows(page, "[data-admin-tab-view='notes.notes']");
+			await shows(page, "[data-admin-tab-view='@earendil-works/p4-notes.notes']");
 		});
 	});
 
@@ -177,8 +193,8 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			{ viewport: DESKTOP, plugins: ["test/plugins/fixed-probe"] },
 			async (page, world, writes) => {
-				const crew = await writes.workspace("Crew", world.coding, "fixed-probe.crew");
-				await page.open("/?app=admin.app");
+				const crew = await writes.workspace("Crew", world.coding, ids.kind("p4-test-fixed-probe.crew"));
+				await page.open("/?app=@earendil-works/p4-admin.app");
 				await press(page, `[data-admin-toggle='${world.coding}']`);
 				await press(page, `[data-admin-toggle='${crew}']`);
 				await shows(page, `[data-admin-things='${crew}'] [data-admin-lock]`);
@@ -191,7 +207,7 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 	it("calls Make group, Invite and Who may (desktop)", async () => {
 		// Opus, ERNDL-1274 round 1, should 6: each action called, not only offered.
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
-			await page.open("/?app=admin.app");
+			await page.open("/?app=@earendil-works/p4-admin.app");
 			await menuOf(page, `[data-admin-node='${world.family}']`);
 			await pick(page, "makeGroup");
 			await saveName(page, "Cousins");
@@ -216,7 +232,7 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 	it("shows an archived tab Not available and moves its node into the Archived fold (desktop)", async () => {
 		// Opus, ERNDL-1274 round 1, should 6 (the issue's trace, step 7).
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
-			await page.open(`/-/w.${world.family}~settings?app=admin.app`);
+			await page.open(`/-/w.${world.family}~settings?app=@earendil-works/p4-admin.app`);
 			await shows(page, "[data-admin-tab-settings]");
 			await menuOf(page, `[data-admin-node='${world.family}']`);
 			await pick(page, "archive");
@@ -229,7 +245,7 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 
 	it("moves a workspace with Move to, offered by Link in its parent only (desktop)", async () => {
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world, writes) => {
-			await page.open("/?app=admin.app");
+			await page.open("/?app=@earendil-works/p4-admin.app");
 			await menuOf(page, `[data-admin-node='${world.family}']`);
 			await pick(page, "move");
 			await shows(page, `[data-things-move='${world.family}']`);
@@ -248,7 +264,7 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 		await adminPage("leo", { viewport: DESKTOP }, async (page, world, writes) => {
 			const leo = { kind: "person", person: world.person.leo } as const;
 			await writes.tick(world.coding, "link", { party: leo, workspace: world.coding });
-			await page.open("/?app=admin.app");
+			await page.open("/?app=@earendil-works/p4-admin.app");
 			await press(page, `[data-admin-toggle='${world.coding}']`);
 			await menuOf(page, `[data-admin-node='${world.p3}']`);
 			assert.ok((await page.browser.evaluate<string[]>(OFFERED)).includes("move"), "Link in Coding moves p3");
@@ -261,7 +277,7 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 
 	it("opens the move's dialog from a long press's sheet, and drags nothing (phone)", async () => {
 		await adminPage("anna", { viewport: PHONE }, async (page, world) => {
-			await page.open("/?app=admin.app");
+			await page.open("/?app=@earendil-works/p4-admin.app");
 			await shows(page, `[data-admin-node='${world.family}']`);
 			assert.ok(await gone(page, "[data-things-drop-target]"), "a phone's rows are no drop targets");
 			await menuOf(page, `[data-admin-node='${world.family}']`);
@@ -272,8 +288,8 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 
 	it("opens the actions on a right click (desktop)", async () => {
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
-			await page.open("/?app=admin.app");
-			await shows(page, `[data-admin-node='${world.coding}']`);
+			await page.open("/?app=@earendil-works/p4-admin.app");
+			await actionsOf(page, `[data-admin-node='${world.coding}']`);
 			await page.browser.evaluate(`(() => {
 				const node = document.querySelector("[data-admin-node='${world.coding}']");
 				const { x, y } = node.getBoundingClientRect();
@@ -292,8 +308,10 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			{ viewport: PHONE },
 			async (page, world) => {
-				await page.open("/?app=admin.app");
-				await shows(page, `[data-admin-node='${world.coding}']`);
+				await page.open("/?app=@earendil-works/p4-admin.app");
+				await actionsOf(page, `[data-admin-node='${world.coding}']`);
+				// The owner's Plugins row comes once the page knows Anna owns Pi, above the rows: the touch is aimed after it.
+				await shows(page, "[data-admin-plugins-node]");
 				const before = await page.browser.evaluate<string>("location.href");
 				const { x, y } = await page.browser.evaluate<{ x: number; y: number }>(`(() => {
 					const node = document.querySelector("[data-admin-node='${world.coding}']");
@@ -323,7 +341,8 @@ describe("Super Admin's Move to after the move", { skip: BROWSER_SKIP }, () => {
 			const machine = await until(dev.thing, (id) => id !== "", context);
 			const session = await writes.workspace("S", w.coding, SessionWorkspace.name);
 			const agents = await page.server.host.get(AgentStore, {}, context);
-			const agent = (await agents.agents.ofSession.page({ session }, 1, context)).items[0]!.agent;
+			const agent = (await agents.agents.ofSession.page({ session: sessionOf(session) }, 1, context)).items[0]!
+				.agentThing;
 			const defaults = { model: null, location: { machine, folder: "/target" }, shared: true, opensWith: null };
 			await writes.store((store, ctx) =>
 				store.make(
@@ -332,7 +351,7 @@ describe("Super Admin's Move to after the move", { skip: BROWSER_SKIP }, () => {
 						workspace: w.family,
 						name: "New folder",
 						input: { defaults },
-						by: { kind: "plugin", plugin: "test" },
+						by: { kind: "plugin", plugin: ids.plugin("test") },
 					},
 					ctx,
 				),
@@ -340,7 +359,7 @@ describe("Super Admin's Move to after the move", { skip: BROWSER_SKIP }, () => {
 			const party = { kind: "person" as const, person: w.person.leo };
 			for (const at of [w.coding, w.family]) await writes.tick(at, "link", { workspace: at, party });
 			await writes.tick(agent, "configure", { workspace: session, party });
-			await page.open("/?app=admin.app");
+			await page.open("/?app=@earendil-works/p4-admin.app");
 			await press(page, `[data-admin-toggle='${w.coding}']`);
 			await menuOf(page, `[data-admin-node='${session}']`);
 			await pick(page, "move");

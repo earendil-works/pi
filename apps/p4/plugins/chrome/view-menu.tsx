@@ -5,6 +5,7 @@
 // pushes the target's address with that view (`?view=`: no app) or its Settings face, never `setWorkspaceView`.
 
 import { Button, Menu } from "@earendil-works/elanor-react";
+import type { WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	CheckIcon,
 	KeyboardArrowDownIcon,
@@ -23,7 +24,7 @@ import { messages } from "./messages.ts";
 /** The page's View menu: its target, the target's path ids, its choices and the shown one (none while an app draws). */
 export type ViewMenuChoices = {
 	readonly owner: Target;
-	readonly path: readonly string[];
+	readonly path: readonly WorkspaceId[];
 	readonly choices: readonly ViewChoice[];
 	readonly shown: ViewChoice | undefined;
 };
@@ -33,7 +34,7 @@ export function useViewMenu(page: PageShown): ViewMenuChoices | undefined {
 	const owner = page.kind === "target" || page.kind === "app" ? page.target : undefined;
 	const choices = useViewChoices(owner, "page");
 	if (owner === undefined || choices === undefined || choices.length < 2) return undefined;
-	const path = page.kind === "target" || page.kind === "app" ? page.path.map(({ id }) => id) : [];
+	const path = page.kind === "target" || page.kind === "app" ? page.path.map(({ workspace }) => workspace) : [];
 	const shown = choices.find((choice) => isShown(page, choice));
 	return { owner, path, choices, shown };
 }

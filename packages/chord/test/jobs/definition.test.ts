@@ -31,12 +31,12 @@ describe("defineJob", () => {
 		expectTypeOf(Plain).toEqualTypeOf<JobDefinition<{ command: string }, string, undefined>>();
 	});
 
-	it('takes a restricted name only: lowercase [a-z0-9@/._~-] (decision "Restricted names")', () => {
-		for (const name of ["@app/jobs.run_1~x-y", "a"])
+	it('takes a restricted name only: lowercase [a-z0-9@/._-] (decision "Restricted names")', () => {
+		for (const name of ["@app/jobs.run_1-y", "a"])
 			expect(defineJob(name, { version: 1, args, result: int() }).name).toBe(name);
-		for (const name of ["", "App.run", "app:run", "app run", "a\0b", "a\uD800", "é"]) {
+		for (const name of ["", "App.run", "app:run", "app~run", "app run", "a\0b", "a\uD800", "é"]) {
 			expect(() => defineJob(name, { version: 1, args, result: int() })).toThrow(
-				`A job name ${JSON.stringify(name)}: expected lowercase [a-z0-9@/._~-]`,
+				`A job name ${JSON.stringify(name)}: expected lowercase [a-z0-9@/._-]`,
 			);
 		}
 		// Plugin code, not type-checked.

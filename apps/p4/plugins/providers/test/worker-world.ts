@@ -21,6 +21,7 @@ import {
 	type P4Principal,
 	type PluginFacet,
 	Session,
+	type SessionId,
 	sqliteBackend,
 	until,
 	type Writable,
@@ -36,7 +37,7 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import fauxWorker from "../../../src/api/v1/faux-model-provider/worker.ts";
-import { workerEnding } from "../../../src/worker.ts";
+import { workerRuntime } from "../../../src/worker.ts";
 import { HARNESS } from "../../harness/test/world.ts";
 import thingsWorker from "../../things/worker.ts";
 import providersWorker from "../worker.ts";
@@ -56,11 +57,15 @@ export type WorkerWorld = {
 };
 
 /** Starts session `session`'s worker linked to `server` (the test server's host). */
-export async function workerWorld(server: Host<P4Principal>, session: string, context: Context): Promise<WorkerWorld> {
+export async function workerWorld(
+	server: Host<P4Principal>,
+	session: SessionId,
+	context: Context,
+): Promise<WorkerWorld> {
 	const dir = await mkdtemp(join(tmpdir(), "p4-providers-worker-"));
 	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(join(dir, "store.sqlite"))), context);
 	const host = createHost<P4Principal>({
-		address: Session({ id: session }),
+		address: Session({ session }),
 		principal: { kind: "worker", session },
 		store,
 		readyTimeout: 5000,
@@ -69,8 +74,7 @@ export async function workerWorld(server: Host<P4Principal>, session: string, co
 	const [up, down] = memoryLinkPair();
 	host.connect(up, { principal: { kind: "server" }, trusted: true }, context);
 	server.connect(down, { principal: { kind: "worker", session }, trusted: true }, context);
-	const ending = workerEnding(session, () => {});
-	const runtime: WorkerRuntime = {
+	const runtime = workerRuntime({
 		session,
 		host,
 		store,
@@ -79,12 +83,7 @@ export async function workerWorld(server: Host<P4Principal>, session: string, co
 		images: await createNodePiImages({ worker: false }),
 		codemode: { worker: undefined },
 		close: () => {},
-		end: ending.end,
-		atEnd: ending.atEnd,
-		get ending() {
-			return ending.ending;
-		},
-	};
+	});
 	const writables: { holding?: Writable<Holding | undefined>; settings?: Writable<SessionSettings | undefined> } = {};
 	const base = defineFacet((h) => {
 		h.serve(WorkerRuntime, { compose: () => runtime });

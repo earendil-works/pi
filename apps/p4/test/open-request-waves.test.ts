@@ -21,8 +21,17 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
+import {
+	BROWSER_SKIP,
+	DESKTOP,
+	ids,
+	type OpenedPage,
+	openPage,
+	PHONE,
+	type Viewport,
+} from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../plugins/things/contract.server.ts";
+import { NO_PARENT } from "../plugins/things/tables.ts";
 
 /**
  * The link's delay each way: long enough that the waves of one open never blur into each other, also on a loaded
@@ -31,7 +40,7 @@ import { ThingsStore } from "../plugins/things/contract.server.ts";
 const DELAY = 80;
 
 /** Who writes the fixture's rows. */
-const BY = { kind: "plugin", plugin: "test" } as const;
+const BY = { kind: "plugin", plugin: ids.plugin("test") } as const;
 
 /** The ticks Anna gets in each team: she sees Who may and the management listing. */
 const TICKS = ["link", "hide", "rename", "managePeople", "manageTicks"];
@@ -97,9 +106,18 @@ async function annasPage(viewport: Viewport): Promise<{ page: OpenedPage; tree: 
 			as: (server, ctx) =>
 				server.host.root(async (r) => {
 					const store = await r.get(ThingsStore, {});
-					const pi = (await store.workspaces.children.page({ parent: "" }, 1, r)).items[0]!.workspace;
+					const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, r)).items[0]!.workspace;
 					const make = (workspace: string, name: string) =>
-						store.makeWorkspace({ kind: "things.plain", workspace, name, input: {}, by: BY }, r);
+						store.makeWorkspace(
+							{
+								kind: ids.kind("@earendil-works/p4-things.plain"),
+								workspace: ids.workspace(workspace),
+								name,
+								input: {},
+								by: BY,
+							},
+							r,
+						);
 					const team = await make(pi, "Team");
 					const team2 = await make(pi, "Team 2");
 					const project = await make(team, "Project");
@@ -107,11 +125,26 @@ async function annasPage(viewport: Viewport): Promise<{ page: OpenedPage; tree: 
 					for (let i = 0; i < 5; i++) {
 						notes.push(
 							await store.make(
-								{ kind: "notes.notes", workspace: team, name: `Notebook ${i}`, input: {}, by: BY },
+								{
+									kind: ids.kind("@earendil-works/p4-notes.notes"),
+									workspace: team,
+									name: `Notebook ${i}`,
+									input: {},
+									by: BY,
+								},
 								r,
 							),
 						);
-						await store.make({ kind: "notes.notes", workspace: team2, name: `Other ${i}`, input: {}, by: BY }, r);
+						await store.make(
+							{
+								kind: ids.kind("@earendil-works/p4-notes.notes"),
+								workspace: team2,
+								name: `Other ${i}`,
+								input: {},
+								by: BY,
+							},
+							r,
+						);
 					}
 					for (let i = 0; i < 10; i++) {
 						const person = await store.createPerson({ name: `Person ${i}`, madeBy: BY }, r);
@@ -127,7 +160,7 @@ async function annasPage(viewport: Viewport): Promise<{ page: OpenedPage; tree: 
 						await store.setTicks({ source: BY, ticks }, r);
 					}
 					tree = { pi, team, project, team2, notes };
-					return { kind: "person", id: anna, name: "Anna" } as const;
+					return { kind: "person", person: anna, name: "Anna" } as const;
 				}, ctx),
 		},
 		context,
