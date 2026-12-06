@@ -100,8 +100,8 @@ Its test hooks: [testing.md "UI tests"](testing.md#ui-tests); groups are `[data-
 
 ### An anchored app with no root
 
-Named where no workspace of its root kind is on the path (`/?app=reading.app`), the app gets `root: null`. To list
-the roots the reader reaches, walk as the switcher does (`chrome/app-reach.tsx:35-110`):
+Named where no workspace of its root kind is on the path (`/?app=@acme/p4-reading.app`), the app gets `root: null`. To
+list the roots the reader reaches, walk as the switcher does (`chrome/app-reach.tsx:35-110`):
 1. Pi's `children` (`useWorkspace(undefined, { follow: ["children"] })`); an inert row is a level on the way, walked
    the same way; a row the reader is present in is a place.
 2. Per place, both halves of `PlaceReach`: the rows of its own path of the root kind (`useLocate({ workspace: place
@@ -152,7 +152,7 @@ ternaries).
 
 ```tsx
 // wrong: always hosts one view
-return <HostedView target={focus} view="team.board" piece={route.inner} onPiece={onPiece} />;
+return <HostedView target={focus} view="@earendil-works/p4-team.board" piece={route.inner} onPiece={onPiece} />;
 // right: follow the order; Settings where it ends there (a person or a group has no Settings face)
 const pick = useViewOrder(focus, { where: "tab" });
 if (pick.kind === "settings" && (focus.kind === "workspace" || focus.kind === "thing"))
