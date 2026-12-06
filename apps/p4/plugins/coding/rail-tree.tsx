@@ -10,6 +10,7 @@ import type { ChildRow, Makes, PathRow, SelectionRow, WorkspaceId } from "@earen
 import { SessionWorkspace } from "@earendil-works/p4/v1";
 import { type PagedHold, type Target, useSelection, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import { createContext, memo, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { codingPlugin } from "./plugin.ts";
 import { ActiveSessions } from "./views.ts";
 
 /** One held level: its `makes`, and its `children` while expanded. */
@@ -42,7 +43,7 @@ export function useRailTree(): RailTree {
 }
 
 /** The screen the app's frame keeps its paged lists under. */
-const APP_SCREEN = "coding.app";
+const APP_SCREEN = codingPlugin.id("app");
 
 /** Holds the rail's data for the app rooted at `rootPath`'s last row, and provides it to `children`. */
 export function RailTreeProvider({

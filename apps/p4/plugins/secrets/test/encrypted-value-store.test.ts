@@ -22,6 +22,7 @@ import {
 import { ids } from "@earendil-works/p4/v1/testing";
 import { EncryptedValueStore, serveEncryptedValueStore } from "../encrypted-value-store.ts";
 import { messages } from "../messages.ts";
+import { secretsPlugin } from "../plugin.ts";
 
 const STORE_PLUGIN: PluginFacet<P4Principal> = {
 	name: "@earendil-works/p4-secrets",
@@ -98,7 +99,7 @@ const ERROR_MESSAGES = {
 async function refused(promise: Promise<unknown>, code: keyof typeof ERROR_MESSAGES) {
 	await assert.rejects(promise, (error: unknown) => {
 		assert.ok(error instanceof PluginError);
-		assert.equal(error.code, `secrets.${code}`);
+		assert.equal(error.code, secretsPlugin.id(code));
 		assert.equal(error.message, ERROR_MESSAGES[code].text);
 		assert.deepEqual(error.details, { message: ERROR_MESSAGES[code].message });
 		return true;
@@ -192,7 +193,8 @@ describe("the encrypted value store", () => {
 			let changed = 0;
 			for (const outcome of outcomes) {
 				if (outcome.status === "fulfilled") replaced++;
-				else if (outcome.reason instanceof PluginError && outcome.reason.code === "secrets.changed") changed++;
+				else if (outcome.reason instanceof PluginError && outcome.reason.code === secretsPlugin.id("changed"))
+					changed++;
 			}
 			assert.equal(replaced, 1);
 			assert.equal(changed, 1);
