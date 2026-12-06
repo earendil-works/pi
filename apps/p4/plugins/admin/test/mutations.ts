@@ -134,7 +134,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "const changed = resolved !== undefined && !sameFace(resolved, written);",
 		replace: "const changed = resolved !== undefined && written === undefined;",
 		tests: [`${A}/test/tab-faces.test.ts`],
-		fails: '~v.notes.notes?app=@earendil-works/p4-admin.app"',
+		fails: '~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app"',
 	},
 	{
 		rule: "ERNDL-1274 recheck: a key met again reads its record again",

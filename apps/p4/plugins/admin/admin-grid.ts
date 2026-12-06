@@ -1,9 +1,10 @@
 // Super Admin's stored grid (target §21, "Super Admin", "The pane grid"): the pane tree and each tab's state (its face,
 // and its last view face with that view's piece), as `useStoredGrid` keeps it per person, device and the path Super
 // Admin is opened on; what the address's focused tab makes of it (`withFocused`; one tab per thing, whichever workspace
-// it is seen from: `thingTab`); and the grid read back from storage (`parseGrid`, a trust boundary).
+// it is seen from: `thingTab`); the key it is stored under (`adminGridKey`); and the grid read back from storage
+// (`parseGrid`, a trust boundary).
 
-import type { ViewId } from "@earendil-works/p4/v1";
+import type { ViewId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	activatePane,
 	groupOf,
@@ -16,6 +17,7 @@ import {
 	parsePaneTree,
 } from "@earendil-works/p4/v1/web";
 import { type TabFace, type TabKey, tabOf } from "./admin-route.ts";
+import { adminPlugin } from "./plugin.ts";
 
 /**
  * A tab's stored state: whether it shows its Settings face, and its last view face (the view's id, `undefined` until
@@ -29,6 +31,14 @@ export type TabState = {
 
 /** Super Admin's stored grid: the pane tree, and each tab's state by its key's text (its pane id). */
 export type AdminGrid = { readonly tree: PaneNode; readonly tabs: Readonly<Record<PaneId, TabState>> };
+
+/**
+ * The key Super Admin's grid is stored under (`useStoredGrid`'s keys are every host's): the admin plugin's name for it,
+ * then the workspace Super Admin is opened on, or `home`. A workspace's id holds no `.` and is never `home`.
+ */
+export function adminGridKey(workspace: WorkspaceId | undefined): string {
+	return `${adminPlugin.id("grid")}.${workspace ?? "home"}`;
+}
 
 /** The focused tab as the address names it: its key, its face (`undefined` until resolved) and its view's piece. */
 export type FocusedTab = {

@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
-import { address, adminPage, at, PAINTED, press, shows } from "./admin-page.ts";
+import { address, adminPage, adminRecord, at, PAINTED, press, shows } from "./admin-page.ts";
 
 /**
  * A case whose wait a broken rule leaves hanging ends here (the mutation check runs the file without the suite's
@@ -38,7 +38,7 @@ describe("Super Admin's tabs", { skip: BROWSER_SKIP }, () => {
 				await at(page, `${path}/-/w.${world.coding}~settings?app=@earendil-works/p4-admin.app`);
 				await page.browser.wait(`${TABS}.length === 2`);
 				await page.browser.evaluate(PAINTED);
-				const record = `p4.grid.${world.person.anna}.admin.${world.family}`;
+				const record = adminRecord(world.person.anna, world.family);
 				assert.deepEqual(
 					await page.browser.evaluate(
 						`JSON.parse(localStorage.getItem(${JSON.stringify(record)})).grid.tree.tabs`,
@@ -95,7 +95,10 @@ describe("Super Admin's tabs", { skip: BROWSER_SKIP }, () => {
 			await page.open("/?app=@earendil-works/p4-admin.app");
 			await press(page, `[data-admin-node='${world.coding}']`);
 			await press(page, `[data-admin-thing='${world.recipes}']`);
-			await at(page, `/-/t.${world.pi}.${world.recipes}~v.notes.notes?app=@earendil-works/p4-admin.app`);
+			await at(
+				page,
+				`/-/t.${world.pi}.${world.recipes}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`,
+			);
 			await page.browser.reload();
 			await shows(page, "[data-admin-tab-view='@earendil-works/p4-notes.notes']");
 			await page.browser.wait(`${TABS}.length === 2`);
@@ -129,7 +132,7 @@ describe("Super Admin's tabs", { skip: BROWSER_SKIP }, () => {
 				await page.open("/?app=@earendil-works/p4-admin.app");
 				await shows(page, "[data-admin-app]");
 				await page.browser.evaluate(
-					`localStorage.setItem(${JSON.stringify(`p4.grid.${world.person.anna}.admin.home`)}, ${JSON.stringify(
+					`localStorage.setItem(${JSON.stringify(adminRecord(world.person.anna))}, ${JSON.stringify(
 						JSON.stringify({ lastUse: 1, grid }),
 					)})`,
 				);
@@ -138,7 +141,7 @@ describe("Super Admin's tabs", { skip: BROWSER_SKIP }, () => {
 				await shows(page, "[data-admin-tab-settings]");
 				// The items' own grid shows p1 active (its stored tree); a pick of p2 there is the items view's push.
 				await page.browser.click(`[data-items='${world.family}'] [data-pane-tab='p2'] [role='tab']`);
-				await at(page, `/-/${family}~v.test-app.items/p2?app=@earendil-works/p4-admin.app`);
+				await at(page, `/-/${family}~v.p4-test-app.items/p2?app=@earendil-works/p4-admin.app`);
 				await page.browser.back();
 				await at(page, `/-/${coding}~settings?app=@earendil-works/p4-admin.app`);
 			},
@@ -148,7 +151,7 @@ describe("Super Admin's tabs", { skip: BROWSER_SKIP }, () => {
 
 	it("opens a copied address's focused tab for another reader present on its path (desktop)", async () => {
 		const copied = (world: { readonly p3: string; readonly plan: string }) =>
-			`/-/t.${world.p3}.${world.plan}~v.notes.notes?app=@earendil-works/p4-admin.app`;
+			`/-/t.${world.p3}.${world.plan}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`;
 		await adminPage("leo", { viewport: DESKTOP }, async (page, world) => {
 			await page.open(copied(world));
 			await shows(page, "[data-admin-tab-view='@earendil-works/p4-notes.notes']");
@@ -183,7 +186,10 @@ describe("Super Admin's tabs", { skip: BROWSER_SKIP }, () => {
 			await page.open(`/-/w.${world.p3}~settings?app=@earendil-works/p4-admin.app`);
 			await shows(page, `[data-things-open='${world.plan}']`);
 			await press(page, `[data-things-open='${world.plan}']`);
-			await at(page, `/-/t.${world.p3}.${world.plan}~v.notes.notes?app=@earendil-works/p4-admin.app`);
+			await at(
+				page,
+				`/-/t.${world.p3}.${world.plan}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`,
+			);
 			assert.deepEqual(await page.browser.evaluate(TABS), [`w.${world.p3}`, `t.${world.p3}.${world.plan}`]);
 		});
 	});
@@ -210,7 +216,10 @@ describe("Super Admin's tabs", { skip: BROWSER_SKIP }, () => {
 			await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
 				await page.open("/?app=@earendil-works/p4-admin.app");
 				await press(page, `[data-admin-things='${world.pi}'] [data-admin-thing='${world.recipes}']`);
-				await at(page, `/-/t.${world.pi}.${world.recipes}~v.notes.notes?app=@earendil-works/p4-admin.app`);
+				await at(
+					page,
+					`/-/t.${world.pi}.${world.recipes}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`,
+				);
 				await press(page, `[data-admin-node='${world.family}']`);
 				await at(page, `/-/w.${world.family}~settings?app=@earendil-works/p4-admin.app`);
 				await press(page, `[data-admin-fold='above.${world.family}']`);
@@ -218,7 +227,7 @@ describe("Super Admin's tabs", { skip: BROWSER_SKIP }, () => {
 				await page.browser.wait(`location.pathname.startsWith("/-/t.")`);
 				assert.equal(
 					await address(page),
-					`/-/t.${world.pi}.${world.recipes}~v.notes.notes?app=@earendil-works/p4-admin.app`,
+					`/-/t.${world.pi}.${world.recipes}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`,
 					"Recipes' open tab focused",
 				);
 				assert.deepEqual(await page.browser.evaluate(TABS), [
@@ -235,9 +244,13 @@ describe("Super Admin's tabs", { skip: BROWSER_SKIP }, () => {
 		async () => {
 			// Astra, ERNDL-1274 after-landing review, finding 3: the address took its own key beside the open tab.
 			await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
-				await page.open(`/-/t.${world.pi}.${world.recipes}~v.notes.notes?app=@earendil-works/p4-admin.app`);
+				await page.open(
+					`/-/t.${world.pi}.${world.recipes}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`,
+				);
 				await shows(page, "[data-admin-tab-view='@earendil-works/p4-notes.notes']");
-				await page.open(`/-/t.${world.family}.${world.recipes}~v.notes.notes?app=@earendil-works/p4-admin.app`);
+				await page.open(
+					`/-/t.${world.family}.${world.recipes}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`,
+				);
 				await shows(page, "[data-admin-tab-view='@earendil-works/p4-notes.notes']");
 				await page.browser.wait(`${TABS}.length === 1 && ${TABS}[0] === "t.${world.family}.${world.recipes}"`);
 			});
@@ -250,7 +263,9 @@ describe("Super Admin's tabs", { skip: BROWSER_SKIP }, () => {
 		async () => {
 			// Astra, ERNDL-1274 after-landing review, finding 2: the stale denied tab captured the click.
 			await adminPage("leo", { viewport: DESKTOP }, async (page, world, writes) => {
-				await page.open(`/-/t.${world.family}.${world.recipes}~v.notes.notes?app=@earendil-works/p4-admin.app`);
+				await page.open(
+					`/-/t.${world.family}.${world.recipes}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`,
+				);
 				await shows(page, "[data-admin-tab-view='@earendil-works/p4-notes.notes']");
 				await writes.takeOut({ kind: "person", person: world.person.leo }, world.family);
 				await shows(page, "[data-admin-not-available]");
@@ -260,7 +275,7 @@ describe("Super Admin's tabs", { skip: BROWSER_SKIP }, () => {
 				await page.browser.wait(`location.pathname.startsWith("/-/t.")`);
 				assert.equal(
 					await address(page),
-					`/-/t.${world.coding}.${world.recipes}~v.notes.notes?app=@earendil-works/p4-admin.app`,
+					`/-/t.${world.coding}.${world.recipes}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`,
 					"the occurrence clicked opened",
 				);
 				await shows(page, "[data-admin-tab-view='@earendil-works/p4-notes.notes']");
@@ -294,7 +309,7 @@ describe("Super Admin's tabs", { skip: BROWSER_SKIP }, () => {
 				await page.browser.wait(`location.pathname.startsWith("/-/t.")`);
 				assert.equal(
 					await address(page),
-					`/-/t.${world.coding}.${world.recipes}~v.notes.notes?app=@earendil-works/p4-admin.app`,
+					`/-/t.${world.coding}.${world.recipes}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`,
 					"the occurrence tapped opened",
 				);
 				await shows(page, "[data-admin-tab-view='@earendil-works/p4-notes.notes']");

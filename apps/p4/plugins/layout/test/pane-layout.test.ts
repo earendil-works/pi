@@ -98,7 +98,7 @@ describe("nested pane layouts", { skip: BROWSER_SKIP }, () => {
 			await page.browser.type("[data-tab-target]", D);
 			const body = await page.browser.box("[data-tabs] > [data-pane-layout] [data-pane-body]");
 			await page.browser.drag("[data-drag-source]", body.x + body.width / 2, body.y + body.height / 2);
-			await page.browser.wait(`location.pathname === ${JSON.stringify(`/w/${pi}/${A}/-/${D}~test-app.items`)}`);
+			await page.browser.wait(`location.pathname === ${JSON.stringify(`/w/${pi}/${A}/-/${D}~p4-test-app.items`)}`);
 		});
 	});
 
@@ -119,7 +119,9 @@ describe("nested pane layouts", { skip: BROWSER_SKIP }, () => {
 			);
 			const before = (await historyMoves(page)).length;
 			await page.browser.click(`[data-pane-hidden="${hidden}"]`);
-			await page.browser.wait(`location.pathname === ${JSON.stringify(`/w/${pi}/${A}/-/${hidden}~test-app.wide`)}`);
+			await page.browser.wait(
+				`location.pathname === ${JSON.stringify(`/w/${pi}/${A}/-/${hidden}~p4-test-app.wide`)}`,
+			);
 			await page.browser.wait(`document.querySelector('[data-pane-tab="${hidden}"][data-active]') !== null`);
 			assert.deepEqual((await historyMoves(page)).slice(before), ["pushState"]);
 		});
@@ -173,7 +175,7 @@ describe("a drag and the history", { skip: BROWSER_SKIP }, () => {
 				const path = `/w/${pi}/${A}/${C}/-/p1?view=p4-test-app.items`;
 				// Each case from the one group the view starts with: the grid the last one stored goes.
 				await page.browser.evaluate(
-					`Object.keys(localStorage).filter((key) => key.startsWith("p4.grid.")).forEach((key) => localStorage.removeItem(key))`,
+					`Object.keys(localStorage).filter((key) => key.startsWith("@earendil-works/p4-layout.grid.")).forEach((key) => localStorage.removeItem(key))`,
 				);
 				await page.open(path);
 				await page.browser.wait(`document.querySelector("[data-items] [data-pane-tab='${pane}']") !== null`);
@@ -281,7 +283,7 @@ describe("a tab bar's cost", { skip: BROWSER_SKIP }, () => {
 				// Stored before anything on the page reads it, then read by a new document (counted from its start).
 				await page.open("/");
 				await page.browser.evaluate(
-					`localStorage.setItem(${JSON.stringify(`p4.grid.${person.anna}.tabs.${A}`)}, ${JSON.stringify(JSON.stringify({ lastUse: Date.now(), grid }))})`,
+					`localStorage.setItem(${JSON.stringify(`@earendil-works/p4-layout.grid.${person.anna}.tabs.${A}`)}, ${JSON.stringify(JSON.stringify({ lastUse: Date.now(), grid }))})`,
 				);
 				// No tab focused by the address: the host writes nothing before it read the stored grid.
 				await page.open(`/w/${pi}/${A}?view=p4-test-app.tabs`);

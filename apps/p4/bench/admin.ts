@@ -10,8 +10,10 @@
 //   CHROMIUM_BIN=... node --conditions=source --disable-warning=ExperimentalWarning bench/admin.ts
 
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type Source } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type PersonId, type Source } from "@earendil-works/p4/v1";
 import { DESKTOP, ids, type OpenedPage, openPage } from "@earendil-works/p4/v1/testing";
+import { adminGridKey } from "../plugins/admin/admin-grid.ts";
+import { gridRecord } from "../plugins/layout/grid-store.ts";
 import { ThingsStore } from "../plugins/things/contract.server.ts";
 import { NO_PARENT } from "../plugins/things/tables.ts";
 import { Plain } from "../plugins/things/workspace.ts";
@@ -33,7 +35,7 @@ type Made = {
 	readonly project: string;
 	readonly session: string;
 	readonly workspaces: readonly string[];
-	readonly owner: string;
+	readonly owner: PersonId;
 };
 
 let made: Made | undefined;
@@ -77,13 +79,13 @@ async function treeNumbers(page: OpenedPage, made: Made): Promise<void> {
 	const perNode: number[] = [];
 	const deep = `/w/${made.pi}/${made.coding}/${made.project}/${made.session}?app=@earendil-works/p4-admin.app`;
 	for (let round = 0; round < ROUNDS; round++) {
-		await clearStorage(page);
+		await clearStorage(page, made.owner);
 		const started = performance.now();
 		await page.open(deep);
 		await page.browser.wait(`document.querySelector("[data-admin-node='${made.session}']") !== null`);
 		paints.push(performance.now() - started);
 		// The heap per node with no tab: from home, the same levels opened by their toggles.
-		await clearStorage(page);
+		await clearStorage(page, made.owner);
 		await page.open("/?app=@earendil-works/p4-admin.app");
 		await page.browser.wait(`document.querySelector("[data-admin-content='${made.pi}']") !== null`);
 		const home = await settledHeap(page);
@@ -117,16 +119,16 @@ async function tabNumbers(page: OpenedPage, made: Made): Promise<void> {
 	const heaps: number[] = [];
 	const switches: number[] = [];
 	for (let round = 0; round < ROUNDS; round++) {
-		await clearStorage(page);
+		await clearStorage(page, made.owner);
 		await page.open("/?app=@earendil-works/p4-admin.app");
 		await page.browser.wait(`document.querySelector("[data-admin-app]") !== null`);
 		const before = await settledHeap(page);
 		await page.browser.evaluate(
-			`localStorage.setItem(${JSON.stringify(`p4.grid.${made.owner}.admin.home`)}, ${JSON.stringify(
+			`localStorage.setItem(${JSON.stringify(gridRecord(made.owner, adminGridKey(undefined)))}, ${JSON.stringify(
 				JSON.stringify({ lastUse: 1, grid }),
 			)})`,
 		);
-		await page.open(`/-/${keys[0]}~v.admin-grid.panes?app=@earendil-works/p4-admin.app`);
+		await page.open(`/-/${keys[0]}~v.p4-bench-admin-grid.panes?app=@earendil-works/p4-admin.app`);
 		await page.browser.wait(`document.querySelectorAll("[data-admin-grid-pane]").length > 0`);
 		await page.browser.wait(`document.querySelectorAll("[data-pane-tab]").length >= ${keys.length}`);
 		heaps.push((await settledHeap(page)) - before);
@@ -172,12 +174,12 @@ function openNodes(page: OpenedPage): Promise<number> {
 	return page.browser.evaluate<number>(`document.querySelectorAll("[data-admin-content]").length`);
 }
 
-/** Forgets the stored grids (the sign-in stays), so each round starts as a first visit. */
-async function clearStorage(page: OpenedPage): Promise<void> {
+/** Forgets `owner`'s stored grids (the sign-in stays), so each round starts as a first visit. */
+async function clearStorage(page: OpenedPage, owner: PersonId): Promise<void> {
 	await page.open("/?app=@earendil-works/p4-admin.app");
 	await page.browser.evaluate(
 		`Object.keys(localStorage)
-			.filter((key) => key.startsWith("p4.grid."))
+			.filter((key) => key.startsWith(${JSON.stringify(gridRecord(owner, ""))}))
 			.forEach((key) => localStorage.removeItem(key))`,
 	);
 }

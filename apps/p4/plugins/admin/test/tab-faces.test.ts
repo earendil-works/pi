@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
-import { adminPage, at, PAINTED, press, shows } from "./admin-page.ts";
+import { adminPage, adminRecord, at, PAINTED, press, shows } from "./admin-page.ts";
 
 /**
  * A case whose wait a broken rule leaves hanging ends here (the mutation check runs the file without the suite's
@@ -33,7 +33,7 @@ const messages = wideProbePlugin.messages({ en: { wide: "Wide" } });
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	workspaceView(self, {
-		view: "wide-probe.wide",
+		view: wideProbePlugin.view("wide"),
 		title: messages.message("wide"),
 		View: () => <p data-wide-probe="" />,
 	});
@@ -55,13 +55,19 @@ describe("Super Admin's tab faces", { skip: BROWSER_SKIP }, () => {
 			async (page, world) => {
 				await page.open("/?app=@earendil-works/p4-admin.app");
 				await press(page, `[data-admin-thing='${world.recipes}']`);
-				await at(page, `/-/t.${world.pi}.${world.recipes}~v.notes.notes?app=@earendil-works/p4-admin.app`);
+				await at(
+					page,
+					`/-/t.${world.pi}.${world.recipes}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`,
+				);
 				await shows(page, "[data-admin-tab-view='@earendil-works/p4-notes.notes']");
 				await press(page, "[data-admin-face='settings']");
 				await at(page, `/-/t.${world.pi}.${world.recipes}~settings?app=@earendil-works/p4-admin.app`);
 				await shows(page, "[data-admin-tab-settings]");
 				await press(page, "[data-admin-face='view']");
-				await at(page, `/-/t.${world.pi}.${world.recipes}~v.notes.notes?app=@earendil-works/p4-admin.app`);
+				await at(
+					page,
+					`/-/t.${world.pi}.${world.recipes}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`,
+				);
 				await page.browser.back();
 				await at(page, `/-/t.${world.pi}.${world.recipes}~settings?app=@earendil-works/p4-admin.app`);
 				await shows(page, "[data-admin-tab-settings]");
@@ -74,7 +80,10 @@ describe("Super Admin's tab faces", { skip: BROWSER_SKIP }, () => {
 	it("resolves a typed key's face in place, with no Back step (desktop)", async () => {
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
 			await page.open(`/-/t.${world.pi}.${world.recipes}?app=@earendil-works/p4-admin.app`);
-			await at(page, `/-/t.${world.pi}.${world.recipes}~v.notes.notes?app=@earendil-works/p4-admin.app`);
+			await at(
+				page,
+				`/-/t.${world.pi}.${world.recipes}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`,
+			);
 			const { urls } = await page.browser.history();
 			assert.ok(
 				urls.every((url) => !url.endsWith(`/-/t.${world.pi}.${world.recipes}?app=@earendil-works/p4-admin.app`)),
@@ -90,7 +99,7 @@ describe("Super Admin's tab faces", { skip: BROWSER_SKIP }, () => {
 			await page.open(`${base}~settings?app=@earendil-works/p4-admin.app`);
 			await shows(page, "[data-admin-tab-settings]");
 			await press(page, "[data-admin-face='view']");
-			await at(page, `${base}~v.notes.notes?app=@earendil-works/p4-admin.app`);
+			await at(page, `${base}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`);
 			await shows(page, "[data-admin-tab-view='@earendil-works/p4-notes.notes']");
 		});
 	});
@@ -104,7 +113,7 @@ describe("Super Admin's tab faces", { skip: BROWSER_SKIP }, () => {
 				const base = `/-/t.${world.pi}.${world.recipes}`;
 				await page.open(`${base}~v.uninstalled.old?app=@earendil-works/p4-admin.app`);
 				await shows(page, "[data-admin-tab-view='@earendil-works/p4-notes.notes']");
-				await at(page, `${base}~v.notes.notes?app=@earendil-works/p4-admin.app`);
+				await at(page, `${base}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`);
 				const { urls } = await page.browser.history();
 				assert.ok(
 					urls.every((url) => !url.includes("uninstalled.old")),
@@ -132,7 +141,7 @@ describe("Super Admin's tab faces", { skip: BROWSER_SKIP }, () => {
 				}
 				await press(page, "[data-admin-plugins-node]");
 				await shows(page, "[data-admin-plugins]");
-				const record = JSON.stringify(`p4.grid.${world.person.anna}.admin.home`);
+				const record = JSON.stringify(adminRecord(world.person.anna));
 				const states = `Object.entries(JSON.parse(localStorage.getItem(${record})).grid.tabs)
 				.filter(([key]) => key.startsWith("w."))
 				.map(([, state]) => state.settings)`;
@@ -208,7 +217,9 @@ describe("Super Admin's tab faces", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			{ viewport: PHONE },
 			async (page, world) => {
-				await page.open(`/-/t.${world.pi}.${world.recipes}~v.notes.notes?app=@earendil-works/p4-admin.app`);
+				await page.open(
+					`/-/t.${world.pi}.${world.recipes}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`,
+				);
 				await shows(page, `[data-pane-chip='t.${world.pi}.${world.recipes}']`);
 				await shows(page, "[data-admin-tab-view='@earendil-works/p4-notes.notes']");
 				assert.equal(

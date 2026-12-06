@@ -18,9 +18,16 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { DESKTOP, ids, type OpenedPage, openPage, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
+import { gridRecord } from "../../layout/grid-store.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { NO_PARENT } from "../../things/tables.ts";
 import { type StoreWrites, storeWrites } from "../../things/test/page-world.ts";
+import { adminGridKey } from "../admin-grid.ts";
+
+/** The browser-storage name of `person`'s Super Admin grid opened on `workspace` (at home when `undefined`). */
+export function adminRecord(person: PersonId, workspace?: WorkspaceId): string {
+	return gridRecord(person, adminGridKey(workspace));
+}
 
 /** Who writes the tree. */
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
