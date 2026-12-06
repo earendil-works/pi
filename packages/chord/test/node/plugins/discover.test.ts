@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { contentHash } from "../../../src/node/plugins/base-inputs.ts";
-import { type Plugin, samePlugin } from "../../../src/node/plugins/discover.ts";
+import { discoveryIo, listPluginRoot, type Plugin, samePlugin } from "../../../src/node/plugins/discover.ts";
 import { discoverPlugins } from "../../../src/node/plugins/index.ts";
 import { KINDS, tempRoot, writeFiles, writePlugin } from "./support.ts";
 
@@ -270,6 +270,28 @@ describe("discovery: roots", () => {
 			{ path: missing, error: "the required root does not exist", root: missing, required: true },
 		]);
 	});
+
+	it("reports a root whose own package.json can't be parsed, and takes none of its folders under another rule", async () => {
+		const root = await tempRoot();
+		await writeFiles(root, {
+			"package.json": JSON.stringify({ chord: { plugins: ["a"] } }),
+			"a/web.ts": "",
+			"draft/web.ts": "",
+		});
+		expect((await discoverPlugins([root], { kinds: ["web"] }, context)).plugins.map(({ name }) => name)).toEqual([
+			"a",
+		]);
+		await writeFiles(root, { "package.json": "{" });
+		const { plugins, problems } = await discoverPlugins(
+			[{ path: root, required: true }],
+			{ kinds: ["web"] },
+			context,
+		);
+		expect(plugins).toEqual([]);
+		expect(problems.map(({ path, error }) => [path, error.startsWith("package.json: ")])).toEqual([
+			[await realpath(root), true],
+		]);
+	});
 });
 
 describe("discovery: overlapping roots (ERNDL-1292, D113)", () => {
@@ -363,6 +385,43 @@ describe("discovery: repositories of several plugins (chord.plugins)", () => {
 			["d/file.txt", "listed in chord.plugins, not a directory"],
 			["e/contracts", "listed in chord.plugins, has no facet file"],
 		]);
+	});
+
+	it("follows an in-repository directory link a glob has segments left to match, named by the path it matched", async () => {
+		const root = await tempRoot();
+		await writeFiles(join(root, "suite"), {
+			"package.json": JSON.stringify({ chord: { plugins: ["plugins/*"] } }),
+			"src/reader/web.ts": "",
+		});
+		await symlink("src", join(root, "suite", "plugins"), "dir");
+		const { plugins, problems } = await discoverPlugins([root], { kinds: ["web"] }, context);
+		expect([problems.map(({ error }) => error), plugins.map(({ name }) => name)]).toEqual([
+			[],
+			["suite/plugins/reader"],
+		]);
+		expect(plugins[0]?.dir).toBe(join(await realpath(root), "suite", "src", "reader"));
+	});
+
+	it("reads a folder only while a glob's segments left may match below it: a plain * reads the top alone", async () => {
+		const root = await tempRoot();
+		await writeFiles(root, {
+			"package.json": JSON.stringify({ chord: { plugins: ["*"] } }),
+			"reader/web.ts": "",
+			"reader/test/fixtures/screens/data/sample.ts": "",
+		});
+		const real = await realpath(root);
+		const io = discoveryIo((call) => call());
+		const read: string[] = [];
+		const counting = {
+			...io,
+			readdirTyped: (path: string) => {
+				read.push(path.slice(real.length) || "/");
+				return io.readdirTyped(path);
+			},
+		};
+		const listed = await listPluginRoot(root, { kinds: ["web"] }, counting, context);
+		expect(listed.kind === "listed" ? listed.discovery.plugins.map(({ name }) => name) : listed).toEqual(["reader"]);
+		expect(read).toEqual(["/"]);
 	});
 });
 

@@ -4,8 +4,8 @@
 // collects their entries for the test; the contracts its requests wait for unserved are listed, so a test knows what
 // to stub. No test-only modes: the host, the build and the evaluation are the ones apps run.
 
-import { readFile, realpath } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { realpath } from "node:fs/promises";
+import { basename, dirname } from "node:path";
 import type { Context } from "../../context/index.ts";
 import type { Address } from "../../contracts/index.ts";
 import type { Principal } from "../../data/index.ts";
@@ -30,7 +30,7 @@ import { openNodeSqliteDatabase } from "../../sqlite/node.ts";
 import { openStore, sqliteBackend } from "../../store/index.ts";
 import type { ChordStore } from "../../store/store.ts";
 import { type AppApi, buildFacet } from "./build.ts";
-import { discoverPlugins, type Plugin } from "./discover.ts";
+import { discoverPlugins, type Plugin, pluginListing } from "./discover.ts";
 import { evaluateFacet, type HostPackages } from "./evaluate.ts";
 
 /** What `testPlugin` takes besides the plugin's directory. */
@@ -153,7 +153,7 @@ async function pluginIn(
 	context: Context,
 ): Promise<{ readonly found: Plugin; readonly plugins: readonly Plugin[] }> {
 	const repository = await listingAbove(real);
-	const roots = repository === undefined ? [dirname(real)] : [dirname(repository), repository, dirname(real)];
+	const roots = repository === undefined ? [rootAbove(real)] : [rootAbove(repository), repository, rootAbove(real)];
 	let problem: string | undefined;
 	for (const root of roots) {
 		const { plugins, problems } = await discoverPlugins([root], { kinds }, context);
@@ -166,17 +166,23 @@ async function pluginIn(
 	throw new Error(`testPlugin: ${real} is no plugin${problem === undefined ? "" : `: ${problem}`}`);
 }
 
-/** The nearest directory above `real` whose `package.json` has `chord.plugins`, if any. */
+/**
+ * The nearest directory above `real` whose `package.json` lists plugins, if any; one that can't be read fails the test
+ * (discovery would report it).
+ */
 async function listingAbove(real: string): Promise<string | undefined> {
 	for (let dir = dirname(real); dir !== dirname(dir); dir = dirname(dir)) {
-		const text = await readFile(join(dir, "package.json"), "utf8").catch(() => undefined);
-		if (text === undefined) continue;
-		try {
-			// A trust boundary: a repository's `package.json`, read only for `chord.plugins`.
-			if ((JSON.parse(text) as { chord?: { plugins?: unknown } } | null)?.chord?.plugins !== undefined) return dir;
-		} catch {}
+		const listing = await pluginListing(dir);
+		if (listing.kind === "invalid") throw new Error(`testPlugin: ${dir}: ${listing.error}`);
+		if (listing.kind === "listed") return dir;
 	}
 	return undefined;
+}
+
+/** The root holding repository `dir`: its parent folder, or the one above a scope folder (`<root>/@scope/name`). */
+function rootAbove(dir: string): string {
+	const parent = dirname(dir);
+	return basename(parent).startsWith("@") ? dirname(parent) : parent;
 }
 
 /** Throws the failures of a load: a test of a plugin whose setup (or a stub's) failed has nothing to test. */

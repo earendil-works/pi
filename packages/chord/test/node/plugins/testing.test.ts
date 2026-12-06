@@ -249,7 +249,34 @@ describe("testPlugin", () => {
 		await t.close(context);
 	});
 
-	it("discovers the tested kind's facet file by default; test and declaration files name no kind (Opus N6)", async () => {
+	it("tests a scoped plugin in the root above its scope folder: its import of another repository builds as in production", async () => {
+		const root = await tempRoot();
+		await writeFiles(root, {
+			"lib/msg.ts": 'export const WORD = "word";',
+			"@org/reader/worker.ts": [
+				'import { constant, defineFacet, local, str } from "@acme/app/v3";',
+				'import { WORD } from "../../lib/msg.ts";',
+				'const Word = local("org.word", { version: 1, params: {}, members: { text: str() } });',
+				"export default defineFacet((host) => host.serve(Word, () => ({ text: constant(WORD) })));",
+			].join("\n"),
+		});
+		const t = await testPlugin(join(root, "@org", "reader"), { kind: "worker", api: API, modules: MODULES }, context);
+		const Word = local("org.word", { version: 1, params: {}, members: { text: str() } });
+		expect([t.plugin.name, (await t.host.get(Word, {}, context)).text.value]).toEqual(["@org/reader", "word"]);
+		await t.close(context);
+	});
+
+	it("rejects a plugin below a package.json that can't be read, naming it", async () => {
+		const root = await tempRoot();
+		await writeFiles(root, { "suite/package.json": "{", "suite/reader/worker.ts": "" });
+		expect(
+			await rejection(
+				testPlugin(join(root, "suite", "reader"), { kind: "worker", api: API, modules: MODULES }, context),
+			),
+		).toMatchObject({ message: expect.stringMatching(/^testPlugin: .*suite: package\.json: /) });
+	});
+
+	it("discovers the tested kind's facet file by default, `[kind]`, whatever else lies beside it", async () => {
 		const root = await tempRoot();
 		await writeFiles(root, {
 			"hello.worker.ts": 'import { defineFacet } from "@acme/app/v3";\nexport default defineFacet(() => {});',

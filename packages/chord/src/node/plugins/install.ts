@@ -6,11 +6,11 @@
 // option: refs, URLs and names starting with `-` are refused, and positional arguments follow `--`.
 
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, rmdir, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rename, rm, rmdir, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import type { Context } from "../../context/index.ts";
 import { isPluginName } from "../../host/staging.ts";
-import { discoverPlugins, discoverRepository, type Plugin, type PluginRoot } from "./discover.ts";
+import { discoverPlugins, discoverRepository, type Plugin, type PluginRoot, pluginListing } from "./discover.ts";
 
 /** What installs take: the npm command (`["npm"]` by default, e.g. `["pnpm"]`); git and tar are run as `git`, `tar`. */
 export type InstallOptions = { readonly npmCommand?: readonly string[] };
@@ -94,19 +94,16 @@ export async function installPlugin(
 	}
 }
 
-/** Throws when `root` is one repository (its own `package.json` lists its plugins): a folder put in it is no plugin. */
+/**
+ * Throws when `root` is one repository (its own `package.json` lists its plugins: a folder put in it is no plugin), or
+ * when that `package.json` can't be read (discovery reports such a root, and lists nothing in it).
+ */
 async function refuseRepositoryRoot(root: string): Promise<void> {
-	const text = await readFile(join(root, "package.json"), "utf8").catch(() => undefined);
-	if (text === undefined) return;
-	let listed: unknown;
-	try {
-		// A trust boundary: the root's own `package.json`, read only for `chord.plugins`.
-		listed = (JSON.parse(text) as { chord?: { plugins?: unknown } } | null)?.chord?.plugins;
-	} catch {
-		return;
-	}
-	if (listed !== undefined)
+	const own = await pluginListing(root);
+	if (own.kind === "invalid") throw new Error(`installPlugin: ${root}: ${own.error}`);
+	if (own.kind === "listed") {
 		throw new Error(`installPlugin: ${root} is one repository (its package.json lists its plugins)`);
+	}
 }
 
 /** The prefix of an install's staging directory in a root (hidden: discovery skips it). */

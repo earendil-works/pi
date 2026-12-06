@@ -221,6 +221,32 @@ describe("installPlugin (slice 12 §5)", () => {
 		});
 	});
 
+	it("refuses a repository whose listed folders overlap through an in-repository link, as discovery does", async () => {
+		const first = await gitRepository(
+			"suite",
+			{ "package.json": JSON.stringify({ chord: { plugins: ["a", "alias"] } }), "a/server.ts": "" },
+			"v1",
+		);
+		await symlink("a", join(first.work, "alias"), "dir");
+		const next = await gitRepository("suite", {}, "v2", first);
+		const root = await tempRoot();
+		const installing = installPlugin({ kind: "git", git: next.url, ref: "v2" }, root, context, {
+			kinds: ["server"],
+			npmCommand: [process.execPath, "-e", "process.exit(0)", "--"],
+		});
+		expect((await rejection(installing)).message).toMatch(/suite\/alias.*suite\/a|inside or around/);
+		expect((await discoverPlugins([root], { kinds: ["server"] }, context)).plugins).toEqual([]);
+	});
+
+	it("refuses a root whose own package.json can't be read", async () => {
+		const repository = await gitRepository("hello", { "worker.ts": "" }, "v1");
+		const root = await tempRoot();
+		await writeFiles(root, { "package.json": "{" });
+		expect(
+			(await rejection(installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, context))).message,
+		).toMatch(/^installPlugin: .*: package\.json: /);
+	});
+
 	it("installs an npm package (here a local tarball) into <root>/<name>", async () => {
 		const source = await tempRoot();
 		await writeFiles(source, {

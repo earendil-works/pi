@@ -217,7 +217,9 @@ export async function discoverRepository(
 		// No descriptor: Node's error, as `discoverPlugins` rejects with it.
 		throw error instanceof UnknownRead ? error.cause : error;
 	}
-	return { plugins: pluginsOf(found), problems: problemsOf(found, at) };
+	// The rules a root's listing applies between its plugins (one owner per path, one plugin per name), so an install
+	// refuses what discovery would leave out.
+	return mergeRootListings([{ plugins: pluginsOf(found), problems: problemsOf(found, at) }]);
 }
 
 /**
@@ -275,9 +277,11 @@ async function listRoot(
 	const root = await io.realpath(path);
 	const at = { root, required, kinds };
 	const manifests = new Manifests(io);
-	const own = await manifests.of(root);
-	if (own.kind === "read" && listedIn(own) !== undefined) {
-		const found = await manifestPlugins(root, "", listedIn(own), at, manifests);
+	const own = listingOf(await manifests.of(root));
+	// A root's package.json that can't be read says nothing of its folders: none is taken under another rule.
+	if (own.kind === "invalid") return { plugins: [], problems: [{ path: root, error: own.error, root, required }] };
+	if (own.kind === "listed") {
+		const found = await manifestPlugins(root, "", own.listed, at, manifests);
 		return { plugins: pluginsOf(found), problems: problemsOf(found, at) };
 	}
 	const plugins: Plugin[] = [];
@@ -478,9 +482,33 @@ async function manifestOf(dir: string, io: DiscoveryIo): Promise<Manifest> {
 	}
 }
 
-/** The `chord.plugins` field of a manifest read, if it has one (a trust boundary: checked by `manifestPlugins`). */
-function listedIn(manifest: Manifest & { readonly kind: "read" }): unknown {
-	return (manifest.value as { chord?: { plugins?: unknown } } | null)?.chord?.plugins;
+/**
+ * What a directory's own `package.json` says of plugins: it lists them (`chord.plugins`, the value as written), it is
+ * missing or lists none, or it can't be read (why).
+ */
+export type PluginListing =
+	| { readonly kind: "listed"; readonly listed: unknown }
+	| { readonly kind: "unlisted" }
+	| { readonly kind: "invalid"; readonly error: string };
+
+/**
+ * Whether `dir`'s own `package.json` lists plugins: the one rule discovery, `installPlugin` and `testPlugin` read a
+ * repository or a root by. Rejects with Node's error when the read found no descriptor.
+ */
+export async function pluginListing(dir: string): Promise<PluginListing> {
+	try {
+		return listingOf(await manifestOf(dir, NODE_IO));
+	} catch (error) {
+		throw error instanceof UnknownRead ? error.cause : error;
+	}
+}
+
+/** A manifest's `chord.plugins` (a trust boundary: the value is checked by `manifestPlugins`). */
+function listingOf(manifest: Manifest): PluginListing {
+	if (manifest.kind === "invalid") return { kind: "invalid", error: manifest.error };
+	if (manifest.kind === "missing") return { kind: "unlisted" };
+	const listed = (manifest.value as { chord?: { plugins?: unknown } } | null)?.chord?.plugins;
+	return listed === undefined ? { kind: "unlisted" } : { kind: "listed", listed };
 }
 
 /**
@@ -488,10 +516,9 @@ function listedIn(manifest: Manifest & { readonly kind: "read" }): unknown {
  * a list itself, its facet files at its top or in `src/`; else a problem.
  */
 async function repositoryAt(dir: string, name: string, at: RootContext, manifests: Manifests): Promise<Found[]> {
-	const manifest = await manifests.of(dir);
-	if (manifest.kind === "invalid") return [{ kind: "problem", path: dir, error: manifest.error }];
-	const listed = manifest.kind === "read" ? listedIn(manifest) : undefined;
-	if (listed !== undefined) return manifestPlugins(dir, name, listed, at, manifests);
+	const own = listingOf(await manifests.of(dir));
+	if (own.kind === "invalid") return [{ kind: "problem", path: dir, error: own.error }];
+	if (own.kind === "listed") return manifestPlugins(dir, name, own.listed, at, manifests);
 	const top = await facetsIn(dir, at.kinds, manifests.io);
 	const facets = top.kind === "none" ? await facetsIn(join(dir, SOURCE_FOLDER), at.kinds, manifests.io) : top;
 	if (facets.kind === "none") {
@@ -624,17 +651,19 @@ export function matchesGlob(path: string, pattern: string): boolean {
 	return new RegExp(`^${source}$`).test(path);
 }
 
-/** How deep a glob of `chord.plugins` looks for folders. */
+/** How deep a glob of `chord.plugins` looks for folders (links followed included). */
 const GLOB_DEPTH = 6;
 
 /**
- * The folders under `dir` (hidden ones and `node_modules` skipped, `GLOB_DEPTH` deep; a link to a directory followed
- * as one, not walked into) whose path matches `pattern`.
+ * The folders under repository `dir` (a real path; hidden ones and `node_modules` skipped, `GLOB_DEPTH` deep) whose
+ * path matches `pattern`, each by the path it was matched at. A folder is read only while a segment left in `pattern`
+ * may match below it (a plain `*` reads the top alone); a link to a directory inside the repository is followed like
+ * one, never into a directory on its own path (a cycle), a link out of it only matched (`manifestPlugins` reports it).
  */
 async function globFolders(dir: string, pattern: string, io: DiscoveryIo): Promise<string[]> {
 	const found: string[] = [];
-	const walk = async (at: string, depth: number): Promise<void> => {
-		if (depth > GLOB_DEPTH) return;
+	const segments = pattern.split("/");
+	const walk = async (at: string, chain: ReadonlySet<string>, depth: number): Promise<void> => {
 		let entries: Dirent[];
 		try {
 			entries = await io.readdirTyped(at);
@@ -648,12 +677,28 @@ async function globFolders(dir: string, pattern: string, io: DiscoveryIo): Promi
 			const path = join(at, entry.name);
 			const linked = entry.isSymbolicLink() && (await io.stat(path).catch(unlessUnknown))?.isDirectory() === true;
 			if (!entry.isDirectory() && !linked) continue;
-			if (matchesGlob(posix(relative(dir, path)), pattern)) found.push(path);
-			if (!linked) await walk(path, depth + 1);
+			const rest = posix(relative(dir, path));
+			if (matchesGlob(rest, pattern)) found.push(path);
+			if (depth >= GLOB_DEPTH || !mayMatchBelow(rest, segments)) continue;
+			const real = linked ? await io.realpath(path) : path;
+			if (chain.has(real) || (real !== dir && !insideDir(dir, real))) continue;
+			await walk(path, new Set([...chain, real]), depth + 1);
 		}
 	};
-	await walk(dir, 1);
+	await walk(dir, new Set([dir]), 1);
 	return found;
+}
+
+/** Whether a path below `path` (`/`-separated) may match the glob of `segments`: each of its segments matches so far. */
+function mayMatchBelow(path: string, segments: readonly string[]): boolean {
+	const parts = path.split("/");
+	for (let at = 0; at < parts.length; at++) {
+		const segment = segments[at];
+		if (segment === undefined) return false;
+		if (segment.includes("**")) return true;
+		if (!matchesGlob(parts[at]!, segment)) return false;
+	}
+	return segments.length > parts.length;
 }
 
 /**
