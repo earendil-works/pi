@@ -4928,3 +4928,40 @@ Everything else from earlier lists is decided (see the entries above and `packag
   one is refused on import, as any name off the pattern is.
 - **Rejected:** every host choosing a delimiter no name holds by escaping (each host's own escaping, and a published
   file's `~` stays ambiguous).
+
+## A plugin is a folder of a repository (ERNDL-1542, 2026-12-06; the owner: the host-kind import check is "overzealous and brittle"; relative imports across repositories of a root: "that's fine")
+
+Refines "`chord.plugins` is a package's manifest of plugins" (its convention without the field) and "The plugin
+model, points 3, 4, 5 and 8" (point 3's build check by file kind); "Single-file plugins" and "Contracts come from
+where the plugin's code came from" hold.
+
+- **A root holds repositories.** A root whose own `package.json` has `chord.plugins` is one repository (an app's
+  built-in plugins); else every folder at its top is one, and a top folder `@scope` holds repositories as
+  `node_modules` holds scoped packages. A repository with `chord.plugins` (paths, globs, `!`) is the folders it lists,
+  each with its facet files at its top (a listed folder without one is a problem); without the list it is one plugin,
+  its facet files at its top or, when its top has none, in `src/`; neither is a problem ("no plugin found: list your
+  plugins in chord.plugins"). No `package.json` per plugin folder; a package's `name` plays no role. Gone: subfolders
+  with a `package.json` as plugins by convention, and plugins of contracts only (a contract is a plain file now,
+  copied by whoever imports it).
+- **A plugin is named by its folder's path inside its root** (`notes`, `acme-suite/polls`, `@acme/polls`): segments of
+  `[A-Za-z0-9._-]` (not `.` or `..`), a first one perhaps `@scope`; a folder named otherwise is a problem ("rename the
+  folder"). It is Chord's key everywhere (builds, marks, reload reports, `load`'s names, installs); the first root wins
+  a path, a later root's plugin of the same path is a problem. It is the host's own: an app names what plugins declare
+  its own way (Chord's declared names never derive from it). A published plugin file writes each `/` as `~`.
+- **Dependencies come from the nearest `package.json` at or above the plugin's facet files inside its repository**
+  (the repository's, or the plugin's own in npm workspaces), installed once per **install top**: the nearest directory
+  above it in the repository whose `package.json` lists it in `workspaces`, else its own. Plugins sharing a top are
+  installed together; a changed `package.json` marks every plugin using it.
+- **Builds resolve every file of the root alike.** A relative import may reach any file of the root (the plugin's own,
+  another plugin's, a repository's `shared/`, another repository's): a copy, recorded, so an edit rebuilds every
+  importer; a path out of the root is refused. A bare import from any source file resolves the Node way and must be in
+  the `dependencies` of that file's own nearest `package.json` inside its repository, its files lying in a
+  `node_modules` at or above that `package.json` up to its install top. The app's API rules (versions, per-kind API
+  modules, Chord refused), host packages, `chord.external` and Node builtins are unchanged.
+- **The host-kind import check is removed:** no rule on `.server.ts`/`.web.ts` file names or another kind's facet file
+  reached from a facet, no chain error, no restriction on what a copied file imports. A kind's own API module
+  (`@acme/app/v3/web`) still comes only to that kind's facets, and a browser build still refuses Node builtins.
+- **Rejected:** a `package.json` per plugin naming it (a plugin's name lived in two places, and a repository of several
+  plugins needed one per plugin); a root option or prefix to tell repositories apart (the root's own `package.json`
+  says it); keeping the host-kind check (file-name conventions a library need not follow, `pdf.worker.mjs`, and a
+  check per import chain for what the API modules already separate).

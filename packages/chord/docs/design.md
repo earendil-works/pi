@@ -264,7 +264,7 @@ host). The workers component (§23) does this.
 | Call | Meaning |
 | --- | --- |
 | `createHost<P>({ address?, principal?, ...options })` | with an address: addressable, serves only objects placed there, acts as `principal` on its own host; without: a client. `P` is the app's principal type |
-| `load([{ name, facet }], context)` | facets with their plugin names (the plugin's `package.json` name, npm style: an invalid name is a programming error, `load` throws before it changes anything; a duplicate is refused and listed in `failed`); runs every facet's setup, publishes all of them in one batch (types and registries served, registries composed once, contributions; requests waiting for the publication are placed after it; a registry with contributions and no provider is reported `registry_undeclared`), then waits for the start barrier (section 21: the first outcomes of its host-lifetime objects, slice 7a); a plugin whose setup throws is left out and reported (`load` resolves with `{ failed: [{ plugin, error }] }`, decision "Per plugin at startup and reload"); runs once. Loaders are adapters; base code passes its core facet the same way |
+| `load([{ name, facet }], context)` | facets with their plugin names (the plugin's folder path in its root, `acme-suite/polls`: an invalid name is a programming error, `load` throws before it changes anything; a duplicate is refused and listed in `failed`); runs every facet's setup, publishes all of them in one batch (types and registries served, registries composed once, contributions; requests waiting for the publication are placed after it; a registry with contributions and no provider is reported `registry_undeclared`), then waits for the start barrier (section 21: the first outcomes of its host-lifetime objects, slice 7a); a plugin whose setup throws is left out and reported (`load` resolves with `{ failed: [{ plugin, error }] }`, decision "Per plugin at startup and reload"); runs once. Loaders are adapters; base code passes its core facet the same way |
 | `reload([{ name, facet }], context)` | the complete new plugin set after `load` (a facet passed as the same object is an unchanged plugin): staging, then one commit, then every object of a changed or removed plugin takes its fate; resolves with a report (a plugin whose new code fails keeps its old code, listed in `failed`); an invalid plugin name throws before anything changes; one at a time (section 21, slice 7b) |
 | `connect(link, { principal, trusted?, codec? }, context)` | the link to the parent, at most one open; once it closed (a drop), `connect` takes the next, and every remote reference over the parent is held again on it. `principal` = who the parent is |
 | `accept(link, { principal, trusted?, codec? }, context)` | a link from a child; holds and calls on it act as `principal` |
@@ -855,7 +855,9 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   `evolve`'s `admission(schema)` replaces it (the last edit of a version). `local` types have none. Section 6.
 - **Names** (owner, 2026-10-27): object type names, host kind names, document (`defineDocument`) and job (`defineJob`)
   names use `[a-z0-9@/._-]`, lowercase, checked at declaration (they become SQL table names in the store, joined with `:`;
-  no `~`, so an app may delimit names and ids made of them with it: decisions "Names lose `~`").
+  no `~`, so an app may delimit names and ids made of them with it: decisions "Names lose `~`"). A plugin's own name
+  is no declared name: it is its folder's path in its root (segments `[A-Za-z0-9._-]`), the host's key for the plugin,
+  never stored; the names a plugin declares are the app's to make (decision "A plugin is a folder of a repository").
 - **Keyed state members** (owner, 2026-10-26; `local` contracts only): `members: { notes: keyed(NoteSchema) }`; the
   provider returns a keyed document handle; a consumer on the same host takes `ref.notes.at(key)` in its factory (a
   counted pin: the key stays loaded while the consumer lives) or `ref.notes.watch(key, ctx)`/`get(key, ctx)` anywhere;
@@ -3454,8 +3456,8 @@ objects whose `self.open` returns the binding and whose `close` does nothing. A 
 host-lifetime object in a core facet (the Durable harness, section 24).
 
 **Core vs. plugin is decided by where the code lives:** base code (`src/`, imported statically by the start code under
-a fixed name such as `@app/core`, not switchable, a change restarts the host) or a plugin directory (found by listing,
-loaded through loader D, named by its `package.json`, switchable, a change reloads it). Core is what the app always
+a fixed name such as `@app/core`, not switchable, a change restarts the host) or a plugin folder (found by listing,
+loaded through loader D, named by its folder's path in its root, switchable, a change reloads it). Core is what the app always
 needs and everything builds on (harness, catalog, access, session location); optional features are plugins (code
 mode is a plugin). Both use exactly the same primitives.
 
@@ -3779,21 +3781,27 @@ Order: the server, then every running worker by the same rules, then the clients
   `chord/plugins` (`src/node/plugins/`, Node-side; the kernel stays portable and takes facets however they
   were made: static imports in tests and Durable Objects work the same). Reloads stay explicit: the watcher marks,
   never applies.
-- **A plugin** is a directory with a `package.json` (its `name` is the plugin's name, npm style) and one file per facet
-  kind the app names; plugins come from roots found by directory listing (no source parsing; the first root wins a
-  duplicate name). Dependencies between plugins resolve by contract name at runtime; names are prefixed
-  (`<plugin>.<name>`; tools `<plugin>_<name>`). A plugin carries the contracts it was written against (decision "Contracts come from where the
-  plugin's code came from"): plugins that change together import each other by relative path within a root
-  (copied into the importer's script); others take contracts as an npm dependency at a fixed version (built in slice 12,
-  which removed slice 10's imports by plugin name).
+- **A plugin** is a folder of a repository in one of the app's roots, with one file per facet kind the app names
+  (decision "A plugin is a folder of a repository"). A root whose own `package.json` has `chord.plugins` is one
+  repository; else every folder at its top is one (a top folder `@scope` holds repositories, as `node_modules` does). A
+  repository is the folders its `chord.plugins` lists, or, without the list, one plugin whose facet files are at its
+  top or in `src/`; no `package.json` per plugin. Chord names a plugin by its folder's path inside its root (`notes`,
+  `acme-suite/polls`): builds, marks, reload reports and installs know it by that; found by directory listing (no
+  source parsing; the first root wins a path). How plugins name what they declare is the app's (p4: `plugin("<name>")`);
+  dependencies between plugins resolve by contract name at runtime. A plugin carries the contracts it was written
+  against (decision "Contracts come from where the plugin's code came from"): plugins of one root import each other's
+  files by relative path (copied into the importer's script); others take contracts as an npm dependency at a fixed
+  version (built in slice 12, which removed slice 10's imports by plugin name).
 - **Loader D:** one esbuild script per facet (its own files, copied files of other plugins, its npm `dependencies`
   inlined; host packages, `chord.external` packages and Node builtins external, passed in at evaluation); each facet kind is defined once, `kinds: { <kind>: { platform: "node" | "browser", hostPackages } }` (slice 11); evaluated with
   `vm.Script` under a stable filename per (plugin, kind, digest); no module map: old generations are reclaimed by the
   GC; V8's compilation cache turned off when the component is created. `pluginFile(path)` resolves a file of the
   calling facet's own plugin. The runtime that loads shipped scripts on a host (`createPluginRuntime`, a worker's)
   reports what the host runs, `runs(host)`: each loaded plugin's script digest as of its last settled load or reload,
-  never a reload still pending (§23, decision "A worker says what it runs"). A plugin's dependencies are installed into its directory (`installDependencies`, as
-  coding-agent does: `--omit=dev --legacy-peer-deps --ignore-scripts`). esbuild is an optional peer dependency.
+  never a reload still pending (§23, decision "A worker says what it runs"). A plugin's dependencies are those of the nearest `package.json` at or above its facet
+  files inside its repository, installed once at its install top (`installDependencies`, as coding-agent does:
+  `--omit=dev --legacy-peer-deps --ignore-scripts`; the install top is the workspace top listing that `package.json`,
+  else its own folder), so plugins sharing a `package.json` share one install. esbuild is an optional peer dependency.
 - **The reload loop:** a watcher marks plugins dirty from the files each facet used (a copied contract dirties every
   user; "Builds staying current" below; a plugin whose build fails stays dirty until an apply ships a successful build)
   and names changes of base code (the app restarts its hosts):
@@ -3830,7 +3838,7 @@ Order: the server, then every running worker by the same rules, then the clients
   discovery would find, a build finds, for any layout. A plugin that builds otherwise now is built again with its new
   record: its files moved, or another root wins it with the same files (its import rules and `load`'s requiredness are
   that root's; what its facets hold for the sweeps follows the root, D207); a directory plugin whose `package.json` has
-  other bytes asks for an install, and one that became a single-file plugin loses its install mark (it has no manifest
+  other bytes asks for an install (every plugin using that `package.json`), and one that became a single-file plugin loses its install mark (it has no manifest
   to install from). Discovery follows the sweep's rules (D207): each of its calls takes a descriptor of the watcher's
   limiter under the build's context and the component's close (no call starts after the close, and a caller waiting for
   the discovery stops at once); a call that finds no descriptor is no answer, never a missing entry or an invalid
@@ -3896,12 +3904,14 @@ Decisions "Contracts come from where the plugin's code came from", "Plugins impo
 rule underneath: a plugin carries what it was written against, never the running app's newest file.
 
 - **What a plugin may import:** its own files; the app's versioned API (`@acme/app/v3`, never Chord directly: Chord is
-  not a host package plugins may name; the API re-exports the Chord surface the app supports); its npm `dependencies`
-  (bundled at the installed version); other plugins' contract files: by relative path within one repository
-  (`../notes/contract.ts`, the same commit holds both sides), by package name across repositories (`@bob/notes`,
-  `@bob/notes/web`, pinned by an npm version or a git ref `github:bob/notes#<commit>`; a plugin inside a
-  multi-plugin repository through a dependency on the whole repository, by path into it or its `exports`). A package
-  lists the plugins it provides in `chord.plugins` (as pi's manifest). One facet imports one API version only.
+  not a host package plugins may name; the API re-exports the Chord surface the app supports); the npm `dependencies`
+  of the importing file's nearest `package.json` inside its repository (bundled at the installed version); any other
+  file of its root by relative path (another plugin's contract, a repository's `shared/`, another repository's of the
+  same root: a copy); another repository's files through npm (`@bob/notes`, `@bob/notes/web`, pinned by an npm
+  version or a git ref `github:bob/notes#<commit>`; a plugin inside a multi-plugin repository through a dependency on
+  the whole repository, by path into it or its `exports`). A repository lists its plugin folders in `chord.plugins`
+  (as pi's manifest). One facet imports one API version only. Everything a plugin imports is its own copy, but the
+  host packages (decision "A plugin is a folder of a repository").
 - **Builds staying current** (ERNDL-1292, D113, D122): a build records the files it read and copied, and a change of any
   of them dirties the plugin; the next apply rebuilds it on every host. An edit of a copied contract dirties every
   importer, and a directory removed or replaced in place dirties everything a build used beneath it. A change made
@@ -3923,18 +3933,20 @@ rule underneath: a plugin carries what it was written against, never the running
   The process runs one Chord: an older API version is a layer over today's, re-exporting Chord's compatibility module
   for its previous API while Chord keeps one; contracts bind through `accepts` whatever Chord runs.
 - **Split by host kind:** the API has a shared module and per-kind modules (`/v3/web`, `/v3/tui`, `/v3/server`,
-  `/v3/worker`); a plugin's contract files mirror it (`contract.ts`, `contract.web.tsx`, `contract.tui.ts`, ...). A
-  contract file mentions native things only through `import type`. The build checks every import by the file it
-  resolves to: a per-kind file or module only for its kind, a package the kind does not provide refused. A token or
+  `/v3/worker`); a plugin's contract files mirror it by convention (`contract.ts`, `contract.web.tsx`,
+  `contract.tui.ts`, ...). A contract file mentions native things only through `import type`. The build checks the API
+  modules by kind (a per-kind module only for its kind's facets) and a browser build refuses Node builtins; file names
+  carry no rule (the host-kind import check is removed: decision "A plugin is a folder of a repository"). A token or
   `local` contract used on one kind lives in that kind's file. Shared UI between plugins: an imported file (inlined,
   frozen at the importer's build) or a registry entry (one live instance).
 - **Base code** is the API modules, bootstrap (hosts, store, components such as `createHttp` and `createWorkers`, which
   take settings and process values and return facets) and one start-data facet serving process values as core
   objects. Every implementation, the harness and core registry providers included, is a plugin; the app's own root is
   required (a failure at startup stops the app).
-- **Single-file plugins:** `<name>.<kind>.ts(x)` at a root's top, grouped by name, no `package.json`, importing only the
-  API; a directory of the same name replaces it as the same plugin.
-- **Installs** from git (a branch, tag or commit cloned into a root) or npm. **Builds** are one esbuild call per facet
+- **Single-file plugins:** `<name>.<kind>.ts(x)` at the top of a root that is no repository, grouped by name, no
+  `package.json`, importing only the API; a folder of the same name replaces it as the same plugin.
+- **Installs** from git (a branch, tag or commit cloned into `<root>/<repository>`) or npm (`<root>/<name>`,
+  `<root>/@scope/name`): a repository with all its plugins, its dependencies once per install top. **Builds** are one esbuild call per facet
   from source (TS, TSX, JS, JSON, CSS, assets and WASM by URL); plugins bring no build hooks.
 - **`testPlugin(dir, { kind, modules, stubs, start?, principal? }, ctx)`:** the plugin built as in production on an
   in-memory host and store, its dependencies served by stub facets, contributions to registries collected for the

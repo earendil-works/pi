@@ -37,7 +37,14 @@ in [base.md](base.md). What a test may import:
 | the page | `openPage({ plugins, as, viewport, colorScheme }, ctx)` | a `testServer` plus headless Chromium, signed in through the real sign-in | `/v1/testing` |
 
 Never pass a built-in's folder in `plugins` too: discovery refuses it as a duplicate
-(`packages/chord/src/node/plugins/discover.ts:296-298`).
+(`packages/chord/src/node/plugins/discover.ts:348-350`).
+
+**Plugins under test** are repositories: each directory in `plugins` is linked into a root of their own, so one with
+`chord.plugins` loads every plugin it lists, one without loads as one plugin (its facets at its top or in `src/`), and
+the Plugins tab and `server.plugins` name each by its folder's path there (`polls`, `acme-suite/stats`;
+`ids.pluginPath("polls")` in a test). `leaveOut` names built-in folders (`["notes"]`); with it the built-in root is
+replaced by a root of links, one per kept folder, each a repository of its own (the built-ins' `package.json` stays
+behind: they have no dependencies), and relative imports between them resolve as in `apps/p4/plugins/`.
 
 **People in a test.** On `testServer` or `openPage`, `person(server, { name, in? }, ctx)` (`/v1/testing`) makes a
 person, put into each workspace of `in` as the owner would by hand, and `owner(server, ctx)` names the machine's owner;
@@ -94,7 +101,7 @@ plugin makes its ids where they come in (the page's address, a command's text), 
 5. **Reload** every facet you touch while in use (a list open, a worker held): nothing lost, no error.
 6. **Query plans.** Every named query has a plan test ("A kind's tests").
 7. **Counted work.** Pin `count("chord.query.runs")` per common action: a shared live query runs once however many hold
-   it, nothing runs for what did not change. The World's counters (`@earendil-works/p4-things.world-*`) show a cost that
+   it, nothing runs for what did not change. The World's counters (`p4.things.world-*`) show a cost that
    grows with the tree, not the change.
 8. **GC.** Every cache is a `WeakMap` keyed by its owner, with no module-level strong caches (they keep old code alive
    after a reload). Drop the owner and assert `await collected([ref])`.
@@ -206,7 +213,7 @@ afterEach(() => n.close());
 - **The first wave:** open the workspace's
   `/settings` (on a phone, click `[data-things-section-toggle="what"]`), `gateFrames(page, "")` to hold back every
   frame, click the row (`[data-things-open="<id>"]`), then `eventually(() => heldFrames(page), …)` until it holds
-  `@earendil-works/p4-things.locate` and the thing's hold, sent before any answer (`gatedFrames` returns too early);
+  `p4.things.locate` and the thing's hold, sent before any answer (`gatedFrames` returns too early);
   release; assert `sentFrames` has no `follow` for those hold ids.
 - **An app from the switcher:** `openPage` with `plugins: []` for a built-in app, its rows made in `as(server, ctx)`;
   open `/me`; click `[data-switcher]` (desktop) or `[data-place]` (phone), then `[data-switcher-root="<id>"]` (also
@@ -219,7 +226,8 @@ afterEach(() => n.close());
 - **An apply while open:** a new plugin goes into `server.userRoot`; the next `apply` loads it (no dirty mark comes:
   `plugins/chrome/test/plugins-chip.test.ts:46-49`). A built-in: copy it into one root with every built-in it imports
   by path (transcript imports `things/`: alone it fails to build), `leaveOut` the originals and pass the copies in
-  `plugins` (`plugins/notes/test/notes-view.test.ts:95-114`), or `testServer({ builtIn })` on a copy of `plugins/`
+  `plugins` (`plugins/notes/test/notes-view.test.ts:95-114`; each copy passed is a repository of its own in the
+  tested root, and a relative import between them resolves as between the built-ins), or `testServer({ builtIn })` on a copy of `plugins/`
   (`kindE2E`). Edit, wait for its dirty mark in `server.plugins`, `apply(ctx)`, check each step's `failed`
   (`plugins/control/test/plugins-e2e.test.ts:144`).
 

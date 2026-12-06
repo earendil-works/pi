@@ -348,6 +348,16 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   tables, documents, jobs, registries, messages namespaces, store owners) is `[a-z0-9@/._-]` (`contracts/names.ts`
   `NAME`), so an app may delimit names with `~`; the tests' refusal of `~` in `test/contracts/host-kind.test.ts`,
   `test/documents/definition.test.ts` and `test/jobs/definition.test.ts`; decisions "Names lose `~`".
+- **A plugin is a folder of a repository** (built 2026-12-06, no slice of its own; ERNDL-1542): discovery by
+  repositories (`node/plugins/discover.ts`: a root with `chord.plugins` is one repository, else its top folders and
+  `@scope` folders; a repository is its listed folders or one plugin with facets at its top or in `src/`), a plugin
+  named by its folder's path in its root (`host/staging.ts` `isPluginName`; published files write `/` as `~`), its
+  package the nearest `package.json` above its facets and its install top (`install.ts`: one install per top;
+  `watcher.ts`: a changed `package.json` marks every user), builds copying any file of the root and checking a bare
+  import against the importing file's own `package.json` (`build.ts`; the host-kind import check removed),
+  `testPlugin` discovering by the same rules (`testing.ts`). Tests in `test/node/plugins/discover.test.ts`,
+  `install.test.ts`, `build.test.ts`, `watcher.test.ts`, `plugins.test.ts`, `testing.test.ts`; example 102; decisions
+  "A plugin is a folder of a repository".
 
 ## The slices
 
