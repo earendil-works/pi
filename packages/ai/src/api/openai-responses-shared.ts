@@ -84,13 +84,25 @@ type ToolResultOutputContent = Array<ResponseInputText | ResponseInputImage>;
 
 function convertToolResultOutput<TApi extends Api>(
 	model: Model<TApi>,
-	content: readonly (TextContent | ImageContent)[],
+	content: readonly (TextContent | ImageContent)[] | unknown,
 ): string | ToolResultOutputContent {
-	const textResult = content
-		.filter((c): c is TextContent => c.type === "text")
-		.map((c) => c.text)
+	// Normalize non-array or malformed tool results so they never reach the
+	// upstream validator as an invalid `output` value.
+	const blocks: (TextContent | ImageContent)[] = Array.isArray(content)
+		? (content as (TextContent | ImageContent)[])
+		: content == null
+			? []
+			: typeof content === "string"
+				? [{ type: "text", text: content }]
+				: typeof content === "object"
+					? [content as TextContent | ImageContent]
+					: [{ type: "text", text: String(content) }];
+
+	const textResult = blocks
+		.filter((c): c is TextContent => (c as { type?: string })?.type === "text")
+		.map((c) => (c as TextContent).text)
 		.join("\n");
-	const images = content.filter((c): c is ImageContent => c.type === "image");
+	const images = blocks.filter((c): c is ImageContent => (c as { type?: string })?.type === "image");
 	const hasText = textResult.trim().length > 0;
 
 	if (images.length === 0 || !model.input.includes("image")) {
