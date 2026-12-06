@@ -1,9 +1,9 @@
 // `testHarness` (`src/api/v1/test-harness.ts`): a plugin's harness part run with an agent on a faux model, the
 // session's worker in the test's process linked to a test server. The plugin under test is the harness probe
-// (`test/plugins/harness-probe/`, a counter kind written as a third party writes one). Pins: the part gets what the agent
-// is given in its workspace, and nothing of another workspace; a script calls the part's tools as the agent, its writes
-// reaching the server's object; a direct tool is called by the model and from a script; a tick withheld while held
-// reruns the part without the tool it gave; the part's prompt section reaches the model and follows its value;
+// (`test/plugins/harness-probe/`, a counter kind written as a third party writes one). Pins: the part gets what the
+// agent is given in its workspace, and nothing of another workspace; a script calls the part's tools as the agent, its
+// writes reaching the server's object; a direct tool is called by the model and from a script; a tick withheld while
+// held reruns the part without the tool it gave; the part's prompt section reaches the model and follows its value;
 // `results` and `sections` are what the model received, after a plugin's `beforeRequest` hook; a restart resumes the
 // conversation on the same store and the tools work in the next run; a submission under way across a restart settles in
 // the next worker; `ask` sends its own input beside a test's own submit; a reload ships an edit of the plugin's worker
@@ -410,7 +410,14 @@ describe("refusals", () => {
 		await cp(PROBE, copy, { recursive: true });
 		await writeFile(
 			join(copy, "worker.ts"),
-			'import { defineFacet } from "@earendil-works/p4/v1";\n\nexport default defineFacet(() => {\n\tthrow new Error("probe: broken");\n});\n',
+			[
+				'import { defineFacet } from "@earendil-works/p4/v1";',
+				"",
+				"export default defineFacet(() => {",
+				'\tthrow new Error("probe: broken");',
+				"});",
+				"",
+			].join("\n"),
 		);
 		t = await testServer({ plugins: [copy, TEST_MODEL_PROVIDER] }, context);
 		// The harness makes its directory in the temporary folder of the moment: one of the case's own, so nothing

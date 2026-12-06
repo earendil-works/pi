@@ -8,10 +8,10 @@
 // the fonts it links served from the installed packages, an apply that compares no base (a release's shipped files are
 // not scanned: one broken after the start stays unnoticed), and a third-party plugin written against nothing but the
 // installed API: type-checked, its own tests run on the installed `/v1/testing` (the plugin tier, end to end: the
-// installed server with its workers forked from the release's bundle, and its tool called from a script by an agent on a
-// faux model through `testHarness`), loaded from the Pi's user root, and asked over
-// the data directory's socket; and a third party's web facet (JSX, the page's host packages, `/v1/web`'s icons)
-// type-checked against the install's declarations alone, an icon outside the set refused.
+// installed server with its workers forked from the release's bundle, and its tool called from a script by an agent on
+// a faux model through `testHarness`), loaded from the Pi's user root, and asked over the data directory's socket; and
+// a third party's web facet (JSX, the page's host packages, `/v1/web`'s icons) type-checked against the install's
+// declarations alone, an icon outside the set refused.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -358,9 +358,9 @@ const HELLO = {
 		"	},",
 		"});",
 		"",
-		"export default defineFacet((host, self) => {",
-		"	host.serve(Where, (_params, _principal, object) => ({ session: constant(object.registry(WorkerRuntime).value.session) }));",
-		'	self.contribute(HarnessPlugins, [defineExtension({ name: hello.id("tools"), tools: [greet] })]);',
+		"export default defineFacet((host, facet) => {",
+		"	host.serve(Where, (_params, _principal, self) => ({ session: constant(self.registry(WorkerRuntime).value.session) }));",
+		'	facet.contribute(HarnessPlugins, [defineExtension({ name: hello.id("tools"), tools: [greet] })]);',
 		"});",
 	].join("\n"),
 	// The plugin's own tests, as its author writes them (the release ships no tests of its own to copy): the plugin

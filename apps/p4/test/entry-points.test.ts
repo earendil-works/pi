@@ -554,7 +554,7 @@ describe("the entry points", () => {
 		assert.equal(names.filter((name) => name.endsWith("Icon")).length, 68);
 	});
 
-	it("`/v1/testing`: the plugin tier, the test server, a root's worker scripts, the harness, the browser driver, people and typed ids", () => {
+	it("`/v1/testing`: plugin tier, test server, worker scripts, harness, browser driver, people, ids", () => {
 		assert.deepEqual(own(testing), [
 			"BROWSER_SKIP",
 			"Browser",

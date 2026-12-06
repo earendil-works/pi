@@ -1,12 +1,12 @@
-// One session's harness for a plugin's tests (`testHarness`, `/v1/testing`): the plugin's harness part run with an agent
-// on a faux model, its tools called by the model and from code-mode scripts, its prompt sections sent, the worker
+// One session's harness for a plugin's tests (`testHarness`, `/v1/testing`): the plugin's harness part run with an
+// agent on a faux model, its tools called by the model and from code-mode scripts, its prompt sections sent, the worker
 // reloaded and restarted. The worker is a host in the test's process, linked to a test server's host (in the same
 // process) as the session's worker, as the route links one, and loads what a session's worker loads for the part: the
 // base's facet, the things and harness plugins' worker facets, and the worker scripts the server ships of the plugins
 // under test. Everything on the server is real (the things layer, the plugins' server facets, admission); on the worker
 // the agent's held things come from the sessions plugin's own holding. Two things are fixtures: the session's settings
-// (one value naming the faux model) and the model (a test model provider thing whose answers the test sets, which
-// keeps the main conversation's latest request as the model received it).
+// (one value naming the faux model) and the model (a test model provider thing whose answers the test sets, which keeps
+// the main conversation's latest request as the model received it).
 //
 // The agent works in a plain workspace made for it, not a session workspace: no session row exists, so nothing on the
 // server starts a worker of its own for it. Its session id is the workspace's id, as a session's is: the holding holds
@@ -96,11 +96,14 @@ export type TestHarness = {
 	/** What the worker hosts reported, the current one's and the earlier ones' (a restart's). */
 	readonly errors: readonly HostError[];
 	/**
-	 * Waits until the current worker holds `thing` as `until` wants it (a thing made in the workspace reaches the holding
-	 * a moment later; a grant changed on the server too); its held entry, as its kind's part gets it.
+	 * Waits until the current worker holds `thing` as `until` wants it (a thing made in the workspace reaches the
+	 * holding a moment later; a grant changed on the server too); its held entry, as its kind's part gets it.
 	 */
 	held(thing: ThingId, until: (held: HeldThing) => boolean, context: Context): Promise<HeldThing>;
-	/** Sets the model's next answers, in order (pi-ai's faux steps: `fauxAssistantMessage`, ...); each request takes one. */
+	/**
+	 * Sets the model's next answers, in order (pi-ai's faux steps: `fauxAssistantMessage`, ...); each request takes
+	 * one.
+	 */
 	respond(steps: readonly FauxResponseStep[]): void;
 	/** The current worker's open harness, once it is open. */
 	harness(context: Context): Promise<OpenHarness>;
@@ -234,9 +237,9 @@ export async function testHarness(
 }
 
 /**
- * Releases what a failed setup acquired, under `cleanup` (a context no caller cancels, so a cancelled setup still closes
- * its store): stops `worker`, if it started, then removes `dir` whatever the stop did; rejects with the setup's `error`,
- * or with both when the stop failed too.
+ * Releases what a failed setup acquired, under `cleanup` (a context no caller cancels, so a cancelled setup still
+ * closes its store): stops `worker`, if it started, then removes `dir` whatever the stop did; rejects with the setup's
+ * `error`, or with both when the stop failed too.
  */
 async function abandon(worker: Worker | undefined, dir: string, error: unknown, cleanup: Context): Promise<never> {
 	try {
@@ -250,8 +253,8 @@ async function abandon(worker: Worker | undefined, dir: string, error: unknown, 
 }
 
 /**
- * Makes the agent's place on `server`: a plain workspace below Pi, made by `by` (the machine's owner), with the agent of
- * the session of its id put in; the workspace and the session.
+ * Makes the agent's place on `server`: a plain workspace below Pi, made by `by` (the machine's owner), with the agent
+ * of the session of its id put in; the workspace and the session.
  */
 function agentPlace(
 	server: Pick<TestServer, "host">,
@@ -281,8 +284,9 @@ function agentPlace(
 }
 
 /**
- * The scripts `runtime` ships now of the plugins in `dirs`, and whether it ships the plugin at `provided` (the test model
- * provider), from one read of the set; a directory none of them is (a plugin the server does not load) is refused.
+ * The scripts `runtime` ships now of the plugins in `dirs`, and whether it ships the plugin at `provided` (the test
+ * model provider), from one read of the set; a directory none of them is (a plugin the server does not load) is
+ * refused.
  */
 async function shippedScripts(
 	runtime: ServerRuntime,
@@ -415,8 +419,8 @@ async function openOf(worker: Worker, context: Context): Promise<OpenHarness> {
 
 /**
  * Starts session `session`'s worker on the store in `dir` (a stopped worker's, or a new one), linked to `server` as the
- * session's worker, loaded with the base's facet, the things and harness plugins', the fixture and `scripts`; its host's
- * errors go to `errors`. A failure after the store opened stops what it acquired, then rejects.
+ * session's worker, loaded with the base's facet, the things and harness plugins', the fixture and `scripts`; its
+ * host's errors go to `errors`. A failure after the store opened stops what it acquired, then rejects.
  */
 async function startWorker(
 	at: {

@@ -5,8 +5,8 @@
 // in as any principal the test names (`test-sign-in.ts`: p4's base has no sign-in of its own). `workerScripts`: the
 // worker scripts of a root's plugins as a Pi builds them, what a runner's (or a wrap's) start and reload ship.
 // `openPage` and `Browser`: a page test's server and headless browser (`open-page.ts`, `browser.ts`). `person` and
-// `owner`: the people a test signs in as (`test-people.ts`). `testHarness`: a plugin's harness part run with an agent on
-// a faux model, the session's worker in the test's process linked to a test server (`test-harness.ts`).
+// `owner`: the people a test signs in as (`test-people.ts`). `testHarness`: a plugin's harness part run with an agent
+// on a faux model, the session's worker in the test's process linked to a test server (`test-harness.ts`).
 
 import { mkdir, mkdtemp, readdir, realpath, rm, stat, symlink } from "node:fs/promises";
 import { hostname, tmpdir, userInfo } from "node:os";

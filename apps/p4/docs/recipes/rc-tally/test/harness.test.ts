@@ -1,5 +1,5 @@
-// The tally part with an agent on a faux model (`testHarness`, as a third party tests it: only `/v1*` imports): a script
-// counts a tally the agent holds, and the prompt section shows the new count.
+// The tally part with an agent on a faux model (`testHarness`, as a third party tests it: only `/v1*` imports): a
+// script counts a tally the agent holds, and the prompt section shows the new count.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
