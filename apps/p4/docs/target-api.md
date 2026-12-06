@@ -100,13 +100,14 @@ decides who is in a workspace, ticks on a thing what a party may do with it, wor
 ```
 plugins/notes/
   package.json        name "@earendil-works/p4-notes", the facets it has
+  plugin.ts           the plugin's maker, `notesPlugin = plugin("@earendil-works/p4-notes")`: every name it declares
   contract.ts         the kind: data only (its Chord contract with its ticks, and the things layer's data), imported by
                       every facet of the plugin; other plugins get it through /v1
   store.ts            the plugin's store object: tables, named queries, writes (server only)
   server.ts           thingServer: the object for one caller, hooks
   web.tsx             thingPage: title, icon, views, Settings, Make; tool cards
   worker.ts           thingHarness: the agent's tools and prompt
-  messages.ts         the plugin's texts (defineMessages), every language
+  messages.ts         the plugin's texts (`notesPlugin.messages`), every language
   notes-view.tsx      components, named after what they show
   test/               one test file per source file
 ```
@@ -328,8 +329,11 @@ A kind is declared once, as data: its members, ticks, and who may make one. Note
 section 24):
 
 ```ts
+// notes/plugin.ts: the plugin's maker, in a module of its own that every file declaring a name imports (section 2)
+export const notesPlugin = plugin("@earendil-works/p4-notes");
+
 // notes/contract.ts
-export const NotesKind = defineThing("notes.notes", {
+export const NotesKind = notesPlugin.thing("notes", {                // "@earendil-works/p4-notes.notes"
   version: 1,
   makers: "anyone",
   state: { order: NotesOrder, list: listOf(Note) },
@@ -457,7 +461,7 @@ does each write in its own transaction. `thingServer` serves the kind's object f
 
 ```ts
 // notes/store.ts
-export const NotesStore = local("notes.store", {
+export const NotesStore = notesPlugin.local("store", {               // "@earendil-works/p4-notes.store"
   version: 1,
   params: {},
   members: {
@@ -565,7 +569,8 @@ export default defineFacet((_host, self) => {
   thingPage(self, NotesKind, {
     title: messages.message("kindTitle"),
     Icon: DescriptionIcon,
-    views: [{ view: "notes.notes", title: messages.message("view"), area: "main", View: NotesView, follow: ["list"] }],
+    views: [{ view: notesPlugin.view("notes"), title: messages.message("view"), area: "main", View: NotesView,
+      follow: ["list"] }],
     Settings: NotesSettings,
   });
   self.contribute(Translations, messages.translations);
@@ -810,7 +815,8 @@ export const InputAuthor = union([
 inputDraft({ kind: "person", person: "p1", name: "Anna" }, "check the build");
 // content: [{ type: "text", text: '<sender kind="person" person="p1" name="Anna"/>' },
 //           { type: "text", text: "check the build" }]
-// entry:   { kind: "harness.input", data: { author: { kind: "person", person: "p1", name: "Anna" } } }
+// entry:   { kind: "@earendil-works/p4-harness.input",
+//            data: { author: { kind: "person", person: "p1", name: "Anna" } } }
 ```
 
 - **Names at send time:** the entry keeps the name the sender had when it sent (a person's as the sign-in that sends
@@ -845,7 +851,7 @@ with its own (things-decisions 184).
 
 ```ts
 // environments/contract.ts: the interface (promised through /v1 for a built-in one, as built-in kinds are)
-export const MachineV1 = defineInterface("environments.machine", {
+export const MachineV1 = environmentsPlugin.interface("machine", {   // "@earendil-works/p4-environments.machine"
   version: 1,
   state:   { status: oneOf("ready", "unavailable") },                // plain: everyone let in sees it
   ticks: {
@@ -857,7 +863,7 @@ export const MachineV1 = defineInterface("environments.machine", {
 thingInterface(host, MachineV1);   // environments/server.ts: the owner registers its history
 
 // ssh/contract.ts: a kind implementing it, with members and a tick of its own
-export const SshHost = defineThing("ssh.host", {
+export const SshHost = sshPlugin.thing("host", {                   // sshPlugin: plugin("@earendil-works/p4-ssh")
   implements: MachineV1,
   version: 1,
   makers: "people",
@@ -876,10 +882,10 @@ if (box.status.value === "ready" && box.granted.has("work")) { /* the caller's a
 
 ### An interface and its owner
 
-- **Data, not a served contract.** `defineInterface(name, { version, state?, methods?, events?, ticks, defaultTicks? })`
-  declares members and ticks (labels, audiences, what each gives) and default ticks for its own ticks. Keyed, `queries`
-  and ordered members are refused at declaration (they exist only in `local` contracts; a kind's contract is remote),
-  and so is `name` (every kind has it). Every version is materialized at declaration.
+- **Data, not a served contract.** `<plugin>Plugin.interface(short, { version, state?, methods?, events?, ticks,
+  defaultTicks? })` declares members and ticks (labels, audiences, what each gives) and default ticks for its own
+  ticks. Keyed, `queries` and ordered members are refused at declaration (they exist only in `local` contracts; a
+  kind's contract is remote), and so is `name` (every kind has it). Every version is materialized at declaration.
 - **Its identity** is name, version and fingerprint: Chord's fingerprint of the version's contract (its members and
   ticks with what they give) combined with each tick's audience (`for`). Labels and default ticks are not part of it:
   no consumer relies on them. Each importer bundles its own copy of an interface (section 2's import rule), so copies
@@ -894,8 +900,8 @@ if (box.status.value === "ready" && box.granted.has("work")) { /* the caller's a
 
 ### A kind implements one interface: merged
 
-`defineThing(name, { implements: Interface, ... })` merges the interface's members and ticks into the kind's contract,
-checked in the types and again at runtime, in `defineThing` and in every `Kind.evolve`:
+`<plugin>Plugin.thing(short, { implements: Interface, ... })` merges the interface's members and ticks into the kind's
+contract, checked in the types and again at runtime, in the declaration and in every `Kind.evolve`:
 
 - **Inherited names are reserved** in every category: no kind member or tick reuses an interface member's or tick's
   name.
@@ -1055,8 +1061,9 @@ export const SshHostV2 = SshHost.evolve((e) => e.addState("label", str()), { imp
 
 ```ts
 throw new PluginError("interface_version",
-  "things: ssh.host implements environments.machine v1 on this server; this code needs v2: update the ssh plugin",
-  { kind: "ssh.host", has: [1], wants: 2, plugin: "ssh" });
+  "things: @earendil-works/p4-ssh.host implements @earendil-works/p4-environments.machine v1 on this server; " +
+    "this code needs v2: update the ssh plugin",
+  { kind: "@earendil-works/p4-ssh.host", has: [1], wants: 2, plugin: "ssh" });
 ```
 
 - `not_on_this_host`: the kind's registration is missing on this host (its plugin's facet for this host not loaded or
@@ -1199,8 +1206,8 @@ Deploy fix with its facts), and nothing else: no `makes`, no method, no thing li
 
 ```ts
 // Kim, a guest of Deploy fix (Pi › Coding › webshop › Deploy fix)
-useWorkspace()          // Pi, inert: info { present: false, workspace: pi, name: "Pi", kind: "things.pi",
-                        //   parent: null }
+useWorkspace()          // Pi, inert: info { present: false, workspace: pi, name: "Pi",
+                        //   kind: "@earendil-works/p4-things.pi", parent: null }
                         //   children: [{ workspace: coding, name: "Coding", presence: { kind: "inert" } }]
 useWorkspace(webshop)   // inert: children [{ workspace: deployFix, name: "Deploy fix", presence: { kind: "present" } }]
 useWorkspace(deployFix) // present: full info, makes, children
@@ -1372,10 +1379,10 @@ await family.moveWorkspace({ workspace: kids, to: coding }, ctx);               
 
 ```ts
 // coding/contract.ts
-export const Project = defineWorkspace("coding.project", {
+export const Project = codingPlugin.workspace("project", {          // "@earendil-works/p4-coding.project"
   leaf: false,
   makers: "people",
-  madeIn: ["coding.coding"],
+  madeIn: [codingPlugin.id("coding")],                                // Coding's name (declared below)
   // its Defaults: the start folder (a full path, as a session's location takes it), the machine, the model
   input: obj({ folder: str({ min: 1, max: 4096, pattern: "^/" }), machine: opt(str()), model: opt(ModelChoiceOrNull) }),
   defaultTicks: {
@@ -1385,7 +1392,7 @@ export const Project = defineWorkspace("coding.project", {
   showsPeople: true,
   showsThings: true,
 });
-export const Coding = defineWorkspace("coding.coding", {
+export const Coding = codingPlugin.workspace("coding", {
   leaf: false, makers: "people", input: obj({}),
   defaultTicks: { everyone: [makeTick(Project), makeTick(SessionWorkspace)] },   // projects, and sessions right in it
 });
@@ -1425,14 +1432,15 @@ workspaceServer(host, Project, {
 // coding/web.tsx: each workspace kind's look and make step; the coding app, anchored to Coding (sections 20, 21)
 workspacePage(self, Coding, { title: messages.message("coding"), Icon: CodeIcon });
 workspacePage(self, Project, { title: messages.message("project"), Icon: FolderIcon, Make: ProjectMake });
-appView(self, { app: "coding.app", title: messages.message("app"), Icon: CodeIcon, root: Coding, View: CodingApp });
+appView(self, { app: CODING_APP, title: messages.message("app"), Icon: CodeIcon, root: Coding, View: CodingApp });
+// coding/app-id.ts: CODING_APP = codingPlugin.app("app"), "@earendil-works/p4-coding.app"
 ```
 
-`defineWorkspace(name, {...})` is data only, with no version: nothing versions a workspace kind's data. Its hooks come
-with `workspaceServer(host, Kind, hooks)` (`/v1/server`; served as `<name>.kind`, one plugin per workspace kind name, as
-for thing kinds), its look with `workspacePage(self, Kind, { title, Icon, Make?, fixedLine?, views? })` (`/v1/web`;
-`fixedLine`: the line its fixed things' Settings show, "Things a workspace is made with" below). A workspace kind's
-custom state lives in fixed things inside it (as the session's agent thing), ordinary thing kinds with their own
+`<plugin>Plugin.workspace(short, {...})` is data only, with no version: nothing versions a workspace kind's data. Its
+hooks come with `workspaceServer(host, Kind, hooks)` (`/v1/server`; served as `<name>.kind`, one plugin per workspace
+kind name, as for thing kinds), its look with `workspacePage(self, Kind, { title, Icon, Make?, fixedLine?, views? })`
+(`/v1/web`; `fixedLine`: the line its fixed things' Settings show, "Things a workspace is made with" below). A workspace
+kind's custom state lives in fixed things inside it (as the session's agent thing), ordinary thing kinds with their own
 contracts and stores; members on the workspace object itself stay possible later. Thing kinds and workspace kinds share
 one hooks registry (`KindHooks`), one Make name space and one `makes` list; otherwise they are separate (declarations,
 tables, verbs, data registries).
@@ -1569,7 +1577,7 @@ people and agents chose, what the worker reported, the report fence and the sess
 
 ```ts
 // sessions/contract.ts: declared and served by the sessions plugin
-export const AgentKind = defineThing("sessions.agent", {
+export const AgentKind = sessionsPlugin.thing("agent", {            // "@earendil-works/p4-sessions.agent"
   version: 1,
   makers: "plugin",
   workspaces: "one",
@@ -1640,7 +1648,7 @@ export const StartLocation = union([
   obj({ kind: lit("nowhere") }),
 ]);
 
-export const SessionWorkspace = defineWorkspace("sessions.session", {
+export const SessionWorkspace = sessionsPlugin.workspace("session", {
   leaf: true,
   agent: true,                                       // its own agent is present in it
   makers: "anyone",                                  // people, and a coordinator agent with the Make tick
@@ -2271,9 +2279,9 @@ of every session.
 
 ```ts
 // approvals/worker.ts: a plugin's gate on risky bash calls (Durable's README, "Gates before a tool runs")
-const Approval = defineSignal({ name: "approvals.decision", version: 1, schema: obj({ allow: bool() }) });
+const Approval = defineSignal({ name: approvalsPlugin.id("decision"), version: 1, schema: obj({ allow: bool() }) });
 // isRisky (which commands need a yes) and digest (a hash of the arguments) are the plugin's own helpers
-self.contribute(HarnessPlugins, [defineExtension({ name: "approvals", hooks: [hook(ToolTask, {
+self.contribute(HarnessPlugins, [defineExtension({ name: approvalsPlugin.id("gate"), hooks: [hook(ToolTask, {
   beforeTool: async (call, api, context) => {
     if (call.name !== "bash" || !isRisky(call.arguments)) return undefined;   // every other call passes
     const key = digest(call.arguments);                                       // other arguments, another question
@@ -2572,12 +2580,12 @@ and read by every list and Selection (below) from memory:
 // shared (/v1): a kind declares its rows' summary, typed by its schema, with the fields lists may filter and sort by
 const SessionSummary = defineSummary({ version: 1, schema: obj({ answeredAt: opt(int()), title: opt(str()) }),
   fields: ["answeredAt", "title"] });
-export const SessionWorkspace = defineWorkspace("sessions.session", { ..., summary: SessionSummary });
+export const SessionWorkspace = sessionsPlugin.workspace("session", { ..., summary: SessionSummary });
 // server (/v1/server): the kind's plugin publishes a row's facts after its own commit
 await setRowFacts(things, SessionWorkspace, { row: session, touchedAt: Date.now(), attention: "working",
   summary: { answeredAt, title } }, ctx);
 // shared: a mark a plugin declares (name, schema, the value of a row with none stored); server: registered
-export const Pinned = defineMark("coding.pinned", bool(), false);
+export const Pinned = codingPlugin.mark("pinned", bool(), false);   // "@earendil-works/p4-coding.pinned"
 serveMarks(host, [Pinned]);
 // page: the person's own marks, set through MyMarks
 const marks = useHeld(MyMarks, {});   // marks?.set({ workspace, row, mark: Pinned.name, value: true }, ctx)
@@ -2605,13 +2613,13 @@ const marks = useHeld(MyMarks, {});   // marks?.set({ workspace, row, mark: Pinn
   between the two commits leaves the old facts only until then. The write is checked at its turn against the summary
   in use (a registration between the call and the commit refuses it).
 - **Marks are a person's own facts about a row** (pinned, read up to): an open set each plugin declares,
-  `defineMark("<plugin>.<mark>", schema, fallback)`, a flag, a number or a text, never content. `serveMarks(host,
+  `<plugin>Plugin.mark(short, schema, fallback)`, a flag, a number or a text, never content. `serveMarks(host,
   marks)` registers them while the plugin is installed (a fallback that is no value of the schema fails the plugin's
   load). One table keeps every set mark; a row at its fallback has none stored. A mark has no versions: a new shape is
   a new name. An uninstalled plugin's marks stay stored, and no list can name a mark nobody declares now.
-- **A number mark may only rise:** `defineMark(name, schema, fallback, { rises: true })` on a number schema (`int()` or
-  `num()`; a read-at: the sessions plugin's `ReadAt`), so a stale device can't move it back. A set below the stored
-  value (its fallback when none is stored) is refused at the write's turn as `invalid` with the message key
+- **A number mark may only rise:** `<plugin>Plugin.mark(short, schema, fallback, { rises: true })` on a number schema
+  (`int()` or `num()`; a read-at: the sessions plugin's `ReadAt`), so a stale device can't move it back. A set below the
+  stored value (its fallback when none is stored) is refused at the write's turn as `invalid` with the message key
   `markBelow` (`messageOf(error)?.key` on the page), which tells it from a value the schema refuses without matching
   text; a set of the stored value writes nothing. `rises` on any other schema throws at the declaration.
 - **Marks are private to their person.** Only the person sets their own, through `MyMarks` (a person's object; anyone
@@ -2633,7 +2641,7 @@ caller sends a spec.
 
 ```ts
 // shared (/v1): a Selection, written with tokens and helpers, checked at definition (its schema, the sort rule)
-export const OtherSessions = defineSelection("coding.other-sessions", {
+export const OtherSessions = codingPlugin.selection("other-sessions", {
   kinds: [SessionWorkspace], depth: "here",
   where: anyOf(
     touchedWithin(7 * DAY),
@@ -2648,7 +2656,7 @@ serveSelections(host, [OtherSessions]);
 const rows = useSelection(OtherSessions, { workspace: project });   // PagedHold<SelectionRow>
 // server code: the same list object, held as the server (the backup's catch-up, section 9)
 const list = await ctx.get(SelectionList,
-  { screen: "backup.catch-up", selection: LiveSessions.name, workspace: PI_WORKSPACE });
+  { screen: backupPlugin.id("catch-up"), selection: LiveSessions.name, workspace: PI_WORKSPACE });
 ```
 
 - **The helpers** build the spec's `where` as data: `touchedWithin(ms, field?)` (the field, `touchedAt` when left
@@ -2805,7 +2813,7 @@ Preferences are per person and key, not things. A plugin declares one in shared 
 
 ```ts
 // chrome/preferences.ts
-export const Theme = definePreference("chrome.theme", {
+export const Theme = chromePlugin.preference("theme", {             // "@earendil-works/p4-chrome.theme"
   version: 1,
   schema: oneOf("system", "light", "dark"),
   default: "system",
@@ -3166,12 +3174,13 @@ session frame.
     | { readonly slot: "transcript"; readonly part: string; readonly Transcript: ComponentType<TranscriptProps> }
     | { readonly slot: "composer"; readonly part: string; readonly Composer: ComponentType<SessionComposerProps> }
     | { readonly slot: "header"; readonly part: string; readonly Item: ComponentType<{ readonly session: SessionId }> };
-  export const CodingSessionParts = defineRegistry<readonly CodingSessionPart[], readonly CodingSessionPart[]>(
-    "coding.session-parts", { version: 1 });
+  export const CodingSessionParts = codingPlugin.registry<readonly CodingSessionPart[], readonly CodingSessionPart[]>(
+    "session-parts", { version: 1 });
   // coding/web.tsx: every entry, in Chord's table order (plugin name)
   host.serve(CodingSessionParts, { compose: (table) => table.flatMap((item) => item.value) });
   // another plugin's transcript; with a preference of its own, a derive contributing [] while it is off
-  self.contribute(CodingSessionParts, [{ slot: "transcript", part: "terse.transcript", Transcript: TerseTranscript }]);
+  self.contribute(CodingSessionParts,
+    [{ slot: "transcript", part: tersePlugin.id("transcript"), Transcript: TerseTranscript }]);
   ```
 
 - **The registry's rule is the coding app's** (`frameParts`): `transcript` and `composer` take the first entry by
@@ -3313,7 +3322,7 @@ maker: ERNDL-1441, planned).
 
 ```ts
 // sessions/contract.ts (`/v1`): one value per person and session; it only rises, so a stale device can't unread it
-export const ReadAt = defineMark("sessions.read-at", int({ min: 0 }), 0, { rises: true });   // `rises`: section 14
+export const ReadAt = sessionsPlugin.mark("read-at", int<EpochMs>({ min: 0 }), NO_TIME, { rises: true });   // §14
 // a Selection's condition (the things layer's helper): the person's mark before the session's newest answer
 const unreadSession = unread(ReadAt, SessionSummary.field("answeredAt"));
 serveMarks(host, [ReadAt]);                                       // sessions/server.ts: a mark nobody serves is refused
@@ -3342,7 +3351,7 @@ useEffect(() => {                                                  // written on
 doesn't exist; a value below the stored one is refused at the write's turn. Marks are private: only their person's
 views read them, on every device.
 
-**Pins are an app's own mark:** the coding app declares `defineMark("coding.pinned", bool(), false)` and reads its pins
+**Pins are an app's own mark:** the coding app declares `codingPlugin.mark("pinned", bool(), false)` and reads its pins
 in a Selection whose `where` is `marked(Pinned, true)`, paged like any, whatever their age; a
 third-party sidebar declares its own. Only an app's arrangement (order, collapsed groups, time windows) is its
 preference.
@@ -3372,7 +3381,7 @@ names one and gets the generic list (a page never sends a spec). The coding app 
 
 ```ts
 // coding/views.ts: shared by the server (registers it) and the page (names it)
-export const ActiveSessions = defineSelection("coding.active-sessions", {
+export const ActiveSessions = codingPlugin.selection("active-sessions", {
   kinds: [SessionWorkspace], depth: "below",
   where: anyOf(attention("working", "failed"), unread(ReadAt, SessionSummary.field("answeredAt"))),
   sort: [{ by: "touchedAt", dir: "desc" }],
@@ -3380,13 +3389,13 @@ export const ActiveSessions = defineSelection("coding.active-sessions", {
 serveSelections(host, [ActiveSessions]);                          // coding/server.ts
 
 // coding/rail-tree.tsx: held by the app's frame on the app's own screen, so one list serves the app's whole life
-const active = useSelection(ActiveSessions, { workspace: coding, screen: "coding.app" });
+const active = useSelection(ActiveSessions, { workspace: coding, screen: codingPlugin.id("app") });
 // coding/rail-active.tsx: SessionMark looked up once per list (a token per row subscribes to the registry per row)
 const Mark = useComponent(SessionMark);
 if (active.kind === "ready") active.rows.map((row) => Mark && <Mark row={row} />);
 ```
 
-More groups are planned as their own items: pins (an app's own mark, `defineMark("coding.pinned", bool(), false)`, read
+More groups are planned as their own items: pins (an app's own mark, `codingPlugin.mark("pinned", bool(), false)`, read
 in a Selection whose `where` is `marked(Pinned, true)`:
 [ERNDL-1449 The rail: pins](https://linear.app/earendil/issue/ERNDL-1449)),
 a Recent group ([ERNDL-1448](https://linear.app/earendil/issue/ERNDL-1448)), unread sessions at the top
@@ -3434,7 +3443,7 @@ return <HostedFocus target={focus} route={route} />;            // its view by t
 // address gone to only while the sheet that asked is open (useSheetMake: a make that finishes after Back moves nothing)
 making.run(async (ctx) => {
   const { workspace: session } = await maker.makeWorkspace({ kind: SessionWorkspace.name, name, input }, ctx);
-  const face = { kind: "app", app: "coding.app" } as const;
+  const face = { kind: "app", app: CODING_APP } as const;
   return targetPath([...levelPath, session], { kind: "workspace", workspace: session }, face);
 });
 
@@ -3469,7 +3478,7 @@ the app's height is the viewport's minus the bar's.
 // sessions/contract.ts: what a new session starts with, the whole nearest thing (stacking "nearest")
 // opensWith: the view a new session opens with (null: its workspace kind's default view)
 export const SessionDefaults = obj({ model: ModelChoiceOrNull, location: LocationOrNull, shared: bool(), opensWith: ViewOrNull });
-export const SessionDefaultsKind = defineThing("sessions.defaults", {
+export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
   version: 1,
   makers: "people",
   stacking: "nearest",
@@ -4339,13 +4348,13 @@ id is a `NotebookId` (`IdOf<typeof NotesKind>`).
 /** A note as stored: the author as their admission said (a person's id, not their name). */
 export const StoredNote = obj({ note: NoteId, text: str(), writtenAt: EpochMs, author: Caller });
 
-const Rows = defineTable("notes.rows", {
+const Rows = notesPlugin.table("rows", {                             // "@earendil-works/p4-notes.rows"
   version: 1,
   columns: { notebook: NotebookId, note: NoteId, text: str(), writtenAt: EpochMs, author: json(Caller, { version: 1 }) },
   key: ["notebook", "note"],
   indexes: { by_time: ["notebook", "writtenAt"] },
 });
-// Orders ("notes.orders"): { notebook, order }, keyed by notebook.
+// Orders (notesPlugin.table("orders", …)): { notebook, order }, keyed by notebook.
 
 host.serve(NotesStore, (_params, self) => {
   const rows = self.table(Rows);
