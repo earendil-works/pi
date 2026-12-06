@@ -283,8 +283,8 @@ and the things layer's helpers (`thingServer`, `thingPage`, `thingHarness`), whi
   inside a path segment (an app's piece, a tab key: `~v.p4.transcript.session`), since no name holds `/` or `~`. A
   plugin's HTTP routes live under `/x/<plugin>/` (`/x/acme.polls/export`); the base's own stay under `/_p4/`
   (`route(path)` builds the path; sign-in serves `/_p4/sign-in/` and `/_p4/sign-out`, base paths). No short aliases:
-  they would bring the clashes back. `VIEW_ID_PATTERN` is a plugin name's characters with a bound of 256
-  (`^[a-z0-9][a-z0-9._-]{0,255}$`).
+  they would bring the clashes back. `VIEW_ID_PATTERN` is a view's or an app's id: dot-separated kebab-case parts, at
+  most 256 characters.
 - **Chord's name characters have no `~`:** `[a-z0-9@/._-]` (Chord's `design.md`, "Names"), and p4's plugin names are
   narrower still. No name, view or app id holds `~` or `/`, so a host's `~` delimiter is safe by construction (Super
   Admin's tab keys, `…~v.<view>` and `…~settings`).
