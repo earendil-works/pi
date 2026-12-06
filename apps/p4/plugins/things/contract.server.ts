@@ -10,6 +10,7 @@
 // what a workspace gives a caller (`givesTo`) and a stream's hold on it (`abortWhen`, `abortWhenLost`).
 
 import {
+	type AdmitSelf,
 	arr,
 	bool,
 	CallerKey,
@@ -36,6 +37,7 @@ import {
 	opt,
 	PartyKey,
 	PersonId,
+	PI_WORKSPACE,
 	queries,
 	type RefState,
 	type Self,
@@ -764,6 +766,21 @@ export const OnPath = local("things.on-path", {
 	params: { workspace: WorkspaceId, callerKey: CallerKey },
 	members: { onPath: bool() },
 });
+
+/**
+ * Pi's id, for an object held as `""` (`Workspace`, `SelectionList`): one object for every holder, the World's (Pi is
+ * made before the World first opens and never goes, so its id is fixed for the store's life). Served with `Workspace`'s
+ * sources (`workspace-object.ts`).
+ */
+export const PiWorkspace = local("things.pi-workspace", { version: 1, params: {}, members: { pi: WorkspaceId } });
+
+/**
+ * The id an object held for `workspace` (`Workspace`, `SelectionList`) is about: itself, or Pi's for `PI_WORKSPACE`
+ * (`useWorkspace()`).
+ */
+export function heldIdOf(workspace: WorkspaceId, self: Pick<AdmitSelf, "get">): Watchable<WorkspaceId> {
+	return workspace === PI_WORKSPACE ? self.get(PiWorkspace, {}).pi : constant(workspace);
+}
 
 /**
  * What `workspace` gives `caller`, live, for a kind's object whose calls name another thing (Files and Terminals: a

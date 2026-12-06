@@ -21,7 +21,6 @@ import {
 	CallerKey,
 	ChildRowOrder,
 	type Ctx,
-	constant,
 	type FacetHost,
 	invalid,
 	local,
@@ -29,7 +28,6 @@ import {
 	nul,
 	type OrderedValueObserver,
 	type P4Principal,
-	PI_WORKSPACE,
 	type Reference,
 	type ThingId,
 	type TickName,
@@ -41,7 +39,16 @@ import { callerKey } from "@earendil-works/p4/v1/server";
 import { DENIED } from "./admission.ts";
 import type { WorkspaceLine } from "./caches.ts";
 import { actorOfPrincipal, callerOfKey, callerOfPrincipal, sourceOfPrincipal } from "./callers.ts";
-import { AccessHandles, attachToWorld, Gives, INVITE_PATH, OnPath, ThingsStore } from "./contract.server.ts";
+import {
+	AccessHandles,
+	attachToWorld,
+	Gives,
+	heldIdOf,
+	INVITE_PATH,
+	OnPath,
+	PiWorkspace,
+	ThingsStore,
+} from "./contract.server.ts";
 import { NO_KIND } from "./contract.ts";
 import { LineInfo } from "./line-infos.ts";
 import type { Makes } from "./makes.ts";
@@ -180,20 +187,6 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 		},
 		{ admit: admitWorkspace },
 	);
-}
-
-/**
- * Pi's id, for a `Workspace` held as `""`: one object for every holder, the World's (Pi is made before the World first
- * opens and never goes, so its id is fixed for the store's life).
- */
-const PiWorkspace = local("things.pi-workspace", { version: 1, params: {}, members: { pi: WorkspaceId } });
-
-/**
- * The id an object held for `workspace` (`Workspace`, `SelectionList`) is about: itself, or Pi's for `PI_WORKSPACE`
- * (`useWorkspace()`).
- */
-export function heldIdOf(workspace: WorkspaceId, self: AdmitSelf): Watchable<WorkspaceId> {
-	return workspace === PI_WORKSPACE ? self.get(PiWorkspace, {}).pi : constant(workspace);
 }
 
 /** Nothing to make: one value, so a caller with no Make keeps the same `makes`. */

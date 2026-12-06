@@ -30,12 +30,19 @@ import {
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { DENIED } from "./admission.ts";
 import { callerOfKey } from "./callers.ts";
-import { AccessHandles, attachToWorld, Gives, OwnerAccess, Selections, WorkspaceKinds } from "./contract.server.ts";
+import {
+	AccessHandles,
+	attachToWorld,
+	Gives,
+	heldIdOf,
+	OwnerAccess,
+	Selections,
+	WorkspaceKinds,
+} from "./contract.server.ts";
 import type { Caller } from "./contract.ts";
 import { messages } from "./messages.ts";
 import type { Selection, SelectionSpec } from "./selection-spec.ts";
 import type { WorkspaceKindInfo } from "./workspace.ts";
-import { heldIdOf } from "./workspace-object.ts";
 import type { SelectionViewer } from "./world.ts";
 import type { Ref } from "./world-view.ts";
 import type { ViewHold } from "./world-views.ts";

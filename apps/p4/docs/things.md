@@ -252,7 +252,7 @@ code from the layer's contract:
 
 | What | Where |
 | --- | --- |
-| `givesTo`, `abortWhen`, `abortWhenLost` | `contract.server.ts:749-790` |
+| `givesTo`, `abortWhen`, `abortWhenLost` | `contract.server.ts:785-832` |
 | Hook types (`making`, `made`, `deleted`, `workspaceGone`) | `hooks.ts:68-120` |
 | Key texts with one writer (`partyKey`, `sourceKey`, `itemKey`) | `contract.ts:232-348` |
 
@@ -268,7 +268,7 @@ To understand how the layer works (read, don't copy into plugins):
 | How the World works | `world.ts:1-27` (head); identity reuse `1170-1195`; memos `954-971`, `1222-1248` |
 | A view's settle by cost | `world-view.ts:1-32`, `511-611` |
 | Splices and patch by key | `world-rows.ts:95-318` |
-| The admission and `Gives` | `admission.ts:47-143`; `contract.server.ts:797-922` |
+| The admission and `Gives` | `admission.ts:47-143`; `contract.server.ts:748-757`, `834-945` |
 
 ## Don't copy
 
