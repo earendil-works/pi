@@ -2,15 +2,16 @@
 // the things layer with one admission (everyone present, with zero workspace ticks); a session, a project and the
 // coding app differ only in their workspace kind (`defineWorkspace`: `leaf`, `agent`, `madeIn`, `makers`, `input`,
 // `defaultTicks`, `showsPeople`, `showsThings`, `views`), its hooks (`workspaceServer`) and its look
-// (`workspacePage`). A workspace is no thing: its own line in `things.workspaces` holds its kind, name and maker beside
-// its place in the tree. Everyone present sees `info`, `makes` and `children`; the workspace ticks give only management
-// methods (Link, Hide, Rename; Manage people's calls and `invite`; Manage ticks' `setTick`, the contract changing in
-// place at version 1 until p4's first deploy). A workspace on a path to where the caller is present, where they aren't
-// present themselves, is held inert: `info` without facts, `children` toward their presence, nothing else (target §8,
-// "Inert ancestors"). Two ticks are internal, granted by the admission, never written, listed or given by default
-// (decision 173): `present`, which gives `makes`, to everyone present (an inert holder has no `makes`), and `make`,
-// which gives `makeThing` and `makeWorkspace`, while `makes` offers anything (Make ticks are reserved names,
-// `makes.ts`). The things plugin declares its two workspace kinds itself, `things.pi`, the root, and `things.plain`.
+// (`workspacePage`). A workspace is no thing: its own line in `@earendil-works/p4-things.workspaces` holds its kind,
+// name and maker beside its place in the tree. Everyone present sees `info`, `makes` and `children`; the workspace
+// ticks give only management methods (Link, Hide, Rename; Manage people's calls and `invite`; Manage ticks' `setTick`,
+// the contract changing in place at version 1 until p4's first deploy). A workspace on a path to where the caller is
+// present, where they aren't present themselves, is held inert: `info` without facts, `children` toward their presence,
+// nothing else (target §8, "Inert ancestors"). Two ticks are internal, granted by the admission, never written, listed
+// or given by default (decision 173): `present`, which gives `makes`, to everyone present (an inert holder has no
+// `makes`), and `make`, which gives `makeThing` and `makeWorkspace`, while `makes` offers anything (Make ticks are
+// reserved names, `makes.ts`). The things plugin declares its two workspace kinds itself,
+// `@earendil-works/p4-things.pi`, the root, and `@earendil-works/p4-things.plain`.
 
 import {
 	arr,
@@ -102,7 +103,9 @@ const MINUTE = 60_000;
 /** A day, in ms: an invite is valid at most 90 of them (the wire's bound: a link is not a standing door). */
 const DAY = 24 * 60 * MINUTE;
 
-/** A make's request over the wire: the kind (a thing kind, or a workspace kind), the name, its input, what to leave out. */
+/**
+ * A make's request over the wire: the kind (a thing kind, or a workspace kind), the name, its input, what to leave out.
+ */
 const MakeArgs = obj({
 	kind: KindName,
 	name: str({ min: 1, max: 200 }),
@@ -162,9 +165,10 @@ const WorkspaceV1 = thingsPlugin.remote("workspace", {
 		/** Removes `workspace`, right below (archived or not), with everything in it (target §8). */
 		removeWorkspace: method(obj({ workspace: WorkspaceId })),
 		/**
-		 * Moves `workspace`, a live workspace right below, with everything in it to right below `to` in one commit (target
-		 * §8): Link here and in `to`; `to` live, holding workspaces, one its kind's `madeIn` names, not it nor below it.
-		 * The uses of groups managed by a workspace it leaves, at or below it, go with the move; answers how many.
+		 * Moves `workspace`, a live workspace right below, with everything in it to right below `to` in one commit
+		 * (target §8): Link here and in `to`; `to` live, holding workspaces, one its kind's `madeIn` names, not it nor
+		 * below it. The uses of groups managed by a workspace it leaves, at or below it, go with the move; answers how
+		 * many.
 		 */
 		moveWorkspace: method(obj({ workspace: WorkspaceId, to: WorkspaceId }), MovedUses),
 		/**
@@ -389,9 +393,9 @@ function checkWorkspaceKind(
 }
 
 /**
- * The `Workspace` contract as a kind of the things layer (`things.workspace`): what the World reads of a
- * workspace's own tick rows (their version, whom each tick is for). Its ticks are for all (a setup agent may hold them,
- * decision 81). No thing is of it, and nobody makes one: workspaces are made by their workspace kinds.
+ * The `Workspace` contract as a kind of the things layer (`@earendil-works/p4-things.workspace`): what the World reads
+ * of a workspace's own tick rows (their version, whom each tick is for). Its ticks are for all (a setup agent may hold
+ * them, decision 81). No thing is of it, and nobody makes one: workspaces are made by their workspace kinds.
  */
 const WORKSPACE_INFO: KindInfo = {
 	name: WORKSPACE_KIND,

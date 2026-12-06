@@ -47,7 +47,7 @@ const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 const managed = {
 	thing: ids.thing("t"),
-	kind: ids.kind("notes.notes"),
+	kind: ids.kind("@earendil-works/p4-notes.notes"),
 	implements: "",
 	name: "T",
 	view: null,
@@ -59,7 +59,12 @@ const managed = {
 	fixed: false,
 	onlyHere: true,
 };
-const step = { workspace: ids.workspace("w"), kind: ids.kind("things.plain"), name: "W", present: true };
+const step = {
+	workspace: ids.workspace("w"),
+	kind: ids.kind("@earendil-works/p4-things.plain"),
+	name: "W",
+	present: true,
+};
 const party = {
 	partyKey: partyKey({ kind: "person", person: ids.person("leo") }),
 	party: { kind: "person", person: ids.person("leo") },
@@ -103,7 +108,10 @@ describe("Locate, served by the World", () => {
 	afterEach(() => w.close(context));
 
 	const plain = (parent: WorkspaceId, name: string) =>
-		store.makeWorkspace({ kind: ids.kind("things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+		store.makeWorkspace(
+			{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
+			context,
+		);
 	const board = (workspace: WorkspaceId, name: string) =>
 		store.make({ kind: Board.name, workspace, name, input: {}, by: BY }, context);
 
@@ -607,7 +615,7 @@ describe("Locate, served by the World", () => {
 			store.makeWorkspaceGroup({ workspace: ids.workspace(at), name, source: BY }, context),
 		);
 		const lab = await s.makeWorkspace(
-			{ kind: ids.kind("things.plain"), workspace: root, name: "Lab", input: {}, by: BY },
+			{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: root, name: "Lab", input: {}, by: BY },
 			context,
 		);
 		const agent: Party = { kind: "agent", session: sessionOf(lab) };
@@ -655,7 +663,7 @@ describe("Locate, served by the World", () => {
 		let leaf = root;
 		for (const name of ["Org", "Team", "Subteam", "Project"])
 			leaf = await s.makeWorkspace(
-				{ workspace: leaf, kind: ids.kind("things.plain"), name, input: {}, by: BY },
+				{ workspace: leaf, kind: ids.kind("@earendil-works/p4-things.plain"), name, input: {}, by: BY },
 				context,
 			);
 		const reader = (await s.machineOwner({}, context)).person;

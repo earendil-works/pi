@@ -71,13 +71,13 @@ describe("a fresh Pi's Coding", () => {
 			.filter((row) => row.workspace === coding)
 			.map((link) => server.n.world.rows("things").find((row) => row.thing === link.thing))
 			.map((row) => [row?.kind, row?.name, row?.fixed, row?.linkCount]);
-		assert.deepEqual(tools, [["tools.coding", "Coding tools", 1, 1]]);
+		assert.deepEqual(tools, [["@earendil-works/p4-tools.coding", "Coding tools", 1, 1]]);
 		const ticks = server.n.world
 			.rows("ticks")
 			.filter((row) => row.thing === coding && row.partyKey === "everyone")
 			.map((row) => String(row.tick))
 			.sort();
-		assert.deepEqual(ticks, ["@make:coding.project", "@make:sessions.session"]);
+		assert.deepEqual(ticks, ["@make:@earendil-works/p4-coding.project", "@make:@earendil-works/p4-sessions.session"]);
 		// Another start of the plugin: no second.
 		await startCoding(server);
 		assert.equal((await codingsIn(server.n.things, server.n.pi, context)).length, 1);
@@ -212,11 +212,11 @@ describe("a fresh Pi's Coding on the page", { skip: BROWSER_SKIP }, () => {
 				const opener = viewport.phone ? "[data-place]" : "[data-switcher]";
 				await browser.wait(`document.querySelector(${JSON.stringify(opener)}) !== null`);
 				await browser.click(opener);
-				const entry = `[data-switcher-app="coding.app"][data-switcher-root="${coding}"]`;
+				const entry = `[data-switcher-app="@earendil-works/p4-coding.app"][data-switcher-root="${coding}"]`;
 				await browser.wait(`document.querySelector(${JSON.stringify(entry)}) !== null`);
 				await browser.click(entry);
 				await browser.wait(`document.querySelector("[data-coding-rail='${coding}']") !== null`);
-				assert.equal(await browser.evaluate("location.search"), "?app=coding.app");
+				assert.equal(await browser.evaluate("location.search"), "?app=@earendil-works/p4-coding.app");
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {

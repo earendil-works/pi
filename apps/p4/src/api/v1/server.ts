@@ -63,9 +63,13 @@ export {
 	uploadSession,
 } from "@earendil-works/chord/sync";
 export {
-	/** Removes a lock file a killed holder left (macOS, the BSDs); only the one starter of the lock's holders calls it. */
+	/**
+	 * Removes a lock file a killed holder left (macOS, the BSDs); only the one starter of the lock's holders calls it.
+	 */
 	clearStaleLock,
-	/** Takes the lock of a name (a session's), owned by the kernel for the holder's life; waits while another holds it. */
+	/**
+	 * Takes the lock of a name (a session's), owned by the kernel for the holder's life; waits while another holds it.
+	 */
 	processLock,
 } from "@earendil-works/chord/workers/child";
 // pi-ai's models and its built-in providers, for the providers plugin's server facet: a model provider's request auth
@@ -181,22 +185,23 @@ export type ServerRuntime = {
 	/** Where the server listens, once it does. */
 	listening(): ListenAddress | undefined;
 	/**
-	 * The base's one apply path (the control plugin's `apply` command and `control.plugins`' `apply()`): builds the
-	 * changed plugins and rolls them out (the server, the running workers through the runner's step, then the page),
-	 * records the outcome and answers both (`ApplyResult`: Chord's rollout, the base files changed since the start,
-	 * `restartNeeded`, which `p4 restart` applies, whether every base was compared, and the record). It first waits for
-	 * the bases' records (a release records none), bounded by `context` and the server's close. Applies run one at a
-	 * time: a call waits for the previous one; one whose context aborts before its rollout's first step builds or rolls
-	 * out nothing, and one aborted later stops waiting while its rollout runs to its end and is recorded.
+	 * The base's one apply path (the control plugin's `apply` command and `@earendil-works/p4-control.plugins`'
+	 * `apply()`): builds the changed plugins and rolls them out (the server, the running workers through the runner's
+	 * step, then the page), records the outcome and answers both (`ApplyResult`: Chord's rollout, the base files changed
+	 * since the start, `restartNeeded`, which `p4 restart` applies, whether every base was compared, and the record). It
+	 * first waits for the bases' records (a release records none), bounded by `context` and the server's close. Applies
+	 * run one at a time: a call waits for the previous one; one whose context aborts before its rollout's first step
+	 * builds or rolls out nothing, and one aborted later stops waiting while its rollout runs to its end and is
+	 * recorded.
 	 */
 	apply(context: Context): Promise<ApplyResult>;
-	/** The base's live view of plugins, for the control plugin's `control.plugins` (target §21). */
+	/** The base's live view of plugins, for the control plugin's `@earendil-works/p4-control.plugins` (target §21). */
 	readonly plugins: PluginsView;
 	/**
 	 * A runner's report of session `session`'s worker: its `ready` report, each reload's or skip's, and its exit, in
-	 * that order for each worker (what `control.plugins`' `failures` shows of each running worker). Reports of two
-	 * workers of one session may arrive in any order: the worker numbers (`WorkerIncarnation`) tell the current one. A
-	 * wrap that runs workers elsewhere reports its own the same way.
+	 * that order for each worker (what `@earendil-works/p4-control.plugins`' `failures` shows of each running worker).
+	 * Reports of two workers of one session may arrive in any order: the worker numbers (`WorkerIncarnation`) tell the
+	 * current one. A wrap that runs workers elsewhere reports its own the same way.
 	 */
 	workerReported(session: SessionId, report: WorkerPluginsReport): void;
 	/**
@@ -222,8 +227,9 @@ export type ServerRuntime = {
 };
 
 /**
- * The base's live view of plugins: each value as the `self.follow` source of a member of `control.plugins` (the base
- * keeps it and gives each observer every new one), and the start of the bases' recording.
+ * The base's live view of plugins: each value as the `self.follow` source of a member of
+ * `@earendil-works/p4-control.plugins` (the base keeps it and gives each observer every new one), and the start of the
+ * bases' recording.
  */
 export type PluginsView = {
 	/** The plugins' marks (Chord's `Plugins.state`), followed through a watch: following them reads nothing. */
@@ -244,7 +250,8 @@ export type PluginsView = {
 /**
  * An apply's result: the rollout as Chord gave it (each host's report, the errors), the base files changed since the
  * start (`restartNeeded`, sorted: the page's, the workers' and the server's base; a restart applies them), whether
- * every base was compared, and the apply's record (`control.plugins`' `lastApply`, what `p4 apply` prints).
+ * every base was compared, and the apply's record (`@earendil-works/p4-control.plugins`' `lastApply`, what `p4 apply`
+ * prints).
  */
 export type ApplyResult = RolloutResult & {
 	readonly restartNeeded: readonly string[];
@@ -252,18 +259,18 @@ export type ApplyResult = RolloutResult & {
 	readonly record: ApplyRecord;
 };
 
-/** The last discovery as `control.plugins` shows it: each plugin and each problem, as rows. */
+/** The last discovery as `@earendil-works/p4-control.plugins` shows it: each plugin and each problem, as rows. */
 export type DiscoveryRows = { plugins: PluginRow[]; problems: ProblemRow[] };
 
 /**
  * One worker of a session, as its runner reports it: the server process's monotonic clock (`performance.now()`) when
- * the runner started it, taken on the server (a wrap that runs workers elsewhere takes it in its own `start`, which runs
- * on the server). A session runs one worker at a time, so the numbers of one session's workers rise strictly with each
- * start, across runners and wraps. The base keeps beside each running worker's entry the highest number it saw: a report
- * of a lower one (a late report of a worker that crashed or was replaced, its `ready` included) is dropped, and the exit
- * of the current number removes the entry and the number with it. A dead worker's late `ready` arriving after its
- * successor also exited is shown again, but only until its own `exited`, which follows it (one worker's reports keep
- * their order) and removes it: nothing stays behind.
+ * the runner started it, taken on the server (a wrap that runs workers elsewhere takes it in its own `start`, which
+ * runs on the server). A session runs one worker at a time, so the numbers of one session's workers rise strictly with
+ * each start, across runners and wraps. The base keeps beside each running worker's entry the highest number it saw: a
+ * report of a lower one (a late report of a worker that crashed or was replaced, its `ready` included) is dropped, and
+ * the exit of the current number removes the entry and the number with it. A dead worker's late `ready` arriving after
+ * its successor also exited is shown again, but only until its own `exited`, which follows it (one worker's reports
+ * keep their order) and removes it: nothing stays behind.
  */
 export type WorkerIncarnation = number;
 
@@ -296,8 +303,8 @@ export type StartedWorker = {
 /** How a session's worker runs: started for the route, and the workers step of an apply, which ships reloads to it. */
 export type WorkerRunner = {
 	/**
-	 * Starts the worker of `address` (after its previous one exited) and gives the link to its host, with what to do when
-	 * the route refuses it (`StartedWorker`).
+	 * Starts the worker of `address` (after its previous one exited) and gives the link to its host, with what to do
+	 * when the route refuses it (`StartedWorker`).
 	 */
 	start(address: Address<typeof Session>, context: Context): Promise<StartedWorker>;
 	/** Stops the worker of session `session`, if one runs; resolves once it exited. */
@@ -355,10 +362,10 @@ export const WorkerRunners = defineRegistry<WorkerRunner, WorkerRunner | undefin
  * one), the runner the base uses instead. The base composes it again only when the runner or a wrap changes (a reload
  * of the runner plugin, an apply): what a wrap keeps (the workers it runs elsewhere) lives in its contributing object,
  * not in the runner it returns. A wrap that runs some sessions elsewhere answers `pids()` for its own workers plus
- * `inner.pids()`, and `state()` for both, and reports its own workers' plugins through `ServerRuntime.workerReported` as
- * the runner does, each worker numbered in its `start` (`WorkerIncarnation`). A wrap that adapts the link its inner
- * runner's start gives keeps that start's `refused`, called on the inner `StartedWorker`
- * (`refused: () => started.refused()`).
+ * `inner.pids()`, and `state()` for both, and reports its own workers' plugins through `ServerRuntime.workerReported`
+ * as the runner does, each worker numbered in its `start` (`WorkerIncarnation`). A wrap that adapts the link its inner
+ * runner's start gives keeps that start's `refused`, called on the inner `StartedWorker` (`refused: () =>
+ * started.refused()`).
  */
 export type WorkerRunnerWrap = (inner: WorkerRunner) => WorkerRunner;
 

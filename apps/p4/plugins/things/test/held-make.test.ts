@@ -41,7 +41,7 @@ beforeEach(async () => {
 	store = await w.host.get(ThingsStore, {}, context);
 	const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 	team = await store.makeWorkspace(
-		{ kind: ids.kind("things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
+		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
 		context,
 	);
 });

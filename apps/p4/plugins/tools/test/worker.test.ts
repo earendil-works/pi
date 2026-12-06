@@ -1,9 +1,10 @@
-// The coding tools' harness part (target §6), as the worker facet contributes it to `things.harness-parts`, given the
-// coding tools an agent holds (real references, held as the session's worker on a server with the things plugin,
-// `kindServer`): nothing held gives nothing; each tick gives exactly Durable's tool of its name, all four by default,
-// each `direct`, with Durable's fields unchanged and no `scope`; a tick withheld drops only its tool; a tick taken
-// back after the offer refuses the call at `execute`, and so does a reference denied or ended since; a call on a
-// reference loading again waits until it settles and runs only if it is live and granted then.
+// The coding tools' harness part (target §6), as the worker facet contributes it to
+// `@earendil-works/p4-things.harness-parts`, given the coding tools an agent holds (real references, held as the
+// session's worker on a server with the things plugin, `kindServer`): nothing held gives nothing; each tick gives
+// exactly Durable's tool of its name, all four by default, each `direct`, with Durable's fields unchanged and no
+// `scope`; a tick withheld drops only its tool; a tick taken back after the offer refuses the call at `execute`, and so
+// does a reference denied or ended since; a call on a reference loading again waits until it settles and runs only if
+// it is live and granted then.
 
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";

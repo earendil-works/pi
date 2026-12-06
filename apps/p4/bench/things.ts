@@ -166,8 +166,9 @@ type MetricOf = {
 const PER_HOLD = { kind: "absolute", amount: 64 } as const;
 
 /**
- * The heap per uninstall and reinstall round or per two plain reloads read 3.4, 10.9 and 11.2 KiB (and 1.0, 9.9 and 10.0) on the same
- * code: V8's optimized code landing in the measured rounds or not. A change counts from 16 KiB a round.
+ * The heap per uninstall and reinstall round or per two plain reloads read 3.4, 10.9 and 11.2 KiB (and 1.0, 9.9 and
+ * 10.0) on the same code: V8's optimized code landing in the measured rounds or not. A change counts from 16 KiB a
+ * round.
  */
 const PER_ROUND = { kind: "absolute", amount: 16_384 } as const;
 
@@ -491,7 +492,10 @@ async function p4Side(telemetry: TelemetryContext): Promise<BenchSide> {
 		boardPlugin: BOARD_PLUGIN,
 		pi,
 		space: (name, parent, by) =>
-			s.makeWorkspace({ kind: ids.kind("things.plain"), workspace: parent, name, input: {}, by }, context),
+			s.makeWorkspace(
+				{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by },
+				context,
+			),
 		board: (workspace, by) => s.make({ kind: Board.name, name: "t", workspace, input: {}, by }, context),
 		person: (name, madeBy) => s.createPerson({ name, madeBy }, context),
 		group: (name, managedBy, outside) => s.makeGroup({ name, managedBy, outside }, context),
@@ -655,7 +659,7 @@ async function measure(which: SideName, recording: "none" | "recorded"): Promise
 	const contract = which === "p4-baseline" ? Bare.contract : side.contract;
 	const result: Samples = {};
 	const before = await heap();
-	const reads = counted("things.access.reads");
+	const reads = counted("@earendil-works/p4-things.access.reads");
 	const t0 = performance.now();
 	const held: { principal: P4Principal; thing: ThingId; ref: Reference<typeof Board.contract> }[] = [];
 	for (const [i, { principal, workspace, things }] of holders.entries()) {
@@ -676,7 +680,7 @@ async function measure(which: SideName, recording: "none" | "recorded"): Promise
 		const granted = [...ref.granted].sort();
 		if (granted.join() !== GRANTED.join()) throw new Error(`a hold granted ${granted.join()}, not ${GRANTED.join()}`);
 	}
-	if (recorder !== undefined) result.coldReads = counted("things.access.reads") - reads;
+	if (recorder !== undefined) result.coldReads = counted("@earendil-works/p4-things.access.reads") - reads;
 	if (which !== "p4-baseline")
 		Object.assign(result, await changes(side, contract, held, piThings, sessions, persons, counted));
 	if (which !== "p4-baseline") Object.assign(result, await people(side, groups, sessions, held, counted));
@@ -719,15 +723,21 @@ async function changes(
 		holders: readonly Reference<typeof Board.contract>[],
 		done: (ref: Reference<typeof Board.contract>) => boolean,
 	) => {
-		const marks = ["things.store.wait", "things.store.commit", thingsPlugin.id("world-flush")].map(counted);
+		const marks = [
+			"@earendil-works/p4-things.store.wait",
+			"@earendil-works/p4-things.store.commit",
+			thingsPlugin.id("world-flush"),
+		].map(counted);
 		const start = performance.now();
 		await side.setTicks(source, [grant]);
 		const write = performance.now() - start;
 		for (const ref of holders) await until(ref.state, (state) => state.kind === "live" && done(ref), context);
 		const last = performance.now() - start;
-		const [wait, commit, adopt] = ["things.store.wait", "things.store.commit", thingsPlugin.id("world-flush")].map(
-			(name, i) => counted(name) - marks[i]!,
-		);
+		const [wait, commit, adopt] = [
+			"@earendil-works/p4-things.store.wait",
+			"@earendil-works/p4-things.store.commit",
+			thingsPlugin.id("world-flush"),
+		].map((name, i) => counted(name) - marks[i]!);
 		return { write, last, wait: wait!, commit: commit!, adopt: adopt! };
 	};
 	const medians = (prefix: string, runs: readonly Record<string, number>[]) =>
@@ -867,26 +877,26 @@ async function people(
 	const nowhere: string[] = [];
 	for (let i = 0; i < 5; i++) nowhere.push(await side.group(`nowhere${i}`, { kind: "people" }, false));
 	const client = await clientOf(side.host, { kind: "person", person: pia, name: "Pia" });
-	const attachReads = counted("things.access.reads");
-	const attachRows = counted("things.access.rows");
+	const attachReads = counted("@earendil-works/p4-things.access.reads");
+	const attachRows = counted("@earendil-works/p4-things.access.rows");
 	const a0 = performance.now();
 	const refs = [...groups, ...nowhere].map((group) => client.hold(side.groupContract, { group } as never, context));
 	for (const ref of refs) await until(ref.state, (state) => state.kind !== "loading", context);
 	const groupsAttach = {
 		ms: performance.now() - a0,
-		reads: counted("things.access.reads") - attachReads,
-		rows: counted("things.access.rows") - attachRows,
+		reads: counted("@earendil-works/p4-things.access.reads") - attachReads,
+		rows: counted("@earendil-works/p4-things.access.rows") - attachRows,
 	};
 	// Pia joins a group: each of her 15 views is looked at anew.
 	const joined = await side.group("joined", { kind: "people" }, false);
-	const joinReads = counted("things.access.reads");
-	const joinRows = counted("things.access.rows");
+	const joinReads = counted("@earendil-works/p4-things.access.reads");
+	const joinRows = counted("@earendil-works/p4-things.access.rows");
 	const j0 = performance.now();
 	await side.addToGroup(joined, pia, BY);
 	const groupJoin = {
 		ms: performance.now() - j0,
-		reads: counted("things.access.reads") - joinReads,
-		rows: counted("things.access.rows") - joinRows,
+		reads: counted("@earendil-works/p4-things.access.reads") - joinReads,
+		rows: counted("@earendil-works/p4-things.access.rows") - joinRows,
 	};
 	const leafGroupViews = await leafCommits(side, sessions[0]!, held, counted);
 	// 30 persons put into a second session hold one group put into its project: 30 group views that look at that
@@ -972,8 +982,8 @@ async function leafCommits(
 	const holder = held.find(({ principal, thing }) => principal.kind === "worker" && thing === leaf.things[0])?.ref;
 	const plugin: Source = { kind: "plugin", plugin: side.boardPlugin };
 	const lasts: number[] = [];
-	const reads = counted("things.access.reads");
-	const rows = counted("things.access.rows");
+	const reads = counted("@earendil-works/p4-things.access.reads");
+	const rows = counted("@earendil-works/p4-things.access.rows");
 	for (let round = 0; round < 10; round++) {
 		const wanted = round % 2 === 0;
 		const t0 = performance.now();
@@ -996,8 +1006,8 @@ async function leafCommits(
 	}
 	return {
 		ms: lasts,
-		reads: (counted("things.access.reads") - reads) / 10,
-		rows: (counted("things.access.rows") - rows) / 10,
+		reads: (counted("@earendil-works/p4-things.access.reads") - reads) / 10,
+		rows: (counted("@earendil-works/p4-things.access.rows") - rows) / 10,
 	};
 }
 
@@ -1070,8 +1080,8 @@ async function implementingHolds(
  * restored, to the commit and to the last of 100 session workers' `Workspace` holds denied (archived: no workspace of
  * anyone's) or let in again (restored), with the objects built meanwhile (the holders' again at each restore);
  * `Things.archivedOf` over the 2,000 sessions, cold and warm; the own answer per call at each depth; a workspace kind
- * installed and removed with those 100 holders offered it: to the last holder's `makes`, the views asked and the objects
- * built.
+ * installed and removed with those 100 holders offered it: to the last holder's `makes`, the views asked and the
+ * objects built.
  */
 async function workspaceRows(
 	side: BenchSide,
@@ -1310,24 +1320,24 @@ async function renameAndLink(
 		);
 		await ready.promise;
 	}
-	const reads = counted("things.access.reads");
+	const reads = counted("@earendil-works/p4-things.access.reads");
 	const r0 = performance.now();
 	await side.rename(thing, "renamed");
 	const renameWriteMs = performance.now() - r0;
 	for (const ref of refs) await until(ref.name, (name) => name === "renamed", context);
 	const renameLastMs = performance.now() - r0;
-	const renameReads = counted("things.access.reads") - reads;
+	const renameReads = counted("@earendil-works/p4-things.access.reads") - reads;
 	release.resolve();
 	await Promise.all(roots);
-	const linkReads = counted("things.access.reads");
+	const linkReads = counted("@earendil-works/p4-things.access.reads");
 	const l0 = performance.now();
 	await side.link(sessions[1]!.id, thing);
 	const linkElsewhereMs = performance.now() - l0;
-	const linkElsewhereReads = counted("things.access.reads") - linkReads;
+	const linkElsewhereReads = counted("@earendil-works/p4-things.access.reads") - linkReads;
 	// Linked in 1,000 sessions more, then linked by the owner (a person: linking's check runs) into one more.
 	for (const { id } of sessions.slice(2, 1002)) await side.link(id, thing);
 	const owner: Caller = { kind: "person", person: await side.owner() };
-	const checkedRows = counted("things.access.rows");
+	const checkedRows = counted("@earendil-works/p4-things.access.rows");
 	const c0 = performance.now();
 	await side.link(sessions[1002]!.id, thing, owner);
 	const linkCheckedMs = performance.now() - c0;
@@ -1339,7 +1349,7 @@ async function renameAndLink(
 		linkElsewhereMs,
 		linkElsewhereReads,
 		linkCheckedMs,
-		linkCheckedRows: counted("things.access.rows") - checkedRows,
+		linkCheckedRows: counted("@earendil-works/p4-things.access.rows") - checkedRows,
 	};
 }
 

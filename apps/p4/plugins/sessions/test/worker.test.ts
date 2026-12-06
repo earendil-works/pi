@@ -440,8 +440,9 @@ describe("an archive freezes the session's work", () => {
 		});
 	}
 
-	// Astra, ERNDL-1250 close recheck: a reload of the harness plugin while the close joined a task cancelled the routine
-	// that stopped the worker, and the replacement harness reopened Durable on the same worker and ran the task again.
+	// Astra, ERNDL-1250 close recheck: a reload of the harness plugin while the close joined a task cancelled the
+	// routine that stopped the worker, and the replacement harness reopened Durable on the same worker and ran the task
+	// again.
 	it("ends the worker whatever reloads while its Durable closes: the replacement harness opens nothing", async (t) => {
 		holdingAnew();
 		const session = await s.session("Robot");
@@ -989,7 +990,8 @@ describe("the settings while their members open", () => {
 				await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
 				await until(own.state, (state) => state.kind === "failed", within("the denial", context));
 				gate.release();
-				// Ended first: the pending sleep never runs (it would arm the deadline after the harness's readiness bound).
+				// Ended first: the pending sleep never runs (it would arm the deadline after the harness's readiness
+				// bound).
 				const first = await Promise.race([
 					until(settings, (value) => value?.ended === true, within("the end", context)).then(() => "ended"),
 					until(harness.deadline, (value) => value.wakeAt === AT, within("the sleep", context)).then(
@@ -1335,7 +1337,7 @@ describe("reloads while in use", () => {
 		let reads = 0;
 		const all = StatementSync.prototype.all;
 		t.mock.method(StatementSync.prototype, "all", function (this: StatementSync, ...args: Parameters<typeof all>) {
-			if (this.sourceSQL.includes("sessions.agents")) reads++;
+			if (this.sourceSQL.includes("@earendil-works/p4-sessions.agents")) reads++;
 			return all.apply(this, args);
 		});
 		await worker.reload(SESSIONS, context);

@@ -1,10 +1,10 @@
 // The records of p4's bases (`src/base-code.ts`), on Chord's real plugins component and base child, over files of
-// the test's own: nothing is recorded before the first apply or the owner's `control.plugins` (`record`: once, no
-// wait); then the page's base (its build's inputs), the server's code (its start script's graph) and the workers'
-// (their entry's), so an edit of any names the file; a file edited after the code was loaded and before the scan
-// counts; a scan that fails is not compared, reported, and tried again at the next apply, once however many applies
-// ask; a page base that did not build is recorded as never built; the wait ends at its caller's abort and at the
-// server's close; a caller already gone starts nothing, one leaving later ends only its wait; the server's close
+// the test's own: nothing is recorded before the first apply or the owner's `@earendil-works/p4-control.plugins`
+// (`record`: once, no wait); then the page's base (its build's inputs), the server's code (its start script's graph)
+// and the workers' (their entry's), so an edit of any names the file; a file edited after the code was loaded and
+// before the scan counts; a scan that fails is not compared, reported, and tried again at the next apply, once however
+// many applies ask; a page base that did not build is recorded as never built; the wait ends at its caller's abort and
+// at the server's close; a caller already gone starts nothing, one leaving later ends only its wait; the server's close
 // during the recording reports nothing; a release records nothing.
 
 import assert from "node:assert/strict";
@@ -46,7 +46,9 @@ async function bases() {
 	return { dir, plugins };
 }
 
-/** Records over `dir`'s bases: the page "built" from its entry's graph (as a build records its inputs), unless `page`. */
+/**
+ * Records over `dir`'s bases: the page "built" from its entry's graph (as a build records its inputs), unless `page`.
+ */
 function records(
 	dir: string,
 	plugins: BaseRecordsOptions["plugins"],
@@ -250,7 +252,7 @@ describe("the bases' records", () => {
 		}
 	});
 
-	it("starts recording without a wait when the owner holds control.plugins, once: an edit is named before any apply", async () => {
+	it("starts recording without a wait when the owner holds @earendil-works/p4-control.plugins, once: an edit is named before any apply", async () => {
 		const { dir, plugins } = await bases();
 		const counted = counting(plugins);
 		const { records: based, builds } = records(dir, counted.plugins, server().context);

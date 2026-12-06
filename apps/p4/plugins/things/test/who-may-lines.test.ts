@@ -85,7 +85,10 @@ async function withNotes(): Promise<void> {
 afterEach(() => w.close(context));
 
 const plain = (parent: WorkspaceId, name: string) =>
-	store.makeWorkspace({ kind: ids.kind("things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+	store.makeWorkspace(
+		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
+		context,
+	);
 const board = (workspace: WorkspaceId, name: string) =>
 	store.make({ kind: Board.name, workspace, name, input: {}, by: BY }, context);
 
@@ -456,7 +459,8 @@ describe("a table kept live", () => {
 		await holding(ann.principal, other, elsewhere, async (unrelated) => {
 			await holding(ann.principal, team, note, async (held) => {
 				assert.equal(held.line(partyKey({ kind: "agent", session: sessionOf(session) }))!.label, "Fix");
-				const counts = () => ["lists", "patches", "computes"].map((name) => w.count(`things.world.${name}`));
+				const counts = () =>
+					["lists", "patches", "computes"].map((name) => w.count(thingsPlugin.id(`world-${name}`)));
 				const before = counts();
 				await store.rename({ thing: session, name: "Deploy" }, context);
 				assert.equal(held.line(partyKey({ kind: "agent", session: sessionOf(session) }))!.label, "Deploy");
@@ -493,7 +497,9 @@ describe("a line kept by key", () => {
 });
 
 describe("notes' Write gives Read (ERNDL-1401): Who may and the answers over it", () => {
-	/** Team with Ann (Manage ticks) and Bob present, a notebook made there; Everyone keeps its defaults Read and Write. */
+	/**
+	 * Team with Ann (Manage ticks) and Bob present, a notebook made there; Everyone keeps its defaults Read and Write.
+	 */
 	async function notebookOfTeam() {
 		await withNotes();
 		const team = await plain(pi, "Team");

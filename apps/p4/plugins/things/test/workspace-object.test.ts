@@ -13,8 +13,9 @@
 // thing), its defaults but `without`, atomic; `unlinkThing`'s `expect` is compared in the commit; `archiveWorkspace`
 // (the parent's Link) archives a workspace right below or restores one through the nearest live workspace above, races
 // and repeats included, waits for a make's `made`, and makes it and what is below unreadable until restored (holders
-// denied, let in again); `Things.archivedOf` by key; `info` shows the switches; `makes` is computed again only when its rows, the caller's parties or the catalog changed, and a member's
-// registration asks the views only when it changes what they read.
+// denied, let in again); `Things.archivedOf` by key; `info` shows the switches; `makes` is computed again only when its
+// rows, the caller's parties or the catalog changed, and a member's registration asks the views only when it changes
+// what they read.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -82,8 +83,8 @@ afterEach(() => w.close(context));
 const Extra = testNames.workspace("extra", { leaf: false, makers: "anyone", input: obj({}) });
 
 /**
- * The plugin that installs `Extra` (or, `installed: false`, nothing: as after its removal); `withMaking` gives `Extra` a
- * `making` hook (a new registration whose data, what the make catalog reads, stays the same).
+ * The plugin that installs `Extra` (or, `installed: false`, nothing: as after its removal); `withMaking` gives `Extra`
+ * a `making` hook (a new registration whose data, what the make catalog reads, stays the same).
  */
 const EXTRA_PLUGIN = ids.plugin("p4-test-extra");
 
@@ -96,7 +97,10 @@ const extraFacetOf = (installed: boolean, withMaking = false) =>
 
 /** A plain workspace under `parent`. */
 const plain = (parent: WorkspaceId, name: string) =>
-	store.makeWorkspace({ kind: ids.kind("things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+	store.makeWorkspace(
+		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
+		context,
+	);
 
 /** A person put into `workspace`; their principal and party. */
 async function person(
@@ -148,7 +152,7 @@ describe("who is let in", () => {
 				present: true,
 				workspace: team,
 				name: "Team",
-				kind: ids.kind("things.plain"),
+				kind: ids.kind("@earendil-works/p4-things.plain"),
 				parent: pi,
 				view: null,
 				showsThings: true,
@@ -1135,7 +1139,7 @@ describe("`makes` in the index", () => {
 
 // Workspace.children and inert ancestors (target §8): the children list, the inert holds, the paths they follow.
 
-const level = (parent: WorkspaceId, name: string, kind = "things.plain") =>
+const level = (parent: WorkspaceId, name: string, kind = "@earendil-works/p4-things.plain") =>
 	store.makeWorkspace({ kind: ids.kind(kind), workspace: parent, name, input: {}, by: BY }, context);
 
 /** A person put into each of `where`: their principal, party and id. */
@@ -1198,7 +1202,7 @@ describe("a workspace's children", () => {
 		await expanded(ann.principal, team, async (held, ctx) => {
 			assert.deepEqual(childNames(held.children()), ["Apple", "zoo", "Äpfel"]);
 			const row = held.children().find(({ workspace }) => workspace === apple)!;
-			assert.equal(row.kind, "things.plain");
+			assert.equal(row.kind, "@earendil-works/p4-things.plain");
 			assert.equal(row.presence.kind, "present");
 			// Each change is in the list once its write answers: told in its commit.
 			await store.rename({ thing: apple, name: "Banana" }, context);
@@ -1234,7 +1238,12 @@ describe("a workspace's children", () => {
 				await until(ref.children, (list) => list !== undefined, within("the children", ctx));
 				assert.equal(engine.views.held().views, before + 1);
 				await store.setFacts(
-					{ row: kid, kind: ids.kind("things.plain"), touchedAt: ids.epochMs(1234), attention: "working" },
+					{
+						row: kid,
+						kind: ids.kind("@earendil-works/p4-things.plain"),
+						touchedAt: ids.epochMs(1234),
+						attention: "working",
+					},
 					context,
 				);
 				const presence = ref.children.value.rows[0]!.presence;
@@ -1257,7 +1266,12 @@ describe("a workspace's children", () => {
 			const info = held.info();
 			assert.equal(info.present && info.parent, pi);
 			await store.setFacts(
-				{ row: team, kind: ids.kind("things.plain"), touchedAt: ids.epochMs(77), attention: "needs-you" },
+				{
+					row: team,
+					kind: ids.kind("@earendil-works/p4-things.plain"),
+					touchedAt: ids.epochMs(77),
+					attention: "needs-you",
+				},
 				context,
 			);
 			await until(held.ref.info, (now) => now.present && now.touchedAt === 77, within("the facts", ctx));
@@ -1337,7 +1351,7 @@ describe("inert ancestors", () => {
 				present: false,
 				workspace: pi,
 				name: "Pi",
-				kind: ids.kind("things.pi"),
+				kind: ids.kind("@earendil-works/p4-things.pi"),
 				parent: null,
 			});
 			// Quiet is on no path of hers: not listed.
@@ -1351,7 +1365,7 @@ describe("inert ancestors", () => {
 				present: false,
 				workspace: coding,
 				name: "Coding",
-				kind: ids.kind("things.plain"),
+				kind: ids.kind("@earendil-works/p4-things.plain"),
 				parent: pi,
 			});
 			assert.deepEqual(stands(held.children()), ["p3:inert"]);

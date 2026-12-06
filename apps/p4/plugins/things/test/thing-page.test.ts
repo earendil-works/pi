@@ -1,19 +1,19 @@
 // A kind's page side (`thing-page.ts`, target §5, §19) on a host with the things plugin's web facet: a facet's several
-// `thingPage` calls go into one contribution to `things.pages` (one entry per kind, its views and Settings holding the
-// thing themselves, its make step kept); a second plugin's page entry for a taken kind is reported and the first by
-// plugin name keeps it; `pluginTitle` gives each plugin its one heading; the things plugin's own heading, texts and its
-// workspace kinds' page entries (`workspacePage`, `things.workspace-pages`) are there; a kind implementing an interface
-// takes a page entry as any kind, its views getting its merged contract's reference; a kind registers without its look
-// too; a kind's and a workspace kind's page register exactly the views it declares; an interface's group heading is its
-// owner's only (`headingOf`), and every plugin's interface-wide views are offered. The view and app registries
-// (`views.ts`, `apps.ts`): apps are kept by id in plugin order with the first anchored app of each root kind and the
-// first global app, and a second app, all-workspace, person or group view of one id is reported, the first by plugin
-// name keeping it. In a browser, on the hooks probe
-// (`hooks-world.ts`): a kind's view as `thingPage` holds it draws nothing while the thing loads, the denial's message
-// when it is denied, the view with the live reference when ready, and stays up (never remounted) while the thing loads
-// again after it was live; `useThing` and `useWorkspace` answer loading, then ready with the reference (its ticks and
-// info followed live), denied where the person is not, and denied live once taken out. Those cases are skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// `thingPage` calls go into one contribution to `@earendil-works/p4-things.pages` (one entry per kind, its views and
+// Settings holding the thing themselves, its make step kept); a second plugin's page entry for a taken kind is reported
+// and the first by plugin name keeps it; `pluginTitle` gives each plugin its one heading; the things plugin's own
+// heading, texts and its workspace kinds' page entries (`workspacePage`, `@earendil-works/p4-things.workspace-pages`)
+// are there; a kind implementing an interface takes a page entry as any kind, its views getting its merged contract's
+// reference; a kind registers without its look too; a kind's and a workspace kind's page register exactly the views it
+// declares; an interface's group heading is its owner's only (`headingOf`), and every plugin's interface-wide views are
+// offered. The view and app registries (`views.ts`, `apps.ts`): apps are kept by id in plugin order with the first
+// anchored app of each root kind and the first global app, and a second app, all-workspace, person or group view of one
+// id is reported, the first by plugin name keeping it. In a browser, on the hooks probe (`hooks-world.ts`): a kind's
+// view as `thingPage` holds it draws nothing while the thing loads, the denial's message when it is denied, the view
+// with the live reference when ready, and stays up (never remounted) while the thing loads again after it was live;
+// `useThing` and `useWorkspace` answer loading, then ready with the reference (its ticks and info followed live),
+// denied where the person is not, and denied live once taken out. Those cases are skipped without `P4_BROWSER_TESTS=1`
+// and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -362,9 +362,12 @@ describe("the things plugin's web facet", () => {
 			["test-board", "plugin"],
 		]);
 		const workspaceKinds = (await page.registry(WorkspacePages, context)).value;
-		assert.deepEqual([...workspaceKinds.keys()].sort(), ["things.pi", "things.plain"]);
+		assert.deepEqual([...workspaceKinds.keys()].sort(), [
+			"@earendil-works/p4-things.pi",
+			"@earendil-works/p4-things.plain",
+		]);
 		const catalogs = (await page.registry(Translations, context)).value.catalogs;
-		assert.ok(catalogs.get("things")?.get("en") !== undefined);
+		assert.ok(catalogs.get("@earendil-works/p4-things")?.get("en") !== undefined);
 	});
 });
 

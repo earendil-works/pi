@@ -34,7 +34,7 @@ import { useErrorText } from "./texts.ts";
 import { Workspace } from "./workspace.ts";
 
 /** The things plugin's names on the page: its component tokens. */
-const thingsPage = plugin("@earendil-works/p4-things");
+const thingsWeb = plugin("@earendil-works/p4-things");
 
 export { type AppPick, keepsApp, pickApp, pickHomeApp } from "./app-order.ts";
 export {
@@ -138,10 +138,10 @@ export type HostedViewProps = {
  * Shows a registered view of `target` as a hosted part (target §18, §21): hands it its piece and receives each change.
  * A view not offered to this reader shows "Not available"; no app is applied inside it.
  */
-export const HostedView = thingsPage.component<HostedViewProps>("hosted-view");
+export const HostedView = thingsWeb.component<HostedViewProps>("hosted-view");
 
 /** The page host: renders what `usePageView()` decided (the chrome's frame calls the hook once and renders this). */
-export const PageView = thingsPage.component<{ readonly page: PageShown }>("page-view");
+export const PageView = thingsWeb.component<{ readonly page: PageShown }>("page-view");
 
 /** What a sheet frame shows: its title, its content, and what a dismissal asks of its owner. */
 export type SheetFrameProps = {
@@ -155,7 +155,7 @@ export type SheetFrameProps = {
  * The frame every sheet and dialog draws in: Elanor's modal from 48rem of the viewport, a full-screen drawer below
  * (target §18). Its owner opens and closes it through `useSheet` and renders it while its sheet is open.
  */
-export const SheetFrame = thingsPage.component<SheetFrameProps>("sheet-frame");
+export const SheetFrame = thingsWeb.component<SheetFrameProps>("sheet-frame");
 
 /** A workspace, or a thing as seen from a workspace: what the generic Settings view shows. */
 export type SettingsTarget =
@@ -163,15 +163,15 @@ export type SettingsTarget =
 	| { readonly kind: "thing"; readonly workspace: WorkspaceId; readonly thing: ThingId };
 
 /** The generic Settings view of a workspace or a thing (target §18). */
-export const Settings = thingsPage.component<{ readonly target: SettingsTarget }>("settings");
+export const Settings = thingsWeb.component<{ readonly target: SettingsTarget }>("settings");
 
 /** Things here and from above, with their switches and the workspace's default; `of` narrows them to a kind. */
-export const WhatIsHere = thingsPage.component<{ readonly workspace: WorkspaceId; readonly kind?: ListKind }>(
+export const WhatIsHere = thingsWeb.component<{ readonly workspace: WorkspaceId; readonly kind?: ListKind }>(
 	"what-is-here",
 );
 
 /** People here and from above, with their switches, Take out, Invite, Make group and Add. */
-export const WhoIsHere = thingsPage.component<{ readonly workspace: WorkspaceId }>("who-is-here");
+export const WhoIsHere = thingsWeb.component<{ readonly workspace: WorkspaceId }>("who-is-here");
 
 /** What an add made or linked: a thing, or a workspace right below. */
 export type Added =
@@ -183,7 +183,7 @@ export type Added =
  * `part` is the one it opens on (Make by default). Done, `onAdded` gets what was added: a thing (made or linked) or a
  * workspace (made right below).
  */
-export const AddThing = thingsPage.component<{
+export const AddThing = thingsWeb.component<{
 	readonly workspace: WorkspaceId;
 	readonly kind?: ListKind;
 	readonly part?: "make" | "link";
@@ -209,13 +209,13 @@ export type MoveDialogProps = {
  * Moving a workspace, in a sheet (target §8): a destination picked level by level, what the move would take, the
  * kinds' options, and Move.
  */
-export const MoveDialog = thingsPage.component<MoveDialogProps>("move-dialog");
+export const MoveDialog = thingsWeb.component<MoveDialogProps>("move-dialog");
 
 /**
  * What a drop that moved a workspace at once says, with its Undo, for a few seconds or until the page navigates (a
  * stand-in until Elanor has a toast). The app places it.
  */
-export const MovedNotice = thingsPage.component<{
+export const MovedNotice = thingsWeb.component<{
 	/** The moved workspace's name and its destination's, as the app shows them. */
 	readonly name: string;
 	readonly toName: string;
@@ -224,13 +224,13 @@ export const MovedNotice = thingsPage.component<{
 }>("moved-notice");
 
 /** The invite dialog: an optional note, member or guest, uses, expiry, an optional group; the link to copy. */
-export const Invite = thingsPage.component<{ readonly workspace: WorkspaceId; readonly onClose: () => void }>("invite");
+export const Invite = thingsWeb.component<{ readonly workspace: WorkspaceId; readonly onClose: () => void }>("invite");
 
 /** Which party lines Who may shows (all by default). */
 export type PartyKind = Party["kind"];
 
 /** The Who may table of `thing` in `workspace` (the workspace itself when `thing` is it), as a table or cards. */
-export const ShareAndTicks = thingsPage.component<{
+export const ShareAndTicks = thingsWeb.component<{
 	readonly workspace: WorkspaceId;
 	readonly thing: ThingOrWorkspaceId;
 	readonly layout?: "table" | "cards";
@@ -239,7 +239,7 @@ export const ShareAndTicks = thingsPage.component<{
 }>("share-and-ticks");
 
 /** What is here, or the Share dialog of one thing (its Who may), in a sheet. */
-export const ManageDialog = thingsPage.component<
+export const ManageDialog = thingsWeb.component<
 	{ readonly workspace: WorkspaceId; readonly onClose: () => void } & (
 		| { readonly part: "what" }
 		| { readonly part: "share"; readonly thing: ThingOrWorkspaceId }
@@ -250,16 +250,16 @@ export const ManageDialog = thingsPage.component<
  * Where something comes from: "set here" (`from` null), else "from Coding", the workspace above (on the reader's own
  * path: its name is theirs to see).
  */
-export const FromLabel = thingsPage.component<{ readonly from: WorkspaceId | null }>("from-label");
+export const FromLabel = thingsWeb.component<{ readonly from: WorkspaceId | null }>("from-label");
 
 /**
  * A person's details as they and the owners see them (target §10, §18): their name (with Rename for themself), the
  * owner flag and their groups; nothing for anyone else. The person page and `/me` show it.
  */
-export const PersonDetails = thingsPage.component<{ readonly person: PersonId }>("person-details");
+export const PersonDetails = thingsWeb.component<{ readonly person: PersonId }>("person-details");
 
 /** A gear that opens `workspace`'s Settings through the nearest view host. */
-export const SettingsButton = thingsPage.component<{ readonly workspace: WorkspaceId }>("settings-button");
+export const SettingsButton = thingsWeb.component<{ readonly workspace: WorkspaceId }>("settings-button");
 
 /** A view's calls: whether any of them runs, and the text of the last failure as the person reads it. */
 export type Action = {

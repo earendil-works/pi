@@ -1,14 +1,14 @@
-// The group page (target §10, §21): the things plugin's view of groups, `things.group`, on a group's address
-// (`/w/<path>/g/<group>`) and in a host's tab. Its header is the group's row as Who is here shows it from the workspace
-// (`Locate`'s `people` row, the hold the page host reads too): its name, where it comes from, "Hidden here" for a
-// Manage people holder, and who manages it. Its members come from `Group` (held with `useThingHold` naming them, so its
-// first answer carries them; it tells a denial from loading) for whoever its admission lets see them (its managers, an
-// owner, a member present where it is put in), whole, one row per person (their rows joined by id), each name opening
-// the person's page through the view host; for its manager (the tick `change`) Remove on a person with a row
-// `removeMember` takes and Add member, a sheet with the people picker's persons that takes one pick at a time. A reader
-// the group's row shows to but its admission refuses (a hidden group, for a Manage people holder) reads that they can't
-// see its members. On a phone a member's Remove sits under their name, a long name wraps, and both are 48 px touch
-// targets.
+// The group page (target §10, §21): the things plugin's view of groups, `@earendil-works/p4-things.group`, on a group's
+// address (`/w/<path>/g/<group>`) and in a host's tab. Its header is the group's row as Who is here shows it from the
+// workspace (`Locate`'s `people` row, the hold the page host reads too): its name, where it comes from, "Hidden here"
+// for a Manage people holder, and who manages it. Its members come from `Group` (held with `useThingHold` naming them,
+// so its first answer carries them; it tells a denial from loading) for whoever its admission lets see them (its
+// managers, an owner, a member present where it is put in), whole, one row per person (their rows joined by id), each
+// name opening the person's page through the view host; for its manager (the tick `change`) Remove on a person with a
+// row `removeMember` takes and Add member, a sheet with the people picker's persons that takes one pick at a time. A
+// reader the group's row shows to but its admission refuses (a hidden group, for a Manage people holder) reads that
+// they can't see its members. On a phone a member's Remove sits under their name, a long name wraps, and both are 48 px
+// touch targets.
 
 import { Button, Chip, Heading, PageHeader, Table } from "@earendil-works/elanor-react";
 import { type Context, type PersonId, type Reference, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";

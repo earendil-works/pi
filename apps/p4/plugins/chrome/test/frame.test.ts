@@ -30,7 +30,7 @@ import { setTitlebarArea, titlebarAreas, token } from "./titlebar-area.ts";
 describe("the frame", { skip: BROWSER_SKIP }, () => {
 	it("shows the bar around the page's view", async () => {
 		await chromePage("anna", async (page, { pi, A, C }) => {
-			await page.open(`/w/${pi}/${A}/${C}?app=test-app.app`);
+			await page.open(`/w/${pi}/${A}/${C}?app=p4-test-app.app`);
 			await page.browser.wait(`document.querySelector("[data-top-bar]") !== null`);
 			await page.browser.wait(`document.querySelector("[data-app] [data-items]") !== null`);
 			assert.equal(await page.browser.evaluate(`document.querySelector("[data-frame]").dataset.frame`), "app");
@@ -50,9 +50,11 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 	it("holds the install's default app from the page's start, whatever the address", async () => {
 		await chromePage("anna", async (page, { pi, A }) => {
 			await recordFrames(page);
-			await page.open(`/w/${pi}/${A}?view=test-app.wide`);
+			await page.open(`/w/${pi}/${A}?view=p4-test-app.wide`);
 			await page.browser.wait(`document.querySelector("[data-wide]") !== null`);
-			const holds = (await sentHolds(page)).filter(({ contract }) => contract === "things.default-app");
+			const holds = (await sentHolds(page)).filter(
+				({ contract }) => contract === "@earendil-works/p4-things.default-app",
+			);
 			assert.equal(holds.length, 1);
 		});
 	});
@@ -99,7 +101,7 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 							bar: bar === null ? null : getComputedStyle(bar).paddingInlineStart,
 						};
 					})()`;
-					await page.open(`/w/${pi}/${A}?view=test-app.wide`);
+					await page.open(`/w/${pi}/${A}?view=p4-test-app.wide`);
 					await page.browser.wait(`document.querySelector("[data-wide]") !== null`);
 					const main = await page.browser.evaluate<{ inline: string; end: string; block: string; bar: string }>(
 						padding,
@@ -108,7 +110,7 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 					assert.equal(main.end, main.bar, JSON.stringify(main));
 					assert.notEqual(main.inline, "0px", JSON.stringify(main));
 					assert.notEqual(main.block, "0px", JSON.stringify(main));
-					await page.open(`/w/${pi}/${A}?view=test-app.whole`);
+					await page.open(`/w/${pi}/${A}?view=p4-test-app.whole`);
 					await page.browser.wait(`document.querySelector("[data-whole]") !== null`);
 					const whole = await page.browser.evaluate<{ inline: string; block: string }>(padding);
 					assert.deepEqual([whole.inline, whole.block], ["0px", "0px"]);
@@ -130,7 +132,7 @@ describe("the frame in an app's window (ERNDL-1209)", { skip: BROWSER_SKIP }, ()
 				async (page, { pi, A }) => {
 					const { browser } = page;
 					const width = viewport.width;
-					await page.open(`/w/${pi}/${A}?view=test-app.wide`);
+					await page.open(`/w/${pi}/${A}?view=p4-test-app.wide`);
 					await browser.wait(`document.querySelector("[data-top-bar] [data-account-menu]") !== null`);
 					const middle = async (selector: string) => {
 						const box = await browser.box(selector);
@@ -199,7 +201,7 @@ describe("the frame in an app's window (ERNDL-1209)", { skip: BROWSER_SKIP }, ()
 					await browser.evaluate(`document.getElementById("tall").remove()`);
 					assert.deepEqual(await browser.box("[data-top-bar]"), own);
 					// A whole-page view's area starts at the area's top.
-					await page.open(`/w/${pi}/${A}?view=test-app.whole`);
+					await page.open(`/w/${pi}/${A}?view=p4-test-app.whole`);
 					await browser.wait(`document.querySelector("[data-whole]") !== null`);
 					for (const area of titlebarAreas(width)) {
 						await setTitlebarArea(browser, area);
@@ -232,7 +234,7 @@ describe("the page's view host on the chrome's own pages", { skip: BROWSER_SKIP 
 				await page.browser.click("[data-account-menu]");
 				await page.browser.click("[data-account-me]");
 				await page.browser.wait(ME);
-				await gateFrames(page, "things.locate");
+				await gateFrames(page, "@earendil-works/p4-things.locate");
 				await open(page, N);
 				await gatedFrames(page);
 				const [pending] = await heldFrames(page);
@@ -295,12 +297,12 @@ describe("the page's view host and the page's readers", { skip: BROWSER_SKIP }, 
 		await chromePage(
 			"anna",
 			async (page, { pi, A, C, secret }) => {
-				await page.open(pathTo([pi, A, C], "?app=test-app.app"));
+				await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
 				await page.browser.wait(`document.documentElement.dataset.pageReader === "app"`);
 				await opening(page, secret);
 				await page.browser.wait(NOT_AVAILABLE);
 				await page.browser.wait(`document.documentElement.dataset.pageReader === "denied"`);
-				await page.open(pathTo([pi, A, C], "?app=test-app.app"));
+				await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
 				await page.browser.wait(`document.documentElement.dataset.pageReader === "app"`);
 				await page.browser.evaluate(`window.dispatchEvent(new Event("page-reader.hide"))`);
 				await page.browser.wait(`document.documentElement.dataset.pageReader === undefined`);

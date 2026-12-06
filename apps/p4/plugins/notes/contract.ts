@@ -1,8 +1,8 @@
-// The notes kind (`notes.notes`, target §3, §24): notebooks. Anyone, people and agents, may make one; it may be linked
-// in any number of workspaces, its notes, keyed by the thing's id, the same in each. Read sees the notes and their
-// order; Write includes Read and adds, edits and removes notes and sets the order. A new link starts with both for
-// everyone there and the agents (so withholding Write leaves a reader); a share's guests read. A make may hand over the
-// first note. Data only: every facet imports it, and `/v1` promises it (`NotesKind`).
+// The notes kind (`@earendil-works/p4-notes.notes`, target §3, §24): notebooks. Anyone, people and agents, may make
+// one; it may be linked in any number of workspaces, its notes, keyed by the thing's id, the same in each. Read sees
+// the notes and their order; Write includes Read and adds, edits and removes notes and sets the order. A new link
+// starts with both for everyone there and the agents (so withholding Write leaves a reader); a share's guests read. A
+// make may hand over the first note. Data only: every facet imports it, and `/v1` promises it (`NotesKind`).
 
 import {
 	arr,

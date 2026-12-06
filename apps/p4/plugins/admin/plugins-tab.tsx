@@ -1,9 +1,9 @@
-// The owner's Plugins tab (target §21, "Super Admin", Plugins): the control plugin's `control.plugins`, for the owner
-// only. Each plugin with its root and state (`pluginState` over `failingPlugins`: needs install, failed with changed
-// since, changed, loaded), Apply, what fails now on each running host with each failure's lines as Chord gives them,
-// the last apply's outcome per host, discovery's problems, and the "Restart needed" banner with the changed base files.
-// Anyone else sees "Not available" (the object admits only an owner, so nobody else holds it). The banner is a stand-in
-// built from Elanor's Card until Elanor has a banner.
+// The owner's Plugins tab (target §21, "Super Admin", Plugins): the control plugin's
+// `@earendil-works/p4-control.plugins`, for the owner only. Each plugin with its root and state (`pluginState` over
+// `failingPlugins`: needs install, failed with changed since, changed, loaded), Apply, what fails now on each running
+// host with each failure's lines as Chord gives them, the last apply's outcome per host, discovery's problems, and the
+// "Restart needed" banner with the changed base files. Anyone else sees "Not available" (the object admits only an
+// owner, so nobody else holds it). The banner is a stand-in built from Elanor's Card until Elanor has a banner.
 
 import { Button, Card, Heading, InlineCode, List, Stack, Text } from "@earendil-works/elanor-react";
 import {

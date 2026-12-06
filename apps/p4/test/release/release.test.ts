@@ -1,16 +1,16 @@
 // The installed release: p4 as `npm run release:p4:local` built, packed and installed it outside the repository.
 // `P4_RELEASE` names the install directory; the release script sets it. Not part of `npm test`: it needs that install.
-// It checks what the package holds (the test model provider `/v1/testing` names among it), the command, a session's worker forked from the release's own bundle (fitting an
-// image with the installed pi-images and collecting after it, and running a code-mode script in a thread of the shipped
-// `codemode-worker.js` on the installed quickjs-wasi; both also under a nested install, where npm hoists nothing), the
-// page's base bundle built in the install by an apply (a launched server has no sign-in to fetch the page with; one
-// copy of the history's and the sheets' modules in it) and the fonts it links served from the installed packages, an
-// apply that compares no base (a release's shipped files are not scanned: one broken after the start stays unnoticed),
-// and a third-party plugin written against nothing but the installed API: type-checked, its own tests run on the
-// installed `/v1/testing` (the plugin tier, and end to end: the installed server with its workers forked from the
-// release's bundle), loaded from the Pi's user root, and asked over the data directory's socket; and a third party's
-// web facet (JSX, the page's host packages, `/v1/web`'s icons) type-checked against the install's declarations alone,
-// an icon outside the set refused.
+// It checks what the package holds (the test model provider `/v1/testing` names among it), the command, a session's
+// worker forked from the release's own bundle (fitting an image with the installed pi-images and collecting after it,
+// and running a code-mode script in a thread of the shipped `codemode-worker.js` on the installed quickjs-wasi; both
+// also under a nested install, where npm hoists nothing), the page's base bundle built in the install by an apply (a
+// launched server has no sign-in to fetch the page with; one copy of the history's and the sheets' modules in it) and
+// the fonts it links served from the installed packages, an apply that compares no base (a release's shipped files are
+// not scanned: one broken after the start stays unnoticed), and a third-party plugin written against nothing but the
+// installed API: type-checked, its own tests run on the installed `/v1/testing` (the plugin tier, and end to end: the
+// installed server with its workers forked from the release's bundle), loaded from the Pi's user root, and asked over
+// the data directory's socket; and a third party's web facet (JSX, the page's host packages, `/v1/web`'s icons)
+// type-checked against the install's declarations alone, an icon outside the set refused.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -170,8 +170,8 @@ describe("the installed release", () => {
 		const server = await launch(P4, dataDir);
 		// A shipped base file edited after the start, to one that does not parse: a release compares no base (D210; Opus,
 		// review round 6), where a scan would answer it not compared. A comment would not tell the two apart: Chord drops
-		// recorded files under `node_modules`, the install's layout (Astra, review round 7). No case forks a worker before
-		// the file is restored.
+		// recorded files under `node_modules`, the install's layout (Astra, review round 7). No case forks a worker
+		// before the file is restored.
 		const shipped = join(PACKAGE, "dist", "worker.js");
 		const before = await readFile(shipped, "utf8");
 		try {
@@ -232,8 +232,8 @@ describe("the installed release", () => {
 		await symlink(MODULES, join(plugin, "node_modules"));
 		const checked = await run(process.execPath, [TSC, "-p", plugin]).catch((error: { stdout: string }) => error);
 		assert.equal(checked.stdout, "", "the plugin type-checks against the installed API");
-		// The plugin's own tests, on the installed `/v1/testing`; a run of its own (`node --test` inside a test reports to
-		// its parent's runner when it finds the parent's context).
+		// The plugin's own tests, on the installed `/v1/testing`; a run of its own (`node --test` inside a test reports
+		// to its parent's runner when it finds the parent's context).
 		const env = { ...process.env, NODE_TEST_CONTEXT: undefined };
 		const tests = ["hello.test.ts", "e2e.test.ts"].map((name) => join(plugin, "test", name));
 		const tested = await run(process.execPath, ["--test", "--test-reporter=tap", ...tests], {
@@ -396,7 +396,7 @@ const HELLO = {
 		"		const session = await t.host.root(async (ctx) => {",
 		"			const things = await ctx.get(Things, {});",
 		'			const by = { kind: "plugin", plugin: ids.plugin("@someone/hello") } as const;',
-		"			const workspace = await things.pi({}, ctx);",
+		"			const workspace = await @earendil-works/p4-things.pi({}, ctx);",
 		'			const made = await makeWorkspace(things, SessionWorkspace, { workspace, name: "Hi", input: {}, by }, ctx);',
 		"			return sessionOf(made.workspace);",
 		"		}, context);",

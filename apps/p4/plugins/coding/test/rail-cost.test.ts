@@ -20,7 +20,10 @@ import { beforeLoad, frames } from "../../transcript/test/page-tools.ts";
 import { Project } from "../contract.ts";
 import { BY, codingWorld } from "./world.ts";
 
-/** Counts the renders of each rail row (by its row's workspace) per commit in `window.railRenders` (React's DevTools hook). */
+/**
+ * Counts the renders of each rail row (by its row's workspace) per commit in `window.railRenders` (React's DevTools
+ * hook).
+ */
 const COUNT_ROW_RENDERS = `(() => {
 	window.railRenders = {};
 	const PERFORMED = 1;
@@ -76,7 +79,11 @@ describe("the rail's cost", { skip: BROWSER_SKIP }, () => {
 			);
 			const held = (await sentHolds(w.page)).map(({ contract }) => contract);
 			assert.equal(
-				held.some((contract) => contract === "sessions.agent" || contract === "sessions.agent-conversation"),
+				held.some(
+					(contract) =>
+						contract === "@earendil-works/p4-sessions.agent" ||
+						contract === "@earendil-works/p4-sessions.agent-conversation",
+				),
 				false,
 				held.join(", "),
 			);

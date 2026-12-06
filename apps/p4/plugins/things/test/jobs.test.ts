@@ -168,7 +168,7 @@ async function removed(w: World) {
 const called = (count: number) => reached(calls, count);
 
 /** Nothing more is called for a while: the retire run waits. */
-const waits = (w: World, count: number) => waiting(w, "things.retire", calls, count);
+const waits = (w: World, count: number) => waiting(w, "@earendil-works/p4-things.retire", calls, count);
 
 /** A removed thing whose `deleted` hangs, cut off by five crashes: the world of the start that chained its run. */
 async function retireCrashedFiveTimes(): Promise<{ w: World; thing: ThingId }> {
@@ -182,7 +182,7 @@ async function retireCrashedFiveTimes(): Promise<{ w: World; thing: ThingId }> {
 	return { w, thing };
 }
 
-describe("a removed thing's delete (`things.retire`)", () => {
+describe("a removed thing's delete (`@earendil-works/p4-things.retire`)", () => {
 	it("is resumed after a crash mid-hook, and its run goes once the hook cleared it", async () => {
 		behaviour = "hang";
 		const first = await open();
@@ -192,7 +192,7 @@ describe("a removed thing's delete (`things.retire`)", () => {
 		behaviour = "clear";
 		const second = await open(ids.workspace(first.path));
 		await eventually(
-			() => second.runs("things.retire"),
+			() => second.runs("@earendil-works/p4-things.retire"),
 			(count) => count === 0,
 		);
 		assert.deepEqual(calls, [thing, thing]);
@@ -218,7 +218,7 @@ describe("a removed thing's delete (`things.retire`)", () => {
 		await waits(w, 0);
 		await w.reload(PLUGIN, context, facet());
 		await eventually(
-			() => w.runs("things.retire"),
+			() => w.runs("@earendil-works/p4-things.retire"),
 			(count) => count === 0,
 		);
 		assert.deepEqual(calls, [thing]);
@@ -237,7 +237,7 @@ describe("a removed thing's delete (`things.retire`)", () => {
 		);
 		behaviour = "clear";
 		await eventually(
-			() => w.runs("things.retire"),
+			() => w.runs("@earendil-works/p4-things.retire"),
 			(count) => count === 0,
 		);
 		assert.ok(calls.every((each) => each === thing));
@@ -248,7 +248,7 @@ describe("a removed thing's delete (`things.retire`)", () => {
 		// A reload of the kind's plugin is new code: the run goes on and clears.
 		behaviour = "clear";
 		await w.reload(PLUGIN, context, facet());
-		await settled(w, "things.retire");
+		await settled(w, "@earendil-works/p4-things.retire");
 		assert.deepEqual(
 			calls,
 			Array.from({ length: 6 }, () => thing),
@@ -268,7 +268,7 @@ describe("a removed thing's delete (`things.retire`)", () => {
 		await w.stop(context);
 		behaviour = "clear";
 		const next = await open(ids.workspace(w.path));
-		await settled(next, "things.retire");
+		await settled(next, "@earendil-works/p4-things.retire");
 		assert.deepEqual(
 			calls,
 			Array.from({ length: 6 }, () => thing),
@@ -283,7 +283,7 @@ describe("a removed thing's delete (`things.retire`)", () => {
 		// A reload of the things store cuts that run off; its rerun was let through once and runs at once.
 		behaviour = "clear";
 		await w.reload("@earendil-works/p4-things", context);
-		await settled(w, "things.retire");
+		await settled(w, "@earendil-works/p4-things.retire");
 		assert.deepEqual(
 			calls,
 			Array.from({ length: 7 }, () => thing),
@@ -291,7 +291,7 @@ describe("a removed thing's delete (`things.retire`)", () => {
 	});
 });
 
-describe("a refused make's undo (`things.retire`)", () => {
+describe("a refused make's undo (`@earendil-works/p4-things.retire`)", () => {
 	it("clears what the making hook prepared, also when the make's call was cancelled", async () => {
 		const prepared = new Set<string>();
 		const entered = Promise.withResolvers<void>();
@@ -323,15 +323,15 @@ describe("a refused make's undo (`things.retire`)", () => {
 			() => prepared.size,
 			(left) => left === 0,
 		);
-		await settled(w, "things.retire");
+		await settled(w, "@earendil-works/p4-things.retire");
 	});
 });
 
-describe("a workspace's removal (`things.remove`) and its telling (`things.gone`)", () => {
+describe("a workspace's removal (`@earendil-works/p4-things.remove`) and its telling (`@earendil-works/p4-things.gone`)", () => {
 	/** A plain workspace `name` under `parent` in `w`. */
 	const space = async (w: World, parent: WorkspaceId, name: string) =>
 		(await w.host.get(ThingsStore, {}, context)).makeWorkspace(
-			{ kind: ids.kind("things.plain"), workspace: parent, name, input: {}, by: BY },
+			{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
 			context,
 		);
 
@@ -349,11 +349,11 @@ describe("a workspace's removal (`things.remove`) and its telling (`things.gone`
 		await new Promise((resolve) => setTimeout(resolve, 300));
 		assert.equal(w.rows("workspaces").length, left);
 		assert.ok(left > 1);
-		assert.equal(w.runs("things.remove"), 1);
+		assert.equal(w.runs("@earendil-works/p4-things.remove"), 1);
 		// A restart: another incarnation (possibly new code), so the run clears the rest at once.
 		await w.stop(context);
 		const next = await open(ids.workspace(w.path));
-		await settled(next, "things.remove");
+		await settled(next, "@earendil-works/p4-things.remove");
 		assert.deepEqual(
 			next.rows("workspaces").map(({ workspace }) => workspace),
 			[pi],
@@ -367,10 +367,10 @@ describe("a workspace's removal (`things.remove`) and its telling (`things.gone`
 		await (await first.host.get(ThingsStore, {}, context)).removeWorkspace({ workspace: team }, context);
 		await reached(told, 1);
 		const w = await crashedFiveTimes(first, (_next, run) => reached(told, run));
-		await waiting(w, "things.gone", told, 5);
+		await waiting(w, "@earendil-works/p4-things.gone", told, 5);
 		behaviour = "clear";
 		await w.reload(PLUGIN, context, facet());
-		await settled(w, "things.gone");
+		await settled(w, "@earendil-works/p4-things.gone");
 		assert.deepEqual(
 			told,
 			Array.from({ length: 6 }, () => team),
@@ -392,7 +392,7 @@ describe("a workspace's removal (`things.remove`) and its telling (`things.gone`
 		await (await first.host.get(ThingsStore, {}, context)).removeWorkspace({ workspace: team }, context);
 		await reached(told, 1);
 		const w = await crashedFiveTimes(first, (_next, run) => reached(told, run), [extra]);
-		await waiting(w, "things.gone", told, 5);
+		await waiting(w, "@earendil-works/p4-things.gone", told, 5);
 		const table = await changed(w);
 		const before = table.value;
 		await w.reload(extra.name, context, next);
@@ -400,7 +400,7 @@ describe("a workspace's removal (`things.remove`) and its telling (`things.gone`
 			() => table.value,
 			(now) => now !== before,
 		);
-		await waiting(w, "things.gone", told, 5);
+		await waiting(w, "@earendil-works/p4-things.gone", told, 5);
 		return w;
 	}
 
@@ -411,7 +411,7 @@ describe("a workspace's removal (`things.remove`) and its telling (`things.gone`
 	});
 });
 
-describe("the sign-outs of removed persons (`things.sign-out`)", () => {
+describe("the sign-outs of removed persons (`@earendil-works/p4-things.sign-out`)", () => {
 	it("are never given up: five crashes, then no sixth call until another `SignOuts`", async () => {
 		const share: CleanupSource = { kind: "thing", thing: ids.thing("share") };
 		behaviour = "hang";
@@ -425,11 +425,11 @@ describe("the sign-outs of removed persons (`things.sign-out`)", () => {
 		await store.deleteEverythingFrom({ source: share }, context);
 		await reached(signedOut, 1);
 		const w = await crashedFiveTimes(first, (_next, run) => reached(signedOut, run), [SIGN_OUTS]);
-		await waiting(w, "things.sign-out", signedOut, 5);
+		await waiting(w, "@earendil-works/p4-things.sign-out", signedOut, 5);
 		// Another `SignOuts`: the sign-in plugin reloaded.
 		behaviour = "clear";
 		await w.reload(SIGN_OUTS.name, context);
-		await settled(w, "things.sign-out");
+		await settled(w, "@earendil-works/p4-things.sign-out");
 		assert.deepEqual(
 			signedOut,
 			Array.from({ length: 6 }, () => guest),
@@ -445,7 +445,7 @@ describe("a reload of the things plugin while a store job runs", () => {
 		let at = pi;
 		for (let i = 0; i < 4; i++) {
 			at = await store.makeWorkspace(
-				{ kind: ids.kind("things.plain"), workspace: at, name: `w${i}`, input: {}, by: BY },
+				{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: at, name: `w${i}`, input: {}, by: BY },
 				context,
 			);
 		}
@@ -471,7 +471,7 @@ describe("a reload of the things plugin while a store job runs", () => {
 			context,
 		);
 		await eventually(
-			() => w.runs("things.retire"),
+			() => w.runs("@earendil-works/p4-things.retire"),
 			(count) => count === 0,
 		);
 		await until(held.state, (state) => state.kind === "live", context);

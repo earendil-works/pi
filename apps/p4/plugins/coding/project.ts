@@ -1,8 +1,9 @@
-// The project workspace kind on the server (`coding.project`, target §8): its `making` resolves the project's start
-// (the machine asked, else this device's; the model asked, else the nearest defaults' above; the rest copied from those
-// defaults) and answers it as one fixed `sessions.defaults` thing, "Defaults", made in the project's own commit, so a
-// session made in the project starts in its folder (R41's preset) and its Edit holders change it there. The maker must
-// still use that machine at the commit, and the model must be one a new session's agents there are offered.
+// The project workspace kind on the server (`@earendil-works/p4-coding.project`, target §8): its `making` resolves the
+// project's start (the machine asked, else this device's; the model asked, else the nearest defaults' above; the rest
+// copied from those defaults) and answers it as one fixed `@earendil-works/p4-sessions.defaults` thing, "Defaults",
+// made in the project's own commit, so a session made in the project starts in its folder (R41's preset) and its Edit
+// holders change it there. The maker must still use that machine at the commit, and the model must be one a new
+// session's agents there are offered.
 
 import {
 	type Ctx,
@@ -59,7 +60,10 @@ export function serveProject(host: FacetHost<P4Principal>): void {
 	});
 }
 
-/** This device's machine (Pi's `environments.this-device`), refused when there is none to start a project on. */
+/**
+ * This device's machine (Pi's `@earendil-works/p4-environments.this-device`), refused when there is none to start a
+ * project on.
+ */
 async function thisDevice(ctx: Ctx<P4Principal>): Promise<ThingId> {
 	const device = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value;
 	if (device === "") throw forbidden("coding: no machine for the project", { message: messages.message("noMachine") });

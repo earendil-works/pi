@@ -22,7 +22,7 @@ export const CardKind = chromeKindsPlugin.thing("card", {
 	implements: ShapeV1,
 	version: 1,
 	makers: "anyone",
-	views: ["chrome-kinds.front", "chrome-kinds.poster"],
+	views: [chromeKindsPlugin.view("front"), chromeKindsPlugin.view("poster")],
 	ticks: {},
 });
 

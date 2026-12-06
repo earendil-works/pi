@@ -54,7 +54,7 @@ async function rendered(): Promise<{ current(): Action }> {
 	const modules: Record<string, unknown> = {
 		react,
 		"@earendil-works/p4/v1": { BACKGROUND_CONTEXT: {} },
-		"@earendil-works/p4/v1/web": { defineComponent: () => () => null },
+		"@earendil-works/p4/v1/web": { plugin: () => ({ component: () => () => null }) },
 		"./texts.ts": { useErrorText: () => (error: unknown) => `failed: ${(error as Error).message}` },
 	};
 	const module = { exports: {} as Record<string, unknown> };

@@ -1,13 +1,13 @@
-// `control.plugins` end to end (p4's real server, its built-in plugins a copy a case may edit, the probe, the owner's
-// client over `/chord`): what the owner sees from a cold boot (every plugin with its root, a web-only one included,
-// discovery's problems, no apply yet, the running hosts), a plugin file saved turning it changed, a failing build
-// recorded with Chord's located lines and kept failing and changed until a good apply, the command's answer being the
-// same record, a plugin failing at the server's start shown until an apply repairs it with no restart, the record read
-// again after a restart with the next number after it, a running worker's failures shown until it exits; what fails
-// now coming only from the running hosts (a fresh server and a session's next worker report their own starts, a facet
-// still broken stays failing across an unrelated apply, the last apply's record is history); an apply that reloads the
-// control plugin itself recorded and followed again by the owner's page; each host's reports complete; a wrap's late
-// reports of a session's older worker dropped, and a clean apply publishing no failures.
+// `@earendil-works/p4-control.plugins` end to end (p4's real server, its built-in plugins a copy a case may edit, the
+// probe, the owner's client over `/chord`): what the owner sees from a cold boot (every plugin with its root, a
+// web-only one included, discovery's problems, no apply yet, the running hosts), a plugin file saved turning it
+// changed, a failing build recorded with Chord's located lines and kept failing and changed until a good apply, the
+// command's answer being the same record, a plugin failing at the server's start shown until an apply repairs it with
+// no restart, the record read again after a restart with the next number after it, a running worker's failures shown
+// until it exits; what fails now coming only from the running hosts (a fresh server and a session's next worker report
+// their own starts, a facet still broken stays failing across an unrelated apply, the last apply's record is history);
+// an apply that reloads the control plugin itself recorded and followed again by the owner's page; each host's reports
+// complete; a wrap's late reports of a session's older worker dropped, and a clean apply publishing no failures.
 
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -66,7 +66,7 @@ async function serverWith(files: Readonly<Record<string, string>>) {
 	return { t: running, builtIn, userRoot: await realpath(userRoot) };
 }
 
-/** The owner's `control.plugins` on `t`, its lists followed as the Plugins tab follows them. */
+/** The owner's `@earendil-works/p4-control.plugins` on `t`, its lists followed as the Plugins tab follows them. */
 async function ownersView(t: TestServer): Promise<Reference<typeof ControlPlugins>> {
 	const client = await t.client(await machineOwner(t, context), context);
 	const view = await client.get(ControlPlugins, {}, context);
@@ -114,7 +114,7 @@ const failingIn = (view: Reference<typeof ControlPlugins>, plugin: PluginName) =
 		)
 		.sort();
 
-describe("control.plugins end to end", () => {
+describe("@earendil-works/p4-control.plugins end to end", () => {
 	it("shows a cold boot, a saved plugin as changed, a failing build with its lines until a good apply, and the command's same record", async () => {
 		const { t, userRoot } = await serverWith({
 			"webonly.web.tsx": WEB_OK,

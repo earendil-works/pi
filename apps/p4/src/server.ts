@@ -232,7 +232,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		const failures = new PluginFailures();
 		const records = await ApplyRecords.open(dataDir, (error) => options.onError({ kind: "apply_record", error }));
 		closers.push(() => records.written());
-		// Every call into the plugins component goes through this one, so `control.plugins` sees every discovery.
+		// Every call into the plugins component goes through this one, so `@earendil-works/p4-control.plugins` sees every
+		// discovery.
 		const plugins = new ObservedPlugins(
 			createPlugins(
 				{
@@ -290,10 +291,10 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				// Admission decides; a worker never reaches another session's worker.
 				authorize: () => true,
 				admit: admitRoute,
-				// Through the recovery: a restart the runner asks waits for the start the route resolves, and runs once that
-				// start settled (its link greeted, or its start failed, was refused or closed first), against that start only.
-				// The route must await `recovery.resolve`'s own promise: no `async` wrapper here, or the recovery's
-				// reaction to it would run before the route's.
+				// Through the recovery: a restart the runner asks waits for the start the route resolves, and runs once
+				// that start settled (its link greeted, or its start failed, was refused or closed first), against that
+				// start only. The route must await `recovery.resolve`'s own promise: no `async` wrapper here, or the
+				// recovery's reaction to it would run before the route's.
 				resolve: (address, routing) =>
 					recovery.resolve(address, async () => {
 						const started = await startWorker(used, address, routing);

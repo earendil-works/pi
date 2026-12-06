@@ -134,11 +134,13 @@ export const TestLeaf = testNames.workspace("leaf", {
 export const TestArea = testNames.workspace("area", {
 	leaf: false,
 	makers: "anyone",
-	madeIn: [ids.kind("things.plain")],
+	madeIn: [ids.kind("@earendil-works/p4-things.plain")],
 	input: obj({}),
 });
 
-/** What the session-shaped workspace kind's and the seeded kind's hooks were called with, and what they are told to do. */
+/**
+ * What the session-shaped workspace kind's and the seeded kind's hooks were called with, and what they are told to do.
+ */
 export const MADE = {
 	making: [] as string[],
 	made: [] as string[],
@@ -148,7 +150,9 @@ export const MADE = {
 	calls: 0,
 	/** What `making` waits for before it answers (`undefined`: nothing). */
 	gate: undefined as Promise<void> | undefined,
-	/** What the seeded kind's `made` waits for, once counted, before it goes on (`undefined`: nothing; a stop ends it). */
+	/**
+	 * What the seeded kind's `made` waits for, once counted, before it goes on (`undefined`: nothing; a stop ends it).
+	 */
 	madeGate: undefined as Promise<void> | undefined,
 };
 

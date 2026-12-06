@@ -14,7 +14,8 @@ import { pathTo } from "../../things/test/test-app-page.ts";
 import type { CodingWorld } from "./world.ts";
 
 /** The settings screen's address of the workspace at the end of `path`, in the coding app. */
-export const settingsAt = (path: readonly WorkspaceId[]) => pathTo(path, "/-/~settings?app=coding.app");
+export const settingsAt = (path: readonly WorkspaceId[]) =>
+	pathTo(path, "/-/~settings?app=@earendil-works/p4-coding.app");
 
 /** The session defaults' row on the shown screen. */
 export const DEFAULTS = `[data-coding-applies="${SessionDefaultsKind.name}"]`;

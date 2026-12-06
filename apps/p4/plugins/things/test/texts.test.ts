@@ -29,7 +29,11 @@ import { messages } from "../../notes/messages.ts";
 import { messageOf, messageText } from "../texts.ts";
 import { closeChecked, type HooksWorld, hooksWorld, takeMessageReports } from "./hooks-world.ts";
 
-const message = (key: string, ...params: MessageData["params"]): MessageData => ({ namespace: "notes", key, params });
+const message = (key: string, ...params: MessageData["params"]): MessageData => ({
+	namespace: "@earendil-works/p4-notes",
+	key,
+	params,
+});
 
 /** The notes plugin's own catalogs, and translations another plugin contributes (partial; one message throws). */
 const host = createHost<P4Principal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
@@ -38,10 +42,10 @@ let index: TranslationIndex;
 before(async () => {
 	const translator = defineFacet((_host, self) =>
 		self.contribute(Translations, [
-			{ namespace: "notes", locale: "pt", messages: { tickRead: "Ler", tickWrite: "Escrever" } },
-			{ namespace: "notes", locale: "pt-BR", messages: { tickRead: "Leitura" } },
+			{ namespace: "@earendil-works/p4-notes", locale: "pt", messages: { tickRead: "Ler", tickWrite: "Escrever" } },
+			{ namespace: "@earendil-works/p4-notes", locale: "pt-BR", messages: { tickRead: "Leitura" } },
 			{
-				namespace: "notes",
+				namespace: "@earendil-works/p4-notes",
 				locale: "de",
 				messages: {
 					tickRead: "Lesen",
@@ -126,7 +130,10 @@ describe("the message an error carries (messageOf)", () => {
 		assert.equal(messageOf(undefined), undefined);
 		assert.equal(messageOf({ details: "text" }), undefined);
 		assert.equal(messageOf({ details: { message: "text" } }), undefined);
-		assert.equal(messageOf({ details: { message: { namespace: "notes", key: "noNote" } } }), undefined);
+		assert.equal(
+			messageOf({ details: { message: { namespace: "@earendil-works/p4-notes", key: "noNote" } } }),
+			undefined,
+		);
 		assert.equal(messageOf({ details: { message: { namespace: 1, key: "noNote", params: [] } } }), undefined);
 	});
 });

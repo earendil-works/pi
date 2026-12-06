@@ -1,7 +1,7 @@
 // The model provider interface and its built-in kinds (`contract.ts`; target §7): one kind per built-in provider,
-// `providers.<id>`, each implementing `providers.model-provider` with the interface's members and ticks only (`info`
-// plain; Use for agents giving `authorize`, Manage for people giving `signInAgain`), made by people only, with the
-// make input `{ attempt }`; no kind is named like the interface. The plugin's own ids are brands named
+// `providers.<id>`, each implementing `@earendil-works/p4-providers.model-provider` with the interface's members and
+// ticks only (`info` plain; Use for agents giving `authorize`, Manage for people giving `signInAgain`), made by people
+// only, with the make input `{ attempt }`; no kind is named like the interface. The plugin's own ids are brands named
 // `providers.<noun>`, so another plugin's id of the same noun (backup's device id) never passes for one of them.
 
 import assert from "node:assert/strict";

@@ -1,7 +1,7 @@
 // The owner check for objects outside the things layer (target §10): `OwnerAccess`, whether a caller has the owner flag
 // now (read live from the things store, as `Me` reads it), and `admitOwner`, the admission of an object only owners
-// hold (the control plugin's `control.plugins`): every other person, a session's agent and the server are denied, and
-// taking the flag cuts a held object off. Promised through `/v1/server`.
+// hold (the control plugin's `@earendil-works/p4-control.plugins`): every other person, a session's agent and the
+// server are denied, and taking the flag cuts a held object off. Promised through `/v1/server`.
 
 import {
 	type Admission,

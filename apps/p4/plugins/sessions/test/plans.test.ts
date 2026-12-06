@@ -38,10 +38,10 @@ import sessionsFacet from "../server.ts";
 import { AgentStore } from "../store.ts";
 import { SESSIONS } from "./sessions.ts";
 
-const A = "sessions.store:sessions.agents";
-const C = "sessions.store:sessions.conversations";
-const S = "sessions.store:sessions.settings";
-const D = "sessions.defaults-store:sessions.defaults";
+const A = "@earendil-works/p4-sessions.store:@earendil-works/p4-sessions.agents";
+const C = "@earendil-works/p4-sessions.store:@earendil-works/p4-sessions.conversations";
+const S = "@earendil-works/p4-sessions.store:@earendil-works/p4-sessions.settings";
+const D = "@earendil-works/p4-sessions.defaults-store:@earendil-works/p4-sessions.defaults";
 
 /** The seeded agent things, their sessions, their conversations and the session defaults. */
 const A1 = ids.thing("a1", AgentKind);
@@ -235,7 +235,8 @@ describe("the plans of the agent thing's store's reads", () => {
 			const statements = new Set<StatementSync>();
 			recording.database.prepare = (sql) => {
 				const statement = prepare(sql);
-				if (/^(SELECT|WITH)/.test(sql) && sql.includes("sessions.store:")) statements.add(statement);
+				if (/^(SELECT|WITH)/.test(sql) && sql.includes("@earendil-works/p4-sessions.store:"))
+					statements.add(statement);
 				return statement;
 			};
 			// `StatementSync.stat` is Node 26's; the types this repository pins don't declare it yet.

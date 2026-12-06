@@ -66,7 +66,10 @@ const board = (workspace: WorkspaceId, name = "b") =>
 
 /** A plain workspace under `parent`. */
 const plain = (parent: WorkspaceId, name: string) =>
-	store.makeWorkspace({ kind: ids.kind("things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+	store.makeWorkspace(
+		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
+		context,
+	);
 
 /** Runs `fn` as `principal`. */
 function as<T>(principal: P4Principal, fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
@@ -137,7 +140,11 @@ describe("a thing held by a person or an agent", () => {
 			await assert.rejects(
 				ctx.get(Board.contract, { workspace: pi, thing }, { readyTimeout: 200 }),
 				(error: Error & { details?: { message?: { namespace: string; key: string } } }) => {
-					assert.deepEqual(error.details?.message, { namespace: "things", key: "notGiven", params: [] });
+					assert.deepEqual(error.details?.message, {
+						namespace: "@earendil-works/p4-things",
+						key: "notGiven",
+						params: [],
+					});
 					return true;
 				},
 			);

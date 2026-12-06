@@ -98,7 +98,9 @@ addEventListener("message", (event) => {
 /** A frame beside the Pi's, on the shell's origin, which posts a `hello` numbered 99 to the Pi's frame. */
 const SIBLING = `<script>parent.frames[0].postMessage({ channel: "pi-host", message: { kind: "hello", version: 1, sequence: 99, values: ${JSON.stringify(AREAS)}, capabilities: [] } }, "*");</script>`;
 
-/** Who posted a recorded message: the frame's window, no window, a `hello`'s port, or the stand-in itself (a `hello`). */
+/**
+ * Who posted a recorded message: the frame's window, no window, a `hello`'s port, or the stand-in itself (a `hello`).
+ */
 type From = "frame" | "gone" | "port" | "shell";
 
 describe("the host bridge's framed transport", { skip: BROWSER_SKIP }, () => {
@@ -189,7 +191,9 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 			`window.__got.some(({ from, data }) => { const m = data.message; return from === "frame" && ${holds}; })`,
 		);
 
-	/** The value of `expression` in the Pi's frame (an isolated world: its DOM and location, not its scripts' globals). */
+	/**
+	 * The value of `expression` in the Pi's frame (an isolated world: its DOM and location, not its scripts' globals).
+	 */
 	async function inFrame<T>(expression: string): Promise<T> {
 		const { frameTree } = (await browser.call("Page.getFrameTree")) as {
 			readonly frameTree: { readonly childFrames?: readonly { readonly frame: { readonly id: string } }[] };
@@ -421,7 +425,7 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 			await frameWait(`document.querySelector("[data-switcher-home]") !== null`);
 			await inFrame(`document.querySelector("[data-switcher-home]").click()`);
 			// Home names its app in place (the home app, a fresh Pi's default): a replace before Back.
-			await frameWait(`location.pathname + location.search === "/?app=home.app"`);
+			await frameWait(`location.pathname + location.search === "/?app=@earendil-works/p4-home.app"`);
 			await inFrame("history.back()");
 			await frameWait(`location.search === "?tab=1"`);
 			// A later move's report comes after any second report of these.
@@ -434,7 +438,7 @@ export default defineFacet((host) => contribute(host, "framer.http", (self) => s
 				"/me replace",
 				"/me?tab=1 push",
 				"/ push",
-				"/?app=home.app replace",
+				"/?app=@earendil-works/p4-home.app replace",
 				"/me?tab=1 replace",
 				"/me?tab=2 push",
 			]);

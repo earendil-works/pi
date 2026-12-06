@@ -1,7 +1,8 @@
-// The machines' declarations (`contract.ts`, target §7): the interface `environments.machine` has a plain status and
-// two ticks giving no member, Use for people and Work for agents, with Everyone's Use and the Agents' Work as default
-// ticks and nothing for a share's guests; This device implements it with no tick and no data of its own, made only by
-// its plugin as its one thing in Pi; another plugin's machine kind adds its own tick beside the interface's.
+// The machines' declarations (`contract.ts`, target §7): the interface `@earendil-works/p4-environments.machine` has a
+// plain status and two ticks giving no member, Use for people and Work for agents, with Everyone's Use and the Agents'
+// Work as default ticks and nothing for a share's guests; This device implements it with no tick and no data of its
+// own, made only by its plugin as its one thing in Pi; another plugin's machine kind adds its own tick beside the
+// interface's.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -14,7 +15,7 @@ const ticks = (Kind: typeof ThisDevice | typeof TestBox) =>
 
 describe("the machine interface", () => {
 	it("declares a plain status, Use for people and Work for agents, neither giving a member", () => {
-		assert.equal(MachineV1.name, "environments.machine");
+		assert.equal(MachineV1.name, "@earendil-works/p4-environments.machine");
 		assert.deepEqual(ticks(ThisDevice), [
 			["use", "tickUse", "people", []],
 			["work", "tickWork", "agents", []],

@@ -1,10 +1,10 @@
-// The sign-in form inside the add dialog, and the made model provider's Settings part, in a browser (`sign-in-form.tsx`,
-// `model-provider-settings.tsx`; target §7), at both widths, light and dark, on the real server: the "Model providers"
-// kinds offered with `@make:providers.model-provider`; Anthropic's make step preselects its first method (OAuth: its
-// question as option buttons, then the provider's address as a link opening a new tab, never navigating the page);
-// switching to the API key replaces the attempt; the key is masked with a show toggle; the finished attempt makes the
-// thing; its Settings part shows its provider, "Signed in", its models and, for its maker (Manage), Sign in again.
-// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The sign-in form inside the add dialog, and the made model provider's Settings part, in a browser
+// (`sign-in-form.tsx`, `model-provider-settings.tsx`; target §7), at both widths, light and dark, on the real server:
+// the "Model providers" kinds offered with `@make:@earendil-works/p4-providers.model-provider`; Anthropic's make step
+// preselects its first method (OAuth: its question as option buttons, then the provider's address as a link opening a
+// new tab, never navigating the page); switching to the API key replaces the attempt; the key is masked with a show
+// toggle; the finished attempt makes the thing; its Settings part shows its provider, "Signed in", its models and, for
+// its maker (Manage), Sign in again. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -16,7 +16,7 @@ const KIND = "providers.anthropic";
 describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 	for (const look of LOOKS) {
 		it(`makes an Anthropic model provider with an API key; its Settings part (${look.viewport.width}px, ${look.colorScheme})`, async () => {
-			const w = await pageWorld({ ticks: ["@make:providers.model-provider"], ...look });
+			const w = await pageWorld({ ticks: ["@make:@earendil-works/p4-providers.model-provider"], ...look });
 			try {
 				await w.probe("add");
 				await w.shows("[data-things-add-thing]");
@@ -67,7 +67,7 @@ describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 	}
 
 	it("lets a text question be answered blank when the flow allows it (Copilot's github.com; Astra)", async () => {
-		const w = await pageWorld({ ticks: ["@make:providers.model-provider"], ...LOOKS[0]! });
+		const w = await pageWorld({ ticks: ["@make:@earendil-works/p4-providers.model-provider"], ...LOOKS[0]! });
 		try {
 			await w.probe("add");
 			await w.shows("[data-things-add-thing]");

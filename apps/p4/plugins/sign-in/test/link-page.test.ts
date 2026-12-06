@@ -33,7 +33,7 @@ async function invited(): Promise<{ readonly pi: WorkspaceId; readonly family: W
 		const owner = (await store.machineOwner({}, ctx)).person;
 		const by = { kind: "person", person: owner } as const;
 		const family = await store.makeWorkspace(
-			{ kind: ids.kind("things.plain"), workspace: pi, name: "Family", input: {}, by },
+			{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: pi, name: "Family", input: {}, by },
 			ctx,
 		);
 		const link = await store.createInvite({ workspace: family, note: "for Leo", role: "member", by }, ctx);
@@ -134,7 +134,7 @@ describe("an invite link's page", { skip: BROWSER_SKIP }, () => {
 				const pi = (await store.workspaces.children.page({ parent: ids.workspace("") }, 1, ctx)).items[0]!
 					.workspace;
 				const club = await store.makeWorkspace(
-					{ kind: ids.kind("things.plain"), workspace: pi, name: "Club", input: {}, by },
+					{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: pi, name: "Club", input: {}, by },
 					ctx,
 				);
 				const link = await store.createInvite({ workspace: club, role: "member", by }, ctx);

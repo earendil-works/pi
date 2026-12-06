@@ -25,7 +25,7 @@ let leo: Extract<P4Principal, { kind: "person" }>;
 beforeEach(async () => {
 	s = await sessionsServer(context);
 	const team = await s.n.things.makeWorkspace(
-		{ kind: ids.kind("things.plain"), workspace: s.n.pi, name: "Team", input: {}, by: BY },
+		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: s.n.pi, name: "Team", input: {}, by: BY },
 		context,
 	);
 	leo = await s.n.person("Leo", team);

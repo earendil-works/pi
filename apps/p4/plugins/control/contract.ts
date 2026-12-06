@@ -1,8 +1,8 @@
-// The owner's live view of plugins and Apply (`control.plugins`, target §21): what every plugin is, what is changed,
-// what fails now on each host that runs, the last apply as the base recorded it (history), and `apply()`. Data only,
-// promised through `/v1`: the chrome's Plugins chip and Super Admin's Plugins tab hold it, and read a plugin's state
-// with `failingPlugins` and `pluginState`, so the one rule (failed wins over changed; a failure counts only while it is
-// a running host's current one) is written once.
+// The owner's live view of plugins and Apply (`@earendil-works/p4-control.plugins`, target §21): what every plugin is,
+// what is changed, what fails now on each host that runs, the last apply as the base recorded it (history), and
+// `apply()`. Data only, promised through `/v1`: the chrome's Plugins chip and Super Admin's Plugins tab hold it, and
+// read a plugin's state with `failingPlugins` and `pluginState`, so the one rule (failed wins over changed; a failure
+// counts only while it is a running host's current one) is written once.
 
 import {
 	arr,
@@ -144,7 +144,10 @@ export const ControlPlugins = controlPlugin.remote("plugins", {
 	},
 });
 
-/** The plugins failing now on some host that runs (`control.plugins`' `failures`); the last apply is not read. */
+/**
+ * The plugins failing now on some host that runs (`@earendil-works/p4-control.plugins`' `failures`); the last apply is
+ * not read.
+ */
 export function failingPlugins(failures: readonly HostFailures[]): ReadonlySet<PluginName> {
 	const failing = new Set<PluginName>();
 	for (const { failed } of failures) for (const { plugin } of failed) failing.add(plugin);

@@ -1,8 +1,8 @@
 // The harness plugin's shared names (`contract.ts`, target §9, §6): a conversation's key is Durable's id as decimal
 // text, the main conversation's is the root's; a location names a machine and a full folder path, which its schema
-// checks; an input by an author is its sender block and its text, placed as a harness.input entry; the sender block
-// escapes every value and orders its attributes per kind; readers take the author from the entry and drop the block by
-// position.
+// checks; an input by an author is its sender block and its text, placed as a @earendil-works/p4-harness.input entry;
+// the sender block escapes every value and orders its attributes per kind; readers take the author from the entry and
+// drop the block by position.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -64,7 +64,7 @@ describe("an input's author", () => {
 });
 
 describe("an input's draft", () => {
-	it("is the sender block, then the text, placed as a harness.input entry with the author", () => {
+	it("is the sender block, then the text, placed as a @earendil-works/p4-harness.input entry with the author", () => {
 		const author = { kind: "person", person: ids.person("p1"), name: "Anna" } as const;
 		assert.deepEqual(
 			inputDraft(author, "check the build"),
@@ -76,7 +76,7 @@ describe("an input's draft", () => {
 				],
 				entry: { kind: INPUT_ENTRY, data: { author } },
 			},
-			"the draft: the sender block, the text, a harness.input entry",
+			"the draft: the sender block, the text, a @earendil-works/p4-harness.input entry",
 		);
 	});
 });
@@ -105,7 +105,7 @@ describe("the sender block", () => {
 });
 
 describe("reading an input", () => {
-	it("takes the author from a harness.input entry or a queued input's entry, none from any other", () => {
+	it("takes the author from a @earendil-works/p4-harness.input entry or a queued input's entry, none from any other", () => {
 		const author = { kind: "person", person: ids.person("p1"), name: "Anna" } as const;
 		assert.deepEqual(inputAuthor(inputDraft(author, "hi").entry), author);
 		assert.deepEqual(inputAuthor({ kind: INPUT_ENTRY, data: { author } }), author);

@@ -46,7 +46,10 @@ const on = (machine: string): SessionDefaults => ({
 
 /** A plain workspace `name` below `parent`. */
 const plain = (name: string, parent: WorkspaceId) =>
-	s.n.things.makeWorkspace({ kind: ids.kind("things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+	s.n.things.makeWorkspace(
+		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
+		context,
+	);
 
 /** Session `name` below `parent`, its defaults' location moved to `machine` (written as the store, unchecked). */
 async function workingOn(

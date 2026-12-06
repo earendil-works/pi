@@ -1,8 +1,8 @@
 // The session's own view and the extension points' one entry per name (ERNDL-1267 tests 12, 13 and 15): a session opens
-// in `transcript.session` (`?view=transcript.session`, with the chrome): its transcript above its composer, an answer's
-// Quote into it for a reader who may write and none for one who may not (Super Admin's tab comes with ERNDL-1274,
-// which builds Super Admin); a second plugin's card for a tool name and renderer for an entry kind are reported, the
-// first by plugin name kept.
+// in `@earendil-works/p4-transcript.session` (`?view=@earendil-works/p4-transcript.session`, with the chrome): its
+// transcript above its composer, an answer's Quote into it for a reader who may write and none for one who may not
+// (Super Admin's tab comes with ERNDL-1274, which builds Super Admin); a second plugin's card for a tool name and
+// renderer for an entry kind are reported, the first by plugin name kept.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -41,7 +41,7 @@ const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 describe("the session's own view", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [PHONE, DESKTOP]) {
-		it(`opens for ?view=transcript.session (${viewport.phone ? "phone" : "desktop"})`, async () => {
+		it(`opens for ?view=@earendil-works/p4-transcript.session (${viewport.phone ? "phone" : "desktop"})`, async () => {
 			let pi = PI_WORKSPACE;
 			let session = ids.session("");
 			const page = await openPage(
@@ -67,7 +67,7 @@ describe("the session's own view", { skip: BROWSER_SKIP }, () => {
 				context,
 			);
 			try {
-				await page.open(pathTo([pi, session], "?view=transcript.session"));
+				await page.open(pathTo([pi, session], "?view=@earendil-works/p4-transcript.session"));
 				await page.browser.wait(`document.querySelector("[data-transcript-session] [data-composer]") !== null`);
 				await page.browser.wait(
 					`document.querySelector("[data-transcript-session] [data-transcript-edge='start']") !== null`,
@@ -163,7 +163,7 @@ async function annaWithSessions(...names: readonly string[]) {
 		sessions,
 		asAnna,
 		/** The view of `session`, by its full path. */
-		view: (session: SessionId) => pathTo([pi, session], "?view=transcript.session"),
+		view: (session: SessionId) => pathTo([pi, session], "?view=@earendil-works/p4-transcript.session"),
 		/** Appends a finished answer of `text` at `at` to `session`'s main conversation. */
 		answer: (session: SessionId, text: string, at: number) =>
 			page.server.host.root(
@@ -186,7 +186,7 @@ async function annaWithSessions(...names: readonly string[]) {
 			}),
 		/** Goes to `session`'s view in the same document (a history entry), the page's views kept held. */
 		go: async (session: SessionId) => {
-			const path = pathTo([pi, session], "?view=transcript.session");
+			const path = pathTo([pi, session], "?view=@earendil-works/p4-transcript.session");
 			await page.browser.evaluate(
 				`void history.pushState({ p4entry: crypto.randomUUID() }, "", ${JSON.stringify(path)})`,
 			);

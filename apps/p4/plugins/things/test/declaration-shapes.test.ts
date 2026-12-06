@@ -1,6 +1,6 @@
 // Declaration shapes the docs teach, against p4's types, so an example that stops compiling fails the check
-// (the step-5 review's probe): a kind implementing an interface with `ticks: {}`, a worker part reading a registry from a
-// host-lifetime object's `self`, workspace kinds without `version`, and a page make of a workspace through Make.
+// (the step-5 review's probe): a kind implementing an interface with `ticks: {}`, a worker part reading a registry from
+// a host-lifetime object's `self`, workspace kinds without `version`, and a page make of a workspace through Make.
 
 import assert from "node:assert/strict";
 import { it } from "node:test";
@@ -24,11 +24,11 @@ import {
 import { ids } from "@earendil-works/p4/v1/testing";
 import { thingHarness } from "@earendil-works/p4/v1/worker";
 
-const codingPlugin = plugin("coding");
+const codingPlugin = plugin("@earendil-works/p4-coding");
 
-const environmentsPlugin = plugin("environments");
+const environmentsPlugin = plugin("@earendil-works/p4-environments");
 
-const providersPlugin = plugin("providers");
+const providersPlugin = plugin("@earendil-works/p4-providers");
 
 const label = (key: string) => ({ namespace: "t", key, params: [] });
 const MachineV1 = environmentsPlugin.interface("machine", {
@@ -50,7 +50,7 @@ const MachineEnvs = environmentsPlugin.registry<readonly Env[], ReadonlyMap<stri
 export const worker = defineFacet((host, self) => {
 	thingHarness(self, ThisDevice);
 	self.contribute(MachineEnvs, [{ kind: ThisDevice.name, env: async () => "" }]);
-	contribute(host, "environments.machine-part", (part) => {
+	contribute(host, "@earendil-works/p4-environments.machine-part", (part) => {
 		const envs = part.registry(MachineEnvs);
 		thingHarness(part, MachineV1, (things) => ({
 			namespace: { name: "m", description: String(things.filter((h) => envs.value.has(h.kind)).length) },
@@ -71,7 +71,7 @@ export const OpenAI = providersPlugin.thing("openai", {
 export const Project = codingPlugin.workspace("project", {
 	leaf: false,
 	makers: "people",
-	madeIn: [ids.kind("coding.coding")],
+	madeIn: [ids.kind("@earendil-works/p4-coding.coding")],
 	input: obj({ folder: str(), machine: opt(str()) }),
 	defaultTicks: { everyone: [makeTick(ThisDevice), "link", "hide", "rename"] },
 	showsPeople: true,
@@ -94,6 +94,12 @@ export async function start(ws: Reference<typeof Workspace>, ctx: Context) {
 it("declares the docs' kinds, interfaces and workspace kinds as written", () => {
 	assert.deepEqual(
 		[ThisDevice.name, OpenAI.name, Project.name, Coding.name, typeof start],
-		["environments.this-device", "providers.openai", "coding.project", "coding.coding", "function"],
+		[
+			"@earendil-works/p4-environments.this-device",
+			"@earendil-works/p4-providers.openai",
+			"@earendil-works/p4-coding.project",
+			"@earendil-works/p4-coding.coding",
+			"function",
+		],
 	);
 });

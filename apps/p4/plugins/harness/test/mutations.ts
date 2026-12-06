@@ -22,7 +22,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a conversation key is the harness's own brand",
 		file: `${H}/contract.ts`,
-		find: 'export type ConversationKey = Brand<string, "harness.conversation">;',
+		find: 'export type ConversationKey = Brand<string, "@earendil-works/p4-harness.conversation">;',
 		replace: 'export type ConversationKey = Brand<string, "conversation">;',
 		tests: [`${H}/test/contract.test.ts`],
 		types: true,
@@ -926,12 +926,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "one publication per extension at open",
 	},
 	{
-		rule: "ERNDL-1485: a submit places the input as a harness.input entry with its author",
+		rule: "ERNDL-1485: a submit places the input as a @earendil-works/p4-harness.input entry with its author",
 		file: `${H}/runtime.ts`,
 		find: "target.submit({ ...inputDraft(author, text), requestId }",
 		replace: 'target.submit({ type: "input", content: inputDraft(author, text).content, requestId }',
 		tests: SENDERS,
-		fails: "placed as harness.input with its author, the block first",
+		fails: "placed as @earendil-works/p4-harness.input with its author, the block first",
 	},
 	{
 		rule: "ERNDL-1485: the model reads the sender block before the text",
@@ -939,7 +939,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: '\t\t\t{ type: "text", text: senderText(author) },\n',
 		replace: "",
 		tests: [...CONTRACT, ...SENDERS],
-		fails: "the draft: the sender block, the text, a harness.input entry",
+		fails: "the draft: the sender block, the text, a @earendil-works/p4-harness.input entry",
 	},
 	{
 		rule: "ERNDL-1485: the sender block escapes every value",

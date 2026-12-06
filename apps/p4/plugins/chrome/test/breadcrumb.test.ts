@@ -16,35 +16,35 @@ const CRUMBS = `[...document.querySelectorAll("[data-crumbs] [data-crumb], [data
 describe("the breadcrumb", { skip: BROWSER_SKIP }, () => {
 	it("is the address's path rows, a present crumb going to its workspace, keeping the app at or below its root", async () => {
 		await chromePage("anna", async (page, { pi, A, C }) => {
-			await page.open(pathTo([pi, A, C], "?app=test-app.app"));
+			await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
 			await page.browser.wait(`${CRUMBS} === "(Pi) / App / Child"`);
 			await page.browser.click(`[data-crumbs] [data-crumb="${A}"]`);
-			await at(page, pathTo([pi, A], "?app=test-app.app"));
+			await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
 			await page.browser.wait(`${CRUMBS} === "(Pi) / App"`);
 		});
 	});
 
 	it("names no choice above the app's root, and keeps a global app on every crumb", async () => {
 		await chromePage("anna", async (page, { pi, A, N, M }) => {
-			await page.open(pathTo([pi, A, N, M], "?app=test-app.nested"));
+			await page.open(pathTo([pi, A, N, M], "?app=p4-test-app.nested"));
 			await page.browser.wait(`${CRUMBS} === "(Pi) / App / Nested / Inner"`);
 			await page.browser.click(`[data-crumbs] [data-crumb="${N}"]`);
-			await at(page, pathTo([pi, A, N], "?app=test-app.nested"));
-			await page.open(pathTo([pi, A, N, M], "?app=test-app.nested"));
+			await at(page, pathTo([pi, A, N], "?app=p4-test-app.nested"));
+			await page.open(pathTo([pi, A, N, M], "?app=p4-test-app.nested"));
 			await page.browser.wait(`${CRUMBS} === "(Pi) / App / Nested / Inner"`);
 			// Above N, the nested app's root: no choice named, so A's own app draws there.
 			await page.browser.click(`[data-crumbs] [data-crumb="${A}"]`);
-			await at(page, pathTo([pi, A], "?app=test-app.app"));
-			await page.open(pathTo([pi, A, N, M], "?app=test-app.global"));
+			await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
+			await page.open(pathTo([pi, A, N, M], "?app=p4-test-app.global"));
 			await page.browser.wait(`${CRUMBS} === "(Pi) / App / Nested / Inner"`);
 			await page.browser.click(`[data-crumbs] [data-crumb="${A}"]`);
-			await at(page, pathTo([pi, A], "?app=test-app.global"));
+			await at(page, pathTo([pi, A], "?app=p4-test-app.global"));
 		});
 	});
 
 	it("names a guest's inert ancestors as text, never a button", async () => {
 		await chromePage("kim", async (page, { pi, A, C }) => {
-			await page.open(pathTo([pi, A, C], "?app=test-app.app"));
+			await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
 			await page.browser.wait(`${CRUMBS} === "(Pi) / (App) / Child"`);
 			assert.equal(
 				await page.browser.evaluate(`document.querySelector("[data-crumbs] button[data-crumb-inert]") === null`),
@@ -60,10 +60,10 @@ describe("the breadcrumb", { skip: BROWSER_SKIP }, () => {
 	it("ends with a person's or a thing's name, and is hidden at home", async () => {
 		await chromePage("anna", async (page, { pi, A }, writes) => {
 			const pat = await writes.person("Pat");
-			await page.open(pathTo([pi, A], `/p/${pat}?view=things.person`));
+			await page.open(pathTo([pi, A], `/p/${pat}?view=@earendil-works/p4-things.person`));
 			await page.browser.wait(`${CRUMBS} === "(Pi) / App / Pat"`);
 			const plans = await writes.thing("Plans");
-			await page.open(pathTo([pi, A], `/t/${plans}?view=notes.notes`));
+			await page.open(pathTo([pi, A], `/t/${plans}?view=@earendil-works/p4-notes.notes`));
 			await page.browser.wait(`${CRUMBS} === "(Pi) / App / Plans"`);
 			await page.open("/");
 			await page.browser.wait(`document.querySelector("[data-app]") !== null`);
@@ -78,7 +78,7 @@ describe("the breadcrumb", { skip: BROWSER_SKIP }, () => {
 			await writes.rename(A, long("App"));
 			await writes.rename(N, long("Nested"));
 			await writes.rename(M, long("Inner"));
-			await page.open(pathTo([pi, A, N, M], "?view=test-app.wide"));
+			await page.open(pathTo([pi, A, N, M], "?view=p4-test-app.wide"));
 			await page.browser.wait(`document.querySelectorAll("[data-crumbs] [data-crumb]").length === 3`);
 			const crumbs = await page.browser.evaluate<{ width: number; hit: boolean; text: number }[]>(`(() => {
 				const nav = document.querySelector("[data-crumbs]").getBoundingClientRect();

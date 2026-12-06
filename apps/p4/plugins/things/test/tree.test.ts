@@ -60,7 +60,10 @@ afterEach(() => w.close(context));
 
 /** A plain workspace named `name` under `parent`, made by `by`. */
 function plain(parent: WorkspaceId, name: string, by: Source = BY) {
-	return store.makeWorkspace({ kind: ids.kind("things.plain"), workspace: parent, name, input: {}, by }, context);
+	return store.makeWorkspace(
+		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by },
+		context,
+	);
 }
 
 /** A board named `name` in `workspace`, made by `by`. */
@@ -105,13 +108,13 @@ describe("the tree", () => {
 		const roots = (await store.workspaces.children.page({ parent: NO_PARENT }, 10, context)).items;
 		assert.deepEqual(
 			roots.map(({ workspace, kind, name }) => [workspace, kind, name]),
-			[[pi, "things.pi", "Pi"]],
+			[[pi, "@earendil-works/p4-things.pi", "Pi"]],
 		);
 		const team = await plain(pi, "Team");
 		const [row] = (await store.workspaces.one.page({ workspace: team }, 1, context)).items;
 		assert.deepEqual(row, {
 			workspace: team,
-			kind: ids.kind("things.plain"),
+			kind: ids.kind("@earendil-works/p4-things.plain"),
 			name: "Team",
 			view: "",
 			parent: pi,
@@ -213,7 +216,7 @@ describe("making and deleting a thing", () => {
 			(hooks) => hooks.includes(`deleted ${thing}`),
 		);
 		await eventually(
-			() => w.runs("things.retire"),
+			() => w.runs("@earendil-works/p4-things.retire"),
 			(count) => count === 0,
 		);
 	});
@@ -331,7 +334,7 @@ describe("a fixed thing", () => {
 			context,
 		);
 		const below = await store.makeWorkspace(
-			{ kind: ids.kind("things.plain"), name: "Below", workspace: crew, input: {}, by },
+			{ kind: ids.kind("@earendil-works/p4-things.plain"), name: "Below", workspace: crew, input: {}, by },
 			context,
 		);
 		const board = String(w.rows("links").find((link) => link.workspace === crew)?.thing);

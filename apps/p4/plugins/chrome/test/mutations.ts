@@ -106,7 +106,7 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/top-bar-slot.test.ts`],
 	},
 	{
-		rule: "a person who isn't an owner never holds control.plugins",
+		rule: "a person who isn't an owner never holds @earendil-works/p4-control.plugins",
 		file: `${C}/plugins-chip.tsx`,
 		find: "useHeld(ControlPlugins, owner ? {} : undefined)",
 		replace: "useHeld(ControlPlugins, me === undefined ? undefined : {})",
@@ -653,7 +653,8 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "[data-view-sheet]",
 	},
 	// No rule for "the view a View sheet was asked for on is kept while it opens": equivalent (a view change changes the
-	// address, whose navigation ends an opening; with nothing left to offer the effect runs again and closes it once open).
+	// address, whose navigation ends an opening; with nothing left to offer the effect runs again and closes it once
+	// open).
 	{
 		rule: "ERNDL-1254 phone: a View sheet stays while the page's view stays",
 		file: `${C}/phone-bar.tsx`,
@@ -762,7 +763,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (at === nearest) return [rootEntry(app, row, current)];",
 		replace: "if (at === nearest && row.present) return [rootEntry(app, row, current)];",
 		tests: [`${C}/test/workspace-switcher.test.ts`],
-		fails: "test-app.app@",
+		fails: "p4-test-app.app@",
 	},
 	{
 		rule: "ERNDL-1409 the outer of two roots of one app on the path opens at its own address",
@@ -778,7 +779,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\tif (!row.present) return [];\n",
 		replace: "",
 		tests: [`${C}/test/workspace-switcher.test.ts`],
-		fails: "test-app.global@",
+		fails: "p4-test-app.global@",
 	},
 	{
 		rule: "ERNDL-1409 an inert outer root another reader root reaches stays listed inside the inner app",
@@ -786,7 +787,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "const listed = new Set(here.map(({ root }) => root.workspace));",
 		replace: "const listed = new Set(path.map(({ workspace }) => workspace));",
 		tests: [`${C}/test/workspace-switcher.test.ts`],
-		fails: "test-app.app@",
+		fails: "p4-test-app.app@",
 	},
 	{
 		rule: "ERNDL-1409 the desktop switcher's entries are links to their destinations",
@@ -839,7 +840,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (entries.length === 1)",
 		replace: "if (entries.length >= 1)",
 		tests: [`${C}/test/workspace-switcher.test.ts`],
-		fails: "group:test-app.nested=Nested:Nested place,Second place",
+		fails: "group:p4-test-app.nested=Nested:Nested place,Second place",
 	},
 	{
 		rule: "ERNDL-1507 Apps lists the one-place apps on the path before the global apps",
@@ -861,7 +862,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "const onPath = (path ?? []).flatMap(",
 		replace: "const onPath = ([] as readonly PathRow[]).flatMap(",
 		tests: [`${C}/test/workspace-switcher.test.ts`],
-		fails: "test-app.global@ test-app.app@",
+		fails: "p4-test-app.global@ p4-test-app.app@",
 	},
 	{
 		rule: "ERNDL-1409 the switcher reaches the roots below the reader's roots",
@@ -869,7 +870,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "const under = (rows ?? []).map(",
 		replace: "const under = ([] as NonNullable<typeof rows>).map(",
 		tests: [`${C}/test/workspace-switcher.test.ts`],
-		fails: "test-app.nested@",
+		fails: "p4-test-app.nested@",
 	},
 	{
 		rule: "ERNDL-1409 an inert root reached opens the reader's own root inside the app",

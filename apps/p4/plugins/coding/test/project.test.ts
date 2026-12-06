@@ -90,7 +90,10 @@ describe("the project kind", () => {
 		const coding = await starterCoding(s.n.things, s.n.pi, context);
 		const p3 = await make(Project.name, coding, "p3", { folder: "/home/anna/p3-things", model });
 		const { row, values } = await defaultsOf(p3);
-		assert.deepEqual([row?.kind, row?.name, row?.fixed, row?.linkCount], ["sessions.defaults", "Defaults", 1, 1]);
+		assert.deepEqual(
+			[row?.kind, row?.name, row?.fixed, row?.linkCount],
+			["@earendil-works/p4-sessions.defaults", "Defaults", 1, 1],
+		);
 		assert.deepEqual(values, {
 			model,
 			location: { machine: await device(), folder: "/home/anna/p3-things" },
@@ -104,7 +107,12 @@ describe("the project kind", () => {
 			within("Pi's defaults", context),
 		);
 		const store = await s.n.host.get(DefaultsStore, {}, context);
-		const above = { model, location: null, shared: false, opensWith: ids.view("transcript.session") };
+		const above = {
+			model,
+			location: null,
+			shared: false,
+			opensWith: ids.view("@earendil-works/p4-transcript.session"),
+		};
 		await store.set({ sessionDefaults: ids.thing(pi, SessionDefaultsKind), defaults: above }, context);
 		const plain = await defaultsOf(await make(Project.name, coding, "plain", { folder: "/plain" }));
 		assert.deepEqual(plain.values, { ...above, location: { machine: await device(), folder: "/plain" } });

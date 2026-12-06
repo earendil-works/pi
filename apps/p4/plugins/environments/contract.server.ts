@@ -5,10 +5,10 @@
 // not use it (`machineAnswer` reads that answer as the rule does: none for a thing that is no machine). A session's
 // start location and `requires`, a move, the machine picker (`Machines`) and later Files and Terminals ask it. And a
 // machine's host on the server (target §7, §19): the interface's owner keeps a registry keyed by kind (`MachineHosts`,
-// `environments.hosts`, served in `hosts.ts`): each machine kind's server facet contributes its connector.
-// `reachMachine` finds a machine's host as the server reaches it in a workspace: its kind from the server's answer
-// there, then that kind's connector. A connection never enters the machine interface: a remote reference carries data,
-// not handles. Built for the backup's folder target; Files and Terminals add their parts (names, staged uploads,
+// `@earendil-works/p4-environments.hosts`, served in `hosts.ts`): each machine kind's server facet contributes its
+// connector. `reachMachine` finds a machine's host as the server reaches it in a workspace: its kind from the server's
+// answer there, then that kind's connector. A connection never enters the machine interface: a remote reference carries
+// data, not handles. Built for the backup's folder target; Files and Terminals add their parts (names, staged uploads,
 // terminals) with ERNDL-1262.
 
 import {
@@ -46,7 +46,9 @@ export async function machineAnswer(
 	return answer !== null && answer.implements === MachineV1.name ? answer : undefined;
 }
 
-/** The tick the machine rule asks of `caller`: Use of a person, Work of an agent; none of the server (it always may). */
+/**
+ * The tick the machine rule asks of `caller`: Use of a person, Work of an agent; none of the server (it always may).
+ */
 export function machineTick(caller: Caller): "use" | "work" | undefined {
 	switch (caller.kind) {
 		case "person":

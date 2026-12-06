@@ -1699,7 +1699,7 @@ describe("views and what a commit removes or redeclares", () => {
 			migrate: () => ({ answeredAt: ids.epochMs(0) }),
 		});
 		kinds.catalog = probeKinds(
-			[testNames.workspace("session", { leaf: true, makers: "anyone", input: obj({}), summary: next })],
+			[testNames.workspace("view-session", { leaf: true, makers: "anyone", input: obj({}), summary: next })],
 			[Pinned, ReadAt],
 		).catalog;
 		// What the store's workspace kinds' handler does: the summaries judged, the catalog built again.

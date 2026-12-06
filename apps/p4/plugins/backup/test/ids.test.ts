@@ -1,6 +1,7 @@
 // The backup plugin's ids: its own brands (contract.ts) are named `backup.<noun>`, so another plugin's id of the same
-// noun (a providers device id) never passes for one of backup's; the folder target reaches a machine by its `MachineId`. Checked by the type check (an unused
-// `@ts-expect-error` fails `npm run check`); at run time an id is the text it was made from.
+// noun (a providers device id) never passes for one of backup's; the folder target reaches a machine by its
+// `MachineId`. Checked by the type check (an unused `@ts-expect-error` fails `npm run check`); at run time an id is the
+// text it was made from.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -9,7 +10,7 @@ import type { BackupTargetId, CopyId, DeviceId, UploadId } from "../contract.ts"
 import type { MachineReach } from "../folder.ts";
 
 /** Another plugin's device id, named as that plugin names its own brands. */
-type OtherDevice = Brand<string, "providers.device">;
+type OtherDevice = Brand<string, "@earendil-works/p4-providers.device">;
 
 /** Takes one of backup's device ids. */
 const backupDevice = (device: DeviceId) => device;

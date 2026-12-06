@@ -29,7 +29,7 @@ async function people(w: PageWorld): Promise<{ kids: GroupId; leo: PersonId; els
 	await w.hide({ kind: "party", party: { kind: "person", person: ids.person(leo) } });
 	const elsewhere = await w.store((store, ctx) =>
 		store.makeWorkspace(
-			{ kind: ids.kind("things.plain"), workspace: w.pi, name: "Elsewhere", input: {}, by: BY },
+			{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: w.pi, name: "Elsewhere", input: {}, by: BY },
 			ctx,
 		),
 	);
@@ -74,7 +74,7 @@ describe("Who is here", { skip: BROWSER_SKIP }, () => {
 			// is no longer offered: the store refuses the put-in at its turn, and the sheet says why.
 			const sub = await w.store((store, ctx) =>
 				store.makeWorkspace(
-					{ kind: ids.kind("things.plain"), workspace: w.team, name: "Sub", input: {}, by: BY },
+					{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: w.team, name: "Sub", input: {}, by: BY },
 					ctx,
 				),
 			);
@@ -277,7 +277,8 @@ describe("the Guests group in Who is here (no Take out trap)", { skip: BROWSER_S
 				await w.page.browser.click(`[data-things-invite-role="guest"]`);
 				await w.page.browser.click("[data-things-invite-go]");
 				await w.shows("[data-things-invite-guests-out]");
-				// Guests put back, then the link refused for another reason (a note over 200): the failure shows, the card goes.
+				// Guests put back, then the link refused for another reason (a note over 200): the failure shows, the card
+				// goes.
 				await w.page.browser.type("[data-things-invite-note]", "x".repeat(201));
 				await w.page.browser.click("[data-things-invite-go]");
 				await w.shows("[data-things-error]");

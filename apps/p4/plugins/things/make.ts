@@ -19,9 +19,9 @@
 // its plugin refuses it; another plugin's reload doesn't), the tree's rules (the parent and every workspace above it
 // there, a leaf holds no workspaces, `madeIn`, one nearest-stacking thing per workspace) and the workspace kind's
 // requirements (`requires.ts`). When a `making` throws or the commit is refused, every part whose `making` started has
-// its kind's `deleted` run as the lifecycle's `things.retire` job (started under the store's own context, so a
-// cancelled call still clears what it prepared); a part whose `making` never started clears nothing, and no `made`
-// runs.
+// its kind's `deleted` run as the lifecycle's `@earendil-works/p4-things.retire` job (started under the store's own
+// context, so a cancelled call still clears what it prepared); a part whose `making` never started clears nothing, and
+// no `made` runs.
 
 import {
 	type Ctx,
@@ -247,9 +247,9 @@ function answerOf(target: MakeTarget, answer: WorkspaceMakingAnswer): Prepared {
 }
 
 /**
- * Runs `part`'s `making` with `args`, written down first (its `things.making` job) and only while its registration is
- * the one the make read (a changed one refuses the make before anything was prepared: no `deleted`). Answers what it
- * answered.
+ * Runs `part`'s `making` with `args`, written down first (its `@earendil-works/p4-things.making` job) and only while
+ * its registration is the one the make read (a changed one refuses the make before anything was prepared: no
+ * `deleted`). Answers what it answered.
  */
 async function prepare(
 	store: MakeStore,
@@ -259,7 +259,8 @@ async function prepare(
 ): Promise<WorkspaceMakingAnswer> {
 	const making = part.hooks?.making;
 	if (making === undefined) return undefined;
-	// Both sorts share `things.making`; only an ordinary Thing (no `parent` argument) may acquire secrets before commit.
+	// Both sorts share `@earendil-works/p4-things.making`; only an ordinary Thing (no `parent` argument) may acquire
+	// secrets before commit.
 	await store.pending.begin({ ...part.make, makes: args.parent === undefined ? "thing" : "workspace" }, ctx);
 	unchanged(store, part);
 	part.started = true;

@@ -20,8 +20,8 @@ async function tiles(page: OpenedPage, expected: string): Promise<void> {
 }
 
 /**
- * The test plugin drawing the tiles, and a second global app (the test app's `test-app.global` is home's, left out at
- * home as the switcher leaves it out).
+ * The test plugin drawing the tiles, and a second global app (the test app's `p4-test-app.global` is home's, left out
+ * at home as the switcher leaves it out).
  */
 const PLUGINS = ["test/plugins/test-tiles", "test/plugins/test-home"];
 
@@ -33,8 +33,8 @@ describe("the app tiles", { skip: BROWSER_SKIP }, () => {
 			await chromePage(
 				"anna",
 				async (page, { pi, A, N }) => {
-					await page.open("/?app=test-tiles.app");
-					await tiles(page, `test-home.launcher@ test-app.app@${A} test-app.nested@${N}`);
+					await page.open("/?app=p4-test-tiles.app");
+					await tiles(page, `p4-test-home.launcher@ p4-test-app.app@${A} p4-test-app.nested@${N}`);
 					// Each tile: the app's title, an anchored app's root by its workspace's name.
 					assert.equal(
 						await page.browser.evaluate(`document.querySelector('[data-app-tile-root="${N}"]').textContent`),
@@ -44,10 +44,10 @@ describe("the app tiles", { skip: BROWSER_SKIP }, () => {
 						await page.browser.evaluate(
 							`document.querySelector('[data-app-tile-root="${A}"]').getAttribute("href")`,
 						),
-						pathTo([pi, A], "?app=test-app.app"),
+						pathTo([pi, A], "?app=p4-test-app.app"),
 					);
 					await page.browser.click(`[data-app-tile-root="${A}"]`);
-					await at(page, pathTo([pi, A], "?app=test-app.app"));
+					await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
 					assert.deepEqual(page.browser.errors, []);
 				},
 				{ viewport, plugins: PLUGINS },
@@ -59,13 +59,16 @@ describe("the app tiles", { skip: BROWSER_SKIP }, () => {
 		await chromePage(
 			"anna",
 			async (page, { pi, A, N }) => {
-				await page.open(pathTo([pi, A, N], "?app=test-tiles.app"));
-				await tiles(page, `test-app.app@${A} test-app.nested@${N} test-app.global@ test-home.launcher@`);
+				await page.open(pathTo([pi, A, N], "?app=p4-test-tiles.app"));
+				await tiles(
+					page,
+					`p4-test-app.app@${A} p4-test-app.nested@${N} p4-test-app.global@ p4-test-home.launcher@`,
+				);
 				assert.equal(
 					await page.browser.evaluate(
-						`document.querySelector('[data-app-tile="test-home.launcher"]').getAttribute("href")`,
+						`document.querySelector('[data-app-tile="p4-test-home.launcher"]').getAttribute("href")`,
 					),
-					pathTo([pi, A, N], "?app=test-home.launcher"),
+					pathTo([pi, A, N], "?app=p4-test-home.launcher"),
 				);
 			},
 			{ plugins: PLUGINS },
@@ -76,8 +79,8 @@ describe("the app tiles", { skip: BROWSER_SKIP }, () => {
 		await chromePage(
 			"kim",
 			async (page, { A }) => {
-				await page.open("/?app=test-tiles.app");
-				await tiles(page, `test-home.launcher@ test-app.app@${A}`);
+				await page.open("/?app=p4-test-tiles.app");
+				await tiles(page, `p4-test-home.launcher@ p4-test-app.app@${A}`);
 			},
 			{ plugins: PLUGINS },
 		);

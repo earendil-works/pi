@@ -1,6 +1,6 @@
-// The native filesystem implementation of the built-in `secrets.file` kind: key generation, storage, validation and
-// retrieval. Secret values and ciphertext never enter the file vault.
-// This implementation relies on POSIX filesystem protections; Windows needs equivalent ACL or native key protection.
+// The native filesystem implementation of the built-in `@earendil-works/p4-secrets.file` kind: key generation, storage,
+// validation and retrieval. Secret values and ciphertext never enter the file vault. This implementation relies on
+// POSIX filesystem protections; Windows needs equivalent ACL or native key protection.
 
 import { createHash, randomFillSync } from "node:crypto";
 import { constants, type Stats } from "node:fs";

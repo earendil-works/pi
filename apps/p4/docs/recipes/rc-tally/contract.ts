@@ -1,8 +1,8 @@
-// The tally kind (`tally.tally`): a number people and agents count up, with a goal. Anyone, people and agents, may make
-// one, starting at an optional count. Read sees the count and the goal and hears each count; Count adds and includes
-// Read; Edit (people) sets the goal and includes Read. A new link starts with Count for everyone and the agents; a
-// share's guests read. Also the last count a person saw (a rising mark) and a note entry kind for transcripts. Data
-// only: every facet imports it.
+// The tally kind (`@earendil-works/p4-tally.tally`): a number people and agents count up, with a goal. Anyone, people
+// and agents, may make one, starting at an optional count. Read sees the count and the goal and hears each count; Count
+// adds and includes Read; Edit (people) sets the goal and includes Read. A new link starts with Count for everyone and
+// the agents; a share's guests read. Also the last count a person saw (a rising mark) and a note entry kind for
+// transcripts. Data only: every facet imports it.
 import { type IdOf, int, method, obj, opt, str } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 import { tallyPlugin } from "./plugin.ts";
@@ -14,7 +14,7 @@ export const Counted = obj({ count: int() });
 export const TallyKind = tallyPlugin.thing("tally", {
 	version: 1,
 	makers: "anyone",
-	views: ["tally.tally"],
+	views: [tallyPlugin.view("tally")],
 	state: { count: int(), goal: int() },
 	methods: {
 		/** Adds `by` to the count; answers the new count. */

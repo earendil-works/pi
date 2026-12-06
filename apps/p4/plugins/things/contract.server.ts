@@ -235,9 +235,9 @@ export const GroupMemberRow = obj({ group: GroupId, person: PersonId, source: So
 /**
  * What a caller gets for one thing they are let in on: its kind, its ticks (sorted), the version of the kind's contract
  * they were read at, how far above it is linked, its name, the interface its kind implements (`""`: none; a workspace's
- * own: none, its kind is `things.workspace`'s contract, target §7, §8); on a workspace's own thing also the workspaces
- * above it the caller is present in (item 96) and what they may make there (`makes`, target §8). An archived workspace
- * gives nobody anything: it is no workspace of the World's until restored.
+ * own: none, its kind is `@earendil-works/p4-things.workspace`'s contract, target §7, §8); on a workspace's own thing
+ * also the workspaces above it the caller is present in (item 96) and what they may make there (`makes`, target §8). An
+ * archived workspace gives nobody anything: it is no workspace of the World's until restored.
  */
 export const Answer = obj({
 	kind: KindName,
@@ -435,22 +435,24 @@ export const ThingsStore = thingsPlugin.local("store", {
 		),
 		/**
 		 * Archives workspace `workspace`, a live one right below `parent`, with everything live below it (`archived`), or
-		 * restores `workspace`, archived below `parent`, the nearest live workspace above it: what its archive took, and each
-		 * archived workspace between with what is at it (target §8, `archive.ts`). One commit either way; an archived
-		 * one archived again, or a live one restored, changes nothing. With `caller` (`Workspace.archiveWorkspace`'s, not
-		 * the server), Link in `parent` checked in the same operation as the write. Answers whether it is archived after.
+		 * restores `workspace`, archived below `parent`, the nearest live workspace above it: what its archive took, and
+		 * each archived workspace between with what is at it (target §8, `archive.ts`). One commit either way; an
+		 * archived one archived again, or a live one restored, changes nothing. With `caller`
+		 * (`Workspace.archiveWorkspace`'s, not the server), Link in `parent` checked in the same operation as the write.
+		 * Answers whether it is archived after.
 		 */
 		setArchived: method(
 			obj({ parent: WorkspaceId, workspace: WorkspaceId, archived: bool(), caller: opt(Caller) }),
 			obj({ archived: bool() }),
 		),
 		/**
-		 * Moves workspace `workspace`, a live one right below `parent`, with everything below it (archived lines included)
-		 * to right below `to`, in one commit (target §8, `TreeWrites.moveWorkspace`): its line's parent and every path
-		 * text at and below it rewritten; the uses of groups managed by a workspace it leaves (above it and not above `to`)
-		 * at and below it removed (put-ins, tick rows, invites). Checked at the commit: `to` live, holding workspaces, one
-		 * its kind's `madeIn` names, not it nor below it; with `caller` (`Workspace.moveWorkspace`'s, not the server) Link
-		 * in `parent` and in `to`. Answers how many group uses it removed.
+		 * Moves workspace `workspace`, a live one right below `parent`, with everything below it (archived lines
+		 * included) to right below `to`, in one commit (target §8, `TreeWrites.moveWorkspace`): its line's parent and
+		 * every path text at and below it rewritten; the uses of groups managed by a workspace it leaves (above it and
+		 * not above `to`) at and below it removed (put-ins, tick rows, invites). Checked at the commit: `to` live,
+		 * holding workspaces, one its kind's `madeIn` names, not it nor below it; with `caller`
+		 * (`Workspace.moveWorkspace`'s, not the server) Link in `parent` and in `to`. Answers how many group uses it
+		 * removed.
 		 */
 		moveWorkspace: method(
 			obj({ parent: WorkspaceId, workspace: WorkspaceId, to: WorkspaceId, caller: opt(Caller) }),
@@ -484,7 +486,9 @@ export const ThingsStore = thingsPlugin.local("store", {
 		 * restored).
 		 */
 		renameWorkspace: method(obj({ parent: WorkspaceId, workspace: WorkspaceId, name: str({ min: 1, max: 200 }) })),
-		/** Sets the view `workspace`, a live workspace right below `parent`, opens with (`Workspace.setWorkspaceView`). */
+		/**
+		 * Sets the view `workspace`, a live workspace right below `parent`, opens with (`Workspace.setWorkspaceView`).
+		 */
 		setWorkspaceView: method(obj({ parent: WorkspaceId, workspace: WorkspaceId, view: str<ViewId>({ max: 200 }) })),
 		/**
 		 * Removes workspace `workspace` and everything below it: its line goes in one commit (the subtree gives nothing
@@ -535,7 +539,9 @@ export const ThingsStore = thingsPlugin.local("store", {
 		renamePerson: method(obj({ person: PersonId, name: str({ min: 1, max: 200 }) })),
 		/** Makes a global group managed by `managedBy` (outside: a share's guest group, never Everyone here). */
 		makeGroup: method(obj({ name: str({ min: 1, max: 200 }), managedBy: ManagedBy, outside: bool() }), GroupId),
-		/** Makes a group workspace `workspace` manages and puts it in there, as `source`, in one commit; answers its id. */
+		/**
+		 * Makes a group workspace `workspace` manages and puts it in there, as `source`, in one commit; answers its id.
+		 */
 		makeWorkspaceGroup: method(
 			obj({ workspace: WorkspaceId, name: str({ min: 1, max: 200 }), source: Source }),
 			GroupId,
@@ -549,7 +555,9 @@ export const ThingsStore = thingsPlugin.local("store", {
 		setProviderGroups: method(obj({ provider: str(), person: PersonId, groups: arr(str({ min: 1, max: 200 })) })),
 		/** Takes `source`'s row of `person` in `group` away (another source's row keeps them in). */
 		removeFromGroup: method(obj({ group: GroupId, person: PersonId, source: Source })),
-		/** Takes `person` out of `group`: every row of theirs there but a provider's and a share's (theirs to rewrite). */
+		/**
+		 * Takes `person` out of `group`: every row of theirs there but a provider's and a share's (theirs to rewrite).
+		 */
 		removeMember: method(obj({ group: GroupId, person: PersonId })),
 		/**
 		 * Writes an invite link into `workspace` (target §10; see `Workspace.invite`) made by `by` (a person or an agent,
@@ -693,7 +701,9 @@ export const Things = thingsPlugin.local("things", {
 		make: method(MakeArgs, obj({ thing: ThingId })),
 		/** Makes a workspace (see `ThingsStore.makeWorkspace`); answers its id. */
 		makeWorkspace: method(MakeArgs, obj({ workspace: WorkspaceId })),
-		/** The answer caller `caller` (`callerKey` of its principal) gets for `thing` in `workspace` now; `null`: none. */
+		/**
+		 * The answer caller `caller` (`callerKey` of its principal) gets for `thing` in `workspace` now; `null`: none.
+		 */
 		answerOf: method(
 			obj({ workspace: WorkspaceId, thing: ThingOrWorkspaceId, callerKey: CallerKey }),
 			union([Answer, nul()]),
@@ -715,8 +725,8 @@ export const Things = thingsPlugin.local("things", {
 		hasWorkspaceOfKind: method(obj({ kind: KindName }), bool()),
 		/**
 		 * Makes `app` the install's default app (target §21, "Home") only while none is set, in one write: a plugin's
-		 * first start offering its app as home (the home plugin's `home.app`). An owner's choice is never replaced: a
-		 * default once set never goes back to none. Server code only.
+		 * first start offering its app as home (the home plugin's `@earendil-works/p4-home.app`). An owner's choice is
+		 * never replaced: a default once set never goes back to none. Server code only.
 		 */
 		offerDefaultApp: method(obj({ app: ViewId })),
 		/**
@@ -783,9 +793,9 @@ export function heldIdOf(workspace: WorkspaceId, self: Pick<AdmitSelf, "get">): 
 
 /**
  * What `workspace` gives `caller`, live, for a kind's object whose calls name another thing (Files and Terminals: a
- * machine); or, for `AGENTS_CALLER`, what the Agents party gets there (every session's agents before any session's own row:
- * a new session's models and machines, target §11). The server (trusted code) is no party anywhere: nothing. Takes an
- * object's or an admission's `self` (only its `get`), so an admission decides from it too (the machine picker's).
+ * machine); or, for `AGENTS_CALLER`, what the Agents party gets there (every session's agents before any session's own
+ * row: a new session's models and machines, target §11). The server (trusted code) is no party anywhere: nothing. Takes
+ * an object's or an admission's `self` (only its `get`), so an admission decides from it too (the machine picker's).
  */
 export function givesTo(
 	self: Pick<Self, "get">,
@@ -1031,7 +1041,8 @@ export const Selections = thingsPlugin.registry<Selection, ReadonlyMap<string, T
 
 /**
  * Ends every sign-in of the persons a commit removed (the cleanup of a source): the sign-in plugin contributes it; the
- * commit starts the store's `things.sign-out` job, whose run calls it (and tries again until it succeeds).
+ * commit starts the store's `@earendil-works/p4-things.sign-out` job, whose run calls it (and tries again until it
+ * succeeds).
  */
 export type SignOut = (persons: readonly PersonId[], context: Context) => Promise<void>;
 

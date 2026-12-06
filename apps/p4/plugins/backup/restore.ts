@@ -192,11 +192,11 @@ async function pull(
 }
 
 /**
- * The backup target's id in the restored server store: the one row of the backup plugin's `backup.target` (its plain
- * column `target`); `undefined` when the target was cleared after the last upload, or when the store has no such table
- * (one this Pi's backup did not make: its server store goes up only once a target was chosen, which writes the table).
- * Read in SQL by Chord's naming of a plugin's tables (`<object type>:<table>`), on the closed file, before any host
- * opens it.
+ * The backup target's id in the restored server store: the one row of the backup plugin's
+ * `@earendil-works/p4-backup.target` (its plain column `target`); `undefined` when the target was cleared after the
+ * last upload, or when the store has no such table (one this Pi's backup did not make: its server store goes up only
+ * once a target was chosen, which writes the table). Read in SQL by Chord's naming of a plugin's tables (`<object
+ * type>:<table>`), on the closed file, before any host opens it.
  */
 function targetIdIn(serverStore: string): BackupTargetId | undefined {
 	const database = new DatabaseSync(serverStore, { readOnly: true });

@@ -68,7 +68,7 @@ const WORKSPACE_TICKS = [
 	"@make:*",
 	"@make:test.board",
 	"@make:test.login",
-	"@make:things.plain",
+	"@make:@earendil-works/p4-things.plain",
 	"@make:test.leaf",
 	"@make:test.area",
 ];
@@ -83,14 +83,14 @@ const MAKE_KINDS: MakeKinds = [
 	{ name: Login.name, makers: "people", agents: true },
 	{ name: Tools.name, makers: "plugin", agents: true },
 	{ name: Seeded.name, makers: "anyone", agents: true },
-	{ name: "things.pi", makers: "plugin", agents: true, workspace: { leaf: false } },
-	{ name: "things.plain", makers: "people", agents: true, workspace: { leaf: false } },
+	{ name: "@earendil-works/p4-things.pi", makers: "plugin", agents: true, workspace: { leaf: false } },
+	{ name: "@earendil-works/p4-things.plain", makers: "people", agents: true, workspace: { leaf: false } },
 	{ name: TestLeaf.name, makers: "anyone", agents: true, workspace: { leaf: true } },
 	{
 		name: TestArea.name,
 		makers: "anyone",
 		agents: true,
-		workspace: { leaf: false, madeIn: ["things.plain"] },
+		workspace: { leaf: false, madeIn: ["@earendil-works/p4-things.plain"] },
 	},
 	{ name: TestSession.name, makers: "anyone", agents: true, workspace: { leaf: true } },
 ];
@@ -246,7 +246,7 @@ class Run {
 		const by: Source = { kind: "thing", thing: ids.thing("veto-case") };
 		const plugin: Source = { kind: "plugin", plugin: ids.plugin("test") };
 		const v = await this.store.makeWorkspace(
-			{ kind: ids.kind("things.plain"), workspace: pi, name: "V", input: {}, by: plugin },
+			{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: pi, name: "V", input: {}, by: plugin },
 			context,
 		);
 		const session = await this.store.makeWorkspace(
@@ -767,7 +767,10 @@ describe("what a change asks", () => {
 		const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
 		const plain = (name: string) =>
-			store.makeWorkspace({ kind: ids.kind("things.plain"), workspace: pi, name, input: {}, by: BY }, context);
+			store.makeWorkspace(
+				{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: pi, name, input: {}, by: BY },
+				context,
+			);
 		const [team, club] = [await plain("Team"), await plain("Club")];
 		for (const at of [team, club])
 			await store.putParty({ workspace: at, party: { kind: "person", person: ada }, source: BY }, context);
@@ -1195,7 +1198,10 @@ async function counted(t: TestContext) {
 	const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 	const by: Source = { kind: "plugin", plugin: ids.plugin("test") };
 	const plain = (parent: WorkspaceId, name: string) =>
-		store.makeWorkspace({ kind: ids.kind("things.plain"), workspace: parent, name, input: {}, by }, context);
+		store.makeWorkspace(
+			{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by },
+			context,
+		);
 	const board = (workspace: WorkspaceId, name: string) =>
 		store.make({ kind: Board.name, workspace, name, input: {}, by }, context);
 	return { w, store, engine, pi, by, plain, board };
@@ -1340,7 +1346,10 @@ describe("the meaning rules, live (Astra's round 1)", () => {
 		const by: Source = { kind: "plugin", plugin: ids.plugin("test") };
 		const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 		const plain = (workspace: WorkspaceId, name: string) =>
-			store.makeWorkspace({ kind: ids.kind("things.plain"), workspace, name, input: {}, by }, context);
+			store.makeWorkspace(
+				{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace, name, input: {}, by },
+				context,
+			);
 		const team = await plain(pi, "Team");
 		const shop = await plain(team, "Weekly shop");
 		const board = await store.make({ kind: Board.name, name: "Sketch", workspace: team, input: {}, by }, context);
@@ -1462,7 +1471,7 @@ describe("the Agents party (1247 §9)", () => {
 		const by: Source = { kind: "plugin", plugin: ids.plugin("test") };
 		const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 		const team = await store.makeWorkspace(
-			{ kind: ids.kind("things.plain"), workspace: pi, name: "Team", input: {}, by },
+			{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: pi, name: "Team", input: {}, by },
 			context,
 		);
 		const board = await store.make({ kind: Board.name, name: "Sketch", workspace: pi, input: {}, by }, context);

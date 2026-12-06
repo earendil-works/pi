@@ -55,7 +55,7 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 /** A workspace of kind `kind` (plain) under `parent`. */
-const workspace = (parent: WorkspaceId, name: string, kind = "things.plain") =>
+const workspace = (parent: WorkspaceId, name: string, kind = "@earendil-works/p4-things.plain") =>
 	store.makeWorkspace({ kind: ids.kind(kind), workspace: parent, name, input: {}, by: BY }, context);
 
 /** A board made in `workspace`. */
@@ -303,7 +303,7 @@ describe("around an archive", () => {
 		await archive(team, kids);
 		await store.removeWorkspace({ workspace: team }, context);
 		await eventually(
-			() => w.runs("things.remove"),
+			() => w.runs("@earendil-works/p4-things.remove"),
 			(n) => n === 0,
 		);
 		const gone = new Set([team, kids, inner]);
@@ -338,7 +338,7 @@ describe("around an archive", () => {
 		await store.unlink({ workspace: team, thing: notes }, context);
 		await store.removeWorkspace({ workspace: club }, context);
 		await eventually(
-			() => w.runs("things.remove"),
+			() => w.runs("@earendil-works/p4-things.remove"),
 			(n) => n === 0,
 		);
 		assert.deepEqual(
@@ -634,7 +634,8 @@ describe("whether a workspace of a kind exists, not removed", () => {
 		assert.equal(await store.hasWorkspaceOfKind({ kind: ids.kind("test.none") }, context), false);
 	});
 
-	// Astra, coding round-1 recheck: a line below a removed workspace, its subtree cut and not swept yet, is no workspace.
+	// Astra, coding round-1 recheck: a line below a removed workspace, its subtree cut and not swept yet, is no
+	// workspace.
 	it("doesn't count one below a removed workspace before the sweep, and finds a later one that stands", async (t) => {
 		const team = await workspace(pi, "Team");
 		const gone = await workspace(team, "Gone", AgentContainer.name);

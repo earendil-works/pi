@@ -37,7 +37,13 @@ afterEach(() => t.close(context));
 function workspaceInPi(name: string): Promise<WorkspaceId> {
 	return t.host.root(async (ctx) => {
 		const things = await ctx.get(Things, {});
-		const args = { kind: ids.kind("coding.coding"), workspace: pi, name, input: {}, by: { kind: "manual" } } as const;
+		const args = {
+			kind: ids.kind("@earendil-works/p4-coding.coding"),
+			workspace: pi,
+			name,
+			input: {},
+			by: { kind: "manual" },
+		} as const;
 		return (await things.makeWorkspace(args, ctx)).workspace;
 	}, context);
 }

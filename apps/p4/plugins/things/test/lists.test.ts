@@ -30,7 +30,7 @@ const personKey = (id: string) => partyKey({ kind: "person", person: ids.person(
 
 const row = (id: string, name: string, hidden = false, level = 0): ThingListRow => ({
 	thing: ids.thing(id),
-	kind: ids.kind("notes.notes"),
+	kind: ids.kind("@earendil-works/p4-notes.notes"),
 	implements: ids.kind(""),
 	name,
 	view: null,
@@ -83,7 +83,7 @@ describe("the lists' orders", () => {
 		);
 		const child = (id: string, name: string): ChildRow => ({
 			workspace: ids.workspace(id),
-			kind: ids.kind("things.plain"),
+			kind: ids.kind("@earendil-works/p4-things.plain"),
 			name,
 			presence: { kind: "inert" },
 		});
@@ -98,7 +98,7 @@ describe("the lists' orders", () => {
 	it("the archived fold pages by its folded name, the id breaking ties", () => {
 		const archived = (id: string, sort: string) => ({
 			workspace: ids.workspace(id),
-			kind: ids.kind("things.plain"),
+			kind: ids.kind("@earendil-works/p4-things.plain"),
 			name: sort,
 			sort,
 		});
@@ -120,7 +120,7 @@ describe("the rows", () => {
 	it("a child row is present with its facts and marks, or inert with none", () => {
 		const present = {
 			workspace: ids.workspace("w"),
-			kind: ids.kind("things.plain"),
+			kind: ids.kind("@earendil-works/p4-things.plain"),
 			name: "W",
 			presence: { kind: "present", touchedAt: ids.epochMs(1), attention: "none", summary: null, marks: {} },
 		};
@@ -128,7 +128,7 @@ describe("the rows", () => {
 		assert.equal(
 			checkValue(ChildRow, {
 				workspace: ids.workspace("w"),
-				kind: ids.kind("things.plain"),
+				kind: ids.kind("@earendil-works/p4-things.plain"),
 				name: "W",
 				presence: { kind: "inert" },
 			}),
@@ -136,7 +136,7 @@ describe("the rows", () => {
 		);
 		const leaked = {
 			workspace: ids.workspace("w"),
-			kind: ids.kind("things.plain"),
+			kind: ids.kind("@earendil-works/p4-things.plain"),
 			name: "W",
 			presence: { kind: "inert", touchedAt: ids.epochMs(1) },
 		};
@@ -159,10 +159,10 @@ describe("the people rows' contracts", () => {
 			fingerprint,
 		]);
 		assert.deepEqual(pinned, [
-			["things.people-list", 3, "6f2ff6885feefb39"],
-			["things.locate", 3, "f8f26dbe05cae02d"],
-			["things.workspace", 2, "c9a98759fa90732c"],
-			["things.store", 5, "cfd4526c0eff6efb"],
+			["@earendil-works/p4-things.people-list", 3, "6f2ff6885feefb39"],
+			["@earendil-works/p4-things.locate", 3, "f8f26dbe05cae02d"],
+			["@earendil-works/p4-things.workspace", 2, "c9a98759fa90732c"],
+			["@earendil-works/p4-things.store", 5, "cfd4526c0eff6efb"],
 		]);
 	});
 });

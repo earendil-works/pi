@@ -1,10 +1,10 @@
 // The providers plugin's contract (target §7, §14; promised through `/v1`): the model provider interface
-// (`providers.model-provider`, `ModelProviderV1`) with one kind per pi-ai built-in provider (`providers.<id>`), a
-// model's summary as pickers show it, the model lists (`ModelProviderModels`, one model provider's, shared by every
-// holder; `SessionModels`, which model providers a session's agent may Use; `NewSessionModels`, which a new session's
-// agents in a workspace would get), and the sign-in a person runs on their own page before a model provider exists
-// (`CredentialSignIn`). A finished sign-in's credential stays on the server; only its attempt id reaches a make. Data
-// only: every facet imports it.
+// (`@earendil-works/p4-providers.model-provider`, `ModelProviderV1`) with one kind per pi-ai built-in provider
+// (`providers.<id>`), a model's summary as pickers show it, the model lists (`ModelProviderModels`, one model
+// provider's, shared by every holder; `SessionModels`, which model providers a session's agent may Use;
+// `NewSessionModels`, which a new session's agents in a workspace would get), and the sign-in a person runs on their
+// own page before a model provider exists (`CredentialSignIn`). A finished sign-in's credential stays on the server;
+// only its attempt id reaches a make. Data only: every facet imports it.
 
 import {
 	arr,
@@ -68,7 +68,9 @@ export type SignInMethod = Static<typeof SignInMethod>;
 /** A model's prices per million tokens: input, output, cache reads and writes. */
 export const ModelCost = obj({ input: num(), output: num(), cacheRead: num(), cacheWrite: num() });
 
-/** A model's summary, as pickers, `models_list` and the Settings part show it (one model's definition: `definition`). */
+/**
+ * A model's summary, as pickers, `models_list` and the Settings part show it (one model's definition: `definition`).
+ */
 export const ModelInfo = obj({
 	model: ModelId,
 	name: str(),
@@ -107,10 +109,10 @@ export const RequestAuth = obj({
 export type RequestAuth = Static<typeof RequestAuth>;
 
 /**
- * A model provider (`providers.model-provider`): `info` for everyone let in on it; Use, for agents, gives `authorize`
- * (one request's auth, refreshed on the server when it expired); Manage, for people, gives `signInAgain` (the caller's
- * finished sign-in replaces the credential). A new link gives the agents Use; its maker and the owner hold every tick,
- * nobody else anything.
+ * A model provider (`@earendil-works/p4-providers.model-provider`): `info` for everyone let in on it; Use, for agents,
+ * gives `authorize` (one request's auth, refreshed on the server when it expired); Manage, for people, gives
+ * `signInAgain` (the caller's finished sign-in replaces the credential). A new link gives the agents Use; its maker and
+ * the owner hold every tick, nobody else anything.
  */
 export const ModelProviderV1 = providersPlugin.interface("model-provider", {
 	version: 1,
@@ -129,7 +131,7 @@ export const ModelProviderV1 = providersPlugin.interface("model-provider", {
 	defaultTicks: { agents: ["use"] },
 });
 
-/** A model provider's id: a thing of any kind implementing `providers.model-provider`. */
+/** A model provider's id: a thing of any kind implementing `@earendil-works/p4-providers.model-provider`. */
 export type ProviderId = IdOf<typeof ModelProviderV1>;
 export const ProviderId = str<ProviderId>();
 
@@ -194,9 +196,13 @@ export const SessionModels = providersPlugin.remote("session-models", {
 	admission: obj({}),
 	state: { complete: bool(), providers: arr(ProviderId) },
 	methods: {
-		/** Model `model` of model provider `provider` as pi-ai's definition; refused for one not listed or not offered. */
+		/**
+		 * Model `model` of model provider `provider` as pi-ai's definition; refused for one not listed or not offered.
+		 */
 		definition: method(obj({ provider: ProviderId, model: ModelId }), unknown()),
-		/** The listed providers' rows, merged in their order, filtered by provider and model name (each word a prefix). */
+		/**
+		 * The listed providers' rows, merged in their order, filtered by provider and model name (each word a prefix).
+		 */
 		list: method(obj({ query: opt(str({ max: 200 })) }), arr(ProviderRows)),
 	},
 	ticks: { worker: { gives: ["definition", "list"] } },

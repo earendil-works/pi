@@ -44,7 +44,9 @@ const Ssh = testNames.thing("ssh", { implements: Machine, version: 1, makers: "p
 
 const item = <T>(value: T, plugin = "test"): TableItem<T> => ({ plugin, value });
 
-/** The kinds' table: the board (anyone), the login (people), the tools (plugin), the machines, the workspace contract. */
+/**
+ * The kinds' table: the board (anyone), the login (people), the tools (plugin), the machines, the workspace contract.
+ */
 const KINDS = new Map<KindName, TableItem<KindInfo>>([
 	[Board.name, item(Board.info)],
 	[Login.name, item(Login.info)],
@@ -112,14 +114,15 @@ describe("what a caller may make", () => {
 		// An interface's tick covers every kind implementing it.
 		assert.deepEqual(asPerson(rows({ everyone: [makeTick(Machine)] })), [Device.name, Ssh.name]);
 		assert.deepEqual(asPerson(rows({ everyone: [MAKE_ANY] })), [
+			// Sorted by name: the things plugin's `@…` first. Its Pi is made by its plugin only; the workspace contract's
+			// own entry is no kind anyone makes.
+			Plain.name,
 			Board.name,
 			Device.name,
 			TestLeaf.name,
 			Login.name,
 			TestSession.name,
 			Ssh.name,
-			// `things.pi` is made by its plugin only; the workspace contract's own entry is no kind anyone makes.
-			Plain.name,
 		]);
 		assert.deepEqual(asPerson(rows({ [partyKey({ kind: "person", person: ids.person("kim") })]: [MAKE_ANY] })), []);
 	});

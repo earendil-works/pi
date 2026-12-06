@@ -144,7 +144,9 @@ export class TreeWrites {
 		this.#cleanup = cleanup;
 	}
 
-	/** Pi, the root workspace, unless it exists: its line (workspace kind `things.pi`), by the plugin. */
+	/**
+	 * Pi, the root workspace, unless it exists: its line (workspace kind `@earendil-works/p4-things.pi`), by the plugin.
+	 */
 	async ensurePi(tx: Tx): Promise<null> {
 		if ((await this.root(tx)) !== undefined) return null;
 		const by: Source = { kind: "plugin", plugin: THINGS_PLUGIN };
@@ -184,8 +186,9 @@ export class TreeWrites {
 	 * Workspace `made` (of workspace kind `made.kind`, data `data`) under its parent `made.workspace`, which holds
 	 * workspaces (not a leaf, its kind registered) and is one `data.madeIn` names: its line (its path the parent's and
 	 * itself), its maker put in with every workspace tick that fits them (an agent maker: Link, Hide, Rename only) and
-	 * `@make:*`, its named agent party put in when `data.agent` (the kind's plugin its source, so no maker's cleanup takes
-	 * a session's agent out of it), and the kind's default ticks written at itself (item 88) but those `without` names.
+	 * `@make:*`, its named agent party put in when `data.agent` (the kind's plugin its source, so no maker's cleanup
+	 * takes a session's agent out of it), and the kind's default ticks written at itself (item 88) but those `without`
+	 * names.
 	 */
 	async makeWorkspace(tx: Tx, made: Made<WorkspaceId>, data: WorkspaceKindInfo): Promise<null> {
 		const item = this.#kinds.kind(WORKSPACE_KIND);
@@ -245,7 +248,8 @@ export class TreeWrites {
 	 * goes, with its `deleted` hooks; one linked elsewhere counts one link less), every grant, switch and member
 	 * written there, the entries naming a leaf's agent elsewhere, and its line; its kind's `deleted` hook runs after the
 	 * commit (`kind`: its workspace kind when its line was cut, else read from its line; none when neither, a clear
-	 * repeated), and the kinds are told it is gone (`changes.cleared`: their job starts with this commit). Safe to repeat.
+	 * repeated), and the kinds are told it is gone (`changes.cleared`: their job starts with this commit). Safe to
+	 * repeat.
 	 */
 	async clear(tx: Tx, changes: Changes, workspace: WorkspaceId, kind: KindName | undefined): Promise<void> {
 		const t = this.#t;
@@ -354,12 +358,12 @@ export class TreeWrites {
 	}
 
 	/**
-	 * The rows at or below the workspace with path text `from` naming a group managed by a workspace it leaves (one above
-	 * it that is not `to`, whose path text is `toPath`, nor above `to`): after the move they would name the group outside
-	 * its manager's subtree (decision 162), so the move removes them (put-ins, tick rows, invites joining it), archived
-	 * ones too. The leaving managers' groups by manager (cached), the rows naming each by party or group (indexes
-	 * `by_party`, `by_group`), each kept if its workspace is at or below `from` (its line, cached or archived on disk):
-	 * O(the rows naming those groups), never the subtree.
+	 * The rows at or below the workspace with path text `from` naming a group managed by a workspace it leaves (one
+	 * above it that is not `to`, whose path text is `toPath`, nor above `to`): after the move they would name the group
+	 * outside its manager's subtree (decision 162), so the move removes them (put-ins, tick rows, invites joining it),
+	 * archived ones too. The leaving managers' groups by manager (cached), the rows naming each by party or group
+	 * (indexes `by_party`, `by_group`), each kept if its workspace is at or below `from` (its line, cached or archived
+	 * on disk): O(the rows naming those groups), never the subtree.
 	 */
 	async #outsideUses(tx: Tx, from: WorkspacePath, toPath: WorkspacePath): Promise<GroupUses> {
 		const t = this.#t;
@@ -465,7 +469,8 @@ export class TreeWrites {
 		tx.delete(this.#t.links, { workspace, thing });
 		if (!last) {
 			await this.#countLinks(tx, thing, -1);
-			// Its last live link gone, its archived ones keep it: archived with them (an archive's restore brings it back).
+			// Its last live link gone, its archived ones keep it: archived with them (an archive's restore brings it
+			// back).
 			if (archived !== undefined) this.#archiveThing(tx, thing, archived);
 			return REMOVED;
 		}
@@ -474,8 +479,8 @@ export class TreeWrites {
 	}
 
 	/**
-	 * Archives `thing` with `value`, the archive holding its last links: its row and everyone's marks on it (marks follow
-	 * their row out of memory, as an archive's own do: `archive.ts`).
+	 * Archives `thing` with `value`, the archive holding its last links: its row and everyone's marks on it (marks
+	 * follow their row out of memory, as an archive's own do: `archive.ts`).
 	 */
 	#archiveThing(tx: Tx, thing: ThingId, value: EpochMs): void {
 		tx.update(this.#t.things, { thing }, { archivedAt: value });
@@ -511,9 +516,9 @@ export class TreeWrites {
 	}
 
 	/**
-	 * Removes `thing`: its links, grants and switches wherever written, its row; its `deleted` hooks run after the commit
-	 * (`retired`: the store starts their job in it, `lifecycle.ts`). A thing is a source (a share, a bot): what it wrote,
-	 * the groups it manages and the persons it made go with it, in this commit (the cleanup).
+	 * Removes `thing`: its links, grants and switches wherever written, its row; its `deleted` hooks run after the
+	 * commit (`retired`: the store starts their job in it, `lifecycle.ts`). A thing is a source (a share, a bot): what
+	 * it wrote, the groups it manages and the persons it made go with it, in this commit (the cleanup).
 	 */
 	async removeThing(tx: Tx, changes: Changes, thing: ThingId): Promise<null> {
 		const t = this.#t;
@@ -574,7 +579,9 @@ export class TreeWrites {
 		return this.setWorkspaceView(tx, workspace, view);
 	}
 
-	/** Sets the view workspace `workspace` opens with, if there is one: the caller's check decides (`renameWorkspace`). */
+	/**
+	 * Sets the view workspace `workspace` opens with, if there is one: the caller's check decides (`renameWorkspace`).
+	 */
 	async setWorkspaceView(tx: Tx, workspace: WorkspaceId, view: ViewId): Promise<null> {
 		if ((await tx.get(this.#t.workspaces, { workspace })) !== undefined) {
 			tx.update(this.#t.workspaces, { workspace }, { view });
@@ -654,7 +661,9 @@ export class TreeWrites {
 		return false;
 	}
 
-	/** Throws (`invalid`) unless `workspace` and every workspace on its path exist (`mustBeLive`, the store's caches). */
+	/**
+	 * Throws (`invalid`) unless `workspace` and every workspace on its path exist (`mustBeLive`, the store's caches).
+	 */
 	mustBeWorkspace(workspace: WorkspaceId): void {
 		mustBeLive(this.#c, workspace);
 	}

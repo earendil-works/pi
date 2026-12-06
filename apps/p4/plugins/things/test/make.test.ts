@@ -251,7 +251,10 @@ describe("a make over the wire", () => {
 });
 
 describe("one registration from the input check to the hook and the commit (Astra)", () => {
-	/** Makes a world with plugin `p4-test-changing` serving `facet`; answers it, its store, its root and the hooks registry. */
+	/**
+	 * Makes a world with plugin `p4-test-changing` serving `facet`; answers it, its store, its root and the hooks
+	 * registry.
+	 */
 	async function changing(t: TestContext, facet: ReturnType<typeof defineFacet>) {
 		const plugin = "p4-test-changing";
 		const at = await world(context, [{ name: plugin, facet }]);
@@ -393,7 +396,7 @@ describe("one registration from the input check to the hook and the commit (Astr
 		}
 		await assert.rejects(making, /changed while it was made/);
 		await eventually(
-			() => at.runs("things.retire"),
+			() => at.runs("@earendil-works/p4-things.retire"),
 			(count) => count === 0,
 		);
 		assert.deepEqual({ oldCalls, newDeletes }, { oldCalls: 0, newDeletes: 0 });
@@ -546,7 +549,7 @@ describe("the commit's checks", () => {
 		const settled = await Promise.allSettled([one(), one()]);
 		assert.deepEqual(settled.map(({ status }) => status).sort(), ["fulfilled", "rejected"]);
 		await eventually(
-			() => at.runs("things.retire"),
+			() => at.runs("@earendil-works/p4-things.retire"),
 			(count) => count === 0,
 		);
 		assert.deepEqual(deleted, []);
@@ -902,7 +905,7 @@ describe("things a workspace is made with", () => {
 		);
 		await store.removeWorkspace({ workspace: made }, context);
 		await eventually(
-			() => w.runs("things.remove"),
+			() => w.runs("@earendil-works/p4-things.remove"),
 			(n) => n === 0,
 		);
 		assert.deepEqual(thingsOf(Badge.name), []);

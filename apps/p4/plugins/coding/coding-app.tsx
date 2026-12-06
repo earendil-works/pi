@@ -1,8 +1,8 @@
-// The coding app (`coding.app`, ERNDL-1275; target §20): anchored to Coding, it holds the rail's data for its whole
-// life (`RailTreeProvider`) and draws the rail beside the main area, which follows the focus: the app's start (no
-// focus: the path ends at Coding), a session's frame, a project's screen, anything else below Coding (a plain
-// workspace, a thing, a person, a group) in its own view by the order, hosted with the rest of the app's piece; with
-// its piece `~settings` (`app-route.ts`, ERNDL-1279), the settings screen of the focused workspace (Coding at the
+// The coding app (`@earendil-works/p4-coding.app`, ERNDL-1275; target §20): anchored to Coding, it holds the rail's
+// data for its whole life (`RailTreeProvider`) and draws the rail beside the main area, which follows the focus: the
+// app's start (no focus: the path ends at Coding), a session's frame, a project's screen, anything else below Coding (a
+// plain workspace, a thing, a person, a group) in its own view by the order, hosted with the rest of the app's piece;
+// with its piece `~settings` (`app-route.ts`, ERNDL-1279), the settings screen of the focused workspace (Coding at the
 // start), which every gear inside the app opens. Named by `?app=` where no Coding is on the path, it draws its empty
 // state.
 

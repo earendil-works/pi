@@ -1,12 +1,11 @@
-// The machines' numbers (ERNDL-1261; target §7, §14 "Machine picker"): a team below Pi where the person gets answers for
-// 200 things (boards linked in the team) beside This device (in Pi) and 3 boxes (another machine kind's, in the team).
-// Measured: `Machines { workspace }`'s first value as the person; one tick change (the Agents' Work on This device
-// withheld, then given back) until an open picker shows it; the heap an open picker holds (100 of them, one per person,
-// after full collections, per picker); the work a tick change costs (Chord's query runs, counted on a host with the
-// recorder: none, the picker is a derive over the World's answers); and on the worker the machine part's `env` per call
-// (the held machine found, its kind's entry asked) beside a direct `new NodeExecutionEnv`. Run from apps/p4 with Node 26,
-// through heavy.sh bench:
-//   node --conditions=source --disable-warning=ExperimentalWarning bench/environments.ts
+// The machines' numbers (ERNDL-1261; target §7, §14 "Machine picker"): a team below Pi where the person gets answers
+// for 200 things (boards linked in the team) beside This device (in Pi) and 3 boxes (another machine kind's, in the
+// team). Measured: `Machines { workspace }`'s first value as the person; one tick change (the Agents' Work on This
+// device withheld, then given back) until an open picker shows it; the heap an open picker holds (100 of them, one per
+// person, after full collections, per picker); the work a tick change costs (Chord's query runs, counted on a host with
+// the recorder: none, the picker is a derive over the World's answers); and on the worker the machine part's `env` per
+// call (the held machine found, its kind's entry asked) beside a direct `new NodeExecutionEnv`. Run from apps/p4 with
+// Node 26, through heavy.sh bench: node --conditions=source --disable-warning=ExperimentalWarning bench/environments.ts
 
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
@@ -73,7 +72,7 @@ async function seeded(recording: Recording, persons: number): Promise<Seeded> {
 	const store = await w.host.get(ThingsStore, {}, context);
 	const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 	const team = await store.makeWorkspace(
-		{ kind: ids.kind("things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
+		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
 		context,
 	);
 	for (let i = 0; i < BOARDS; i++)
@@ -209,8 +208,8 @@ const parts = await until(
 	context,
 );
 const machinePart = parts.get(MachineV1.name)![0]!.value.part;
-// A held This device as the holding gives it: the part reads its thing, kind and grant, and its reference's state, grant
-// and name at the call.
+// A held This device as the holding gives it: the part reads its thing, kind and grant, and its reference's state,
+// grant and name at the call.
 const held1 = {
 	thing: "device",
 	workspace: "s1",

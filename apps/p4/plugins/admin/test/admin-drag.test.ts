@@ -24,7 +24,7 @@ describe("Super Admin's tree: moving a workspace by drag and drop", { skip: BROW
 				writes.store(
 					async (store, ctx) => (await store.workspaces.one.page({ workspace }, 1, ctx)).items[0]?.parent,
 				);
-			await page.open("/?app=admin.app");
+			await page.open("/?app=@earendil-works/p4-admin.app");
 			await shows(page, `[data-admin-node='${world.coding}']`);
 			const to = await centre(page, `[data-admin-node='${world.coding}']`);
 			await page.browser.drag(`[data-admin-node='${world.family}']`, to.x, to.y, async () => {
@@ -50,7 +50,7 @@ describe("Super Admin's tree: moving a workspace by drag and drop", { skip: BROW
 
 	it("marks where a workspace may not go, and a drop there moves nothing (desktop)", async () => {
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world, writes) => {
-			await page.open("/?app=admin.app");
+			await page.open("/?app=@earendil-works/p4-admin.app");
 			await press(page, `[data-admin-toggle='${world.coding}']`);
 			await shows(page, `[data-admin-node='${world.p3}']`);
 			const to = await centre(page, `[data-admin-node='${world.p3}']`);
@@ -73,7 +73,7 @@ describe("Super Admin's tree: moving a workspace by drag and drop", { skip: BROW
 		await adminPage("leo", { viewport: DESKTOP }, async (page, world, writes) => {
 			const leo = { kind: "person", person: world.person.leo } as const;
 			await writes.tick(world.coding, "link", { party: leo, workspace: world.coding });
-			await page.open("/?app=admin.app");
+			await page.open("/?app=@earendil-works/p4-admin.app");
 			await press(page, `[data-admin-toggle='${world.coding}']`);
 			await shows(page, `[data-admin-node='${world.p3}']`);
 			const family = await centre(page, `[data-admin-node='${world.family}']`);
@@ -100,7 +100,7 @@ describe("Super Admin's tree: moving a workspace by drag and drop", { skip: BROW
 
 	it("opens the move's dialog at the top of the tree for a drop that takes something (desktop)", async () => {
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
-			await page.open(`/?app=admin.app`);
+			await page.open(`/?app=@earendil-works/p4-admin.app`);
 			await press(page, `[data-admin-toggle='${world.coding}']`);
 			await press(page, `[data-admin-toggle='${world.p3}']`);
 			await shows(page, `[data-admin-node='${world.deploy}']`);

@@ -10,7 +10,7 @@ import { paneOf, type TabKey } from "../admin-route.ts";
 describe("withFocused", () => {
 	const recipes: TabKey = { kind: "thing", workspace: ids.workspace("pi"), thing: ids.thing("r") };
 	const pane = paneOf(recipes);
-	const notes = ids.view("notes.notes");
+	const notes = ids.view("@earendil-works/p4-notes.notes");
 
 	it("adds the focused tab active with the address's face and piece, and is the same grid when nothing changes", () => {
 		const grid = withFocused(EMPTY, {
@@ -19,7 +19,9 @@ describe("withFocused", () => {
 			face: { kind: "view", view: notes },
 			piece: ["x"],
 		});
-		assert.deepEqual(grid.tabs, { "t.pi.r": { settings: false, view: "notes.notes", piece: ["x"] } });
+		assert.deepEqual(grid.tabs, {
+			"t.pi.r": { settings: false, view: "@earendil-works/p4-notes.notes", piece: ["x"] },
+		});
 		assert.equal(grid.tree.kind === "group" ? grid.tree.active : undefined, "t.pi.r");
 		const same = withFocused(grid, {
 			pane,
@@ -38,7 +40,7 @@ describe("withFocused", () => {
 			piece: ["x"],
 		});
 		const settings = withFocused(grid, { pane, tab: recipes, face: { kind: "settings" }, piece: [] });
-		assert.deepEqual(settings.tabs[pane], { settings: true, view: "notes.notes", piece: ["x"] });
+		assert.deepEqual(settings.tabs[pane], { settings: true, view: "@earendil-works/p4-notes.notes", piece: ["x"] });
 		assert.equal(withFocused(grid, { pane, tab: recipes, face: undefined, piece: [] }), grid);
 	});
 });
@@ -50,7 +52,7 @@ describe("parseGrid", () => {
 			tree,
 			tabs: {
 				"w.a": { settings: true, view: undefined, piece: [] },
-				"t.a.b": { settings: false, view: "notes.notes", piece: ["x"] },
+				"t.a.b": { settings: false, view: "@earendil-works/p4-notes.notes", piece: ["x"] },
 				"bad key": { settings: false, view: undefined, piece: [] },
 				"w.c": { settings: false, view: undefined, piece: [] },
 			},

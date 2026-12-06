@@ -1,13 +1,14 @@
 // The environments plugin on a session's worker (target §6, §7), its facet built as a worker builds
 // it, its part given real references held as the session's worker (on a server with the things plugin, `kindServer`):
-// it registers This device and its `MachineEnvs` entry, and gives one interface-wide part for `environments.machine`.
-// The part's `env` answers a Node environment in the location's folder on This device held with Work (a command runs
-// there), the entry of another machine kind's for its things, and none for a machine whose published grant lacks
-// Work, one whose reference lost Work since (the reference decides at the call), a machine not held (This device's old
-// id after it was made again among them), or a kind with no entry on this worker; its prompt names the machine and
-// folder of the request's own environment (a move between resolving it and rendering the prompt mixes nothing), says
-// when no machine is available (also with none held, when the part gives only the prompt), and nothing for another
-// part's environment. `MachineEnvs` keeps the first entry of a kind by plugin name and reports the second.
+// it registers This device and its `MachineEnvs` entry, and gives one interface-wide part for
+// `@earendil-works/p4-environments.machine`. The part's `env` answers a Node environment in the location's folder on
+// This device held with Work (a command runs there), the entry of another machine kind's for its things, and none for a
+// machine whose published grant lacks Work, one whose reference lost Work since (the reference decides at the call), a
+// machine not held (This device's old id after it was made again among them), or a kind with no entry on this worker;
+// its prompt names the machine and folder of the request's own environment (a move between resolving it and rendering
+// the prompt mixes nothing), says when no machine is available (also with none held, when the part gives only the
+// prompt), and nothing for another part's environment. `MachineEnvs` keeps the first entry of a kind by plugin name and
+// reports the second.
 
 import assert from "node:assert/strict";
 import { realpath } from "node:fs/promises";
@@ -99,7 +100,7 @@ async function worker(stubs: readonly PluginFacet<P4Principal>[] = []): Promise<
 	return built;
 }
 
-/** The interface-wide part for `environments.machine` the worker contributes. */
+/** The interface-wide part for `@earendil-works/p4-environments.machine` the worker contributes. */
 async function machinePartOf(built: TestedPlugin<P4Principal>) {
 	const parts = await until(
 		await built.host.registry(InterfaceHarnessParts, context),

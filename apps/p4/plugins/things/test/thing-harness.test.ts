@@ -1,8 +1,9 @@
 // A kind's harness part (`thing-harness.ts`, target §6, §19) on a worker host with the things plugin's worker facet: a
-// facet's several `thingHarness` calls go into one contribution to `things.harness-parts`, one part per kind; a second
-// plugin's part for a taken kind is reported and the first by plugin name keeps it; a kind implementing an interface
-// takes a part as any kind, its held things typed by its merged contract; a kind registers without a part too (its data
-// and version chain); interface-wide parts of several plugins are all applied, one per plugin and interface.
+// facet's several `thingHarness` calls go into one contribution to `@earendil-works/p4-things.harness-parts`, one part
+// per kind; a second plugin's part for a taken kind is reported and the first by plugin name keeps it; a kind
+// implementing an interface takes a part as any kind, its held things typed by its merged contract; a kind registers
+// without a part too (its data and version chain); interface-wide parts of several plugins are all applied, one per
+// plugin and interface.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";

@@ -108,7 +108,7 @@ describe("the View menu's list", () => {
 });
 
 describe("the order of a thing", () => {
-	const own = entry<HostedThingProps>("notes.notes");
+	const own = entry<HostedThingProps>("@earendil-works/p4-notes.notes");
 	const other = entry<HostedThingProps>("notes.full");
 	const shared = entry<HostedThingProps>("machines.status");
 
@@ -116,7 +116,10 @@ describe("the order of a thing", () => {
 		const thing = { asked: "machines.status", opensWith: "notes.full", own: [own, other], shared: [shared] };
 		assert.equal(picked(orderThing(thing)), "machines.status");
 		assert.equal(picked(orderThing({ ...thing, asked: undefined })), "notes.full");
-		assert.equal(picked(orderThing({ ...thing, asked: undefined, opensWith: null })), "notes.notes");
+		assert.equal(
+			picked(orderThing({ ...thing, asked: undefined, opensWith: null })),
+			"@earendil-works/p4-notes.notes",
+		);
 		assert.equal(
 			picked(orderThing({ asked: undefined, opensWith: null, own: [], shared: [shared] })),
 			"machines.status",

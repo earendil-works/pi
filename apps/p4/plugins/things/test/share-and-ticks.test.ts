@@ -27,10 +27,13 @@ async function whoMay(w: PageWorld): Promise<string> {
 	const cell = (party: Party, tick: string, gives: boolean) =>
 		w.store((store, ctx) => store.setTick({ workspace: w.team, thing: w.team, party, tick, gives }, ctx));
 	await cell({ kind: "everyone" }, "link", true);
-	await cell({ kind: "everyone" }, "@make:notes.notes", true);
+	await cell({ kind: "everyone" }, "@make:@earendil-works/p4-notes.notes", true);
 	await cell({ kind: "agents" }, "link", false);
 	const sub = await w.store((store, ctx) =>
-		store.makeWorkspace({ kind: ids.kind("things.plain"), workspace: w.team, name: "Sub", input: {}, by: BY }, ctx),
+		store.makeWorkspace(
+			{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: w.team, name: "Sub", input: {}, by: BY },
+			ctx,
+		),
 	);
 	return w.person("Leo", sub);
 }
@@ -100,7 +103,9 @@ describe("Who may on the page", { skip: BROWSER_SKIP }, () => {
 			assert.equal(await w.page.browser.text(`[data-things-make="everyone"]`), "Some");
 			assert.equal(await w.page.browser.text(`[data-things-make="agents"]`), "None");
 			await w.page.browser.click(`[data-things-make="everyone"]`);
-			await w.shows(`[data-things-make-grants="everyone"] [data-things-make-grant="@make:notes.notes"]`);
+			await w.shows(
+				`[data-things-make-grants="everyone"] [data-things-make-grant="@make:@earendil-works/p4-notes.notes"]`,
+			);
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
 			await w.close();

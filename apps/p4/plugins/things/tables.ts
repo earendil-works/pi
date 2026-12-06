@@ -121,8 +121,8 @@ export const Workspaces = thingsPlugin.table("workspaces", {
 		kind: KindName,
 		name: str(),
 		/**
-		 * The name folded (`foldName`): what lists order and the picker searches by, written with every name. Stored, so a
-		 * change of `foldName`'s rule is a change of this column's data: it needs a migration (a new table version).
+		 * The name folded (`foldName`): what lists order and the picker searches by, written with every name. Stored, so
+		 * a change of `foldName`'s rule is a change of this column's data: it needs a migration (a new table version).
 		 */
 		sort: str(),
 		view: str<ViewId>(),
@@ -192,7 +192,7 @@ export const Secrets = thingsPlugin.table("secrets", {
 	indexes: { by_thing: ["thing", "tokenHash"], by_vault: ["vault", "tokenHash"] },
 });
 
-/** One secret write not yet committed to `things.secrets`, fenced by the current Secrets object. */
+/** One secret write not yet committed to `@earendil-works/p4-things.secrets`, fenced by the current Secrets object. */
 export const PendingSecrets = thingsPlugin.table("pending-secrets", {
 	version: 1,
 	columns: {

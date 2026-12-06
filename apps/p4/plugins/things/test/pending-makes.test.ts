@@ -124,7 +124,7 @@ describe("a crash", () => {
 			(deleted) => deleted.includes(MADE.making[0]!),
 		);
 		await eventually(
-			() => w.runs("things.retire"),
+			() => w.runs("@earendil-works/p4-things.retire"),
 			(n) => n === 0,
 		);
 		assert.deepEqual(
@@ -144,12 +144,13 @@ describe("a crash", () => {
 			{ kind: TestRoom.name, name: "Room", workspace: pi, input: {}, by: BY },
 			context,
 		);
-		// The room's `making` ran, the fixture's waits: each written down as its own `things.making` job.
+		// The room's `making` ran, the fixture's waits: each written down as its own `@earendil-works/p4-things.making`
+		// job.
 		await eventually(
 			() => FIXED.making.length,
 			(n) => n === 2,
 		);
-		assert.equal(w.runs("things.making"), 2);
+		assert.equal(w.runs("@earendil-works/p4-things.making"), 2);
 		const crashed = join(await mkdtemp(join(tmpdir(), "p4-crash-")), "store.sqlite");
 		t.after(() => rm(dirname(crashed), { recursive: true, force: true }));
 		const db = new DatabaseSync(w.path, { readOnly: true });
@@ -232,7 +233,7 @@ describe("a crash", () => {
 			() => MADE.made,
 			(made) => made.includes(`${thing} x`),
 		);
-		assert.deepEqual([MADE.deleted, w.runs("things.retire")], [[], 0]);
+		assert.deepEqual([MADE.deleted, w.runs("@earendil-works/p4-things.retire")], [[], 0]);
 	});
 
 	it("after the commit: the next start runs `made`", async (t) => {
@@ -441,7 +442,7 @@ describe("`made`", () => {
 	it("a removal of many pending things aborts their `made` in one pass over the runs", async (t) => {
 		MADE.madeFails = 1_000;
 		const team = await store.makeWorkspace(
-			{ kind: ids.kind("things.plain"), name: "T", workspace: pi, input: {}, by: BY },
+			{ kind: ids.kind("@earendil-works/p4-things.plain"), name: "T", workspace: pi, input: {}, by: BY },
 			context,
 		);
 		const things: ThingId[] = [];
@@ -608,7 +609,7 @@ describe("a workspace kind's `made`", () => {
 		);
 		// A leaf holds no workspaces: refused in the commit, after the studio's `making` ran.
 		await assert.rejects(studio(leaf), /holds no workspaces/);
-		assert.equal(w.runs("things.made"), 0);
+		assert.equal(w.runs("@earendil-works/p4-things.made"), 0);
 		assert.deepEqual(FIXED.studioMade, []);
 	});
 
@@ -617,7 +618,7 @@ describe("a workspace kind's `made`", () => {
 		const gate = Promise.withResolvers<void>();
 		FIXED.studioMadeGate = gate.promise;
 		const team = await store.makeWorkspace(
-			{ kind: ids.kind("things.plain"), name: "Team", workspace: pi, input: {}, by: BY },
+			{ kind: ids.kind("@earendil-works/p4-things.plain"), name: "Team", workspace: pi, input: {}, by: BY },
 			context,
 		);
 		const made = await studio(team);
@@ -680,7 +681,7 @@ describe("a workspace kind's `made`", () => {
 		const subject = await make(After.name, pi);
 		await started.promise;
 		// Children whose lines the sweep clears after the cut: the cut alone must end the job.
-		for (let i = 0; i < 8; i++) await make(ids.kind("things.plain"), subject);
+		for (let i = 0; i < 8; i++) await make(ids.kind("@earendil-works/p4-things.plain"), subject);
 		await store.removeWorkspace({ workspace: subject }, context);
 		assert.ok(!w.rows("workspaces").some((row) => row.workspace === subject));
 		gate.resolve();
@@ -696,7 +697,7 @@ describe("a workspace kind's `made`", () => {
 			if (fails) throw new Error("tried again later");
 			sent.push(workspace);
 		});
-		const team = await make(ids.kind("things.plain"), pi);
+		const team = await make(ids.kind("@earendil-works/p4-things.plain"), pi);
 		const child = await make(After.name, team);
 		await eventually(
 			() => store.madePending.value[0]?.attempts,
@@ -772,7 +773,7 @@ describe("a workspace kind's `made`", () => {
 		const db = new DatabaseSync(w.path, { readOnly: true });
 		const rows = db
 			.prepare(
-				"SELECT r.content FROM chord_revisions r JOIN chord_documents d ON d.id = r.document_id WHERE d.namespace = 'chord.jobs' AND d.kind = 'things.made'",
+				"SELECT r.content FROM chord_revisions r JOIN chord_documents d ON d.id = r.document_id WHERE d.namespace = 'chord.jobs' AND d.kind = '@earendil-works/p4-things.made'",
 			)
 			.all();
 		db.close();
@@ -816,7 +817,7 @@ describe("a workspace kind's `made`", () => {
 			sent.push(workspace);
 		};
 		const make = await afterWorld(made);
-		const team = await make(ids.kind("things.plain"), pi);
+		const team = await make(ids.kind("@earendil-works/p4-things.plain"), pi);
 		const child = await make(After.name, team);
 		await eventually(
 			() => store.madePending.value[0]?.attempts,
@@ -852,7 +853,7 @@ describe("a workspace kind's `made`", () => {
 			await close;
 		});
 		const a = await make(After.name, pi);
-		const b = await make(ids.kind("things.plain"), pi);
+		const b = await make(ids.kind("@earendil-works/p4-things.plain"), pi);
 		await started.promise;
 		return { a, b, told: told.promise };
 	}
@@ -905,7 +906,7 @@ describe("a workspace kind's `made`", () => {
 		await told;
 		// The sweep cleared A's line and aborted its `made` again; both aborts wait for the hook to end.
 		await eventually(
-			() => w.runs("things.remove"),
+			() => w.runs("@earendil-works/p4-things.remove"),
 			(n) => n === 0,
 		);
 		// The store ends before the hook does.
@@ -916,7 +917,7 @@ describe("a workspace kind's `made`", () => {
 			() => reports.length,
 			(n) => n === 2,
 		);
-		assert.ok(reports.every((line) => line.includes("things.store: ended")));
+		assert.ok(reports.every((line) => line.includes("@earendil-works/p4-things.store: ended")));
 		await open(await world(context));
 	});
 });

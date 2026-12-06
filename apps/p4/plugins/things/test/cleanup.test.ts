@@ -90,7 +90,7 @@ describe("the cleanup of a source", () => {
 		);
 		assert.ok(!ended.includes(held));
 		await eventually(
-			() => w.runs("things.sign-out"),
+			() => w.runs("@earendil-works/p4-things.sign-out"),
 			(count) => count === 0,
 		);
 	});
@@ -120,7 +120,7 @@ describe("the cleanup of a source", () => {
 
 	it("keeps a person someone else gave something: put in, a member of another group, or a tick", async () => {
 		const team = await store.makeWorkspace(
-			{ kind: ids.kind("things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
+			{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
 			context,
 		);
 		const thing = await store.make({ kind: Board.name, name: "x", workspace: pi, input: {}, by: BY }, context);

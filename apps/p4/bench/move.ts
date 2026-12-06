@@ -96,7 +96,8 @@ const VIEWS: PluginFacet<P4Principal> = {
 	facet: defineFacet((host) => serveSelections(host, [ByPlace, Newest])),
 };
 
-// The sessions plugin's base parts: a work root of the bench's own, no worker current, no runner (its start pass waits).
+// The sessions plugin's base parts: a work root of the bench's own, no worker current, no runner (its start pass
+// waits).
 const workRoot = await mkdtemp(join(tmpdir(), "p4-move-bench-"));
 const BASE: PluginFacet<P4Principal> = {
 	name: "p4.server",
@@ -149,7 +150,10 @@ async function plant(w: TestWorld, count: number, archived: number): Promise<Tre
 	const store = await w.host.get(ThingsStore, {}, context);
 	const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 	const plain = (parent: WorkspaceId, name: string) =>
-		store.makeWorkspace({ kind: ids.kind("things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+		store.makeWorkspace(
+			{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
+			context,
+		);
 	const person = (name: string) => store.createPerson({ name, madeBy: BY }, context);
 	const putIn = (workspace: WorkspaceId, id: PersonId) =>
 		store.putParty({ workspace, party: { kind: "person", person: id }, source: BY }, context);

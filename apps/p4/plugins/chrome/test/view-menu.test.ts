@@ -23,19 +23,21 @@ const CHOICES = `[...document.querySelectorAll("[data-view-popup] [data-view-cho
 describe("the View menu", { skip: BROWSER_SKIP }, () => {
 	it("lists the target's choices while an app draws, none marked; a choice writes `?view=`, Back returns", async () => {
 		await chromePage("anna", async (page, { pi, A, C }) => {
-			await page.open(pathTo([pi, A, C], "?app=test-app.app"));
+			await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
 			await page.browser.wait(`document.querySelector("[data-view-menu]")?.textContent === "View"`);
 			await page.browser.click("[data-view-menu]");
-			await page.browser.wait(`${CHOICES}.startsWith("view:test-app.child view:test-app.kids view:test-app.wide")`);
+			await page.browser.wait(
+				`${CHOICES}.startsWith("view:p4-test-app.child view:p4-test-app.kids view:p4-test-app.wide")`,
+			);
 			const choices = await page.browser.evaluate<string>(CHOICES);
 			assert.ok(choices.endsWith(" settings") && !choices.includes("*"), choices);
-			await page.browser.click(`[data-view-popup] [data-view-choice="view:test-app.wide"]`);
-			await at(page, pathTo([pi, A, C], "?view=test-app.wide"));
+			await page.browser.click(`[data-view-popup] [data-view-choice="view:p4-test-app.wide"]`);
+			await at(page, pathTo([pi, A, C], "?view=p4-test-app.wide"));
 			await page.browser.wait(`document.querySelector("[data-wide]") !== null`);
 			await page.browser.click("[data-view-menu]");
-			await page.browser.wait(`${CHOICES}.includes("*view:test-app.wide")`);
-			// The menu open for good before Escape (seen: an Escape during its opening left it open): settled, and its popup
-			// holding the focus, which it takes a moment after it is drawn.
+			await page.browser.wait(`${CHOICES}.includes("*view:p4-test-app.wide")`);
+			// The menu open for good before Escape (seen: an Escape during its opening left it open): settled, and its
+			// popup holding the focus, which it takes a moment after it is drawn.
 			await page.browser.settled("[data-view-popup]");
 			await page.browser.wait(
 				`document.querySelector("[data-view-popup]")?.contains(document.activeElement) === true`,
@@ -45,7 +47,7 @@ describe("the View menu", { skip: BROWSER_SKIP }, () => {
 			// (seen: a click aimed at its Settings landed on the page under it, closing the new menu).
 			await page.browser.wait(`document.querySelector("[data-view-popup]") === null`);
 			await page.browser.back();
-			await at(page, pathTo([pi, A, C], "?app=test-app.app"));
+			await at(page, pathTo([pi, A, C], "?app=p4-test-app.app"));
 			await page.browser.click("[data-view-menu]");
 			// The whole list, settled: a choice drawn later moves Settings, the last one, under the click.
 			await page.browser.wait(`${CHOICES} === ${JSON.stringify(choices)}`);
@@ -58,15 +60,15 @@ describe("the View menu", { skip: BROWSER_SKIP }, () => {
 	it("on a thing's page lists its kind's view, then Settings; none for a person of one view, and none at home", async () => {
 		await chromePage("anna", async (page, { pi, A }, writes) => {
 			const plans = await writes.thing("Plans");
-			await page.open(pathTo([pi, A], `/t/${plans}?view=notes.notes`));
+			await page.open(pathTo([pi, A], `/t/${plans}?view=@earendil-works/p4-notes.notes`));
 			await page.browser.click("[data-view-menu]");
-			await page.browser.wait(`${CHOICES} === "*view:notes.notes settings"`);
+			await page.browser.wait(`${CHOICES} === "*view:@earendil-works/p4-notes.notes settings"`);
 			const pat = await writes.person("Pat");
-			await page.open(pathTo([pi, A], `/p/${pat}?view=things.person`));
+			await page.open(pathTo([pi, A], `/p/${pat}?view=@earendil-works/p4-things.person`));
 			await page.browser.wait(`document.querySelector("[data-things-person]") !== null`);
 			assert.equal(await page.browser.evaluate(`document.querySelector("[data-view-menu]") === null`), true);
 			await page.open("/");
-			await at(page, "/?app=test-app.global");
+			await at(page, "/?app=p4-test-app.global");
 			await page.browser.wait(`document.querySelector("[data-app]") !== null`);
 			assert.equal(await page.browser.evaluate(`document.querySelector("[data-view-menu]") === null`), true);
 		});
@@ -75,17 +77,17 @@ describe("the View menu", { skip: BROWSER_SKIP }, () => {
 	// keeper-p3, piece B's docs pass: test 5b's desktop half (the tabs host's breadcrumb and menu, another tab focused).
 	it("in the tabs host is the host workspace's, with the breadcrumb, whatever tab is focused", async () => {
 		await chromePage("anna", async (page, { pi, A, C, O }) => {
-			await page.open(pathTo([pi, A], `/-/${C}~test-app.wide?view=test-app.tabs`));
+			await page.open(pathTo([pi, A], `/-/${C}~p4-test-app.wide?view=p4-test-app.tabs`));
 			await page.browser.wait(`document.querySelector("[data-tabs]")?.dataset.focused === ${JSON.stringify(C)}`);
 			await page.browser.wait(`${CRUMBS} === ${JSON.stringify(A)}`);
 			await page.browser.click("[data-view-menu]");
-			await page.browser.wait(`${CHOICES}.includes("*view:test-app.tabs")`);
+			await page.browser.wait(`${CHOICES}.includes("*view:p4-test-app.tabs")`);
 			const first = await page.browser.evaluate<string>(CHOICES);
 			assert.ok(first.endsWith(" settings"), first);
-			await page.browser.click(`[data-view-popup] [data-view-choice="view:test-app.tabs"]`);
+			await page.browser.click(`[data-view-popup] [data-view-choice="view:p4-test-app.tabs"]`);
 			// Another tab focused: still the host's.
 			await page.browser.evaluate(`document.querySelector("[data-tab-target]").value = ""`);
-			await page.browser.type("[data-tab-target]", `${O}~test-app.wide`);
+			await page.browser.type("[data-tab-target]", `${O}~p4-test-app.wide`);
 			await page.browser.click("[data-tab-open]");
 			await page.browser.wait(`document.querySelector("[data-tabs]")?.dataset.focused === ${JSON.stringify(O)}`);
 			assert.equal(await page.browser.evaluate(CRUMBS), A);
@@ -99,24 +101,24 @@ describe("the View menu", { skip: BROWSER_SKIP }, () => {
 		await chromePage(
 			"anna",
 			async (page, { pi, A }, writes) => {
-				const card = await writes.thing("Card", { kind: ids.kind("chrome-kinds.card") });
+				const card = await writes.thing("Card", { kind: ids.kind("p4-test-chrome-kinds.card") });
 				await page.open(pathTo([pi, A], `/t/${card}?view=gone.view`));
-				await at(page, pathTo([pi, A], `/t/${card}?view=chrome-kinds.front`));
+				await at(page, pathTo([pi, A], `/t/${card}?view=p4-test-chrome-kinds.front`));
 				await page.browser.click("[data-view-menu]");
 				await page.browser.wait(
-					`${CHOICES} === "*view:chrome-kinds.front view:chrome-kinds.poster view:chrome-kinds.outline settings"`,
+					`${CHOICES} === "*view:p4-test-chrome-kinds.front view:p4-test-chrome-kinds.poster view:p4-test-chrome-kinds.outline settings"`,
 				);
-				await page.browser.click(`[data-view-popup] [data-view-choice="view:chrome-kinds.outline"]`);
-				await at(page, pathTo([pi, A], `/t/${card}?view=chrome-kinds.outline`));
+				await page.browser.click(`[data-view-popup] [data-view-choice="view:p4-test-chrome-kinds.outline"]`);
+				await at(page, pathTo([pi, A], `/t/${card}?view=p4-test-chrome-kinds.outline`));
 				const targets = [
-					{ path: "p", id: await writes.person("Pat"), own: "things.person" },
-					{ path: "g", id: await writes.group("Ops"), own: "things.group" },
+					{ path: "p", id: await writes.person("Pat"), own: "@earendil-works/p4-things.person" },
+					{ path: "g", id: await writes.group("Ops"), own: "@earendil-works/p4-things.group" },
 				];
 				for (const { path, id, own } of targets) {
 					await page.open(pathTo([pi, A], `/${path}/${id}?view=gone.view`));
 					await at(page, pathTo([pi, A], `/${path}/${id}?view=${own}`));
 					await page.browser.click("[data-view-menu]");
-					await page.browser.wait(`${CHOICES} === "*view:${own} view:chrome-kinds.badge"`);
+					await page.browser.wait(`${CHOICES} === "*view:${own} view:p4-test-chrome-kinds.badge"`);
 				}
 			},
 			{ plugins: [KINDS] },
@@ -128,7 +130,7 @@ describe("the View menu", { skip: BROWSER_SKIP }, () => {
 			await chromePage(
 				"anna",
 				async (page, { pi, A, C }) => {
-					await page.open(pathTo([pi, A, C], "?view=test-app.child"));
+					await page.open(pathTo([pi, A, C], "?view=p4-test-app.child"));
 					await page.browser.wait(
 						`document.querySelector("[data-child-own]") !== null && document.querySelector("[data-connection]") === null`,
 					);
@@ -138,14 +140,14 @@ describe("the View menu", { skip: BROWSER_SKIP }, () => {
 						`[...document.querySelectorAll("[data-view-sheet-workspace] [data-view-choice]")].map((e) => e.dataset.viewChoice).join(" ")`,
 					);
 					assert.ok(
-						listed.startsWith("view:test-app.child view:test-app.kids") && listed.endsWith(" settings"),
+						listed.startsWith("view:p4-test-app.child view:p4-test-app.kids") && listed.endsWith(" settings"),
 						listed,
 					);
 					assert.ok((await page.browser.text("[data-view-sheet-workspace]")).startsWith("This workspace"));
 					await page.browser.settled("[data-view-sheet]");
 					await page.browser.screenshot(`${SHOTS}/view-sheet-phone-${colorScheme}.png`);
-					await page.browser.click(`[data-view-sheet-workspace] [data-view-choice="view:test-app.wide"]`);
-					await at(page, pathTo([pi, A, C], "?view=test-app.wide"));
+					await page.browser.click(`[data-view-sheet-workspace] [data-view-choice="view:p4-test-app.wide"]`);
+					await at(page, pathTo([pi, A, C], "?view=p4-test-app.wide"));
 				},
 				{ viewport: PHONE, colorScheme },
 			);

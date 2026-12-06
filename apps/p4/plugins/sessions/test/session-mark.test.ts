@@ -92,7 +92,8 @@ describe("a session row's status mark", { skip: BROWSER_SKIP }, () => {
 					await w.shows(`[data-row="${idle}"] [data-session-mark]`);
 					for (const [id, mark] of expected) assert.deepEqual(await markIn(w, id), mark, `${probe}: ${id}`);
 				}
-				// Nothing in a mark is interactive (a row may be one button with the mark inside): no focus stop, no button.
+				// Nothing in a mark is interactive (a row may be one button with the mark inside): no focus stop, no
+				// button.
 				assert.equal(
 					await w.page.browser.evaluate(
 						`document.querySelector("[data-marks-probe] [tabindex], [data-marks-probe] button") === null`,
@@ -122,13 +123,13 @@ describe("a session row's status mark", { skip: BROWSER_SKIP }, () => {
 	it("reads the components' registry once for a list, not once per row (Astra, round 1)", async () => {
 		const w = await pageWorld({ plugins: PLUGINS });
 		try {
-			const first = await w.workspace("First", w.team, ids.kind("sessions.session"));
+			const first = await w.workspace("First", w.team, ids.kind("@earendil-works/p4-sessions.session"));
 			await w.probe("selection");
 			await w.shows(`[data-row="${first}"] [data-session-mark]`);
 			const reads = () => w.page.browser.evaluate("Number(document.body.dataset.componentReads)");
 			const before = await reads();
 			for (const name of ["Second", "Third", "Fourth"]) {
-				const id = await w.workspace(name, w.team, ids.kind("sessions.session"));
+				const id = await w.workspace(name, w.team, ids.kind("@earendil-works/p4-sessions.session"));
 				await w.shows(`[data-row="${id}"] [data-session-mark]`);
 			}
 			assert.equal(await reads(), before);

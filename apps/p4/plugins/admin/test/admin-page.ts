@@ -91,7 +91,10 @@ async function plant(ctx: Ctx<P4Principal>): Promise<World> {
 	const store = await ctx.get(ThingsStore, {});
 	const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
 	const make = (parent: WorkspaceId, name: string) =>
-		store.makeWorkspace({ kind: ids.kind("things.plain"), workspace: parent, name, input: {}, by: BY }, ctx);
+		store.makeWorkspace(
+			{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
+			ctx,
+		);
 	const family = await make(pi, "Family");
 	const coding = await make(pi, "Coding");
 	const p3 = await make(coding, "p3");

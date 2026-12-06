@@ -331,7 +331,11 @@ describe("a session removed", () => {
 	async function kept({ t }: BackupWorld, session: SessionId): Promise<boolean> {
 		const { store } = (await t.host.registry(ServerRuntime, context)).value;
 		for await (const part of store.export(context)) {
-			if (part.kind === "put" && part.table.endsWith("backup.caught-up") && part.row.session === session)
+			if (
+				part.kind === "put" &&
+				part.table.endsWith("@earendil-works/p4-backup.caught-up") &&
+				part.row.session === session
+			)
 				return true;
 		}
 		return false;

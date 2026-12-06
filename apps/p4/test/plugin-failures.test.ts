@@ -1,9 +1,10 @@
-// Each running host's current failures (`src/plugin-failures.ts`, `control.plugins`' `failures`): every report a host
-// makes is its complete list, so the latest replaces its entry (a start's, a step's reload or publication, a worker's
-// skip with nothing failing); a worker's exit removes its entry; a report of a lower worker number than the session's
-// highest is dropped, also when a wrap delivers two workers' reports out of order; the base's hosts and the sessions
-// are apart (a session named `server` is a session); an unchanged list publishes nothing and keeps its entry's
-// object. And the ground of a worker's skip report: `runsAll` is false while a build of the set failed.
+// Each running host's current failures (`src/plugin-failures.ts`, `@earendil-works/p4-control.plugins`' `failures`):
+// every report a host makes is its complete list, so the latest replaces its entry (a start's, a step's reload or
+// publication, a worker's skip with nothing failing); a worker's exit removes its entry; a report of a lower worker
+// number than the session's highest is dropped, also when a wrap delivers two workers' reports out of order; the base's
+// hosts and the sessions are apart (a session named `server` is a session); an unchanged list publishes nothing and
+// keeps its entry's object. And the ground of a worker's skip report: `runsAll` is false while a build of the set
+// failed.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -173,8 +174,8 @@ describe("reports of a session's workers out of order", () => {
 		assert.deepEqual(shown(failures), []);
 	});
 
-	// Astra, piece B round 3 recheck 2: a healthy worker replaced while its predecessor's exit was in transit republished
-	// the unchanged list.
+	// Astra, piece B round 3 recheck 2: a healthy worker replaced while its predecessor's exit was in transit
+	// republished the unchanged list.
 	it("publish nothing for a next worker with its predecessor's list before the predecessor's exit, and keep its number", async () => {
 		const failures = new PluginFailures();
 		failures.worker(ids.session("s1"), { kind: "ready", incarnation: 1, report: failing() });

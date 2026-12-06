@@ -20,7 +20,7 @@ let w: HooksWorld;
 async function session(name: string, present: boolean) {
 	return w.store(async (s, ctx) => {
 		const made = await s.makeWorkspace(
-			{ kind: ids.kind("things.plain"), workspace: w.pi, name, input: {}, by: BY },
+			{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: w.pi, name, input: {}, by: BY },
 			ctx,
 		);
 		if (present) await s.putParty({ workspace: made, party: { kind: "person", person: w.anna }, source: BY }, ctx);
@@ -106,7 +106,9 @@ describe("useNames and useAgentName, in a browser", { skip: BROWSER_SKIP }, () =
 		await w.probe("agent", { s, n: "3" });
 		await w.page.browser.wait(`document.querySelectorAll("[data-agent]").length === 3`);
 		await named("Deploy fix");
-		const holds = (await w.holds()).filter((hold) => hold.contract === "things.workspace" && hold.params.includes(s));
+		const holds = (await w.holds()).filter(
+			(hold) => hold.contract === "@earendil-works/p4-things.workspace" && hold.params.includes(s),
+		);
 		assert.equal(holds.length, 1, "one wire hold for the three");
 		const id = holds[0]!.id;
 		const before = (await w.longTimers()).length;

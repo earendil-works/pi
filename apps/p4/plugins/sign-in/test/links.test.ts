@@ -96,7 +96,7 @@ describe("a sign-in's links", () => {
 				assert.ok(
 					server?.kind === "reloaded" &&
 						server.report.objects.some(
-							({ object, kind }) => object === "sign-in.sign-ins" && kind === "restarted",
+							({ object, kind }) => object === "@earendil-works/p4-sign-in.sign-ins" && kind === "restarted",
 						),
 					JSON.stringify(server),
 				);

@@ -119,7 +119,10 @@ async function ticks(workspace: WorkspaceId, thing: ThingId, caller: CallerKey):
 
 /** A plain workspace `name` under `parent`. */
 const space = (name: string, parent: WorkspaceId) =>
-	store.makeWorkspace({ kind: ids.kind("things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+	store.makeWorkspace(
+		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
+		context,
+	);
 
 /** Makes a board `name` in `workspace`, by a plugin (no maker's grant), its default ticks replaced by `ticks`. */
 async function board(workspace: WorkspaceId, name: string, ticksOf: { everyone: string[]; agents: string[] }) {
@@ -486,7 +489,7 @@ describe("the rules alone", () => {
 	/** A workspace's entries: nothing, then `own`. */
 	const entries = (own: Partial<WorkspaceEntries>): WorkspaceEntries => ({
 		workspace: ids.workspace("w"),
-		kind: ids.kind("things.plain"),
+		kind: ids.kind("@earendil-works/p4-things.plain"),
 		name: "w",
 		ownTicks: [],
 		parent: NO_PARENT,
@@ -706,9 +709,10 @@ describe("the rules alone", () => {
 		);
 		const workspaceTicks = kindsOf(() => "all", ["manageTicks", "rename"]);
 		const own = new Set(["manageTicks", "rename"]);
-		assert.deepEqual(ownerOwnAnswer(ids.kind("things.workspace"), workspaceTicks, { name: "w" }, own).ticks, [
-			"manageTicks",
-		]);
+		assert.deepEqual(
+			ownerOwnAnswer(ids.kind("@earendil-works/p4-things.workspace"), workspaceTicks, { name: "w" }, own).ticks,
+			["manageTicks"],
+		);
 	});
 
 	it("a Guests group counts as itself only, never Everyone; its ticks the guests defaults Everyone has here", () => {
@@ -856,7 +860,9 @@ describe("the rules alone", () => {
 
 	it("splits a guest's parties once: plain groups beside the Guests groups add no reads of them (Astra)", () => {
 		const guestsKinds: KindsLookup = { ...lookup, guestsOf: () => ["read"] };
-		/** How often an answer reads the Guests groups' list, for a person in 4 Guests groups and `plain` other groups. */
+		/**
+		 * How often an answer reads the Guests groups' list, for a person in 4 Guests groups and `plain` other groups.
+		 */
 		const reads = (plain: number) => {
 			const groups = [
 				...Array.from({ length: 4 }, (_, i) => ({
@@ -891,7 +897,9 @@ describe("the rules alone", () => {
 
 	it("splits a guest's parties as it counts them: no comparison of plain groups with the Guests groups (Astra)", () => {
 		const includes = Array.prototype.includes;
-		/** The reads of a 4-long list of Guests group keys while counting a person in 4 Guests groups and `plain` others. */
+		/**
+		 * The reads of a 4-long list of Guests group keys while counting a person in 4 Guests groups and `plain` others.
+		 */
 		const comparisons = (plain: number) => {
 			const groups = [
 				...Array.from({ length: 4 }, (_, i) => ({

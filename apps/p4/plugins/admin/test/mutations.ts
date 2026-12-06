@@ -73,12 +73,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a thing linked twice offers Remove from here",
 	},
 	{
-		rule: "ERNDL-1274: the Plugins tab holds control.plugins for an owner only",
+		rule: "ERNDL-1274: the Plugins tab holds @earendil-works/p4-control.plugins for an owner only",
 		file: `${A}/plugins-tab.tsx`,
 		find: "useHeld(ControlPlugins, owner ? {} : undefined,",
 		replace: "useHeld(ControlPlugins, {},",
 		tests: [`${A}/test/plugins-tab.test.ts`],
-		fails: "a non-owner never holds control.plugins",
+		fails: "a non-owner never holds @earendil-works/p4-control.plugins",
 	},
 	{
 		rule: "ERNDL-1274: the Plugins node is the owner's only",
@@ -134,7 +134,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "const changed = resolved !== undefined && !sameFace(resolved, written);",
 		replace: "const changed = resolved !== undefined && written === undefined;",
 		tests: [`${A}/test/tab-faces.test.ts`],
-		fails: '~v.notes.notes?app=admin.app"',
+		fails: '~v.notes.notes?app=@earendil-works/p4-admin.app"',
 	},
 	{
 		rule: "ERNDL-1274 recheck: a key met again reads its record again",
@@ -166,7 +166,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'const NO_FACE = { kind: "none" } as const;',
 		replace: 'const NO_FACE = { kind: "view", view: "" } as const;',
 		tests: [`${A}/test/open-in-app.test.ts`],
-		fails: "[data-admin-open-app='test-app.app']",
+		fails: "[data-admin-open-app='p4-test-app.app']",
 	},
 	{
 		rule: "ERNDL-1509: Open in app is a push, Back returning to the tab",
@@ -196,7 +196,7 @@ const MUTATIONS: readonly Mutation[] = [
 		rule: "ERNDL-1509 review: no Open in app where no app draws the target",
 		file: `${A}/admin-tabs.tsx`,
 		find: "const pick = pickApp(NO_FACE, linked, apps);",
-		replace: 'const pick = pickApp({ kind: "app", app: "test-app.app" }, linked, apps);',
+		replace: 'const pick = pickApp({ kind: "app", app: "p4-test-app.app" }, linked, apps);',
 		tests: [`${A}/test/open-in-app.test.ts`],
 		fails: "a plain workspace's tab offers no app",
 	},

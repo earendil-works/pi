@@ -127,7 +127,10 @@ describe("What is here's cost", { skip: BROWSER_SKIP }, () => {
 				await visible(await writes.thing(name, { workspace: ids.workspace(A) }));
 			const after = await reads();
 			const added = (name: string) => (after[name] ?? 0) - (before[name] ?? 0);
-			assert.deepEqual([added("things.interface-views"), added("things.pages")], [0, 0]);
+			assert.deepEqual(
+				[added("@earendil-works/p4-things.interface-views"), added("@earendil-works/p4-things.pages")],
+				[0, 0],
+			);
 		});
 	});
 });

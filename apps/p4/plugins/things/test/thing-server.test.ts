@@ -172,7 +172,7 @@ describe("the make path", () => {
 		);
 		// Its `deleted` runs after the refusal, in its job.
 		await eventually(
-			() => w.runs("things.retire"),
+			() => w.runs("@earendil-works/p4-things.retire"),
 			(count) => count === 0,
 		);
 		FAIL.making = false;
@@ -187,7 +187,7 @@ describe("the make path", () => {
 			(hooks) => hooks.join() === [`making ${thing}`, `deleted ${thing}`].join(),
 		);
 		await eventually(
-			() => w.runs("things.retire"),
+			() => w.runs("@earendil-works/p4-things.retire"),
 			(count) => count === 0,
 		);
 	});
@@ -203,8 +203,11 @@ describe("the make path", () => {
 		assert.deepEqual(HOOKS, [`making ${thing} first`]);
 		const made = await makeWorkspace(things, Plain, { workspace: pi, name: "Team", input: {}, by: BY }, context);
 		const [line] = (await store.workspaces.one.page({ workspace: made.workspace }, 1, context)).items;
-		assert.deepEqual([line?.kind, line?.parent, line?.path], ["things.plain", pi, [pi, made.workspace]]);
-		// A workspace is no thing: it has its line, no row of `things.things`.
+		assert.deepEqual(
+			[line?.kind, line?.parent, line?.path],
+			["@earendil-works/p4-things.plain", pi, [pi, made.workspace]],
+		);
+		// A workspace is no thing: it has its line, no row of `@earendil-works/p4-things.things`.
 		assert.deepEqual((await store.things.one.page({ thing: ids.thing(made.workspace) }, 1, context)).items, []);
 		const leaf = await makeWorkspace(
 			things,

@@ -2,10 +2,10 @@
 // its data and version chain, and gives the agent tools and prompt text for the things of the kind it holds (no part:
 // the kind registered only); `thingHarness(self, Interface, part)` gives one part over the held things of every kind
 // implementing the interface, typed by it. Every call of a facet's setup goes into the facet's one contribution per
-// registry (the collector, target §19): `things.harness-parts`, where the first by plugin name wins a kind and a
-// second is reported; `things.interface-harness-parts`, one entry per plugin and interface, all applied (a plugin's
-// second for one interface reported). The holding that publishes the held things and the harness that calls the parts
-// are ERNDL-1250's and ERNDL-1265's.
+// registry (the collector, target §19): `@earendil-works/p4-things.harness-parts`, where the first by plugin name wins
+// a kind and a second is reported; `@earendil-works/p4-things.interface-harness-parts`, one entry per plugin and
+// interface, all applied (a plugin's second for one interface reported). The holding that publishes the held things and
+// the harness that calls the parts are ERNDL-1250's and ERNDL-1265's.
 
 import type { FacetSelf, KindName, TableItem } from "@earendil-works/p4/v1";
 import { collect } from "./collect.ts";
@@ -15,8 +15,8 @@ import type { AnyKind, KindInfo } from "./kind.ts";
 import { thingsPlugin } from "./plugin.ts";
 
 /**
- * A kind as `things.harness-parts` holds it: its name, its data with its version chain (what a holder through an
- * interface selects a binding from), and its part over the held things, if it gives one.
+ * A kind as `@earendil-works/p4-things.harness-parts` holds it: its name, its data with its version chain (what a
+ * holder through an interface selects a binding from), and its part over the held things, if it gives one.
  */
 export type ThingHarness = {
 	readonly kind: KindName;
@@ -33,7 +33,10 @@ export const ThingHarnessParts = thingsPlugin.registry<
 	ReadonlyMap<string, TableItem<ThingHarness>>
 >("harness-parts", { version: 1 });
 
-/** An interface-wide part as `things.interface-harness-parts` holds it: the interface version it was built against. */
+/**
+ * An interface-wide part as `@earendil-works/p4-things.interface-harness-parts` holds it: the interface version it was
+ * built against.
+ */
 export type InterfaceHarness = {
 	readonly interface: InterfaceIdentity;
 	readonly part: (things: readonly InterfaceHeld[], session: HarnessSession) => HarnessPart;

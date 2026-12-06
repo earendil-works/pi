@@ -1,10 +1,10 @@
 // The sessions plugin's shared names (target §9, §20; `/v1` promises the kind and the data shapes): the agent thing
-// (`sessions.agent`: the session's agents, the rights over them, and the session's data, served from its own store),
-// the session workspace kind with its rows' summary and its readers' read mark (`ReadAt`), a conversation's run as the
-// worker reports it, where a session starts, and the objects between a session's worker and the server: `OwnAgent`
-// (what the worker follows and reports), `AgentThings` (what the session's agent party is given) and `SessionStart`
-// (what the start pass holds to start a worker), and `AgentConversation`, one agent conversation on the session's
-// worker (the transcript plugin draws it). Data only; every facet imports it.
+// (`@earendil-works/p4-sessions.agent`: the session's agents, the rights over them, and the session's data, served from
+// its own store), the session workspace kind with its rows' summary and its readers' read mark (`ReadAt`), a
+// conversation's run as the worker reports it, where a session starts, and the objects between a session's worker and
+// the server: `OwnAgent` (what the worker follows and reports), `AgentThings` (what the session's agent party is given)
+// and `SessionStart` (what the start pass holds to start a worker), and `AgentConversation`, one agent conversation on
+// the session's worker (the transcript plugin draws it). Data only; every facet imports it.
 
 import {
 	arr,
@@ -169,7 +169,9 @@ export const AgentKind = sessionsPlugin.thing("agent", {
 		settings: listOf(ConversationSetting),
 	},
 	methods: {
-		/** Chooses a conversation's model, or the session's default for new top-level conversations (no `conversation`). */
+		/**
+		 * Chooses a conversation's model, or the session's default for new top-level conversations (no `conversation`).
+		 */
 		setModel: method(obj({ conversation: opt(ConversationKey), model: ModelChoiceOrNull })),
 		/** Moves a conversation (`null`: it follows its owner again), or the session's default (no `conversation`). */
 		moveLocation: method(obj({ conversation: opt(ConversationKey), location: LocationOrNull })),
@@ -202,8 +204,8 @@ export const AgentThingId = str<AgentThingId>();
  * guards. `run`: the main conversation's run kind; `reason`: a failure's or a stop's reason (never its detail, which
  * may quote the transcript); `busy`: the conversations with work in the foreground; `answeredAt`: the time of the
  * newest answer (`pi.assistant` entry) over the session's top-level conversations, 0 before the first, which only
- * moves forward and moves with each new answer the worker reports: a person's read mark (`sessions.read-at`, the newest
- * answer's time they saw) below it makes the session unread.
+ * moves forward and moves with each new answer the worker reports: a person's read mark
+ * (`@earendil-works/p4-sessions.read-at`, the newest answer's time they saw) below it makes the session unread.
  */
 export const SessionSummary = defineSummary({
 	version: 1,

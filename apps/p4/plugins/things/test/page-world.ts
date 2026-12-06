@@ -43,7 +43,9 @@ const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 /** The probe a component test loads unless it names others. */
 const PROBE = ["test/plugins/things-probe"];
 
-/** Who a component test's page is signed in as: the owner, a member put into Team, or a guest of Team (by an invite). */
+/**
+ * Who a component test's page is signed in as: the owner, a member put into Team, or a guest of Team (by an invite).
+ */
 export type Role = "owner" | "member" | "guest";
 
 /** One hold the page sent: its contract and its params (as the frame carries them). */
@@ -111,7 +113,7 @@ export function storeWrites(
 				await s.putParty({ workspace, party: { kind: "group", group }, source: BY }, ctx);
 				return group;
 			}),
-		workspace: (name, parent, kind = ids.kind("things.plain")) =>
+		workspace: (name, parent, kind = ids.kind("@earendil-works/p4-things.plain")) =>
 			store((s, ctx) => s.makeWorkspace({ kind, workspace: parent, name, input: {}, by: BY }, ctx)),
 		putIn: async (who, workspace) => {
 			await store((s, ctx) => s.putParty({ workspace, party: who, source: BY }, ctx));
@@ -186,7 +188,7 @@ export async function pageWorld(
 					const store = await rctx.get(ThingsStore, {});
 					pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
 					team = await store.makeWorkspace(
-						{ kind: ids.kind("things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
+						{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
 						ctx,
 					);
 					const name = options.name ?? "Anna";

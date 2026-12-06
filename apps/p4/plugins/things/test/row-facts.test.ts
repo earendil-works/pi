@@ -582,7 +582,7 @@ describe("facts and the World", () => {
 		const t2 = await fresh.host.get(Things, {}, context);
 		const root = (await s.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 		const team = await s.makeWorkspace(
-			{ kind: ids.kind("things.plain"), workspace: root, name: "Team", input: {}, by: BY },
+			{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: root, name: "Team", input: {}, by: BY },
 			context,
 		);
 		const chat = await s.makeWorkspace({ kind: Chat.name, workspace: team, name: "c", input: {}, by: BY }, context);

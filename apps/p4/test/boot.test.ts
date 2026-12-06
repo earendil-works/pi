@@ -74,7 +74,11 @@ it("signs the owner in through the owner link of a fresh Pi, who reads and write
 	// A notebook made by server code in Pi (Pi's id read from the launched store, see the boot plugin).
 	const store = new DatabaseSync(join(dataDir, "server", "store.sqlite"), { readOnly: true });
 	const pi = (
-		store.prepare(`SELECT workspace FROM "things.store:things.workspaces" WHERE parent = ''`).get() as {
+		store
+			.prepare(
+				`SELECT workspace FROM "@earendil-works/p4-things.store:@earendil-works/p4-things.workspaces" WHERE parent = ''`,
+			)
+			.get() as {
 			workspace: string;
 		}
 	).workspace;

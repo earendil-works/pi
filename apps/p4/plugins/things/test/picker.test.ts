@@ -73,7 +73,10 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 const plain = (parent: WorkspaceId, name: string) =>
-	store.makeWorkspace({ kind: ids.kind("things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+	store.makeWorkspace(
+		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
+		context,
+	);
 
 /** A person put into each of `workspaces`: their principal, party and caller. */
 async function person(name: string, ...workspaces: WorkspaceId[]) {
@@ -432,7 +435,8 @@ describe("the agents' picker", () => {
 		const reads = () => w.count(thingsPlugin.id("picker-reads"));
 		const before = reads();
 		await picking(ann.principal, { workspace: team, purpose: "agents" }, async (held) => {
-			// A page read now among the 120 newest first, every other one offered: about 100 lines read, a cursor to go on.
+			// A page read now among the 120 newest first, every other one offered: about 100 lines read, a cursor to go
+			// on.
 			assert.deepEqual([held.rows().length, held.moreAfter()], [50, true]);
 			assert.ok(reads() - before <= 101, `${reads() - before}`);
 			const searched = reads();
@@ -612,8 +616,8 @@ describe("the picker's offer against a fresh one", () => {
 });
 
 /**
- * What `caller` is offered now, computed fresh over the World's caches and rules (the oracle): an owner every person and
- * group; anyone else the named parties present, not hidden, in each workspace where they see people.
+ * What `caller` is offered now, computed fresh over the World's caches and rules (the oracle): an owner every person
+ * and group; anyone else the named parties present, not hidden, in each workspace where they see people.
  */
 function offeredTo(caller: Caller): ReadonlySet<PartyKey> {
 	const { rules, c } = engine;

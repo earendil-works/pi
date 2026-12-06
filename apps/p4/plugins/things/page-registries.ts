@@ -1,9 +1,10 @@
 // The things plugin's page registries, the part of its web facet (`web.tsx`) that holds no component, so a Node test
-// loads it on a host of its own: the registries every kind's plugin contributes to (`things.pages`, each kind's page
-// entry; `things.workspace-pages`, each workspace kind's; `things.plugin-titles`, the add dialog's headings;
-// `things.interface-headings` and `things.interface-views`, each plugin's per interface; `things.page-holds`, the
-// page's holds; `things.apps`, every app), its own texts, its heading and the look of its workspace kinds (Pi and a
-// plain workspace).
+// loads it on a host of its own: the registries every kind's plugin contributes to (`@earendil-works/p4-things.pages`,
+// each kind's page entry; `@earendil-works/p4-things.workspace-pages`, each workspace kind's;
+// `@earendil-works/p4-things.plugin-titles`, the add dialog's headings; `@earendil-works/p4-things.interface-headings`
+// and `@earendil-works/p4-things.interface-views`, each plugin's per interface; `@earendil-works/p4-things.page-holds`,
+// the page's holds; `@earendil-works/p4-things.apps`, every app), its own texts, its heading and the look of its
+// workspace kinds (Pi and a plain workspace).
 
 import { type FacetHost, type FacetSelf, type P4Principal, Translations } from "@earendil-works/p4/v1";
 import { FolderIcon } from "@earendil-works/p4/v1/web";

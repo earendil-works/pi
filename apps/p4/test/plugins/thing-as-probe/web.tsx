@@ -1,8 +1,8 @@
 // The probe's page (`plugins/things/test/thing-as-page.test.ts`; test code, plain elements with `data-` hooks): the
-// box registered on the page; the all-workspace view `thing-as-probe.answer`, whose piece names a thing and a gauge
-// version (`<thing>/<1|2>`) and which shows `useThingAs`'s answer for it (`data-answer`, the refusal's code, the
-// reading); and the gauge's interface view `thing-as-probe.face`, whose piece is one name and which shows the reading
-// and goes to another name.
+// box registered on the page; the all-workspace view `p4-test-thing-as-probe.answer`, whose piece names a thing and a
+// gauge version (`<thing>/<1|2>`) and which shows `useThingAs`'s answer for it (`data-answer`, the refusal's code, the
+// reading); and the gauge's interface view `p4-test-thing-as-probe.face`, whose piece is one name and which shows the
+// reading and goes to another name.
 
 import { defineFacet, type IdOf, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
@@ -17,12 +17,13 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { Box } from "./contract.ts";
 import { GaugeV1, GaugeV2, label } from "./crate/interface.ts";
+import { thingAsProbePlugin } from "./plugin.ts";
 
 export default defineFacet((_host, self) => {
 	thingPage(self, Box);
-	workspaceView(self, { view: "thing-as-probe.answer", title: label("answer"), View: Answer, route: ASKED });
+	workspaceView(self, { view: thingAsProbePlugin.view("answer"), title: label("answer"), View: Answer, route: ASKED });
 	interfaceViews(self, GaugeV1, [
-		{ view: "thing-as-probe.face", title: label("face"), area: "main", View: Face, route: NAME },
+		{ view: thingAsProbePlugin.view("face"), title: label("face"), area: "main", View: Face, route: NAME },
 	]);
 });
 

@@ -1,7 +1,8 @@
 // The transcript's rows (`rows.ts`, pure; ERNDL-1267 test 5): every row kind from a fixture transcript; a turn's
 // consecutive calls (and the thoughts between them) one activity row, opened into call rows; an append leaves every
 // earlier row the same object; a page loaded before keeps every later row's object; the live tail keyed as its
-// committed answer, kept while its rows stay the same; an input entry (`harness.input`) a user row as `pi.user` is.
+// committed answer, kept while its rows stay the same; an input entry (`@earendil-works/p4-harness.input`) a user row
+// as `pi.user` is.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

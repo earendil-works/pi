@@ -1,9 +1,9 @@
 // What a provider calls once someone proved who they are (`SignInFlow`, ERNDL-1272): an identity (provider, subject)
-// maps to one person through `sign-in.identities` (one person may have many identities); a new subject makes a person
-// (`makes: "person"`) or is refused (`"none"`); with `groups`, the provider's group set of that person is replaced
-// (only here: "changes only through the provider" by construction); then a sign-in is issued, and revoked again if a
-// removal took the person meanwhile (a removal ends the sign-ins it sees after its commit, the flow checks after
-// issuing, so none outlives both).
+// maps to one person through `@earendil-works/p4-sign-in.identities` (one person may have many identities); a new
+// subject makes a person (`makes: "person"`) or is refused (`"none"`); with `groups`, the provider's group set of that
+// person is replaced (only here: "changes only through the provider" by construction); then a sign-in is issued, and
+// revoked again if a removal took the person meanwhile (a removal ends the sign-ins it sees after its commit, the flow
+// checks after issuing, so none outlives both).
 
 import { type Ctx, type FacetHost, type P4Principal, PersonId, type SignInId, str } from "@earendil-works/p4/v1";
 import { ThingsStore } from "../things/contract.server.ts";

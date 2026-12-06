@@ -2,8 +2,8 @@
 // (`ThingKindsView`: ticks with labels, whom each is for and what it gives, as the registered contract has them; the
 // version, the default ticks, the plugin that registered it), for a session's worker and a person alike; every
 // registered workspace kind's data (Pi and a plain workspace, the things plugin's); a kind implementing an interface
-// with its interface's ticks and its own, the interface named (a kind's plugin uninstalled gone from the list); a page's
-// view of them over a link runs no query on the server and follows a kind's uninstall and reinstall while held.
+// with its interface's ticks and its own, the interface named (a kind's plugin uninstalled gone from the list); a
+// page's view of them over a link runs no query on the server and follows a kind's uninstall and reinstall while held.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -68,11 +68,17 @@ describe("the things plugin on the server", () => {
 		const view = await w.host.get(ThingKindsView, {}, context);
 		const table = await until(
 			view.workspaceKinds,
-			(kinds) => kinds["things.pi"] !== undefined && kinds["things.plain"] !== undefined,
+			(kinds) =>
+				kinds["@earendil-works/p4-things.pi"] !== undefined &&
+				kinds["@earendil-works/p4-things.plain"] !== undefined,
 			within("the workspace kinds", context),
 		);
 		assert.deepEqual(
-			[table["things.pi"]?.plugin, table["things.plain"]?.plugin, table["things.plain"]?.leaf],
+			[
+				table["@earendil-works/p4-things.pi"]?.plugin,
+				table["@earendil-works/p4-things.plain"]?.plugin,
+				table["@earendil-works/p4-things.plain"]?.leaf,
+			],
 			[THINGS_PLUGIN, THINGS_PLUGIN, false],
 		);
 		view.release();

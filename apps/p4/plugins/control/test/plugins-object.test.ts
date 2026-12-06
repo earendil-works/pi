@@ -1,8 +1,8 @@
-// `control.plugins` (`plugins-object.ts`, target §21) on a server host with the things plugin (its owner check) and a
-// base view the test drives: the owner holds it and every other caller is refused; each member follows the base's
-// value live; a held object attaches to each value once and its release detaches every observer, so nothing runs while
-// nobody holds it; its activation starts the bases' recording; `apply()` is the base's apply path and answers the
-// record's number.
+// `@earendil-works/p4-control.plugins` (`plugins-object.ts`, target §21) on a server host with the things plugin (its
+// owner check) and a base view the test drives: the owner holds it and every other caller is refused; each member
+// follows the base's value live; a held object attaches to each value once and its release detaches every observer, so
+// nothing runs while nobody holds it; its activation starts the bases' recording; `apply()` is the base's apply path
+// and answers the record's number.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -63,7 +63,7 @@ function base() {
 		},
 	};
 	const facet = defineFacet((host) =>
-		// The parts of the base's runtime the things plugin and `control.plugins` read.
+		// The parts of the base's runtime the things plugin and `@earendil-works/p4-control.plugins` read.
 		host.serve(ServerRuntime, { compose: () => runtime as unknown as ServerRuntime }),
 	);
 	return { values, asked, facet };
@@ -89,7 +89,7 @@ function observers(): Record<string, number> {
 	return Object.fromEntries(Object.entries(b.values).map(([name, value]) => [name, value.observers]));
 }
 
-describe("control.plugins", () => {
+describe("@earendil-works/p4-control.plugins", () => {
 	it("is the owner's: every other person, an agent and the server are refused", async () => {
 		const leo = await person(w, { name: "Leo" }, context);
 		const refused = async (principal: P4Principal) => {

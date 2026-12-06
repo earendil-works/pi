@@ -41,7 +41,7 @@ beforeEach(async () => {
 
 afterEach(() => w.close(context));
 
-const workspace = (parent: WorkspaceId, name: string, kind = "things.plain") =>
+const workspace = (parent: WorkspaceId, name: string, kind = "@earendil-works/p4-things.plain") =>
 	store.makeWorkspace({ kind: ids.kind(kind), workspace: parent, name, input: {}, by: BY }, context);
 
 /** A person put into `where` (when given): their principal and party. */
@@ -189,7 +189,7 @@ describe("what the archived fold costs", () => {
 			await store.rename({ thing: live, name: "Lively" }, context);
 			for (let i = 0; i < 3; i++)
 				await store.setFacts(
-					{ row: live, kind: ids.kind("things.plain"), touchedAt: ids.epochMs(100 + i) },
+					{ row: live, kind: ids.kind("@earendil-works/p4-things.plain"), touchedAt: ids.epochMs(100 + i) },
 					context,
 				);
 			const plan = await store.make(
@@ -241,7 +241,7 @@ describe("the archived folds, told by the writes that change them (Astra, round 
 			const reads = w.count(thingsPlugin.id("world-archived"));
 			for (let i = 0; i < 8; i++)
 				await store.setFacts(
-					{ row: live, kind: ids.kind("things.plain"), touchedAt: ids.epochMs(123 + i) },
+					{ row: live, kind: ids.kind("@earendil-works/p4-things.plain"), touchedAt: ids.epochMs(123 + i) },
 					context,
 				);
 			assert.equal(w.count(thingsPlugin.id("world-archived")), reads);
@@ -254,7 +254,7 @@ describe("the archived folds, told by the writes that change them (Astra, round 
 			const things = await other.host.get(ThingsStore, {}, context);
 			const root = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 			const team = await things.makeWorkspace(
-				{ kind: ids.kind("things.plain"), workspace: root, name: "Team", input: {}, by: BY },
+				{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: root, name: "Team", input: {}, by: BY },
 				context,
 			);
 			const ann = await things.createPerson({ name: "Ann", madeBy: BY }, context);

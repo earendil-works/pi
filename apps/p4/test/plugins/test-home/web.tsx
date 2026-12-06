@@ -1,6 +1,6 @@
-// A second global app for the home tests (test code, a plain element with a `data-` hook): `test-home.launcher`, after
-// the test app's `test-app.global` by plugin name (`p4-test-app` sorts first), so home's first global app is the test
-// app's and the install's default can name this one.
+// A second global app for the home tests (test code, a plain element with a `data-` hook): `p4-test-home.launcher`,
+// after the test app's `p4-test-app.global` by plugin name (`p4-test-app` sorts first), so home's first global app is
+// the test app's and the install's default can name this one.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { appView, FolderIcon } from "@earendil-works/p4/v1/web";
@@ -11,7 +11,12 @@ const messages = testHomePlugin.messages({ en: { launcher: "Launcher" } });
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
-	appView(self, { app: "test-home.launcher", title: messages.message("launcher"), Icon: FolderIcon, View: Launcher });
+	appView(self, {
+		app: testHomePlugin.app("launcher"),
+		title: messages.message("launcher"),
+		Icon: FolderIcon,
+		View: Launcher,
+	});
 });
 
 /** The launcher: a marker naming itself. */

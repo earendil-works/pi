@@ -1,18 +1,19 @@
 // Pending makes (target §4, §8): a make is two persisted jobs of the things store (Chord's jobs, design §15), so a
 // crash at any point is cleaned up or finished by Chord's own resume.
-// - `things.making`, one per part with a `making` hook (a workspace and each thing it is made with), started in a
-//   commit of its own before that part's `making` runs, settles when the make commits or is undone. Cut off by a crash
-//   or a stop of the store (a reload of the things plugin past its drain) it is abandoned (`resume: "abandon"`), and
-//   its `finish` cleans up a make that did not commit: in its own transaction it starts the lifecycle's
-//   `things.retire` job for its kind (a `deleted` is safe to repeat, also where `making` prepared nothing).
-// - `things.made`, started in a make's commit for each part whose kind has a `made` (a thing kind's with the input, a
-//   workspace kind's with none, target §8), runs the kind's `made` hook and is rerun after a crash (`resume: "rerun"`:
-//   the hook is safe to repeat). It waits until the kind's hooks are registered and its code reads a thing's stored
-//   input (as a delete waits); before the call it reads the thing (or workspace) and the hooks again (gone: it is over,
-//   so no hook starts after its `deleted`); a hook that throws is tried again with backoff, its attempts and last error
-//   in the run's state (what `madePending` reads); a removal aborts its run (a workspace's at the removal's cut). A run
-//   cut off by five crashes in a row starts again carrying the incarnation it crashed in, and in that incarnation first
-//   waits for new code (`jobs.ts`).
+// - `@earendil-works/p4-things.making`, one per part with a `making` hook (a workspace and each thing it is made with),
+// started in a commit of its own before that part's `making` runs, settles when the make commits or is undone. Cut off
+// by a crash or a stop of the store (a reload of the things plugin past its drain) it is abandoned (`resume:
+// "abandon"`), and its `finish` cleans up a make that did not commit: in its own transaction it starts the lifecycle's
+// `@earendil-works/p4-things.retire` job for its kind (a `deleted` is safe to repeat, also where `making` prepared
+// nothing).
+// - `@earendil-works/p4-things.made`, started in a make's commit for each part whose kind has a `made` (a thing kind's
+// with the input, a workspace kind's with none, target §8), runs the kind's `made` hook and is rerun after a crash
+// (`resume: "rerun"`: the hook is safe to repeat). It waits until the kind's hooks are registered and its code reads a
+// thing's stored input (as a delete waits); before the call it reads the thing (or workspace) and the hooks again
+// (gone: it is over, so no hook starts after its `deleted`); a hook that throws is tried again with backoff, its
+// attempts and last error in the run's state (what `madePending` reads); a removal aborts its run (a workspace's at the
+// removal's cut). A run cut off by five crashes in a row starts again carrying the incarnation it crashed in, and in
+// that incarnation first waits for new code (`jobs.ts`).
 
 import {
 	type Ctx,
@@ -176,8 +177,8 @@ export class PendingMakesRun {
 			finish: async (outcome, tx) => {
 				if (outcome.kind === "done") return;
 				this.#store.count(thingsPlugin.id("making-abandoned"));
-				// Cut off by a crash or a stop: a make that committed meanwhile stands (its `made` is its own job); one that
-				// did not, never will, and its kind's `deleted` runs.
+				// Cut off by a crash or a stop: a make that committed meanwhile stands (its `made` is its own job); one
+				// that did not, never will, and its kind's `deleted` runs.
 				const { thing, kind } = outcome.args;
 				if (await this.#store.exists(tx, thing)) return;
 				this.#store.retireIn(tx, { thing, kind });
@@ -251,8 +252,8 @@ export class PendingMakesRun {
 	}
 
 	/**
-	 * The make of `row.thing` does not stand after its kind's `making` started (it threw, its commit was refused, another
-	 * one thing won): the kind's `deleted` is written down, then its `making` job settles.
+	 * The make of `row.thing` does not stand after its kind's `making` started (it threw, its commit was refused,
+	 * another one thing won): the kind's `deleted` is written down, then its `making` job settles.
 	 */
 	async undo(row: RetireArgs): Promise<void> {
 		// Keep the making job unsettled until retirement is durable, but refuse late secrets after cleanup starts.
@@ -361,8 +362,8 @@ export class PendingMakesRun {
 	}
 
 	/**
-	 * A `made` waiting for a registration (its hooks, or new code after a crash loop): counted when the wait starts, what
-	 * a test (and an operator) can see of a run that waits.
+	 * A `made` waiting for a registration (its hooks, or new code after a crash loop): counted when the wait starts,
+	 * what a test (and an operator) can see of a run that waits.
 	 */
 	#waiting<T>(wait: () => Promise<T>, ctx: Ctx<P4Principal>): Promise<T> {
 		ctx.telemetry.metrics?.counter(thingsPlugin.id("made-waits")).add(1);
@@ -371,9 +372,9 @@ export class PendingMakesRun {
 
 	/**
 	 * One try: the kind's `made`. Before it, what it made is read (gone, or a workspace no longer on a live path: over),
-	 * then the hook is looked up with no wait before the call; while it can't run (absent, or unfit for the stored input:
-	 * reported), it waits for a registration change and reads again. A hook's throw ends the try (`retrying` tries
-	 * again).
+	 * then the hook is looked up with no wait before the call; while it can't run (absent, or unfit for the stored
+	 * input: reported), it waits for a registration change and reads again. A hook's throw ends the try (`retrying`
+	 * tries again).
 	 */
 	async #madeOnce(make: Committed, ctx: Ctx<P4Principal>): Promise<void> {
 		for (;;) {

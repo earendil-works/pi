@@ -78,7 +78,7 @@ it("opens the Provider store and retires an unreadable pending credential after 
 
 		using db = new DatabaseSync(path, { readOnly: true });
 		const ciphertext = db.prepare(
-			'SELECT 1 FROM "secrets.encrypted-value-store:secrets.encrypted-values" WHERE thing = ?',
+			'SELECT 1 FROM "@earendil-works/p4-secrets.encrypted-value-store:@earendil-works/p4-secrets.encrypted-values" WHERE thing = ?',
 		);
 		assert.ok(ciphertext.get(thing));
 		await (await server.host.get(ThingsStore, {}, context)).unlink({ workspace, thing }, context);

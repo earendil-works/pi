@@ -140,7 +140,13 @@ export async function hooksWorld(
 					pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
 					const make = (name: string) =>
 						store.makeWorkspace(
-							{ kind: ids.kind("things.plain"), workspace: ids.workspace(pi), name, input: {}, by: BY },
+							{
+								kind: ids.kind("@earendil-works/p4-things.plain"),
+								workspace: ids.workspace(pi),
+								name,
+								input: {},
+								by: BY,
+							},
 							ctx,
 						);
 					team = await make("Team");

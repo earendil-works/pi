@@ -1,10 +1,11 @@
-// The person page (`person-view.tsx`, the view `things.person`) in a browser, hosted as a host's tab shows it (the
-// components probe's `person`, by the view order), on the real store and the World's `Locate`: anyone who sees a person
-// in Team's people sees their name and where they come from, an owner marked Owner (also on their own page, once); the
-// person themself and the owners see their details (`PersonDetails`); a guest, who sees no other members, gets "Not
-// available" naming nothing; on their own page the person gets "You", Rename (the header follows by key) and the way to
-// `/me`; a hidden person shows "Hidden here" to a Manage people holder only; the page holds `Person` only for the
-// person themself or an owner. At both widths, light and dark. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The person page (`person-view.tsx`, the view `@earendil-works/p4-things.person`) in a browser, hosted as a host's tab
+// shows it (the components probe's `person`, by the view order), on the real store and the World's `Locate`: anyone who
+// sees a person in Team's people sees their name and where they come from, an owner marked Owner (also on their own
+// page, once); the person themself and the owners see their details (`PersonDetails`); a guest, who sees no other
+// members, gets "Not available" naming nothing; on their own page the person gets "You", Rename (the header follows by
+// key) and the way to `/me`; a hidden person shows "Hidden here" to a Manage people holder only; the page holds
+// `Person` only for the person themself or an owner. At both widths, light and dark. Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -36,7 +37,7 @@ describe("a person's page on every page", { skip: BROWSER_SKIP }, () => {
 		else {
 			assert.ok(await w.gone("[data-things-person-details]"));
 			// A member is neither Leo nor an owner: no `Person` hold sent.
-			assert.ok(!(await w.holds()).some(({ contract }) => contract === "things.person"));
+			assert.ok(!(await w.holds()).some(({ contract }) => contract === "@earendil-works/p4-things.person"));
 		}
 		// Only Leo renames Leo.
 		assert.ok(await w.gone("[data-things-rename-input]"));
@@ -53,7 +54,7 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 			await recordFrames(w.page);
 			await w.probe("person", { p: me });
 			await w.shows("[data-things-person-groups]");
-			const hold = (await sentHolds(w.page)).find((frame) => frame.contract === "things.person");
+			const hold = (await sentHolds(w.page)).find((frame) => frame.contract === "@earendil-works/p4-things.person");
 			assert.ok(hold !== undefined);
 			const follows = (await sentFrames(w.page)).filter((frame) => frame.kind === "follow" && frame.id === hold.id);
 			assert.deepEqual(follows, []);
@@ -163,7 +164,9 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 			const browser = w.page.browser;
 			const heading = `document.querySelector("[data-things-person] h1")?.textContent`;
 			await w.recordFrames();
-			await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: `window.gate.match = "things.person"` });
+			await browser.call("Page.addScriptToEvaluateOnNewDocument", {
+				source: `window.gate.match = "@earendil-works/p4-things.person"`,
+			});
 			await w.probe("person", { p: leo });
 			await gatedFrames(w.page);
 			await w.store((store, ctx) => store.renamePerson({ person: ids.person(leo), name: "Leonardo" }, ctx));

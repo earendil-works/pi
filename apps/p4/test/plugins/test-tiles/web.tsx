@@ -1,4 +1,4 @@
-// A global app drawing the chrome's `AppTiles` for the tiles' tests (test code): `test-tiles.app`, the tiles of the
+// A global app drawing the chrome's `AppTiles` for the tiles' tests (test code): `p4-test-tiles.app`, the tiles of the
 // page it draws, as a launcher shows them.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
@@ -10,7 +10,7 @@ const messages = testTilesPlugin.messages({ en: { tiles: "Tiles" } });
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
-	appView(self, { app: "test-tiles.app", title: messages.message("tiles"), Icon: AppsIcon, View: Tiles });
+	appView(self, { app: testTilesPlugin.app("app"), title: messages.message("tiles"), Icon: AppsIcon, View: Tiles });
 });
 
 /** The page's tiles. */

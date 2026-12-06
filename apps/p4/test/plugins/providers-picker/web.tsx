@@ -46,7 +46,12 @@ const ROWS = [
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
-	appView(self, { app: "providers-picker.home", title: messages.message("home"), Icon: FolderIcon, View: Pickers });
+	appView(self, {
+		app: providersPickerPlugin.app("home"),
+		title: messages.message("home"),
+		Icon: FolderIcon,
+		View: Pickers,
+	});
 });
 
 /** Where the test names what the hooks are asked for. */

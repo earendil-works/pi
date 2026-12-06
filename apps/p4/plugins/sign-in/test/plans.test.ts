@@ -25,7 +25,7 @@ import { THINGS } from "../../things/test/world.ts";
 import { SignInFlow, SignIns } from "../contract.server.ts";
 import { runtime, SIGN_IN } from "./support.ts";
 
-const S = "sign-in.sign-ins:sign-in.sign-ins";
+const S = "@earendil-works/p4-sign-in.sign-ins:@earendil-works/p4-sign-in.sign-ins";
 
 /** Whether plan step `step` reads the sign-ins whole: a walk of the table not in an index's order. */
 const whole = (step: string) => /^SCAN t( |$)/.test(step) && !step.startsWith(`SCAN t USING INDEX ${S}:by_last_used`);

@@ -1,9 +1,10 @@
-// The session defaults on the server (`sessions.defaults`, target §20): each defaults thing's values, one row per thing
-// in a table of its own (`DefaultsStore`), written by its `making` before the commit that makes it, set with Edit, and
-// gone with the thing; the things its values name (a location's machine, a model's provider) are indexed columns, so a
-// move's report counts the defaults naming a thing without reading every row (`references.ts`). `nearestDefaults`
-// reads the nearest one at or above a workspace, as the server: the session workspace kind's `making` where a session
-// is made (`session.ts`), the coding plugin's project kind for what a project's own Defaults leave out.
+// The session defaults on the server (`@earendil-works/p4-sessions.defaults`, target §20): each defaults thing's
+// values, one row per thing in a table of its own (`DefaultsStore`), written by its `making` before the commit that
+// makes it, set with Edit, and gone with the thing; the things its values name (a location's machine, a model's
+// provider) are indexed columns, so a move's report counts the defaults naming a thing without reading every row
+// (`references.ts`). `nearestDefaults` reads the nearest one at or above a workspace, as the server: the session
+// workspace kind's `making` where a session is made (`session.ts`), the coding plugin's project kind for what a
+// project's own Defaults leave out.
 
 import {
 	arr,

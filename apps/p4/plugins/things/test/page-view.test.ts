@@ -74,8 +74,8 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 		for (const who of ["anna", "kim"] as const) {
 			await paging(who, async (page, { pi, A, C }) => {
 				await page.open(pathTo([pi, A, C]));
-				await at(page, pathTo([pi, A, C], "?app=test-app.app"));
-				await app(page, "app", "test-app.app");
+				await at(page, pathTo([pi, A, C], "?app=p4-test-app.app"));
+				await app(page, "app", "p4-test-app.app");
 				await app(page, "root", A);
 				await app(page, "focus", `w.${C}`);
 				await app(page, "path", who === "kim" ? `(${pi})/(${A})/${C}` : `(${pi})/${A}/${C}`);
@@ -86,7 +86,7 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 	// api-guide on ERNDL-1410 round 1: an inert target opens nothing; an inert ancestor anchors the app (above).
 	it("shows the app's inert root as Not available to a guest present only below it", async () => {
 		await paging("kim", async (page, { pi, A }) => {
-			for (const address of [pathTo([pi, A]), pathTo([pi, A], "?app=test-app.app")]) {
+			for (const address of [pathTo([pi, A]), pathTo([pi, A], "?app=p4-test-app.app")]) {
 				await page.open(address);
 				await notAvailable(page);
 				assert.equal(await page.browser.evaluate(`document.querySelector("[data-app]")`), null);
@@ -129,11 +129,11 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 						if (/No notes yet|Secret notes/.test(document.body?.textContent ?? "")) window.drawn = true;
 					}).observe(document, { subtree: true, childList: true, characterData: true });`,
 			});
-			await page.open(pathTo([tree.pi, tree.A], `/t/${secret}?view=notes.notes`));
+			await page.open(pathTo([tree.pi, tree.A], `/t/${secret}?view=@earendil-works/p4-notes.notes`));
 			await notAvailable(page);
 			assert.equal(await page.browser.evaluate("window.drawn"), false);
 			// The same link to a notebook she is let in on: the view, its address as it was.
-			const open = pathTo([tree.pi, tree.A], `/t/${mine}?view=notes.notes`);
+			const open = pathTo([tree.pi, tree.A], `/t/${mine}?view=@earendil-works/p4-notes.notes`);
 			await page.open(open);
 			await page.browser.wait(`document.body.textContent.includes("No notes yet")`);
 			await at(page, open);
@@ -148,8 +148,12 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 				const notes = await writes.thing("Accessible notes", { workspace: ids.workspace(A) });
 				await recordFrames(page);
 				const cases = [
-					{ wrong: pathTo([pi, C]), contract: "things.workspace", id: C },
-					{ wrong: pathTo([A], `/t/${notes}?view=notes.notes`), contract: "notes.notes", id: notes },
+					{ wrong: pathTo([pi, C]), contract: "@earendil-works/p4-things.workspace", id: C },
+					{
+						wrong: pathTo([A], `/t/${notes}?view=@earendil-works/p4-notes.notes`),
+						contract: "@earendil-works/p4-notes.notes",
+						id: notes,
+					},
 				];
 				for (const { wrong, contract, id } of cases) {
 					await page.open(wrong);
@@ -182,12 +186,12 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			async (page, { pi, A }, writes) => {
 				const card = await writes.thing("Mine", {
-					kind: ids.kind("chrome-kinds.card"),
+					kind: ids.kind("p4-test-chrome-kinds.card"),
 					workspace: ids.workspace(A),
 				});
-				await page.open(pathTo([pi, A], `/t/${card}/-/second?view=notes.notes`));
+				await page.open(pathTo([pi, A], `/t/${card}/-/second?view=@earendil-works/p4-notes.notes`));
 				await page.browser.wait(`document.querySelector('[data-card="front"]') !== null`);
-				await at(page, pathTo([pi, A], `/t/${card}/-/second?view=chrome-kinds.front`));
+				await at(page, pathTo([pi, A], `/t/${card}/-/second?view=p4-test-chrome-kinds.front`));
 			},
 			{ plugins: ["test/plugins/chrome-kinds"] },
 		);
@@ -196,7 +200,7 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 	it("takes the deepest anchored app on the path", async () => {
 		await paging("anna", async (page, { pi, A, N, M }) => {
 			await page.open(pathTo([pi, A, N, M]));
-			await at(page, pathTo([pi, A, N, M], "?app=test-app.nested"));
+			await at(page, pathTo([pi, A, N, M], "?app=p4-test-app.nested"));
 			await app(page, "root", N);
 			await app(page, "focus", `w.${M}`);
 		});
@@ -204,24 +208,24 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 
 	it("draws the global app `?app=` names on the same path, and no app for `?view=`", async () => {
 		await paging("anna", async (page, { pi, A, C }) => {
-			await page.open(pathTo([pi, A, C], "?app=test-app.global"));
-			await app(page, "app", "test-app.global");
+			await page.open(pathTo([pi, A, C], "?app=p4-test-app.global"));
+			await app(page, "app", "p4-test-app.global");
 			await app(page, "root", "");
-			await page.open(pathTo([pi, A, C], "?view=test-app.child"));
+			await page.open(pathTo([pi, A, C], "?view=p4-test-app.child"));
 			await page.browser.wait(`document.querySelector("[data-child-own]") !== null`);
 			assert.equal(await page.browser.evaluate(`document.querySelector("[data-app]")`), null);
 			// An asked view not offered here is the order's: still no app.
 			await page.open(pathTo([pi, A, C], "?view=gone.view"));
-			await at(page, pathTo([pi, A, C], "?view=test-app.child"));
+			await at(page, pathTo([pi, A, C], "?view=p4-test-app.child"));
 			await page.open(pathTo([pi, A, C], "?app=gone.app"));
-			await at(page, pathTo([pi, A, C], "?app=test-app.app"));
+			await at(page, pathTo([pi, A, C], "?app=p4-test-app.app"));
 		});
 	});
 
 	it("writes what draws into an address lacking it in place, the piece kept, no Back step", async () => {
 		await paging("anna", async (page, { pi, A, C }) => {
 			await page.open(pathTo([pi, A, C], "/-/t2"));
-			await at(page, pathTo([pi, A, C], "/-/t2?app=test-app.app"));
+			await at(page, pathTo([pi, A, C], "/-/t2?app=p4-test-app.app"));
 			await app(page, "tab", "t2");
 			const history = await page.browser.history();
 			assert.equal(history.urls.filter((url) => url.includes(C)).length, 1);
@@ -231,7 +235,7 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 	it("gives the app's start no focus", async () => {
 		await paging("anna", async (page, { pi, A }) => {
 			await page.open(pathTo([pi, A]));
-			await at(page, pathTo([pi, A], "?app=test-app.app"));
+			await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
 			await app(page, "root", A);
 			await app(page, "focus", "");
 		});
@@ -239,26 +243,26 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 
 	it("steps through the app's piece after `-` with Back", async () => {
 		await paging("anna", async (page, { pi, A, C }) => {
-			await page.open(pathTo([pi, A, C], "?app=test-app.app"));
+			await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
 			await page.browser.wait(`document.querySelector("[data-items]") !== null`);
 			await page.browser.click(`[data-tab-go="t2"]`);
-			await at(page, pathTo([pi, A, C], "/-/t2?app=test-app.app"));
+			await at(page, pathTo([pi, A, C], "/-/t2?app=p4-test-app.app"));
 			await page.browser.click(`[data-pane-tab="p2"] [role="tab"]`);
-			await at(page, pathTo([pi, A, C], "/-/t2/p2?app=test-app.app"));
+			await at(page, pathTo([pi, A, C], "/-/t2/p2?app=p4-test-app.app"));
 			await page.browser.back();
-			await at(page, pathTo([pi, A, C], "/-/t2?app=test-app.app"));
+			await at(page, pathTo([pi, A, C], "/-/t2?app=p4-test-app.app"));
 			await page.browser.back();
-			await at(page, pathTo([pi, A, C], "?app=test-app.app"));
+			await at(page, pathTo([pi, A, C], "?app=p4-test-app.app"));
 		});
 	});
 
 	it("replaces a Settings face's stray piece and choice away", async () => {
 		await paging("anna", async (page, { pi, A }) => {
-			await page.open(pathTo([pi, A], "/settings/-/x?app=test-app.app"));
+			await page.open(pathTo([pi, A], "/settings/-/x?app=p4-test-app.app"));
 			await at(page, pathTo([pi, A], "/settings"));
 			await page.browser.wait(`document.querySelector("[data-frame]")?.dataset.frame === "target"`);
 			// A choice alone is replaced away too (the address's reader marks it, Opus, round 1, N1).
-			await page.open(pathTo([pi, A], "/settings?view=test-app.wide"));
+			await page.open(pathTo([pi, A], "/settings?view=p4-test-app.wide"));
 			await at(page, pathTo([pi, A], "/settings"));
 		});
 	});
@@ -339,14 +343,14 @@ describe("home", { skip: BROWSER_SKIP }, () => {
 					"anna",
 					async (page) => {
 						await page.open("/");
-						await at(page, "/?app=test-app.global");
+						await at(page, "/?app=p4-test-app.global");
 						await app(page, "tab", "");
 						assert.equal((await page.browser.history()).urls.filter((url) => url.endsWith("/")).length, 0);
 						await page.open("/-/x");
-						await at(page, "/-/x?app=test-app.global");
+						await at(page, "/-/x?app=p4-test-app.global");
 						await app(page, "tab", "x");
 						await page.open("/-/x?app=gone");
-						await at(page, "/-/x?app=test-app.global");
+						await at(page, "/-/x?app=p4-test-app.global");
 						await page.browser.screenshot(`${SHOTS}/home-first-${width}-${colorScheme}.png`);
 					},
 					{ viewport, colorScheme, plugins: ["test/plugins/test-home"] },
@@ -359,18 +363,18 @@ describe("home", { skip: BROWSER_SKIP }, () => {
 					async (page) => {
 						await page.server.host.root(
 							async (ctx) =>
-								(await ctx.get(ThingsStore, {})).setDefaultApp({ app: ids.view("test-home.launcher") }, ctx),
+								(await ctx.get(ThingsStore, {})).setDefaultApp({ app: ids.view("p4-test-home.launcher") }, ctx),
 							context,
 						);
 						await page.open("/");
-						await at(page, "/?app=test-home.launcher");
+						await at(page, "/?app=p4-test-home.launcher");
 						await page.browser.wait(`document.querySelector("[data-launcher]") !== null`);
-						await page.open("/-/x?app=test-app.global");
+						await page.open("/-/x?app=p4-test-app.global");
 						await app(page, "tab", "x");
-						assert.equal(await page.browser.evaluate("location.search"), "?app=test-app.global");
+						assert.equal(await page.browser.evaluate("location.search"), "?app=p4-test-app.global");
 						// An anchored app named at home draws with no root: its own empty state.
-						await page.open("/?app=test-app.app");
-						await app(page, "app", "test-app.app");
+						await page.open("/?app=p4-test-app.app");
+						await app(page, "app", "p4-test-app.app");
 						await app(page, "root", "");
 						// A default no app has is skipped: the first global app by plugin name draws.
 						await page.server.host.root(
@@ -378,7 +382,7 @@ describe("home", { skip: BROWSER_SKIP }, () => {
 							context,
 						);
 						await page.open("/");
-						await at(page, "/?app=test-app.global");
+						await at(page, "/?app=p4-test-app.global");
 						await page.browser.screenshot(`${SHOTS}/home-default-${width}-${colorScheme}.png`);
 					},
 					{ viewport, colorScheme, plugins: ["test/plugins/test-home"] },
@@ -391,12 +395,12 @@ describe("home", { skip: BROWSER_SKIP }, () => {
 describe("the tabs host", { skip: BROWSER_SKIP }, () => {
 	it("keeps the focused tab's piece in the address and the others' in storage, a reload restoring them", async () => {
 		await paging("anna", async (page, { pi, A, C }) => {
-			await page.open(pathTo([pi, A], "?view=test-app.tabs"));
-			await page.browser.type("[data-tab-target]", `${C}~test-app.items`);
+			await page.open(pathTo([pi, A], "?view=p4-test-app.tabs"));
+			await page.browser.type("[data-tab-target]", `${C}~p4-test-app.items`);
 			await page.browser.click("[data-tab-open]");
-			await at(page, pathTo([pi, A], `/-/${C}~test-app.items?view=test-app.tabs`));
+			await at(page, pathTo([pi, A], `/-/${C}~p4-test-app.items?view=p4-test-app.tabs`));
 			await page.browser.click(`[data-items] [data-pane-tab="p2"] [role="tab"]`);
-			await at(page, pathTo([pi, A], `/-/${C}~test-app.items/p2?view=test-app.tabs`));
+			await at(page, pathTo([pi, A], `/-/${C}~p4-test-app.items/p2?view=p4-test-app.tabs`));
 			await page.browser.reload();
 			await page.browser.wait(`document.querySelector("[data-items]")?.dataset.focused === "p2"`);
 		});
@@ -406,7 +410,7 @@ describe("the tabs host", { skip: BROWSER_SKIP }, () => {
 		await paging(
 			"anna",
 			async (page, { pi, A, C }) => {
-				await page.open(pathTo([pi, A, C], "?app=test-app.app"));
+				await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
 				await page.browser.wait(
 					`document.querySelector("[data-items] [data-pane-layout]")?.dataset.form === "chips"`,
 				);
@@ -422,7 +426,7 @@ describe("an app kept while its target turns unreadable", { skip: BROWSER_SKIP }
 		await paging("anna", async (page, { pi, A, C }, writes) => {
 			const { browser } = page;
 			const settings = pathTo([pi, A, C], "/settings");
-			const inApp = pathTo([pi, A, C], "?app=test-app.app");
+			const inApp = pathTo([pi, A, C], "?app=p4-test-app.app");
 			await page.open(settings);
 			await browser.wait(`document.querySelector('[data-frame="target"]') !== null`);
 			await browser.evaluate(`history.pushState({ p4entry: crypto.randomUUID() }, "", ${JSON.stringify(inApp)})`);

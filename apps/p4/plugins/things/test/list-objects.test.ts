@@ -68,7 +68,10 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 const plain = (parent: WorkspaceId, name: string) =>
-	store.makeWorkspace({ kind: ids.kind("things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+	store.makeWorkspace(
+		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
+		context,
+	);
 
 const board = (workspace: WorkspaceId, name: string) =>
 	store.make({ kind: Board.name, workspace, name, input: {}, by: BY }, context);
@@ -1037,7 +1040,13 @@ describe("a fixed thing's rows", () => {
 			context,
 		);
 		const below = await store.makeWorkspace(
-			{ kind: ids.kind("things.plain"), name: "Below", workspace: crew, input: {}, by: anna.caller },
+			{
+				kind: ids.kind("@earendil-works/p4-things.plain"),
+				name: "Below",
+				workspace: crew,
+				input: {},
+				by: anna.caller,
+			},
 			context,
 		);
 		await board(crew, "Movable");

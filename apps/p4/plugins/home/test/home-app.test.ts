@@ -1,11 +1,12 @@
 // The home app (`home-app.tsx`, `first-login.tsx`, `about-radius.tsx`) in a browser, on a fresh Pi with every built-in
-// plugin and the test model provider's kind: `/` draws it (the install's default, written in place as `?app=home.app`)
-// with the Coding tile from the fresh Pi's Coding and, for the owner, the first-login card, gone live once a model
-// provider reaches Pi and back once the last goes, reading Pi's providers list and never a provider's models; the
-// Coding tile opens the coding app and Back returns home; Sign in opens the add dialog over the model provider kinds at
-// Pi; Super Admin is a tile and stays in the switcher's Apps, which list no second Home (the app home resolves to); a
-// member present in Pi gets the tiles and a line that the owner signs in, and no owner's action (Sign in, "Use as home
-// for everyone"). Desktop and phone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// plugin and the test model provider's kind: `/` draws it (the install's default, written in place as
+// `?app=@earendil-works/p4-home.app`) with the Coding tile from the fresh Pi's Coding and, for the owner, the
+// first-login card, gone live once a model provider reaches Pi and back once the last goes, reading Pi's providers list
+// and never a provider's models; the Coding tile opens the coding app and Back returns home; Sign in opens the add
+// dialog over the model provider kinds at Pi; Super Admin is a tile and stays in the switcher's Apps, which list no
+// second Home (the app home resolves to); a member present in Pi gets the tiles and a line that the owner signs in, and
+// no owner's action (Sign in, "Use as home for everyone"). Desktop and phone. Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -60,7 +61,7 @@ async function freshPi(
 
 /** The selector of the tile of the coding app at `coding`. */
 function codingTile(coding: WorkspaceId): string {
-	return `[data-app-tile="coding.app"][data-app-tile-root="${coding}"]`;
+	return `[data-app-tile="@earendil-works/p4-coding.app"][data-app-tile-root="${coding}"]`;
 }
 
 /** Whether `selector` matches, as a page script. */
@@ -78,12 +79,17 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				const { browser } = page;
 				await page.open("/");
 				await browser.wait(present(codingTile(coding)));
-				assert.equal(await browser.evaluate("location.pathname + location.search"), "/?app=home.app");
-				// Home has no tile of its own; Super Admin, the other built-in global app, has one, opening it at home.
-				assert.equal(await browser.evaluate(present(`[data-app-tile="home.app"]`)), false);
 				assert.equal(
-					await browser.evaluate(`document.querySelector('[data-app-tile="admin.app"]')?.getAttribute("href")`),
-					"/?app=admin.app",
+					await browser.evaluate("location.pathname + location.search"),
+					"/?app=@earendil-works/p4-home.app",
+				);
+				// Home has no tile of its own; Super Admin, the other built-in global app, has one, opening it at home.
+				assert.equal(await browser.evaluate(present(`[data-app-tile="@earendil-works/p4-home.app"]`)), false);
+				assert.equal(
+					await browser.evaluate(
+						`document.querySelector('[data-app-tile="@earendil-works/p4-admin.app"]')?.getAttribute("href")`,
+					),
+					"/?app=@earendil-works/p4-admin.app",
 				);
 				await browser.wait(present(`[data-home-first-login="owner"] [data-home-sign-in]`));
 				assert.equal(await browser.evaluate(present("[data-home-about-radius]")), true);
@@ -93,10 +99,12 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				// The tile opens the coding app at its Coding.
 				await browser.click(codingTile(coding));
 				await browser.wait(present(`[data-coding-rail='${coding}']`));
-				assert.equal(await browser.evaluate("location.search"), "?app=coding.app");
+				assert.equal(await browser.evaluate("location.search"), "?app=@earendil-works/p4-coding.app");
 				// The tile was a push: Back is home again.
 				await browser.back();
-				await browser.wait(`${present(codingTile(coding))} && location.search === "?app=home.app"`);
+				await browser.wait(
+					`${present(codingTile(coding))} && location.search === "?app=@earendil-works/p4-home.app"`,
+				);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {
@@ -114,7 +122,10 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				await browser.click("[data-home-sign-in]");
 				const dialog = `[data-things-add-thing="${pi}"][data-things-held]`;
 				await browser.wait(present(`${dialog} [data-things-make="test-models.faux"]`));
-				assert.equal(await browser.evaluate(present(`${dialog} [data-things-make="notes.notes"]`)), false);
+				assert.equal(
+					await browser.evaluate(present(`${dialog} [data-things-make="@earendil-works/p4-notes.notes"]`)),
+					false,
+				);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {
@@ -142,7 +153,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				}, context);
 				await browser.wait(present("[data-home-sign-in]"));
 				const catalogs = (await sentHolds(page)).filter(
-					({ contract }) => contract === "providers.model-provider-models",
+					({ contract }) => contract === "@earendil-works/p4-providers.model-provider-models",
 				);
 				assert.deepEqual(catalogs, []);
 				assert.deepEqual(browser.errors, []);
@@ -160,10 +171,10 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				await page.open("/");
 				await browser.wait(present(codingTile(coding)));
 				await browser.click(viewport.phone ? "[data-place]" : "[data-switcher]");
-				await browser.wait(present(`[data-switcher-app="coding.app"]`));
-				assert.equal(await browser.evaluate(present(`[data-switcher-app="home.app"]`)), false);
+				await browser.wait(present(`[data-switcher-app="@earendil-works/p4-coding.app"]`));
+				assert.equal(await browser.evaluate(present(`[data-switcher-app="@earendil-works/p4-home.app"]`)), false);
 				// Super Admin stays listed under Apps: home resolves to the home app, not to it.
-				assert.equal(await browser.evaluate(present(`[data-switcher-app="admin.app"]`)), true);
+				assert.equal(await browser.evaluate(present(`[data-switcher-app="@earendil-works/p4-admin.app"]`)), true);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {
@@ -183,7 +194,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				// The switcher offers him no "Use as home for everyone" (on a phone its places sheet).
 				const opener = viewport.phone ? "[data-place]" : "[data-switcher]";
 				await browser.click(opener);
-				await browser.wait(present(`[data-switcher-app="coding.app"]`));
+				await browser.wait(present(`[data-switcher-app="@earendil-works/p4-coding.app"]`));
 				assert.equal(await browser.evaluate(present("[data-switcher-set-home]")), false);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);

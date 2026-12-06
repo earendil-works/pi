@@ -14,7 +14,7 @@ import { Team } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 /** The team kind's board (its `views` in contract.ts): the view id named here. */
-const BOARD = "team.board" as ViewId;
+const BOARD = "@earendil-works/p4-team.board" as ViewId;
 
 /** The board option for moves of teams. */
 export const opensOnBoard: MoveOption = {

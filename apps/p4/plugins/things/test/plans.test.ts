@@ -1,8 +1,9 @@
 // The plans of the things store's named queries (testing.md rule 6), as SQLite runs them: each read (its first page and
 // the page after a bookmark) searches the index its comment names, or the key, with no temporary B-tree; the reads of
 // the writes that look rows up (an unlink that removes the thing, the cleanup by source, a tick set, an invite made and
-// a guest's redemption, a workspace's removal, a move and its report) search an index too. No table of the store is read whole (what is due
-// after a commit is Chord's persisted jobs). The notes store's queries are checked with their plugin.
+// a guest's redemption, a workspace's removal, a move and its report) search an index too. No table of the store is
+// read whole (what is due after a commit is Chord's persisted jobs). The notes store's queries are checked with their
+// plugin.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -47,7 +48,10 @@ describe("the plans of the things store's queries", () => {
 			const by: Source = { kind: "plugin", plugin: ids.plugin("test") };
 			const pi = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 			const plain = (name: string, parent: WorkspaceId) =>
-				things.makeWorkspace({ kind: ids.kind("things.plain"), workspace: parent, name, input: {}, by }, context);
+				things.makeWorkspace(
+					{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by },
+					context,
+				);
 			const team = await plain("team", pi);
 			await plain("other", pi);
 			const ann = await things.createPerson({ name: "Ann", madeBy: by }, context);
@@ -93,9 +97,9 @@ describe("the plans of the things store's queries", () => {
 			await notes.setOrder({ notebook, order: "oldest" }, context);
 			const people = await host.get(People, {}, context);
 			await things.setDefaultApp({ app: ids.view("test.home") }, context);
-			const T = "things.store:things";
+			const T = "@earendil-works/p4-things.store:@earendil-works/p4-things";
 			const cases: readonly (readonly [string, readonly Read[], string | undefined])[] = [
-				["things.one", first(things.things.one, { thing: idList[0]! }), undefined],
+				["@earendil-works/p4-things.one", first(things.things.one, { thing: idList[0]! }), undefined],
 				["things.ofIds", pages(things.things.ofIds, { things: [idList[0]!, idList[1]!, "none"] }), undefined],
 				[
 					"things.ofMaker",
@@ -106,7 +110,7 @@ describe("the plans of the things store's queries", () => {
 				["workspaces.children", pages(things.workspaces.children, { parent: pi }), `${T}.workspaces:children`],
 				[
 					"workspaces.ofKind",
-					first(things.workspaces.ofKind, { kind: ids.kind("things.plain") }),
+					first(things.workspaces.ofKind, { kind: ids.kind("@earendil-works/p4-things.plain") }),
 					`${T}.workspaces:by_name`,
 				],
 				["links.one", first(things.links.one, { workspace: team, thing: idList[0]! }), undefined],
@@ -142,12 +146,12 @@ describe("the plans of the things store's queries", () => {
 				[
 					"notes.ofNotebook newest",
 					pages(notes.notes.ofNotebook, { notebook, order: "newest" }),
-					"notes.store:notes.rows:by_time",
+					"@earendil-works/p4-notes.store:@earendil-works/p4-notes.rows:by_time",
 				],
 				[
 					"notes.ofNotebook oldest",
 					pages(notes.notes.ofNotebook, { notebook, order: "oldest" }),
-					"notes.store:notes.rows:by_time",
+					"@earendil-works/p4-notes.store:@earendil-works/p4-notes.rows:by_time",
 				],
 				["orders.ofNotebook", first(notes.orders.ofNotebook, { notebook }), undefined],
 			];
@@ -194,15 +198,15 @@ describe("the plans of the things store's queries", () => {
 					await eventually(
 						() =>
 							unrecorded(
-								`SELECT count(*) AS n FROM chord_documents WHERE namespace = 'chord.jobs' AND kind = 'things.remove' AND retired_at IS NULL`,
+								`SELECT count(*) AS n FROM chord_documents WHERE namespace = 'chord.jobs' AND kind = '@earendil-works/p4-things.remove' AND retired_at IS NULL`,
 							).get()!.n,
 						(n) => n === 0,
 					);
 				},
 			]) {
 				for (const plan of await plansOf(write)) {
-					// A cache's read-back binds its keys as one JSON array (`json_each`, aliased `j`): a scan of that array only;
-					// a bloom filter over it is a filter, not a scan.
+					// A cache's read-back binds its keys as one JSON array (`json_each`, aliased `j`): a scan of that array
+					// only; a bloom filter over it is a filter, not a scan.
 					for (const step of plan.filter(
 						(each) => !/^(LIST SUBQUERY|SCAN json_each|SCAN j VIRTUAL TABLE|CREATE BLOOM FILTER)/.test(each),
 					)) {
@@ -216,7 +220,7 @@ describe("the plans of the things store's queries", () => {
 			const kids = await plain("kids", other);
 			const session = await things.makeWorkspace(
 				{
-					kind: ids.kind("things.plain"),
+					kind: ids.kind("@earendil-works/p4-things.plain"),
 					workspace: kids,
 					name: "s",
 					input: {},

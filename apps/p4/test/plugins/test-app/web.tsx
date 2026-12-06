@@ -1,16 +1,16 @@
 // The test app's page (the proof of the route API; test code, plain elements with `data-` hooks; the page's one slot is
-// `test-frame`'s, or the chrome's in the chrome's tests): the anchored app `test-app.app` (root kind `test-app.app`),
-// the anchored app `test-app.nested` (root kind `test-app.nested`) and the global app `test-app.global` (home's first
-// by plugin name; `test-home` brings a second), each printing its `AppProps` and hosting the all-workspace view
-// `test-app.items` (a nested pane layout of two panes) for a workspace focus: the app's tab, then the items' focused
-// pane, in one address; each with an opening probe (`openTarget` and `useOpenWorkspace` of an id typed in). The child's
-// own view (with the opening probe too); the
-// all-workspace views `test-app.wide`, `test-app.tabs` (a host of tabs by target: the focused tab's piece from the
-// address, the others' from the stored grid), `test-app.solo` (never nests), `test-app.sheets` (two nested sheets and
-// a pick that finishes them, `useSheet`), `test-app.whole` (the whole page), `test-app.throws` (it throws while it
-// renders), and `test-app.kids`, offered on `test-app.child` workspaces only (`kinds`). Persons and groups open in the
-// things plugin's own views (`things.person`, `things.group`). The global app and the tabs host put a marker into the
-// top bar's slot (`TopBarSlot`).
+// `test-frame`'s, or the chrome's in the chrome's tests): the anchored app `p4-test-app.app` (root kind
+// `p4-test-app.app`), the anchored app `p4-test-app.nested` (root kind `p4-test-app.nested`) and the global app
+// `p4-test-app.global` (home's first by plugin name; `test-home` brings a second), each printing its `AppProps` and
+// hosting the all-workspace view `p4-test-app.items` (a nested pane layout of two panes) for a workspace focus: the
+// app's tab, then the items' focused pane, in one address; each with an opening probe (`openTarget` and
+// `useOpenWorkspace` of an id typed in). The child's own view (with the opening probe too); the all-workspace views
+// `p4-test-app.wide`, `p4-test-app.tabs` (a host of tabs by target: the focused tab's piece from the address, the
+// others' from the stored grid), `p4-test-app.solo` (never nests), `p4-test-app.sheets` (two nested sheets and a pick
+// that finishes them, `useSheet`), `p4-test-app.whole` (the whole page), `p4-test-app.throws` (it throws while it
+// renders), and `p4-test-app.kids`, offered on `p4-test-app.child` workspaces only (`kinds`). Persons and groups open
+// in the things plugin's own views (`@earendil-works/p4-things.person`, `@earendil-works/p4-things.group`). The global
+// app and the tabs host put a marker into the top bar's slot (`TopBarSlot`).
 
 import { defineFacet, type PersonId, Translations, type ViewId, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
@@ -67,7 +67,7 @@ const title = (key: Parameters<typeof messages.message>[0]) => messages.message(
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	appView(self, {
-		app: "test-app.app",
+		app: testAppPlugin.app("app"),
 		title: title("app"),
 		Icon: FolderIcon,
 		root: TestApp,
@@ -75,30 +75,36 @@ export default defineFacet((_host, self) => {
 		route: ONE,
 	});
 	appView(self, {
-		app: "test-app.nested",
+		app: testAppPlugin.app("nested"),
 		title: title("nested"),
 		Icon: FolderIcon,
 		root: TestNested,
 		View: NestedApp,
 		route: ONE,
 	});
-	appView(self, { app: "test-app.global", title: title("global"), Icon: FolderIcon, View: GlobalApp, route: ONE });
+	appView(self, {
+		app: testAppPlugin.app("global"),
+		title: title("global"),
+		Icon: FolderIcon,
+		View: GlobalApp,
+		route: ONE,
+	});
 	workspacePage(self, TestApp, { title: title("app"), Icon: FolderIcon });
 	workspacePage(self, TestNested, { title: title("nested"), Icon: FolderIcon });
 	workspacePage(self, TestChild, {
 		title: title("child"),
 		Icon: FolderIcon,
-		views: [{ view: "test-app.child", title: title("child"), View: ChildOwn }],
+		views: [{ view: testAppPlugin.view("child"), title: title("child"), View: ChildOwn }],
 	});
 	workspacePage(self, TestOther, { title: title("other"), Icon: FolderIcon });
-	workspaceView(self, { view: "test-app.wide", title: title("wide"), View: Wide });
-	workspaceView(self, { view: "test-app.items", title: title("items"), View: Items, route: ONE });
-	workspaceView(self, { view: "test-app.tabs", title: title("tabs"), View: Tabs, route: TAB });
-	workspaceView(self, { view: "test-app.solo", title: title("solo"), View: Wide, nests: false });
-	workspaceView(self, { view: "test-app.sheets", title: title("sheets"), View: Sheets, route: ONE });
-	workspaceView(self, { view: "test-app.whole", title: title("whole"), View: Whole, area: "page" });
-	workspaceView(self, { view: "test-app.throws", title: title("throws"), View: Throws });
-	workspaceView(self, { view: "test-app.kids", title: title("kids"), View: Kids, kinds: [TestChild] });
+	workspaceView(self, { view: testAppPlugin.view("wide"), title: title("wide"), View: Wide });
+	workspaceView(self, { view: testAppPlugin.view("items"), title: title("items"), View: Items, route: ONE });
+	workspaceView(self, { view: testAppPlugin.view("tabs"), title: title("tabs"), View: Tabs, route: TAB });
+	workspaceView(self, { view: testAppPlugin.view("solo"), title: title("solo"), View: Wide, nests: false });
+	workspaceView(self, { view: testAppPlugin.view("sheets"), title: title("sheets"), View: Sheets, route: ONE });
+	workspaceView(self, { view: testAppPlugin.view("whole"), title: title("whole"), View: Whole, area: "page" });
+	workspaceView(self, { view: testAppPlugin.view("throws"), title: title("throws"), View: Throws });
+	workspaceView(self, { view: testAppPlugin.view("kids"), title: title("kids"), View: Kids, kinds: [TestChild] });
 });
 
 /** One optional segment of an id's characters: a focused pane, a selected item. */
@@ -114,19 +120,19 @@ const ONE: RouteShape<string | undefined> = {
 
 /** The anchored app. */
 function AnchoredApp(props: AppProps<string | undefined>) {
-	return <AppProbe {...props} app="test-app.app" />;
+	return <AppProbe {...props} app="p4-test-app.app" />;
 }
 
 /** The nested anchored app. */
 function NestedApp(props: AppProps<string | undefined>) {
-	return <AppProbe {...props} app="test-app.nested" />;
+	return <AppProbe {...props} app="p4-test-app.nested" />;
 }
 
 /** The global app, with a marker in the top bar's slot. */
 function GlobalApp(props: AppProps<string | undefined>) {
 	return (
 		<>
-			<AppProbe {...props} app="test-app.global" />
+			<AppProbe {...props} app="p4-test-app.global" />
 			<TopBarSlot>
 				<p data-slot="global" />
 			</TopBarSlot>
@@ -158,7 +164,7 @@ function AppProbe({ app, root, path, focus, route }: AppProps<string | undefined
 				t2
 			</button>
 			{focus?.kind === "workspace" ? (
-				<HostedView target={focus} view={"test-app.items" as ViewId} piece={route.inner} onPiece={onItems} />
+				<HostedView target={focus} view={"p4-test-app.items" as ViewId} piece={route.inner} onPiece={onItems} />
 			) : null}
 		</section>
 	);
@@ -437,7 +443,7 @@ function Tabs({ workspace, route }: WorkspaceViewProps<Focus>) {
 				panes={panes}
 				tree={grid.tree}
 				onChange={(tree) => setGrid({ ...grid, tree })}
-				onExternalDrop={(_at, drop) => route.go({ workspace: drop.key, view: "test-app.items" }, [])}
+				onExternalDrop={(_at, drop) => route.go({ workspace: drop.key, view: testAppPlugin.view("items") }, [])}
 				focused={focusedKey === undefined ? undefined : tabPane(focusedKey)}
 				onFocus={(key) => {
 					const tab = grid.tabs[key];

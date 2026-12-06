@@ -1,12 +1,12 @@
 // A thing held through an interface on the page (target §5, §7): `useThingAs(Interface, workspace, thing)` holds the
 // thing's own kind's object typed as the interface, as the server's `thingAs` does, with the page's authorities:
 // the kind from `useLocate` (never from the caller; a list row's kind is only a hint), the kind's registration on this
-// page (`things.pages`, its version chain), and the versions the server binds (`ThingKindsView`). The binding is the
-// newest version both the server binds and this page knows that implements exactly the requested interface identity
-// (`pageBinding`); the hold is the page's one reference to it (`useHeld`). It follows the page's kind registry and
-// `ThingKindsView`: a mounted page holds once the kind's page facet loads, a reinstall heals without a remount, and a
-// changed advertisement selects again (no match withdraws the reference). Refusals are told once per registration.
-// Hooks only: the base bundle carries this file through `/v1/web`.
+// page (`@earendil-works/p4-things.pages`, its version chain), and the versions the server binds (`ThingKindsView`).
+// The binding is the newest version both the server binds and this page knows that implements exactly the requested
+// interface identity (`pageBinding`); the hold is the page's one reference to it (`useHeld`). It follows the page's
+// kind registry and `ThingKindsView`: a mounted page holds once the kind's page facet loads, a reinstall heals without
+// a remount, and a changed advertisement selects again (no match withdraws the reference). Refusals are told once per
+// registration. Hooks only: the base bundle carries this file through `/v1/web`.
 
 import { BACKGROUND_CONTEXT, type PluginError, reportError, type WorkspaceId } from "@earendil-works/p4/v1";
 import { useHeld, useRegistry, useWatch } from "@earendil-works/p4/v1/web";

@@ -109,7 +109,13 @@ async function annasPage(viewport: Viewport): Promise<{ page: OpenedPage; tree: 
 					const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, r)).items[0]!.workspace;
 					const make = (workspace: string, name: string) =>
 						store.makeWorkspace(
-							{ kind: ids.kind("things.plain"), workspace: ids.workspace(workspace), name, input: {}, by: BY },
+							{
+								kind: ids.kind("@earendil-works/p4-things.plain"),
+								workspace: ids.workspace(workspace),
+								name,
+								input: {},
+								by: BY,
+							},
 							r,
 						);
 					const team = await make(pi, "Team");
@@ -119,12 +125,24 @@ async function annasPage(viewport: Viewport): Promise<{ page: OpenedPage; tree: 
 					for (let i = 0; i < 5; i++) {
 						notes.push(
 							await store.make(
-								{ kind: ids.kind("notes.notes"), workspace: team, name: `Notebook ${i}`, input: {}, by: BY },
+								{
+									kind: ids.kind("@earendil-works/p4-notes.notes"),
+									workspace: team,
+									name: `Notebook ${i}`,
+									input: {},
+									by: BY,
+								},
 								r,
 							),
 						);
 						await store.make(
-							{ kind: ids.kind("notes.notes"), workspace: team2, name: `Other ${i}`, input: {}, by: BY },
+							{
+								kind: ids.kind("@earendil-works/p4-notes.notes"),
+								workspace: team2,
+								name: `Other ${i}`,
+								input: {},
+								by: BY,
+							},
 							r,
 						);
 					}

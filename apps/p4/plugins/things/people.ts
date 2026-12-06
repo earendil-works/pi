@@ -3,7 +3,7 @@
 // source, and the invite links that bring people in (their writes are `invites.ts`'s). The tables, and the writes on
 // persons and groups the store runs inside its transactions (`PeopleWrites`); what goes with a source when it goes is
 // the cleanup's (`cleanup.ts`). The machine owner's person is made at the store's first start and marked
-// (`things.owner`): the person the owner link signs in as.
+// (`@earendil-works/p4-things.owner`): the person the owner link signs in as.
 
 import {
 	and,

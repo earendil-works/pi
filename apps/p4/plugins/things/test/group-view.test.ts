@@ -1,13 +1,13 @@
-// The group page (`group-view.tsx`, the view `things.group`) in a browser, hosted as a host's tab shows it (the
-// components probe's `group`, by the view order), on the real store, `Locate` and `Group`: Kids (owners manage it, put
-// into Team) with Leo in it shows its members, one row per person with every source, to the owner (with Add member and
-// Remove) and to a member of Team (no changes); a guest gets "Not available"; Add member's sheet lists only persons,
-// filtered by words, adds the pick live and closes, and Back closes it first; Remove takes a person's own rows, and a
-// person in only through a provider has none; a member's name opens their person page through the view host; the sheet
-// commits only one pick while its write is on its way, shows a stale pick's refusal and takes picks again; on a phone a
-// long name wraps and Remove stays on screen under it, each a 48 px tap target; the page reads the plugins' titles
-// once, not per member; a hidden group shows a Manage people holder its header and that they can't see its members. At
-// both widths, light and dark. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The group page (`group-view.tsx`, the view `@earendil-works/p4-things.group`) in a browser, hosted as a host's tab
+// shows it (the components probe's `group`, by the view order), on the real store, `Locate` and `Group`: Kids (owners
+// manage it, put into Team) with Leo in it shows its members, one row per person with every source, to the owner (with
+// Add member and Remove) and to a member of Team (no changes); a guest gets "Not available"; Add member's sheet lists
+// only persons, filtered by words, adds the pick live and closes, and Back closes it first; Remove takes a person's own
+// rows, and a person in only through a provider has none; a member's name opens their person page through the view
+// host; the sheet commits only one pick while its write is on its way, shows a stale pick's refusal and takes picks
+// again; on a phone a long name wraps and Remove stays on screen under it, each a 48 px tap target; the page reads the
+// plugins' titles once, not per member; a hidden group shows a Manage people holder its header and that they can't see
+// its members. At both widths, light and dark. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -72,7 +72,7 @@ describe("a group's hold", { skip: BROWSER_SKIP }, () => {
 			await recordFrames(w.page);
 			await w.probe("group", { g: kids });
 			await w.shows(`[data-things-member="${leo}"]`);
-			const hold = (await sentHolds(w.page)).find((frame) => frame.contract === "things.group");
+			const hold = (await sentHolds(w.page)).find((frame) => frame.contract === "@earendil-works/p4-things.group");
 			assert.ok(hold !== undefined);
 			const follows = (await sentFrames(w.page)).filter((frame) => frame.kind === "follow" && frame.id === hold.id);
 			assert.deepEqual(follows, []);
@@ -102,7 +102,7 @@ describe("a group's manager", { skip: BROWSER_SKIP }, () => {
 			await w.shows(`[data-things-member="${ann}"]`);
 			assert.ok(await w.gone(`[data-things-member-remove="${ann}"]`), "a provider's row stays: no Remove");
 			// The picker is held only while the sheet is open.
-			assert.ok(!(await w.holds()).some(({ contract }) => contract === "things.picker-list"));
+			assert.ok(!(await w.holds()).some(({ contract }) => contract === "@earendil-works/p4-things.picker-list"));
 			await w.page.browser.click("[data-things-add-member]");
 			await w.shows(`[data-things-add-member-sheet] [data-things-pick="person/${kim}"]`);
 			assert.ok(

@@ -46,6 +46,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { BellKind, messages, PARTIAL } from "./contract.ts";
+import { hooksProbePlugin } from "./plugin.ts";
 
 /** What the probe counts for a test to read (`globalThis.hooksProbe`). */
 const seen = {
@@ -72,7 +73,7 @@ export default defineFacet((_host, self) => {
 	thingPage(self, BellKind, {
 		title: messages.message("kindTitle"),
 		Icon: SettingsIcon,
-		views: [{ view: "hooks-probe.bell", title: messages.message("view"), area: "main", View: BellView }],
+		views: [{ view: hooksProbePlugin.view("bell"), title: messages.message("view"), area: "main", View: BellView }],
 	});
 	self.contribute(Translations, [...messages.translations, ...PARTIAL]);
 });

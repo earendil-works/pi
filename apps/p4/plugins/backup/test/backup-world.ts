@@ -155,7 +155,7 @@ export function folderChoice(world: BackupWorld, path = world.folder): TargetCho
 /** Makes session `name` in Pi as server code does (no Make tick checked); its id. */
 export async function newSession({ t, pi }: BackupWorld, name: string): Promise<SessionId> {
 	const store = await t.host.get(ThingsStore, {}, context);
-	const kind = ids.kind("sessions.session");
+	const kind = ids.kind("@earendil-works/p4-sessions.session");
 	return sessionOf(await store.makeWorkspace({ kind, workspace: pi, name, input: {}, by: BY }, context));
 }
 

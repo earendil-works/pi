@@ -109,7 +109,7 @@ describe("an Active pick and Back", { skip: BROWSER_SKIP }, () => {
 			await browser.click("[data-coding-rail-open]");
 			const pick = `[data-coding-active-row='${w.loose}'] [data-coding-active-open]`;
 			await browser.wait(`document.querySelector(${JSON.stringify(pick)}) !== null`);
-			await gateFrames(w.page, "things.locate");
+			await gateFrames(w.page, "@earendil-works/p4-things.locate");
 			await browser.click(pick);
 			await gatedFrames(w.page);
 			const [lookup] = await heldFrames(w.page);

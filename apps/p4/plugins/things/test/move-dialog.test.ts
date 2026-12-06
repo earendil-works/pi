@@ -165,9 +165,9 @@ describe("MoveDialog", { skip: BROWSER_SKIP }, () => {
 		try {
 			const a = await w.workspace("A", w.team);
 			const b = await w.workspace("B", w.team);
-			const room = await w.workspace("Room", w.team, ids.kind("move-probe.room"));
-			const desk = await w.workspace("Desk", ids.workspace(a), ids.kind("move-probe.desk"));
-			await w.probe("dialog", { w: a, ws: desk, kind: ids.kind("move-probe.desk") });
+			const room = await w.workspace("Room", w.team, ids.kind("p4-test-move-probe.room"));
+			const desk = await w.workspace("Desk", ids.workspace(a), ids.kind("p4-test-move-probe.desk"));
+			await w.probe("dialog", { w: a, ws: desk, kind: ids.kind("p4-test-move-probe.desk") });
 			await w.shows("[data-things-move-up]");
 			await w.page.browser.click("[data-things-move-up]");
 			await w.page.browser.wait(
@@ -190,16 +190,21 @@ describe("MoveDialog", { skip: BROWSER_SKIP }, () => {
 			const moved = await w.workspace("move", w.team),
 				box = await w.workspace("box", w.team),
 				leaves: string[] = [];
-			for (let i = 0; i < 8; i++) leaves.push(await w.workspace(`leaf${i}`, w.team, ids.kind("sessions.session")));
+			for (let i = 0; i < 8; i++)
+				leaves.push(await w.workspace(`leaf${i}`, w.team, ids.kind("@earendil-works/p4-sessions.session")));
 			await w.recordFrames();
 			await w.probe("dialog", { ws: moved });
 			// The container's hold, sent in the same pass as any leaf's would be: then the leaves have none.
 			const holds = await eventually(
 				() => w.holds(),
-				(sent) => sent.some(({ contract, params }) => contract === "things.workspace" && params.includes(box)),
+				(sent) =>
+					sent.some(
+						({ contract, params }) => contract === "@earendil-works/p4-things.workspace" && params.includes(box),
+					),
 			);
 			const leafHolds = holds.filter(
-				({ contract, params }) => contract === "things.workspace" && leaves.some((id) => params.includes(id)),
+				({ contract, params }) =>
+					contract === "@earendil-works/p4-things.workspace" && leaves.some((id) => params.includes(id)),
 			);
 			assert.equal(leafHolds.length, 0, "a leaf is disabled whatever its Link: no hold to decide");
 		} finally {

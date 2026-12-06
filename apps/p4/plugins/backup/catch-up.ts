@@ -10,11 +10,11 @@
 // run's list keeps every row it paged through until the run ends (a Chord list keeps what `more` loaded): bounded by
 // the live sessions, about 0.5 KiB a row.
 //
-// A session is caught up once its worker reports `synced` for the current target (`backup.caught-up`, one row per
-// session: a new target means a new catch-up). Nothing is kept in memory only: a run cut off (the server's restart)
-// goes on with the sessions not caught up, and waking one twice costs a worker start, its upload finding nothing new.
-// It runs when the server starts, when the target changes and when backup is turned on, and again every 30 minutes
-// while sessions are left:
+// A session is caught up once its worker reports `synced` for the current target
+// (`@earendil-works/p4-backup.caught-up`, one row per session: a new target means a new catch-up). Nothing is kept in
+// memory only: a run cut off (the server's restart) goes on with the sessions not caught up, and waking one twice costs
+// a worker start, its upload finding nothing new. It runs when the server starts, when the target changes and when
+// backup is turned on, and again every 30 minutes while sessions are left:
 // - `retrying` (the target unreachable) ends the run: every other session would wait out its bound too;
 // - a session that fails (`stopped`, its worker not starting or not settling within 2 minutes) is reported and tried
 //   again after 30 minutes, then 1 hour, 2, 4, ..., at most once a day. After 7 days of failing it is given up: its

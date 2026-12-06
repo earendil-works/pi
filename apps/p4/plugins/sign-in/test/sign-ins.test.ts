@@ -88,7 +88,7 @@ describe("a sign-in's token", () => {
 		const file = new DatabaseSync(w.path);
 		t.after(() => file.close());
 		file.exec(
-			`CREATE TABLE touches (n INTEGER); CREATE TRIGGER touched AFTER UPDATE OF lastUsedAt ON "sign-in.sign-ins:sign-in.sign-ins" BEGIN INSERT INTO touches VALUES (1); END`,
+			`CREATE TABLE touches (n INTEGER); CREATE TRIGGER touched AFTER UPDATE OF lastUsedAt ON "@earendil-works/p4-sign-in.sign-ins:@earendil-works/p4-sign-in.sign-ins" BEGIN INSERT INTO touches VALUES (1); END`,
 		);
 		const touches = () => (file.prepare("SELECT COUNT(*) AS n FROM touches").get() as { n: number }).n;
 		const later = Date.now() + 60_001;

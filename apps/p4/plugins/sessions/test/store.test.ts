@@ -5,8 +5,9 @@
 // the worker is replaced between the body and the commit's step), a new worker starts whole, the same one applies only
 // the next change, a whole report replaces what it no longer names, a report writes only the fence and the observed
 // columns (the worker's count as given; pending while at work or a wake is set), the times only move forward, an ended
-// conversation's row and choices go, and a report after A went is `gone`; the things a stored choice names (a location's
-// machine, a model's provider) follow every write of either and go with their rows, read by the thing and by the session.
+// conversation's row and choices go, and a report after A went is `gone`; the things a stored choice names (a
+// location's machine, a model's provider) follow every write of either and go with their rows, read by the thing and by
+// the session.
 
 import assert from "node:assert/strict";
 import { stat } from "node:fs/promises";
@@ -275,7 +276,7 @@ describe("applying a report", () => {
 		const run = StatementSync.prototype.run;
 		const updates: string[] = [];
 		t.mock.method(StatementSync.prototype, "run", function (this: StatementSync, ...args: Parameters<typeof run>) {
-			if (this.sourceSQL.startsWith("UPDATE") && this.sourceSQL.includes("sessions.agents"))
+			if (this.sourceSQL.startsWith("UPDATE") && this.sourceSQL.includes("@earendil-works/p4-sessions.agents"))
 				updates.push(this.sourceSQL);
 			return run.apply(this, args);
 		});

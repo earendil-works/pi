@@ -83,7 +83,13 @@ describe("the backup plugin's page side", { skip: BROWSER_SKIP }, () => {
 					const input = { model: null, location: null };
 					return sessionOf(
 						await things.makeWorkspace(
-							{ kind: ids.kind("sessions.session"), workspace: w.pi, name: "Tax notes", input, by: BY },
+							{
+								kind: ids.kind("@earendil-works/p4-sessions.session"),
+								workspace: w.pi,
+								name: "Tax notes",
+								input,
+								by: BY,
+							},
 							ctx,
 						),
 					);
