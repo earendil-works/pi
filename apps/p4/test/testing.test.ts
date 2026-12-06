@@ -31,7 +31,7 @@ const PLUGIN = {
 	"server.ts": [
 		'import { constant, defineFacet, plugin, str } from "@earendil-works/p4/v1";',
 		'import { ServerRuntime } from "@earendil-works/p4/v1/server";',
-		'const Dir = namesOf("dir").local("dir", { version: 1, params: {}, members: { dir: str() } });',
+		'const Dir = plugin("dir").local("dir", { version: 1, params: {}, members: { dir: str() } });',
 		"export default defineFacet((host) =>",
 		"	host.serve(Dir, (_params, self) => ({ dir: constant(self.registry(ServerRuntime).value.dataDir) })),",
 		");",
@@ -39,7 +39,7 @@ const PLUGIN = {
 	"worker.ts": [
 		'import { constant, defineFacet, plugin, str } from "@earendil-works/p4/v1";',
 		'import { WorkerRuntime } from "@earendil-works/p4/v1/worker";',
-		'const Dir = namesOf("dir").local("dir", { version: 1, params: {}, members: { dir: str() } });',
+		'const Dir = plugin("dir").local("dir", { version: 1, params: {}, members: { dir: str() } });',
 		"export default defineFacet((host) =>",
 		"	host.serve(Dir, (_params, self) => ({ dir: constant(self.registry(WorkerRuntime).value.dir) })),",
 		");",

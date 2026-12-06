@@ -1,6 +1,7 @@
-// What each of p4's entry points exports at run time, pinned (docs/target-api.md §2): `/v1` re-exports
-// Chord's whole plugin surface, `/v1/server` Chord's HTTP surface and `/v1/web` Chord's React bindings, each beside
-// p4's own names listed here exactly. An item that adds a name to an entry point (the things layer's `defineThing`, a
+// What each of p4's entry points exports at run time, pinned (docs/target-api.md §2): `/v1` re-exports Chord's plugin
+// surface less its definers of names (`plugin()` makes every name), `/v1/server` Chord's HTTP surface and `/v1/web`
+// Chord's React bindings, each beside p4's own names listed here exactly. An item that adds a name to an entry point
+// (`plugin`, a
 // built-in plugin's kind) adds it to this list in the same change, so every promise the API makes is a deliberate one.
 // Types leave no trace at run time. The things layer (ERNDL-1244) adds its shared names and kinds, its server objects
 // and helpers, its page hooks and `thingHarness`; ERNDL-1346 its interfaces' (`defineInterface`, `thingInterface`,
@@ -35,8 +36,18 @@ function missing(module: object, surface: object): string[] {
 }
 
 describe("the entry points", () => {
-	it("`/v1`: Chord's whole plugin surface, and p4's own names", () => {
-		assert.deepEqual(missing(v1, chord), []);
+	it("`/v1`: Chord's plugin surface less its definers of names, and p4's own names", () => {
+		// A plugin names what it declares through `plugin()` (target §2, "Names"); the base declares its `p4.` names with
+		// Chord's definers directly.
+		assert.deepEqual(missing(v1, chord), [
+			"defineDocument",
+			"defineJob",
+			"defineMessages",
+			"defineRegistry",
+			"defineTable",
+			"local",
+			"remote",
+		]);
 		// Chord's names target §2 promises by name (re-exported, not p4's own): times in the reader's language.
 		assert.equal(typeof v1.formatTime, "function");
 		assert.deepEqual(own(v1, chord), [
@@ -198,13 +209,7 @@ describe("the entry points", () => {
 			"contribute",
 			"conversationId",
 			"conversationKey",
-			"defineEntry",
-			"defineInterface",
-			"defineMark",
-			"defineSelection",
 			"defineSummary",
-			"defineThing",
-			"defineWorkspace",
 			"epochNow",
 			"epochOf",
 			"epochPlus",
@@ -217,6 +222,7 @@ describe("the entry points", () => {
 			"marked",
 			"mayMake",
 			"partyKey",
+			"plugin",
 			"pluginState",
 			"reportError",
 			"saidParts",
@@ -426,7 +432,6 @@ describe("the entry points", () => {
 				"compareNames",
 				"componentOf",
 				"createPortal",
-				"defineComponent",
 				"entryRenderer",
 				"followLink",
 				"groupOf",
@@ -434,6 +439,7 @@ describe("the entry points", () => {
 				"groupsOf",
 				"headingOf",
 				"homePath",
+				"idOfPath",
 				"interfaceHeading",
 				"interfaceViews",
 				"keepPanes",
@@ -449,9 +455,11 @@ describe("the entry points", () => {
 				"paneTree",
 				"panesOf",
 				"parsePaneTree",
+				"pathName",
 				"personView",
 				"pickApp",
 				"pickHomeApp",
+				"plugin",
 				"pluginTitle",
 				"redirect",
 				"sameTree",
