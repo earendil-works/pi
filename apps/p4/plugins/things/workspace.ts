@@ -420,7 +420,6 @@ const WORKSPACE_INFO: Omit<KindInfo, "table"> = {
 	defaultTicks: {},
 	makers: "plugin",
 	make: undefined,
-	linkable: false,
 	override: false,
 	input: obj({}),
 	seed: undefined,

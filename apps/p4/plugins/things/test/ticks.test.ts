@@ -151,34 +151,6 @@ describe("linking", () => {
 		assert.deepEqual(parties(club), ["everyone read"]);
 		await assert.rejects(store.link({ workspace: team, thing: ids.thing("none") }, context), /no thing none/);
 	});
-
-	it("links a kind of one workspace in one only", async (t) => {
-		const Single = testNames.thing("single", {
-			version: 1,
-			linkable: false,
-			ticks: { use: { label: label("use") } },
-		});
-		const at = await world(context, [
-			{ name: "single", facet: defineFacet((host) => thingServer(host, Single, { implement: () => ({}) })) },
-		]);
-		t.after(() => at.close(context));
-		const things = await at.host.get(ThingsStore, {}, context);
-		const root = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
-		const team = await things.makeWorkspace(
-			{ kind: ids.kind("p4.things.plain"), workspace: root, name: "T", input: {}, by: BY },
-			context,
-		);
-		const thing = await things.make({ kind: Single.name, name: "s", workspace: root, input: {}, by: BY }, context);
-		await things.link({ workspace: root, thing }, context);
-		await assert.rejects(things.link({ workspace: team, thing }, context), /linked in one workspace only/);
-		assert.deepEqual(
-			at
-				.rows("links")
-				.filter((row) => row.thing === thing)
-				.map(({ workspace }) => workspace),
-			[root],
-		);
-	});
 });
 
 describe("a cell (`setTick`, target §11)", () => {

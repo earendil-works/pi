@@ -33,7 +33,7 @@ const testNames = plugin("test");
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
 /** A tick's reach without `atLeast`: Admin's. */
-const ADMIN = { rung: "admin", roles: [] };
+const ADMIN = { people: { rung: "admin", roles: [] }, agents: { rung: "admin", roles: [] } };
 
 const Status = oneOf("ready", "unavailable");
 const ExecArgs = obj({ command: str() });
@@ -333,9 +333,9 @@ describe("an interface's rungs", () => {
 		assert.deepEqual(
 			Object.fromEntries(Object.entries(Lamp.data.ticks).map(([tick, { atLeast }]) => [tick, atLeast])),
 			{
-				see: { rung: "viewer", roles: [] },
-				switch: { rung: "participant", roles: [] },
-				wire: { rung: "admin", roles: [] },
+				see: { people: { rung: "viewer", roles: [] }, agents: { rung: "viewer", roles: [] } },
+				switch: { people: { rung: "participant", roles: [] }, agents: { rung: "participant", roles: [] } },
+				wire: { people: { rung: "admin", roles: [] }, agents: { rung: "admin", roles: [] } },
 			},
 		);
 	});
@@ -354,11 +354,17 @@ describe("an interface's rungs", () => {
 
 	it("carries its rungs to the next version, renamed; `atLeast` changes them; a lower giving tick is refused", () => {
 		const next = evolveInterface(Lamp, (e) => e.renameTick("switch", "toggle"), {}, { atLeast: { wire: "editor" } });
-		assert.deepEqual(next.data.ticks.toggle?.atLeast, { rung: "participant", roles: [] });
-		assert.deepEqual(next.data.ticks.wire?.atLeast, { rung: "editor", roles: [] });
+		assert.deepEqual(next.data.ticks.toggle?.atLeast, {
+			people: { rung: "participant", roles: [] },
+			agents: { rung: "participant", roles: [] },
+		});
+		assert.deepEqual(next.data.ticks.wire?.atLeast, {
+			people: { rung: "editor", roles: [] },
+			agents: { rung: "editor", roles: [] },
+		});
 		assert.throws(
 			() => evolveInterface(Lamp, (e) => e, {}, { atLeast: { switch: "viewer", see: "editor" } }),
-			/test.lamp v2.ticks.switch: at viewer, gives "see", which is at editor/,
+			/test.lamp v2.ticks.switch: at viewer for people, gives "see", which is at editor/,
 		);
 	});
 });

@@ -1,11 +1,21 @@
-// Rungs and plugin roles (`rungs.ts`, target §11): the rungs in order, a tick's `atLeast` in its normal form (the
-// lowest rung, Admin's when it names none, and its plugin roles), an entry that is no rung refused, and the plugin
-// role a plugin declares (`plugin().role`, its name `<plugin>.<short>`, kebab case).
+// Rungs and plugin roles (`rungs.ts`, target §11): the rungs in order, a tick's `atLeast` in its normal form (per party
+// kind, the lowest rung, Admin's when it names none, and its plugin roles), a make's rung per party kind, an entry that
+// is no rung refused, and the plugin role a plugin declares (`plugin().role`, its name `<plugin>.<short>`, kebab
+// case).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { admin, editor, participant, plugin, viewer } from "@earendil-works/p4/v1";
-import { type AtLeast, type Reach, RUNGS, reaches, reachOf } from "../rungs.ts";
+import {
+	type AtLeast,
+	type PartyReach,
+	partyRungsOf,
+	type Reach,
+	RUNGS,
+	type Rung,
+	reaches,
+	reachOf,
+} from "../rungs.ts";
 
 const forums = plugin("acme.forums");
 const label = { namespace: "acme.forums", key: "roleModerator", params: [] };
@@ -26,20 +36,28 @@ describe("the rungs", () => {
 });
 
 describe("a tick's reach (`reachOf`)", () => {
+	const one = (rung: Rung, roles: readonly string[] = []): PartyReach => ({ rung, roles: [...roles] });
+	const both = (reach: PartyReach): Reach => ({ people: reach, agents: reach });
 	const CASES: readonly { readonly atLeast: AtLeast | undefined; readonly reach: Reach }[] = [
-		{ atLeast: undefined, reach: { rung: admin, roles: [] } },
-		{ atLeast: viewer, reach: { rung: viewer, roles: [] } },
-		{ atLeast: [editor, participant], reach: { rung: participant, roles: [] } },
-		{ atLeast: [admin, Moderator], reach: { rung: admin, roles: ["acme.forums.moderator"] } },
-		{ atLeast: [Moderator], reach: { rung: admin, roles: ["acme.forums.moderator"] } },
+		{ atLeast: undefined, reach: both(one(admin)) },
+		{ atLeast: viewer, reach: both(one(viewer)) },
+		{ atLeast: [editor, participant], reach: both(one(participant)) },
+		{ atLeast: [admin, Moderator], reach: both(one(admin, ["acme.forums.moderator"])) },
+		{ atLeast: [Moderator], reach: both(one(admin, ["acme.forums.moderator"])) },
 		{
 			atLeast: [participant, Moderator, Helper],
-			reach: { rung: participant, roles: ["acme.forums.moderator", "acme.forums.helper"] },
+			reach: both(one(participant, ["acme.forums.moderator", "acme.forums.helper"])),
 		},
-		{ atLeast: [], reach: { rung: admin, roles: [] } },
+		{ atLeast: [], reach: both(one(admin)) },
+		// One each: a tick that changes what agents may do puts them higher.
+		{ atLeast: { people: editor, agents: admin }, reach: { people: one(editor), agents: one(admin) } },
+		{
+			atLeast: { people: [participant, Moderator], agents: viewer },
+			reach: { people: one(participant, ["acme.forums.moderator"]), agents: one(viewer) },
+		},
 	];
 	for (const { atLeast, reach } of CASES) {
-		it(`${JSON.stringify(atLeast)} is ${reach.rung} with ${reach.roles.length} roles`, () => {
+		it(`${JSON.stringify(atLeast)} is ${reach.people.rung} for people, ${reach.agents.rung} for agents`, () => {
 			assert.deepEqual(reachOf(atLeast, "test.kind.ticks.t"), reach);
 		});
 	}
@@ -50,6 +68,25 @@ describe("a tick's reach (`reachOf`)", () => {
 			/test\.kind\.ticks\.t: atLeast names "owner", no rung/,
 		);
 		assert.throws(() => reachOf([viewer, "none"] as unknown as AtLeast, "w"), /atLeast names "none", no rung/);
+		assert.throws(
+			() => reachOf({ people: editor, agents: "root" } as unknown as AtLeast, "w"),
+			/w\.agents: atLeast names "root", no rung/,
+		);
+	});
+});
+
+describe("a make's rungs (`partyRungsOf`)", () => {
+	it("is one rung for both, or one each", () => {
+		assert.deepEqual(partyRungsOf(editor, "k.make"), { people: editor, agents: editor });
+		assert.deepEqual(partyRungsOf({ people: editor, agents: admin }, "k.make"), { people: editor, agents: admin });
+	});
+
+	it("refuses a value that is no rung", () => {
+		assert.throws(() => partyRungsOf("none" as Rung, "k.make"), /k\.make: atLeast names "none", no rung/);
+		assert.throws(
+			() => partyRungsOf({ people: [editor] as unknown as Rung, agents: admin }, "k.make"),
+			/k\.make\.people: atLeast names \["editor"\], no rung/,
+		);
 	});
 });
 

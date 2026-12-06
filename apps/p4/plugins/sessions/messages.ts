@@ -17,7 +17,6 @@ export const messages = sessionsPlugin.messages({
 		tickSend: "Send",
 		tickStop: "Stop",
 		tickConfigure: "Configure",
-		tickUse: "Use",
 		tickEdit: "Edit",
 		noConversation: "This conversation is not one of this session's.",
 		tooManyMentions: (max: number) => `A message can mention at most ${max} people and things.`,

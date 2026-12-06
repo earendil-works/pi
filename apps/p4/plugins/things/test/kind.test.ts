@@ -1,6 +1,6 @@
 // Kinds (`kind.ts`, target §3): `defineThing` makes one Chord contract of the kind's members and ticks (with their
 // labels and what they give, and `name` on every reference), its things data with the defaults (ticks for all and
-// Admin's, made by its plugin, no `make`, linkable, not overriding, an empty input), each tick's reach and its rung table
+// Admin's, made by its plugin, no `make`, not overriding, an empty input), each tick's reach and its rung table
 // (`make` and `atLeast` checked: a rung's ticks closed, an interface's rungs its own); the declaration policy Chord
 // can't know refuses a tick giving one of a narrower audience, a default tick not for its party, a missing label, a `/`
 // or `@` in a kind's or tick's name, and a declared `name`; the types keep literal `gives` (refused forms reach
@@ -48,12 +48,12 @@ describe("a kind", () => {
 		);
 	});
 
-	it("carries its things data with the defaults: ticks for all and Admin's, made by its plugin, linkable, not overriding", () => {
+	it("carries its things data with the defaults: ticks for all and Admin's, made by its plugin, not overriding", () => {
 		const { info } = Board;
 		assert.deepEqual(info.for, { read: "all", write: "all", bash: "agents", look: "people" });
 		assert.deepEqual(
-			[info.makers, info.make, info.linkable, info.override, info.seed, info.contract],
-			["plugin", undefined, true, false, undefined, Board.contract],
+			[info.makers, info.make, info.override, info.seed, info.contract],
+			["plugin", undefined, false, undefined, Board.contract],
 		);
 		assert.deepEqual(info.defaultTicks, { everyone: ["read"], agents: ["read", "bash"], guests: ["read"] });
 		assert.deepEqual(info.input, obj({}));
@@ -153,7 +153,7 @@ describe("a kind's next version (`Kind.evolve`)", () => {
 		});
 		assert.equal(next.contract.version, 2);
 		assert.deepEqual(next.info.for, { bash: "agents", draw: "people", read: "all", view: "people", write: "all" });
-		assert.deepEqual([next.info.makers, next.info.linkable], ["anyone", true]);
+		assert.equal(next.info.makers, "anyone");
 		assert.deepEqual(next.info.defaultTicks, { everyone: ["read", "draw"] });
 		// A renamed tick is read under its new name at the old version.
 		assert.deepEqual(tickMapping(next.contract, 1)?.get("look"), ["view"]);
@@ -588,26 +588,41 @@ describe("a kind's rungs and making", () => {
 
 	it("keeps each tick's reach, Admin's without `atLeast`, and its rung table", () => {
 		assert.deepEqual(Poll.info.atLeast, {
-			read: { rung: "viewer", roles: [] },
-			vote: { rung: "participant", roles: [] },
-			close: { rung: "editor", roles: [] },
-			export: { rung: "admin", roles: [] },
+			read: { people: { rung: "viewer", roles: [] }, agents: { rung: "viewer", roles: [] } },
+			vote: { people: { rung: "participant", roles: [] }, agents: { rung: "participant", roles: [] } },
+			close: { people: { rung: "editor", roles: [] }, agents: { rung: "editor", roles: [] } },
+			export: { people: { rung: "admin", roles: [] }, agents: { rung: "admin", roles: [] } },
 		});
 		assert.deepEqual([...Poll.info.table.rungs.people.participant].sort(), ["read", "vote"]);
 		assert.deepEqual([...Poll.info.table.rungs.agents.admin].sort(), ["close", "export", "read", "vote"]);
 	});
 
 	it("keeps who may make one, `for` filled in; none without `make`", () => {
-		assert.deepEqual(Poll.info.make, { atLeast: "editor", for: "people" });
+		assert.deepEqual(Poll.info.make, { atLeast: { people: "editor", agents: "editor" }, for: "people" });
 		const Open = testNames.thing("open", { version: 1, make: { atLeast: "participant" }, ticks: {} });
-		assert.deepEqual(Open.info.make, { atLeast: "participant", for: "all" });
+		assert.deepEqual(Open.info.make, { atLeast: { people: "participant", agents: "participant" }, for: "all" });
+		const Tuned = testNames.thing("tuned", {
+			version: 1,
+			make: { atLeast: { people: "editor", agents: "admin" } },
+			ticks: {},
+		});
+		assert.deepEqual(Tuned.info.make, { atLeast: { people: "editor", agents: "admin" }, for: "all" });
 		assert.equal(Board.info.make, undefined);
 	});
 
 	it("refuses a make whose `atLeast` is no rung, and a tick giving one at a higher rung", () => {
 		assert.throws(
 			() => testNames.thing("x", { version: 1, make: { atLeast: ["editor"] }, ticks: {} } as never),
-			/test.x.make: atLeast \["editor"\] is no rung/,
+			/test.x.make: atLeast names \["editor"\], no rung/,
+		);
+		assert.throws(
+			() =>
+				testNames.thing("w", {
+					version: 1,
+					make: { atLeast: { people: "editor", agents: "admin" }, for: "people" },
+					ticks: {},
+				}),
+			/test.w.make: for people only, so its atLeast is one for both/,
 		);
 		assert.throws(
 			() =>
@@ -618,7 +633,7 @@ describe("a kind's rungs and making", () => {
 						export: { label: label("export") },
 					},
 				}),
-			/test.y.ticks.read: at viewer, gives "export", which is at admin: a rung's ticks are closed/,
+			/test.y.ticks.read: at viewer for people, gives "export", which is at admin: a rung's ticks are closed/,
 		);
 	});
 
@@ -632,19 +647,19 @@ describe("a kind's rungs and making", () => {
 			{ atLeast: { comment: "participant" }, make: { atLeast: "participant" } },
 		);
 		assert.deepEqual(next.info.atLeast, {
-			read: { rung: "viewer", roles: [] },
-			cast: { rung: "participant", roles: [] },
-			close: { rung: "editor", roles: [] },
-			export: { rung: "admin", roles: [] },
-			comment: { rung: "participant", roles: [] },
-			pin: { rung: "admin", roles: [] },
+			read: { people: { rung: "viewer", roles: [] }, agents: { rung: "viewer", roles: [] } },
+			cast: { people: { rung: "participant", roles: [] }, agents: { rung: "participant", roles: [] } },
+			close: { people: { rung: "editor", roles: [] }, agents: { rung: "editor", roles: [] } },
+			export: { people: { rung: "admin", roles: [] }, agents: { rung: "admin", roles: [] } },
+			comment: { people: { rung: "participant", roles: [] }, agents: { rung: "participant", roles: [] } },
+			pin: { people: { rung: "admin", roles: [] }, agents: { rung: "admin", roles: [] } },
 		});
-		assert.deepEqual(next.info.make, { atLeast: "participant", for: "all" });
+		assert.deepEqual(next.info.make, { atLeast: { people: "participant", agents: "participant" }, for: "all" });
 		assert.deepEqual([...next.info.table.rungs.people.participant].sort(), ["cast", "comment", "read"]);
 		// The rule holds on the next version: a lowered tick giving a higher one is refused.
 		assert.throws(
 			() => Poll.evolve((e) => e, { atLeast: { close: "viewer" } }),
-			/test.poll.ticks.close: at viewer, gives "vote", which is at participant/,
+			/test.poll.ticks.close: at viewer for people, gives "vote", which is at participant/,
 		);
 	});
 
@@ -659,9 +674,9 @@ describe("a kind's rungs and making", () => {
 			ticks: { eat: { label: label("eat"), atLeast: "viewer" } },
 		});
 		assert.deepEqual(Dish.info.atLeast, {
-			eat: { rung: "viewer", roles: [] },
-			rate: { rung: "participant", roles: [] },
-			see: { rung: "admin", roles: [] },
+			eat: { people: { rung: "viewer", roles: [] }, agents: { rung: "viewer", roles: [] } },
+			rate: { people: { rung: "participant", roles: [] }, agents: { rung: "participant", roles: [] } },
+			see: { people: { rung: "admin", roles: [] }, agents: { rung: "admin", roles: [] } },
 		});
 		assert.throws(
 			() => Dish.evolve((e) => e, { atLeast: { rate: "viewer" } } as never),

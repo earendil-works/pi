@@ -72,7 +72,7 @@ import {
 	type ThingInterface,
 } from "./interface.ts";
 import { type RungTable, rungTableOf, type TableTick } from "./rung-table.ts";
-import { ADMIN_REACH, type AtLeast, type Reach, RUNGS, type Rung } from "./rungs.ts";
+import { ADMIN_REACH, type AtLeast, type PartyRungs, partyRungsOf, type Reach, type RungAtLeast } from "./rungs.ts";
 import { checkNextSummary, type SummaryDeclaration } from "./summary.ts";
 
 /**
@@ -91,13 +91,14 @@ export type TickDeclaration = {
 export type Makers = "anyone" | "people" | "plugin";
 
 /**
- * Who may make one of a kind or workspace kind (target §3): the lowest rung at the place, and whom it may go to
- * (`people`: a person makes it, an agent asks; `all` when left out).
+ * Who may make one of a kind or workspace kind (target §3): the lowest rung at the place, for people and agents alike
+ * or one each (`{ people, agents }`), and whom it may go to (`people`: a person makes it, an agent asks; `all` when
+ * left out).
  */
-export type MakeDeclaration = { readonly atLeast: Rung; readonly for?: TickFor };
+export type MakeDeclaration = { readonly atLeast: RungAtLeast; readonly for?: TickFor };
 
-/** Who may make one, as the things layer reads it (see `MakeDeclaration`): `for` filled in. */
-export type Make = { readonly atLeast: Rung; readonly for: TickFor };
+/** Who may make one, as the things layer reads it (see `MakeDeclaration`): a rung per party kind, `for` filled in. */
+export type Make = { readonly atLeast: PartyRungs; readonly for: TickFor };
 
 /** A kind's seeded thing (target §3): made in Pi when the kind registers and none exists, fixed there. */
 export type SeedDeclaration<I = unknown> = {
@@ -122,8 +123,6 @@ export type KindInfo = {
 	readonly makers: Makers;
 	/** Who may make one (`undefined`: only its plugin's server code). */
 	readonly make: Make | undefined;
-	/** Whether a thing of it can be linked into more places than the one it was made in. */
-	readonly linkable: boolean;
 	/** Whether a nearer one overrides those above, one per place. */
 	readonly override: boolean;
 	/** The schema of what the make step hands over (an object; `obj({})` when nothing is asked). */
@@ -166,7 +165,6 @@ export type KindData<T extends string = string, I extends Schema = Schema> = {
 	readonly defaultTicks?: DefaultTicks<T>;
 	readonly makers?: Makers;
 	readonly make?: MakeDeclaration;
-	readonly linkable?: boolean;
 	readonly override?: boolean;
 	readonly input?: I;
 	readonly seed?: SeedDeclaration;
@@ -512,8 +510,6 @@ export type Declaration<
 	readonly makers?: Makers;
 	/** Who may make one (left out: only its plugin's server code). */
 	readonly make?: MakeDeclaration;
-	/** Whether a thing of it can be linked into more places than the one it was made in (`true` when left out). */
-	readonly linkable?: boolean;
 	/** Whether a nearer one overrides those above, one per place (`false` when left out). */
 	readonly override?: boolean;
 	readonly input?: I;
@@ -548,8 +544,7 @@ export type MergedContract<
  * is on every reference and may not be declared), its `ticks` (each a label, whom it is for, and what it gives: members
  * and other ticks, the interface's too, and the lowest rung that has it), its default ticks (of its own ticks: the
  * interface's come with it), who makes its things (`makers`: `plugin` by default; `make`: none by default), whether
- * one may be linked into more places (`linkable`, `true`), whether a nearer one overrides (`override`, `false`), the
- * make step's input (`obj({})`) and the plugin's seeded thing. An interface's members and ticks are merged into the
+ * a nearer one overrides (`override`, `false`), the make step's input (`obj({})`) and the plugin's seeded thing. An interface's members and ticks are merged into the
  * kind's contract.
  */
 export function defineThing<
@@ -606,7 +601,6 @@ export function defineThing<
 		defaultTicks: mergedDefaults(face?.data, declaration.defaultTicks ?? {}),
 		makers: declaration.makers ?? "plugin",
 		make: makeOf(declaration.make, name),
-		linkable: declaration.linkable ?? true,
 		override: declaration.override ?? false,
 		input: declaration.input ?? obj({}),
 		seed: declaration.seed,
@@ -921,13 +915,19 @@ function reachOfTicks(
 	return Object.fromEntries(ticks.map(({ name }) => [name, known[name] ?? ADMIN_REACH]));
 }
 
-/** `make` as the things layer reads it (`for` filled in); throws for an `atLeast` that is no rung (`name`'s). */
+/**
+ * `make` as the things layer reads it (a rung per party kind, `for` filled in). Throws for an `atLeast` that is no rung,
+ * and for one per party kind that differs on a `make` for one party kind only (its other half would never be read):
+ * declaration policy JavaScript callers reach (`name`'s).
+ */
 export function makeOf(make: MakeDeclaration | undefined, name: string): Make | undefined {
 	if (make === undefined) return undefined;
-	// Declaration policy JavaScript callers reach: `make.atLeast` is one rung, never a list.
-	if (!RUNGS.includes(make.atLeast))
-		throw new Error(`${name}.make: atLeast ${JSON.stringify(make.atLeast)} is no rung`);
-	return { atLeast: make.atLeast, for: make.for ?? "all" };
+	const atLeast = partyRungsOf(make.atLeast, `${name}.make`);
+	const audience = make.for ?? "all";
+	if (audience !== "all" && atLeast.people !== atLeast.agents) {
+		throw new Error(`${name}.make: for ${audience} only, so its atLeast is one for both`);
+	}
+	return { atLeast, for: audience };
 }
 
 /**

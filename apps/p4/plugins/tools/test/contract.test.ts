@@ -1,7 +1,7 @@
 // The coding tools kind's declaration as the things layer reads it (target §3, §18): no member of its own (no state,
 // methods or events: only the `name` every thing has); four ticks for the agents only, each giving no member (flag
-// ticks, decision 97); all four the agents' by default, nothing for everyone or guests; made by plugins only, stacking
-// `nearest`, linkable in many workspaces, and no thing the plugin makes by itself. What these settings do (who is let
+// ticks, decision 97); all four the agents' by default, nothing for everyone or guests; made by people at Editor and
+// agents at Admin (Override here), overriding, and no thing the plugin makes by itself. What these settings do (who is let
 // in, hiding, stacking) is the things layer's, tested there.
 
 import assert from "node:assert/strict";
@@ -30,11 +30,11 @@ describe("the coding tools kind", () => {
 		assert.deepEqual(info.defaultTicks, { agents: ["read", "write", "edit", "bash"] });
 	});
 
-	it("is made by plugins only, overrides, links in many workspaces, and no thing is made by itself", () => {
+	it("is made by people at Editor and agents at Admin (Override here), overrides, and no thing is made by itself", () => {
 		const { info } = CodingToolsKind;
 		assert.deepEqual(
-			[info.makers, info.make, info.override, info.linkable, info.seed],
-			["plugin", undefined, true, true, undefined],
+			[info.makers, info.make, info.override, info.seed],
+			["plugin", { atLeast: { people: "editor", agents: "admin" }, for: "all" }, true, undefined],
 		);
 	});
 });

@@ -1,5 +1,5 @@
 // A kind's rung table (`rung-table.ts`, target §3, §11): per audience and rung the ticks it has (every tick whose
-// reach the rung meets, for that audience, closed over `gives`), per plugin role the ticks it adds; the table a kind
+// reach for that audience the rung meets, closed over `gives`), per plugin role the ticks it adds; the table a kind
 // computes once, and the same table from its record (what an uninstalled kind's things are answered by); then every
 // built-in kind's table against ERNDL-1534's matrix: kind × rung × audience → the ticks granted.
 
@@ -27,19 +27,23 @@ import { FauxModelProvider } from "../../../src/api/v1/faux-model-provider/contr
 import { Coding, Project } from "../../coding/contract.ts";
 import { recordedTicksOf } from "../kind-forms.ts";
 import { type RungTable, rungTableOf, type TableTick, ticksAt } from "../rung-table.ts";
-import { ADMIN_REACH, RUNGS, type Rung } from "../rungs.ts";
+import { ADMIN_REACH, type Reach, RUNGS, type Rung } from "../rungs.ts";
 
 const forums = plugin("acme.forums");
 const label = (key: string) => ({ namespace: "acme.forums", key, params: [] });
 const Moderator = forums.role("moderator", { label: label("moderator") });
 
-/** A forum thread: reading, posting, locking (Admin or Moderator), an agents' tick and a people-only one. */
+/**
+ * A forum thread: reading, posting, locking (Admin or Moderator), pinning (people at Editor, agents at Admin), an
+ * agents' tick and a people-only one.
+ */
 const Thread = forums.thing("thread", {
 	version: 1,
 	ticks: {
 		read: { label: label("read"), atLeast: viewer },
 		post: { label: label("post"), atLeast: participant, gives: ["read"] },
 		lock: { label: label("lock"), atLeast: [admin, Moderator], gives: ["post"] },
+		pin: { label: label("pin"), atLeast: { people: editor, agents: admin }, gives: ["read"] },
 		summarize: { label: label("summarize"), for: "agents", atLeast: viewer },
 		rename: { label: label("rename"), for: "people", atLeast: editor, gives: ["read"] },
 	},
@@ -56,14 +60,15 @@ describe("a rung table", () => {
 		assert.deepEqual(rows(table, "people"), [
 			["read"],
 			["post", "read"],
-			["post", "read", "rename"],
-			["lock", "post", "read", "rename"],
+			["pin", "post", "read", "rename"],
+			["lock", "pin", "post", "read", "rename"],
 		]);
+		// Pin is the agents' only at Admin: a session's own agents (Editor of it) don't pin.
 		assert.deepEqual(rows(table, "agents"), [
 			["read", "summarize"],
 			["post", "read", "summarize"],
 			["post", "read", "summarize"],
-			["lock", "post", "read", "summarize"],
+			["lock", "pin", "post", "read", "summarize"],
 		]);
 	});
 
@@ -72,8 +77,8 @@ describe("a rung table", () => {
 		assert.deepEqual(rows(table, "people", [Moderator.name]), [
 			["lock", "post", "read"],
 			["lock", "post", "read"],
-			["lock", "post", "read", "rename"],
-			["lock", "post", "read", "rename"],
+			["lock", "pin", "post", "read", "rename"],
+			["lock", "pin", "post", "read", "rename"],
 		]);
 		// A role no tick of the kind names adds nothing, and the rung's own set is answered as it is.
 		assert.equal(ticksAt(table, viewer, "people", ["acme.forums.other"]), ticksAt(table, viewer, "people"));
@@ -92,7 +97,14 @@ describe("a rung table", () => {
 	});
 
 	describe("refuses a tick giving one at a higher rung: a rung's ticks are closed", () => {
-		const reach = (rung: Rung, roles: readonly string[] = []) => ({ rung, roles: [...roles] });
+		const reach = (rung: Rung, roles: readonly string[] = []): Reach => ({
+			people: { rung, roles: [...roles] },
+			agents: { rung, roles: [...roles] },
+		});
+		const each = (people: Rung, agents: Rung): Reach => ({
+			people: { rung: people, roles: [] },
+			agents: { rung: agents, roles: [] },
+		});
 		const MOD = "acme.forums.moderator";
 		const CASES: readonly {
 			readonly name: string;
@@ -120,7 +132,7 @@ describe("a rung table", () => {
 					{ name: "export", for: "all", atLeast: ADMIN_REACH, gives: [] },
 				],
 				refused:
-					/test\.kind\.ticks\.moderate: at participant, gives "export", which is at admin: a rung's ticks are closed/,
+					/test\.kind\.ticks\.moderate: at participant for people, gives "export", which is at admin: a rung's ticks are closed/,
 			},
 			{
 				name: "a plugin role only adds: Admin or Moderator locks, which gives Participant's post",
@@ -135,7 +147,7 @@ describe("a rung table", () => {
 					{ name: "edit", for: "all", atLeast: reach(editor), gives: [] },
 					{ name: "lock", for: "all", atLeast: reach(participant, [MOD]), gives: ["edit"] },
 				],
-				refused: /at participant, gives "edit", which is at editor/,
+				refused: /at participant for people, gives "edit", which is at editor/,
 			},
 			{
 				name: "the given tick's plugin roles don't count: Viewer's read gives Participant-or-Moderator's post, refused",
@@ -143,7 +155,27 @@ describe("a rung table", () => {
 					{ name: "post", for: "all", atLeast: reach(participant, [MOD]), gives: [] },
 					{ name: "read", for: "all", atLeast: reach(viewer), gives: ["post"] },
 				],
-				refused: /at viewer, gives "post", which is at participant/,
+				refused: /at viewer for people, gives "post", which is at participant/,
+			},
+			{
+				name: "per party kind: people's Editor and agents' Admin configure gives a Viewer read",
+				ticks: [
+					{ name: "read", for: "all", atLeast: reach(viewer), gives: [] },
+					{ name: "configure", for: "all", atLeast: each(editor, admin), gives: ["read"] },
+				],
+			},
+			{
+				name: "closed for each party kind: Editor's tick gives one agents have only at Admin, refused",
+				ticks: [
+					{ name: "configure", for: "all", atLeast: each(editor, admin), gives: [] },
+					{ name: "tidy", for: "all", atLeast: reach(editor), gives: ["configure"] },
+				],
+				refused: /test\.kind\.ticks\.tidy: at editor for agents, gives "configure", which is at admin/,
+			},
+			{
+				name: "a tick for people only declares one atLeast for both, refused otherwise",
+				ticks: [{ name: "sign", for: "people", atLeast: each(editor, admin), gives: [] }],
+				refused: /test\.kind\.ticks\.sign: for people only, so its atLeast is one for both/,
 			},
 		];
 		for (const { name, ticks, refused } of CASES) {
@@ -187,7 +219,8 @@ const MATRIX: readonly {
 	{
 		kind: SessionDefaultsKind,
 		people: [["read"], ["read"], ["edit", "read"], ["edit", "read"]],
-		agents: [["use"], ["use"], ["use"], ["use"]],
+		// Editing changes what agents do: theirs only at Admin (a setup agent), not a session's own (Editor).
+		agents: [["read"], ["read"], ["read"], ["edit", "read"]],
 	},
 	{
 		kind: ThisDevice,
@@ -239,24 +272,24 @@ describe("the built-in kinds' tables (ERNDL-1534)", () => {
 			Coding,
 		].map((kind) => [kind.name, kind.info.make]);
 		assert.deepEqual(Object.fromEntries(made), {
-			"p4.notes.notes": { atLeast: editor, for: "all" },
+			"p4.notes.notes": { atLeast: { people: editor, agents: editor }, for: "all" },
 			"p4.sessions.agent": undefined,
-			"p4.sessions.defaults": { atLeast: editor, for: "people" },
+			"p4.sessions.defaults": { atLeast: { people: editor, agents: admin }, for: "all" },
 			"p4.environments.this-device": undefined,
-			[BUILT_IN_MODEL_PROVIDERS[0]!.name]: { atLeast: editor, for: "people" },
-			"p4.test-model-provider.faux": { atLeast: editor, for: "people" },
-			"p4.tools.coding": undefined,
+			[BUILT_IN_MODEL_PROVIDERS[0]!.name]: { atLeast: { people: editor, agents: editor }, for: "people" },
+			"p4.test-model-provider.faux": { atLeast: { people: editor, agents: editor }, for: "people" },
+			"p4.tools.coding": { atLeast: { people: editor, agents: admin }, for: "all" },
 			"p4.backup.backup": undefined,
 			"p4.secrets.file": undefined,
 			"p4.things.pi": undefined,
-			"p4.things.plain": { atLeast: editor, for: "all" },
-			"p4.sessions.session": { atLeast: editor, for: "all" },
-			"p4.coding.project": { atLeast: editor, for: "all" },
+			"p4.things.plain": { atLeast: { people: editor, agents: editor }, for: "all" },
+			"p4.sessions.session": { atLeast: { people: editor, agents: editor }, for: "all" },
+			"p4.coding.project": { atLeast: { people: editor, agents: editor }, for: "all" },
 			"p4.coding.coding": undefined,
 		});
 	});
 
-	it("where each may be: seeded in Pi, overriding, linkable", () => {
+	it("where each may be: seeded in Pi, overriding", () => {
 		const placed = [
 			NotesKind,
 			AgentKind,
@@ -267,15 +300,15 @@ describe("the built-in kinds' tables (ERNDL-1534)", () => {
 			FileVaultKind,
 		];
 		assert.deepEqual(
-			placed.map(({ name, info }) => [name, info.seed?.name, info.override, info.linkable]),
+			placed.map(({ name, info }) => [name, info.seed?.name, info.override]),
 			[
-				["p4.notes.notes", undefined, false, true],
-				["p4.sessions.agent", undefined, false, false],
-				["p4.sessions.defaults", "Defaults", true, true],
-				["p4.environments.this-device", "This device", false, true],
-				["p4.tools.coding", undefined, true, true],
-				["p4.backup.backup", "Backup", false, true],
-				["p4.secrets.file", "Local key vault", false, true],
+				["p4.notes.notes", undefined, false],
+				["p4.sessions.agent", undefined, false],
+				["p4.sessions.defaults", "Defaults", true],
+				["p4.environments.this-device", "This device", false],
+				["p4.tools.coding", undefined, true],
+				["p4.backup.backup", "Backup", false],
+				["p4.secrets.file", "Local key vault", false],
 			],
 		);
 	});

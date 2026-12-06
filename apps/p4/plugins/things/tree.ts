@@ -429,8 +429,7 @@ export class TreeWrites {
 	}
 
 	/**
-	 * Links `thing` into `workspace` with its kind's default ticks (once; a kind that isn't `linkable` once at all),
-	 * but those `without` names (target §8). A workspace is placed by its parent, never linked.
+	 * Links `thing` into `workspace` with its kind's default ticks (once), but those `without` names (target §8). A workspace is placed by its parent, never linked.
 	 */
 	async link(
 		tx: Tx,
@@ -930,11 +929,7 @@ export function linkRefusal(c: Reads, kinds: TreeKinds, { workspace, thing }: Li
 			message: messages.message("fixedHereOnly"),
 		});
 	}
-	const item = kinds.kind(row.kind);
-	if (!item.value.linkable && row.linkCount > 0) {
-		throw invalid("args", `things: a ${row.kind} is linked in one workspace only`);
-	}
-	oneHere(c, workspace, item.value);
+	oneHere(c, workspace, kinds.kind(row.kind).value);
 }
 
 /**

@@ -19,6 +19,7 @@ import {
 	ticksOf,
 } from "@earendil-works/p4/v1";
 import { type KindInfo, tickFor } from "./kind.ts";
+import { sameReach } from "./rungs.ts";
 import type { SummaryForm } from "./summary.ts";
 import type { RecordedTicks } from "./tables.ts";
 
@@ -168,8 +169,7 @@ function sameTicks(a: RecordedTicks | undefined, b: RecordedTicks | undefined): 
 			(tick, i) =>
 				tick.name === b.ticks[i]!.name &&
 				tick.for === b.ticks[i]!.for &&
-				tick.atLeast.rung === b.ticks[i]!.atLeast.rung &&
-				sameNames(tick.atLeast.roles, b.ticks[i]!.atLeast.roles) &&
+				sameReach(tick.atLeast, b.ticks[i]!.atLeast) &&
 				sameNames(tick.gives, b.ticks[i]!.gives),
 		)
 	);

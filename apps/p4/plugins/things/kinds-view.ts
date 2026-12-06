@@ -26,7 +26,7 @@ import { pluginOfName, TickFor } from "./contract.ts";
 import { implementedName, type OwnerHistories } from "./interface.ts";
 import { tickFor } from "./kind.ts";
 import { thingsPlugin } from "./plugin.ts";
-import { Reach, Rung } from "./rungs.ts";
+import { PartyRungs, Reach } from "./rungs.ts";
 import type { WorkspaceKindInfo } from "./workspace.ts";
 
 /** A message as data (Chord's `MessageSchema`, which `/v1` does not export). */
@@ -39,7 +39,7 @@ const DefaultTicksValue = obj({ everyone: opt(arr(str())), agents: opt(arr(str()
 const MakersValue = union([lit("anyone"), lit("people"), lit("plugin")]);
 
 /** Who may make one, as data (see `Make`; `null`: only its plugin). */
-const MakeValue = union([obj({ atLeast: Rung, for: TickFor }), nul()]);
+const MakeValue = union([obj({ atLeast: PartyRungs, for: TickFor }), nul()]);
 
 /** An interface version's identity as data (see `InterfaceIdentity`). */
 const IdentityValue = obj({ name: KindName, version: num(), fingerprint: str() });
@@ -59,7 +59,6 @@ export const KindView = obj({
 	defaultTicks: DefaultTicksValue,
 	makers: MakersValue,
 	make: MakeValue,
-	linkable: bool(),
 	override: bool(),
 	/**
 	 * The interface it implements (`""`: none, and for a kind whose implemented version its installed owner declares
@@ -114,7 +113,7 @@ export const ThingKindsView = thingsPlugin.remote("kinds", {
  * registry change.
  */
 export function kindView(info: RegisteredKind, owners: OwnerHistories): KindView {
-	const { name, contract, defaultTicks, makers, make, linkable, override } = info;
+	const { name, contract, defaultTicks, makers, make, override } = info;
 	// The registered kind's own lists (labels' params, gives, default ticks) handed on, not copied: values handed to
 	// Chord are never changed (its rule); the schema's static type is mutable only because its builders write it.
 	return {
@@ -134,7 +133,6 @@ export function kindView(info: RegisteredKind, owners: OwnerHistories): KindView
 		defaultTicks,
 		makers,
 		make: make ?? null,
-		linkable,
 		override,
 		implements: implementedName(info.interface, owners),
 		// The identities only: the handles stay on the server.

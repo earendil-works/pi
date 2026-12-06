@@ -244,11 +244,11 @@ describe("where a session starts (R41)", () => {
 });
 
 describe("the defaults kind", () => {
-	it("has Read, Use for the agents and Edit including Read, and its one thing in Pi", async () => {
+	it("has Read and Edit including Read, for people and agents, and its one thing in Pi", async () => {
 		const ticks = Object.fromEntries(
 			ticksOf(SessionDefaultsKind.contract).map(({ name, gives }) => [name, [...gives].sort()]),
 		);
-		assert.deepEqual(ticks, { read: ["defaults"], use: ["defaults"], edit: ["read", "set"] });
+		assert.deepEqual(ticks, { read: ["defaults"], edit: ["read", "set"] });
 		const one = await s.n.host.get(OneThing, { kind: SessionDefaultsKind.name }, context);
 		const thing = await until(one.thing, (id) => id !== "", within("Pi's defaults", context));
 		const links = s.n.world.rows("links").filter((row) => row.thing === thing);

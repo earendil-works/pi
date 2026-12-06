@@ -1,13 +1,14 @@
 // A kind's rung table (target §3, §11): for each rung and audience the ticks it has, every tick whose reach the rung
-// meets, for that audience, with every tick they give (the closure Chord takes over `gives`); and for each plugin role
-// the ticks it adds. Computed once from a kind's ticks (its declaration, or its record in `p4.things.kind-forms` for a
-// kind no plugin registers now), then looked up per admission. The one place a tick's `atLeast` and `for` are read as
-// rungs: the declaration policy over rungs (a rung's ticks closed) is checked here too. Data only, on every host: the
-// page reads the same table for Share's invite preview.
+// meets for that audience (a tick's reach may differ for people and a session's agents), with every tick they give
+// (the closure Chord takes over `gives`); and for each plugin role the ticks it adds. Computed once from a kind's ticks
+// (its declaration, or its record in `p4.things.kind-forms` for a kind no plugin registers now), then looked up per
+// admission. The one place a tick's `atLeast` and `for` are read as rungs: the declaration policy over rungs (a rung's
+// ticks closed for each audience, one reach for a one-audience tick) is checked here too. Data only, on every host:
+// the page reads the same table for Share's invite preview.
 
 import type { TickFor } from "./contract.ts";
 import { covers } from "./declaration.ts";
-import { type Reach, RUNGS, type Rung, reaches } from "./rungs.ts";
+import { type Reach, RUNGS, type Rung, reaches, samePartyReach } from "./rungs.ts";
 
 /** Whose rung a table answers for: a person's or a session's agents'. */
 export type Audience = "people" | "agents";
@@ -37,7 +38,9 @@ const NONE: ReadonlySet<string> = new Set();
  */
 export function rungTableOf(ticks: readonly TableTick[], what: string): RungTable {
 	const byName = new Map(ticks.map((tick) => [tick.name, tick]));
-	checkClosed(ticks, byName, what);
+	checkParties(ticks, what);
+	checkClosed(ticks, byName, "people", what);
+	checkClosed(ticks, byName, "agents", what);
 	return {
 		rungs: { people: rungsFor(ticks, byName, "people"), agents: rungsFor(ticks, byName, "agents") },
 		roles: { people: rolesFor(ticks, byName, "people"), agents: rolesFor(ticks, byName, "agents") },
@@ -60,14 +63,36 @@ export function ticksAt(
 	return all;
 }
 
-/** Refuses a tick of `ticks` that gives one whose lowest rung is above its own (declaration policy, `what`'s). */
-function checkClosed(ticks: readonly TableTick[], byName: ReadonlyMap<string, TableTick>, what: string): void {
-	for (const { name, atLeast, gives } of ticks) {
+/**
+ * Refuses a tick for one party kind (`for` `people` or `agents`) whose `atLeast` differs per party kind: the other
+ * party kind's half would never be read (declaration policy, `what`'s).
+ */
+function checkParties(ticks: readonly TableTick[], what: string): void {
+	for (const { name, for: audience, atLeast } of ticks) {
+		if (audience !== "all" && !samePartyReach(atLeast.people, atLeast.agents)) {
+			throw new Error(`${what}.ticks.${name}: for ${audience} only, so its atLeast is one for both`);
+		}
+	}
+}
+
+/**
+ * Refuses a tick of `ticks` for `audience` that gives one whose lowest rung for `audience` is above its own
+ * (declaration policy, `what`'s): a rung's ticks are closed for each party kind.
+ */
+function checkClosed(
+	ticks: readonly TableTick[],
+	byName: ReadonlyMap<string, TableTick>,
+	audience: Audience,
+	what: string,
+): void {
+	for (const { name, for: own, atLeast, gives } of ticks) {
+		if (!covers(own, audience)) continue;
+		const rung = atLeast[audience].rung;
 		for (const given of gives) {
-			const needs = byName.get(given)?.atLeast.rung;
-			if (needs !== undefined && !reaches(atLeast.rung, needs)) {
+			const needs = byName.get(given)?.atLeast[audience].rung;
+			if (needs !== undefined && !reaches(rung, needs)) {
 				throw new Error(
-					`${what}.ticks.${name}: at ${atLeast.rung}, gives "${given}", which is at ${needs}: a rung's ticks are closed`,
+					`${what}.ticks.${name}: at ${rung} for ${audience}, gives "${given}", which is at ${needs}: a rung's ticks are closed`,
 				);
 			}
 		}
@@ -83,7 +108,7 @@ function rungsFor(
 	const own = ticks.filter((tick) => covers(tick.for, audience));
 	const at = (rung: Rung) =>
 		closure(
-			own.filter((tick) => reaches(rung, tick.atLeast.rung)),
+			own.filter((tick) => reaches(rung, tick.atLeast[audience].rung)),
 			byName,
 		);
 	return Object.fromEntries(RUNGS.map((rung) => [rung, at(rung)])) as Record<Rung, ReadonlySet<string>>;
@@ -97,11 +122,11 @@ function rolesFor(
 ): ReadonlyMap<string, ReadonlySet<string>> {
 	const roles = new Map<string, ReadonlySet<string>>();
 	const own = ticks.filter((tick) => covers(tick.for, audience));
-	for (const role of new Set(own.flatMap((tick) => tick.atLeast.roles))) {
+	for (const role of new Set(own.flatMap((tick) => tick.atLeast[audience].roles))) {
 		roles.set(
 			role,
 			closure(
-				own.filter((tick) => tick.atLeast.roles.includes(role)),
+				own.filter((tick) => tick.atLeast[audience].roles.includes(role)),
 				byName,
 			),
 		);

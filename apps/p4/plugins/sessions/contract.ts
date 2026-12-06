@@ -7,6 +7,7 @@
 // the session's worker (the transcript plugin draws it). Data only; every facet imports it.
 
 import {
+	admin,
 	arr,
 	bool,
 	bytes,
@@ -159,7 +160,6 @@ export type StartLocation = Static<typeof StartLocation>;
 export const AgentKind = sessionsPlugin.thing("agent", {
 	version: 1,
 	makers: "plugin",
-	linkable: false,
 	/** The session's resolved start values, named in the session's `making`. */
 	input: obj({ model: ModelChoiceOrNull, location: StartLocation }),
 	state: {
@@ -279,23 +279,24 @@ const FIRST_DEFAULTS: SessionDefaults = { model: null, location: null, shared: t
 
 /**
  * Session defaults (target §20, "Session defaults"): the nearest at or above a workspace gives what a new session made
- * there starts with. Read sees them, Use lets the agents read them, Edit includes Read and sets them. A Pi has its one
- * "Defaults" thing; people make more in their workspaces.
+ * there starts with. Read sees them (people and agents); Edit includes Read and sets them: a person's at Editor, the
+ * agents' only at Admin (a setup agent configures them, a session's own agents, Editor of their session, don't: they
+ * change what agents do). A Pi has its one "Defaults" thing; more are made in workspaces below (Override here), by the
+ * same rungs.
  */
 export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
 	version: 1,
 	makers: "people",
-	make: { atLeast: editor, for: "people" },
+	make: { atLeast: { people: editor, agents: admin } },
 	override: true,
 	state: { defaults: SessionDefaults },
 	methods: { set: method(obj({ defaults: SessionDefaults })) },
 	ticks: {
-		read: { label: messages.message("tickRead"), for: "people", gives: ["defaults"], atLeast: viewer },
-		use: { label: messages.message("tickUse"), for: "agents", gives: ["defaults"], atLeast: viewer },
+		read: { label: messages.message("tickRead"), gives: ["defaults"], atLeast: viewer },
 		// An editing tick gives the reading one (target §3).
-		edit: { label: messages.message("tickEdit"), for: "people", gives: ["read", "set"], atLeast: editor },
+		edit: { label: messages.message("tickEdit"), gives: ["read", "set"], atLeast: { people: editor, agents: admin } },
 	},
-	defaultTicks: { everyone: ["read"], agents: ["use"] },
+	defaultTicks: { everyone: ["read"], agents: ["read"] },
 	input: obj({ defaults: SessionDefaults }),
 	seed: { name: "Defaults", input: { defaults: FIRST_DEFAULTS } },
 });
