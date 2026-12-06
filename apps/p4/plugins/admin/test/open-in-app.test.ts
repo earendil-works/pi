@@ -188,10 +188,14 @@ describe("Super Admin's Open in app", { skip: BROWSER_SKIP }, () => {
 				async (page, world, writes) => {
 					const apps = await writes.workspace("Apps", world.pi, APP);
 					const inside = await writes.thing("Inside", { workspace: apps });
-					await page.open(`/-/t.${apps}.${inside}~v.notes.notes?app=@earendil-works/p4-admin.app`);
+					await page.open(
+						`/-/t.${apps}.${inside}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`,
+					);
 					await shows(page, `[data-admin-open-app='${APP}']`);
 					// Recipes is linked in Pi: seen from Apps (from above there) no app draws it.
-					await page.open(`/-/t.${apps}.${world.recipes}~v.notes.notes?app=@earendil-works/p4-admin.app`);
+					await page.open(
+						`/-/t.${apps}.${world.recipes}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`,
+					);
 					await shows(page, "[data-admin-tab-view='@earendil-works/p4-notes.notes']");
 					await page.browser.wait(
 						`document.querySelector("[data-pane-tab='t.${apps}.${world.recipes}'] [role='tab']")?.textContent === "Recipes"`,
@@ -220,7 +224,9 @@ describe("Super Admin's Open in app", { skip: BROWSER_SKIP }, () => {
 					const child = await writes.workspace("Child", root);
 					const thing = await writes.thing("Shared manual", { workspace: root });
 					await writes.putIn({ kind: "person", person: world.person.leo }, child);
-					await page.open(`/-/t.${child}.${thing}~v.notes.notes?app=@earendil-works/p4-admin.app`);
+					await page.open(
+						`/-/t.${child}.${thing}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`,
+					);
 					await shows(page, "[data-admin-tab-view='@earendil-works/p4-notes.notes']");
 					await press(page, "[data-view-button]");
 					await press(page, `[data-view-sheet-tab] [data-admin-open-app='${APP}']`);

@@ -23,6 +23,7 @@ import {
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import styles from "./admin.module.css";
 import { type AdminHost, AdminMarks, AdminProvider } from "./admin-context.ts";
+import { adminGridKey } from "./admin-grid.ts";
 import { type AdminPiece, paneOf } from "./admin-route.ts";
 import { type AdminTabs, TabAdmissions, TabsArea, useAdminTabs } from "./admin-tabs.tsx";
 import { AdminTree, TreeLevel } from "./admin-tree.tsx";
@@ -35,7 +36,7 @@ export function SuperAdmin({ path, focus, route }: AppProps<AdminPiece>) {
 	const owner = me === undefined ? undefined : me.kind === "person" && me.owner;
 	const errorText = useErrorText();
 	// The grid is the person's per device and per path Super Admin is opened on (home its own).
-	const tabs = useAdminTabs(`admin.${path.at(-1)?.workspace ?? "home"}`, route);
+	const tabs = useAdminTabs(adminGridKey(path.at(-1)?.workspace), route);
 	const [marks] = useState(() => new AdminMarks());
 	const [pinned, setPinned] = useState<WorkspaceId | undefined>(undefined);
 	// The workspace Move to was opened for: its dialog is the app's, outliving the node that leaves its level.

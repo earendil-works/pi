@@ -199,7 +199,9 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 	it("opens and marks a focused person in the People fold (desktop)", async () => {
 		// Astra, ERNDL-1274 round 1, should 2.
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
-			await page.open(`/-/p.${world.coding}.${world.person.leo}~v.things.person?app=@earendil-works/p4-admin.app`);
+			await page.open(
+				`/-/p.${world.coding}.${world.person.leo}~v.@earendil-works:p4-things.person?app=@earendil-works/p4-admin.app`,
+			);
 			await shows(page, "[data-admin-tab-view='@earendil-works/p4-things.person']");
 			await page.browser.wait(
 				`document.querySelector("[data-admin-fold='people.${world.coding}']")?.getAttribute("aria-expanded") === "true"`,
@@ -212,7 +214,9 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 
 	it("opens From above when it holds the focused thing (desktop)", async () => {
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
-			await page.open(`/-/t.${world.p3}.${world.recipes}~v.notes.notes?app=@earendil-works/p4-admin.app`);
+			await page.open(
+				`/-/t.${world.p3}.${world.recipes}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`,
+			);
 			await shows(page, "[data-admin-tab-view='@earendil-works/p4-notes.notes']");
 			await page.browser.wait(
 				`document.querySelector("[data-admin-fold='above.${world.p3}']")?.getAttribute("aria-expanded") === "true"`,

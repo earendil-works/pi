@@ -6,6 +6,7 @@
 import { type Context, isChordError, PluginError } from "@earendil-works/p4/v1";
 import { signOut } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
+import { chromePlugin } from "./plugin.ts";
 
 /** Signs the page out; rejects with the chrome's message for why it didn't. */
 export async function signingOut(context: Context): Promise<void> {
@@ -13,6 +14,6 @@ export async function signingOut(context: Context): Promise<void> {
 		await signOut(context);
 	} catch (error) {
 		const key = isChordError(error, "forbidden") ? "signOutRefused" : "signOutFailed";
-		throw new PluginError("sign_out", `chrome: ${key}`, { message: messages.message(key) });
+		throw new PluginError(chromePlugin.id("sign-out"), `chrome: ${key}`, { message: messages.message(key) });
 	}
 }

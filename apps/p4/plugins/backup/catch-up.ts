@@ -392,7 +392,7 @@ export async function holdWorker(
 }
 
 /** The catch-up's own screen: the paging window of its list of `LiveSessions`. */
-const CATCH_UP_SCREEN = "backup.catch-up";
+const CATCH_UP_SCREEN = backupPlugin.id("catch-up");
 
 /**
  * Walks `LiveSessions` as the server, a page at a time: holds its list for the walk, hands `page` the sessions after

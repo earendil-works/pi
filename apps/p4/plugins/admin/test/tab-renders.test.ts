@@ -5,8 +5,9 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import type { PersonId } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
-import { adminPage, at, PAINTED, press, shows } from "./admin-page.ts";
+import { adminPage, adminRecord, at, PAINTED, press, shows } from "./admin-page.ts";
 
 /** The probe's view. */
 const PROBE = "p4-test-render-probe.count";
@@ -20,11 +21,11 @@ function renders(page: OpenedPage, workspace: string): Promise<number> {
 }
 
 /** Stores Anna's grid at home as `grid` (before the page that reads it opens). */
-async function storeGrid(page: OpenedPage, anna: string, grid: object): Promise<void> {
+async function storeGrid(page: OpenedPage, anna: PersonId, grid: object): Promise<void> {
 	await page.open("/?app=@earendil-works/p4-admin.app");
 	await shows(page, "[data-admin-app]");
 	await page.browser.evaluate(
-		`localStorage.setItem(${JSON.stringify(`p4.grid.${anna}.admin.home`)}, ${JSON.stringify(
+		`localStorage.setItem(${JSON.stringify(adminRecord(anna))}, ${JSON.stringify(
 			JSON.stringify({ lastUse: 1, grid }),
 		)})`,
 	);
@@ -78,7 +79,7 @@ describe("Super Admin's tabs render only what changed", { skip: BROWSER_SKIP }, 
 				const codingBefore = await renders(page, world.coding);
 				// Recipes opens in the first group, beside Family.
 				await press(page, `[data-admin-thing='${world.recipes}']`);
-				await at(page, `/-/${recipes}~v.notes.notes?app=@earendil-works/p4-admin.app`);
+				await at(page, `/-/${recipes}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`);
 				await shows(page, "[data-admin-tab-view='@earendil-works/p4-notes.notes']");
 				await settled(page);
 				assert.equal(await renders(page, world.coding), codingBefore, "Coding's tab rendered for Recipes' opening");
@@ -155,7 +156,7 @@ describe("Super Admin's tabs render only what changed", { skip: BROWSER_SKIP }, 
 		// Astra, ERNDL-1509 review, must 4: a skip must never keep the old piece on screen.
 		await adminPage("anna", { viewport: DESKTOP, plugins: ["test/plugins/test-app"] }, async (page, world) => {
 			const items = `[data-items='${world.family}']`;
-			const tab = `/-/w.${world.family}~v.test-app.items`;
+			const tab = `/-/w.${world.family}~v.p4-test-app.items`;
 			await page.open(`${tab}/p1?app=@earendil-works/p4-admin.app`);
 			await shows(page, `${items}[data-focused='p1']`);
 			await page.browser.click(`${items} [data-pane-tab='p2'] [role='tab']`);
@@ -175,7 +176,7 @@ describe("Super Admin's tabs render only what changed", { skip: BROWSER_SKIP }, 
 			await adminPage("anna", { viewport: PHONE, plugins: ["test/plugins/render-probe"] }, async (page, world) => {
 				const family = `w.${world.family}`;
 				const coding = `w.${world.coding}`;
-				const record = JSON.stringify(`p4.grid.${world.person.anna}.admin.home`);
+				const record = JSON.stringify(adminRecord(world.person.anna));
 				await storeGrid(page, world.person.anna, {
 					tree: { kind: "group", paneGroup: "g1", tabs: [family, coding], active: family },
 					tabs: { [family]: ON_PROBE, [coding]: { settings: false, piece: [] } },

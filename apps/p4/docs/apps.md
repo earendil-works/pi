@@ -12,7 +12,7 @@ Apps are page data: the server never reads which workspace kind roots which app.
 | `things/page-view.ts` | the page host: resolves the address, writes what draws into it |
 | `chrome/switcher.ts`, `chrome/app-reach.tsx` | the app switcher, and the page hold finding the roots it lists |
 | `coding/` | the anchored app `@earendil-works/p4-coding.app` |
-| `admin/` | the global app `admin.app` (Super Admin), built only on `/v1` and `/v1/web` |
+| `admin/` | the global app `@earendil-works/p4-admin.app` (Super Admin), built only on `/v1` and `/v1/web` |
 
 With `root` an app is **anchored** to a workspace kind; without, it is **global**:
 
@@ -54,12 +54,12 @@ The page host writes its pick into the address in place (no history step). Inert
 fix only, gets the coding app rooted at Coding. While the next address loads, the app drawn last stays mounted, so its
 frame survives every move inside it.
 
-**Home** (`/`) is drawn by an app with no path and no focus: `?app=`, else `DefaultApp` where registered, else the
-first global app by plugin name (`pickHomeApp`). A fresh Pi's default is the home plugin's global app `home.app`: its
-server calls `Things.offerDefaultApp({ app })` at start, which sets the default only while none is set, so an owner's
-choice ("Use as home for everyone" in the switcher) is never replaced. It draws every app the reader reaches as tiles
-(`AppTiles`, `/v1/web`: the switcher's entries). At home the switcher leaves out the app home resolves to without
-`?app=` (`chrome/switcher.ts:106-136`); the tiles also leave out the app drawing the page.
+**Home** (`/`) is drawn by an app with no path and no focus: `?app=`, else `DefaultApp` where registered, else the first
+global app by plugin name (`pickHomeApp`). A fresh Pi's default is the home plugin's global app
+`@earendil-works/p4-home.app`: its server calls `Things.offerDefaultApp({ app })` at start, which sets the default only
+while none is set, so an owner's choice ("Use as home for everyone" in the switcher) is never replaced. It draws every
+app the reader reaches as tiles (`AppTiles`, `/v1/web`: the switcher's entries). At home the switcher leaves out the app
+home resolves to without `?app=` (`chrome/switcher.ts:106-136`); the tiles also leave out the app drawing the page.
 
 ## Rules
 
@@ -178,10 +178,10 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
 
 ## Reference code
 
-- Registration: `admin/web.tsx:11-20` (global), `coding/web.tsx:16-30` (anchored, its own registry served by `compose`).
+- Registration: `admin/web.tsx:12-21` (global), `coding/web.tsx:16-30` (anchored, its own registry served by `compose`).
 - `AppProps` dispatch: `coding/coding-app.tsx:36-81` (`root === null` empty state, one provider keyed by root, the
   main area by focus and path row kind; the fallback for other targets follows at `:89-129`).
-- Route shapes: `coding/app-route.ts:8-20`; `admin/admin-route.ts:21-99` (tagged piece, `parse` as trust boundary),
+- Route shapes: `coding/app-route.ts:8-20`; `admin/admin-route.ts:21-96` (tagged piece, `parse` as trust boundary),
   tested in `admin/test/admin-route.test.ts`.
 - The frame: `coding/app-frame.tsx:21-94`; `coding/rail-tree.tsx:48-139` (each `publish` copies the map and
   re-renders the rail: fine for a rail, not for a big tree).
@@ -193,8 +193,8 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
   `coding/applies-here.tsx:41-139`, `coding/context-list.tsx:15-63`.
 - Once-per-Pi workspace: `coding/starter.ts:33-84`, `coding/test/starter.test.ts`.
 - Super Admin: `admin/admin-context.ts:40-104` (an external store: a tab focus re-renders only rows whose mark changed);
-  `admin/admin-tree.tsx:67-111`, `:206-302`, `:472-505` (holds per open node); `admin/admin-actions.tsx:267-363`,
-  `:355-426` (actions only where `withTicks` gives the member); `admin/admin-grid.ts:81-133`; `admin/not-available.tsx`.
+  `admin/admin-tree.tsx:67-112`, `:207-303`, `:473-506` (holds per open node); `admin/admin-actions.tsx:267-363`,
+  `:355-426` (actions only where `withTicks` gives the member); `admin/admin-grid.ts:91-143`; `admin/not-available.tsx`.
 
 ## Don't copy
 
@@ -202,7 +202,7 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
   [page.md "Don't copy"](page.md#dont-copy). More by-path imports in the coding app: `coding/project.ts:27`,
   `project-screen.tsx:10`, `project-make.tsx:11`, `new-session.tsx:18-19`.
 - `admin/admin-tabs.tsx:374-388` rebuilds a narrowed target.
-- `admin/admin-tree.tsx:586`: wraps each row to copy a field it has.
+- `admin/admin-tree.tsx:587`: wraps each row to copy a field it has.
 - `coding/rail-row.tsx:25-31`: a bare `href={address}`, wrong under a framing host's link base; links take
   `useLinkHref()` once per list ([page.md "Back and history"](page.md#back-and-history), `chrome/workspace-switcher.tsx:130-146`).
 - Not models: `admin/admin-tabs.tsx:94-197` (a mutable ref the actions write through); `coding/coding-app.tsx:109-126`

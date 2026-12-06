@@ -230,11 +230,11 @@ export function copyName(name: string, copy: CopyId | undefined): string {
  * Why an upload did not begin, as a `PluginError`'s code (its details hold `{ message }`, what the owner reads): no
  * target chosen; the target not reachable now (retried by itself); the target unusable until the owner changes it.
  */
-export const NO_TARGET = "backup.noTarget";
+export const NO_TARGET = backupPlugin.id("no-target");
 /** A deleted session's worker asked to upload (`begin`): its backup is deleted, and nothing may bring it back. */
-export const SESSION_GONE = "backup.sessionGone";
-export const UNREACHABLE = "backup.unreachable";
-export const INVALID_TARGET = "backup.invalidTarget";
+export const SESSION_GONE = backupPlugin.id("session-gone");
+export const UNREACHABLE = backupPlugin.id("unreachable");
+export const INVALID_TARGET = backupPlugin.id("invalid-target");
 
 /**
  * For a session's worker, about its own session (the session comes from the worker's identity, not from params).

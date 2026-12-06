@@ -8,13 +8,14 @@ import { type KindServer, kindServer, refused } from "../../../../plugins/things
 import { within } from "../../../../test/until.ts";
 import { GaugeAlarm } from "../alarm.ts";
 import { ManualMeter } from "../contract.ts";
+import { gaugePlugin } from "../plugin.ts";
 import gaugeServer from "../server.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 let k: KindServer<typeof ManualMeter>;
 beforeEach(async () => {
-	k = await kindServer({ name: "@earendil-works/p4-gauge", root: ROOT, server: gaugeServer }, ManualMeter, context);
+	k = await kindServer({ name: gaugePlugin.name, root: ROOT, server: gaugeServer }, ManualMeter, context);
 });
 afterEach(() => k.close());
 

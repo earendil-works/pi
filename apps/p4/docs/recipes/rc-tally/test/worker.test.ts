@@ -15,6 +15,7 @@ import {
 } from "../../../../plugins/things/test/kind-server.ts";
 import { within } from "../../../../test/until.ts";
 import { TallyKind } from "../contract.ts";
+import { tallyPlugin } from "../plugin.ts";
 import tallyServer from "../server.ts";
 import { BigCount } from "../worker.ts";
 
@@ -25,7 +26,7 @@ const AGENT = { kind: "agent", session: S1 } as const;
 let k: KindServer<typeof TallyKind>;
 let s1: WorkspaceId;
 beforeEach(async () => {
-	k = await kindServer({ name: "@earendil-works/p4-tally", root: ROOT, server: tallyServer }, TallyKind, context);
+	k = await kindServer({ name: tallyPlugin.name, root: ROOT, server: tallyServer }, TallyKind, context);
 	s1 = await k.workspace(S1);
 });
 afterEach(() => k.close());

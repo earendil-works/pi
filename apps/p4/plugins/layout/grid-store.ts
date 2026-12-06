@@ -1,11 +1,11 @@
 // Each pane grid's arrangement, per person, device and host (target §21, "The pane grid"): one browser-storage record
-// per grid, `p4.grid.<person>.<key>` = `{ lastUse, grid }` (`grid`: the host's JSON, read back through the host's own
-// `parse`, a trust boundary), with no shared index, so two browser tabs writing different grids never clobber each
-// other (on one grid the last write wins). Bounded without a cap: on a quota failure this person's records are evicted
-// least recently used first, one at a time, the write retried; if it never fits, the evicted ones are written back and
-// this grid stays in page state for the page's life, as it does when storage is refused. Records are scanned only on a
-// quota failure. The store lives as long as the layout plugin's page facet (`GridStores`, no module state);
-// `useStoredGrid` is a host's hold on one record.
+// per grid, `@earendil-works/p4-layout.grid.<person>.<key>` (`gridRecord`) = `{ lastUse, grid }` (`grid`: the host's
+// JSON, read back through the host's own `parse`, a trust boundary), with no shared index, so two browser tabs writing
+// different grids never clobber each other (on one grid the last write wins). Bounded without a cap: on a quota failure
+// this person's records are evicted least recently used first, one at a time, the write retried; if it never fits, the
+// evicted ones are written back and this grid stays in page state for the page's life, as it does when storage is
+// refused. Records are scanned only on a quota failure. The store lives as long as the layout plugin's page facet
+// (`GridStores`, no module state); `useStoredGrid` is a host's hold on one record.
 
 import type { JsonValue, PersonId } from "@earendil-works/p4/v1";
 import { useMe, useRegistry } from "@earendil-works/p4/v1/web";
@@ -42,13 +42,13 @@ export class GridStore {
 
 	/** `person`'s grid `key` without recording its use (a render reads it so); `undefined` when none is stored. */
 	peek(person: PersonId, key: string): JsonValue | undefined {
-		const name = recordName(person, key);
+		const name = gridRecord(person, key);
 		return (this.#pageOnly.get(name) ?? this.#stored(name))?.grid;
 	}
 
 	/** Writes `person`'s grid `key`, now its latest use (see the file's head for a full storage). */
 	write(person: PersonId, key: string, grid: JsonValue): void {
-		const name = recordName(person, key);
+		const name = gridRecord(person, key);
 		const text = JSON.stringify({ lastUse: this.#now(), grid } satisfies GridRecord);
 		if (this.#storage !== undefined && this.#fits(person, name, text)) this.#pageOnly.delete(name);
 		else this.#pageOnly.set(name, { lastUse: this.#now(), grid });
@@ -56,7 +56,7 @@ export class GridStore {
 
 	/** Drops `person`'s grid `key` (its target was denied when met: gone, no longer the person's). */
 	drop(person: PersonId, key: string): void {
-		const name = recordName(person, key);
+		const name = gridRecord(person, key);
 		this.#pageOnly.delete(name);
 		try {
 			this.#storage?.removeItem(name);
@@ -113,13 +113,16 @@ export class GridStore {
 	}
 }
 
-/** The prefix of every grid record's name. */
-const PREFIX = "p4.grid.";
-
-/** The storage name of `person`'s grid `key`. */
-function recordName(person: PersonId, key: string): string {
+/**
+ * The storage name of `person`'s grid `key`: the layout plugin's name for its records (browser storage is every
+ * plugin's), then the person and the host's key. A person's id holds no `.`, so the key, last, may hold any.
+ */
+export function gridRecord(person: PersonId, key: string): string {
 	return `${PREFIX}${person}.${key}`;
 }
+
+/** The prefix of every grid record's name. */
+const PREFIX = `${layoutPlugin.id("grid")}.`;
 
 /** Writes `text` as `name`: written, full (a quota failure), or refused (storage unavailable). */
 function tryWrite(storage: GridStorage, name: string, text: string): "written" | "full" | "refused" {

@@ -19,6 +19,7 @@
 
 import { BACKGROUND_CONTEXT, reportError } from "@earendil-works/p4/v1";
 import { type Rect, sameRect, type Values } from "./bridge.ts";
+import { hostBridgePlugin } from "./plugin.ts";
 
 /** The CSS properties, each with its value in a page's safe areas. */
 const PROPERTIES: ReadonlyArray<readonly [string, (areas: Values) => number]> = [
@@ -85,8 +86,8 @@ function isBridgeWrite(now: Declaration | undefined, last: string): boolean {
 	return now !== undefined && now.value === last && now.priority === "";
 }
 
-/** The key of the page's `Installation`. */
-const INSTALLED: unique symbol = Symbol.for("p4.host-bridge.layout.v1");
+/** The key of the page's `Installation`, in the page's global symbol registry (every plugin's): this plugin's name. */
+const INSTALLED: unique symbol = Symbol.for(hostBridgePlugin.id("layout-v1"));
 
 /** The page's installation, if a code of this plugin made one. */
 function installed(): Installation | undefined {
@@ -139,7 +140,7 @@ export type Overlay = EventTarget & { readonly [DATA]: { rect: Rect } };
  * The key of the overlay's data, the contract between codes of this plugin: an earlier code's overlay is taken over,
  * with its listeners. A changed shape of the data needs a new key.
  */
-const DATA: unique symbol = Symbol.for("p4.host-bridge.overlay.v1");
+const DATA: unique symbol = Symbol.for(hostBridgePlugin.id("overlay-v1"));
 
 /**
  * The page's emulated overlay, with this code's methods: the one an earlier code installed, or a new one in place of

@@ -375,7 +375,7 @@ Under `apps/p4/plugins/`.
 - **secrets**: `contract.server.ts:26-63` (plaintext zeroed in `finally`), `server.ts:133-246` (pending write and
   startup recovery), `server.ts:255-305` (persisted-value and key-custodian trust boundaries).
 - **sign-in**: `mine.ts:11-41` (a person's own list), `sign-ins.ts:161-183` (a timed job off a live query).
-- **backup**: `store.ts:293-312` (field-by-field comparison), `targets.ts:43-69`, `:81-96` (an extension registry
+- **backup**: `store.ts:291-310` (field-by-field comparison), `targets.ts:43-69`, `:81-96` (an extension registry
   with a schema per type).
 
 ## 11. Don't copy

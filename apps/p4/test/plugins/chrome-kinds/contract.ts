@@ -7,7 +7,7 @@ import { str } from "@earendil-works/p4/v1";
 import { chromeKindsPlugin } from "./plugin.ts";
 
 /** A message of the fixtures (the chrome renders the views' titles). */
-export const label = (key: string) => ({ namespace: "chrome-kinds", key, params: [] });
+export const label = (key: string) => ({ namespace: chromeKindsPlugin.name, key, params: [] });
 
 /** A shape: a size, for everyone to use. */
 export const ShapeV1 = chromeKindsPlugin.interface("shape", {
