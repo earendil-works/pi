@@ -622,6 +622,49 @@ describe("building a facet: what lies outside the plugin (slice 12 fix round 1: 
 });
 
 describe("building a facet: packages through their exports (slice 12 §2)", () => {
+	it("names every install top a package file was admitted from: two package.jsons resolving one file name both", async () => {
+		const root = await tempRoot();
+		const suite = join(await realpath(root), "suite");
+		await writeFiles(suite, {
+			"package.json": JSON.stringify({
+				workspaces: ["m"],
+				chord: { plugins: ["consumer", "m/source", "m/nested/source"] },
+			}),
+			"m/package.json": JSON.stringify({ workspaces: ["nested"], dependencies: { format: "1" } }),
+			"m/nested/package.json": JSON.stringify({ dependencies: { format: "1" } }),
+			"m/source/web.ts": "export default 1;",
+			"m/source/api.ts": 'export { v } from "format";',
+			"m/nested/source/web.ts": "export default 1;",
+			"m/nested/source/api.ts": 'export { v } from "format";',
+			"consumer/web.ts":
+				'export { v as first } from "../m/source/api.ts";\nexport { v as second } from "../m/nested/source/api.ts";',
+		});
+		await writePackage(join(suite, "m"), "format", { "index.js": 'export const v = "value";' });
+		const { plugins } = await discoverPlugins([root], { kinds: ["web"] }, context);
+		const consumer = plugins.find(({ name }) => name === "suite/consumer")!;
+		const built = script(await buildFacet(consumer, "web", { ...BROWSER, plugins }, context));
+		expect(built.tops).toEqual([suite, join(suite, "m")].sort());
+	});
+
+	it("checks a package's own imports against every package.json admitting it, not the first one met", async () => {
+		const root = await tempRoot();
+		await writeFiles(join(root, "suite"), {
+			"package.json": JSON.stringify({ workspaces: ["m/x"], chord: { plugins: ["m/x"] } }),
+			"m/package.json": JSON.stringify({ dependencies: { p: "1" } }),
+			"m/use.ts": 'export { v as again } from "p";',
+			"m/x/package.json": JSON.stringify({ dependencies: { p: "1" } }),
+			"m/x/web.ts": 'export { v } from "p";\nexport { again } from "../use.ts";',
+		});
+		await writePackage(join(root, "suite", "m"), "p", { "index.js": 'export { d as v } from "dep";' });
+		await writePackage(join(root, "suite"), "dep", { "index.js": 'export const d = "d";' });
+		const { plugin } = await discovered(root, "suite/m/x");
+		// `x`'s package.json (its top the suite's) may reach the suite's `dep`; `m`'s (its own top) may not: the one copy
+		// of `p` serves both, so its import of `dep` is refused.
+		expect(errors(await buildFacet(plugin, "web", BROWSER, context))).toEqual([
+			expect.stringMatching(/^"dep": resolves outside the node_modules its package\.json installs to/),
+		]);
+	});
+
 	it("checks each bare import against its own file's package.json: another file's admits no package for it", async () => {
 		const root = await tempRoot();
 		await writeFiles(join(root, "suite"), {

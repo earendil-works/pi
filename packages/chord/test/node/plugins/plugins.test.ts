@@ -1835,6 +1835,74 @@ describe("installs through the component", () => {
 		plugins.close();
 	});
 
+	it("clears the mark its own discovery made for the bytes it installed, the event not delivered yet", async () => {
+		await deaf(async () => {
+			const root = await tempRoot();
+			await writeFiles(root, {
+				"a/package.json": JSON.stringify({ dependencies: {} }),
+				"a/web.ts": "export default 1;",
+			});
+			const plugins = createPlugins(
+				{
+					roots: [root],
+					kinds: { web: { platform: "browser", hostPackages: [] } },
+					install: { npmCommand: [process.execPath, "-e", "process.exit(0)", "--"] },
+					onError: () => {},
+				},
+				context,
+			);
+			await plugins.scripts("web", context);
+			await writeFiles(root, { "a/package.json": JSON.stringify({ dependencies: {}, description: "updated" }) });
+			await plugins.installDependencies("a", context);
+			expect(plugins.state.value.install).toEqual([]);
+			plugins.close();
+		});
+	});
+
+	it("keeps the mark of an edit made while the install ran", async () => {
+		const root = await tempRoot();
+		await writeFiles(root, {
+			"a/package.json": JSON.stringify({ dependencies: {} }),
+			"a/web.ts": "export default 1;",
+		});
+		const tools = await tempRoot();
+		const manifest = join(await realpath(root), "a", "package.json");
+		await writeFiles(tools, {
+			"npm.mjs": `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(manifest)}, '{"dependencies":{"x":"1"}}');`,
+		});
+		const plugins = createPlugins(
+			{
+				roots: [root],
+				kinds: { web: { platform: "browser", hostPackages: [] } },
+				install: { npmCommand: [process.execPath, join(tools, "npm.mjs")] },
+				onError: () => {},
+			},
+			context,
+		);
+		await plugins.scripts("web", context);
+		await settleFileEvents();
+		await plugins.installDependencies("a", context);
+		await plugins.apply([NO_PAGES], context);
+		expect(plugins.state.value.install).toEqual(["a"]);
+		plugins.close();
+	});
+
+	it("fails a build that imports a dependency nothing installed, naming it, and marks no install at the start", async () => {
+		const root = await tempRoot();
+		await writeFiles(root, {
+			"a/package.json": JSON.stringify({ dependencies: { "format-probe": "1" } }),
+			"a/web.ts": 'export { format } from "format-probe";',
+		});
+		const plugins = createPlugins(
+			{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+			context,
+		);
+		const [built] = (await plugins.scripts("web", context)).map(({ built }) => built);
+		expect(built?.kind === "failed" ? built.errors.join(" ") : built).toContain('Could not resolve "format-probe"');
+		expect(plugins.state.value.install).toEqual([]);
+		plugins.close();
+	});
+
 	it("rebuilds every facet that bundled a package from the top an install ran at, a copied file's import too", async () => {
 		const root = await tempRoot();
 		await writeFiles(root, {
@@ -2142,6 +2210,42 @@ function recordingSteps(): { readonly steps: RolloutStep[]; readonly shipped: st
 }
 
 describe("what keeps a copied file's readers current (ERNDL-1292 round 1, D113)", () => {
+	for (const reached of ["a directory's index", "a forwarder's import"]) {
+		it(`rebuilds a reader on apply when a linked directory it reached ${reached} through is retargeted (no event)`, async () => {
+			await deaf(async () => {
+				const root = await tempRoot();
+				const forwarder = reached === "a forwarder's import";
+				const versions = ["A", "B"].flatMap((version) => [
+					[
+						`shared/${version}/${forwarder ? "foo.ts" : "index.ts"}`,
+						forwarder ? 'export { x } from "./value.ts";' : `export const x = "version_${version}";`,
+					],
+					[`shared/${version}/value.ts`, `export const x = "version_${version}";`],
+				]);
+				await writeFiles(root, {
+					"package.json": JSON.stringify({ chord: { plugins: ["a"] } }),
+					"a/web.ts": `export { x } from "${forwarder ? "../shared/current/foo.ts" : "../shared/current"}";`,
+					...Object.fromEntries(versions),
+				});
+				symlinkSync("A", join(root, "shared", "current"), "dir");
+				const plugins = createPlugins(
+					{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+					context,
+				);
+				const code = async () => {
+					const built = (await plugins.scripts("web", context))[0]!.built;
+					return built.kind === "script" ? built.source : built.errors.join("; ");
+				};
+				expect(await code()).toContain("version_A");
+				symlinkSync("B", join(root, "shared", "next"), "dir");
+				renameSync(join(root, "shared", "next"), join(root, "shared", "current"));
+				await plugins.apply([NO_PAGES], context);
+				expect(await code()).toContain("version_B");
+				plugins.close();
+			});
+		});
+	}
+
 	it("rebuilds a reader on apply when a link it reached a file through is retargeted", async () => {
 		const root = await tempRoot();
 		await writeFiles(root, {

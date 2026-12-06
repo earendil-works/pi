@@ -3,6 +3,7 @@
 // `chord.plugins` folders, scope folders, names as folders' paths, the nearest `package.json` and its install top,
 // what is reported, the first root winning a name, overlapping roots, symlinks, required roots, single-file plugins.
 
+import { execFileSync } from "node:child_process";
 import { readFileSync, type Stats } from "node:fs";
 import type * as FsPromises from "node:fs/promises";
 import { mkdir, realpath, symlink } from "node:fs/promises";
@@ -406,6 +407,36 @@ describe("discovery: repositories of several plugins (chord.plugins)", () => {
 			["suite/plugins/reader", "/suite"],
 		]);
 	});
+
+	for (const [layout, workspaces] of [
+		["a trailing slash", ["plugins/*/"]],
+		["a later inclusion after an exclusion", ["plugins/*", "!plugins/reader", "plugins/reader"]],
+	] as const) {
+		it(`finds the install top npm links a member at: ${layout}`, async () => {
+			const root = await tempRoot();
+			const suite = join(await realpath(root), "suite");
+			await writeFiles(suite, {
+				"package.json": JSON.stringify({
+					name: "suite",
+					version: "1.0.0",
+					workspaces,
+					chord: { plugins: ["plugins/reader"] },
+				}),
+				"plugins/reader/package.json": JSON.stringify({ name: "reader", version: "1.0.0" }),
+				"plugins/reader/web.ts": "",
+			});
+			// npm's own reading: it links the member at the top (offline, no registry).
+			execFileSync("npm", ["install", "--offline", "--ignore-scripts", "--no-fund", "--no-audit"], {
+				cwd: suite,
+				timeout: 60_000,
+			});
+			expect(JSON.parse(readFileSync(join(suite, "node_modules", "reader", "package.json"), "utf8")).name).toBe(
+				"reader",
+			);
+			const { plugins } = await discoverPlugins([root], { kinds: ["web"] }, context);
+			expect(plugins[0]?.package?.top).toBe(suite);
+		});
+	}
 
 	it("follows an in-repository directory link a glob has segments left to match, named by the path it matched", async () => {
 		const root = await tempRoot();

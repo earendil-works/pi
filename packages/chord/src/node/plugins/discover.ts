@@ -1,14 +1,14 @@
 // Discovery (slice 7c §1, slice 12 §2, §4; decision "A plugin is a folder of a repository"): the plugins under the
 // app's roots, found by listing each root and reading only `package.json` files. A root whose own `package.json` has
-// `chord.plugins` is one repository; else every folder at its top is one (a top folder `@scope` holds repositories,
-// as `node_modules` does). A repository's plugins are the folders its `chord.plugins` lists (paths, globs, `!`), each
-// with its facet files at its top; without a list it is one plugin, its facet files at its top or in `src/`. Files named
+// `chord.plugins` is one repository; else every folder at its top is one (a top folder `@scope` holds repositories, as
+// `node_modules` does). A repository's plugins are the folders its `chord.plugins` lists (paths, globs, `!`), each with
+// its facet files at its top; without a list it is one plugin, its facet files at its top or in `src/`. Files named
 // `<name>.<kind>.<ext>` at the top of a root that is no repository are single-file plugins grouped by name. A plugin is
-// known by its folder's path inside its root (`acme-suite/polls`): its name, the first root's winning. Its
-// dependencies are those of the nearest `package.json` at or above its facet files inside its repository, installed
-// at that file's install top. Plugins never overlap (a root inside another root's plugin): the earlier root's plugin
-// is kept. Nothing parses or runs plugin code. A call that finds no descriptor (EMFILE, ENFILE) observed nothing: it is
-// never taken for a missing entry or an invalid manifest, and the root it was listing has no answer (D207).
+// known by its folder's path inside its root (`acme-suite/polls`): its name, the first root's winning. Its dependencies
+// are those of the nearest `package.json` at or above its facet files inside its repository, installed at that file's
+// install top. Plugins never overlap (a root inside another root's plugin): the earlier root's plugin is kept. Nothing
+// parses or runs plugin code. A call that finds no descriptor (EMFILE, ENFILE) observed nothing: it is never taken for
+// a missing entry or an invalid manifest, and the root it was listing has no answer (D207).
 
 import type { Dirent, Stats } from "node:fs";
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
@@ -727,7 +727,7 @@ async function globFolders(dir: string, pattern: string, io: DiscoveryIo): Promi
 	return found;
 }
 
-/** Whether a path below `path` (`/`-separated) may match the glob of `segments`: each of its segments matches so far. */
+/** Whether a path below `path` (`/`-separated) may match the glob of `segments`: its segments match them so far. */
 function mayMatchBelow(path: string, segments: readonly string[]): boolean {
 	const parts = path.split("/");
 	for (let at = 0; at < parts.length; at++) {
@@ -828,7 +828,7 @@ export async function packageAbove(
 
 /**
  * Where the package in `dir` is installed: the nearest directory above it inside `repository` whose `package.json`
- * lists it in `workspaces` (a list of globs, or `{ packages }`, matched as npm does: braces, `!` exclusions), else
+ * lists it in `workspaces` (a list of globs, or `{ packages }`, matched as npm does: `workspaceMember`), else
  * `dir` itself.
  */
 async function installTop(dir: string, repository: string, manifests: Manifests): Promise<string> {
@@ -840,12 +840,26 @@ async function installTop(dir: string, repository: string, manifests: Manifests)
 		const workspaces = (manifest.value as { workspaces?: unknown } | null)?.workspaces;
 		const globs = Array.isArray(workspaces) ? workspaces : (workspaces as { packages?: unknown })?.packages;
 		if (!Array.isArray(globs)) continue;
-		const rest = posix(relative(above, dir));
-		const patterns = globs.filter((glob): glob is string => typeof glob === "string").map(posix);
-		const excluded = patterns.some((glob) => glob.startsWith("!") && matchesGlob(rest, glob.slice(1)));
-		if (!excluded && patterns.some((glob) => !glob.startsWith("!") && matchesGlob(rest, glob))) return above;
+		if (workspaceMember(posix(relative(above, dir)), globs)) return above;
 	}
 	return dir;
+}
+
+/**
+ * Whether the package at `path` (relative to a workspace top, `/`-separated) is a member by the top's `workspaces`
+ * `globs`, as npm reads them: in order, each pattern (a trailing `/` naming the folder itself) includes what it
+ * matches, a `!` pattern excludes it again, a later pattern may include it once more.
+ */
+function workspaceMember(path: string, globs: readonly unknown[]): boolean {
+	let member = false;
+	for (const glob of globs) {
+		if (typeof glob !== "string") continue;
+		const pattern = posix(glob).replace(/\/+$/, "");
+		if (pattern.startsWith("!")) {
+			if (matchesGlob(path, pattern.slice(1))) member = false;
+		} else if (matchesGlob(path, pattern)) member = true;
+	}
+	return member;
 }
 
 /**

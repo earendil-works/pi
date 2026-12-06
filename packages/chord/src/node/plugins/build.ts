@@ -161,6 +161,8 @@ export async function buildFacet(
 	if (globals.length > 0) return failed(globals);
 	const mixed = rules.mixedVersions();
 	if (mixed !== undefined) return failed([mixed]);
+	const packaged = rules.packageErrors();
+	if (packaged.length > 0) return failed(packaged);
 	const api = options.api === undefined ? undefined : { name: options.api.name, version: rules.version() };
 	return {
 		kind: "script",
@@ -222,6 +224,7 @@ type Place =
 type Resolution =
 	| { readonly kind: "external" }
 	| { readonly kind: "package"; readonly within: Admitted }
+	| { readonly kind: "dependency"; readonly of: string }
 	| { readonly kind: "path"; readonly path: string; readonly asset: boolean }
 	| { readonly kind: "error"; readonly text: string };
 
@@ -296,12 +299,16 @@ class ImportRules {
 	/** The `package.json` owning each directory's files, read once per build. */
 	readonly #owners = new Map<string, Promise<OwnerRead>>();
 	/**
-	 * Every package file resolved, with where its own imports may lie: the `package.json` its first import was checked
-	 * against admits it and the packages it imports in turn.
+	 * Every package file resolved, with each `package.json` whose import of it (direct, or through other packages) was
+	 * checked: each must admit the file, and the packages it imports in turn (`packageErrors`).
 	 */
-	readonly #admitted = new Map<string, Admitted>();
-	/** Lexical paths (through a link) of source files read, with the real file each names: inputs too. */
+	readonly #admitted = new Map<string, Set<Admitted>>();
+	/** Each package file's imports of other package files, with the specifier (`packageErrors` checks them). */
+	readonly #dependencies = new Map<string, Map<string, string>>();
+	/** Lexical paths (through links) of source files read, with the real file each names: inputs too. */
 	readonly #aliases = new Map<string, string>();
+	/** The lexical path each real source file was first reached at through a link: its imports resolve from there. */
+	readonly #reachedAt = new Map<string, string>();
 	/** The repositories of the plugins of its root lying outside the root's real path (linked into it). */
 	readonly #linked: readonly string[];
 
@@ -346,11 +353,18 @@ class ImportRules {
 					if (resolved.kind === "package") {
 						// Checked against the importing file's own package.json, never another importer's.
 						if (!resolved.within.modules.some((modules) => inside(modules, found.path))) {
-							const at = this.#shown(found.path);
-							const text = `"${args.path}": resolves outside the node_modules its package.json installs to (${at})`;
-							return { errors: [{ text }] };
+							return { errors: [{ text: outsideModules(args.path, this.#shown(found.path)) }] };
 						}
-						if (!this.#admitted.has(found.path)) this.#admitted.set(found.path, resolved.within);
+						this.#admit(found.path, [resolved.within]);
+						return { path: found.path, sideEffects: found.sideEffects, suffix: found.suffix };
+					}
+					if (resolved.kind === "dependency") {
+						// A package's import: checked against every package.json admitting the package once the build ends
+						// (one esbuild resolves each file once, whichever importer reached it first).
+						const imports = this.#dependencies.get(resolved.of) ?? new Map<string, string>();
+						imports.set(found.path, args.path);
+						this.#dependencies.set(resolved.of, imports);
+						this.#admit(found.path, this.#admitted.get(resolved.of) ?? []);
 						return { path: found.path, sideEffects: found.sideEffects, suffix: found.suffix };
 					}
 					if (options.platform === "node" && BROWSER_ONLY.has(extname(found.path))) {
@@ -358,7 +372,7 @@ class ImportRules {
 					}
 					const checked = this.#checkFile(found.path, args.path);
 					if (checked !== undefined) return { errors: [{ text: checked }] };
-					await this.#noteAlias(resolve(args.resolveDir, resolved.path), found.path);
+					await this.#noteAlias(args.importer, args.resolveDir, resolved.path, found.path);
 					return { path: found.path, pluginData: resolved.asset ? ASSET : undefined };
 				});
 				builder.onLoad({ filter: /.*/ }, async (args) => {
@@ -403,20 +417,70 @@ class ImportRules {
 		return read.sort((a, b) => (a.file < b.file ? -1 : 1));
 	}
 
-	/** The install tops whose `node_modules` a package file was bundled from, sorted. */
+	/**
+	 * The install tops whose `node_modules` a package file was bundled from, sorted: every `package.json` that admitted
+	 * one counts (two importers of one package file from different tops name both).
+	 */
 	tops(): string[] {
-		return [...new Set([...this.#admitted.values()].map(({ top }) => top))].sort();
+		const tops = new Set<string>();
+		for (const admitted of this.#admitted.values()) for (const { top } of admitted) tops.add(top);
+		return [...tops].sort();
 	}
 
 	/**
-	 * Records `lexical` (an import's path as written, resolved against its directory) as an alias of the real file
-	 * `real` when a link lies on the way (its extension as the real file's when the import named none).
+	 * Why the build's package imports are refused once every importer is known: a package file imported by another
+	 * package must lie in the `node_modules` of every `package.json` admitting its importer (admissions carried along
+	 * the imports until nothing changes), not only the one esbuild met first.
 	 */
-	async #noteAlias(lexical: string, real: string): Promise<void> {
-		const named = extname(lexical) === "" ? `${lexical}${extname(real)}` : lexical;
-		if (named === real || this.#aliases.has(named)) return;
-		// The import named a path that links to the file: the link is a resolution input of its own.
-		if ((await realpath(named).catch(() => undefined)) === real) this.#aliases.set(named, real);
+	packageErrors(): string[] {
+		for (let changed = true; changed; ) {
+			changed = false;
+			for (const [from, imports] of this.#dependencies) {
+				for (const to of imports.keys()) changed = this.#admit(to, this.#admitted.get(from) ?? []) || changed;
+			}
+		}
+		const errors = new Set<string>();
+		for (const [from, imports] of this.#dependencies) {
+			for (const [to, specifier] of imports) {
+				for (const { modules } of this.#admitted.get(from) ?? []) {
+					if (!modules.some((each) => inside(each, to))) errors.add(outsideModules(specifier, this.#shown(to)));
+				}
+			}
+		}
+		return [...errors];
+	}
+
+	/** Adds `admitted` to the package file `file`'s admissions; whether any was new. */
+	#admit(file: string, admitted: Iterable<Admitted>): boolean {
+		let known = this.#admitted.get(file);
+		if (known === undefined) {
+			known = new Set();
+			this.#admitted.set(file, known);
+		}
+		const size = known.size;
+		for (const each of admitted) known.add(each);
+		return known.size !== size;
+	}
+
+	/**
+	 * Records where the import of `path` from `importer` (in `resolveDir`) led when links lie on the way to its real file
+	 * `real`: the lexical path, from where the importer itself was reached (a file reached through a linked directory
+	 * resolves its own imports from there too), naming the file as written, with its extension, or as a directory's
+	 * index. That path is an input: a link retargeted makes the watcher read other bytes there and rebuild the readers.
+	 */
+	async #noteAlias(importer: string, resolveDir: string, path: string, real: string): Promise<void> {
+		const from = this.#reachedAt.get(importer);
+		const lexical = resolve(from === undefined ? resolveDir : dirname(from), path);
+		const named = [lexical, `${lexical}${extname(real)}`, join(lexical, basename(real))];
+		if (named.includes(real)) return;
+		for (const each of named) {
+			if (this.#aliases.has(each)) return;
+			// The import named a path that links to the file: the link is a resolution input of its own.
+			if ((await realpath(each).catch(() => undefined)) !== real) continue;
+			this.#aliases.set(each, real);
+			if (!this.#reachedAt.has(real)) this.#reachedAt.set(real, each);
+			return;
+		}
 	}
 
 	/** The files of the root outside the plugin inlined, sorted. */
@@ -480,8 +544,7 @@ class ImportRules {
 			if (browser) return { kind: "path", path: specifier.slice(0, -"?url".length), asset: true };
 			return { kind: "error", text: `"${specifier}": assets by URL are for browser builds (${PLUGIN_FILE_HINT})` };
 		}
-		const admitted = this.#admitted.get(importer);
-		if (admitted !== undefined) return { kind: "package", within: admitted };
+		if (this.#admitted.has(importer)) return { kind: "dependency", of: importer };
 		// A stylesheet's `url()` names an asset of the plugin (served under `publicPath`).
 		const asset = kind === "url-token" && browser;
 		if (specifier.startsWith(".") || isAbsolute(specifier)) return { kind: "path", path: specifier, asset };
@@ -619,6 +682,11 @@ function ownerOf(found: PluginPackage): Owner {
 		dependencies: found.dependencies,
 		within: { modules, top: found.top },
 	};
+}
+
+/** The error of a bare import resolving outside the `node_modules` its `package.json` installs to (`at`: where). */
+function outsideModules(specifier: string, at: string): string {
+	return `"${specifier}": resolves outside the node_modules its package.json installs to (${at})`;
 }
 
 /** Whether `path` lies inside directory `dir` (both absolute). */

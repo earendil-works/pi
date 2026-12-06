@@ -60,7 +60,7 @@ export default defineFacet((host) => {
 	host.serve(Selections, {
 		compose: (table, { report }) => keyedEntries(table, (view) => ({ [view.name]: view }), report),
 	});
-	// Only the things plugin's own store contributes the index admissions read; any other contribution is ignored.
+	// The things store's object contributes the index admissions read, the one contribution (server code is trusted).
 	host.serve(AccessHandles, { compose: ([first]) => first?.value });
 	host.serve(SignOuts, { compose: ([first]) => first?.value });
 	host.serve(ThingReferencesRegistry, { compose: (table) => table.map(({ value }) => value) });

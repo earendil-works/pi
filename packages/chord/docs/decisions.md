@@ -4963,8 +4963,9 @@ where the plugin's code came from" hold.
   reached from a facet, no chain error, no restriction on what a copied file imports. A kind's own API module
   (`@acme/app/v3/web`) still comes only to that kind's facets, and a browser build still refuses Node builtins.
 - **Installs:** `installPlugin` refuses a root that is one repository (its own `package.json` lists its plugins): a
-  repository put in it would be a folder its list doesn't name (builder decision 1's consequence, kept by the main
-  session, round 1). A root whose own `package.json` can't be read lists nothing and is reported. Install marks
+  repository put in it would be a folder its list doesn't name, so it would be no plugin (a root that is one repository
+  holds the plugins its own list names, no others). A root whose own `package.json` can't be read lists nothing and is
+  reported. Install marks
   compare what is installed (the package's bytes with its install top's), not events alone.
 - **Rejected:** a `package.json` per plugin naming it (a plugin's name lived in two places, and a repository of several
   plugins needed one per plugin); a root option or prefix to tell repositories apart (the root's own `package.json`

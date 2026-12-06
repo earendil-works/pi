@@ -42,7 +42,8 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   repository (none: no dependencies): its `dependencies` are bundled, `"chord": { "external": [...] }` keeps named
   packages external in Node builds (loaded from its `node_modules`, native addons included; they stay in Node's module
   cache until a restart); its **install top** is where `npm install` runs, the nearest directory above it inside the
-  repository whose `package.json` lists it in `workspaces` (matched as npm matches them: braces, `!` exclusions), else
+  repository whose `package.json` lists it in `workspaces` (matched as npm matches them: in order, braces, a trailing
+  `/`, `!` exclusions a later pattern may undo), else
   its own. A package's `name` plays no role. Whether a `package.json` lists plugins is one rule (`pluginListing`), which
   discovery, `installPlugin` and `testPlugin` share. A **single-file plugin** is a file `<name>.<kind>.<ext>` at the top
   of a root that is no repository: the files of one `<name>` are one plugin (`layout: "file"`, `dir` the root),
@@ -63,29 +64,31 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
 - `buildFacet(plugin, kind, { hostPackages, platform, api?, plugins?, publicPath? }, ctx)`: one esbuild build from cold.
   Inlined: the plugin's own files, every other file of its root it imports by relative path (another plugin's, a
   repository's `shared/`, another repository's, also one linked into the root, which `plugins`, the discovery's, tells:
-  copies, listed in `copied` and `inputs`, with every link a file was reached through, so an edit or a retargeted link
-  rebuilds the importer; decision "Contracts come from where the plugin's code came from"), and npm packages: a bare
-  import from any source file resolves the Node way and must be in the `dependencies` of that file's nearest
-  `package.json` inside its repository, its files lying, by their real paths, in a `node_modules` at or above that
-  `package.json` up to its install top (a `file:` link out, a package's relative import or link leaving them, a stray
-  copy above the install top: refused), each checked against that file's own `package.json` (a package's imports against
-  the one that admitted it), never another file's; the result's `tops` name the install tops its packages came from. A
-  relative path leaving the root and a package outside those `dependencies` are build errors naming the file; a facet
-  file linked elsewhere must be its plugin's. With `api` (slice 12 §1): an API import at a version the app does not
-  list, a module the kind's `hostPackages` lack, two versions in one facet, and Chord itself (`@earendil-works/chord`,
-  but `/plugins`) are refused. A plugin's root may lie under a `node_modules` (an app installed from npm with its
-  plugins): only the path below the root counts. A single-file plugin imports host packages only. External: host
-  packages, `@earendil-works/chord/plugins`, the plugin's `chord.external` packages and Node builtins (Node builds; a
-  browser build refuses both). Browser builds collect CSS into one stylesheet (`css`; a `*.module.css` file scoped to
-  its plugin and file: its classes renamed `chord_<hash>_<file>_<class>`, its import esbuild's mapping, `composes` and
-  escaped names included, `css-modules.ts`; a stylesheet's `url()` is an asset, an `@import`ed file plain CSS) and
-  assets (`import url from "./icon.svg?url"`, `.wasm`) into content-hashed files (`assets`) under `publicPath`. Refused,
-  with the file and line: `import.meta`, `__dirname`, `__filename` (each use, found through the script's source map), a
-  literal dynamic `import("x")` and top-level `await` (pointing to `pluginFile`; a computed `import(x)` cannot be seen
-  at build: it runs through the facet's `require`, which names the facet when it does not answer). The result is plain
-  data: `{ kind: "script", source, digest, inputs, copied, css?, assets }` (a wrapped CommonJS script, minified, with an
-  inline source map of positions only, relative to the plugin, so the digest is the same on every checkout; `inputs`
-  hashed as esbuild read them) or `{ kind: "failed", errors }`, never a throw.
+  copies, listed in `copied` and `inputs`, with the path through the links a file was reached at (a linked directory's
+  index, a file it forwards to, each by that path), so an edit or a retargeted link rebuilds the importer; decision
+  "Contracts come from where the plugin's code came from"), and npm packages: a bare import from any source file
+  resolves the Node way and must be in the `dependencies` of that file's nearest `package.json` inside its repository,
+  its files lying, by their real paths, in a `node_modules` at or above that `package.json` up to its install top (a
+  `file:` link out, a package's relative import or link leaving them, a stray copy above the install top: refused), each
+  checked against that file's own `package.json`, never another file's; a package's own imports, once the build ends,
+  against every `package.json` that admitted it (one copy serves them all); the result's `tops` name every install top a
+  package was admitted from. A relative path leaving the root and a package outside those `dependencies` are build
+  errors naming the file; a facet file linked elsewhere must be its plugin's. With `api` (slice 12 §1): an API import at
+  a version the app does not list, a module the kind's `hostPackages` lack, two versions in one facet, and Chord itself
+  (`@earendil-works/chord`, but `/plugins`) are refused. A plugin's root may lie under a `node_modules` (an app
+  installed from npm with its plugins): only the path below the root counts. A single-file plugin imports host packages
+  only. External: host packages, `@earendil-works/chord/plugins`, the plugin's `chord.external` packages and Node
+  builtins (Node builds; a browser build refuses both). Browser builds collect CSS into one stylesheet (`css`; a
+  `*.module.css` file scoped to its plugin and file: its classes renamed `chord_<hash>_<file>_<class>`, its import
+  esbuild's mapping, `composes` and escaped names included, `css-modules.ts`; a stylesheet's `url()` is an asset, an
+  `@import`ed file plain CSS) and assets (`import url from "./icon.svg?url"`, `.wasm`) into content-hashed files
+  (`assets`) under `publicPath`. Refused, with the file and line: `import.meta`, `__dirname`, `__filename` (each use,
+  found through the script's source map), a literal dynamic `import("x")` and top-level `await` (pointing to
+  `pluginFile`; a computed `import(x)` cannot be seen at build: it runs through the facet's `require`, which names the
+  facet when it does not answer). The result is plain data: `{ kind: "script", source, digest, inputs, copied, css?,
+  assets }` (a wrapped CommonJS script, minified, with an inline source map of positions only, relative to the plugin,
+  so the digest is the same on every checkout; `inputs` hashed as esbuild read them) or `{ kind: "failed", errors }`,
+  never a throw.
 - `evaluateFacet(built, { hostPackages, plugin })`: `vm.Script` in this context under a stable filename per (plugin,
   kind, digest), the default export checked to be a facet. Its `require` answers the host packages (a CommonJS package's
   exports as they are, an ESM namespace wrapped once with `__esModule` so default and named imports both work),
