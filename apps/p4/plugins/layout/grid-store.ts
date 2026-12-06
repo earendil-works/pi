@@ -1,5 +1,5 @@
 // Each pane grid's arrangement, per person, device and host (target §21, "The pane grid"): one browser-storage record
-// per grid, `@earendil-works/p4-layout.grid.<person>.<key>` (`gridRecord`) = `{ lastUse, grid }` (`grid`: the host's
+// per grid, `@earendil-works/p4-layout.grid:<person>:<key>` (`gridRecord`) = `{ lastUse, grid }` (`grid`: the host's
 // JSON, read back through the host's own `parse`, a trust boundary), with no shared index, so two browser tabs writing
 // different grids never clobber each other (on one grid the last write wins). Bounded without a cap: on a quota failure
 // this person's records are evicted least recently used first, one at a time, the write retried; if it never fits, the
@@ -88,7 +88,7 @@ export class GridStore {
 	/** `person`'s stored records but `except`, least recently used first (a scan: only on a quota failure). */
 	#leastRecent(person: PersonId, except: string): readonly string[] {
 		const storage = this.#storage!;
-		const prefix = `${PREFIX}${person}.`;
+		const prefix = `${GRID}:${person}:`;
 		const found: { readonly name: string; readonly lastUse: number }[] = [];
 		for (let index = 0; index < storage.length; index++) {
 			const name = storage.key(index);
@@ -115,14 +115,14 @@ export class GridStore {
 
 /**
  * The storage name of `person`'s grid `key`: the layout plugin's name for its records (browser storage is every
- * plugin's), then the person and the host's key. A person's id holds no `.`, so the key, last, may hold any.
+ * plugin's), then `:` (no name holds one, so no other plugin's name makes a record's), the person and the host's key. A
+ * person's id (a UUID) holds no `:`, so the key, last, may hold any.
  */
 export function gridRecord(person: PersonId, key: string): string {
-	return `${PREFIX}${person}.${key}`;
+	return `${GRID}:${person}:${key}`;
 }
 
-/** The prefix of every grid record's name. */
-const PREFIX = `${layoutPlugin.id("grid")}.`;
+const GRID = layoutPlugin.id("grid");
 
 /** Writes `text` as `name`: written, full (a quota failure), or refused (storage unavailable). */
 function tryWrite(storage: GridStorage, name: string, text: string): "written" | "full" | "refused" {

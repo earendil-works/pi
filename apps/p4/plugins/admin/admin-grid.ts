@@ -34,11 +34,14 @@ export type AdminGrid = { readonly tree: PaneNode; readonly tabs: Readonly<Recor
 
 /**
  * The key Super Admin's grid is stored under (`useStoredGrid`'s keys are every host's): the admin plugin's name for it,
- * then the workspace Super Admin is opened on, or `home`. A workspace's id holds no `.` and is never `home`.
+ * then `:` (no name holds one, so no other plugin's name makes this key) and the workspace Super Admin is opened on, or
+ * `home` (a workspace's id is a UUID: never `home`).
  */
 export function adminGridKey(workspace: WorkspaceId | undefined): string {
-	return `${adminPlugin.id("grid")}.${workspace ?? "home"}`;
+	return `${GRID}:${workspace ?? "home"}`;
 }
+
+const GRID = adminPlugin.id("grid");
 
 /** The focused tab as the address names it: its key, its face (`undefined` until resolved) and its view's piece. */
 export type FocusedTab = {
