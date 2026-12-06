@@ -3,7 +3,7 @@
 Every change to stored data bumps its version, with a migration and a test that opens the old store; nothing stored is
 edited in place. Chord refuses a store whose recorded version has another definition: the
 owning object fails `broken`, its data unread. For the things store that stops the Pi, as dropping a column from
-`things.secrets` at version 1 did.
+`@earendil-works/p4-things.secrets` at version 1 did.
 
 ## What is stored, and what versions it
 
@@ -34,7 +34,7 @@ name to `<package>.<name>` in place, its deploy starting from fresh data ([targe
 
 ```ts
 // things/tables.ts: the column goes in version 2; version 1 stays, it is the history's base
-const SecretsV1 = defineTable("things.secrets", {
+const SecretsV1 = thingsPlugin.table("secrets", {
 	version: 1,
 	columns: { tokenHash: str(), thing: ThingId, vault: ThingId, vaultKind: str(), reference: str() },
 	key: ["tokenHash"],
@@ -63,7 +63,7 @@ The edits, in the order the editor's types enforce (`packages/chord/src/store/ta
 ## A `json` column or a document
 
 ```ts
-const OrdersV1 = defineTable("notes.orders", {
+const OrdersV1 = notesPlugin.table("orders", {
 	version: 1,
 	columns: { notebook: str(), order: json(oneOf("newest", "oldest"), { version: 1 }) },
 	key: ["notebook"],
@@ -73,7 +73,7 @@ export const Orders = evolveTable(OrdersV1, (t) =>
 	t.json("order", json(obj({ newestFirst: bool() }), { version: 2, migrate: (old) => ({ newestFirst: old === "newest" }) })),
 );
 
-export const Prefs = defineDocument("notes.prefs", {
+export const Prefs = notesPlugin.document("prefs", {
 	schema: obj({ newestFirst: bool() }),
 	version: 2,
 	initial: () => ({ newestFirst: true }),
@@ -123,12 +123,12 @@ migrates no note, and a table changed beside it still needs `evolveTable`.
 
 Write rows with the old definition, close the store, open it with the new code, and read them back. Here notes'
 version 2 adds `pinned` (`evolveTable(RowsV1, (t) => t.add("pinned", bool({ default: false })))`); this one
-type-checks and passes (on main, the things store's `things.invites` version 2 has one:
+type-checks and passes (on main, the things store's `@earendil-works/p4-things.invites` version 2 has one:
 `plugins/things/test/people.test.ts`, "an old store's invite links"):
 
 ```ts
 // test/store.test.ts: version 1 writes through an object of the store's own name, so the table is the same one
-const OldStore = local("notes.store", {
+const OldStore = notesPlugin.local("store", {
 	version: 1,
 	params: {},
 	members: { put: method(obj({ notebook: NotebookId, note: NoteId, text: str() })) },
@@ -181,7 +181,7 @@ binds through `accepts`.
 
 ```ts
 // A column removed in place: stores written by version 1 refuse to open ("version 1 is recorded with another definition")
-export const Secrets = defineTable("things.secrets", { version: 1, columns: { tokenHash: str(), thing: str(), vault: str(), reference: str() }, … });
+export const Secrets = thingsPlugin.table("secrets", { version: 1, columns: { tokenHash: str(), thing: str(), vault: str(), reference: str() }, … });
 // right: version 1 kept, the drop is version 2
 export const Secrets = evolveTable(SecretsV1, (t) => t.drop("vaultKind"));
 
@@ -191,7 +191,7 @@ order: json(obj({ newestFirst: bool() }), { version: 1 })
 t.json("order", json(obj({ newestFirst: bool() }), { version: 2, migrate: (old) => ({ newestFirst: old === "newest" }) }))
 
 // Version 2 declared from scratch: a store at 1 is "older than the history's base"
-const Rows = defineTable("notes.rows", { version: 2, … });
+const Rows = notesPlugin.table("rows", { version: 2, … });
 // right
 const Rows = evolveTable(RowsV1, (t) => t.add("pinned", bool({ default: false })));
 
