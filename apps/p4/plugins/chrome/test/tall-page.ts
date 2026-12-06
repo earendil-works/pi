@@ -161,12 +161,10 @@ export async function backTo<T = unknown>(
 	})()`);
 }
 
-/** Gives the page's document the focus, as a focused window does (the test's browser has no focused window). */
+/**
+ * Gives the page's document the focus, as a focused window does (some shells have no focused window; others give every
+ * page the focus anyway).
+ */
 export function focusWindow(browser: Browser): Promise<unknown> {
 	return browser.call("Emulation.setFocusEmulationEnabled", { enabled: true });
-}
-
-/** Takes the focus from the page's document, as a window going to the background does. */
-export function blurWindow(browser: Browser): Promise<unknown> {
-	return browser.call("Emulation.setFocusEmulationEnabled", { enabled: false });
 }
