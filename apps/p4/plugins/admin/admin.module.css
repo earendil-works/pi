@@ -37,6 +37,11 @@
 	flex-direction: column;
 }
 
+/* A tab's view fills the tab's body, so a view sized to its pane (a session's transcript) scrolls inside it. */
+.view {
+	block-size: 100%;
+}
+
 .tree,
 .level {
 	display: flex;
