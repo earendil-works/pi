@@ -98,8 +98,9 @@ function requireFor(
 		if (plugin.layout === "file") {
 			throw new Error(`${where}: "${specifier}": a single-file plugin requires only host packages`);
 		}
-		if (isBuiltin(specifier) || plugin.external.includes(packageName(specifier))) {
-			fromPlugin ??= createRequire(join(plugin.dir, "package.json"));
+		if (isBuiltin(specifier) || plugin.package?.external.includes(packageName(specifier)) === true) {
+			// From the plugin's package: its `chord.external` packages are installed at its install top or below.
+			fromPlugin ??= createRequire(join(plugin.package?.dir ?? plugin.dir, "package.json"));
 			return fromPlugin(specifier);
 		}
 		throw new Error(

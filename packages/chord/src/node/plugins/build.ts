@@ -1,10 +1,12 @@
-// Building (slice 7c §2, slice 12 §1-§4): one facet of one plugin as one script, by esbuild from cold. Its own files,
-// files of other plugins of its root imported by relative path (copies; decision "Contracts come from where the
-// plugin's code came from") and its npm `dependencies` (through their `exports`) are inlined; host packages, this
-// component, `chord.external` packages and Node builtins stay external, answered at evaluation by the `require` the
-// script takes. Every import is checked by the file it resolves to: a per-kind file only for its kind, the app's API
-// only at a listed version the kind provides, one version per facet, never Chord directly. The result is plain data,
-// the same value a worker or a page evaluates where it runs; a failed build is a result, never a throw.
+// Building (slice 7c §2, slice 12 §1-§4; decision "A plugin is a folder of a repository"): one facet of one plugin as
+// one script, by esbuild from cold. Its own files, every other file of its root it imports by relative path (another
+// plugin's, a repository's `shared/`: copies, recorded; decision "Contracts come from where the plugin's code came
+// from") and npm packages are inlined: a bare import from a file resolves the Node way and is checked against the
+// dependencies of that file's nearest `package.json` inside its repository, its files inside a `node_modules` at or
+// above it up to its install top. Host packages, this component, the plugin's `chord.external` packages and Node
+// builtins stay external, answered at evaluation by the `require` the script takes. The app's API is imported only at
+// a listed version the kind provides, one version per facet, never Chord directly. The result is plain data, the same
+// value a worker or a page evaluates where it runs; a failed build is a result, never a throw.
 
 import { createHash } from "node:crypto";
 import { readFile, realpath } from "node:fs/promises";
@@ -14,7 +16,7 @@ import type { BuildFailure, Plugin as EsbuildPlugin, Loader, Message, OnLoadResu
 import type { Context } from "../../context/index.ts";
 import { esbuildBuild } from "../esbuild.ts";
 import { SCOPED_CSS, scopeCssModule } from "./css-modules.ts";
-import { discoverPackage, type Plugin } from "./discover.ts";
+import { type Plugin, type PluginPackage, packageAbove } from "./discover.ts";
 import { PLUGINS_SPECIFIER, packageName } from "./evaluate.ts";
 import { inlineSourceMap } from "./stack.ts";
 
@@ -32,10 +34,6 @@ export type BuildOptions = {
 	readonly platform: "node" | "browser";
 	/** The app's API: its imports checked by version and kind, Chord refused. Without one, host packages as listed. */
 	readonly api?: AppApi;
-	/** The app's facet kinds: a file named `<name>.<kind>.<ext>` is one of that kind, refused in a facet of another. */
-	readonly kinds?: readonly string[];
-	/** The discovered plugins: a file of a directory plugin of the same root may be imported by relative path (a copy). */
-	readonly plugins?: readonly Plugin[];
 	/** Where the app serves a browser build's assets: the URL prefix their imports evaluate to (`/` by default). */
 	readonly publicPath?: string;
 };
@@ -53,9 +51,9 @@ export type BuiltFacet =
 			readonly source: string;
 			/** A hash of `source`: the same on every machine and checkout for the same files. */
 			readonly digest: string;
-			/** Every plugin file it read (its own and copied ones; not packages), absolute paths, with their hashes. */
+			/** Every source file it read (its own and copied ones; not packages), absolute paths, with their hashes. */
 			readonly inputs: readonly BuildInput[];
-			/** The files of other plugins inlined into it, absolute paths. */
+			/** The files of its root outside the plugin inlined into it (other plugins', shared ones), absolute paths. */
 			readonly copied: readonly string[];
 			/** A browser build's stylesheet, when it imports CSS. */
 			readonly css?: { readonly name: string; readonly text: string };
@@ -103,7 +101,7 @@ export async function buildFacet(
 		if (code !== "ENOENT" && code !== "ENOTDIR") throw error;
 		return failed([`${named}: the facet file is gone`]);
 	}
-	const rules = new ImportRules(plugin, kind, entry, options, context);
+	const rules = new ImportRules(plugin, kind, entry, options);
 	const wrongEntry = rules.checkEntry(named, entry);
 	if (wrongEntry !== undefined) return failed([wrongEntry]);
 	const browser = options.platform === "browser";
@@ -203,22 +201,33 @@ function freeGlobals(source: string): string[] {
 }
 
 /**
- * Where a resolved file lies (a real path), from the plugin being built: its own source, another plugin's of its root (a
- * copy), a package of its own `node_modules`, a plugin of another root, or no plugin.
+ * Where a resolved file lies (a real path), from the plugin being built: its own source, another file of its root (a
+ * copy: another plugin's, a shared one), a package of a `node_modules` a dependency check admitted, or neither.
  */
 type Place =
 	| { readonly kind: "own" }
-	| { readonly kind: "copied"; readonly plugin: Plugin }
+	| { readonly kind: "copied" }
 	| { readonly kind: "package" }
-	| { readonly kind: "other-root"; readonly plugin: Plugin }
 	| { readonly kind: "outside" };
 
-/** What an import resolves to before the rules check the file: external, refused, a package, or a plugin file. */
+/** What an import resolves to before the rules check the file: external, refused, a package, or a source file. */
 type Resolution =
 	| { readonly kind: "external" }
 	| { readonly kind: "package" }
 	| { readonly kind: "path"; readonly path: string; readonly asset: boolean }
 	| { readonly kind: "error"; readonly text: string };
+
+/**
+ * A `package.json` a bare import is checked against: its file, the packages in its `dependencies`, and the
+ * `node_modules` directories its packages resolve in (its own directory's up to its install top's).
+ */
+type Owner = { readonly file: string; readonly dependencies: readonly string[]; readonly modules: readonly string[] };
+
+/** The `package.json` owning a file: none inside its repository, an invalid one (why), or it. */
+type OwnerRead =
+	| { readonly kind: "none" }
+	| { readonly kind: "invalid"; readonly error: string }
+	| { readonly kind: "owner"; readonly owner: Owner };
 
 /** What only a browser build imports: stylesheets and wasm assets. */
 const BROWSER_ONLY = new Set([".css", ".wasm"]);
@@ -248,9 +257,9 @@ const ASSET = Symbol("chord.plugins.asset");
 const CHORD_PACKAGE = "@earendil-works/chord";
 
 /**
- * The import rules of one build (§2's table, slice 12 §1-§4) as an esbuild plugin, and what the build read: every file
- * of a plugin hashed as it is handed to esbuild (the exact bytes built, not a later read racing a save), the copied
- * files, the importer of each file (for the chain a per-kind refusal names) and the API versions imported.
+ * The import rules of one build (§2's table, slice 12 §1-§4) as an esbuild plugin, and what the build read: every
+ * source file hashed as it is handed to esbuild (the exact bytes built, not a later read racing a save), the copied
+ * files, the `package.json` files bare imports were checked against and the API versions imported.
  */
 class ImportRules {
 	readonly plugin: EsbuildPlugin;
@@ -258,33 +267,23 @@ class ImportRules {
 	readonly #kind: string;
 	/** The facet file's real path. */
 	readonly #entry: string;
-	/** The plugin's own packages' directory: every package file inlined lies in it. */
-	readonly #modules: string;
-	/** The other directory plugins: a single-file plugin's files are no one's to import. */
-	readonly #others: readonly Plugin[];
 	readonly #options: BuildOptions;
 	readonly #hostPackages: ReadonlySet<string>;
 	readonly #inputs = new Map<string, string>();
 	readonly #copied = new Set<string>();
 	/** The scoped stylesheet of every CSS module read, by its file. */
 	readonly #scoped = new Map<string, string>();
-	/** The first importer of every file resolved, by file. */
-	readonly #importers = new Map<string, string>();
 	/** The API versions imported, each with its first importer. */
 	readonly #versions = new Map<string, string>();
-	/** Whether a directory of a package has a `package.json`, and whether it has a `chord` field, by directory. */
-	readonly #manifests = new Map<string, Promise<"chord" | "plain" | "none">>();
-	/** The plugin folders a `chord` package lists, by its directory. */
-	readonly #listed = new Map<string, Promise<ReadonlySet<string>>>();
-	readonly #context: Context;
+	/** The `package.json` owning each directory's files, read once per build. */
+	readonly #owners = new Map<string, Promise<OwnerRead>>();
+	/** The `node_modules` directories of every owner a check met: where package files may lie. */
+	readonly #modules = new Set<string>();
 
-	constructor(own: Plugin, kind: string, entry: string, options: BuildOptions, context: Context) {
-		this.#context = context;
+	constructor(own: Plugin, kind: string, entry: string, options: BuildOptions) {
 		this.#own = own;
 		this.#kind = kind;
 		this.#entry = entry;
-		this.#modules = join(own.dir, "node_modules");
-		this.#others = (options.plugins ?? []).filter((each) => each.dir !== own.dir && each.layout === "directory");
 		this.#options = options;
 		this.#hostPackages = new Set(options.hostPackages);
 		this.plugin = {
@@ -299,7 +298,7 @@ class ImportRules {
 					// of honouring the `__esModule` an ESM namespace is wrapped with (§3).
 					if (args.kind === "entry-point") return { path: this.#entry };
 					if (args.pluginData === RESOLVING) return undefined;
-					const resolved = this.#resolve(args.path, args.importer, args.kind);
+					const resolved = await this.#resolve(args.path, args.importer, args.kind);
 					if (resolved.kind === "error") return { errors: [{ text: resolved.text }] };
 					if (resolved.kind === "external") return { path: args.path, external: true };
 					const found = await builder.resolve(resolved.kind === "path" ? resolved.path : args.path, {
@@ -315,29 +314,15 @@ class ImportRules {
 					if (resolved.kind === "package") {
 						if (this.#place(found.path).kind !== "package") {
 							const at = this.#shown(found.path);
-							return {
-								errors: [{ text: `"${args.path}": resolves outside the plugin's node_modules (${at})` }],
-							};
-						}
-						// A package that is plugin code (a `chord` field: a plugin, or a repository of several) keeps
-						// the per-kind rule; an ordinary library names its files as it likes (`pdf.worker.mjs`).
-						const code = await this.#pluginCode(found.path);
-						if (code !== undefined) {
-							if (!this.#importers.has(found.path)) this.#importers.set(found.path, args.importer);
-							const refused = this.#checkKind(found.path, args.path, code.top);
-							if (refused !== undefined) return { errors: [{ text: refused }] };
+							const text = `"${args.path}": resolves outside the node_modules its package.json installs to (${at})`;
+							return { errors: [{ text }] };
 						}
 						return { path: found.path, sideEffects: found.sideEffects, suffix: found.suffix };
 					}
-					if (found.path !== this.#entry && !this.#importers.has(found.path)) {
-						this.#importers.set(found.path, args.importer);
-					}
-					const refused = this.#checkKind(found.path, args.path);
-					if (refused !== undefined) return { errors: [{ text: refused }] };
 					if (options.platform === "node" && BROWSER_ONLY.has(extname(found.path))) {
 						return { errors: [{ text: `"${args.path}": stylesheets and assets are for browser builds` }] };
 					}
-					const checked = this.#checkFile(found.path, args.importer, args.path);
+					const checked = this.#checkFile(found.path, args.path);
 					if (checked !== undefined) return { errors: [{ text: checked }] };
 					return { path: found.path, pluginData: resolved.asset ? ASSET : undefined };
 				});
@@ -370,12 +355,12 @@ class ImportRules {
 		return { contents: module, loader: "js", resolveDir: dirname(file) };
 	}
 
-	/** Every plugin file read, sorted by path. */
+	/** Every source file read, sorted by path. */
 	inputs(): BuildInput[] {
 		return [...this.#inputs].map(([file, hash]) => ({ file, hash })).sort((a, b) => (a.file < b.file ? -1 : 1));
 	}
 
-	/** The other plugins' files inlined, sorted. */
+	/** The files of the root outside the plugin inlined, sorted. */
 	copied(): string[] {
 		return [...this.#copied].sort();
 	}
@@ -387,14 +372,11 @@ class ImportRules {
 
 	/**
 	 * Why the facet file `named` (its real path `entry`) may not be built: a link out of the plugin (a single-file
-	 * plugin's out of its root's top), or to a file of another kind; `undefined` when it may.
+	 * plugin's out of its root's top); `undefined` when it may.
 	 */
 	checkEntry(named: string, entry: string): string | undefined {
 		const own = this.#own.layout === "file" ? dirname(entry) === this.#own.dir : inside(this.#own.dir, entry);
-		if (!own) return `${basename(named)}: the facet file links out of its plugin (${entry})`;
-		const fileKind = this.#kindOf(entry);
-		if (fileKind === undefined || sameKind(fileKind, this.#kind)) return undefined;
-		return `${basename(named)}: links to a ${fileKind} file (${this.#shown(entry)}), not a ${this.#kind} facet`;
+		return own ? undefined : `${basename(named)}: the facet file links out of its plugin (${entry})`;
 	}
 
 	/** The error of a facet importing two API versions (both named with an importer), or `undefined`. */
@@ -409,9 +391,10 @@ class ImportRules {
 
 	/**
 	 * What an import of `specifier` from `importer` becomes: external, refused, a package esbuild resolves (one of the
-	 * plugin's `dependencies`, or anything a package imports) or a path esbuild resolves and the rules check.
+	 * importer's `package.json` dependencies, or anything a package imports) or a path esbuild resolves and the rules
+	 * check.
 	 */
-	#resolve(specifier: string, importer: string, kind: string): Resolution {
+	async #resolve(specifier: string, importer: string, kind: string): Promise<Resolution> {
 		const browser = this.#options.platform === "browser";
 		if (kind === "dynamic-import") {
 			return {
@@ -427,13 +410,8 @@ class ImportRules {
 			const directory = `${this.#own.name}/`;
 			return {
 				kind: "error",
-				text: `"${specifier}": a single-file plugin imports only host packages (the app's API); make it a directory "${directory}" with a package.json`,
+				text: `"${specifier}": a single-file plugin imports only host packages (the app's API); make it a directory "${directory}"`,
 			};
-		}
-		const from = this.#place(importer);
-		// A copied file (another plugin's) imports host packages and its own plugin's files only: no builtins either.
-		if (from.kind === "copied" && !specifier.startsWith(".") && !isAbsolute(specifier)) {
-			return { kind: "error", text: `"${specifier}": ${copiedRule(from.plugin)}` };
 		}
 		if (isBuiltin(specifier)) {
 			if (!browser) return { kind: "external" };
@@ -443,20 +421,24 @@ class ImportRules {
 			if (browser) return { kind: "path", path: specifier.slice(0, -"?url".length), asset: true };
 			return { kind: "error", text: `"${specifier}": assets by URL are for browser builds (${PLUGIN_FILE_HINT})` };
 		}
-		if (from.kind === "package") return { kind: "package" };
+		if (this.#place(importer).kind === "package") return { kind: "package" };
 		// A stylesheet's `url()` names an asset of the plugin (served under `publicPath`).
 		const asset = kind === "url-token" && browser;
 		if (specifier.startsWith(".") || isAbsolute(specifier)) return { kind: "path", path: specifier, asset };
 		const name = packageName(specifier);
-		if (this.#own.external.includes(name)) {
+		if (this.#own.package?.external.includes(name) === true) {
 			if (!browser) return { kind: "external" };
 			return { kind: "error", text: `"${specifier}": chord.external packages are for Node builds` };
 		}
-		if (this.#own.dependencies.includes(name)) return { kind: "package" };
-		return {
-			kind: "error",
-			text: `"${specifier}": neither a host package nor in the dependencies of plugin "${this.#own.name}"`,
-		};
+		const read = await this.#ownerOf(importer);
+		if (read.kind === "invalid") return { kind: "error", text: `"${specifier}": ${read.error}` };
+		if (read.kind === "owner" && read.owner.dependencies.includes(name)) {
+			for (const modules of read.owner.modules) this.#modules.add(modules);
+			return { kind: "package" };
+		}
+		const where =
+			read.kind === "none" ? `no package.json above ${this.#shown(importer)}` : this.#shown(read.owner.file);
+		return { kind: "error", text: `"${specifier}": neither a host package nor in the dependencies of ${where}` };
 	}
 
 	/**
@@ -490,148 +472,87 @@ class ImportRules {
 		return { kind: "external" };
 	}
 
-	/**
-	 * Why the plugin file `path` (not a package's: npm packages name files as they like, `pdf.worker.mjs`) may not be
-	 * in a facet of this kind: a per-kind file (`contract.web.tsx`) or a facet file (`web.tsx`) of another kind, named
-	 * with the chain of imports that reached it; `undefined` when it may.
-	 */
-	#checkKind(path: string, specifier: string, packageTop?: string): string | undefined {
-		const fileKind = this.#kindOf(path, packageTop);
-		if (fileKind === undefined || sameKind(fileKind, this.#kind)) return undefined;
-		const chain = this.#chainOf(path)
-			.map((file) => this.#shown(file))
-			.join(" → ");
-		return `"${specifier}": a ${fileKind} file, imported into a ${this.#kind} facet (${chain})`;
-	}
-
-	/**
-	 * The kind of the plugin file `path`, one of the app's kinds (compared without case): a name `<name>.<kind>.<ext>`,
-	 * or a facet file `<kind>.<ext>` at the top of a directory plugin (or of the plugin package `packageTop`).
-	 */
-	#kindOf(path: string, packageTop?: string): string | undefined {
-		const parts = basename(path).split(".");
-		const kinds = this.#options.kinds ?? [];
-		if (parts.length >= 3) return kinds.find((kind) => sameKind(kind, parts[parts.length - 2]!));
-		const top =
-			dirname(path) === packageTop ||
-			[this.#own, ...this.#others].some((each) => each.layout === "directory" && dirname(path) === each.dir);
-		return parts.length === 2 && top ? kinds.find((kind) => sameKind(kind, parts[0]!)) : undefined;
-	}
-
-	/** The files from the entry to `file`, by their first importers; an import cycle ends the walk. */
-	#chainOf(file: string): string[] {
-		const chain = [file];
-		const seen = new Set(chain);
-		for (let at = this.#importers.get(file); at !== undefined && !seen.has(at); at = this.#importers.get(at)) {
-			seen.add(at);
-			chain.unshift(at);
-		}
-		return chain;
-	}
-
 	/** `file` as an error names it: relative to the plugin's directory. */
 	#shown(file: string): string {
 		return relative(this.#own.dir, file).split(sep).join("/");
 	}
 
 	/**
-	 * Why the plugin file `path` (resolved from `importer`'s import of `specifier`) may not be inlined: outside the
-	 * plugin's root, in no plugin of it, or, from a copied file, outside that file's own plugin; `undefined` when it may
-	 * (another plugin's file of the root is recorded as copied).
+	 * Why the source file `path` (resolved from an import of `specifier`) may not be inlined: outside the plugin's root,
+	 * or in a `node_modules` no dependency check admitted; `undefined` when it may (a file of the root outside the plugin
+	 * is recorded as copied).
 	 */
-	#checkFile(path: string, importer: string, specifier: string): string | undefined {
-		const from = this.#place(importer);
+	#checkFile(path: string, specifier: string): string | undefined {
 		const to = this.#place(path);
-		if (to.kind === "own" && from.kind === "own") return undefined;
-		if (to.kind === "copied" && (from.kind === "own" || (from.kind === "copied" && from.plugin === to.plugin))) {
+		if (to.kind === "own") return undefined;
+		if (to.kind === "copied") {
 			this.#copied.add(path);
 			return undefined;
 		}
-		if (from.kind === "copied") return `"${specifier}": ${copiedRule(from.plugin)}`;
-		if (to.kind === "outside" && inside(this.#own.root, path)) {
-			return `"${specifier}": not a file of a plugin in this root`;
+		if (to.kind === "package" || inside(this.#own.root, path)) {
+			return `"${specifier}": a package's file, imported by path (import it by its name, from a package.json's dependencies)`;
 		}
 		const api = this.#options.api;
 		const base = api === undefined ? "a host package" : `the app's API ("${api.name}/${api.versions[0]}")`;
 		return `"${specifier}": outside the plugin's root (base code is reached through ${base}, other repositories' plugins through dependencies)`;
 	}
 
-	/**
-	 * Whether the package file `path` is plugin code: its nearest `package.json` (walking up to the plugin's
-	 * `node_modules`) has a `chord` field, or is a plugin folder the next `package.json` above lists in its
-	 * `chord.plugins` (a plugin of a repository of several, reached as a dependency); a library (even one nested in a
-	 * plugin package) is not. `top` the file's own directory when that is the package's (a facet file there is of its
-	 * kind). `undefined` for a library.
-	 */
-	async #pluginCode(path: string): Promise<{ readonly top: string | undefined } | undefined> {
-		let nearest: string | undefined;
-		for (let dir = dirname(path); inside(this.#modules, dir); dir = dirname(dir)) {
-			const manifest = await this.#manifestIn(dir);
-			if (manifest === "none") continue;
-			if (nearest === undefined && manifest === "chord") return { top: dir === dirname(path) ? dir : undefined };
-			if (nearest === undefined) {
-				nearest = dir;
-				continue;
-			}
-			if (manifest === "plain" || !(await this.#listedIn(dir)).has(nearest)) return undefined;
-			return { top: nearest === dirname(path) ? nearest : undefined };
-		}
-		return undefined;
-	}
-
-	/** The plugin folders the package in `dir` lists in `chord.plugins` (discovery's reading of it; once per build). */
-	#listedIn(dir: string): Promise<ReadonlySet<string>> {
-		let listed = this.#listed.get(dir);
-		if (listed === undefined) {
-			const at = { root: dir, required: false, kinds: this.#options.kinds ?? [] };
-			listed = discoverPackage(dir, at, this.#context).then(({ plugins }) => new Set(plugins.map(({ dir }) => dir)));
-			this.#listed.set(dir, listed);
-		}
-		return listed;
-	}
-
-	/** What `dir`'s `package.json` is: absent, without a `chord` field, or with one (read once per build). */
-	#manifestIn(dir: string): Promise<"chord" | "plain" | "none"> {
-		let read = this.#manifests.get(dir);
-		if (read === undefined) {
-			read = readFile(join(dir, "package.json"), "utf8").then(
-				(text) => {
-					try {
-						// A trust boundary: a package's manifest, read only for its `chord` field.
-						return (JSON.parse(text) as { chord?: unknown } | null)?.chord !== undefined ? "chord" : "plain";
-					} catch {
-						return "plain";
-					}
-				},
-				() => "none",
-			);
-			this.#manifests.set(dir, read);
-		}
-		return read;
-	}
-
-	/** Where `path` (a real path) lies; a package is one of the plugin's own `node_modules`, any other is outside. */
+	/** Where `path` (a real path) lies (see `Place`). */
 	#place(path: string): Place {
-		if (inside(this.#modules, path)) return { kind: "package" };
-		if (inside(this.#own.dir, path)) return { kind: "own" };
-		// Another plugin's own packages are no one's to import; a root may itself lie under a `node_modules` (an app
-		// installed from npm with its plugins), so only the part below a plugin's directory counts.
-		const other = this.#others.find(
-			(each) => inside(each.dir, path) && !inside(join(each.dir, "node_modules"), path),
-		);
-		if (other === undefined) return { kind: "outside" };
-		return other.root === this.#own.root ? { kind: "copied", plugin: other } : { kind: "other-root", plugin: other };
+		for (const modules of this.#modules) if (inside(modules, path)) return { kind: "package" };
+		// A file under a `node_modules` no check admitted is no source file of the plugin or its root.
+		const within = inside(this.#own.dir, path)
+			? this.#own.dir
+			: inside(this.#own.root, path)
+				? this.#own.root
+				: undefined;
+		if (within === undefined || relative(within, path).split(sep).includes("node_modules"))
+			return { kind: "outside" };
+		return within === this.#own.dir ? { kind: "own" } : { kind: "copied" };
+	}
+
+	/**
+	 * The `package.json` owning `file`: the nearest one at or above its directory inside its repository (the
+	 * plugin's own repository, else the folder of the root it lies in, or the root when the root is one repository),
+	 * with the `node_modules` directories up to its install top; none, or why it can't be read.
+	 */
+	#ownerOf(file: string): Promise<OwnerRead> {
+		const dir = dirname(file);
+		let owner = this.#owners.get(dir);
+		if (owner === undefined) {
+			const repository = this.#repositoryOf(dir);
+			owner =
+				repository === undefined
+					? Promise.resolve({ kind: "none" })
+					: packageAbove(dir, repository).then((read): OwnerRead => {
+							if (read.kind === "problem") return { kind: "invalid", error: read.error };
+							return read.package === undefined
+								? { kind: "none" }
+								: { kind: "owner", owner: ownerOf(read.package) };
+						});
+			this.#owners.set(dir, owner);
+		}
+		return owner;
+	}
+
+	/** The repository `dir` lies in (see `#ownerOf`), or `undefined` outside the plugin's root. */
+	#repositoryOf(dir: string): string | undefined {
+		const { repo, root } = this.#own;
+		if (dir === repo || inside(repo, dir)) return repo;
+		if (repo === root || !inside(root, dir)) return undefined;
+		const [first, second] = relative(root, dir).split(sep);
+		return first!.startsWith("@") && second !== undefined ? join(root, first!, second) : join(root, first!);
 	}
 }
 
-/** Whether two kind names are the same kind: compared without case (`contract.Web.ts` is a web file). */
-function sameKind(a: string, b: string): boolean {
-	return a.toLowerCase() === b.toLowerCase();
-}
-
-/** The rule a copied file broke. */
-function copiedRule(plugin: Plugin): string {
-	return `a file copied from plugin "${plugin.name}" may import only host packages and files of its own plugin`;
+/** `found` as an owner: its file, dependencies and `node_modules` directories, its directory's up to its top's. */
+function ownerOf(found: PluginPackage): Owner {
+	const modules = [join(found.dir, "node_modules")];
+	for (let at = found.dir; at !== found.top && inside(found.top, at); ) {
+		at = dirname(at);
+		modules.push(join(at, "node_modules"));
+	}
+	return { file: join(found.dir, "package.json"), dependencies: found.dependencies, modules };
 }
 
 /** Whether `path` lies inside directory `dir` (both absolute). */

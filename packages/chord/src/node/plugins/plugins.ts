@@ -185,7 +185,10 @@ export interface Plugins {
 	 * the rollout ran it never rejects (the base answer waits for the comparisons under way, or the close).
 	 */
 	apply(steps: readonly RolloutStep[], context: Context): Promise<AppliedChanges>;
-	/** Installs plugin `name`'s dependencies (`installDependencies`): its install mark clears, and it is dirty. */
+	/**
+	 * Installs plugin `name`'s dependencies at its package's install top (`installDependencies`): the install marks of
+	 * every plugin sharing that top clear, and they are dirty.
+	 */
 	installDependencies(name: string, context: Context): Promise<void>;
 	/**
 	 * Adds a running base artifact's record (a base bundle's `inputs`, beside `base`): `base` names each of its files
@@ -475,7 +478,10 @@ class PluginsComponent implements Plugins {
 		const plugin = this.#discovery.plugins.find((each) => each.name === name);
 		if (plugin === undefined) throw new Error(`plugins.installDependencies: no plugin "${name}"`);
 		await installDependencies(plugin, context, this.#options.install);
-		this.#watcher.installed(name);
+		const top = plugin.package?.top;
+		this.#watcher.installed(
+			this.#discovery.plugins.filter((each) => each.package?.top === top).map((each) => each.name),
+		);
 	}
 
 	async installPlugin(source: PluginSource, root: string, context: Context): Promise<readonly string[]> {
@@ -651,8 +657,6 @@ class PluginsComponent implements Plugins {
 		const options = {
 			hostPackages,
 			platform,
-			kinds: Object.keys(kinds),
-			plugins: this.#discovery.plugins,
 			...(api === undefined ? {} : { api }),
 			...(publicPath === undefined ? {} : { publicPath }),
 		} as const;

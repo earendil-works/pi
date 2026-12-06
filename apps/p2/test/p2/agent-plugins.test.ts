@@ -246,13 +246,16 @@ describe("the agent's plugins", () => {
 				JSON.stringify(result),
 			);
 		}
-		// Moved back into the root in a folder of another name (the plugin's name is its package's) and reloaded by name in
-		// the same tick: applied again, not refused.
+		// Moved back into the root in a folder of another name (the plugin's name is its folder's) and reloaded by that
+		// name in the same tick: applied, the old name refused.
 		cpSync(EXAMPLE, join(root, "counter-ported"), { recursive: true });
-		const back = await natives.plugins.reload(["counter"]);
+		const back = await natives.plugins.reload(["counter-ported", "counter"]);
 		assert.deepEqual(
-			back.plugins.filter((each) => each.plugin === "counter"),
-			[{ plugin: "counter", outcome: "applied" }],
+			back.plugins.filter((each) => each.plugin.startsWith("counter")),
+			[
+				{ plugin: "counter-ported", outcome: "applied" },
+				{ plugin: "counter", outcome: "refused", errors: ["No such plugin"] },
+			],
 			JSON.stringify(back),
 		);
 		await holdWith(owner, Counter, { session });

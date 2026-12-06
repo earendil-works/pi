@@ -55,7 +55,7 @@ const HOST_PACKAGES: Record<(typeof KINDS)[number], readonly string[]> = {
 	web: ["@p2/app/v1", "@p2/app/v1/web", "react", "react/jsx-runtime", "react-dom", ...SHARED],
 };
 
-test("every plugin directory is a package named after it", async () => {
+test("every plugin directory is a plugin named after it", async () => {
 	const { plugins, problems } = await discoverPlugins(
 		[{ path: join(APP, "plugins"), required: true }],
 		{ kinds: [...KINDS] },
@@ -82,8 +82,6 @@ test("every server, worker, TUI and web facet builds against the plugin API alon
 					hostPackages: [...HOST_PACKAGES[kind]],
 					platform: kind === "web" ? "browser" : "node",
 					api: { name: "@p2/app", versions: ["v1"] },
-					kinds: KINDS,
-					plugins,
 				},
 				BACKGROUND_CONTEXT,
 			);

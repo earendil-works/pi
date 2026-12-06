@@ -21,9 +21,9 @@ import { defineRegistry } from "../../../src/registries/index.ts";
 import { rejection } from "../../support.ts";
 import { HOST_PACKAGES, tempRoot, writePlugin } from "./support.ts";
 
-/** Writes plugin `@test/<dir>` serving `test.<dir>` labelled `label` from its worker facet (or `source` as it is). */
+/** Writes plugin `<dir>` serving `test.<dir>` labelled `label` from its worker facet (or `source` as it is). */
 async function plugin(root: string, dir: string, label: string, source?: string): Promise<void> {
-	await writePlugin(root, dir, `@test/${dir}`, {
+	await writePlugin(root, dir, {
 		"worker.ts":
 			source ??
 			[
@@ -62,7 +62,7 @@ describe("loading and reloading with complete sets", () => {
 			{ kind: "worker", core: [], scripts: await shipped(root), modules: HOST_PACKAGES },
 			context,
 		);
-		expect(report.failed.map(({ plugin }) => plugin).sort()).toEqual(["@test/broken", "@test/throws"]);
+		expect(report.failed.map(({ plugin }) => plugin).sort()).toEqual(["broken", "throws"]);
 		expect(await label(host, "a")).toBe("a1");
 		await host.close(context);
 	});
@@ -80,9 +80,9 @@ describe("loading and reloading with complete sets", () => {
 			context,
 		);
 		await plugin(root, "b", "b2");
-		const next = (await shipped(root)).filter(({ plugin }) => plugin.name !== "@test/c");
+		const next = (await shipped(root)).filter(({ plugin }) => plugin.name !== "c");
 		const report = await runtime.reload(host, next, context);
-		expect(report.plugins).toEqual({ added: [], changed: ["@test/b"], removed: ["@test/c"] });
+		expect(report.plugins).toEqual({ added: [], changed: ["b"], removed: ["c"] });
 		expect([await label(host, "a"), await label(host, "b")]).toEqual(["a1", "b2"]);
 		await host.close(context);
 	});
@@ -100,7 +100,7 @@ describe("loading and reloading with complete sets", () => {
 		await plugin(root, "a", "", "export const = ;");
 		await plugin(root, "new", "", 'throw new Error("at import");');
 		const report = await runtime.reload(host, await shipped(root), context);
-		expect(report.failed.map(({ plugin }) => plugin).sort()).toEqual(["@test/a", "@test/new"]);
+		expect(report.failed.map(({ plugin }) => plugin).sort()).toEqual(["a", "new"]);
 		expect(report.plugins).toEqual({ added: [], changed: [], removed: [] });
 		expect(await label(host, "a")).toBe("a1");
 		await host.close(context);
@@ -128,8 +128,8 @@ describe("runs", () => {
 		const at = digestsOf(first);
 		expect(runtime.runs(host)).toEqual(
 			new Map([
-				["@test/a", at.get("@test/a")],
-				["@test/b", at.get("@test/b")],
+				["a", at.get("a")],
+				["b", at.get("b")],
 			]),
 		);
 		await plugin(root, "a", "a2");
@@ -138,8 +138,8 @@ describe("runs", () => {
 		await runtime.reload(host, second, context);
 		expect(runtime.runs(host)).toEqual(
 			new Map([
-				["@test/a", digestsOf(second).get("@test/a")],
-				["@test/b", at.get("@test/b")],
+				["a", digestsOf(second).get("a")],
+				["b", at.get("b")],
 			]),
 		);
 		await host.close(context);
@@ -165,14 +165,14 @@ describe("runs", () => {
 		});
 		expect(await rejection(runtime.reload(host, second, aborting))).toMatchObject({ code: "aborted" });
 		hook.mockRestore();
-		expect(runtime.runs(host)).toEqual(new Map([["@test/a", digestsOf(second).get("@test/a")]]));
+		expect(runtime.runs(host)).toEqual(new Map([["a", digestsOf(second).get("a")]]));
 		await plugin(root, "a", "a3");
 		const reload = vi.spyOn(host, "reload").mockRejectedValueOnce(new Error("reload rejected"));
 		expect(await rejection(runtime.reload(host, await shipped(root), context))).toMatchObject({
 			message: "reload rejected",
 		});
 		reload.mockRestore();
-		expect(runtime.runs(host)).toEqual(new Map([["@test/a", digestsOf(second).get("@test/a")]]));
+		expect(runtime.runs(host)).toEqual(new Map([["a", digestsOf(second).get("a")]]));
 		await host.close(context);
 	});
 
@@ -201,15 +201,15 @@ describe("runs", () => {
 		const watch = await revision.watch(context);
 		let seen: string | undefined;
 		watch.start(async (call) => {
-			if (call.kind === "value" && call.value === "new") seen = runtime.runs(host).get("@test/a");
+			if (call.kind === "value" && call.value === "new") seen = runtime.runs(host).get("a");
 		});
 		await plugin(root, "a", "", contributing("new"));
 		const second = await shipped(root);
 		await runtime.reload(host, second, context);
 		expect(revision.value).toBe("new");
-		expect({ seen, settled: runtime.runs(host).get("@test/a") }).toEqual({
-			seen: digestsOf(first).get("@test/a"),
-			settled: digestsOf(second).get("@test/a"),
+		expect({ seen, settled: runtime.runs(host).get("a") }).toEqual({
+			seen: digestsOf(first).get("a"),
+			settled: digestsOf(second).get("a"),
 		});
 		await host.close(context);
 	});
@@ -240,10 +240,10 @@ describe("required roots at load (slice 12 §1)", () => {
 		expect(error).toBeInstanceOf(PluginError);
 		const failure = error as PluginError;
 		expect(failure.message).toMatch(
-			/^required plugin failed at load: "@test\/broken": plugin "@test\/broken": its worker facet failed to build/,
+			/^required plugin failed at load: "broken": plugin "broken": its worker facet failed to build/,
 		);
-		expect(failure.required.map(({ plugin }) => plugin)).toEqual(["@test/broken"]);
-		expect(failure.failed.map(({ plugin }) => plugin).sort()).toEqual(["@test/broken", "@test/flaky"]);
+		expect(failure.required.map(({ plugin }) => plugin)).toEqual(["broken"]);
+		expect(failure.failed.map(({ plugin }) => plugin).sort()).toEqual(["broken", "flaky"]);
 		// The load settled: the required root's other plugin is loaded.
 		expect(await label(host, "core")).toBe("core");
 		await host.close(context);
@@ -258,7 +258,7 @@ describe("required roots at load (slice 12 §1)", () => {
 			{ kind: "worker", core: [], scripts: await shipped(user), modules: HOST_PACKAGES },
 			context,
 		);
-		expect(report.failed.map(({ plugin }) => plugin)).toEqual(["@test/flaky"]);
+		expect(report.failed.map(({ plugin }) => plugin)).toEqual(["flaky"]);
 		await host.close(context);
 	});
 });

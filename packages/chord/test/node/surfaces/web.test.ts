@@ -83,7 +83,7 @@ describe("the base bundle and the page", () => {
 		const urls = urlsOf(html);
 		expect(urls).toEqual([
 			`/_chord/web/base.${app.web!.base}.css`,
-			expect.stringMatching(/^\/_chord\/web\/plugin\/@test~notes\.[0-9a-f]+\.[0-9a-f]{16}\.css$/),
+			expect.stringMatching(/^\/_chord\/web\/plugin\/notes\.[0-9a-f]+\.[0-9a-f]{16}\.css$/),
 			expect.stringMatching(/^\/_chord\/web\/plugins\.[0-9a-f]{16}\.js$/),
 			`/_chord/web/base.${app.web!.base}.js`,
 		]);
@@ -149,19 +149,17 @@ describe("plugin scripts", () => {
 		expect(set.base).toBe(app.web!.base);
 		expect(set.plugins).toEqual([
 			{
-				name: "@test/notes",
+				name: "notes",
 				digest: expect.stringMatching(/^[0-9a-f]+$/),
-				url: `/_chord/web/plugin/@test~notes.${set.plugins[0]!.digest}.js`,
+				url: `/_chord/web/plugin/notes.${set.plugins[0]!.digest}.js`,
 				css: expect.stringMatching(
-					new RegExp(`^/_chord/web/plugin/@test~notes\\.${set.plugins[0]!.digest}\\.[0-9a-f]{16}\\.css$`),
+					new RegExp(`^/_chord/web/plugin/notes\\.${set.plugins[0]!.digest}\\.[0-9a-f]{16}\\.css$`),
 				),
 			},
 		]);
 		const script = (await send(port, "GET", set.plugins[0]!.url, { headers })).body.toString();
 		expect(
-			script.startsWith(
-				`chordFacet("@test/notes","${set.plugins[0]!.digest}",(function (require, module, exports) {`,
-			),
+			script.startsWith(`chordFacet("notes","${set.plugins[0]!.digest}",(function (require, module, exports) {`),
 		).toBe(true);
 		expect(script).not.toMatch(/\beval\(|new Function/);
 		const combined = (await send(port, "GET", set.combined, { headers })).body.toString();
@@ -183,13 +181,13 @@ describe("plugin scripts", () => {
 		const headers = await owner(app);
 		const asset = setOf(await app.host.get(WebScripts, {}, context));
 		const script = (
-			await send(port, "GET", asset.plugins.find(({ name }) => name === "@test/pictured")!.url, { headers })
+			await send(port, "GET", asset.plugins.find(({ name }) => name === "pictured")!.url, { headers })
 		).body.toString();
 		const url = /"(\/_chord\/web\/assets\/icon-[^"]+)"/.exec(script)![1]!;
 		await writeFile(join(root, "pictured", "web.ts"), "export default {");
 		for (let round = 0; round < 6; round++) {
 			await writeFile(join(root, "notes", "notes.css"), `.notes { order: ${round}; }`);
-			while (!app.plugins.state.value.dirty.includes("@test/notes"))
+			while (!app.plugins.state.value.dirty.includes("notes"))
 				await new Promise((resolve) => setTimeout(resolve, 10));
 			await app.applyChanges(context);
 		}
@@ -203,15 +201,14 @@ describe("plugin scripts", () => {
 		const scripts = await app.host.get(WebScripts, {}, context);
 		const before = setOf(scripts);
 		await writeFile(join(root, "notes", "notes.css"), ".notes { color: var(--fg); }");
-		while (!app.plugins.state.value.dirty.includes("@test/notes"))
-			await new Promise((resolve) => setTimeout(resolve, 10));
+		while (!app.plugins.state.value.dirty.includes("notes")) await new Promise((resolve) => setTimeout(resolve, 10));
 		const result = await app.applyChanges(context);
 		expect(result.steps.map(({ name }) => name)).toEqual(["server", "web"]);
 		expect(result.steps[1]!.hosts).toEqual([
 			{
 				kind: "reloaded",
 				host: "web",
-				report: { plugins: { added: [], changed: ["@test/notes"], removed: [] }, failed: [], objects: [] },
+				report: { plugins: { added: [], changed: ["notes"], removed: [] }, failed: [], objects: [] },
 			},
 		]);
 		const after = setOf(scripts);
@@ -240,8 +237,7 @@ describe("a rollout publishes only what changed (ERNDL-1064)", () => {
 		dir = "notes",
 	) {
 		for (const [file, text] of Object.entries(files)) await writeFile(join(root, dir, file), text);
-		while (!app.plugins.state.value.dirty.includes(`@test/${dir}`))
-			await new Promise((resolve) => setTimeout(resolve, 10));
+		while (!app.plugins.state.value.dirty.includes(`${dir}`)) await new Promise((resolve) => setTimeout(resolve, 10));
 	}
 
 	/** Waits until the plugin set changed. */
@@ -302,11 +298,11 @@ describe("a rollout publishes only what changed (ERNDL-1064)", () => {
 		const scripts = await app.host.get(WebScripts, {}, context);
 		const first = setOf(scripts);
 		await edit(app, root, plugin("b"));
-		expect(webReport(await app.applyChanges(context)).plugins.changed).toEqual(["@test/notes"]);
+		expect(webReport(await app.applyChanges(context)).plugins.changed).toEqual(["notes"]);
 		const second = setOf(scripts);
 		expect(second.plugins[0]!.digest).not.toBe(first.plugins[0]!.digest);
 		await edit(app, root, plugin("b", ".notes { color: rad; }"));
-		expect(webReport(await app.applyChanges(context)).plugins.changed).toEqual(["@test/notes"]);
+		expect(webReport(await app.applyChanges(context)).plugins.changed).toEqual(["notes"]);
 		const third = setOf(scripts);
 		expect(third.plugins[0]!.css).not.toBe(second.plugins[0]!.css);
 		scripts.release();
@@ -325,7 +321,7 @@ describe("a rollout publishes only what changed (ERNDL-1064)", () => {
 		};
 		expect(await icon()).toBe("<svg>one</svg>");
 		await edit(app, root, { "icon.svg": "<svg>two</svg>" });
-		expect(webReport(await app.applyChanges(context)).plugins.changed).toEqual(["@test/notes"]);
+		expect(webReport(await app.applyChanges(context)).plugins.changed).toEqual(["notes"]);
 		expect(await icon()).toBe("<svg>two</svg>");
 		scripts.release();
 		await app.close(context);
@@ -341,7 +337,7 @@ describe("a rollout publishes only what changed (ERNDL-1064)", () => {
 		for (let round = 0; round < 2; round++) {
 			const report = webReport(await app.applyChanges(context));
 			expect(report.plugins).toEqual({ added: [], changed: [], removed: [] });
-			expect(report.failed.map(({ plugin }) => plugin)).toEqual(["@test/other"]);
+			expect(report.failed.map(({ plugin }) => plugin)).toEqual(["other"]);
 		}
 		expect(setOf(scripts)).toBe(before);
 		expect(gets.mock.calls.filter(([type]) => type.name === "chord.web.current")).toEqual([]);
@@ -355,14 +351,14 @@ describe("a rollout publishes only what changed (ERNDL-1064)", () => {
 	it("publishes a plugin added and a plugin removed (Opus)", async () => {
 		const { app, root } = await webApp({ plugins: { notes: plugin("a") } });
 		const scripts = await app.host.get(WebScripts, {}, context);
-		await writePlugin(root, "other", "@test/other", plugin("o"));
+		await writePlugin(root, "other", plugin("o"));
 		await setChanged(app);
-		expect(webReport(await app.applyChanges(context)).plugins.added).toEqual(["@test/other"]);
-		expect(setOf(scripts).plugins.map(({ name }) => name)).toEqual(["@test/notes", "@test/other"]);
+		expect(webReport(await app.applyChanges(context)).plugins.added).toEqual(["other"]);
+		expect(setOf(scripts).plugins.map(({ name }) => name)).toEqual(["notes", "other"]);
 		await rm(join(root, "notes"), { recursive: true });
 		await setChanged(app);
-		expect(webReport(await app.applyChanges(context)).plugins.removed).toEqual(["@test/notes"]);
-		expect(setOf(scripts).plugins.map(({ name }) => name)).toEqual(["@test/other"]);
+		expect(webReport(await app.applyChanges(context)).plugins.removed).toEqual(["notes"]);
+		expect(setOf(scripts).plugins.map(({ name }) => name)).toEqual(["other"]);
 		scripts.release();
 		await app.close(context);
 	});

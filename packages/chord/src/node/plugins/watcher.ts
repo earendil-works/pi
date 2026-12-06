@@ -2,8 +2,9 @@
 // base code, `node_modules` and `.git` never watched (a directory appearing later gets its watch), marks what changed
 // and never applies it. A changed file dirties every plugin whose facets used it (read or copied; changes during a
 // build are matched against what it then says it used; a directory removed or replaced dirties what was used beneath
-// it), whose directory contains it or which is a single-file plugin of it; a plugin's changed `package.json` asks for
-// an install (a discovery that finds its bytes changed asks for it too); a plugin directory, a facet file or a
+// it), whose directory contains it or which is a single-file plugin of it; a changed `package.json` a plugin's
+// dependencies come from (or its install top's) asks for that plugin's install (a discovery that finds its bytes
+// changed asks for it too); a plugin directory, a facet file or a
 // single-file plugin's file added or removed asks for discovery again, after which the builds that copied a file of a
 // plugin directory gone are marked (`markReaders`); every build discovers again in full anyway (D191: whatever
 // discovery would find, a build finds). Base code is compared, not latched: `base` (the app restarts its hosts) names
@@ -50,6 +51,7 @@ import {
 	installedRoot,
 	type Plugin,
 	type PluginRoot,
+	SOURCE_FOLDER,
 	samePlugin,
 } from "./discover.ts";
 import { type DirectoryState, Fingerprints, type Listed, type Look, listedWithout, UNLISTED } from "./fingerprints.ts";
@@ -234,9 +236,9 @@ export class PluginWatcher extends Source {
 	know(discovery: Discovery, seen: DiscoverySnapshot | undefined): void {
 		// A discovery ending after the close (its apply abandoned) leaves nothing: no marks, nothing held.
 		if (this.#closed) return;
-		// A plugin that builds otherwise now (its files moved, another root wins it: `samePlugin`) is dirty; a directory
-		// plugin whose `package.json` has other bytes asks for an install (its dependencies may have changed). A single-file
-		// plugin has no manifest to install from: one that was a directory plugin loses its install mark.
+		// A plugin that builds otherwise now (its files moved, another root wins it: `samePlugin`) is dirty; a plugin whose
+		// `package.json` has other bytes asks for an install (its dependencies may have changed). One without a
+		// `package.json` has nothing to install from: it loses its install mark.
 		const generation = this.#generation++;
 		const previous = this.#plugins;
 		const plugins = new Map(discovery.plugins.map((plugin) => [plugin.name, plugin]));
@@ -244,8 +246,10 @@ export class PluginWatcher extends Source {
 			const before = previous.get(plugin.name);
 			if (before === undefined) continue;
 			if (!samePlugin(before, plugin)) this.#dirty.set(plugin.name, generation);
-			if (plugin.layout !== "directory") this.#install.delete(plugin.name);
-			else if (before.layout === "directory" && before.manifest !== plugin.manifest) this.#install.add(plugin.name);
+			if (plugin.package === undefined) this.#install.delete(plugin.name);
+			else if (before.package !== undefined && before.package.hash !== plugin.package.hash) {
+				this.#install.add(plugin.name);
+			}
 		}
 		// A facet no longer discovered (its plugin gone, or only its file): what its builds used no longer dirties anything.
 		const facets = facetKeys(discovery);
@@ -253,20 +257,23 @@ export class PluginWatcher extends Source {
 		this.#discovery = discovery;
 		this.#plugins = plugins;
 		if (seen !== undefined && this.#set === seen.set) this.#set = 0;
-		// A removed plugin has nothing to install (its directory went, its package.json with it).
+		// A removed plugin has nothing to install.
 		for (const name of this.#install) if (!plugins.has(name)) this.#install.delete(name);
-		// A plugin directory linked from outside the roots: a tree of its own (a symlink is not followed).
-		const linked = discovery.plugins.filter(
-			({ dir, root, layout }) =>
-				layout === "directory" &&
-				!ignored(dir) &&
-				!this.#installedRoots.has(root) &&
-				!this.#roots.some((each) => inside(each, dir)),
+		// A plugin's repository linked from outside the roots: a tree of its own (a symlink is not followed).
+		const linked = new Set(
+			discovery.plugins
+				.filter(
+					({ repo, root, layout }) =>
+						layout === "directory" &&
+						!ignored(repo) &&
+						!this.#installedRoots.has(root) &&
+						!this.#roots.some((each) => each === repo || inside(each, repo)),
+				)
+				.map(({ repo }) => repo),
 		);
-		for (const { dir } of linked) this.#watchTree(dir);
+		for (const repo of linked) this.#watchTree(repo);
 		for (const tree of this.#trees) {
-			const kept =
-				this.#roots.includes(tree) || this.#baseDirs.includes(tree) || linked.some((each) => each.dir === tree);
+			const kept = this.#roots.includes(tree) || this.#baseDirs.includes(tree) || linked.has(tree);
 			if (!kept) this.#unwatchTree(tree);
 		}
 		this.#changed();
@@ -395,10 +402,16 @@ export class PluginWatcher extends Source {
 		this.#changed();
 	}
 
-	/** Plugin `name`'s dependencies were installed: its install mark clears and it is dirty (its packages changed). */
-	installed(name: string): void {
-		this.#install.delete(name);
-		this.#dirty.set(name, this.#generation++);
+	/**
+	 * The dependencies of plugins `names` (those sharing one install top) were installed: their install marks clear and
+	 * they are dirty (their packages changed).
+	 */
+	installed(names: readonly string[]): void {
+		const generation = this.#generation++;
+		for (const name of names) {
+			this.#install.delete(name);
+			this.#dirty.set(name, generation);
+		}
 		this.#changed();
 	}
 
@@ -815,27 +828,33 @@ export class PluginWatcher extends Source {
 	}
 
 	/**
-	 * A change under a root, at `generation`: in a plugin's directory, it dirties that plugin (and asks for an install
-	 * for its `package.json`, for discovery for a facet file at its top); a single-file
-	 * plugin's file dirties it (and asks for discovery when it is gone); elsewhere under a root (a directory or a
-	 * single-file plugin's file added or removed, a directory that is no plugin yet), discovery; every plugin whose
-	 * facets read the file is dirty too. Whether it marked anything.
+	 * A change under a root, at `generation`: a `package.json` plugins' dependencies come from (or their install top's)
+	 * asks for their install; in a plugin's directory, it dirties that plugin (and asks for discovery for a facet file
+	 * at its top or in its `src/`); a single-file plugin's file dirties it (and asks for discovery when it is gone);
+	 * elsewhere under a root (a directory or a single-file plugin's file added or removed, a directory that is no plugin
+	 * yet, a repository's `package.json`), discovery; every plugin whose facets read the file is dirty too. Whether it
+	 * marked anything.
 	 */
 	#markPlugin(path: string, generation: number): boolean {
 		let marked = true;
+		// Their metadata: every build discovers again (D191).
+		const installs = this.#discovery.plugins.filter(
+			({ package: own }) =>
+				own !== undefined && (path === join(own.dir, "package.json") || path === join(own.top, "package.json")),
+		);
+		for (const { name } of installs) this.#install.add(name);
 		const plugin = this.#discovery.plugins.find((each) => owns(each, path));
 		if (plugin === undefined) {
 			// A root itself (made again) or anything under one.
 			if (this.#roots.some((root) => root === path || inside(root, path))) this.#set = generation;
-			else marked = false;
+			else marked = installs.length > 0;
 		} else if (plugin.layout === "file") {
 			if (!existsSync(path)) this.#set = generation;
 			this.#dirty.set(plugin.name, generation);
-		} else if (path === join(plugin.dir, "package.json")) {
-			// Its metadata: every build discovers again (D191).
-			this.#install.add(plugin.name);
-		} else {
-			if (path === plugin.dir || (dirname(path) === plugin.dir && this.#isFacetFile(basename(path)))) {
+		} else if (!installs.includes(plugin)) {
+			const source = join(plugin.dir, SOURCE_FOLDER);
+			const top = dirname(path) === plugin.dir || dirname(path) === source;
+			if (path === plugin.dir || path === source || (top && this.#isFacetFile(basename(path)))) {
 				this.#set = generation;
 			}
 			this.#dirty.set(plugin.name, generation);

@@ -31,7 +31,7 @@ export type ReloadApp = Awaited<ReturnType<typeof testApp>>;
 export const TIMEOUTS = { closeTimeout: 2000, readyTimeout: 5000, reloadDrainTimeout: 1000 } as const;
 
 /**
- * Starts the suite's app with `plugins` (directory name to files; each plugin is `@test/<dir>`) and project workers;
+ * Starts the suite's app with `plugins` (directory name to files; each plugin is `<dir>`) and project workers;
  * `entry` is the base bundle's entry (the suite's by default), `port` and `dataDir` fixed for a restart, `timeouts` the
  * hosts' (`TIMEOUTS` by default).
  */
@@ -91,8 +91,8 @@ export async function editAndApply(
  * discovered yet, the plugin set changed).
  */
 export async function edit(app: ReloadApp, dir: string, files: Readonly<Record<string, string>>): Promise<void> {
-	await writePlugin(app.root, dir, `@test/${dir}`, files);
-	const name = `@test/${dir}`;
+	await writePlugin(app.root, dir, files);
+	const name = `${dir}`;
 	const marked = (): boolean => app.app.plugins.state.value.dirty.includes(name) || app.app.plugins.state.value.set;
 	await poll(marked, `${name} marked`);
 }

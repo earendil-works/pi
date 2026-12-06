@@ -4,7 +4,7 @@
 // to pages by Chord's web surface (server.ts) and evaluated there with the page's (src/hosts/web/main.tsx). TUI facets
 // stay in p2's own bundle (bundles.ts).
 
-import { cpSync, existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -86,7 +86,8 @@ export type P2Plugins = { readonly plugins: Plugins; readonly directory: string;
 /**
  * p2's plugins: every plugin of plugins/, or exactly `selection` (tests), and every plugin of the user root `user`
  * (after them: a built-in wins a name, the clash reported). A selection is a copy of plugins/ in which the other
- * plugins keep only their non-facet files: their contracts stay importable, their facets are gone.
+ * plugins keep only their non-facet files (their contracts stay importable, their facets are gone), its `package.json`
+ * listing the selection: the copy is one repository, whose other folders hold files, no plugins.
  */
 export function createP2Plugins(
 	selection: readonly string[] | undefined,
@@ -121,7 +122,7 @@ export function createP2Plugins(
 	};
 }
 
-/** A copy of plugins/ with only `selection`'s facet files (see `createP2Plugins`). */
+/** A copy of plugins/ with only `selection`'s facet files, listing them (see `createP2Plugins`). */
 function selectedCopy(selection: readonly string[]): string {
 	const listing = listPlugins(PLUGINS_DIRECTORY);
 	selectPlugins(listing, selection);
@@ -134,5 +135,6 @@ function selectedCopy(selection: readonly string[]): string {
 			return !/^(server|worker|web|tui)\.tsx?$/.test(file);
 		},
 	});
+	writeFileSync(join(directory, "package.json"), JSON.stringify({ chord: { plugins: selection } }));
 	return directory;
 }

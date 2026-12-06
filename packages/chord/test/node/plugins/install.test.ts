@@ -1,7 +1,8 @@
-// Tests of installing (slice 7c §5, slice 12 §2, §5): the npm arguments, run in the plugin's real directory, the command
-// overridable; a failure and an abort reject; git dependencies with a ref, a plugin inside a repository of several
-// reached by path; plugins installed from git and npm (a package's chord.plugins manifest, the refusals, claims and
-// cleanup). Git repositories and tarballs are local: no network.
+// Tests of installing (slice 7c §5, slice 12 §2, §5; decision "A plugin is a folder of a repository"): the npm
+// arguments, run at the package's install top (once for the plugins sharing it), the command overridable; a failure
+// and an abort reject; git dependencies with a ref, a plugin inside a repository of several reached by path;
+// repositories installed from git and npm (chord.plugins, scope folders, the refusals, claims and cleanup). Git
+// repositories and tarballs are local: no network.
 
 import { execFileSync } from "node:child_process";
 import { mkdir, readdir, readFile, realpath, symlink, utimes } from "node:fs/promises";
@@ -30,13 +31,7 @@ describe("installDependencies", () => {
 		const tools = await tempRoot();
 		const elsewhere = await tempRoot();
 		const root = await tempRoot();
-		const dir = await writePlugin(
-			elsewhere,
-			"deps",
-			"@test/deps",
-			{ "worker.ts": "" },
-			{ dependencies: { a: "1.0.0" } },
-		);
+		const dir = await writePlugin(elsewhere, "deps", { "worker.ts": "" }, { dependencies: { a: "1.0.0" } });
 		await symlink(dir, join(root, "deps"));
 		const { plugins } = await discoverPlugins([root], { kinds: KINDS }, context);
 		await installDependencies(plugins[0]!, context, { npmCommand: await fakeNpm(tools, 0) });
@@ -46,16 +41,37 @@ describe("installDependencies", () => {
 		});
 	});
 
+	it("runs once at a workspace top for its members; a plugin without a package.json has nothing to install", async () => {
+		const tools = await tempRoot();
+		const root = await tempRoot();
+		await writeFiles(join(root, "suite"), {
+			"package.json": JSON.stringify({ workspaces: ["packages/*"], chord: { plugins: ["packages/*"] } }),
+			"packages/polls/package.json": JSON.stringify({ dependencies: { a: "1.0.0" } }),
+			"packages/polls/worker.ts": "",
+		});
+		await writeFiles(join(root, "bare"), { "worker.ts": "" });
+		const { plugins } = await discoverPlugins([root], { kinds: KINDS }, context);
+		const polls = plugins.find(({ name }) => name === "suite/packages/polls")!;
+		await installDependencies(polls, context, { npmCommand: await fakeNpm(tools, 0) });
+		expect(JSON.parse(await readFile(join(tools, "record.json"), "utf8")).cwd).toBe(
+			join(await realpath(root), "suite"),
+		);
+		const bare = plugins.find(({ name }) => name === "bare")!;
+		expect(await rejection(installDependencies(bare, context))).toMatchObject({
+			message: 'plugin "bare" has no package.json',
+		});
+	});
+
 	it("rejects with the command's output when it fails, and when the context aborts", async () => {
 		const tools = await tempRoot();
 		const root = await tempRoot();
-		await writePlugin(root, "deps", "@test/deps", {});
+		await writePlugin(root, "deps", { "worker.ts": "" });
 		const { plugins } = await discoverPlugins([root], { kinds: KINDS }, context);
 		const plugin = plugins[0]!;
 		expect(
 			await rejection(installDependencies(plugin, context, { npmCommand: await fakeNpm(tools, 1) })),
 		).toMatchObject({
-			message: expect.stringMatching(/^plugin "@test\/deps": .* install failed \(exit 1\): npm said no$/),
+			message: expect.stringMatching(/^plugin "deps": .* install failed \(exit 1\): npm said no$/),
 		});
 		const { context: aborted, cancel } = withCancel(context);
 		const running = installDependencies(plugin, aborted, { npmCommand: await fakeNpm(tools, 0, 5_000) });
@@ -68,7 +84,7 @@ describe("installDependencies", () => {
 async function workerOf(root: string, name: string): Promise<string> {
 	const { plugins } = await discoverPlugins([root], { kinds: KINDS }, context);
 	const plugin = plugins.find((each) => each.name === name)!;
-	const options = { hostPackages: ["@earendil-works/chord"], platform: "node", plugins } as const;
+	const options = { hostPackages: ["@earendil-works/chord"], platform: "node" } as const;
 	const built = await buildFacet(plugin, "worker", options, context);
 	if (built.kind === "failed") throw new Error(built.errors.join("\n"));
 	return built.source;
@@ -96,13 +112,12 @@ describe("installDependencies: git dependencies (slice 12 §2)", () => {
 			await writePlugin(
 				root,
 				"stats",
-				"@test/stats",
 				{ "worker.ts": 'import { label } from "@bob/notes";\nexport default { setup: () => label };' },
 				{ dependencies: { "@bob/notes": `git+${first.url}#${first.commit}` } },
 			);
 			const { plugins } = await discoverPlugins([root], { kinds: KINDS }, context);
 			await installDependencies(plugins[0]!, context);
-			const source = await workerOf(root, "@test/stats");
+			const source = await workerOf(root, "stats");
 			expect(source).toContain("notes at v1");
 			expect(source).not.toContain("notes at v2");
 		},
@@ -128,7 +143,6 @@ describe("installDependencies: git dependencies (slice 12 §2)", () => {
 			await writePlugin(
 				root,
 				"stats",
-				"@test/stats",
 				{
 					"worker.ts":
 						'import { label } from "@bob/plugins/notes/contract.ts";\nexport default { setup: () => label };',
@@ -137,7 +151,7 @@ describe("installDependencies: git dependencies (slice 12 §2)", () => {
 			);
 			const { plugins } = await discoverPlugins([root], { kinds: KINDS }, context);
 			await installDependencies(plugins[0]!, context);
-			expect(await workerOf(root, "@test/stats")).toContain("notes inside a repository of several");
+			expect(await workerOf(root, "stats")).toContain("notes inside a repository of several");
 		},
 	);
 });
@@ -153,37 +167,58 @@ describe("installPlugin (slice 12 §5)", () => {
 		const tools = await tempRoot();
 		const npmCommand = await fakeNpm(tools, 0);
 		expect(
-			await installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, context, { npmCommand }),
-		).toEqual(["@bob/hello"]);
+			await installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, context, {
+				npmCommand,
+				kinds: KINDS,
+			}),
+		).toEqual(["hello"]);
 		expect(JSON.parse(await readFile(join(tools, "record.json"), "utf8")).cwd).toBe(
 			await realpath(join(root, "hello")),
 		);
 		// No updating in place.
 		expect(
-			await rejection(installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, context, { npmCommand })),
+			await rejection(
+				installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, context, { npmCommand, kinds: KINDS }),
+			),
 		).toMatchObject({
 			message: `installPlugin: ${join(root, "hello")} exists already`,
 		});
 	});
 
-	it("clones a repository of several plugins (its subdirectories), pinned to a commit", async () => {
+	it("clones a repository of several plugins (its chord.plugins), pinned to a commit; installs their one package.json once", async () => {
 		const first = await gitRepository(
 			"bob-plugins",
 			{
-				"notes/package.json": JSON.stringify({ name: "@bob/notes" }),
-				"search/package.json": JSON.stringify({ name: "@bob/search" }),
+				"package.json": JSON.stringify({ dependencies: { a: "1.0.0" }, chord: { plugins: ["notes", "search"] } }),
+				"notes/worker.ts": "",
+				"search/worker.ts": "",
 			},
 			"v1",
 		);
-		await gitRepository("bob-plugins", { "later/package.json": JSON.stringify({ name: "@bob/later" }) }, "v2", first);
+		await gitRepository("bob-plugins", { "later/worker.ts": "" }, "v2", first);
 		const root = await tempRoot();
 		const tools = await tempRoot();
 		const names = await installPlugin({ kind: "git", git: first.url, ref: first.commit }, root, context, {
 			npmCommand: await fakeNpm(tools, 0),
+			kinds: KINDS,
 		});
-		expect([...names].sort()).toEqual(["@bob/notes", "@bob/search"]);
+		expect([...names].sort()).toEqual(["bob-plugins/notes", "bob-plugins/search"]);
+		expect(JSON.parse(await readFile(join(tools, "record.json"), "utf8")).cwd).toBe(
+			await realpath(join(root, "bob-plugins")),
+		);
 		const { plugins } = await discoverPlugins([root], { kinds: KINDS }, context);
-		expect(plugins.map(({ name }) => name)).toEqual(["@bob/notes", "@bob/search"]);
+		expect(plugins.map(({ name }) => name)).toEqual(["bob-plugins/notes", "bob-plugins/search"]);
+	});
+
+	it("refuses to install into a root that is one repository", async () => {
+		const repository = await gitRepository("hello", { "worker.ts": "" }, "v1");
+		const root = await tempRoot();
+		await writeFiles(root, { "package.json": JSON.stringify({ chord: { plugins: ["*"] } }) });
+		expect(
+			await rejection(installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, context)),
+		).toMatchObject({
+			message: `installPlugin: ${root} is one repository (its package.json lists its plugins)`,
+		});
 	});
 
 	it("installs an npm package (here a local tarball) into <root>/<name>", async () => {
@@ -201,6 +236,7 @@ describe("installPlugin (slice 12 §5)", () => {
 			{ kind: "npm", npm: "@bob/clock", version: `file:${join(source, packed)}` },
 			root,
 			context,
+			{ kinds: KINDS },
 		);
 		expect(names).toEqual(["@bob/clock"]);
 		expect(JSON.parse(await readFile(join(root, "@bob", "clock", "package.json"), "utf8"))).toMatchObject({
@@ -237,24 +273,24 @@ describe("installPlugin (slice 12 §5)", () => {
 		const root = await tempRoot();
 		const npmCommand = [process.execPath, script];
 		expect(
-			await installPlugin({ kind: "npm", npm: "@bob/clock", version: "1.2.0" }, root, context, { npmCommand }),
+			await installPlugin({ kind: "npm", npm: "@bob/clock", version: "1.2.0" }, root, context, {
+				npmCommand,
+				kinds: KINDS,
+			}),
 		).toEqual(["@bob/clock"]);
 		expect(JSON.parse(await readFile(join(root, "@bob", "clock", "package.json"), "utf8"))).toMatchObject({
 			version: "1.2.0",
 		});
 	});
 
-	it("installs exactly the folders a package's chord.plugins lists", async () => {
+	it("installs exactly the folders a repository's chord.plugins lists", async () => {
 		const repository = await gitRepository(
 			"bob-plugins",
 			{
-				"package.json": JSON.stringify({
-					name: "@bob/plugins",
-					chord: { plugins: ["plugins/*", "!plugins/draft"] },
-				}),
-				"plugins/notes/package.json": JSON.stringify({ name: "@bob/notes" }),
-				"plugins/draft/package.json": JSON.stringify({ name: "@bob/draft" }),
-				"tools/package.json": JSON.stringify({ name: "@bob/tools" }),
+				"package.json": JSON.stringify({ chord: { plugins: ["plugins/*", "!plugins/draft"] } }),
+				"plugins/notes/worker.ts": "",
+				"plugins/draft/worker.ts": "",
+				"tools/worker.ts": "",
 			},
 			"v1",
 		);
@@ -262,12 +298,13 @@ describe("installPlugin (slice 12 §5)", () => {
 		const tools = await tempRoot();
 		const names = await installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, context, {
 			npmCommand: await fakeNpm(tools, 0),
+			kinds: KINDS,
 		});
-		expect(names).toEqual(["@bob/notes"]);
+		expect(names).toEqual(["bob-plugins/plugins/notes"]);
 	});
 
 	it("refuses a ref, a repository and a package name an option could hide in (Sol P1)", async () => {
-		const repository = await gitRepository("hello", { "package.json": JSON.stringify({ name: "@bob/hello" }) }, "v1");
+		const repository = await gitRepository("hello", { "package.json": "{}", "worker.ts": "" }, "v1");
 		const root = await tempRoot();
 		const marker = join(root, "..", "upload-pack-ran");
 		for (const source of [
@@ -288,25 +325,27 @@ describe("installPlugin (slice 12 §5)", () => {
 	it("refuses a plugin name another root has, and leaves nothing behind (Opus M4)", async () => {
 		const first = await tempRoot();
 		const root = await tempRoot();
-		await writePlugin(first, "zeta", "@test/same", {});
-		const repository = await gitRepository("alpha", { "package.json": JSON.stringify({ name: "@test/same" }) }, "v1");
+		await writePlugin(first, "alpha", { "worker.ts": "" });
+		const repository = await gitRepository("alpha", { "worker.ts": "" }, "v1");
 		const roots = [first, root];
 		expect(
-			await rejection(installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, context, { roots })),
+			await rejection(
+				installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, context, { roots, kinds: KINDS }),
+			),
 		).toMatchObject({
-			message: `installPlugin: plugin "@test/same" is in ${join(await realpath(first), "zeta")} already`,
+			message: `installPlugin: plugin "alpha" is in ${join(await realpath(first), "alpha")} already`,
 		});
 		expect(await readdir(root)).toEqual([]);
 	});
 
 	it("claims its directory first: of two concurrent installs one wins, the other removes nothing of it (Sol)", async () => {
-		const repository = await gitRepository("hello", { "package.json": JSON.stringify({ name: "@bob/hello" }) }, "v1");
+		const repository = await gitRepository("hello", { "package.json": "{}", "worker.ts": "" }, "v1");
 		const root = await tempRoot();
 		const tools = await tempRoot();
 		const npmCommand = await fakeNpm(tools, 0);
 		const both = await Promise.allSettled([
-			installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, context, { npmCommand }),
-			installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, context, { npmCommand }),
+			installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, context, { npmCommand, kinds: KINDS }),
+			installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, context, { npmCommand, kinds: KINDS }),
 		]);
 		expect(both.map((each) => each.status).sort()).toEqual(["fulfilled", "rejected"]);
 		expect(both.find((each) => each.status === "rejected")).toMatchObject({
@@ -329,7 +368,7 @@ describe("installPlugin (slice 12 §5)", () => {
 	});
 
 	it("removes staging directories an install crashed out of, once an hour old (Opus N6)", async () => {
-		const repository = await gitRepository("hello", { "package.json": JSON.stringify({ name: "@bob/hello" }) }, "v1");
+		const repository = await gitRepository("hello", { "package.json": "{}", "worker.ts": "" }, "v1");
 		const root = await tempRoot();
 		await mkdir(join(root, ".chord-install-old"));
 		await mkdir(join(root, ".chord-install-recent"));
@@ -338,6 +377,7 @@ describe("installPlugin (slice 12 §5)", () => {
 		const tools = await tempRoot();
 		await installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, context, {
 			npmCommand: await fakeNpm(tools, 0),
+			kinds: KINDS,
 		});
 		expect((await readdir(root)).sort()).toEqual([".chord-install-recent", "hello"]);
 	});
@@ -348,7 +388,9 @@ describe("installPlugin (slice 12 §5)", () => {
 		expect(
 			await rejection(installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, context)),
 		).toMatchObject({
-			message: expect.stringMatching(/^installPlugin: .*empty: no package\.json$/),
+			message: expect.stringMatching(
+				/^installPlugin: .*empty: no plugin found: list your plugins in chord\.plugins$/,
+			),
 		});
 		expect(await readdir(root)).toEqual([]);
 	});

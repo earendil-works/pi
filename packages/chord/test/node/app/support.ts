@@ -110,8 +110,7 @@ export async function startTestApp<P extends Principal>(
 	const dataDir = options.dataDir ?? join(base, "data");
 	const root = options.root ?? join(base, "plugins");
 	await writeFiles(root, { ".keep": "" });
-	for (const [dir, files] of Object.entries(options.plugins ?? {}))
-		await writePlugin(root, dir, `@test/${dir}`, files);
+	for (const [dir, files] of Object.entries(options.plugins ?? {})) await writePlugin(root, dir, files);
 	await settleFileEvents();
 	const errors: unknown[] = [];
 	const app = await startServer<P>(

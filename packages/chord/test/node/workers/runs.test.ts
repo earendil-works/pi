@@ -18,7 +18,7 @@ type Fixture = Readonly<Record<string, string>>;
 async function scriptsOf(fixtures: Fixture): Promise<readonly PluginScript[]> {
 	const root = await tempRoot();
 	for (const [dir, source] of Object.entries(fixtures)) {
-		await writePlugin(root, dir, `@test/${dir}`, { "worker.ts": source });
+		await writePlugin(root, dir, { "worker.ts": source });
 	}
 	const plugins = createPlugins({ roots: [root], kinds: KINDS, onError: () => {} }, context);
 	const scripts = await plugins.scripts("worker", context);
@@ -43,8 +43,8 @@ describe("a start set", () => {
 	it("keeps the digests and failed builds only, and equals the set it was made of", async () => {
 		const scripts = await scriptsOf({ p: P1, q: Q, broken: BROKEN });
 		const start = startSetOf(scripts);
-		expect([...start.digests.keys()].sort()).toEqual(["@test/p", "@test/q"]);
-		expect([...start.failed].map((build) => build.plugin)).toEqual(["@test/broken"]);
+		expect([...start.digests.keys()].sort()).toEqual(["p", "q"]);
+		expect([...start.failed].map((build) => build.plugin)).toEqual(["broken"]);
 		expect(sameStart(start, scripts)).toBe(true);
 	});
 

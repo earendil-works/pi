@@ -31,7 +31,7 @@ async function scriptsOf(
 ): Promise<readonly PluginScript[]> {
 	const root = await tempRoot();
 	await cp(PLUGINS, root, { recursive: true });
-	for (const [dir, files] of Object.entries(more)) await writePlugin(root, dir, `@test/${dir}`, files);
+	for (const [dir, files] of Object.entries(more)) await writePlugin(root, dir, files);
 	const kinds = { worker: { platform: "node", hostPackages: ["@earendil-works/chord"] } } as const;
 	const plugins = createPlugins({ roots: [root], kinds, onError: () => {} }, context);
 	const scripts = await plugins.scripts("worker", context);
@@ -164,7 +164,7 @@ describe("the worker's side", () => {
 		}));
 		const { child, control } = started({ catchLoad: true }, required);
 		await until(() => control.some(({ kind }) => kind === "ready"));
-		expect(loadedIn(control)).toEqual({ added: ["@test/notes"], failed: ["@test/broken"], runs: ["@test/notes"] });
+		expect(loadedIn(control)).toEqual({ added: ["notes"], failed: ["broken"], runs: ["notes"] });
 		child.send({ kind: "shutdown" });
 		await child.exited;
 	});
