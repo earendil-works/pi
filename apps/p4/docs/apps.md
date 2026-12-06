@@ -200,7 +200,7 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
 
 ## Don't copy
 
-- Internals imported by path, the `useDialog` copy, the hard-coded bar height:
+- Internals imported by path, the `useDialog` copy:
   [page.md "Don't copy"](page.md#dont-copy). More by-path imports in the coding app: `coding/project.ts:27`,
   `project-screen.tsx:10`, `project-make.tsx:11`, `new-session.tsx:18-19`.
 - `admin/admin-tabs.tsx:374-388` rebuilds a narrowed target.

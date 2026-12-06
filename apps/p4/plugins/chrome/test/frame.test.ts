@@ -7,7 +7,8 @@
 // binds it, so another reader of the page, mounted or gone, changes nothing. In an app (ERNDL-1209) the bar, the
 // desktop's and the phone's, keeps to the titlebar area: at its top, its height but at least a touch target's, its
 // content inside it and centred in it, marked for dragging; a whole-page view's area starts at the area's top; in a
-// browser the bar is full width at its own height. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// browser the bar is full width at its own height. The main area's scrolling (ERNDL-1186): `frame-scroll*.test.ts`.
+// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -24,7 +25,7 @@ import {
 	sentFrames,
 	sentHolds,
 } from "../../things/test/page-world.ts";
-import { at, chromePage, PAINTED, pathTo } from "./chrome-page.ts";
+import { at, chromePage, pathTo } from "./chrome-page.ts";
 import { setTitlebarArea, titlebarAreas, token } from "./titlebar-area.ts";
 
 describe("the frame", { skip: BROWSER_SKIP }, () => {
@@ -159,14 +160,6 @@ describe("the frame in an app's window (ERNDL-1209)", { skip: BROWSER_SKIP }, ()
 						"drag",
 						"the window drags from the bar's empty parts",
 					);
-					// A page taller than the window, so it scrolls under the bar.
-					await browser.evaluate(
-						`document.querySelector("[data-frame] > main")
-							.append(Object.assign(document.createElement("div"), {
-								id: "tall",
-								style: "block-size: 3000px",
-							}))`,
-					);
 					for (const area of titlebarAreas(width)) {
 						const where = `area ${JSON.stringify(area)}`;
 						await setTitlebarArea(browser, area);
@@ -174,12 +167,6 @@ describe("the frame in an app's window (ERNDL-1209)", { skip: BROWSER_SKIP }, ()
 						const bar = await browser.box("[data-top-bar]");
 						assert.deepEqual([bar.y, bar.height], [area.y, Math.max(area.height, least)], where);
 						assert.equal((await browser.box("[data-frame] > main")).y, bar.y + bar.height, where);
-						// Scrolled, it stays at the area's top.
-						await browser.evaluate(`scrollTo(0, 500)`);
-						await browser.evaluate(PAINTED);
-						assert.equal((await browser.box("[data-top-bar]")).y, area.y, `${where}, scrolled`);
-						await browser.evaluate(`scrollTo(0, 0)`);
-						await browser.evaluate(PAINTED);
 						// The content inside the area: the bar's own padding only where the area reaches the window's edge.
 						assert.equal((await browser.box("[data-wordmark]")).x, Math.max(padding, area.x), where);
 						assert.equal(
@@ -196,7 +183,6 @@ describe("the frame in an app's window (ERNDL-1209)", { skip: BROWSER_SKIP }, ()
 					await setTitlebarArea(browser, titlebarAreas(width)[0]);
 					await browser.screenshot(join(SHOTS, `40-titlebar-area-${size}.png`));
 					await setTitlebarArea(browser, undefined);
-					await browser.evaluate(`document.getElementById("tall").remove()`);
 					assert.deepEqual(await browser.box("[data-top-bar]"), own);
 					// A whole-page view's area starts at the area's top.
 					await page.open(`/w/${pi}/${A}?view=p4-test-app.whole`);

@@ -307,6 +307,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${A}/test/admin-tree.test.ts`],
 		fails: "a tree list sorted again on the tab switch",
 	},
+	{
+		rule: "ERNDL-1186 Super Admin fills the page's main area",
+		file: `${A}/admin.module.css`,
+		find: "\tflex: 1;\n\tmin-block-size: 24rem;\n",
+		replace: "\tmin-block-size: 24rem;\n",
+		tests: [`${A}/test/admin-app.test.ts`],
+		fails: "Super Admin fills the main area",
+	},
 ];
 
 await mutate(MUTATIONS);

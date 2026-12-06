@@ -5,12 +5,7 @@
 .app {
 	display: flex;
 	gap: var(--semantic-dimension-space-gap-medium);
-	block-size: calc(
-		100dvh -
-		var(--semantic-dimension-size-top-navigation) -
-		2 *
-		var(--semantic-dimension-space-padding-x-large)
-	);
+	flex: 1;
 	min-block-size: 0;
 }
 

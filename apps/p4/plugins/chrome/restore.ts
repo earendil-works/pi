@@ -1,0 +1,178 @@
+// A restore of a scroller's position (`entry-scroll.ts`, the main area's at Back, Forward, a reload): the scroller put
+// at the position at once where its content reaches it, else again as the content comes, until the content has not
+// grown for a while (`QUIET_MS`, our stand-in for the browser's load event), the person acts on the scroller, or
+// something else scrolls it. The browser's scroll anchoring is off on the scroller meanwhile (`data-restoring`).
+
+import type { Position } from "./entry-positions.ts";
+
+/** A restore still waiting: its stop for when the page moves on, and its check whether something else scrolled. */
+export type Waiting = {
+	readonly stop: () => void;
+	/** Ends the restore where something else scrolled the main area since it did; whether it did. */
+	readonly yielded: () => boolean;
+};
+
+/** What a restore came to: the position reached at once, or still waiting. */
+export type Restored = { readonly kind: "reached" } | ({ readonly kind: "waiting" } & Waiting);
+
+/** A restore that reached its position at once, or had none to reach. */
+export const REACHED: Restored = { kind: "reached" };
+
+/**
+ * What the person does to scroll the main area themselves: a restore still waiting gives way to it. Heard in the
+ * capture phase, before a view's own handler can stop it.
+ */
+const PERSON = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+
+/**
+ * How long the content of a page Back went to may stay as it is before the restore takes it for whole: 500 ms after
+ * its last growth, or after the first frame when nothing grows. Our stand-in for the browser's load event, which ends
+ * the browser's own restore of a document: a page we restore has no such event (its holds are often live at once on
+ * Back, and a list's rows come after them). A page whose content comes later than that lands short of the position.
+ */
+export const QUIET_MS = 500;
+
+/**
+ * Scrolls `element` to `position`, and while it falls short (its content not all there yet), again as the content
+ * changes (a size, the elements in it, their attributes and text, an image loaded), until it is reached, the content
+ * has not grown for `QUIET_MS` (the main area then stays where the content allows), the person acts on it or
+ * something else scrolls it; then `ended` (not for a restore that reached its position at once: `REACHED`).
+ */
+export function restore(element: HTMLElement, position: Position, ended: () => void): Restored {
+	const [top, left] = position;
+	// Where the restore put the main area last: a scroll to anywhere else was not the restore's.
+	let made: Position = [0, 0];
+	const again = () => {
+		// Only where the main area can come closer: a scroll that cannot move it would still stop a view's smooth scroll
+		// that has not moved it yet.
+		const closer = [
+			Math.min(top, element.scrollHeight - element.clientHeight),
+			Math.min(left, element.scrollWidth - element.clientWidth),
+		];
+		if (Math.abs(closer[0] - element.scrollTop) >= 1 || Math.abs(closer[1] - element.scrollLeft) >= 1)
+			element.scrollTo({ top, left, behavior: "instant" });
+		made = [element.scrollTop, element.scrollLeft];
+		return Math.abs(made[0] - top) < 1 && Math.abs(made[1] - left) < 1;
+	};
+	if (again()) return REACHED;
+	// Checked at each scroll event, which ends the restore (and its hold on scroll anchoring) as soon as a view scrolls;
+	// and before each retry and when the page leaves the entry, as a view's scroll and a change of the page or a step
+	// can come in one task, before the scroll's event.
+	const yielded = () => {
+		const [y, x] = [element.scrollTop, element.scrollLeft];
+		if (
+			moved(y, made[0], element.scrollHeight - element.clientHeight) ||
+			moved(x, made[1], element.scrollWidth - element.clientWidth)
+		) {
+			stop();
+			return true;
+		}
+		made = [y, x];
+		return false;
+	};
+	// How far down the content reaches, from its top. A box reaching down to the end of the box it is in (a view's root
+	// filling the main area, page.md's `flex: 1`, or held lower by its least height; a column filling that root's content
+	// box; a list body filling what a header above it leaves) tells nothing of what it holds: its children count
+	// instead, and nothing while it has none (an empty root is no mark for the rows it gets later). A box made that long
+	// by its content is looked into too, as its own growth shows in the scroll extent; a box ending above counts by its
+	// end. A view shorter than the main area grows, or is put in place of a shorter one, with no scroll extent growing.
+	// Read only while a restore falls short: one box per child, and per child of the boxes that far down.
+	const reach = () => {
+		const origin = element.getBoundingClientRect().top + element.clientTop - element.scrollTop;
+		return ends(element, element.clientHeight - parseFloat(getComputedStyle(element).paddingBottom), origin);
+	};
+	// The content's size, the largest so far: the quiet time counts from its last growth past it (content that shrank and
+	// came back, a spinner in place of the rows and the rows again, is no new content).
+	let height = element.scrollHeight;
+	let width = element.scrollWidth;
+	let reached = reach();
+	const extended = () => element.scrollHeight > height || element.scrollWidth > width;
+	const grown = (end: number) => extended() || end > reached;
+	let quiet: ReturnType<typeof setTimeout> | undefined;
+	const settle = () => {
+		clearTimeout(quiet);
+		quiet = setTimeout(quieted, QUIET_MS);
+	};
+	// The content may have grown with nothing observed (a style sheet moving an element placed absolutely): tried once
+	// more then, which counts as a growth.
+	const quieted = () => {
+		// The scroll extent first: grown, it may let the position be reached with no box read.
+		if (extended() || reach() > reached) check();
+		else stop();
+	};
+	const check = () => {
+		if (yielded()) return;
+		if (again()) {
+			stop();
+			return;
+		}
+		// Measured only while the position is still out of reach: a growth then starts the quiet time again.
+		const end = reach();
+		if (grown(end)) settle();
+		height = Math.max(height, element.scrollHeight);
+		width = Math.max(width, element.scrollWidth);
+		reached = Math.max(reached, end);
+	};
+	const scrolled = () => void yielded();
+	const sizes = new ResizeObserver(check);
+	// A new child of the main area is watched for its size (how far down it reaches counts); a change deeper in
+	// it (an element placed past the end, a text grown in one placed absolutely) is tried at once.
+	const changes = new MutationObserver((records) => {
+		for (const record of records)
+			if (record.target === element)
+				for (const node of record.addedNodes) if (node instanceof Element) sizes.observe(node);
+		check();
+	});
+	const stop = () => {
+		cancelAnimationFrame(first);
+		clearTimeout(quiet);
+		sizes.disconnect();
+		changes.disconnect();
+		delete element.dataset.restoring;
+		element.removeEventListener("scroll", scrolled);
+		element.removeEventListener("load", check, { capture: true });
+		for (const type of PERSON) element.removeEventListener(type, stop, { capture: true });
+		ended();
+	};
+	// No scroll anchoring meanwhile (frame.module.css): the browser would move the main area to keep what it shows in
+	// place as content comes above it, which reads as someone else's scroll; the restore puts it where it was left.
+	element.dataset.restoring = "";
+	// From the first frame, unless content grew before it (that growth counts from itself).
+	const first = requestAnimationFrame(() => {
+		if (quiet === undefined) settle();
+	});
+	sizes.observe(element);
+	for (const child of element.children) sizes.observe(child);
+	changes.observe(element, { childList: true, subtree: true, attributes: true, characterData: true });
+	element.addEventListener("scroll", scrolled, { passive: true });
+	// A load does not bubble: heard in the capture phase, from any image or frame in the view.
+	element.addEventListener("load", check, { capture: true });
+	for (const type of PERSON) element.addEventListener(type, stop, { capture: true, passive: true });
+	return { kind: "waiting", stop, yielded };
+}
+
+/** How far below `origin` the content in `node` reaches, `last` the end of its content box (see `restore`'s `reach`). */
+function ends(node: Element, last: number, origin: number): number {
+	let end = 0;
+	for (const child of node.children) {
+		const bottom = child.getBoundingClientRect().bottom - origin;
+		end = Math.max(end, bottom > last - 1 ? ends(child, bottom - below(child), origin) : bottom);
+	}
+	return end;
+}
+
+/** What lies below `node`'s content box inside its box: its bottom padding and border. */
+function below(node: Element): number {
+	const style = getComputedStyle(node);
+	return parseFloat(style.paddingBottom) + parseFloat(style.borderBottomWidth);
+}
+
+/**
+ * Whether a scroll offset is no longer `made`, where the restore put it, by something else's scroll: not a clamp to
+ * `end`, the content's end, as content shrank (the browser's, which the restore follows). A clamp is told apart only
+ * while it lasts (content that shrank and grew back within one task leaves an offset no view's scroll differs from),
+ * and for offsets that grow from 0 (a right-to-left page's sideways offset runs below 0).
+ */
+function moved(at: number, made: number, end: number): boolean {
+	return Math.abs(at - made) >= 1 && !(at < made && Math.abs(at - end) < 1);
+}

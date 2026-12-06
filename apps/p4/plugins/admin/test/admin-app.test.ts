@@ -1,14 +1,35 @@
 // Super Admin as a global app (admin-app.tsx): home draws it by its tile's address
 // (`/?app=p4.admin.app`), `?app=p4.admin.app` opens it on any path with its `AppProps`,
 // the app switcher lists it under Apps (its pick keeping the path), opened on a path it opens the path's nodes and the
-// focus's tab with its face written in place, and on a phone it shows one tree level or one tab at a time.
+// focus's tab with its face written in place, and on a phone it shows one tree level or one tab at a time. It fills the
+// page's main area below the bar, in a browser and in an app's titlebar area (ERNDL-1186).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
+import { fills, setTitlebarArea, titlebarAreas } from "../../chrome/test/titlebar-area.ts";
 import { adminPage, at, press, shows } from "./admin-page.ts";
 
 describe("Super Admin as a global app", { skip: BROWSER_SKIP }, () => {
+	// ERNDL-1186: a height computed from the window's ran past the main area in an app's titlebar area.
+	for (const viewport of [DESKTOP, PHONE]) {
+		const form = viewport.phone ? "phone" : "desktop";
+		it(`fills the page's main area below the bar, in a browser and in an app's window (${form})`, async () => {
+			await adminPage("anna", { viewport }, async (page) => {
+				await page.open("/?app=p4.admin.app");
+				await shows(page, `[data-admin-app='${form}']`);
+				for (const area of [undefined, ...titlebarAreas(viewport.width)]) {
+					await setTitlebarArea(page.browser, area);
+					assert.deepEqual(
+						await page.browser.evaluate(fills("[data-admin-app]")),
+						{ scrolls: 0, gap: 0 },
+						`Super Admin fills the main area: ${JSON.stringify(area)}`,
+					);
+				}
+			});
+		});
+	}
+
 	// Home is the home app's launcher (things-decisions 217): Super Admin draws at home by its tile's address.
 	it("draws at home by its tile's address for the owner: the tree from Pi, a click opening a tab (desktop)", async () => {
 		await adminPage(

@@ -4210,6 +4210,37 @@ views above.
   whole as its accessible name, and so do each crumb (every one visible and clickable) and the account's name. The main
   area is inset by the bar's own padding (an app's titlebar area moves only the bar's content; a whole-page view draws
   to the window's edges).
+- **Scrolling:** the document stays at the window's height and never scrolls; the main area below the bar does, so its
+  scrollbar starts at the bar's end and never runs under an app's window controls (a document's scrollbar runs the
+  window's whole height, and no CSS moves it), the same in a browser and in the apps, on a desktop and on a phone. The
+  main area is a flex column of that height: a view's root fills it with `flex: 1; min-block-size: 0`. In a short window
+  each of its block paddings is at most a quarter of the height below the bar, the view keeping at least half. It is the
+  containing block of what a view positions absolutely and the scroller its sticky elements stick in; the bar stays
+  above whatever a view fixes at the window's top. A view reads its own scroller's position, never the window's
+  (`scrollY` stays 0). The chrome keeps the main area's position, both ways, per history entry as a browser keeps a
+  document's: taken when the page leaves a drawn entry (a whole-page view's has none), not when it replaces it (that
+  entry is gone); a push or a replace leaves it where it is (after a whole-page view, at the top); a replace is a new
+  entry, but one keeping what draws the main area (the address but its piece: a view writing its route in place) hands
+  the position and a restore waiting on to it; one putting another target, app or view in place hands nothing on; Back,
+  Forward, a reload and an apply of the chrome put it where the entry was left, waiting for content that comes after the
+  page drew, until the content has not grown for 500 ms (after its last growth, or after the first frame when nothing
+  grows: our stand-in for the browser's load event, which a page here lacks), the person acts on the main area, or
+  something else scrolls it (a view's own scroll, then the entry's position; not a clamp as content shrinks), with the
+  browser's scroll anchoring off on the main area meanwhile. The trade-off: a page whose content arrives more than 500
+  ms after its last growth lands short of the position, the main area where the content allowed, and does not move when
+  it comes. A known limit: a page that goes back to loading on the same entry is clamped by the loading page and not put
+  back when its view draws again (no action found that does it). The positions are kept in the tab's session storage
+  (the latest 100), so a reload keeps every entry's; where storage refuses, a reload or an apply of the chrome loses
+  them. When the page arrives at a view in the main area with nothing focused, the main area takes the focus (focusable
+  only until another element takes it or the person presses in it, with no outline), so the keyboard's scrolling keys
+  scroll it; a focus somewhere stays where it is, and where the page's document lacks the focus (a host's control or a
+  framing page has the keyboard) the main area takes it only once the document gets it, unless a press in the main area
+  brought it. A screen reader then announces the main landmark (only where nothing had the focus). Printed, the frame
+  flows over the printed pages. A whole-page view's area is the window's from the titlebar area's top and no scroller: a
+  view that needs to scroll makes its own pane, clear of the titlebar area and the corner button. The trade-off on iOS
+  Safari, where both follow the document's scrolling: on every page whose document scrolled before (all but a session's
+  transcript), the browser's toolbar no longer shrinks as the page scrolls, and a tap on the status bar no longer
+  scrolls to the top.
 - **In an app's window** (the macOS and Windows apps, and the Radius shell's frame, through the host bridge plugin,
   `plugins/host-bridge`, whose one spec is [ERNDL-1474 Host bridge protocol v1: the spec every host
   implements](https://linear.app/earendil/issue/ERNDL-1474)): the bridge sets the host's safe areas and titlebar area
