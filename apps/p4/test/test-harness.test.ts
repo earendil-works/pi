@@ -7,8 +7,9 @@
 // `results` and `sections` are what the model received, after a plugin's `beforeRequest` hook; a restart resumes the
 // conversation on the same store and the tools work in the next run; a submission under way across a restart settles in
 // the next worker; `ask` sends its own input beside a test's own submit; a reload ships an edit of the plugin's worker
-// facet to the running worker; close is once and terminal, joins a restart under way and closes its worker; a failed
-// restart releases what it acquired; a worker facet that throws at load, a server without the test model provider and a
+// facet to the running worker; close is once and terminal, joins a restart under way and closes its worker; restarts
+// asked together start one next worker; a failed restart releases what it acquired; a setup cancelled midway closes its
+// store and removes its directory; a worker facet that throws at load, a server without the test model provider and a
 // plugin the server doesn't load are refused, leaving nothing.
 
 import assert from "node:assert/strict";
@@ -25,6 +26,7 @@ import {
 	until,
 	Workspace,
 	type WorkspaceId,
+	withCancel,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { makeThing, makeWorkspace, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
@@ -37,7 +39,7 @@ import {
 	testHarness,
 	testServer,
 } from "@earendil-works/p4/v1/testing";
-import { fauxAssistantMessage, fauxText, fauxToolCall, WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import { fauxAssistantMessage, fauxText, fauxToolCall, Harness, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { type CounterId, CounterKind } from "./plugins/harness-probe/contract.ts";
 import { within } from "./until.ts";
 
@@ -315,6 +317,13 @@ describe("a part with its plugin's server", () => {
 		assert.equal(await exists(dir), false);
 	});
 
+	it("starts one next worker for restarts asked together, the one the close stops", FDS, async () => {
+		const dir = await dirOf(h);
+		await Promise.all([h.restart(context), h.restart(context)]);
+		await h.close(context);
+		assert.deepEqual(await openBelow(dir), [], "the one next worker's store is closed");
+	});
+
 	it("releases what a failed restart acquired: its store closes", FDS, async () => {
 		const dir = await dirOf(h);
 		await t.stop(context);
@@ -419,6 +428,36 @@ describe("refusals", () => {
 		}
 		assert.deepEqual(await readdir(temporary), [], "the failed start left its directory");
 		assert.deepEqual(t.errors, []);
+	});
+
+	it("removes its directory and closes its store when cancelled while setting up", FDS, async (test) => {
+		t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
+		copy = join(await mkdtemp(join(tmpdir(), "p4-harness-cancel-")), "harness");
+		const temporary = join(copy, "..", "tmp");
+		await mkdir(temporary);
+		const { context: cancellable, cancel } = withCancel(context);
+		// Only the abort's timing is injected: the setup is cancelled as it looks up the main conversation.
+		const open = Harness.open.bind(Harness);
+		test.mock.method(Harness, "open", async (...args: Parameters<typeof Harness.open>) => {
+			const harness = await open(...args);
+			const root = harness.root.bind(harness);
+			test.mock.method(harness, "root", (ctx: typeof context, ...rest: unknown[]) => {
+				if (ctx === cancellable) cancel(new Error("cancelled at the lookup"));
+				return (root as (...all: unknown[]) => ReturnType<typeof root>)(ctx, ...rest);
+			});
+			return harness;
+		});
+		const was = process.env.TMPDIR;
+		process.env.TMPDIR = temporary;
+		try {
+			const started = testHarness(t, { plugins: [] }, cancellable);
+			await assert.rejects(started, /cancelled at the lookup/, "the setup's own failure is reported");
+		} finally {
+			if (was === undefined) delete process.env.TMPDIR;
+			else process.env.TMPDIR = was;
+		}
+		assert.deepEqual(await openBelow(temporary), [], "the cancelled setup's store is closed");
+		assert.deepEqual(await readdir(temporary), [], "the cancelled setup left its directory");
 	});
 
 	it("refuses a server without the test model provider", async () => {

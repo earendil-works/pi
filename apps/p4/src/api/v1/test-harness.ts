@@ -28,6 +28,7 @@ import {
 import type { Context } from "@earendil-works/chord/context";
 import { createPluginRuntime, type PluginRuntime, type PluginScript } from "@earendil-works/chord/plugins/runtime";
 import {
+	BACKGROUND_CONTEXT,
 	Plain,
 	type ProviderId,
 	type RegistryValue,
@@ -165,17 +166,17 @@ export async function testHarness(
 		conversations: new Map(),
 	};
 	const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-test-harness-")));
-	await privateDirectory(dir);
 	const errors: HostError[] = [];
 	const at = { server: server.host, session: place.session, dir, errors, fixture: fixtureFacet(model, settings) };
-	const removed = async (error: unknown): Promise<never> => {
-		await rm(dir, { recursive: true, force: true });
-		throw error;
-	};
-	const started = await startWorker(at, first.scripts, context).catch(removed);
-	model.main = await mainSession(started, context).catch((error: unknown) =>
-		started.stop(context).then(() => removed(error)),
-	);
+	// The directory is the setup's until it succeeds: a failure (a cancellation too) leaves nothing behind.
+	let started: Worker | undefined;
+	try {
+		await privateDirectory(dir);
+		started = await startWorker(at, first.scripts, context);
+		model.main = await mainSession(started, context);
+	} catch (error) {
+		return abandon(started, dir, error, BACKGROUND_CONTEXT);
+	}
 	let worker = started;
 	const author = { kind: "person", person: by.person, name: by.name } as const;
 	const opened = (ctx: Context) => openOf(worker, ctx);
@@ -211,10 +212,13 @@ export async function testHarness(
 		},
 		restart: (ctx) => {
 			if (closing !== undefined) return Promise.reject(new Error("testHarness: restarted after its close"));
-			restarting = (async () => {
+			// A restart asked while one runs joins it: one next worker, the one close stops. A later one runs again.
+			restarting ??= (async () => {
 				await worker.stop(ctx);
 				worker = await startWorker(at, (await shippedScripts(runtime.value, dirs, provided, ctx)).scripts, ctx);
-			})();
+			})().finally(() => {
+				restarting = undefined;
+			});
 			return restarting;
 		},
 		close: (ctx) => {
@@ -226,6 +230,22 @@ export async function testHarness(
 			return closing;
 		},
 	};
+}
+
+/**
+ * Releases what a failed setup acquired, under `cleanup` (a context no caller cancels, so a cancelled setup still closes
+ * its store): stops `worker`, if it started, then removes `dir` whatever the stop did; rejects with the setup's `error`,
+ * or with both when the stop failed too.
+ */
+async function abandon(worker: Worker | undefined, dir: string, error: unknown, cleanup: Context): Promise<never> {
+	try {
+		await worker?.stop(cleanup);
+	} catch (closed) {
+		throw new AggregateError([error, closed], "testHarness: a failed start's close failed too");
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
+	throw error;
 }
 
 /**
@@ -433,9 +453,9 @@ async function startWorker(
 			images: await createNodePiImages({ worker: false }),
 			// From source and from an install's compiled API alike, pi-codemode finds its own worker file.
 			codemode: { worker: undefined },
-			// A worker that stops itself (its end) exits: here its host and store close. A failed close rejects the stop
-			// the test awaits next (its restart or close).
-			close: () => void stop(context).catch(() => {}),
+			// A worker that stops itself (its end) exits: here its host and store close, under a context no caller
+			// cancels. A failed close rejects the stop the test awaits next (its restart or close).
+			close: () => void stop(BACKGROUND_CONTEXT).catch(() => {}),
 		});
 		// As the route links a started worker: trusted both ways, the server taking it as the session's worker.
 		const [up, down] = memoryLinkPair();
@@ -460,7 +480,8 @@ async function startWorker(
 		throwFailed("load", report.failed);
 		return { host, plugins, harness: await host.registry(SessionHarness, context), stop };
 	} catch (error) {
-		await stop(context).catch((closed: unknown) => {
+		// Under a context no caller cancels: a cancelled start still closes what it opened.
+		await stop(BACKGROUND_CONTEXT).catch((closed: unknown) => {
 			throw new AggregateError([error, closed], "testHarness: a failed start's close failed too");
 		});
 		throw error;
