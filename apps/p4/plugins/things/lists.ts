@@ -1,6 +1,6 @@
 // The things layer's lists (target §14), shared through `/v1`: each list's rows in the one row shape (every row has its
 // `id` and `name`; where it comes from or sits is an id), and its list object. A whole list (things, the management
-// listing, people, Share's list, the people and groups picker, the linkable list) is one object per question and caller, shared by
+// listing, people, Share's list and its invite links, the people and groups picker, the linkable list) is one object per question and caller, shared by
 // every component and screen asking it (no screen id): its rows come whole and then as row diffs, in its order (the
 // things lists nearest last by each row's `level`, the rest by key; a page sorts by name with `compareNames` of
 // `/v1/web`). A paged list (a Selection, the archived fold) keeps its order fields and one object per screen (`screen`:
@@ -17,6 +17,7 @@ import {
 	arr,
 	bool,
 	EpochMs,
+	GroupId,
 	int,
 	KindName,
 	listOf,
@@ -41,6 +42,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ATTENTION, Party, RowMarks, RowSummary } from "./contract.ts";
+import type { InviteId } from "./people.ts";
 import { thingsPlugin } from "./plugin.ts";
 import { Rung } from "./rungs.ts";
 import { SelectionRow } from "./selection-spec.ts";
@@ -199,6 +201,34 @@ export const ShareRow = obj({
 /** A party with a role (see `ShareRow`). */
 export type ShareRow = Static<typeof ShareRow>;
 
+/** How often an invite link may be used: a count, or `unlimited` (target §10). */
+export const InviteUses = union([int({ min: 1 }), lit("unlimited")]);
+
+/** How often an invite link may be used (see `InviteUses`). */
+export type InviteUses = Static<typeof InviteUses>;
+
+/**
+ * An open invite link of a workspace, as Share lists it for its Admins (target §10, §18): its id (`revokeInvite`'s),
+ * the inviter's note, the rung it gives and its target (`null`: the workspace; else one thing there, named), how often
+ * it may be used and has been, the group it joins (`null`: none), when it expires, who made it (`ShareBy`), and the
+ * people who came through it (each with a row whose source is the link: what `removePeople` takes).
+ */
+export const LinkRow = obj({
+	invite: str<InviteId>(),
+	note: str(),
+	role: Rung,
+	target: union([obj({ thing: ThingId, name: str() }), nul()]),
+	uses: InviteUses,
+	used: int({ min: 0 }),
+	group: union([obj({ group: GroupId, name: str() }), nul()]),
+	expiresAt: EpochMs,
+	by: ShareBy,
+	people: arr(obj({ person: PersonId, name: str() })),
+});
+
+/** An open invite link (see `LinkRow`). */
+export type LinkRow = Static<typeof LinkRow>;
+
 /**
  * A party the picker offers: its key (`partyKey`), the party, its name (`""` and `unnamed` for an agent the
  * caller may not name) and `rank`, what orders the agents' pages: the session's activity negated for the newest
@@ -230,6 +260,7 @@ export const ManagedRowOrder = ordered(ManagedRow, { key: ["thing"], order: ["le
 export const ChildRowOrder = ordered(ChildRow, { key: ["workspace"] });
 export const PartyRowOrder = ordered(PartyRow, { key: ["partyKey"] });
 export const ShareRowOrder = ordered(ShareRow, { key: ["partyKey"] });
+export const LinkRowOrder = ordered(LinkRow, { key: ["invite"] });
 export const PickerRowOrder = ordered(PickerRow, { key: ["partyKey"] });
 export const DescendantRowOrder = ordered(DescendantRow, { key: ["workspace"] });
 
@@ -311,6 +342,19 @@ export const ShareList = thingsPlugin.remote("share-list", {
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { list: listOf(ShareRow) },
+});
+
+/**
+ * The open invite links of `workspace`, for its Share holders (Admin) there (target §10, §18; Share's links list):
+ * whole and live (a place's links are few), each with the people it brought; a link leaves it when it is revoked,
+ * used up or expired.
+ */
+export const InviteLinks = thingsPlugin.remote("invite-links", {
+	version: 1,
+	params: { workspace: WorkspaceId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { list: listOf(LinkRow) },
 });
 
 /**

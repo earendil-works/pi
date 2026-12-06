@@ -2517,9 +2517,11 @@ builds it.
        2026-12-06: built so, in one place, as he expects to rework it).
      - **Ticks stay inside kinds** (Chord contracts unchanged): each names the lowest rung that has it (`atLeast`) and
        whom it can go to (`for`); a tick without `atLeast` is Admin's; Admin has every tick. The `Workspace` contract's
-       ticks hold below and are the same for every workspace kind: request Participant, link, rename, hide Editor, share
-       Admin; `present` (everyone present) and `make` (while `makes` offers anything, each kind's `make` deciding) stay
-       the internal ticks of 173. Workspace kinds declare no ticks and no rungs (Mario: "no", to a kind shifting a
+       ticks hold below and are the same for every workspace kind: link, rename, hide Editor, share Admin; `present`
+       (everyone present) and `make` (while `makes` offers anything, each kind's `make` deciding) stay the internal
+       ticks of 173; `request` (Participant, giving `requestThing`) is not in the roles build: `requestThing` doesn't
+       exist yet, so [ERNDL-1280 Inbox: requests](https://linear.app/earendil/issue/ERNDL-1280) adds the tick at
+       Participant with its methods (main session, 2026-12-06). Workspace kinds declare no ticks and no rungs (Mario: "no", to a kind shifting a
        rung for its places). The per-kind table: [ERNDL-1534 Audit every tick against the roles
        model](https://linear.app/earendil/issue/ERNDL-1534) pass 1.
      - **Agents follow people's rules.** A session's own agents are Editor of it (every Editor tick there). A setup
