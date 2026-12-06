@@ -284,7 +284,7 @@ describe("a tab bar's cost", { skip: BROWSER_SKIP }, () => {
 				// Stored before anything on the page reads it, then read by a new document (counted from its start).
 				await page.open("/");
 				await page.browser.evaluate(
-					`localStorage.setItem(${JSON.stringify(gridRecord(person.anna, `p4-test-app.tabs.${A}`))}, ${JSON.stringify(JSON.stringify({ lastUse: Date.now(), grid }))})`,
+					`localStorage.setItem(${JSON.stringify(gridRecord(person.anna, `p4-test-app.tabs:${A}`))}, ${JSON.stringify(JSON.stringify({ lastUse: Date.now(), grid }))})`,
 				);
 				// No tab focused by the address: the host writes nothing before it read the stored grid.
 				await page.open(`/w/${pi}/${A}?view=p4-test-app.tabs`);

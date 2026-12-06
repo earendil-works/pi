@@ -21,6 +21,9 @@ export type GridStorage = Pick<Storage, "getItem" | "setItem" | "removeItem" | "
 /** One record as stored. */
 type GridRecord = { readonly lastUse: number; readonly grid: JsonValue };
 
+/** The layout plugin's name for its records in browser storage (`gridRecord`). */
+const GRID = layoutPlugin.id("grid");
+
 /** The grids of one page: written through to storage where it takes them, else kept here for the page's life. */
 export class GridStore {
 	readonly #storage: GridStorage | undefined;
@@ -121,8 +124,6 @@ export class GridStore {
 export function gridRecord(person: PersonId, key: string): string {
 	return `${GRID}:${person}:${key}`;
 }
-
-const GRID = layoutPlugin.id("grid");
 
 /** Writes `text` as `name`: written, full (a quota failure), or refused (storage unavailable). */
 function tryWrite(storage: GridStorage, name: string, text: string): "written" | "full" | "refused" {
