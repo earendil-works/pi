@@ -1,6 +1,6 @@
 // The things layer's lists (target §14), shared through `/v1`: each list's rows in the one row shape (every row has its
 // `id` and `name`; where it comes from or sits is an id), and its list object. A whole list (things, the management
-// listing, people, the people and groups picker, the linkable list) is one object per question and caller, shared by
+// listing, people, Share's list, the people and groups picker, the linkable list) is one object per question and caller, shared by
 // every component and screen asking it (no screen id): its rows come whole and then as row diffs, in its order (the
 // things lists nearest last by each row's `level`, the rest by key; a page sorts by name with `compareNames` of
 // `/v1/web`). A paged list (a Selection, the archived fold) keeps its order fields and one object per screen (`screen`:
@@ -29,7 +29,10 @@ import {
 	opt,
 	ordered,
 	PartyKey,
+	PersonId,
+	PluginName,
 	Server,
+	SessionId,
 	type Static,
 	str,
 	ThingId,
@@ -39,6 +42,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { ATTENTION, Party, RowMarks, RowSummary } from "./contract.ts";
 import { thingsPlugin } from "./plugin.ts";
+import { Rung } from "./rungs.ts";
 import { SelectionRow } from "./selection-spec.ts";
 
 /**
@@ -153,6 +157,49 @@ export function partyRowFields() {
 export type PartyRow = Static<typeof PartyRow>;
 
 /**
+ * Who set a role row, as Share's "Why?" names them (target §11, under the hidden-names rule): a person (their name now),
+ * a session's agents (`""` and `unnamed` for an agent the reader may not name), the system (`as`: the owner flag's
+ * row, a maker's, a session's own agents'), an automated source (a plugin), or a person since removed ("someone
+ * removed"). A row an invite link wrote names the link's maker. Display only: no cleanup reads it.
+ */
+export const ShareBy = union([
+	obj({ kind: lit("person"), person: PersonId, name: str() }),
+	obj({ kind: lit("agent"), session: SessionId, name: str(), unnamed: bool() }),
+	obj({ kind: lit("system"), as: oneOf("owner", "maker", "own-agents") }),
+	obj({ kind: lit("plugin"), plugin: PluginName }),
+	obj({ kind: lit("removed") }),
+]);
+
+/** Who set a role row (see `ShareBy`). */
+export type ShareBy = Static<typeof ShareBy>;
+
+/**
+ * A party with a role at a workspace (or on a thing there), as Share and the people list show it (target §11, §14):
+ * its key (`partyKey`), the party, its name under the hidden-names rule (`""` and `unnamed` for an agent the reader
+ * may not name: the page says "an agent"), its rung there (`role`, `roleAt`) with the plugin roles its row adds
+ * (`extras`), where the row that decides sits (`from`: `null` on the list's own target, the thing when one is asked,
+ * else the workspace; otherwise the workspace above it was set at, on the reader's own path), who set that row
+ * (`by`), what it would have without a row here (`inherited`: its rung from above and where that row sits, `null`:
+ * nothing from above; Share's "Use inherited (Editor from P)"), and whether it is an owner (`owner`: the locked Admin
+ * row at Pi, listed for every reader).
+ */
+export const ShareRow = obj({
+	partyKey: PartyKey,
+	party: Party,
+	name: str(),
+	unnamed: bool(),
+	role: Rung,
+	extras: arr(str()),
+	from: union([WorkspaceId, nul()]),
+	by: ShareBy,
+	inherited: union([obj({ role: Rung, from: WorkspaceId }), nul()]),
+	owner: bool(),
+});
+
+/** A party with a role (see `ShareRow`). */
+export type ShareRow = Static<typeof ShareRow>;
+
+/**
  * A party the picker offers: its key (`partyKey`), the party, its name (`""` and `unnamed` for an agent the
  * caller may not name) and `rank`, what orders the agents' pages: the session's activity negated for the newest
  * first (an empty query), else 0 (by name).
@@ -182,6 +229,7 @@ export const ManagedRowOrder = ordered(ManagedRow, { key: ["thing"], order: ["le
 /** The other whole lists' orders, as their sources keep their rows (the World's): by key alone (pages sort by name). */
 export const ChildRowOrder = ordered(ChildRow, { key: ["workspace"] });
 export const PartyRowOrder = ordered(PartyRow, { key: ["partyKey"] });
+export const ShareRowOrder = ordered(ShareRow, { key: ["partyKey"] });
 export const PickerRowOrder = ordered(PickerRow, { key: ["partyKey"] });
 export const DescendantRowOrder = ordered(DescendantRow, { key: ["workspace"] });
 
@@ -250,6 +298,19 @@ export const PeopleList = thingsPlugin.remote("people-list", {
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { list: listOf(PartyRow) },
+});
+
+/**
+ * The parties with a role at `workspace`, and on `thing` there when one is asked (`""`: none), for anyone present
+ * there (target §11, §14, `usePeople`; Share's list): whole, one row per party with a row on the path from Pi (or on
+ * the thing) that is present there, the owners always among them; kept live as rows, groups, names and Private change.
+ */
+export const ShareList = thingsPlugin.remote("share-list", {
+	version: 1,
+	params: { workspace: WorkspaceId, thing: ThingId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { list: listOf(ShareRow) },
 });
 
 /**

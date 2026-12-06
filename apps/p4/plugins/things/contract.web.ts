@@ -3,9 +3,10 @@
 // (`view-host.ts`), the hooks a kind's views use (`useThing`, `useWorkspace`; `useAction`, `useErrorText`,
 // `useMessageText`; `useNames`; making a thing, `useMakeIn`), and the types they take (`ThingViewProps`, `MakeProps`).
 // The page components' tokens (`Settings`, `WhatIsHere`, `WhoIsHere`, `AddThing`, `Invite`, `ShareAndTicks`,
-// `ManageDialog`, `FromLabel`, `SettingsButton`, `SheetFrame`, `PersonDetails`, `MoveDialog`, `MovedNotice`), moving a
-// workspace's drop rule, drag helper and options (`move-drop.ts`, `move-drag.ts`, `move-options.ts`), the list hooks
-// and Who may's (`lists-page.ts`, `who-may-page.ts`), a kind's parts embedded (`thing-part.ts`), the views' order
+// `ManageDialog`, `FromLabel`, `SettingsButton`, `SheetFrame`, `PersonDetails`, `MoveDialog`, `MovedNotice`), what
+// "+ New" recommends (`Recommended`, `recommended.ts`), moving a workspace's drop rule, drag helper and options
+// (`move-drop.ts`, `move-drag.ts`, `move-options.ts`), the list hooks and Who may's (`lists-page.ts`,
+// `who-may-page.ts`), a kind's parts embedded (`thing-part.ts`), the views' order
 // (`use-view-order.ts`), which app draws (`pickApp`, `keepsApp`, `app-order.ts`) and whether a component renders
 // inside a hosted view (`hosted-view-scope.ts`). Tokens, data and hooks only: the base bundle carries this file
 // (`/v1/web` re-exports it); the components behind the tokens are the things plugin's web facet's (`web.tsx`), so a
@@ -80,6 +81,7 @@ export { type PageHoldEntry, PageHolds, pageHold } from "./page-holds.ts";
 export { type PageContent, PageHostBinding, type PageShown, usePageView } from "./page-view.ts";
 export { type PathRows, usePathRows } from "./path-rows.ts";
 export { useGroup, useMe, usePerson } from "./people-page.ts";
+export { Recommended, type RecommendedByPlace, type RecommendedEntry } from "./recommended.ts";
 export { messageOf, useErrorText, useMessageText } from "./texts.ts";
 export { type InterfaceHold, useThingAs } from "./thing-as-page.ts";
 export {
