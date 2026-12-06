@@ -89,11 +89,19 @@ describe("the one rule of a registration's names", () => {
 
 	// Opus S2, round 1: a plugin's main catalog is named by its package, its routes live under `/x/<package>/`.
 	it("takes the package's own catalog namespace and its routes, refuses another's", () => {
-		assert.equal(foreignName("@earendil-works/p4-notes", "@earendil-works/p4-notes"), undefined);
+		assert.equal(
+			foreignName("@earendil-works/p4-notes", "@earendil-works/p4-notes"),
+			undefined,
+			"a main catalog is its own",
+		);
 		assert.equal(foreignName("p4-test-app", "p4-test-app"), undefined);
 		assert.equal(foreignName("@acme/p4-polls", "@acme/p4-polls.page"), undefined);
 		assert.equal(foreignName("@acme/p4-polls", "/x/@acme/p4-polls/export"), undefined);
-		assert.notEqual(foreignName("@acme/p4-polls", "/x/@acme/p4-pollsx/export"), undefined);
+		assert.notEqual(
+			foreignName("@acme/p4-polls", "/x/@acme/p4-pollsx/export"),
+			undefined,
+			"another's /x/ route is refused",
+		);
 		assert.notEqual(foreignName("@acme/p4-polls", "/_p4/sign-in/x/"), undefined);
 		assert.notEqual(foreignName("@acme/p4-polls", "@acme/p4-other"), undefined);
 		// A package's name with no dot holds no short name: nothing but itself is its own.

@@ -117,7 +117,7 @@ describe("the descendants list", () => {
 		await workspace(team, "Scoped");
 		await workspace(team, "Leaf", TestLeaf.name);
 		await holding(ann.principal, { workspace: team, kinds: Plain.name }, async (held) => {
-			assert.deepEqual(names(held.rows()), ["Scoped"]);
+			assert.deepEqual(names(held.rows()), ["Scoped"], "a scoped kind's workspace is listed");
 		});
 		const both = [Plain.name, TestLeaf.name].sort().join(",");
 		await holding(ann.principal, { workspace: team, kinds: both }, async (held) => {

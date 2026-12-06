@@ -103,12 +103,16 @@ describe("routeOf", () => {
 
 	// Astra should 1, round 1: the formatter writes an id as it is, so the parser takes only an id's characters.
 	it("reads an `?app=` or `?view=` of other characters as none named, and writes the address back as it read it", () => {
+		assert.deepEqual(
+			routeOf("/?app=flowers%26view%3Dgarden"),
+			{ kind: "home", app: undefined, piece: [] },
+			"a malformed app names nothing",
+		);
 		for (const at of ["/?app=flowers%26view%3Dgarden", "/w/pi/f?view=Bad%20view", "/w/pi/f?app=a~b"]) {
 			const route = routeOf(at);
 			assert.notEqual(route.kind, "unknown", at);
 			assert.deepEqual(routeOf(pathOf(route)), route, at);
 		}
-		assert.deepEqual(routeOf("/?app=flowers%26view%3Dgarden"), { kind: "home", app: undefined, piece: [] });
 	});
 
 	it("reads a malformed escape as no address", () => {

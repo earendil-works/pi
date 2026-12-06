@@ -46,7 +46,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "return value !== null && VIEW_ID.test(value) ? (value as ViewId) : undefined;",
 		replace: "return value !== null ? (value as ViewId) : undefined;",
 		tests: ["test/route.test.ts"],
-		fails: "reads an `?app=` or `?view=` of other characters as none named",
+		fails: "a malformed app names nothing",
 	},
 	{
 		rule: "ERNDL-1539 r1: a view or app id past the address's bound is refused at declaration",
@@ -54,7 +54,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (!new RegExp(VIEW_ID_PATTERN).test(id))",
 		replace: "if (id.length > 100000)",
 		tests: ["test/plugin.test.ts"],
-		fails: "refuses a view, app or mark name past its wire bound",
+		fails: "a long view id is refused",
 	},
 ];
 

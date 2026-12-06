@@ -1539,7 +1539,7 @@ const NAMES_1539: readonly Mutation[] = [
 		find: '(kinds.split(",") as KindName[])',
 		replace: '(kinds.split("/") as KindName[])',
 		tests: [`${T}/test/descendants-list.test.ts`],
-		fails: "lists the workspaces of a scoped package's kind",
+		fails: "a scoped kind's workspace is listed",
 	},
 	{
 		rule: "ERNDL-1539 r1: Workspace.children's view is named as the things plugin's",
@@ -1547,7 +1547,7 @@ const NAMES_1539: readonly Mutation[] = [
 		find: 'const CHILDREN_VIEW = thingsPlugin.id("children");',
 		replace: 'const CHILDREN_VIEW = "things.children";',
 		tests: [`${T}/test/world.test.ts`],
-		fails: "keeps Workspace.children apart from a plugin's Selection",
+		fails: "Workspace.children and the Selection are two views",
 	},
 	{
 		rule: "ERNDL-1539 r1: a plugin's main catalog namespace is its own",
@@ -1555,15 +1555,15 @@ const NAMES_1539: readonly Mutation[] = [
 		find: ": name === plugin || (dot > 0 && name.slice(0, dot) === plugin);",
 		replace: ": dot > 0 && name.slice(0, dot) === plugin;",
 		tests: [`${T}/test/contract.test.ts`],
-		fails: "takes the package's own catalog namespace",
+		fails: "a main catalog is its own",
 	},
 	{
 		rule: "ERNDL-1539 r1: a route is the plugin's under /x/<package>/ only",
 		file: `${T}/contract.ts`,
-		find: "? name.startsWith(`/x/${plugin}/`)",
+		find: `? name.startsWith(\`/x/\${plugin}/\`)`,
 		replace: "? name.includes(plugin)",
 		tests: [`${T}/test/contract.test.ts`],
-		fails: "takes the package's own catalog namespace",
+		fails: "another's /x/ route is refused",
 	},
 	{
 		rule: "ERNDL-1539 r1: a mark name past the wire's bound is refused at declaration",
@@ -1571,7 +1571,7 @@ const NAMES_1539: readonly Mutation[] = [
 		find: "if (name.length > MARK_NAME_MAX) throw",
 		replace: "if (name.length > 100000) throw",
 		tests: ["test/plugin.test.ts"],
-		fails: "refuses a view, app or mark name past its wire bound",
+		fails: "a long mark name is refused",
 	},
 ];
 

@@ -108,10 +108,14 @@ describe("what plugin refuses", () => {
 	// Astra should 2, round 1: a name past its wire bound is refused at declaration, never minted unusable.
 	it("refuses a view, app or mark name past its wire bound (256), and takes one at it", () => {
 		const long = plugin(`@acme/${"a".repeat(208)}`);
-		assert.throws(() => long.view(`v${"x".repeat(46)}`), /longer than a view id may be/);
+		assert.throws(() => long.view(`v${"x".repeat(46)}`), /longer than a view id may be/, "a long view id is refused");
 		assert.throws(() => long.app(`v${"x".repeat(46)}`), /longer than a view id may be/);
 		assert.equal(long.view(`v${"x".repeat(40)}`).length, 256);
-		assert.throws(() => long.mark(`m${"x".repeat(46)}`, bool(), false), /longer than a mark's name may be/);
+		assert.throws(
+			() => long.mark(`m${"x".repeat(46)}`, bool(), false),
+			/longer than a mark's name may be/,
+			"a long mark name is refused",
+		);
 		const widest = plugin(`@acme/${"a".repeat(194)}`);
 		const read = widest.mark("read", bool(), false);
 		assert.doesNotThrow(() =>

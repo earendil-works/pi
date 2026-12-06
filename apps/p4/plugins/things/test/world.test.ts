@@ -1726,7 +1726,7 @@ describe("the World's own views and names", () => {
 			const observer = { advance() {}, end() {}, fail() {} };
 			const children = await engine.attachChildren(source, observer);
 			const picked = await engine.attachView({ ...source, selection: selection.name }, observer);
-			assert.notEqual(children!.view, picked!.view);
+			assert.notEqual(children!.view, picked!.view, "Workspace.children and the Selection are two views");
 		} finally {
 			await w.close(context);
 		}
