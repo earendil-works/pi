@@ -354,11 +354,14 @@ function promptSections(messages: readonly Message[]): ReadonlyMap<string, strin
 
 /** `thing`'s entry in `holding`: in its kind's list, else the first list holding it (an interface-wide part's). */
 function heldOf(holding: Holding | undefined | null, thing: ThingId): HeldThing | undefined {
-	for (const list of holding?.things.values() ?? []) {
+	let other: HeldThing | undefined;
+	for (const [slot, list] of holding?.things ?? []) {
 		const entry = list.find((held) => held.thing === thing);
-		if (entry !== undefined) return holding!.things.get(entry.kind)?.find((held) => held.thing === thing) ?? entry;
+		if (entry === undefined) continue;
+		if (slot === entry.kind) return entry;
+		other ??= entry;
 	}
-	return undefined;
+	return other;
 }
 
 /**

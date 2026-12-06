@@ -345,8 +345,8 @@ describe("what the model received", () => {
 });
 
 describe("a reload", () => {
-	let t: TestServer | undefined;
-	let h: TestHarness | undefined;
+	let t: TestServer;
+	let h: TestHarness;
 	let copy: string;
 
 	beforeEach(async () => {
@@ -366,19 +366,19 @@ describe("a reload", () => {
 	});
 
 	it("ships an applied edit of the plugin's worker facet to the running worker", async () => {
-		const owner = await machineOwner(t!, context);
-		const counter = await counterIn(t!, owner.person, h!.workspace);
-		await h!.held(counter, () => true, within("the counter held", context));
+		const owner = await machineOwner(t, context);
+		const counter = await counterIn(t, owner.person, h.workspace);
+		await h.held(counter, () => true, within("the counter held", context));
 		const worker = join(copy, "worker.ts");
 		const source = await readFile(worker, "utf8");
 		await writeFile(worker, source.replace("numbers people and agents count up", "edited counters"));
-		await until(t!.plugins, (state) => state.dirty.length > 0, within("the edit's mark", context));
-		assert.equal((await t!.apply(context)).stopped, undefined);
-		await h!.reload(context);
-		h!.respond([answer("ok")]);
-		assert.equal((await h!.ask("hi", context)).status, "done");
-		assert.match(h!.sections().get("codemode") ?? "", /Counters: edited counters\./, "the reload shipped the edit");
-		assert.deepEqual([h!.errors, t!.errors], [[], []]);
+		await until(t.plugins, (state) => state.dirty.length > 0, within("the edit's mark", context));
+		assert.equal((await t.apply(context)).stopped, undefined);
+		await h.reload(context);
+		h.respond([answer("ok")]);
+		assert.equal((await h.ask("hi", context)).status, "done");
+		assert.match(h.sections().get("codemode") ?? "", /Counters: edited counters\./, "the reload shipped the edit");
+		assert.deepEqual([h.errors, t.errors], [[], []]);
 	});
 });
 
