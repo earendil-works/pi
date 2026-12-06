@@ -5,6 +5,7 @@
 // system entry after the first request or costs the provider's prompt cache.
 
 import { defineExtension, section } from "@earendil-works/p4/v1/worker";
+import { harnessPlugin } from "./plugin.ts";
 
 /** What the model is told about the sender blocks (English: prompts are never translated). */
 export const SENDERS_TEXT =
@@ -16,6 +17,6 @@ export const SENDERS_TEXT =
 
 /** The harness's extension with the `senders` section (`<senders>…</senders>`). */
 export const SENDERS = defineExtension({
-	name: "harness.inputs",
+	name: harnessPlugin.id("inputs"),
 	sections: [section("senders", () => SENDERS_TEXT)],
 });

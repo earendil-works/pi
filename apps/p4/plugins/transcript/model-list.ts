@@ -5,6 +5,7 @@
 // import it.
 
 import type { ModelId } from "@earendil-works/p4/v1";
+import { transcriptPlugin } from "./plugin.ts";
 
 /** A model in the picker: `value` is its picker value, `model` its model ID. */
 export type ListedModel = {
@@ -14,8 +15,11 @@ export type ListedModel = {
 	readonly model: ModelId;
 };
 
-/** Where the device keeps when each provider's model was last chosen: provider → time (ms). */
-const RECENT = "p4.transcript.model-providers";
+/**
+ * Where the device keeps when each provider's model was last chosen: provider → time (ms). localStorage is the
+ * origin's, every plugin's, so the key starts with the plugin's name.
+ */
+const RECENT = transcriptPlugin.id("model-providers");
 
 function storage(): Storage | undefined {
 	try {

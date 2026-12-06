@@ -17,7 +17,7 @@ import { BUILT_IN_MODEL_PROVIDERS, CredentialSignIn, flowOf, type ProviderId } f
 import { own } from "./own-ids.ts";
 import { storedPendingCredentialCount, storedProvider } from "./server-world.ts";
 
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "providers.anthropic")!;
+const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "@earendil-works/p4-providers.anthropic")!;
 
 // ERNDL-1282: An unreadable pending credential must not block key-independent retirement.
 it("opens the Provider store and retires an unreadable pending credential after restart", async () => {

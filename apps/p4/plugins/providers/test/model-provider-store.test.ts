@@ -130,7 +130,7 @@ afterEach(async () => {
 });
 
 /** The refusal of a model provider that needs a sign-in again. */
-const signInAgain = (error: { readonly code?: unknown }) => error.code === "providers.signInAgain";
+const signInAgain = (error: { readonly code?: unknown }) => error.code === "@earendil-works/p4-providers.sign-in-again";
 
 /** The row's status and model ids now. */
 const rowOf = async (thing: ProviderId) => (await store.rows.one.page({ provider: thing }, 1, context)).items[0];
@@ -187,7 +187,7 @@ describe("refreshing", () => {
 		const pause = { started: Promise.withResolvers<string>(), release: Promise.withResolvers<void>() };
 		test.state.pause = pause;
 		const stale = assert.rejects(store.authorize({ provider: providerThing }, context), {
-			code: "providers.authFailed",
+			code: "@earendil-works/p4-providers.auth-failed",
 		});
 		try {
 			assert.equal(await pause.started.promise, EXPIRED.refresh);
@@ -250,14 +250,18 @@ describe("refreshing", () => {
 		try {
 			await prepared.promise;
 			assert.equal(storedPendingCredentialCount(s.w, thing), 1);
-			await assert.rejects(store.authorize({ provider: thing }, context), { code: "providers.authFailed" });
+			await assert.rejects(store.authorize({ provider: thing }, context), {
+				code: "@earendil-works/p4-providers.auth-failed",
+			});
 			assert.equal(test.state.refreshes, 0, "refreshed while sign-in owned the pending row");
 
 			write.resolve();
 			await committed.promise;
 			const revision = await stored(thing, (_, revision) => revision);
 			assert.notEqual(storedProvider(s.w, thing)?.revision, revision);
-			await assert.rejects(store.authorize({ provider: thing }, context), { code: "providers.authFailed" });
+			await assert.rejects(store.authorize({ provider: thing }, context), {
+				code: "@earendil-works/p4-providers.auth-failed",
+			});
 			assert.equal(
 				test.state.refreshes,
 				0,
@@ -290,7 +294,7 @@ describe("refreshing", () => {
 		}
 		await assert.rejects(
 			store.authorize({ provider: thing }, context),
-			{ code: "providers.authFailed" },
+			{ code: "@earendil-works/p4-providers.auth-failed" },
 			"authorization accepted an untracked Secrets revision",
 		);
 		assert.equal(test.state.refreshes, 0, "refreshed a credential not represented by the leased row");

@@ -6,6 +6,7 @@ import { arr, obj, opt, PluginError, str } from "@earendil-works/p4/v1";
 import { defineTool } from "@earendil-works/p4/v1/worker";
 import { ProviderRows } from "./contract.ts";
 import type { ModelsInUse } from "./models-in-use.ts";
+import { providersPlugin } from "./plugin.ts";
 
 /** models_list: the session's model providers with their models, filtered by `query`. */
 export function modelsList(inUse: ModelsInUse) {
@@ -21,7 +22,7 @@ export function modelsList(inUse: ModelsInUse) {
 		execute: async ({ query }, _api, context) => {
 			const list = inUse.sessionModels()?.list;
 			if (list === undefined)
-				throw new PluginError("providers.loading", "providers: the session's models are still loading");
+				throw new PluginError(providersPlugin.id("loading"), "providers: the session's models are still loading");
 			const rows = await list(query === undefined ? {} : { query }, context);
 			return { output: [{ type: "text", text: JSON.stringify(rows) }], structuredOutput: rows };
 		},

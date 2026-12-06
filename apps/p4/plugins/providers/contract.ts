@@ -1,7 +1,7 @@
 // The providers plugin's contract (target §7, §14; promised through `/v1`): the model provider interface
 // (`@earendil-works/p4-providers.model-provider`, `ModelProviderV1`) with one kind per pi-ai built-in provider
-// (`providers.<id>`), a model's summary as pickers show it, the model lists (`ModelProviderModels`, one model
-// provider's, shared by every holder; `SessionModels`, which model providers a session's agent may Use;
+// (`@earendil-works/p4-providers.<id>`), a model's summary as pickers show it, the model lists (`ModelProviderModels`,
+// one model provider's, shared by every holder; `SessionModels`, which model providers a session's agent may Use;
 // `NewSessionModels`, which a new session's agents in a workspace would get), and the sign-in a person runs on their
 // own page before a model provider exists (`CredentialSignIn`). A finished sign-in's credential stays on the server;
 // only its attempt id reaches a make. Data only: every facet imports it.
@@ -212,7 +212,7 @@ export const SessionModels = providersPlugin.remote("session-models", {
  * The code of `SessionModels.definition`'s refusal of a model its provider doesn't offer (or a provider not listed):
  * the worker records it as refused, and tries any other failure again.
  */
-export const NOT_OFFERED = "providers.notOffered";
+export const NOT_OFFERED = providersPlugin.id("not-offered");
 
 /**
  * The model providers a new session's agents in `workspace` would get (the Agents party's Use there), nearest last,
