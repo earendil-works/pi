@@ -8,7 +8,7 @@
 // are those of the nearest `package.json` at or above its facet files inside its repository, installed at that file's
 // install top. Plugins never overlap (a root inside another root's plugin): the earlier root's plugin is kept. Nothing
 // parses or runs plugin code. A call that finds no descriptor (EMFILE, ENFILE) observed nothing: it is never taken for
-// a missing entry or an invalid manifest, and the root it was listing has no answer (D207).
+// a missing entry or an invalid manifest, and the root it was listing has no answer.
 
 import type { Dirent, Stats } from "node:fs";
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
@@ -244,7 +244,7 @@ export function facetKeys(discovery: Discovery): Set<string> {
 
 /**
  * Whether two records of one plugin build the same: the same root and requiredness (the import rules and `load`'s
- * depend on them: a plugin another root wins now is built again, D207), directory, repository, layout, facet files
+ * depend on them: a plugin another root wins now is built again), directory, repository, layout, facet files
  * (else its code moved) and the folder of its `package.json` (else its imports resolve elsewhere).
  */
 export function samePlugin(before: Plugin, after: Plugin): boolean {

@@ -894,7 +894,7 @@ export class PluginWatcher extends Source {
 	 */
 	#markPlugin(path: string, generation: number): boolean {
 		let marked = true;
-		// Their metadata: every build discovers again (D191).
+		// Their metadata: every build discovers again.
 		const installs = basename(path) === "package.json" ? (this.#packageFiles.get(path) ?? []) : [];
 		for (const name of installs) this.#install.set(name, { kind: "event", generation });
 		const plugin = this.#discovery.plugins.find((each) => owns(each, path));

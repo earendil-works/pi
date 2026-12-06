@@ -350,14 +350,20 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   `test/documents/definition.test.ts` and `test/jobs/definition.test.ts`; decisions "Names lose `~`".
 - **A plugin is a folder of a repository** (built 2026-12-06, no slice of its own; ERNDL-1542): discovery by
   repositories (`node/plugins/discover.ts`: a root with `chord.plugins` is one repository, else its top folders and
-  `@scope` folders; a repository is its listed folders or one plugin with facets at its top or in `src/`), a plugin
-  named by its folder's path in its root (`host/staging.ts` `isPluginName`; published files write `/` as `~`), its
-  package the nearest `package.json` above its facets and its install top (`install.ts`: one install per top;
-  `watcher.ts`: a changed `package.json` marks every user), builds copying any file of the root and checking a bare
-  import against the importing file's own `package.json` (`build.ts`; the host-kind import check removed),
-  `testPlugin` discovering by the same rules (`testing.ts`). Tests in `test/node/plugins/discover.test.ts`,
-  `install.test.ts`, `build.test.ts`, `watcher.test.ts`, `plugins.test.ts`, `testing.test.ts`; example 102; decisions
-  "A plugin is a folder of a repository".
+  `@scope` folders; a repository is its listed folders or one plugin with facets at its top or in `src/`; a root whose
+  own `package.json` can't be read is reported and lists nothing; globs follow links inside the repository and read
+  only folders a remaining segment may match), a plugin named by its folder's path in its root (`host/staging.ts`
+  `isPluginName`; published files write `/` as `~`), its package the nearest `package.json` above its facets and its
+  install top (workspace membership by npm's own rule, ported from `@npmcli/map-workspaces`; `install.ts`: one install
+  per top; `installPlugin(source, root, kinds, ctx)`, refused into a root that is one repository), install marks from
+  what is installed (`watcher.ts`: a package's hash with its install top's, compared at every discovery; an event no
+  discovery has seen keeps its mark; an install counts the bytes its discovery read), builds copying any file of the
+  root and checking a bare import against the importing file's own `package.json` (a package's imports against every
+  one admitting it), recording `BuiltFacet.tops` (an install there rebuilds the facet) and `BuiltFacet.links` (a link
+  pointing elsewhere rebuilds it) (`build.ts`; the host-kind import check removed), `testPlugin` discovering by the
+  same rules (`testing.ts`). Tests in `test/node/plugins/discover.test.ts`, `install.test.ts`, `build.test.ts`,
+  `watcher.test.ts`, `plugins.test.ts`, `testing.test.ts`; example 102; decisions "A plugin is a folder of a
+  repository".
 
 ## The slices
 
@@ -515,6 +521,7 @@ pattern, no code. Decided cuts are noted where they apply.
 | 23 | web and TUI: base bundles, registered plugin scripts and the combined file, `WebScripts`/`TuiScripts`, `startPage` with the connection loop and in-place reloads, React bindings, the sandboxed terminal (launcher, sandbox, `TuiScope`), themes (`Themes`, `ThemeChoice`, CSS variables, terminal colours), CSS modules | 11 |
 | 21, 23 | a base change answers restart needed: `Plugins.changedBase` naming the files, an apply's sweep reading every tracked file so every save before it counts (D136, D172, D179; per reader, reads bounded, `compare_failed`: D154), the kit's `applyChanges` answering `restartNeeded`, a base that did not build recorded as never built, the start's inventory owning new base files, a base file a plugin uses marking both, roots marked `installed` and their links unwatched (D210), base builds and scans in the base child killed at close, the surfaces' context ended by the kit before the HTTP drain, `WebScripts`/`TuiScripts` v2 with a tagged building state followed by `self.follow`, a plugin's published files encoded once (no live rebuild: decision "A base change answers restart needed") | base changes (ERNDL-1294, 2026-11-29) |
 | 21, 23 | the marks' `base` names the changed base files (in order, empty when none), kept from the comparisons events and sweeps start, never a sweep of its own; the same array `changedBase` answers | the changed base files in the marks (ERNDL-1315, 2026-11-30) |
+| 21 | a plugin is a folder of a repository: roots of repositories, `chord.plugins` folders or one plugin (top or `src/`), names by folder path, dependencies from the nearest `package.json` installed per install top (npm's workspace rule), install marks from what is installed, builds copying root files with per-file dependency checks, `tops` and `links` (decision "A plugin is a folder of a repository") | ERNDL-1542 |
 | 24 | Durable integration: `chord(fn, context)` (Q6), a `RegistryReader` over composed registries; the harness object and its model and env registries are p3's (base code, owner, 2026-10-27) | 8 (Chord parts), p3 |
 | 24 | `StoreStorage` | 6b |
 | 27 | versions table: contracts (L1 done), registries 8, documents 6, jobs 5, link protocol 3a | as listed |
