@@ -558,7 +558,10 @@ describe("the owner's history against the kinds", () => {
 		]);
 		await eventually(
 			() => reported.mock.calls.map((call) => String(call.arguments[0])).join("\n"),
-			(text) => text.includes("test.box (test-box) implements test.probe v1; v2 consumers can't use it"),
+			(text) =>
+				text.includes(
+					"test.box (test-box) implements test.probe v1; v2 consumers can't use it: update the test plugin",
+				),
 		);
 		const view = await w.host.get(ThingKindsView, {}, context);
 		assert.equal(view.kinds.value["test.box"]?.implements, "test.probe");
