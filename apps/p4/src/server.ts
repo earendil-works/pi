@@ -232,8 +232,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		const failures = new PluginFailures();
 		const records = await ApplyRecords.open(dataDir, (error) => options.onError({ kind: "apply_record", error }));
 		closers.push(() => records.written());
-		// Every call into the plugins component goes through this one, so `ControlPlugins` sees every
-		// discovery.
+		// Every call into the plugins component goes through this one, so `ControlPlugins` sees every discovery.
 		const plugins = new ObservedPlugins(
 			createPlugins(
 				{

@@ -1,10 +1,10 @@
 // The one plugins component every caller in the base uses (the server's load and apply, the runtime's worker scripts,
 // Chord's web surface): Chord's `Plugins`, called through, and seen after each call. Chord replaces its `discovery`
 // with a new object at every discovery (every build discovers again, a first use builds); after each call returns, a
-// new one is turned into `ControlPlugins`' rows, published only when a row changed, so an apply
-// that found the same plugins publishes nothing. No polling: a discovery happens only inside a call, and every call
-// passes here. The page's first set of web scripts tells its failed builds (`PluginFailures.webStarted`). The marks are
-// followed through a watch of Chord's `state`, which reads nothing.
+// new one is turned into `ControlPlugins`' rows, published only when a row changed, so an apply that found the same
+// plugins publishes nothing. No polling: a discovery happens only inside a call, and every call passes here. The page's
+// first set of web scripts tells its failed builds (`PluginFailures.webStarted`). The marks are followed through a
+// watch of Chord's `state`, which reads nothing.
 
 import type { Context } from "@earendil-works/chord/context";
 import type {
@@ -64,8 +64,7 @@ export class ObservedPlugins implements Plugins {
 	}
 
 	/**
-	 * The marks as `ControlPlugins` follows them: Chord's `state` through a watch, each call as it
-	 * comes.
+	 * The marks as `ControlPlugins` follows them: Chord's `state` through a watch, each call as it comes.
 	 */
 	readonly marks: FollowAttach<PluginMarks> = async (observer, context) => {
 		// Chord's marks are `PluginMarks`' JSON (its plugin names the discovery's, entering p4 here): its readonly arrays

@@ -115,6 +115,14 @@ describe("routeOf", () => {
 		}
 	});
 
+	// Astra's recheck, round 1: both choices, and Settings' stray choice, are decided by the query as written.
+	it("reads both `?app=` and `?view=` as no address, and a choice on Settings as stray, also with a malformed id", () => {
+		for (const prefix of ["/", "/me", "/w/pi"])
+			assert.deepEqual(routeOf(`${prefix}?app=flowers&view=`), { kind: "unknown" }, "both choices are no address");
+		const parsed = routeOf("/w/pi/settings?view=");
+		assert.equal(parsed.kind === "target" && parsed.stray, true, "a malformed choice on Settings is stray");
+	});
+
 	it("reads a malformed escape as no address", () => {
 		assert.deepEqual(routeOf("/w/%E0%A4%A"), { kind: "unknown" });
 	});

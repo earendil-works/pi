@@ -56,6 +56,22 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/plugin.test.ts"],
 		fails: "a long view id is refused",
 	},
+	{
+		rule: "ERNDL-1539 r1 recheck: both choices are read off the query as written",
+		file: "src/api/v1/route.ts",
+		find: "if (asked.app !== null && asked.view !== null) return UNKNOWN;",
+		replace: "if (choiceOf(asked.app) !== undefined && choiceOf(asked.view) !== undefined) return UNKNOWN;",
+		tests: ["test/route.test.ts"],
+		fails: "both choices are no address",
+	},
+	{
+		rule: "ERNDL-1539 r1 recheck: a choice on Settings is stray as written",
+		file: "src/api/v1/route.ts",
+		find: "const named = asked.app !== null || asked.view !== null;",
+		replace: "const named = app !== undefined || view !== undefined;",
+		tests: ["test/route.test.ts"],
+		fails: "a malformed choice on Settings is stray",
+	},
 ];
 
 await mutate(MUTATIONS);

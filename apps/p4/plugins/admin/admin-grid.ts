@@ -32,6 +32,9 @@ export type TabState = {
 /** Super Admin's stored grid: the pane tree, and each tab's state by its key's text (its pane id). */
 export type AdminGrid = { readonly tree: PaneNode; readonly tabs: Readonly<Record<PaneId, TabState>> };
 
+/** The admin plugin's name for its stored grids (`adminGridKey`). */
+const GRID = adminPlugin.id("grid");
+
 /**
  * The key Super Admin's grid is stored under (`useStoredGrid`'s keys are every host's): the admin plugin's name for it,
  * then `:` (no name holds one, so no other plugin's name makes this key) and the workspace Super Admin is opened on, or
@@ -40,8 +43,6 @@ export type AdminGrid = { readonly tree: PaneNode; readonly tabs: Readonly<Recor
 export function adminGridKey(workspace: WorkspaceId | undefined): string {
 	return `${GRID}:${workspace ?? "home"}`;
 }
-
-const GRID = adminPlugin.id("grid");
 
 /** The focused tab as the address names it: its key, its face (`undefined` until resolved) and its view's piece. */
 export type FocusedTab = {

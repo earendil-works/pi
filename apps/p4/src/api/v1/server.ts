@@ -188,23 +188,22 @@ export type ServerRuntime = {
 	/** Where the server listens, once it does. */
 	listening(): ListenAddress | undefined;
 	/**
-	 * The base's one apply path (the control plugin's `apply` command and `ControlPlugins`'
-	 * `apply()`): builds the changed plugins and rolls them out (the server, the running workers through the runner's
-	 * step, then the page), records the outcome and answers both (`ApplyResult`: Chord's rollout, the base files changed
-	 * since the start, `restartNeeded`, which `p4 restart` applies, whether every base was compared, and the record). It
-	 * first waits for the bases' records (a release records none), bounded by `context` and the server's close. Applies
-	 * run one at a time: a call waits for the previous one; one whose context aborts before its rollout's first step
-	 * builds or rolls out nothing, and one aborted later stops waiting while its rollout runs to its end and is
-	 * recorded.
+	 * The base's one apply path (the control plugin's `apply` command and `ControlPlugins`' `apply()`): builds the
+	 * changed plugins and rolls them out (the server, the running workers through the runner's step, then the page),
+	 * records the outcome and answers both (`ApplyResult`: Chord's rollout, the base files changed since the start,
+	 * `restartNeeded`, which `p4 restart` applies, whether every base was compared, and the record). It first waits for
+	 * the bases' records (a release records none), bounded by `context` and the server's close. Applies run one at a
+	 * time: a call waits for the previous one; one whose context aborts before its rollout's first step builds or rolls
+	 * out nothing, and one aborted later stops waiting while its rollout runs to its end and is recorded.
 	 */
 	apply(context: Context): Promise<ApplyResult>;
 	/** The base's live view of plugins, for the control plugin's `ControlPlugins` (target §21). */
 	readonly plugins: PluginsView;
 	/**
 	 * A runner's report of session `session`'s worker: its `ready` report, each reload's or skip's, and its exit, in
-	 * that order for each worker (what `ControlPlugins`' `failures` shows of each running worker).
-	 * Reports of two workers of one session may arrive in any order: the worker numbers (`WorkerIncarnation`) tell the
-	 * current one. A wrap that runs workers elsewhere reports its own the same way.
+	 * that order for each worker (what `ControlPlugins`' `failures` shows of each running worker). Reports of two
+	 * workers of one session may arrive in any order: the worker numbers (`WorkerIncarnation`) tell the current one. A
+	 * wrap that runs workers elsewhere reports its own the same way.
 	 */
 	workerReported(session: SessionId, report: WorkerPluginsReport): void;
 	/**
@@ -230,9 +229,8 @@ export type ServerRuntime = {
 };
 
 /**
- * The base's live view of plugins: each value as the `self.follow` source of a member of
- * `ControlPlugins` (the base keeps it and gives each observer every new one), and the start of the
- * bases' recording.
+ * The base's live view of plugins: each value as the `self.follow` source of a member of `ControlPlugins` (the base
+ * keeps it and gives each observer every new one), and the start of the bases' recording.
  */
 export type PluginsView = {
 	/** The plugins' marks (Chord's `Plugins.state`), followed through a watch: following them reads nothing. */
@@ -253,8 +251,7 @@ export type PluginsView = {
 /**
  * An apply's result: the rollout as Chord gave it (each host's report, the errors), the base files changed since the
  * start (`restartNeeded`, sorted: the page's, the workers' and the server's base; a restart applies them), whether
- * every base was compared, and the apply's record (`ControlPlugins`' `lastApply`, what `p4 apply`
- * prints).
+ * every base was compared, and the apply's record (`ControlPlugins`' `lastApply`, what `p4 apply` prints).
  */
 export type ApplyResult = RolloutResult & {
 	readonly restartNeeded: readonly string[];

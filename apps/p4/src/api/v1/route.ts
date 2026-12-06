@@ -100,9 +100,11 @@ export function routeOf(at: string): Route {
 	const url = new URL(at, "http://page");
 	const segments = segmentsOf(url.pathname);
 	if (segments === undefined) return UNKNOWN;
-	const app = choiceOf(url.searchParams.get("app"));
-	const view = choiceOf(url.searchParams.get("view"));
-	if (app !== undefined && view !== undefined) return UNKNOWN;
+	// Whether the address names a choice is read off the query as it is; only the id is minted from a valid value.
+	const asked = { app: url.searchParams.get("app"), view: url.searchParams.get("view") };
+	if (asked.app !== null && asked.view !== null) return UNKNOWN;
+	const app = choiceOf(asked.app);
+	const view = choiceOf(asked.view);
 	const [first, ...after] = segments;
 	if (first === "me") return segments.length === 1 ? ME : UNKNOWN;
 	if (first === undefined) return { kind: "home", app, piece: [] };
@@ -125,7 +127,7 @@ export function routeOf(at: string): Route {
 	if (settings && (target.kind === "person" || target.kind === "group")) return UNKNOWN;
 	if (settings) rest = rest.slice(1);
 	if (rest.length > 0 && rest[0] !== PIECE) return UNKNOWN;
-	const named = app !== undefined || view !== undefined;
+	const named = asked.app !== null || asked.view !== null;
 	const face: Face = settings
 		? SETTINGS
 		: app !== undefined
