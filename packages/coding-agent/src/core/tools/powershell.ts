@@ -19,10 +19,12 @@ const UTF8_OUTPUT_PREFIX = "try { [Console]::OutputEncoding=[System.Text.Encodin
 // Windows PowerShell 5.1 turns redirected native stderr into error records and sets $? to false, so
 // `git push 2>&1 | Select-Object -Last 3` exits 1 although git exited 0 (#8842). PowerShell 7 does not.
 // Exit 0 when the last failure is only such a record and the native command exited 0; otherwise keep the
-// -Command rule: 0 when the last statement succeeded, 1 when it failed. The lone `;` keeps an unfinished last
-// statement, such as `Get-ChildItem |`, a parse error instead of continuing into the suffix and running.
+// -Command rule: 0 when the last statement succeeded, 1 when it failed. Only run `exit` when `-not $?`:
+// calling `exit 0` on success terminates Windows PowerShell 5.1 before `Out-Default` / `Format-Table`
+// flushes buffered `Select-Object` output. The lone `;` keeps an unfinished last statement, such as
+// `Get-ChildItem |`, a parse error instead of continuing into the suffix and running.
 const WINDOWS_POWERSHELL_EXIT_SUFFIX =
-	'\n;\nif ($?) { exit 0 }\nif (($LASTEXITCODE -eq 0) -and ("$($Error[0].FullyQualifiedErrorId)" -like "NativeCommandError*")) { exit 0 }\nexit 1';
+	'\n;\nif (-not $?) {\n\tif (($LASTEXITCODE -eq 0) -and ("$($Error[0].FullyQualifiedErrorId)" -like "NativeCommandError*")) { exit 0 }\n\texit 1\n}';
 
 export const powershellToolSystemPromptContribution = {
 	snippet: "Execute PowerShell commands",

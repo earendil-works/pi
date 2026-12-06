@@ -58,6 +58,20 @@ describe("powershell tool", () => {
 		expect(output).toContain("héllo €");
 		expect(output).toContain("Bypass");
 	});
+
+	it.skipIf(!findPowerShell("powershell.exe"))(
+		"flushes Select-Object Format-Table stdout on Windows PowerShell 5.1",
+		async () => {
+			shellOverride.path = findPowerShell("powershell.exe");
+			const tool = createPowerShellTool(process.cwd());
+			const result = await tool.execute("powershell-select-object-test", {
+				command: '[PSCustomObject]@{ FullName = "C:\\pi-flush-sentinel.md" } | Select-Object FullName',
+			});
+			const output = getTextOutput(result);
+
+			expect(output).toContain("pi-flush-sentinel.md");
+		},
+	);
 });
 
 // #8842: Windows PowerShell 5.1 turned redirected native stderr into a failed command although the native
