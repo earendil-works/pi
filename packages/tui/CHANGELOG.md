@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Fixed `findWordBackward` recompiling the punctuation regex on every word-backward jump: the global regex is now compiled once at module scope and reused
+
 ## [1.8.0] - 2026-12-03
 
 ### Changed

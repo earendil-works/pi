@@ -2,6 +2,11 @@ import { getWordSegmenter, isWhitespaceChar, PUNCTUATION_REGEX } from "./utils.t
 
 const wordSegmenter = getWordSegmenter();
 
+// Hoisted: `String.prototype.matchAll` clones the regex it is given and never
+// writes to its `lastIndex`, so one shared global instance is safe to reuse
+// instead of compiling a fresh RegExp on every word jump.
+const PUNCTUATION_REGEX_GLOBAL = new RegExp(PUNCTUATION_REGEX, "g");
+
 /**
  * Options for word navigation functions.
  * When omitted, uses the default Intl.Segmenter word segmentation.
@@ -47,7 +52,7 @@ export function findWordBackward(text: string, cursor: number, options?: WordNav
 	} else if (last.isWordLike) {
 		// Skip inside one word-like segment, preserving ASCII punctuation boundaries.
 		const segment = last.segment;
-		const matches = [...segment.matchAll(new RegExp(PUNCTUATION_REGEX, "g"))];
+		const matches = [...segment.matchAll(PUNCTUATION_REGEX_GLOBAL)];
 		if (matches.length <= 0) {
 			newCursor -= segment.length;
 		} else {
