@@ -2404,11 +2404,12 @@ builds it.
        data (accepted).
      - **`plugin()` alone:** `plugin("<package>")` makes every name (`.thing`, `.workspace`, `.interface`, `.local`,
        `.remote`, `.registry`, `.table`, `.document`, `.job`, `.messages`, `.mark`, `.selection`, `.view`, `.app`,
-       `.route`, `.entry`, `.kindName`, `.id`; `/v1/web`'s adds `.component`, a React component `/v1` can't hold; a
-       preference is named by the item that builds preferences); `/v1` exports no raw definer. The base keeps them for
-       its own names, which start with `p4.`, reserved. `.messages(catalog)` names the plugin's catalog by the package;
-       `.messages(catalog, short)` a second catalog of its own, `<package>.<short>`, for texts kept apart (the things
-       layer's page components, live-applied, beside the texts its base files read; the main session, 2026-12-06).
+       `.route`, `.entry`, `.kindName`, `.columns`, `.hostKind`, `.id`; `/v1/web`'s adds `.component`, a React component
+       `/v1` can't hold; a preference is named by the item that builds preferences); `/v1` exports no raw definer. The
+       base keeps them for its own names, which start with `p4.`, reserved. `.messages(catalog)` names the plugin's
+       catalog by the package; `.messages(catalog, short)` a second catalog of its own, `<package>.<short>`, for texts
+       kept apart (the things layer's page components, live-applied, beside the texts its base files read; the main
+       session, 2026-12-06).
      - **Each plugin's maker in its own `plugin.ts`,** `export const <plugin>Plugin = plugin("<package>")` (the main
        session, 2026-12-06): `contract.ts` imports `messages.ts` for its ticks' labels, and both name things, so the
        maker in either is an import cycle at load. The things layer's `defineThing` and `defineInterface` get Chord's
@@ -2429,7 +2430,7 @@ builds it.
        and localStorage keys, list screen ids, Durable extension and signal names, store owners (the harness's Durable
        storage, `harnessPlugin.id("durable")`), telemetry counter names,
        `PluginError` codes; where the space forbids `/` (Durable signals, an address's segment) written through
-       `pathName` (`/` as `:`).
+       `pathName` (`/` as `:`). A key composed of a name and other parts joins them with `:` (no name holds one).
        **Not prefixed:** what one plugin's own object scopes (ticks, members, events, columns, index names, message
        keys, summary fields, the segments of a view's piece), tool names and code-mode namespaces, which the model sees
        and model APIs bound (the harness reports their clashes), and `ServerCommands` names, which people type at the

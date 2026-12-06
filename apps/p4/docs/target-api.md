@@ -173,13 +173,13 @@ schema, refused by TypeScript where another brand belongs. Each is a type and a 
 - **One place makes each:** the things layer's make (a `ThingId`, a workspace's `WorkspaceId`; `makeThing` answers
   `IdOf<typeof Kind>`; a session's workspace is a `SessionId` through `sessionOf`), the people writes (`PersonId`,
   `GroupId`), each key function (`partyKey`, `callerKeyOf`, `sourceKey`, `itemKey`, `managedByKey`, `conversationKey`,
-  `linkKey`) and its parser, `plugin(...)`'s `thing`, `workspace`, `interface` and `kindName` (`Kind.name`, a `KindName`), the page's address
-  parser, `plugin(...)`'s `view` and `app`, and `idOfPath` for an id in a segment (`ViewId`), `epochNow()` (the
-  clock; `epochPlus(at, ms)` a time and a span, `epochOf(ms)` an outside library's ms, rounded; `NO_TIME` none),
-  `PI_WORKSPACE` (`""`: Pi, whatever its id: `Workspace { workspace: PI_WORKSPACE }`), and in tests `ids`
-  (`/v1/testing`). Everything read back (params, rows, arguments,
-  answers) comes typed through its schema; `idOf(Kind, row)` narrows a mixed row (`{ thing, kind }`) to `IdOf<typeof
-  Kind>` by its kind, else `undefined` (for a union of kinds, `IdOfEither<A | B>`: either kind's id, never both).
+  `linkKey`) and its parser, `plugin(...)`'s `thing`, `workspace`, `interface` and `kindName` (`Kind.name`, a
+  `KindName`), the page's address parser, `plugin(...)`'s `view` and `app`, and `idOfPath` for an id in a segment
+  (`ViewId`), `epochNow()` (the clock; `epochPlus(at, ms)` a time and a span, `epochOf(ms)` an outside library's ms,
+  rounded; `NO_TIME` none), `PI_WORKSPACE` (`""`: Pi, whatever its id: `Workspace { workspace: PI_WORKSPACE }`), and in
+  tests `ids` (`/v1/testing`). Everything read back (params, rows, arguments, answers) comes typed through its schema;
+  `idOf(Kind, row)` narrows a mixed row (`{ thing, kind }`) to `IdOf<typeof Kind>` by its kind, else `undefined` (for a
+  union of kinds, `IdOfEither<A | B>`: either kind's id, never both).
 - Contract params stay generic (`THING_PARAMS = { workspace: WorkspaceId, thing: ThingId }`); the typed entry points
   narrow: `useThing(Kind, workspace, thing: IdOf<typeof Kind>)`, `useThingAs`, `thingAs`, a kind's `implement` and
   hooks (`thing: IdOf<typeof Kind>`).
@@ -210,7 +210,7 @@ pollsPlugin.id("poll");                                              // "@acme/p
 | Method | Makes |
 |---|---|
 | `thing`, `workspace`, `interface` | a kind, a workspace kind, an interface (sections 3, 8, 7) |
-| `local`, `remote`, `registry`, `table`, `document`, `job` | Chord's contracts, registries, tables, documents, jobs |
+| `local`, `remote`, `registry`, `table`, `document`, `job`, `columns`, `hostKind` | Chord's contracts, registries, tables, documents, jobs, column sets (other plugins' conditions and joins read them), host kinds |
 | `messages(catalog)`, `messages(catalog, short)` | the plugin's catalog, its namespace the package name; a second catalog of its own, `<package>.<short>` (the things layer keeps its page components' texts apart from those its base files read) |
 | `mark`, `selection` | a mark, a Selection (section 14) |
 | `view(name)`, `app(name)` | a view or app id (section 21), a `ViewId` keeping its name in the type |
@@ -225,11 +225,11 @@ component and so stays out of `/v1`: a plugin's `contract.web.ts` declares its t
 (section 16) is named by the item that builds preferences.
 
 - **Only through `plugin()`.** `/v1` exports no raw definer: not `defineThing`, `defineWorkspace`, `defineInterface`,
-  `local`, `remote`, `defineRegistry`, `defineTable`, `defineDocument`, `defineJob`, `defineMessages`, `defineMark`,
-  `defineSelection`, `defineEntry`, nor `/v1/web` `defineComponent`. The base keeps them for its own names, which start
-  with `p4.`, reserved: no package `p4` or `p4.…`. The things layer's `defineThing` and `defineInterface` take Chord's
-  `remote` from `plugin()`; `/v1` gives the things layer `remote`'s types only (`Remote`, `ThingRemoteInput`,
-  `ThingRemoteContract`, base-internal).
+  `local`, `remote`, `defineRegistry`, `defineTable`, `defineDocument`, `defineJob`, `defineMessages`, `defineColumns`,
+  `hostKind`, `defineMark`, `defineSelection`, `defineEntry`, nor `/v1/web` `defineComponent`. The base keeps them for
+  its own names, which start with `p4.`, reserved: no package `p4` or `p4.…`. The things layer's `defineThing` and
+  `defineInterface` take Chord's `remote` from `plugin()`; `/v1` gives the things layer `remote`'s types only (`Remote`,
+  `ThingRemoteInput`, `ThingRemoteContract`, base-internal).
 - **A short name** is `[a-z0-9][a-z0-9_-]*`: no `.`, `/` or `@`. So a name's package is everything before its last dot,
   and a package whose name is another's plus a dot declares none of the other's names.
 - **A name in a space plugins share is prefixed**, through `<plugin>Plugin.id(short)` where no method makes it: besides
@@ -237,7 +237,9 @@ component and so stays out of `/v1`: a plugin's `contract.web.ts` declares its t
   list's screen id, a Durable extension's or signal's name, a store owner's name (the harness's Durable storage,
   `harnessPlugin.id("durable")`, whose tables are `<owner>:<table>` in the session's store), a telemetry counter's name,
   a `PluginError`'s code. Where a shared space forbids `/` (a Durable signal's name, an address's path segment), the
-  name is written through `pathName` (`/` as `:`): `pathName(pollsPlugin.id("closed"))`. **Stays short** what one
+  name is written through `pathName` (`/` as `:`): `pathName(pollsPlugin.id("closed"))`. A key composed of a name and
+  other parts (a page-state key, a stored grid's record) joins them with `:`, which no name holds:
+  `${pollsPlugin.id("grid")}:${workspace}`, never a `.`, which would read as another name. **Stays short** what one
   plugin's own object scopes, or the model sees: ticks, members and events (their contract's), table columns and index
   names (their table's), message keys (their namespace's), summary fields, the segments of a view's piece; and tool
   names and code-mode namespaces, which model APIs limit to about `[a-zA-Z0-9_-]{1,64}` (`notes_list`, `notes`): the
@@ -386,14 +388,15 @@ interfaces. With ERNDL-1539 (planned) a registration refuses a name of another p
 name; first by plugin name stays for contributions to another's name (section 2 "Names") and for entries keyed by what
 is no declared name (a tool card's tool name).
 
-**The kind holds a Chord contract.** `<plugin>Plugin.thing` (the things layer's `defineThing`) passes the members and each tick's `label` and `gives` to Chord's
-`remote()`, with the things layer's params `{ workspace, thing }` (`THING_PARAMS`: a `WorkspaceId` and a `ThingId`), its host address and its admission;
-`NotesKind.contract` is that contract (a reference is `self.get(NotesKind.contract, { workspace, thing })`, section 14).
-Chord fingerprints and versions members and ticks together, so a kind has one version. `for`, `defaultTicks`, `makers`,
-`workspaces`, `stacking`, `input` and `one` are the things layer's own data, read live from the kind its plugin
-registered (changing them needs no version). Kind APIs take the kind (`useThing(NotesKind, ...)`,
-`session.make(NotesKind, ...)`, `makeTick(NotesKind)`); Chord APIs take `NotesKind.contract`. The things layer reads a
-kind's ticks, labels and gives from the contract (`ticksOf(NotesKind.contract)`), never from a copy.
+**The kind holds a Chord contract.** `<plugin>Plugin.thing` (the things layer's `defineThing`) passes the members and
+each tick's `label` and `gives` to Chord's `remote()`, with the things layer's params `{ workspace, thing }`
+(`THING_PARAMS`: a `WorkspaceId` and a `ThingId`), its host address and its admission; `NotesKind.contract` is that
+contract (a reference is `self.get(NotesKind.contract, { workspace, thing })`, section 14). Chord fingerprints and
+versions members and ticks together, so a kind has one version. `for`, `defaultTicks`, `makers`, `workspaces`,
+`stacking`, `input` and `one` are the things layer's own data, read live from the kind its plugin registered (changing
+them needs no version). Kind APIs take the kind (`useThing(NotesKind, ...)`, `session.make(NotesKind, ...)`,
+`makeTick(NotesKind)`); Chord APIs take `NotesKind.contract`. The things layer reads a kind's ticks, labels and gives
+from the contract (`ticksOf(NotesKind.contract)`), never from a copy.
 
 **A kind's next version** is `Kind.evolve(edit, data?)`: Chord's member and tick edits on its contract (`name` kept),
 its things data carried over and overridden by `data` (a new `input` the next version's), checked as a declaration is;
@@ -641,8 +644,8 @@ view always has a held reference: nothing while it loads, the denial's message (
 - **Times** show with `formatTime(at, options)`, in the reader's language (a message may take it, as notes'
   `written` does).
 - **Texts from another plugin:** a plugin translates another's messages by contributing a catalog for that namespace,
-  `self.contribute(Translations, [{ namespace: "@earendil-works/p4-notes", locale: "de", messages: { tickRead: "Lesen" } }])`; missing
-  keys fall back to the first catalog.
+  `self.contribute(Translations, [{ namespace: "@earendil-works/p4-notes", locale: "de", messages: { tickRead: "Lesen" }
+  }])`; missing keys fall back to the first catalog.
 - Persons, groups and preferences take views too (`personView`, `groupView`, `preferenceView`, section 16); tool cards
   come from `toolCard` (section 18).
 
@@ -1129,10 +1132,10 @@ Workspaces are no interface: they are workspace kinds (section 8).
 ## 8. Workspaces and their workspace kinds
 
 Every workspace has one contract, `Workspace`, implemented by the things layer, with the same workspace ticks. A
-session, a project and the coding app differ only in their **workspace kind** (`<plugin>Plugin.workspace`, below): data, hooks
-and a look, no contract of its own. A reference is `self.get(Workspace, { workspace })`, not the `{ workspace, thing }`
-form of a thing's kind. Workspaces are not things: they live in `@earendil-works/p4-things.workspaces` (section 23),
-never in `@earendil-works/p4-things.things`, and their kinds are no thing kinds (things-decisions 185).
+session, a project and the coding app differ only in their **workspace kind** (`<plugin>Plugin.workspace`, below): data,
+hooks and a look, no contract of its own. A reference is `self.get(Workspace, { workspace })`, not the `{ workspace,
+thing }` form of a thing's kind. Workspaces are not things: they live in `@earendil-works/p4-things.workspaces` (section
+23), never in `@earendil-works/p4-things.things`, and their kinds are no thing kinds (things-decisions 185).
 
 ### Who is let in, and what the ticks give
 
@@ -2935,12 +2938,12 @@ only sheet open). The cost: a narrow pane on a desktop (a Settings view in a 300
 only the look should follow the pane (a row that wraps), a CSS container query reflows it (each pane's body is the query
 container of the view in it, section 21), never a form chosen by measuring.
 
-**A component's token is a component.** Each component above is a token its plugin makes with `<plugin>Web.component` (`/v1/web`'s `plugin`), and the token
-renders as written: `<Settings target={{ kind: "workspace", workspace }} />` renders the implementation `Components`
-has for it (the things plugin's, or an app's contributed before it by plugin name: the first by plugin name wins), and
-nothing while none does. `useComponent(Settings)` still gives the implementation itself (a layout that needs the
-component type). The tokens live in the base (`/v1/web`), the implementations in their plugin, so a live apply of the
-plugin changes them on every open page.
+**A component's token is a component.** Each component above is a token its plugin makes with `<plugin>Web.component`
+(`/v1/web`'s `plugin`), and the token renders as written: `<Settings target={{ kind: "workspace", workspace }} />`
+renders the implementation `Components` has for it (the things plugin's, or an app's contributed before it by plugin
+name: the first by plugin name wins), and nothing while none does. `useComponent(Settings)` still gives the
+implementation itself (a layout that needs the component type). The tokens live in the base (`/v1/web`), the
+implementations in their plugin, so a live apply of the plugin changes them on every open page.
 
 | Hook | What |
 |---|---|
@@ -3424,11 +3427,11 @@ a Recent group ([ERNDL-1448](https://linear.app/earendil/issue/ERNDL-1448)), unr
 ([ERNDL-1446](https://linear.app/earendil/issue/ERNDL-1446)), and the arrangement as the person's preference
 `@earendil-works/p4-coding.sidebar` ([ERNDL-1283](https://linear.app/earendil/issue/ERNDL-1283)).
 
-- **Everything the rail reads is public API,** so any plugin builds its own sidebar: Selections (`<plugin>Plugin.selection` with
-  its helpers, `serveSelections`, `useSelection`), `useWorkspace(level)`'s `children` for the workspace tree,
-  `useArchived` for a level's archive, `useManagedThings` for the Context list, `ReadAt`, `markOf` and `SessionMark`,
-  `SessionSummary`. A third-party sidebar registers its own Selections from its server facet and declares its own pin
-  mark.
+- **Everything the rail reads is public API,** so any plugin builds its own sidebar: Selections
+  (`<plugin>Plugin.selection` with its helpers, `serveSelections`, `useSelection`), `useWorkspace(level)`'s `children`
+  for the workspace tree, `useArchived` for a level's archive, `useManagedThings` for the Context list, `ReadAt`,
+  `markOf` and `SessionMark`, `SessionSummary`. A third-party sidebar registers its own Selections from its server facet
+  and declares its own pin mark.
 - **Live and paged:** a report moves its session in every view holding it, in the commit that publishes its facts;
   `more` pages; a list belongs to its screen (the app's frame names its own); no counts. The levels and their things
   are whole lists (section 14), each level's re-sorted on the page; rows are memoized by their row object, so a report
@@ -4306,8 +4309,8 @@ export const CanvasKind = CanvasKindV1.evolve((e) => e.removeTick("export"));
 - **Older consumers.** A plugin pinned to an older version of a kind (section 2) still binds where the kind accepts
   that version: the provider computes that version's granted set from the current grant, and the consumer expands
   nothing.
-- **A new history base** (a params change, a plain member becoming given or the reverse) is a new `<plugin>Plugin.thing` with
-  an explicit version: tick rows written before it count for nothing (section 3: decide what each tick gives in
+- **A new history base** (a params change, a plain member becoming given or the reverse) is a new `<plugin>Plugin.thing`
+  with an explicit version: tick rows written before it count for nothing (section 3: decide what each tick gives in
   version 1).
 
 The tables this rework adds or changes in the things store (main's names style; columns as they serve the sections
