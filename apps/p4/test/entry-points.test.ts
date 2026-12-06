@@ -40,11 +40,13 @@ describe("the entry points", () => {
 		// A plugin names what it declares through `plugin()` (target §2, "Names"); the base declares its `p4.` names with
 		// Chord's definers directly.
 		assert.deepEqual(missing(v1, chord), [
+			"defineColumns",
 			"defineDocument",
 			"defineJob",
 			"defineMessages",
 			"defineRegistry",
 			"defineTable",
+			"hostKind",
 			"local",
 			"remote",
 		]);

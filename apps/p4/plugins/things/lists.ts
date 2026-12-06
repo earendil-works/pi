@@ -231,7 +231,7 @@ export const LinkableList = thingsPlugin.remote("linkable-list", {
 
 /**
  * The live workspaces below `workspace`, at any depth outside sessions' leaves, the caller is present in, of `kinds`
- * (`/`-joined names), by key (the page sorts them by name: `useDescendants`, the roots of an app's kind in the app
+ * (`,`-joined names: no kind's name holds a `,`), by key (the page sorts them by name: `useDescendants`, the roots of an app's kind in the app
  * switcher). Whole: a reader's roots of an app's kind are a handful.
  */
 export const DescendantsList = thingsPlugin.remote("descendants-list", {

@@ -260,8 +260,8 @@ function serveDescendants(host: FacetHost<P4Principal>): void {
 		const of = callerOfKey(caller);
 		// The admission lets in persons only.
 		const person = of.kind === "person" ? of.person : NO_PERSON;
-		// The `/`-joined kind names the page sent.
-		const source = { workspace, person, kinds: kinds === "" ? [] : (kinds.split("/") as KindName[]) };
+		// The `,`-joined kind names the page sent (no kind's name holds a `,`).
+		const source = { workspace, person, kinds: kinds === "" ? [] : (kinds.split(",") as KindName[]) };
 		return {
 			rows: self.ordered(
 				(observer: OrderedValueObserver<Ref>, ctx) =>

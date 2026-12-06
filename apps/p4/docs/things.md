@@ -174,7 +174,7 @@ adapter). Use the counters to pin a plugin's own cost and to see whether a cost 
 | `world-computes` | workspace access computed (memo misses) |
 | `world-makes` | `makes` computed |
 | `world-lists` / `world-patches` | computed lists asked again whole / patched by key |
-| `world-group_asks`, `world-paths`, `world-archived` | group views asked, presence paths built, archived folds read |
+| `world-group-asks`, `world-paths`, `world-archived` | group views asked, presence paths built, archived folds read |
 | `world-aged` | rows re-checked as their time window ended |
 | `picker-reads` | person, group and session lines a picker read |
 | `world-apply` (histogram) | the World's time inside each commit |

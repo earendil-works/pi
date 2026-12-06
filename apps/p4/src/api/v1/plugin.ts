@@ -1,8 +1,8 @@
 // `plugin(name)`, the one way a plugin makes a name (target §2, "Names"): every name a plugin declares is its
 // `package.json` name, a dot and a short name (`@acme/p4-polls.poll`). The short name holds no `.`, `/` or `@`, so a
-// name's package is everything before its last dot (the things layer's `packageOf`), and only that package declares
-// it: a registration refuses a name whose package isn't the registering plugin's (its `foreignName`). The base's own
-// names start with `p4.`, reserved: it declares them with the raw definers, which `/v1` doesn't export.
+// name's package is everything before its last dot, and only that package declares it: a registration refuses a name
+// whose package isn't the registering plugin's (the things layer's `foreignName`). The base's own names start with
+// `p4.`, reserved: it declares them with the raw definers, which `/v1` doesn't export.
 //
 // The things layer's modules call `plugin()` at their top level while `/v1` (which re-exports this module) is still
 // loading, so this module's top level is declarations only: no constant a call reads before the module ran.
@@ -11,11 +11,14 @@ import {
 	type Brand,
 	type Catalog,
 	type CatalogShape,
+	defineColumns,
 	defineDocument,
 	defineJob,
 	defineMessages,
 	defineRegistry,
 	defineTable,
+	type HostKind,
+	hostKind,
 	type KindShape,
 	local,
 	type Messages,
@@ -120,6 +123,13 @@ export type Plugin<P extends string> = {
 	document: typeof defineDocument;
 	/** A registry: Chord's `defineRegistry<C, V>`. */
 	registry: typeof defineRegistry;
+	/** A column set other plugins' conditions and joins read: Chord's `defineColumns`. */
+	columns: typeof defineColumns;
+	/** A host kind: Chord's `hostKind`. */
+	hostKind<const S extends string, const Pa extends Params = Record<never, never>>(
+		short: S,
+		params?: Parameters<typeof hostKind<`${P}.${S}`, Pa>>[1],
+	): HostKind<`${P}.${S}`, Pa>;
 	/** The plugin's catalog: Chord's `defineMessages`, its namespace the package's name. */
 	messages<M extends Catalog>(catalogs: { readonly [locale: string]: CatalogShape<M> }): Messages<P, CatalogShape<M>>;
 	/** A second catalog of the plugin's own, `<package>.<short>` (one base files need apart from the page's). */
@@ -180,6 +190,9 @@ export function plugin<const P extends string>(name: P): Plugin<P> {
 		// `defineDocument`'s overloads differ only in the type of `persist`; the call passes `options` as it came.
 		document: ((short: string, options: never) => defineDocument(id(short), options)) as typeof defineDocument,
 		registry: (short, options) => defineRegistry(id(short), options),
+		columns: (short, options) => defineColumns(id(short), options),
+		// The params are `hostKind`'s own for the full name, which TypeScript can't infer again through its `NoInfer`.
+		hostKind: (short, params) => hostKind(id(short), params as never) as never,
 		messages: messages as Plugin<P>["messages"],
 		mark: (short, schema, fallback, options) => defineMark(id(short), schema, fallback, options),
 		selection: (short, definition) => defineSelection(id(short), definition),

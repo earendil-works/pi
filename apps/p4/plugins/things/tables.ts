@@ -12,7 +12,6 @@
 import {
 	arr,
 	bool,
-	defineColumns,
 	EpochMs,
 	type GroupId,
 	ItemKey,
@@ -46,7 +45,7 @@ import { thingsPlugin } from "./plugin.ts";
  * A thing's facts that decide no access, joined to its links (a list's thing rows) and to its grants (the kind their
  * ticks are of): its kind, its name, and how many workspaces it is linked in.
  */
-export const ThingColumns = defineColumns(thingsPlugin.id("thing-columns"), {
+export const ThingColumns = thingsPlugin.columns("thing-columns", {
 	columns: {
 		thing: ThingId,
 		kind: KindName,

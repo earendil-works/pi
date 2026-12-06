@@ -462,15 +462,15 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1409 equal descendants sources share one World view",
 		file: `${T}/world.ts`,
-		find: `this.views.attachBuilt(\`things.descendants/\${kinds.join("/")}\`,`,
-		replace: `this.views.attachBuilt(\`things.descendants/\${kinds.join("/")}/\${Math.random()}\`,`,
+		find: `this.views.attachBuilt(\`\${DESCENDANTS_VIEW}:\${kinds.join(",")}\`,`,
+		replace: `this.views.attachBuilt(\`\${DESCENDANTS_VIEW}:\${kinds.join(",")}:\${Math.random()}\`,`,
 		tests: [`${T}/test/descendants-list.test.ts`],
 	},
 	{
 		rule: "ERNDL-1409 a descendants view per set of kinds",
 		file: `${T}/world.ts`,
-		find: `this.views.attachBuilt(\`things.descendants/\${kinds.join("/")}\`,`,
-		replace: 'this.views.attachBuilt("things.descendants",',
+		find: `this.views.attachBuilt(\`\${DESCENDANTS_VIEW}:\${kinds.join(",")}\`,`,
+		replace: "this.views.attachBuilt(DESCENDANTS_VIEW,",
 		tests: [`${T}/test/descendants-list.test.ts`],
 	},
 ];

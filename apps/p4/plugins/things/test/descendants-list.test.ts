@@ -11,6 +11,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	DescendantsList,
 	type P4Principal,
+	Plain,
 	type Reference,
 	until,
 	type WorkspaceId,
@@ -106,6 +107,21 @@ describe("the descendants list", () => {
 			await shows(held, ["Beta", "Nested"], ctx);
 			await workspace(deep, "Gamma", TestLeaf.name);
 			await shows(held, ["Beta", "Gamma", "Nested"], ctx);
+		});
+	});
+
+	// Opus M1 and Astra must 1, round 1: kind names hold `/` (a scoped package's), so the list joins them with `,`.
+	it("lists the workspaces of a scoped package's kind, alone and beside another kind (names joined by `,`)", async () => {
+		const team = await workspace(pi, "Team");
+		const ann = await person("Ann", team);
+		await workspace(team, "Scoped");
+		await workspace(team, "Leaf", TestLeaf.name);
+		await holding(ann.principal, { workspace: team, kinds: Plain.name }, async (held) => {
+			assert.deepEqual(names(held.rows()), ["Scoped"]);
+		});
+		const both = [Plain.name, TestLeaf.name].sort().join(",");
+		await holding(ann.principal, { workspace: team, kinds: both }, async (held) => {
+			assert.deepEqual(names(held.rows()).sort(), ["Leaf", "Scoped"]);
 		});
 	});
 

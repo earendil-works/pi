@@ -139,13 +139,14 @@ export function useDescendants(
 	workspace: WorkspaceId,
 	filter: { readonly kinds: readonly Pick<WorkspaceKind, "name">[] },
 ): WholeHold<DescendantRow> {
-	// One text for the set, made again only when the set changes (a source's identity, never a comparison).
+	// One text for the set, joined by `,` (no kind's name holds one), made again only when the set changes (a source's
+	// identity, never a comparison).
 	const kinds = useMemo(
 		() =>
 			filter.kinds
 				.map(({ name }) => name)
 				.sort()
-				.join("/"),
+				.join(","),
 		[filter.kinds],
 	);
 	return useWhole<DescendantRow, typeof DescendantsList>(DescendantsList, { workspace, kinds });

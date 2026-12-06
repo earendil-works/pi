@@ -23,6 +23,8 @@ import {
 	type KindName,
 	type P4Principal,
 	type PersonId,
+	PI_WORKSPACE,
+	plugin,
 	type Reference,
 	type SessionId,
 	type ThingId,
@@ -30,6 +32,7 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { serveSelections } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
 import { Gives, ThingsStore } from "../contract.server.ts";
@@ -941,7 +944,7 @@ describe("what a change asks", () => {
 		await w.host.root(
 			async (ctx) => {
 				const group = await ctx.get(Group, { group: kids }, { readyTimeout: 500 });
-				const asks = () => w.count(thingsPlugin.id("world-group_asks"));
+				const asks = () => w.count(thingsPlugin.id("world-group-asks"));
 				let before = asks();
 				await store.putParty(
 					{ workspace: club, party: { kind: "agent", session: sessionOf(club) }, source: BY },
@@ -1707,5 +1710,38 @@ describe("the World's counted work (round 3)", () => {
 		const reads = get.mock.calls.filter(({ arguments: [key] }) => key === person).length;
 		attached?.detach();
 		assert.equal(reads, 1);
+	});
+});
+
+describe("the World's own views and names", () => {
+	// Astra must 2, round 1: a built view and a registered Selection share one map of views by name.
+	it("keeps Workspace.children apart from a plugin's Selection named `children`", async () => {
+		const other = plugin("things");
+		const selection = other.selection("children", { kinds: "all", depth: "here", sort: [] });
+		const { w, engine } = await worldWithEngine(context, [
+			{ name: other.name, facet: defineFacet((host) => serveSelections(host, [selection])) },
+		]);
+		try {
+			const source = { workspace: PI_WORKSPACE, viewer: { kind: "server" } as const };
+			const observer = { advance() {}, end() {}, fail() {} };
+			const children = await engine.attachChildren(source, observer);
+			const picked = await engine.attachView({ ...source, selection: selection.name }, observer);
+			assert.notEqual(children!.view, picked!.view);
+		} finally {
+			await w.close(context);
+		}
+	});
+
+	// Astra should 4, round 1: a counter's name is made once per module, never per measured read.
+	it("counts a picker's reads under a name made once", async (t) => {
+		const { w, engine } = await worldWithEngine(context);
+		try {
+			const id = t.mock.method(thingsPlugin, "id");
+			const { pickerRead } = engine.listReads();
+			for (let i = 0; i < 32; i++) pickerRead();
+			assert.equal(id.mock.callCount(), 0);
+		} finally {
+			await w.close(context);
+		}
 	});
 });

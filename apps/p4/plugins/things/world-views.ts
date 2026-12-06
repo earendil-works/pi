@@ -76,6 +76,9 @@ import {
 	type WorldReads,
 } from "./world-view.ts";
 
+/** The telemetry names this module counts under, the things plugin's (target §2, "Names"). */
+const WORLD_AGED = thingsPlugin.id("world-aged");
+
 /** What the views read of the World besides `WorldReads`: the kinds a spec selects, the declared marks, summaries. */
 export type ViewsWorld = Omit<
 	WorldReads,
@@ -198,7 +201,7 @@ export class Views implements WorldReads {
 			view.touch(candidate, false);
 			touched.add(view);
 		}
-		this.#context.telemetry.metrics?.counter(thingsPlugin.id("world-aged")).add(due.length);
+		this.#context.telemetry.metrics?.counter(WORLD_AGED).add(due.length);
 		for (const view of touched) view.settle(NO_CHANGES);
 	}
 

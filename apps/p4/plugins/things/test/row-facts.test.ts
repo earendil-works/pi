@@ -597,7 +597,7 @@ describe("facts and the World", () => {
 		const [asks, computes, groupAsks] = [
 			thingsPlugin.id("world-asks"),
 			thingsPlugin.id("world-computes"),
-			thingsPlugin.id("world-group_asks"),
+			thingsPlugin.id("world-group-asks"),
 		].map((n) => fresh.count(n));
 		const iterate = Map.prototype[Symbol.iterator];
 		let visited = 0;
@@ -616,7 +616,7 @@ describe("facts and the World", () => {
 			Map.prototype[Symbol.iterator] = iterate;
 		}
 		assert.deepEqual(
-			[thingsPlugin.id("world-asks"), thingsPlugin.id("world-computes"), thingsPlugin.id("world-group_asks")].map(
+			[thingsPlugin.id("world-asks"), thingsPlugin.id("world-computes"), thingsPlugin.id("world-group-asks")].map(
 				(n) => fresh.count(n),
 			),
 			[asks, computes, groupAsks],

@@ -50,6 +50,9 @@ import {
 } from "./rules.ts";
 import { NO_PARENT } from "./tables.ts";
 
+/** The telemetry names this module counts under, the things plugin's (target §2, "Names"). */
+const WORLD_MAKES = thingsPlugin.id("world-makes");
+
 /** What a caller may do with a group (`AccessRules.groupAccess`): change its members, see them, or nothing. */
 export type GroupAccess = "change" | "see" | "none";
 
@@ -527,7 +530,7 @@ export class AccessRules implements Asks {
 		const maker = who.asker.kind === "agent" || who.asker.kind === "agents" ? "agent" : "person";
 		const makes = makesOf(own.make, counted, maker, here, catalog, guests);
 		if (memo !== undefined) memo.makes = { make: own.make, counted, catalog, makes };
-		this.#s.context.telemetry.metrics?.counter(thingsPlugin.id("world-makes")).add(1);
+		this.#s.context.telemetry.metrics?.counter(WORLD_MAKES).add(1);
 		return makes;
 	}
 

@@ -25,6 +25,8 @@ describe("plugin's names", () => {
 			polls.document("settings", { version: 1, schema: obj({ open: bool() }), initial: () => ({ open: true }) })
 				.name,
 			polls.registry<string, string>("parts", { version: 1 }).name,
+			polls.columns("refs", { columns: { poll: str() }, key: ["poll"] }).name,
+			polls.hostKind("booth").kind,
 			polls.mark("voted", bool(), false).name,
 			polls.selection("open", { kinds: "all", depth: "here", sort: [] }).name,
 			polls.view("results"),
@@ -43,6 +45,8 @@ describe("plugin's names", () => {
 			"@acme/p4-polls.close",
 			"@acme/p4-polls.settings",
 			"@acme/p4-polls.parts",
+			"@acme/p4-polls.refs",
+			"@acme/p4-polls.booth",
 			"@acme/p4-polls.voted",
 			"@acme/p4-polls.open",
 			"@acme/p4-polls.results",

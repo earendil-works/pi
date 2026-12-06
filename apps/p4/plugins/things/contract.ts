@@ -65,16 +65,17 @@ export function pluginOf(item: { readonly plugin: string }): PluginName {
 }
 
 /**
- * The refusal of a registration by plugin `plugin` declaring name `name` (target §2, "Names": only package P declares
- * `P.<short>`): what the registration throws or reports, or `undefined` when `name` is `plugin`'s.
+ * The refusal of a registration by plugin `plugin` declaring `name` (target §2, "Names": only package P declares
+ * `P.<short>`, its catalog's namespace `P`, its routes under `/x/P/`): what the registration throws or reports, or
+ * `undefined` when `name` is `plugin`'s. A declared name's package is everything before its last dot (a short name holds
+ * none); a route is a path (`/…`), checked by its prefix.
  */
 export function foreignName(plugin: string, name: string): string | undefined {
-	return packageOf(name) === plugin ? undefined : `${plugin} registers ${name}: not its package`;
-}
-
-/** The package a declared name belongs to: everything before its last dot (a short name holds none). */
-export function packageOf(name: string): string {
-	return name.slice(0, Math.max(name.lastIndexOf("."), 0));
+	const dot = name.lastIndexOf(".");
+	const own = name.startsWith("/")
+		? name.startsWith(`/x/${plugin}/`)
+		: name === plugin || (dot > 0 && name.slice(0, dot) === plugin);
+	return own ? undefined : `${plugin} registers ${name}: not its package`;
 }
 
 /**

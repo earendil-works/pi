@@ -28,9 +28,9 @@ import type { P4Principal } from "../../app.ts";
 import { SessionId } from "./ids.ts";
 
 // Chord's root, less its definers of names (`local`, `remote`, `defineRegistry`, `defineTable`, `defineDocument`,
-// `defineJob`, `defineMessages`): a plugin names what it declares through `plugin()` ("Names", target §2); the base
-// declares its own `p4.` names with Chord's definers directly. `defineFacet` is this module's own, `RunState` the
-// sessions plugin's.
+// `defineJob`, `defineMessages`, `defineColumns`, `hostKind`): a plugin names what it declares through `plugin()`
+// ("Names", target §2); the base declares its own `p4.` names with Chord's definers directly. `defineFacet` is this
+// module's own, `RunState` the sessions plugin's.
 export {
 	type AcceptsTable,
 	type ActivityCounts,
@@ -135,7 +135,6 @@ export {
 	type DocumentRecord,
 	type DocumentScope,
 	decodeJsonl,
-	defineColumns,
 	deny,
 	describeMessage,
 	type EncodedRow,
@@ -197,7 +196,6 @@ export {
 	type HostKind,
 	type HostOptions,
 	host,
-	hostKind,
 	hostLanguage,
 	type Implementation,
 	type IndexForm,

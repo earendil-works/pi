@@ -49,6 +49,11 @@ import {
 import type { RetireArgs } from "./lifecycle.ts";
 import { thingsPlugin } from "./plugin.ts";
 
+/** The telemetry names this module counts under, the things plugin's (target §2, "Names"). */
+const MAKING_ABANDONED = thingsPlugin.id("making-abandoned");
+const MADE_TRIES = thingsPlugin.id("made-tries");
+const MADE_WAITS = thingsPlugin.id("made-waits");
+
 /**
  * What a make's two jobs know of it: the new thing (or workspace), the workspace it is made in (a workspace's: its
  * parent; a thing a workspace is made with: its new workspace), and its kind.
@@ -176,7 +181,7 @@ export class PendingMakesRun {
 			},
 			finish: async (outcome, tx) => {
 				if (outcome.kind === "done") return;
-				this.#store.count(thingsPlugin.id("making-abandoned"));
+				this.#store.count(MAKING_ABANDONED);
 				// Cut off by a crash or a stop: a make that committed meanwhile stands (its `made` is its own job); one
 				// that did not, never will, and its kind's `deleted` runs.
 				const { thing, kind } = outcome.args;
@@ -199,7 +204,7 @@ export class PendingMakesRun {
 							await this.#madeOnce(args, once);
 						} finally {
 							// Counted once a try is over, whatever it ended in: what a wait for one more try waits for.
-							once.telemetry.metrics?.counter(thingsPlugin.id("made-tries")).add(1);
+							once.telemetry.metrics?.counter(MADE_TRIES).add(1);
 						}
 					},
 					ctx,
@@ -366,7 +371,7 @@ export class PendingMakesRun {
 	 * what a test (and an operator) can see of a run that waits.
 	 */
 	#waiting<T>(wait: () => Promise<T>, ctx: Ctx<P4Principal>): Promise<T> {
-		ctx.telemetry.metrics?.counter(thingsPlugin.id("made-waits")).add(1);
+		ctx.telemetry.metrics?.counter(MADE_WAITS).add(1);
 		return wait();
 	}
 

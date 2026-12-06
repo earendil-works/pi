@@ -9,7 +9,6 @@ import {
 	and,
 	type Brand,
 	bool,
-	defineColumns,
 	EpochMs,
 	eq,
 	evolveTable,
@@ -41,7 +40,7 @@ import {
 import { thingsPlugin } from "./plugin.ts";
 
 /** A person's id and name, joined to their memberships' rows (a group's members, with names). */
-export const PersonColumns = defineColumns(thingsPlugin.id("person-columns"), {
+export const PersonColumns = thingsPlugin.columns("person-columns", {
 	columns: { person: PersonId, name: str() },
 	key: ["person"],
 });
@@ -65,7 +64,7 @@ export const Persons = thingsPlugin.table("persons", {
 });
 
 /** A group's id, name, manager's key and whether it is outside, joined to its members' rows. */
-export const GroupColumns = defineColumns(thingsPlugin.id("group-columns"), {
+export const GroupColumns = thingsPlugin.columns("group-columns", {
 	columns: { group: GroupId, name: str(), managedByKey: ManagedByKey, outside: bool() },
 	key: ["group"],
 });
