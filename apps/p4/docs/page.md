@@ -24,7 +24,7 @@ thingPage(self, NotesKind, {
 	title: messages.message("kindTitle"),
 	Icon: DescriptionIcon,
 	views: [
-		{ view: notesPlugin.view("notes"), title: messages.message("view"), area: "main", View: NotesView, follow: ["list"] },
+		{ view: NotesView, title: messages.message("view"), area: "main", View: NotesScreen, follow: ["list"] },
 	],
 	Settings: NotesSettings,
 });

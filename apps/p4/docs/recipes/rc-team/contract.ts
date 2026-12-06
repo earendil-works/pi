@@ -8,6 +8,24 @@ import { messages } from "./messages.ts";
 import { teamPlugin } from "./plugin.ts";
 
 /** A team: a workspace kind with a view of its own, `acme.team.board`. */
+/** A team's board (`acme.team.board`), the team kind's own view. */
+export const BoardView = teamPlugin.view("board");
+
+/** The hub app (`acme.team.hub`), anchored to a hub. */
+export const HubApp = teamPlugin.app("hub");
+
+/** A person's badge (`acme.team.badge`), a view of persons. */
+export const BadgeView = teamPlugin.view("badge");
+
+/** The overview (`acme.team.overview`), a view of every workspace. */
+export const OverviewView = teamPlugin.view("overview");
+
+/** The sessions view (`acme.team.sessions`), on plain workspaces. */
+export const SessionsView = teamPlugin.view("sessions");
+
+/** The teams' home (`acme.team.home`), a global app. */
+export const TeamsHomeApp = teamPlugin.app("home");
+
 export const Team = teamPlugin.workspace("team", {
 	leaf: false,
 	makers: "people",
@@ -18,7 +36,7 @@ export const Team = teamPlugin.workspace("team", {
 	},
 	showsPeople: true,
 	showsThings: true,
-	views: [teamPlugin.view("board")],
+	views: [BoardView],
 });
 
 /** The message of the day: one in Pi, made when the kind registers, made again if deleted. */

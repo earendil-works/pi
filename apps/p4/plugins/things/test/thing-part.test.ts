@@ -20,7 +20,7 @@ describe("ThingPart's part, typed", () => {
 		const parts: ThingPartProps<typeof NotesKind>["part"][] = ["Settings", notesPlugin.view("notes")];
 		// @ts-expect-error a view notes doesn't declare
 		const other: ThingPartProps<typeof NotesKind>["part"] = "notes.other";
-		const untyped: ThingPartProps["part"] = "any.view";
+		const untyped: ThingPartProps["part"] = ids.view("any.view");
 		assert.deepEqual([parts.length, other, untyped], [2, "notes.other", "any.view"]);
 	});
 });

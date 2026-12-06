@@ -68,12 +68,15 @@ export type NotesPage = Static<typeof NotesPage>;
 /**
  * A notebook: Read sees its notes and order; Write includes Read and adds, edits and removes notes and sets the order.
  */
+/** The notes kind's one view (`p4.notes.notes`): the token other plugins name it by ("Opens with", `Recommended`). */
+export const NotesView = notesPlugin.view("notes");
+
 export const NotesKind = notesPlugin.thing("notes", {
 	version: 1,
 	makers: "anyone",
 	make: { atLeast: editor },
 	// Its one view (`web.tsx` registers exactly these: target §5).
-	views: [notesPlugin.view("notes")],
+	views: [NotesView],
 	state: {
 		/** The notebook's order: its stored one, `newest` while none was set; live for every reader, watched or not. */
 		order: NotesOrder,

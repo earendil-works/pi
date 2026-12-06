@@ -9,12 +9,8 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import type { MoveOption } from "@earendil-works/p4/v1/web";
-import { Team } from "./contract.ts";
+import { BoardView, Team } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { teamPlugin } from "./plugin.ts";
-
-/** The team kind's board (its `views` in contract.ts). */
-const BOARD = teamPlugin.view("board");
 
 /** The board option for moves of teams. */
 export const opensOnBoard: MoveOption = {
@@ -27,7 +23,7 @@ export const opensOnBoard: MoveOption = {
 			run: async (ctx) => {
 				const there = await host.get(Workspace, { workspace: to }, ctx);
 				try {
-					await withTicks(there, "rename")?.setWorkspaceView({ workspace, view: BOARD }, ctx);
+					await withTicks(there, "rename")?.setWorkspaceView({ workspace, view: BoardView }, ctx);
 				} finally {
 					there.release();
 				}

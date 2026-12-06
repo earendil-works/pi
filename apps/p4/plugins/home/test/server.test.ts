@@ -7,7 +7,7 @@ import { BACKGROUND_CONTEXT as context, DefaultApp, withTicks } from "@earendil-
 import { ids, owner } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { type World, world } from "../../things/test/world.ts";
-import { HOME_APP } from "../app-id.ts";
+import { HomeApp } from "../contract.ts";
 import homeServer from "../server.ts";
 
 /** The home plugin. */
@@ -32,7 +32,7 @@ describe("the home plugin's server", () => {
 				() => defaultApp(at),
 				(app) => app !== null,
 			),
-			HOME_APP,
+			HomeApp,
 		);
 		assert.deepEqual(at.errors, []);
 	});

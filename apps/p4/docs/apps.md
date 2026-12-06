@@ -18,7 +18,7 @@ With `root` an app is **anchored** to a workspace kind; without, it is **global*
 
 ```tsx
 // coding/web.tsx
-appView(self, { app: CODING_APP, title: messages.message("app"), Icon: CodeIcon, View: CodingApp,
+appView(self, { app: CodingApp, title: messages.message("app"), Icon: CodeIcon, View: CodingAppView,
   root: Coding, route: codingRoute });
 
 // apps.ts: what the app gets

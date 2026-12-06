@@ -13,7 +13,7 @@ import styles from "./home.module.css";
 import { messages } from "./messages.ts";
 
 /** Home: the setup cards while they apply, then the app tiles. */
-export function HomeApp(_props: AppProps) {
+export function HomeAppView(_props: AppProps) {
 	const { t } = useMessages(messages);
 	const page = usePageView();
 	const Tiles = useComponent(AppTiles);

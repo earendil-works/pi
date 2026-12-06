@@ -6,12 +6,12 @@ import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { AccountTreeIcon, appView } from "@earendil-works/p4/v1/web";
 import { SuperAdmin } from "./admin-app.tsx";
 import { adminRoute } from "./admin-route.ts";
+import { AdminApp } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { adminPlugin } from "./plugin.ts";
 
 export default defineFacet((_host, self) => {
 	appView(self, {
-		app: adminPlugin.app("app"),
+		app: AdminApp,
 		title: messages.message("superAdmin"),
 		Icon: AccountTreeIcon,
 		View: SuperAdmin,

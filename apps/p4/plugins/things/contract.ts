@@ -48,6 +48,12 @@ export const WORKSPACE_KIND: KindName = thingsPlugin.kindName("workspace");
 /** No kind: what names none where a kind name is asked (no interface implemented, a filter of every kind). */
 export const NO_KIND = "" as KindName;
 
+/** A person's page (`p4.things.person`): the token other plugins name it by. */
+export const PersonView = thingsPlugin.view("person");
+
+/** A group's page (`p4.things.group`): the token other plugins name it by. */
+export const GroupView = thingsPlugin.view("group");
+
 /** The prefix of the things layer's reserved names: a kind's or tick's own name never holds it. */
 export const RESERVED = "@";
 

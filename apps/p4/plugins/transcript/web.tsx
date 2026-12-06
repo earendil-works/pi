@@ -13,6 +13,7 @@ import { CODEMODE_TOOL } from "./cards.ts";
 import { codemodeWords } from "./codemode-card.ts";
 import { MessageComposer } from "./composer.tsx";
 import { composerParts } from "./composer-parts.ts";
+import { SessionView } from "./contract.ts";
 import {
 	Composer,
 	ComposerParts,
@@ -33,11 +34,10 @@ import { KeptHeights } from "./list/heights.ts";
 import { FRAMES } from "./live-store.ts";
 import { MessageSenderLine } from "./message-sender.tsx";
 import { messages } from "./messages.ts";
-import { transcriptPlugin } from "./plugin.ts";
 import { ScriptDetail } from "./script-detail.tsx";
 import { SessionComposerView } from "./session-composer.tsx";
 import { composedSessionParts } from "./session-parts.ts";
-import { SessionView } from "./session-view.tsx";
+import { SessionScreen } from "./session-view.tsx";
 import { type TranscriptParts, TranscriptView } from "./transcript-view.tsx";
 
 export default defineFacet((host, self) => {
@@ -59,9 +59,9 @@ export default defineFacet((host, self) => {
 	]);
 	toolCard(self, CODEMODE_TOOL, { ...codemodeWords, Detail: ScriptDetail });
 	workspaceView(self, {
-		view: transcriptPlugin.view("session"),
+		view: SessionView,
 		title: messages.message("sessionView"),
-		View: SessionView,
+		View: SessionScreen,
 		kinds: [SessionWorkspace],
 	});
 	self.contribute(Translations, messages.translations);

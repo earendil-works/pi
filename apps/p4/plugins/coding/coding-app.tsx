@@ -35,7 +35,7 @@ import { type SideWidth, useSideWidth } from "./side-width.ts";
 import { Start, StartGear } from "./start.tsx";
 
 /** The coding app: its frame with the rail and the main area by focus (see the file's head). */
-export function CodingApp({ root, path, focus, route }: AppProps<CodingRoute>) {
+export function CodingAppView({ root, path, focus, route }: AppProps<CodingRoute>) {
 	const { t } = useMessages(messages);
 	// The focus's own path row: the path ends at the focused workspace.
 	const sessionFocus = focus?.kind === "workspace" && path.at(-1)!.kind === SessionWorkspace.name;

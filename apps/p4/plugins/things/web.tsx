@@ -18,6 +18,7 @@ import {
 	useHeld,
 } from "@earendil-works/p4/v1/web";
 import { AddThing as AddThingView } from "./add-thing.tsx";
+import { GroupView, PersonView } from "./contract.ts";
 import {
 	AddThing,
 	FromLabel,
@@ -36,7 +37,7 @@ import {
 	WhoIsHere,
 } from "./contract.web.ts";
 import { FromLabel as FromLabelView } from "./from-label.tsx";
-import { GroupView } from "./group-view.tsx";
+import { GroupScreen } from "./group-view.tsx";
 import { HostedViewPart } from "./hosted-view.tsx";
 import { Invite as InviteView } from "./invite-dialog.tsx";
 import { ManageDialog as ManageDialogView } from "./manage-dialog.tsx";
@@ -46,8 +47,7 @@ import { page } from "./page-messages.ts";
 import { servePageRegistries } from "./page-registries.ts";
 import { PageViewPart } from "./page-view.tsx";
 import { PersonDetails as PersonDetailsView } from "./person-details.tsx";
-import { PersonView } from "./person-view.tsx";
-import { thingsPlugin } from "./plugin.ts";
+import { PersonScreen } from "./person-view.tsx";
 import { SettingsButton as SettingsButtonView } from "./settings-button.tsx";
 import { Settings as SettingsView } from "./settings-view.tsx";
 import { ShareAndTicks as ShareAndTicksView } from "./share-and-ticks.tsx";
@@ -74,8 +74,8 @@ export default defineFacet((host, self) => {
 		componentOf(HostedView, HostedViewPart),
 		componentOf(PageView, PageViewPart),
 	]);
-	personView(self, { view: thingsPlugin.view("person"), title: page.message("personView"), View: PersonView });
-	groupView(self, { view: thingsPlugin.view("group"), title: page.message("groupView"), View: GroupView });
+	personView(self, { view: PersonView, title: page.message("personView"), View: PersonScreen });
+	groupView(self, { view: GroupView, title: page.message("groupView"), View: GroupScreen });
 	pageHold(self, DefaultAppHold);
 	pageHold(self, PageHostBinding);
 });

@@ -122,7 +122,7 @@ denied.
 | An archived workspace, its fold | `archive.ts`, `archived-lists.ts` |
 | Inert crumbs or children | `presence-paths.ts`, `world-view.ts` |
 | A page says Not available, or the wrong view or app opens | `page-view.ts`, `located.ts`, `view-order.ts`, `app-order.ts` (the last two pure: one rule per step) |
-| A rung's ticks, a kind's table | `kind-forms.ts`, `rules.ts` (`roleAt`; the rung of a thing reached from below its link: one function, ERNDL-1503, planned) |
+| A rung's ticks, a kind's table | `rung-table.ts` (the table, computed at declaration: `kind.ts`), `rungs.ts` (a tick's reach), `kind-forms.ts` (the table's record), `rules.ts` (`roleAt`; the rung of a thing reached from below its link: one function, ERNDL-1503, planned) |
 | An interface hold refused | `binding.ts`, `interface-accepts.ts`, `thing-as.ts` |
 | A move refused, or its report | `tree.ts` (`moving`, `moveWorkspaceRefusal`), `checks.ts` `moveWorkspaceCheck`, `store.ts` `moveReport`; `test/move-workspace.test.ts` |
 | A Selection or an open page after a move | `world-views.ts` `#moved`; `shown-targets.ts`, `page-view.ts`; `test/page-follow.test.ts` |

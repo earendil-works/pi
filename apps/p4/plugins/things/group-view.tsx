@@ -39,7 +39,7 @@ import { useThingHold } from "./thing-page.ts";
 const MEMBERS = { follow: ["members"] } as const;
 
 /** Group `group` as seen from `workspace`. */
-export function GroupView({ workspace, group }: GroupViewProps) {
+export function GroupScreen({ workspace, group }: GroupViewProps) {
 	const { t } = useMessages(page);
 	const texts = usePeopleTexts();
 	const located = useLocate({ workspace, group });

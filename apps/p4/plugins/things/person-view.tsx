@@ -22,7 +22,7 @@ import { page } from "./page-messages.ts";
 import styles from "./people-pages.module.css";
 
 /** Person `person` as seen from `workspace`. */
-export function PersonView({ workspace, person }: PersonViewProps) {
+export function PersonScreen({ workspace, person }: PersonViewProps) {
 	const { t } = useMessages(page);
 	const located = useLocate({ workspace, person });
 	const me = useMe();

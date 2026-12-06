@@ -2,7 +2,7 @@
 // the team's Settings; on a desktop What is here beside it, on a phone only the Settings button (the viewport's form);
 // the grid's columns follow the pane's width (a container query).
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
-import { NotesKind, type ThingId, type ThingListRow, type ViewId } from "@earendil-works/p4/v1";
+import { NotesKind, NotesView, type ThingId, type ThingListRow } from "@earendil-works/p4/v1";
 import {
 	compareNames,
 	SettingsButton,
@@ -19,9 +19,6 @@ import { messages } from "./messages.ts";
 import { NewNotebook } from "./new-notebook.tsx";
 import styles from "./team-board.module.css";
 
-/** The notes plugin's notebook view: its id, named here. */
-const NOTES_VIEW = "p4.notes.notes" as ViewId;
-
 /** The board: the notebooks linked here or coming down, that the reader is let in on. */
 export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
 	const notebooks = useThings(workspace, { kind: NotesKind });
@@ -31,8 +28,7 @@ export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
 	// Sorted once per list, and one callback for every row: an unchanged row keeps its props and doesn't render.
 	const rows = useMemo(() => (notebooks.kind === "ready" ? [...notebooks.rows].sort(compareNames) : []), [notebooks]);
 	const open = useMemo(
-		() => (thing: ThingId) =>
-			host.openTarget({ kind: "thing", workspace, thing }, { kind: "view", view: NOTES_VIEW }),
+		() => (thing: ThingId) => host.openTarget({ kind: "thing", workspace, thing }, { kind: "view", view: NotesView }),
 		[host, workspace],
 	);
 	return (

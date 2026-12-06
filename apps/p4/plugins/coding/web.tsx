@@ -4,10 +4,9 @@
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { appView, CodeIcon, FolderIcon, pluginTitle, workspacePage } from "@earendil-works/p4/v1/web";
-import { CODING_APP } from "./app-id.ts";
 import { codingRoute } from "./app-route.ts";
-import { CodingApp } from "./coding-app.tsx";
-import { Coding, Project } from "./contract.ts";
+import { CodingAppView } from "./coding-app.tsx";
+import { Coding, CodingApp, Project } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { codingPlugin } from "./plugin.ts";
 import { ProjectMake } from "./project-make.tsx";
@@ -17,10 +16,10 @@ export default defineFacet((_host, self) => {
 	workspacePage(self, Coding, { title: messages.message("coding"), Icon: CodeIcon });
 	workspacePage(self, Project, { title: messages.message("project"), Icon: FolderIcon, Make: ProjectMake });
 	appView(self, {
-		app: CODING_APP,
+		app: CodingApp,
 		title: messages.message("app"),
 		Icon: CodeIcon,
-		View: CodingApp,
+		View: CodingAppView,
 		root: Coding,
 		route: codingRoute,
 	});

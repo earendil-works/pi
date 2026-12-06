@@ -3,10 +3,10 @@
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { DescriptionIcon, pluginTitle, thingMention, thingPage } from "@earendil-works/p4/v1/web";
-import { NotesKind } from "./contract.ts";
+import { NotesKind, NotesView } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { NotesSettings } from "./notes-settings.tsx";
-import { NotesView } from "./notes-view.tsx";
+import { NotesScreen } from "./notes-view.tsx";
 import { notesPlugin } from "./plugin.ts";
 
 export default defineFacet((_host, self) => {
@@ -16,10 +16,10 @@ export default defineFacet((_host, self) => {
 		Icon: DescriptionIcon,
 		views: [
 			{
-				view: notesPlugin.view("notes"),
+				view: NotesView,
 				title: messages.message("view"),
 				area: "main",
-				View: NotesView,
+				View: NotesScreen,
 				follow: ["list"],
 			},
 		],

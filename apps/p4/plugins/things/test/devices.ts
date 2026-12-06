@@ -22,6 +22,7 @@ import {
 	ThingId,
 	until,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { KindHooks } from "../contract.server.ts";
 import { thingInterface } from "../thing-interface.ts";
 import { thingServer } from "../thing-server.ts";
@@ -61,7 +62,7 @@ export const Address = obj({ host: str({ min: 1 }) });
 export const Remote = remoteNames.thing("remote", {
 	implements: Device,
 	version: 1,
-	views: ["test.remote"],
+	views: [ids.view("test.remote")],
 	makers: "people",
 	state: { address: str() },
 	methods: { setAddress: method(Address) },

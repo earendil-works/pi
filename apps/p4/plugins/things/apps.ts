@@ -42,7 +42,7 @@ export type AppProps<R = undefined> = {
  * (none: no segments of its own).
  */
 export type AppView<R = undefined> = {
-	readonly app: string;
+	readonly app: ViewId;
 	readonly title: MessageData;
 	readonly Icon: ComponentType;
 	readonly View: ComponentType<AppProps<R>>;
@@ -78,8 +78,7 @@ export const Apps = thingsPlugin.registry<readonly RegisteredApp[], RegisteredAp
 export function appView<R = undefined>(self: FacetSelf, app: AppView<R>): void {
 	collect(self, Apps, [
 		{
-			// An app's id is made here, as it registers.
-			app: app.app as ViewId,
+			app: app.app,
 			title: app.title,
 			Icon: app.Icon,
 			// The host parses the piece with this entry's own shape, so the app only ever gets values of `R`.

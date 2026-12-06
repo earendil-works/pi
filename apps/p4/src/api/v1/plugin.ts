@@ -48,7 +48,7 @@ import { defineMark, type Mark, type MarkOptions, type MarkValue } from "../../.
 import { type PluginRole, pluginRole } from "../../../plugins/things/rungs.ts";
 import { defineSelection, type Selection, type SelectionDefinition } from "../../../plugins/things/selection-spec.ts";
 import { defineWorkspace, type WorkspaceDeclaration, type WorkspaceKind } from "../../../plugins/things/workspace.ts";
-import { type PluginName, VIEW_ID_PATTERN } from "./ids.ts";
+import { type PluginName, VIEW_ID_PATTERN, type ViewId } from "./ids.ts";
 
 /** Chord's params of a contract (any host kind's params). */
 type Params = NonNullable<KindShape["~params"]>;
@@ -81,7 +81,7 @@ export type Plugin<P extends string> = {
 		declaration: Declaration<`${P}.${S}`, V, St, M, E, T, I, F, W>,
 	): ThingKind<MergedContract<`${P}.${S}`, V, St, M, E, T, F>, Static<I>, F, W>;
 	/** A workspace kind (target §8). */
-	workspace<const I extends Schema, const W extends readonly string[] = readonly []>(
+	workspace<const I extends Schema, const W extends readonly ViewId[] = readonly []>(
 		short: string,
 		declaration: WorkspaceDeclaration<I, W>,
 	): WorkspaceKind<Static<I>, W>;

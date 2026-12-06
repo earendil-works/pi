@@ -47,7 +47,7 @@ const label = (key: string) => ({ namespace: "test", key, params: [] });
  */
 export const Board = testNames.thing("board", {
 	version: 1,
-	views: ["test.board", "test.board.full"],
+	views: [ids.view("test.board"), ids.view("test.board.full")],
 	makers: "anyone",
 	state: { title: str(), notes: obj({ text: str() }) },
 	methods: {

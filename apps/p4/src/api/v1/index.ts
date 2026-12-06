@@ -539,7 +539,9 @@ export {
 	ATTENTION,
 	type Attention,
 	Caller,
+	GroupView,
 	Party,
+	PersonView,
 	partyKey,
 	Source,
 	sessionOf,
@@ -783,8 +785,12 @@ function causeOf(error: Error): string {
 
 // The built-in kinds, last: their contracts call `defineThing` as they load, so the things layer's modules (re-exported
 // above) are evaluated first. A module's imports evaluate in the order they are written, wherever they stand.
+// Super Admin's app token.
+export { AdminApp } from "../../../plugins/admin/contract.ts";
 // The backup plugin's kind: the one backup thing in Pi, whose Settings part any app's settings screen embeds.
 export { BackupKind } from "../../../plugins/backup/contract.ts";
+// The coding app's token (from a module of its own: the coding plugin's contract reads the built-in kinds as it loads).
+export { CodingApp } from "../../../plugins/coding/app-id.ts";
 // The control plugin's contract: the owner's live view of plugins and Apply (target §21).
 export {
 	AppliedHost,
@@ -810,7 +816,9 @@ export {
 	MachineV1,
 	ThisDevice,
 } from "../../../plugins/environments/contract.ts";
-export { type NotebookId, NotesKind } from "../../../plugins/notes/contract.ts";
+// The home app's token.
+export { HomeApp } from "../../../plugins/home/contract.ts";
+export { type NotebookId, NotesKind, NotesView } from "../../../plugins/notes/contract.ts";
 export { type InstructionsId, InstructionsKind } from "../../../plugins/prompt/contract.ts";
 // The providers plugin's contract (target §7, §14): the model provider interface, its built-in kinds, a model's summary
 // and the model lists.
@@ -854,3 +862,5 @@ export {
 	StartLocation,
 } from "../../../plugins/sessions/contract.ts";
 export { type CodingToolsId, CodingToolsKind } from "../../../plugins/tools/contract.ts";
+// The transcript plugin's session view token.
+export { SessionView } from "../../../plugins/transcript/contract.ts";

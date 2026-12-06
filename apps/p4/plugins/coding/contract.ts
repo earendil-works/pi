@@ -17,6 +17,9 @@ import {
 } from "@earendil-works/p4/v1";
 import { codingPlugin } from "./plugin.ts";
 
+/** The coding app's token (`app-id.ts`: a module of its own, so `/v1` promises it without loading this one first). */
+export { CodingApp } from "./app-id.ts";
+
 /** A project's make input (see `Project`). */
 export const ProjectInput = obj({
 	folder: FolderPath,

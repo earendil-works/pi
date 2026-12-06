@@ -10,11 +10,14 @@ import { tallyPlugin } from "./plugin.ts";
 /** What the event `counted` carries: the count after the add. */
 export const Counted = obj({ count: int() });
 
+/** A tally's one view (`acme.tally.tally`): the token other plugins name it by. */
+export const TallyView = tallyPlugin.view("tally");
+
 /** A tally: its count, its goal (0: none), a method per change, and an event per count. */
 export const TallyKind = tallyPlugin.thing("tally", {
 	version: 1,
 	makers: "anyone",
-	views: [tallyPlugin.view("tally")],
+	views: [TallyView],
 	state: { count: int(), goal: int() },
 	methods: {
 		/** Adds `by` to the count; answers the new count. */

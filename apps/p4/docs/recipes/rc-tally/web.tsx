@@ -15,12 +15,12 @@ import {
 	toolCard,
 	useMessages,
 } from "@earendil-works/p4/v1/web";
-import { TallyKind, TallyNote } from "./contract.ts";
+import { TallyKind, TallyNote, TallyView } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { tallyPlugin } from "./plugin.ts";
 import { TallyRoute } from "./tally-route.ts";
 import { TallySettings } from "./tally-settings.tsx";
-import { TallyView } from "./tally-view.tsx";
+import { TallyScreen } from "./tally-view.tsx";
 
 export default defineFacet((_host, self) => {
 	pluginTitle(self, { plugin: tallyPlugin.name, title: messages.message("plugin"), Icon: BuildIcon });
@@ -29,10 +29,10 @@ export default defineFacet((_host, self) => {
 		Icon: BuildIcon,
 		views: [
 			{
-				view: tallyPlugin.view("tally"),
+				view: TallyView,
 				title: messages.message("view"),
 				area: "main",
-				View: TallyView,
+				View: TallyScreen,
 				route: TallyRoute,
 			},
 		],

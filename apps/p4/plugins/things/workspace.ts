@@ -313,7 +313,7 @@ export type WorkspaceDefaultTicks = {
 };
 
 /** What a workspace kind declares (target §8): its one input `I`, its default ticks, its views' ids `W`. */
-export type WorkspaceDeclaration<I extends Schema = Schema, W extends readonly string[] = readonly string[]> = {
+export type WorkspaceDeclaration<I extends Schema = Schema, W extends readonly ViewId[] = readonly ViewId[]> = {
 	/** `true`: it holds things and people, never workspaces (a session). */
 	readonly leaf: boolean;
 	/** `true`: its named agent party (`{ kind: "agent", session: <its id> }`) is put in in the make's commit. */
@@ -352,7 +352,7 @@ export type WorkspaceKindInfo = Omit<WorkspaceDeclaration, "make"> & {
  * A workspace kind (target §8): its name and its data; its input `I` rides on it in the types (what its `making` gets,
  * what its make step hands over).
  */
-export type WorkspaceKind<I = unknown, W extends readonly string[] = readonly string[]> = {
+export type WorkspaceKind<I = unknown, W extends readonly ViewId[] = readonly ViewId[]> = {
 	readonly name: KindName;
 	readonly info: WorkspaceKindInfo;
 	/** The input's type (type only: absent at runtime). */
@@ -367,7 +367,7 @@ export type WorkspaceKind<I = unknown, W extends readonly string[] = readonly st
  * whether people and things from above show at first and its own views' ids. Data only; its hooks come with
  * `workspaceServer`, its look with `workspacePage`.
  */
-export function defineWorkspace<const I extends Schema, const W extends readonly string[] = readonly []>(
+export function defineWorkspace<const I extends Schema, const W extends readonly ViewId[] = readonly []>(
 	name: string,
 	declaration: WorkspaceDeclaration<I, W>,
 ): WorkspaceKind<Static<I>, W> {

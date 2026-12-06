@@ -98,8 +98,8 @@ describe("a kind's page entry", () => {
 				title: title("board"),
 				Icon: View,
 				views: [
-					{ view: "test.board", title: title("view"), area: "main", View },
-					{ view: "test.board.full", title: title("full"), area: "page", View },
+					{ view: ids.view("test.board"), title: title("view"), area: "main", View },
+					{ view: ids.view("test.board.full"), title: title("full"), area: "page", View },
 				],
 				Settings: View,
 				Make,
@@ -136,7 +136,7 @@ describe("a kind's page entry", () => {
 			thingPage(self, Remote, {
 				title: title("devices"),
 				Icon: View,
-				views: [{ view: "test.remote", title: title("device"), area: "main", View: RemoteView }],
+				views: [{ view: ids.view("test.remote"), title: title("device"), area: "main", View: RemoteView }],
 			}),
 		);
 		const pages = (await (await pageHost([{ name: "test-remote", facet }])).registry(ThingPages, context)).value;
@@ -162,8 +162,8 @@ describe("a kind's page entry", () => {
 					title: title(key),
 					Icon: View,
 					views: [
-						{ view: "test.board", title: title("view"), area: "main", View },
-						{ view: "test.board.full", title: title("full"), area: "page", View },
+						{ view: ids.view("test.board"), title: title("view"), area: "main", View },
+						{ view: ids.view("test.board.full"), title: title("full"), area: "page", View },
 					],
 				}),
 			);
@@ -186,15 +186,27 @@ describe("the view and app registries", () => {
 		const Other = () => null;
 		const views = (View: () => null) =>
 			defineFacet((_host, self) => {
-				appView(self, { app: "test.home", title: title("home"), Icon: View, View });
-				workspaceView(self, { view: "test.wide", title: title("wide"), View });
-				personView(self, { view: "test.person", title: title("person"), View });
-				groupView(self, { view: "test.group", title: title("group"), View });
+				appView(self, { app: ids.view("test.home"), title: title("home"), Icon: View, View });
+				workspaceView(self, { view: ids.view("test.wide"), title: title("wide"), View });
+				personView(self, { view: ids.view("test.person"), title: title("person"), View });
+				groupView(self, { view: ids.view("test.group"), title: title("group"), View });
 			});
 		const launcher = defineFacet((_host, self) => {
-			appView(self, { app: "test.launcher", title: title("launcher"), Icon: Other, View: Other });
-			appView(self, { app: "test.anchored", title: title("anchored"), Icon: Other, View: Other, root: TestLeaf });
-			appView(self, { app: "test.second", title: title("second"), Icon: Other, View: Other, root: TestLeaf });
+			appView(self, { app: ids.view("test.launcher"), title: title("launcher"), Icon: Other, View: Other });
+			appView(self, {
+				app: ids.view("test.anchored"),
+				title: title("anchored"),
+				Icon: Other,
+				View: Other,
+				root: TestLeaf,
+			});
+			appView(self, {
+				app: ids.view("test.second"),
+				title: title("second"),
+				Icon: Other,
+				View: Other,
+				root: TestLeaf,
+			});
 		});
 		const page = await pageHost([
 			{ name: "test-c", facet: launcher },
@@ -233,7 +245,12 @@ describe("the view and app registries", () => {
 
 describe("a kind's declared views (typed parts)", () => {
 	it("thingPage registers exactly the declared ids in their order: the types refuse others, and so does the load", async () => {
-		const view = <const Id extends string>(id: Id) => ({ view: id, title: title(id), area: "main" as const, View });
+		const view = <const Id extends string>(id: Id) => ({
+			view: ids.view(id),
+			title: title(id),
+			area: "main" as const,
+			View,
+		});
 		const parts = (views: readonly { readonly view: string }[]) => ({ title: title("board"), Icon: View, views });
 		for (const views of [
 			[view("test.board")],
@@ -296,11 +313,11 @@ describe("a workspace kind's declared views", () => {
 		leaf: false,
 		makers: "people",
 		input: obj({}),
-		views: ["test.own", "test.named"],
+		views: [ids.view("test.own"), ids.view("test.named")],
 	});
 	const Plain = testNames.workspace("plain", { leaf: false, makers: "people", input: obj({}) });
-	const own = { view: "test.own", title: title("own"), View } as const;
-	const admin = { view: "test.named" } as const;
+	const own = { view: ids.view("test.own"), title: title("own"), View } as const;
+	const admin = { view: ids.view("test.named") } as const;
 
 	it("workspacePage registers exactly the declared ids in their order, a named view counting: the load refuses others", async () => {
 		for (const [Kind, views] of [
@@ -372,7 +389,9 @@ describe("the things plugin's web facet", () => {
 
 describe("an interface on the page", () => {
 	it("takes its group's heading from its owner only, and offers every plugin's interface-wide views", async () => {
-		const views = (view: string) => [{ view, title: title(view), area: "main" as const, View: () => null }];
+		const views = (view: string) => [
+			{ view: ids.view(view), title: title(view), area: "main" as const, View: () => null },
+		];
 		const page = await pageHost([
 			{
 				name: "test-devices",

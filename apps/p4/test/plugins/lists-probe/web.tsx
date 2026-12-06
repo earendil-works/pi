@@ -8,7 +8,16 @@
 // replace the address in place, and go to a new entry showing the archived fold again (page-wide with
 // `screen=p4.page`), each keeping `w=`. Test code: plain elements.
 
-import { defineFacet, type KindName, NotesKind, obj, str, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	defineFacet,
+	type KindName,
+	NotesKind,
+	obj,
+	str,
+	type ThingId,
+	type ViewId,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import {
 	KindMake,
 	type ListFrom,
@@ -145,7 +154,7 @@ function Probe({
 					<ThingPart
 						workspace={w}
 						thing={t}
-						part={query.get("part") ?? "Settings"}
+						part={(query.get("part") ?? "Settings") as ViewId | "Settings"}
 						readOnly={query.has("readOnly")}
 					/>
 				</div>

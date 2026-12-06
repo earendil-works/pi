@@ -35,6 +35,7 @@ import {
 	type TickName,
 	tickMapping,
 	ticksOf,
+	type ViewId,
 } from "@earendil-works/p4/v1";
 import { THING_PARAMS, ThingAdmission, type TickFor } from "./contract.ts";
 import {
@@ -384,7 +385,7 @@ export type ThingKind<C extends Contract = Contract, I = unknown, F = unknown, W
 };
 
 /** A kind's view ids, in order. */
-export type ViewIds = readonly string[];
+export type ViewIds = readonly ViewId[];
 
 /**
  * The id of a thing of kind or interface `K` (`IdOf<typeof NotesKind>`): a `ThingId` that also carries `K`'s name, and
