@@ -65,12 +65,12 @@ export const NotesPage = obj({ order: NotesOrder, rows: arr(Note), next: opt(str
 /** A page of notes read now (see `NotesPage`). */
 export type NotesPage = Static<typeof NotesPage>;
 
-/**
- * A notebook: Read sees its notes and order; Write includes Read and adds, edits and removes notes and sets the order.
- */
 /** The notes kind's one view (`p4.notes.notes`): the token other plugins name it by ("Opens with", `Recommended`). */
 export const NotesView = notesPlugin.view("notes");
 
+/**
+ * A notebook: Read sees its notes and order; Write includes Read and adds, edits and removes notes and sets the order.
+ */
 export const NotesKind = notesPlugin.thing("notes", {
 	version: 1,
 	makers: "anyone",

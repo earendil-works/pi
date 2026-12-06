@@ -3,11 +3,22 @@
 // its agents Make for notebooks; a quiet team starts without the things from above), and the plugin's one message of
 // the day in Pi (`acme.team.motd`: everyone reads it, people with Edit change it), the app's root kind
 // `acme.team.hub`, and the Selection of a workspace's sessions.
-import { bool, type IdOf, makeTick, method, NotesKind, obj, opt, SessionWorkspace, str } from "@earendil-works/p4/v1";
+import {
+	bool,
+	editor,
+	type IdOf,
+	makeTick,
+	method,
+	NotesKind,
+	obj,
+	opt,
+	SessionWorkspace,
+	str,
+	viewer,
+} from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 import { teamPlugin } from "./plugin.ts";
 
-/** A team: a workspace kind with a view of its own, `acme.team.board`. */
 /** A team's board (`acme.team.board`), the team kind's own view. */
 export const BoardView = teamPlugin.view("board");
 
@@ -26,9 +37,11 @@ export const SessionsView = teamPlugin.view("sessions");
 /** The teams' home (`acme.team.home`), a global app. */
 export const TeamsHomeApp = teamPlugin.app("home");
 
+/** A team: a workspace kind with a view of its own, `acme.team.board`. */
 export const Team = teamPlugin.workspace("team", {
 	leaf: false,
 	makers: "people",
+	make: { atLeast: editor, for: "people" },
 	input: obj({ quiet: opt(bool()) }),
 	defaultTicks: {
 		everyone: [makeTick(NotesKind), "link", "hide", "rename"],
@@ -46,8 +59,8 @@ export const MotdKind = teamPlugin.thing("motd", {
 	state: { text: str() },
 	methods: { setText: method(obj({ text: str({ max: 500 }) })) },
 	ticks: {
-		read: { label: messages.message("tickRead"), gives: ["text"] },
-		edit: { label: messages.message("tickEdit"), for: "people", gives: ["read", "setText"] },
+		read: { label: messages.message("tickRead"), gives: ["text"], atLeast: viewer },
+		edit: { label: messages.message("tickEdit"), for: "people", gives: ["read", "setText"], atLeast: editor },
 	},
 	defaultTicks: { everyone: ["read"], agents: ["read"], guests: ["read"] },
 	seed: { name: "Message of the day", input: {} },
@@ -61,6 +74,7 @@ export const MotdId = str<MotdId>();
 export const Hub = teamPlugin.workspace("hub", {
 	leaf: false,
 	makers: "people",
+	make: { atLeast: editor, for: "people" },
 	input: obj({}),
 	defaultTicks: { everyone: [makeTick(Team)] },
 });

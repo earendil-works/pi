@@ -3,7 +3,7 @@
 // adds and includes Read; Edit (people) sets the goal and includes Read. A new link starts with Count for everyone and
 // the agents; a share's guests read. Also the last count a person saw (a rising mark) and a note entry kind for
 // transcripts. Data only: every facet imports it.
-import { type IdOf, int, method, obj, opt, str } from "@earendil-works/p4/v1";
+import { editor, type IdOf, int, method, obj, opt, participant, str, viewer } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 import { tallyPlugin } from "./plugin.ts";
 
@@ -17,6 +17,7 @@ export const TallyView = tallyPlugin.view("tally");
 export const TallyKind = tallyPlugin.thing("tally", {
 	version: 1,
 	makers: "anyone",
+	make: { atLeast: editor },
 	views: [TallyView],
 	state: { count: int(), goal: int() },
 	methods: {
@@ -27,9 +28,9 @@ export const TallyKind = tallyPlugin.thing("tally", {
 	},
 	events: { counted: Counted },
 	ticks: {
-		read: { label: messages.message("tickRead"), gives: ["count", "goal", "counted"] },
-		write: { label: messages.message("tickWrite"), gives: ["read", "add"] },
-		edit: { label: messages.message("tickEdit"), for: "people", gives: ["read", "setGoal"] },
+		read: { label: messages.message("tickRead"), gives: ["count", "goal", "counted"], atLeast: viewer },
+		write: { label: messages.message("tickWrite"), gives: ["read", "add"], atLeast: participant },
+		edit: { label: messages.message("tickEdit"), for: "people", gives: ["read", "setGoal"], atLeast: editor },
 	},
 	defaultTicks: { everyone: ["write"], agents: ["write"], guests: ["read"] },
 	input: obj({ start: opt(int({ min: 0, max: 1_000_000 })) }),
