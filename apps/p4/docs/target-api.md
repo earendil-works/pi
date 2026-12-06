@@ -1061,25 +1061,25 @@ export const SshHostV2 = SshHost.evolve((e) => e.addState("label", str()), { imp
   shape with different audiences don't bind. An old consumer (Machine v1) of a new kind (on v2) binds an older served
   version through `accepts`; a new consumer of an old kind finds no version:
   `p4.things.interface-version`.
-- **Reports.** At use: each holder reports `p4.things.interface-version` and
-  `p4.things.interface-mismatch` once per registration of the kind (a reload of its plugin is told
-  again); `p4.things.uninstalled` isn't reported (its things show unavailable where they are listed). At
-  load, from what the layer has: as the owner or a kind registers, a kind implementing only an older version than the
-  owner's newest ("`p4.ssh.host` implements p4.environments.machine v1; v2 consumers
-  can't use it: update the ssh plugin"), and a kind whose implemented version the owner declares otherwise (that version
-  with another fingerprint), which is not listed as implementing: `ThingKindsView`, the answers (`implements: ""`) and
-  the interface's Make offers (`@make:<interface>` no longer covers it) say the same, following the owner's
-  registration; its things are unavailable through the interface, direct holds and `@make:<kind>` unaffected. Each told
-  once per pair of registrations.
+- **Reports.** At use: each holder reports `p4.things.interface-version` and `p4.things.interface-mismatch` once per
+  registration of the kind (a reload of its plugin is told again); `p4.things.uninstalled` isn't reported (its things
+  show unavailable where they are listed). At load, from what the layer has: as the owner or a kind registers, a kind
+  implementing only an older version than the owner's newest ("`p4.ssh.host` implements p4.environments.machine v1; v2
+  consumers can't use it: update the p4.ssh plugin"), and a kind whose implemented version the owner declares otherwise
+  (that version with another fingerprint), which is not listed as implementing: `ThingKindsView`, the answers
+  (`implements: ""`) and the interface's Make offers (`@make:<interface>` no longer covers it) say the same, following
+  the owner's registration; its things are unavailable through the interface, direct holds and `@make:<kind>`
+  unaffected. Each told once per pair of registrations.
 
 ### Errors
 
-`thingAs` throws, and `useThingAs` answers, a `PluginError` with details and a message naming the party to update:
+`thingAs` throws, and `useThingAs` answers, a `PluginError` with details and a message naming the party to update, a
+plugin by its declared name (its kind's or interface's name before the last dot), on the server and the page alike:
 
 ```ts
 throw new PluginError("p4.things.interface-version",
   "things: p4.ssh.host implements p4.environments.machine v1 on this server; " +
-    "this code needs v2: update the ssh plugin",
+    "this code needs v2: update the p4.ssh plugin",
   { kind: "p4.ssh.host", has: [1], wants: 2, plugin: "p4.ssh" });
 ```
 
