@@ -59,7 +59,7 @@ const MODEL = { provider: ids.thing("p1", ModelProviderV1), model: ids.model("m"
 describe("the plans of the agent thing's store's reads", () => {
 	it("search their index or the key, and never sort", async () => {
 		const workRoot = await mkdtemp(join(tmpdir(), "p4-sessions-plans-"));
-		const recording = recorded(/sessions\.(store|defaults-store):/);
+		const recording = recorded(/@earendil-works\/p4-sessions\.(store|defaults-store):/);
 		const { plansOf, reads } = recording;
 		const store = await openStore(sqliteBackend(new NodeSqliteDatabase(recording.database)), context);
 		const host = createHost<P4Principal>({
@@ -203,7 +203,7 @@ describe("the plans of the agent thing's store's reads", () => {
 
 	it("choose the cheaper read for a move's report without visiting every remote use", async () => {
 		const workRoot = await mkdtemp(join(tmpdir(), "p4-sessions-plans-"));
-		const recording = recorded(/sessions\.store:/);
+		const recording = recorded(/@earendil-works\/p4-sessions\.store:/);
 		const store = await openStore(sqliteBackend(new NodeSqliteDatabase(recording.database)), context);
 		const host = createHost<P4Principal>({
 			address: Server(),
