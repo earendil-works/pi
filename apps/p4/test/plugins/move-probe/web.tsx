@@ -19,6 +19,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { messages } from "./messages.ts";
+import { moveProbePlugin } from "./plugin.ts";
 
 /** How often the probe's option's step ran (shown as `data-option-runs`). */
 let runs = 0;
@@ -31,7 +32,7 @@ export default defineFacet((_host, self) => {
 		offer: async ({ to }) =>
 			new URLSearchParams(location.search).get("option") === "on"
 				? {
-						label: { namespace: "test", key: "probeStep", params: [] },
+						label: { namespace: moveProbePlugin.name, key: "probeStep", params: [] },
 						byDefault: true,
 						run: async () => {
 							runs += 1;

@@ -55,7 +55,7 @@ A command is a plugin's contribution, never the base's (the control plugin's):
 
 ```ts
 // plugins/control/server.ts
-contribute(host, "control.stop", (self) => {
+contribute(host, controlPlugin.id("stop"), (self) => {
 	const runtime = self.registry(ServerRuntime);
 	self.contribute(ServerCommands, {
 		name: "stop",
@@ -100,15 +100,15 @@ contribute(host, "control.stop", (self) => {
 plugin file they re-export** (each built-in kind's `contract.ts`, the things layer's shared files), and Chord.
 `test/bases.test.ts` lists them.
 
-**One apply path:** `ServerRuntime.apply`, behind `p4 apply`, `control.plugins`' `apply()` and `testServer.apply`.
+**One apply path:** `ServerRuntime.apply`, behind `p4 apply`, `ControlPlugins`' `apply()` and `testServer.apply`.
 One at a time; a requester's abort counts only before the rollout's first step; recorded in
-`server/last-apply.json`. Base files are recorded at the first apply or once the owner holds `control.plugins`.
+`server/last-apply.json`. Base files are recorded at the first apply or once the owner holds `ControlPlugins`.
 
 ## The API surface
 
 | Entry point | For | Holds (target-api §2 lists every name) |
 | --- | --- | --- |
-| `@earendil-works/p4/v1` | every facet; browser-safe | Chord's root, context helpers, `defineFacet`, `Server`, `Session`, `contribute`, `until`, `checkValue`, `withTicks`, `reportError`; the things layer's shared names, every built-in kind and contract |
+| `@earendil-works/p4/v1` | every facet; browser-safe | `plugin` (every name a plugin declares, target §2 "Names"), Chord's root less its definers of names, context helpers, `defineFacet`, `Server`, `Session`, `contribute`, `until`, `checkValue`, `pathName`, `idOfPath`, `withTicks`, `reportError`; the things layer's shared names, every built-in kind and contract |
 | `/v1/server` | server facets | Chord's HTTP surface, `ServerRuntime`, `WorkerRunners`, `WorkerRunnerWraps`, `LinkOpened`, `ServerCommands`, `SessionAccess`, control messages, `processLock`, token helpers, `thingServer` and the things layer's server objects |
 | `/v1/worker` | worker facets | `WorkerRuntime`, `WorkerBusy`, Durable's and pi-ai's worker surface, the harness's parts, `chord`, `admitBySessionAccess` |
 | `/v1/web` | web facets | Chord's React bindings, `PageRoot`, `PageConnection`, component tokens, the route, icons, the things page side, chrome and layout |
@@ -157,7 +157,7 @@ Test what a plugin contributes to the base at the lowest tier that runs it: a co
 - **Worker memory:** the budget is [testing.md](testing.md)'s; the base serves it with the V8 flags in `install.ts`
   and no server modules in a worker.
 - **Lazy:** the page base builds at the first page request or apply, base records at the first apply (or once the
-  owner holds `control.plugins`). A server that served no page and applied nothing has paid for neither.
+  owner holds `ControlPlugins`). A server that served no page and applied nothing has paid for neither.
 - **A worker start** is a fork, a lock, a store and plugin evaluation; the compile cache is flushed, so the next
   starts warm. The runner's stand-in worker imports `src/api/v1/control.ts` alone, not `/v1/server`, whose import its
   comment puts at 350 to 500 ms per start (`plugins/runner/test/stand-in.ts:14`).

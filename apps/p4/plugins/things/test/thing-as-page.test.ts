@@ -24,8 +24,8 @@ import { at, BY, paging } from "./test-app-page.ts";
 const PROBE = "test/plugins/thing-as-probe";
 const CRATE_FILES = fileURLToPath(new URL("../../../test/plugins/thing-as-probe/crate/", import.meta.url));
 
-const BOX = "thing-as-probe.box";
-const CRATE = "p4-test-thing-as-probe.crate";
+const BOX = "p4-test-thing-as-probe.box";
+const CRATE = "thing-as-crate.crate";
 
 /** Makes a thing of `kind` in `workspace`. */
 function make(page: OpenedPage, kind: KindName, workspace: WorkspaceId) {
@@ -95,7 +95,7 @@ describe("useThingAs on the page", { skip: BROWSER_SKIP }, () => {
 				});
 				const crate = await make(page, ids.kind(CRATE), ids.workspace(A));
 				await page.open(`/w/${pi}/${A}/-/${crate}/1?view=p4-test-thing-as-probe.answer`);
-				await answers(page, "unavailable", "not_on_this_host");
+				await answers(page, "unavailable", "@earendil-works/p4-things.not-on-this-host");
 				/** Marks the answer's element: a remount would drop the mark. */
 				const mark = () => page.browser.evaluate(`document.querySelector("[data-answer]").dataset.mark = "kept"`);
 				const marked = () => page.browser.evaluate<string>(`document.querySelector("[data-answer]").dataset.mark`);
@@ -105,7 +105,7 @@ describe("useThingAs on the page", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await marked(), "kept");
 				// The crate implements the gauge's version 1 only: told apart, and reported once.
 				await page.open(`/w/${pi}/${A}/-/${crate}/2?view=p4-test-thing-as-probe.answer`);
-				await answers(page, "unavailable", "interface_version");
+				await answers(page, "unavailable", "@earendil-works/p4-things.interface-version");
 				const reported = await eventually(
 					() => page.browser.errors.slice(),
 					(errors) => errors.length > 0,
@@ -113,7 +113,7 @@ describe("useThingAs on the page", { skip: BROWSER_SKIP }, () => {
 				assert.equal(reported.length, 1);
 				assert.match(
 					reported[0]!,
-					/as thing-as-probe\.gauge v2: .*implements thing-as-probe\.gauge v1 on this server/,
+					/as p4-test-thing-as-probe\.gauge v2: .*implements p4-test-thing-as-probe\.gauge v1 on this server/,
 				);
 				page.browser.errors.splice(0);
 				// The kind's server facet removed, then restored: uninstalled, then ready, on the same element.
@@ -121,7 +121,7 @@ describe("useThingAs on the page", { skip: BROWSER_SKIP }, () => {
 				await answers(page, "ready", "", `crate ${crate}`);
 				await mark();
 				await applied(page, () => rm(join(dir, "server.ts")));
-				await answers(page, "unavailable", "uninstalled");
+				await answers(page, "unavailable", "@earendil-works/p4-things.uninstalled");
 				await applied(page, () => copy("server.ts"));
 				await answers(page, "ready", "", `crate ${crate}`);
 				assert.equal(await marked(), "kept");

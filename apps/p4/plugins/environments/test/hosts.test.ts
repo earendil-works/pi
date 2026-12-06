@@ -10,6 +10,7 @@ import {
 	contribute,
 	defineFacet,
 	NotesKind,
+	plugin,
 	ThisDevice,
 	until,
 	type WorkspaceId,
@@ -28,7 +29,7 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const LATER = {
 	name: "@earendil-works/p4-zz-hosts",
 	facet: defineFacet((host) =>
-		contribute(host, "zz-hosts", (self) =>
+		contribute(host, plugin("@earendil-works/p4-zz-hosts").id("hosts"), (self) =>
 			self.contribute(MachineHosts, {
 				kind: ThisDevice.name,
 				connect: () => Promise.reject(new Error("never asked: the first by plugin name keeps the kind")),

@@ -25,6 +25,7 @@ import { FileVaultKind } from "../contract.ts";
 import { EncryptedValueStore } from "../encrypted-value-store.ts";
 import { FileVaultCustodian, fileVaultKeyPath } from "../file-vault.ts";
 import { messages } from "../messages.ts";
+import { secretsPlugin } from "../plugin.ts";
 import secretsServer from "../server.ts";
 import { SECRET_KEY_BYTES } from "../vault-backends.ts";
 
@@ -141,7 +142,7 @@ describe("the secrets server facet", () => {
 		const secrets = await running.host.get(Secrets, {}, context);
 		await assert.rejects(secrets.put({ thing, value: Uint8Array.of(1) }, context), (error: unknown) => {
 			assert.ok(error instanceof PluginError);
-			assert.equal(error.code, "secrets.vault_failed");
+			assert.equal(error.code, secretsPlugin.id("vault_failed"));
 			assert.deepEqual(error.details, { message: messages.message("vaultFailed") });
 			assert.ok(!JSON.stringify({ message: error.message, details: error.details }).includes(unavailable));
 			return true;

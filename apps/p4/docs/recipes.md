@@ -7,10 +7,8 @@ kind: a number people and agents count up), `rc-team` (workspace kinds, apps and
 and `rc-ops` (server code and people driving a real server). Every block below is an excerpt from those checked files,
 with the imports it uses; `cd apps/p4 && npm run check` type-checks them and `npm run test:recipes` runs their tests.
 They aren't installed: copy one into `apps/p4/plugins/<name>/` (fixing its relative test imports) and rename.
-Their names are written by hand with the raw definers, as main has them; [ERNDL-1539 Names: every declared name is
-`<package>.<name>`, checked at registration](https://linear.app/earendil/issue/ERNDL-1539) (planned) makes them
-`<package>.<name>` through `plugin("<package>")` ([target-api.md](target-api.md) §2 "Names"), and the recipes follow
-when it lands.
+Every name they declare is their package's, made by their maker in `plugin.ts` (`tallyPlugin`, `teamPlugin`,
+`gaugePlugin`; [target-api.md](target-api.md) §2 "Names"): rename the package and the maker together when you copy one.
 
 ---
 
@@ -19,9 +17,9 @@ when it lands.
 ### I want a kind with a state and a method
 
 A kind is data in `contract.ts`: its state, its methods, and the ticks that hand them out. Its server facet serves it
-with `thingServer` and keeps the data in the plugin's own store (`TallyStore`, a `local` object), keyed by the thing's
-id; the thing itself (its name, where it is linked, who may) is the things layer's. The tally below is the whole kind;
-the next recipes take its ticks, its input and its event one at a time.
+with `thingServer` and keeps the data in the plugin's own store (`TallyStore`, a local object, `tallyPlugin.local`),
+keyed by the thing's id; the thing itself (its name, where it is linked, who may) is the things layer's. The tally below
+is the whole kind; the next recipes take its ticks, its input and its event one at a time.
 
 ```ts
 // rc-tally/contract.ts
@@ -314,8 +312,8 @@ See: target [§3](target-api.md#3-things-definething),
 ### I want to tell holders something happened: events
 
 An event is a fire-and-forget member: nothing is stored, a holder not listening misses it. Every caller's object hands
-out the same source, from one `local` object per thing, so admission still decides who hears it; the method that
-changes state emits after its write committed.
+out the same source, from one local object (`tallyPlugin.local`) per thing, so admission still decides who hears it; the
+method that changes state emits after its write committed.
 
 ```ts
 // rc-tally/counting.ts
@@ -506,7 +504,7 @@ See: target [§7](target-api.md#7-interfaces-one-contract-many-kinds).
 
 ### I want a workspace kind
 
-A workspace kind is data (`defineWorkspace`), hooks on the server (`workspaceServer`) and a look on the page
+A workspace kind is data (`teamPlugin.workspace`), hooks on the server (`workspaceServer`) and a look on the page
 (`workspacePage`); every workspace has the same contract, `Workspace`. Default ticks here are workspace ticks: Make
 (`makeTick(Kind)`), `link`, `hide`, `rename`; everyone present is let in without any.
 
@@ -665,7 +663,7 @@ apps"](target-api.md#views-and-apps).
 
 What an app shows on every screen (a sidebar, a phone's drawer) is held by the app's frame, at its root, for the app's
 whole life, and passed down by context: a drawer reopened, or a navigation inside the app, sends nothing. The example
-is the coding app's rail: `plugins/coding/rail-tree.tsx:47-140` and `plugins/coding/coding-app.tsx:36-81`.
+is the coding app's rail: `plugins/coding/rail-tree.tsx:48-141` and `plugins/coding/coding-app.tsx:36-81`.
 
 - Expansion state lives in the frame too; no cache of your own (the frame's holds are the page's, `useHeld`).
 - A paged list without `screen` belongs to the history entry: right for a view's own list, wrong for an app's chrome.
@@ -2031,7 +2029,7 @@ import { Sessions } from "./sessions.tsx";
 - Which view opens when no app draws: the address's `?view=`, Opens with, the workspace kind's own views, the views
   offered on its kind (`kinds`), those on every kind, Settings.
 - `nests: false` keeps a view out of hosts; `area: "page"` takes the whole page.
-- View ids: the plugin's short name first, `^[a-z0-9][a-z0-9._-]{0,63}$`.
+- View ids: `<plugin>Plugin.view(name)`, `<package>.<name>` (`VIEW_ID_PATTERN`: Chord's name characters).
 
 See: target [§21 "Views and apps", "Which app or view draws"](target-api.md#views-and-apps).
 
@@ -2120,8 +2118,8 @@ See: target [§18](target-api.md#18-reusing-built-ins).
 
 ### I want texts in the reader's language
 
-Every text people read is a message of the plugin's catalog (`defineMessages`), its keys names; the page renders with
-`useMessages(messages).t`. Ticks' labels and refusals are messages too ([a caller's
+Every text people read is a message of the plugin's catalog (`tallyPlugin.messages`), its keys names; the page renders
+with `useMessages(messages).t`. Ticks' labels and refusals are messages too ([a caller's
 ticks](#i-want-to-check-a-callers-ticks-from-server-code) shows a refusal); agent-facing text is plain English. Another
 plugin may add a language for the namespace by contributing its own catalog. A text with values is a function (`goalOf:
 (goal: number) => ...` in `rc-tally/messages.ts`).
@@ -2198,9 +2196,9 @@ Test: `apps/p4/plugins/transcript/test/transcript-view.test.ts`, "tool cards", w
 
 ### I want to draw my entry kind in the transcript
 
-A plugin that writes entries of its own kind (a message another person sent, a note) declares the kind with Durable's
-`defineEntry<D>` in its contract (`/v1`) and draws it with `entryRenderer`: the entry's data is typed by the kind and
-never checked at run time, so a changed shape is a new entry kind.
+A plugin that writes entries of its own kind (a message another person sent, a note) declares the kind through its maker
+(`tallyPlugin.entry<D>(name)`, Durable's `defineEntry` on its name) in its contract and draws it with `entryRenderer`:
+the entry's data is typed by the kind and never checked at run time, so a changed shape is a new entry kind.
 
 ```ts
 // rc-tally/contract.ts
@@ -2313,10 +2311,10 @@ const S1 = ids.session("s1");
 
 - Never a stand-in object imitating a held reference: a withheld tick must remove the member. A tick taken back
   reaches the held reference after the write: wait on its `state` (the test above), as
-  `plugins/notes/test/worker.test.ts:146-168` does.
+  `plugins/notes/test/worker.test.ts:147-169` does.
 - `runTool` calls `execute` and returns the output text: a tool that drops `structuredOutput` still passes it (the
   types require the schema, not the value). Only a script through code mode catches that:
-  `plugins/harness/test/codemode.test.ts:650-722`.
+  `plugins/harness/test/codemode.test.ts:652-723`.
 - Test with nothing held too (`[]`: no tools), and a hook by calling it ([a hook while
   held](#i-want-a-hook-while-my-kind-is-held-a-gate)).
 - A part needing a model's answer runs on a real server: [the next

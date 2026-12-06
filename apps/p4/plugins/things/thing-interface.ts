@@ -16,6 +16,7 @@ import {
 	reportError,
 	type TableItem,
 } from "@earendil-works/p4/v1";
+import { INTERFACE_MISMATCH, INTERFACE_VERSION } from "./binding.ts";
 import { type InterfaceEntry, type RegisteredKind, ThingInterfaces, ThingKinds } from "./contract.server.ts";
 import { contradicts, historyOf, type ThingInterface } from "./interface.ts";
 import { thingsPlugin } from "./plugin.ts";
@@ -33,7 +34,7 @@ export type InterfaceReport = {
 	readonly message: string;
 	/** Its code (the one a holder of the interface gets refused with), the kind and the version it implements. */
 	readonly details: {
-		readonly code: "interface_mismatch" | "interface_version";
+		readonly code: typeof INTERFACE_MISMATCH | typeof INTERFACE_VERSION;
 		readonly kind: KindName;
 		readonly version: number;
 	};
@@ -62,7 +63,7 @@ export function interfaceReports(
 				kind,
 				owner: owner.value,
 				message,
-				details: { code: "interface_mismatch", kind: name, version: face.version },
+				details: { code: INTERFACE_MISMATCH, kind: name, version: face.version },
 			});
 		} else if (face.version < newest.version) {
 			const message =
@@ -72,7 +73,7 @@ export function interfaceReports(
 				kind,
 				owner: owner.value,
 				message,
-				details: { code: "interface_version", kind: name, version: face.version },
+				details: { code: INTERFACE_VERSION, kind: name, version: face.version },
 			});
 		}
 	}

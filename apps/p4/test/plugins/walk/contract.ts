@@ -10,7 +10,7 @@ import { walkPlugin } from "./plugin.ts";
 export const WalkProvider = walkPlugin.thing("provider", {
 	version: 1,
 	makers: "plugin",
-	ticks: { use: { label: { namespace: "walk", key: "use", params: [] }, for: "agents" } },
+	ticks: { use: { label: { namespace: walkPlugin.name, key: "use", params: [] }, for: "agents" } },
 	defaultTicks: { agents: ["use"] },
 });
 

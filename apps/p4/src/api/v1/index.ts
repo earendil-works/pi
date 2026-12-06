@@ -629,6 +629,7 @@ export {
 	WorkspaceId,
 	WorkspacePath,
 } from "./ids.ts";
+export { idOfPath, pathName } from "./path-name.ts";
 // `plugin()`, the one way a plugin makes a name; for the things layer only (base-internal), Chord's `remote` as types,
 // which its kinds and interfaces are typed by.
 export {

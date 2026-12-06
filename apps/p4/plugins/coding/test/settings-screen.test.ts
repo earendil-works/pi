@@ -140,7 +140,7 @@ describe("the coding app's settings screen and its gears", { skip: BROWSER_SKIP 
 			);
 			await w.page.open(pathTo([w.pi, w.coding, w.p3], `/t/${note}/-/~settings?app=@earendil-works/p4-coding.app`));
 			await browser.wait(
-				`location.pathname + location.search === ${JSON.stringify(pathTo([w.pi, w.coding, w.p3], `/t/${note}?app=coding.app`))}`,
+				`location.pathname + location.search === ${JSON.stringify(pathTo([w.pi, w.coding, w.p3], `/t/${note}?app=@earendil-works/p4-coding.app`))}`,
 			);
 			await browser.wait(shown("[data-coding-hosted] [data-coding-hosted-view]"));
 			assert.deepEqual(browser.errors, []);

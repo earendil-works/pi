@@ -140,6 +140,11 @@ export type Plugin<P extends string> = {
 	view<const S extends string>(short: S): Brand<`${P}.${S}`, "view">;
 	/** An app's id (target §21). */
 	app<const S extends string>(short: S): Brand<`${P}.${S}`, "view">;
+	/**
+	 * A kind's name (a `KindName`) where its token can't be named yet: a workspace kind's `madeIn` naming a sibling that
+	 * names it back.
+	 */
+	kindName<const S extends string>(short: S): Brand<`${P}.${S}`, "kind">;
 	/** An HTTP route's path, `/x/<package>/<path>` (`path` without a leading `/`). */
 	route(path: string): string;
 	/** A Durable entry kind: `defineEntry<D>`. */
@@ -181,6 +186,8 @@ export function plugin<const P extends string>(name: P): Plugin<P> {
 		// A view's and an app's ids are made here.
 		view: (short) => id(short) as Brand<`${P}.${typeof short}`, "view">,
 		app: (short) => id(short) as Brand<`${P}.${typeof short}`, "view">,
+		// A kind's name is made here too, as `thing` and `workspace` make theirs.
+		kindName: (short) => id(short) as Brand<`${P}.${typeof short}`, "kind">,
 		route: (path) => `/x/${name}/${path}`,
 		entry: (short) => defineEntry(id(short)),
 	};

@@ -10,6 +10,7 @@ import { BACKGROUND_CONTEXT as context, PluginError } from "@earendil-works/p4/v
 import { ids } from "@earendil-works/p4/v1/testing";
 import { FileVaultCustodian, fileVaultKeyPath, provisionFileVaultKey } from "../file-vault.ts";
 import { messages } from "../messages.ts";
+import { secretsPlugin } from "../plugin.ts";
 import { SECRET_KEY_BYTES } from "../vault-backends.ts";
 
 const VAULT = ids.thing("test-vault");
@@ -35,7 +36,7 @@ const ERROR_MESSAGES = {
 async function refused(promise: Promise<unknown>, code: keyof typeof ERROR_MESSAGES) {
 	await assert.rejects(promise, (error: unknown) => {
 		assert.ok(error instanceof PluginError);
-		assert.equal(error.code, `secrets.${code}`);
+		assert.equal(error.code, secretsPlugin.id(code));
 		assert.deepEqual(error.details, { message: ERROR_MESSAGES[code] });
 		return true;
 	});
@@ -159,7 +160,7 @@ describe("the file vault key store", () => {
 		await assert.rejects(provisionFileVaultKey(unavailable, VAULT), (error: unknown) => {
 			// Callers receive only the stable generic code and message, never the native path or error text.
 			assert.ok(error instanceof PluginError);
-			assert.equal(error.code, "secrets.vault_failed");
+			assert.equal(error.code, secretsPlugin.id("vault_failed"));
 			assert.deepEqual(error.details, { message: messages.message("vaultFailed") });
 			assert.ok(!JSON.stringify({ message: error.message, details: error.details }).includes(unavailable));
 			return true;
