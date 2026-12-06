@@ -136,7 +136,7 @@ afterEach(() => n.close());
 - **The harness part:** `n.giving({ session, workspace }, things, fn)` builds the part once, from real references
   held as the session's worker; run tools with `runTool`. A regrant doesn't build it again: call `giving` again to
   assert the tools it offers then. For a tool offered and then taken back, wait on `fn`'s third argument (`held[i].ref`)
-  until the member is gone, then call (`plugins/notes/test/worker.test.ts:146-158`). A prompt section: call its
+  until the member is gone, then call (`plugins/notes/test/worker.test.ts:147-159`). A prompt section: call its
   `render` ([harness.md](harness.md)). In a real conversation with code mode: `giving`, then `extensionOf`
   (`harness/agent-parts.ts`) in Durable (`plugins/harness/test/codemode.test.ts:650-722`;
   its helpers `durableWith`, `askDurable`, `scriptResult` are private to that file: copy them). `harnessWorld` covers
@@ -235,9 +235,9 @@ await browser.click("[data-tab-close]");
 ## Reference code
 
 - A kind: `plugins/notes/test/server.test.ts:41-45` (setup), `:196-212` (a live regrant), `:389-409` (holders across
-  a reload), `:489-519` (counted work), `:521-531` (GC); the harness part `plugins/notes/test/worker.test.ts:28-120`;
+  a reload), `:489-519` (counted work), `:521-531` (GC); the harness part `plugins/notes/test/worker.test.ts:29-121`;
   end to end with an edit and an apply `plugins/notes/test/e2e.test.ts:30-71`.
-- A facet alone: `plugins/runner/test/worker.test.ts:49-75` (`testPlugin`, mocked timers).
+- A facet alone: `plugins/runner/test/worker.test.ts:51-77` (`testPlugin`, mocked timers).
 - Pages: a plugin's own view, `plugins/sessions/test/web.test.ts` (`:104-145`: the frame gate holds a save);
   `plugins/chrome/test/history-moves.test.ts:21-118` (exact history calls), `plugins/chrome/test/breadcrumb.test.ts:74-101`
   (visibility by hit test).

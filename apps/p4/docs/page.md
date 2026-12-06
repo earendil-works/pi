@@ -19,11 +19,13 @@ kind's page side), §18 (components and hooks), §21 (views, apps, the address, 
 A kind's view gets `ThingViewProps<K>` (`{ workspace, thing, ref, route }`); `thingPage` draws loading and denied:
 
 ```tsx
-// plugins/notes/web.tsx:13-21
+// plugins/notes/web.tsx:14-27
 thingPage(self, NotesKind, {
 	title: messages.message("kindTitle"),
 	Icon: DescriptionIcon,
-	views: [{ view: "notes.notes", title: messages.message("view"), area: "main", View: NotesView, follow: ["list"] }],
+	views: [
+		{ view: notesPlugin.view("notes"), title: messages.message("view"), area: "main", View: NotesView, follow: ["list"] },
+	],
 	Settings: NotesSettings,
 });
 
@@ -105,7 +107,7 @@ The rules (whole or paged, no caps, `more`): [plugins.md](plugins.md) §7. On th
 - Paged lists (`useArchived`, `useSelection`, a kind's `listOf`) answer `{ rows, moreAfter }`; More calls `more`.
 - The paged World hooks (`useArchived`, `useSelection`) keep one list per screen: `screen` defaults to the history
   entry's key, so Back finds its ends; one that outlives navigation in an app names the app's screen
-  (`useSelection(…, { workspace, screen: "coding.app" })`). A kind's own `listOf` lives on its held reference.
+  (`useSelection(…, { workspace, screen: codingPlugin.id("app") })`). A kind's own `listOf` lives on its held reference.
 - **A row's `thing` is a plain `ThingId`:** a things list holds things of any kind, and `useThing(Kind, ws, thing)`
   takes the kind's own id (`IdOf<typeof Kind>`). Narrow the row by its kind first, then hold it in a component of its
   own (a hook can't wait on the narrowing):
@@ -309,7 +311,7 @@ const mine = useLive(useHeld(MySignIns, {}, LIST)); // right
 
 | What | Where |
 | --- | --- |
-| A kind's page entry and view: `follow`, `withTicks`, memoized rows | `plugins/notes/web.tsx:11-22`, `plugins/notes/notes-view.tsx:24-153` |
+| A kind's page entry and view: `follow`, `withTicks`, memoized rows | `plugins/notes/web.tsx:12-29`, `plugins/notes/notes-view.tsx:24-153` |
 | A page hold: one hook, renders null, gated by params | `plugins/chrome/web.tsx:17-41`, `plugins/chrome/plugins-chip.tsx:24-30` |
 | `useHeld`, `useHeldOutcome` (the API, not `HeldStore`); a follow set as a module constant | `src/api/v1/held.ts:46-96`, `plugins/chrome/me-page.tsx:29` |
 | `useThing`, `useWorkspace` over `useThingHold`; a hook of your own copies this shape | `plugins/things/thing-page.ts:211-296` |
@@ -324,7 +326,7 @@ const mine = useLive(useHeld(MySignIns, {}, LIST)); // right
 | Ticks decide what is offered | `plugins/things/what-is-here.tsx:37-128` |
 | An action's failure in the plugin's words | `plugins/chrome/sign-out.ts:11-18`, `plugins/chrome/account-menu.tsx:65-84` |
 | The viewport's form; a persisted layout with quota handling | `plugins/layout/pane-layout.tsx:15-24`, `plugins/layout/tree.ts`, `plugins/layout/grid-store.ts` |
-| An app's frame holding its chrome; a sheet closed on widening | `plugins/coding/app-frame.tsx:21-94`, `plugins/coding/rail-tree.tsx:47-138` |
+| An app's frame holding its chrome; a sheet closed on widening | `plugins/coding/app-frame.tsx:21-94`, `plugins/coding/rail-tree.tsx:48-139` |
 | A list sorted once per change, the mark taken once per list | `plugins/coding/rail-level.tsx:26-85` |
 | A mark written once the marks are held | `plugins/transcript/session-view.tsx:61-87` |
 | Browser tests: real visibility (a hit test); a sheet's exact moves | `plugins/chrome/test/breadcrumb.test.ts:74-101`, `plugins/chrome/test/history-moves.test.ts:81-118` |

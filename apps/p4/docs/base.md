@@ -55,7 +55,7 @@ A command is a plugin's contribution, never the base's (the control plugin's):
 
 ```ts
 // plugins/control/server.ts
-contribute(host, "control.stop", (self) => {
+contribute(host, controlPlugin.id("stop"), (self) => {
 	const runtime = self.registry(ServerRuntime);
 	self.contribute(ServerCommands, {
 		name: "stop",
@@ -100,9 +100,9 @@ contribute(host, "control.stop", (self) => {
 plugin file they re-export** (each built-in kind's `contract.ts`, the things layer's shared files), and Chord.
 `test/bases.test.ts` lists them.
 
-**One apply path:** `ServerRuntime.apply`, behind `p4 apply`, `control.plugins`' `apply()` and `testServer.apply`.
+**One apply path:** `ServerRuntime.apply`, behind `p4 apply`, `ControlPlugins`' `apply()` and `testServer.apply`.
 One at a time; a requester's abort counts only before the rollout's first step; recorded in
-`server/last-apply.json`. Base files are recorded at the first apply or once the owner holds `control.plugins`.
+`server/last-apply.json`. Base files are recorded at the first apply or once the owner holds `ControlPlugins`.
 
 ## The API surface
 
@@ -157,7 +157,7 @@ Test what a plugin contributes to the base at the lowest tier that runs it: a co
 - **Worker memory:** the budget is [testing.md](testing.md)'s; the base serves it with the V8 flags in `install.ts`
   and no server modules in a worker.
 - **Lazy:** the page base builds at the first page request or apply, base records at the first apply (or once the
-  owner holds `control.plugins`). A server that served no page and applied nothing has paid for neither.
+  owner holds `ControlPlugins`). A server that served no page and applied nothing has paid for neither.
 - **A worker start** is a fork, a lock, a store and plugin evaluation; the compile cache is flushed, so the next
   starts warm. The runner's stand-in worker imports `src/api/v1/control.ts` alone, not `/v1/server`, whose import its
   comment puts at 350 to 500 ms per start (`plugins/runner/test/stand-in.ts:14`).

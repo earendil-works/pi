@@ -11,7 +11,7 @@ Apps are page data: the server never reads which workspace kind roots which app.
 | `things/default-app.ts` | `DefaultApp`: the install's home app, set by an owner |
 | `things/page-view.ts` | the page host: resolves the address, writes what draws into it |
 | `chrome/switcher.ts`, `chrome/app-reach.tsx` | the app switcher, and the page hold finding the roots it lists |
-| `coding/` | the anchored app `coding.app` |
+| `coding/` | the anchored app `@earendil-works/p4-coding.app` |
 | `admin/` | the global app `admin.app` (Super Admin), built only on `/v1` and `/v1/web` |
 
 With `root` an app is **anchored** to a workspace kind; without, it is **global**:
@@ -44,10 +44,10 @@ First match (`pickApp`):
 4. No app: the target's view by the order, ending at Settings.
 
 ```text
-/w/<pi>/<coding>/<project>/<deploy-fix>?app=coding.app               the coding app on Deploy fix
-/w/<pi>/<coding>/<project>/<deploy-fix>/-/~settings?app=coding.app    the app's piece: Deploy fix's settings screen
-/w/<pi>/<coding>/<project>/<deploy-fix>?view=transcript.session       the session's own view, no app
-/w/<pi>/<coding>/<project>/<deploy-fix>/settings                      the base's Settings face: never an app
+/w/<pi>/<coding>/<project>/<deploy-fix>?app=@earendil-works/p4-coding.app             the coding app on Deploy fix
+/w/<pi>/<coding>/<project>/<deploy-fix>/-/~settings?app=@earendil-works/p4-coding.app  the app's piece: Deploy fix's settings screen
+/w/<pi>/<coding>/<project>/<deploy-fix>?view=@earendil-works/p4-transcript.session     the session's own view, no app
+/w/<pi>/<coding>/<project>/<deploy-fix>/settings                                       the base's Settings face: never an app
 ```
 
 The page host writes its pick into the address in place (no history step). Inert rows count: Kim, a guest of Deploy
@@ -125,7 +125,7 @@ One per level, in the app's piece, generic: `coding/settings-screen.tsx` imports
 - **Holds name their follow sets; token components once per list** ([page.md](page.md#holds-and-follow-sets)). A
   rail level once opened keeps following while the frame holds it, so it reopens at once.
 - **Paged lists in chrome take the app's screen:** `useSelection(ActiveSessions, { workspace: root, screen:
-  "coding.app" })` is one list for the app's life; without `screen` it belongs to the history entry.
+  codingPlugin.id("app") })` is one list for the app's life; without `screen` it belongs to the history entry.
 - **An anchored app costs every page.** The chrome's `AppReach` page hold walks the reader's places for the switcher,
   adding a request wave to a reload
   ([ERNDL-1510 The switcher's app reach adds a request wave to every reload once an anchored app is installed](https://linear.app/earendil/issue/ERNDL-1510)).
@@ -183,7 +183,7 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
   main area by focus and path row kind; the fallback for other targets follows at `:88-128`).
 - Route shapes: `coding/app-route.ts:8-20`; `admin/admin-route.ts:21-99` (tagged piece, `parse` as trust boundary),
   tested in `admin/test/admin-route.test.ts`.
-- The frame: `coding/app-frame.tsx:21-94`; `coding/rail-tree.tsx:47-138` (each `publish` copies the map and
+- The frame: `coding/app-frame.tsx:21-94`; `coding/rail-tree.tsx:48-139` (each `publish` copies the map and
   re-renders the rail: fine for a rail, not for a big tree).
 - Lists: `coding/rail-level.tsx:26-85`, `coding/rail-active.tsx:24-85`
   (paged Selection, `openTarget` where the path is unknown).
@@ -191,7 +191,7 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
   nothing).
 - Settings screens: `coding/settings-screen.tsx:51-132` (only `LevelName` reads `info`),
   `coding/applies-here.tsx:41-139`, `coding/context-list.tsx:15-63`.
-- Once-per-Pi workspace: `coding/starter.ts:34-85`, `coding/test/starter.test.ts`.
+- Once-per-Pi workspace: `coding/starter.ts:33-84`, `coding/test/starter.test.ts`.
 - Super Admin: `admin/admin-context.ts:40-104` (an external store: a tab focus re-renders only rows whose mark changed);
   `admin/admin-tree.tsx:67-111`, `:206-302`, `:472-505` (holds per open node); `admin/admin-actions.tsx:267-363`,
   `:355-426` (actions only where `withTicks` gives the member); `admin/admin-grid.ts:81-133`; `admin/not-available.tsx`.
@@ -199,7 +199,7 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
 ## Don't copy
 
 - Internals imported by path, the `useDialog` copy, the hard-coded bar height:
-  [page.md "Don't copy"](page.md#dont-copy). More by-path imports in the coding app: `coding/project.ts:26`,
+  [page.md "Don't copy"](page.md#dont-copy). More by-path imports in the coding app: `coding/project.ts:27`,
   `project-screen.tsx:10`, `project-make.tsx:11`, `new-session.tsx:18-19`.
 - `admin/admin-tabs.tsx:374-388` rebuilds a narrowed target.
 - `admin/admin-tree.tsx:586`: wraps each row to copy a field it has.
