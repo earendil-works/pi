@@ -31,7 +31,7 @@ in [base.md](base.md). What a test may import:
 | a facet alone | `testPlugin(root, { kind: "server" } \| { kind: "worker", session }, ctx)` | one facet as production builds it; other plugins as `stubs` (`t.unserved()`) | `/v1/testing` |
 | a kind on the server | `kindServer(plugin, Kind, ctx)` (`plugins/things/test/kind-server.ts`) | the kind's server facet beside the things plugin's, counted, on SQLite | built-in |
 | the things layer | `world(ctx, facets)` (`plugins/things/test/world.ts`) | the things store and the World | built-in |
-| a harness part in a conversation | `testHarness(server, { plugins }, ctx)` on a `testServer` | the session's worker in the test's process, linked to the server: the plugins' worker facets as the server ships them, the sessions plugin's holding (`held`), Durable with code mode; a fixture's settings and a faux model the test drives (`respond`) and reads (`results`, `sections`: what the model received); `reload`, `restart` | `/v1/testing` |
+| a harness part in a conversation | `testHarness(server, { plugins }, ctx)` on a `testServer` | the session's worker in the test's process, linked to the server: the plugins' worker facets as the server ships them, the sessions plugin's holding (`held`), Durable with code mode; a fixture's settings and a faux model the test drives (`respond`) and reads (`results`, `sections`: what the model received); `reload`, `restart`, `close` | `/v1/testing` |
 | the harness runtime | `harnessWorld(ctx)` (`plugins/harness/test/world.ts`) | a worker host with stand-in `HeldThing`s and settings the test sets | built-in plugins' tests (harness, sessions, environments, tools) |
 | end to end | `testServer({ plugins }, ctx)`; for a kind, `kindE2E(ctx)` (`plugins/things/test/kind-e2e.ts`) | the real server in-process, real workers, `apply`, `restart`, `client`, `token` | `/v1/testing`; `kindE2E` built-in |
 | the page | `openPage({ plugins, as, viewport, colorScheme }, ctx)` | a `testServer` plus headless Chromium, signed in through the real sign-in | `/v1/testing` |
@@ -57,7 +57,7 @@ removals).
 | `runTool`, `toolNames`, `refused(promise, code?, key?)` | `kind-server.ts:261-284` | a part's tools; a refusal's code and message key |
 | `recorded`, `first`, `pages`, `assertPlans` | `plugins/things/test/plans.ts` | query plans |
 | `testModelProvider`, `TEST_MODEL_PROVIDER` | `/v1/testing` | a faux model provider ([recipes.md](recipes.md)) |
-| `testHarness(server, { plugins }, ctx)`: `held`, `respond`, `ask`, `results`, `sections`, `reload`, `restart` | `/v1/testing` | a part with an agent on a faux model (below, "The part with an agent"; `test/test-harness.test.ts`) |
+| `testHarness(server, { plugins }, ctx)`: `held`, `respond`, `harness`, `ask`, `results`, `sections`, `reload`, `restart`, `close` | `/v1/testing` | a part with an agent on a faux model (below, "The part with an agent"; `test/test-harness.test.ts`) |
 | `storeWrites`, `onEveryPage`, frame recorder | `plugins/things/test/page-world.ts` | real data for page tests; the role-by-look matrix; what the page sends |
 | `paging(who, fn, { viewport, chrome, plugins })`, `recordHistory`, `historyMoves`, `at(page, path)` | `plugins/things/test/test-app-page.ts` | a page on the test app's tree (`chrome: true`: the real chrome); history calls; wait for an address |
 
@@ -155,10 +155,11 @@ afterEach(() => n.close());
   model's own tool call) and `h.ask(text, ctx)` (the settled submission's record). `h.results()` and `h.sections()`
   read the main conversation's latest request as the model received it (after the plugins' `beforeRequest` hooks): its
   tool results, its prompt sections as sent (`<key>…</key>`). A grant changed on the server reruns the part.
-  `h.restart` stops the worker and starts the next on its store (Durable resumes); `ask` waits on the current worker,
-  so for work under way across a restart submit with `(await h.harness(ctx)).submit(...)` and wait in the next worker
-  (`durable.submission(id, ctx)`). After an edit, `t.apply`, then `h.reload` ships the new worker facet. `close` is
-  for good: a restart after it is refused. Teardown closes the harness, then the server in a `finally`
+  `h.restart` stops the worker and starts the next on its store (Durable resumes; a restart asked while one runs joins
+  it); `ask` sends under a fresh request id and waits on the current worker, so for work under way across a restart
+  submit with `(await h.harness(ctx)).submit(...)` and wait in the next worker (`durable.submission(id, ctx)`). After an
+  edit, `t.apply`, then `h.reload` ships the new worker facet. `close` is for good: a restart after it is refused, and
+  it waits for a restart under way. A failed or cancelled `testHarness` leaves no worker and no directory. Teardown closes the harness, then the server in a `finally`
   (`docs/recipes/rc-tally/test/harness.test.ts`, `test/test-harness.test.ts`). The settings are a fixture with no
   location: a part needing an environment (`env`) isn't covered.
 - **Plans:** `assertPlans` checks that every statement reads its own table by the named index (a search, or an

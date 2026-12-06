@@ -2431,8 +2431,9 @@ it("counts a tally from a script, and the prompt shows the new count", async () 
   server starts no worker of its own for it. A grant changed there reruns the part, as in a session.
 - A script catches a tool that drops `structuredOutput`; a direct tool (`direct: true`) is the model's own tool call
   (`fauxToolCall(name, args)`).
-- `h.restart(ctx)` stops the worker and starts the next on its store (the conversation resumes); after an edit of
-  your worker facet, `t.apply(ctx)` then `h.reload(ctx)` ([`testing.md`](testing.md) "The part with an agent").
+- `h.restart(ctx)` stops the worker and starts the next on its store (the conversation resumes; a restart asked while
+  one runs joins it); after an edit of your worker facet, `t.apply(ctx)` then `h.reload(ctx)`; `h.close(ctx)` is for
+  good ([`testing.md`](testing.md) "The part with an agent").
 
 See: [`testing.md`](testing.md) "The rules"; target
 [§6](target-api.md#6-a-things-harness-part-thingharness-behind-code-mode).

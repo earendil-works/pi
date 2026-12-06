@@ -112,7 +112,7 @@ One at a time; a requester's abort counts only before the rollout's first step; 
 | `/v1/server` | server facets | Chord's HTTP surface, `ServerRuntime`, `WorkerRunners`, `WorkerRunnerWraps`, `LinkOpened`, `ServerCommands`, `SessionAccess`, control messages, `processLock`, token helpers, `thingServer` and the things layer's server objects |
 | `/v1/worker` | worker facets | `WorkerRuntime`, `WorkerBusy`, Durable's and pi-ai's worker surface, the harness's parts, `chord`, `admitBySessionAccess` |
 | `/v1/web` | web facets | Chord's React bindings, `PageRoot`, `PageConnection`, component tokens, the route, icons, the things page side, chrome and layout |
-| `/v1/testing` | a plugin's `test/` | `testPlugin`, `testServer`, `workerScripts`, `testHarness` (`held`, `respond`, `ask`, `results`, `sections`, `reload`, `restart`), `openPage`, `Browser`, `testModelProvider`, `person`, `owner` |
+| `/v1/testing` | a plugin's `test/` | `testPlugin`, `testServer`, `workerScripts`, `testHarness` (`held`, `respond`, `harness`, `ask`, `results`, `sections`, `reload`, `restart`, `close`), `openPage`, `Browser`, `testModelProvider`, `person`, `owner` |
 
 - **Instances:** each process hands plugins its own copy of these modules (`SERVER_MODULES` in `server.ts`,
   `WORKER_MODULES` in `worker.ts`); the import rules are [plugins.md](plugins.md) §1.
@@ -125,7 +125,8 @@ One at a time; a requester's abort counts only before the rollout's first step; 
 
 Plugins test with `/v1/testing`: `testPlugin` (one facet beside the base's facet, whose `ServerRuntime` doesn't
 listen, start workers or apply), `testServer` (the real server, workers as processes) and `testHarness` (one session's
-worker in the test's process linked to a `testServer`, `src/api/v1/test-harness.ts`); see [testing.md](testing.md). The base's own tests in `test/` add:
+worker in the test's process linked to a `testServer`, `src/api/v1/test-harness.ts`); see [testing.md](testing.md).
+The base's own tests in `test/` add:
 
 | Tool | For |
 | --- | --- |
@@ -234,7 +235,7 @@ Under `apps/p4/`:
   admission over `SessionAccess`.
 - `src/server.ts:444-470` `usedRunner` (recomposed only on an identity change; `next` waits with `until`);
   `:484-494` `closeAll` (last first, each runs, one `AggregateError`).
-- `src/worker.ts:175-187` `workerRuntime` (the process values with their ending); `:193-221` `workerEnding` (latch,
+- `src/worker.ts:175-186` `workerRuntime` (the process values with their ending); `:193-221` `workerEnding` (latch,
   `allSettled`, then `close`); `:236-241` `workerCoreFacet`.
 - `src/current-workers.ts`; `src/followed-value.ts` (a `self.follow` source); `src/app.ts:13-17`, `:75-84`.
 - `src/api/v1/index.ts:232-241` `contribute`, `:249-270` `until`.
@@ -242,7 +243,7 @@ Under `apps/p4/`:
   `:400-414` (tokens); `src/api/v1/worker.ts:132-185`; `src/api/v1/session-access.ts`, `check-value.ts`,
   `chord-scope.ts`.
 - The server's start: `src/server.ts:288-312` (the route), `:336-360` (`ServerRuntime`), `:361-372` (core facets).
-- Tests: `test/until.ts`; `src/api/v1/testing.ts:92-144` (`testPlugin`), `:256-450` (`testServer`).
+- Tests: `test/until.ts`; `src/api/v1/testing.ts:92-144` (`testPlugin`), `:256-443` (`testServer`).
 
 ## Don't copy
 

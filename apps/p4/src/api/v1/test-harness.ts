@@ -129,7 +129,8 @@ export type TestHarness = {
 	reload(context: Context): Promise<void>;
 	/**
 	 * Stops the worker (its host, then its store, as its process's exit) and starts the next one on the same store with
-	 * the server's current scripts: Durable resumes the work under way. Refused once the harness closes.
+	 * the server's current scripts: Durable resumes the work under way. One asked while another runs joins it. Refused
+	 * once the harness closes.
 	 */
 	restart(context: Context): Promise<void>;
 	/**
@@ -143,7 +144,7 @@ export type TestHarness = {
  * Starts session work for the plugins in `options.plugins` on `server` (a `testServer` loading them and
  * `TEST_MODEL_PROVIDER`): a plain workspace below Pi with the agent put in and a test model provider thing, and the
  * session's worker in this process. Rejects, leaving no worker and no directory, when a plugin is not among the
- * server's or the worker's load fails.
+ * server's, the worker's load fails or `context` is cancelled during the setup.
  */
 export async function testHarness(
 	server: Pick<TestServer, "host">,
