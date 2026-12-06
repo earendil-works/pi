@@ -63,7 +63,7 @@ export const NotesKind = notesPlugin.thing("notes", {
 | Field | Rule |
 | --- | --- |
 | name | `<package>.<kind>` (its short name the first argument); kinds, workspace kinds and interfaces share one name space; one plugin serves a kind |
-| `ticks` | verbs; `label` a message; `for` `"people"`, `"agents"` or `"all"` (default); `gives` members and ticks. No `gives`: a flag tick, read as `granted.has("bash")` (`tools/contract.ts:14-25`); its grant is a last state too (§7, "References go away"): an action a flag tick gates waits out `loading` and runs only while the reference is `live` and grants the tick (`tools/worker.ts`) |
+| `ticks` | verbs; `label` a message; `for` `"people"`, `"agents"` or `"all"` (default); `gives` members and ticks. No `gives`: a flag tick, read as `granted.has("bash")` (`tools/contract.ts:16-27`); its grant is a last state too (§7, "References go away"): an action a flag tick gates waits out `loading` and runs only while the reference is `live` and grants the tick (`tools/worker.ts`) |
 | `defaultTicks` | what a new link starts with for `everyone`, `agents`, `guests`; decide `guests` on purpose |
 | `makers` | always stated: `"anyone"`, `"people"` (credentials, money, code), `"plugin"` (default: server code only) |
 | `workspaces`, `stacking` | only when not `"many"`, `"all"`; `stacking: "nearest"`: one per workspace, the nearest wins |
@@ -85,7 +85,7 @@ export const NotesKind = notesPlugin.thing("notes", {
 
 ## 3. Serving it: the store and `thingServer`
 
-**The store** is a `local` with empty params, `<plugin>Plugin.local("store", …)` (`notes/store.ts:37-151`): it owns the
+**The store** is a `local` with empty params, `<plugin>Plugin.local("store", …)` (`notes/store.ts:36-150`): it owns the
 tables, keys rows by thing id, reads through named queries, writes one transaction each, and checks no caller. An id, a
 key, a time or a kind name is its brand's schema from `/v1` (`ThingId`, `WorkspaceId`, `PartyKey`, `EpochMs`,
 `KindName`; your own `NoteId` from `str<NoteId>()`, its brand named `<package>.<noun>` so no other plugin's id passes
@@ -158,7 +158,7 @@ thingServer(host, NotesKind, {
 - **No access check** in `implement`: what is not granted does not exist on the object. Only a method naming
   *another* thing (a machine) checks the caller there: `givesTo(self, workspace, caller)` or `things.answerOf(…)`.
 - **Shared connections stay shared** (the store or a host-lifetime object); a native is owned with `self.open(open,
-  close)` (`runner/server.ts:9-21`).
+  close)` (`runner/server.ts:10-22`).
 
 ## 4. Making, workspace kinds, interfaces
 
@@ -190,13 +190,13 @@ workspaceServer(host, Coding, {
 A workspace's own state lives in things it is made with (`things` in `making`'s answer, one commit; `fixed: true`:
 never unlinked or moved). `madeIn` limits the parents.
 
-**Interfaces** are one contract many kinds implement (`environments/contract.ts:29-54`): the owner declares it
+**Interfaces** are one contract many kinds implement (`environments/contract.ts:18-43`): the owner declares it
 (`<plugin>Plugin.interface`) and registers it (`thingInterface`); a kind declares `implements`; consumers hold through
 it, never naming a kind (`thingAs` on the server, `useThingAs` on the page, `thingHarness(self, Interface, part)`).
 
 Interface names are reserved in the kind; a plain interface member stays plain; a kind adds no members to an
 interface tick. Native code goes through the owner's registries keyed by kind
-(`environments/contract.server.ts:94-97`).
+(`environments/contract.server.ts:96-99`).
 
 ## 5. Messages, refusals, routes
 
@@ -367,12 +367,12 @@ await ctx.get(Workspace, { workspace: ids.workspace("w1") });
 ## 10. Reference code
 
 Under `apps/p4/plugins/`.
-- **notes**: `contract.ts:68-105`, `store.ts:37-151`, `server.ts:32-64` (`thingServer`), `server.ts:88-109` (a list
-  per caller with joined names), `server.ts:115-143` (a page read now), `messages.ts:11-36`, `web.tsx:11-22`.
-- **tools**: `contract.ts:14-25` (agents-only flag ticks, `nearest`), `server.ts:9-11` (the minimal `thingServer`).
-- **environments**: `contract.ts:29-54` (an interface, a kind implementing it), `contract.server.ts:38-77` (a
+- **notes**: `contract.ts:68-105`, `store.ts:36-150`, `server.ts:32-64` (`thingServer`), `server.ts:88-109` (a list
+  per caller with joined names), `server.ts:115-143` (a page read now), `messages.ts:12-37`, `web.tsx:12-29`.
+- **tools**: `contract.ts:16-27` (agents-only flag ticks, `nearest`), `server.ts:9-11` (the minimal `thingServer`).
+- **environments**: `contract.ts:18-43` (an interface, a kind implementing it), `contract.server.ts:38-79` (a
   cross-plugin rule), `machines.ts:27-76` (constant admissions over `givesTo`).
-- **secrets**: `contract.server.ts:25-62` (plaintext zeroed in `finally`), `server.ts:133-246` (pending write and
+- **secrets**: `contract.server.ts:26-63` (plaintext zeroed in `finally`), `server.ts:133-246` (pending write and
   startup recovery), `server.ts:255-305` (persisted-value and key-custodian trust boundaries).
 - **sign-in**: `mine.ts:11-41` (a person's own list), `sign-ins.ts:161-183` (a timed job off a live query).
 - **backup**: `store.ts:293-312` (field-by-field comparison), `targets.ts:43-69`, `:81-96` (an extension registry
@@ -380,7 +380,7 @@ Under `apps/p4/plugins/`.
 
 ## 11. Don't copy
 
-- `environments/worker.ts:99-117`, `environments/hosts.ts:13-17`, `providers/registries.ts:11-29`,
+- `environments/worker.ts:100-118`, `environments/hosts.ts:13-17`, `providers/registries.ts:11-29`,
   `backup/targets.ts:71-79`: hand-made keyed compose (footgun above).
 - `providers/session-models.ts:303-315`: a caller built by hand (use `callerOfPrincipal`) and `now[ws] === undefined`
   (a prototype key passes; use `Object.hasOwn`).

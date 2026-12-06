@@ -180,7 +180,7 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
 
 - Registration: `admin/web.tsx:11-20` (global), `coding/web.tsx:16-30` (anchored, its own registry served by `compose`).
 - `AppProps` dispatch: `coding/coding-app.tsx:36-81` (`root === null` empty state, one provider keyed by root, the
-  main area by focus and path row kind; the fallback for other targets follows at `:88-128`).
+  main area by focus and path row kind; the fallback for other targets follows at `:89-129`).
 - Route shapes: `coding/app-route.ts:8-20`; `admin/admin-route.ts:21-99` (tagged piece, `parse` as trust boundary),
   tested in `admin/test/admin-route.test.ts`.
 - The frame: `coding/app-frame.tsx:21-94`; `coding/rail-tree.tsx:48-139` (each `publish` copies the map and
