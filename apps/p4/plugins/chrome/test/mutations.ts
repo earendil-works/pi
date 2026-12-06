@@ -913,7 +913,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1409 the address: `?app=` and `?view=` together are unknown, anywhere",
 		file: "src/api/v1/route.ts",
-		find: "\tif (app !== undefined && view !== undefined) return UNKNOWN;\n",
+		find: "\tif (asked.app !== null && asked.view !== null) return UNKNOWN;\n",
 		replace: "",
 		tests: ["test/route.test.ts"],
 	},
