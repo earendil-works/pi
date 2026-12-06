@@ -31,7 +31,7 @@ start. Its `making` resolves the input and names the agent thing as its **fixed 
 
 ### The agent thing
 
-`p4.sessions.agent` (`AgentKind`), one per session, no `make` (made with its session), `linkable: false`. Its
+`p4.sessions.agent` (`AgentKind`), one per session, no `make` (made with its session, fixed there). Its
 ticks are the per-session rights over the agents, each at the lowest rung that has it (ERNDL-1503, planned):
 
 | Tick | For | At least | Gives |

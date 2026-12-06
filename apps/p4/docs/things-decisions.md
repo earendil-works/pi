@@ -2512,17 +2512,31 @@ builds it.
        there and below; an Admin row from above passes None and Private (target §11, its table of ten cases). Rejected:
        the nearest row wins (a team added as Viewers somewhere demotes its Editors), own row always wins (an invite
        blocks every later group grant), the highest of all routes (nobody can be lowered).
-     - **A thing reached from below its link** (a thing linked at P seen from S below it): `max(min(roleAt(S),
-       Participant), roleAt(P))`: rows below the link let a party use and change it, never configure it (Mario,
-       2026-12-06: built so, in one place, as he expects to rework it).
+     - **A thing from above** (Mario, 2026-12-06, rule (c) with Armin's companions): a thing living at L opened through
+       X below L has `roleAt(X) = none ? none : max(min(roleAt(X), Participant), roleAt(L))`, a row on the thing itself
+       counting on the L side; rows below a thing's place let a party use and change it, never configure it, and
+       without presence at X nothing comes through X. With it: a thing of an `override` kind can't be hidden ("different
+       here" is Override here, a make); instructions and skills add up (`override: false`); an agent's lists mark which
+       override applies (`inEffect`, `overrides`); an agent may `request` at places above its session. One function of
+       the things layer. "Fixed below" (a place fixing a thing for everything below it) is postponed.
+     - **Linking is dropped** (Mario, 2026-12-06): every thing lives in one place; it is here or from above, never both.
+       Gone: link and unlink, `linkable`, the linkable list, per-link answers, presence through several links, "the last
+       unlink deletes" (removing is deleting). Something for P1 and P2 but not P3 lives above them and is hidden in P3;
+       one thing for one outsider is a role on the thing. Shortcuts (a pointer that grants nothing) only if asked for.
+     - **Per-party rungs** (Mario, 2026-12-06): `atLeast` is a rung (or a list with plugin roles), or one each, `{
+       people, agents }`: a tick that changes what agents may do (configuring coding tools, Defaults, instructions;
+       hiding what comes down) is `{ people: editor, agents: admin }`, so a setup agent (Admin at P) configures and a
+       session's own agents (Editor of their session) don't. The same for a kind's `make` (Override here of coding tools
+       and Defaults). Agent makers stay Admin of what they made.
      - **Ticks stay inside kinds** (Chord contracts unchanged): each names the lowest rung that has it (`atLeast`) and
        whom it can go to (`for`); a tick without `atLeast` is Admin's; Admin has every tick. The `Workspace` contract's
-       ticks hold below and are the same for every workspace kind: link, rename, hide Editor, share Admin; `present`
+       ticks hold below and are the same for every workspace kind: move (moving and removing things, archiving, moving and
+       removing workspaces below) and rename Editor, hide `{ people: editor, agents: admin }`, share Admin; `present`
        (everyone present) and `make` (while `makes` offers anything, each kind's `make` deciding) stay the internal
        ticks of 173; `request` (Participant, giving `requestThing`) is not in the roles build: `requestThing` doesn't
        exist yet, so [ERNDL-1280 Inbox: requests](https://linear.app/earendil/issue/ERNDL-1280) adds the tick at
-       Participant with its methods (main session, 2026-12-06). Workspace kinds declare no ticks and no rungs (Mario: "no", to a kind shifting a
-       rung for its places). The per-kind table: [ERNDL-1534 Audit every tick against the roles
+       Participant with its methods (main session, 2026-12-06). Workspace kinds declare no ticks and no rungs (Mario:
+       "no", to a kind shifting a rung for its places). The per-kind table: [ERNDL-1534 Audit every tick against the roles
        model](https://linear.app/earendil/issue/ERNDL-1534) pass 1.
      - **Agents follow people's rules.** A session's own agents are Editor of it (every Editor tick there). A setup
        agent gets a named role above its session, which makes that session Private in the same commit. Agents holding
@@ -2542,9 +2556,12 @@ builds it.
      - **Supersedes:** the default ticks (37, 100), Everyone here and the Agents row (11's parties, 106's routes and
        "no precedence", now who wins), grants as tick rows (110's word, 112's table), the Who may cells and their three
        ✕ meanings (146's and 147's ways of shutting someone out), management ticks to named parties only and the
-       management listing's Manage ticks holders (162, 164: now Share at Admin; the listing stays for Hide and Link),
+       management listing's Manage ticks holders (162, 164: now Share at Admin; the listing stays for Hide and Move),
        the guest cap and the Guests group (186, 221), the share thing (28, 38, 103, 186's share levels), the owner route
-       (54, 78), workspace ticks not coming down (88), 186's accepted residual that a several-use link can't be revoked.
+       (54, 78), workspace ticks not coming down (88), 186's accepted residual that a several-use link can't be revoked;
+       with linking dropped, every item about linking a thing into several places (unlinking and its last link, 104;
+       `linkThing`'s checks, 178; Link as a workspace tick, 148: now Move) and 18's export of a thing linked in several
+       workspaces.
      - **Left standing, read with roles:** 146's "a member no tick gives is there for everyone let in" (let in: a rung
        that gives at least one tick on the thing); 162's workspace-managed group usable only in its subtree, its
        members changed by Share holders of the managing workspace; 173's internal ticks; 182's sources; 186's and
@@ -2555,13 +2572,15 @@ builds it.
        deploys with fresh data.
 
 226. DECIDED (Mario, 2026-12-05 and 06; ERNDL-1503; target §3, §8, §18; planned): **making.**
-     - **Who may make:** `make: { atLeast, for? }` on the kind (people and agents with that rung at the place; `for:
+     - **Who may make:** `make: { atLeast, for? }` on the kind (people and agents with that rung at the place, or one
+       rung each, `{ people, agents }`; `for:
        "people"`: a person signs in, an agent asks with `thing_request`); no `make`: only its plugin makes it. Replaces
        Make ticks (`@make:*`, 114), the Make column and `makers` (10). An agent still makes only kinds that give agents a
        tick (168, standing); and 170 (a) still holds: the maker is Admin of what it made, so an agent holds what it made
        wherever the kind gives agents a tick.
      - **What may exist where** (Mario's names): `seed: { name, input }` (was `one`), `override: boolean` (was
-       `stacking: "nearest"`, 75), `linkable: boolean` (was `workspaces`); `fixed` and `leaf` stay; `madeIn` goes (a kind
+       `stacking: "nearest"`, 75; a thing of it can't be hidden); `linkable` (was `workspaces`) went with linking
+       (Mario, 2026-12-06); `fixed` and `leaf` stay; `madeIn` goes (a kind
        can't know every place it fits); no `needs` (a kind looks for what it needs and fails gracefully without it).
      - **Recipes stay:** an app's workspace kind is a make form in the app's terms plus `making`; Coding stays with its
        coding tools, so Bash is opt-in by place (Mario, 2026-12-06). A kind owns its view (the project screen becomes
