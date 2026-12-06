@@ -2374,9 +2374,9 @@ builds it.
      are](https://linear.app/earendil/issue/ERNDL-1541), confirmed by Mario): **server code holds Selections; a time
      window ages out; `SessionIndex` goes.** Amends 206's Selections (`since` and `useSelection(…, { under, since })`).
      - **The server is a Selection viewer:** it holds `SelectionList` like a page (one list object per screen of its
-       own naming), present wherever a workspace exists, sees every row (lines and things), and has no marks: a
-       `marked`/`unread` condition reads every mark at its fallback. Rejected: a one-shot server query of a spec (two
-       APIs for one question).
+       own naming), for any workspace id (one of no workspace is an empty view), sees every row (lines and things),
+       and has no marks: a `marked`/`unread` condition reads every mark at its fallback. Rejected: a one-shot server
+       query of a spec (two APIs for one question).
      - **Params named for what they are:** `SelectionList { screen, selection, workspace }` (version 2); `PI_WORKSPACE`
        names Pi for every holder; `screen` never names the viewer, which is always the hold's principal.
      - **A time window instead of the screen's `since`:** `touchedWithin(ms, field?)` (`{ op: "within" }`) passes a row

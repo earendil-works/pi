@@ -25,7 +25,6 @@ import {
 	int,
 	KindName,
 	lit,
-	NO_TIME,
 	num,
 	obj,
 	oneOf,

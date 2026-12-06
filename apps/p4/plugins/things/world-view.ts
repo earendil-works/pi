@@ -31,17 +31,18 @@
 // marks from the viewer's own map (`ViewerState.marks`), the place names compared in parts. A text sort by name or
 // place compares the folded names the records keep (`sort`), so "apple" comes before "Zebra".
 
-import type {
-	EpochMs,
-	KindName,
-	LinkKey,
-	OrderedValueOp,
-	PartyKey,
-	PersonId,
-	SelectionRowKey,
-	ThingId,
-	ThingOrWorkspaceId,
-	WorkspaceId,
+import {
+	type EpochMs,
+	type KindName,
+	type LinkKey,
+	NO_TIME,
+	type OrderedValueOp,
+	type PartyKey,
+	type PersonId,
+	type SelectionRowKey,
+	type ThingId,
+	type ThingOrWorkspaceId,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { Caches, LinkLine, ThingLine, WorkspaceLine } from "./caches.ts";
 import type { Attention, RowSummary } from "./contract.ts";
@@ -241,7 +242,7 @@ export class View {
 	 * The moment its time windows are measured against: read once per build or settle (`WorldReads.now`), only while it
 	 * has windows.
 	 */
-	#now = 0 as EpochMs;
+	#now = NO_TIME;
 	/** Its rows, in its order: the cached records themselves. */
 	rows: Ref[] = [];
 	/** Told each change as it is made (see the file's head). */
@@ -831,7 +832,8 @@ export class View {
 			if (value === undefined || !inWindow(value, window, this.#now)) continue;
 			if (end === undefined || value + window.ms < end) end = value + window.ms;
 		}
-		// A field's time plus a window's length: a time.
+		// A field's time plus a window's length: a time (a summary's number field holds one too). Not rounded: an earlier
+		// end would come before the row leaves its window.
 		return end as EpochMs | undefined;
 	}
 

@@ -59,6 +59,7 @@ import {
 	sleep,
 	str,
 	untilAborted,
+	type WorkspaceId,
 	withAbortSignal,
 	withCancel,
 } from "@earendil-works/p4/v1";

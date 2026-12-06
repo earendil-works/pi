@@ -2,6 +2,7 @@
 // forward and fires every timer due by then, in the order they are due (one armed while firing included).
 
 import type { EpochMs } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import type { WorldClock } from "../expiries.ts";
 
 /** One armed timer: when it is due, and what it calls. */
@@ -16,7 +17,7 @@ export class FakeClock implements WorldClock {
 		this.#now = now;
 	}
 
-	readonly now = (): EpochMs => this.#now as EpochMs;
+	readonly now = (): EpochMs => ids.epochMs(this.#now);
 
 	readonly setTimer = (callback: () => void, delayMs: number): (() => void) => {
 		const timer: Timer = { at: this.#now + delayMs, callback };

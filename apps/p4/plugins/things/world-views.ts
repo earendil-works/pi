@@ -839,11 +839,11 @@ export class Views implements WorldReads {
 		const everyone = partyKey === undefined || partyKey === "everyone" || partyKey === "agents";
 		const viewers = everyone ? this.#viewers.values() : (this.#viewersOf.get(partyKey) ?? []);
 		for (const state of viewers) {
-			// A member or switch row (`party` given) decides presence only, which a viewer seeing every line whatever
+			// A member or switch row (`partyKey` given) decides presence only, which a viewer seeing every line whatever
 			// presence says (an owner, the server: `seesLine`) doesn't read: its rows and place keys stay (an owner flag
 			// that turns is `#viewersChanged`'s, earlier in the same apply). A line made, cut or put back (`undefined`)
 			// also decides which lines below exist for every viewer.
-			if (state.owner && party !== undefined) continue;
+			if (state.owner && partyKey !== undefined) continue;
 			// Whether it is present at and below `line` may have changed: its place keys there read anew (the views
 			// ordering by them are built again, `#overlap`).
 			this.#forgetFor(state, line.pathText);
