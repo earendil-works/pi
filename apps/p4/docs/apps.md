@@ -193,8 +193,8 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
   `coding/applies-here.tsx:41-139`, `coding/context-list.tsx:15-63`.
 - Once-per-Pi workspace: `coding/starter.ts:33-84`, `coding/test/starter.test.ts`.
 - Super Admin: `admin/admin-context.ts:40-104` (an external store: a tab focus re-renders only rows whose mark changed);
-  `admin/admin-tree.tsx:67-112`, `:207-303`, `:473-506` (holds per open node); `admin/admin-actions.tsx:267-363`,
-  `:355-426` (actions only where `withTicks` gives the member); `admin/admin-grid.ts:91-143`; `admin/not-available.tsx`.
+  `admin/admin-tree.tsx:67-112`, `:207-303`, `:483-516` (holds per open node); `admin/admin-actions.tsx:267-363`,
+  `:355-426` (actions only where `withTicks` gives the member); `admin/admin-grid.ts:94-146`; `admin/not-available.tsx`.
 
 ## Don't copy
 
@@ -202,7 +202,7 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
   [page.md "Don't copy"](page.md#dont-copy). More by-path imports in the coding app: `coding/project.ts:27`,
   `project-screen.tsx:10`, `project-make.tsx:11`, `new-session.tsx:18-19`.
 - `admin/admin-tabs.tsx:374-388` rebuilds a narrowed target.
-- `admin/admin-tree.tsx:587`: wraps each row to copy a field it has.
+- `admin/admin-tree.tsx:597`: wraps each row to copy a field it has.
 - `coding/rail-row.tsx:25-31`: a bare `href={address}`, wrong under a framing host's link base; links take
   `useLinkHref()` once per list ([page.md "Back and history"](page.md#back-and-history), `chrome/workspace-switcher.tsx:130-146`).
 - Not models: `admin/admin-tabs.tsx:94-197` (a mutable ref the actions write through); `coding/coding-app.tsx:109-126`

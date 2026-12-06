@@ -19,6 +19,7 @@ import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, openPage, PHONE, SHOTS } f
 import { ThingsStore } from "../../things/contract.server.ts";
 import { attributeValues, LOOKS, recordAttribute } from "../../things/test/page-world.ts";
 import { at, historyMoves, paging, recordHistory } from "../../things/test/test-app-page.ts";
+import { gridRecord } from "../grid-store.ts";
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
@@ -170,12 +171,12 @@ describe("nested pane layouts", { skip: BROWSER_SKIP }, () => {
 describe("a drag and the history", { skip: BROWSER_SKIP }, () => {
 	// Astra's round-1 probe.
 	it("dragging the focused tab or another one to a group's edge adds no entry and keeps the focus", async () => {
-		await paging("anna", async (page, { pi, A, C }) => {
+		await paging("anna", async (page, { pi, A, C, person }) => {
 			for (const pane of ["p1", "p2"]) {
 				const path = `/w/${pi}/${A}/${C}/-/p1?view=p4-test-app.items`;
 				// Each case from the one group the view starts with: the grid the last one stored goes.
 				await page.browser.evaluate(
-					`Object.keys(localStorage).filter((key) => key.startsWith("@earendil-works/p4-layout.grid.")).forEach((key) => localStorage.removeItem(key))`,
+					`Object.keys(localStorage).filter((key) => key.startsWith(${JSON.stringify(gridRecord(person.anna, ""))})).forEach((key) => localStorage.removeItem(key))`,
 				);
 				await page.open(path);
 				await page.browser.wait(`document.querySelector("[data-items] [data-pane-tab='${pane}']") !== null`);
@@ -283,7 +284,7 @@ describe("a tab bar's cost", { skip: BROWSER_SKIP }, () => {
 				// Stored before anything on the page reads it, then read by a new document (counted from its start).
 				await page.open("/");
 				await page.browser.evaluate(
-					`localStorage.setItem(${JSON.stringify(`@earendil-works/p4-layout.grid.${person.anna}.p4-test-app.tabs.${A}`)}, ${JSON.stringify(JSON.stringify({ lastUse: Date.now(), grid }))})`,
+					`localStorage.setItem(${JSON.stringify(gridRecord(person.anna, `p4-test-app.tabs.${A}`))}, ${JSON.stringify(JSON.stringify({ lastUse: Date.now(), grid }))})`,
 				);
 				// No tab focused by the address: the host writes nothing before it read the stored grid.
 				await page.open(`/w/${pi}/${A}?view=p4-test-app.tabs`);

@@ -137,6 +137,16 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: '~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app"',
 	},
 	{
+		rule: "ERNDL-1539 round 1: Super Admin's grid key is no other package's name",
+		file: `${A}/admin-grid.ts`,
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text searched for, a template literal there.
+		find: 'return `${GRID}:${workspace ?? "home"}`;',
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text put in its place, a template literal there.
+		replace: 'return `${GRID}.${workspace ?? "home"}`;',
+		tests: [`${A}/test/admin-grid.test.ts`],
+		fails: "no other package's name makes Super Admin's grid record",
+	},
+	{
 		rule: "ERNDL-1274 recheck: a key met again reads its record again",
 		file: "plugins/layout/grid-store.ts",
 		find: "written !== undefined && written.meeting === meeting ? written.grid",
