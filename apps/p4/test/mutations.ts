@@ -82,7 +82,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1331 r2: a failed start stops what it acquired",
 		file: "src/api/v1/test-harness.ts",
-		find: "await stop(context).catch((closed: unknown) => {",
+		find: "await stop(BACKGROUND_CONTEXT).catch((closed: unknown) => {",
 		replace: "await Promise.resolve().catch((closed: unknown) => {",
 		tests: ["test/test-harness.test.ts"],
 		fails: "the failed start's store is closed",
