@@ -1,12 +1,14 @@
 // The composer wired to a conversation (`SessionComposer`, target §18): the field (`Composer`, whichever implementation
 // the page has) sending through the feed's `submit` with a request id per send, and stopping through `abort` while the
-// agent works for a holder with Stop; in its footer, the model and thinking pickers of the session's agent thing
-// (Ramiz's, ported from p3's max-roam: the conversation's choice, set with `setModel` by a holder of Configure,
-// disabled for anyone else; a pick shows at once, a refused one comes back with a notice above the field). A pick and a
-// send go out at once, unordered against each other: the session's settings reach the worker eventually, so a send
-// right after a pick may still go to the previous model. Nothing for a reader without Send (no disabled composer). It
-// holds the same feed as the transcript (`useHeld`) and keeps the conversation's model following while it shows.
+// agent works for a holder with Stop; in its footer, `ModelPicker` over the session's agent thing (the conversation's
+// choice, set with `setModel` by a holder of Configure, plain text for anyone else; a pick shows at once, a refused one
+// comes back with a notice above the field; a pick or a close puts the focus back in the text, not on a touch screen).
+// A pick and a send go out at once, unordered against each other: the session's settings reach the worker eventually,
+// so a send right after a pick may still go to the previous model. Nothing for a reader without Send (no disabled
+// composer). It holds the same feed as the transcript (`useHeld`) and keeps the conversation's model following while
+// it shows.
 
+import { Composer as ElanorComposer } from "@earendil-works/elanor-react";
 import {
 	AgentConversation,
 	AgentKind,
@@ -14,16 +16,16 @@ import {
 	type ConversationKey,
 	MAIN_CONVERSATION,
 	type ModelChoice,
+	type ProviderRows,
 	type WithTicks,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { useHeld, useLive, useSessionModels, useThings, useWatch } from "@earendil-works/p4/v1/web";
+import { ModelPicker, useHeld, useLive, useSessionModels, useThings, useWatch } from "@earendil-works/p4/v1/web";
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { Composer, type SessionComposerProps } from "./contract.web.ts";
 import type { ConversationModel, ConversationModels, FeedRef } from "./conversation-model.ts";
 import { type ModelSetter, useModelChoice } from "./model-choice.ts";
-import { modelFacts } from "./model-facts.ts";
-import { ModelPickers } from "./model-pickers.tsx";
+import { useTouch } from "./touch.ts";
 
 /** The session's composer (see the file's head). */
 export function SessionComposerView(props: SessionComposerProps & { readonly models: ConversationModels }) {
@@ -71,14 +73,18 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 				: (choice, ctx) => configure.setModel({ conversation, model: choice }, ctx),
 		[configure, conversation],
 	);
-	const choice = useModelChoice(saved, setter);
 	const models = useSessionModels(session);
-	const facts = useMemo(() => modelFacts(models, choice.chosen ?? null), [models, choice.chosen]);
+	const choice = useModelChoice(saved, setter, models);
 	const footer = useMemo(
 		() => (
-			<ModelPickers disabled={setter === undefined || saved === undefined} facts={facts} onChoose={choice.choose} />
+			<FooterPicker
+				// The choice loads with the agent thing: until then, as the models loading.
+				models={saved === undefined ? undefined : models}
+				onChange={setter === undefined ? undefined : choice.choose}
+				value={choice.chosen ?? null}
+			/>
 		),
-		[setter, saved, facts, choice.choose],
+		[saved, models, setter, choice.chosen, choice.choose],
 	);
 	const send = useCallback(
 		(text: string, ctx: Context) => feed.submit({ text, requestId: crypto.randomUUID() }, ctx),
@@ -95,6 +101,28 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 			footer={footer}
 			notice={choice.notice}
 			ref={props.ref}
+		/>
+	);
+}
+
+/**
+ * `ModelPicker` in the composer's footer: inside `Composer.Root`, so a pick or a close puts the focus back in its text
+ * at the caret; not on a touch screen, where that would raise the keyboard.
+ */
+function FooterPicker(props: {
+	readonly models: readonly ProviderRows[] | undefined;
+	readonly value: ModelChoice | null;
+	readonly onChange: ((choice: ModelChoice) => void) | undefined;
+}) {
+	const actions = ElanorComposer.useActions();
+	const touch = useTouch();
+	const returnFocus = useCallback(() => actions.focus({ at: "caret" }), [actions]);
+	return (
+		<ModelPicker
+			models={props.models}
+			onChange={props.onChange}
+			returnFocus={touch ? undefined : returnFocus}
+			value={props.value}
 		/>
 	);
 }

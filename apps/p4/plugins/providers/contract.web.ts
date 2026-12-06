@@ -21,15 +21,26 @@ import {
 /** The plugin's names on the page: its component tokens. */
 const providersWeb = plugin("@earendil-works/p4-providers");
 
-/** What the picker takes: the model providers' rows (`undefined` while loading), the choice, and how to change it. */
+/**
+ * What the picker takes: the model providers' rows (`undefined` while loading), the choice, how to change it, and where
+ * the focus goes once a list closes.
+ */
 export type ModelPickerProps = {
 	readonly models: readonly ProviderRows[] | undefined;
 	readonly value: ModelChoice | null;
-	/** Without it the picker is a plain chip of text. */
+	/** Without it the choice is plain text. */
 	readonly onChange?: (choice: ModelChoice) => void;
+	/**
+	 * Where the focus goes when a list closes (a pick, Escape, its trigger) instead of the trigger, the pick announced
+	 * there (a composer's text; give it only off a touch screen, where focusing a text raises the keyboard).
+	 */
+	readonly returnFocus?: () => void;
 };
 
-/** The model picker (`model-picker.tsx`): a chip that opens a searchable list of the models, grouped by provider. */
+/**
+ * The model picker (`model-picker.tsx`): the model and its thinking level, each a ghost trigger opening a list, the
+ * models searched and grouped by model provider.
+ */
 export const ModelPicker = providersWeb.component<ModelPickerProps>("model-picker");
 
 /** The models session `session`'s agent may use, as the picker takes them; `undefined` while loading or denied. */

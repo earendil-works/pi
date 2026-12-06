@@ -408,41 +408,41 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await runGoesOn(w.world, running), false);
 			});
 
-			it("the pickers set the main conversation's model for a holder of Configure; a refused pick says why", async () => {
+			it("the picker sets the main conversation's model for a holder of Configure; a refused pick says why", async () => {
 				const provider = await testModelProvider(
 					w.world.page.server,
 					{ workspace: w.world.team, by: w.world.page.as as Person },
 					context,
 				);
 				await w.show();
-				// Without Configure the pickers show the choice, disabled.
-				await w.world.shows("[data-composer-footer] [data-composer-model][data-disabled]");
+				// Without Configure the picker shows the choice as plain text.
+				await w.world.shows('[data-composer-footer] [data-providers-picker="read"]');
 				await w.tick(w.world.party, "configure", true);
 				await w.world.page.browser.wait(
-					`document.querySelector("[data-composer-model]")?.hasAttribute("data-disabled") === false`,
+					`document.querySelector("[data-composer-footer] [data-providers-model-trigger]") !== null`,
 				);
-				await w.world.page.browser.click("[data-composer-model]");
-				await w.world.page.browser.click('[data-composer-model-item="faux-1"]');
+				await w.world.page.browser.click("[data-composer-footer] [data-providers-model-trigger]");
+				await w.world.page.browser.click('[data-providers-models] [data-providers-model="faux-1"]');
 				await w.world.page.browser.wait(
-					`document.querySelector("[data-composer-model]")?.textContent.includes("faux-1")`,
+					`document.querySelector("[data-composer-footer] [data-providers-model-trigger]")?.textContent.includes("faux-1")`,
 				);
 				await modelBecomes(w.world, w.agent, { provider, model: ids.model("faux-1"), thinking: "medium" });
 				// Held on the wire until the provider is gone: the server refuses a model no longer offered; the pick
 				// showed at once, and the previous choice comes back with a notice above the field.
 				await gateFrames(w.world.page, '"faux-thinking"');
-				await w.world.page.browser.click("[data-composer-model]");
-				await w.world.page.browser.click('[data-composer-model-item="faux-thinking"]');
+				await w.world.page.browser.click("[data-composer-footer] [data-providers-model-trigger]");
+				await w.world.page.browser.click('[data-providers-models] [data-providers-model="faux-thinking"]');
 				await w.world.page.browser.wait(
-					`document.querySelector("[data-composer-model]")?.textContent.includes("faux-thinking")`,
+					`document.querySelector("[data-composer-footer] [data-providers-model-trigger]")?.textContent.includes("faux-thinking")`,
 				);
 				await gatedFrames(w.world.page);
 				await w.world.store((store, ctx) => store.unlink({ workspace: w.world.team, thing: provider }, ctx));
 				await releaseFrames(w.world.page);
 				await w.world.shows('[data-composer] [data-notice="negative"]');
 				assert.match(await w.world.page.browser.text('[data-composer] [data-notice="negative"]'), /faux-thinking/);
-				// The previous choice shows again on the trigger.
+				// The previous choice shows again (as text: with the provider gone there is nothing left to pick).
 				await w.world.page.browser.wait(
-					`document.querySelector("[data-composer-model]")?.textContent.includes("faux-1") && !document.querySelector("[data-composer-model]").textContent.includes("faux-thinking")`,
+					`document.querySelector("[data-composer-footer]")?.textContent.includes("faux-1") && !document.querySelector("[data-composer-footer]").textContent.includes("faux-thinking")`,
 				);
 				assert.deepEqual(await mainModel(w.world, w.agent), {
 					provider,
@@ -573,11 +573,13 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				await w.tick(w.world.party, "configure", true);
 				await w.show();
 				const b = w.world.page.browser;
-				await b.wait(`document.querySelector("[data-composer-model]")?.hasAttribute("data-disabled") === false`);
+				await b.wait(`document.querySelector("[data-composer-footer] [data-providers-model-trigger]") !== null`);
 				try {
-					await b.click("[data-composer-model]");
-					await b.click('[data-composer-model-item="faux-1"]');
-					await b.wait(`document.querySelector("[data-composer-model]").textContent.includes("faux-1")`);
+					await b.click("[data-composer-footer] [data-providers-model-trigger]");
+					await b.click('[data-providers-models] [data-providers-model="faux-1"]');
+					await b.wait(
+						`document.querySelector("[data-composer-footer] [data-providers-model-trigger]").textContent.includes("faux-1")`,
+					);
 					// Ramiz's 5923e8a88: the focus goes back to the text, not on a touch screen (the keyboard would come
 					// up).
 					const focused = await b.evaluate<boolean>(
@@ -585,11 +587,16 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 					);
 					assert.equal(focused, !look.viewport.phone, "the focus after a pick");
 					await b.evaluate(`history.pushState(null, "", "#elsewhere")`);
-					await b.click("[data-composer-model]");
-					await w.world.shows("[data-composer-models]");
+					await b.click("[data-composer-footer] [data-providers-model-trigger]");
+					await w.world.shows("[data-providers-models]");
 					await b.back();
-					await b.wait(`location.hash === ""`);
-					await b.wait(`document.querySelector("[data-composer-model]").getAttribute("aria-expanded") !== "true"`);
+					// A phone's sheet is an entry of its own, which Back leaves; a wide viewport's popover closes as the
+					// page goes back.
+					await b.wait(look.viewport.phone ? `location.hash === "#elsewhere"` : `location.hash === ""`);
+					await b.wait(`document.querySelector("[data-providers-models]") === null`);
+					await b.wait(
+						`document.querySelector("[data-composer-footer] [data-providers-model-trigger]").getAttribute("aria-expanded") !== "true"`,
+					);
 				} finally {
 					await w.world.store((store, ctx) => store.unlink({ workspace: w.world.team, thing: provider }, ctx));
 				}

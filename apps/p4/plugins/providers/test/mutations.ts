@@ -1,5 +1,6 @@
-// The mutation check (testing.md rule 12; `test/mutate.ts`) for the providers plugin's rules, the harness's
-// interface-wide parts and readiness, and the things layer's `model` requirement. Run by hand (through `heavy.sh
+// The mutation check (testing.md rule 12; `test/mutate.ts`) for the providers plugin's rules (the model picker's
+// included; its page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), the harness's interface-wide parts and
+// readiness, and the things layer's `model` requirement. Run by hand (through `heavy.sh
 // test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/providers/test/mutations.ts [--rule=<rule>...]
 
@@ -253,6 +254,86 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "new WeakMap<ModelProviderType, Promise<Shipped>>()",
 		replace: "new Map<ModelProviderType, Promise<Shipped>>()",
 		tests: [`${P}/test/model-provider-account.test.ts`],
+	},
+	{
+		rule: "the model provider in use leads the groups",
+		file: `${P}/model-list.ts`,
+		find: "row.provider === current ? Number.POSITIVE_INFINITY",
+		replace: "false ? Number.POSITIVE_INFINITY",
+		tests: [`${P}/test/model-list.test.ts`],
+		fails: "in use, then recent, then nearest first",
+	},
+	{
+		rule: "the providers never chosen come nearest first",
+		file: `${P}/model-list.ts`,
+		find: "\t\t.slice()\n\t\t.reverse()\n",
+		replace: "\t\t.slice()\n",
+		tests: [`${P}/test/model-list.test.ts`],
+		fails: "in use, then recent, then nearest first",
+	},
+	{
+		rule: "a search ranks a name starting with the query first",
+		file: `${P}/model-list.ts`,
+		find: "const rank = nameStarts(name)",
+		replace: "const rank = false",
+		tests: [`${P}/test/model-list.test.ts`],
+		fails: "a name starting with the query first",
+	},
+	{
+		rule: "the check shows on the chosen row only",
+		file: `${P}/dropdown.module.css`,
+		find: ".item:not([data-selected]) .check {\n\tvisibility: hidden;\n}",
+		replace: "",
+		tests: [`${P}/test/model-picker.test.ts`],
+		fails: "a check with nothing chosen",
+	},
+	{
+		rule: "a model picked keeps the thinking level",
+		file: `${P}/model-picker.tsx`,
+		find: "thinking: value?.thinking ?? DEFAULT_LEVEL",
+		replace: "thinking: DEFAULT_LEVEL",
+		tests: [`${P}/test/model-picker.test.ts`],
+		fails: '"a/haiku/high"',
+	},
+	{
+		rule: "a level picked keeps the model and sets the level",
+		file: `${P}/model-picker.tsx`,
+		find: "onChange({ ...value, thinking: next });",
+		replace: "onChange({ ...value });",
+		tests: [`${P}/test/model-picker.test.ts`],
+		fails: '"a/sonnet/high"',
+	},
+	{
+		rule: "the phone's model list is a sheet",
+		file: `${P}/model-picker.tsx`,
+		find: "const inSheet = narrow || sheetOpen;",
+		replace: "const inSheet = sheetOpen;",
+		tests: [`${P}/test/model-picker.test.ts`],
+		fails: "the phone's list is a sheet",
+	},
+	{
+		rule: "an open model list closes when the page traverses",
+		file: `${P}/model-picker.tsx`,
+		find: "open={inSheet ? false : popup.open}",
+		replace: "open={inSheet ? false : undefined}",
+		tests: [`${P}/test/model-picker.test.ts`],
+		fails: 'querySelector("[data-providers-models]") === null',
+	},
+	{
+		rule: "returnFocus takes the focus once the sheet is gone",
+		file: `${P}/return-focus.ts`,
+		find: "if (returnFocus !== undefined) queueMicrotask(returnFocus);",
+		replace: "returnFocus?.();",
+		tests: [`${P}/test/model-picker.test.ts`],
+		fails: "document.activeElement === document.querySelector",
+	},
+	{
+		rule: "a pick or Escape in a popover sends the focus to returnFocus",
+		file: `${P}/return-focus.ts`,
+		find: 'new Set<CloseReason>(["item-press", "escape-key", "trigger-press"])',
+		replace: "new Set<CloseReason>()",
+		tests: [`${P}/test/model-picker.test.ts`],
+		fails: "document.activeElement === document.querySelector",
 	},
 ];
 

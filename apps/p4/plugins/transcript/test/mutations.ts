@@ -156,12 +156,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/model-choice.test.ts`],
 	},
 	{
-		rule: "a model pick keeps the thinking level",
+		rule: "a refused level pick is named as a level",
 		file: `${T}/model-choice.ts`,
-		find: 'thinking: current?.thinking ?? "medium" };',
-		replace: 'thinking: "medium" };',
+		find: "return current !== null && current.provider === next.provider && current.model === next.model;",
+		replace: "return false;",
 		tests: [`${T}/test/model-choice.test.ts`],
+		fails: "a level for the shown model is a level pick",
 	},
+
 	{
 		rule: "refused sends come back in the order they were sent",
 		file: `${T}/draft.ts`,
@@ -202,14 +204,7 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/composer.test.ts`],
 		fails: "an edited refused send became the person's text",
 	},
-	{
-		rule: "an open model list closes when the page traverses",
-		file: `${T}/model-pickers.tsx`,
-		find: "\t\t\t\topen={modelPopup.open}\n",
-		replace: "",
-		tests: [`${T}/test/composer.test.ts`],
-		fails: "aria-expanded",
-	},
+
 	{
 		rule: "on a touch screen Enter adds a line",
 		file: `${T}/composer.tsx`,
@@ -218,14 +213,7 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/composer.test.ts`],
 		fails: "Enter sent nothing on a phone",
 	},
-	{
-		rule: "the models are grouped in one pass",
-		file: `${T}/model-list.ts`,
-		find: "\treturn order.flatMap((provider) => {",
-		replace:
-			"\tfor (const provider of order) for (const model of models) void model.provider;\n\treturn order.flatMap((provider) => {",
-		tests: [`${T}/test/model-list.test.ts`],
-	},
+
 	{
 		rule: "only a lone picture is drawn at its own shape",
 		file: `${T}/rows/images.tsx`,

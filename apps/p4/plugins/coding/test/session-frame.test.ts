@@ -67,7 +67,9 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 			// The default composer: the registry has none.
 			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
 			// The model is the composer's: its pickers, no chip in the header.
-			await browser.wait(`document.querySelector("[data-coding-session] [data-composer-model]") !== null`);
+			await browser.wait(
+				`document.querySelector("[data-coding-session] [data-composer-footer] [data-providers-picker]") !== null`,
+			);
 			assert.equal(
 				await browser.evaluate(
 					`document.querySelector("[data-coding-session-header] [data-providers-picker]") === null`,

@@ -38,14 +38,16 @@ export const messages = providersPlugin.messages({
 		models: "Models",
 		noModels: "No models for this account.",
 		// The model picker.
+		model: "Model",
 		loadingModels: "Loading models",
 		chooseModel: "Choose a model",
 		search: "Search models",
 		noneFound: "No model matches.",
 		notAvailable: "Not available here",
 		noProviders: "No models here: a model provider in this workspace or above gives them",
-		thinking: "Thinking",
-		contextWindow: (tokens: string) => `${tokens} context`,
+		thinkingLevel: "Thinking level",
+		pickedModel: (name: string, provider: string) => `Model: ${name} (${provider})`,
+		pickedLevel: (level: string) => `Thinking level: ${level}`,
 		// Refusals a person can cause.
 		noAttempt: "That sign-in is not yours, was used, or ran out. Sign in again.",
 		otherFlow: "That sign-in was for another provider.",

@@ -158,11 +158,11 @@ describe("the read-only defaults", { skip: BROWSER_SKIP }, () => {
 						context,
 					);
 					await browser.wait(
-						`document.querySelector('${DEFAULTS} [data-providers-picker="chip"]')?.textContent.includes("faux-1")`,
+						`document.querySelector('${DEFAULTS} [data-providers-model-trigger]')?.textContent.includes("faux-1")`,
 					);
 				}
-				await browser.wait(shown(`${DEFAULTS} [data-providers-picker="chip"]`));
-				await browser.click(`${DEFAULTS} [data-providers-picker="chip"]`);
+				await browser.wait(shown(`${DEFAULTS} [data-providers-model-trigger]`));
+				await browser.click(`${DEFAULTS} [data-providers-model-trigger]`);
 				await browser.wait(`history.state?.p4sheet && document.querySelector("[data-providers-search]")`);
 				await w.store((store, ctx) =>
 					store.setSwitch({ workspace: w.p3, item: { kind: "thing", thing: provider }, shown: false }, ctx),
@@ -212,7 +212,7 @@ describe("the read-only defaults", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(shown("[data-coding-project] [data-coding-settings-gear]"));
 			await browser.click("[data-coding-project] [data-coding-settings-gear]");
 			await browser.wait(drawn(w.p3));
-			await browser.click(`${DEFAULTS} [data-providers-picker="chip"]`);
+			await browser.click(`${DEFAULTS} [data-providers-model-trigger]`);
 			await browser.wait(`history.state?.p4sheet && document.querySelector("[data-providers-model]")`);
 			// Signing in again recomputes the account's models: none now; the provider stays, offering nothing.
 			await w.page.server.host.root(
@@ -238,7 +238,7 @@ describe("the read-only defaults", { skip: BROWSER_SKIP }, () => {
 			);
 			await browser.wait("!history.state?.p4sheet");
 			await browser.wait(`!document.querySelector("[data-providers-search]")`);
-			assert.equal(await browser.evaluate(shown(`[data-coding-applies] [data-providers-picker="chip"]`)), false);
+			assert.equal(await browser.evaluate(shown(`[data-coding-applies] [data-providers-model-trigger]`)), false);
 			assert.equal(await browser.evaluate(shown(`${DEFAULTS} [data-providers-picker="none"]`)), true);
 			await browser.back();
 			await browser.wait(shown("[data-coding-project]"));
