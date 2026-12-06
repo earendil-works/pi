@@ -465,14 +465,26 @@ class ImportRules {
 	/**
 	 * Records the links the import of `path` from `resolveDir` (a real directory) went through to its real file `real`:
 	 * where the resolution led depends on each, so the watcher rebuilds the reader when one points elsewhere (its
-	 * directory's listing names another target), whatever the bytes at the end. None when the path as written (with
-	 * `real`'s extension, or as a directory's index) is the real file.
+	 * directory's listing names another target), whatever the bytes at the end. The path walked is the one the
+	 * resolution selected: as written, with `real`'s extension, or as a directory's index, whichever is there. None when
+	 * it is the real file.
 	 */
 	async #noteLinks(resolveDir: string, path: string, real: string): Promise<void> {
 		const lexical = resolve(resolveDir, path);
-		if ([lexical, `${lexical}${extname(real)}`, join(lexical, basename(real))].includes(real)) return;
+		const selected = [join(lexical, basename(real)), `${lexical}${extname(real)}`, lexical];
+		if (selected.includes(real)) return;
+		let walked: string | undefined;
+		for (const each of selected) {
+			if ((await lstat(each).catch(() => undefined)) === undefined) continue;
+			walked = each;
+			break;
+		}
 		// Down to the deepest folder it shares with `resolveDir`, which is real: a link lies below it.
-		for (let at = lexical; at !== resolveDir && !inside(at, resolveDir) && at !== dirname(at); at = dirname(at)) {
+		for (
+			let at = walked;
+			at !== undefined && at !== resolveDir && !inside(at, resolveDir) && at !== dirname(at);
+			at = dirname(at)
+		) {
 			if ((await lstat(at).catch(() => undefined))?.isSymbolicLink() === true) this.#links.add(at);
 		}
 	}

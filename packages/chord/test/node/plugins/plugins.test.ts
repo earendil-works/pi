@@ -2312,30 +2312,38 @@ describe("what keeps a copied file's readers current (ERNDL-1292 round 1, D113)"
 		});
 	});
 
-	it("rebuilds a reader on apply when a link it reached a file through is retargeted", async () => {
-		const root = await tempRoot();
-		await writeFiles(root, {
-			"package.json": JSON.stringify({ chord: { plugins: ["reader"] } }),
-			"reader/web.ts": 'export { v } from "../shared/current.ts";',
-			"shared/v1.ts": 'export const v = "version_A";',
-			"shared/v2.ts": 'export const v = "version_B";',
+	for (const imported of ["../shared/current.ts", "../shared/current"]) {
+		it(`rebuilds a reader on apply when a linked file it imports as "${imported}" is retargeted`, async () => {
+			const root = await tempRoot();
+			await writeFiles(root, {
+				"package.json": JSON.stringify({ chord: { plugins: ["reader"] } }),
+				"reader/web.ts": `export { v } from "${imported}";`,
+				"shared/v1.ts": 'export const v = "version_A";',
+				"shared/v2.ts": 'export const v = "version_B";',
+			});
+			symlinkSync("v1.ts", join(root, "shared", "current.ts"));
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			const built = async () => (await plugins.scripts("web", context))[0]!.built;
+			const code = async () => {
+				const facet = await built();
+				return facet.kind === "script" ? facet.source : facet.errors.join("; ");
+			};
+			expect(await code()).toContain("version_A");
+			// The link the import resolved through, as the resolution selected it (with its extension).
+			const first = await built();
+			expect(first.kind === "script" ? first.links : first).toEqual([
+				join(await realpath(root), "shared", "current.ts"),
+			]);
+			symlinkSync("v2.ts", join(root, "shared", "next.ts"));
+			renameSync(join(root, "shared", "next.ts"), join(root, "shared", "current.ts"));
+			await plugins.apply([NO_PAGES], context);
+			expect(await code()).toContain("version_B");
+			plugins.close();
 		});
-		symlinkSync("v1.ts", join(root, "shared", "current.ts"));
-		const plugins = createPlugins(
-			{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
-			context,
-		);
-		const code = async () => {
-			const built = (await plugins.scripts("web", context))[0]!.built;
-			return built.kind === "script" ? built.source : built.errors.join("; ");
-		};
-		expect(await code()).toContain("version_A");
-		symlinkSync("v2.ts", join(root, "shared", "next.ts"));
-		renameSync(join(root, "shared", "next.ts"), join(root, "shared", "current.ts"));
-		await plugins.apply([NO_PAGES], context);
-		expect(await code()).toContain("version_B");
-		plugins.close();
-	});
+	}
 
 	it("keeps a failed reader dirty where no host reported its failure (a step without running hosts)", async () => {
 		const a = await tempRoot();
