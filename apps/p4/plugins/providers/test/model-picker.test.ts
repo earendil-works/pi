@@ -404,11 +404,21 @@ describe("the model picker", { skip: BROWSER_SKIP }, () => {
 				await browser.click(LEVEL);
 				await browser.settled('[data-providers-levels] [data-providers-level="high"]');
 				await touchable('[data-providers-levels] [data-providers-level="high"]', "a level row");
-				// The shortest level, "off": its trigger keeps the whole target (Astra's recheck: 36.8 px wide).
-				await browser.click('[data-providers-levels] [data-providers-level="off"]');
-				await browser.wait(`${CHOICE} === "a/sonnet/off"`);
+				await browser.escape();
 				await browser.wait(`document.querySelector('${LEVEL}').getAttribute("aria-expanded") === "false"`);
-				await touchable(LEVEL, "the level trigger at off");
+				// The shortest level, "off", on a ghost trigger (no chevron): it keeps the whole target (Astra's recheck:
+				// 36.8 px wide in the composer).
+				const ghost = `[data-picker="focus"]`;
+				await browser.click(`${ghost} [data-providers-model-trigger]`);
+				await browser.click(`${MODELS} [data-providers-model="sonnet"]`);
+				await browser.wait(seen(`${ghost} [data-providers-thinking]`));
+				await browser.click(`${ghost} [data-providers-thinking]`);
+				await browser.click('[data-providers-levels][data-open] [data-providers-level="off"]');
+				await browser.wait(`document.querySelector('${ghost} [data-providers-thinking]').textContent === "off"`);
+				await browser.wait(
+					`document.querySelector('${ghost} [data-providers-thinking]').getAttribute("aria-expanded") === "false"`,
+				);
+				await touchable(`${ghost} [data-providers-thinking]`, "the level trigger at off");
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {
