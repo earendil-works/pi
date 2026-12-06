@@ -1542,7 +1542,8 @@ validation and copies the v2 kernel added around Delta.
   split-off session, a replica restored after divergence). Open for the sync layer: a session that never syncs keeps
   every outbox record (trimmed only after Radius acknowledges it), so its outbox grows without bound.
 - **State and job names are restricted too (2026-10-27, slice 6a fix round, under the owner's delegation):**
-  `defineState` and `defineJob` names follow the pattern of object type and table names, `[a-z0-9@/._~-]+`, lowercase,
+  `defineState` and `defineJob` names follow the pattern of object type and table names, `[a-z0-9@/._~-]+` (`~`
+  dropped since: "Names lose `~`", below), lowercase,
   checked at declaration: they become the documents engine's `kind` and keys of job records, where NUL or lone
   surrogates would be truncated or replaced by SQLite.
 - **Slice 6a build reviews (2026-10-27, under the owner's delegation to the reviewers' majority):** two rounds of four
@@ -3213,7 +3214,8 @@ validation and copies the v2 kernel added around Delta.
   `where` and `set`) are specified in the 6a spec; no separate DSL review (owner: the spec review is enough).
 - **Restricted names instead of assigned table names (owner, 2026-10-27; slice 6a spec review blocker 5):** names
   that become SQL names are restricted at declaration (and checked on import) instead of being mapped. Host kinds,
-  object types (every contract, not only stores) and table names use npm package-name characters `[a-z0-9@/._~-]`,
+  object types (every contract, not only stores) and table names use npm package-name characters `[a-z0-9@/._~-]`
+  (`~` dropped since: "Names lose `~`", below),
   lowercase only (SQLite compares identifiers case-insensitively), so plugin-prefixed type names (`@pi/file-history.store`)
   stay valid; the separator is `:`, which they cannot contain, so the rendering `"session:@pi/file-history.store:edits"`
   is injective (`a/b` + `c` and `a` + `b/c` differ) and readable in `sqlite3`. Index names `[a-z0-9_]+`, rendered
@@ -4916,3 +4918,13 @@ Everything else from earlier lists is decided (see the entries above and `packag
   denied first); emptying the grant on a denial (given members would vanish while the values stay, and `withTicks`
   would answer nothing for a thing the code still renders); keeping the `ReferenceSource`s at the end (they pin the
   host); making `Replica.end` keep its value (the references read the replicas before they end).
+
+## Names lose `~` (ERNDL-1539, 2026-12-06; the owner: "chord's name characters shouldn't allow ~")
+
+- **A restricted name is `[a-z0-9@/._-]`, lowercase** (host kinds, object types, tables, documents, jobs, registries,
+  messages namespaces, store owners): `~` is no name character any more. An app can then use `~` as a delimiter beside
+  names and ids made of them (p4's tab keys, `…~v.<view>`), and the plugin files a published app writes, which spell a
+  name's `/` as `~`, can't collide with another name's file. No name a declaration used held `~`; an archive naming
+  one is refused on import, as any name off the pattern is.
+- **Rejected:** every host choosing a delimiter no name holds by escaping (each host's own escaping, and a published
+  file's `~` stays ambiguous).
