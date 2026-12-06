@@ -37,7 +37,7 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import fauxWorker from "../../../src/api/v1/faux-model-provider/worker.ts";
-import { workerEnding } from "../../../src/worker.ts";
+import { workerRuntime } from "../../../src/worker.ts";
 import { HARNESS } from "../../harness/test/world.ts";
 import thingsWorker from "../../things/worker.ts";
 import providersWorker from "../worker.ts";
@@ -74,8 +74,7 @@ export async function workerWorld(
 	const [up, down] = memoryLinkPair();
 	host.connect(up, { principal: { kind: "server" }, trusted: true }, context);
 	server.connect(down, { principal: { kind: "worker", session }, trusted: true }, context);
-	const ending = workerEnding(session, () => {});
-	const runtime: WorkerRuntime = {
+	const runtime = workerRuntime({
 		session,
 		host,
 		store,
@@ -84,12 +83,7 @@ export async function workerWorld(
 		images: await createNodePiImages({ worker: false }),
 		codemode: { worker: undefined },
 		close: () => {},
-		end: ending.end,
-		atEnd: ending.atEnd,
-		get ending() {
-			return ending.ending;
-		},
-	};
+	});
 	const writables: { holding?: Writable<Holding | undefined>; settings?: Writable<SessionSettings | undefined> } = {};
 	const base = defineFacet((h) => {
 		h.serve(WorkerRuntime, { compose: () => runtime });

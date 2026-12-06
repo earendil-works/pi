@@ -7,8 +7,9 @@
 // launched server has no sign-in to fetch the page with; one copy of the history's and the sheets' modules in it) and
 // the fonts it links served from the installed packages, an apply that compares no base (a release's shipped files are
 // not scanned: one broken after the start stays unnoticed), and a third-party plugin written against nothing but the
-// installed API: type-checked, its own tests run on the installed `/v1/testing` (the plugin tier, and end to end: the
-// installed server with its workers forked from the release's bundle), loaded from the Pi's user root, and asked over
+// installed API: type-checked, its own tests run on the installed `/v1/testing` (the plugin tier, end to end: the
+// installed server with its workers forked from the release's bundle, and its tool called from a script by an agent on a
+// faux model through `testHarness`), loaded from the Pi's user root, and asked over
 // the data directory's socket; and a third party's web facet (JSX, the page's host packages, `/v1/web`'s icons)
 // type-checked against the install's declarations alone, an icon outside the set refused.
 
@@ -235,12 +236,12 @@ describe("the installed release", () => {
 		// The plugin's own tests, on the installed `/v1/testing`; a run of its own (`node --test` inside a test reports
 		// to its parent's runner when it finds the parent's context).
 		const env = { ...process.env, NODE_TEST_CONTEXT: undefined };
-		const tests = ["hello.test.ts", "e2e.test.ts"].map((name) => join(plugin, "test", name));
+		const tests = ["hello.test.ts", "e2e.test.ts", "harness.test.ts"].map((name) => join(plugin, "test", name));
 		const tested = await run(process.execPath, ["--test", "--test-reporter=tap", ...tests], {
 			cwd: plugin,
 			env,
 		}).catch((error: { stdout: string; stderr: string }) => assert.fail(`${error.stdout}\n${error.stderr}`));
-		assert.match(tested.stdout, /# pass 2\n/);
+		assert.match(tested.stdout, /# pass 3\n/);
 		const server = await launch(P4, dataDir);
 		try {
 			const said = await askServer(dataDir, { kind: "command", name: "hello.greet" }, 30_000);
@@ -340,12 +341,26 @@ const HELLO = {
 		"});",
 	].join("\n"),
 	"worker.ts": [
-		'import { constant, defineFacet } from "@earendil-works/p4/v1";',
-		'import { WorkerRuntime } from "@earendil-works/p4/v1/worker";',
-		'import { Where } from "./contract.ts";',
+		'import { constant, defineFacet, obj, str } from "@earendil-works/p4/v1";',
+		'import { defineExtension, defineTool, HarnessPlugins, WorkerRuntime } from "@earendil-works/p4/v1/worker";',
+		'import { hello, Where } from "./contract.ts";',
 		"",
-		"export default defineFacet((host) => {",
-		"	host.serve(Where, (_params, _principal, self) => ({ session: constant(self.registry(WorkerRuntime).value.session) }));",
+		"/** `hello_greet`, in every conversation: the agent greets someone. */",
+		"const greet = defineTool({",
+		'	name: "hello_greet",',
+		'	description: "Greets `name`.",',
+		"	parameters: obj({ name: str() }),",
+		"	structuredOutputSchema: str(),",
+		'	replay: "safe",',
+		"	execute: async ({ name }) => {",
+		'		const text = "hello, " + name;',
+		'		return { output: [{ type: "text", text }], structuredOutput: text };',
+		"	},",
+		"});",
+		"",
+		"export default defineFacet((host, self) => {",
+		"	host.serve(Where, (_params, _principal, object) => ({ session: constant(object.registry(WorkerRuntime).value.session) }));",
+		'	self.contribute(HarnessPlugins, [defineExtension({ name: hello.id("tools"), tools: [greet] })]);',
 		"});",
 	].join("\n"),
 	// The plugin's own tests, as its author writes them (the release ships no tests of its own to copy): the plugin
@@ -404,6 +419,36 @@ const HELLO = {
 		"		assert.equal(where, session);",
 		'		assert.equal((await t.workers(context))[session]?.status, "running");',
 		"		assert.deepEqual(t.errors, []);",
+		"	} finally {",
+		"		await t.close(context);",
+		"	}",
+		"});",
+	].join("\n"),
+	"test/harness.test.ts": [
+		'import assert from "node:assert/strict";',
+		'import { it } from "node:test";',
+		'import { fileURLToPath } from "node:url";',
+		'import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";',
+		'import { TEST_MODEL_PROVIDER, testHarness, testServer } from "@earendil-works/p4/v1/testing";',
+		'import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";',
+		"",
+		'it("greets from a script the agent runs on a faux model", async () => {',
+		'	const root = fileURLToPath(new URL("../", import.meta.url));',
+		"	const t = await testServer({ plugins: [root, TEST_MODEL_PROVIDER] }, context);",
+		"	try {",
+		"		const h = await testHarness(t, { plugins: [root] }, context);",
+		"		try {",
+		"			const code = 'return await tools.hello_greet({ name: \"p4\" });';",
+		"			h.respond([",
+		'				fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" }),',
+		'				fauxAssistantMessage([fauxText("Greeted.")]),',
+		"			]);",
+		'			assert.equal((await h.ask("Greet p4.", context)).status, "done");',
+		'			assert.match(h.results()[0]?.text ?? "", /hello, p4/);',
+		"			assert.deepEqual([h.errors, t.errors], [[], []]);",
+		"		} finally {",
+		"			await h.close(context);",
+		"		}",
 		"	} finally {",
 		"		await t.close(context);",
 		"	}",

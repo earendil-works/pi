@@ -6,8 +6,8 @@
 // kind whose part gives a faux provider), and the test's facets. `reload` renews a plugin's facet object (its objects
 // restart, as after an edit); `stop` closes the worker and keeps its file, which a next world opens (`at`): a worker
 // restart.
-// The harness's own runtime tests use it (stand-in held things and settings the test sets); a plugin's part with an
-// agent is tested with `testHarness` (`/v1/testing`).
+// Built-in plugins' tests use it (the harness's, the sessions', the environments' and the tools' plugins: stand-in held
+// things and settings the test sets); a plugin's part with an agent is tested with `testHarness` (`/v1/testing`).
 
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -54,7 +54,7 @@ import {
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
-import { workerEnding } from "../../../src/worker.ts";
+import { workerRuntime } from "../../../src/worker.ts";
 import thingsWorker from "../../things/worker.ts";
 import harnessWorker from "../worker.ts";
 
@@ -164,8 +164,7 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 		closes++;
 		options.onClose?.();
 	};
-	const ending = workerEnding(id, close);
-	const runtime: WorkerRuntime = {
+	const runtime = workerRuntime({
 		session: id,
 		host,
 		store,
@@ -174,12 +173,7 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 		images: await createNodePiImages({ worker: false }),
 		codemode: { worker: undefined },
 		close,
-		end: ending.end,
-		atEnd: ending.atEnd,
-		get ending() {
-			return ending.ending;
-		},
-	};
+	});
 	const writables: { holding?: Writable<Holding | undefined>; settings?: Writable<SessionSettings | undefined> } = {};
 	const base = defineFacet((h) => {
 		h.serve(WorkerRuntime, { compose: () => runtime });
