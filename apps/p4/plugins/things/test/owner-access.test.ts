@@ -12,8 +12,8 @@ import {
 	isChordError,
 	obj,
 	type P4Principal,
+	plugin,
 	type Reference,
-	remote,
 	Server,
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
@@ -23,10 +23,12 @@ import type { Source } from "../contract.ts";
 import { admitOwner } from "../owner-access.ts";
 import { type World, world } from "./world.ts";
 
+const testNames = plugin("test");
+
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 /** An owner-only object, as `control.plugins` is one. */
-const OwnersOnly = remote("test.owners-only", {
+const OwnersOnly = testNames.remote("owners-only", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),

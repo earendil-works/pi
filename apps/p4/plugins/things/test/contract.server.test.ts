@@ -9,9 +9,9 @@ import {
 	CallerKey,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	local,
 	map,
 	type P4Principal,
+	plugin,
 	type Reference,
 	type ThingId,
 	until,
@@ -27,10 +27,12 @@ import { NO_PARENT } from "../tables.ts";
 import { Board } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
+const testNames = plugin("test");
+
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
 /** A test object of a kind's own: what `givesTo` answers for its params. */
-const Given = local("test.given", {
+const Given = testNames.local("given", {
 	version: 1,
 	params: { workspace: WorkspaceId, callerKey: CallerKey },
 	members: { answers: map(Answer) },

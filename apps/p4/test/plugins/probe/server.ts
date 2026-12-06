@@ -14,7 +14,6 @@ import {
 	CallerKey,
 	contribute,
 	defineFacet,
-	defineTable,
 	eq,
 	json,
 	type PluginName,
@@ -29,9 +28,10 @@ import {
 } from "@earendil-works/p4/v1";
 import { Http, makeWorkspace, ServerCommands, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
 import { Probe, ProbeAgents } from "./contract.ts";
+import { probePlugin } from "./plugin.ts";
 
 /** One row per caller let in on a session's agent thing, with its ticks. */
-const Answers = defineTable("probe.answers", {
+const Answers = probePlugin.table("answers", {
 	version: 1,
 	columns: { session: SessionId, callerKey: CallerKey, ticks: json(arr(str()), { version: 1 }) },
 	key: ["session", "callerKey"],

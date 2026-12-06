@@ -3,14 +3,15 @@
 // Read; Edit (people) sets the goal and includes Read. A new link starts with Count for everyone and the agents; a
 // share's guests read. Also the last count a person saw (a rising mark) and a note entry kind for transcripts. Data
 // only: every facet imports it.
-import { defineEntry, defineMark, defineThing, type IdOf, int, method, obj, opt, str } from "@earendil-works/p4/v1";
+import { type IdOf, int, method, obj, opt, str } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
+import { tallyPlugin } from "./plugin.ts";
 
 /** What the event `counted` carries: the count after the add. */
 export const Counted = obj({ count: int() });
 
 /** A tally: its count, its goal (0: none), a method per change, and an event per count. */
-export const TallyKind = defineThing("tally.tally", {
+export const TallyKind = tallyPlugin.thing("tally", {
 	version: 1,
 	makers: "anyone",
 	views: ["tally.tally"],
@@ -36,7 +37,7 @@ export type TallyId = IdOf<typeof TallyKind>;
 export const TallyId = str<TallyId>();
 
 /** The last count a person has seen on a tally, per person and tally: it only rises. */
-export const SeenAt = defineMark("tally.seen-at", int({ min: 0 }), 0, { rises: true });
+export const SeenAt = tallyPlugin.mark("seen-at", int({ min: 0 }), 0, { rises: true });
 
 /** A note about a tally in a transcript: who wrote it and its text (a changed shape is a new entry kind). */
-export const TallyNote = defineEntry<{ from: string; text: string }>("tally.note");
+export const TallyNote = tallyPlugin.entry<{ from: string; text: string }>("note");

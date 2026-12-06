@@ -11,13 +11,12 @@ import { isDeepStrictEqual } from "node:util";
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	defineThing,
-	defineWorkspace,
 	FileVaultKind,
 	obj,
 	type P4Principal,
 	PluginError,
 	type PluginFacet,
+	plugin,
 	type Reference,
 	type ThingId,
 	until,
@@ -44,6 +43,8 @@ import { EncryptedValueStore } from "../encrypted-value-store.ts";
 import { FileVaultCustodian } from "../file-vault.ts";
 import { messages } from "../messages.ts";
 import secretsServer from "../server.ts";
+
+const testNames = plugin("test");
 
 const SECRETS: PluginFacet<P4Principal> = { name: "@earendil-works/p4-secrets", facet: secretsServer };
 const BY = { kind: "plugin", plugin: ids.plugin("test") } as const;
@@ -255,8 +256,8 @@ function secretMakingPlugin(
 	afterPut: (thing: ThingId, token: string, secrets: Reference<typeof Secrets>) => Promise<void>,
 	deleted: ((thing: ThingId) => Promise<void>) | undefined = undefined,
 ) {
-	const kind = defineThing(name, { version: 1, makers: "plugin", ticks: {} });
-	const plugin: PluginFacet<P4Principal> = {
+	const kind = plugin(`p4-${name}`).thing(name, { version: 1, makers: "plugin", ticks: {} });
+	const facet: PluginFacet<P4Principal> = {
 		name: `p4-${name}`,
 		facet: defineFacet((host) =>
 			thingServer(host, kind, {
@@ -270,7 +271,7 @@ function secretMakingPlugin(
 			}),
 		),
 	};
-	return { kind, plugin };
+	return { kind, plugin: facet };
 }
 
 describe("Secrets operations", () => {
@@ -399,7 +400,7 @@ describe("Secrets operations", () => {
 	});
 
 	it("rejects a workspace's pending making phase as a secret Thing", async (t) => {
-		const kind = defineWorkspace("test.secret-making-workspace", {
+		const kind = testNames.workspace("secret-making-workspace", {
 			leaf: false,
 			makers: "plugin",
 			input: obj({}),

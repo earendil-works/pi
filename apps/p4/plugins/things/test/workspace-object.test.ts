@@ -26,6 +26,7 @@ import {
 	obj,
 	type P4Principal,
 	type PersonId,
+	plugin,
 	type Reference,
 	ThingsList,
 	ticksOf,
@@ -37,13 +38,13 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { collected, eventually, within } from "../../../test/until.ts";
 import { Gives, KindHooks, Things, ThingsStore } from "../contract.server.ts";
 import { callerKeyOf, NO_KIND, type Party, partyKey, type Source, sessionOf } from "../contract.ts";
-import { defineThing } from "../kind.ts";
 import { MAKE_ANY, makeTick, mayMake } from "../makes.ts";
+import { thingsPlugin } from "../plugin.ts";
 import { NO_PARENT } from "../tables.ts";
 import { thingServer, workspaceServer } from "../thing-server.ts";
 import { TickWrites } from "../ticks.ts";
 import { TreeWrites } from "../tree.ts";
-import { defineWorkspace, Workspace, type WorkspaceInfo } from "../workspace.ts";
+import { Workspace, type WorkspaceInfo } from "../workspace.ts";
 import { World as TheWorld } from "../world.ts";
 import { refused } from "./kind-server.ts";
 import {
@@ -59,6 +60,8 @@ import {
 	TestSession,
 } from "./kinds.ts";
 import { type World, world, worldWithEngine } from "./world.ts";
+
+const testNames = plugin("test");
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
@@ -76,7 +79,7 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 /** A workspace kind a plugin of its own registers: nothing else (no thing kind). */
-const Extra = defineWorkspace("test.extra", { leaf: false, makers: "anyone", input: obj({}) });
+const Extra = testNames.workspace("extra", { leaf: false, makers: "anyone", input: obj({}) });
 
 /**
  * The plugin that installs `Extra` (or, `installed: false`, nothing: as after its removal); `withMaking` gives `Extra` a
@@ -208,7 +211,7 @@ describe("who is let in", () => {
 describe("a workspace's own answer", () => {
 	it("counts only the rows written on the workspace itself, never a thing's linked there (one read brings both)", async () => {
 		// A kind with a tick named as a workspace tick: its rows on a thing in Team are the thing's, not Team's.
-		const Renamer = defineThing("test.renamer", {
+		const Renamer = testNames.thing("renamer", {
 			version: 1,
 			makers: "anyone",
 			ticks: { rename: { label: { namespace: "test", key: "rename", params: [] } } },
@@ -1003,7 +1006,7 @@ describe("archiving a workspace right below (`archiveWorkspace`, Link in the par
 		const club = await plain(pi, "Club");
 		await store.setArchived({ parent: team, workspace: kids, archived: true }, context);
 		const things = await w.host.get(Things, {}, context);
-		const loads = w.count("things.world.computes");
+		const loads = w.count(thingsPlugin.id("world-computes"));
 		const answer = await things.archivedOf({ workspaces: [kids, inner, club, ids.workspace("nowhere")] }, context);
 		assert.deepEqual(
 			answer.sort((a, b) => (a.workspace < b.workspace ? -1 : 1)),
@@ -1014,7 +1017,7 @@ describe("archiving a workspace right below (`archiveWorkspace`, Link in the par
 			].sort((a, b) => (a.workspace < b.workspace ? -1 : 1)),
 		);
 		// Never through the World.
-		assert.equal(w.count("things.world.computes"), loads);
+		assert.equal(w.count(thingsPlugin.id("world-computes")), loads);
 	});
 
 	it("`Things.archivedOf` leaves out a workspace below a removed one (cut, not swept yet)", async (t) => {
@@ -1070,7 +1073,7 @@ describe("`makes` in the index", () => {
 		await give(team, ada.party, [makeTick(Board)]);
 		await holding(ada.principal, team, async (ref, ctx) => {
 			await until(ref.makes!, (makes) => makes.length === 1, within("Make", ctx));
-			const computed = w.count("things.world.makes");
+			const computed = w.count(thingsPlugin.id("world-makes"));
 			// Commits that ask Team's views but change neither its own rows nor Ada's parties: no new computation.
 			for (const name of ["a", "b", "c"]) {
 				await store.make({ kind: Board.name, name, workspace: team, input: {}, by: BY }, context);
@@ -1082,10 +1085,10 @@ describe("`makes` in the index", () => {
 				},
 				context,
 			);
-			assert.equal(w.count("things.world.makes"), computed);
+			assert.equal(w.count(thingsPlugin.id("world-makes")), computed);
 			await give(team, ada.party, [makeTick(Seeded)]);
 			await until(ref.makes!, (makes) => makes.length === 2, within("Make for two", ctx));
-			assert.ok(w.count("things.world.makes") > computed);
+			assert.ok(w.count(thingsPlugin.id("world-makes")) > computed);
 		});
 	});
 
@@ -1112,7 +1115,7 @@ describe("`makes` in the index", () => {
 		await give(team, ada.party, [MAKE_ANY]);
 		await holding(ada.principal, team, async (ref, ctx) => {
 			await until(ref.makes!, (makes) => mayMake(makes, Extra), within("Extra", ctx));
-			const asked = w.count("things.world.asks");
+			const asked = w.count(thingsPlugin.id("world-asks"));
 			// Reloaded with a new registration of `Extra` (a hook added), then removed: the reload's catalog says the same
 			// (no view asked), the removal's not.
 			const hooks = await w.host.registry(KindHooks, context);
@@ -1121,11 +1124,11 @@ describe("`makes` in the index", () => {
 			await until(hooks, (now) => now.get(Extra.name)?.value !== before, context);
 			await w.reload(EXTRA_PLUGIN, context, extraFacetOf(false));
 			await until(ref.makes!, (makes) => !mayMake(makes, Extra), within("removed", ctx));
-			const once = w.count("things.world.asks") - asked;
+			const once = w.count(thingsPlugin.id("world-asks")) - asked;
 			await w.reload(EXTRA_PLUGIN, context, extraFacetOf(true));
 			await until(ref.makes!, (makes) => mayMake(makes, Extra), within("back", ctx));
 			assert.ok(once > 0);
-			assert.equal(w.count("things.world.asks") - asked, 2 * once);
+			assert.equal(w.count(thingsPlugin.id("world-asks")) - asked, 2 * once);
 		});
 	});
 });
@@ -1517,13 +1520,13 @@ describe("the paths to presence", () => {
 		const deep = await level(await level(await level(team, "L1"), "L2"), "L3");
 		const kim = await member("Kim", deep);
 		await expanded(kim.principal, team, async () => {
-			const built = w.count("things.world.paths");
+			const built = w.count(thingsPlugin.id("world-paths"));
 			// Someone else's put-in and a rename: her paths aren't built again.
 			const bo = await member("Bo", team);
 			await store.rename({ thing: team, name: "Crew" }, context);
-			assert.equal(w.count("things.world.paths"), built);
+			assert.equal(w.count(thingsPlugin.id("world-paths")), built);
 			await store.putParty({ workspace: team, party: kim.party, source: BY }, context);
-			assert.equal(w.count("things.world.paths"), built + 1);
+			assert.equal(w.count(thingsPlugin.id("world-paths")), built + 1);
 			assert.ok(bo);
 		});
 	});

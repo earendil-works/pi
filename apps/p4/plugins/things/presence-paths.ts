@@ -19,6 +19,7 @@ import { type AccessRules, partyKeysOf } from "./access-rules.ts";
 import type { Caches } from "./caches.ts";
 import { partyKey } from "./contract.ts";
 import type { ListWatches } from "./list-watches.ts";
+import { thingsPlugin } from "./plugin.ts";
 import { NO_PARENT } from "./tables.ts";
 
 /** Whose paths: a person, or a session's agent (its party: the session's agent is present where it is put in). */
@@ -148,7 +149,7 @@ export class PresencePaths {
 	 * workspace exists: no path is inert for them, nothing is built.
 	 */
 	#build(asker: PathAsker): ReadonlySet<WorkspaceId> {
-		this.#context.telemetry.metrics?.counter("things.world.paths").add(1);
+		this.#context.telemetry.metrics?.counter(thingsPlugin.id("world-paths")).add(1);
 		const who = this.#rules.who(asker);
 		if (who.everything) return NONE;
 		const set = new Set<WorkspaceId>();

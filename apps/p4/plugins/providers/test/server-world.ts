@@ -17,12 +17,10 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	defineTable,
 	eq,
 	type Host,
 	json,
 	type KindName,
-	local,
 	method,
 	obj,
 	opt,
@@ -30,6 +28,7 @@ import {
 	Plain,
 	type PluginFacet,
 	type Provider,
+	plugin,
 	queries,
 	query,
 	type Reference,
@@ -62,6 +61,8 @@ import { modelProviderFlow, type SignInLabels } from "../credential-flows.ts";
 import providersFacet from "../server.ts";
 import { own } from "./own-ids.ts";
 
+const providersTestPlugin = plugin("providers-test");
+
 /** A person's principal. */
 export type Person = Extract<P4Principal, { kind: "person" }>;
 
@@ -69,7 +70,7 @@ export type Person = Extract<P4Principal, { kind: "person" }>;
 const BY = { kind: "plugin", plugin: ids.plugin("test") } as const;
 
 /** The test's `SessionAccess` answers: who is let in on a session's agent thing, with which ticks. */
-const TestAgents = local("providers-test.agents", {
+const TestAgents = providersTestPlugin.local("agents", {
 	version: 1,
 	params: {},
 	members: {
@@ -275,7 +276,7 @@ function settled(value: Attempt | null, attempt: AttemptId): boolean {
 }
 
 /** One row per caller let in on a session's agent thing, with its ticks. */
-const Answers = defineTable("providers-test.answers", {
+const Answers = providersTestPlugin.table("answers", {
 	version: 1,
 	columns: { session: SessionId, callerKey: CallerKey, ticks: json(arr(str()), { version: 1 }) },
 	key: ["session", "callerKey"],

@@ -22,6 +22,7 @@ import {
 	type PartyKey,
 	type PersonId,
 	type PluginFacet,
+	plugin,
 	type Reference,
 	type ThingOrWorkspaceId,
 	until,
@@ -42,7 +43,7 @@ import {
 	type Source,
 	sessionOf,
 } from "../contract.ts";
-import { defineThing } from "../kind.ts";
+import { thingsPlugin } from "../plugin.ts";
 import { NO_PARENT } from "../tables.ts";
 import { thingServer } from "../thing-server.ts";
 import { toggled } from "../who-may.ts";
@@ -50,6 +51,8 @@ import { whoMayList } from "../who-may-lines.ts";
 import type { World as Engine } from "../world.ts";
 import { BOARD_PLUGIN, Board, CHAINED_FACET, Chained } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
+
+const testNames = plugin("test");
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
@@ -739,10 +742,10 @@ describe("what a table costs", () => {
 		const inspected = countRows(t);
 		await holding(ann.principal, team, note, async (held) => {
 			inspected.reset();
-			const patches = w.count("things.world.patches");
+			const patches = w.count(thingsPlugin.id("world-patches"));
 			await store.rename({ thing: session, name: "After" }, context);
 			assert.equal(held.line(partyKey({ kind: "agent", session: sessionOf(session) }))!.label, "After");
-			assert.equal(w.count("things.world.patches") - patches, 1);
+			assert.equal(w.count(thingsPlugin.id("world-patches")) - patches, 1);
 			assert.equal(inspected.count(), 0);
 		});
 	});
@@ -752,7 +755,7 @@ describe("what a table costs", () => {
 		const samples: number[] = [];
 		for (const n of [16, 32]) {
 			const names = Array.from({ length: n }, (_, i) => `t${i}`);
-			const Wide = defineThing(`test.wide${n}`, {
+			const Wide = testNames.thing(`wide${n}`, {
 				version: 1,
 				input: obj({}),
 				ticks: Object.fromEntries(

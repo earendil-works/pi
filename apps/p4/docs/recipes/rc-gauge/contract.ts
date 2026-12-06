@@ -1,10 +1,11 @@
 // The meter interface (`gauge.meter`: a level from 0 to 100 everyone let in reads, Read for its readers) and the
 // gauge plugin's own kind implementing it: a manual meter people set by hand (its Set tick, its own store).
-import { defineInterface, defineThing, type IdOf, int, method, obj, str } from "@earendil-works/p4/v1";
+import { type IdOf, int, method, obj, str } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
+import { gaugePlugin } from "./plugin.ts";
 
 /** A meter, whatever measures it: its level, read through Read. */
-export const MeterV1 = defineInterface("gauge.meter", {
+export const MeterV1 = gaugePlugin.interface("meter", {
 	version: 1,
 	state: { level: int({ min: 0, max: 100 }) },
 	ticks: { read: { label: messages.message("tickRead"), gives: ["level"] } },
@@ -16,7 +17,7 @@ export type MeterId = IdOf<typeof MeterV1>;
 export const MeterId = str<MeterId>();
 
 /** A meter set by hand: the interface's level and Read, plus its own Set. */
-export const ManualMeter = defineThing("gauge.manual", {
+export const ManualMeter = gaugePlugin.thing("manual", {
 	implements: MeterV1,
 	version: 1,
 	makers: "people",

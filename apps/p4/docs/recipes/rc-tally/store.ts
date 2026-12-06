@@ -1,21 +1,11 @@
 // The tally store: one row per tally, keyed by the thing's id (its name and links are the things layer's). Server code
 // of this plugin only: it checks no caller (the things layer admits them).
-import {
-	defineTable,
-	eq,
-	type FacetHost,
-	int,
-	local,
-	method,
-	obj,
-	type P4Principal,
-	queries,
-	query,
-} from "@earendil-works/p4/v1";
+import { eq, type FacetHost, int, method, obj, type P4Principal, queries, query } from "@earendil-works/p4/v1";
 import { TallyId } from "./contract.ts";
+import { tallyPlugin } from "./plugin.ts";
 
 /** Every tally's count and goal, its named query and every write. */
-export const TallyStore = local("tally.store", {
+export const TallyStore = tallyPlugin.local("store", {
 	version: 1,
 	params: {},
 	members: {
@@ -31,7 +21,7 @@ export const TallyStore = local("tally.store", {
 });
 
 /** One row per tally. */
-const Rows = defineTable("tally.rows", {
+const Rows = tallyPlugin.table("rows", {
 	version: 1,
 	columns: { tally: TallyId, count: int(), goal: int() },
 	key: ["tally"],

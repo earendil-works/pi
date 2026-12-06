@@ -17,6 +17,7 @@ import {
 	type KindName,
 	method,
 	obj,
+	plugin,
 	type Reference,
 	str,
 	until,
@@ -27,7 +28,6 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
 import { KindHooks, OneThing, ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
-import { defineThing } from "../kind.ts";
 import { OneSeeding } from "../one.ts";
 import { NO_PARENT } from "../tables.ts";
 import { thingInterface } from "../thing-interface.ts";
@@ -35,6 +35,8 @@ import { thingServer } from "../thing-server.ts";
 import { DEVICE_HOOKS, DEVICES, Device, Local, NO_REMOTE, REMOTE, Remote } from "./devices.ts";
 import { BOARD_PLUGIN, Board, boardFacet, HOOKS } from "./kinds.ts";
 import { storedRows, THINGS, type World, world } from "./world.ts";
+
+const testNames = plugin("test");
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
@@ -54,7 +56,7 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 /** A kind with a one thing: this device, its folder as its make input. */
-const Machine = defineThing("test.machine", {
+const Machine = testNames.thing("machine", {
 	version: 1,
 	methods: { doUse: method() },
 	ticks: { use: { label: label("use"), gives: ["doUse"] } },
@@ -212,7 +214,7 @@ describe("races, failures and restarts", () => {
 		t.mock.method(console, "error", () => {});
 		let failing = true;
 		const calls: string[] = [];
-		const Flaky = defineThing("test.flaky", { version: 1, ticks: { use: { label: label("use") } } });
+		const Flaky = testNames.thing("flaky", { version: 1, ticks: { use: { label: label("use") } } });
 		const facet = defineFacet((host) =>
 			thingServer(host, Flaky, {
 				implement: () => ({}),

@@ -9,6 +9,7 @@ import { describe, it } from "node:test";
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { managedByKey, partyItemKey, partyKey, sourceKey } from "../contract.ts";
+import { thingsPlugin } from "../plugin.ts";
 import { probe } from "./world-probe.ts";
 
 const by = { kind: "plugin", plugin: ids.plugin("test") } as const;
@@ -168,12 +169,12 @@ describe("an asker's paths to presence", () => {
 			put.member(tx, ids.workspace("a"), { kind: "person", person: ids.person("ann") });
 		});
 		const held = (await world.attachOnPath(ids.workspace("pi"), asker, observer()))!;
-		const built = count("things.world.paths");
+		const built = count(thingsPlugin.id("world-paths"));
 		await write((tx) => put.member(tx, ids.workspace("a"), { kind: "person", person: ids.person("bo") }));
-		assert.equal(count("things.world.paths"), built);
+		assert.equal(count(thingsPlugin.id("world-paths")), built);
 		await write((tx) => put.line(tx, ids.workspace("b"), ids.workspace("a")));
 		await write((tx) => put.member(tx, ids.workspace("b"), { kind: "person", person: ids.person("ann") }));
-		assert.equal(count("things.world.paths"), built + 1);
+		assert.equal(count(thingsPlugin.id("world-paths")), built + 1);
 		held.detach();
 	});
 

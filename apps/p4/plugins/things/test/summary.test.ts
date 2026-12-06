@@ -4,11 +4,13 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { defineSummary, defineThing, int, obj, opt, str } from "@earendil-works/p4/v1";
+import { defineSummary, int, obj, opt, plugin, str } from "@earendil-works/p4/v1";
+
+const testNames = plugin("test");
 
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 const V1 = defineSummary({ version: 1, schema: obj({ turns: int(), title: opt(str()) }), fields: ["turns", "title"] });
-const Kind = defineThing("test.summed", { version: 1, ticks: { read: { label: label("read") } }, summary: V1 });
+const Kind = testNames.thing("summed", { version: 1, ticks: { read: { label: label("read") } }, summary: V1 });
 
 describe("declaring a summary", () => {
 	it("takes an object schema", () => {

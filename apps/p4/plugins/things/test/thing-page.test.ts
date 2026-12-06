@@ -21,7 +21,6 @@ import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
-	defineWorkspace,
 	type FacetSelf,
 	type Host,
 	type HostError,
@@ -29,12 +28,14 @@ import {
 	obj,
 	type P4Principal,
 	type PluginFacet,
+	plugin,
 	Translations,
 	translationsFacet,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
 import { BellKind } from "../../../test/plugins/hooks-probe/contract.ts";
+import { notesPlugin } from "../../notes/plugin.ts";
 import { Apps, appView } from "../apps.ts";
 import { messages as thingsMessages } from "../messages.ts";
 import { servePageRegistries } from "../page-registries.ts";
@@ -58,6 +59,8 @@ import { GroupViews, groupView, PersonViews, personView, WorkspaceViews, workspa
 import { Device, Remote } from "./devices.ts";
 import { BY, closeChecked, type HooksWorld, hooksWorld } from "./hooks-world.ts";
 import { Board, Defaults, TestLeaf } from "./kinds.ts";
+
+const testNames = plugin("test");
 
 const title = (key: string) => ({ namespace: "test", key, params: [] });
 
@@ -271,7 +274,7 @@ describe("a kind's declared views (typed parts)", () => {
 		// Type tests: never run, only checked.
 		const _typed = (self: FacetSelf) => {
 			const parts = { title: title("notes"), Icon: View };
-			const notes = { view: "notes.notes" as const, title: title("notes"), area: "main" as const, View };
+			const notes = { view: notesPlugin.view("notes"), title: title("notes"), area: "main" as const, View };
 			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, follow: ["list"] }] });
 			thingPage(self, NotesKind, { ...parts, views: [{ ...notes, follow: "all" }] });
 			// @ts-expect-error `order` is a plain member: it always comes
@@ -289,13 +292,13 @@ describe("a kind's declared views (typed parts)", () => {
 });
 
 describe("a workspace kind's declared views", () => {
-	const Declaring = defineWorkspace("test.declaring", {
+	const Declaring = testNames.workspace("declaring", {
 		leaf: false,
 		makers: "people",
 		input: obj({}),
 		views: ["test.own", "test.named"],
 	});
-	const Plain = defineWorkspace("test.plain", { leaf: false, makers: "people", input: obj({}) });
+	const Plain = testNames.workspace("plain", { leaf: false, makers: "people", input: obj({}) });
 	const own = { view: "test.own", title: title("own"), View } as const;
 	const admin = { view: "test.named" } as const;
 

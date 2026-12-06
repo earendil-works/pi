@@ -5,8 +5,6 @@
 import {
 	arr,
 	bool,
-	defineEntry,
-	defineThing,
 	EpochMs,
 	InputAuthor,
 	int,
@@ -14,14 +12,14 @@ import {
 	obj,
 	oneOf,
 	opt,
-	remote,
 	Session,
 	SessionId,
 	str,
 } from "@earendil-works/p4/v1";
+import { transcriptProbePlugin } from "./plugin.ts";
 
 /** A model provider whose one model answers only once its run is aborted (a run a test stops). */
-export const ProbeProvider = defineThing("transcript-probe.provider", {
+export const ProbeProvider = transcriptProbePlugin.thing("provider", {
 	version: 1,
 	makers: "plugin",
 	ticks: { use: { label: { namespace: "probe", key: "use", params: [] }, for: "agents" } },
@@ -29,7 +27,7 @@ export const ProbeProvider = defineThing("transcript-probe.provider", {
 });
 
 /** The probe's own entry kind: a note from someone, drawn by its renderer. */
-export const ProbeNote = defineEntry<{ from: string; text: string }>("probe.note");
+export const ProbeNote = transcriptProbePlugin.entry<{ from: string; text: string }>("note");
 
 /**
  * What `seed` writes: `count` entries of the fixture's mix (messages, by `from` as input entries, else Durable's own
@@ -58,7 +56,7 @@ export const Stream = obj({
 });
 
 /** The probe's object on a session's worker (anyone may hold it: a test's). */
-export const TranscriptProbe = remote("transcript-probe.writer", {
+export const TranscriptProbe = transcriptProbePlugin.remote("writer", {
 	version: 1,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),

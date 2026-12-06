@@ -21,6 +21,7 @@ import {
 	defineFacet,
 	type KindName,
 	obj,
+	plugin,
 	type Reference,
 	str,
 	type ThingId,
@@ -34,12 +35,11 @@ import { eventually } from "../../../test/until.ts";
 import { ThingsStore, WorkspaceKinds } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
 import type { WorkspaceHooks } from "../hooks.ts";
-import { defineThing } from "../kind.ts";
 import { PendingMakesRun } from "../pending-makes.ts";
+import { thingsPlugin } from "../plugin.ts";
 import { NO_PARENT } from "../tables.ts";
 import { thingServer, workspaceServer } from "../thing-server.ts";
 import { TreeWrites } from "../tree.ts";
-import { defineWorkspace } from "../workspace.ts";
 import {
 	FIXED,
 	FIXED_FACET,
@@ -53,6 +53,8 @@ import {
 	TestStudio,
 } from "./kinds.ts";
 import { type World, world } from "./world.ts";
+
+const testNames = plugin("test");
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
@@ -223,7 +225,7 @@ describe("a crash", () => {
 		assert.ok(w.rows("things").some((row) => row.thing === thing));
 		// The `making` job is abandoned at the start: its `finish` finds the thing standing and clears nothing.
 		await eventually(
-			() => w.count("things.making.abandoned"),
+			() => w.count(thingsPlugin.id("making-abandoned")),
 			(n) => n === 1,
 		);
 		await eventually(
@@ -317,7 +319,7 @@ describe("a crash loop", () => {
 			(things) => things.includes(thing),
 		);
 		await eventually(
-			() => w.count("things.made.waits"),
+			() => w.count(thingsPlugin.id("made-waits")),
 			(n) => n > 0,
 		);
 		const calls = MADE.calls;
@@ -357,14 +359,14 @@ describe("`made`", () => {
 			(n) => n === 1,
 		);
 		// Gone: its next try waits for it, and runs no hook.
-		const waits = w.count("things.made.waits");
+		const waits = w.count(thingsPlugin.id("made-waits"));
 		await w.reload(
 			SPACES_PLUGIN,
 			context,
 			defineFacet(() => {}),
 		);
 		await eventually(
-			() => w.count("things.made.waits"),
+			() => w.count(thingsPlugin.id("made-waits")),
 			(n) => n > waits,
 		);
 		assert.deepEqual([MADE.calls, MADE.made], [1, []]);
@@ -388,23 +390,23 @@ describe("`made`", () => {
 			(n) => n === 1,
 		);
 		// Its kind's plugin goes: the next try waits for it, at the kind's own `made`.
-		const waits = w.count("things.made.waits");
+		const waits = w.count(thingsPlugin.id("made-waits"));
 		await w.reload(
 			SPACES_PLUGIN,
 			context,
 			defineFacet(() => {}),
 		);
 		await eventually(
-			() => w.count("things.made.waits"),
+			() => w.count(thingsPlugin.id("made-waits")),
 			(n) => n > waits,
 		);
 		// The removal commits; its abort of the waiting run has not come (held), as after a commit not yet followed.
 		t.mock.method(PendingMakesRun.prototype, "removed", () => {});
 		await store.unlink({ workspace: pi, thing }, context);
-		const tries = w.count("things.made.tries");
+		const tries = w.count(thingsPlugin.id("made-tries"));
 		await w.reload(SPACES_PLUGIN, context, spacesFacet);
 		await eventually(
-			() => w.count("things.made.tries"),
+			() => w.count(thingsPlugin.id("made-tries")),
 			(n) => n > tries,
 		);
 		assert.deepEqual([MADE.calls, MADE.made], [1, []]);
@@ -417,14 +419,14 @@ describe("`made`", () => {
 			() => MADE.calls,
 			(n) => n === 1,
 		);
-		const waits = w.count("things.made.waits");
+		const waits = w.count(thingsPlugin.id("made-waits"));
 		await w.reload(
 			SPACES_PLUGIN,
 			context,
 			defineFacet(() => {}),
 		);
 		await eventually(
-			() => w.count("things.made.waits"),
+			() => w.count(thingsPlugin.id("made-waits")),
 			(n) => n > waits,
 		);
 		// Its removal aborts the waiting `made`: nothing pending is left behind, waiting for a plugin forever.
@@ -484,7 +486,7 @@ describe("`made` and the code that reads its stored input", () => {
 		const Path = obj({ path: str() });
 		const Folder = obj({ folder: str() });
 		const declared = (input: typeof Path | typeof Folder) =>
-			defineThing("test.upgraded", {
+			testNames.thing("upgraded", {
 				version: 1,
 				makers: "people",
 				input,
@@ -514,10 +516,10 @@ describe("`made` and the code that reads its stored input", () => {
 		);
 		fail = false;
 		// Version 2's input is `{ folder }`: the pending `{ path }` is no input of its; it waits, and is reported.
-		const waits = w.count("things.made.waits");
+		const waits = w.count(thingsPlugin.id("made-waits"));
 		await w.reload("test-upgraded", context, facetOf(2));
 		await eventually(
-			() => w.count("things.made.waits"),
+			() => w.count(thingsPlugin.id("made-waits")),
 			(n) => n > waits,
 		);
 		assert.deepEqual([seen, store.madePending.value.map(({ thing }) => thing)], [[], [made]]);
@@ -643,7 +645,7 @@ describe("a workspace kind's `made`", () => {
 		assert.deepEqual(FIXED.studioMade, []);
 	});
 	/** A workspace kind of its own (`test.after`), its `made` given per case. */
-	const After = defineWorkspace("test.after", { input: obj({}), leaf: false, makers: "people" });
+	const After = testNames.workspace("after", { input: obj({}), leaf: false, makers: "people" });
 
 	/** A world serving `After` with `made`; answers its root and a make of `kind` in `parent` by server code. */
 	async function afterWorld(made: NonNullable<WorkspaceHooks<unknown>["made"]>) {
@@ -707,7 +709,7 @@ describe("a workspace kind's `made`", () => {
 			defineFacet(() => {}),
 		);
 		await eventually(
-			() => w.count("things.made.waits"),
+			() => w.count(thingsPlugin.id("made-waits")),
 			(n) => n === 1,
 		);
 		// The sweep held (each clear refused): the child's line stays on disk below Team's cut line.
@@ -735,10 +737,14 @@ describe("a workspace kind's `made`", () => {
 
 	// Astra, ERNDL-1408 round 1.
 	it("stores no workspace input; a thing kind of the same name never runs its `made`; the workspace kind's next code does", async () => {
-		const name = "test.samename";
-		const First = defineWorkspace(name, { input: obj({ address: str() }), leaf: false, makers: "people" });
-		const Upgraded = defineWorkspace(name, { input: obj({ revision: str() }), leaf: false, makers: "people" });
-		const Other = defineThing(name, {
+		const name = testNames.id("samename");
+		const First = testNames.workspace("samename", { input: obj({ address: str() }), leaf: false, makers: "people" });
+		const Upgraded = testNames.workspace("samename", {
+			input: obj({ revision: str() }),
+			leaf: false,
+			makers: "people",
+		});
+		const Other = testNames.thing("samename", {
 			version: 1,
 			ticks: { ok: { label: { namespace: "test", key: "ok", params: [] } } },
 		});
@@ -785,7 +791,7 @@ describe("a workspace kind's `made`", () => {
 			),
 		);
 		await eventually(
-			() => w.count("things.made.waits"),
+			() => w.count(thingsPlugin.id("made-waits")),
 			(n) => n > 0,
 		);
 		assert.deepEqual([seen, store.madePending.value[0]?.thing], [[], made]);

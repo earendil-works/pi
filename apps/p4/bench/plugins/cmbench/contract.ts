@@ -1,10 +1,11 @@
 // The code-mode bench's contract (`bench/codemode.ts`): a session's worker running the harness with code mode and a
 // faux model that runs the scripts the bench sends, driven by the bench's commands.
 
-import { method, num, obj, oneOf, remote, Session, SessionId, str } from "@earendil-works/p4/v1";
+import { method, num, obj, oneOf, Session, SessionId, str } from "@earendil-works/p4/v1";
+import { cmbenchPlugin } from "./plugin.ts";
 
 /** The bench on a session's worker. */
-export const CmBench = remote("cmbench.bench", {
+export const CmBench = cmbenchPlugin.remote("bench", {
 	version: 1,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),

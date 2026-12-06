@@ -19,14 +19,13 @@ import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
-	defineTable,
 	type Host,
 	int,
-	local,
 	method,
 	obj,
 	openStore,
 	type P4Principal,
+	plugin,
 	Server,
 	sqliteBackend,
 	str,
@@ -44,11 +43,13 @@ import { StreamedUpload } from "../plugins/backup/streamed-upload.ts";
 import { BackupUploader } from "../plugins/backup/uploader.ts";
 import { benchResults } from "./support/result.ts";
 
+const benchBackupPlugin = plugin("bench-backup");
+
 /** A session's rows: one per commit. */
-const Rows = defineTable("bench-backup.rows", { version: 1, columns: { n: int(), text: str() }, key: ["n"] });
+const Rows = benchBackupPlugin.table("rows", { version: 1, columns: { n: int(), text: str() }, key: ["n"] });
 
 /** The object owning `Rows`: `add` commits one row of `bytes` bytes. */
-const Writer = local("bench-backup.writer", {
+const Writer = benchBackupPlugin.local("writer", {
 	version: 1,
 	params: {},
 	members: { add: method(obj({ n: int(), bytes: int() })) },

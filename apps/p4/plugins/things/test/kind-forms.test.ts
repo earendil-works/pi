@@ -4,15 +4,17 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type KindName, method, type TableItem } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type KindName, method, plugin, type TableItem } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { collected, eventually } from "../../../test/until.ts";
-import { defineThing, type KindInfo } from "../kind.ts";
+import type { KindInfo } from "../kind.ts";
 import { FormRecorder, type KindFormRow, recordedTicksOf } from "../kind-forms.ts";
 import { lookupOf } from "../lookup.ts";
 import type { RecordedTicks } from "../tables.ts";
 import { BOARD_PLUGIN, Board, Chained, Defaults } from "./kinds.ts";
 import { probe } from "./world-probe.ts";
+
+const testNames = plugin("test");
 
 /** The registry's value with kinds `infos` (by name). */
 const registered = (...kinds: readonly { readonly name: KindName; readonly info: KindInfo }[]) =>
@@ -94,13 +96,15 @@ describe("a kind's tick history recorded", () => {
 			},
 		);
 		const methods = { doIt: method() };
-		const evolved = defineThing("test.based", {
-			version: 1,
-			makers: "anyone",
-			methods,
-			ticks: { draw: { label: label("draw"), gives: ["doIt"] } },
-		}).evolve((e) => e.renameTick("draw", "paint"));
-		const based = defineThing("test.based", {
+		const evolved = testNames
+			.thing("based", {
+				version: 1,
+				makers: "anyone",
+				methods,
+				ticks: { draw: { label: label("draw"), gives: ["doIt"] } },
+			})
+			.evolve((e) => e.renameTick("draw", "paint"));
+		const based = testNames.thing("based", {
 			version: 2,
 			makers: "anyone",
 			methods,

@@ -18,15 +18,17 @@ import {
 	obj,
 	oneOf,
 	ordered,
+	plugin,
 	queries,
 	str,
 	tickMapping,
 	ticksOf,
 	whileFollowed,
 } from "@earendil-works/p4/v1";
-import { defineInterface, evolveInterface, historyOf, plainMembers, sameIdentity } from "../interface.ts";
+import { type defineInterface, evolveInterface, historyOf, plainMembers, sameIdentity } from "../interface.ts";
 import { kindAccepts } from "../interface-accepts.ts";
-import { defineThing } from "../kind.ts";
+
+const testNames = plugin("test");
 
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
@@ -35,7 +37,7 @@ const ExecArgs = obj({ command: str() });
 const ExecResult = obj({ output: str() });
 
 /** The device interface's first version: a plain status, Use for people, Work for agents giving `exec`. */
-const DeviceV1 = defineInterface("test.device", {
+const DeviceV1 = testNames.interface("device", {
 	version: 1,
 	state: { status: Status },
 	methods: { exec: method(ExecArgs, ExecResult) },
@@ -69,7 +71,7 @@ describe("an interface", () => {
 
 	it("is one identity across copies of its declaration; another tick audience is another identity, a label none", () => {
 		const declare = (work: "agents" | "all", workLabel = "work") =>
-			defineInterface("test.device", {
+			testNames.interface("device", {
 				version: 1,
 				state: { status: Status },
 				methods: { exec: method(ExecArgs, ExecResult) },
@@ -89,7 +91,7 @@ describe("an interface", () => {
 	it("refuses keyed, `queries` and ordered members: they exist only in local contracts", () => {
 		const declare = (state: object) =>
 			// A JavaScript caller past the types (an interface's state holds schemas only).
-			defineInterface("test.x", { version: 1, state, ticks: { use: { label: label("use") } } } as never);
+			testNames.interface("x", { version: 1, state, ticks: { use: { label: label("use") } } } as never);
 		assert.throws(() => declare({ notes: keyed(str()) }));
 		assert.throws(() => declare({ rows: queries(obj({ id: str() }), { one: obj({ id: str() }) }) }));
 		assert.throws(() => declare({ rows: ordered(obj({ id: str() }), { key: ["id"] }) }));
@@ -102,7 +104,7 @@ describe("an interface", () => {
 	it("keeps the declaration policy of ticks: labels, audiences over the closure, default ticks, `name`, names", () => {
 		const declare = (ticks: object, defaultTicks: object = {}, state: object = {}) =>
 			// A JavaScript caller past the types: the policy holds at runtime too.
-			defineInterface("test.x", { version: 1, methods: { doIt: method() }, state, ticks, defaultTicks } as never);
+			testNames.interface("x", { version: 1, methods: { doIt: method() }, state, ticks, defaultTicks } as never);
 		assert.throws(
 			() =>
 				declare({ run: { label: label("run"), gives: ["bash"] }, bash: { label: label("bash"), for: "agents" } }),
@@ -117,10 +119,6 @@ describe("an interface", () => {
 		assert.throws(
 			() => declare({ run: { label: label("run") } }, {}, { name: str() }),
 			/"name" is on every reference/,
-		);
-		assert.throws(
-			() => defineInterface("test/x", { version: 1, ticks: { use: { label: label("use") } } }),
-			/may hold no "\/" or "@"/,
 		);
 	});
 });
@@ -242,7 +240,7 @@ describe("an interface's next version (`evolveInterface`)", () => {
 	});
 
 	it("types a step's mappings by both versions' members: the value types and the members of the version before", () => {
-		const Aged = defineInterface("test.aged", { version: 1, state: { age: int() }, ticks: {} });
+		const Aged = testNames.interface("aged", { version: 1, state: { age: int() }, ticks: {} });
 		const right = evolveInterface(Aged, (e) => e.state("age", str()), { 1: { state: { age: Number } } });
 		assert.equal(right.version, 2);
 		const wrong = () =>
@@ -263,7 +261,7 @@ describe("an interface's next version (`evolveInterface`)", () => {
 	});
 
 	it("types a step's mappings by Chord's `accepts` of the step: followed members by their schema, a needed mapping required (Astra)", () => {
-		const Documents = defineInterface("test.documents", {
+		const Documents = testNames.interface("documents", {
 			version: 1,
 			state: { count: whileFollowed(int()) },
 			ticks: {},
@@ -279,7 +277,7 @@ describe("an interface's next version (`evolveInterface`)", () => {
 		const Counted = evolveInterface(Documents, (e) => e.state("count", whileFollowed(str())), {
 			1: { state: { count: (now: string) => Number(now) } },
 		});
-		const Box = defineThing("test.counted", { implements: Documents, version: 1, ticks: {} });
+		const Box = testNames.thing("counted", { implements: Documents, version: 1, ticks: {} });
 		const down = kindAccepts(Box.evolve((e) => e, { implements: Counted }).info).accepts[1]!.state!.count as (
 			now: string,
 		) => number;
@@ -287,7 +285,7 @@ describe("an interface's next version (`evolveInterface`)", () => {
 	});
 
 	it("keeps `name` the things layer's: no step edits it, in the types and at declaration (Astra)", () => {
-		const Aged = defineInterface("test.aged", { version: 1, state: { age: int() }, ticks: {} });
+		const Aged = testNames.interface("aged", { version: 1, state: { age: int() }, ticks: {} });
 		assert.throws(
 			() =>
 				// @ts-expect-error retyping `name`, even with a mapping

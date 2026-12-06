@@ -5,14 +5,7 @@
 // (`SenderLine`) of each kind of sender in a message bubble.
 
 import { Message } from "@earendil-works/elanor-react";
-import {
-	type ConversationKey,
-	defineFacet,
-	defineMessages,
-	type EpochMs,
-	type SessionId,
-	Translations,
-} from "@earendil-works/p4/v1";
+import { type ConversationKey, defineFacet, type EpochMs, type SessionId, Translations } from "@earendil-works/p4/v1";
 import {
 	Composer,
 	type ComposerHandle,
@@ -25,6 +18,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useRef, useState } from "react";
 import { ProbeNote } from "./contract.ts";
+import { transcriptProbePlugin } from "./plugin.ts";
 
 declare global {
 	interface Window {
@@ -36,7 +30,7 @@ declare global {
 }
 
 /** The probe card's words. */
-const messages = defineMessages("probe", {
+const messages = transcriptProbePlugin.messages({
 	en: { probed: "Probed", probes: (count: number) => (count === 1 ? "Probed once" : `Probed ${count} times`) },
 });
 

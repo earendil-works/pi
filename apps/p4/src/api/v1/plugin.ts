@@ -8,6 +8,7 @@
 // loading, so this module's top level is declarations only: no constant a call reads before the module ran.
 
 import {
+	type Brand,
 	type Catalog,
 	type CatalogShape,
 	defineDocument,
@@ -19,7 +20,6 @@ import {
 	local,
 	type Messages,
 	type obj,
-	type Registry,
 	remote,
 	type Schema,
 	type Static,
@@ -44,7 +44,7 @@ import {
 import { defineMark, type Mark, type MarkOptions, type MarkValue } from "../../../plugins/things/marks.ts";
 import { defineSelection, type Selection, type SelectionDefinition } from "../../../plugins/things/selection-spec.ts";
 import { defineWorkspace, type WorkspaceDeclaration, type WorkspaceKind } from "../../../plugins/things/workspace.ts";
-import type { PluginName, ViewId } from "./ids.ts";
+import type { PluginName } from "./ids.ts";
 
 /** Chord's params of a contract (any host kind's params). */
 type Params = NonNullable<KindShape["~params"]>;
@@ -136,10 +136,10 @@ export type Plugin<P extends string> = {
 	): Mark<Static<S>>;
 	/** A Selection (target §14). */
 	selection(short: string, definition: SelectionDefinition): Selection;
-	/** A view's id (target §21). */
-	view(short: string): ViewId;
+	/** A view's id (target §21, a `ViewId`), its name kept in the type (a kind's `views` and `ThingPart` read it). */
+	view<const S extends string>(short: S): Brand<`${P}.${S}`, "view">;
 	/** An app's id (target §21). */
-	app(short: string): ViewId;
+	app<const S extends string>(short: S): Brand<`${P}.${S}`, "view">;
 	/** An HTTP route's path, `/x/<package>/<path>` (`path` without a leading `/`). */
 	route(path: string): string;
 	/** A Durable entry kind: `defineEntry<D>`. */
@@ -179,8 +179,8 @@ export function plugin<const P extends string>(name: P): Plugin<P> {
 		mark: (short, schema, fallback, options) => defineMark(id(short), schema, fallback, options),
 		selection: (short, definition) => defineSelection(id(short), definition),
 		// A view's and an app's ids are made here.
-		view: (short) => id(short) as string as ViewId,
-		app: (short) => id(short) as string as ViewId,
+		view: (short) => id(short) as Brand<`${P}.${typeof short}`, "view">,
+		app: (short) => id(short) as Brand<`${P}.${typeof short}`, "view">,
 		route: (path) => `/x/${name}/${path}`,
 		entry: (short) => defineEntry(id(short)),
 	};

@@ -196,8 +196,12 @@ describe("session workers", () => {
  * A single-file server plugin contributing a wrap that runs everything on the runner beneath, and says it runs `pid`.
  */
 function wrapPlugin(pid: number): string {
-	return `import { defineFacet } from "@earendil-works/p4/v1";
-import { WorkerRunnerWraps } from "@earendil-works/p4/v1/server";
+	return `import {
+	defineFacet,
+} from "@earendil-works/p4/v1";
+import {
+	WorkerRunnerWraps,
+} from "@earendil-works/p4/v1/server";
 export default defineFacet((_host, self) =>
 	self.contribute(WorkerRunnerWraps, (inner) => ({
 		start: (address, ctx) => inner.start(address, ctx),

@@ -6,20 +6,22 @@
 import {
 	constant,
 	defineFacet,
-	defineThing,
 	MachineV1,
 	obj,
 	type P4Principal,
 	type PluginFacet,
+	plugin,
 	str,
 } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";
 import { type ExecutionEnv, MachineEnvs } from "@earendil-works/p4/v1/worker";
 
+const testNames = plugin("test");
+
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
 /** A box: a machine kind of another plugin, with its own Edit tick. */
-export const TestBox = defineThing("test.box", {
+export const TestBox = testNames.thing("box", {
 	implements: MachineV1,
 	version: 1,
 	makers: "people",

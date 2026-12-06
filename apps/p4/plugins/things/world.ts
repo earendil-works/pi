@@ -73,6 +73,7 @@ import type { Kinds } from "./lookup.ts";
 import { type MakeCatalog, type MakeRows, sameCatalog, sameMakeRows } from "./makes.ts";
 import type { Mark } from "./marks.ts";
 import { type AgentsSource, agentsPage, type PickCursor, type Picked, type PickerSource } from "./picker.ts";
+import { thingsPlugin } from "./plugin.ts";
 import { type PathAsker, PresencePaths } from "./presence-paths.ts";
 import {
 	ABOVE_THE_ROOT,
@@ -367,7 +368,7 @@ export class World {
 		addTo(this.#viewsAt, workspace, view);
 		if (asker.kind === "person") addTo(this.#viewsOf, asker.person, view);
 		view.last = this.#answers(view);
-		this.#context.telemetry.metrics?.counter("things.world.attaches").add(1);
+		this.#context.telemetry.metrics?.counter(thingsPlugin.id("world-attaches")).add(1);
 		return { value: view.last, detach: () => this.#detach(view) };
 	}
 
@@ -526,7 +527,7 @@ export class World {
 	/** Reads archived list `list` again and tells its rows whole, unless it was let go of meanwhile. */
 	async #reread(list: ArchivedList): Promise<void> {
 		if (!list.attached) return;
-		this.#context.telemetry.metrics?.counter("things.world.archived").add(1);
+		this.#context.telemetry.metrics?.counter(thingsPlugin.id("world-archived")).add(1);
 		try {
 			const rows = sorted(await this.#readArchived(list.source, () => this.#started(list)), ArchivedRowOrder);
 			// A call of an attachment Chord let go of meanwhile counts nothing (Chord §11).
@@ -553,7 +554,7 @@ export class World {
 
 	/** Counts one person, group or session line a picker read (`things.picker.reads`). */
 	readonly #pickerRead = (): void => {
-		this.#context.telemetry.metrics?.counter("things.picker.reads").add(1);
+		this.#context.telemetry.metrics?.counter(thingsPlugin.id("picker-reads")).add(1);
 	};
 
 	/**
@@ -592,7 +593,7 @@ export class World {
 		this.#groupAccess(view, this.rules.who(caller));
 		this.#groupViews.add(view);
 		this.#indexGroupView(view);
-		this.#context.telemetry.metrics?.counter("things.world.attaches").add(1);
+		this.#context.telemetry.metrics?.counter(thingsPlugin.id("world-attaches")).add(1);
 		return { value: view.last, detach: () => this.#detachGroup(view) };
 	}
 
@@ -716,7 +717,7 @@ export class World {
 			commit.changes(c.forms).some(({ after }) => after?.ticks !== undefined && kinds.info(after.kind) === undefined)
 		)
 			this.kindsChanged();
-		this.#context.telemetry.metrics?.histogram("things.world.apply").record(performance.now() - started);
+		this.#context.telemetry.metrics?.histogram(thingsPlugin.id("world-apply")).record(performance.now() - started);
 	}
 
 	/** `apply`'s part for the paths to presence and the archived folds (`list-watches.ts`). */
@@ -836,14 +837,14 @@ export class World {
 
 	/** Asks `list` again (counted: `things.world.lists`), filing the parties it shows anew. */
 	#askList(list: AskedSource): void {
-		this.#context.telemetry.metrics?.counter("things.world.lists").add(1);
+		this.#context.telemetry.metrics?.counter(thingsPlugin.id("world-lists")).add(1);
 		list.ask(this.#context);
 		this.#show(list);
 	}
 
 	/** Patches `keys` in `list` (counted: `things.world.patches`), filing anew only whether it shows each of them. */
 	#patchList(list: AskedSource, keys: ReadonlySet<RowKey>): void {
-		this.#context.telemetry.metrics?.counter("things.world.patches").add(1);
+		this.#context.telemetry.metrics?.counter(thingsPlugin.id("world-patches")).add(1);
 		list.patch(keys, this.#context);
 		// Its holder may have let go of it while told (`detach` inside the observer's call, which forgot what it
 		// showed): nothing to file then.
@@ -934,7 +935,7 @@ export class World {
 		this.#lists.add(source);
 		addTo(this.#listsAt, workspace, source);
 		if (asker.kind === "person") addTo(this.#listsOf, asker.person, source);
-		this.#context.telemetry.metrics?.counter("things.world.attaches").add(1);
+		this.#context.telemetry.metrics?.counter(thingsPlugin.id("world-attaches")).add(1);
 		return source;
 	}
 
@@ -1064,14 +1065,14 @@ export class World {
 			after[thing] = { ...answer, name };
 		}
 		if (after === undefined) return;
-		this.#context.telemetry.metrics?.counter("things.world.renames").add(1);
+		this.#context.telemetry.metrics?.counter(thingsPlugin.id("world-renames")).add(1);
 		this.#tell(view, after);
 	}
 
 	/** Asks `view` again: tells its observer the answers when they changed. */
 	#ask(view: View): void {
 		if (!this.#views.has(view)) return;
-		this.#context.telemetry.metrics?.counter("things.world.asks").add(1);
+		this.#context.telemetry.metrics?.counter(thingsPlugin.id("world-asks")).add(1);
 		const after = this.#answers(view);
 		if (after !== view.last) this.#tell(view, after);
 	}
@@ -1146,7 +1147,7 @@ export class World {
 	 */
 	#askGroup(view: GroupView, anew: boolean): void {
 		if (!this.#groupViews.has(view)) return;
-		this.#context.telemetry.metrics?.counter("things.world.group_asks").add(1);
+		this.#context.telemetry.metrics?.counter(thingsPlugin.id("world-group_asks")).add(1);
 		const before = view.last;
 		this.#unindexGroupView(view);
 		const who = this.rules.who(view.caller);
@@ -1268,7 +1269,7 @@ export class World {
 		);
 		// A workspace that does not exist, or whose line above is cut (a removal under way), gives nothing.
 		if (computed === undefined) return GONE;
-		this.#context.telemetry.metrics?.counter("things.world.computes").add(1);
+		this.#context.telemetry.metrics?.counter(thingsPlugin.id("world-computes")).add(1);
 		if (this.#keeps(workspace)) {
 			this.#memos.set(workspace, computed);
 			addTo(this.#memoKids, computed.parent, workspace);

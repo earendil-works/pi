@@ -8,16 +8,13 @@ import {
 	type Context,
 	contribute,
 	defineFacet,
-	defineInterface,
-	defineRegistry,
-	defineThing,
-	defineWorkspace,
 	type KindName,
 	makeTick,
 	mayMake,
 	obj,
 	oneOf,
 	opt,
+	plugin,
 	type Reference,
 	str,
 	type ThingId,
@@ -27,14 +24,20 @@ import {
 import { ids } from "@earendil-works/p4/v1/testing";
 import { thingHarness } from "@earendil-works/p4/v1/worker";
 
+const codingPlugin = plugin("coding");
+
+const environmentsPlugin = plugin("environments");
+
+const providersPlugin = plugin("providers");
+
 const label = (key: string) => ({ namespace: "t", key, params: [] });
-const MachineV1 = defineInterface("environments.machine", {
+const MachineV1 = environmentsPlugin.interface("machine", {
 	version: 1,
 	state: { status: oneOf("ready", "unavailable") },
 	ticks: { use: { label: label("use"), for: "people" }, work: { label: label("work"), for: "agents" } },
 	defaultTicks: { everyone: ["use"], agents: ["work"] },
 });
-const ThisDevice = defineThing("environments.this-device", {
+const ThisDevice = environmentsPlugin.thing("this-device", {
 	implements: MachineV1,
 	version: 1,
 	makers: "plugin",
@@ -43,7 +46,7 @@ const ThisDevice = defineThing("environments.this-device", {
 	ticks: {},
 });
 type Env = { readonly kind: KindName; env(thing: ThingId, ctx: Context): Promise<string> };
-const MachineEnvs = defineRegistry<readonly Env[], ReadonlyMap<string, Env>>("environments.envs", { version: 1 });
+const MachineEnvs = environmentsPlugin.registry<readonly Env[], ReadonlyMap<string, Env>>("envs", { version: 1 });
 export const worker = defineFacet((host, self) => {
 	thingHarness(self, ThisDevice);
 	self.contribute(MachineEnvs, [{ kind: ThisDevice.name, env: async () => "" }]);
@@ -54,18 +57,18 @@ export const worker = defineFacet((host, self) => {
 		}));
 	});
 });
-const Provider = defineInterface("providers.model-provider", {
+const Provider = providersPlugin.interface("model-provider", {
 	version: 1,
 	ticks: { use: { label: label("use"), for: "agents" } },
 });
-export const OpenAI = defineThing("providers.openai", {
+export const OpenAI = providersPlugin.thing("openai", {
 	implements: Provider,
 	version: 1,
 	makers: "people",
 	input: obj({ attempt: str() }),
 	ticks: {},
 });
-export const Project = defineWorkspace("coding.project", {
+export const Project = codingPlugin.workspace("project", {
 	leaf: false,
 	makers: "people",
 	madeIn: [ids.kind("coding.coding")],
@@ -74,7 +77,7 @@ export const Project = defineWorkspace("coding.project", {
 	showsPeople: true,
 	showsThings: true,
 });
-export const Coding = defineWorkspace("coding.coding", {
+export const Coding = codingPlugin.workspace("coding", {
 	leaf: false,
 	makers: "people",
 	input: obj({}),

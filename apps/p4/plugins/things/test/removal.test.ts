@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
+	plugin,
 	type Reference,
 	until,
 	type WorkspaceId,
@@ -18,12 +19,13 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { Gives, KindHooks, ThingsStore } from "../contract.server.ts";
 import { callerKeyOf, type Source } from "../contract.ts";
-import { defineThing } from "../kind.ts";
 import { NO_PARENT } from "../tables.ts";
 import { thingServer } from "../thing-server.ts";
 import { TreeWrites } from "../tree.ts";
 import { Board, LEAF, TestLeaf } from "./kinds.ts";
 import { THINGS, type World, world } from "./world.ts";
+
+const testNames = plugin("test");
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
@@ -100,7 +102,7 @@ describe("a workspace's removal", () => {
 
 	it("tells a kind uninstalled meanwhile nothing later: a workspace gone without it is not its", async () => {
 		const gone: string[] = [];
-		const Later = defineThing("test.later", { version: 1, ticks: { use: { label: label("use") } } });
+		const Later = testNames.thing("later", { version: 1, ticks: { use: { label: label("use") } } });
 		const later = defineFacet((host) =>
 			thingServer(host, Later, {
 				implement: () => ({}),
@@ -133,9 +135,9 @@ describe("a workspace's removal", () => {
 		const entered = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
 		const told: string[] = [];
-		const kind = (name: string) => defineThing(name, { version: 1, ticks: { use: { label: label("use") } } });
-		const First = kind("test.first");
-		const Second = kind("test.second");
+		const kind = (short: string) => testNames.thing(short, { version: 1, ticks: { use: { label: label("use") } } });
+		const First = kind("first");
+		const Second = kind("second");
 		const second = (code: string) =>
 			defineFacet((host) =>
 				thingServer(host, Second, { implement: () => ({}), workspaceGone: async () => void told.push(code) }),

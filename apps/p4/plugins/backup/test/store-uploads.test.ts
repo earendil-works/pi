@@ -17,9 +17,9 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	int,
-	local,
 	method,
 	nul,
+	plugin,
 	union,
 	withCancel,
 } from "@earendil-works/p4/v1";
@@ -32,12 +32,14 @@ import { StoreUploads } from "../store-uploads.ts";
 import type { BackupUploader } from "../uploader.ts";
 import { storeWithWriter } from "./store-with-writer.ts";
 
+const backupTestPlugin = plugin("backup-test");
+
 /** Two targets' ids: the backup's own brand, made here for the test. */
 const T1 = "t1" as BackupTargetId;
 const T2 = "t2" as BackupTargetId;
 
 /** What the test switches: whether the store is backed up, and the chosen target. */
-const Switch = local("backup-test.switch", {
+const Switch = backupTestPlugin.local("switch", {
 	version: 1,
 	params: {},
 	members: {

@@ -107,10 +107,12 @@ export type WorkspacePath = Brand<string, "workspacePath">;
 export const WorkspacePath = str<WorkspacePath>();
 
 /**
- * A view's or an app's id's characters, as a pattern (they appear in addresses: `?view=`, `?app=`, a Super Admin tab's
- * `~v.<view>`): the one rule the page's `VIEW_ID` and `DefaultApp.setApp` check.
+ * A view's or an app's id's characters, as a pattern: Chord's name characters, never `~` (`<package>.<short>`, made by
+ * `plugin(...).view` and `.app`; an npm package name is at most 214 characters). They appear in addresses: as they are
+ * in `?view=` and `?app=`, with `/` written `:` inside a path segment (`pathName`). The one rule the page's `VIEW_ID`
+ * and `DefaultApp.setApp` check.
  */
-export const VIEW_ID_PATTERN = "^[a-z0-9][a-z0-9._-]{0,63}$";
+export const VIEW_ID_PATTERN = "^[a-z0-9@][a-z0-9@/._-]{0,255}$";
 
 /** A view's or an app's id. Made where views and apps register and by the page's address parser. */
 export type ViewId = Brand<string, "view">;

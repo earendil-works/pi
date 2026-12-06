@@ -12,14 +12,13 @@ import {
 	contribute,
 	createHost,
 	defineFacet,
-	defineRegistry,
 	type Host,
 	memoryLinkPair,
 	method,
 	obj,
 	type P4Principal,
+	plugin,
 	type RefState,
-	remote,
 	Server,
 	Session,
 	until,
@@ -31,8 +30,10 @@ import { admitBySessionAccess, WorkerRuntime } from "@earendil-works/p4/v1/worke
 import { callerKey } from "../src/app.ts";
 import { within } from "./until.ts";
 
+const testNames = plugin("test");
+
 /** A worker object with Read (its look), Send (its send, including Read) and Stop. */
-const Chat = remote("test.chat", {
+const Chat = testNames.remote("chat", {
 	version: 1,
 	params: {},
 	hostAddress: () => Session({ session: ids.session("s1") }),
@@ -51,7 +52,7 @@ afterEach(async () => {
 
 /** Ann's answer on the agent thing, as the stand-in server's `SessionAccess` gives it (anyone else gets none). */
 type Answer = { agentThing: AgentThingId; ticks: string[] } | null;
-const Answers = defineRegistry<Answer, Answer>("test.answers", { version: 1 });
+const Answers = testNames.registry<Answer, Answer>("answers", { version: 1 });
 
 /** A stand-in server serving `SessionAccess` with Ann's answer as `answer` sets it, and worker `s1` linked to it. */
 async function setUp() {

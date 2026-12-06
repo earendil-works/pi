@@ -56,6 +56,7 @@ import { Expiries, type Expiry, type WorldClock } from "./expiries.ts";
 import { addTo, removeFrom } from "./keyed-sets.ts";
 import type { ChildRow } from "./lists.ts";
 import type { Mark, MarkValue } from "./marks.ts";
+import { thingsPlugin } from "./plugin.ts";
 import type { PathAsker, PathsHold } from "./presence-paths.ts";
 import { type SelectionRow, sortRefusal, type ViewShape, type ViewSpec } from "./selection-spec.ts";
 import type { SummaryReads } from "./summaries.ts";
@@ -197,7 +198,7 @@ export class Views implements WorldReads {
 			view.touch(candidate, false);
 			touched.add(view);
 		}
-		this.#context.telemetry.metrics?.counter("things.world.aged").add(due.length);
+		this.#context.telemetry.metrics?.counter(thingsPlugin.id("world-aged")).add(due.length);
 		for (const view of touched) view.settle(NO_CHANGES);
 	}
 

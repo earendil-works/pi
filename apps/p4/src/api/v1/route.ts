@@ -11,7 +11,7 @@
 
 import { useMemo, useSyncExternalStore } from "react";
 import type { GroupId, PersonId, ThingId, ViewId, WorkspaceId } from "./ids.ts";
-import { VIEW_ID_PATTERN } from "./index.ts";
+import { checkValue, type Schema, type Static, VIEW_ID_PATTERN } from "./index.ts";
 import { type HistoryWindow, historyOf } from "./page-history.ts";
 import { sheetsOf } from "./sheet.ts";
 
@@ -82,6 +82,25 @@ export type OnPiece = (piece: readonly string[], how: "push" | "replace") => voi
 
 /** A view's or an app's id's characters (in `?view=`, `?app=`, a tab's `~v.<view>`): `/v1`'s `VIEW_ID_PATTERN`. */
 export const VIEW_ID = new RegExp(VIEW_ID_PATTERN);
+
+/**
+ * `id` (a view's or an app's id, any name or id of Chord's name characters) as it goes inside a path segment: its `/`
+ * written `:`, which no npm package name, Chord name or id holds, so the segment stays one and reads back with
+ * `idOfPath`.
+ */
+export function pathName(id: string): string {
+	return id.replaceAll("/", ":");
+}
+
+/**
+ * The id `pathName` wrote into `segment`, checked against its brand's schema (`idOfPath(segment, ViewId)`: an address
+ * is a trust boundary), or `undefined` when the text isn't one.
+ */
+export function idOfPath<S extends Schema<string>>(segment: string, schema: S): Static<S> | undefined {
+	const id = segment.replaceAll(":", "/");
+	// The address's ids are made here, each checked against its brand's schema.
+	return checkValue(schema, id) === undefined ? (id as Static<S>) : undefined;
+}
 
 /** The segment after which the piece of what draws the main area starts. */
 export const PIECE = "-";
@@ -281,19 +300,20 @@ function targetSegments(target: Target): string[] {
 /** `path` with the query `face` names: `?app=`, `?view=`, or none (nothing named, or the Settings face). */
 function withChoice(path: string, face: Face): string {
 	switch (face.kind) {
+		// A view's or an app's id holds only characters a query value carries as they are (`VIEW_ID_PATTERN`).
 		case "app":
-			return `${path}?app=${encodeURIComponent(face.app)}`;
+			return `${path}?app=${face.app}`;
 		case "view":
-			return `${path}?view=${encodeURIComponent(face.view)}`;
+			return `${path}?view=${face.view}`;
 		case "settings":
 		case "none":
 			return path;
 	}
 }
 
-/** `segments` as a path, each encoded. */
+/** `segments` as a path, each encoded but for `@` and `:`, which a segment carries as they are (`pathName`). */
 function pathOf(segments: readonly string[]): string {
-	return `/${segments.map(encodeURIComponent).join("/")}`;
+	return `/${segments.map((segment) => encodeURIComponent(segment).replaceAll("%40", "@").replaceAll("%3A", ":")).join("/")}`;
 }
 
 /** The field of `history.state` holding the entry's key. */

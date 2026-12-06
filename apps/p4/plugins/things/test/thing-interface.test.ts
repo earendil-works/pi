@@ -9,27 +9,27 @@ import {
 	constant,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	defineRegistry,
 	type KindName,
 	keyedEntries,
 	obj,
 	oneOf,
+	plugin,
 	type TableItem,
 	type ThingId,
 	until,
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingInterfaces } from "../contract.server.ts";
-import { defineInterface, evolveInterface } from "../interface.ts";
-import { defineThing } from "../kind.ts";
+import { evolveInterface } from "../interface.ts";
 import { thingInterface } from "../thing-interface.ts";
 import { thingServer, workspaceServer } from "../thing-server.ts";
-import { defineWorkspace } from "../workspace.ts";
 import { type World, world } from "./world.ts";
+
+const testNames = plugin("test");
 
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
-const DeviceV1 = defineInterface("test.device", {
+const DeviceV1 = testNames.interface("device", {
 	version: 1,
 	state: { status: oneOf("ready", "unavailable") },
 	ticks: { use: { label: label("use"), for: "people" } },
@@ -64,7 +64,7 @@ describe("an interface's owner", () => {
 	});
 
 	it("shares no name with a kind: a kind of an interface's name fails to load", async () => {
-		const Same = defineThing("test.device", { version: 1, ticks: {} });
+		const Same = testNames.thing("device", { version: 1, ticks: {} });
 		const kind = defineFacet((host) => thingServer(host, Same, { implement: () => ({}) }));
 		await assert.rejects(
 			world(context, [
@@ -76,7 +76,7 @@ describe("an interface's owner", () => {
 	});
 
 	it("shares no name with a workspace kind either", async () => {
-		const Same = defineWorkspace("test.device", { leaf: true, makers: "people", input: obj({}) });
+		const Same = testNames.workspace("device", { leaf: true, makers: "people", input: obj({}) });
 		await assert.rejects(
 			world(context, [
 				{ name: "test-machines", facet: owner },
@@ -89,13 +89,13 @@ describe("an interface's owner", () => {
 
 describe("an owner's domain registry, keyed by kind", () => {
 	/** A domain registry the owner serves: each implementing kind's server facet contributes its resolver. */
-	const Resolvers = defineRegistry<
+	const Resolvers = testNames.registry<
 		{ readonly kind: KindName; readonly resolve: (thing: ThingId) => string },
 		ReadonlyMap<string, TableItem<{ readonly kind: KindName; readonly resolve: (thing: ThingId) => string }>>
-	>("test.device-resolvers", { version: 1 });
+	>("device-resolvers", { version: 1 });
 
 	it("follows a kind's plugin: its resolver goes with its uninstall and comes back with it", async () => {
-		const Remote = defineThing("test.remote-device", { implements: DeviceV1, version: 1, ticks: {} });
+		const Remote = testNames.thing("remote-device", { implements: DeviceV1, version: 1, ticks: {} });
 		const remote = defineFacet((host, self) => {
 			thingServer(host, Remote, { implement: () => ({ status: constant("ready" as const) }) });
 			self.contribute(Resolvers, { kind: Remote.name, resolve: (thing) => `ssh ${thing}` });

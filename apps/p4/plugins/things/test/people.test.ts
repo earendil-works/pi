@@ -13,7 +13,6 @@ import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
-	local,
 	method,
 	obj,
 	openStore,
@@ -28,6 +27,7 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../contract.server.ts";
 import { type Source, sourceKey } from "../contract.ts";
 import { type InviteId, InvitesV1 } from "../people.ts";
+import { thingsPlugin } from "../plugin.ts";
 import { THINGS, type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
@@ -117,7 +117,7 @@ describe("a provider's groups", () => {
  * The things store as far as an old link's write needs it: an object of the store's own name, so the table is the same
  * one, at version 1.
  */
-const OldStore = local("things.store", {
+const OldStore = thingsPlugin.local("store", {
 	version: 1,
 	params: {},
 	members: { putLink: method(obj({ invite: str<InviteId>(), name: str() })) },

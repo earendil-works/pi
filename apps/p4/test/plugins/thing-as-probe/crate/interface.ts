@@ -3,13 +3,14 @@
 // (whose plugins import nothing outside themselves) and the probe imports the same definitions: two builds of one
 // interface, alike.
 
-import { defineInterface, evolveInterface, str } from "@earendil-works/p4/v1";
+import { evolveInterface, str } from "@earendil-works/p4/v1";
+import { thingAsProbePlugin } from "../plugin.ts";
 
 /** A message of the probe (labels only: the tests read `data-` hooks). */
 export const label = (key: string) => ({ namespace: "thing-as-probe", key, params: [] });
 
 /** The gauge's first version: a reading. */
-export const GaugeV1 = defineInterface("thing-as-probe.gauge", {
+export const GaugeV1 = thingAsProbePlugin.interface("gauge", {
 	version: 1,
 	state: { reading: str() },
 	ticks: { use: { label: label("use"), for: "people" } },

@@ -21,9 +21,18 @@ import { at, chromePage, ownerPage, press } from "./chrome-page.ts";
  * A global app of the user root's (`other.home`), a plugin of one file: one more app for home, installed by an apply,
  * which puts a marker into the top bar's slot (so the phone's View sheet has "This tab").
  */
-const OTHER_HOME = `import { defineFacet, defineMessages, Translations } from "@earendil-works/p4/v1";
-import { appView, TopBarSlot } from "@earendil-works/p4/v1/web";
-const messages = defineMessages("other", { en: { title: "Other" } });
+const OTHER_HOME = `import {
+	defineFacet,
+	plugin,
+	Translations,
+} from "@earendil-works/p4/v1";
+import {
+	appView,
+	TopBarSlot,
+} from "@earendil-works/p4/v1/web";
+
+const otherPlugin = plugin("other");
+const messages = otherPlugin.messages({ en: { title: "Other" } });
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	appView(self, { app: "other.home", title: messages.message("title"), Icon: () => null, View: Other });

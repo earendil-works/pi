@@ -18,16 +18,14 @@ import {
 	contribute,
 	conversationKey,
 	defineFacet,
-	defineInterface,
-	defineThing,
 	isChordError,
-	local,
 	MAIN_CONVERSATION,
 	MachineV1,
 	ModelProviderV1,
 	obj,
 	type P4Principal,
 	type PluginFacet,
+	plugin,
 	type Reference,
 	str,
 	until,
@@ -91,6 +89,8 @@ import {
 	SETTINGS,
 	type WorldOptions,
 } from "./world.ts";
+
+const testNames = plugin("test");
 
 let world: HarnessWorld | undefined;
 
@@ -218,7 +218,7 @@ describe("a worker's first input", () => {
 
 	it("waits for a model provider given while it waited for the settings: its ready, then the settings again", async () => {
 		// Astra's must 1 (review round 5): the give's ready was never asked and the first input ended `no_model`.
-		const Late = defineThing("test.late", { version: 1, ticks: {}, input: obj({}) });
+		const Late = testNames.thing("late", { version: 1, ticks: {}, input: obj({}) });
 		const late = fauxProvider({ provider: LATE, models: [{ id: "m1" }] });
 		const given = Promise.withResolvers<void>();
 		const loaded = Promise.withResolvers<void>();
@@ -276,7 +276,7 @@ describe("a worker's first input", () => {
 
 	it("waits for a model provider given while it waited for the settings, the settings unchanged: its ready", async () => {
 		// The parts changed during the settings wait, nothing else did: readiness goes round for the parts alone.
-		const Late = defineThing("test.late", { version: 1, ticks: {}, input: obj({}) });
+		const Late = testNames.thing("late", { version: 1, ticks: {}, input: obj({}) });
 		const late = fauxProvider({ provider: LATE, models: [{ id: "m1" }] });
 		const given = Promise.withResolvers<void>();
 		const loaded = Promise.withResolvers<void>();
@@ -405,7 +405,7 @@ describe("a worker's first input", () => {
 
 describe("a submit", () => {
 	it("asks the parts' readiness again when the settings change while it waits, and waits for that one", async () => {
-		const Slow = defineThing("test.slow", { version: 1, ticks: {}, input: obj({}) });
+		const Slow = testNames.thing("slow", { version: 1, ticks: {}, input: obj({}) });
 		const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
 		const asked = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
 		let readies = 0;
@@ -562,7 +562,7 @@ describe("busy", () => {
 
 describe("interface-wide parts", () => {
 	it("are called with the things the holding lists at their slot, installed under it, called again with none once the holding drops them", async () => {
-		const Gadget = defineInterface("test.gadget", { version: 1, ticks: {} });
+		const Gadget = testNames.interface("gadget", { version: 1, ticks: {} });
 		const seen: (readonly string[])[] = [];
 		const gadgets = defineFacet((_host, self) =>
 			thingHarness(self, Gadget, (things) => {
@@ -743,7 +743,7 @@ describe("the session's work ended", () => {
 			const entered = Promise.withResolvers<void>();
 			const cancelled = Promise.withResolvers<void>();
 			const cleanup = Promise.withResolvers<void>();
-			const Echo = defineThing("test.echo", { version: 1, ticks: {}, input: obj({}) });
+			const Echo = testNames.thing("echo", { version: 1, ticks: {}, input: obj({}) });
 			const echo = defineTool({
 				name: "echo_call",
 				description: "Records a call.",
@@ -817,7 +817,7 @@ describe("the session's work ended", () => {
 
 	// Astra, ERNDL-1250 worker-end recheck: the end step and the harness's own close each stopped a part's `again`.
 	it("ends a running part effect at the end and stops each part's again subscription once", async () => {
-		const Effects = defineThing("test.effects", { version: 1, ticks: {}, input: obj({}) });
+		const Effects = testNames.thing("effects", { version: 1, ticks: {}, input: obj({}) });
 		const started = Promise.withResolvers<void>();
 		const cancelled = Promise.withResolvers<void>();
 		const finish = Promise.withResolvers<void>();
@@ -862,7 +862,7 @@ describe("the session's work ended", () => {
 	// Astra, ERNDL-1250 worker-end recheck: a worker whose session had ended before it started still started a part's
 	// effect (a part's migration) on that harness.
 	it("starts no part effect when the work has ended before the harness opened", async () => {
-		const Effects = defineThing("test.effects", { version: 1, ticks: {}, input: obj({}) });
+		const Effects = testNames.thing("effects", { version: 1, ticks: {}, input: obj({}) });
 		let calls = 0;
 		world = await harnessWorld(context, {
 			settings: { ...SETTINGS, ended: true },
@@ -950,7 +950,7 @@ describe("the session's work ended", () => {
 });
 
 /** A tool that returns a 3000x2000 PNG (and a damaged one). */
-const Screens = defineThing("test.screens", { version: 1, ticks: {}, input: obj({}) });
+const Screens = testNames.thing("screens", { version: 1, ticks: {}, input: obj({}) });
 const shot = defineTool({
 	name: "screens_shot",
 	direct: true,
@@ -1096,7 +1096,7 @@ async function fittedImage(conversation: Conversation, name: string): Promise<bo
 }
 
 /** A kind whose part gives `guard_run` always and, while one of its things is held, a gate that blocks it. */
-const Guard = defineThing("test.guard", { version: 1, ticks: {}, input: obj({}) });
+const Guard = testNames.thing("guard", { version: 1, ticks: {}, input: obj({}) });
 const guardRun = defineTool({
 	name: "guard_run",
 	direct: true,
@@ -1110,7 +1110,7 @@ const GUARD_HOOKS = [
 ];
 
 /** Target §12's gate, given by a deploy kind's part: a risky `bash` call waits for a person's answer. */
-const Deploy = defineThing("test.deploy", { version: 1, ticks: {}, input: obj({}) });
+const Deploy = testNames.thing("deploy", { version: 1, ticks: {}, input: obj({}) });
 const Approval = defineSignal({ name: "approvals.decision", version: 1, schema: obj({ allow: bool() }) });
 const DAY = 24 * 60 * 60 * 1000;
 const isRisky = (args: Record<string, unknown>) => String(args.command).startsWith("rm ");
@@ -1234,7 +1234,7 @@ describe("a kind's hooks", () => {
 	});
 
 	it("fit an image a kind's afterTool returns, as every other tool result's", async () => {
-		const Shots = defineThing("test.shots", { version: 1, ticks: {}, input: obj({}) });
+		const Shots = testNames.thing("shots", { version: 1, ticks: {}, input: obj({}) });
 		const plain = defineTool({
 			name: "shots_plain",
 			direct: true,
@@ -1378,7 +1378,7 @@ describe("a kind's hooks", () => {
 		const reported: string[] = [];
 		mock.method(console, "error", (...args: unknown[]) => void reported.push(args.join(" ")));
 		try {
-			const Broken = defineThing("test.broken", { version: 1, ticks: {}, input: obj({}) });
+			const Broken = testNames.thing("broken", { version: 1, ticks: {}, input: obj({}) });
 			const hooks = [
 				hook(ToolTask, {
 					afterTool: () => {
@@ -1431,7 +1431,7 @@ describe("a kind's hooks", () => {
 });
 
 /** A kind whose part gives one tool, `tools_run`. */
-const Tools = defineThing("test.tools", { version: 1, ticks: {}, input: obj({}) });
+const Tools = testNames.thing("tools", { version: 1, ticks: {}, input: obj({}) });
 
 /** How often the `Tools` facet's setup ran: each run (a load, a reload) is a new version of its code. */
 let generation = 0;
@@ -1566,7 +1566,7 @@ describe("reloads while in use", () => {
 
 describe("a tool's Chord calls", () => {
 	it("run as the session's worker: every phase context carries the worker's host", async () => {
-		const Who = defineThing("test.who", { version: 1, ticks: {}, input: obj({}) });
+		const Who = testNames.thing("who", { version: 1, ticks: {}, input: obj({}) });
 		const who = defineTool({
 			name: "who_am_i",
 			direct: true,
@@ -1678,7 +1678,7 @@ describe("the ready bound", () => {
 		async () => {
 			const reported: string[] = [];
 			mock.method(console, "error", (...args: unknown[]) => void reported.push(args.join(" ")));
-			const Stuck = defineThing("test.stuck", { version: 1, ticks: {}, input: obj({}) });
+			const Stuck = testNames.thing("stuck", { version: 1, ticks: {}, input: obj({}) });
 			const effect = Promise.withResolvers<void>();
 			world = await harnessWorld(context, {
 				holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Stuck.name]: [] }),
@@ -1714,7 +1714,7 @@ describe("the ready bound", () => {
 	);
 
 	it("rejects at once when the caller cancels, whatever a part's effect does", async () => {
-		const Stuck = defineThing("test.stuck", { version: 1, ticks: {}, input: obj({}) });
+		const Stuck = testNames.thing("stuck", { version: 1, ticks: {}, input: obj({}) });
 		const effect = Promise.withResolvers<void>();
 		world = await harnessWorld(context, {
 			holding: holdingOf({ [Stuck.name]: [] }),
@@ -1743,7 +1743,7 @@ describe("the ready bound", () => {
 	});
 
 	it("waits for the holding's current value: one published during the wait is waited for too", async () => {
-		const Part = defineThing("test.part", { version: 1, ticks: {}, input: obj({}) });
+		const Part = testNames.thing("part", { version: 1, ticks: {}, input: obj({}) });
 		const first = Promise.withResolvers<void>();
 		const second = Promise.withResolvers<void>();
 		const updated = Promise.withResolvers<void>();
@@ -1777,8 +1777,8 @@ describe("the ready bound", () => {
 
 	it("waits for a kind a holding applied during the wait gives: its new part's ready before resume", async () => {
 		// Astra's repro (review round 2), with the parts' wait in the place of the settings drain.
-		const First = defineThing("test.first", { version: 1, ticks: {}, input: obj({}) });
-		const Gate = defineThing("test.gate", { version: 1, ticks: {}, input: obj({}) });
+		const First = testNames.thing("first", { version: 1, ticks: {}, input: obj({}) });
+		const Gate = testNames.thing("gate", { version: 1, ticks: {}, input: obj({}) });
 		const first = Promise.withResolvers<void>();
 		const gate = Promise.withResolvers<void>();
 		const given = Promise.withResolvers<void>();
@@ -1813,8 +1813,8 @@ describe("the ready bound", () => {
 	});
 
 	it("isolates a part whose ready fails: another part's effect is still waited for", async () => {
-		const Bad = defineThing("test.bad", { version: 1, ticks: {}, input: obj({}) });
-		const Slow = defineThing("test.slow", { version: 1, ticks: {}, input: obj({}) });
+		const Bad = testNames.thing("bad", { version: 1, ticks: {}, input: obj({}) });
+		const Slow = testNames.thing("slow", { version: 1, ticks: {}, input: obj({}) });
 		const entered = Promise.withResolvers<void>();
 		const done = Promise.withResolvers<void>();
 		world = await harnessWorld(context, {
@@ -1947,16 +1947,16 @@ describe("the runner's idle stop", () => {
 });
 
 /** A source a part follows (`againWhen`): a writable of a host-lifetime object, served on the test worker. */
-const Source = local("test.source", { version: 1, params: {}, members: {} });
+const Source = testNames.local("source", { version: 1, params: {}, members: {} });
 
 /** A kind whose part follows `Source` and holds it through the session. */
-const Followed = defineThing("test.followed", { version: 1, ticks: {}, input: obj({}) });
+const Followed = testNames.thing("followed", { version: 1, ticks: {}, input: obj({}) });
 
 describe("GC", () => {
 	for (const hang of ["effect", "ready"] as const) {
 		it(`lets go of cancelled submits at once, while the ${hang} they waited for still runs`, async () => {
 			// Astra's repros (review rounds 2 and 3): a hanging effect, a part's shared `ready: () => loading`.
-			const Hang = defineThing("test.hang", { version: 1, ticks: {}, input: obj({}) });
+			const Hang = testNames.thing("hang", { version: 1, ticks: {}, input: obj({}) });
 			const loading = Promise.withResolvers<void>();
 			const started = Promise.withResolvers<void>();
 			const waits = async () => {
@@ -2091,7 +2091,7 @@ describe("GC", () => {
 	});
 
 	it("ends a hold a part made with its give's ready context once that give ends (the part given again)", async () => {
-		const Keeper = defineThing("test.keeper", { version: 1, ticks: {}, input: obj({}) });
+		const Keeper = testNames.thing("keeper", { version: 1, ticks: {}, input: obj({}) });
 		const holds: Reference<typeof Source>[] = [];
 		const keeper = {
 			name: "test.keeper",
@@ -2145,7 +2145,7 @@ describe("GC", () => {
 
 describe("a withdrawn holding", () => {
 	it("uninstalls the kinds and stops their watches when the holding's plugin goes", async () => {
-		const Leased = defineThing("test.leased", { version: 1, ticks: {}, input: obj({}) });
+		const Leased = testNames.thing("leased", { version: 1, ticks: {}, input: obj({}) });
 		let stops = 0;
 		let session: HarnessSession | undefined;
 		world = await harnessWorld(context, {
@@ -2198,7 +2198,7 @@ describe("the models", () => {
 
 	it("changes a running conversation's model only once the models have it: its next request uses it", async () => {
 		// Astra's must 2 (review round 4): an on-demand model configured before it existed failed `no_model`.
-		const Late = defineThing("test.late", { version: 1, ticks: {}, input: obj({}) });
+		const Late = testNames.thing("late", { version: 1, ticks: {}, input: obj({}) });
 		const paused = Promise.withResolvers<void>();
 		const resume = Promise.withResolvers<void>();
 		const pause = defineTool({
@@ -2263,7 +2263,7 @@ describe("the models", () => {
 		it(`never writes a choice withdrawn ${offered ? "after" : "before"} its model was offered while a follow was held up`, async () => {
 			// Astra's must 2 of review round 5 and must 1 of round 6: a follow held up behind another write wrote a choice
 			// a newer row had withdrawn (and, in round 6, whose definition was gone): the next request ended `no_model`.
-			const Late = defineThing("test.late", { version: 1, ticks: {}, input: obj({}) });
+			const Late = testNames.thing("late", { version: 1, ticks: {}, input: obj({}) });
 			const late = fauxProvider({ provider: LATE, models: [{ id: "b" }] });
 			let given = offered;
 			let refresh: (() => void) | undefined;
@@ -2372,7 +2372,7 @@ describe("the models", () => {
 	it("writes nothing of a pass whose choice is withdrawn while it stages its writes", async () => {
 		// Astra's must 2 (review round 8): the pair was checked before staging; a withdrawal during it still committed B,
 		// and the next request ended `no_model` though m1 was there.
-		const Late = defineThing("test.late", { version: 1, ticks: {}, input: obj({}) });
+		const Late = testNames.thing("late", { version: 1, ticks: {}, input: obj({}) });
 		const late = fauxProvider({ provider: LATE, models: [{ id: "b" }] });
 		let given = true;
 		let refresh: (() => void) | undefined;
@@ -2502,7 +2502,7 @@ describe("the models", () => {
 
 	it("looks up no model at a submit while the settings and models stay as the follower reconciled them", async () => {
 		// Astra's should (review round 6): each submit looked up every waiting choice, here 32 for another provider.
-		const Lookups = defineThing("test.lookups", { version: 1, ticks: {}, input: obj({}) });
+		const Lookups = testNames.thing("lookups", { version: 1, ticks: {}, input: obj({}) });
 		const provider = fauxProvider({ provider: LATE, models: [{ id: "else" }] }).provider;
 		let lookups = 0;
 		const counted = {
@@ -2599,7 +2599,7 @@ describe("the models", () => {
 
 	it("leaves a running stream its Models when the providers change", async () => {
 		// A kind given in the same apply as the model provider: once it is given again, so is the model provider's part.
-		const Probe = defineThing("test.probe", { version: 1, ticks: {}, input: obj({}) });
+		const Probe = testNames.thing("probe", { version: 1, ticks: {}, input: obj({}) });
 		const given: number[] = [];
 		world = await harnessWorld(context, {
 			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Probe.name]: [] }),
@@ -2680,7 +2680,7 @@ describe("Durable's run settings", () => {
 
 describe("a tool's environment", () => {
 	it("is none where no kind gives one: Durable's tools answer an error result", async () => {
-		const Files = defineThing("test.files", { version: 1, ticks: {}, input: obj({}) });
+		const Files = testNames.thing("files", { version: 1, ticks: {}, input: obj({}) });
 		const read = createCodingTools().tools!.find(({ name }) => name === "read")!;
 		world = await harnessWorld(context, {
 			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Files.name]: [] }),

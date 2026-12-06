@@ -114,9 +114,19 @@ describe("the grid store", () => {
  * a user-root plugin the case applies).
  */
 const GRID_PROBE = `import { useState } from "react";
-import { defineFacet, defineMessages, Translations } from "@earendil-works/p4/v1";
-import { appView, FolderIcon, useStoredGrid } from "@earendil-works/p4/v1/web";
-const messages = defineMessages("grid-probe", { en: { grid: "Grid" } });
+import {
+	defineFacet,
+	plugin,
+	Translations,
+} from "@earendil-works/p4/v1";
+import {
+	appView,
+	FolderIcon,
+	useStoredGrid,
+} from "@earendil-works/p4/v1/web";
+
+const gridProbePlugin = plugin("grid-probe");
+const messages = gridProbePlugin.messages({ en: { grid: "Grid" } });
 function View() {
 	const [key, setKey] = useState("A");
 	const [grid, write] = useStoredGrid(key, { parse: (value) => value, initial: "empty" });

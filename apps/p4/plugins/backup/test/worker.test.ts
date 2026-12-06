@@ -19,16 +19,14 @@ import {
 	BACKGROUND_CONTEXT as context,
 	contribute,
 	defineFacet,
-	defineTable,
 	INPUT_ENTRY,
 	int,
-	local,
 	method,
 	nul,
 	obj,
 	type P4Principal,
 	type PluginFacet,
-	remote,
+	plugin,
 	Server,
 	union,
 } from "@earendil-works/p4/v1";
@@ -39,6 +37,8 @@ import { BackupStatus, BackupTargetId, type DeviceId, SessionBackup } from "../c
 import { MAX_PAUSE_MS } from "../pause.ts";
 import { followUrgent, isUrgentCommit } from "../worker.ts";
 
+const backupTestPlugin = plugin("backup-test");
+
 /** Two targets' ids: the backup's own brand, made here for the test. */
 const T1 = "t1" as BackupTargetId;
 const T2 = "t2" as BackupTargetId;
@@ -47,7 +47,7 @@ const T2 = "t2" as BackupTargetId;
 const PLUGIN = fileURLToPath(new URL("../", import.meta.url));
 
 /** The test's switch on the stand-in server: what `SessionBackup` shows, and what the worker reported. */
-const Switch = remote("backup-test.switch", {
+const Switch = backupTestPlugin.remote("switch", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
@@ -59,7 +59,7 @@ const Switch = remote("backup-test.switch", {
 });
 
 /** Where the stand-in keeps what the switch sets and what the worker reported. */
-const Value = local("backup-test.value", {
+const Value = backupTestPlugin.local("value", {
 	version: 1,
 	params: {},
 	members: {
@@ -147,10 +147,10 @@ const standIn = defineFacet((host) => {
 });
 
 /** A table on the worker the test writes: one row per commit of the session's store. */
-const Rows = defineTable("backup-test.rows", { version: 1, columns: { n: int() }, key: ["n"] });
+const Rows = backupTestPlugin.table("rows", { version: 1, columns: { n: int() }, key: ["n"] });
 
 /** The object owning `Rows` on the worker: `add` commits one row. */
-const Writer = local("backup-test.writer", { version: 1, params: {}, members: { add: method(int()) } });
+const Writer = backupTestPlugin.local("writer", { version: 1, params: {}, members: { add: method(int()) } });
 
 /**
  * The worker's stubs: `Writer`, and the harness plugin's `SessionHarness` with no harness open (as before it opens).

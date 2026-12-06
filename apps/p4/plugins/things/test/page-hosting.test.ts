@@ -41,8 +41,12 @@ async function applied(page: OpenedPage, edit: () => Promise<void>): Promise<voi
 }
 
 /** A user plugin's app anchored to `test-app.other` (it draws a marker of its own). */
-const OTHER_APP = `import { defineFacet } from "@earendil-works/p4/v1";
-import { appView } from "@earendil-works/p4/v1/web";
+const OTHER_APP = `import {
+	defineFacet,
+} from "@earendil-works/p4/v1";
+import {
+	appView,
+} from "@earendil-works/p4/v1/web";
 import { createElement } from "react";
 export default defineFacet((_host, self) => {
 	appView(self, {
@@ -56,9 +60,17 @@ export default defineFacet((_host, self) => {
 `;
 
 /** A user plugin installing a workspace kind no view names, its server facet only (no look on the page). */
-const LATER_KIND = `import { defineFacet, defineWorkspace, obj } from "@earendil-works/p4/v1";
-import { workspaceServer } from "@earendil-works/p4/v1/server";
-const Later = defineWorkspace("later.kind", { leaf: false, makers: "people", input: obj({}) });
+const LATER_KIND = `import {
+	defineFacet,
+	plugin,
+	obj,
+} from "@earendil-works/p4/v1";
+import {
+	workspaceServer,
+} from "@earendil-works/p4/v1/server";
+
+const laterPlugin = plugin("later");
+const Later = laterPlugin.workspace("kind", { leaf: false, makers: "people", input: obj({}) });
 export default defineFacet((host) => {
 	workspaceServer(host, Later, {});
 });

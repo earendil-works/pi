@@ -19,6 +19,7 @@ import {
 	obj,
 	type P4Principal,
 	type PluginFacet,
+	plugin,
 	type Reference,
 	type ThingId,
 	type ThingOrWorkspaceId,
@@ -33,9 +34,10 @@ import { Gives, ThingsStore } from "../contract.server.ts";
 import { AGENTS_CALLER, callerKeyOf, type Source } from "../contract.ts";
 import { NO_PARENT } from "../tables.ts";
 import { workspaceServer } from "../thing-server.ts";
-import { defineWorkspace } from "../workspace.ts";
 import { Board, Defaults, FIXED_FACET, resetFixed, TestArea, TestCrew, TestLeaf, TestRoom } from "./kinds.ts";
 import { type World, world } from "./world.ts";
+
+const testNames = plugin("test");
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
@@ -516,7 +518,7 @@ describe("the pre-move report", () => {
 
 	// Opus, ERNDL-1343 round 1: a workspace of a kind no plugin registers can't move (`notMovedHere`), never a TypeError.
 	it("refuses a workspace of a kind no plugin registers now", async () => {
-		const Gone = defineWorkspace("test.gone-kind", { leaf: false, makers: "anyone", input: obj({}) });
+		const Gone = testNames.workspace("gone-kind", { leaf: false, makers: "anyone", input: obj({}) });
 		const gone = defineFacet((host) => workspaceServer(host, Gone, {}));
 		await w.close(context);
 		w = await world(context, [REFERENCES, FIXED_FACET, { name: "test-gone-kind", facet: gone }]);

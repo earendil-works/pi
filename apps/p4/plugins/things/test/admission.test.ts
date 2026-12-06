@@ -20,10 +20,10 @@ import {
 	createHost,
 	defineFacet,
 	isChordError,
-	local,
 	memoryLinkPair,
 	method,
 	type P4Principal,
+	plugin,
 	type Reference,
 	type ThingId,
 	until,
@@ -33,12 +33,14 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { collected, eventually, within } from "../../../test/until.ts";
 import { type AccessHandle, AccessHandles, Gives, ThingsStore } from "../contract.server.ts";
 import { callerKeyOf, type Party, type Source } from "../contract.ts";
-import { defineThing } from "../kind.ts";
+import { thingsPlugin } from "../plugin.ts";
 import { NO_PARENT } from "../tables.ts";
 import { thingServer } from "../thing-server.ts";
 import { DEVICE_BUILDS, DEVICES, Local, NO_REMOTE, REMOTE, Remote } from "./devices.ts";
 import { BOARD, BOARD_PLUGIN, Board, BUILDS, boardFacet, GATE } from "./kinds.ts";
 import { type World, world } from "./world.ts";
+
+const testNames = plugin("test");
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
@@ -171,7 +173,7 @@ describe("a thing held by a person or an agent", () => {
 
 	it("a thing of another kind is denied, whatever its ticks are named (an id held under the wrong contract)", async () => {
 		const label = (key: string) => ({ namespace: "test", key, params: [] });
-		const Other = defineThing("test.other", {
+		const Other = testNames.thing("other", {
 			version: 1,
 			methods: { doDraw: method() },
 			ticks: { draw: { label: label("draw"), gives: ["doDraw"] } },
@@ -282,11 +284,11 @@ describe("counted work", () => {
 		await put(pi, { kind: "person", person: ada.person });
 		const things: ThingId[] = [];
 		for (let i = 0; i < 40; i++) things.push(await board(pi));
-		const [attaches, runs] = [w.count("things.world.attaches"), w.count("chord.query.runs")];
+		const [attaches, runs] = [w.count(thingsPlugin.id("world-attaches")), w.count("chord.query.runs")];
 		await as(ada, async (ctx) => {
 			for (const thing of things) await ctx.get(Board.contract, { workspace: pi, thing });
 		});
-		assert.equal(w.count("things.world.attaches") - attaches, 1);
+		assert.equal(w.count(thingsPlugin.id("world-attaches")) - attaches, 1);
 		assert.equal(w.count("chord.query.runs") - runs, 0);
 	});
 
@@ -297,20 +299,20 @@ describe("counted work", () => {
 		// The store's next object starts with nothing computed.
 		await w.reload("@earendil-works/p4-things", context);
 		const runs = w.count("chord.query.runs");
-		const computes = w.count("things.world.computes");
+		const computes = w.count(thingsPlugin.id("world-computes"));
 		const gives = await w.host.get(
 			Gives,
 			{ workspace: at, callerKey: callerKeyOf({ kind: "person", person: ada.person }) },
 			context,
 		);
 		assert.equal(w.count("chord.query.runs") - runs, 0);
-		assert.equal(w.count("things.world.computes") - computes, 5);
+		assert.equal(w.count(thingsPlugin.id("world-computes")) - computes, 5);
 		const again = await w.host.get(
 			Gives,
 			{ workspace: pi, callerKey: callerKeyOf({ kind: "person", person: ada.person }) },
 			context,
 		);
-		assert.equal(w.count("things.world.computes") - computes, 5);
+		assert.equal(w.count(thingsPlugin.id("world-computes")) - computes, 5);
 		gives.release();
 		again.release();
 	});
@@ -323,10 +325,10 @@ describe("counted work", () => {
 			w.host.hold(Gives, { workspace, callerKey: callerKeyOf({ kind: "person", person: ada.person }) }, context),
 		);
 		for (const ref of held) await until(ref.state, (state) => state.kind === "live", within("live", context));
-		const [asks, computes] = [w.count("things.world.asks"), w.count("things.world.computes")];
+		const [asks, computes] = [w.count(thingsPlugin.id("world-asks")), w.count(thingsPlugin.id("world-computes"))];
 		await put(team, { kind: "person", person: ada.person });
-		assert.equal(w.count("things.world.asks") - asks, 1);
-		assert.equal(w.count("things.world.computes") - computes, 1);
+		assert.equal(w.count(thingsPlugin.id("world-asks")) - asks, 1);
+		assert.equal(w.count(thingsPlugin.id("world-computes")) - computes, 1);
 		for (const ref of held) ref.release();
 	});
 });
@@ -461,7 +463,7 @@ describe("reloads while things are held", () => {
 const seen: WeakRef<AccessHandle>[] = [];
 
 /** A test object that records every handle `AccessHandles` composes to. */
-const Watcher = local("test.handles", { version: 1, params: {}, members: {} });
+const Watcher = testNames.local("handles", { version: 1, params: {}, members: {} });
 
 describe("caches and handles", () => {
 	it("a released Gives keeps no watcher: its last answers are collected", async () => {

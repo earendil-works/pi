@@ -7,22 +7,23 @@ import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
-	defineTable,
 	int,
-	local,
 	method,
 	openStore,
 	type P4Principal,
 	type PluginFacet,
+	plugin,
 	Server,
 	sqliteBackend,
 } from "@earendil-works/p4/v1";
 
+const backupTestPlugin = plugin("backup-test");
+
 /** A table the test writes: one row per commit. */
-const Rows = defineTable("backup-test.rows", { version: 1, columns: { n: int() }, key: ["n"] });
+const Rows = backupTestPlugin.table("rows", { version: 1, columns: { n: int() }, key: ["n"] });
 
 /** The object owning `Rows`: `add` commits one row. */
-const Writer = local("backup-test.writer", { version: 1, params: {}, members: { add: method(int()) } });
+const Writer = backupTestPlugin.local("writer", { version: 1, params: {}, members: { add: method(int()) } });
 
 /**
  * A store with its outbox on and a writer of `Rows`, with `more` facets beside it: `add` commits one row; `close`

@@ -36,7 +36,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
-import { BACKGROUND_CONTEXT as context, defineThing, type TableItem } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, plugin, type TableItem } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	createRegistry,
@@ -55,6 +55,8 @@ import { benchCommand, Fleet } from "./support/fleet.ts";
 import { SAMPLE_MS, settled, ussByMapping, workerBudget } from "./support/memory.ts";
 import { benchResults, failOverBudget } from "./support/result.ts";
 import { startStub } from "./support/stub.ts";
+
+const benchPlugin = plugin("bench");
 
 /** The apply rows' holding: applied with kind 0's grant `grant` (0: 3 ticks, 1: 2), the rest unchanged. */
 type Holding = { apply(grant: number): void; publications(): number };
@@ -118,9 +120,9 @@ function holding(kinds: number): Holding {
 	);
 	const table = new Map(
 		Array.from({ length: kinds }, (_, i): [string, TableItem<ThingHarness>] => {
-			const kind = `bench.k${i}`;
+			const kind = benchPlugin.id(`k${i}`);
 			const part = (things: readonly HeldThing[]) => ({ tools: toolsOf(kind, things) });
-			const { info } = defineThing(kind, { version: 1, ticks: {} });
+			const { info } = benchPlugin.thing(`k${i}`, { version: 1, ticks: {} });
 			return [info.name, { value: { kind: info.name, info, part }, plugin: "bench" }];
 		}),
 	);

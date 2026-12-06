@@ -175,7 +175,7 @@ export class PendingMakesRun {
 			},
 			finish: async (outcome, tx) => {
 				if (outcome.kind === "done") return;
-				this.#store.count("things.making.abandoned");
+				this.#store.count(thingsPlugin.id("making-abandoned"));
 				// Cut off by a crash or a stop: a make that committed meanwhile stands (its `made` is its own job); one that
 				// did not, never will, and its kind's `deleted` runs.
 				const { thing, kind } = outcome.args;
@@ -198,7 +198,7 @@ export class PendingMakesRun {
 							await this.#madeOnce(args, once);
 						} finally {
 							// Counted once a try is over, whatever it ended in: what a wait for one more try waits for.
-							once.telemetry.metrics?.counter("things.made.tries").add(1);
+							once.telemetry.metrics?.counter(thingsPlugin.id("made-tries")).add(1);
 						}
 					},
 					ctx,
@@ -365,7 +365,7 @@ export class PendingMakesRun {
 	 * a test (and an operator) can see of a run that waits.
 	 */
 	#waiting<T>(wait: () => Promise<T>, ctx: Ctx<P4Principal>): Promise<T> {
-		ctx.telemetry.metrics?.counter("things.made.waits").add(1);
+		ctx.telemetry.metrics?.counter(thingsPlugin.id("made-waits")).add(1);
 		return wait();
 	}
 

@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	defineThing,
 	NO_TIME,
 	type Provider,
 	type Reference,
@@ -21,6 +20,7 @@ import { eventually } from "../../../test/until.ts";
 import { ModelProviderStore } from "../contract.server.ts";
 import { flowOf, ModelProviderInput, ModelProviderV1, type ProviderId } from "../contract.ts";
 import { serveBuiltInKind } from "../model-provider.ts";
+import { providersPlugin } from "../plugin.ts";
 import { own } from "./own-ids.ts";
 import {
 	type Person,
@@ -31,7 +31,7 @@ import {
 } from "./server-world.ts";
 import { workerWorld } from "./worker-world.ts";
 
-const Kind = defineThing("providers.test-oauth", {
+const Kind = providersPlugin.thing("test-oauth", {
 	implements: ModelProviderV1,
 	version: 1,
 	makers: "people",

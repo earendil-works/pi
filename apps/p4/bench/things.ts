@@ -43,10 +43,8 @@ import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
-	defineThing,
 	type GroupId,
 	type Host,
-	local,
 	memoryLinkPair,
 	method,
 	obj,
@@ -57,6 +55,7 @@ import {
 	type PersonId,
 	PickerList,
 	type PluginName,
+	plugin,
 	type Reference,
 	Server,
 	type SessionId,
@@ -74,6 +73,7 @@ import type { Caller, CleanupSource, ManagedBy, Party, Source } from "../plugins
 import { callerKeyOf, sessionOf } from "../plugins/things/contract.ts";
 import { Group } from "../plugins/things/group.ts";
 import { MAKE_ANY, mayMake } from "../plugins/things/makes.ts";
+import { thingsPlugin } from "../plugins/things/plugin.ts";
 import thingsServer from "../plugins/things/server.ts";
 import { NO_PARENT } from "../plugins/things/tables.ts";
 import {
@@ -89,8 +89,10 @@ import {
 import { BOARD, BOARD_PLUGIN, Board } from "../plugins/things/test/kinds.ts";
 import { RUNTIME, signOutsStub } from "../plugins/things/test/world.ts";
 import { thingServer, workspaceServer } from "../plugins/things/thing-server.ts";
-import { defineWorkspace, Workspace } from "../plugins/things/workspace.ts";
+import { Workspace } from "../plugins/things/workspace.ts";
 import { benchResults, type Threshold } from "./support/result.ts";
+
+const benchPlugin = plugin("bench");
 
 /** A tick's label in the bench. */
 const LABEL = { namespace: "bench", key: "tick", params: [] };
@@ -327,7 +329,7 @@ function runOf(side: SideName, telemetry: "none" | "recorded"): Samples {
 }
 
 /** The baseline's bare kind: the board's members and ticks under another name (the same reference to hold). */
-const Bare = defineThing("bench.bare", {
+const Bare = benchPlugin.thing("bare", {
 	version: 1,
 	state: { title: str(), notes: obj({ text: str() }) },
 	methods: {
@@ -349,7 +351,7 @@ const Bare = defineThing("bench.bare", {
 });
 
 /** The baseline's shared object per thing. */
-const Shared = local("bench.shared", { version: 1, params: { thing: ThingId }, members: { title: str() } });
+const Shared = benchPlugin.local("shared", { version: 1, params: { thing: ThingId }, members: { title: str() } });
 
 /**
  * The baseline's admission: Read, what every p4 holder of the seed gets (the board's default ticks; each side asserts
@@ -383,7 +385,7 @@ const bareFacet = defineFacet((host) => {
  * The remote device's merged members and ticks as a plain kind: the implementing kind's holder's like-for-like control
  * (the same granted members, built the same way, its address in the same store; no interface).
  */
-const DeviceTwin = defineThing("bench.device-twin", {
+const DeviceTwin = benchPlugin.thing("device-twin", {
 	version: 1,
 	makers: "people",
 	state: { status: oneOf("ready", "unavailable"), address: str() },
@@ -420,7 +422,7 @@ const TWIN = {
  * A session's shape (target §8, §9): a leaf with its named agent party, made with one fixed board (as a session with
  * its agent thing), in its own commit.
  */
-const BenchSession = defineWorkspace("bench.session", {
+const BenchSession = benchPlugin.workspace("session", {
 	leaf: true,
 	agent: true,
 	makers: "anyone",
@@ -431,7 +433,7 @@ const BenchSession = defineWorkspace("bench.session", {
  * The same shape, its `making` naming no thing: both sides pay the workspace's `making` and its job, so what the
  * fixed board adds to the commit is the difference.
  */
-const BenchBareSession = defineWorkspace("bench.bare-session", {
+const BenchBareSession = benchPlugin.workspace("bare-session", {
 	leaf: true,
 	agent: true,
 	makers: "anyone",
@@ -439,7 +441,7 @@ const BenchBareSession = defineWorkspace("bench.bare-session", {
 });
 
 /** A further workspace kind, installed while the bench measures a workspace kind registering. */
-const BenchArea = defineWorkspace("bench.area", {
+const BenchArea = benchPlugin.workspace("area", {
 	leaf: false,
 	makers: "anyone",
 	input: obj({}),
@@ -717,13 +719,13 @@ async function changes(
 		holders: readonly Reference<typeof Board.contract>[],
 		done: (ref: Reference<typeof Board.contract>) => boolean,
 	) => {
-		const marks = ["things.store.wait", "things.store.commit", "things.world.flush"].map(counted);
+		const marks = ["things.store.wait", "things.store.commit", thingsPlugin.id("world-flush")].map(counted);
 		const start = performance.now();
 		await side.setTicks(source, [grant]);
 		const write = performance.now() - start;
 		for (const ref of holders) await until(ref.state, (state) => state.kind === "live" && done(ref), context);
 		const last = performance.now() - start;
-		const [wait, commit, adopt] = ["things.store.wait", "things.store.commit", "things.world.flush"].map(
+		const [wait, commit, adopt] = ["things.store.wait", "things.store.commit", thingsPlugin.id("world-flush")].map(
 			(name, i) => counted(name) - marks[i]!,
 		);
 		return { write, last, wait: wait!, commit: commit!, adopt: adopt! };
@@ -1165,7 +1167,7 @@ async function workspaceRows(
 			.map(({ id }) => ({ workspace: id, thing: id, party: { kind: "agents" }, tick: MAKE_ANY, gives: true })),
 	);
 	const flips: number[] = [];
-	const asked = counted("things.world.asks");
+	const asked = counted(thingsPlugin.id("world-asks"));
 	const flipAttempts = counted("chord.objects.attempts");
 	for (let round = 0; round < 10; round++) {
 		const installed = round % 2 === 0;
@@ -1191,7 +1193,7 @@ async function workspaceRows(
 		archivedOf2000WarmMs: warm,
 		...perDepth,
 		workspaceKindFlipLastMs: flips,
-		workspaceKindFlipAsked: (counted("things.world.asks") - asked) / 10,
+		workspaceKindFlipAsked: (counted(thingsPlugin.id("world-asks")) - asked) / 10,
 		workspaceKindFlipAttempts: (counted("chord.objects.attempts") - flipAttempts) / 10,
 	};
 }

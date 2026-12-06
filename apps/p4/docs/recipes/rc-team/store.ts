@@ -1,21 +1,10 @@
 // The team store: the message of the day's text (keyed by its thing) and the install's team settings (one row).
-import {
-	bool,
-	defineTable,
-	eq,
-	type FacetHost,
-	local,
-	method,
-	obj,
-	type P4Principal,
-	queries,
-	query,
-	str,
-} from "@earendil-works/p4/v1";
+import { bool, eq, type FacetHost, method, obj, type P4Principal, queries, query, str } from "@earendil-works/p4/v1";
 import { MotdId } from "./contract.ts";
+import { teamPlugin } from "./plugin.ts";
 
 /** The team plugin's rows, their named queries and every write. */
-export const TeamStore = local("team.store", {
+export const TeamStore = teamPlugin.local("store", {
 	version: 1,
 	params: {},
 	members: {
@@ -29,11 +18,11 @@ export const TeamStore = local("team.store", {
 	},
 });
 
-const Texts = defineTable("team.texts", { version: 1, columns: { motd: MotdId, text: str() }, key: ["motd"] });
+const Texts = teamPlugin.table("texts", { version: 1, columns: { motd: MotdId, text: str() }, key: ["motd"] });
 // The key column was `id` until the typed-ids pass renamed it here in place: a recipe is never installed, so no store
 // holds the old name. A real plugin renames a column with a new version (`evolveTable`) and a test that opens a store
 // the old version wrote (data.md, "The test every change needs").
-const Settings = defineTable("team.settings", {
+const Settings = teamPlugin.table("settings", {
 	version: 1,
 	columns: { slot: str(), quietByDefault: bool() },
 	key: ["slot"],

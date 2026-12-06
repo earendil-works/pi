@@ -8,16 +8,7 @@
 // replace the address in place, and go to a new entry showing the archived fold again (page-wide with
 // `screen=p4.page`), each keeping `w=`. Test code: plain elements.
 
-import {
-	defineFacet,
-	defineThing,
-	type KindName,
-	NotesKind,
-	obj,
-	str,
-	type ThingId,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
+import { defineFacet, type KindName, NotesKind, obj, str, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	KindMake,
 	type ListFrom,
@@ -47,10 +38,11 @@ import {
 	type WholeHold,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
+import { listsProbePlugin } from "./plugin.ts";
 import { ByPlace, Here, Recent } from "./views.ts";
 
 /** A kind registered on the page only, for `KindMake`: its make step asks a title. */
-const Poster = defineThing("lists-probe.poster", {
+const Poster = listsProbePlugin.thing("poster", {
 	version: 1,
 	ticks: { read: { label: { namespace: "test", key: "read", params: [] } } },
 	input: obj({ title: str() }),

@@ -1,12 +1,12 @@
 // Super Admin's piece of the address (target §21, "Super Admin"): after `-`, the focused tab's key and its face, then
 // the hosted view's own piece; or, on a phone, a tree level. A tab is keyed by its target only (`w.<ws>`,
 // `t.<ws>.<thing>`, `p.<ws>.<person>`, `g.<ws>.<group>`, or `plugins`), so View | Settings or another view keeps the
-// tab; its face (`~v.<viewId>` or `~settings`) is written once it is resolved. A key without a face (typed, or just
+// tab; its face (`~v.<viewId>`, the id through `pathName`, or `~settings`) is written once it is resolved. A key without a face (typed, or just
 // opened) is the tab with its face to resolve, which Super Admin writes in place. A phone tree level is
 // `w.<ws>~tree`. Anything else is malformed: the host falls back to no tab with a replace.
 
-import type { GroupId, PersonId, ThingId, ViewId, WorkspaceId } from "@earendil-works/p4/v1";
-import type { PaneId, RouteShape, Target } from "@earendil-works/p4/v1/web";
+import { type GroupId, type PersonId, type ThingId, ViewId, type WorkspaceId } from "@earendil-works/p4/v1";
+import { idOfPath, type PaneId, pathName, type RouteShape, type Target } from "@earendil-works/p4/v1/web";
 
 /** A tab's key: its target (a workspace, a thing, a person or a group as seen from a workspace), or the Plugins tab. */
 export type TabKey = Target | { readonly kind: "plugins" };
@@ -76,9 +76,6 @@ export function tabOf(text: string): TabKey | undefined {
 /** An id's characters (ids are UUIDs; never a `.` or a `~`, which separate the segment's parts). */
 const ID = /^[A-Za-z0-9_-]+$/;
 
-/** A view id's characters (`/v1`'s `VIEW_ID_PATTERN`). */
-const VIEW = /^[a-z0-9][a-z0-9._-]{0,63}$/;
-
 /** One segment as Super Admin's piece, or `undefined` when malformed. */
 function pieceOf(segment: string): Exclude<AdminPiece, undefined> | undefined {
 	const at = segment.indexOf("~");
@@ -93,9 +90,9 @@ function pieceOf(segment: string): Exclude<AdminPiece, undefined> | undefined {
 			? undefined
 			: { kind: "tab", tab, face: { kind: "settings" } };
 	if (!face.startsWith("v.")) return undefined;
-	const view = face.slice(2);
-	// A view id from the address, checked against the pattern: made here.
-	return VIEW.test(view) ? { kind: "tab", tab, face: { kind: "view", view: view as ViewId } } : undefined;
+	// The view id last, after the first `~` (no view id holds one), as `pathName` wrote it.
+	const view = idOfPath(face.slice(2), ViewId);
+	return view === undefined ? undefined : { kind: "tab", tab, face: { kind: "view", view } };
 }
 
 /** Super Admin's piece as its segment. */
@@ -103,5 +100,5 @@ function segmentOf(piece: Exclude<AdminPiece, undefined>): string {
 	if (piece.kind === "level") return `w.${piece.workspace}~tree`;
 	const pane = paneOf(piece.tab);
 	if (piece.face === undefined) return pane;
-	return piece.face.kind === "settings" ? `${pane}~settings` : `${pane}~v.${piece.face.view}`;
+	return piece.face.kind === "settings" ? `${pane}~settings` : `${pane}~v.${pathName(piece.face.view)}`;
 }

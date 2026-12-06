@@ -7,9 +7,11 @@
 // (403). Making the link drops an owner link `p4` asked for before (one at a time). Part of the relay stand-in
 // (`server.ts` says what it is for).
 
-import { defineMessages, type P4Principal, type StoreSelf } from "@earendil-works/p4/v1";
+import { type P4Principal, plugin, type StoreSelf } from "@earendil-works/p4/v1";
 import { type HttpRequest, ServerCommands, SignInProviders } from "@earendil-works/p4/v1/server";
 import { RELAY } from "./admission.ts";
+
+const relayStandInPlugin = plugin("relay-stand-in");
 
 /**
  * The provider's name, and so its route's prefix: `/_p4/sign-in/radius/`, the well-known sign-in URL the Radius shell
@@ -18,7 +20,7 @@ import { RELAY } from "./admission.ts";
 export const PROVIDER = "radius";
 
 /** The stand-in's texts (its provider's title; the sign-ins it leads to are the owner provider's). */
-const messages = defineMessages("relay-stand-in", { en: { title: "Radius relay stand-in" } });
+const messages = relayStandInPlugin.messages({ en: { title: "Radius relay stand-in" } });
 
 /** Contributes the stand-in's sign-in provider on `self`. */
 export function serveSignIn(self: StoreSelf<P4Principal>): void {

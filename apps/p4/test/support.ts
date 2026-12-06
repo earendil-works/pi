@@ -9,7 +9,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { type Context, type Host, type P4Principal, remote, Session, SessionId, str } from "@earendil-works/p4/v1";
+import { type Context, type Host, type P4Principal, plugin, Session, SessionId, str } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { ProbeAgents } from "./plugins/probe/contract.ts";
@@ -157,7 +157,7 @@ export async function childrenOf(pid: number): Promise<{ readonly pid: number; r
 
 /** The contract of a plugin `constantPlugin` writes: one value on a session's worker. */
 export function constantContract(name: string) {
-	return remote(`${name}.${name}`, {
+	return plugin(name).remote(name, {
 		version: 1,
 		params: { session: SessionId },
 		hostAddress: ({ session }) => Session({ session }),
@@ -170,8 +170,15 @@ export function constantContract(name: string) {
  * `constantContract(name)` with `value`: a test writes it again with another value and applies it.
  */
 export function constantPlugin(name: string, value: string): string {
-	return `import { constant, defineFacet, remote, Session, SessionId, str } from "@earendil-works/p4/v1";
-const Constant = remote(${JSON.stringify(`${name}.${name}`)}, {
+	return `import {
+	constant,
+	defineFacet,
+	plugin,
+	Session,
+	SessionId,
+	str,
+} from "@earendil-works/p4/v1";
+const Constant = plugin(${JSON.stringify(name)}).remote(${JSON.stringify(name)}, {
 	version: 1,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),

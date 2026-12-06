@@ -1,6 +1,5 @@
 // The coding app's id and the face that keeps it in an address the app writes (a rail row's, a made session's).
 
-import type { ViewId } from "@earendil-works/p4/v1";
 import type { Face } from "@earendil-works/p4/v1/web";
 import { codingPlugin } from "./plugin.ts";
 

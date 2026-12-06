@@ -11,7 +11,6 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	defineThing,
 	type P4Principal,
 	type PersonId,
 	type Reference,
@@ -24,13 +23,14 @@ import { eventually } from "../../../test/until.ts";
 import { refused } from "../../things/test/kind-server.ts";
 import { ModelProviderStore } from "../contract.server.ts";
 import { BUILT_IN_MODEL_PROVIDERS, flowOf, ModelProviderV1, type ProviderId } from "../contract.ts";
+import { providersPlugin } from "../plugin.ts";
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer, storedProvider } from "./server-world.ts";
 
 /** The Anthropic kind (an API key or OAuth). */
 const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "providers.anthropic")!;
 const OpenAI = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "providers.openai")!;
-const RefusedProvider = defineThing("providers.test-refused", { version: 1, makers: "plugin", ticks: {} });
+const RefusedProvider = providersPlugin.thing("test-refused", { version: 1, makers: "plugin", ticks: {} });
 
 let s: ProvidersServer;
 

@@ -20,6 +20,7 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { collected, within } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
+import { thingsPlugin } from "../plugin.ts";
 import { NO_PARENT } from "../tables.ts";
 import { Workspace } from "../workspace.ts";
 import { refused } from "./kind-server.ts";
@@ -176,12 +177,12 @@ describe("what the archived fold costs", () => {
 		await store.setArchived({ parent: team, workspace: kids, archived: true }, context);
 		await holding(ann.principal, team, async (held, ctx) => {
 			assert.deepEqual(names(held.rows()), ["Kids"]);
-			const reads = w.count("things.world.archived");
+			const reads = w.count(thingsPlugin.id("world-archived"));
 			// Elsewhere: a workspace made, a person put in, a rename.
 			const away = await workspace(other, "Away");
 			await store.putParty({ workspace: away, party: ann.party, source: BY }, context);
 			await store.rename({ thing: other, name: "Elsewhere" }, context);
-			assert.equal(w.count("things.world.archived"), reads);
+			assert.equal(w.count(thingsPlugin.id("world-archived")), reads);
 			// At Team and right below it, what decides no one's presence: a live child made, renamed and reporting its
 			// facts, a thing linked at Team and a tick there, a person put in at a live sibling (Opus, round 8).
 			const live = await workspace(team, "Live");
@@ -205,11 +206,11 @@ describe("what the archived fold costs", () => {
 			);
 			const bo = await person("Bo");
 			await store.putParty({ workspace: live, party: bo.party, source: BY }, context);
-			assert.equal(w.count("things.world.archived"), reads);
+			assert.equal(w.count(thingsPlugin.id("world-archived")), reads);
 			// A child archived right below Team: read again once, after the archive's commit.
 			await store.setArchived({ parent: team, workspace: live, archived: true }, context);
 			await shows(held, ["Kids", "Lively"], ctx);
-			assert.equal(w.count("things.world.archived"), reads + 1);
+			assert.equal(w.count(thingsPlugin.id("world-archived")), reads + 1);
 		});
 	});
 });
@@ -237,13 +238,13 @@ describe("the archived folds, told by the writes that change them (Astra, round 
 		await store.setArchived({ parent: team, workspace: gone, archived: true }, context);
 		await holding(ann.principal, team, async (held) => {
 			assert.deepEqual(names(held.rows()), ["Gone"]);
-			const reads = w.count("things.world.archived");
+			const reads = w.count(thingsPlugin.id("world-archived"));
 			for (let i = 0; i < 8; i++)
 				await store.setFacts(
 					{ row: live, kind: ids.kind("things.plain"), touchedAt: ids.epochMs(123 + i) },
 					context,
 				);
-			assert.equal(w.count("things.world.archived"), reads);
+			assert.equal(w.count(thingsPlugin.id("world-archived")), reads);
 		});
 	});
 
@@ -277,7 +278,7 @@ describe("an archived fold reads once per write that changes it (Astra, round 9)
 		const b = await workspace(team, "B");
 		const ann = await person("Ann", team);
 		await holding(ann.principal, team, async (h, ctx) => {
-			const count = () => w.count("things.world.archived");
+			const count = () => w.count(thingsPlugin.id("world-archived"));
 			let start = count();
 			await store.setArchived({ parent: team, workspace: b, archived: true }, context);
 			await shows(h, ["B"], ctx);
@@ -297,10 +298,10 @@ describe("an archived fold reads once per write that changes it (Astra, round 9)
 		const thing = await store.make({ kind: Board.name, name: "Board", workspace: pi, input: {}, by: BY }, context);
 		await holding(ann.principal, team, async (h) => {
 			assert.deepEqual(names(h.rows()), ["Kid"]);
-			const start = w.count("things.world.archived");
+			const start = w.count(thingsPlugin.id("world-archived"));
 			await store.setSwitch({ workspace: team, item: { kind: "thing", thing }, shown: false }, context);
 			await store.setSwitch({ workspace: team, item: { kind: "thing", thing }, shown: true }, context);
-			assert.equal(w.count("things.world.archived") - start, 0);
+			assert.equal(w.count(thingsPlugin.id("world-archived")) - start, 0);
 		});
 	});
 });

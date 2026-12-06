@@ -19,9 +19,17 @@ import { adminPage, at, PAINTED, press, shows } from "./admin-page.ts";
 const CASE_MS = 90_000;
 
 /** A user-root plugin offering the all-workspace view `wide-probe.wide` (test code), and the same plugin without it. */
-const WIDE = `import { defineFacet, defineMessages, Translations } from "@earendil-works/p4/v1";
-import { workspaceView } from "@earendil-works/p4/v1/web";
-const messages = defineMessages("wide-probe", { en: { wide: "Wide" } });
+const WIDE = `import {
+	defineFacet,
+	plugin,
+	Translations,
+} from "@earendil-works/p4/v1";
+import {
+	workspaceView,
+} from "@earendil-works/p4/v1/web";
+
+const wideProbePlugin = plugin("wide-probe");
+const messages = wideProbePlugin.messages({ en: { wide: "Wide" } });
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	workspaceView(self, {
@@ -31,7 +39,10 @@ export default defineFacet((_host, self) => {
 	});
 });
 `;
-const GONE = `import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n`;
+const GONE = `import {
+	defineFacet,
+} from "@earendil-works/p4/v1";
+\nexport default defineFacet(() => {});\n`;
 
 /** The open tabs' pane ids, as the pane grid shows them. */
 const TABS = `[...document.querySelectorAll("[data-pane-tab]")].map((tab) => tab.dataset.paneTab)`;

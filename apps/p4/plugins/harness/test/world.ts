@@ -19,7 +19,6 @@ import {
 	contribute,
 	createHost,
 	defineFacet,
-	defineThing,
 	type Facet,
 	type Host,
 	type HostError,
@@ -30,6 +29,7 @@ import {
 	openStore,
 	type P4Principal,
 	type PluginFacet,
+	plugin,
 	Session,
 	type SessionId,
 	sqliteBackend,
@@ -58,6 +58,8 @@ import { workerEnding } from "../../../src/worker.ts";
 import thingsWorker from "../../things/worker.ts";
 import harnessWorker from "../worker.ts";
 
+const testNames = plugin("test");
+
 /** The test worker's session. */
 export const SESSION = ids.session("s1");
 
@@ -68,7 +70,7 @@ export const SENDER = { kind: "person", person: ids.person("p1"), name: "Ann" } 
 export const HARNESS: PluginFacet<P4Principal> = { name: "@earendil-works/p4-harness", facet: harnessWorker };
 
 /** The fixture model-provider kind: its part gives the faux provider for the held thing `provider-1`. */
-export const ModelProviderKind = defineThing("test.model-provider", { version: 1, ticks: {}, input: obj({}) });
+export const ModelProviderKind = testNames.thing("model-provider", { version: 1, ticks: {}, input: obj({}) });
 
 /** The fixture's faux provider: the model-provider thing `provider-1` gives it, under the thing's id. */
 export const FAUX = fauxProvider({

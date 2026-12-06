@@ -3,12 +3,13 @@
 // and icon with no view (it opens in its Settings face), and a second view of a person and of a group (beside the test
 // app's one each), so their View menus have two choices.
 
-import { defineFacet, defineMessages, Translations } from "@earendil-works/p4/v1";
+import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { DescriptionIcon, groupView, interfaceViews, personView, thingPage } from "@earendil-works/p4/v1/web";
 import { CardKind, label, ShapeV1, TagKind } from "./contract.ts";
+import { chromeKindsPlugin } from "./plugin.ts";
 
 /** The fixtures' texts. */
-const messages = defineMessages("chrome-kinds", {
+const messages = chromeKindsPlugin.messages({
 	en: {
 		shape: "Shape",
 		use: "Use",

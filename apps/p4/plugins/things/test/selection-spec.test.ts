@@ -11,14 +11,13 @@ import {
 	anyOf,
 	attention,
 	bool,
-	defineMark,
-	defineSelection,
 	defineSummary,
 	int,
 	marked,
 	obj,
 	opt,
 	type ParamsOf,
+	plugin,
 	type Reference,
 	type SelectionList,
 	type SelectionSpec,
@@ -29,9 +28,11 @@ import {
 import { Device } from "./devices.ts";
 import { TestSession } from "./kinds.ts";
 
+const testNames = plugin("test");
+
 const DAY = 24 * 60 * 60 * 1000;
-const Pinned = defineMark("test.pinned", bool(), false);
-const ReadAt = defineMark("test.read-at", int(), 0);
+const Pinned = testNames.mark("pinned", bool(), false);
+const ReadAt = testNames.mark("read-at", int(), 0);
 const Summary = defineSummary({
 	version: 1,
 	schema: obj({ answeredAt: opt(int()), title: opt(str()) }),
@@ -42,7 +43,7 @@ describe("a Selection written with tokens and helpers", () => {
 	it("builds the spec the hand-written data had, field by field", () => {
 		const table: readonly [SelectionSpec, SelectionSpec][] = [
 			[
-				defineSelection("test.sidebar", {
+				testNames.selection("sidebar", {
 					kinds: [TestSession],
 					depth: "here",
 					where: anyOf(
@@ -69,7 +70,7 @@ describe("a Selection written with tokens and helpers", () => {
 				},
 			],
 			[
-				defineSelection("test.devices", {
+				testNames.selection("devices", {
 					kinds: { implementing: Device },
 					depth: "everything",
 					where: allOf(touchedWithin(DAY, "madeAt"), unread(ReadAt, "touchedAt")),
@@ -89,7 +90,7 @@ describe("a Selection written with tokens and helpers", () => {
 				},
 			],
 			[
-				defineSelection("test.all", { kinds: "all", depth: "below", group: "kind", sort: [] }).spec,
+				testNames.selection("all", { kinds: "all", depth: "below", group: "kind", sort: [] }).spec,
 				{ rows: { kind: "all" }, depth: "below", group: "kind", sort: [] },
 			],
 		];
@@ -104,7 +105,7 @@ describe("a Selection written with tokens and helpers", () => {
 
 	it("has no `keep` and no `kept` condition", () => {
 		// @ts-expect-error: a Selection keeps nothing by id; the page merges its open rows itself.
-		const kept = () => defineSelection("test.kept", { kinds: "all", depth: "here", where: { op: "kept" }, sort: [] });
+		const kept = () => testNames.selection("kept", { kinds: "all", depth: "here", where: { op: "kept" }, sort: [] });
 		assert.throws(kept);
 		// A screen's list has `more`, no `keep`; no `since`, as a member or a param: time windows age rows out in the
 		// World (a type test: `true` would not type-check).
@@ -114,14 +115,10 @@ describe("a Selection written with tokens and helpers", () => {
 		assert.deepEqual([keep, since, sinceParam], [false, false, false]);
 	});
 
-	it("refuses a name that is no <plugin>.<selection>, a sort breaking the rule and a window shorter than 1 ms", () => {
-		assert.throws(
-			() => defineSelection("nodot", { kinds: "all", depth: "here", sort: [] }),
-			/no <plugin>\.<selection>/,
-		);
+	it("refuses a sort breaking the rule and a window shorter than 1 ms", () => {
 		assert.throws(
 			() =>
-				defineSelection("test.sorts", {
+				testNames.selection("sorts", {
 					kinds: "all",
 					depth: "here",
 					sort: [
@@ -132,7 +129,7 @@ describe("a Selection written with tokens and helpers", () => {
 			/at most two numbers, then at most one text/,
 		);
 		assert.throws(
-			() => defineSelection("test.never", { kinds: "all", depth: "here", where: touchedWithin(0), sort: [] }),
+			() => testNames.selection("never", { kinds: "all", depth: "here", where: touchedWithin(0), sort: [] }),
 			/defineSelection: test\.never/,
 		);
 	});

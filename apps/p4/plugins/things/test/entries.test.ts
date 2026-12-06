@@ -17,8 +17,8 @@ import { afterEach, beforeEach, describe, it, type TestContext } from "node:test
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	defineThing,
 	type PersonId,
+	plugin,
 	type Reference,
 	type ThingOrWorkspaceId,
 	until,
@@ -34,6 +34,8 @@ import { type KindsLookup, ownerAnswer } from "../rules.ts";
 import { NO_PARENT } from "../tables.ts";
 import { BOARD, BOARD_PLUGIN, Board, boardFacetOf } from "./kinds.ts";
 import { type World, world } from "./world.ts";
+
+const testNames = plugin("test");
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 /** Another source: Everyone's row beside the test's own (a source's `setTicks` replaces all its rows). */
@@ -340,7 +342,7 @@ describe("an uninstalled kind's rows at its older versions", () => {
 describe("the kinds as the rules read them (`lookupOf`, Astra's should)", () => {
 	it("lists a kind's ticks once per generation: an owner's answer of a wide kind reads no tick's audience again", () => {
 		const names = Array.from({ length: 24 }, (_, i) => `tick${String(i).padStart(2, "0")}`);
-		const Wide = defineThing("test.wide", {
+		const Wide = testNames.thing("wide", {
 			version: 1,
 			ticks: {
 				...Object.fromEntries(names.map((name) => [name, { label: label(name) }])),

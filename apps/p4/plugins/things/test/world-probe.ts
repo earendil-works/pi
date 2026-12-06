@@ -15,11 +15,11 @@ import {
 	createHost,
 	defineFacet,
 	type KindName,
-	local,
 	method,
 	openStore,
 	type P4Principal,
 	type Party,
+	plugin,
 	prefix,
 	replacePrefix,
 	Server,
@@ -68,6 +68,8 @@ import { Plain, WORKSPACE_ITEM, type WorkspaceKind } from "../workspace.ts";
 import { World, type WorldSources } from "../world.ts";
 import { FakeClock } from "./fake-clock.ts";
 import { BOARD_PLUGIN, Board } from "./kinds.ts";
+
+const testNames = plugin("test");
 
 /**
  * What a probe World reads: its kinds (over the ticks the store recorded for those it lacks), catalog and marks, and
@@ -141,9 +143,9 @@ export function probeKinds(more: readonly WorkspaceKind[] = [], marks: readonly 
 }
 
 /** The probe object: its tables' owner (what the reference reads them by). */
-const PROBE_OWNER = "test.world-probe";
+const PROBE_OWNER = testNames.id("world-probe");
 
-const Probe = local(PROBE_OWNER, { version: 1, params: {}, members: { ready: method() } });
+const Probe = testNames.local("world-probe", { version: 1, params: {}, members: { ready: method() } });
 
 /** What the probe opened (one probe host at a time). */
 let probed:

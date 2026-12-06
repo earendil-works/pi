@@ -10,13 +10,7 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
-import {
-	BACKGROUND_CONTEXT as context,
-	defineThing,
-	type TableItem,
-	untilAborted,
-	withCancel,
-} from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, plugin, type TableItem, untilAborted, withCancel } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	createModels,
@@ -43,6 +37,8 @@ import { collected } from "../../../test/until.ts";
 import { AgentParts, type InterfaceParts, type Parts, type Plugins } from "../agent-parts.ts";
 import { effectsOf } from "../effects.ts";
 import type { Own } from "../installs.ts";
+
+const testNames = plugin("test");
 
 const SESSION: HarnessSession = {
 	session: ids.session("s1"),
@@ -89,7 +85,11 @@ const partsOf = (parts: Record<string, KindPart>): Parts =>
 		Object.entries(parts).map(([kind, part]) => [
 			kind,
 			{
-				value: { kind: ids.kind(kind), info: defineThing(kind, { version: 1, ticks: {} }).info, part },
+				value: {
+					kind: ids.kind(kind),
+					info: testNames.thing(kind.slice("test.".length), { version: 1, ticks: {} }).info,
+					part,
+				},
 				plugin: "test",
 			},
 		]),

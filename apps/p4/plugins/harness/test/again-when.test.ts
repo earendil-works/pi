@@ -9,14 +9,16 @@ import {
 	createHost,
 	defineFacet,
 	type Host,
-	local,
 	type P4Principal,
+	plugin,
 	type Writable,
 } from "@earendil-works/p4/v1";
 import { againWhen } from "@earendil-works/p4/v1/worker";
 import { collected } from "../../../test/until.ts";
 
-const Lists = local("test.lists", { version: 1, params: {}, members: {} });
+const testNames = plugin("test");
+
+const Lists = testNames.local("lists", { version: 1, params: {}, members: {} });
 
 let host: Host<P4Principal> | undefined;
 

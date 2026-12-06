@@ -12,15 +12,17 @@ import {
 	defineFacet,
 	obj,
 	type P4Principal,
-	remote,
+	plugin,
 	Server,
 	str,
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 
+const testNames = plugin("test");
+
 /** A per-caller object whose factory counts its runs. */
-const Desk = remote("test.desk", {
+const Desk = testNames.remote("desk", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),

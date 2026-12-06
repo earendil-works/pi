@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
+	plugin,
 	type Reference,
 	type ThingOrWorkspaceId,
 	until,
@@ -22,14 +23,14 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
 import { Gives, ThingsStore } from "../contract.server.ts";
 import { callerKeyOf, type Party, type Source } from "../contract.ts";
-import { defineInterface } from "../interface.ts";
-import { defineThing } from "../kind.ts";
 import { MAKE_ANY, makeTick } from "../makes.ts";
 import { NO_PARENT } from "../tables.ts";
 import { thingServer } from "../thing-server.ts";
 import { Pi, Plain } from "../workspace.ts";
 import { BOARD_PLUGIN, Board, boardFacetOf, Login, TestSession, Tools } from "./kinds.ts";
 import { type World, world } from "./world.ts";
+
+const testNames = plugin("test");
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 const label = (key: string) => ({ namespace: "test", key, params: [] });
@@ -152,7 +153,7 @@ describe("linking", () => {
 	});
 
 	it("links a kind of one workspace in one only", async (t) => {
-		const Single = defineThing("test.single", {
+		const Single = testNames.thing("single", {
 			version: 1,
 			workspaces: "one",
 			ticks: { use: { label: label("use") } },
@@ -287,8 +288,8 @@ describe("Make ticks (`setTicks` on a workspace's own thing)", () => {
 	});
 
 	it("of an interface go to all, for one its owner registers or a registered kind implements", async () => {
-		const Machine = defineInterface("test.machine", { version: 1, ticks: { use: { label: label("use") } } });
-		const Box = defineThing("test.box", { implements: Machine, version: 1, makers: "people", ticks: {} });
+		const Machine = testNames.interface("machine", { version: 1, ticks: { use: { label: label("use") } } });
+		const Box = testNames.thing("box", { implements: Machine, version: 1, makers: "people", ticks: {} });
 		const machines = defineFacet((host) => thingServer(host, Box, { implement: () => ({}) }));
 		await w.close(context);
 		w = await world(context, [{ name: "test-machines", facet: machines }]);

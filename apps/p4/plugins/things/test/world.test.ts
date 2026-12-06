@@ -49,6 +49,7 @@ import {
 import { foldName } from "../fold.ts";
 import { Group } from "../group.ts";
 import { EVERY_THING, hereOf, thingAt } from "../list-rows.ts";
+import { thingsPlugin } from "../plugin.ts";
 import { NO_PARENT } from "../tables.ts";
 import { whoMayList } from "../who-may-lines.ts";
 import { Plain, Workspace, WorkspaceContractKind } from "../workspace.ts";
@@ -785,11 +786,14 @@ describe("what a change asks", () => {
 			[pi, team, club].map((workspace) => watch(w, workspace, { kind: "person", person: ada })),
 		);
 		const [team0, club0] = [views[1]!.last, views[2]!.last];
-		const [asks, renames] = [w.count("things.world.asks"), w.count("things.world.renames")];
+		const [asks, renames] = [w.count(thingsPlugin.id("world-asks")), w.count(thingsPlugin.id("world-renames"))];
 		await store.rename({ thing: plan, name: "Plan B" }, context);
 		await settle();
 		// Two views patched by key, none computed again; Pi's view shows nothing of it (Ada is not present in Pi).
-		assert.deepEqual([w.count("things.world.asks") - asks, w.count("things.world.renames") - renames], [0, 2]);
+		assert.deepEqual(
+			[w.count(thingsPlugin.id("world-asks")) - asks, w.count(thingsPlugin.id("world-renames")) - renames],
+			[0, 2],
+		);
 		assert.equal(views[1]!.last[plan]?.name, "Plan B");
 		assert.equal(views[2]!.last[plan]?.name, "Plan B");
 		assert.deepEqual(
@@ -808,15 +812,15 @@ describe("what a change asks", () => {
 		const views = await Promise.all(
 			[team, club].map((workspace) => watch(w, workspace, { kind: "person", person: ada })),
 		);
-		let asks = w.count("things.world.asks");
+		let asks = w.count(thingsPlugin.id("world-asks"));
 		await store.setView({ thing: plan, view: ids.view("board.big") }, context);
 		await settle();
-		assert.equal(w.count("things.world.asks") - asks, 0);
-		asks = w.count("things.world.asks");
+		assert.equal(w.count(thingsPlugin.id("world-asks")) - asks, 0);
+		asks = w.count(thingsPlugin.id("world-asks"));
 		const bo = await store.createPerson({ name: "Bo", madeBy: BY }, context);
 		await store.putParty({ workspace: team, party: { kind: "person", person: bo }, source: BY }, context);
 		await settle();
-		assert.equal(w.count("things.world.asks") - asks, 1);
+		assert.equal(w.count(thingsPlugin.id("world-asks")) - asks, 1);
 		for (const view of views) view.stop();
 	});
 
@@ -829,7 +833,7 @@ describe("what a change asks", () => {
 			context,
 		);
 		const callerKey = callerKeyOf({ kind: "person", person: ada });
-		const computes = () => w.count("things.world.computes");
+		const computes = () => w.count(thingsPlugin.id("world-computes"));
 		// Team (a workspace below it) is memoized: asking twice computes nothing the second time.
 		await store.answerOf({ workspace: team, thing: team, callerKey }, context);
 		let before = computes();
@@ -901,12 +905,15 @@ describe("what a change asks", () => {
 				observer("locate"),
 			),
 		];
-		const [lists, patches] = [w.count("things.world.lists"), w.count("things.world.patches")];
+		const [lists, patches] = [w.count(thingsPlugin.id("world-lists")), w.count(thingsPlugin.id("world-patches"))];
 		await store.renamePerson({ person: leo, name: "Leonardo" }, context);
 		await settle();
 		// Each source showing Leo patched once (Club's list shows him not); none asked again, no agent re-rowed.
 		assert.deepEqual(told.sort(), ["locate", "people", "picker", "whoMay"]);
-		assert.deepEqual([w.count("things.world.lists") - lists, w.count("things.world.patches") - patches], [0, 4]);
+		assert.deepEqual(
+			[w.count(thingsPlugin.id("world-lists")) - lists, w.count(thingsPlugin.id("world-patches")) - patches],
+			[0, 4],
+		);
 		// The same name tells nothing.
 		told.length = 0;
 		await store.renamePerson({ person: leo, name: "Leonardo" }, context);
@@ -914,10 +921,10 @@ describe("what a change asks", () => {
 		assert.deepEqual(told, []);
 		// A membership still decides presence: the people lists and the picker are asked again.
 		const kids = await store.makeGroup({ name: "Kids", managedBy: { kind: "people" }, outside: false }, context);
-		const asked = w.count("things.world.lists");
+		const asked = w.count(thingsPlugin.id("world-lists"));
 		await store.addToGroup({ group: kids, person: leo, source: BY }, context);
 		await settle();
-		assert.ok(w.count("things.world.lists") - asked >= 1);
+		assert.ok(w.count(thingsPlugin.id("world-lists")) - asked >= 1);
 		for (const each of attached) each?.detach();
 	});
 
@@ -931,7 +938,7 @@ describe("what a change asks", () => {
 		await w.host.root(
 			async (ctx) => {
 				const group = await ctx.get(Group, { group: kids }, { readyTimeout: 500 });
-				const asks = () => w.count("things.world.group_asks");
+				const asks = () => w.count(thingsPlugin.id("world-group_asks"));
 				let before = asks();
 				await store.putParty(
 					{ workspace: club, party: { kind: "agent", session: sessionOf(club) }, source: BY },
@@ -1072,7 +1079,7 @@ describe("the World's own mechanics, on its caches", () => {
 			for (let i = 0; i < 64; i++) put.line(tx, ids.workspace(`w${i}`), ids.workspace("pi"));
 		});
 		for (let i = 0; i < 64; i++) await w.attach(ids.workspace(`w${i}`), ADA, told([]));
-		const asks = count("things.world.asks");
+		const asks = count(thingsPlugin.id("world-asks"));
 		// Every memo is a Map entry: a walk would visit them.
 		const iterate = Map.prototype[Symbol.iterator];
 		let visited = 0;
@@ -1088,7 +1095,7 @@ describe("the World's own mechanics, on its caches", () => {
 			Map.prototype[Symbol.iterator] = iterate;
 		}
 		assert.ok(visited < 16, `${visited} Map entries visited`);
-		assert.equal(count("things.world.asks") - asks, 0);
+		assert.equal(count(thingsPlugin.id("world-asks")) - asks, 0);
 	});
 
 	it("a link among 50 watched workspaces asks the one view there", async (t) => {
@@ -1099,9 +1106,9 @@ describe("the World's own mechanics, on its caches", () => {
 			for (let i = 0; i < 50; i++) put.line(tx, ids.workspace(`w${i}`), ids.workspace("pi"));
 		});
 		for (let i = 0; i < 50; i++) await w.attach(ids.workspace(`w${i}`), ADA, told([]));
-		const asks = count("things.world.asks");
+		const asks = count(thingsPlugin.id("world-asks"));
 		await write((tx) => put.board(tx, ids.thing("sketch"), ids.workspace("w17")));
-		assert.equal(count("things.world.asks") - asks, 1);
+		assert.equal(count(thingsPlugin.id("world-asks")) - asks, 1);
 	});
 
 	it("a burst of held callers at leaves released leaves only the containers' memos", async (t) => {
@@ -1211,13 +1218,13 @@ describe("the World's counted work (Astra's round 1)", () => {
 			async () => engine.c.workspaces.index("children").get(parent).size,
 			(size) => size === 0,
 		);
-		const computes = w.count("things.world.computes");
+		const computes = w.count(thingsPlugin.id("world-computes"));
 		for (let i = 0; i < 3; i++)
 			await store.answerOf(
 				{ workspace: parent, thing: parent, callerKey: callerKeyOf({ kind: "person", person: owner }) },
 				context,
 			);
-		assert.equal(w.count("things.world.computes") - computes, 3);
+		assert.equal(w.count(thingsPlugin.id("world-computes")) - computes, 3);
 	});
 
 	it("a write deciding no access reads no workspace a group view looked at", async (t) => {

@@ -8,11 +8,10 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { type KindName, oneOf, type PartyKey, type TableItem } from "@earendil-works/p4/v1";
+import { type KindName, oneOf, type PartyKey, plugin, type TableItem } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { AGENTS, EVERYONE, partyKey } from "../contract.ts";
-import { defineInterface } from "../interface.ts";
-import { defineThing, type KindInfo } from "../kind.ts";
+import type { KindInfo } from "../kind.ts";
 import {
 	catalogOf,
 	isMakeTick,
@@ -30,16 +29,18 @@ import type { Counted } from "../rules.ts";
 import { Pi, Plain, type WorkspaceKindInfo } from "../workspace.ts";
 import { Board, Login, TestArea, TestLeaf, TestSession, Tools } from "./kinds.ts";
 
+const testNames = plugin("test");
+
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
 /** A machine interface (Use for agents), and two kinds implementing it: one anyone makes, one only people make. */
-const Machine = defineInterface("test.machine", {
+const Machine = testNames.interface("machine", {
 	version: 1,
 	state: { status: oneOf("ready", "unavailable") },
 	ticks: { use: { label: label("use"), for: "agents" } },
 });
-const Device = defineThing("test.device", { implements: Machine, version: 1, makers: "anyone", ticks: {} });
-const Ssh = defineThing("test.ssh", { implements: Machine, version: 1, makers: "people", ticks: {} });
+const Device = testNames.thing("device", { implements: Machine, version: 1, makers: "anyone", ticks: {} });
+const Ssh = testNames.thing("ssh", { implements: Machine, version: 1, makers: "people", ticks: {} });
 
 const item = <T>(value: T, plugin = "test"): TableItem<T> => ({ plugin, value });
 
@@ -170,7 +171,7 @@ describe("what a caller may make", () => {
 		// The login and `test.ssh` are people's; the tools only their plugin's.
 		assert.deepEqual(agent(rows({ agents: [MAKE_ANY] })), [Board.name, Device.name, TestLeaf.name, TestSession.name]);
 		// A kind with no tick for agents (decision 168): a person's offer has it, an agent's never.
-		const Notebook = defineThing("test.peoples", {
+		const Notebook = testNames.thing("peoples", {
 			version: 1,
 			makers: "anyone",
 			ticks: { read: { label: label("read"), for: "people" } },

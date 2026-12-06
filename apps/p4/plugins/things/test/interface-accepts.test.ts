@@ -20,6 +20,7 @@ import {
 	method,
 	obj,
 	oneOf,
+	plugin,
 	type Reference,
 	str,
 	type WorkspaceId,
@@ -27,12 +28,14 @@ import {
 import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
-import { defineInterface, evolveInterface } from "../interface.ts";
+import { evolveInterface } from "../interface.ts";
 import { kindAccepts, type OwnAccepts } from "../interface-accepts.ts";
-import { defineThing, type ThingKind } from "../kind.ts";
+import type { ThingKind } from "../kind.ts";
 import { NO_PARENT } from "../tables.ts";
 import { type ThingAccepts, thingServer } from "../thing-server.ts";
 import { type World, world } from "./world.ts";
+
+const testNames = plugin("test");
 
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
@@ -44,7 +47,7 @@ const Result1 = obj({ output: str() });
 const Result2 = obj({ output: str(), code: int() });
 
 /** Version 1: a status, a note, `exec`, `reset`, and an event. */
-const V1 = defineInterface("test.device", {
+const V1 = testNames.interface("device", {
 	version: 1,
 	state: { status: oneOf("ready", "unavailable"), note: str() },
 	methods: { exec: method(Args1, Result1), reset: method() },
@@ -101,7 +104,7 @@ const V3 = evolveInterface(
 );
 
 /** A kind at interface v1: its own address. */
-const BoxV1 = defineThing("test.box", {
+const BoxV1 = testNames.thing("box", {
 	implements: V1,
 	version: 1,
 	state: { address: str() },
@@ -196,7 +199,7 @@ describe("a kind's older versions (interface members composed)", () => {
 				},
 			},
 		});
-		const Kind = defineThing("test.k", { implements: V1, version: 1, ticks: {} }).evolve((e) => e, {
+		const Kind = testNames.thing("k", { implements: V1, version: 1, ticks: {} }).evolve((e) => e, {
 			implements: W3,
 		});
 		const exec = kindAccepts(Kind.info).accepts[1]!.methods!.exec as {
@@ -215,7 +218,7 @@ describe("a kind's older versions (interface members composed)", () => {
 			[2, 3],
 		);
 		const Refused = evolveInterface(V1, (e) => e.removeState("note"), { 1: { state: { note: "refuse" } } });
-		const Kind = defineThing("test.k", { implements: V1, version: 1, ticks: {} }).evolve((e) => e, {
+		const Kind = testNames.thing("k", { implements: V1, version: 1, ticks: {} }).evolve((e) => e, {
 			implements: Refused,
 		});
 		assert.deepEqual(
@@ -225,7 +228,7 @@ describe("a kind's older versions (interface members composed)", () => {
 	});
 
 	it("serves a kind implementing none with its own mappings as given", () => {
-		const Plain = defineThing("test.plain", { version: 1, state: { title: str() }, ticks: {} });
+		const Plain = testNames.thing("plain", { version: 1, state: { title: str() }, ticks: {} });
 		const Next = Plain.evolve((e) => e.state("title", int()));
 		const title = (now: number) => String(now);
 		assert.deepEqual(kindAccepts(Next.info, { 1: { state: { title } } }).accepts, { 1: { state: { title } } });
@@ -283,9 +286,9 @@ async function loadError(
 
 describe("who maps a name, decided per older version (Astra, Opus)", () => {
 	it("a name the kind owned then and the interface owns now is the kind's for that version: unserved without its mapping, not a failed load", async () => {
-		const Face1 = defineInterface("test.renamed", { version: 1, ticks: {} });
+		const Face1 = testNames.interface("renamed", { version: 1, ticks: {} });
 		const Face2 = evolveInterface(Face1, (e) => e.addState("info", int()));
-		const K1 = defineThing("test.box", { implements: Face1, version: 1, state: { info: str() }, ticks: {} });
+		const K1 = testNames.thing("box", { implements: Face1, version: 1, state: { info: str() }, ticks: {} });
 		const K3 = K1.evolve((e) => e.removeState("info").addState("details", str())).evolve((e) => e, {
 			implements: Face2,
 		});
@@ -304,9 +307,10 @@ describe("who maps a name, decided per older version (Astra, Opus)", () => {
 	});
 
 	it("a name the interface owned then and the kind owns now is the kind's: its own mapping is taken, not refused as an override", async () => {
-		const Face1 = defineInterface("test.prev", { version: 1, state: { summary: str() }, ticks: {} });
+		const Face1 = testNames.interface("prev", { version: 1, state: { summary: str() }, ticks: {} });
 		const Face2 = evolveInterface(Face1, (e) => e.removeState("summary"), { 1: { state: { summary: "refuse" } } });
-		const K3 = defineThing("test.next", { implements: Face1, version: 1, ticks: {} })
+		const K3 = testNames
+			.thing("next", { implements: Face1, version: 1, ticks: {} })
 			.evolve((e) => e, { implements: Face2 })
 			.evolve((e) => e.addState("summary", int()));
 		const own = { 1: { state: { summary: String } } };
@@ -315,7 +319,7 @@ describe("who maps a name, decided per older version (Astra, Opus)", () => {
 	});
 
 	it("a kind adding its own member of a name the same step removes from the interface maps it itself (Opus probe 2)", () => {
-		const Face1 = defineInterface("test.notes", {
+		const Face1 = testNames.interface("notes", {
 			version: 1,
 			state: { status: oneOf("ready", "unavailable"), note: str() },
 			ticks: {},
@@ -323,10 +327,9 @@ describe("who maps a name, decided per older version (Astra, Opus)", () => {
 		const Face2 = evolveInterface(Face1, (e) => e.removeState("note"), {
 			1: { state: { note: (state: { status?: string }) => `status was ${state.status}` } },
 		});
-		const K2 = defineThing("test.k", { implements: Face1, version: 1, ticks: {} }).evolve(
-			(e) => e.addState("note", obj({ text: str() })),
-			{ implements: Face2 },
-		);
+		const K2 = testNames
+			.thing("k", { implements: Face1, version: 1, ticks: {} })
+			.evolve((e) => e.addState("note", obj({ text: str() })), { implements: Face2 });
 		// Chord sees `note` changed (a member at both versions): the kind's value mapping, not the interface's removal.
 		assert.deepEqual(Object.keys(kindAccepts(K2.info).accepts), []);
 		const note = kindAccepts(K2.info, { 1: { state: { note: (now: { text: string }) => now.text } } }).accepts[1]!
@@ -337,8 +340,8 @@ describe("who maps a name, decided per older version (Astra, Opus)", () => {
 
 describe("a kind's own mappings checked by Chord (Astra)", () => {
 	it("keeps a section the kind wrote, so an unknown one fails the load as a plain kind's does", async () => {
-		const Aged = defineInterface("test.aged-sections", { version: 1, state: { age: int() }, ticks: {} });
-		const Box = defineThing("test.sections", { implements: Aged, version: 1, state: { size: str() }, ticks: {} });
+		const Aged = testNames.interface("aged-sections", { version: 1, state: { age: int() }, ticks: {} });
+		const Box = testNames.thing("sections", { implements: Aged, version: 1, state: { size: str() }, ticks: {} });
 		const Next = Box.evolve((e) => e.state("size", int()));
 		const typo = { 1: { states: { size: String } } } as unknown as OwnAccepts;
 		assert.match((await loadError(Next, typo)) ?? "", /states/);
@@ -347,13 +350,13 @@ describe("a kind's own mappings checked by Chord (Astra)", () => {
 
 describe("a removed state member's mapping from the whole state (Astra)", () => {
 	it("gets `name`, which every state has, also through a later step", () => {
-		const Face1 = defineInterface("test.aged", { version: 1, state: { age: int() }, ticks: {} });
+		const Face1 = testNames.interface("aged", { version: 1, state: { age: int() }, ticks: {} });
 		const Face2 = evolveInterface(Face1, (e) => e.removeState("age"), {
 			1: { state: { age: (state: { name: string }) => state.name.length } },
 		});
 		// A later step: the state at the removal is mapped down from the current one, `name` carried.
 		const Face3 = evolveInterface(Face2, (e) => e.addState("label", str()));
-		const Box = defineThing("test.aged-box", { implements: Face1, version: 1, ticks: {} }).evolve((e) => e, {
+		const Box = testNames.thing("aged-box", { implements: Face1, version: 1, ticks: {} }).evolve((e) => e, {
 			implements: Face3,
 		});
 		const age = kindAccepts(Box.info).accepts[1]!.state!.age as (state: { name: string }) => number;
@@ -361,12 +364,12 @@ describe("a removed state member's mapping from the whole state (Astra)", () => 
 	});
 
 	it("hands a removal the interface's state, the same before and after a step that changes nothing (Astra)", () => {
-		const Doc = defineInterface("test.metadata", { version: 1, state: { summary: str(), title: str() }, ticks: {} });
+		const Doc = testNames.interface("metadata", { version: 1, state: { summary: str(), title: str() }, ticks: {} });
 		const Meta = evolveInterface(Doc, (e) => e.removeState("summary"), {
 			1: { state: { summary: (now: { name: string; title: string }) => Object.keys(now).sort().join(",") } },
 		});
 		// A kind with a member of its own: none of the interface's steps' business.
-		const Editor = defineThing("test.editor", { implements: Doc, version: 1, state: { draft: str() }, ticks: {} });
+		const Editor = testNames.thing("editor", { implements: Doc, version: 1, state: { draft: str() }, ticks: {} });
 		const atMeta = Editor.evolve((e) => e, { implements: Meta });
 		const afterNoop = atMeta.evolve((e) => e, { implements: evolveInterface(Meta, (e) => e) });
 		const state = { name: "N", title: "T", draft: "D" };
@@ -376,14 +379,14 @@ describe("a removed state member's mapping from the whole state (Astra)", () => 
 	});
 
 	it("composes successive removals: a member removed later is reconstructed through its own removal", () => {
-		const Face1 = defineInterface("test.history", { version: 1, state: { a: str(), b: str(), c: str() }, ticks: {} });
+		const Face1 = testNames.interface("history", { version: 1, state: { a: str(), b: str(), c: str() }, ticks: {} });
 		const Face2 = evolveInterface(Face1, (e) => e.removeState("a"), {
 			1: { state: { a: (state: { b: string }) => `${state.b}a` } },
 		});
 		const Face3 = evolveInterface(Face2, (e) => e.removeState("b"), {
 			2: { state: { b: (state: { c: string }) => `${state.c}b` } },
 		});
-		const Box = defineThing("test.history-box", { implements: Face1, version: 1, ticks: {} }).evolve((e) => e, {
+		const Box = testNames.thing("history-box", { implements: Face1, version: 1, ticks: {} }).evolve((e) => e, {
 			implements: Face3,
 		});
 		const table = kindAccepts(Box.info).accepts[1]!;
@@ -397,7 +400,7 @@ describe("a removed state member's mapping from the whole state (Astra)", () => 
 			calls++;
 			return "old";
 		};
-		const V1 = defineInterface("test.updates", {
+		const V1 = testNames.interface("updates", {
 			version: 1,
 			state: { a: str(), b: str(), c: str(), d: str(), e: str(), f: str() },
 			ticks: {},
@@ -408,7 +411,7 @@ describe("a removed state member's mapping from the whole state (Astra)", () => 
 		const V5 = evolveInterface(V4, (e) => e.removeState("d"), { 4: { state: { d: back } } });
 		const V6 = evolveInterface(V5, (e) => e.removeState("e"), { 5: { state: { e: back } } });
 		const V7 = evolveInterface(V6, (e) => e.removeState("f"), { 6: { state: { f: back } } });
-		const Box = defineThing("test.updated", { implements: V1, version: 1, ticks: {} }).evolve((e) => e, {
+		const Box = testNames.thing("updated", { implements: V1, version: 1, ticks: {} }).evolve((e) => e, {
 			implements: V7,
 		});
 		const a = kindAccepts(Box.info).accepts[1]!.state!.a as (state: { name: string }) => string;
@@ -417,7 +420,7 @@ describe("a removed state member's mapping from the whole state (Astra)", () => 
 	});
 
 	it("leaves a current member the caller isn't granted absent from the reconstructed state, through a later step", () => {
-		const Face1 = defineInterface("test.granted", {
+		const Face1 = testNames.interface("granted", {
 			version: 1,
 			state: { a: str(), secret: str() },
 			ticks: { see: { label: label("see"), gives: ["secret"] } },
@@ -426,7 +429,7 @@ describe("a removed state member's mapping from the whole state (Astra)", () => 
 			1: { state: { a: (state: { secret?: string }) => (Object.hasOwn(state, "secret") ? "seen" : "hidden") } },
 		});
 		const Face3 = evolveInterface(Face2, (e) => e.addState("label", str()));
-		const Box = defineThing("test.granted-box", { implements: Face1, version: 1, ticks: {} }).evolve((e) => e, {
+		const Box = testNames.thing("granted-box", { implements: Face1, version: 1, ticks: {} }).evolve((e) => e, {
 			implements: Face3,
 		});
 		const a = kindAccepts(Box.info).accepts[1]!.state!.a as (state: Record<string, string>) => string;
@@ -463,7 +466,7 @@ describe("a kind's own mappings in the types", () => {
 	});
 
 	it("takes the kind's own mapping alone where the interface serves a removed method itself (Astra)", () => {
-		const Base = defineInterface("test.reader", {
+		const Base = testNames.interface("reader", {
 			version: 1,
 			methods: { close: method() },
 			ticks: { read: { label: label("read") } },
@@ -471,7 +474,7 @@ describe("a kind's own mappings in the types", () => {
 		const Closed = evolveInterface(Base, (e) => e.removeMethod("close"), {
 			1: { methods: { close: { call: async () => null } } },
 		});
-		const Sized = defineThing("test.sized", { implements: Base, version: 1, state: { size: str() }, ticks: {} });
+		const Sized = testNames.thing("sized", { implements: Base, version: 1, state: { size: str() }, ticks: {} });
 		const Next = Sized.evolve((e) => e.state("size", int()), { implements: Closed });
 		const own: ThingAccepts<typeof Next.contract, typeof Closed> = { 1: { state: { size: String } } };
 		assert.deepEqual(Object.keys(kindAccepts(Next.info, own).accepts[1]!.methods!), ["close"]);

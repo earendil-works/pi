@@ -5,9 +5,9 @@ import { describe, it, type TestContext } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	defineThing,
 	type P4Principal,
 	type PluginFacet,
+	plugin,
 	type ThingId,
 } from "@earendil-works/p4/v1";
 import { SecretRecords, ThingSecrets, thingServer } from "@earendil-works/p4/v1/server";
@@ -18,6 +18,8 @@ import { SecretRecordWrites } from "../secret-records.ts";
 import { NO_PARENT } from "../tables.ts";
 import { Board } from "./kinds.ts";
 import { world } from "./world.ts";
+
+const testNames = plugin("test");
 
 const BY = { kind: "plugin", plugin: ids.plugin("test") } as const;
 const WRITER = "writer";
@@ -132,7 +134,7 @@ describe("Secret records", () => {
 	});
 
 	it("refuses a staged commit once its pending ordinary make starts unwinding", async (t) => {
-		const Maker = defineThing("test.failing-secret-thing", { version: 1, makers: "plugin", ticks: {} });
+		const Maker = testNames.thing("failing-secret-thing", { version: 1, makers: "plugin", ticks: {} });
 		const entered = Promise.withResolvers<string>();
 		const failMake = Promise.withResolvers<void>();
 		const maker: PluginFacet<P4Principal> = {

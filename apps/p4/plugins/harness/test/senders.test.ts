@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, defineThing, INPUT_ENTRY, obj, untilAborted } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, INPUT_ENTRY, obj, plugin, untilAborted } from "@earendil-works/p4/v1";
 import {
 	defineTool,
 	fauxAssistantMessage,
@@ -30,6 +30,8 @@ import {
 	SETTINGS,
 } from "./world.ts";
 
+const testNames = plugin("test");
+
 let world: HarnessWorld | undefined;
 
 afterEach(async () => {
@@ -38,7 +40,7 @@ afterEach(async () => {
 });
 
 /** A kind whose part gives a prompt section and one tool, `held_wait`, which waits for the test's gate. */
-const Held = defineThing("test.held", { version: 1, ticks: {}, input: obj({}) });
+const Held = testNames.thing("held", { version: 1, ticks: {}, input: obj({}) });
 
 /** Lets a running `held_wait` call end; `entered` resolves once one runs. */
 let gate = Promise.withResolvers<void>();

@@ -18,7 +18,6 @@ import {
 	constant,
 	contribute,
 	defineFacet,
-	defineThing,
 	type ModelId,
 	obj,
 	type PersonId,
@@ -41,12 +40,13 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import type { Model } from "@earendil-works/pi-ai";
 import { HBench } from "./contract.ts";
+import { hbenchPlugin } from "./plugin.ts";
 
 /** The bench's model-provider kind: its part gives the provider of the held one. */
-const ModelProvider = defineThing("hbench.model-provider", { version: 1, ticks: {}, input: obj({}) });
+const ModelProvider = hbenchPlugin.thing("model-provider", { version: 1, ticks: {}, input: obj({}) });
 
 /** The bench's tools kind. */
-const Tools = defineThing("hbench.tools", { version: 1, ticks: {}, input: obj({}) });
+const Tools = hbenchPlugin.thing("tools", { version: 1, ticks: {}, input: obj({}) });
 
 /** About `bytes` of text. */
 function text(bytes: number): string {

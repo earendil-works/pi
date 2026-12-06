@@ -12,11 +12,11 @@ import {
 	bool,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	defineMark,
 	int,
 	isChordError,
 	MyMarks,
 	type P4Principal,
+	plugin,
 	type Reference,
 	type ThingOrWorkspaceId,
 	until,
@@ -32,10 +32,12 @@ import { NO_PARENT } from "../tables.ts";
 import { Board } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
+const testNames = plugin("test");
+
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
-const Pinned = defineMark("test.pinned", bool(), false);
-const ReadAt = defineMark("test.read-at", int(), 0);
-const Seen = defineMark("test.seen", int({ min: 0 }), 0, { rises: true });
+const Pinned = testNames.mark("pinned", bool(), false);
+const ReadAt = testNames.mark("read-at", int(), 0);
+const Seen = testNames.mark("seen", int({ min: 0 }), 0, { rises: true });
 const MARKS_PLUGIN = ids.plugin("p4-test-marks");
 const marksFacet = defineFacet((host) => serveMarks(host, [Pinned, ReadAt, Seen]));
 
@@ -123,7 +125,7 @@ describe("a person's marks", () => {
 	});
 
 	it("refuses, where it is registered, a mark whose fallback is no value of its schema", async () => {
-		const Rank = defineMark("test.rank", int({ min: 1 }), 0);
+		const Rank = testNames.mark("rank", int({ min: 1 }), 0);
 		await assert.rejects(
 			world(context, [{ name: "p4-test-rank", facet: defineFacet((host) => serveMarks(host, [Rank])) }]),
 		);
@@ -175,7 +177,7 @@ describe("a person's marks", () => {
 describe("a mark set at its turn", () => {
 	it("is refused when its mark is declared anew between staging and the commit: never a success that stored nothing", async (t) => {
 		const ada = await person("Ada", pi);
-		const Late = defineMark("test.late", bool(), false);
+		const Late = testNames.mark("late", bool(), false);
 		// Staged while nobody declares the mark (nothing to write); the mark registered before the commit's check runs.
 		const staged = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
@@ -210,7 +212,7 @@ describe("a mark set at its turn", () => {
 
 	// A declaration is immutable: the same one registered again means what it meant when the set was staged.
 	const replacements = [
-		{ by: "another fallback: refused, the stored row kept", next: defineMark(Pinned.name, bool(), true) },
+		{ by: "another fallback: refused, the stored row kept", next: testNames.mark("pinned", bool(), true) },
 		{ by: "the same declaration again: it stands", next: Pinned },
 	];
 	for (const { by, next } of replacements) {
@@ -320,7 +322,7 @@ describe("a rising mark", () => {
 
 	it("is a number mark's only: rising on another schema throws at its declaration", () => {
 		assert.throws(
-			() => defineMark("test.flag", bool(), false, { rises: true }),
+			() => testNames.mark("flag", bool(), false, { rises: true }),
 			/rises, but its schema is no number's/,
 		);
 		assert.equal(Seen.rises, true);

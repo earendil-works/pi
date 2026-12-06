@@ -16,9 +16,10 @@ import { address, adminPage, at, PAINTED, press, shows } from "./admin-page.ts";
 const APP = ids.kind("test-app.app");
 
 /** A user-root plugin's app anchored on plain workspaces (test code), and the same plugin without it. */
-const PLAIN_APP = `import { defineFacet, defineMessages, Translations } from "@earendil-works/p4/v1";
+const PLAIN_APP = `import { defineFacet, plugin, Translations } from "@earendil-works/p4/v1";
 import { appView, FolderIcon } from "@earendil-works/p4/v1/web";
-const messages = defineMessages("plain-app", { en: { plain: "Plain" } });
+const plainApp = plugin("plain-app");
+const messages = plainApp.messages({ en: { plain: "Plain" } });
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	appView(self, { app: "plain-app.one", title: messages.message("plain"), Icon: FolderIcon, View: () => null, root: { name: "things.plain" } });

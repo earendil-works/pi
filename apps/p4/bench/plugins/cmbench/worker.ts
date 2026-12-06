@@ -12,7 +12,6 @@ import {
 	constant,
 	contribute,
 	defineFacet,
-	defineThing,
 	type ModelId,
 	obj,
 	type ProviderId,
@@ -37,10 +36,11 @@ import {
 	thingHarness,
 } from "@earendil-works/p4/v1/worker";
 import { CmBench } from "./contract.ts";
+import { cmbenchPlugin } from "./plugin.ts";
 import { scriptGave, textOf } from "./result.ts";
 
 /** The bench's model-provider kind and its one thing, under whose id its provider is registered. */
-const ModelProvider = defineThing("cmbench.model-provider", { version: 1, ticks: {}, input: obj({}) });
+const ModelProvider = cmbenchPlugin.thing("model-provider", { version: 1, ticks: {}, input: obj({}) });
 // A bench plugin mints its fixture ids (it can't use `ids`): this one names the bench's model-provider thing.
 const PROVIDER = "provider-1" as ProviderId;
 /** The same thing as any thing: the bench's kind implements no model provider interface, so its held things compare so. */
@@ -50,7 +50,7 @@ const PROVIDER_THING: ThingId = PROVIDER;
 const MODEL = "m1" as ModelId;
 
 /** The bench's kind: its part gives the parked tool, in the namespace `cmbench`. */
-const Bench = defineThing("cmbench.bench", { version: 1, ticks: {}, input: obj({}) });
+const Bench = cmbenchPlugin.thing("bench", { version: 1, ticks: {}, input: obj({}) });
 
 /** The prefix of a user message the faux model runs as a script. */
 const SCRIPT = "script:";

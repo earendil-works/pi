@@ -16,7 +16,7 @@ import {
 	type Link,
 	memoryLinkPair,
 	type P4Principal,
-	remote,
+	plugin,
 	Server,
 	Session,
 	SessionId,
@@ -27,8 +27,10 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { RouteRecovery } from "../src/route-recovery.ts";
 import { collected, within } from "./until.ts";
 
+const testNames = plugin("test");
+
 /** What the tests hold on a session's worker. */
-const Ping = remote("test.ping", {
+const Ping = testNames.remote("ping", {
 	version: 1,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),

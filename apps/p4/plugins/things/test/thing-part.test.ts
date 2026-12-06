@@ -9,6 +9,7 @@ import { describe, it } from "node:test";
 import type { NotesKind } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
 import type { ThingPartProps } from "@earendil-works/p4/v1/web";
+import { notesPlugin } from "../../notes/plugin.ts";
 import { pageWorld } from "./page-world.ts";
 
 /** The lists probe (`ThingPart` and `KindMake` on its page). */
@@ -16,7 +17,7 @@ const PLUGINS = ["test/plugins/lists-probe"];
 
 describe("ThingPart's part, typed", () => {
 	it("takes Settings or one of the kind's declared views", () => {
-		const parts: ThingPartProps<typeof NotesKind>["part"][] = ["Settings", "notes.notes"];
+		const parts: ThingPartProps<typeof NotesKind>["part"][] = ["Settings", notesPlugin.view("notes")];
 		// @ts-expect-error a view notes doesn't declare
 		const other: ThingPartProps<typeof NotesKind>["part"] = "notes.other";
 		const untyped: ThingPartProps["part"] = "any.view";

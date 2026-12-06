@@ -12,7 +12,6 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	type IdOf,
-	local,
 	type MachineId,
 	MachineV1,
 	makeTick,
@@ -22,6 +21,7 @@ import {
 	type Party,
 	PluginError,
 	type PluginFacet,
+	plugin,
 	str,
 	ThisDevice,
 	until,
@@ -36,6 +36,8 @@ import { world } from "../../things/test/world.ts";
 import environmentsServer from "../server.ts";
 import { BOXES, TestBox } from "./test-machine.ts";
 
+const testNames = plugin("test");
+
 /** The environments plugin's root. */
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -46,7 +48,7 @@ const ENVIRONMENTS = "@earendil-works/p4-environments";
 const PLUGIN = { name: ENVIRONMENTS, facet: environmentsServer };
 
 /** Server code holding a machine through the interface: its status, or the code of the refusal. */
-const AsMachine = local("test.as-machine", {
+const AsMachine = testNames.local("as-machine", {
 	version: 1,
 	params: {},
 	members: { status: method(obj({ workspace: WorkspaceId, thing: str<MachineId>() }), str()) },

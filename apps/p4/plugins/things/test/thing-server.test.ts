@@ -18,6 +18,7 @@ import {
 	method,
 	NotesKind,
 	obj,
+	plugin,
 	type Reference,
 	str,
 	until,
@@ -28,14 +29,15 @@ import { eventually } from "../../../test/until.ts";
 import { KindHooks, People, ThingKinds, Things, ThingsStore } from "../contract.server.ts";
 import { callerKeyOf, type Source } from "../contract.ts";
 import type { WorkspaceMaking } from "../hooks.ts";
-import { defineThing } from "../kind.ts";
 import { NO_PARENT } from "../tables.ts";
 import { thingServer, workspaceServer } from "../thing-server.ts";
 import { makeThing, makeWorkspace } from "../things-object.ts";
-import { defineWorkspace, Plain } from "../workspace.ts";
+import { Plain } from "../workspace.ts";
 import { DEVICES, Device, REMOTE, Remote } from "./devices.ts";
 import { BOARD_PLUGIN, Board, FAIL, HOOKS, TestLeaf } from "./kinds.ts";
 import { type World, world } from "./world.ts";
+
+const testNames = plugin("test");
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 const label = (key: string) => ({ namespace: "test", key, params: [] });
@@ -44,7 +46,7 @@ const label = (key: string) => ({ namespace: "test", key, params: [] });
  * A kind whose Read gives a state member and whose Drop (a drop box: writing without reading, a tick of its own) a
  * method, recording who it was built for and what `implement` got.
  */
-const Diary = defineThing("test.diary", {
+const Diary = testNames.thing("diary", {
 	version: 1,
 	makers: "anyone",
 	state: { pages: str() },
@@ -235,7 +237,7 @@ describe("the make path", () => {
 			// @ts-expect-error an input field the kind lacks
 			makeThing(things, NotesKind, { workspace: pi, name: "Shopping", by, input: { title: "x" } }, context);
 			makeThing(things, NotesKind, { workspace: pi, name: "Shopping", by, input: { text: "milk" } }, context);
-			const Project = defineWorkspace("test.project", {
+			const Project = testNames.workspace("project", {
 				leaf: false,
 				makers: "people",
 				input: obj({ title: str() }),
@@ -288,7 +290,7 @@ describe("the make path", () => {
 describe("a workspace kind's `making`", () => {
 	it("gets the new workspace as `workspace` and its parent as `parent` (target §8)", async (t) => {
 		const made: WorkspaceMaking<unknown>[] = [];
-		const Proj = defineWorkspace("test.proj", {
+		const Proj = testNames.workspace("proj", {
 			leaf: false,
 			makers: "people",
 			input: obj({}),

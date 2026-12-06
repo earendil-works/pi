@@ -6,8 +6,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
 	type Brand,
-	defineInterface,
-	defineThing,
 	type IdOf,
 	type IdOfEither,
 	idOf,
@@ -16,6 +14,7 @@ import {
 	method,
 	obj,
 	type PluginName,
+	plugin,
 	type SessionId,
 	type Source,
 	type Static,
@@ -28,9 +27,11 @@ import { useThing } from "@earendil-works/p4/v1/web";
 import { type AgentMade, type HarnessSession, makeAsAgent } from "@earendil-works/p4/v1/worker";
 import type { EntryId } from "@earendil-works/pi-durable";
 
-const Gauge = defineInterface("test.gauge", { version: 1, methods: { read: method(undefined, str()) }, ticks: {} });
-const Meter = defineThing("test.meter", { version: 1, implements: Gauge, makers: "anyone", ticks: {} });
-const Note = defineThing("test.note", { version: 1, makers: "anyone", ticks: {} });
+const testNames = plugin("test");
+
+const Gauge = testNames.interface("gauge", { version: 1, methods: { read: method(undefined, str()) }, ticks: {} });
+const Meter = testNames.thing("meter", { version: 1, implements: Gauge, makers: "anyone", ticks: {} });
+const Note = testNames.thing("note", { version: 1, makers: "anyone", ticks: {} });
 
 /** Takes a thing of `Gauge` (any kind implementing it). */
 const readGauge = (thing: IdOf<typeof Gauge>) => thing;

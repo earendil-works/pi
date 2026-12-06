@@ -22,6 +22,7 @@ import { collected, within } from "../../../test/until.ts";
 import { AccessHandles, GroupAccess, ThingsStore } from "../contract.server.ts";
 import { callerKeyOf, type Party, type Source } from "../contract.ts";
 import { Group } from "../group.ts";
+import { thingsPlugin } from "../plugin.ts";
 import { NO_PARENT } from "../tables.ts";
 import { refused } from "./kind-server.ts";
 import { type World, world } from "./world.ts";
@@ -373,13 +374,13 @@ describe("what a group view costs", () => {
 			{ principal: { kind: "server" } },
 		);
 		await attached.promise;
-		const rows = w.count("things.world.computes");
+		const rows = w.count(thingsPlugin.id("world-computes"));
 		// A commit at one project: Bob put in there.
 		await store.putParty(
 			{ workspace: projects[17]!, party: { kind: "person", person: bob.person }, source: BY },
 			context,
 		);
-		const perCommit = w.count("things.world.computes") - rows;
+		const perCommit = w.count(thingsPlugin.id("world-computes")) - rows;
 		kept.resolve();
 		await holds;
 		// The project computed again (and what below it is watched): none of Org's other 44.
@@ -410,7 +411,7 @@ describe("what a group view costs", () => {
 		const other = await store.makeGroup({ name: "Other", managedBy: { kind: "people" }, outside: false }, context);
 		const attached = Promise.withResolvers<void>();
 		const kept = Promise.withResolvers<void>();
-		const before = w.count("things.world.computes");
+		const before = w.count(thingsPlugin.id("world-computes"));
 		let attachRows = 0;
 		const holds = w.host.root(
 			async (ctx) => {
@@ -419,7 +420,7 @@ describe("what a group view costs", () => {
 				).access;
 				(await view.watch(ctx)).start(async () => {});
 				await until(view, (value) => value === "see", within("the group view", ctx));
-				attachRows = w.count("things.world.computes") - before;
+				attachRows = w.count(thingsPlugin.id("world-computes")) - before;
 				attached.resolve();
 				await kept.promise;
 			},
@@ -427,9 +428,9 @@ describe("what a group view costs", () => {
 			{ principal: { kind: "server" } },
 		);
 		await attached.promise;
-		const joined = w.count("things.world.computes");
+		const joined = w.count(thingsPlugin.id("world-computes"));
 		await store.addToGroup({ group: other, person: pia.person, source: BY }, context);
-		const joinRows = w.count("things.world.computes") - joined;
+		const joinRows = w.count(thingsPlugin.id("world-computes")) - joined;
 		kept.resolve();
 		await holds;
 		// The workspaces from Pi down to team 2, where she and G meet: none of the 45 below Org.
@@ -441,7 +442,7 @@ describe("what a group view costs", () => {
 		for (let p = 0; p < 10; p++) await plain(pi, `project ${p}`);
 		const pia = await person("Pia", pi);
 		const g = await store.makeGroup({ name: "G", managedBy: { kind: "people" }, outside: false }, context);
-		const reads = w.count("things.world.computes");
+		const reads = w.count(thingsPlugin.id("world-computes"));
 		const answer = await w.host.root(
 			async (ctx) => {
 				const view = (
@@ -455,7 +456,7 @@ describe("what a group view costs", () => {
 		);
 		assert.equal(answer, "none");
 		// The group's row, Pia's person and groups, her lines and the group's (none): no workspace of Pi's 11 computed.
-		assert.equal(w.count("things.world.computes") - reads, 0);
+		assert.equal(w.count(thingsPlugin.id("world-computes")) - reads, 0);
 	});
 
 	it("follows a group shown or hidden from above at one workspace, looking only there (Opus)", async () => {

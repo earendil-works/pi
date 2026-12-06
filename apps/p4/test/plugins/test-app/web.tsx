@@ -12,14 +12,7 @@
 // things plugin's own views (`things.person`, `things.group`). The global app and the tabs host put a marker into the
 // top bar's slot (`TopBarSlot`).
 
-import {
-	defineFacet,
-	defineMessages,
-	type PersonId,
-	Translations,
-	type ViewId,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
+import { defineFacet, type PersonId, Translations, type ViewId, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	type AppProps,
 	activatePane,
@@ -47,9 +40,10 @@ import {
 	workspaceView,
 } from "@earendil-works/p4/v1/web";
 import { TestApp, TestChild, TestNested, TestOther } from "./contract.ts";
+import { testAppPlugin } from "./plugin.ts";
 
 /** The test app's titles, a catalog of its own, so a page that renders them (Settings' Opens with) reports nothing. */
-const messages = defineMessages("test-app", {
+const messages = testAppPlugin.messages({
 	en: {
 		app: "App",
 		child: "Child",

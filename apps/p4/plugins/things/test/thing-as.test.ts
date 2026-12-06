@@ -29,6 +29,7 @@ import {
 	oneOf,
 	type P4Principal,
 	PluginError,
+	plugin,
 	str,
 	type TableItem,
 	withTicks,
@@ -38,10 +39,10 @@ import { collected, eventually } from "../../../test/until.ts";
 import { type Advertised, type PageBinding, pageBinding, type Selection, selectBinding } from "../binding.ts";
 import { type RegisteredKind, type ServedBinding, ThingsStore } from "../contract.server.ts";
 import { callerKeyOf, type Source } from "../contract.ts";
-import { defineInterface, evolveInterface, type ThingInterface } from "../interface.ts";
+import { evolveInterface, type ThingInterface } from "../interface.ts";
 import { kindAccepts, servedOf } from "../interface-accepts.ts";
 import type { InterfaceRef } from "../interface-ref.ts";
-import { defineThing, type KindInfo } from "../kind.ts";
+import type { KindInfo } from "../kind.ts";
 import { kindView, ThingKindsView } from "../kinds-view.ts";
 import { NO_PARENT } from "../tables.ts";
 import { type InterfaceHolder, thingAs } from "../thing-as.ts";
@@ -52,11 +53,13 @@ import { thingServer } from "../thing-server.ts";
 import { Workspace } from "../workspace.ts";
 import { type World, world } from "./world.ts";
 
+const testNames = plugin("test");
+
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
 /** The interface: a status (Use), `ping` (Work, for agents), and Watch (for people, giving nothing, not by default). */
-const Probe1 = defineInterface("test.probe", {
+const Probe1 = testNames.interface("probe", {
 	version: 1,
 	state: { status: oneOf("ready", "unavailable") },
 	methods: { ping: method(undefined, str()) },
@@ -73,7 +76,7 @@ const Probe2 = evolveInterface(Probe1, (e) => e.state("status", oneOf("ok", "dow
 });
 
 /** A kind implementing it, with a tick of its own (Edit including Use), on version 2 of the interface since its own 2. */
-const BoxV1 = defineThing("test.box", {
+const BoxV1 = testNames.thing("box", {
 	implements: Probe1,
 	version: 1,
 	makers: "anyone",
@@ -159,7 +162,7 @@ describe("a thing held as an interface", () => {
 	});
 
 	it("holds an older consumer's own version of a kind whose history starts at 2: it reads the mapped value (Astra)", async (t) => {
-		const K2 = defineThing("test.box", { version: 2, implements: Probe1, makers: "anyone", ticks: {} });
+		const K2 = testNames.thing("box", { version: 2, implements: Probe1, makers: "anyone", ticks: {} });
 		const K3 = K2.evolve((e) => e, { implements: Probe2 });
 		const box = defineFacet((host) =>
 			thingServer(host, K3, { implement: () => ({ status: constant("ok" as const), ping: async () => "" }) }),
@@ -258,7 +261,7 @@ describe("a thing held as an interface", () => {
 
 	it("refuses a consumer's copy of the version its owner declares otherwise, and a kind's copy the owner contradicts", async (t) => {
 		// The same name and version with another audience for a tick: another identity.
-		const Copy = defineInterface("test.probe", {
+		const Copy = testNames.interface("probe", {
 			version: 1,
 			state: { status: oneOf("ready", "unavailable") },
 			methods: { ping: method(undefined, str()) },
@@ -279,7 +282,7 @@ describe("against the owner's history", () => {
 	/** The owner's plugin as `face`'s owner. */
 	const ownerOf = (face: ThingInterface) => defineFacet((host) => thingInterface(host, face));
 	/** An owner whose version 1 is another copy. */
-	const OtherOwner = defineInterface("test.probe", { version: 1, ticks: { see: { label: label("see") } } });
+	const OtherOwner = testNames.interface("probe", { version: 1, ticks: { see: { label: label("see") } } });
 
 	it("refuses a consumer of a version neither owner nor kind has with `interface_version`, not `interface_mismatch`", async (t) => {
 		const { hold } = await boxes(t, Probe2, boxPlugin(BoxV1));
@@ -353,7 +356,7 @@ describe("selection by identities (pure)", () => {
 	});
 
 	it("binds a kind whose history starts above version 1 by its handle, its kind-only step too (Opus, Astra)", () => {
-		const Base = defineThing("test.box", { implements: Probe1, version: 4, ticks: {} });
+		const Base = testNames.thing("box", { implements: Probe1, version: 4, ticks: {} });
 		for (const Kind of [Base, Base.evolve((e) => e.addState("label", str()))]) {
 			const chosen = selectBinding(
 				Probe1.identity,
@@ -416,7 +419,8 @@ describe("the page's binding (pure)", () => {
 	const handle = (chosen: Selection<PageBinding>) => (chosen.kind === "bound" ? chosen.binding.contract : undefined);
 	/** A build of `test.box` to its version 4, alike in every build (v2 implements `Probe2`). */
 	const fourth = () =>
-		defineThing("test.box", { implements: Probe1, version: 1, makers: "anyone", ticks: {} })
+		testNames
+			.thing("box", { implements: Probe1, version: 1, makers: "anyone", ticks: {} })
 			.evolve((e) => e, { implements: Probe2 })
 			.evolve((e) => e.addState("label", str()))
 			.evolve((e) => e.addState("size", str()));
@@ -467,7 +471,7 @@ describe("the page's binding (pure)", () => {
 			"interface_version",
 		);
 		// Another kind's data changed: the same handle, so the page's hold (keyed by contract and params) stays.
-		const Lamp = defineThing("test.lamp", { version: 1, makers: "anyone", ticks: {} });
+		const Lamp = testNames.thing("lamp", { version: 1, makers: "anyone", ticks: {} });
 		const later = pageBinding(Probe2.identity, ids.kind("test.box"), chain, advertised(BoxV2.info, Lamp.info));
 		assert.equal(handle(later), handle(first));
 	});
@@ -552,7 +556,7 @@ describe("the owner's history against the kinds", () => {
 		);
 		view.release();
 		// An owner whose version 1 is another copy: the kind isn't listed as implementing it, and is reported.
-		const Other = defineInterface("test.probe", { version: 1, ticks: { see: { label: label("see") } } });
+		const Other = testNames.interface("probe", { version: 1, ticks: { see: { label: label("see") } } });
 		await w.reload(
 			"test-probe",
 			context,
@@ -588,7 +592,7 @@ describe("withTicks on a thing held as an interface", () => {
 
 	it("refuses an old tick name still granted whose members at that version moved to another tick (Astra; Chord's rule for older holders' grants)", async (t) => {
 		// v1's Use gave `ping`; v2 moves `ping` to Watch. A v1 consumer granted only Use has no `ping`.
-		const Moving1 = defineInterface("test.probe", {
+		const Moving1 = testNames.interface("probe", {
 			version: 1,
 			methods: { ping: method(undefined, str()) },
 			ticks: {
@@ -600,7 +604,7 @@ describe("withTicks on a thing held as an interface", () => {
 		const Moving2 = evolveInterface(Moving1, (e) =>
 			e.changeTick("use", { gives: [] }).changeTick("watch", { gives: ["ping"] }),
 		);
-		const K1 = defineThing("test.box", { version: 1, implements: Moving1, ticks: {}, makers: "people" });
+		const K1 = testNames.thing("box", { version: 1, implements: Moving1, ticks: {}, makers: "people" });
 		const K2 = K1.evolve((e) => e, { implements: Moving2 });
 		const box = defineFacet((host) => thingServer(host, K2, { implement: () => ({ ping: async () => "pong" }) }));
 		const { pi, hold, store } = await boxes(t, Moving1, box, false);

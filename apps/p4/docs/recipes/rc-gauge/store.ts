@@ -1,20 +1,10 @@
 // The gauge store: each manual meter's level, keyed by its thing.
-import {
-	defineTable,
-	eq,
-	type FacetHost,
-	int,
-	local,
-	method,
-	obj,
-	type P4Principal,
-	queries,
-	query,
-} from "@earendil-works/p4/v1";
+import { eq, type FacetHost, int, method, obj, type P4Principal, queries, query } from "@earendil-works/p4/v1";
 import { MeterId } from "./contract.ts";
+import { gaugePlugin } from "./plugin.ts";
 
 /** Every manual meter's level, its named query and its writes. */
-export const GaugeStore = local("gauge.store", {
+export const GaugeStore = gaugePlugin.local("store", {
 	version: 1,
 	params: {},
 	members: {
@@ -24,7 +14,7 @@ export const GaugeStore = local("gauge.store", {
 	},
 });
 
-const Levels = defineTable("gauge.levels", { version: 1, columns: { meter: MeterId, level: int() }, key: ["meter"] });
+const Levels = gaugePlugin.table("levels", { version: 1, columns: { meter: MeterId, level: int() }, key: ["meter"] });
 
 /** Serves `GaugeStore` on `host`. */
 export function serveStore(host: FacetHost<P4Principal>): void {

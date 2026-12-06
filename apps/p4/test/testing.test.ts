@@ -12,7 +12,7 @@ import { access, cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { after, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, local, type P4Principal, str } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, plugin as namesOf, type P4Principal, str } from "@earendil-works/p4/v1";
 import { ServerCommands } from "@earendil-works/p4/v1/server";
 import { ids, testPlugin, testServer, workerScripts } from "@earendil-works/p4/v1/testing";
 import { NotesKind } from "../plugins/notes/contract.ts";
@@ -23,23 +23,23 @@ import { AGENTS_PROBE, ANN, letIn, PROBE, WITHOUT_SESSIONS } from "./support.ts"
 import { collected, within } from "./until.ts";
 
 /** What the plugin the test writes serves: its host's directory. */
-const Dir = local("dir.dir", { version: 1, params: {}, members: { dir: str() } });
+const Dir = namesOf("dir").local("dir", { version: 1, params: {}, members: { dir: str() } });
 
 /** The plugin's facets: each serves `Dir` with its runtime's directory (the server's data directory, a worker's). */
 const PLUGIN = {
 	"package.json": JSON.stringify({ name: "dir", private: true, type: "module" }),
 	"server.ts": [
-		'import { constant, defineFacet, local, str } from "@earendil-works/p4/v1";',
+		'import { constant, defineFacet, plugin, str } from "@earendil-works/p4/v1";',
 		'import { ServerRuntime } from "@earendil-works/p4/v1/server";',
-		'const Dir = local("dir.dir", { version: 1, params: {}, members: { dir: str() } });',
+		'const Dir = namesOf("dir").local("dir", { version: 1, params: {}, members: { dir: str() } });',
 		"export default defineFacet((host) =>",
 		"	host.serve(Dir, (_params, self) => ({ dir: constant(self.registry(ServerRuntime).value.dataDir) })),",
 		");",
 	].join("\n"),
 	"worker.ts": [
-		'import { constant, defineFacet, local, str } from "@earendil-works/p4/v1";',
+		'import { constant, defineFacet, plugin, str } from "@earendil-works/p4/v1";',
 		'import { WorkerRuntime } from "@earendil-works/p4/v1/worker";',
-		'const Dir = local("dir.dir", { version: 1, params: {}, members: { dir: str() } });',
+		'const Dir = namesOf("dir").local("dir", { version: 1, params: {}, members: { dir: str() } });',
 		"export default defineFacet((host) =>",
 		"	host.serve(Dir, (_params, self) => ({ dir: constant(self.registry(WorkerRuntime).value.dir) })),",
 		");",

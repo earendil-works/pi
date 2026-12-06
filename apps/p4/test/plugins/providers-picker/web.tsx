@@ -7,7 +7,6 @@
 
 import {
 	defineFacet,
-	defineMessages,
 	type ModelChoice,
 	type ModelId,
 	type ProviderId,
@@ -17,8 +16,9 @@ import {
 } from "@earendil-works/p4/v1";
 import { appView, FolderIcon, ModelPicker, useNewSessionModels, useSessionModels } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
+import { providersPickerPlugin } from "./plugin.ts";
 
-const messages = defineMessages("providers-picker", { en: { home: "Picker" } });
+const messages = providersPickerPlugin.messages({ en: { home: "Picker" } });
 
 /** A fixed provider's id: the test plugin's own, made here. */
 const providerId = (id: string) => id as ProviderId;

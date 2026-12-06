@@ -16,9 +16,7 @@ import { isDeepStrictEqual } from "node:util";
 import {
 	bool,
 	BACKGROUND_CONTEXT as context,
-	defineMark,
 	defineSummary,
-	defineWorkspace,
 	eq,
 	int,
 	isChordError,
@@ -27,6 +25,7 @@ import {
 	oneOf,
 	opt,
 	type PersonId,
+	plugin,
 	type SessionId,
 	str,
 	type ThingId,
@@ -45,14 +44,16 @@ import { kindTicksOf, ownFrom, readEverything } from "./reference.ts";
 import { seeded } from "./seeded.ts";
 import { probe, probeKinds } from "./world-probe.ts";
 
-const Session = defineWorkspace("test.view-session", {
+const testNames = plugin("test");
+
+const Session = testNames.workspace("view-session", {
 	leaf: true,
 	makers: "anyone",
 	input: obj({}),
 	summary: defineSummary({ version: 1, schema: obj({ answeredAt: opt(int()) }), fields: ["answeredAt"] }),
 });
-const Pinned = defineMark("test.pinned", bool(), false);
-const ReadAt = defineMark("test.read-at", int(), 0);
+const Pinned = testNames.mark("pinned", bool(), false);
+const ReadAt = testNames.mark("read-at", int(), 0);
 const KINDS = probeKinds([Session], [Pinned, ReadAt]);
 /** How many rows a window of the oracle's holds. */
 const WINDOW = 20;
@@ -844,7 +845,7 @@ function sessionsIn(
 describe("views, fixed cases", () => {
 	// Astra, round 9: target §14's example sorts by a summary's text field (`title`).
 	it("sorts by a summary's text field ascending, folded as names are, a missing one last; the folded text held per summary", async (t) => {
-		const Titled = defineWorkspace("test.titled", {
+		const Titled = testNames.workspace("titled", {
 			leaf: true,
 			makers: "anyone",
 			input: obj({}),
@@ -898,7 +899,7 @@ describe("views, fixed cases", () => {
 
 	// Astra, round 10: a field of texts in any form the schema allows (`oneOf`, `lit`) is a text.
 	it("sorts by a summary field declared as a `oneOf` of texts by its text", async (t) => {
-		const Titled = defineWorkspace("test.titled", {
+		const Titled = testNames.workspace("titled", {
 			leaf: true,
 			makers: "anyone",
 			input: obj({}),
@@ -925,13 +926,13 @@ describe("views, fixed cases", () => {
 	});
 
 	it("refuses a descending sort by a summary's text field, and a field that is a text in one kind and a number in another", async (t) => {
-		const Titled = defineWorkspace("test.titled", {
+		const Titled = testNames.workspace("titled", {
 			leaf: true,
 			makers: "anyone",
 			input: obj({}),
 			summary: defineSummary({ version: 1, schema: obj({ title: str() }), fields: ["title"] }),
 		});
-		const Numbered = defineWorkspace("test.numbered", {
+		const Numbered = testNames.workspace("numbered", {
 			leaf: true,
 			makers: "anyone",
 			input: obj({}),
@@ -1203,7 +1204,7 @@ describe("views, counted", () => {
 
 	it("a summary changed asks each view's spec whether it selects the kind: no walk of the kinds per view", async (t) => {
 		const extras = Array.from({ length: 64 }, (_, i) =>
-			defineWorkspace(`test.extra-${i}`, { leaf: true, makers: "anyone", input: obj({}) }),
+			testNames.workspace(`extra-${i}`, { leaf: true, makers: "anyone", input: obj({}) }),
 		);
 		const kinds = probeKinds([Session, ...extras], [Pinned, ReadAt]);
 		let visited = 0;
@@ -1698,7 +1699,7 @@ describe("views and what a commit removes or redeclares", () => {
 			migrate: () => ({ answeredAt: ids.epochMs(0) }),
 		});
 		kinds.catalog = probeKinds(
-			[defineWorkspace(Session.name, { leaf: true, makers: "anyone", input: obj({}), summary: next })],
+			[testNames.workspace("session", { leaf: true, makers: "anyone", input: obj({}), summary: next })],
 			[Pinned, ReadAt],
 		).catalog;
 		// What the store's workspace kinds' handler does: the summaries judged, the catalog built again.
@@ -1750,7 +1751,11 @@ describe("a children list's level and its rows (Astra, round 1)", () => {
 
 	// Astra 3: projecting walked the mark registry and put each fallback on every row.
 	it("carries on each row only the marks its viewer has stored, however many marks are declared", async (t) => {
-		const marks = ["coding.pin", "coding.read", "notes.star"].map((name) => defineMark(name, bool(), false));
+		const marks = [
+			plugin("coding").mark("pin", bool(), false),
+			plugin("coding").mark("read", bool(), false),
+			plugin("notes").mark("star", bool(), false),
+		];
 		const { world, put, write, tables } = await probe(t, probeKinds([], marks));
 		await write((tx) => {
 			put.line(tx, ids.workspace("pi"));
@@ -1779,7 +1784,7 @@ describe("a children list's level and its rows (Astra, round 1)", () => {
 
 	// Astra 6: a pin evaluated its row in every view of its person, wherever it sat.
 	it("evaluates a mark's row only in its person's views whose scope can hold it", async (t) => {
-		const pin = defineMark("test.pinned", bool(), false);
+		const pin = testNames.mark("pinned", bool(), false);
 		const { world, put, write, tables } = await probe(t, probeKinds([], [pin]));
 		await write((tx) => {
 			put.line(tx, ids.workspace("pi"));
@@ -1809,7 +1814,7 @@ describe("a children list's level and its rows (Astra, round 1)", () => {
 	// Astra 2, round 2: a mark on a thing linked in twelve workspaces read each link's place in every view and
 	// evaluated it in views selecting no things (144 place reads, 12 evaluations).
 	it("routes a mark on a thing once per link, to the views selecting its kind only", async (t) => {
-		const pin = defineMark("test.pinned", bool(), false);
+		const pin = testNames.mark("pinned", bool(), false);
 		const { world, put, write, tables, caches } = await probe(t, probeKinds([], [pin]));
 		const size = 12;
 		await write((tx) => {
@@ -1845,7 +1850,7 @@ describe("a children list's level and its rows (Astra, round 1)", () => {
 	// Astra, round 3: a mark on a thing linked in twelve workspaces read the scope of each of twelve board Selections
 	// elsewhere once per link (144 reads, 576 at 24).
 	it("routes a mark on a thing by its links' places: no Selection elsewhere is read per link", async (t) => {
-		const pin = defineMark("test.pinned", bool(), false);
+		const pin = testNames.mark("pinned", bool(), false);
 		const { world, put, write, tables, caches } = await probe(t, probeKinds([], [pin]));
 		const size = 12;
 		await write((tx) => {

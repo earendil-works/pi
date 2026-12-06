@@ -19,6 +19,7 @@ import {
 	obj,
 	type PartyKey,
 	type PersonId,
+	plugin,
 	type Reference,
 	str,
 	type ThingId,
@@ -28,7 +29,6 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { Gives, ThingsStore } from "../contract.server.ts";
 import { AGENTS, callerKeyOf, EVERYONE, type Party, partyKey, partyOf, type Source, sessionOf } from "../contract.ts";
-import { defineThing } from "../kind.ts";
 import {
 	ABOVE_THE_ROOT,
 	accessHere,
@@ -47,6 +47,8 @@ import {
 import { NO_PARENT } from "../tables.ts";
 import { BOARD_PLUGIN, Board, boardFacetOf, Tools } from "./kinds.ts";
 import { type World, world } from "./world.ts";
+
+const testNames = plugin("test");
 
 /** What a workspace ends up with, its own thing taken from its entries (as the index computes and keeps it). */
 const accessOf = (above: WorkspaceAccess, own: WorkspaceEntries, kinds: KindsLookup) =>
@@ -447,7 +449,7 @@ describe("a tick's audience", () => {
 			"draw",
 		]);
 		// The board's plugin again at version 1, Draw for people only now (things data, no new version).
-		const narrowed = defineThing(Board.name, {
+		const narrowed = testNames.thing("board", {
 			version: 1,
 			state: { title: str(), notes: obj({ text: str() }) },
 			methods: {

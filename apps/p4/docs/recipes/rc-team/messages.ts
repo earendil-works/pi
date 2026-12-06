@@ -1,7 +1,8 @@
 // The team plugin's texts people read.
-import { defineMessages } from "@earendil-works/p4/v1";
 
-export const messages = defineMessages("team", {
+import { teamPlugin } from "./plugin.ts";
+
+export const messages = teamPlugin.messages({
 	en: {
 		plugin: "Teams",
 		team: "Team",

@@ -21,6 +21,7 @@ import {
 	defineFacet,
 	type P4Principal,
 	type PluginFacet,
+	plugin,
 	type ThingId,
 	until,
 	untilAborted,
@@ -31,11 +32,13 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { Gives, KindHooks, SignOuts, ThingsStore } from "../contract.server.ts";
 import { type CleanupSource, callerKeyOf, type Source } from "../contract.ts";
-import { defineThing } from "../kind.ts";
+import { thingsPlugin } from "../plugin.ts";
 import { NO_PARENT } from "../tables.ts";
 import { thingServer } from "../thing-server.ts";
 import { BOARD_PLUGIN } from "./kinds.ts";
 import { type World, world } from "./world.ts";
+
+const testNames = plugin("test");
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 
@@ -43,7 +46,7 @@ const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
 /** A kind whose `deleted` and `workspaceGone` hooks do as `behaviour` says, recording each call. */
-const Fragile = defineThing("test.fragile", { version: 1, ticks: { use: { label: label("use") } } });
+const Fragile = testNames.thing("fragile", { version: 1, ticks: { use: { label: label("use") } } });
 
 /** What the hooks do now: hang until their run is cut off, take a while whatever happens, throw, or clear. */
 let behaviour: "hang" | "slow" | "throw" | "clear" = "clear";
@@ -292,7 +295,7 @@ describe("a refused make's undo (`things.retire`)", () => {
 	it("clears what the making hook prepared, also when the make's call was cancelled", async () => {
 		const prepared = new Set<string>();
 		const entered = Promise.withResolvers<void>();
-		const Cancelled = defineThing("test.cancelled", { version: 1, ticks: { use: { label: label("use") } } });
+		const Cancelled = testNames.thing("cancelled", { version: 1, ticks: { use: { label: label("use") } } });
 		const cancelled = defineFacet((host) =>
 			thingServer(host, Cancelled, {
 				implement: () => ({}),
@@ -461,7 +464,7 @@ describe("a reload of the things plugin while a store job runs", () => {
 		await called(1);
 		await w.reload("@earendil-works/p4-things", context);
 		// The delete still runs: asked now, the question is the next store's World's alone (5 computes at depth 5).
-		const computes = w.count("things.world.computes");
+		const computes = w.count(thingsPlugin.id("world-computes"));
 		const asked = await w.host.get(
 			Gives,
 			{ workspace: at, callerKey: callerKeyOf({ kind: "person", person: ada }) },
@@ -472,7 +475,7 @@ describe("a reload of the things plugin while a store job runs", () => {
 			(count) => count === 0,
 		);
 		await until(held.state, (state) => state.kind === "live", context);
-		assert.equal(w.count("things.world.computes") - computes, 5);
+		assert.equal(w.count(thingsPlugin.id("world-computes")) - computes, 5);
 		assert.ok(!states.includes("failed"), states.join(","));
 		asked.release();
 		held.release();

@@ -14,16 +14,18 @@ import {
 	opt,
 	type P4Principal,
 	type PluginFacet,
+	plugin,
 	str,
 	untilAborted,
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import type { WorkspaceMade, WorkspaceThing } from "../hooks.ts";
-import { defineThing, type ThingKind } from "../kind.ts";
+import type { ThingKind } from "../kind.ts";
 import { catalogOf, MAKE_ANY } from "../makes.ts";
 import type { Requirement } from "../requires.ts";
 import { thingServer, workspaceServer } from "../thing-server.ts";
-import { defineWorkspace } from "../workspace.ts";
+
+const testNames = plugin("test");
 
 /** What the test kinds' hooks were called with, in order. */
 export const HOOKS: string[] = [];
@@ -43,7 +45,7 @@ const label = (key: string) => ({ namespace: "test", key, params: [] });
  * The board: one method per tick (`doRead` for Read, ...: a name is a member or a tick, decision 173), a state member
  * Moderate gives, and a plain one.
  */
-export const Board = defineThing("test.board", {
+export const Board = testNames.thing("board", {
 	version: 1,
 	views: ["test.board", "test.board.full"],
 	makers: "anyone",
@@ -122,14 +124,14 @@ export const BOARD = BOARD_FACET;
 export const LEAF = { made: [] as string[], gone: [] as string[], goneFails: 0 };
 
 /** A leaf workspace kind, a session's shape: it holds things and people, never workspaces. */
-export const TestLeaf = defineWorkspace("test.leaf", {
+export const TestLeaf = testNames.workspace("leaf", {
 	leaf: true,
 	makers: "anyone",
 	input: obj({}),
 });
 
 /** A workspace kind made only in a plain workspace (`madeIn`), by anyone. */
-export const TestArea = defineWorkspace("test.area", {
+export const TestArea = testNames.workspace("area", {
 	leaf: false,
 	makers: "anyone",
 	madeIn: [ids.kind("things.plain")],
@@ -154,7 +156,7 @@ export const MADE = {
  * A session's shape (target §9): a leaf whose named agent party is put in at the make (`agent`), whose agents may make
  * anything there by default; its `making` answers its switches and view (no fixed things: `FIXED_FACET`'s kinds).
  */
-export const TestSession = defineWorkspace("test.session", {
+export const TestSession = testNames.workspace("session", {
 	leaf: true,
 	agent: true,
 	makers: "anyone",
@@ -163,7 +165,7 @@ export const TestSession = defineWorkspace("test.session", {
 });
 
 /** A kind whose `making` may wait and whose `made` may fail (a seed's shape): Use, for everyone and the agents. */
-export const Seeded = defineThing("test.seeded", {
+export const Seeded = testNames.thing("seeded", {
 	version: 1,
 	makers: "anyone",
 	ticks: { use: { label: label("use") } },
@@ -172,7 +174,7 @@ export const Seeded = defineThing("test.seeded", {
 });
 
 /** A kind only people make (a login): Use, for agents. */
-export const Login = defineThing("test.login", {
+export const Login = testNames.thing("login", {
 	version: 1,
 	makers: "people",
 	ticks: { use: { label: label("use"), for: "agents" } },
@@ -180,7 +182,7 @@ export const Login = defineThing("test.login", {
 });
 
 /** A kind that stacks `nearest` (session defaults, decision 75): Use. */
-export const Defaults = defineThing("test.defaults", {
+export const Defaults = testNames.thing("defaults", {
 	version: 1,
 	makers: "anyone",
 	stacking: "nearest",
@@ -189,14 +191,14 @@ export const Defaults = defineThing("test.defaults", {
 });
 
 /** A kind with no people tick (coding tools): nobody is let in on it as a person, the owner included. */
-export const Tools = defineThing("test.tools", {
+export const Tools = testNames.thing("tools", {
 	version: 1,
 	ticks: { run: { label: label("run"), for: "agents" } },
 	defaultTicks: { agents: ["run"] },
 });
 
 /** A kind whose tick gives another tick (Chord's ticks giving ticks): Moderate gives Publish. No default ticks. */
-export const Chained = defineThing("test.chained", {
+export const Chained = testNames.thing("chained", {
 	version: 1,
 	makers: "anyone",
 	methods: { doPublish: method() },
@@ -309,7 +311,7 @@ export function resetFixed(): void {
 }
 
 /** A fixed thing's kind, only a plugin makes it (an agent thing's shape): Use, for everyone and the agents. */
-export const Fixture = defineThing("test.fixture", {
+export const Fixture = testNames.thing("fixture", {
 	version: 1,
 	makers: "plugin",
 	ticks: { use: { label: label("use") } },
@@ -318,7 +320,7 @@ export const Fixture = defineThing("test.fixture", {
 });
 
 /** A second fixed thing's kind, without hooks: Use, for everyone. */
-export const Badge = defineThing("test.badge", {
+export const Badge = testNames.thing("badge", {
 	version: 1,
 	makers: "plugin",
 	ticks: { use: { label: label("use") } },
@@ -329,7 +331,7 @@ export const Badge = defineThing("test.badge", {
  * A session's shape with its agent-shaped fixed thing (target §8, §9): a leaf with its named agent party; `shared:
  * false` makes it privately (people from above hidden, Everyone's defaults left out, its fixture's too).
  */
-export const TestRoom = defineWorkspace("test.room", {
+export const TestRoom = testNames.workspace("room", {
 	leaf: true,
 	agent: true,
 	makers: "anyone",
@@ -338,7 +340,7 @@ export const TestRoom = defineWorkspace("test.room", {
 });
 
 /** A workspace that holds workspaces, made with a fixed board-shaped fixture (a team's or Coding's shape). */
-export const TestCrew = defineWorkspace("test.crew", {
+export const TestCrew = testNames.workspace("crew", {
 	leaf: false,
 	makers: "people",
 	input: obj({}),
@@ -348,7 +350,7 @@ export const TestCrew = defineWorkspace("test.crew", {
  * A workspace made with a starter thing (an ordinary badge, not fixed) and with a `made` after its commit (a project's
  * shape: what it starts with, then work that must come after).
  */
-export const TestStudio = defineWorkspace("test.studio", {
+export const TestStudio = testNames.workspace("studio", {
 	leaf: false,
 	makers: "people",
 	input: obj({}),

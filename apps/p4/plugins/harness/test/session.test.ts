@@ -5,15 +5,15 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import {
+	type Contract,
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
-	defineThing,
 	type Host,
 	memoryLinkPair,
 	obj,
 	type P4Principal,
-	remote,
+	plugin,
 	Server,
 	Session,
 	until,
@@ -25,10 +25,12 @@ import { SERVER } from "../../../src/app.ts";
 import { collected } from "../../../test/until.ts";
 import { openSession } from "../session.ts";
 
+const testNames = plugin("test");
+
 /** A remote object on the server, as a part holds one (the declaration evaluated anew: a reload, a copy). */
-const declare = () => remote("test.placed", { version: 1, params: {}, hostAddress: () => Server(), state: {} });
+const declare = () => testNames.remote("placed", { version: 1, params: {}, hostAddress: () => Server(), state: {} });
 const Placed = declare();
-const Kind = defineThing("test.kind", { version: 1, ticks: {}, input: obj({}) });
+const Kind = testNames.thing("kind", { version: 1, ticks: {}, input: obj({}) });
 
 let hosts: Host<P4Principal>[] = [];
 
@@ -104,12 +106,12 @@ describe("the session object", () => {
 		const { server, runtime } = await linked();
 		const { session, release } = sessionOf(runtime);
 		const held = async (i: number) => {
-			const code = `export const declare = (remote, Server) => remote("test.placed", { version: 1, params: {}, hostAddress: () => Server(), state: {} }); // copy ${i}`;
+			const code = `export const declare = (names, Server) => names.remote("placed", { version: 1, params: {}, hostAddress: () => Server(), state: {} }); // copy ${i}`;
 			const copy = (await import(`data:text/javascript,${encodeURIComponent(code)}`)) as {
-				declare: (make: typeof remote, at: typeof Server) => ReturnType<typeof remote>;
+				declare: (names: typeof testNames, at: typeof Server) => Contract;
 			};
 			const { context: give, cancel } = withCancel(context);
-			const declared = copy.declare(remote, Server);
+			const declared = copy.declare(testNames, Server);
 			const ref = session.hold(declared, {}, give);
 			await until(ref.state, (state) => state.kind === "live", context);
 			assert.equal(wireHolds(server), 1);
@@ -134,6 +136,6 @@ describe("the session object", () => {
 		);
 		assert.deepEqual(session.things(Kind), [thing]);
 		assert.equal(session.workspace, "w1");
-		assert.deepEqual(session.things(defineThing("test.other", { version: 1, ticks: {}, input: obj({}) })), []);
+		assert.deepEqual(session.things(testNames.thing("other", { version: 1, ticks: {}, input: obj({}) })), []);
 	});
 });

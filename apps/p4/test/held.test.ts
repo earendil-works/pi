@@ -27,7 +27,7 @@ import {
 	memoryLinkPair,
 	method,
 	type P4Principal,
-	remote,
+	plugin,
 	Server,
 	str,
 	until,
@@ -37,8 +37,10 @@ import { BROWSER_SKIP, DESKTOP, ids, openPage } from "@earendil-works/p4/v1/test
 import { HELD_LINGER_CAP, HeldStore, heldStoreOf, type Taken } from "../src/api/v1/held.ts";
 import { collected, eventually, within } from "./until.ts";
 
+const testNames = plugin("test");
+
 /** An object per `id`, its state the number of objects made so far. */
-const Counted = remote("test.counted", {
+const Counted = testNames.remote("counted", {
 	version: 1,
 	params: { id: str() },
 	hostAddress: () => Server(),
@@ -238,7 +240,7 @@ describe("held references", () => {
 });
 
 /** An object per `id` with followed members `shown` (a writable `set` changes) and `other`, and a plain `label`. */
-const Shown = remote("test.shown", {
+const Shown = testNames.remote("shown", {
 	version: 1,
 	params: { id: str() },
 	hostAddress: () => Server(),

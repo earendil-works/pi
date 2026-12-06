@@ -12,17 +12,19 @@ import {
 	type FacetSelf,
 	obj,
 	type P4Principal,
+	plugin,
 } from "@earendil-works/p4/v1";
 import { collected } from "../../../test/until.ts";
 import { collectedByKey } from "../collect.ts";
 import { ThingHarnessParts, thingHarness } from "../thing-harness.ts";
 import { workspaceServer } from "../thing-server.ts";
 import thingsWorker from "../worker.ts";
-import { defineWorkspace } from "../workspace.ts";
 import { Board, Defaults } from "./kinds.ts";
 import { world } from "./world.ts";
 
-const Project = defineWorkspace("test.project", { leaf: false, makers: "people", input: obj({}) });
+const testNames = plugin("test");
+
+const Project = testNames.workspace("project", { leaf: false, makers: "people", input: obj({}) });
 
 describe("the collector", () => {
 	it("makes one contribution of every call's entries, and keeps nothing of a setup once its host closed", async () => {

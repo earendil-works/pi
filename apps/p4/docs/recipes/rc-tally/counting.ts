@@ -1,10 +1,11 @@
 // One tally's counting, shared by every caller's object: the add and the event it fires after the add committed.
-import { event, type FacetHost, int, local, method, obj, type P4Principal } from "@earendil-works/p4/v1";
+import { event, type FacetHost, int, method, obj, type P4Principal } from "@earendil-works/p4/v1";
 import { Counted, TallyId } from "./contract.ts";
+import { tallyPlugin } from "./plugin.ts";
 import { TallyStore } from "./store.ts";
 
 /** Tally `tally`'s counting: `add` writes, then fires `counted` to every caller granted it. */
-export const TallyCounting = local("tally.counting", {
+export const TallyCounting = tallyPlugin.local("counting", {
 	version: 1,
 	params: { tally: TallyId },
 	members: {

@@ -3,13 +3,14 @@
 // anchored app nested below the first (`test-app.nested`). Which kind roots which app is the page's (`web.tsx`'s
 // `appView`). Data only: both facets import it.
 
-import { defineWorkspace, obj } from "@earendil-works/p4/v1";
+import { obj } from "@earendil-works/p4/v1";
+import { testAppPlugin } from "./plugin.ts";
 
 /** The anchored app's root kind: wherever one is on the path, the app `test-app.app` draws. */
-export const TestApp = defineWorkspace("test-app.app", { leaf: false, makers: "people", input: obj({}) });
+export const TestApp = testAppPlugin.workspace("app", { leaf: false, makers: "people", input: obj({}) });
 
 /** A child with a view of its own. */
-export const TestChild = defineWorkspace("test-app.child", {
+export const TestChild = testAppPlugin.workspace("child", {
 	leaf: false,
 	makers: "people",
 	input: obj({}),
@@ -17,7 +18,7 @@ export const TestChild = defineWorkspace("test-app.child", {
 });
 
 /** A kind with no views of its own. */
-export const TestOther = defineWorkspace("test-app.other", { leaf: false, makers: "people", input: obj({}) });
+export const TestOther = testAppPlugin.workspace("other", { leaf: false, makers: "people", input: obj({}) });
 
 /** The second anchored app's root kind: below it, `test-app.nested` is the nearest anchored app. */
-export const TestNested = defineWorkspace("test-app.nested", { leaf: false, makers: "people", input: obj({}) });
+export const TestNested = testAppPlugin.workspace("nested", { leaf: false, makers: "people", input: obj({}) });

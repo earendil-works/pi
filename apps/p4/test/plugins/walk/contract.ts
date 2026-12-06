@@ -3,22 +3,11 @@
 // through (`Walk`), and a gate on the server a script's `walk_wait` call waits at (`WalkGate`), so a test changes a tick
 // while the script waits.
 
-import {
-	arr,
-	bool,
-	defineThing,
-	method,
-	type NotebookId,
-	obj,
-	remote,
-	Server,
-	Session,
-	SessionId,
-	str,
-} from "@earendil-works/p4/v1";
+import { arr, bool, method, type NotebookId, obj, Server, Session, SessionId, str } from "@earendil-works/p4/v1";
+import { walkPlugin } from "./plugin.ts";
 
 /** A model provider for the walk: the agents use it. */
-export const WalkProvider = defineThing("walk.provider", {
+export const WalkProvider = walkPlugin.thing("provider", {
 	version: 1,
 	makers: "plugin",
 	ticks: { use: { label: { namespace: "walk", key: "use", params: [] }, for: "agents" } },
@@ -26,7 +15,7 @@ export const WalkProvider = defineThing("walk.provider", {
 });
 
 /** The session worker's object a test sends to the agent through (the server only). */
-export const Walk = remote("walk.walk", {
+export const Walk = walkPlugin.remote("walk", {
 	version: 1,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
@@ -40,7 +29,7 @@ export const Walk = remote("walk.walk", {
 });
 
 /** The gate a script waits at: entered by the script's `walk_wait`, opened by the test. */
-export const WalkGate = remote("walk.gate", {
+export const WalkGate = walkPlugin.remote("gate", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
