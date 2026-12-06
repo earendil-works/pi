@@ -121,8 +121,8 @@ card with `toolCard(self, name, card)`.
 **Components** (`/v1/web` tokens, swappable one by one):
 - `Transcript { session, conversation, onShown?, onQuote? }`: the rows only. No Read: it says so.
 - `SessionComposer { session, conversation, ref? }`: the field wired to `submit` and `abort`, `ModelPicker` over A
-  in its footer (plain text without Configure). Renders nothing without Send. A pick and a send go out at once,
-  unordered: a send right after a pick may go to the previous model.
+  in its footer (the ghost look; plain text without Configure). Renders nothing without Send. A pick and a send go out
+  at once, unordered: a send right after a pick may go to the previous model.
 - `Composer`: the field alone. Its `draft` key (`<session>/<conversation>`) keeps the draft per person and device across
   page loads.
 
