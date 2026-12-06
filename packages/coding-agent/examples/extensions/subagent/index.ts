@@ -314,6 +314,11 @@ type OnUpdateCallback = (partial: AgentToolResult<SubagentDetails>) => void;
 interface DispatchDefaults {
 	model?: string;
 	thinkingLevel?: ThinkingLevel;
+	/**
+	 * Providers registered by extensions in the parent process. The child runs with
+	 * --no-extensions, so these are unresolvable there.
+	 */
+	codeRegisteredProviders: ReadonlySet<string>;
 }
 
 interface ProcessOutcome {
@@ -389,7 +394,13 @@ async function runSingleAgent(
 	const args: string[] = ["--mode", "json", "-p", "--no-session"];
 	const inheritsDispatchConfig = !agent.model;
 	const model = agent.model ?? dispatchDefaults.model;
-	if (model) args.push("--model", model);
+	// The child runs with --no-extensions: providers registered by extensions in the
+	// parent are not resolvable there. Forwarding such a model fails the child with
+	// "No API key / credential found" after the parent has already committed to the
+	// dispatch, so skip --model and let the child use its own default (earendil-works/pi#12856).
+	if (model && !dispatchDefaults.codeRegisteredProviders.has(model.split("/")[0])) {
+		args.push("--model", model);
+	}
 	if (inheritsDispatchConfig && dispatchDefaults.thinkingLevel) {
 		args.push("--thinking", dispatchDefaults.thinkingLevel);
 	}
@@ -630,6 +641,7 @@ export default function (pi: ExtensionAPI) {
 			const dispatchDefaults: DispatchDefaults = {
 				model: ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : undefined,
 				thinkingLevel: ctx.thinkingLevel,
+				codeRegisteredProviders: new Set(ctx.modelRegistry.getRegisteredProviderIds()),
 			};
 			const discovery = discoverAgents(ctx.cwd, agentScope);
 			const agents = discovery.agents;
