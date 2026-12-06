@@ -163,7 +163,7 @@ describe("what the Settings view holds (counted from the frames the page sends)"
 			await w.probe("settings");
 			await w.shows(`[data-things-section="who-may"]`);
 			await w.shows("[data-things-what-is-here]");
-			const holds = (await w.holds()).filter(({ contract }) => contract.startsWith("things."));
+			const holds = (await w.holds()).filter(({ contract }) => contract.startsWith("@earendil-works/p4-things."));
 			const named = holds.map(({ contract, params }) => `${contract} ${params}`);
 			assert.equal(new Set(named).size, named.length, `no object held twice: ${named.join(" | ")}`);
 			const contracts = holds.map(({ contract }) => contract).sort();
