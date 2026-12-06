@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { makeThing, Things } from "@earendil-works/p4/v1/server";
 import {
 	owner,
@@ -13,7 +13,7 @@ import {
 	testHarness,
 	testServer,
 } from "@earendil-works/p4/v1/testing";
-import { fauxAssistantMessage, fauxText, fauxToolCall, HeldThings } from "@earendil-works/p4/v1/worker";
+import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
 import { TallyKind } from "../contract.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -26,23 +26,23 @@ beforeEach(async () => {
 	h = await testHarness(t, { plugins: [ROOT] }, context);
 });
 afterEach(async () => {
-	await h?.close(context);
-	await t?.close(context);
+	// The server closes also when the harness's close throws (that failure still fails the case).
+	try {
+		await h?.close(context);
+	} finally {
+		await t?.close(context);
+	}
 });
 
 it("counts a tally from a script, and the prompt shows the new count", async () => {
-	// A tally where the agent works: its agents get Count by default, so the worker holds it.
+	// A tally where the agent works: its agents get Count by default, so the worker holds it, a moment after the make.
 	const { person } = await owner(t, context);
-	await t.host.root(async (ctx) => {
+	const tally = await t.host.root(async (ctx) => {
 		const by = { kind: "person", person } as const;
 		const things = await ctx.get(Things, {});
-		await makeThing(things, TallyKind, { workspace: h.workspace, name: "Laps", input: {}, by }, ctx);
+		return (await makeThing(things, TallyKind, { workspace: h.workspace, name: "Laps", input: {}, by }, ctx)).thing;
 	}, context);
-	await until(
-		await h.host.registry(HeldThings, context),
-		(held) => held?.things.has(TallyKind.name) === true,
-		context,
-	);
+	await h.held(tally, (held) => held.granted.has("write"), context);
 	// The model's answers: a script calling the tally's tools, then a plain answer.
 	const code =
 		"const [laps] = await tools.tally_list({}); return await tools.tally_add({ tally: laps.tally, by: 2 });";
@@ -51,10 +51,9 @@ it("counts a tally from a script, and the prompt shows the new count", async () 
 		fauxAssistantMessage([fauxText("Counted.")]),
 	]);
 	assert.equal((await h.ask("Count two laps.", context)).status, "done");
-	const [script] = await h.results(context);
-	assert.match(script!.text, /"count":2/);
+	assert.match(h.results()[0]!.text, /"count":2/);
 	// The section renders before each request: the next one shows the count.
 	h.respond([fauxAssistantMessage([fauxText("Two.")])]);
 	await h.ask("How many?", context);
-	assert.equal((await h.sections(context)).get("tallies"), `<tallies>\nLaps: 2\n</tallies>`);
+	assert.equal(h.sections().get("tallies"), `<tallies>\nLaps: 2\n</tallies>`);
 });

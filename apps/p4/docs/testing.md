@@ -31,8 +31,8 @@ in [base.md](base.md). What a test may import:
 | a facet alone | `testPlugin(root, { kind: "server" } \| { kind: "worker", session }, ctx)` | one facet as production builds it; other plugins as `stubs` (`t.unserved()`) | `/v1/testing` |
 | a kind on the server | `kindServer(plugin, Kind, ctx)` (`plugins/things/test/kind-server.ts`) | the kind's server facet beside the things plugin's, counted, on SQLite | built-in |
 | the things layer | `world(ctx, facets)` (`plugins/things/test/world.ts`) | the things store and the World | built-in |
-| a harness part in a conversation | `testHarness(server, { plugins }, ctx)` on a `testServer` | the session's worker in the test's process, linked to the server: the plugins' worker facets as the server ships them, the sessions plugin's holding, Durable with code mode; a fixture's settings and a faux model the test drives (`respond`); `reload`, `restart` | `/v1/testing` |
-| the harness runtime | `harnessWorld(ctx)` (`plugins/harness/test/world.ts`) | a worker host with stand-in `HeldThing`s and settings the test sets | built-in (the harness's own tests) |
+| a harness part in a conversation | `testHarness(server, { plugins }, ctx)` on a `testServer` | the session's worker in the test's process, linked to the server: the plugins' worker facets as the server ships them, the sessions plugin's holding (`held`), Durable with code mode; a fixture's settings and a faux model the test drives (`respond`) and reads (`results`, `sections`: what the model received); `reload`, `restart` | `/v1/testing` |
+| the harness runtime | `harnessWorld(ctx)` (`plugins/harness/test/world.ts`) | a worker host with stand-in `HeldThing`s and settings the test sets | built-in plugins' tests (harness, sessions, environments, tools) |
 | end to end | `testServer({ plugins }, ctx)`; for a kind, `kindE2E(ctx)` (`plugins/things/test/kind-e2e.ts`) | the real server in-process, real workers, `apply`, `restart`, `client`, `token` | `/v1/testing`; `kindE2E` built-in |
 | the page | `openPage({ plugins, as, viewport, colorScheme }, ctx)` | a `testServer` plus headless Chromium, signed in through the real sign-in | `/v1/testing` |
 
@@ -57,7 +57,7 @@ removals).
 | `runTool`, `toolNames`, `refused(promise, code?, key?)` | `kind-server.ts:261-284` | a part's tools; a refusal's code and message key |
 | `recorded`, `first`, `pages`, `assertPlans` | `plugins/things/test/plans.ts` | query plans |
 | `testModelProvider`, `TEST_MODEL_PROVIDER` | `/v1/testing` | a faux model provider ([recipes.md](recipes.md)) |
-| `testHarness(server, { plugins }, ctx)`: `respond`, `ask`, `results`, `sections`, `reload`, `restart` | `/v1/testing` | a part with an agent on a faux model (below, "The harness part"; `test/test-harness.test.ts`) |
+| `testHarness(server, { plugins }, ctx)`: `held`, `respond`, `ask`, `results`, `sections`, `reload`, `restart` | `/v1/testing` | a part with an agent on a faux model (below, "The part with an agent"; `test/test-harness.test.ts`) |
 | `storeWrites`, `onEveryPage`, frame recorder | `plugins/things/test/page-world.ts` | real data for page tests; the role-by-look matrix; what the page sends |
 | `paging(who, fn, { viewport, chrome, plugins })`, `recordHistory`, `historyMoves`, `at(page, path)` | `plugins/things/test/test-app-page.ts` | a page on the test app's tree (`chrome: true`: the real chrome); history calls; wait for an address |
 
@@ -149,13 +149,18 @@ afterEach(() => n.close());
   workspace, so no session row exists and the server starts no worker of its own. Its session id is that workspace's,
   as a session's is, because the sessions plugin's holding holds the agent's things where the session's id names its
   workspace; `src/api/v1/test-harness.ts` is the one place a plain workspace's id becomes a session's (`sessionOf`). A
-  thing made there is held by its kind's `defaultTicks.agents`: wait for it in the worker's `HeldThings`
-  (`h.host.registry`), then `h.respond([...])` with pi-ai's faux steps (`fauxToolCall("codemode", { code })` runs a
-  script; a direct tool is the model's own tool call) and `h.ask(text, ctx)`; read `h.results` (tool results as the
-  model got them) and `h.sections` (a section as sent, `<key>…</key>`). A grant changed on the server reruns the part.
-  `h.restart` stops the worker and starts the next on its store (Durable resumes); after an edit, `t.apply`, then
-  `h.reload` ships the new worker facet (`docs/recipes/rc-tally/test/harness.test.ts`, `test/test-harness.test.ts`).
-  The settings are a fixture with no location: a part needing an environment (`env`) isn't covered.
+  thing made there is held by its kind's `defaultTicks.agents` a moment after the make: `await h.held(thing, until,
+  ctx)` waits for its held entry (`until` reads it: `(held) => !held.granted.has("write")` after a withhold). Then
+  `h.respond([...])` with pi-ai's faux steps (`fauxToolCall("codemode", { code })` runs a script; a direct tool is the
+  model's own tool call) and `h.ask(text, ctx)` (the settled submission's record). `h.results()` and `h.sections()`
+  read the main conversation's latest request as the model received it (after the plugins' `beforeRequest` hooks): its
+  tool results, its prompt sections as sent (`<key>…</key>`). A grant changed on the server reruns the part.
+  `h.restart` stops the worker and starts the next on its store (Durable resumes); `ask` waits on the current worker,
+  so for work under way across a restart submit with `(await h.harness(ctx)).submit(...)` and wait in the next worker
+  (`durable.submission(id, ctx)`). After an edit, `t.apply`, then `h.reload` ships the new worker facet. `close` is
+  for good: a restart after it is refused. Teardown closes the harness, then the server in a `finally`
+  (`docs/recipes/rc-tally/test/harness.test.ts`, `test/test-harness.test.ts`). The settings are a fixture with no
+  location: a part needing an environment (`env`) isn't covered.
 - **Plans:** `assertPlans` checks that every statement reads its own table by the named index (a search, or an
   ordered walk: `SCAN t USING INDEX`) or by the key, never sorts in a temporary B-tree, and finds joined rows by key.
   The shape: `recorded(/<store>:/)`, `openStore(sqliteBackend(new NodeSqliteDatabase(recording.database)))`,

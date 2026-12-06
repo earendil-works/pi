@@ -112,7 +112,7 @@ One at a time; a requester's abort counts only before the rollout's first step; 
 | `/v1/server` | server facets | Chord's HTTP surface, `ServerRuntime`, `WorkerRunners`, `WorkerRunnerWraps`, `LinkOpened`, `ServerCommands`, `SessionAccess`, control messages, `processLock`, token helpers, `thingServer` and the things layer's server objects |
 | `/v1/worker` | worker facets | `WorkerRuntime`, `WorkerBusy`, Durable's and pi-ai's worker surface, the harness's parts, `chord`, `admitBySessionAccess` |
 | `/v1/web` | web facets | Chord's React bindings, `PageRoot`, `PageConnection`, component tokens, the route, icons, the things page side, chrome and layout |
-| `/v1/testing` | a plugin's `test/` | `testPlugin`, `testServer`, `workerScripts`, `testHarness`, `openPage`, `Browser`, `testModelProvider`, `person`, `owner` |
+| `/v1/testing` | a plugin's `test/` | `testPlugin`, `testServer`, `workerScripts`, `testHarness` (`held`, `respond`, `ask`, `results`, `sections`, `reload`, `restart`), `openPage`, `Browser`, `testModelProvider`, `person`, `owner` |
 
 - **Instances:** each process hands plugins its own copy of these modules (`SERVER_MODULES` in `server.ts`,
   `WORKER_MODULES` in `worker.ts`); the import rules are [plugins.md](plugins.md) §1.

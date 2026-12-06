@@ -2350,23 +2350,22 @@ const S1 = ids.session("s1");
   reaches the held reference after the write: wait on its `state` (the test above), as
   `plugins/notes/test/worker.test.ts:147-169` does.
 - `runTool` calls `execute` and returns the output text: a tool that drops `structuredOutput` still passes it (the
-  types require the schema, not the value). Only a script through code mode catches that:
-  `plugins/harness/test/codemode.test.ts:652-723`.
+  types require the schema, not the value). Only a script through code mode catches that: `testHarness` below.
 - Test with nothing held too (`[]`: no tools), and a hook by calling it ([a hook while
   held](#i-want-a-hook-while-my-kind-is-held-a-gate)).
 
 With an agent on a faux model, from any plugin's tests (`/v1/testing` only): `testHarness(t, { plugins }, ctx)` runs
 the session's worker in the test's process, linked to a `testServer` that loads your plugin and `TEST_MODEL_PROVIDER`.
-The agent works in `h.workspace`; what it is given there it holds. `h.respond` sets the model's next answers (a
-`codemode` call runs a script), `h.ask` sends an input and waits for the run, `h.results` and `h.sections` read what
-the model got.
+The agent works in `h.workspace`; what it is given there it holds (`h.held` waits for it). `h.respond` sets the
+model's next answers (a `codemode` call runs a script), `h.ask` sends an input and waits for the run, `h.results` and
+`h.sections` read what the model received.
 
 ```ts
 // rc-tally/test/harness.test.ts
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { makeThing, Things } from "@earendil-works/p4/v1/server";
 import {
   owner,
@@ -2376,7 +2375,7 @@ import {
   testHarness,
   testServer,
 } from "@earendil-works/p4/v1/testing";
-import { fauxAssistantMessage, fauxText, fauxToolCall, HeldThings } from "@earendil-works/p4/v1/worker";
+import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
 import { TallyKind } from "../contract.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -2389,23 +2388,23 @@ beforeEach(async () => {
   h = await testHarness(t, { plugins: [ROOT] }, context);
 });
 afterEach(async () => {
-  await h?.close(context);
-  await t?.close(context);
+  // The server closes also when the harness's close throws (that failure still fails the case).
+  try {
+    await h?.close(context);
+  } finally {
+    await t?.close(context);
+  }
 });
 
 it("counts a tally from a script, and the prompt shows the new count", async () => {
-  // A tally where the agent works: its agents get Count by default, so the worker holds it.
+  // A tally where the agent works: its agents get Count by default, so the worker holds it, a moment after the make.
   const { person } = await owner(t, context);
-  await t.host.root(async (ctx) => {
+  const tally = await t.host.root(async (ctx) => {
     const by = { kind: "person", person } as const;
     const things = await ctx.get(Things, {});
-    await makeThing(things, TallyKind, { workspace: h.workspace, name: "Laps", input: {}, by }, ctx);
+    return (await makeThing(things, TallyKind, { workspace: h.workspace, name: "Laps", input: {}, by }, ctx)).thing;
   }, context);
-  await until(
-    await h.host.registry(HeldThings, context),
-    (held) => held?.things.has(TallyKind.name) === true,
-    context,
-  );
+  await h.held(tally, (held) => held.granted.has("write"), context);
   // The model's answers: a script calling the tally's tools, then a plain answer.
   const code =
     "const [laps] = await tools.tally_list({}); return await tools.tally_add({ tally: laps.tally, by: 2 });";
@@ -2414,16 +2413,20 @@ it("counts a tally from a script, and the prompt shows the new count", async () 
     fauxAssistantMessage([fauxText("Counted.")]),
   ]);
   assert.equal((await h.ask("Count two laps.", context)).status, "done");
-  const [script] = await h.results(context);
-  assert.match(script!.text, /"count":2/);
+  assert.match(h.results()[0]!.text, /"count":2/);
   // The section renders before each request: the next one shows the count.
   h.respond([fauxAssistantMessage([fauxText("Two.")])]);
   await h.ask("How many?", context);
-  assert.equal((await h.sections(context)).get("tallies"), `<tallies>\nLaps: 2\n</tallies>`);
+  assert.equal(h.sections().get("tallies"), `<tallies>\nLaps: 2\n</tallies>`);
 });
 ```
 
-- Wait for the thing in the worker's `HeldThings` before `ask`: a make reaches the worker's holding a moment later.
+- Wait with `h.held(thing, until, ctx)` before `ask`: a make (or a grant changed) reaches the worker's holding a
+  moment later; `until` reads the held entry (`granted`).
+- `h.results()` and `h.sections()` are the main conversation's latest request as the model received it, after your
+  `beforeRequest` hooks. `ask` waits on the current worker: for work under way across `h.restart`, submit with
+  `(await h.harness(ctx)).submit(...)` and wait in the next worker by the submission's id.
+- Close the harness, then the server in a `finally`: a failing close still closes the server.
 - `h.workspace` is a plain workspace made for the agent, not a session workspace (its id is the session's): the
   server starts no worker of its own for it. A grant changed there reruns the part, as in a session.
 - A script catches a tool that drops `structuredOutput`; a direct tool (`direct: true`) is the model's own tool call
