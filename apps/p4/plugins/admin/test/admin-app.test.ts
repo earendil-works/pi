@@ -31,7 +31,10 @@ describe("Super Admin as a global app", { skip: BROWSER_SKIP }, () => {
 			await page.open(`/w/${world.pi}`);
 			await page.browser.wait(`location.pathname + location.search !== "/w/${world.pi}"`);
 			assert.equal(await page.browser.evaluate(`document.querySelector("[data-admin-app]")`), null);
-			assert.doesNotMatch(await page.browser.evaluate<string>("location.search"), /app=admin\.app/);
+			assert.doesNotMatch(
+				await page.browser.evaluate<string>("location.search"),
+				/app=@earendil-works\/p4-admin\.app/,
+			);
 		});
 	});
 
