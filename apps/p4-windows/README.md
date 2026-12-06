@@ -223,7 +223,6 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
   next `hello` (as in the macOS app).
 - F11 is a hot key while the window is active: WebView2 keeps the keys the page does not handle away from XAML, so a
   XAML keyboard accelerator never sees F11 once the page has the keyboard (`Pi/FullScreenKey.cs`).
-- The page's scrollbar runs under the caption buttons, as on macOS: CSS has no scrollbar inset (ERNDL-1186).
 - The app's scripts in the page use the page's own `dispatchEvent` and `CustomEvent`: a page that replaces them can make
   a script throw, which WebView2 reports as a script that ran (its result is `null`, as for a document on another
   origin), so the app cannot tell. Such a page misses the values or the `hello` and stays covered, as one without the
