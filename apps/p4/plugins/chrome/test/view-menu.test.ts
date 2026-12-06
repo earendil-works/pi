@@ -114,11 +114,12 @@ describe("the View menu", { skip: BROWSER_SKIP }, () => {
 					{ path: "p", id: await writes.person("Pat"), own: "p4.things.person" },
 					{ path: "g", id: await writes.group("Ops"), own: "p4.things.group" },
 				];
+				// By plugin (Chord's names, folders: the test plugin `chrome-kinds` before `things`): its badge first.
 				for (const { path, id, own } of targets) {
 					await page.open(pathTo([pi, A], `/${path}/${id}?view=gone.view`));
-					await at(page, pathTo([pi, A], `/${path}/${id}?view=${own}`));
+					await at(page, pathTo([pi, A], `/${path}/${id}?view=p4-test-chrome-kinds.badge`));
 					await page.browser.click("[data-view-menu]");
-					await page.browser.wait(`${CHOICES} === "*view:${own} view:p4-test-chrome-kinds.badge"`);
+					await page.browser.wait(`${CHOICES} === "*view:p4-test-chrome-kinds.badge view:${own}"`);
 				}
 			},
 			{ plugins: [KINDS] },

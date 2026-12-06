@@ -16,7 +16,7 @@ describe("a page hold's boundary", { skip: BROWSER_SKIP }, () => {
 				await page.browser.wait(`document.querySelector("[data-held]") !== null`);
 				const errors = page.browser.errors.splice(0);
 				assert.ok(
-					errors.some((error) => error.includes("a page hold of p4-hold-probe failed")),
+					errors.some((error) => error.includes("a page hold of hold-probe failed")),
 					errors.join("\n"),
 				);
 			},
