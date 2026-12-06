@@ -49,7 +49,7 @@ const PROBE = fileURLToPath(new URL("../../../test/plugins/transcript-probe/", i
 type Person = Extract<P4Principal, { kind: "person" }>;
 
 /** Who makes the sessions: the test. */
-const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 const LOOKS: readonly { readonly name: string; readonly viewport: Viewport; readonly scheme: "light" | "dark" }[] = [
 	{ name: "phone", viewport: PHONE, scheme: "light" },
@@ -93,7 +93,7 @@ async function composerWorld(look: (typeof LOOKS)[number], role: "member" | "gue
 		show: async (query = "") => {
 			await world.page.open(`${at}${query}`);
 			await world.page.browser.evaluate(
-				`for (const key of Object.keys(localStorage)) if (key.startsWith("@earendil-works/p4-transcript.composer:")) localStorage.removeItem(key)`,
+				`for (const key of Object.keys(localStorage)) if (key.startsWith("p4.transcript.composer:")) localStorage.removeItem(key)`,
 			);
 			await world.page.open(`${at}${query}`);
 		},

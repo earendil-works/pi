@@ -1,5 +1,5 @@
 // The coding app (ERNDL-1275 tests 4-7): chosen by the address (written in place as
-// `?app=@earendil-works/p4-coding.app` at a session's address with no choice), the main area by focus (the start at
+// `?app=p4.coding.app` at a session's address with no choice), the main area by focus (the start at
 // Coding, a project's screen, a session's frame, a thing's own view hosted, a thing with no view its own Settings face,
 // the empty state where no Coding is on the path, an archived session Not available in place and back live after
 // Restore), the first-login ask gone live once a model reaches Coding, and a project made from the start opened in the
@@ -25,7 +25,7 @@ describe("the coding app", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(
 					`document.querySelector("[data-coding-session] [data-transcript-edge='start']") !== null`,
 				);
-				assert.equal(await browser.evaluate("location.search"), "?app=@earendil-works/p4-coding.app");
+				assert.equal(await browser.evaluate("location.search"), "?app=p4.coding.app");
 				await browser.screenshot(join(SHOTS, `coding-session-${form}.png`));
 				await w.page.open(w.at([w.pi, w.coding, w.p3]));
 				await browser.wait(
@@ -56,12 +56,12 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
-			await w.page.open(pathTo([w.pi], "?app=@earendil-works/p4-coding.app"));
+			await w.page.open(pathTo([w.pi], "?app=p4.coding.app"));
 			await browser.wait(`document.querySelector("[data-coding-empty='no-coding']") !== null`);
 			const note = await w.store((store, ctx) =>
 				store.make({ kind: NotesKind.name, workspace: w.p3, name: "Plan", input: {}, by: BY }, ctx),
 			);
-			await w.page.open(pathTo([w.pi, w.coding, w.p3], `/t/${note}?app=@earendil-works/p4-coding.app`));
+			await w.page.open(pathTo([w.pi, w.coding, w.p3], `/t/${note}?app=p4.coding.app`));
 			await browser.wait(`document.querySelector("[data-coding-hosted] [data-coding-hosted-view]") !== null`);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
@@ -103,11 +103,11 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 				const defaults = await w.store(
 					async (store, ctx) => (await store.links.here.page({ workspace: w.p3 }, 1, ctx)).items[0]!.thing,
 				);
-				await w.page.open(pathTo([w.pi, w.coding, w.p3], `/t/${defaults}?app=@earendil-works/p4-coding.app`));
+				await w.page.open(pathTo([w.pi, w.coding, w.p3], `/t/${defaults}?app=p4.coding.app`));
 				await browser.wait(
 					`document.querySelector("[data-coding-hosted] [data-coding-hosted-settings] [data-things-settings='thing']") !== null`,
 				);
-				assert.equal(await browser.evaluate("location.search"), "?app=@earendil-works/p4-coding.app");
+				assert.equal(await browser.evaluate("location.search"), "?app=p4.coding.app");
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {
@@ -124,7 +124,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			const defaults = await w.store(
 				async (store, ctx) => (await store.links.here.page({ workspace: w.p3 }, 1, ctx)).items[0]!.thing,
 			);
-			await w.page.open(pathTo([w.pi, w.coding, w.p3], `/t/${defaults}?app=@earendil-works/p4-coding.app`));
+			await w.page.open(pathTo([w.pi, w.coding, w.p3], `/t/${defaults}?app=p4.coding.app`));
 			await browser.wait(`document.querySelector("[data-coding-thing-settings]") !== null`);
 			await browser.click("[data-coding-thing-settings]");
 			await browser.wait(
@@ -167,7 +167,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(
 				`document.querySelector("[data-coding-project-folder]")?.textContent.includes("/home/anna/pi-mono")`,
 			);
-			assert.ok((await browser.evaluate<string>("location.search")) === "?app=@earendil-works/p4-coding.app");
+			assert.ok((await browser.evaluate<string>("location.search")) === "?app=p4.coding.app");
 			await browser.back();
 			await browser.wait(`location.pathname + location.search === ${JSON.stringify(start)}`);
 			assert.deepEqual(browser.errors, []);

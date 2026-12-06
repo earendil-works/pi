@@ -59,7 +59,7 @@ describe("making a session", () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		const [thing] = s.n.world.rows("things").filter((row) => row.thing === agent);
-		assert.deepEqual([thing?.kind, thing?.fixed, thing?.linkCount], ["@earendil-works/p4-sessions.agent", 1, 1]);
+		assert.deepEqual([thing?.kind, thing?.fixed, thing?.linkCount], ["p4.sessions.agent", 1, 1]);
 		const links = s.n.world.rows("links").filter((row) => row.thing === agent);
 		assert.deepEqual(
 			links.map((row) => row.workspace),
@@ -111,7 +111,7 @@ describe("making a session", () => {
 		assert.deepEqual((await rowOf(await s.session("In Pi")))?.model, far);
 		const plain = (parent: WorkspaceId, name: string) =>
 			s.n.things.makeWorkspace(
-				{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
+				{ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY },
 				context,
 			);
 		const project = await plain(s.n.pi, "Project");

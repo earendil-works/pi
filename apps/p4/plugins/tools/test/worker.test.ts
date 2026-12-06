@@ -1,5 +1,5 @@
 // The coding tools' harness part (target §6), as the worker facet contributes it to
-// `@earendil-works/p4-things.harness-parts`, given the coding tools an agent holds (real references, held as the
+// `p4.things.harness-parts`, given the coding tools an agent holds (real references, held as the
 // session's worker on a server with the things plugin, `kindServer`): nothing held gives nothing; each tick gives
 // exactly Durable's tool of its name, all four by default, each `direct`, with Durable's fields unchanged and no
 // `scope`; a tick withheld drops only its tool; a tick taken back after the offer refuses the call at `execute`, and so
@@ -52,11 +52,7 @@ let s1: WorkspaceId;
 let folder: string;
 
 beforeEach(async () => {
-	n = await kindServer(
-		{ name: "@earendil-works/p4-tools", root: ROOT, server: toolsServer },
-		CodingToolsKind,
-		context,
-	);
+	n = await kindServer({ name: "p4.tools", root: ROOT, server: toolsServer }, CodingToolsKind, context);
 	s1 = await n.workspace(S1);
 	folder = await realpath(await mkdtemp(join(tmpdir(), "p4-tools-")));
 });

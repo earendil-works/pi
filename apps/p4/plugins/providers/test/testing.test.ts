@@ -46,7 +46,7 @@ describe("testModelProvider", () => {
 					workspace: session,
 					depth: 0,
 					kind: FauxModelProvider.name,
-					implements: "@earendil-works/p4-providers.model-provider",
+					implements: "p4.providers.model-provider",
 					ref,
 					granted: ref.granted,
 				} as unknown as InterfaceHeld<typeof ModelProviderV1>;

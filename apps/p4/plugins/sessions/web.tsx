@@ -22,10 +22,11 @@ import { SessionMark } from "./contract.web.ts";
 import { DefaultsMake, DefaultsSettings } from "./defaults-form.tsx";
 import { followFolder } from "./follow-folder.ts";
 import { messages } from "./messages.ts";
+import { sessionsPlugin } from "./plugin.ts";
 import { SessionMarkView } from "./session-mark.tsx";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { title: messages.message("plugin"), Icon: ChatBubbleIcon });
+	pluginTitle(self, { plugin: sessionsPlugin.name, title: messages.message("plugin"), Icon: ChatBubbleIcon });
 	thingPage(self, AgentKind, { title: messages.message("agentTitle"), Icon: SmartToyIcon, views: [] });
 	thingPage(self, SessionDefaultsKind, {
 		title: messages.message("defaultsTitle"),

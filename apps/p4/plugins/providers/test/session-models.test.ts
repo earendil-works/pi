@@ -34,8 +34,8 @@ import {
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "@earendil-works/p4-providers.anthropic")!;
-const OpenAI = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "@earendil-works/p4-providers.openai")!;
+const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "p4.providers.anthropic")!;
+const OpenAI = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "p4.providers.openai")!;
 
 let s: ProvidersServer;
 
@@ -81,7 +81,7 @@ describe("SessionModels", () => {
 			assert.deepEqual(await completed(ref, "the list"), [near]);
 			await s.things.setTicks(
 				{
-					source: { kind: "plugin", plugin: ids.plugin("test") },
+					source: { kind: "plugin", plugin: ids.plugin("test.maker") },
 					ticks: [
 						{ workspace: s1, thing: near, party: { kind: "agent", session: s1 }, tick: "use", gives: false },
 					],

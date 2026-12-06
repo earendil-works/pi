@@ -27,7 +27,7 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			{ viewport: DESKTOP },
 			async (page, world) => {
-				await page.open("/?app=@earendil-works/p4-admin.app");
+				await page.open("/?app=p4.admin.app");
 				await shows(page, `[data-admin-thing='${world.recipes}']`);
 				await press(page, `[data-admin-toggle='${world.coding}']`);
 				await press(page, `[data-admin-toggle='${world.p3}']`);
@@ -51,7 +51,7 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 			"leo",
 			{ viewport: DESKTOP },
 			async (page, world) => {
-				await page.open("/?app=@earendil-works/p4-admin.app");
+				await page.open("/?app=p4.admin.app");
 				await shows(page, `[data-admin-inert][data-admin-node='${world.pi}']`);
 				await shows(page, `[data-admin-node='${world.family}']:not([data-admin-inert])`);
 				await shows(page, `[data-admin-node='${world.coding}']:not([data-admin-inert])`);
@@ -72,7 +72,7 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 
 	it("shows Kim only herself and the owner, marked, among Deploy fix's people (desktop)", async () => {
 		await adminPage("kim", { viewport: DESKTOP }, async (page, world) => {
-			await page.open(`/w/${world.pi}/${world.coding}/${world.p3}/${world.deploy}?app=@earendil-works/p4-admin.app`);
+			await page.open(`/w/${world.pi}/${world.coding}/${world.p3}/${world.deploy}?app=p4.admin.app`);
 			await press(page, `[data-admin-fold='people.${world.deploy}']`);
 			const rows = `[...document.querySelector("[data-admin-people='${world.deploy}']").children]
 				.map((row) => row.firstElementChild.textContent
@@ -86,12 +86,11 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 	it("holds a node's lists only while it is open, and follows its children live and by name (desktop)", async () => {
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world, writes) => {
 			await recordFrames(page);
-			await page.open("/?app=@earendil-works/p4-admin.app");
+			await page.open("/?app=p4.admin.app");
 			await shows(page, `[data-admin-node='${world.coding}']`);
 			const thingsOf = async (workspace: string) =>
 				(await sentHolds(page)).filter(
-					({ contract, params }) =>
-						contract === "@earendil-works/p4-things.managed-things-list" && params.includes(workspace),
+					({ contract, params }) => contract === "p4.things.managed-things-list" && params.includes(workspace),
 				).length;
 			assert.equal(await thingsOf(world.coding), 0, "a closed node holds no list");
 			await press(page, `[data-admin-toggle='${world.coding}']`);
@@ -109,15 +108,15 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
 			await page.browser.call("Page.addScriptToEvaluateOnNewDocument", { source: LONG_TIMERS });
 			await recordFrames(page);
-			await page.open("/?app=@earendil-works/p4-admin.app");
+			await page.open("/?app=p4.admin.app");
 			await press(page, `[data-admin-toggle='${world.coding}']`);
 			await press(page, `[data-admin-fold='people.${world.coding}']`);
 			await shows(page, `[data-admin-people='${world.coding}'] [data-admin-party]`);
 			await shows(page, `[data-admin-things='${world.coding}']`);
 			const held = (contract: string) => async () =>
 				(await sentHolds(page)).filter((hold) => hold.contract === contract && hold.params.includes(world.coding));
-			const [things] = await held("@earendil-works/p4-things.managed-things-list")();
-			const [people] = await held("@earendil-works/p4-things.people-list")();
+			const [things] = await held("p4.things.managed-things-list")();
+			const [people] = await held("p4.things.people-list")();
 			assert.ok(things !== undefined && people !== undefined, "the open node holds its things and its people");
 			const released = async () =>
 				(await sentFrames(page)).flatMap((frame) => (frame.kind === "release" ? [frame.id] : []));
@@ -148,7 +147,7 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 				const secret = await writes.thing("Secret", { workspace: world.coding, without: { everyone: "all" } });
 				await writes.tick(world.coding, "link", { party: leo, workspace: world.coding });
 				const crew = await writes.workspace("Crew", world.coding, ids.kind("p4-test-fixed-probe.crew"));
-				await page.open("/?app=@earendil-works/p4-admin.app");
+				await page.open("/?app=p4.admin.app");
 				await press(page, `[data-admin-toggle='${world.coding}']`);
 				await shows(page, `[data-admin-thing='${secret}']`);
 				await shows(page, "[data-admin-bare]");
@@ -173,7 +172,7 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 				workspace: world.coding,
 				party: { kind: "person", person: world.person.leo },
 			});
-			await page.open("/?app=@earendil-works/p4-admin.app");
+			await page.open("/?app=p4.admin.app");
 			await press(page, `[data-admin-toggle='${world.coding}']`);
 			await press(page, `[data-admin-fold='people.${world.coding}']`);
 			const rows = `[...document.querySelector("[data-admin-people='${world.coding}']").children]
@@ -199,10 +198,8 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 	it("opens and marks a focused person in the People fold (desktop)", async () => {
 		// Astra, ERNDL-1274 round 1, should 2.
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
-			await page.open(
-				`/-/p.${world.coding}.${world.person.leo}~v.@earendil-works:p4-things.person?app=@earendil-works/p4-admin.app`,
-			);
-			await shows(page, "[data-admin-tab-view='@earendil-works/p4-things.person']");
+			await page.open(`/-/p.${world.coding}.${world.person.leo}~v.p4.things.person?app=p4.admin.app`);
+			await shows(page, "[data-admin-tab-view='p4.things.person']");
 			await page.browser.wait(
 				`document.querySelector("[data-admin-fold='people.${world.coding}']")?.getAttribute("aria-expanded") === "true"`,
 			);
@@ -214,10 +211,8 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 
 	it("opens From above when it holds the focused thing (desktop)", async () => {
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
-			await page.open(
-				`/-/t.${world.p3}.${world.recipes}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`,
-			);
-			await shows(page, "[data-admin-tab-view='@earendil-works/p4-notes.notes']");
+			await page.open(`/-/t.${world.p3}.${world.recipes}~v.p4.notes.notes?app=p4.admin.app`);
+			await shows(page, "[data-admin-tab-view='p4.notes.notes']");
 			await page.browser.wait(
 				`document.querySelector("[data-admin-fold='above.${world.p3}']")?.getAttribute("aria-expanded") === "true"`,
 			);
@@ -231,7 +226,7 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 	it("sorts no unchanged list on a tab switch (desktop)", async () => {
 		// Astra, ERNDL-1274 round 1, must 8: the sorts of Pi's things counted across a switch to Plugins.
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
-			await page.open("/?app=@earendil-works/p4-admin.app");
+			await page.open("/?app=p4.admin.app");
 			await shows(page, `[data-admin-thing='${world.recipes}']`);
 			await page.browser.evaluate(`(() => {
 				const sort = Array.prototype.sort;
@@ -256,11 +251,10 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 		// Opus, ERNDL-1274 round 1, should 6.
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
 			await recordFrames(page);
-			await page.open("/?app=@earendil-works/p4-admin.app");
+			await page.open("/?app=p4.admin.app");
 			await shows(page, `[data-admin-fold='archived.${world.pi}']`);
 			const archived = async () =>
-				(await sentHolds(page)).filter(({ contract }) => contract === "@earendil-works/p4-things.archived-list")
-					.length;
+				(await sentHolds(page)).filter(({ contract }) => contract === "p4.things.archived-list").length;
 			assert.equal(await archived(), 0, "a closed fold holds no list");
 			await press(page, `[data-admin-fold='archived.${world.pi}']`);
 			await shows(page, `[data-admin-archived='${world.pi}']`);
@@ -271,13 +265,13 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 	it("says Not available for a phone level archived while shown, its entry kept (phone)", async () => {
 		// Astra, ERNDL-1274 round 1, must 7.
 		await adminPage("anna", { viewport: PHONE }, async (page, world, writes) => {
-			await page.open(`/-/w.${world.family}~tree?app=@earendil-works/p4-admin.app`);
+			await page.open(`/-/w.${world.family}~tree?app=p4.admin.app`);
 			await shows(page, `[data-admin-level='${world.family}']`);
 			await writes.store((store, ctx) =>
 				store.setArchived({ parent: world.pi, workspace: world.family, archived: true }, ctx),
 			);
 			await shows(page, "[data-admin-not-available]");
-			await at(page, `/-/w.${world.family}~tree?app=@earendil-works/p4-admin.app`);
+			await at(page, `/-/w.${world.family}~tree?app=p4.admin.app`);
 			const text = await page.browser.evaluate<string>(`document.querySelector("[data-admin-app]").innerText`);
 			assert.ok(!text.includes("Family"), text);
 		});
@@ -286,7 +280,7 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 	it("makes the phone's controls 48 px touch targets themselves (phone)", async () => {
 		// Astra, ERNDL-1274 round 1, should 1.
 		await adminPage("anna", { viewport: PHONE }, async (page, world) => {
-			await page.open("/?app=@earendil-works/p4-admin.app");
+			await page.open("/?app=p4.admin.app");
 			await shows(page, `[data-admin-fold='people.${world.pi}']`);
 			await shows(page, `[data-admin-node='${world.family}']`);
 			// Each measured control once it shows: a row's ⋯ and a thing come with their own holds, later than the level.
@@ -324,7 +318,7 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 					ctx,
 				),
 			);
-			await page.open("/?app=@earendil-works/p4-admin.app");
+			await page.open("/?app=p4.admin.app");
 			await press(page, `[data-admin-toggle='${world.coding}']`);
 			await press(page, `[data-admin-toggle='${world.p3}']`);
 			await shows(page, `[data-admin-node='${session}'] ~ [data-session-mark='working']`);
@@ -337,7 +331,7 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			{ viewport: PHONE },
 			async (page, world) => {
-				await page.open(`/-/w.${world.p3}~tree?app=@earendil-works/p4-admin.app`);
+				await page.open(`/-/w.${world.p3}~tree?app=p4.admin.app`);
 				await shows(page, `[data-admin-level='${world.p3}']`);
 				await shows(page, `[data-admin-node='${world.deploy}']`);
 				await shows(page, `[data-admin-thing='${world.plan}']`);
@@ -351,7 +345,7 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 	it("offers nothing on a kind with no ticks: Pi's Local key vault, marked held by Pi with its reason (desktop)", async () => {
 		// Mario, 2026-12-04: a kind with no ticks (the secrets plugin's file vault, `ticks: {}`) is held by Pi itself.
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
-			await page.open("/?app=@earendil-works/p4-admin.app");
+			await page.open("/?app=p4.admin.app");
 			const mark = `[data-admin-things='${world.pi}'] [data-admin-sealed-mark]`;
 			await shows(page, mark);
 			const row = `document.querySelector("${mark}").parentElement`;
@@ -376,12 +370,12 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 			await page.browser.call("Page.addScriptToEvaluateOnNewDocument", {
 				source: `const send = WebSocket.prototype.send;
 					WebSocket.prototype.send = function (data) {
-						if (typeof data !== "string" && new TextDecoder().decode(data).includes("@earendil-works/p4-things.kinds"))
+						if (typeof data !== "string" && new TextDecoder().decode(data).includes("p4.things.kinds"))
 							window.releaseKinds = () => send.call(this, data);
 						else send.call(this, data);
 					};`,
 			});
-			await page.open("/?app=@earendil-works/p4-admin.app");
+			await page.open("/?app=p4.admin.app");
 			await page.browser.wait(
 				`window.releaseKinds && [...document.querySelectorAll("[data-admin-thing]")].some((n) => n.textContent === "Local key vault")`,
 			);

@@ -1,7 +1,7 @@
 // The tally kind on a session's worker: `tally_list` while the agent holds a tally, `tally_add` while one gives Count,
 // in the code-mode namespace `tally`, a prompt section naming the tallies and their counts, and a gate: a big count
 // waits for a person's yes.
-import { arr, bool, defineFacet, forbidden, int, invalid, obj, pathName, str, withTicks } from "@earendil-works/p4/v1";
+import { arr, bool, defineFacet, forbidden, int, invalid, obj, str, withTicks } from "@earendil-works/p4/v1";
 import { defineSignal, defineTool, type HeldThing, hook, ToolTask, thingHarness } from "@earendil-works/p4/v1/worker";
 import { TallyId, TallyKind } from "./contract.ts";
 import { tallyPlugin } from "./plugin.ts";
@@ -70,10 +70,10 @@ function tallyAdd(things: readonly Tally[]) {
 
 /**
  * A person's answer to a big count: whatever shows the question signals the parked call's task with it. Signal names
- * are every extension's, so the plugin's id, its `/` written `:` (a signal's name holds none).
+ * are every extension's, so the plugin's id.
  */
 export const BigCount = defineSignal({
-	name: pathName(tallyPlugin.id("big-count")),
+	name: tallyPlugin.id("big-count"),
 	version: 1,
 	schema: obj({ allow: bool() }),
 });

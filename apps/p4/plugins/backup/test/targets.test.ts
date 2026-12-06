@@ -10,7 +10,7 @@ import { withBackup } from "./backup-world.ts";
 
 /** A target type named `folder`, from a plugin whose name comes before the backup plugin's. */
 const earlier = {
-	name: "@earendil-works/p4-a-folder",
+	name: "p4.a-folder",
 	facet: defineFacet((host) =>
 		contribute(host, "a-folder", (self) =>
 			self.contribute(BackupTargets, {

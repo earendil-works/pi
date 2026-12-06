@@ -1,4 +1,4 @@
-// Super Admin, the global app `@earendil-works/p4-admin.app` (target §21, "Super Admin"): the whole tree on the left,
+// Super Admin, the global app `p4.admin.app` (target §21, "Super Admin"): the whole tree on the left,
 // what is opened on the right in a pane grid, for any reader, at home or on any path. It gets `AppProps` (`root: null`;
 // the path rows from Pi to the focus, inert ancestors included; the focus; its piece, `adminRoute`). Opened on a path,
 // the tree opens the path's nodes and the focus's tab opens, its face written into the address in place. On a phone

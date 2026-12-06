@@ -89,14 +89,14 @@ describe("a sign-in's links", () => {
 				// reload below takes longer than that on a loaded machine.
 				const client = createHost<P4Principal>({ onError: () => {} });
 				client.connect(webSocketLink(link), { principal: { kind: "server" } }, context);
-				const applied = await e.reload("sign-in", "@earendil-works/p4-sign-in");
+				const applied = await e.reload("sign-in");
 				// The sign-ins' object restarted with the plugin's new code (an object without params is named by its
 				// type).
 				const [server] = applied.steps.find(({ name }) => name === "server")?.hosts ?? [];
 				assert.ok(
 					server?.kind === "reloaded" &&
 						server.report.objects.some(
-							({ object, kind }) => object === "@earendil-works/p4-sign-in.sign-ins" && kind === "restarted",
+							({ object, kind }) => object === "p4.sign-in.sign-ins" && kind === "restarted",
 						),
 					JSON.stringify(server),
 				);

@@ -30,9 +30,9 @@ import codingServer from "../server.ts";
 import { starterCoding } from "./starter-coding.ts";
 
 /** The coding plugin's server facet beside the sessions plugin's. */
-const CODING = { name: "@earendil-works/p4-coding", facet: codingServer };
+const CODING = { name: "p4.coding", facet: codingServer };
 /** The tools plugin: Coding's fixed coding tools are its kind. */
-const TOOLS = { name: "@earendil-works/p4-tools", facet: toolsServer };
+const TOOLS = { name: "p4.tools", facet: toolsServer };
 
 let s: SessionsServer;
 
@@ -90,10 +90,7 @@ describe("the project kind", () => {
 		const coding = await starterCoding(s.n.things, s.n.pi, context);
 		const p3 = await make(Project.name, coding, "p3", { folder: "/home/anna/p3-things", model });
 		const { row, values } = await defaultsOf(p3);
-		assert.deepEqual(
-			[row?.kind, row?.name, row?.fixed, row?.linkCount],
-			["@earendil-works/p4-sessions.defaults", "Defaults", 1, 1],
-		);
+		assert.deepEqual([row?.kind, row?.name, row?.fixed, row?.linkCount], ["p4.sessions.defaults", "Defaults", 1, 1]);
 		assert.deepEqual(values, {
 			model,
 			location: { machine: await device(), folder: "/home/anna/p3-things" },
@@ -111,7 +108,7 @@ describe("the project kind", () => {
 			model,
 			location: null,
 			shared: false,
-			opensWith: ids.view("@earendil-works/p4-transcript.session"),
+			opensWith: ids.view("p4.transcript.session"),
 		};
 		await store.set({ sessionDefaults: ids.thing(pi, SessionDefaultsKind), defaults: above }, context);
 		const plain = await defaultsOf(await make(Project.name, coding, "plain", { folder: "/plain" }));

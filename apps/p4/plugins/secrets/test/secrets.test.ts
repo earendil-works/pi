@@ -47,8 +47,8 @@ import secretsServer from "../server.ts";
 
 const testNames = plugin("test");
 
-const SECRETS: PluginFacet<P4Principal> = { name: "@earendil-works/p4-secrets", facet: secretsServer };
-const BY = { kind: "plugin", plugin: ids.plugin("test") } as const;
+const SECRETS: PluginFacet<P4Principal> = { name: "p4.secrets", facet: secretsServer };
+const BY = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
 const FIRST = Uint8Array.from({ length: 113 }, (_, index) => (97 * index + 71) & 255);
 const SECOND = Uint8Array.from({ length: 127 }, (_, index) => (59 * index + 19) & 255);
 
@@ -163,11 +163,11 @@ async function setup(t: TestContext, more: readonly PluginFacet<P4Principal>[] =
 	const values = await running.host.get(EncryptedValueStore, {}, context);
 	const pi = (await things.workspaces.children.page({ parent: ids.workspace("") }, 1, context)).items[0]!.workspace;
 	const parent = await things.makeWorkspace(
-		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: pi, name: "Parent", input: {}, by: BY },
+		{ kind: ids.kind("p4.things.plain"), workspace: pi, name: "Parent", input: {}, by: BY },
 		context,
 	);
 	const workspace = await things.makeWorkspace(
-		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name: "Workspace", input: {}, by: BY },
+		{ kind: ids.kind("p4.things.plain"), workspace: parent, name: "Workspace", input: {}, by: BY },
 		context,
 	);
 	const thing = await things.make({ kind: Board.name, workspace, name: "Thing", input: {}, by: BY }, context);
@@ -227,9 +227,7 @@ function encryptedValueCount(running: World): number {
 	const database = new DatabaseSync(running.path, { readOnly: true });
 	try {
 		const row = database
-			.prepare(
-				'SELECT COUNT(*) AS count FROM "@earendil-works/p4-secrets.encrypted-value-store:@earendil-works/p4-secrets.encrypted-values"',
-			)
+			.prepare('SELECT COUNT(*) AS count FROM "p4.secrets.encrypted-value-store:p4.secrets.encrypted-values"')
 			.get() as { count: number };
 		return row.count;
 	} finally {
@@ -346,7 +344,7 @@ describe("Secrets operations", () => {
 			/test making failed/,
 		);
 		await eventually(
-			() => running.runs("@earendil-works/p4-things.retire"),
+			() => running.runs("p4.things.retire"),
 			(count) => count === 0,
 		);
 		assert.ok(pendingThing !== undefined);
@@ -394,7 +392,7 @@ describe("Secrets operations", () => {
 			await Promise.allSettled([making]);
 		}
 		await eventually(
-			() => running.runs("@earendil-works/p4-things.retire"),
+			() => running.runs("p4.things.retire"),
 			(count) => count === 0,
 		);
 		assert.deepEqual(events, ["put", "deleted", "cleanup"]);
@@ -426,7 +424,7 @@ describe("Secrets operations", () => {
 			/no secret Thing/,
 		);
 		await eventually(
-			() => running.runs("@earendil-works/p4-things.retire"),
+			() => running.runs("p4.things.retire"),
 			(count) => count === 0,
 		);
 		assert.equal(encryptedValueCount(running), 0);
@@ -471,7 +469,7 @@ describe("Secrets operations", () => {
 			(page) => page.items.length === 0,
 		);
 		await eventually(
-			() => next.runs("@earendil-works/p4-things.retire"),
+			() => next.runs("p4.things.retire"),
 			(count) => count === 0,
 		);
 		assert.ok(deleted.includes(thing));
@@ -559,22 +557,20 @@ describe("Secrets operations", () => {
 			const database = new DatabaseSync(crashed);
 			try {
 				database.exec(`
-					DELETE FROM "@earendil-works/p4-things.store:@earendil-works/p4-things.pending-secrets";
+					DELETE FROM "p4.things.store:p4.things.pending-secrets";
 					WITH RECURSIVE sequence(n) AS (
 						SELECT 1
 						UNION ALL SELECT n + 1 FROM sequence WHERE n < 51
 					), source AS (
-						SELECT * FROM "@earendil-works/p4-secrets.encrypted-value-store:@earendil-works/p4-secrets.encrypted-values" LIMIT 1
+						SELECT * FROM "p4.secrets.encrypted-value-store:p4.secrets.encrypted-values" LIMIT 1
 					)
-					INSERT INTO "@earendil-works/p4-secrets.encrypted-value-store:@earendil-works/p4-secrets.encrypted-values"
+					INSERT INTO "p4.secrets.encrypted-value-store:p4.secrets.encrypted-values"
 						("$v", reference, tokenHash, thing, vault, keyReference, nonce, ciphertext, tag, revision)
 					SELECT "$v", printf('orphan-%03d', n), tokenHash, thing, vault, keyReference, nonce, ciphertext, tag, revision
 					FROM source CROSS JOIN sequence;
 				`);
 				const count = database
-					.prepare(
-						'SELECT COUNT(*) AS count FROM "@earendil-works/p4-secrets.encrypted-value-store:@earendil-works/p4-secrets.encrypted-values"',
-					)
+					.prepare('SELECT COUNT(*) AS count FROM "p4.secrets.encrypted-value-store:p4.secrets.encrypted-values"')
 					.get() as { count: number };
 				assert.equal(count.count, 52);
 			} finally {
@@ -717,7 +713,7 @@ describe("Secrets operations", () => {
 				for (const invalid of ["", "x".repeat(201)]) {
 					database
 						.prepare(
-							`UPDATE "@earendil-works/p4-secrets.encrypted-value-store:@earendil-works/p4-secrets.encrypted-values" SET "${field}" = ? WHERE reference = ?`,
+							`UPDATE "p4.secrets.encrypted-value-store:p4.secrets.encrypted-values" SET "${field}" = ? WHERE reference = ?`,
 						)
 						.run(invalid, binding.reference);
 					const before = probe.calls.length;
@@ -727,7 +723,7 @@ describe("Secrets operations", () => {
 				}
 				database
 					.prepare(
-						`UPDATE "@earendil-works/p4-secrets.encrypted-value-store:@earendil-works/p4-secrets.encrypted-values" SET "${field}" = ? WHERE reference = ?`,
+						`UPDATE "p4.secrets.encrypted-value-store:p4.secrets.encrypted-values" SET "${field}" = ? WHERE reference = ?`,
 					)
 					.run(original, binding.reference);
 			}
@@ -842,7 +838,7 @@ describe("Secrets operations", () => {
 
 			await things.unlink({ workspace, thing }, context);
 			await eventually(
-				() => running.runs("@earendil-works/p4-things.retire"),
+				() => running.runs("p4.things.retire"),
 				(count) => count === 0,
 			);
 			assert.equal(HOOKS.filter((hook) => hook === `deleted ${thing}`).length, 1);
@@ -877,7 +873,7 @@ describe("Secrets operations", () => {
 
 		await things.unlink({ workspace, thing }, context);
 		await eventually(
-			() => running.runs("@earendil-works/p4-things.retire"),
+			() => running.runs("p4.things.retire"),
 			(count) => count === 0,
 		);
 
@@ -908,7 +904,7 @@ describe("Secrets operations", () => {
 
 		await things.unlink({ workspace, thing }, context);
 		await eventually(
-			() => running.runs("@earendil-works/p4-things.retire"),
+			() => running.runs("p4.things.retire"),
 			(count) => count === 0,
 		);
 
@@ -966,7 +962,7 @@ describe("Secrets operations", () => {
 			async () => ({
 				deleted: HOOKS.includes(`deleted ${thing}`),
 				rows: (await things.secrets.ofThing.page({ thing }, 1, context)).items.length,
-				runs: running.runs("@earendil-works/p4-things.retire"),
+				runs: running.runs("p4.things.retire"),
 			}),
 			(state) => state.deleted && state.rows === 1 && state.runs > 0,
 		);
@@ -975,7 +971,7 @@ describe("Secrets operations", () => {
 		await running.stop(context);
 		const next = await reopen();
 		await eventually(
-			() => next.runs("@earendil-works/p4-things.retire"),
+			() => next.runs("p4.things.retire"),
 			(count) => count === 0,
 		);
 		const nextThings = await next.host.get(ThingsStore, {}, context);

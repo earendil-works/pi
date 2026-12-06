@@ -94,7 +94,7 @@ describe("the rail", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(
 					`document.querySelector("[data-coding-session]") !== null && location.pathname.split("/").length === 6`,
 				);
-				assert.ok((await browser.evaluate<string>(HERE)).endsWith("?app=@earendil-works/p4-coding.app"));
+				assert.ok((await browser.evaluate<string>(HERE)).endsWith("?app=p4.coding.app"));
 				await browser.back();
 				await browser.wait(`${HERE} === ${JSON.stringify(start)}`);
 				await browser.wait(`document.querySelector("[data-coding-new-session-sheet]") === null`);

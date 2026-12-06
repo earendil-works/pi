@@ -17,8 +17,8 @@ import providersFacet from "../server.ts";
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer, storedPendingCredentialCount, storedProvider } from "./server-world.ts";
 
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "@earendil-works/p4-providers.anthropic")!;
-const PLUGIN = "@earendil-works/p4-providers";
+const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "p4.providers.anthropic")!;
+const PLUGIN = "p4.providers";
 
 let s: ProvidersServer | undefined;
 

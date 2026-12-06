@@ -34,7 +34,7 @@ import { NotesStore } from "../store.ts";
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 /** The notes plugin's name. */
-const NOTES = "@earendil-works/p4-notes";
+const NOTES = "p4.notes";
 
 /** The session's agent of workspace `s1`. */
 const AGENT: P4Principal = { kind: "worker", session: ids.session("s1") };

@@ -18,7 +18,7 @@ const FAILING: readonly HostFailures[] = [
 	{ host: { kind: "server" }, failed: [] },
 	{
 		host: { kind: "web" },
-		failed: [{ plugin: ids.plugin("coding"), lines: ['plugin "coding": its web facet failed to build:'] }],
+		failed: [{ plugin: ids.pluginPath("coding"), lines: ['plugin "coding": its web facet failed to build:'] }],
 	},
 ];
 
@@ -30,7 +30,11 @@ describe("the Plugins chip's state", () => {
 	it("counts changed plugins and those needing install, each once", () => {
 		assert.deepEqual(
 			chipState(
-				{ ...MARKS, dirty: [ids.plugin("a"), ids.plugin("b")], install: [ids.plugin("b"), ids.plugin("c")] },
+				{
+					...MARKS,
+					dirty: [ids.pluginPath("a"), ids.pluginPath("b")],
+					install: [ids.pluginPath("b"), ids.pluginPath("c")],
+				},
 				CLEAN,
 			),
 			{
@@ -41,15 +45,18 @@ describe("the Plugins chip's state", () => {
 	});
 
 	it("says a restart is needed over changed plugins", () => {
-		assert.deepEqual(chipState({ ...MARKS, dirty: [ids.plugin("a")], base: ["src/server.ts"] }, CLEAN), {
+		assert.deepEqual(chipState({ ...MARKS, dirty: [ids.pluginPath("a")], base: ["src/server.ts"] }, CLEAN), {
 			kind: "restart",
 		});
 	});
 
 	it("says the apply failed while a running host has a failing plugin, over a restart needed and changes", () => {
-		assert.deepEqual(chipState({ ...MARKS, dirty: [ids.plugin("coding")], base: ["src/server.ts"] }, FAILING), {
+		assert.deepEqual(chipState({ ...MARKS, dirty: [ids.pluginPath("coding")], base: ["src/server.ts"] }, FAILING), {
 			kind: "failed",
 		});
-		assert.deepEqual(chipState({ ...MARKS, dirty: [ids.plugin("coding")] }, CLEAN), { kind: "changed", count: 1 });
+		assert.deepEqual(chipState({ ...MARKS, dirty: [ids.pluginPath("coding")] }, CLEAN), {
+			kind: "changed",
+			count: 1,
+		});
 	});
 });

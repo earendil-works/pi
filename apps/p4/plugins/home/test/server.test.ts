@@ -11,7 +11,7 @@ import { HOME_APP } from "../app-id.ts";
 import homeServer from "../server.ts";
 
 /** The home plugin. */
-const HOME = { name: "@earendil-works/p4-home", facet: homeServer };
+const HOME = { name: "p4.home", facet: homeServer };
 
 let w: World | undefined;
 

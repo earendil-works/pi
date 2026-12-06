@@ -47,9 +47,7 @@ describe("Here and Model providers", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`!document.querySelector("[data-things-add-thing]")`);
 			await browser.click(`[data-coding-add="provider"]`);
 			await browser.wait(
-				shown(
-					`[data-things-add-thing][data-things-held] [data-things-interface="@earendil-works/p4-providers.model-provider"]`,
-				),
+				shown(`[data-things-add-thing][data-things-held] [data-things-interface="p4.providers.model-provider"]`),
 			);
 			assert.equal(
 				await browser.evaluate(shown(`[data-things-add-thing] [data-things-make="${NotesKind.name}"]`)),

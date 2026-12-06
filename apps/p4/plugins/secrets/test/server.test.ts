@@ -29,8 +29,8 @@ import { secretsPlugin } from "../plugin.ts";
 import secretsServer from "../server.ts";
 import { SECRET_KEY_BYTES } from "../vault-backends.ts";
 
-const SECRETS: PluginFacet<P4Principal> = { name: "@earendil-works/p4-secrets", facet: secretsServer };
-const BY = { kind: "plugin", plugin: ids.plugin("test") } as const;
+const SECRETS: PluginFacet<P4Principal> = { name: "p4.secrets", facet: secretsServer };
+const BY = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
 
 function runtime(dataDir: () => string): PluginFacet<P4Principal> {
 	return {

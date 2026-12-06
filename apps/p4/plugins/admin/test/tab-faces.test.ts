@@ -53,23 +53,17 @@ describe("Super Admin's tab faces", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			{ viewport: DESKTOP },
 			async (page, world) => {
-				await page.open("/?app=@earendil-works/p4-admin.app");
+				await page.open("/?app=p4.admin.app");
 				await press(page, `[data-admin-thing='${world.recipes}']`);
-				await at(
-					page,
-					`/-/t.${world.pi}.${world.recipes}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`,
-				);
-				await shows(page, "[data-admin-tab-view='@earendil-works/p4-notes.notes']");
+				await at(page, `/-/t.${world.pi}.${world.recipes}~v.p4.notes.notes?app=p4.admin.app`);
+				await shows(page, "[data-admin-tab-view='p4.notes.notes']");
 				await press(page, "[data-admin-face='settings']");
-				await at(page, `/-/t.${world.pi}.${world.recipes}~settings?app=@earendil-works/p4-admin.app`);
+				await at(page, `/-/t.${world.pi}.${world.recipes}~settings?app=p4.admin.app`);
 				await shows(page, "[data-admin-tab-settings]");
 				await press(page, "[data-admin-face='view']");
-				await at(
-					page,
-					`/-/t.${world.pi}.${world.recipes}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`,
-				);
+				await at(page, `/-/t.${world.pi}.${world.recipes}~v.p4.notes.notes?app=p4.admin.app`);
 				await page.browser.back();
-				await at(page, `/-/t.${world.pi}.${world.recipes}~settings?app=@earendil-works/p4-admin.app`);
+				await at(page, `/-/t.${world.pi}.${world.recipes}~settings?app=p4.admin.app`);
 				await shows(page, "[data-admin-tab-settings]");
 				assert.deepEqual(await page.browser.evaluate(TABS), [`t.${world.pi}.${world.recipes}`]);
 			},
@@ -79,14 +73,11 @@ describe("Super Admin's tab faces", { skip: BROWSER_SKIP }, () => {
 
 	it("resolves a typed key's face in place, with no Back step (desktop)", async () => {
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
-			await page.open(`/-/t.${world.pi}.${world.recipes}?app=@earendil-works/p4-admin.app`);
-			await at(
-				page,
-				`/-/t.${world.pi}.${world.recipes}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`,
-			);
+			await page.open(`/-/t.${world.pi}.${world.recipes}?app=p4.admin.app`);
+			await at(page, `/-/t.${world.pi}.${world.recipes}~v.p4.notes.notes?app=p4.admin.app`);
 			const { urls } = await page.browser.history();
 			assert.ok(
-				urls.every((url) => !url.endsWith(`/-/t.${world.pi}.${world.recipes}?app=@earendil-works/p4-admin.app`)),
+				urls.every((url) => !url.endsWith(`/-/t.${world.pi}.${world.recipes}?app=p4.admin.app`)),
 				String(urls),
 			);
 		});
@@ -96,11 +87,11 @@ describe("Super Admin's tab faces", { skip: BROWSER_SKIP }, () => {
 		// Astra, ERNDL-1274 round 1, must 2.
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
 			const base = `/-/t.${world.pi}.${world.recipes}`;
-			await page.open(`${base}~settings?app=@earendil-works/p4-admin.app`);
+			await page.open(`${base}~settings?app=p4.admin.app`);
 			await shows(page, "[data-admin-tab-settings]");
 			await press(page, "[data-admin-face='view']");
-			await at(page, `${base}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`);
-			await shows(page, "[data-admin-tab-view='@earendil-works/p4-notes.notes']");
+			await at(page, `${base}~v.p4.notes.notes?app=p4.admin.app`);
+			await shows(page, "[data-admin-tab-view='p4.notes.notes']");
 		});
 	});
 
@@ -111,9 +102,9 @@ describe("Super Admin's tab faces", { skip: BROWSER_SKIP }, () => {
 			// Astra, ERNDL-1274 round 1, must 6; Opus should 1.
 			await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
 				const base = `/-/t.${world.pi}.${world.recipes}`;
-				await page.open(`${base}~v.uninstalled.old?app=@earendil-works/p4-admin.app`);
-				await shows(page, "[data-admin-tab-view='@earendil-works/p4-notes.notes']");
-				await at(page, `${base}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`);
+				await page.open(`${base}~v.uninstalled.old?app=p4.admin.app`);
+				await shows(page, "[data-admin-tab-view='p4.notes.notes']");
+				await at(page, `${base}~v.p4.notes.notes?app=p4.admin.app`);
 				const { urls } = await page.browser.history();
 				assert.ok(
 					urls.every((url) => !url.includes("uninstalled.old")),
@@ -133,11 +124,11 @@ describe("Super Admin's tab faces", { skip: BROWSER_SKIP }, () => {
 				await mkdir(page.server.userRoot, { recursive: true });
 				await writeFile(plugin, WIDE);
 				await page.server.apply(context);
-				await page.open("/?app=@earendil-works/p4-admin.app");
+				await page.open("/?app=p4.admin.app");
 				for (const id of [world.family, world.coding]) {
 					// An all-workspace view comes before Settings in the order: the tab opens on it.
 					await press(page, `[data-admin-node='${id}']`);
-					await at(page, `/-/w.${id}~v.wide-probe.wide?app=@earendil-works/p4-admin.app`);
+					await at(page, `/-/w.${id}~v.wide-probe.wide?app=p4.admin.app`);
 				}
 				await press(page, "[data-admin-plugins-node]");
 				await shows(page, "[data-admin-plugins]");
@@ -150,7 +141,7 @@ describe("Super Admin's tab faces", { skip: BROWSER_SKIP }, () => {
 				await page.browser.wait(`(${states}).every((settings) => settings)`);
 				await press(page, `[data-admin-node='${world.family}']`);
 				await shows(page, "[data-admin-tab-settings]");
-				await at(page, `/-/w.${world.family}~settings?app=@earendil-works/p4-admin.app`);
+				await at(page, `/-/w.${world.family}~settings?app=p4.admin.app`);
 			});
 		},
 	);
@@ -166,7 +157,7 @@ describe("Super Admin's tab faces", { skip: BROWSER_SKIP }, () => {
 				workspace: world.coding,
 				party: { kind: "person", person: world.person.leo },
 			});
-			await page.open(`/-/t.${world.coding}.${secret}?app=@earendil-works/p4-admin.app`);
+			await page.open(`/-/t.${world.coding}.${secret}?app=p4.admin.app`);
 			await shows(page, "[data-admin-not-available]");
 			await page.browser.wait(
 				`document.querySelector("[data-pane-tab] [role='tab']")?.textContent === "Not available"`,
@@ -181,7 +172,7 @@ describe("Super Admin's tab faces", { skip: BROWSER_SKIP }, () => {
 	it("drops a closed tab's name with the tab (desktop)", async () => {
 		// Astra, ERNDL-1274 round 1, must 9: the current map of names, held through a WeakRef, collected.
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
-			await page.open("/?app=@earendil-works/p4-admin.app");
+			await page.open("/?app=p4.admin.app");
 			await shows(page, `[data-admin-node='${world.family}']`);
 			await page.browser.evaluate(`(() => {
 				const set = Map.prototype.set;
@@ -205,7 +196,7 @@ describe("Super Admin's tab faces", { skip: BROWSER_SKIP }, () => {
 	it("offers no View sheet on a phone with nothing to choose: the Plugins tab at home (phone)", async () => {
 		// Astra, ERNDL-1274 round 1, should 3.
 		await adminPage("anna", { viewport: PHONE }, async (page) => {
-			await page.open("/-/plugins?app=@earendil-works/p4-admin.app");
+			await page.open("/-/plugins?app=p4.admin.app");
 			await shows(page, "[data-admin-plugins]");
 			await page.browser.evaluate(PAINTED);
 			assert.equal(await page.browser.evaluate(`document.querySelector("[data-view-button]") === null`), true);
@@ -217,11 +208,9 @@ describe("Super Admin's tab faces", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			{ viewport: PHONE },
 			async (page, world) => {
-				await page.open(
-					`/-/t.${world.pi}.${world.recipes}~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app`,
-				);
+				await page.open(`/-/t.${world.pi}.${world.recipes}~v.p4.notes.notes?app=p4.admin.app`);
 				await shows(page, `[data-pane-chip='t.${world.pi}.${world.recipes}']`);
-				await shows(page, "[data-admin-tab-view='@earendil-works/p4-notes.notes']");
+				await shows(page, "[data-admin-tab-view='p4.notes.notes']");
 				assert.equal(
 					await page.browser.evaluate(`document.querySelector("[data-pane-chips] [data-admin-tab-header]")`),
 					null,
@@ -230,7 +219,7 @@ describe("Super Admin's tab faces", { skip: BROWSER_SKIP }, () => {
 				await press(page, "[data-view-button]");
 				await shows(page, "[data-view-sheet-tab] [data-admin-face='settings']");
 				await press(page, "[data-view-sheet-tab] [data-admin-face='settings']");
-				await at(page, `/-/t.${world.pi}.${world.recipes}~settings?app=@earendil-works/p4-admin.app`);
+				await at(page, `/-/t.${world.pi}.${world.recipes}~settings?app=p4.admin.app`);
 			},
 			"tab-phone",
 		);

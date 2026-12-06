@@ -25,7 +25,7 @@ import { starterCoding } from "./starter-coding.ts";
 const NOT_MADE = ids.session("");
 
 /** Who writes the world's rows. */
-export const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+export const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 /** The world's ids, its page, and how to reach its screens. */
 export type CodingWorld = {
@@ -93,7 +93,7 @@ export async function codingWorld(
 		page,
 		...made,
 		store: (write) => page.server.host.root(async (ctx) => write(await ctx.get(ThingsStore, {}), ctx), context),
-		at: (path) => pathTo(path, "?app=@earendil-works/p4-coding.app"),
+		at: (path) => pathTo(path, "?app=p4.coding.app"),
 		close: () => page.close(context),
 	};
 }

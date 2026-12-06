@@ -57,6 +57,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a tab key round-trips",
 	},
 	{
+		rule: "ERNDL-1542: a tab key's view id is read back against ViewId's schema",
+		file: `${A}/admin-route.ts`,
+		find: "if (checkValue(ViewId, text) !== undefined) return undefined;",
+		replace: "void checkValue;",
+		tests: [`${A}/test/admin-route.test.ts`],
+		fails: "a view id its schema refuses is no face",
+	},
+	{
 		rule: "ERNDL-1274: Rename, Archive and Delete of a workspace by its parent's ticks",
 		file: `${A}/admin-actions.tsx`,
 		find: 'const parentRename = parent && withTicks(parent, "rename");',
@@ -73,12 +81,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a thing linked twice offers Remove from here",
 	},
 	{
-		rule: "ERNDL-1274: the Plugins tab holds @earendil-works/p4-control.plugins for an owner only",
+		rule: "ERNDL-1274: the Plugins tab holds p4.control.plugins for an owner only",
 		file: `${A}/plugins-tab.tsx`,
 		find: "useHeld(ControlPlugins, owner ? {} : undefined,",
 		replace: "useHeld(ControlPlugins, {},",
 		tests: [`${A}/test/plugins-tab.test.ts`],
-		fails: "a non-owner never holds @earendil-works/p4-control.plugins",
+		fails: "a non-owner never holds p4.control.plugins",
 	},
 	{
 		rule: "ERNDL-1274: the Plugins node is the owner's only",
@@ -134,17 +142,17 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "const changed = resolved !== undefined && !sameFace(resolved, written);",
 		replace: "const changed = resolved !== undefined && written === undefined;",
 		tests: [`${A}/test/tab-faces.test.ts`],
-		fails: '~v.@earendil-works:p4-notes.notes?app=@earendil-works/p4-admin.app"',
+		fails: '~v.p4.notes.notes?app=p4.admin.app"',
 	},
 	{
-		rule: "ERNDL-1539 round 1: Super Admin's grid key is no other package's name",
+		rule: "ERNDL-1539 round 1: Super Admin's grid key is no other plugin's name",
 		file: `${A}/admin-grid.ts`,
 		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text searched for, a template literal there.
 		find: 'return `${GRID}:${workspace ?? "home"}`;',
 		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text put in its place, a template literal there.
 		replace: 'return `${GRID}.${workspace ?? "home"}`;',
 		tests: [`${A}/test/admin-grid.test.ts`],
-		fails: "no other package's name makes Super Admin's grid record",
+		fails: "no other plugin's name makes Super Admin's grid record",
 	},
 	{
 		rule: "ERNDL-1274 recheck: a key met again reads its record again",

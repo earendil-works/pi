@@ -16,7 +16,7 @@ export function reportError(what: string, error: unknown, _context: unknown): vo
 	console.error(`${what}: ${typeof error === "string" ? error : String(error)}`);
 }
 
-/** The part of `plugin(name)` the bridge uses: `<package>.<short>`, as the real one makes it. */
+/** The part of `plugin(name)` the bridge uses: `<plugin>.<short>`, as the real one makes it. */
 export function plugin<const P extends string>(name: P): { id<const S extends string>(short: S): `${P}.${S}` } {
 	return { id: (short) => `${name}.${short}` };
 }

@@ -73,7 +73,7 @@ async function held(
 }
 
 /** The interface part's slot: where the sessions plugin's holding lists the model providers for this plugin's part. */
-const PROVIDERS_SLOT = interfaceSlot(ModelProviderV1.name, "@earendil-works/p4-providers");
+const PROVIDERS_SLOT = interfaceSlot(ModelProviderV1.name, "p4.providers");
 
 /** A holding's lists of `things` (model providers of the test kind): under their kind, and at the interface part's slot. */
 const listed = (things: readonly HeldThing[]) =>

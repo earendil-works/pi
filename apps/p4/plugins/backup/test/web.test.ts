@@ -84,7 +84,7 @@ describe("the backup plugin's page side", { skip: BROWSER_SKIP }, () => {
 					return sessionOf(
 						await things.makeWorkspace(
 							{
-								kind: ids.kind("@earendil-works/p4-sessions.session"),
+								kind: ids.kind("p4.sessions.session"),
 								workspace: w.pi,
 								name: "Tax notes",
 								input,

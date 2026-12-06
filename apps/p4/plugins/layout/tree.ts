@@ -15,10 +15,10 @@ export type PaneSplit = {
 };
 
 /** A pane's id, as its host names it: made where the host registers its panes (admin: its tab keys). */
-export type PaneId = Brand<string, "@earendil-works/p4-layout.pane">;
+export type PaneId = Brand<string, "p4.layout.pane">;
 
 /** A group's id in its tree: made here (`FIRST_GROUP`, a split's new group) and by a stored tree's parse. */
-export type PaneGroupId = Brand<string, "@earendil-works/p4-layout.paneGroup">;
+export type PaneGroupId = Brand<string, "p4.layout.paneGroup">;
 
 /** A group of tabs: its id (unique in the tree), its panes by id in tab order, and the active one (`null`: none). */
 export type PaneGroup = {

@@ -1,4 +1,4 @@
-// The team's own view (`@earendil-works/p4-team.board`): its notebooks (whole, live), a new one by sheet, Invite and
+// The team's own view (`acme.team.board`): its notebooks (whole, live), a new one by sheet, Invite and
 // the team's Settings; on a desktop What is here beside it, on a phone only the Settings button (the viewport's form);
 // the grid's columns follow the pane's width (a container query).
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
@@ -20,7 +20,7 @@ import { NewNotebook } from "./new-notebook.tsx";
 import styles from "./team-board.module.css";
 
 /** The notes plugin's notebook view: its id, named here. */
-const NOTES_VIEW = "@earendil-works/p4-notes.notes" as ViewId;
+const NOTES_VIEW = "p4.notes.notes" as ViewId;
 
 /** The board: the notebooks linked here or coming down, that the reader is let in on. */
 export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {

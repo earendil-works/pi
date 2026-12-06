@@ -1,5 +1,5 @@
 // Who sent an input, on a session's worker (`runtime.ts`'s submit, `senders.ts`; target §6): a submit places one input
-// entry (`@earendil-works/p4-harness.input`) with its author, its model the sender block and then the text; queued
+// entry (`p4.harness.input`) with its author, its model the sender block and then the text; queued
 // behind a run, the input keeps its entry until it is placed; the harness's `senders` section follows code mode's and
 // comes before a part's section, and a next request adds no system entry; Durable's own user message (a handoff)
 // carries no block, and the section claims none for it.
@@ -100,7 +100,7 @@ const placed = (text: string) => ({
 });
 
 describe("an input's entry", () => {
-	it("is one @earendil-works/p4-harness.input entry with its author, the model reading the sender block before the text", async () => {
+	it("is one p4.harness.input entry with its author, the model reading the sender block before the text", async () => {
 		world = await heldWorld();
 		const harness = await world.harness(context);
 		FAUX.setResponses([fauxAssistantMessage("hello")]);
@@ -110,7 +110,7 @@ describe("an input's entry", () => {
 		assert.deepEqual(
 			inputs.map(inputOf),
 			[placed("hi")],
-			"placed as @earendil-works/p4-harness.input with its author, the block first",
+			"placed as p4.harness.input with its author, the block first",
 		);
 	});
 

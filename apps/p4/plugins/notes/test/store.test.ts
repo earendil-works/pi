@@ -23,7 +23,7 @@ const B = ids.thing("b", NotesKind);
 describe("the notes store", () => {
 	it("gives each note a unique `writtenAt`, the last written newest, in one millisecond or the clock back", async (t) => {
 		const root = fileURLToPath(new URL("../", import.meta.url));
-		const n = await kindServer({ name: "@earendil-works/p4-notes", root, server: notesServer }, NotesKind, context);
+		const n = await kindServer({ name: "p4.notes", root, server: notesServer }, NotesKind, context);
 		try {
 			const now = Date.now();
 			const clock = t.mock.method(Date, "now", () => now);

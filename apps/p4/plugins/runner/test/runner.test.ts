@@ -1068,7 +1068,7 @@ describe("the local runner with the real worker", () => {
 	it("a worker that holds the session's lock but is not ready in time fails with its start time alone", async () => {
 		// A worker plugin that blocks its worker for good while it is evaluated: once the worker took the lock (and said
 		// so) and opened its store.
-		const frozen = only(await workerScripts(WORKERS, context), "p4-runner-test-frozen");
+		const frozen = only(await workerScripts(WORKERS, context), "frozen");
 		t.scripts = async () => frozen;
 		mock.timers.enable({ apis: ["setTimeout"] });
 		await t.runner.start(Session({ session: A }), context);
@@ -1126,7 +1126,7 @@ describe("the local runner with the real worker", () => {
 		assert.deepEqual(t.runner.state()[A], { status: "failed", reason: "exited (code 1)" });
 	});
 	it("an ending worker takes no reload while its end's step runs, then stops: a rollout finds it stopped", async () => {
-		const ending = only(await workerScripts(WORKERS, context), "p4-runner-test-ending");
+		const ending = only(await workerScripts(WORKERS, context), "ending");
 		t.scripts = async () => ending;
 		await t.runner.start(Session({ session: A }), context);
 		await stateOf(t.runner, A, (status) => status === "running");
@@ -1136,7 +1136,7 @@ describe("the local runner with the real worker", () => {
 		assert.deepEqual(await worker.next(), { event: "ending", scripts: "" });
 		// A changed set while it ends (the gated plugin added): the reload reaches the process, which answers none, and
 		// the rollout settles with its exit.
-		const gated = only(await workerScripts(WORKERS, context), "p4-runner-test-gated");
+		const gated = only(await workerScripts(WORKERS, context), "gated");
 		t.scripts = async () => [...ending, ...gated];
 		const shipping = rollout(t);
 		assert.deepEqual(await worker.next(), { event: "reload", scripts: "" });
@@ -1156,11 +1156,11 @@ describe("the local runner with the real worker", () => {
 			const built = await workerScripts(fileURLToPath(new URL("../../", import.meta.url)), context);
 			const fixtures = await workerScripts(WORKERS, context);
 			const plugins = [
-				...only(built, "@earendil-works/p4-runner"),
-				...only(built, "@earendil-works/p4-things"),
-				...only(built, "@earendil-works/p4-harness"),
-				...only(fixtures, "p4-runner-test-joining"),
-				...only(fixtures, "p4-runner-test-ending"),
+				...only(built, "runner"),
+				...only(built, "things"),
+				...only(built, "harness"),
+				...only(fixtures, "joining"),
+				...only(fixtures, "ending"),
 			];
 			own.scripts = async () => plugins;
 			await own.runner.start(Session({ session: A }), context);
@@ -1176,7 +1176,7 @@ describe("the local runner with the real worker", () => {
 			// joins the task, which holds its cleanup.
 			own.scripts = async () =>
 				plugins.map((script) => {
-					if (script.plugin.name !== "@earendil-works/p4-harness" || script.built.kind !== "script") return script;
+					if (script.plugin.name !== "harness" || script.built.kind !== "script") return script;
 					const source = `${script.built.source}\n// a revision\n`;
 					const digest = createHash("sha256").update(source).digest("hex");
 					return { ...script, built: { ...script.built, source, digest } };
@@ -1198,7 +1198,7 @@ describe("the local runner with the real worker", () => {
 			const db = new DatabaseSync(join(own.runtime.dataDir, "workers", "a", "store.sqlite"), { readOnly: true });
 			try {
 				const row = db
-					.prepare(`SELECT status FROM "@earendil-works/p4-harness.durable:tasks" WHERE kind = ?`)
+					.prepare(`SELECT status FROM "p4.harness.durable:tasks" WHERE kind = ?`)
 					.get("p4-runner-test-joining.joining");
 				assert.deepEqual({ ...row }, { status: "pending" });
 			} finally {
@@ -1214,7 +1214,7 @@ describe("the local runner with the real worker", () => {
  * Session `a`'s real worker running the gated fixture plugin (`workers/gated`), whose close waits for the test's word.
  */
 async function gatedWorker(t: Rig): Promise<void> {
-	const gated = only(await workerScripts(WORKERS, context), "p4-runner-test-gated");
+	const gated = only(await workerScripts(WORKERS, context), "gated");
 	t.scripts = async () => gated;
 	await t.runner.start(Session({ session: A }), context);
 	await stateOf(t.runner, A, (status) => status === "running");

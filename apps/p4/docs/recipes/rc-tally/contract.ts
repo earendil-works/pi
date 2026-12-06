@@ -1,4 +1,4 @@
-// The tally kind (`@earendil-works/p4-tally.tally`): a number people and agents count up, with a goal. Anyone, people
+// The tally kind (`acme.tally.tally`): a number people and agents count up, with a goal. Anyone, people
 // and agents, may make one, starting at an optional count. Read sees the count and the goal and hears each count; Count
 // adds and includes Read; Edit (people) sets the goal and includes Read. A new link starts with Count for everyone and
 // the agents; a share's guests read. Also the last count a person saw (a rising mark) and a note entry kind for

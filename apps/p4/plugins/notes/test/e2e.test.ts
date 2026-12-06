@@ -55,8 +55,8 @@ describe("the notes end to end", () => {
 			assert.notEqual(withTicks(bens, "read"), undefined);
 			await withTicks(anns, "write")!.add({ text: "before the reload" }, context);
 			await shows(bens, "before the reload", "Ann");
-			const applied = await e.reload("notes", "@earendil-works/p4-notes");
-			assert.deepEqual(restarted(applied, NotesKind.name), { changed: ["@earendil-works/p4-notes"], restarted: 2 });
+			const applied = await e.reload("notes");
+			assert.deepEqual(restarted(applied, NotesKind.name), { changed: ["notes"], restarted: 2 });
 			await until(
 				anns.state,
 				(state) => state.kind === "live" && withTicks(anns, "write") !== undefined,
@@ -65,8 +65,8 @@ describe("the notes end to end", () => {
 			await withTicks(anns, "write")!.add({ text: "after the reload" }, context);
 			await shows(bens, "after the reload", "Ann");
 			// A second edit of the same file reloads again.
-			const again = await e.reload("notes", "@earendil-works/p4-notes");
-			assert.deepEqual(restarted(again, NotesKind.name), { changed: ["@earendil-works/p4-notes"], restarted: 2 });
+			const again = await e.reload("notes");
+			assert.deepEqual(restarted(again, NotesKind.name), { changed: ["notes"], restarted: 2 });
 			await until(
 				anns.state,
 				(state) => state.kind === "live" && withTicks(anns, "write") !== undefined,

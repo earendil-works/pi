@@ -670,11 +670,7 @@ describe("the notes tools through code mode", () => {
 		].join("\n");
 
 	it("adds Eggs and Coffee as the agent; Write taken back between them refuses Coffee and keeps Eggs", async () => {
-		const n = await kindServer(
-			{ name: "@earendil-works/p4-notes", root: ROOT, server: notesServer },
-			NotesKind,
-			context,
-		);
+		const n = await kindServer({ name: "p4.notes", root: ROOT, server: notesServer }, NotesKind, context);
 		try {
 			const s1 = await n.workspace(ids.session("s1"));
 			const groceries = await n.thingIn(s1, "Groceries");

@@ -106,7 +106,7 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/top-bar-slot.test.ts`],
 	},
 	{
-		rule: "a person who isn't an owner never holds @earendil-works/p4-control.plugins",
+		rule: "a person who isn't an owner never holds p4.control.plugins",
 		file: `${C}/plugins-chip.tsx`,
 		find: "useHeld(ControlPlugins, owner ? {} : undefined)",
 		replace: "useHeld(ControlPlugins, me === undefined ? undefined : {})",
@@ -478,7 +478,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "leaveOut leaves the named built-in plugins out",
 		file: "src/api/v1/testing.ts",
-		find: "if (!left.has(entry.name)) await symlink",
+		find: "if (!left.has(name)) await symlink",
 		replace: "await symlink",
 		tests: ["test/testing.test.ts"],
 	},

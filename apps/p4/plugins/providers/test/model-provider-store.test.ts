@@ -130,7 +130,7 @@ afterEach(async () => {
 });
 
 /** The refusal of a model provider that needs a sign-in again. */
-const signInAgain = (error: { readonly code?: unknown }) => error.code === "@earendil-works/p4-providers.sign-in-again";
+const signInAgain = (error: { readonly code?: unknown }) => error.code === "p4.providers.sign-in-again";
 
 /** The row's status and model ids now. */
 const rowOf = async (thing: ProviderId) => (await store.rows.one.page({ provider: thing }, 1, context)).items[0];
@@ -187,7 +187,7 @@ describe("refreshing", () => {
 		const pause = { started: Promise.withResolvers<string>(), release: Promise.withResolvers<void>() };
 		test.state.pause = pause;
 		const stale = assert.rejects(store.authorize({ provider: providerThing }, context), {
-			code: "@earendil-works/p4-providers.auth-failed",
+			code: "p4.providers.auth-failed",
 		});
 		try {
 			assert.equal(await pause.started.promise, EXPIRED.refresh);
@@ -251,7 +251,7 @@ describe("refreshing", () => {
 			await prepared.promise;
 			assert.equal(storedPendingCredentialCount(s.w, thing), 1);
 			await assert.rejects(store.authorize({ provider: thing }, context), {
-				code: "@earendil-works/p4-providers.auth-failed",
+				code: "p4.providers.auth-failed",
 			});
 			assert.equal(test.state.refreshes, 0, "refreshed while sign-in owned the pending row");
 
@@ -260,7 +260,7 @@ describe("refreshing", () => {
 			const revision = await stored(thing, (_, revision) => revision);
 			assert.notEqual(storedProvider(s.w, thing)?.revision, revision);
 			await assert.rejects(store.authorize({ provider: thing }, context), {
-				code: "@earendil-works/p4-providers.auth-failed",
+				code: "p4.providers.auth-failed",
 			});
 			assert.equal(
 				test.state.refreshes,
@@ -294,7 +294,7 @@ describe("refreshing", () => {
 		}
 		await assert.rejects(
 			store.authorize({ provider: thing }, context),
-			{ code: "@earendil-works/p4-providers.auth-failed" },
+			{ code: "p4.providers.auth-failed" },
 			"authorization accepted an untracked Secrets revision",
 		);
 		assert.equal(test.state.refreshes, 0, "refreshed a credential not represented by the leased row");
@@ -321,7 +321,7 @@ describe("refreshing", () => {
 			value.fill(0);
 			pause.release.resolve();
 		}
-		await assert.rejects(refresh, { code: "@earendil-works/p4-providers.auth-failed" });
+		await assert.rejects(refresh, { code: "p4.providers.auth-failed" });
 		// The secrets plugin's `changed` is told apart: a stale write leaves the metadata as it was, never settled at
 		// the revision another writer made.
 		assert.equal(storedProvider(s.w, thing)?.revision, before.revision);

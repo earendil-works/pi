@@ -60,11 +60,11 @@ describe("the View menu", { skip: BROWSER_SKIP }, () => {
 	it("on a thing's page lists its kind's view, then Settings; none for a person of one view, and none at home", async () => {
 		await chromePage("anna", async (page, { pi, A }, writes) => {
 			const plans = await writes.thing("Plans");
-			await page.open(pathTo([pi, A], `/t/${plans}?view=@earendil-works/p4-notes.notes`));
+			await page.open(pathTo([pi, A], `/t/${plans}?view=p4.notes.notes`));
 			await page.browser.click("[data-view-menu]");
-			await page.browser.wait(`${CHOICES} === "*view:@earendil-works/p4-notes.notes settings"`);
+			await page.browser.wait(`${CHOICES} === "*view:p4.notes.notes settings"`);
 			const pat = await writes.person("Pat");
-			await page.open(pathTo([pi, A], `/p/${pat}?view=@earendil-works/p4-things.person`));
+			await page.open(pathTo([pi, A], `/p/${pat}?view=p4.things.person`));
 			await page.browser.wait(`document.querySelector("[data-things-person]") !== null`);
 			assert.equal(await page.browser.evaluate(`document.querySelector("[data-view-menu]") === null`), true);
 			await page.open("/");
@@ -111,8 +111,8 @@ describe("the View menu", { skip: BROWSER_SKIP }, () => {
 				await page.browser.click(`[data-view-popup] [data-view-choice="view:p4-test-chrome-kinds.outline"]`);
 				await at(page, pathTo([pi, A], `/t/${card}?view=p4-test-chrome-kinds.outline`));
 				const targets = [
-					{ path: "p", id: await writes.person("Pat"), own: "@earendil-works/p4-things.person" },
-					{ path: "g", id: await writes.group("Ops"), own: "@earendil-works/p4-things.group" },
+					{ path: "p", id: await writes.person("Pat"), own: "p4.things.person" },
+					{ path: "g", id: await writes.group("Ops"), own: "p4.things.group" },
 				];
 				for (const { path, id, own } of targets) {
 					await page.open(pathTo([pi, A], `/${path}/${id}?view=gone.view`));

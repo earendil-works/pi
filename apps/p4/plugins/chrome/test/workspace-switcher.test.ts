@@ -306,8 +306,7 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 				await at(page, "/?app=p4-test-app.global");
 				// Pi held as `useWorkspace()` does (`""`), once for the page.
 				const held = (await sentHolds(page)).filter(
-					({ contract, params }) =>
-						contract === "@earendil-works/p4-things.workspace" && JSON.parse(params).workspace === "",
+					({ contract, params }) => contract === "p4.things.workspace" && JSON.parse(params).workspace === "",
 				);
 				assert.equal(held.length, 1);
 			},
@@ -371,8 +370,7 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 			// The frame's hold walks the inert level for the page's life, so opening the menu fetches nothing.
 			const outerHolds = async () =>
 				(await sentHolds(page)).filter(
-					({ contract, params }) =>
-						contract === "@earendil-works/p4-things.workspace" && JSON.parse(params).workspace === outer,
+					({ contract, params }) => contract === "p4.things.workspace" && JSON.parse(params).workspace === outer,
 				).length;
 			await eventually(outerHolds, (n) => n === 1);
 			await page.browser.click("[data-switcher]");
@@ -400,7 +398,7 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 					await page.browser.wait(`document.querySelector("${layout.scope} [data-switcher-set-home]") !== null`);
 					// A fresh Pi comes with its Coding (the coding plugin's starter), under Apps once reached.
 					await page.browser.wait(
-						`document.querySelector('${layout.scope} [data-switcher-app="@earendil-works/p4-coding.app"]') !== null`,
+						`document.querySelector('${layout.scope} [data-switcher-app="p4.coding.app"]') !== null`,
 					);
 					assert.equal(await page.browser.evaluate(orderIn(layout.scope)), "home group pi set-home");
 					await page.browser.settled(layout.scope);

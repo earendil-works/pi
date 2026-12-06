@@ -25,9 +25,9 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 /** What the worker's other plugins give: the things plugin's registries, the session's settings (none). */
 const STUBS: readonly PluginFacet<P4Principal>[] = [
-	{ name: "@earendil-works/p4-things", facet: thingsWorker },
+	{ name: "p4.things", facet: thingsWorker },
 	{
-		name: "@earendil-works/p4-harness",
+		name: "p4.harness",
 		facet: defineFacet((host) => host.serve(SessionSettings, { compose: () => null })),
 	},
 ];
@@ -81,8 +81,8 @@ describe("the providers plugin on a worker", () => {
 		assert.equal(parts?.length, 1);
 		const part = parts![0]!.value.part;
 		const things = [
-			held("with-use", "@earendil-works/p4-providers.anthropic", ["use"]),
-			held("without-use", "@earendil-works/p4-providers.anthropic", []),
+			held("with-use", "p4.providers.anthropic", ["use"]),
+			held("without-use", "p4.providers.anthropic", []),
 			held("no-code", "other.kind", ["use"]),
 		];
 		// The interface's part takes the things held as the interface: these stand in for them.

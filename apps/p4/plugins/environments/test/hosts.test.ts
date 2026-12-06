@@ -25,11 +25,14 @@ import { BY } from "../../things/test/kind-server.ts";
 /** The environments plugin's root. */
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
-/** A second connector for This device's kind, from a plugin whose name sorts after the environments plugin's. */
+/**
+ * A second connector for This device's kind, from a plugin whose name (Chord's, as the host orders plugins) sorts after
+ * the environments plugin's (`plugins/environments`: `testPlugin` finds it in the built-ins' repository).
+ */
 const LATER = {
-	name: "@earendil-works/p4-zz-hosts",
+	name: "zz-hosts",
 	facet: defineFacet((host) =>
-		contribute(host, plugin("@earendil-works/p4-zz-hosts").id("hosts"), (self) =>
+		contribute(host, plugin("p4.zz-hosts").id("hosts"), (self) =>
 			self.contribute(MachineHosts, {
 				kind: ThisDevice.name,
 				connect: () => Promise.reject(new Error("never asked: the first by plugin name keeps the kind")),
@@ -40,11 +43,7 @@ const LATER = {
 
 /** Runs `test` on the environments plugin's server facet with the things and notes plugins. */
 async function withHosts(test: (t: Awaited<ReturnType<typeof testPlugin>>, pi: WorkspaceId) => Promise<void>) {
-	const stubs = [
-		{ name: "@earendil-works/p4-things", facet: thingsServer },
-		{ name: "@earendil-works/p4-notes", facet: notesServer },
-		LATER,
-	];
+	const stubs = [{ name: "p4.things", facet: thingsServer }, { name: "p4.notes", facet: notesServer }, LATER];
 	const t = await testPlugin(ROOT, { kind: "server", stubs }, context);
 	try {
 		await test(t, await (await t.host.get(Things, {}, context)).pi({}, context));

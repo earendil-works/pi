@@ -17,7 +17,7 @@ function selectionRow(attention: SelectionRow["attention"], answered: number, re
 	const answeredAt = ids.epochMs(answered);
 	return {
 		row: ids.workspace("s"),
-		kind: ids.kind("@earendil-works/p4-sessions.session"),
+		kind: ids.kind("p4.sessions.session"),
 		name: "S",
 		parent: ids.workspace("p"),
 		touchedAt: answeredAt,

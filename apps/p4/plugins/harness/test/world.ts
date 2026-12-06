@@ -67,7 +67,7 @@ export const SESSION = ids.session("s1");
 export const SENDER = { kind: "person", person: ids.person("p1"), name: "Ann" } as const satisfies InputAuthor;
 
 /** The harness plugin as a worker loads it. */
-export const HARNESS: PluginFacet<P4Principal> = { name: "@earendil-works/p4-harness", facet: harnessWorker };
+export const HARNESS: PluginFacet<P4Principal> = { name: "p4.harness", facet: harnessWorker };
 
 /** The fixture model-provider kind: its part gives the faux provider for the held thing `provider-1`. */
 export const ModelProviderKind = testNames.thing("model-provider", { version: 1, ticks: {}, input: obj({}) });
@@ -197,7 +197,7 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 	});
 	let facets: readonly PluginFacet<P4Principal>[] = [
 		{ name: "p4.worker", facet: base },
-		{ name: "@earendil-works/p4-things", facet: thingsWorker },
+		{ name: "p4.things", facet: thingsWorker },
 		HARNESS,
 		{ name: "test.session", facet: session },
 		...(options.facets ?? []),

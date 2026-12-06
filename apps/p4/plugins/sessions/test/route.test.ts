@@ -27,7 +27,7 @@ import { SessionWorkspace } from "../contract.ts";
 import { AgentStore } from "../store.ts";
 
 /** Who makes what a case sets up. */
-const BY = { kind: "plugin", plugin: ids.plugin("test") } as const;
+const BY = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
 
 let t: Topology | undefined;
 

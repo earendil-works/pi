@@ -25,14 +25,14 @@ import { THINGS } from "../../things/test/world.ts";
 import { SignInFlow, SignIns } from "../contract.server.ts";
 import { runtime, SIGN_IN } from "./support.ts";
 
-const S = "@earendil-works/p4-sign-in.sign-ins:@earendil-works/p4-sign-in.sign-ins";
+const S = "p4.sign-in.sign-ins:p4.sign-in.sign-ins";
 
 /** Whether plan step `step` reads the sign-ins whole: a walk of the table not in an index's order. */
 const whole = (step: string) => /^SCAN t( |$)/.test(step) && !step.startsWith(`SCAN t USING INDEX ${S}:by_last_used`);
 
 describe("the plans of the sign-in plugin's reads", () => {
 	it("search their index or the key, and never sort", async () => {
-		const recording = recorded(/p4-sign-in\.(sign-ins|flow):/);
+		const recording = recorded(/p4\.sign-in\.(sign-ins|flow):/);
 		const { ever, reads, runs, plan, plansOf } = recording;
 		const store = await openStore(sqliteBackend(new NodeSqliteDatabase(recording.database)), context);
 		const host = createHost<P4Principal>({

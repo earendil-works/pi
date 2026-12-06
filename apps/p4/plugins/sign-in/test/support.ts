@@ -9,7 +9,7 @@ import { type World, world } from "../../things/test/world.ts";
 import signInServer from "../server.ts";
 
 /** The sign-in plugin as a host loads it. */
-export const SIGN_IN: PluginFacet<P4Principal> = { name: "@earendil-works/p4-sign-in", facet: signInServer };
+export const SIGN_IN: PluginFacet<P4Principal> = { name: "p4.sign-in", facet: signInServer };
 
 /** A world with the sign-in plugin: the sign-ins whose links the base was asked to close, in order. */
 export type SignInWorld = World & { readonly closed: SignInId[] };

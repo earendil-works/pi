@@ -1,6 +1,6 @@
-// The session's own view (`@earendil-works/p4-transcript.session`, target §21): the main conversation's transcript
+// The session's own view (`p4.transcript.session`, target §21): the main conversation's transcript
 // above its composer, no header. It opens where no app draws the session
-// (`?view=@earendil-works/p4-transcript.session`, a Super Admin tab, a session outside Coding); inside the coding app
+// (`?view=p4.transcript.session`, a Super Admin tab, a session outside Coding); inside the coding app
 // the app draws its own frame from the same parts. A reader who may write (Send) quotes an answer into the composer;
 // one who may not gets no Quote. What shows a session marks it read, never the transcript: the view writes the reader's
 // `ReadAt` with the newest answer the transcript reports shown (`onShown`), as target §20's frame does.

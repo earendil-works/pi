@@ -25,7 +25,7 @@ import { Coding } from "./contract.ts";
 import { codingPlugin } from "./plugin.ts";
 
 /** The coding plugin, as the maker of a fresh Pi's Coding. */
-// Its own package name: the name the base discovers it by.
+// Its declared plugin name: what a source stores.
 const PLUGIN: Source = { kind: "plugin", plugin: codingPlugin.name };
 
 /** The starter Coding's name: stored data, so one language (people rename it). */

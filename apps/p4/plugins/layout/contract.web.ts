@@ -11,7 +11,7 @@ import type { PaneDrop } from "./pane-drag.ts";
 import type { PaneEdge, PaneGroupId, PaneId, PaneNode } from "./tree.ts";
 
 /** The plugin's names on the page: its component tokens. */
-const layoutWeb = plugin("@earendil-works/p4-layout");
+const layoutWeb = plugin("p4.layout");
 
 export { type StoredGrid, useStoredGrid } from "./grid-store.ts";
 export { type PaneDrop, startPaneDrag } from "./pane-drag.ts";

@@ -24,7 +24,7 @@ describe("Super Admin's owner rows", { skip: BROWSER_SKIP }, () => {
 		{ timeout: CASE_MS },
 		async () => {
 			await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
-				await page.open("/?app=@earendil-works/p4-admin.app");
+				await page.open("/?app=p4.admin.app");
 				await press(page, `[data-admin-fold='people.${world.pi}']`);
 				const inPi = await ownerRow(page, world.pi, world.person.anna);
 				assert.ok(await gone(page, `${inPi} [data-things-from]`), "in Pi's own fold: no from line");
@@ -38,7 +38,7 @@ describe("Super Admin's owner rows", { skip: BROWSER_SKIP }, () => {
 
 	it("lists the owner in Pi's People on Pi's level (phone)", { timeout: CASE_MS }, async () => {
 		await adminPage("anna", { viewport: PHONE }, async (page, world) => {
-			await page.open("/?app=@earendil-works/p4-admin.app");
+			await page.open("/?app=p4.admin.app");
 			await press(page, `[data-admin-fold='people.${world.pi}']`);
 			await ownerRow(page, world.pi, world.person.anna);
 		});
@@ -46,7 +46,7 @@ describe("Super Admin's owner rows", { skip: BROWSER_SKIP }, () => {
 
 	it("lists the owner for a member too, and opens the owner's tab (desktop)", { timeout: CASE_MS }, async () => {
 		await adminPage("leo", { viewport: DESKTOP }, async (page, world) => {
-			await page.open("/?app=@earendil-works/p4-admin.app");
+			await page.open("/?app=p4.admin.app");
 			await press(page, `[data-admin-toggle='${world.family}']`);
 			await press(page, `[data-admin-fold='people.${world.family}']`);
 			await ownerRow(page, world.family, world.person.anna);

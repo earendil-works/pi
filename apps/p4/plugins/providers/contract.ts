@@ -1,6 +1,6 @@
 // The providers plugin's contract (target §7, §14; promised through `/v1`): the model provider interface
-// (`@earendil-works/p4-providers.model-provider`, `ModelProviderV1`) with one kind per pi-ai built-in provider
-// (`@earendil-works/p4-providers.<id>`), a model's summary as pickers show it, the model lists (`ModelProviderModels`,
+// (`p4.providers.model-provider`, `ModelProviderV1`) with one kind per pi-ai built-in provider
+// (`p4.providers.<id>`), a model's summary as pickers show it, the model lists (`ModelProviderModels`,
 // one model provider's, shared by every holder; `SessionModels`, which model providers a session's agent may Use;
 // `NewSessionModels`, which a new session's agents in a workspace would get), and the sign-in a person runs on their
 // own page before a model provider exists (`CredentialSignIn`). A finished sign-in's credential stays on the server;
@@ -35,19 +35,19 @@ import { messages } from "./messages.ts";
 import { providersPlugin } from "./plugin.ts";
 
 /** A model's id within its model provider (pi-ai's `Model.id`): made where pi-ai's models become a provider's. */
-export type ModelId = Brand<string, "@earendil-works/p4-providers.model">;
+export type ModelId = Brand<string, "p4.providers.model">;
 export const ModelId = str<ModelId>();
 
 /** A pi-ai provider's id (`anthropic`): what a built-in kind signs in, refreshes and lists models with. */
-export type ProviderTypeId = Brand<string, "@earendil-works/p4-providers.providerType">;
+export type ProviderTypeId = Brand<string, "p4.providers.providerType">;
 export const ProviderTypeId = str<ProviderTypeId>();
 
 /** A sign-in attempt's id: made when the attempt starts (or is held for server code's make). */
-export type AttemptId = Brand<string, "@earendil-works/p4-providers.attempt">;
+export type AttemptId = Brand<string, "p4.providers.attempt">;
 export const AttemptId = str<AttemptId>();
 
 /** A sign-in flow's name (a model provider kind's flow is named as the kind): made where the flow is contributed. */
-export type FlowName = Brand<string, "@earendil-works/p4-providers.flow">;
+export type FlowName = Brand<string, "p4.providers.flow">;
 export const FlowName = str<FlowName>();
 
 /** The sign-in flow of model provider kind `Kind`: named as the kind (the flow's name is made here). */
@@ -56,7 +56,7 @@ export function flowOf(Kind: { readonly name: KindName }): FlowName {
 }
 
 /** A sign-in's question's id: made when the sign-in asks it. */
-export type PromptId = Brand<string, "@earendil-works/p4-providers.prompt">;
+export type PromptId = Brand<string, "p4.providers.prompt">;
 export const PromptId = str<PromptId>();
 
 /** How a model provider signs in: an API key (perhaps with provider settings) or OAuth. */
@@ -109,7 +109,7 @@ export const RequestAuth = obj({
 export type RequestAuth = Static<typeof RequestAuth>;
 
 /**
- * A model provider (`@earendil-works/p4-providers.model-provider`): `info` for everyone let in on it; Use, for agents,
+ * A model provider (`p4.providers.model-provider`): `info` for everyone let in on it; Use, for agents,
  * gives `authorize` (one request's auth, refreshed on the server when it expired); Manage, for people, gives
  * `signInAgain` (the caller's finished sign-in replaces the credential). A new link gives the agents Use; its maker and
  * the owner hold every tick, nobody else anything.
@@ -131,7 +131,7 @@ export const ModelProviderV1 = providersPlugin.interface("model-provider", {
 	defaultTicks: { agents: ["use"] },
 });
 
-/** A model provider's id: a thing of any kind implementing `@earendil-works/p4-providers.model-provider`. */
+/** A model provider's id: a thing of any kind implementing `p4.providers.model-provider`. */
 export type ProviderId = IdOf<typeof ModelProviderV1>;
 export const ProviderId = str<ProviderId>();
 
@@ -139,7 +139,7 @@ export const ProviderId = str<ProviderId>();
 export const ModelProviderInput = obj({ attempt: AttemptId });
 
 /**
- * The kind of pi-ai's built-in provider `providerType`, `<package>.<id>`: a model provider people make by signing in.
+ * The kind of pi-ai's built-in provider `providerType`, `<plugin>.<id>`: a model provider people make by signing in.
  */
 function builtInModelProvider(providerType: string) {
 	return providersPlugin.thing(providerType, {

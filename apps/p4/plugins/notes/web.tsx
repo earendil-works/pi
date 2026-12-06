@@ -10,7 +10,7 @@ import { NotesView } from "./notes-view.tsx";
 import { notesPlugin } from "./plugin.ts";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { title: messages.message("plugin"), Icon: DescriptionIcon });
+	pluginTitle(self, { plugin: notesPlugin.name, title: messages.message("plugin"), Icon: DescriptionIcon });
 	thingPage(self, NotesKind, {
 		title: messages.message("kindTitle"),
 		Icon: DescriptionIcon,

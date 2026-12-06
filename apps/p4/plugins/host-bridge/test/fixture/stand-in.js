@@ -2733,7 +2733,7 @@
 	}
 
 	// plugins/host-bridge/plugin.ts
-	var hostBridgePlugin = plugin("@earendil-works/p4-host-bridge");
+	var hostBridgePlugin = plugin("p4.host-bridge");
 
 	// plugins/host-bridge/safe-areas.ts
 	var PROPERTIES = [
