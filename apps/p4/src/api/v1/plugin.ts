@@ -1,7 +1,7 @@
 // `plugin(name)`, the one way a plugin makes a name (target §2, "Names"): every name a plugin declares is its
 // `package.json` name, a dot and a short name (`@acme/p4-polls.poll`). The short name holds no `.`, `/` or `@`, so a
-// name's package is everything before its last dot, and only that package declares it: a registration refuses a name
-// whose package isn't the registering plugin's (the things layer's `foreignName`). The base's own names start with
+// name's package is everything before its last dot, and only that package declares it: the things layer's
+// `foreignName` is that rule, built, which the registrations will call (ERNDL-1542). The base's own names start with
 // `p4.`, reserved: it declares them with the raw definers, which `/v1` doesn't export.
 //
 // The things layer's modules call `plugin()` at their top level while `/v1` (which re-exports this module) is still

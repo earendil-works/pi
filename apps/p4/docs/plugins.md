@@ -38,7 +38,7 @@ plugins/<plugin>/
   `notesPlugin.thing("notes", …)` is `@earendil-works/p4-notes.notes`, `notesPlugin.table("rows", …)`,
   `notesPlugin.messages(catalog)`, `notesPlugin.view("notes")`; and `notesPlugin.id(short)` every other name in a space
   plugins share (a `contribute` object, a page-state key, a telemetry counter, an error code). A short name is
-  `[a-z0-9][a-z0-9_-]*`. `/v1` exports no raw definer; a registration refusing a name of another package is ERNDL-1539,
+  `[a-z0-9][a-z0-9_-]*`. `/v1` exports no raw definer; a registration refusing a name of another package is ERNDL-1542,
   planned. Ticks, members, columns, message keys, tool names and command names stay short.
 
 ## 2. A kind: `<plugin>Plugin.thing`
@@ -220,7 +220,7 @@ reach an error, log or state. Tests assert the code and the key.
 
 **Routes** carry bytes a browser reads or sends directly (downloads, uploads, streams); everything else is a member.
 Contribute `Http`'s `routes` from `contribute(host, <plugin>Plugin.id("<route>"), …)` (`sign-in/providers.ts`); a
-handler answers an `HttpResponse` (`json`, `bytes`, `error`). With ERNDL-1539 (planned) a plugin's routes live under
+handler answers an `HttpResponse` (`json`, `bytes`, `error`). With ERNDL-1542 (planned) a plugin's routes live under
 `/x/<package>/`, made by `<plugin>Plugin.route(path)`. A route about a
 thing reads `request.query` as the trust boundary it is, holds the thing **as the person**
 (`ctx.get(Kind.contract, { workspace, thing })`: admission applies), answers 403 when the member is absent, and ends a

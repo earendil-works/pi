@@ -344,6 +344,10 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   foreign brand and a literal union; the declaration emit naming `Brand` through the entry point),
   `test/store/table.test.ts` (keys by brand) and `test/store/expression.test.ts` (comparisons by the column's type);
   example 101.
+- **Names lose `~`** (built 2026-12-06, no slice of its own; ERNDL-1539): a restricted name (host kinds, object types,
+  tables, documents, jobs, registries, messages namespaces, store owners) is `[a-z0-9@/._-]` (`contracts/names.ts`
+  `NAME`), so an app may delimit names with `~`; the tests' refusal of `~` in `test/contracts/host-kind.test.ts`,
+  `test/documents/definition.test.ts` and `test/jobs/definition.test.ts`; decisions "Names lose `~`".
 
 ## The slices
 

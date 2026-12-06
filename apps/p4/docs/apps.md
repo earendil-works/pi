@@ -32,7 +32,7 @@ type AppProps<R = undefined> = {
 
 The root kind is an ordinary workspace kind: `<plugin>Plugin.workspace`, served with `workspaceServer` even without
 hooks (else it can't be made). An app id is made by `<plugin>Plugin.app(name)` (`@earendil-works/p4-coding.app`); a
-duplicate id is reported and stays with the first plugin by name (`things/apps.ts`; ERNDL-1539, planned: only its
+duplicate id is reported and stays with the first plugin by name (`things/apps.ts`; ERNDL-1542, planned: only its
 package registers it), and the address carries it as page.md "The address and openTarget" says.
 
 ## Which app draws

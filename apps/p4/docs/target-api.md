@@ -227,7 +227,8 @@ component and so stays out of `/v1`: a plugin's `contract.web.ts` declares its t
 - **Only through `plugin()`.** `/v1` exports no raw definer: not `defineThing`, `defineWorkspace`, `defineInterface`,
   `local`, `remote`, `defineRegistry`, `defineTable`, `defineDocument`, `defineJob`, `defineMessages`, `defineColumns`,
   `hostKind`, `defineMark`, `defineSelection`, `defineEntry`, nor `/v1/web` `defineComponent`. The base keeps them for
-  its own names, which start with `p4.`, reserved: no package `p4` or `p4.…`. The things layer's `defineThing` and
+  its own names, which start with `p4.`, reserved: no package `p4` or `p4.…`; its host kinds `server` and `session`
+  keep the names Chord's app kit gives host kinds (no `p4.`). The things layer's `defineThing` and
   `defineInterface` take Chord's `remote` from `plugin()`; `/v1` gives the things layer `remote`'s types only (`Remote`,
   `ThingRemoteInput`, `ThingRemoteContract`, base-internal).
 - **A short name** is `[a-z0-9][a-z0-9_-]*`: no `.`, `/` or `@`. So a name's package is everything before its last dot,
@@ -245,7 +246,9 @@ component and so stays out of `/v1`: a plugin's `contract.web.ts` declares its t
   names and code-mode namespaces, which model APIs limit to about `[a-zA-Z0-9_-]{1,64}` (`notes_list`, `notes`): the
   harness reports their clashes; and `ServerCommands` names, which people type (`p4 owner-link`): the registry reports a
   duplicate.
-- **The check is on declaring a name:** only package P declares `P.<short>`, one rule for every registration
+- **The check is on declaring a name** ([ERNDL-1542 Names: wire the registration check, sign-in's paths, plugin package
+  names without '.' and '~'](https://linear.app/earendil/issue/ERNDL-1542), planned: the rule is built, `foreignName`,
+  and no registration calls it yet): only package P declares `P.<short>`, one rule for every registration
   (`foreignName(plugin, name)`, the things layer's: `@bob/p4-coding-plus registers @earendil-works/p4-coding.app: not
   its package`): `thingServer`, `workspaceServer`, `thingInterface`, `serveSelections`, `serveMarks`, the views of
   `thingPage` and `workspacePage`, `workspaceView`, `appView`, `Http` routes and the plugin's own catalog in
@@ -256,20 +259,22 @@ component and so stays out of `/v1`: a plugin's `contract.web.ts` declares its t
   another package's name to it:
 
 ```text
+(ERNDL-1542, planned: once registrations call the rule)
 a fork copies the coding plugin as @bob/p4-coding-plus, keeping plugin("@earendil-works/p4-coding")
   → at load: "@bob/p4-coding-plus registers @earendil-works/p4-coding.app: not its package"
 a typo, plugin("@acme/p4-pols") in @acme/p4-polls → every registration refused, naming the typo
 ```
 
-  Where the check runs (at a facet's setup or when a registry composes) is still open (ERNDL-1539, planned).
+  Where the check runs (at a facet's setup or when a registry composes) is open (ERNDL-1542, planned).
 - **In addresses** (section 21): a query value carries the full id as it is
   (`?view=@earendil-works/p4-transcript.session`); inside a path segment (an app's piece, a tab key) `/` is written `:`,
   which no npm or Chord name holds (`~v.@earendil-works:p4-transcript.session`), converted by `pathName(id)` and
   `idOfPath(segment, schema)` (`/v1`, re-exported by `/v1/web`; the second checks the text against the brand's schema,
   `idOfPath(segment, ViewId)`, and answers `undefined` for one it refuses). A path segment carries `@` and `:` as they
-  are. A plugin's HTTP routes live under `/x/<package>/` (`/x/@acme/p4-polls/export`); the base's own stay under
-  `/_p4/`. No short aliases: they would bring the clashes back. `VIEW_ID_PATTERN` is Chord's name characters with a
-  bound of 256 (`^[a-z0-9@][a-z0-9@/._-]{0,255}$`: an npm package name is at most 214 characters).
+  are. A plugin's HTTP routes live under `/x/<package>/` (`/x/@acme/p4-polls/export`); the base's own stay under `/_p4/`
+  (`route(path)` builds the path; sign-in still serves `/_p4/sign-in/` and `/_p4/sign-out`: ERNDL-1542, planned). No
+  short aliases: they would bring the clashes back. `VIEW_ID_PATTERN` is Chord's name characters with a bound of 256
+  (`^[a-z0-9@][a-z0-9@/._-]{0,255}$`: an npm package name is at most 214 characters).
 - **Chord's name characters have no `~`:** `[a-z0-9@/._-]` (Chord's `design.md`, "Names"). No name, view or app id
   holds `~`, so a host's `~` delimiter is safe by construction (Super Admin's tab keys, `…~v.<view>` and `…~settings`),
   and Chord's published plugin files, which write a name's `/` as `~`, can't collide.
@@ -384,7 +389,7 @@ ticks read (`@make:<name>`). One plugin serves a kind: a second plugin serving t
 names the kind and the plugin serving it), and the first keeps working. A duplicate kind is two plugins claiming one
 contract, an author's error, so it is refused, not resolved; "the first by plugin name wins, the second is reported"
 holds for entries of registries (tool cards, `appView`, an app's own registries), not for kinds, workspace kinds or
-interfaces. With ERNDL-1539 (planned) a registration refuses a name of another package, so two plugins never declare one
+interfaces. With ERNDL-1542 (planned) a registration refuses a name of another package, so two plugins never declare one
 name; first by plugin name stays for contributions to another's name (section 2 "Names") and for entries keyed by what
 is no declared name (a tool card's tool name).
 
@@ -2143,7 +2148,7 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   replaces the provider's groups of that person, and issues a sign-in, ended again when a removal took the person
   meanwhile; `identify` maps an identity to a person the provider knows (the owner's), `revokeIdentity` ends its
   sign-ins. `SignInProviders` holds one value per provider (its name, title and routes), served under
-  `/_p4/sign-in/<name>/` (ERNDL-1539, planned: under the sign-in plugin's `/x/<package>/`), public. The `owner`
+  `/_p4/sign-in/<name>/` (ERNDL-1542, planned: under the sign-in plugin's `/x/<package>/`), public. The `owner`
   provider is built in: `p4` asks the server for a one-time owner link (10 minutes, a fresh one drops the previous)
   over the data directory's socket, which any process of the owner's OS user may ask (a stated non-goal: Pi trusts
   that user); the link's page posts the fragment's token, which never reaches a server log.
@@ -3065,7 +3070,7 @@ when one facet brings several entries. The helpers (`thingPage`, `workspacePage`
 several times in a facet; each collects its calls into the facet's one contribution. `thingServer`, `workspaceServer`
 and `thingInterface` take the host instead and contribute each kind, workspace kind or interface from an object of its
 own (`<name>.kind`, for the host's life), so a second plugin serving the same name fails to load (section 3); on the
-other registries a duplicate entry is reported and the first by plugin name wins. With ERNDL-1539 (planned) every
+other registries a duplicate entry is reported and the first by plugin name wins. With ERNDL-1542 (planned) every
 registration that declares a name refuses one of another package (section 2, "Names"), so a duplicate named entry
 is left only among contributions to another's name and entries keyed by no declared name (a tool card's tool name).
 **New** marks a registry this rework adds; the last column says what happens to main's.
@@ -3079,11 +3084,11 @@ is left only among contributions to another's name and entries keyed by no decla
 | server | `Preferences` | preferences (new) | |
 | server | `serveSelections` (`@earendil-works/p4-things.selections`) | the Selections a plugin's screens show, by name (section 14) (new) | |
 | server | `serveThingReferences` (`@earendil-works/p4-things.thing-references`) | a plugin's stored choices naming things (a location's machine, a model's login), counted for a move's report (section 8) (new) | |
-| server | `Http` (`chord.http`) | HTTP routes and CSP (terminal attach, file transfers); a plugin's routes under `/x/<package>/` (ERNDL-1539, planned) | kept |
+| server | `Http` (`chord.http`) | HTTP routes and CSP (terminal attach, file transfers); a plugin's routes under `/x/<package>/` (ERNDL-1542, planned) | kept |
 | server | `MachineHosts` (`@earendil-works/p4-environments.hosts`) | a machine kind's connector to a machine's host, read through `reachMachine` by the backup's folder target, and by Files and Terminals (ERNDL-1262, planned) | kept, fed by each machine kind's connector |
 | server | `BackupTargets` (`@earendil-works/p4-backup.targets`, the backup plugin's) | a backup target type: its name, its settings' schema, how to open a target with them, and whether two settings name the same place (another place is another target, its sessions uploaded whole); the folder first, one Pi's alone (two Pis never share a backup folder: a folder is on a machine's own disk, and a Pi restored on a new machine backs up to its own); the first by plugin name wins a name (not promised yet: through `/v1/server` with its first other contributor) | kept |
 | server | `TerminalHosts` (`@earendil-works/p4-environments.terminals`) | the terminal daemon's host (ERNDL-1263, planned) | kept, private to environments and terminals |
-| server | `SignInProviders` (`@earendil-works/p4-sign-in.providers`, the sign-in plugin's) | a sign-in provider: its name, title and routes under `/_p4/sign-in/<name>/` (ERNDL-1539, planned: `/x/@earendil-works/p4-sign-in/<name>/`) (new) | |
+| server | `SignInProviders` (`@earendil-works/p4-sign-in.providers`, the sign-in plugin's) | a sign-in provider: its name, title and routes under `/_p4/sign-in/<name>/` (ERNDL-1542, planned: `/x/@earendil-works/p4-sign-in/<name>/`) (new) | |
 | server | `Authenticators` (`chord.http.authenticators`) | how a request is signed in; the sign-in plugin's reads its tokens | kept |
 | server | `p4.server-commands`, `p4.link-opened`, `p4.worker-runners`, `WorkerRunnerWraps` | CLI commands and sockets, links opened, worker runners and their wraps; `p4 apply` and the owner's `@earendil-works/p4-control.plugins` (section 21) call the base's one apply path | kept |
 | server, page | `Translations` | the plugin's messages in every language | kept |
@@ -3625,7 +3630,7 @@ decision 64).
 
 An **app** draws the whole main area for a path and a focus, its own way: `appView(self, { app, title, Icon, View,
 root?, route? })` (an id made by `<plugin>Plugin.app(name)`; one per id, the first by plugin name keeping it;
-ERNDL-1539, planned: only that package registers it). With `root` (a workspace kind: `root: Coding`) it is **anchored**:
+ERNDL-1542, planned: only that package registers it). With `root` (a workspace kind: `root: Coding`) it is **anchored**:
 it applies wherever a workspace of that kind is on the address's path. Without, it is **global** (Super Admin,
 `@earendil-works/p4-admin.app`; an app switcher), and home is drawn by one. Which kind anchors which app is the page's
 data; the server never reads it. An app gets `AppProps<R>`:
@@ -4562,7 +4567,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | the agent thing's Archive tick, `setArchived`, the sessions store's `archivedAt` | archived is a workspace's: `archiveWorkspace({ workspace, archived })` on the parent's `Workspace` behind Link, unreadable until restored, `Things.archivedOf` (section 8) |
 | the things store's `pending` table and its runners | persisted jobs of the things store: `@earendil-works/p4-things.retire`, `@earendil-works/p4-things.remove`, `@earendil-works/p4-things.gone`, `@earendil-works/p4-things.sign-out`, and a make's `@earendil-works/p4-things.making` and `@earendil-works/p4-things.made` (sections 4, 23) |
 | no requests, vault, preferences | sections 13, 15, 16 |
-| names by hand (`notes.notes`, `coding.pinned`) through the raw definers in `/v1`; routes under `/_p4/<plugin>/` | `<package>.<name>` through `plugin("<package>")` only; full ids in addresses, `/` written `:` in a path segment (section 2, "Names"); a registration refusing another package's name, routes under `/x/<package>/` (ERNDL-1539, planned) |
+| names by hand (`notes.notes`, `coding.pinned`) through the raw definers in `/v1`; routes under `/_p4/<plugin>/` | `<package>.<name>` through `plugin("<package>")` only; full ids in addresses, `/` written `:` in a path segment (section 2, "Names"); a registration refusing another package's name, routes under `/x/<package>/` (ERNDL-1542, planned) |
 
 ---
 
