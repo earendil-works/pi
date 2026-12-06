@@ -128,6 +128,14 @@ function union(types: string[]): string {
 	return unique.length === 0 ? "never" : unique.join(" | ");
 }
 
+function intersect(types: string[]): string {
+	const unique = [...new Set(types)].filter((part) => part !== "unknown");
+	if (unique.includes("never")) return "never";
+	if (unique.length === 0) return "unknown";
+	if (unique.length === 1) return unique[0];
+	return unique.map((part) => (part.includes(" | ") ? `(${part})` : part)).join(" & ");
+}
+
 /**
  * Convert a JSON Schema to a TypeScript type expression: objects on one line (`{ a: string; b?: number; }`) with properties sorted by name,
  * or one property per line with `//` comments when a property has a description or constraints the
@@ -184,36 +192,75 @@ function toType(schema: CodemodeJsonSchema, context: SchemaContext): string {
 	if (schema === true) return "unknown";
 	if (schema === false) return "never";
 	if (typeof schema !== "object" || schema === null || Array.isArray(schema)) return "unknown";
+
+	// Draft 2020-12 keywords on one schema object apply conjunctively (logical AND), so collect
+	// every applicable clause ($ref, const/enum/structural base, anyOf, oneOf, allOf) and intersect
+	// them rather than early-returning and silently discarding sibling properties.
+	const clauses: string[] = [];
+
 	if (typeof schema.$ref === "string") {
 		const ref = schema.$ref;
-		if (context.resolving.has(ref) || context.expansions >= MAX_REF_EXPANSIONS) return "unknown";
-		const target = resolveSchemaRef(ref, context.root);
-		if (target === undefined) return "unknown";
-		context.expansions++;
-		context.resolving.add(ref);
-		try {
-			return toType(target, context);
-		} finally {
-			context.resolving.delete(ref);
+		if (context.resolving.has(ref) || context.expansions >= MAX_REF_EXPANSIONS) {
+			clauses.push("unknown");
+		} else {
+			const target = resolveSchemaRef(ref, context.root);
+			if (target === undefined) {
+				clauses.push("unknown");
+			} else {
+				context.expansions++;
+				context.resolving.add(ref);
+				try {
+					clauses.push(toType(target, context));
+				} finally {
+					context.resolving.delete(ref);
+				}
+			}
 		}
 	}
 
-	if ("const" in schema) return JSON.stringify(schema.const) ?? "unknown";
-	if (Array.isArray(schema.enum)) return union(schema.enum.map((value) => JSON.stringify(value) ?? "unknown"));
+	const hasCombinatorOrRef =
+		typeof schema.$ref === "string" ||
+		Array.isArray(schema.anyOf) ||
+		Array.isArray(schema.oneOf) ||
+		Array.isArray(schema.allOf);
 
-	const variants = Array.isArray(schema.anyOf) ? schema.anyOf : Array.isArray(schema.oneOf) ? schema.oneOf : undefined;
-	if (variants) return union(variants.map((variant) => toType(variant as CodemodeJsonSchema, context)));
-	if (Array.isArray(schema.allOf)) {
-		const parts = schema.allOf
-			.map((part) => toType(part as CodemodeJsonSchema, context))
-			.filter((part) => part !== "unknown");
-		return parts.length === 0
-			? "unknown"
-			: parts.map((part) => (part.includes(" | ") ? `(${part})` : part)).join(" & ");
+	if ("const" in schema) {
+		clauses.push(JSON.stringify(schema.const) ?? "unknown");
+	} else if (Array.isArray(schema.enum)) {
+		clauses.push(union(schema.enum.map((value) => JSON.stringify(value) ?? "unknown")));
+	} else {
+		const base = baseType(schema, context, hasCombinatorOrRef);
+		if (base !== undefined) clauses.push(base);
 	}
 
+	if (Array.isArray(schema.anyOf)) {
+		clauses.push(union(schema.anyOf.map((variant) => toType(variant as CodemodeJsonSchema, context))));
+	}
+	if (Array.isArray(schema.oneOf)) {
+		clauses.push(union(schema.oneOf.map((variant) => toType(variant as CodemodeJsonSchema, context))));
+	}
+	if (Array.isArray(schema.allOf)) {
+		for (const part of schema.allOf) {
+			clauses.push(toType(part as CodemodeJsonSchema, context));
+		}
+	}
+
+	if (clauses.length === 0) return "unknown";
+	return clauses.length === 1 ? clauses[0] : intersect(clauses);
+}
+
+function baseType(
+	schema: Record<string, unknown>,
+	context: SchemaContext,
+	hasCombinatorOrRef: boolean,
+): string | undefined {
+	const hasObjectKeywords = "properties" in schema || "additionalProperties" in schema || "required" in schema;
+	const hasArrayKeywords = "items" in schema || "prefixItems" in schema;
 	const type = schema.type;
-	if (Array.isArray(type)) return union(type.map((entry) => toType({ ...schema, type: entry }, context)));
+	if (Array.isArray(type)) {
+		const { $ref: _, anyOf: _a, oneOf: _o, allOf: _l, ...rest } = schema;
+		return union(type.map((entry) => baseType({ ...rest, type: entry }, context, false) ?? "unknown"));
+	}
 	switch (type) {
 		case "string":
 			return "string";
@@ -225,17 +272,15 @@ function toType(schema: CodemodeJsonSchema, context: SchemaContext): string {
 		case "null":
 			return "null";
 		case "array":
-			return arrayType(schema, context);
+			return hasCombinatorOrRef && !hasArrayKeywords ? undefined : arrayType(schema, context);
 		case "object":
-			return objectType(schema, context);
+			return hasCombinatorOrRef && !hasObjectKeywords ? undefined : objectType(schema, context);
 		case undefined:
-			if ("properties" in schema || "additionalProperties" in schema || "required" in schema) {
-				return objectType(schema, context);
-			}
-			if ("items" in schema || "prefixItems" in schema) return arrayType(schema, context);
-			return "unknown";
+			if (hasObjectKeywords) return objectType(schema, context);
+			if (hasArrayKeywords) return arrayType(schema, context);
+			return undefined;
 		default:
-			return "unknown";
+			return undefined;
 	}
 }
 
@@ -252,9 +297,18 @@ function arrayType(schema: Record<string, unknown>, context: SchemaContext): str
 	return "unknown[]";
 }
 
-function descriptionOf(property: unknown): string {
-	const description = (property as { description?: unknown } | null | undefined)?.description;
-	return typeof description === "string" ? description.trim() : "";
+function descriptionOf(property: unknown, root?: unknown, seen = new Set<string>()): string {
+	if (typeof property !== "object" || property === null || Array.isArray(property)) return "";
+	const record = property as Record<string, unknown>;
+	const description = record.description;
+	if (typeof description === "string" && description.trim()) return description.trim();
+	const ref = record.$ref;
+	if (typeof ref === "string" && root !== undefined && !seen.has(ref)) {
+		seen.add(ref);
+		const target = resolveSchemaRef(ref, root);
+		if (target !== undefined) return descriptionOf(target, root, seen);
+	}
+	return "";
 }
 
 /**
@@ -331,7 +385,7 @@ function objectType(schema: Record<string, unknown>, context: SchemaContext): st
 	}
 	if (members.length === 0) return "{}";
 	const comments = names.map((name) => {
-		const lines = descriptionOf(properties[name])
+		const lines = descriptionOf(properties[name], context.root)
 			.split(LINE_TERMINATORS)
 			.map((line) => line.trim())
 			.filter(Boolean);
