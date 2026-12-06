@@ -387,14 +387,25 @@ describe("selection by identities (pure)", () => {
 		assert.equal(refusedCopy.kind === "refused" ? refusedCopy.error.code : "bound", "p4.things.interface-mismatch");
 	});
 
-	it("refuses a binding its installed owner declares otherwise, naming the owner", () => {
+	it("refuses a binding its installed owner declares otherwise, naming the owner as it declares itself", () => {
 		const owner = {
-			plugin: "test-probe",
+			plugin: "suite/probe",
 			value: { name: "test.probe", versions: [{ ...Probe1.identity, fingerprint: "x" }] },
 		};
 		const contradicted = selectBinding(Probe1.identity, ids.kind("test.box"), item([v1]), owner);
 		assert.equal(contradicted.kind === "refused" ? contradicted.error.code : "bound", "p4.things.interface-mismatch");
-		assert.match(contradicted.kind === "refused" ? contradicted.error.message : "", /owner's \(test-probe\)/);
+		assert.match(contradicted.kind === "refused" ? contradicted.error.message : "", /owner's \(test\)/);
+	});
+
+	it("names the kind's plugin as it declares itself, never the folder Chord knows it by", () => {
+		const kind = plugin("acme.polls").kindName("poll");
+		const face = plugin("acme.core").kindName("pollable");
+		const registered = {
+			plugin: "suite/polls",
+			value: { ...BoxV2.info, served: [{ ...v1, implements: { name: face, version: 1, fingerprint: "v1" } }] },
+		};
+		const chosen = selectBinding({ name: face, version: 2, fingerprint: "v2" }, kind, registered, undefined);
+		assert.match(chosen.kind === "refused" ? chosen.error.message : "", /update the acme\.polls plugin/);
 	});
 
 	it("binds a version its installed owner doesn't know yet (an owner older than the kind)", () => {

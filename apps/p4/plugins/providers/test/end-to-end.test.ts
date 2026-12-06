@@ -43,7 +43,7 @@ let s: ProvidersServer;
 let worker: WorkerWorld | undefined;
 
 beforeEach(async () => {
-	s = await providersServer([], [{ name: "p4-test-model-provider", facet: fauxServer }]);
+	s = await providersServer([], [{ name: "p4.test-model-provider", facet: fauxServer }]);
 });
 
 afterEach(async () => {
@@ -160,7 +160,7 @@ describe("the providers on the real harness", () => {
 			[],
 			[
 				{ name: "a-definitions", facet: definitions },
-				{ name: "p4-test-model-provider", facet: fauxServer },
+				{ name: "p4.test-model-provider", facet: fauxServer },
 			],
 		);
 		try {
@@ -217,7 +217,7 @@ describe("the providers on the real harness", () => {
 			},
 		};
 		await worker.reload(
-			"p4-test-model-provider",
+			"p4.test-model-provider",
 			defineFacet((_host, self) => {
 				thingHarness(self, FauxModelProvider);
 				self.contribute(ModelProviderCode, [next]);
@@ -254,7 +254,7 @@ describe("the providers on the real harness", () => {
 			[],
 			[
 				{ name: "a-definitions", facet: definitions },
-				{ name: "p4-test-model-provider", facet: fauxServer },
+				{ name: "p4.test-model-provider", facet: fauxServer },
 			],
 		);
 		try {
@@ -274,7 +274,7 @@ describe("the providers on the real harness", () => {
 			const other = Promise.withResolvers<void>();
 			const otherStarted = Promise.withResolvers<void>();
 			await worker.reload(
-				"p4-test-model-provider",
+				"p4.test-model-provider",
 				defineFacet((_host, self) => {
 					thingHarness(self, FauxModelProvider, () => ({
 						ready: async () => {

@@ -102,7 +102,7 @@ export async function workerWorld(
 		{ name: "p4.things", facet: thingsWorker },
 		HARNESS,
 		{ name: "p4.providers", facet: providersWorker },
-		{ name: "p4-test-model-provider", facet: fauxWorker },
+		{ name: "p4.test-model-provider", facet: fauxWorker },
 		{ name: "test.session", facet: fixture },
 	];
 	const loaded = await host.load(facets, context);

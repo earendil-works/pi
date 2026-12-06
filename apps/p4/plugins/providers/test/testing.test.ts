@@ -20,7 +20,7 @@ import { type ProvidersServer, providersServer } from "./server-world.ts";
 let s: ProvidersServer;
 
 beforeEach(async () => {
-	s = await providersServer([], [{ name: "p4-test-model-provider", facet: fauxServer }]);
+	s = await providersServer([], [{ name: "p4.test-model-provider", facet: fauxServer }]);
 });
 
 afterEach(() => s.close());

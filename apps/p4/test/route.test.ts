@@ -3,10 +3,11 @@
 // `-` (a Settings face carrying a choice marked stray), and nothing else (both `?app=` and `?view=` anywhere, a
 // person's or group's Settings face, a reserved segment out of place, a home piece without `-`);
 // `targetPath` and `homePath` write them back, so every address round-trips (a view's or an app's id as it is in the
-// query, `@` and `:` as they are in a segment); a malformed escape is no address; the reserved segments are the base's.
+// query, `:` as it is in a segment); a malformed escape is no address; the reserved segments are the base's.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { homePath, RESERVED_SEGMENTS, type Route, routeOf, targetPath, VIEW_ID } from "../src/api/v1/route.ts";
 
 /** `route`'s address, as the formatters write it. */
@@ -141,9 +142,16 @@ describe("routeOf", () => {
 			"/w/pi/f/t/n/settings",
 			"/w/pi/f/p/leo?view=test.person",
 			"/w/pi/a%2Fb/x%20y?view=test.app",
+			"/w/pi/f/-/a:b/c%40d",
 		]) {
 			assert.equal(pathOf(routeOf(path)), path, path);
 		}
+	});
+
+	it("writes a segment's `:` as it is and encodes everything else, `@` too (no name or id holds one)", () => {
+		const pi = ids.workspace("pi");
+		const piece = targetPath([pi], { kind: "workspace", workspace: pi }, undefined, ["a:b", "c@d"]);
+		assert.equal(piece, "/w/pi/-/a:b/c%40d", "a segment's @ is encoded");
 	});
 });
 

@@ -15,7 +15,6 @@ import {
 	KindHooks,
 	Selections,
 	SignOuts,
-	STORE_HANDLE,
 	ThingInterfaces,
 	ThingKinds,
 	ThingMarks,
@@ -62,7 +61,7 @@ export default defineFacet((host) => {
 		compose: (table, { report }) => keyedEntries(table, (view) => ({ [view.name]: view }), report),
 	});
 	// Only the things plugin's own store contributes the index admissions read; any other contribution is ignored.
-	host.serve(AccessHandles, { compose: (table) => table.find(({ value }) => value.mark === STORE_HANDLE)?.value });
+	host.serve(AccessHandles, { compose: ([first]) => first?.value });
 	host.serve(SignOuts, { compose: ([first]) => first?.value });
 	host.serve(ThingReferencesRegistry, { compose: (table) => table.map(({ value }) => value) });
 	// Every kind's and workspace kind's data for workers and pages, following the registries.

@@ -59,7 +59,6 @@ import {
 	KindHooks,
 	Selections,
 	SignOuts,
-	STORE_HANDLE,
 	ThingInterfaces,
 	ThingKinds,
 	ThingMarks,
@@ -315,7 +314,6 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		// Only `open`, `attach` and `answer` reach admissions: writes and the World's other operations stay the
 		// store's.
 		self.contribute(AccessHandles, {
-			mark: STORE_HANDLE,
 			get open() {
 				return world?.open === true;
 			},

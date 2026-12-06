@@ -163,7 +163,7 @@ describe("a `model` requirement (ERNDL-1260)", () => {
 	 * The providers plugin and the test model provider beside the fixed kinds; Ada in Pi; a room made below `parent`.
 	 */
 	async function models() {
-		const p = await providersServer([], [FIXED_FACET, { name: "p4-test-model-provider", facet: fauxServer }]);
+		const p = await providersServer([], [FIXED_FACET, { name: "p4.test-model-provider", facet: fauxServer }]);
 		await until(await p.host.registry(WorkspaceKinds, context), (kinds) => kinds.has(TestRoom.name), context);
 		const ada = await p.person("Ada");
 		const space = await p.things.makeWorkspace(

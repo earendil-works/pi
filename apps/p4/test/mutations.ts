@@ -201,6 +201,22 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/route.test.ts"],
 		fails: "a view id holds no `@` or `/`",
 	},
+	{
+		rule: "ERNDL-1542 r1: testHarness takes a repository the test server loaded: each plugin of it",
+		file: "src/api/v1/test-harness.ts",
+		find: "const named = [script.plugin.dir, script.plugin.repo].filter((dir) => dirs.has(dir));",
+		replace: "const named = [script.plugin.dir].filter((dir) => dirs.has(dir));",
+		tests: ["test/test-harness.test.ts"],
+		fails: "loads no plugin at",
+	},
+	{
+		rule: "ERNDL-1542 r1: an address encodes a segment's @ (only : stays as it is)",
+		file: "src/api/v1/route.ts",
+		find: 'encodeURIComponent(segment).replaceAll("%3A", ":")',
+		replace: 'encodeURIComponent(segment).replaceAll("%40", "@").replaceAll("%3A", ":")',
+		tests: ["test/route.test.ts"],
+		fails: "a segment's @ is encoded",
+	},
 ];
 
 await mutate(MUTATIONS);

@@ -391,6 +391,40 @@ describe("a reload", () => {
 	});
 });
 
+describe("a repository of several plugins", () => {
+	it("loads every plugin of a repository the server loaded, at the start and at a restart", async () => {
+		const repo = await mkdtemp(join(tmpdir(), "p4-harness-suite-"));
+		const loaded: string[] = [];
+		(globalThis as { suiteLoaded?: string[] }).suiteLoaded = loaded;
+		let t: TestServer | undefined;
+		try {
+			await writeFile(join(repo, "package.json"), JSON.stringify({ chord: { plugins: ["a", "b"] } }));
+			for (const plugin of ["a", "b"]) {
+				await mkdir(join(repo, plugin));
+				await writeFile(
+					join(repo, plugin, "worker.ts"),
+					[
+						'import { defineFacet } from "@earendil-works/p4/v1";',
+						`export default defineFacet(() => void (globalThis as { suiteLoaded?: string[] }).suiteLoaded?.push("${plugin}"));`,
+					].join("\n"),
+				);
+			}
+			t = await testServer({ plugins: [repo, TEST_MODEL_PROVIDER] }, context);
+			const harness = await testHarness(t, { plugins: [repo] }, context);
+			try {
+				assert.deepEqual([...loaded].sort(), ["a", "b"], "both plugins of the repository load");
+				await harness.restart(context);
+				assert.deepEqual([...loaded].sort(), ["a", "a", "b", "b"], "both load again in the next worker");
+			} finally {
+				await harness.close(context);
+			}
+		} finally {
+			await t?.close(context);
+			await rm(repo, { recursive: true, force: true });
+		}
+	});
+});
+
 describe("refusals", () => {
 	let t: TestServer | undefined;
 	let copy: string | undefined;

@@ -149,20 +149,20 @@ describe("the provider sets' memory", () => {
 describe("a model provider whose kind is uninstalled", () => {
 	it("leaves the session's list while its thing stays, and comes back when the kind is reinstalled", async () => {
 		await s.close();
-		s = await providersServer([], [{ name: "p4-test-model-provider", facet: fauxServer }]);
+		s = await providersServer([], [{ name: "p4.test-model-provider", facet: fauxServer }]);
 		const ann = await s.person("Ann");
 		const s1 = await s.workspace("s1");
 		const thing = await testModelProvider(s, { workspace: s1, by: ann }, context);
 		await holding(worker(s1), SessionModels, { session: s1 }, async (ref) => {
 			assert.deepEqual(await completed(ref, "the list"), [thing]);
 			await s.w.reload(
-				"p4-test-model-provider",
+				"p4.test-model-provider",
 				context,
 				defineFacet(() => {}),
 			);
 			await until(ref.providers, (providers) => providers.length === 0, within("the kind gone", context));
 			assert.equal((await s.things.things.one.page({ thing }, 1, context)).items.length, 1, "its thing stays");
-			await s.w.reload("p4-test-model-provider", context, fauxServer);
+			await s.w.reload("p4.test-model-provider", context, fauxServer);
 			await until(ref.providers, (providers) => providers.includes(thing), within("the kind back", context));
 		});
 	});

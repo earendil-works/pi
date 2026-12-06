@@ -1534,6 +1534,22 @@ const OWNERS: readonly Mutation[] = [
 /** ERNDL-1539 round 1: names holding `/` and `.`, the World's own view names, the rule of a registration's names. */
 const NAMES_1539: readonly Mutation[] = [
 	{
+		rule: "ERNDL-1542 r1: a binding refusal names the kind's plugin as it declares itself",
+		file: `${T}/binding.ts`,
+		find: "return noBinding(wants, kind, pluginOfName(kind), served);",
+		replace: "return noBinding(wants, kind, item.plugin, served);",
+		tests: [`${T}/test/thing-as.test.ts`],
+		fails: "update the acme\\.polls plugin",
+	},
+	{
+		rule: "ERNDL-1542 r1: a binding refusal names the interface's owner as it declares itself",
+		file: `${T}/binding.ts`,
+		find: "const declarer = pluginOfName(wants.name);",
+		replace: "const declarer = owner.plugin;",
+		tests: [`${T}/test/thing-as.test.ts`],
+		fails: "owner's \\(test\\)",
+	},
+	{
 		rule: "ERNDL-1542: a declared name's plugin is everything before its last dot",
 		file: `${T}/contract.ts`,
 		find: 'return name.slice(0, name.lastIndexOf(".")) as PluginName;',

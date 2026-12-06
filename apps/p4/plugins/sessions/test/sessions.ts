@@ -43,7 +43,7 @@ export const WITH_MACHINES: readonly PluginFacet<P4Principal>[] = [
 /** The providers plugin and the test model provider (`testModelProvider`): models a session's agents are offered. */
 export const WITH_MODELS: readonly PluginFacet<P4Principal>[] = [
 	{ name: "p4.providers", facet: providersServer },
-	{ name: "p4-test-model-provider", facet: fauxServer },
+	{ name: "p4.test-model-provider", facet: fauxServer },
 ];
 
 /** The sessions plugin's name. */

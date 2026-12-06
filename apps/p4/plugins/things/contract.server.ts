@@ -846,8 +846,6 @@ export function abortWhenLost<R extends { readonly state: NativeWatchable<RefSta
  * reference to the store: an admission holds no reference of its own (a reference per holder cost kilobytes).
  */
 export type AccessHandle = {
-	/** `STORE_HANDLE`: the things store's own handle, told apart from any other plugin's contribution by it. */
-	readonly mark: symbol;
 	readonly open: boolean;
 	attach(
 		workspace: WorkspaceId,
@@ -949,16 +947,9 @@ export type AccessHandle = {
 };
 
 /**
- * The mark of the things store's own handle. Every copy of this file makes its own symbol (another plugin copying the
- * file, or declaring a registry of this name, holds another), so a handle carrying the one of the things plugin's own
- * script is its store's: no plugin name tells it, as Chord names plugins by their folders.
- */
-export const STORE_HANDLE: unique symbol = Symbol("p4.things.store-handle");
-
-/**
  * How admissions reach the index: the store's object contributes its handle while it lives (decision 84), so a
- * reloaded store's index replaces the old one and nothing is module state. Composed: the things store's one
- * contribution (`STORE_HANDLE`).
+ * reloaded store's index replaces the old one and nothing is module state. Composed: the one contribution, the things
+ * store's (server code is trusted: no other plugin contributes a handle).
  */
 export const AccessHandles = thingsPlugin.registry<AccessHandle, AccessHandle | undefined>("access", { version: 1 });
 

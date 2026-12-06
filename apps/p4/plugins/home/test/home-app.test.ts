@@ -114,7 +114,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(present("[data-home-sign-in]"));
 				await browser.click("[data-home-sign-in]");
 				const dialog = `[data-things-add-thing="${pi}"][data-things-held]`;
-				await browser.wait(present(`${dialog} [data-things-make="p4-test-model-provider.faux"]`));
+				await browser.wait(present(`${dialog} [data-things-make="p4.test-model-provider.faux"]`));
 				assert.equal(await browser.evaluate(present(`${dialog} [data-things-make="p4.notes.notes"]`)), false);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
