@@ -338,6 +338,18 @@ compose: (table, { report }) => keyedEntries(table, (vs) => Object.fromEntries(v
 methods: { edit: method(…) }, ticks: { edit: { label, gives: ["edit"] } }
 // right: rename the method
 methods: { change: method(…) }, ticks: { edit: { label, gives: ["change"] } }
+
+// A cast to a brand outside its minting point: a row of another kind passes for a notebook
+const notebook = row.thing as NotebookId;
+// right: narrow by the row's kind (undefined for another kind's), or take the id from the brand's mint (`makeThing`)
+const notebook = idOf(NotesKind, row);
+
+// A key or an id made by hand in a test: the test passes text the code never writes
+held.line("person/" + ann.person);
+await ctx.get(Workspace, { workspace: "w1" });
+// right: the key function, and a test's ids from `/v1/testing`
+held.line(partyKey({ kind: "person", person: ann.person }));
+await ctx.get(Workspace, { workspace: ids.workspace("w1") });
 ```
 
 ## 10. Reference code

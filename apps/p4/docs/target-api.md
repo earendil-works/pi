@@ -3413,7 +3413,11 @@ const listed = useThings(project, { kind: SessionDefaultsKind });   // nearest l
 const rows = listed.kind === "ready" ? listed.rows : [];
 const nearest = rows.findLast((row) => !row.hidden);              // labelled with FromLabel by its `from`
 const here = nearest?.from === null ? nearest : undefined;
-const held = useThing(SessionDefaultsKind, project, here && idOf(SessionDefaultsKind, here));
+const defaults = here && idOf(SessionDefaultsKind, here);          // a SessionDefaultsId, or undefined
+// held in a component of its own (a hook can't wait on the narrowing):
+defaults === undefined ? null : <DefaultsHere project={project} defaults={defaults} />;
+// in DefaultsHere:
+const held = useThing(SessionDefaultsKind, project, defaults);
 const set = held.kind === "ready" ? withTicks(held.ref, "edit") : undefined;   // edit: set.set({ defaults }, ctx)
 const override = !here && makes && mayMake(makes, SessionDefaultsKind);   // "Override here": makeIn(project, SessionDefaultsKind, { name, input: { defaults } }, ctx)
 const projectWs = useWorkspace(project);

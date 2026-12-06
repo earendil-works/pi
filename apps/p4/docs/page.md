@@ -106,6 +106,16 @@ The rules (whole or paged, no caps, `more`): [plugins.md](plugins.md) §7. On th
 - The paged World hooks (`useArchived`, `useSelection`) keep one list per screen: `screen` defaults to the history
   entry's key, so Back finds its ends; one that outlives navigation in an app names the app's screen
   (`useSelection(…, { workspace, screen: "coding.app" })`). A kind's own `listOf` lives on its held reference.
+- **A row's `thing` is a plain `ThingId`:** a things list holds things of any kind, and `useThing(Kind, ws, thing)`
+  takes the kind's own id (`IdOf<typeof Kind>`). Narrow the row by its kind first, then hold it in a component of its
+  own (a hook can't wait on the narrowing):
+
+  ```tsx
+  const notebook = idOf(NotesKind, row); // a NotebookId, or undefined for a row of another kind
+  return notebook === undefined ? null : <Notebook ws={ws} notebook={notebook} />;
+  // in Notebook:
+  const held = useThing(NotesKind, ws, notebook, { follow: ["list"] });
+  ```
 
 ## Memo and keys
 

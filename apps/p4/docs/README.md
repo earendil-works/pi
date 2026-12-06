@@ -31,7 +31,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
   thing in Pi, events or a later change only when you need them. Its tests: `testing.md` "A kind's tests".
 - **target-api:** §3, §4, §24; §14 for lists. Changing stored data: the next task.
 - **Source:** notes, the model kind: `plugins/notes/contract.ts:68-105`, `store.ts:37-151`, `server.ts:32-64`, a paged
-  list per caller `server.ts:87-108`, a page read now `server.ts:114-142`; tested in `test/server.test.ts`, its plans
+  list per caller `server.ts:88-109`, a page read now `server.ts:115-143`; tested in `test/server.test.ts`, its plans
   in `plugins/things/test/plans.test.ts:130-132`. The smallest kind with data: `plugins/sessions/defaults.ts`. A kind
   with tools and no view: `plugins/tools/`.
 - **Chord:** plugin-authoring "Values you hand to Chord", "Tables shown live", "Queries other objects read".
