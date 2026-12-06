@@ -250,6 +250,16 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 			} as RpcExtensionUIRequest);
 		},
 
+		setEditorGhostText(text: string | undefined): void {
+			// Fire and forget - host can render editor ghost text
+			output({
+				type: "extension_ui_request",
+				id: crypto.randomUUID(),
+				method: "set_editor_ghost_text",
+				text,
+			} as RpcExtensionUIRequest);
+		},
+
 		getEditorText(): string {
 			// Synchronous method can't wait for RPC response
 			// Host should track editor state locally if needed

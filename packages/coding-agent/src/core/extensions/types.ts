@@ -260,6 +260,13 @@ export interface ExtensionUIContext {
 	/** Set the text in the core input editor. */
 	setEditorText(text: string): void;
 
+	/**
+	 * Show an inline ghost-text suggestion after the editor cursor (Claude Code style).
+	 * The suggestion shows while the typed line is a prefix of it; Tab accepts it.
+	 * Pass undefined to clear. No-op when the active editor does not support ghost text.
+	 */
+	setEditorGhostText(text: string | undefined): void;
+
 	/** Get the current text from the core input editor. */
 	getEditorText(): string;
 

@@ -91,6 +91,7 @@ export function createTestUiContext(overrides: Partial<ExtensionUIContext> = {})
 		custom: async <T>() => undefined as T,
 		pasteToEditor: () => {},
 		setEditorText: () => {},
+		setEditorGhostText: () => {},
 		getEditorText: () => "",
 		editor: async () => undefined,
 		addAutocompleteProvider: () => {},

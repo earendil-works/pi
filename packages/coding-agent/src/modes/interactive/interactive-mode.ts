@@ -2912,6 +2912,10 @@ export class InteractiveMode {
 				this.editor.setText(text);
 				this.ui.requestRender();
 			},
+			setEditorGhostText: (text) => {
+				this.editor.setGhostText?.(text);
+				this.ui.requestRender();
+			},
 			getEditorText: () => this.editor.getExpandedText?.() ?? this.editor.getText(),
 			editor: (title, prefill) => this.showExtensionEditor(title, prefill),
 			addAutocompleteProvider: (factory) => {

@@ -71,4 +71,7 @@ export interface EditorComponent extends Component {
 
 	/** Set max visible items in autocomplete dropdown */
 	setAutocompleteMaxVisible?(maxVisible: number): void;
+
+	/** Set or clear an inline ghost-text suggestion shown after the cursor (Tab accepts it) */
+	setGhostText?(text: string | undefined): void;
 }

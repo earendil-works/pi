@@ -4526,4 +4526,67 @@ describe("Editor component", () => {
 			assert.strictEqual(submitted, pastedText);
 		});
 	});
+
+	describe("Ghost text suggestions", () => {
+		function renderContent(editor: Editor): string {
+			return editor
+				.render(40)
+				.map((line) => stripVTControlCharacters(line))
+				.join("\n");
+		}
+
+		it("renders the suggestion after the cursor when the editor is empty and focused", () => {
+			const editor = new Editor(createTestTUI(), defaultEditorTheme);
+			editor.focused = true;
+			editor.setGhostText("run the tests");
+
+			assert.ok(renderContent(editor).includes("run the tests"));
+		});
+
+		it("does not render the suggestion when the editor is unfocused", () => {
+			const editor = new Editor(createTestTUI(), defaultEditorTheme);
+			editor.setGhostText("run the tests");
+
+			assert.ok(!renderContent(editor).includes("run the tests"));
+		});
+
+		it("shows only the remainder while the typed line is a prefix", () => {
+			const editor = new Editor(createTestTUI(), defaultEditorTheme);
+			editor.focused = true;
+			editor.setGhostText("run the tests");
+			editor.handleInput("run ");
+
+			// Typed "run " plus the ghost remainder "the tests" (separated by the cursor cell).
+			assert.ok(renderContent(editor).includes("the tests"));
+		});
+
+		it("hides the suggestion when the line is no longer a prefix", () => {
+			const editor = new Editor(createTestTUI(), defaultEditorTheme);
+			editor.focused = true;
+			editor.setGhostText("run the tests");
+			editor.handleInput("xyz");
+
+			assert.ok(!renderContent(editor).includes("the tests"));
+		});
+
+		it("accepts the suggestion with Tab and clears it", () => {
+			const editor = new Editor(createTestTUI(), defaultEditorTheme);
+			editor.focused = true;
+			editor.setGhostText("run the tests");
+			editor.handleInput("run ");
+			editor.handleInput("\t");
+
+			assert.strictEqual(editor.getText(), "run the tests");
+			assert.strictEqual(editor.getGhostText(), undefined);
+		});
+
+		it("clears the suggestion when the prompt is submitted", () => {
+			const editor = new Editor(createTestTUI(), defaultEditorTheme);
+			editor.focused = true;
+			editor.setGhostText("run the tests");
+			editor.handleInput("\r");
+
+			assert.strictEqual(editor.getGhostText(), undefined);
+		});
+	});
 });

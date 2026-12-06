@@ -2975,6 +2975,12 @@ ctx.ui.setTitle("pi - my-project");
 ctx.ui.setEditorText("Prefill text");
 const current = ctx.ui.getEditorText();
 
+// Inline ghost-text suggestion after the cursor (Claude Code style). Shows while the
+// typed line is a prefix of the suggestion; Tab accepts it. Clears on accept, submit,
+// or when the line stops matching. Pass undefined to clear.
+ctx.ui.setEditorGhostText("run the tests and report failures");
+ctx.ui.setEditorGhostText(undefined);
+
 // Paste into editor (triggers paste handling, including collapse for large content)
 ctx.ui.pasteToEditor("pasted content");
 

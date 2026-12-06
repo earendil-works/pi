@@ -238,6 +238,8 @@ interface LayoutLine {
 export interface EditorTheme {
 	borderColor: (str: string) => string;
 	selectList: SelectListTheme;
+	/** Style for inline ghost-text suggestions. Rendered plain when omitted. */
+	ghostText?: (str: string) => string;
 }
 
 export interface EditorOptions {
@@ -337,6 +339,9 @@ export class Editor implements Component, Focusable {
 	private autocompleteDebounceTimer?: ReturnType<typeof setTimeout>;
 	private autocompleteRequestTask: Promise<void> = Promise.resolve();
 	private autocompleteStartToken: number = 0;
+
+	// Inline ghost-text suggestion (Claude Code style), shown after the cursor and accepted with Tab
+	private ghostText?: string;
 	private autocompleteRequestId: number = 0;
 
 	// Paste tracking for large pastes
@@ -410,6 +415,42 @@ export class Editor implements Component, Focusable {
 
 	getAutocompleteMaxVisible(): number {
 		return this.autocompleteMaxVisible;
+	}
+
+	/** Set or clear the inline ghost-text suggestion shown after the cursor. Tab accepts it. */
+	setGhostText(text: string | undefined): void {
+		if (this.ghostText === text) return;
+		this.ghostText = text;
+		this.tui.requestRender();
+	}
+
+	getGhostText(): string | undefined {
+		return this.ghostText;
+	}
+
+	/**
+	 * Ghost-text remainder to show after the cursor: a suggestion is set, single-line, the cursor
+	 * sits at end of its line, and the line is a prefix of the suggestion.
+	 */
+	private ghostRemainder(): string | undefined {
+		const ghost = this.ghostText;
+		if (ghost === undefined || ghost.includes("\n")) return undefined;
+		const line = this.state.lines[this.state.cursorLine] || "";
+		if (this.state.cursorCol !== line.length || !ghost.startsWith(line)) return undefined;
+		const remainder = ghost.slice(line.length);
+		return remainder.length > 0 ? remainder : undefined;
+	}
+
+	/** Insert the visible ghost-text remainder at the cursor. True when a suggestion was accepted. */
+	private acceptGhostText(): boolean {
+		const remainder = this.ghostRemainder();
+		if (remainder === undefined) return false;
+		this.pushUndoSnapshot();
+		this.lastAction = null;
+		this.insertTextAtCursorInternal(remainder);
+		this.ghostText = undefined;
+		this.tui.requestRender();
+		return true;
 	}
 
 	setAutocompleteMaxVisible(maxVisible: number): void {
@@ -605,6 +646,17 @@ export class Editor implements Component, Focusable {
 					// If cursor overflows content width into the padding, flag it
 					if (lineVisibleWidth > contentWidth && paddingX > 0) {
 						cursorInPadding = true;
+					}
+
+					// Inline ghost-text suggestion fills the space after the cursor, truncated to fit
+					const ghost = emitCursorMarker ? this.ghostRemainder() : undefined;
+					if (ghost !== undefined) {
+						const room = contentWidth - lineVisibleWidth;
+						if (room > 0) {
+							const shown = sliceByColumn(ghost, 0, room);
+							displayText += this.theme.ghostText ? this.theme.ghostText(shown) : shown;
+							lineVisibleWidth += visibleWidth(shown);
+						}
 					}
 				}
 			}
@@ -1338,6 +1390,7 @@ export class Editor implements Component, Focusable {
 
 	private submitValue(): void {
 		this.cancelAutocomplete();
+		this.ghostText = undefined;
 		const result = this.expandPasteMarkers(this.state.lines.join("\n")).trim();
 
 		this.state = { lines: [""], cursorLine: 0, cursorCol: 0 };
@@ -2244,6 +2297,9 @@ export class Editor implements Component, Focusable {
 	}
 
 	private handleTabCompletion(): void {
+		// Tab accepts the visible ghost-text suggestion before any file/command completion
+		if (this.acceptGhostText()) return;
+
 		if (!this.autocompleteProvider) return;
 
 		const currentLine = this.state.lines[this.state.cursorLine] || "";
