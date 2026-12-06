@@ -3906,15 +3906,15 @@ Decisions "Contracts come from where the plugin's code came from", "Plugins impo
 rule underneath: a plugin carries what it was written against, never the running app's newest file.
 
 - **What a plugin may import:** its own files; the app's versioned API (`@acme/app/v3`, never Chord directly: Chord is
-  not a host package plugins may name; the API re-exports the Chord surface the app supports); the npm `dependencies`
-  of the importing file's nearest `package.json` inside its repository (bundled at the installed version); any other
-  file of its root by relative path (another plugin's contract, a repository's `shared/`, another repository's of the
-  same root, also one linked into the root from elsewhere, whose files count as the root's: a copy; the links on the
-  way are inputs too); another repository's files through npm (`@bob/notes`, `@bob/notes/web`, pinned by an npm
-  version or a git ref `github:bob/notes#<commit>`; a plugin inside a multi-plugin repository through a dependency on
-  the whole repository, by path into it or its `exports`). A repository lists its plugin folders in `chord.plugins`
-  (as pi's manifest). One facet imports one API version only. Everything a plugin imports is its own copy, but the
-  host packages (decision "A plugin is a folder of a repository").
+  not a host package plugins may name; the API re-exports the Chord surface the app supports); the npm `dependencies` of
+  the importing file's nearest `package.json` inside its repository (bundled at the installed version); any other file
+  of its root by relative path (another plugin's contract, a repository's `shared/`, another repository's of the same
+  root, also one linked into the root from elsewhere, whose files count as the root's: a copy; a link on the way
+  pointing elsewhere rebuilds the importer); another repository's files through npm (`@bob/notes`, `@bob/notes/web`,
+  pinned by an npm version or a git ref `github:bob/notes#<commit>`; a plugin inside a multi-plugin repository through a
+  dependency on the whole repository, by path into it or its `exports`). A repository lists its plugin folders in
+  `chord.plugins` (as pi's manifest). One facet imports one API version only. Everything a plugin imports is its own
+  copy, but the host packages (decision "A plugin is a folder of a repository").
 - **Builds staying current** (ERNDL-1292, D113, D122): a build records the files it read and copied, and a change of any
   of them dirties the plugin; the next apply rebuilds it on every host. An edit of a copied contract dirties every
   importer, and a directory removed or replaced in place dirties everything a build used beneath it. A change made

@@ -4965,8 +4965,7 @@ where the plugin's code came from" hold.
 - **Installs:** `installPlugin` refuses a root that is one repository (its own `package.json` lists its plugins): a
   repository put in it would be a folder its list doesn't name, so it would be no plugin (a root that is one repository
   holds the plugins its own list names, no others). A root whose own `package.json` can't be read lists nothing and is
-  reported. Install marks
-  compare what is installed (the package's bytes with its install top's), not events alone.
+  reported. Install marks compare what is installed (the package's bytes with its install top's), not events alone.
 - **Rejected:** a `package.json` per plugin naming it (a plugin's name lived in two places, and a repository of several
   plugins needed one per plugin); a root option or prefix to tell repositories apart (the root's own `package.json`
   says it); keeping the host-kind check (file-name conventions a library need not follow, `pdf.worker.mjs`, and a

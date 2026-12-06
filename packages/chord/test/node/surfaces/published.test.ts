@@ -30,6 +30,7 @@ function script(name: string, text: string, css?: string): PluginScript {
 		inputs: [],
 		copied: [],
 		tops: [],
+		links: [],
 		...(css === undefined ? {} : { css: { name: "web.css", text: css } }),
 		assets: [],
 	};

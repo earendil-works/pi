@@ -9,7 +9,7 @@
 // value a worker or a page evaluates where it runs; a failed build is a result, never a throw.
 
 import { createHash } from "node:crypto";
-import { readFile, realpath } from "node:fs/promises";
+import { lstat, readFile, realpath } from "node:fs/promises";
 import { isBuiltin } from "node:module";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { BuildFailure, Plugin as EsbuildPlugin, Loader, Message, OnLoadResult } from "esbuild";
@@ -62,6 +62,8 @@ export type BuiltFacet =
 			readonly copied: readonly string[];
 			/** The install tops whose `node_modules` its packages were bundled from: an install there rebuilds it. */
 			readonly tops: readonly string[];
+			/** The links its relative imports went through to their files: one pointing elsewhere rebuilds it. */
+			readonly links: readonly string[];
 			/** A browser build's stylesheet, when it imports CSS. */
 			readonly css?: { readonly name: string; readonly text: string };
 			/** A browser build's assets, by content-hashed file name. */
@@ -173,6 +175,7 @@ export async function buildFacet(
 		inputs: rules.inputs(),
 		copied: rules.copied(),
 		tops: rules.tops(),
+		links: rules.links(),
 		...(css === undefined ? {} : { css: { name: basename(css.path), text: css.text } }),
 		assets: files
 			.filter((file) => file !== script && file !== css)
@@ -305,10 +308,10 @@ class ImportRules {
 	readonly #admitted = new Map<string, Set<Admitted>>();
 	/** Each package file's imports of other package files, with the specifier (`packageErrors` checks them). */
 	readonly #dependencies = new Map<string, Map<string, string>>();
-	/** Lexical paths (through links) of source files read, with the real file each names: inputs too. */
-	readonly #aliases = new Map<string, string>();
-	/** The lexical path each real source file was first reached at through a link: its imports resolve from there. */
-	readonly #reachedAt = new Map<string, string>();
+	/** The links relative imports went through on the way to their files (each one's path, not its target's). */
+	readonly #links = new Set<string>();
+	/** One `Owner` per `package.json` (by its directory): one admission, checked once, however many files it owns. */
+	readonly #ownersByPackage = new Map<string, Owner>();
 	/** The repositories of the plugins of its root lying outside the root's real path (linked into it). */
 	readonly #linked: readonly string[];
 
@@ -372,7 +375,7 @@ class ImportRules {
 					}
 					const checked = this.#checkFile(found.path, args.path);
 					if (checked !== undefined) return { errors: [{ text: checked }] };
-					await this.#noteAlias(args.importer, args.resolveDir, resolved.path, found.path);
+					await this.#noteLinks(args.resolveDir, resolved.path, found.path);
 					return { path: found.path, pluginData: resolved.asset ? ASSET : undefined };
 				});
 				builder.onLoad({ filter: /.*/ }, async (args) => {
@@ -404,17 +407,14 @@ class ImportRules {
 		return { contents: module, loader: "js", resolveDir: dirname(file) };
 	}
 
-	/**
-	 * Every source file read, sorted by path, and every link a source file was reached through (with the bytes' hash of
-	 * the file it named): a link retargeted then reads other bytes, so the watcher rebuilds its readers.
-	 */
+	/** Every source file read, sorted by path. */
 	inputs(): BuildInput[] {
-		const read = [...this.#inputs].map(([file, hash]) => ({ file, hash }));
-		for (const [alias, real] of this.#aliases) {
-			const hash = this.#inputs.get(real);
-			if (hash !== undefined) read.push({ file: alias, hash });
-		}
-		return read.sort((a, b) => (a.file < b.file ? -1 : 1));
+		return [...this.#inputs].map(([file, hash]) => ({ file, hash })).sort((a, b) => (a.file < b.file ? -1 : 1));
+	}
+
+	/** The links relative imports went through, sorted. */
+	links(): string[] {
+		return [...this.#links].sort();
 	}
 
 	/**
@@ -463,23 +463,17 @@ class ImportRules {
 	}
 
 	/**
-	 * Records where the import of `path` from `importer` (in `resolveDir`) led when links lie on the way to its real file
-	 * `real`: the lexical path, from where the importer itself was reached (a file reached through a linked directory
-	 * resolves its own imports from there too), naming the file as written, with its extension, or as a directory's
-	 * index. That path is an input: a link retargeted makes the watcher read other bytes there and rebuild the readers.
+	 * Records the links the import of `path` from `resolveDir` (a real directory) went through to its real file `real`:
+	 * where the resolution led depends on each, so the watcher rebuilds the reader when one points elsewhere (its
+	 * directory's listing names another target), whatever the bytes at the end. None when the path as written (with
+	 * `real`'s extension, or as a directory's index) is the real file.
 	 */
-	async #noteAlias(importer: string, resolveDir: string, path: string, real: string): Promise<void> {
-		const from = this.#reachedAt.get(importer);
-		const lexical = resolve(from === undefined ? resolveDir : dirname(from), path);
-		const named = [lexical, `${lexical}${extname(real)}`, join(lexical, basename(real))];
-		if (named.includes(real)) return;
-		for (const each of named) {
-			if (this.#aliases.has(each)) return;
-			// The import named a path that links to the file: the link is a resolution input of its own.
-			if ((await realpath(each).catch(() => undefined)) !== real) continue;
-			this.#aliases.set(each, real);
-			if (!this.#reachedAt.has(real)) this.#reachedAt.set(real, each);
-			return;
+	async #noteLinks(resolveDir: string, path: string, real: string): Promise<void> {
+		const lexical = resolve(resolveDir, path);
+		if ([lexical, `${lexical}${extname(real)}`, join(lexical, basename(real))].includes(real)) return;
+		// Down to the deepest folder it shares with `resolveDir`, which is real: a link lies below it.
+		for (let at = lexical; at !== resolveDir && !inside(at, resolveDir) && at !== dirname(at); at = dirname(at)) {
+			if ((await lstat(at).catch(() => undefined))?.isSymbolicLink() === true) this.#links.add(at);
 		}
 	}
 
@@ -651,9 +645,19 @@ class ImportRules {
 							if (read.kind === "problem") return { kind: "invalid", error: read.error };
 							return read.package === undefined
 								? { kind: "none" }
-								: { kind: "owner", owner: ownerOf(read.package) };
+								: { kind: "owner", owner: this.#ownerFor(read.package) };
 						});
 			this.#owners.set(dir, owner);
+		}
+		return owner;
+	}
+
+	/** The one `Owner` of package `found` in this build (see `#ownersByPackage`). */
+	#ownerFor(found: PluginPackage): Owner {
+		let owner = this.#ownersByPackage.get(found.dir);
+		if (owner === undefined) {
+			owner = ownerOf(found);
+			this.#ownersByPackage.set(found.dir, owner);
 		}
 		return owner;
 	}

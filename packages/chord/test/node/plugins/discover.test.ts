@@ -4,7 +4,7 @@
 // what is reported, the first root winning a name, overlapping roots, symlinks, required roots, single-file plugins.
 
 import { execFileSync } from "node:child_process";
-import { readFileSync, type Stats } from "node:fs";
+import { existsSync, readFileSync, type Stats } from "node:fs";
 import type * as FsPromises from "node:fs/promises";
 import { mkdir, realpath, symlink } from "node:fs/promises";
 import { join } from "node:path";
@@ -435,6 +435,42 @@ describe("discovery: repositories of several plugins (chord.plugins)", () => {
 			);
 			const { plugins } = await discoverPlugins([root], { kinds: ["web"] }, context);
 			expect(plugins[0]?.package?.top).toBe(suite);
+		});
+	}
+
+	for (const workspaces of [
+		["./plugins/*", "!./plugins/draft"],
+		["!plugins/draft", "plugins/*"],
+	]) {
+		it(`leaves a member npm excludes in its own folder: ${JSON.stringify(workspaces)}`, async () => {
+			const root = await tempRoot();
+			const suite = join(await realpath(root), "suite");
+			await writeFiles(suite, {
+				"package.json": JSON.stringify({
+					name: "suite",
+					version: "1.0.0",
+					workspaces,
+					chord: { plugins: ["plugins/draft", "plugins/reader"] },
+				}),
+				...Object.fromEntries(
+					["draft", "reader"].flatMap((name) => [
+						[`plugins/${name}/package.json`, JSON.stringify({ name, version: "1.0.0" })],
+						[`plugins/${name}/web.ts`, ""],
+					]),
+				),
+			});
+			execFileSync("npm", ["install", "--offline", "--ignore-scripts", "--no-fund", "--no-audit"], {
+				cwd: suite,
+				timeout: 60_000,
+			});
+			const linked = ["draft", "reader"].filter((name) =>
+				existsSync(join(suite, "node_modules", name, "package.json")),
+			);
+			expect(linked).toEqual(["reader"]);
+			const { plugins } = await discoverPlugins([root], { kinds: ["web"] }, context);
+			expect(
+				plugins.filter(({ package: own }) => own?.top === suite).map(({ name }) => name.split("/").pop()),
+			).toEqual(linked);
 		});
 	}
 

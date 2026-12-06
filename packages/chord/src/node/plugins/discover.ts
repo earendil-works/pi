@@ -847,19 +847,28 @@ async function installTop(dir: string, repository: string, manifests: Manifests)
 
 /**
  * Whether the package at `path` (relative to a workspace top, `/`-separated) is a member by the top's `workspaces`
- * `globs`, as npm reads them: in order, each pattern (a trailing `/` naming the folder itself) includes what it
- * matches, a `!` pattern excludes it again, a later pattern may include it once more.
+ * `globs`, by npm's own rule, ported from `@npmcli/map-workspaces` (`appendNegatedPatterns`): each pattern loses a
+ * leading `./` or `/` (and here a trailing `/`); an odd number of `!` negates it; a pattern undoes the earlier
+ * negations its text matches (a later `plugins/reader` re-includes what `!plugins/reader` took, a broader `plugins/*`
+ * does not); the negations left drop the patterns whose text they match and exclude every path they match.
  */
 function workspaceMember(path: string, globs: readonly unknown[]): boolean {
-	let member = false;
+	const patterns: string[] = [];
+	let negated: string[] = [];
 	for (const glob of globs) {
 		if (typeof glob !== "string") continue;
-		const pattern = posix(glob).replace(/\/+$/, "");
-		if (pattern.startsWith("!")) {
-			if (matchesGlob(path, pattern.slice(1))) member = false;
-		} else if (matchesGlob(path, pattern)) member = true;
+		const bangs = /^!*/.exec(glob)![0].length;
+		const pattern = posix(glob.slice(bangs))
+			.replace(/^\.?\/+/, "")
+			.replace(/\/+$/, "");
+		if (bangs % 2 === 1) negated.push(pattern);
+		else {
+			negated = negated.filter((each) => !matchesGlob(pattern, each));
+			patterns.push(pattern);
+		}
 	}
-	return member;
+	const kept = patterns.filter((pattern) => !negated.some((each) => matchesGlob(pattern, each)));
+	return kept.some((pattern) => matchesGlob(path, pattern)) && !negated.some((each) => matchesGlob(path, each));
 }
 
 /**

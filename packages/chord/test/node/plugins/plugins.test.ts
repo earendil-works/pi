@@ -2246,6 +2246,72 @@ describe("what keeps a copied file's readers current (ERNDL-1292 round 1, D113)"
 		});
 	}
 
+	it("rebuilds a reader on apply when a linked file it forwards through points elsewhere, the same bytes (no event)", async () => {
+		await deaf(async () => {
+			const root = await tempRoot();
+			const forward = 'export { x } from "./value.ts";';
+			await writeFiles(root, {
+				"package.json": JSON.stringify({ chord: { plugins: ["a"] } }),
+				"a/web.ts": 'export { x } from "../shared/current.ts";',
+				"shared/A/forward.ts": forward,
+				"shared/B/forward.ts": forward,
+				"shared/A/value.ts": 'export const x = "version_A";',
+				"shared/B/value.ts": 'export const x = "version_B";',
+			});
+			symlinkSync("A/forward.ts", join(root, "shared", "current.ts"));
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			const code = async () => {
+				const built = (await plugins.scripts("web", context))[0]!.built;
+				return built.kind === "script" ? built.source : built.errors.join("; ");
+			};
+			expect(await code()).toContain("version_A");
+			symlinkSync("B/forward.ts", join(root, "shared", "next.ts"));
+			renameSync(join(root, "shared", "next.ts"), join(root, "shared", "current.ts"));
+			await plugins.apply([NO_PAGES], context);
+			expect(await code()).toContain("version_B");
+			plugins.close();
+		});
+	});
+
+	it("rebuilds a reader on apply when a linked directory whose same file imports a package points elsewhere (no event)", async () => {
+		await deaf(async () => {
+			const root = await tempRoot();
+			const forward = 'export { x } from "format";';
+			const manifest = JSON.stringify({ dependencies: { format: "1" } });
+			await writeFiles(root, {
+				"package.json": JSON.stringify({ chord: { plugins: ["a"] } }),
+				"a/web.ts": 'export { x } from "../shared/current/foo.ts";',
+				"shared/A/foo.ts": forward,
+				"shared/B/foo.ts": forward,
+				"shared/A/package.json": manifest,
+				"shared/B/package.json": manifest,
+			});
+			for (const version of ["A", "B"]) {
+				await writePackage(join(root, "shared", version), "format", {
+					"index.js": `export const x = "version_${version}";`,
+				});
+			}
+			symlinkSync("A", join(root, "shared", "current"), "dir");
+			const plugins = createPlugins(
+				{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+				context,
+			);
+			const code = async () => {
+				const built = (await plugins.scripts("web", context))[0]!.built;
+				return built.kind === "script" ? built.source : built.errors.join("; ");
+			};
+			expect(await code()).toContain("version_A");
+			symlinkSync("B", join(root, "shared", "next"), "dir");
+			renameSync(join(root, "shared", "next"), join(root, "shared", "current"));
+			await plugins.apply([NO_PAGES], context);
+			expect(await code()).toContain("version_B");
+			plugins.close();
+		});
+	});
+
 	it("rebuilds a reader on apply when a link it reached a file through is retargeted", async () => {
 		const root = await tempRoot();
 		await writeFiles(root, {

@@ -68,12 +68,10 @@ export type PluginsState = {
 };
 
 /**
- * Why a plugin asks for an install, with the generation of that reason: an event at a `package.json` it installs from,
- * or a discovery that found other bytes than are installed (`hash`: those bytes).
+ * Why a plugin asks for an install: an event at a `package.json` it installs from (at `generation`), or a discovery
+ * that found other bytes than are installed.
  */
-type InstallMark =
-	| { readonly kind: "event"; readonly generation: number }
-	| { readonly kind: "bytes"; readonly generation: number; readonly hash: string };
+type InstallMark = { readonly kind: "event"; readonly generation: number } | { readonly kind: "bytes" };
 
 /** The generation of each dirty plugin's latest change when a build started: what its rollout may clear. */
 export type MarkSnapshot = { readonly plugins: ReadonlyMap<string, number> };
@@ -190,6 +188,8 @@ export class PluginWatcher extends Source {
 	 * discovered, or as the last install of its top read it.
 	 */
 	readonly #installed = new Map<string, string>();
+	/** The start of the latest discovery that read every root: an install event older than it was seen by it. */
+	#covered = 0;
 	/** The plugins each `package.json` a plugin's install reads gives dependencies to, by path (its own and its top's). */
 	#packageFiles = new Map<string, string[]>();
 	/** The latest change of the plugin set since the last discovery (0: none). */
@@ -262,10 +262,11 @@ export class PluginWatcher extends Source {
 		const generation = this.#generation++;
 		const previous = this.#plugins;
 		const plugins = new Map(discovery.plugins.map((plugin) => [plugin.name, plugin]));
+		if (seen !== undefined) this.#covered = seen.generation;
 		for (const plugin of discovery.plugins) {
 			const before = previous.get(plugin.name);
 			if (before !== undefined && !samePlugin(before, plugin)) this.#dirty.set(plugin.name, generation);
-			this.#compareInstalled(plugin, before, generation, seen);
+			this.#compareInstalled(plugin, before);
 		}
 		for (const name of this.#installed.keys()) if (!plugins.has(name)) this.#installed.delete(name);
 		this.#packageFiles = packageFilesOf(discovery.plugins);
@@ -298,18 +299,11 @@ export class PluginWatcher extends Source {
 	}
 
 	/**
-	 * Compares what plugin `plugin` (as a discovery found it, at `generation`; `before`: as the last one did, none when
-	 * it is new to the watcher) installs from with what is installed for it: other bytes (its `package.json`, a first
-	 * one, its install top's) ask for an install, the mark naming those bytes; the same bytes clear a mark the discovery
-	 * saw the cause of (older than `seen`'s generation: an edit back, or one an install read). A plugin first found counts
-	 * as installed as it is; one without a package has nothing to install.
+	 * Compares what plugin `plugin` (as a discovery found it; `before`: as the last one did, none when it is new to the
+	 * watcher) installs from with what is installed for it (`#settleInstall`). A plugin first found counts as installed
+	 * as it is; one without a package has nothing to install.
 	 */
-	#compareInstalled(
-		plugin: Plugin,
-		before: Plugin | undefined,
-		generation: number,
-		seen: DiscoverySnapshot | undefined,
-	): void {
+	#compareInstalled(plugin: Plugin, before: Plugin | undefined): void {
 		const now = plugin.package?.hash;
 		if (now === undefined) {
 			this.#installed.delete(plugin.name);
@@ -317,14 +311,19 @@ export class PluginWatcher extends Source {
 			return;
 		}
 		if (before === undefined && !this.#installed.has(plugin.name)) this.#installed.set(plugin.name, now);
-		const marked = this.#install.get(plugin.name);
-		if (this.#installed.get(plugin.name) !== now) {
-			if (marked?.kind !== "event") this.#install.set(plugin.name, { kind: "bytes", generation, hash: now });
-			return;
-		}
-		if (marked !== undefined && seen !== undefined && marked.generation < seen.generation) {
-			this.#install.delete(plugin.name);
-		}
+		this.#settleInstall(plugin.name, now);
+	}
+
+	/**
+	 * Plugin `name`'s install mark from what is installed for it and `latest`, the bytes the latest discovery found:
+	 * other bytes ask for an install; the same bytes clear the mark, but for an event no discovery has seen yet (one at
+	 * or after `#covered`): its edit may not be read.
+	 */
+	#settleInstall(name: string, latest: string): void {
+		const marked = this.#install.get(name);
+		if (marked?.kind === "event" && marked.generation >= this.#covered) return;
+		if (this.#installed.get(name) !== latest) this.#install.set(name, { kind: "bytes" });
+		else this.#install.delete(name);
 	}
 
 	/** Whether plugin `name`'s files are fingerprinted: all but an installed root's (D26: never watched). */
@@ -384,6 +383,9 @@ export class PluginWatcher extends Source {
 		const key = facetKey(built.plugin, built.facet);
 		const hashes = new Map(built.inputs.map(({ file, hash }) => [file, hash]));
 		const files = new Set([...hashes.keys(), ...built.copied]);
+		// The links its imports went through: not read (a sweep sees one retargeted in its directory's listing), but a
+		// change at one dirties the facet.
+		const resolved = new Set([...files, ...built.links]);
 		const before = this.#used.get(key)?.files;
 		// The facet is the reader of its files, each with the hash its build read: a file the last build read too takes
 		// the new hash; one only the last read is let go. An installed root's plugin is never fingerprinted (D26): a file
@@ -392,7 +394,7 @@ export class PluginWatcher extends Source {
 		const held = this.#fingerprinted(built.plugin) ? files : NOTHING_HELD;
 		for (const file of held) if (!ignored(file)) this.#pluginSeen.holdFile(file, key, hashes.get(file));
 		for (const file of before ?? []) if (!held.has(file)) this.#pluginSeen.releaseFile(file, key);
-		this.#used.set(key, { plugin: built.plugin, files, tops: new Set(built.tops) });
+		this.#used.set(key, { plugin: built.plugin, files: resolved, tops: new Set(built.tops) });
 		return files;
 	}
 
@@ -452,22 +454,18 @@ export class PluginWatcher extends Source {
 
 	/**
 	 * The dependencies at install top `top` were installed, reading the `package.json` files of `plugins` (those sharing
-	 * that top, as the discovery the install started from found them; `since`: when it started): each counts as
-	 * installed as found, and its install mark clears when it names the bytes installed or the discovery saw its cause;
-	 * a change after that discovery's reads (an event, or other bytes a later discovery found) keeps its mark. Each is
-	 * dirty, as is every facet whose last build bundled a package from that top (a file it copied from another plugin
-	 * imports one).
+	 * that top, as the discovery the install started from found them): each counts as installed as found, and its mark
+	 * follows the latest bytes known for it (`#settleInstall`: an edit a later discovery found, or an event none has seen
+	 * yet, keeps it). Each is dirty, as is every facet whose last build bundled a package from that top (a file it
+	 * copied from another plugin imports one).
 	 */
-	installed(top: string, plugins: readonly Plugin[], since: DiscoverySnapshot): void {
+	installed(top: string, plugins: readonly Plugin[]): void {
 		const generation = this.#generation++;
 		for (const plugin of plugins) {
 			const hash = plugin.package?.hash;
 			if (hash !== undefined) this.#installed.set(plugin.name, hash);
-			const marked = this.#install.get(plugin.name);
-			const read =
-				marked !== undefined &&
-				(marked.generation < since.generation || (marked.kind === "bytes" && marked.hash === hash));
-			if (read) this.#install.delete(plugin.name);
+			const latest = this.#plugins.get(plugin.name)?.package?.hash;
+			if (latest !== undefined) this.#settleInstall(plugin.name, latest);
 			this.#dirty.set(plugin.name, generation);
 		}
 		for (const { plugin, tops } of this.#used.values()) if (tops.has(top)) this.#dirty.set(plugin, generation);

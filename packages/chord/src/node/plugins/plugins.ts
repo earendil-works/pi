@@ -476,7 +476,6 @@ class PluginsComponent implements Plugins {
 	async installDependencies(name: string, context: Context): Promise<void> {
 		// A discovery first, so the install counts the bytes on disk as installed (not an older discovery's), and a change
 		// after its reads asks again.
-		const since = this.#watcher.discoverySnapshot();
 		await this.#discover(context);
 		const discovery = this.#discovery;
 		const plugin = discovery.plugins.find((each) => each.name === name);
@@ -487,7 +486,6 @@ class PluginsComponent implements Plugins {
 		this.#watcher.installed(
 			top,
 			discovery.plugins.filter((each) => each.package?.top === top),
-			since,
 		);
 	}
 

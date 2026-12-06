@@ -42,8 +42,8 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   repository (none: no dependencies): its `dependencies` are bundled, `"chord": { "external": [...] }` keeps named
   packages external in Node builds (loaded from its `node_modules`, native addons included; they stay in Node's module
   cache until a restart); its **install top** is where `npm install` runs, the nearest directory above it inside the
-  repository whose `package.json` lists it in `workspaces` (matched as npm matches them: in order, braces, a trailing
-  `/`, `!` exclusions a later pattern may undo), else
+  repository whose `package.json` lists it in `workspaces` (by npm's own rule, ported from `@npmcli/map-workspaces`),
+  else
   its own. A package's `name` plays no role. Whether a `package.json` lists plugins is one rule (`pluginListing`), which
   discovery, `installPlugin` and `testPlugin` share. A **single-file plugin** is a file `<name>.<kind>.<ext>` at the top
   of a root that is no repository: the files of one `<name>` are one plugin (`layout: "file"`, `dir` the root),
@@ -64,8 +64,8 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
 - `buildFacet(plugin, kind, { hostPackages, platform, api?, plugins?, publicPath? }, ctx)`: one esbuild build from cold.
   Inlined: the plugin's own files, every other file of its root it imports by relative path (another plugin's, a
   repository's `shared/`, another repository's, also one linked into the root, which `plugins`, the discovery's, tells:
-  copies, listed in `copied` and `inputs`, with the path through the links a file was reached at (a linked directory's
-  index, a file it forwards to, each by that path), so an edit or a retargeted link rebuilds the importer; decision
+  copies, listed in `copied` and `inputs`, and the links a relative import went through in `links`, so an edit or a link
+  pointing elsewhere (its directory's listing names another target) rebuilds the importer; decision
   "Contracts come from where the plugin's code came from"), and npm packages: a bare import from any source file
   resolves the Node way and must be in the `dependencies` of that file's nearest `package.json` inside its repository,
   its files lying, by their real paths, in a `node_modules` at or above that `package.json` up to its install top (a
@@ -182,9 +182,10 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
     not a host reported it), failed on any host, or of a step's kinds on a host listed with an error, or with a built
     kind no step shipped, stays dirty. Given a copy of a build (not the object `build` returned), it clears no marks.
   - `installDependencies(name, ctx)` (a discovery first; the install of its top counts the bytes that discovery read as
-    installed for every plugin sharing the top, their marks clear unless a later change asked again, and they turn
-    dirty, as does every facet whose build bundled a package from that top), `installPlugin(source, root, ctx)` (`root`
-    one of the roots; marks `set`), `close()` (the watcher stops).
+    installed for every plugin sharing the top, their marks follow the latest bytes a discovery found (other bytes, or
+    an event no discovery has seen yet, keep one), and they turn dirty, as does every facet whose build bundled a
+    package from that top), `installPlugin(source, root, ctx)` (`root` one of the roots; marks `set`), `close()` (the
+    watcher stops).
 - **The watcher** (`fs.watch` on every directory of the roots, the base code and plugin directories linked from outside
   the roots, never on `node_modules` or `.git`; a root marked `installed` is discovered once and built but never
   watched, nor is a plugin it links; a directory appearing later under a watched one gets its watch, a root

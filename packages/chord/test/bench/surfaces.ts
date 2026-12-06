@@ -217,6 +217,7 @@ async function hold(): Promise<Side["held"]> {
 		inputs,
 		copied: [],
 		tops: [],
+		links: [],
 		assets: [],
 	};
 	const before = await settled();

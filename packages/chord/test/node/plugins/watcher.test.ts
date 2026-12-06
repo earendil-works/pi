@@ -214,6 +214,7 @@ async function watched() {
 		inputs: files.map((file) => ({ file, hash: "" })),
 		copied: [contract],
 		tops: [],
+		links: [],
 		assets: [],
 	});
 	watcher.built(used("a", "worker", [join(root, "a", "worker.ts"), contract]), watcher.building());
@@ -240,9 +241,13 @@ describe("the watcher's marks", () => {
 		watcher.mark(join(root, "a", "new.ts"));
 		watcher.mark(join(root, "b", "package.json"));
 		expect(watcher.value).toEqual({ dirty: ["a"], install: ["b"], set: false, base: [] });
-		// Installed: the mark clears, and the plugin is dirty (its packages changed).
-		const b = (await discoverPlugins([root], { kinds: KINDS }, context)).plugins.find(({ name }) => name === "b")!;
-		watcher.installed(b.package!.top, [b], watcher.discoverySnapshot());
+		// Installed after its discovery (as the component installs): the mark clears, the plugin is dirty (its packages
+		// changed).
+		const seen = watcher.discoverySnapshot();
+		const discovery = await discoverPlugins([root], { kinds: KINDS }, context);
+		watcher.know(discovery, seen);
+		const b = discovery.plugins.find(({ name }) => name === "b")!;
+		watcher.installed(b.package!.top, [b]);
 		expect(watcher.value).toEqual({ dirty: ["a", "b"], install: [], set: false, base: [] });
 		watcher.close();
 	});
@@ -305,7 +310,7 @@ describe("the watcher's marks", () => {
 		const discovery = await discoverPlugins([root], { kinds: KINDS }, context);
 		watcher.know(discovery, seen);
 		const suite = discovery.plugins.filter(({ name }) => name.startsWith("suite/"));
-		watcher.installed(suite[0]!.package!.top, suite, watcher.discoverySnapshot());
+		watcher.installed(suite[0]!.package!.top, suite);
 		expect(watcher.value).toMatchObject({ install: [], dirty: ["suite/polls", "suite/stats"] });
 		watcher.mark(join(root, "nested", "src", "own.ts"));
 		expect(watcher.value).toMatchObject({ set: false, dirty: ["nested", "suite/polls", "suite/stats"] });
@@ -353,6 +358,34 @@ describe("the watcher's marks", () => {
 });
 
 describe("install marks: what is installed, compared (ERNDL-1542)", () => {
+	for (const later of ["another edit", "the edit taken back"]) {
+		it(`keeps the mark when a discovery during the install found ${later}: the install's bytes are no longer the latest`, async () => {
+			const root = await tempRoot();
+			const snapshot = async (description: string) => {
+				await writeFiles(root, { "a/package.json": JSON.stringify({ name: "a", description }), "a/web.ts": "" });
+				return discoverPlugins([root], { kinds: ["web"] }, context);
+			};
+			const [a, b, c] = [
+				await snapshot("A"),
+				await snapshot("B"),
+				await snapshot(later === "another edit" ? "C" : "A"),
+			];
+			const watcher = new PluginWatcher(
+				{ roots: [root], base: [], kinds: ["web"], failed: () => {}, compareFailed: () => {} },
+				new Batch(() => {}, undefined),
+			);
+			watcher.know(a, watcher.discoverySnapshot());
+			watcher.mark(join(root, "a", "package.json"));
+			expect(watcher.value).toMatchObject({ install: ["a"] });
+			// The install's discovery reads B; another discovery reads the later bytes; then the install of B ends.
+			watcher.know(b, watcher.discoverySnapshot());
+			watcher.know(c, watcher.discoverySnapshot());
+			watcher.installed(b.plugins[0]!.package!.top, b.plugins);
+			expect(watcher.value).toMatchObject({ install: ["a"] });
+			watcher.close();
+		});
+	}
+
 	it("asks for an install from discoveries alone: a first package.json, an install top's own edit (no event)", async () => {
 		const root = await tempRoot();
 		const top = { workspaces: ["packages/*"], chord: { plugins: ["packages/*"] } };
@@ -405,6 +438,7 @@ describe("what a build used, and what a discovery makes stale (ERNDL-1292, ERNDL
 		inputs: inputs.map((file) => ({ file, hash: "" })),
 		copied: [],
 		tops: [],
+		links: [],
 		assets: [],
 	});
 
@@ -1580,6 +1614,7 @@ describe("the sweep's own mechanics (D154, D172; ERNDL-1294 rounds 3 and 4)", ()
 						inputs: [{ file, hash: read }],
 						copied: [],
 						tops: [],
+						links: [],
 						assets: [],
 					},
 					since,
@@ -2144,6 +2179,7 @@ async function builtFrom(watcher: PluginWatcher, name: string, facet: string, fi
 			inputs,
 			copied: [],
 			tops: [],
+			links: [],
 			assets: [],
 		},
 		since,
