@@ -78,7 +78,7 @@ name (`@earendil-works/p4-notes.notes`), made by its maker in `plugin.ts`, `note
 | another object, a `contribute` object | `<pkg>.<what>` | `@earendil-works/p4-control.plugins`; `contribute(host, notesPlugin.id("x"), …)` |
 | messages | namespace = the package's name (`notesPlugin.messages(catalog)`; a second catalog `<pkg>.<short>`); keys are names, never English | `noNote` (`messages.ts`) |
 | tool | `<noun>_<verb>`: the noun is the plugin's name, or what the tool works on; it is the tool's code-mode namespace | `notes_list`, `notes_write`; `models_list` (`providers/tools.ts`) |
-| files | `server.ts`, `worker.ts`, `web.tsx`; `contract.ts` (shared), `contract.<host>.ts`; `store.ts`, `messages.ts`, `<thing>-view.tsx`; one file per concept | `notes/` |
+| files | `server.ts`, `worker.ts`, `web.tsx`; `plugin.ts` (the maker), `contract.ts` (shared), `contract.<host>.ts`; `store.ts`, `messages.ts`, `<thing>-view.tsx`; one file per concept | `notes/` |
 | view id, app id | the kind's name while it has one view, else `<pkg>.<view>`; an app `<pkg>.app` | `notesPlugin.view("notes")`, `@earendil-works/p4-transcript.session`, `@earendil-works/p4-coding.app` |
 | test hook | `data-<what>` on what a browser test finds | `data-pane-layout` (`layout/`) |
 | route | under `/_p4/<plugin>/` (ERNDL-1539, planned: under `/x/<pkg>/`, `notesPlugin.route(path)`) | `/_p4/sign-in/<name>/` (`sign-in/`) |
