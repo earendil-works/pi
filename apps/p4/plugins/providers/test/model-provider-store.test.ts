@@ -1,6 +1,6 @@
 // The model providers' store: refresh leases, persisted rotation, refresh gated on settled credentials, explicit
-// sign-in winning over a stale refresh, cooling, cancellation, sanitized failures, model cuts after rotation, and the
-// serialized credential bound.
+// sign-in winning over a stale refresh, a refresh's write Secrets refuses as changed (its error code told apart),
+// cooling, cancellation, sanitized failures, model cuts after rotation, and the serialized credential bound.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
@@ -300,6 +300,39 @@ describe("refreshing", () => {
 		assert.equal(test.state.refreshes, 0, "refreshed a credential not represented by the leased row");
 		assert.equal(storedProvider(s.w, thing)?.holder, "", "the refused refresh stranded its lease");
 		assert.equal((await rowOf(thing))?.status, "signedIn");
+	});
+
+	it("drops a refresh's preparation when Secrets refuses its write as changed: a write came in between", async () => {
+		await store.create({ provider: thing, providerType: TEST_OAUTH, credential: EXPIRED }, context);
+		const before = storedProvider(s.w, thing);
+		assert.ok(typeof before?.token === "string" && typeof before.revision === "string");
+		const pause = { started: Promise.withResolvers<string>(), release: Promise.withResolvers<void>() };
+		test.state.pause = pause;
+		const refresh = store.authorize({ provider: thing }, context);
+		const value = Buffer.from(JSON.stringify({ ...EXPIRED, refresh: "faux-between" }));
+		let between: string;
+		try {
+			assert.equal(await pause.started.promise, EXPIRED.refresh);
+			between = await (await s.host.get(Secrets, {}, context)).replace(
+				{ thing, token: before.token, value, expectedRevision: before.revision },
+				context,
+			);
+		} finally {
+			value.fill(0);
+			pause.release.resolve();
+		}
+		await assert.rejects(refresh, { code: "@earendil-works/p4-providers.auth-failed" });
+		// The secrets plugin's `changed` is told apart: a stale write leaves the metadata as it was, never settled at
+		// the revision another writer made.
+		assert.equal(storedProvider(s.w, thing)?.revision, before.revision);
+		assert.equal(storedPendingCredentialCount(s.w, thing), 0);
+		assert.equal(
+			await stored(
+				thing,
+				(value, revision) => revision === between && new TextDecoder().decode(value).includes("faux-between"),
+			),
+			true,
+		);
 	});
 
 	it("refuses at once for two minutes after a failed refresh, logging no provider text; then one request tries again", async () => {
