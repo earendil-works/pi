@@ -21,12 +21,22 @@ const OFFERED = `[...document.querySelectorAll([
 	"[data-admin-sheet] [data-admin-action]",
 ].join())].map((item) => item.dataset.adminAction)`;
 
+/** The ⋯ button of the row holding `selector`, as an expression. */
+const moreOf = (selector: string) =>
+	`document.querySelector(${JSON.stringify(selector)})?.parentElement.querySelector("[data-admin-more]")`;
+
+/**
+ * Waits until the row holding `selector` has its actions (its ⋯, a right click's menu, a long press's sheet): they come
+ * with the row's own hold, and a row shows its name from its parent's list first.
+ */
+async function actionsOf(page: OpenedPage, selector: string): Promise<void> {
+	await page.browser.wait(`${moreOf(selector)} != null`);
+}
+
 /** Opens the ⋯ menu of the row holding `selector`. */
 async function menuOf(page: OpenedPage, selector: string): Promise<void> {
-	const more = `document.querySelector(${JSON.stringify(selector)})?.parentElement.querySelector("[data-admin-more]")`;
-	// The menu comes with the row's own hold: a row shows its name from its parent's list first.
-	await page.browser.wait(`${more} != null`);
-	await page.browser.evaluate(`${more}.click()`);
+	await actionsOf(page, selector);
+	await page.browser.evaluate(`${moreOf(selector)}.click()`);
 	await page.browser.wait(`${OFFERED}.length > 0`);
 }
 
@@ -279,7 +289,7 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 	it("opens the actions on a right click (desktop)", async () => {
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
 			await page.open("/?app=@earendil-works/p4-admin.app");
-			await shows(page, `[data-admin-node='${world.coding}']`);
+			await actionsOf(page, `[data-admin-node='${world.coding}']`);
 			await page.browser.evaluate(`(() => {
 				const node = document.querySelector("[data-admin-node='${world.coding}']");
 				const { x, y } = node.getBoundingClientRect();
@@ -299,7 +309,9 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 			{ viewport: PHONE },
 			async (page, world) => {
 				await page.open("/?app=@earendil-works/p4-admin.app");
-				await shows(page, `[data-admin-node='${world.coding}']`);
+				await actionsOf(page, `[data-admin-node='${world.coding}']`);
+				// The owner's Plugins row comes once the page knows Anna owns Pi, above the rows: the touch is aimed after it.
+				await shows(page, "[data-admin-plugins-node]");
 				const before = await page.browser.evaluate<string>("location.href");
 				const { x, y } = await page.browser.evaluate<{ x: number; y: number }>(`(() => {
 					const node = document.querySelector("[data-admin-node='${world.coding}']");

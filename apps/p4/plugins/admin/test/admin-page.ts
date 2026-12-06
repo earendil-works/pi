@@ -144,10 +144,15 @@ export function gone(page: OpenedPage, selector: string): Promise<boolean> {
 	return page.browser.evaluate(`document.querySelector(${JSON.stringify(selector)}) === null`);
 }
 
-/** Clicks the element `selector` matches once it shows (a click event on the element itself). */
+/**
+ * Clicks the element `selector` matches once it shows and is enabled (a click event on the element itself): a click
+ * on a disabled button does nothing, and a button waiting for its data (the move's Move until the destination's report
+ * is read) is disabled until then.
+ */
 export async function press(page: OpenedPage, selector: string): Promise<void> {
-	await shows(page, selector);
-	await page.browser.evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+	const at = `document.querySelector(${JSON.stringify(selector)})`;
+	await page.browser.wait(`${at} !== null && ${at}.disabled !== true`);
+	await page.browser.evaluate(`${at}.click()`);
 }
 
 /** The page's address now: its path and query. */
