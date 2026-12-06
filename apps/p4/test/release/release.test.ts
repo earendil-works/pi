@@ -396,7 +396,7 @@ const HELLO = {
 		"		const session = await t.host.root(async (ctx) => {",
 		"			const things = await ctx.get(Things, {});",
 		'			const by = { kind: "plugin", plugin: ids.plugin("@someone/hello") } as const;',
-		"			const workspace = await @earendil-works/p4-things.pi({}, ctx);",
+		"			const workspace = await things.pi({}, ctx);",
 		'			const made = await makeWorkspace(things, SessionWorkspace, { workspace, name: "Hi", input: {}, by }, ctx);',
 		"			return sessionOf(made.workspace);",
 		"		}, context);",
