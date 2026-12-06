@@ -159,6 +159,21 @@ export function reaches(rung: Rung, of: Rung): boolean {
 	return rankOf(rung) >= rankOf(of);
 }
 
+/** The higher of two roles (`none` below every rung). */
+export function higherRole(a: Role, b: Role): Role {
+	return roleRank(a) >= roleRank(b) ? a : b;
+}
+
+/** The lower of two roles (`none` below every rung). */
+export function lowerRole(a: Role, b: Role): Role {
+	return roleRank(a) <= roleRank(b) ? a : b;
+}
+
+/** The position of `role` among the roles: `none` -1, else its rung's. */
+function roleRank(role: Role): number {
+	return role === "none" ? -1 : rankOf(role);
+}
+
 /** The position of `rung` in `RUNGS`, Viewer's 0. */
 function rankOf(rung: Rung): number {
 	return RUNGS.indexOf(rung);
