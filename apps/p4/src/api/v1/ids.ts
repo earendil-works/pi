@@ -119,11 +119,12 @@ export type WorkspacePath = Brand<string, "workspacePath">;
 export const WorkspacePath = str<WorkspacePath>();
 
 /**
- * A view's or an app's id's characters, as a pattern: a plugin name's (`<plugin>.<short>`, made by `plugin(...).view`
- * and `.app`), at most 256. They appear in addresses as they are: in `?view=` and `?app=`, and inside a path segment
- * (they hold no `/` or `~`). The one rule the page's `VIEW_ID` and `DefaultApp.setApp` check.
+ * A view's or an app's id, as a pattern: a plugin name and a short name (`<plugin>.<short>`, made by `plugin(...).view`
+ * and `.app`), dot-separated kebab-case parts, at most 256 characters. They appear in addresses as they are: in
+ * `?view=` and `?app=`, and inside a path segment (they hold no `/` or `~`). The one rule the page's `VIEW_ID` and
+ * `DefaultApp.setApp` check.
  */
-export const VIEW_ID_PATTERN = "^[a-z0-9][a-z0-9._-]{0,255}$";
+export const VIEW_ID_PATTERN = "^(?=.{1,256}$)[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)*$";
 
 /** A view's or an app's id. Made where views and apps register and by the page's address parser. */
 export type ViewId = Brand<string, "view">;

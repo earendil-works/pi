@@ -2416,7 +2416,8 @@ builds it.
        maker in either is an import cycle at load. The things layer's `defineThing` and `defineInterface` get Chord's
        `remote` from `plugin()` (the layer can't import Chord, `/v1` no longer exports it), `/v1` giving the layer its
        types only.
-     - **A short name is `[a-z0-9][a-z0-9_-]*`** (the main session, 2026-12-06): no `.`, `/` or `@`, so a name's
+     - **A short name is `[a-z0-9][a-z0-9_-]*`** (the main session, 2026-12-06; kebab case since 224): no `.`, `/` or
+       `@`, so a name's
        package is everything before its last dot, and the check is one function of the registering plugin's name and
        the declared name (`foreignName(plugin, name)`). Two built-in short names held dots (`things.job.retry`,
        `secrets.file.provisioner`) and lost them (`job-retry`, `file-provisioner`).
@@ -2452,10 +2453,14 @@ builds it.
 224. DECIDED (Mario, 2026-12-06, in conversation; [ERNDL-1542 Plain plugin names and Chord's plugin layout (several
      plugins per repo, shared package.json)](https://linear.app/earendil/issue/ERNDL-1542); target §2 "Names";
      amends 223): **a plugin's name is plain, declared by its one `plugin("<name>")` call.**
-     - **Characters:** dot-separated parts of `[a-z0-9_-]` (`acme.polls`: dots namespace it, as a domain does); the
-       author makes it unique. The npm `name` plays no role (a scoped `@acme/…` one included), and no `package.json`
-       field names a plugin. The built-ins are `plugin("p4.<plugin>")` (`p4.notes`, `p4.things`, `p4.sign-in`); the
-       base keeps `p4.<short>`; no plugin is named `p4`.
+     - **Characters:** dot-separated kebab-case parts, `[a-z0-9]+(-[a-z0-9]+)*` each (`acme.polls`: dots namespace it,
+       as a domain does), and short names made through `plugin()` kebab case too (Mario, 2026-12-06: agents see a kind's
+       name as a JavaScript identifier, `.` written `__` and `-` written `_` (`p4.environments.this-device` as
+       `p4__environments__this_device`), which converts back only when no name holds `_` or `--`; secrets' error ids
+       became `access-denied`, `item-missing`, `key-missing`, `vault-failed`); the author makes it unique. The npm
+       `name` plays no role (a scoped `@acme/…` one included), and no `package.json` field names a plugin. The built-ins
+       are `plugin("p4.<plugin>")` (`p4.notes`, `p4.things`, `p4.sign-in`); the base keeps `p4.<short>`; no plugin is
+       named `p4`.
      - **No registration check** (Mario: "entirely unnecessary"): 223's `foreignName` rule goes. Clashes surface where
        they do harm: Chord's "served twice" for a served name, a registry's duplicate report (the first by plugin
        wins) for an entry.

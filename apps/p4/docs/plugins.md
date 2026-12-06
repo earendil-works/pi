@@ -26,11 +26,11 @@ plugins/<plugin>/     a folder of a repository (the built-ins: apps/p4/plugins/,
 - **Names** ([target-api.md](target-api.md) §2 "Names"): `plugin.ts`'s `notesPlugin = plugin("p4.notes")` makes every
   name the plugin declares: `notesPlugin.thing("notes", …)` is `p4.notes.notes`, `notesPlugin.table("rows", …)`,
   `notesPlugin.messages(catalog)`, `notesPlugin.view("notes")`; and `notesPlugin.id(short)` every other name in a space
-  plugins share (a `contribute` object, a page-state key, a telemetry counter, an error code). The plugin name is
-  plain, dot-separated parts of `[a-z0-9_-]`, yours to make unique (`acme.polls`); a built-in's is `p4.<folder>`. A
-  short name is `[a-z0-9][a-z0-9_-]*`. `/v1` exports no raw definer, and no registration checks whose name you declare:
-  a clash shows as Chord's "served twice" or a registry's duplicate report. Ticks, members, columns, message keys, tool
-  names and command names stay short.
+  plugins share (a `contribute` object, a page-state key, a telemetry counter, an error code). The plugin name is plain,
+  dot-separated kebab-case parts (`[a-z0-9]+(-[a-z0-9]+)*`), yours to make unique (`acme.polls`); a built-in's is
+  `p4.<folder>`. A short name is kebab case too (no `_`, no `--`: names.md "Kebab case" says why). `/v1` exports no raw
+  definer, and no registration checks whose name you declare: a clash shows as Chord's "served twice" or a registry's
+  duplicate report. Ticks, members, columns, message keys, tool names and command names stay short.
 
 **Layouts.** A plugin root holds repositories (Chord's `plugin-authoring.md`, "Layout"); Chord names each plugin by
 its folder's path in the root (the Plugins tab shows it) and reads a repository's plugins from its `package.json`:

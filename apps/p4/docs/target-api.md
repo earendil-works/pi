@@ -205,9 +205,9 @@ with a prefix nothing checks (`notes.notes`, `coding.pinned`) clash three ways w
 refuses the second whole for a served name ("served twice": objects, kinds, Selections); a mark, a view or app id, a
 component, a preference or a route silently goes to the first plugin by name; message namespaces merge. So every name a
 plugin declares is its **plugin name**, a dot and a short name, and `plugin("<name>")` is the only way to make one. The
-plugin name is plain: dot-separated parts of `[a-z0-9_-]` (`polls`, `acme.polls`), its author's to make unique (dots
-namespace it, as a domain does); a `package.json` names nothing (its npm `name` plays no role, a scoped `@acme/…` one
-included). The built-ins are `p4.<plugin>` (`p4.notes`, `p4.things`, `p4.sign-in`); the base's own names are
+plugin name is plain: dot-separated kebab-case parts (`polls`, `acme.polls`, `my-tools`), its author's to make unique
+(dots namespace it, as a domain does); a `package.json` names nothing (its npm `name` plays no role, a scoped `@acme/…`
+one included). The built-ins are `p4.<plugin>` (`p4.notes`, `p4.things`, `p4.sign-in`); the base's own names are
 `p4.<short>` and no plugin is named `p4`. A plugin keeps its maker in a module of its own, `plugin.ts`, named
 `<plugin>Plugin`: `contract.ts` imports `messages.ts` for its ticks' labels, and both name things with it.
 
@@ -248,8 +248,13 @@ and the things layer's helpers (`thingServer`, `thingPage`, `thingHarness`), whi
   host kinds (no `p4.`). The things layer's `defineThing` and `defineInterface` take Chord's `remote` from `plugin()`;
   `/v1` gives the things layer `remote`'s types only (`Remote`, `ThingRemoteInput`, `ThingRemoteContract`,
   base-internal).
-- **A short name** is `[a-z0-9][a-z0-9_-]*`: no `.`. So a name's plugin is everything before its last dot
-  (`pluginOfName`, the things layer's: `acme.polls.poll` is `acme.polls`'s).
+- **A short name** is kebab case, as every part of a plugin name: `[a-z0-9]+(-[a-z0-9]+)*`, lowercase words joined by
+  single `-` (no `.`, `_`, `--`, no `-` at either end); `plugin()` refuses anything else at declaration, and a view's or
+  an app's id (`VIEW_ID_PATTERN`) is such parts. Why: agents see a kind's name as a JavaScript identifier, `.` written
+  `__` and `-` written `_` (`p4.environments.this-device` as `p4__environments__this_device`), which converts back only
+  when no name holds `_` or `--`. So a name's plugin is everything before its last dot (`pluginOfName`, the things
+  layer's: `acme.polls.poll` is `acme.polls`'s). Names not made through `plugin()` (ticks, members, columns, index names
+  such as `by_time`, message keys, tool names) keep their own rules.
 - **A name in a space plugins share is prefixed**, through `<plugin>Plugin.id(short)` where no method makes it: besides
   the declared names above, a `contribute` object's name, a `ThingReferences` name, a page-state or localStorage key, a
   list's screen id, a Durable extension's or signal's name, a store owner's name (the harness's Durable storage,
@@ -2788,9 +2793,9 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
 - **Key-only custody:** the file custodian receives only the vault id and, on reads, an immutable `keyReference`. It
   returns a fresh 32-byte key copy, which Secrets clears. It never receives a token, thing-controlled text, plaintext,
   nonce, tag or ciphertext. Missing, unsafe or wrong key material fails closed with a finite `secrets.*` error.
-- **Safe public errors:** the stable codes are `p4.secrets.access_denied`,
-  `p4.secrets.item_missing`, `p4.secrets.changed`,
-  `p4.secrets.key_missing` and `p4.secrets.vault_failed`. Each carries translated
+- **Safe public errors:** the stable codes are `p4.secrets.access-denied`,
+  `p4.secrets.item-missing`, `p4.secrets.changed`,
+  `p4.secrets.key-missing` and `p4.secrets.vault-failed`. Each carries translated
   person-facing `MessageData`; filesystem, custodian, Provider, key-reference, ciphertext, path, payload and
   internal-storage diagnostics do not cross the public Secrets API.
 - **Split storage:** `p4.things.secrets` keeps only `tokenHash`, the ordinary `thing`, the fixed `vault`

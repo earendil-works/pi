@@ -61,11 +61,19 @@ Examples are from `apps/p4/plugins/notes/` unless named.
 
 Every name a plugin declares, and every name it puts in a space plugins share, is its plugin name, a dot and a short
 name (`p4.notes.notes`), made by its maker in `plugin.ts`, `notesPlugin = plugin("p4.notes")`
-([target-api.md](target-api.md) §2, "Names"). A plugin name is plain: dot-separated parts of `[a-z0-9_-]`, its author's
-to make unique (`acme.polls`; dots namespace it); a built-in's is `p4.<folder>`, the base's own names are `p4.<short>`,
-and no plugin is named `p4`. No `package.json` names a plugin, and nothing checks at registration that a plugin
-declares only its own names: a clash shows as Chord's "served twice" or a registry's duplicate report. A short name is
-`[a-z0-9][a-z0-9_-]*`. The table gives the short names; `<name>` is the plugin name.
+([target-api.md](target-api.md) §2, "Names"). A plugin name is plain: dot-separated parts, its author's to make
+unique (`acme.polls`; dots namespace it); a built-in's is `p4.<folder>`, the base's own names are `p4.<short>`, and no
+plugin is named `p4`. No `package.json` names a plugin, and nothing checks at registration that a plugin declares only
+its own names: a clash shows as Chord's "served twice" or a registry's duplicate report.
+
+**Kebab case.** Every part of a plugin name and every short name made through `<plugin>Plugin.x(short)` (kinds,
+workspace kinds, interfaces, stores, tables, documents, registries, jobs, marks, Selections, entries, views, apps, ids,
+components) is kebab case, `[a-z0-9]+(-[a-z0-9]+)*`: lowercase words joined by single `-`, no `_`, no `--`, no `-` at
+either end (`this-device`, not `this_device`); `plugin()` refuses anything else at declaration. Why: agents see a kind's
+name as a JavaScript identifier, `.` written `__` and `-` written `_` (`p4.environments.this-device` as
+`p4__environments__this_device`), which converts back only when no name holds `_` or `--`. Names not made through
+`plugin()` keep their own rules: ticks, members, columns, index names (`by_time`), message keys and tool names. The
+table gives the short names; `<name>` is the plugin name.
 
 Chord names a plugin otherwise, by its folder's path in its root (`notes`, `acme-suite/polls`; `PluginPath`): what the
 Plugins tab, marks and reload reports show. It is the host's alone and never stored; stored rows naming a plugin

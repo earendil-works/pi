@@ -240,17 +240,29 @@ function viewIdOf(name: string, id: string): string {
 	return id;
 }
 
-/** Throws unless `name` is a plugin name (dot-separated short names: `acme.polls`), and not the base's `p4`. */
+/**
+ * Whether `part` follows the grammar of every part of a plugin's name and of every short name it makes: kebab case, lowercase letters and digits
+ * in words joined by single `-`. An agent sees a kind's name as a JS identifier, `.` written `__` and `-` written `_`
+ * (`p4.environments.this-device` as `p4__environments__this_device`): reversible only when no name holds `_` or `--`.
+ */
+function kebab(part: string): boolean {
+	// A function, not a constant: the things layer calls `plugin()` while this module is still loading.
+	return /^[a-z0-9]+(-[a-z0-9]+)*$/.test(part);
+}
+
+/** Throws unless `name` is a plugin name (dot-separated kebab-case parts: `acme.polls`), and not the base's `p4`. */
 function checkName(name: string): void {
 	// Declaration policy: JavaScript callers reach this check.
-	if (typeof name !== "string" || !/^[a-z0-9][a-z0-9_-]*(\.[a-z0-9][a-z0-9_-]*)*$/.test(name))
-		throw new Error(`plugin ${JSON.stringify(name)}: expected dot-separated names of [a-z0-9_-] (acme.polls)`);
+	if (typeof name !== "string" || !name.split(".").every(kebab))
+		throw new Error(`plugin ${JSON.stringify(name)}: expected dot-separated kebab-case names (acme.polls, my-app)`);
 	if (name === "p4") throw new Error(`plugin "${name}": p4's names are the base's`);
 }
 
-/** Throws unless `short` is a short name: lowercase letters, digits, `_` and `-` (no `.`, `/` or `@`). */
+/** Throws unless `short` is a short name: kebab case (no `.`, `_`, `--`, `/` or `@`). */
 function checkShort(name: string, short: string): void {
 	// Declaration policy: JavaScript callers reach this check.
-	if (typeof short !== "string" || !/^[a-z0-9][a-z0-9_-]*$/.test(short))
-		throw new Error(`plugin "${name}": ${JSON.stringify(short)} is no short name (lowercase [a-z0-9_-])`);
+	if (typeof short !== "string" || !kebab(short))
+		throw new Error(
+			`plugin "${name}": ${JSON.stringify(short)} is no short name (kebab case: words of [a-z0-9] joined by -)`,
+		);
 }

@@ -80,13 +80,15 @@ describe("the install's default app", () => {
 	});
 
 	it("takes an app id's characters only", async () => {
-		const taken = ["p4.admin.app", "a", "x".repeat(256), "p4-test-home.launcher", "a_b-c.d"];
+		const taken = ["p4.admin.app", "a", "x".repeat(256), "p4-test-home.launcher", "ab-c.d"];
 		const refused = [
 			"Not a view",
 			"",
 			"a~b",
 			"a:b",
 			"a/b",
+			"a_b-c.d",
+			"ab--c.d",
 			"@acme/polls.app",
 			"-a",
 			".a",

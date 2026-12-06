@@ -497,10 +497,10 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 							ctx.abortSignal?.throwIfAborted();
 							if (
 								!(error instanceof PluginError) ||
-								(error.code !== "p4.secrets.item_missing" &&
-									error.code !== "p4.secrets.key_missing" &&
-									error.code !== "p4.secrets.access_denied" &&
-									error.code !== "p4.secrets.vault_failed")
+								(error.code !== "p4.secrets.item-missing" &&
+									error.code !== "p4.secrets.key-missing" &&
+									error.code !== "p4.secrets.access-denied" &&
+									error.code !== "p4.secrets.vault-failed")
 							) {
 								throw error;
 							}

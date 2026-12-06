@@ -53,10 +53,10 @@ const FIRST = Uint8Array.from({ length: 113 }, (_, index) => (97 * index + 71) &
 const SECOND = Uint8Array.from({ length: 127 }, (_, index) => (59 * index + 19) & 255);
 
 const ERROR_MESSAGES = {
-	access_denied: { text: "Secret access denied", message: messages.message("accessDenied") },
+	"access-denied": { text: "Secret access denied", message: messages.message("accessDenied") },
 	changed: { text: "Secret value changed", message: messages.message("changed") },
-	key_missing: { text: "Secret vault key is missing", message: messages.message("keyMissing") },
-	vault_failed: { text: "Secret vault failed", message: messages.message("vaultFailed") },
+	"key-missing": { text: "Secret vault key is missing", message: messages.message("keyMissing") },
+	"vault-failed": { text: "Secret vault failed", message: messages.message("vaultFailed") },
 } as const;
 
 function runtime(dataDir: string): PluginFacet<P4Principal> {
@@ -85,7 +85,7 @@ function custodian(t: TestContext) {
 
 	const key = (reference: string, length = 32) => {
 		const fill = versions.get(reference);
-		if (fill === undefined) throw new PluginError(secretsPlugin.id("key_missing"), "untrusted custodian diagnostic");
+		if (fill === undefined) throw new PluginError(secretsPlugin.id("key-missing"), "untrusted custodian diagnostic");
 		const value = new Uint8Array(length).fill(fill);
 		issued.push(value);
 		return value;
@@ -626,8 +626,8 @@ describe("Secrets operations", () => {
 
 		const beforeDenied = probe.calls.length;
 		// Thing ownership is decided before custody, so another Thing cannot use the token as a key-lookup oracle.
-		await refused(secrets.get({ thing: other, token }, context), "access_denied");
-		await refused(secrets.replace({ thing: other, token, value: SECOND }, context), "access_denied");
+		await refused(secrets.get({ thing: other, token }, context), "access-denied");
+		await refused(secrets.replace({ thing: other, token, value: SECOND }, context), "access-denied");
 		await secrets.remove({ thing: other, token }, context);
 		assert.equal(probe.calls.length, beforeDenied);
 
@@ -717,8 +717,8 @@ describe("Secrets operations", () => {
 						)
 						.run(invalid, binding.reference);
 					const before = probe.calls.length;
-					await refused(secrets.get({ thing, token }, context), "access_denied");
-					await refused(secrets.replace({ thing, token, value: SECOND }, context), "access_denied");
+					await refused(secrets.get({ thing, token }, context), "access-denied");
+					await refused(secrets.replace({ thing, token, value: SECOND }, context), "access-denied");
 					assert.equal(probe.calls.length, before, "malformed persisted metadata requested a key");
 				}
 				database
@@ -805,7 +805,7 @@ describe("Secrets operations", () => {
 		const { token } = await secrets.put({ thing, value: FIRST }, context);
 		const tokenHash = hashToken(token);
 		probe.forget("key-1");
-		await refused(secrets.get({ thing, token }, context), "key_missing");
+		await refused(secrets.get({ thing, token }, context), "key-missing");
 		await secrets.remove({ thing, token }, context);
 		assert.equal((await thingSecrets.secrets.one.page({ tokenHash, thing }, 1, context)).items.length, 0);
 		assert.equal(encryptedValueCount(running), 0);
@@ -814,14 +814,14 @@ describe("Secrets operations", () => {
 	it("clears invalid key copies, sanitizes custodian diagnostics and commits no rows", async (t) => {
 		const { running, probe, secrets, thingSecrets, thing } = await setup(t);
 		probe.shortActiveKey();
-		await refused(secrets.put({ thing, value: FIRST }, context), "vault_failed");
+		await refused(secrets.put({ thing, value: FIRST }, context), "vault-failed");
 		assert.equal((await thingSecrets.secrets.ofThing.page({ thing }, 1, context)).items.length, 0);
 		assert.equal(encryptedValueCount(running), 0);
 		assert.ok(probe.issued.every(cleared), "an invalid key copy was retained");
 
 		probe.restoreActiveKey();
 		probe.failActiveKey(new Error("untrusted custodian diagnostic"));
-		await refused(secrets.put({ thing, value: FIRST }, context), "vault_failed");
+		await refused(secrets.put({ thing, value: FIRST }, context), "vault-failed");
 		assert.equal((await thingSecrets.secrets.ofThing.page({ thing }, 1, context)).items.length, 0);
 		assert.equal(encryptedValueCount(running), 0);
 	});

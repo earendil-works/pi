@@ -150,7 +150,7 @@ async function put(
 	for (let attempt = 0; attempt < PUT_ATTEMPTS; attempt++) {
 		await things.checkOwner({ thing }, context);
 		const vault = fileVault();
-		if (vault === "") throw secretError("vault_failed");
+		if (vault === "") throw secretError("vault-failed");
 		const token = newToken();
 		const tokenHash = hashToken(token);
 		const reference = randomUUID();
@@ -168,7 +168,7 @@ async function put(
 		if (reserved.kind !== "reserved") {
 			await cancel().catch(() => {});
 			if (reserved.kind === "collision") continue;
-			throw secretError("vault_failed");
+			throw secretError("vault-failed");
 		}
 		const discard = () => values.discard({ reference, revision }, BACKGROUND_CONTEXT);
 		const abandon = async () => {
@@ -187,7 +187,7 @@ async function put(
 			if (inserted.kind !== "inserted") {
 				await cancel().catch(() => {});
 				if (inserted.kind === "collision") continue;
-				throw secretError("vault_failed");
+				throw secretError("vault-failed");
 			}
 		} catch (error) {
 			// Cancellation may hide a committed insert. The revision guard cannot delete a colliding winner.
@@ -208,7 +208,7 @@ async function put(
 		}
 		await abandon();
 	}
-	throw secretError("vault_failed");
+	throw secretError("vault-failed");
 }
 
 /** Fences older writers, then removes every pending write before this Secrets object goes live. */
@@ -248,18 +248,18 @@ async function requiredBinding(
 	context: Context,
 ): Promise<BoundValue> {
 	const binding = await bindingByHash(things, thing, hashToken(token), context);
-	if (binding === undefined) throw secretError("access_denied");
+	if (binding === undefined) throw secretError("access-denied");
 	return binding;
 }
 
 /** Reads only the encrypted value associated with the Things row. */
 async function requiredRow(values: ValueStore, binding: BoundValue, context: Context) {
 	const row = await values.read(valueBinding(binding), context).catch(() => {
-		throw secretError("access_denied");
+		throw secretError("access-denied");
 	});
-	if (row === null) throw secretError("item_missing");
+	if (row === null) throw secretError("item-missing");
 	// Persisted encrypted values are a storage trust boundary; same-host result schemas are not validated.
-	if (!validOpaqueId(row.keyReference) || !validOpaqueId(row.revision)) throw secretError("access_denied");
+	if (!validOpaqueId(row.keyReference) || !validOpaqueId(row.revision)) throw secretError("access-denied");
 	return row;
 }
 
@@ -292,7 +292,7 @@ async function vaultCall<T>(call: () => Promise<T>): Promise<T> {
 /** Validates a custodian key copy and clears it after both success and failure. */
 function withKey<T>(key: Uint8Array, use: (bytes: Uint8Array) => T): T {
 	try {
-		if (key.byteLength !== SECRET_KEY_BYTES) throw secretError("vault_failed");
+		if (key.byteLength !== SECRET_KEY_BYTES) throw secretError("vault-failed");
 		return use(key);
 	} finally {
 		Uint8Array.prototype.fill.call(key, 0);

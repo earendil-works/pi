@@ -8,10 +8,10 @@ import { secretsPlugin } from "./plugin.ts";
 export const SECRET_KEY_BYTES = 32;
 
 const ERRORS = {
-	item_missing: { text: "Secret value is missing", message: messages.message("itemMissing") },
-	key_missing: { text: "Secret vault key is missing", message: messages.message("keyMissing") },
-	access_denied: { text: "Secret access denied", message: messages.message("accessDenied") },
-	vault_failed: { text: "Secret vault failed", message: messages.message("vaultFailed") },
+	"item-missing": { text: "Secret value is missing", message: messages.message("itemMissing") },
+	"key-missing": { text: "Secret vault key is missing", message: messages.message("keyMissing") },
+	"access-denied": { text: "Secret access denied", message: messages.message("accessDenied") },
+	"vault-failed": { text: "Secret vault failed", message: messages.message("vaultFailed") },
 	changed: { text: "Secret value changed", message: messages.message("changed") },
 } as const;
 
@@ -23,19 +23,19 @@ export function secretError(code: SecretErrorCode): PluginError {
 	return new PluginError(secretsPlugin.id(code), error.text, { message: error.message });
 }
 
-/** Preserves an allowed custody error and replaces every other thrown value with `vault_failed`. */
+/** Preserves an allowed custody error and replaces every other thrown value with `vault-failed`. */
 export function sanitizeVaultError(error: unknown): PluginError {
 	try {
 		if (error instanceof PluginError) {
 			switch (error.code) {
-				case secretsPlugin.id("key_missing"):
-					return secretError("key_missing");
-				case secretsPlugin.id("access_denied"):
-					return secretError("access_denied");
+				case secretsPlugin.id("key-missing"):
+					return secretError("key-missing");
+				case secretsPlugin.id("access-denied"):
+					return secretError("access-denied");
 			}
 		}
 	} catch {
 		// A filesystem boundary's thrown value can itself throw when inspected.
 	}
-	return secretError("vault_failed");
+	return secretError("vault-failed");
 }

@@ -178,12 +178,20 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a malformed choice on Settings is stray",
 	},
 	{
-		rule: "ERNDL-1542: a plugin name is dot-separated parts of [a-z0-9_-]",
+		rule: "ERNDL-1542: a plugin name is dot-separated kebab-case parts",
 		file: "src/api/v1/plugin.ts",
-		find: "!/^[a-z0-9][a-z0-9_-]*(\\.[a-z0-9][a-z0-9_-]*)*$/.test(name)",
+		find: '!name.split(".").every(kebab)',
 		replace: "!/^[@a-z0-9][@/a-z0-9._-]*$/.test(name)",
 		tests: ["test/plugin.test.ts"],
 		fails: "@acme/polls",
+	},
+	{
+		rule: "ERNDL-1542 (D896): plugin and short names are kebab case: no _, no --, no - at either end",
+		file: "src/api/v1/plugin.ts",
+		find: "return /^[a-z0-9]+(-[a-z0-9]+)*$/.test(part);",
+		replace: "return /^[a-z0-9][a-z0-9_-]*$/.test(part);",
+		tests: ["test/plugin.test.ts"],
+		fails: "is refused (kebab)",
 	},
 	{
 		rule: "ERNDL-1542: no plugin is named p4, the base's",
@@ -196,7 +204,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1542: a view or app id holds a plugin name's characters only, no `/` or `@`",
 		file: "src/api/v1/ids.ts",
-		find: 'export const VIEW_ID_PATTERN = "^[a-z0-9][a-z0-9._-]{0,255}$";',
+		find: 'export const VIEW_ID_PATTERN = "^(?=.{1,256}$)[a-z0-9]+(-[a-z0-9]+)*(\\\\.[a-z0-9]+(-[a-z0-9]+)*)*$";',
 		replace: 'export const VIEW_ID_PATTERN = "^[a-z0-9@][a-z0-9@/._-]{0,255}$";',
 		tests: ["test/route.test.ts"],
 		fails: "a view id holds no `@` or `/`",

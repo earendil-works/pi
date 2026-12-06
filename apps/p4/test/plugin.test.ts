@@ -1,7 +1,7 @@
 // `plugin(name)` (`src/api/v1/plugin.ts`, target §2 "Names"): every method declares `<plugin>.<short>` (a catalog
 // the plugin's name, or `<plugin>.<short>` for a second one; a route under `/x/<plugin>/`), the names keep their
-// literal types, and it refuses a plugin name that is no dot-separated name of `[a-z0-9_-]`, the base's `p4`, and a
-// short name holding `.`, `/`, `@` or other characters.
+// literal types, and it refuses a plugin name that is no dot-separated kebab-case name, the base's `p4`, and a short
+// name that is no kebab case (`.`, `/`, `@`, `_`, `--`, a leading or trailing `-`).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -87,7 +87,7 @@ describe("plugin's names", () => {
 });
 
 describe("what plugin refuses", () => {
-	it("refuses a plugin name that is no dot-separated name of lowercase letters, digits, _ and -", () => {
+	it("refuses a plugin name that is no dot-separated kebab case: `_`, `--`, a leading or trailing `-`", () => {
 		const refused = [
 			"",
 			"Polls",
@@ -100,10 +100,10 @@ describe("what plugin refuses", () => {
 			"a..b",
 			"_polls",
 		];
-		for (const name of [...refused, "-polls", "acme.-polls", "a b"])
-			assert.throws(() => plugin(name), /expected dot-separated names of \[a-z0-9_-\]/, name);
+		for (const name of [...refused, "-polls", "acme.-polls", "polls-", "acme.polls_x", "acme.my--polls", "a b"])
+			assert.throws(() => plugin(name), /expected dot-separated kebab-case names/, name);
 		assert.equal(plugin("polls").id("x"), "polls.x");
-		assert.equal(plugin("acme.polls_2-x").id("x"), "acme.polls_2-x.x");
+		assert.equal(plugin("acme.polls-2x").id("x"), "acme.polls-2x.x");
 		assert.equal(plugin("p4.notes").id("x"), "p4.notes.x");
 	});
 
@@ -111,11 +111,14 @@ describe("what plugin refuses", () => {
 		assert.throws(() => plugin("p4"), /p4's names are the base's/, "no plugin is named p4");
 	});
 
-	it("refuses a short name holding ., / or @, or other than lowercase letters, digits, _ and -", () => {
-		for (const short of ["", "a.b", "a/b", "@a", "A", "a b", "-a", "a~b"])
+	it("refuses a short name that is no kebab case: `.`, `/`, `@`, `_`, `--`, a leading or trailing `-`", () => {
+		for (const short of ["a_b", "a--b", "a-", "-a"])
+			assert.throws(() => polls.id(short), /is no short name/, `${short} is refused (kebab)`);
+		for (const short of ["", "a.b", "a/b", "@a", "A", "a b", "a~b"])
 			assert.throws(() => polls.id(short), /is no short name/, short);
-		assert.throws(() => polls.thing("a.b", { version: 1, ticks: {} }), /is no short name/);
-		assert.equal(polls.id("a_b-9"), "acme.polls.a_b-9");
+		assert.throws(() => polls.thing("a_b", { version: 1, ticks: {} }), /is no short name/, "a kind's short name");
+		assert.throws(() => polls.view("my_view"), /is no short name/, "a view's short name");
+		assert.equal(polls.id("ab-9"), "acme.polls.ab-9");
 	});
 
 	// Astra should 2, round 1: a name past its wire bound is refused at declaration, never minted unusable.
