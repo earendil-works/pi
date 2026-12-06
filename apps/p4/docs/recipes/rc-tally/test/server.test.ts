@@ -7,6 +7,7 @@ import { BACKGROUND_CONTEXT as context, makeTick, until, Workspace } from "@eare
 import { type KindServer, kindServer, refused } from "../../../../plugins/things/test/kind-server.ts";
 import { within } from "../../../../test/until.ts";
 import { TallyKind } from "../contract.ts";
+import { tallyPlugin } from "../plugin.ts";
 import tallyServer from "../server.ts";
 import { TallyStore } from "../store.ts";
 
@@ -14,7 +15,7 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 let k: KindServer<typeof TallyKind>;
 beforeEach(async () => {
-	k = await kindServer({ name: "@earendil-works/p4-tally", root: ROOT, server: tallyServer }, TallyKind, context);
+	k = await kindServer({ name: tallyPlugin.name, root: ROOT, server: tallyServer }, TallyKind, context);
 });
 afterEach(() => k.close());
 

@@ -19,6 +19,7 @@ import { type World, world } from "../../../../plugins/things/test/world.ts";
 import { within } from "../../../../test/until.ts";
 import { Hub, MotdKind, Team } from "../contract.ts";
 import { fileNotebook } from "../filing.ts";
+import { teamPlugin } from "../plugin.ts";
 import teamServer from "../server.ts";
 import { TeamSettings } from "../team-settings.ts";
 
@@ -29,7 +30,7 @@ let pi: WorkspaceId;
 beforeEach(async () => {
 	w = await world(context, [
 		{ name: "@earendil-works/p4-notes", facet: notesServer },
-		{ name: "@earendil-works/p4-team", facet: teamServer },
+		{ name: teamPlugin.name, facet: teamServer },
 	]);
 	pi = await (await w.host.get(Things, {}, context)).pi({}, context);
 });

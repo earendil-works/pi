@@ -196,7 +196,7 @@ afterEach(() => n.close());
   chosen times come from `test/plugins/transcript-answer`. Test A → B → A: going to a session the page doesn't hold
   remounts anyway, so a missing key shows only on the way back to a still-held one (`:249-262`).
 - **An apply while open:** a new plugin goes into `server.userRoot`; the next `apply` loads it (no dirty mark comes:
-  `plugins/chrome/test/plugins-chip.test.ts:45-48`). A built-in: copy it into one root with every built-in it imports
+  `plugins/chrome/test/plugins-chip.test.ts:46-49`). A built-in: copy it into one root with every built-in it imports
   by path (transcript imports `things/`: alone it fails to build), `leaveOut` the originals and pass the copies in
   `plugins` (`plugins/notes/test/notes-view.test.ts:95-114`), or `testServer({ builtIn })` on a copy of `plugins/`
   (`kindE2E`). Edit, wait for its dirty mark in `server.plugins`, `apply(ctx)`, check each step's `failed`
@@ -252,7 +252,7 @@ await browser.click("[data-tab-close]");
 - `readyTimeout` on holds (`plugins/things/test/kind-server.ts:110`, `plugins/things/test/world.ts:129`,
   `test/topology.ts:47`, `plugins/things/test/make.test.ts:138`, and per-test ones in sessions, backup, coding,
   environments, control): deadlines.
-- `plugins/admin/test/admin-page.ts:132-135` (`press`): `element.click()` after a presence check, no real input.
+- `plugins/admin/test/admin-page.ts:148-151` (`press`): `element.click()` after a presence check, no real input.
 - `plugins/notes/test/notes-view.test.ts:26-83`: the page API stubbed in a `vm`; a stand-in, not the page.
 - `plugins/coding/test/server.test.ts:28-40`: asserts on the things store's SQLite tables, not its API.
 - `plugins/transcript/test/transcript-view.test.ts:140-198`: one world shared by about 40 cases in `before`.

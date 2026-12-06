@@ -4,7 +4,6 @@ import {
 	type Context,
 	type Host,
 	type P4Principal,
-	type ViewId,
 	Workspace,
 	type WorkspaceId,
 	withTicks,
@@ -12,9 +11,10 @@ import {
 import type { MoveOption } from "@earendil-works/p4/v1/web";
 import { Team } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { teamPlugin } from "./plugin.ts";
 
-/** The team kind's board (its `views` in contract.ts): the view id named here. */
-const BOARD = "@earendil-works/p4-team.board" as ViewId;
+/** The team kind's board (its `views` in contract.ts). */
+const BOARD = teamPlugin.view("board");
 
 /** The board option for moves of teams. */
 export const opensOnBoard: MoveOption = {

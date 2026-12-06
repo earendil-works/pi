@@ -308,7 +308,7 @@ const mine = useLive(useHeld(MySignIns, {}, LIST)); // right
 | What | Where |
 | --- | --- |
 | A kind's page entry and view: `follow`, `withTicks`, memoized rows | `plugins/notes/web.tsx:11-22`, `plugins/notes/notes-view.tsx:24-153` |
-| A page hold: one hook, renders null, gated by params | `plugins/chrome/web.tsx:17-41`, `plugins/chrome/plugins-chip.tsx:24-30` |
+| A page hold: one hook, renders null, gated by params | `plugins/chrome/web.tsx:17-41`, `plugins/chrome/plugins-chip.tsx:27-33` |
 | `useHeld`, `useHeldOutcome` (the API, not `HeldStore`); a follow set as a module constant | `src/api/v1/held.ts:46-96`, `plugins/chrome/me-page.tsx:29` |
 | `useThing`, `useWorkspace` over `useThingHold`; a hook of your own copies this shape | `plugins/things/thing-page.ts:211-296` |
 | Whole and paged list hooks | `plugins/things/lists-page.ts:83-117, 175-201` |
@@ -320,7 +320,7 @@ const mine = useLive(useHeld(MySignIns, {}, LIST)); // right
 | A view's piece: `useHostedRoute`; a host mapping pieces to history | `plugins/things/hosted-route.ts:12-65`, `plugins/things/page-view.tsx:98-139` |
 | `defineComponent`, `componentOf`, `useComponent` | `src/api/v1/web.ts:337-395`, `plugins/chrome/contract.web.ts` |
 | Ticks decide what is offered | `plugins/things/what-is-here.tsx:37-128` |
-| An action's failure in the plugin's words | `plugins/chrome/sign-out.ts:11-18`, `plugins/chrome/account-menu.tsx:65-84` |
+| An action's failure in the plugin's words | `plugins/chrome/sign-out.ts:12-19`, `plugins/chrome/account-menu.tsx:65-84` |
 | The viewport's form; a persisted layout with quota handling | `plugins/layout/pane-layout.tsx:15-24`, `plugins/layout/tree.ts`, `plugins/layout/grid-store.ts` |
 | An app's frame holding its chrome; a sheet closed on widening | `plugins/coding/app-frame.tsx:21-94`, `plugins/coding/rail-tree.tsx:47-138` |
 | A list sorted once per change, the mark taken once per list | `plugins/coding/rail-level.tsx:26-85` |
@@ -333,7 +333,7 @@ const mine = useLive(useHeld(MySignIns, {}, LIST)); // right
 | --- | --- | --- |
 | Another plugin's internals imported by path | `plugins/coding/new-project.tsx:11` (`../things/dialog.ts`), `plugins/coding/mark-read.ts:10` | Facets reach other plugins only through `/v1*` |
 | A second copy of `useDialog` in the repo | `plugins/admin/admin-actions.tsx:492-503` | A helper two built-ins need belongs in one exported place |
-| A raw `href` on a Pi-route link | `plugins/chrome/plugins-chip.tsx:66`, `plugins/coding/rail-row.tsx:25-31` | Skips `useLinkHref()`: under a framing host, Copy Link goes to the bare path. Copy `plugins/chrome/workspace-switcher.tsx:130-146` |
+| A raw `href` on a Pi-route link | `plugins/chrome/plugins-chip.tsx:69`, `plugins/coding/rail-row.tsx:25-31` | Skips `useLinkHref()`: under a framing host, Copy Link goes to the bare path. Copy `plugins/chrome/workspace-switcher.tsx:130-146` |
 | A placeholder contract to keep the hook order | `plugins/things/page-view.ts:159-167` | Split the component, or pass `undefined` params with the real contract |
 | A hard-coded bar height | `plugins/admin/admin.module.css:8` | Compute from tokens, as `plugins/coding/coding.module.css:8-13` does |
 

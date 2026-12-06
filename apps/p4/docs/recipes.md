@@ -25,17 +25,18 @@ the next recipes take its ticks, its input and its event one at a time.
 
 ```ts
 // rc-tally/contract.ts
-import { defineEntry, defineMark, defineThing, int, method, obj, opt } from "@earendil-works/p4/v1";
+import { int, method, obj, opt } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
+import { tallyPlugin } from "./plugin.ts";
 
 /** What the event `counted` carries: the count after the add. */
 export const Counted = obj({ count: int() });
 
 /** A tally: its count, its goal (0: none), a method per change, and an event per count. */
-export const TallyKind = defineThing("tally.tally", {
+export const TallyKind = tallyPlugin.thing("tally", {
   version: 1,
   makers: "anyone",
-  views: ["tally.tally"],
+  views: [tallyPlugin.view("tally")],
   state: { count: int(), goal: int() },
   methods: {
     /** Adds `by` to the count; answers the new count. */
@@ -56,11 +57,12 @@ export const TallyKind = defineThing("tally.tally", {
 
 ```ts
 // rc-tally/store.ts
-import { defineTable, eq, type FacetHost, int, type P4Principal, query } from "@earendil-works/p4/v1";
+import { eq, type FacetHost, int, type P4Principal, query } from "@earendil-works/p4/v1";
 import { TallyId } from "./contract.ts";
+import { tallyPlugin } from "./plugin.ts";
 
 /** One row per tally. */
-const Rows = defineTable("tally.rows", {
+const Rows = tallyPlugin.table("rows", {
   version: 1,
   columns: { tally: TallyId, count: int(), goal: int() },
   key: ["tally"],
@@ -183,8 +185,8 @@ import { TallyStore } from "./store.ts";
     },
 ```
 
-- Where a person may make one is the workspace's Make tick (`@make:tally.tally`, `@make:*`), capped by `makers`; an
-  agent is offered only kinds that give agents a tick.
+- Where a person may make one is the workspace's Make tick (`@make:@earendil-works/p4-tally.tally`, `@make:*`),
+  capped by `makers`; an agent is offered only kinds that give agents a tick.
 - A kind whose input needs a form gives `thingPage` a `Make` part; without one a required input can't be made on the
   page.
 
@@ -285,11 +287,12 @@ installed later), and again if it is deleted. Server code finds its id with `One
 
 ```ts
 // rc-team/contract.ts
-import { defineThing, method, obj, str } from "@earendil-works/p4/v1";
+import { method, obj, str } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
+import { teamPlugin } from "./plugin.ts";
 
 /** The message of the day: one in Pi, made when the kind registers, made again if deleted. */
-export const MotdKind = defineThing("team.motd", {
+export const MotdKind = teamPlugin.thing("motd", {
   version: 1,
   makers: "plugin",
   state: { text: str() },
@@ -319,12 +322,13 @@ changes state emits after its write committed.
 
 ```ts
 // rc-tally/counting.ts
-import { event, type FacetHost, int, local, method, obj, type P4Principal } from "@earendil-works/p4/v1";
+import { event, type FacetHost, int, method, obj, type P4Principal } from "@earendil-works/p4/v1";
 import { Counted, TallyId } from "./contract.ts";
+import { tallyPlugin } from "./plugin.ts";
 import { TallyStore } from "./store.ts";
 
 /** Tally `tally`'s counting: `add` writes, then fires `counted` to every caller granted it. */
-export const TallyCounting = local("tally.counting", {
+export const TallyCounting = tallyPlugin.local("counting", {
   version: 1,
   params: { tally: TallyId },
   members: {
@@ -415,23 +419,24 @@ contract the interface's members merged with its own.
 
 ```ts
 // rc-gauge/contract.ts
-import { defineInterface, defineThing, type IdOf, int, method, obj, str } from "@earendil-works/p4/v1";
+import { type IdOf, int, method, obj, str } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
+import { gaugePlugin } from "./plugin.ts";
 
 /** A meter, whatever measures it: its level, read through Read. */
-export const MeterV1 = defineInterface("gauge.meter", {
+export const MeterV1 = gaugePlugin.interface("meter", {
   version: 1,
   state: { level: int({ min: 0, max: 100 }) },
   ticks: { read: { label: messages.message("tickRead"), gives: ["level"] } },
   defaultTicks: { everyone: ["read"], agents: ["read"] },
 });
 
-/** A meter's id, whatever its kind: a thing implementing `gauge.meter`. */
+/** A meter's id, whatever its kind: a thing implementing `@earendil-works/p4-gauge.meter`. */
 export type MeterId = IdOf<typeof MeterV1>;
 export const MeterId = str<MeterId>();
 
 /** A meter set by hand: the interface's level and Read, plus its own Set. */
-export const ManualMeter = defineThing("gauge.manual", {
+export const ManualMeter = gaugePlugin.thing("manual", {
   implements: MeterV1,
   version: 1,
   makers: "people",
@@ -512,10 +517,11 @@ A workspace kind is data (`defineWorkspace`), hooks on the server (`workspaceSer
 
 ```ts
 // rc-team/contract.ts
-import { bool, defineWorkspace, makeTick, NotesKind, obj, opt } from "@earendil-works/p4/v1";
+import { bool, makeTick, NotesKind, obj, opt } from "@earendil-works/p4/v1";
+import { teamPlugin } from "./plugin.ts";
 
-/** A team: a workspace kind with a view of its own, `team.board`. */
-export const Team = defineWorkspace("team.team", {
+/** A team: a workspace kind with a view of its own, `@earendil-works/p4-team.board`. */
+export const Team = teamPlugin.workspace("team", {
   leaf: false,
   makers: "people",
   input: obj({ quiet: opt(bool()) }),
@@ -525,7 +531,7 @@ export const Team = defineWorkspace("team.team", {
   },
   showsPeople: true,
   showsThings: true,
-  views: ["team.board"],
+  views: [teamPlugin.view("board")],
 });
 ```
 ```ts
@@ -543,12 +549,13 @@ import { Team } from "./contract.ts";
 import { GroupIcon, workspacePage } from "@earendil-works/p4/v1/web";
 import { Team } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { teamPlugin } from "./plugin.ts";
 import { TeamBoard } from "./team-board.tsx";
 
   workspacePage(self, Team, {
     title: messages.message("team"),
     Icon: GroupIcon,
-    views: [{ view: "team.board", title: messages.message("board"), View: TeamBoard }],
+    views: [{ view: teamPlugin.view("board"), title: messages.message("board"), View: TeamBoard }],
   });
 ```
 
@@ -571,10 +578,11 @@ or nothing ([a settings screen per level](#i-want-a-settings-screen-per-level-in
 
 ```ts
 // rc-team/contract.ts
-import { defineWorkspace, makeTick, obj } from "@earendil-works/p4/v1";
+import { makeTick, obj } from "@earendil-works/p4/v1";
+import { teamPlugin } from "./plugin.ts";
 
 /** The hub: the team app's root kind. Its teams below draw in the team app. */
-export const Hub = defineWorkspace("team.hub", {
+export const Hub = teamPlugin.workspace("hub", {
   leaf: false,
   makers: "people",
   input: obj({}),
@@ -595,10 +603,11 @@ import { Hub } from "./contract.ts";
 import { HubApp } from "./hub-app.tsx";
 import { hubRoute } from "./hub-route.ts";
 import { messages } from "./messages.ts";
+import { teamPlugin } from "./plugin.ts";
 
   workspacePage(self, Hub, { title: messages.message("hub"), Icon: GroupIcon });
   appView(self, {
-    app: "team.hub",
+    app: teamPlugin.app("hub"),
     title: messages.message("hub"),
     Icon: GroupIcon,
     root: Hub,
@@ -677,7 +686,7 @@ shows").
 
 The coding app reads which transcript and composer a coding session uses, and the items its header adds, from its own
 registry `CodingSessionParts` (`/v1/web`). Contribute an entry from your web facet:
-`self.contribute(CodingSessionParts, [{ slot: "header", part: "team.chip", Item: SessionChip }])` (`rc-team/web.tsx`,
+`self.contribute(CodingSessionParts, [{ slot: "header", part: teamPlugin.id("chip"), Item: SessionChip }])` (`rc-team/web.tsx`,
 `rc-team/session-chip.tsx`).
 
 
@@ -924,17 +933,18 @@ See: target [§11](target-api.md#11-ticks-who-may).
 
 ### I want a view of a person or a group
 
-The things plugin's `things.person` and `things.group` are the default pages of persons and groups. A plugin adds
-another view of them with `personView` or `groupView`; the View menu then lists both, and a plugin before the things
-plugin by name comes first.
+The things plugin's `@earendil-works/p4-things.person` and `@earendil-works/p4-things.group` are the default pages of
+persons and groups. A plugin adds another view of them with `personView` or `groupView`; the View menu then lists both,
+and a plugin before the things plugin by name comes first.
 
 ```tsx
 // rc-team/web.tsx
 import { personView } from "@earendil-works/p4/v1/web";
 import { Badge } from "./badge.tsx";
 import { messages } from "./messages.ts";
+import { teamPlugin } from "./plugin.ts";
 
-  personView(self, { view: "team.badge", title: messages.message("badge"), View: Badge });
+  personView(self, { view: teamPlugin.view("badge"), title: messages.message("badge"), View: Badge });
 ```
 
 - The badge (`rc-team/badge.tsx`) reads their row with `useLocate({ workspace, person })`; one present only
@@ -966,9 +976,10 @@ server are denied.
 
 ```ts
 // rc-team/team-settings.ts
-import { bool, method, obj, remote, Server } from "@earendil-works/p4/v1";
+import { bool, method, obj, Server } from "@earendil-works/p4/v1";
+import { teamPlugin } from "./plugin.ts";
 
-export const TeamSettings = remote("team.settings", {
+export const TeamSettings = teamPlugin.remote("settings", {
   version: 1,
   params: {},
   hostAddress: () => Server(),
@@ -1166,13 +1177,14 @@ asks it before deciding to move at once; an offer on by default makes a drop ope
 
 ```ts
 // rc-team/move-board.ts
-import { type Context, type Host, type P4Principal, type ViewId, Workspace, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import { type Context, type Host, type P4Principal, Workspace, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import type { MoveOption } from "@earendil-works/p4/v1/web";
 import { Team } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { teamPlugin } from "./plugin.ts";
 
-/** The team kind's board (its `views` in contract.ts): the view id named here. */
-const BOARD = "team.board" as ViewId;
+/** The team kind's board (its `views` in contract.ts). */
+const BOARD = teamPlugin.view("board");
 
 export const opensOnBoard: MoveOption = {
   kinds: [Team.name],
@@ -1279,7 +1291,7 @@ import { NewNotebook } from "./new-notebook.tsx";
 import styles from "./team-board.module.css";
 
 /** The notes plugin's notebook view: its id, named here. */
-const NOTES_VIEW = "notes.notes" as ViewId;
+const NOTES_VIEW = "@earendil-works/p4-notes.notes" as ViewId;
 
 export function TeamBoard({ workspace }: WorkspaceViewProps<undefined>) {
   const notebooks = useThings(workspace, { kind: NotesKind });
@@ -1419,10 +1431,11 @@ is kept and written once the marks are held ([`sessions.md`](sessions.md) "Footg
 
 ```ts
 // rc-tally/contract.ts
-import { defineMark, int } from "@earendil-works/p4/v1";
+import { int } from "@earendil-works/p4/v1";
+import { tallyPlugin } from "./plugin.ts";
 
 /** The last count a person has seen on a tally, per person and tally: it only rises. */
-export const SeenAt = defineMark("tally.seen-at", int({ min: 0 }), 0, { rises: true });
+export const SeenAt = tallyPlugin.mark("seen-at", int({ min: 0 }), 0, { rises: true });
 ```
 ```ts
 // rc-tally/server.ts
@@ -1476,10 +1489,11 @@ row. `markOf` and `SessionMark` (`/v1/web`) do it for sessions, here over a Sele
 
 ```ts
 // rc-team/contract.ts
-import { defineSelection, SessionWorkspace } from "@earendil-works/p4/v1";
+import { SessionWorkspace } from "@earendil-works/p4/v1";
+import { teamPlugin } from "./plugin.ts";
 
 /** The sessions right in a workspace, each row with its marks (unread among them), newest first. */
-export const TeamSessions = defineSelection("team.sessions", {
+export const TeamSessions = teamPlugin.selection("sessions", {
   kinds: [SessionWorkspace],
   depth: "here",
   sort: [{ by: "touchedAt", dir: "desc" }],
@@ -1538,10 +1552,10 @@ See: target [§14](target-api.md#14-lists-finding-things) ("Selections"),
 
 ### I want to make a session and send it an input
 
-A session is a workspace of kind `SessionWorkspace` (`sessions.session`, a leaf); server code makes one like any
-workspace, its input naming what the session defaults don't (`model`, `location`, `shared`, `opensWith`). Its agents
-live in its fixed agent thing; a person with Send there writes to them through `AgentConversation` (`/v1`), one
-conversation of the session on its worker: `submit({ text, requestId })` (Send), `abort()` (Stop). The first hold
+A session is a workspace of kind `SessionWorkspace` (`@earendil-works/p4-sessions.session`, a leaf); server code makes
+one like any workspace, its input naming what the session defaults don't (`model`, `location`, `shared`, `opensWith`).
+Its agents live in its fixed agent thing; a person with Send there writes to them through `AgentConversation` (`/v1`),
+one conversation of the session on its worker: `submit({ text, requestId })` (Send), `abort()` (Stop). The first hold
 starts the worker.
 
 ```ts
@@ -1871,11 +1885,19 @@ installs none. A `beforeTool` hook passes a call (`undefined`), blocks it (`{ bl
 ```
 ```ts
 // rc-tally/worker.ts
-import { bool, obj } from "@earendil-works/p4/v1";
+import { bool, obj, pathName } from "@earendil-works/p4/v1";
 import { defineSignal, hook, ToolTask } from "@earendil-works/p4/v1/worker";
+import { tallyPlugin } from "./plugin.ts";
 
-/** A person's answer to a big count: whatever shows the question signals the parked call's task with it. */
-export const BigCount = defineSignal({ name: "tally.big-count", version: 1, schema: obj({ allow: bool() }) });
+/**
+ * A person's answer to a big count: whatever shows the question signals the parked call's task with it. Signal names
+ * are every extension's, so the plugin's id, its `/` written `:` (a signal's name holds none).
+ */
+export const BigCount = defineSignal({
+  name: pathName(tallyPlugin.id("big-count")),
+  version: 1,
+  schema: obj({ allow: bool() }),
+});
 
 /** The gate, made once: a `tally_add` of more than 100 waits for a yes, asked again on every wake. */
 const BIG_COUNTS = [
@@ -1916,6 +1938,7 @@ piece of the address (`route`). A view declares its piece's shape (`RouteShape`)
 import { BuildIcon, pluginTitle, thingPage } from "@earendil-works/p4/v1/web";
 import { TallyKind } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { tallyPlugin } from "./plugin.ts";
 import { TallyRoute } from "./tally-route.ts";
 import { TallySettings } from "./tally-settings.tsx";
 import { TallyView } from "./tally-view.tsx";
@@ -1925,7 +1948,13 @@ import { TallyView } from "./tally-view.tsx";
     title: messages.message("kindTitle"),
     Icon: BuildIcon,
     views: [
-      { view: "tally.tally", title: messages.message("view"), area: "main", View: TallyView, route: TallyRoute },
+      {
+        view: tallyPlugin.view("tally"),
+        title: messages.message("view"),
+        area: "main",
+        View: TallyView,
+        route: TallyRoute,
+      },
     ],
     Settings: TallySettings,
   });
@@ -2022,10 +2051,16 @@ import { Plain } from "@earendil-works/p4/v1";
 import { workspaceView } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 import { Overview } from "./overview.tsx";
+import { teamPlugin } from "./plugin.ts";
 import { Sessions } from "./sessions.tsx";
 
-  workspaceView(self, { view: "team.overview", title: messages.message("overview"), View: Overview });
-  workspaceView(self, { view: "team.sessions", title: messages.message("sessions"), View: Sessions, kinds: [Plain] });
+  workspaceView(self, { view: teamPlugin.view("overview"), title: messages.message("overview"), View: Overview });
+  workspaceView(self, {
+    view: teamPlugin.view("sessions"),
+    title: messages.message("sessions"),
+    View: Sessions,
+    kinds: [Plain],
+  });
 ```
 
 - Which view opens when no app draws: the address's `?view=`, Opens with, the workspace kind's own views, the views
@@ -2039,17 +2074,18 @@ See: target [§21 "Views and apps", "Which app or view draws"](target-api.md#vie
 
 Home is drawn by an app with no path and no focus: `?app=`, the install's default (an owner's "Use as home for
 everyone" in the app switcher), the first global app by plugin name. A Pi's default is the home plugin's launcher
-(`home.app`, set at its first start), so a new global app shows there as a tile and in the switcher's Apps, and draws
-home only by `?app=` or when an owner makes it everyone's home. A global app is an `appView` without `root`; it also
-draws anywhere `?app=` names it.
+(`@earendil-works/p4-home.app`, set at its first start), so a new global app shows there as a tile and in the
+switcher's Apps, and draws home only by `?app=` or when an owner makes it everyone's home. A global app is an `appView`
+without `root`; it also draws anywhere `?app=` names it.
 
 ```tsx
 // rc-team/web.tsx
 import { appView, GroupIcon } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 import { TeamsHome } from "./overview.tsx";
+import { teamPlugin } from "./plugin.ts";
 
-  appView(self, { app: "team.home", title: messages.message("home"), Icon: GroupIcon, View: TeamsHome });
+  appView(self, { app: teamPlugin.app("home"), title: messages.message("home"), Icon: GroupIcon, View: TeamsHome });
 ```
 ```tsx
 // rc-team/overview.tsx
@@ -2063,7 +2099,7 @@ export function TeamsHome({ path }: AppProps) {
 
 - At home it gets `{ root: null, path: [], focus: null }`.
 - Link to it with `homePath(piece, app)`: the chrome's Plugins chip links Super Admin's Plugins tab so,
-  `homePath(["plugins"], "admin.app")`, the app's id as data.
+  `homePath(["plugins"], "@earendil-works/p4-admin.app")`, the app's id as data.
 - The global app to read is Super Admin (`plugins/admin`, on `/v1` and `/v1/web` alone).
 
 See: target [§21 "Home"](target-api.md#home).
@@ -2129,9 +2165,9 @@ plugin may add a language for the namespace by contributing its own catalog. A t
 ```ts
 // rc-gauge/messages.ts
 // The gauge plugin's texts people read.
-import { defineMessages } from "@earendil-works/p4/v1";
+import { gaugePlugin } from "./plugin.ts";
 
-export const messages = defineMessages("gauge", {
+export const messages = gaugePlugin.messages({
   en: {
     tickRead: "Read",
     tickSet: "Set",
@@ -2204,10 +2240,10 @@ never checked at run time, so a changed shape is a new entry kind.
 
 ```ts
 // rc-tally/contract.ts
-import { defineEntry } from "@earendil-works/p4/v1";
+import { tallyPlugin } from "./plugin.ts";
 
 /** A note about a tally in a transcript: who wrote it and its text (a changed shape is a new entry kind). */
-export const TallyNote = defineEntry<{ from: string; text: string }>("tally.note");
+export const TallyNote = tallyPlugin.entry<{ from: string; text: string }>("note");
 ```
 ```tsx
 // rc-tally/web.tsx
@@ -2242,6 +2278,7 @@ import { BACKGROUND_CONTEXT as context, makeTick, until, Workspace } from "@eare
 import { type KindServer, kindServer, refused } from "../../../../plugins/things/test/kind-server.ts";
 import { within } from "../../../../test/until.ts";
 import { TallyKind } from "../contract.ts";
+import { tallyPlugin } from "../plugin.ts";
 import tallyServer from "../server.ts";
 import { TallyStore } from "../store.ts";
 
@@ -2249,7 +2286,7 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 let k: KindServer<typeof TallyKind>;
 beforeEach(async () => {
-  k = await kindServer({ name: "@earendil-works/p4-tally", root: ROOT, server: tallyServer }, TallyKind, context);
+  k = await kindServer({ name: tallyPlugin.name, root: ROOT, server: tallyServer }, TallyKind, context);
 });
 afterEach(() => k.close());
 ```
