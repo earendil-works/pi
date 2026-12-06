@@ -274,9 +274,13 @@ describe("the model picker", { skip: BROWSER_SKIP }, () => {
 					tree.nodes.find((node) => node.role?.value === "combobox" && node.value?.value === value)?.name?.value;
 				assert.equal(named("Claude Sonnet (Anthropic)"), "Model", "the model trigger's name");
 				assert.equal(named("medium"), "Thinking level", "the level trigger's name");
+				// Each picker on the page is a group named "Model" of its own, besides the main one's caption.
+				const pickers = await browser.evaluate<number>(
+					`document.querySelectorAll("fieldset[data-providers-picker]").length`,
+				);
 				assert.equal(
-					tree.nodes.some((node) => node.role?.value === "group" && node.name?.value === "Model"),
-					true,
+					tree.nodes.filter((node) => node.role?.value === "group" && node.name?.value === "Model").length,
+					pickers + 1,
 					"the picker's group",
 				);
 				await browser.click(MODEL);
