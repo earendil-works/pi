@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -45,6 +45,46 @@ describe("path-utils", () => {
 			const cwd = join(tmpdir(), "pi-path-utils-cwd");
 			expect(resolveToCwd("~draft.md", cwd)).toBe(resolve(cwd, "~draft.md"));
 			expect(resolveToCwd("@~draft.md", cwd)).toBe(resolve(cwd, "~draft.md"));
+		});
+
+		// #12758
+		describe("leading @", () => {
+			let cwd: string;
+
+			beforeEach(() => {
+				cwd = mkdtempSync(join(tmpdir(), "path-utils-at-"));
+			});
+
+			afterEach(() => {
+				rmSync(cwd, { recursive: true, force: true });
+			});
+
+			it("keeps an @ that starts the name of an existing directory", () => {
+				mkdirSync(join(cwd, "@types"));
+				writeFileSync(join(cwd, "@types", "global.d.ts"), "");
+
+				expect(resolveToCwd("@types/global.d.ts", cwd)).toBe(join(cwd, "@types", "global.d.ts"));
+				// A new file in that directory, as the write tool creates it.
+				expect(resolveToCwd("@types/env.d.ts", cwd)).toBe(join(cwd, "@types", "env.d.ts"));
+				expect(resolveToCwd("@types", cwd)).toBe(join(cwd, "@types"));
+			});
+
+			it("drops an @ copied from a file reference when no such entry exists", () => {
+				mkdirSync(join(cwd, "src"));
+
+				expect(resolveToCwd("@src/a.ts", cwd)).toBe(join(cwd, "src", "a.ts"));
+				expect(resolveToCwd("@README.md", cwd)).toBe(join(cwd, "README.md"));
+				expect(resolveToCwd("@/etc/hosts", cwd)).toBe(resolve("/etc/hosts"));
+			});
+
+			it("keeps the @ before a path's next segment only for a directory", () => {
+				writeFileSync(join(cwd, "@src"), "");
+				mkdirSync(join(cwd, "src"));
+
+				expect(resolveToCwd("@src/a.ts", cwd)).toBe(join(cwd, "src", "a.ts"));
+				// The @ of a file named by the whole path is still kept.
+				expect(resolveToCwd("@src", cwd)).toBe(join(cwd, "@src"));
+			});
 		});
 	});
 
