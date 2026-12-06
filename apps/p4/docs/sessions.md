@@ -31,19 +31,19 @@ start. Its `making` resolves the input and names the agent thing as its **fixed 
 
 ### The agent thing
 
-`p4.sessions.agent` (`AgentKind`), one per session, `makers: "plugin"`, `workspaces: "one"`. Its
-ticks are the per-session rights over the agents:
+`p4.sessions.agent` (`AgentKind`), one per session, no `make` (made with its session), `linkable: false`. Its
+ticks are the per-session rights over the agents, each at the lowest rung that has it (ERNDL-1503, planned):
 
-| Tick | For | Gives |
-| --- | --- | --- |
-| `read` | all | see the transcripts (no member) |
-| `send` | people | every message: a turn, a steer, a queued follow-up; includes Read |
-| `stop` | people | stop a run; includes Read |
-| `configure` | all | `setModel`, `moveLocation`, `setCompaction`; includes Read |
+| Tick | For | At least | Gives |
+| --- | --- | --- | --- |
+| `read` | all | Viewer | see the transcripts (no member) |
+| `send` | people | Participant | every message: a turn, a steer, a queued follow-up; includes Read |
+| `stop` | people | Participant | stop a run; includes Read |
+| `configure` | all | Editor | `setModel`, `moveLocation`, `setCompaction`; includes Read |
 
-Defaults: Everyone here Read and Send, guests Read, the agents Configure (so an agent may switch its own model). Who
-may's Guests line gives guests more, such as Send, as far as Everyone here has it (target §11). The maker gets every
-tick. Archiving the session needs Link on its parent (`archiveWorkspace`), never a tick on A.
+A session's own agents are Editor of it (written with the session), so an agent may switch its own model; its maker is
+Admin of it; whoever has a role at or above it has the ticks of their rung (target §11). Agents sending to other
+sessions: ERNDL-726. Archiving the session needs Link on its parent (`archiveWorkspace`), never a tick on A.
 
 - **A is served on the server** (`thingServer` over the plugin's own store). Reading it never starts a worker: a header
   shows the model and run state of dozens of sessions for free.

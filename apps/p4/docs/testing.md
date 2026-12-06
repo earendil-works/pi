@@ -165,9 +165,9 @@ afterEach(() => n.close());
   session workspace, so no session row exists and the server starts no worker of its own. Its session id is that
   workspace's, as a session's is, because the sessions plugin's holding holds the agent's things where the session's id
   names its workspace; `src/api/v1/test-harness.ts` is the one place a plain workspace's id becomes a session's
-  (`sessionOf`). A thing made there is held by its kind's `defaultTicks.agents` a moment after the make: `await
+  (`sessionOf`). A thing made there is held through the agents' role (Editor of their session) a moment after the make: `await
   h.held(thing, until, ctx)` waits for its held entry (`until` reads it: `(held) => !held.granted.has("write")` after a
-  withhold). Then `h.respond([...])` with pi-ai's faux steps (`fauxToolCall("codemode", { code })` runs a script; a
+  role change). Then `h.respond([...])` with pi-ai's faux steps (`fauxToolCall("codemode", { code })` runs a script; a
   direct tool is the model's own tool call) and `h.ask(text, ctx)` (the settled submission's record). `h.results()` and
   `h.sections()` read the main conversation's latest request as the model received it (after the plugins'
   `beforeRequest` hooks): its tool results, its prompt sections as sent (`<key>…</key>`). A grant changed on the server

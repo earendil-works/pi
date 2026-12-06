@@ -23,12 +23,15 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | kind hooks | a kind's server hooks (`making`, `made`, `deleted`, `workspaceGone`), registry `KindHooks` | thing hooks |
 | fixed thing, starter thing | what a workspace kind's `making` answers (`WorkspaceThing`): fixed stays, a starter may go | seeds |
 | link | a thing's place in a workspace; shown below unless hidden | share, attach |
-| party | whom a grant names: everyone here, the agents, a person, a group, one session's agent | role |
-| tick | one right on a thing for a party in a workspace: Read, Write; a workspace's Present, Make, Link, Hide, Rename, Manage people, Manage ticks | permission, scope |
-| grant | one row giving or withholding one tick to one party on one thing in one workspace | |
-| answer | a caller's ticks on a thing in a workspace, perhaps none | |
+| party | whom a role is given to: a person, a group, a session's agents (`agent:S`) | principal, member |
+| role | a party's rung at a place or on a thing; a plugin role is an extra on a row (`plugin().role`) | permission level |
+| rung | Viewer, Participant, Editor, Admin, or None (removed here) | level, tier |
+| row | one party's rung at a place (holding below) or on a thing (ERNDL-1503, planned) | grant, ACL entry |
+| Private | a place where rows from above stop (an Admin's still passes) | locked |
+| tick | one right a kind grants, named by the lowest rung that has it (`atLeast`): Read, Write; the workspace's Present, Request, Make, Link, Rename, Hide, Share | permission, scope |
+| answer | a caller's ticks on a thing in a workspace, perhaps none: what their rung there gives | |
 | admission | Chord's decision, before an object's factory, whether and at which level a principal gets it | access check |
-| the World | the things plugin's in-memory picture of workspaces, presence, links and grants: answers, lists, `Locate` | index, cache |
+| the World | the things plugin's in-memory picture of workspaces, role rows, links and switches: answers, lists, `Locate` | index, cache |
 | row fact | what a list shows of a row besides its name: `touchedAt`, `attention`, a summary | metadata |
 | mark | a per-person value a plugin declares on rows (`<plugin>Plugin.mark`) | tag |
 | agent | a party, not a thing: a session's main agent and subagents, living in its agent thing | bot |

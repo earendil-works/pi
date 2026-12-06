@@ -116,7 +116,7 @@ list the roots the reader reaches, walk as the switcher does (`chrome/app-reach.
 ### Settings screens
 
 One per level, in the app's piece, generic: `coding/settings-screen.tsx` imports no kind.
-1. **Read the effective value:** one whole `useThings(level)` (nearest last); per kind whose `stacking` is `nearest`
+1. **Read the effective value:** one whole `useThings(level)` (nearest last); per `override` kind
    (`ThingKindsView`), the last row not hidden applies, labelled with `FromLabel`.
 2. **Write only at the level.** A thing from above shows its Settings part read-only (`ThingPart`'s `readOnly`).
    "Override here" is `<AddThing workspace={level} kind={{ kind: "thing", name: kind }} />`, the kind's make step;

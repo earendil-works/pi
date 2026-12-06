@@ -44,9 +44,9 @@ thingHarness(self, NotesKind, (things) => {
 
 - **`HeldThing`** is `{ thing, workspace, depth, kind, implements, ref, granted }`. `granted` is the grant as published:
   it decides what to offer. `ref` is the agent's live reference: it decides at the call.
-- **No tick, not held:** the agents need a tick on a thing to hold it. The party is `{ kind: "agents" }` (every
-  session's agents there, `defaultTicks.agents`); `{ kind: "agent", session }` is one session's agent (a withhold,
-  an author).
+- **No tick, not held:** the agents need a tick on a thing to hold it: their rung there (Editor of their own session;
+  at most Participant on things from above, target §11) must reach a tick `for` agents. The party is `{ kind: "agent",
+  session }`, the session's agents (a role row, an author).
 - **No part:** `thingHarness(self, Kind)` registers a kind on the worker. A kind implementing an interface registers on
   every host. `thingHarness(self, Interface, part)` gives one part over every kind implementing it (`InterfaceHeld`).
 - **A part needing a registry** is set up inside an object:
@@ -61,7 +61,7 @@ What a part returns (all optional):
 | `tools` | `defineTool(...)`; behind code mode unless `direct: true`; `scope: "main"` keeps it from subagents |
 | `prompt` | one `PromptSection` (`{ key, render }`) or a list, rendered before each request |
 | `hooks` | Durable hooks (`hook(ToolTask, { beforeTool })`), installed only while a thing of the kind is held |
-| `tasks` | Durable task definitions, always installed: stored work survives a withhold |
+| `tasks` | Durable task definitions, always installed: stored work survives a lost tick |
 | `effect(h, ctx)` | runs once per part function, before work resumes; commits and reads, never submits or waits |
 | `again(refresh)` | follows live state that is not a grant; build it with `againWhen(watchables, decides)` |
 | `env(location, ctx)` | the execution environment at a location (machine kinds); the first installed part that gives one wins |
@@ -268,7 +268,7 @@ const answer = await api.readSignal(Approval, "bash", context);
 const answer = await api.readSignal(Approval, digest(call.arguments), context);
 ```
 
-**Testing a part with a stand-in reference.** Nothing shows that a withheld tick removes the member.
+**Testing a part with a stand-in reference.** Nothing shows that a tick lost removes the member.
 
 ```ts
 // wrong

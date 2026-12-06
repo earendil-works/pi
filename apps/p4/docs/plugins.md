@@ -102,14 +102,13 @@ A kind is data holding one Chord contract (`Kind.contract`) with one `version`.
 ```ts
 export const NotesKind = notesPlugin.thing("notes", {
 	version: 1,
-	makers: "anyone",
+	make: { atLeast: editor },
 	state: { order: NotesOrder, list: listOf(Note) },
 	methods: { more: method(), add: method(obj({ text: NoteText }), str()), /* page, edit, remove, setOrder */ },
 	ticks: {
-		read: { label: messages.message("tickRead"), gives: ["order", "list", "more", "page"] },
-		write: { label: messages.message("tickWrite"), gives: ["read", "add", "edit", "remove", "setOrder"] },
+		read: { label: messages.message("tickRead"), gives: ["order", "list", "more", "page"], atLeast: viewer },
+		write: { label: messages.message("tickWrite"), gives: ["read", "add", "edit", "remove", "setOrder"], atLeast: participant },
 	},
-	defaultTicks: { everyone: ["read", "write"], agents: ["read", "write"], guests: ["read"] },
 	input: obj({ text: opt(NoteText) }),
 });
 ```
@@ -118,21 +117,20 @@ export const NotesKind = notesPlugin.thing("notes", {
 | --- | --- |
 | name | `<name>.<kind>` (`<name>` the plugin name) (its short name the first argument); kinds, workspace kinds and interfaces share one name space; one plugin serves a kind |
 | `ticks` | verbs; `label` a message; `for` `"people"`, `"agents"` or `"all"` (default); `gives` members and ticks. No `gives`: a flag tick, read as `granted.has("bash")` (`tools/contract.ts:16-27`); its grant is a last state too (§7, "References go away"): an action a flag tick gates waits out `loading` and runs only while the reference is `live` and grants the tick (`tools/worker.ts`) |
-| `defaultTicks` | what a new link starts with for `everyone`, `agents`, `guests`; decide `guests` on purpose |
-| `makers` | always stated: `"anyone"`, `"people"` (credentials, money, code), `"plugin"` (default: server code only) |
-| `workspaces`, `stacking` | only when not `"many"`, `"all"`; `stacking: "nearest"`: one per workspace, the nearest wins |
+| `atLeast` (per tick) | the lowest rung that has it (ERNDL-1503, planned): reading Viewer, using and changing content Participant, configuring Editor, none (Admin's) for what only an Admin should do; a plugin role in a list (`[admin, Moderator]`) |
+| `make` | who may make one: `{ atLeast, for? }` (`for: "people"` for credentials, money, code); none: only its plugin's server code |
+| `linkable`, `override` | only when not `true`, `false`; `override: true`: one per place, the nearest wins |
 | `input` | what a make hands over, checked on the server; never a secret |
-| `one` | `{ name, input }`: the plugin's single thing, fixed in Pi; server code finds it with `OneThing { kind }` |
+| `seed` | `{ name, input }`: the plugin seeds one in Pi, fixed there (the only one without `make`); server code finds it with `OneThing { kind }` |
 | `views` | the view ids its `thingPage` registers, exactly, in order (`views: [notesPlugin.view("notes")]`), until [ERNDL-1404 p4: kinds declare no view ids](https://linear.app/earendil/issue/ERNDL-1404) |
 
 - **One tick lets a party in;** a member no tick gives is there for everyone let in. Put every member under a tick or
   say in a comment why it is plain.
 - **An editing tick gives the reading one** (`write: { gives: ["read", …] }`). Writing without reading is its own tick
-  (`drop: { gives: ["add"] }`). Default both, so withholding Write leaves a reader.
+  (`drop: { gives: ["add"] }`) at its own rung.
 - **A name is one member or one tick over the kind's whole history.** A colliding method takes another name
   (`castVote`, `linkThing`).
-- **Decide in version 1 what each tick gives:** making a plain member given starts a new history; old tick rows then
-  count for nothing.
+- **Decide in version 1 what each tick gives:** making a plain member given starts a new history.
 - **No settings:** a setting is state plus a method behind a tick (`setOrder`).
 - `granted` holds the ticks, the ticks they give and their members; an answer read as data (`things.answerOf`,
   `givesTo`) holds the ticks with every tick they give, no members. Never expand either by hand.
@@ -216,33 +214,29 @@ thingServer(host, NotesKind, {
 
 ## 4. Making, workspace kinds, interfaces
 
-**Making.** `makers` is only a ceiling: the caller also needs the workspace's Make tick (`makeTick(Kind)`, or
-`@make:*`) there. A plain workspace gives nobody Make (its maker and the owner hold it); Everyone here covers people
-only, agents need the Agents row. So "anyone present makes notebooks" is a workspace kind's default, or a write per party:
+**Making.** A kind's `make` says who may make one anywhere (ERNDL-1503, planned): `make: { atLeast: editor }` lets every
+Editor of a place (a session's own agents too) make notebooks there, a kind installed later included, with nothing to
+set per place. To put a kind first in "+ New" at a place, contribute it to `Recommended`:
 
 ```ts
-defaultTicks: { everyone: [makeTick(NotesKind)], agents: [makeTick(NotesKind)] },   // a workspace kind's
-// or as a Manage ticks holder (`withTicks(workspaceRef, "manageTicks")`):
-for (const party of [{ kind: "everyone" }, { kind: "agents" }] as const)
-	await manager.setTick({ thing: workspace, party, tick: makeTick(NotesKind), value: "given" }, ctx);
+self.contribute(Recommended, { place: Project, app: CodingApp, kinds: [NotesKind] });   // web.tsx; no app: every app
 ```
 
 Agents are offered only kinds that give agents a tick. Server code calls `makeThing(things, Kind, { workspace, name,
 input, by }, ctx)`, the page `useMakeIn()`, the agent `makeAsAgent` (`/v1/worker`; `session.make` is planned: harness.md). `by` is a
-`Source`; `callerOf(by)` makes it an author. The maker gets every tick that fits it, as ordinary rows.
+`Source`; `callerOf(by)` makes it an author. The maker is Admin of what they made (a row the things layer writes).
 
 **Workspace kinds** are data plus hooks, unversioned ([things.md](things.md)):
 
 ```ts
-export const Coding = codingPlugin.workspace("coding", { leaf: false, makers: "people", input: obj({}),
-	defaultTicks: { everyone: [makeTick(Project), makeTick(SessionWorkspace)] } });
+export const Coding = codingPlugin.workspace("coding", { leaf: false, input: obj({}) });   // no make: its plugin's
 workspaceServer(host, Coding, {
 	making: async () => ({ things: [{ kind: CodingToolsKind, name: "Coding tools", input: {}, fixed: true }] }),
 });
 ```
 
 A workspace's own state lives in things it is made with (`things` in `making`'s answer, one commit; `fixed: true`:
-never unlinked or moved). `madeIn` limits the parents.
+never unlinked or moved). Any non-leaf place may hold it; `Recommended` says where it is offered first.
 
 **Interfaces** are one contract many kinds implement (`environments/contract.ts:18-43`): the owner declares it
 (`<plugin>Plugin.interface`) and registers it (`thingInterface`); a kind declares `implements`; consumers hold through

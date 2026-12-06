@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API ([`target-api.md`](target-api.md)), items 1 to 227, newest last, with who decided
+The decisions behind the target API ([`target-api.md`](target-api.md)), items 1 to 226, newest last, with who decided
 and why. Later items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items marked
 RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. References to
 review notes and scratch files of the time are kept as names only; those files are not in the repo.
@@ -2491,69 +2491,81 @@ builds it.
      - **The built-ins' names changed in place once more,** the deploy starting from fresh data (no migrations for
        names, as 223); stored data changes bump their version again afterwards (data.md).
 
-## The prompt plugin's instructions built (ERNDL-1528, 2026-12-07)
+## Roles and making (ERNDL-1503, 2026-12-06, planned)
 
-225. DECIDED (Mario and Armin for no `language`; David for the rest, Mario reviews it on main; built with
-     [ERNDL-1528 Prompt: instructions](https://linear.app/earendil/issue/ERNDL-1528)): **instructions are one text that
-     people and agents read through one tick.** Amends the note "The prompt's language" (under "Not yet written anywhere
-     else") and 116, 170's (b) for instructions (skills' ticks stay), and 195's "people make ... instructions ... (a
-     project's ... Project rules too) in Settings".
-     - **The kind:** `p4.prompt.instructions` (`InstructionsKind`, ids `InstructionsId`), the prompt plugin's
-       (`plugins/prompt`), made by people; state `{ text }` with no length limit (`str()`), the method `set({ text })`,
-       input `{ text? }` (default `""`). No `language` field: the text goes to the agents as written.
-     - **One Read tick for people and agents** (`for: "all"`, gives `text`); Edit is people's only and gives `read` and
-       `set`. Defaults: Everyone here Read, agents Read; guests nothing. Rejected: 170(b)'s Read (people) beside Use
-       (agents), two ticks giving the same one member.
-     - **One prompt section:** instructions stack `all`; the worker gives one section, key `workspace_instructions`
-       (Durable reserves `instructions`): the line "Project specific instructions:", then each non-empty text as
-       `<instructions id="<thing id>" name="<escaped name>">…</instructions>`, nearest last; no section when no text is
-       left. A thing that goes away keeps its last text there until the harness gives the part again without it.
-     - **The page:** a Settings part only (the text; a text area with Save for Edit), no views.
-     - **Starter things (205):** every project comes with an empty "Project rules", `fixed: false`, made in the
-       project's own make commit: people rename, move or delete it as any thing. Coding comes with none: a fresh Pi
-       has no empty instructions; people make instructions above a project in Settings.
+225. DECIDED (Mario, 2026-12-03 to 06, in the roles play-through; [ERNDL-1503 Everything in a project isn't everything
+     in its sessions](https://linear.app/earendil/issue/ERNDL-1503); target §1, §8, §10, §11, §14, §18; planned until
+     the roles and making build lands): **roles replace per-thing tick rows as what people set.**
+     - **Problem:** giving group G every workspace tick at project P gave G nothing in P's sessions: workspace ticks
+       stopped at P, and a session's Send, Stop and Configure lived on its agent thing, made inside the session with
+       its kind's defaults.
+     - **Parties** are named only: persons (invited guests too), groups, a session's agents (`agent:S`, its main agent
+       and subagents). No Everyone here, no Agents row, no default rows.
+     - **Rungs:** Viewer < Participant < Editor < Admin, plus None (removed here); every row has one rung; plugin roles
+       (`plugin().role`) are extras on a row, read only by kinds that name them in a tick's `atLeast`.
+     - **Rows** sit at a place (hold there and below) or on a thing (that thing only; its place an inert crumb).
+       Presence is having a role. **Private** on a place stops rows from above; an Admin row from above still passes.
+     - **Rows the system writes:** `(Pi, owner, Admin)` with the owner flag (locked: the flag stays for Super Admin and
+       the control plugin), `(W or T, maker, Admin)` for a maker, `(S, agent:S, Editor)` when session S is made.
+     - **Who wins:** a party's own row decides over group rows farther up; a nearer group row can raise them, never
+       lower them below their own row; a group's None ends that group there and below; a person's None removes them
+       there and below; an Admin row from above passes None and Private (target §11, its table of ten cases). Rejected:
+       the nearest row wins (a team added as Viewers somewhere demotes its Editors), own row always wins (an invite
+       blocks every later group grant), the highest of all routes (nobody can be lowered).
+     - **A thing reached from below its link** (a thing linked at P seen from S below it): `max(min(roleAt(S),
+       Participant), roleAt(P))`: rows below the link let a party use and change it, never configure it (Mario,
+       2026-12-06: built so, in one place, as he expects to rework it).
+     - **Ticks stay inside kinds** (Chord contracts unchanged): each names the lowest rung that has it (`atLeast`) and
+       whom it can go to (`for`); a tick without `atLeast` is Admin's; Admin has every tick. The `Workspace` contract's
+       ticks hold below and are the same for every workspace kind: request Participant, link, rename, hide Editor, share
+       Admin; `present` (everyone present) and `make` (while `makes` offers anything, each kind's `make` deciding) stay
+       the internal ticks of 173. Workspace kinds declare no ticks and no rungs (Mario: "no", to a kind shifting a
+       rung for its places). The per-kind table: [ERNDL-1534 Audit every tick against the roles
+       model](https://linear.app/earendil/issue/ERNDL-1534) pass 1.
+     - **Agents follow people's rules.** A session's own agents are Editor of it (every Editor tick there). A setup
+       agent gets a named role above its session, which makes that session Private in the same commit. Agents holding
+       Send and Stop on other sessions, and the submit and route rules that go with it: [ERNDL-726
+       Agent-to-agent](https://linear.app/earendil/issue/ERNDL-726); in this build Send and Stop are people's ticks
+       (Participant). Talking without power is the conversations thing (item 15).
+     - **Features are the thing's state, not ticks:** which coding tools are on is the coding tools thing's `disabled`
+       (tool names), edited at Editor; "different here" is Override here (hide the one from above, make your own). A
+       thing's state is the same wherever it is linked.
+     - **Sources stay as 182 has them:** a role set by hand is `manual` (no one's to take back: removing a person keeps
+       the roles they set for others); a row also records `by`, who set it, read only by Share's "Why?" and by no
+       cleanup.
+     - **Sharing:** `setRole`, `unsetRole`, `setPrivate`, `invite` (target, role, uses, expiry, group), `revokeInvite`;
+       a guest is an ordinary person with a role (no flag, no cap; they see the people list). Share lists each link with
+       the people it brought ([ERNDL-1525](https://linear.app/earendil/issue/ERNDL-1525) moved into the build). The
+       people list and Share are one list, `ShareList` (`usePeople`).
+     - **Supersedes:** the default ticks (37, 100), Everyone here and the Agents row (11's parties, 106's routes and
+       "no precedence", now who wins), grants as tick rows (110's word, 112's table), the Who may cells and their three
+       ✕ meanings (146's and 147's ways of shutting someone out), management ticks to named parties only and the
+       management listing's Manage ticks holders (162, 164: now Share at Admin; the listing stays for Hide and Link),
+       the guest cap and the Guests group (186, 221), the share thing (28, 38, 103, 186's share levels), the owner route
+       (54, 78), workspace ticks not coming down (88), 186's accepted residual that a several-use link can't be revoked.
+     - **Left standing, read with roles:** 146's "a member no tick gives is there for everyone let in" (let in: a rung
+       that gives at least one tick on the thing); 162's workspace-managed group usable only in its subtree, its
+       members changed by Share holders of the managing workspace; 173's internal ticks; 182's sources; 186's and
+       220's redemption (redeem, then sign in; the inviter's note; the newcomer names themself), a redemption now
+       writing a role row; 219's outcome: every people list shows every owner, now through the owner's locked Admin
+       row at Pi (an Admin row passes Private), so an owner is a party with a row; 96's hidden names.
+     - **No migrations** (Mario, 2026-12-06: "too big of a change"): the access tables change in place; the landing
+       deploys with fresh data.
 
-## Tool names with `__` (2026-12-07)
-
-226. DECIDED (Mario, 2026-12-07, in conversation: "names and target-api.md can be changed. __ it is."; amends 120's
-     tool names): **a tool is named `<noun>__<verb>`** (`notes__list`, `models__list`, `tally__add`), not
-     `<noun>_<verb>`. Why: code mode reads a `.` as `__`, as it does for a kind's name and MCP's tools
-     (`mcp__github__get_me`), so `tools.notes.list()` reaches `notes__list`; with `_` only `api("notes.list")` found it.
-     The noun stays the plugin's name or what the tool works on, and the tool's code-mode namespace. The coding tools
-     keep Durable's names (`read`, `write`, `edit`, `bash`).
-
-## The prompt plugin's AGENTS.md files built (ERNDL-1529, 2026-12-07)
-
-227. DECIDED (David, 2026-12-07; Mario's and Armin's input on Discord for the switches and the two global files; Mario
-     reviews it on main; built with [ERNDL-1529 Prompt: AGENTS.md](https://linear.app/earendil/issue/ERNDL-1529)):
-     **the `AGENTS.md` files at the session's location reach the agent's prompt through a thing from above with three
-     switches.** Builds 14's "AGENTS.md from the location".
-     - **A thing, not always on (14):** `p4.prompt.agents-files` ("AGENTS.md files", `AgentsFilesKind`), the prompt
-       plugin's (`plugins/prompt`). The plugin's `one`, fixed in Pi (Mario: hidden or overridden in nested workspaces);
-       not removable: off is a switch, or the agents' Read unticked, in Pi or below.
-     - **Three switches, one thing** (Mario: "use global agents.md on the server machine, use global agents.md on
-       remote machine, use cwd agents.md"; Armin preferred separate pieces; David chose the switches): `serverGlobal`,
-       `machineGlobal`, `workingFolder`, all on by default. A turn is saved at once (`set` of some switches, the others
-       staying).
-     - **Overriding:** stacking `nearest`, as the coding tools: a nearer thing replaces Pi's for its subtree; `makers:
-       "people"` for those. "Override here" opens the make step prefilled from the nearest one above (all on where none
-       applies).
-     - **Ticks:** Read for people and agents (people see the switches, agents get the files), Edit for people (Read and
-       `set`). Defaults: Everyone here Read, agents Read.
-     - **Two global files** (Armin and Mario): the server's, read by the worker on its own machine; the hands', read
-       through the request's environment (`absolutePath("~…")` resolves on that machine). The hands' file is read only
-       when the hands are another machine: on This device it is the server's file, and `serverGlobal` alone decides.
-     - **Global files at `~/.pi/p4/AGENTS.md`, temporary:** no tool shares a global location (`~/.codex`,
-       `~/.config/opencode`, `~/.pi/agent`, ...), so p4 has its own. To move when p4 moves to XDG
-       ([ERNDL-1538](https://linear.app/earendil/issue/ERNDL-1538)), to what that issue decides.
-     - **The walk and the names:** from `/` down to the working folder, as pi; in each folder `AGENTS.override.md`, else
-       `AGENTS.md` (the override is Codex's and pi's, not the AGENTS.md spec's); no `CLAUDE.md`. A name that can't be
-       read gives way to the next; an empty file gives its folder nothing; a byte-order mark is dropped; a folder
-       reached twice on one machine is read once.
-     - **Format:** pi's `project_context` exactly: the line "Project-specific instructions and guidelines:", then each
-       file as `<project_instructions path="…">…</project_instructions>` (`path` not escaped, as pi), globals first,
-       nearest last; nothing said about precedence. No size limits, as pi.
-     - **Subagents:** the same rule from their own folder, once subagents exist
-       ([ERNDL-1266](https://linear.app/earendil/issue/ERNDL-1266)).
-     - **Read at every request, to revisit:** an edited file reaches the next request, but over remote hands every
-       request reads one file per folder level up to `/`; pi loads once per session (and on `/reload`).
+226. DECIDED (Mario, 2026-12-05 and 06; ERNDL-1503; target §3, §8, §18; planned): **making.**
+     - **Who may make:** `make: { atLeast, for? }` on the kind (people and agents with that rung at the place; `for:
+       "people"`: a person signs in, an agent asks with `thing_request`); no `make`: only its plugin makes it. Replaces
+       Make ticks (`@make:*`, 114), the Make column and `makers` (10). An agent still makes only kinds that give agents a
+       tick (168, standing); and 170 (a) still holds: the maker is Admin of what it made, so an agent holds what it made
+       wherever the kind gives agents a tick.
+     - **What may exist where** (Mario's names): `seed: { name, input }` (was `one`), `override: boolean` (was
+       `stacking: "nearest"`, 75), `linkable: boolean` (was `workspaces`); `fixed` and `leaf` stay; `madeIn` goes (a kind
+       can't know every place it fits); no `needs` (a kind looks for what it needs and fails gracefully without it).
+     - **Recipes stay:** an app's workspace kind is a make form in the app's terms plus `making`; Coding stays with its
+       coding tools, so Bash is opt-in by place (Mario, 2026-12-06). A kind owns its view (the project screen becomes
+       the project kind's view); apps read things, not kinds.
+     - **What a place offers:** "+ New" lists Recommended here (the `Recommended` registry: anyone contributes, keyed by
+       place kind and optional app) then More (everything allowed, searchable); "Override here" for an `override` kind
+       with one from above.
+     - **Also decided:** "Opens with" may name an app; starter things on the make request (`makeWorkspace({ ...,
+       things })`); a coordinator session made with a project comes later, with ERNDL-726.
