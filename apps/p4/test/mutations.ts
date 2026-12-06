@@ -7,6 +7,39 @@ import { type Mutation, mutate } from "./mutate.ts";
 /** The mutations, one per rule the design names. */
 const MUTATIONS: readonly Mutation[] = [
 	{
+		rule: "ERNDL-1331: the agent's session is its workspace's id, so the holding holds what it is given there",
+		file: "src/api/v1/test-harness.ts",
+		find: "const session = sessionOf(workspace);",
+		replace: "const session = sessionOf(pi);",
+		tests: ["test/test-harness.test.ts"],
+		fails: "1 counters held",
+	},
+	{
+		rule: "ERNDL-1331: the model answers with the steps `respond` set",
+		file: "src/api/v1/test-harness.ts",
+		find: "respond: (steps) => faux.setResponses([...steps]),",
+		replace: "respond: () => faux.setResponses([]),",
+		tests: ["test/test-harness.test.ts"],
+		fails: "the run is answered by the faux steps",
+	},
+	{
+		rule: "ERNDL-1331: a restart starts the next worker on the same store",
+		file: "src/api/v1/test-harness.ts",
+		find: 'const store: ChordStore = await openPrivateStore(join(dir, "store.sqlite"), context);',
+		replace:
+			'const store: ChordStore = await openPrivateStore(join(dir, "store-" + Date.now() + ".sqlite"), context);',
+		tests: ["test/test-harness.test.ts"],
+		fails: "the conversation resumes on the same store",
+	},
+	{
+		rule: "ERNDL-1331: a reload ships the server's current worker scripts",
+		file: "src/api/v1/test-harness.ts",
+		find: "const report = await worker.plugins.reload(worker.host, await scriptsNow(ctx), ctx);",
+		replace: "const report = { failed: [] };",
+		tests: ["test/test-harness.test.ts"],
+		fails: "the reload shipped the edit",
+	},
+	{
 		rule: "ERNDL-1523: person is put into each workspace `in` names",
 		file: "src/api/v1/test-people.ts",
 		find: "for (const workspace of workspaces) {",

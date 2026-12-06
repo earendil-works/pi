@@ -160,8 +160,7 @@ async function open(message: Start, parent: ReturnType<typeof ipcLink>, close: (
 	// Defined: the worker runs with `--expose-gc` (`WORKER_V8_FLAGS`).
 	const gc = globalThis.gc!;
 	const images = await createNodePiImages({ worker: false, onDropped: () => gc() });
-	const ending = workerEnding(message.session, close);
-	return {
+	return workerRuntime({
 		session: message.session,
 		host,
 		store,
@@ -170,6 +169,14 @@ async function open(message: Start, parent: ReturnType<typeof ipcLink>, close: (
 		images,
 		codemode: { worker: CODEMODE_WORKER },
 		close,
+	});
+}
+
+/** A session worker's process values for `values`, with its ending (`workerEnding`) stopping it by `values.close`. */
+export function workerRuntime(values: Omit<WorkerRuntime, "end" | "atEnd" | "ending">): WorkerRuntime {
+	const ending = workerEnding(values.session, values.close);
+	return {
+		...values,
 		end: ending.end,
 		atEnd: ending.atEnd,
 		get ending() {

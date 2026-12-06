@@ -1,0 +1,5 @@
+{
+	"name": "p4-test-harness-probe",
+	"private": true,
+	"type": "module"
+}

@@ -6,8 +6,8 @@
 // kind whose part gives a faux provider), and the test's facets. `reload` renews a plugin's facet object (its objects
 // restart, as after an edit); `stop` closes the worker and keeps its file, which a next world opens (`at`): a worker
 // restart.
-// Built-in plugins' tests run their parts in the real harness with it until ERNDL-1331 brings `testHarness` to
-// `/v1/testing`.
+// The harness's own runtime tests use it (stand-in held things and settings the test sets); a plugin's part with an
+// agent is tested with `testHarness` (`/v1/testing`).
 
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
