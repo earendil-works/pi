@@ -2314,7 +2314,7 @@ const S1 = ids.session("s1");
   `plugins/notes/test/worker.test.ts:147-169` does.
 - `runTool` calls `execute` and returns the output text: a tool that drops `structuredOutput` still passes it (the
   types require the schema, not the value). Only a script through code mode catches that:
-  `plugins/harness/test/codemode.test.ts:650-722`.
+  `plugins/harness/test/codemode.test.ts:652-723`.
 - Test with nothing held too (`[]`: no tools), and a hook by calling it ([a hook while
   held](#i-want-a-hook-while-my-kind-is-held-a-gate)).
 - A part needing a model's answer runs on a real server: [the next

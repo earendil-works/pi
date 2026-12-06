@@ -5,7 +5,6 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import "@earendil-works/p4/v1";
 import type { Api, Model } from "@earendil-works/p4/v1";
 import { createModels, fauxAssistantMessage, fauxProvider, type InterfaceHeld } from "@earendil-works/p4/v1/worker";
 import type { ModelProviderV1 } from "../contract.ts";

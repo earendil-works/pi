@@ -232,16 +232,17 @@ component and so stays out of `/v1`: a plugin's `contract.web.ts` declares its t
   `ThingRemoteContract`, base-internal).
 - **A short name** is `[a-z0-9][a-z0-9_-]*`: no `.`, `/` or `@`. So a name's package is everything before its last dot,
   and a package whose name is another's plus a dot declares none of the other's names.
-- **A name in a space plugins share is prefixed**, through `<plugin>Plugin.id(short)` where no method makes it:
-  besides the declared names above, a `contribute` object's name, a `ThingReferences` name, a page-state or
-  localStorage key, a list's screen id, a Durable extension's or signal's name, a telemetry counter's name, a
-  `PluginError`'s code. Where a shared space forbids `/` (a Durable signal's name, an address's path segment), the name
-  is written through `pathName` (`/` as `:`): `pathName(pollsPlugin.id("closed"))`.
-  **Stays short** what one plugin's own object scopes, or the model sees: ticks, members and events (their contract's),
-  table columns and index names (their table's), message keys (their namespace's), summary fields, the segments of a
-  view's piece; and tool names and code-mode namespaces, which model APIs limit to about `[a-zA-Z0-9_-]{1,64}`
-  (`notes_list`, `notes`): the harness reports their clashes; and `ServerCommands` names, which people type
-  (`p4 owner-link`): the registry reports a duplicate.
+- **A name in a space plugins share is prefixed**, through `<plugin>Plugin.id(short)` where no method makes it: besides
+  the declared names above, a `contribute` object's name, a `ThingReferences` name, a page-state or localStorage key, a
+  list's screen id, a Durable extension's or signal's name, a store owner's name (the harness's Durable storage,
+  `harnessPlugin.id("durable")`, whose tables are `<owner>:<table>` in the session's store), a telemetry counter's name,
+  a `PluginError`'s code. Where a shared space forbids `/` (a Durable signal's name, an address's path segment), the
+  name is written through `pathName` (`/` as `:`): `pathName(pollsPlugin.id("closed"))`. **Stays short** what one
+  plugin's own object scopes, or the model sees: ticks, members and events (their contract's), table columns and index
+  names (their table's), message keys (their namespace's), summary fields, the segments of a view's piece; and tool
+  names and code-mode namespaces, which model APIs limit to about `[a-zA-Z0-9_-]{1,64}` (`notes_list`, `notes`): the
+  harness reports their clashes; and `ServerCommands` names, which people type (`p4 owner-link`): the registry reports a
+  duplicate.
 - **The check is on declaring a name:** only package P declares `P.<short>`, one rule for every registration
   (`foreignName(plugin, name)`, the things layer's: `@bob/p4-coding-plus registers @earendil-works/p4-coding.app: not
   its package`): `thingServer`, `workspaceServer`, `thingInterface`, `serveSelections`, `serveMarks`, the views of

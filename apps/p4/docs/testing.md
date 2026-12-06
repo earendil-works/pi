@@ -138,7 +138,7 @@ afterEach(() => n.close());
   assert the tools it offers then. For a tool offered and then taken back, wait on `fn`'s third argument (`held[i].ref`)
   until the member is gone, then call (`plugins/notes/test/worker.test.ts:147-159`). A prompt section: call its
   `render` ([harness.md](harness.md)). In a real conversation with code mode: `giving`, then `extensionOf`
-  (`harness/agent-parts.ts`) in Durable (`plugins/harness/test/codemode.test.ts:650-722`;
+  (`harness/agent-parts.ts`) in Durable (`plugins/harness/test/codemode.test.ts:652-723`;
   its helpers `durableWith`, `askDurable`, `scriptResult` are private to that file: copy them). `harnessWorld` covers
   the runtime (the part called again as the holding changes, a reload, a restart) with stand-in `HeldThing`s only,
   so a section that reads a reference's values can't render there.

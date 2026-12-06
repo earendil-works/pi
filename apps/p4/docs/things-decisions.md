@@ -2426,7 +2426,8 @@ builds it.
        open question.
      - **Prefixed is every name in a space several plugins share** (the main session, 2026-12-06), through
        `<plugin>Plugin.id(short)` where no method makes it: `contribute` objects, `ThingReferences` names, page-state
-       and localStorage keys, list screen ids, Durable extension and signal names, telemetry counter names,
+       and localStorage keys, list screen ids, Durable extension and signal names, store owners (the harness's Durable
+       storage, `harnessPlugin.id("durable")`), telemetry counter names,
        `PluginError` codes; where the space forbids `/` (Durable signals, an address's segment) written through
        `pathName` (`/` as `:`).
        **Not prefixed:** what one plugin's own object scopes (ticks, members, events, columns, index names, message

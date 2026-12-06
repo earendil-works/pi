@@ -231,7 +231,7 @@ planned, below). A later `put` stays forever.
 ```ts
 // wrong: a routine
 await self.tx(async (tx) => tx.put(rows, { provider, ...change }), ctx);
-// right: update only what still exists (providers/model-provider-store.ts:196-200)
+// right: update only what still exists (providers/model-provider-store.ts:185-189)
 self.tx(async (tx) => {
 	if ((await tx.get(rows, { provider }))?.revision !== expectedRevision) return false;
 	tx.update(rows, { provider }, { ...change, revision: nextRevision });
