@@ -11,7 +11,7 @@
 import { BACKGROUND_CONTEXT, type PluginError, reportError, type WorkspaceId } from "@earendil-works/p4/v1";
 import { useHeld, useRegistry, useWatch } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo } from "react";
-import { type Advertised, advertisedKinds, pageBinding } from "./binding.ts";
+import { type Advertised, advertisedKinds, INTERFACE_MISMATCH, INTERFACE_VERSION, pageBinding } from "./binding.ts";
 import type { ThingInterface } from "./interface.ts";
 import type { InterfaceRef } from "./interface-ref.ts";
 import type { IdOf } from "./kind.ts";
@@ -79,8 +79,8 @@ const DENIED = { kind: "denied" } as const;
 /** The registrations a refusal was told for, per interface: each told once per registration of the kind. */
 const told = new WeakMap<ThingPage, Set<string>>();
 
-/** The refusals a holder reports: the ones naming a party to update; `uninstalled` and `not_on_this_host` aren't. */
-const REPORTED: ReadonlySet<string> = new Set(["interface_version", "interface_mismatch"]);
+/** The refusals a holder reports: the ones naming a party to update; `UNINSTALLED` and `NOT_ON_THIS_HOST` aren't. */
+const REPORTED: ReadonlySet<string> = new Set([INTERFACE_VERSION, INTERFACE_MISMATCH]);
 
 /** Reports `error` for holding a thing of `page`'s kind as `Interface`, once per registration and interface. */
 export function reportOnce(page: ThingPage, Interface: ThingInterface, error: PluginError): void {

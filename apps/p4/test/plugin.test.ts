@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { bool, int, obj, plugin, Server, str, type ViewId } from "@earendil-works/p4/v1";
+import { bool, int, type KindName, obj, plugin, Server, str, type ViewId } from "@earendil-works/p4/v1";
 import { plugin as webPlugin } from "@earendil-works/p4/v1/web";
 
 const polls = plugin("@acme/p4-polls");
@@ -30,6 +30,7 @@ describe("plugin's names", () => {
 			polls.view("results"),
 			polls.app("app"),
 			polls.entry("ballot-cast").kind,
+			polls.kindName("room"),
 			polls.id("x"),
 		];
 		assert.deepEqual(names, [
@@ -47,6 +48,7 @@ describe("plugin's names", () => {
 			"@acme/p4-polls.results",
 			"@acme/p4-polls.app",
 			"@acme/p4-polls.ballot-cast",
+			"@acme/p4-polls.room",
 			"@acme/p4-polls.x",
 		]);
 		assert.equal(polls.name, "@acme/p4-polls");
@@ -68,12 +70,13 @@ describe("plugin's names", () => {
 			const id: "@acme/p4-polls.poll" = polls.id("poll");
 			const kind: "@acme/p4-polls.poll" = polls.thing("poll", { version: 1, ticks: {} }).contract.name;
 			const view: ViewId = polls.view("results");
+			const kindName: KindName = polls.kindName("room");
 			const named: "@acme/p4-polls.results" = polls.view("results");
 			// @ts-expect-error another short name's type
 			const other: "@acme/p4-polls.other" = polls.view("results");
 			// @ts-expect-error a view id is a brand: plain text is none
 			const plain: ViewId = "@acme/p4-polls.results";
-			return [id, kind, view, named, other, plain];
+			return [id, kind, view, kindName, named, other, plain];
 		};
 		assert.equal(typeof _typed, "function");
 	});

@@ -2395,31 +2395,49 @@ builds it.
 ## Every declared name is `<package>.<name>` (ERNDL-1539, 2026-12-05)
 
 223. DECIDED (Mario, 2026-12-05, on the brief of [ERNDL-1539 Names: every declared name is `<package>.<name>`, checked
-     at registration](https://linear.app/earendil/issue/ERNDL-1539); planned, target §2 "Names"): **every name a plugin
-     declares is its `package.json` name, a dot and a short name, made only through `plugin("<package>")`.** Main's
-     hand-written prefixes (`notes.store`, `coding.pinned`) are checked by nothing, and a clash behaved three ways:
+     at registration](https://linear.app/earendil/issue/ERNDL-1539); target §2 "Names"): **every name a plugin
+     declares is its `package.json` name, a dot and a short name, made only through `plugin("<package>")`.** The
+     hand-written prefixes (`notes.store`, `coding.pinned`) were checked by nothing, and a clash behaved three ways:
      Chord refused the second plugin whole for a served name, a mark, view or app id, component, preference or route
      went silently to the first plugin by name, message namespaces merged.
      - **The package name, not a declared namespace:** no second name to manage. A package rename renames its stored
        data (accepted).
      - **`plugin()` alone:** `plugin("<package>")` makes every name (`.thing`, `.workspace`, `.interface`, `.local`,
-       `.remote`, `.registry`, `.table`, `.document`, `.job`, `.messages`, `.mark`, `.selection`, `.preference`,
-       `.view`, `.app`, `.component`, `.route`, `.entry`); `/v1` stops exporting the raw definers. The base keeps them
-       for its own names, which start with `p4.`, reserved.
-     - **The check is one fact:** every token `plugin()` makes carries its package, and a registration declaring a name
-       refuses a token whose package isn't the registering plugin's (a fork keeping the original's package name, a
-       typo in it). Contributing to a name another package declared (a translation catalog, an implementation of a
-       component token, an entry renderer, a registry entry) declares nothing and is not checked. The check lives in
-       p4's registrations: Chord's "served twice" already refuses a served name declared twice.
-     - **Not prefixed:** ticks, members, events, columns, index names, message keys, summary fields, the segments of a
-       view's piece, and tool names and code-mode namespaces, which the model sees and model APIs bound; the harness
-       reports their clashes.
+       `.remote`, `.registry`, `.table`, `.document`, `.job`, `.messages`, `.mark`, `.selection`, `.view`, `.app`,
+       `.route`, `.entry`, `.id`; `/v1/web`'s adds `.component`, a React component `/v1` can't hold; a preference is
+       named by the item that builds preferences); `/v1` exports no raw definer. The base keeps them for its own names,
+       which start with `p4.`, reserved. `.messages(catalog)` names the plugin's catalog by the package;
+       `.messages(catalog, short)` a second catalog of its own, `<package>.<short>`, for texts kept apart (the things
+       layer's page components, live-applied, beside the texts its base files read; the main session, 2026-12-06).
+     - **Each plugin's maker in its own `plugin.ts`,** `export const <plugin>Plugin = plugin("<package>")` (the main
+       session, 2026-12-06): `contract.ts` imports `messages.ts` for its ticks' labels, and both name things, so the
+       maker in either is an import cycle at load. The things layer's `defineThing` and `defineInterface` get Chord's
+       `remote` from `plugin()` (the layer can't import Chord, `/v1` no longer exports it), `/v1` giving the layer its
+       types only.
+     - **A short name is `[a-z0-9][a-z0-9_-]*`** (the main session, 2026-12-06): no `.`, `/` or `@`, so a name's
+       package is everything before its last dot, and the check is one function of the registering plugin's name and
+       the declared name (`foreignName(plugin, name)`). Two built-in short names held dots (`things.job.retry`,
+       `secrets.file.provisioner`) and lost them (`job-retry`, `file-provisioner`).
+     - **The check is one fact:** a registration declaring a name refuses one whose package isn't the registering
+       plugin's (a fork keeping the original's package name, a typo in it). Contributing to a name another package
+       declared (a translation catalog, an implementation of a component token, an entry renderer, a registry entry)
+       declares nothing and is not checked. The check lives in p4's registrations: Chord's "served twice" already
+       refuses a served name declared twice. Where it runs (at a facet's setup, or as a registry composes) is Mario's
+       open question.
+     - **Prefixed is every name in a space several plugins share** (the main session, 2026-12-06), through
+       `<plugin>Plugin.id(short)` where no method makes it: `contribute` objects, `ThingReferences` names, page-state
+       and localStorage keys, list screen ids, Durable extension names, telemetry counter names, `PluginError` codes.
+       **Not prefixed:** what one plugin's own object scopes (ticks, members, events, columns, index names, message
+       keys, summary fields, the segments of a view's piece), tool names and code-mode namespaces, which the model sees
+       and model APIs bound (the harness reports their clashes), and `ServerCommands` names, which people type at the
+       command line (the registry reports a duplicate).
      - **Addresses:** full ids in query values; inside a path segment `/` written `:` (`pathName`, `idOfPath` in
-       `/v1/web`); a plugin's HTTP routes under `/x/<package>/`. Rejected: short aliases in addresses (they bring the
-       clashes back). The view and app id pattern widens to Chord's name characters, which lose `~` (a Chord change:
-       `[a-z0-9@/._-]`), so a host's `~` delimiter (Super Admin's tab keys) never meets a name, and Chord's published
-       plugin files, which write a name's `/` as `~`, can't collide.
-     - **One step for every built-in:** all built-in names and the names their data stores (things-store rows' kinds,
-       tick rows' `@make:<kind>`, marks, Selection and preference names, Chord tables and documents) change in place
-       in one change, and the deploy that lands it starts from fresh data. Rejected (Mario, 2026-12-05): versioned
-       migrations with tests opening the old store for names.
+       `/v1/web`, the second checking against the brand's schema); a plugin's HTTP routes under `/x/<package>/`.
+       Rejected: short aliases in addresses (they bring the clashes back). The view and app id pattern widens to
+       Chord's name characters, which lose `~` (a Chord change: `[a-z0-9@/._-]`), so a host's `~` delimiter (Super
+       Admin's tab keys) never meets a name, and Chord's published plugin files, which write a name's `/` as `~`,
+       can't collide.
+     - **One step for every built-in:** all built-in names, their plugin-own brands and the names their data stores
+       (things-store rows' kinds, tick rows' `@make:<kind>`, marks, Selection and preference names, Chord tables and
+       documents) changed in place in one change, and the deploy that landed it started from fresh data. Rejected
+       (Mario, 2026-12-05): versioned migrations with tests opening the old store for names.
