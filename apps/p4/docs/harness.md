@@ -110,8 +110,8 @@ return {
 };
 ```
 
-Test a kind's section by calling its `render` with the fields it reads (`environments/test/worker.test.ts:160-166`);
-`harnessWorld` is only for runtime behaviour ([testing.md](testing.md)):
+Test a kind's section by calling its `render` with the fields it reads (`environments/test/worker.test.ts:160-166`),
+or as the model gets it with `testHarness`'s `sections` ([testing.md](testing.md), "The part with an agent"):
 
 ```ts
 section.render({ conversationId: conversation as ConversationId, env } as never, context);
