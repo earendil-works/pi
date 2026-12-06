@@ -6,7 +6,7 @@
 // app's New project sheet uses the same form (`ProjectForm`) with its own fields before it (the name) and its own
 // submit (Make, held while its make is out).
 
-import { Button, Dropdown, Field, Input, Stack } from "@earendil-works/elanor-react";
+import { Button, Dropdown, Field, Fieldset, Input, Stack } from "@earendil-works/elanor-react";
 import type { FolderPath, MachineId, ModelChoice, WorkspaceId } from "@earendil-works/p4/v1";
 import { type MakeProps, ModelPicker, useMachines, useMessages, useNewSessionModels } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useState } from "react";
@@ -91,10 +91,10 @@ export function ProjectForm({
 					/>
 					{folder.startsWith("/") ? null : <Field.Description>{t("fullPath")}</Field.Description>}
 				</Field.Root>
-				<Field.Root>
-					<Field.Label>{t("model")}</Field.Label>
+				<Fieldset.Root>
+					<Fieldset.Legend>{t("model")}</Fieldset.Legend>
 					<ModelPicker models={models} onChange={setModel} value={model ?? defaults?.model ?? null} />
-				</Field.Root>
+				</Fieldset.Root>
 				<Dropdown.Root items={items} onValueChange={pick} value={picked?.machine ?? THIS_DEVICE}>
 					<Dropdown.Label>{t("machine")}</Dropdown.Label>
 					<Dropdown.Trigger data-coding-machine="" data-coding-machine-gone={gone ? "" : undefined}>

@@ -451,6 +451,59 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				});
 			});
 
+			// ERNDL-1545 round 1, Astra must 2: picking the chosen model again wrote it again, and a refusal named a
+			// thinking level.
+			it("the model shown, picked again, sends nothing", async () => {
+				const provider = await testModelProvider(
+					w.world.page.server,
+					{ workspace: w.world.team, by: w.world.page.as as Person },
+					context,
+				);
+				await w.tick(w.world.party, "configure", true);
+				await w.show();
+				const b = w.world.page.browser;
+				const trigger = "[data-composer-footer] [data-providers-model-trigger]";
+				const tall = (selector: string) =>
+					b.evaluate<boolean>(
+						`document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().height >= 48`,
+					);
+				try {
+					await b.click(trigger);
+					await b.click('[data-providers-models] [data-providers-model="faux-thinking"]');
+					await modelBecomes(w.world, w.agent, {
+						provider,
+						model: ids.model("faux-thinking"),
+						thinking: "medium",
+					});
+					// A phone's touch targets in the footer: at least 48 px tall (page.md).
+					await b.wait(`document.querySelector("[data-composer-footer] [data-providers-thinking]") !== null`);
+					if (look.viewport.phone) {
+						assert.equal(await tall(trigger), true, "the model trigger's touch target");
+						assert.equal(await tall("[data-composer-footer] [data-providers-thinking]"), true, "the level's");
+					}
+					// From here every frame naming the model is held: the first held is the first write after this.
+					await gateFrames(w.world.page, '"faux-thinking"');
+					await b.click(trigger);
+					await b.click('[data-providers-models] [data-providers-model="faux-thinking"]');
+					await b.wait(`document.querySelector("[data-providers-models]") === null`);
+					await b.click("[data-composer-footer] [data-providers-thinking]");
+					await b.click('[data-providers-levels] [data-providers-level="high"]');
+					await gatedFrames(w.world.page);
+					assert.equal(
+						await b.evaluate(
+							`new TextDecoder().decode(new Uint8Array(window.gate.held[0][2])).includes('"high"')`,
+						),
+						true,
+						"the reselected model sent no write before the level's",
+					);
+					await releaseFrames(w.world.page);
+					await modelBecomes(w.world, w.agent, { provider, model: ids.model("faux-thinking"), thinking: "high" });
+					assert.equal(await w.world.gone('[data-composer] [data-notice="negative"]'), true);
+				} finally {
+					await w.world.store((store, ctx) => store.unlink({ workspace: w.world.team, thing: provider }, ctx));
+				}
+			});
+
 			// Astra, round 2 (must 3): two refused sends came back in the reverse order.
 			it("refused sends come back in the order they were sent, before what was written since", async () => {
 				await w.show("&controlled=1");

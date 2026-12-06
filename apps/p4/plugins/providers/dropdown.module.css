@@ -110,6 +110,14 @@
 	background: var(--semantic-color-background-fill-secondary-active);
 }
 
+/* A phone's touch targets: each item at least the page's minimum tall (page.md, "Phone and desktop"); the list's gap
+   keeps two items' areas apart. */
+@media (width < 48rem) {
+	.item {
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
+}
+
 /* The selected item's check mark, at the end; every item keeps its room, so text does not move. */
 .check {
 	box-sizing: content-box;

@@ -1,24 +1,26 @@
 // The model picker (target §18; its token `ModelPicker` in `/v1/web`), the one wherever a model is chosen, in Ramiz's
-// look from p3's max-roam: two ghost triggers, the model ("Claude Sonnet (Anthropic)") and, for a reasoning model or
-// one not offered, the thinking level. The model's list is a search over the models grouped by model provider
-// (`model-list.ts`), a check at the end of the chosen one; on a wide viewport a popover, on a phone a full-screen sheet
-// (Back closes it first). The thinking level's list is a popover at both widths. A model picked keeps the level, a level
-// keeps the model. Without `onChange` the choice is plain text; while `models` is `undefined`, a skeleton; a `value`
-// no longer offered shows marked (with no models at all, as plain text); no models and no choice: the no-models line.
-// The model trigger owns its sheet, so the sheet and its history entry go with it when nothing is left to pick.
+// look from p3's max-roam: a group of two triggers named for themselves, the model ("Claude Sonnet (Anthropic)") and,
+// for a reasoning model or one not offered, the thinking level; field triggers in a form, ghost ones in a toolbar (the
+// composer's footer). The model's list is a search over the models grouped by model provider (`model-list.ts`), a check
+// at the end of the chosen one; on a wide viewport a popover, on a phone a full-screen sheet (Back closes it first). The
+// thinking level's list is a popover at both widths. A model picked keeps the level, a level keeps the model; picking
+// the choice there is changes nothing. Without `onChange` the choice is plain text; while `models` is `undefined`, a
+// skeleton; a `value` no longer offered shows marked (with no models at all, as plain text); no models and no choice:
+// the no-models line. The model trigger owns its sheet, so the sheet and its history entry go with it when nothing is
+// left to pick.
 
 import { Dropdown, SearchableDropdown, Skeleton, Text } from "@earendil-works/elanor-react";
 import { type ModelChoice, THINKING_LEVELS } from "@earendil-works/p4/v1";
 import { SheetFrame, useMessages, useNarrowViewport, usePopup, useSheet, WarningIcon } from "@earendil-works/p4/v1/web";
-import { useMemo, useState } from "react";
+import { memo, type ReactNode, useMemo, useState } from "react";
 import type { ModelInfo, ProviderRows } from "./contract.ts";
-import type { ModelPickerProps } from "./contract.web.ts";
+import type { ModelPickerProps, ModelPickerVariant } from "./contract.web.ts";
 import * as Look from "./dropdown.tsx";
 import { messages } from "./messages.ts";
 import {
 	groupedModels,
-	isSearch,
 	type ListedModel,
+	listedProviders,
 	type ModelGroup,
 	rankedModels,
 	recentProviders,
@@ -26,6 +28,7 @@ import {
 } from "./model-list.ts";
 import styles from "./model-picker.module.css";
 import { useReturnFocus, useReturnFocusAfter } from "./return-focus.ts";
+import { searchWords } from "./search.ts";
 import * as Search from "./searchable-dropdown.tsx";
 
 /** A thinking level (the harness's). */
@@ -38,13 +41,13 @@ const DEFAULT_LEVEL: ThinkingLevel = "medium";
 type Chosen = { readonly providerName: string; readonly model: ModelInfo };
 
 /** The picker: see the file's head (the component behind `ModelPicker`'s token). */
-export function ModelPickerView({ models, value, onChange, returnFocus }: ModelPickerProps) {
+export function ModelPickerView({ models, value, onChange, returnFocus, variant = "field" }: ModelPickerProps) {
 	const { t } = useMessages(messages);
 	if (models === undefined) {
 		return (
-			<span className={styles.picker} data-providers-picker="loading">
+			<Group state="loading" variant={variant}>
 				<Skeleton>{t("loadingModels")}</Skeleton>
-			</span>
+			</Group>
 		);
 	}
 	// No models (no providers, or providers whose accounts offer none): an empty choice says so; a choice made still
@@ -54,21 +57,55 @@ export function ModelPickerView({ models, value, onChange, returnFocus }: ModelP
 	const chosen = value === null ? undefined : find(models, value);
 	if (onChange === undefined || !offered) {
 		return (
-			<span className={styles.picker} data-providers-picker="read">
+			<Group state="read" variant={variant}>
 				<span className={styles.model}>
-					<ModelLabel chosen={chosen} value={value} />
+					<ModelLabel chosen={chosen} none={t("noModel")} value={value} />
 				</span>
 				{value !== null && levelsShown(chosen) ? <span className={styles.thinking}>{value.thinking}</span> : null}
-			</span>
+			</Group>
 		);
 	}
 	return (
-		<span className={styles.picker} data-providers-picker="pick">
-			<PickModel chosen={chosen} models={models} onChange={onChange} returnFocus={returnFocus} value={value} />
+		<Group state="pick" variant={variant}>
+			<PickModel
+				chosen={chosen}
+				models={models}
+				onChange={onChange}
+				returnFocus={returnFocus}
+				value={value}
+				variant={variant}
+			/>
 			{value !== null && levelsShown(chosen) ? (
-				<PickLevel onChange={onChange} returnFocus={returnFocus} value={value} />
+				<PickLevel onChange={onChange} returnFocus={returnFocus} value={value} variant={variant} />
 			) : null}
-		</span>
+		</Group>
+	);
+}
+
+/**
+ * The picker's group (a `fieldset`), named "Model": its controls carry their own names (model, thinking level, search),
+ * so a caller captions it and never wraps it as a field's one control (a field would lend both triggers its id and
+ * label).
+ */
+function Group({
+	state,
+	variant,
+	children,
+}: {
+	readonly state: "loading" | "read" | "pick";
+	readonly variant: ModelPickerVariant;
+	readonly children: ReactNode;
+}) {
+	const { t } = useMessages(messages);
+	return (
+		<fieldset
+			aria-label={t("model")}
+			className={styles.picker}
+			data-providers-picker={state}
+			data-providers-variant={variant}
+		>
+			{children}
+		</fieldset>
 	);
 }
 
@@ -84,10 +121,18 @@ function levelsShown(chosen: Chosen | undefined): boolean {
 	return chosen === undefined || chosen.model.reasoning;
 }
 
-/** The model's text: its name and its provider's, "Choose a model", or the id of a model not offered, marked. */
-function ModelLabel({ value, chosen }: { readonly value: ModelChoice | null; readonly chosen: Chosen | undefined }) {
+/** The model's text: its name and its provider's, `none` for no choice, or the id of a model not offered, marked. */
+function ModelLabel({
+	value,
+	chosen,
+	none,
+}: {
+	readonly value: ModelChoice | null;
+	readonly chosen: Chosen | undefined;
+	readonly none: string;
+}) {
 	const { t } = useMessages(messages);
-	if (value === null) return <span className={styles.modelName}>{t("chooseModel")}</span>;
+	if (value === null) return <span className={styles.modelName}>{none}</span>;
 	if (chosen === undefined) {
 		return (
 			<span className={styles.modelLabel} data-providers-gone="">
@@ -105,6 +150,13 @@ function ModelLabel({ value, chosen }: { readonly value: ModelChoice | null; rea
 	);
 }
 
+/** Elanor's trigger variant and density for the picker's: a form's field, or a toolbar's compact ghost. */
+function triggerLook(variant: ModelPickerVariant) {
+	return variant === "ghost"
+		? ({ variant: "ghost", density: "compact" } as const)
+		: ({ variant: "default", density: "default" } as const);
+}
+
 /** The model picker's sheet on a phone. */
 const MODELS_SHEET = "models";
 
@@ -119,12 +171,14 @@ function PickModel({
 	chosen,
 	onChange,
 	returnFocus,
+	variant,
 }: {
 	readonly models: readonly ProviderRows[];
 	readonly value: ModelChoice | null;
 	readonly chosen: Chosen | undefined;
 	readonly onChange: (choice: ModelChoice) => void;
 	readonly returnFocus: (() => void) | undefined;
+	readonly variant: ModelPickerVariant;
 }) {
 	const { t } = useMessages(messages);
 	const narrow = useNarrowViewport();
@@ -134,10 +188,13 @@ function PickModel({
 	const sheetOpen = sheet.isOpen(MODELS_SHEET);
 	useReturnFocusAfter(sheetOpen, returnFocus);
 	const { root, shown, opened } = useModelList(models, value, (next) => {
-		onChange({ provider: next.provider, model: next.info.model, thinking: value?.thinking ?? DEFAULT_LEVEL });
+		// The model chosen already, picked again, only closes the list: nothing changes, nothing is written.
+		const same = value !== null && value.provider === next.provider && value.model === next.info.model;
+		if (!same)
+			onChange({ provider: next.provider, model: next.info.model, thinking: value?.thinking ?? DEFAULT_LEVEL });
 		usedProvider(next.provider);
 		if (sheet.isOpen(MODELS_SHEET)) sheet.close();
-		focus.picked(t("pickedModel", next.info.name, next.providerName));
+		if (!same) focus.picked(t("pickedModel", next.info.name, next.providerName));
 	});
 	// An open sheet stays a sheet across a rotation: its entry is in the history, so Back must find it shown.
 	const inSheet = narrow || sheetOpen;
@@ -158,14 +215,14 @@ function PickModel({
 				}}
 			>
 				<SearchableDropdown.Trigger
+					{...triggerLook(variant)}
 					aria-label={t("model")}
 					className={styles.model}
 					data-providers-model-trigger=""
-					density="compact"
 					ref={focus.trigger}
-					variant="ghost"
 				>
-					<ModelLabel chosen={chosen} value={value} />
+					<ModelLabel chosen={chosen} none={t("chooseModel")} value={value} />
+					{variant === "field" ? <SearchableDropdown.Icon /> : null}
 				</SearchableDropdown.Trigger>
 				{inSheet ? null : (
 					<SearchableDropdown.Portal>
@@ -211,8 +268,9 @@ type Shown = {
 
 /**
  * The model list's state: `root`, the props both of its roots share (the trigger's, and on a phone the sheet's), which
- * hand a pick to `picked`; `shown`, what the list shows; `opened`, called as a list opens: it starts with an empty
- * search, the providers ordered by the device's latest picks.
+ * hand a pick to `picked` (Base UI's, also of the model selected already); `shown`, what the list shows; `opened`, called as a list
+ * opens: it starts with an empty search, the providers ordered by the device's latest picks. The rows' words are
+ * folded once per change of `models`; a keystroke folds only the query.
  */
 function useModelList(
 	models: readonly ProviderRows[],
@@ -222,11 +280,13 @@ function useModelList(
 	const [query, setQuery] = useState("");
 	// Read from the device's storage when a list opens, not on every render.
 	const [recent, setRecent] = useState(recentProviders);
+	const listed = useMemo(() => listedProviders(models), [models]);
 	const current = value?.provider;
-	const groups = useMemo(() => groupedModels(models, recent, current), [models, recent, current]);
+	const groups = useMemo(() => groupedModels(listed, recent, current), [listed, recent, current]);
 	const all = useMemo(() => groups.flatMap((group) => group.models), [groups]);
-	const searching = isSearch(query);
-	const found = useMemo(() => (searching ? rankedModels(groups, query) : all), [searching, groups, query, all]);
+	const typed = useMemo(() => searchWords(query), [query]);
+	const searching = typed.length > 0;
+	const found = useMemo(() => (searching ? rankedModels(groups, typed) : all), [searching, groups, typed, all]);
 	const selected = useMemo(
 		() =>
 			value === null
@@ -276,21 +336,12 @@ function ModelList({ groups, found, searching }: Shown) {
 			<Search.Empty>{t("noneFound")}</Search.Empty>
 			<Search.List>
 				{searching
-					? found.map((each) => (
-							<Search.Item data-providers-model={each.info.model} key={each.key} value={each}>
-								{each.info.name}
-								<span className={styles.provider}>{each.providerName}</span>
-								<Look.ItemCheck />
-							</Search.Item>
-						))
+					? found.map((each) => <ModelRow key={each.key} model={each} provider={each.providerName} />)
 					: groups.map((group) => (
 							<SearchableDropdown.Group data-providers-group={group.provider} key={group.provider}>
 								<SearchableDropdown.GroupLabel>{group.providerName}</SearchableDropdown.GroupLabel>
 								{group.models.map((each) => (
-									<Search.Item data-providers-model={each.info.model} key={each.key} value={each}>
-										{each.info.name}
-										<Look.ItemCheck />
-									</Search.Item>
+									<ModelRow key={each.key} model={each} />
 								))}
 							</SearchableDropdown.Group>
 						))}
@@ -299,15 +350,37 @@ function ModelList({ groups, found, searching }: Shown) {
 	);
 }
 
-/** The thinking level's trigger and list, a popover at both widths. */
+/**
+ * A model's row: its name, its provider's name after it where given (a search's results), the check. Memoized: its
+ * model is the same object for as long as the rows are, so a keystroke renders only the rows that came or went.
+ */
+const ModelRow = memo(function ModelRow({
+	model,
+	provider,
+}: {
+	readonly model: ListedModel;
+	readonly provider?: string;
+}) {
+	return (
+		<Search.Item data-providers-model={model.info.model} value={model}>
+			{model.info.name}
+			{provider === undefined ? null : <span className={styles.provider}>{provider}</span>}
+			<Look.ItemCheck />
+		</Search.Item>
+	);
+});
+
+/** The thinking level's trigger and list, a popover at both widths; the level there is, picked again, changes nothing. */
 function PickLevel({
 	value,
 	onChange,
 	returnFocus,
+	variant,
 }: {
 	readonly value: ModelChoice;
 	readonly onChange: (choice: ModelChoice) => void;
 	readonly returnFocus: (() => void) | undefined;
+	readonly variant: ModelPickerVariant;
 }) {
 	const { t } = useMessages(messages);
 	const popup = usePopup();
@@ -321,20 +394,20 @@ function PickLevel({
 				if (!open) focus.closed(details.reason);
 			}}
 			onValueChange={(next) => {
-				if (next === null) return;
+				if (next === null || next === value.thinking) return;
 				onChange({ ...value, thinking: next });
 				focus.picked(t("pickedLevel", next));
 			}}
 		>
 			<Dropdown.Trigger
+				{...triggerLook(variant)}
 				aria-label={t("thinkingLevel")}
 				className={styles.thinking}
 				data-providers-thinking=""
-				density="compact"
 				ref={focus.trigger}
-				variant="ghost"
 			>
 				<Dropdown.Value />
+				{variant === "field" ? <Dropdown.Icon /> : null}
 			</Dropdown.Trigger>
 			<Dropdown.Portal>
 				<Look.Positioner>

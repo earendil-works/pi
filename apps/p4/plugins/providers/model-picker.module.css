@@ -1,11 +1,16 @@
 /*
  * The model picker's triggers and texts (`model-picker.tsx`; the lists' look is `dropdown.module.css`). The two
- * triggers sit in one row as wide as their values; where the row is too narrow for both (a phone's composer), the
- * model's name gives way first, cut short, and the thinking level, one short word, keeps its width.
+ * triggers sit in one row; where the row is too narrow for both (a phone's composer), the model's name gives way first,
+ * cut short, and the thinking level, one short word, keeps its width. Ghost triggers are as wide as their values; field
+ * triggers fill the form's row, the level's as wide as its value.
  */
 
+/* A `fieldset` (the picker's group) without a fieldset's own border, margin and padding. */
 .picker {
 	display: inline-flex;
+	margin: 0;
+	border: 0;
+	padding: 0;
 	flex: 0 1 auto;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
@@ -49,6 +54,27 @@
 
 .thinking {
 	flex: none;
+}
+
+.picker[data-providers-variant="field"] {
+	display: flex;
+	inline-size: 100%;
+}
+
+.picker[data-providers-variant="field"] .model {
+	flex: 1 1 auto;
+}
+
+.picker[data-providers-variant="field"] .thinking {
+	inline-size: auto;
+}
+
+/* A phone's touch targets: each trigger at least the page's minimum tall (page.md, "Phone and desktop"). */
+@media (width < 48rem) {
+	.picker[data-providers-picker="pick"] .model,
+	.picker[data-providers-picker="pick"] .thinking {
+		min-block-size: var(--semantic-dimension-size-x-large);
+	}
 }
 
 /* The phone's sheet: the search stays on top, the list takes the rest of the frame's body and scrolls under it. */

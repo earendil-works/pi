@@ -21,9 +21,12 @@ import {
 /** The plugin's names on the page: its component tokens. */
 const providersWeb = plugin("@earendil-works/p4-providers");
 
+/** The model picker's triggers: Elanor's field triggers for a form, compact ghost ones for a toolbar. */
+export type ModelPickerVariant = "field" | "ghost";
+
 /**
- * What the picker takes: the model providers' rows (`undefined` while loading), the choice, how to change it, and where
- * the focus goes once a list closes.
+ * What the picker takes: the model providers' rows (`undefined` while loading), the choice, how to change it, where the
+ * focus goes once a list closes, and its triggers' look.
  */
 export type ModelPickerProps = {
 	readonly models: readonly ProviderRows[] | undefined;
@@ -31,15 +34,19 @@ export type ModelPickerProps = {
 	/** Without it the choice is plain text. */
 	readonly onChange?: (choice: ModelChoice) => void;
 	/**
-	 * Where the focus goes when a list closes (a pick, Escape, its trigger) instead of the trigger, the pick announced
-	 * there (a composer's text; give it only off a touch screen, where focusing a text raises the keyboard).
+	 * Where the focus goes when a list closes (a pick, Escape, its trigger) instead of the trigger, the new value
+	 * announced from the trigger (a composer's text; give it only off a touch screen, where focusing a text raises the
+	 * keyboard).
 	 */
 	readonly returnFocus?: () => void;
+	/** `"field"` (the default) in a form, `"ghost"` in a toolbar (the composer's footer). */
+	readonly variant?: ModelPickerVariant;
 };
 
 /**
- * The model picker (`model-picker.tsx`): the model and its thinking level, each a ghost trigger opening a list, the
- * models searched and grouped by model provider.
+ * The model picker (`model-picker.tsx`): a group named "Model" of the model and its thinking level, each a trigger
+ * naming itself and opening a list, the models searched and grouped by model provider. A caller captions it; it is
+ * never a field's one control.
  */
 export const ModelPicker = providersWeb.component<ModelPickerProps>("model-picker");
 

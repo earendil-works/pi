@@ -31,6 +31,7 @@ describe("the pick shown", () => {
 describe("what a pick names when refused", () => {
 	it("another level for the shown model is a level pick; another model, or none shown, a model pick", () => {
 		assert.equal(levelPicked(A, { ...A, thinking: "low" }), true, "a level for the shown model is a level pick");
+		assert.equal(levelPicked(A, { ...A }), false, "the same choice is no level pick");
 		assert.equal(levelPicked(A, B), false);
 		assert.equal(levelPicked(A, { ...A, provider: ids.thing("q", ModelProviderV1) }), false);
 		assert.equal(levelPicked(null, A), false);

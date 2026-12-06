@@ -1,12 +1,14 @@
 // The model picker in a browser (`model-picker.tsx`; target §18), at both widths, light and dark, on a page of
-// pickers in every state (`test/plugins/providers-picker`): two ghost triggers, the model and, for a reasoning model,
-// the thinking level; the model's list a popover on a wide viewport and a full-screen sheet on a phone, with its exact
+// pickers in every state (`test/plugins/providers-picker`): a group of two triggers named for themselves (field ones
+// in a form, ghost ones in a toolbar), the model and, for a reasoning model, the thinking level, with ids of their own; the model's list a popover on a wide viewport and a full-screen sheet on a phone, with its exact
 // history moves (a phone sheet one push, closed by a pick or Back; a popover none, closed when the page traverses);
 // the groups in order (the one in use, then the nearest first); a ranked search with each model's provider, Enter
 // taking the first; a check on the chosen row only, never Elanor's radio indicator; a model picked keeps the level, a
-// level keeps the model; read-only as plain text; a skeleton while loading; the no-models line; a value no longer
+// level keeps the model; the choice there is, picked again, changes nothing; read-only as plain text ("No model
+// chosen" without one); a skeleton while loading; the no-models line; a value no longer
 // offered marked, also with no models at all (plain text then); `returnFocus` taking the focus after a pick and after
-// Escape, at once (a key typed as the popover closes lands there).
+// Escape, at once (a key typed as the popover closes lands there); in a make form Escape and Enter stay in the picker;
+// a phone's triggers and rows 48 px touch targets.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -39,6 +41,21 @@ async function moved(page: OpenedPage, since: number, calls: readonly HistoryMov
 	const moves = await historyMoves(page);
 	assert.deepEqual(moves.slice(since), calls, flow);
 	return moves.length;
+}
+
+/** The parts of Chromium's accessibility tree the cases read: each node's role, name and value. */
+type AxTree = {
+	readonly nodes: readonly {
+		readonly role?: { readonly value: string };
+		readonly name?: { readonly value: string };
+		readonly value?: { readonly value: string };
+	}[];
+};
+
+/** The page's accessibility tree, as Chromium computes it. */
+async function axTree(page: OpenedPage): Promise<AxTree> {
+	// DevTools' answer, its shape as the protocol documents it.
+	return (await page.browser.call("Accessibility.getFullAXTree")) as AxTree;
 }
 
 /** The picker page as Ann, at `look`, its history recorded. */
@@ -95,8 +112,21 @@ describe("the model picker", { skip: BROWSER_SKIP }, () => {
 					await browser.evaluate(`document.querySelector('[data-picker="gone-none"] button') === null`),
 					true,
 				);
-				// Nothing chosen: the model's trigger asks, and there is no level to set.
+				// Nothing chosen, read-only: says so; one to choose with asks, and there is no level to set.
+				assert.equal(await browser.text(`[data-picker="read-none"]`), "No model chosen");
 				assert.equal(await browser.text(MODEL), "Choose a model");
+				// A form's picker draws Elanor's field triggers; the toolbar look, ghost ones.
+				assert.equal(
+					await browser.evaluate(`document.querySelector('${MODEL}').dataset.variant`),
+					"default",
+					"a form's field trigger",
+				);
+				assert.equal(
+					await browser.evaluate(
+						`document.querySelector('[data-picker="focus"] [data-providers-model-trigger]').dataset.variant`,
+					),
+					"ghost",
+				);
 				assert.equal(await browser.evaluate(`document.querySelector(${JSON.stringify(LEVEL)}) === null`), true);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
@@ -173,6 +203,19 @@ describe("the model picker", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(`document.querySelector('${LEVEL}').getAttribute("aria-expanded") === "false"`);
 				moves = await moved(page, moves, [], "a level picked");
 				assert.equal(await browser.text(LEVEL), "high");
+				// The level there is, picked again, changes nothing.
+				const changes = await browser.text("[data-changes]");
+				await browser.click(LEVEL);
+				await browser.click(`[data-providers-levels] [data-providers-level="high"]`);
+				await browser.wait(`document.querySelector('${LEVEL}').getAttribute("aria-expanded") === "false"`);
+				// The model there is, picked again, closes the list and changes nothing (Astra's reselect, round 1).
+				moves = (await historyMoves(page)).length;
+				await browser.click(MODEL);
+				await browser.click(`${MODELS} [data-providers-model="sonnet"]`);
+				await browser.wait(`document.querySelector(${JSON.stringify(MODELS)}) === null`);
+				moves = await moved(page, moves, phone ? ["pushState", "traverseTo"] : [], "the model picked again");
+				assert.equal(await browser.text("[data-changes]"), changes, "a reselect reported no change");
+				assert.equal(await browser.evaluate(CHOICE), "a/sonnet/high");
 				// A model without reasoning keeps the level, and hides it.
 				await browser.click(MODEL);
 				await browser.click(`${MODELS} [data-providers-model="haiku"]`);
@@ -211,6 +254,87 @@ describe("the model picker", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 
+		// ERNDL-1545 round 1, Astra must 1: in a form both triggers took the field's id and its label "Model".
+		it(`the picker names its own controls, with ids of their own (${name})`, async () => {
+			const page = await pickerPage(look);
+			const { browser } = page;
+			try {
+				await browser.click(MODEL);
+				await browser.click(`${MODELS} [data-providers-model="sonnet"]`);
+				await browser.wait(
+					`${CHOICE} === "a/sonnet/medium" && document.querySelector(${JSON.stringify(MODELS)}) === null`,
+				);
+				await browser.wait(seen(LEVEL));
+				const ids = await browser.evaluate<string[]>(
+					`[${JSON.stringify(MODEL)}, ${JSON.stringify(LEVEL)}].map((s) => document.querySelector(s).id)`,
+				);
+				assert.notEqual(ids[0], ids[1], "the triggers' ids");
+				const tree = await axTree(page);
+				const named = (value: string) =>
+					tree.nodes.find((node) => node.role?.value === "combobox" && node.value?.value === value)?.name?.value;
+				assert.equal(named("Claude Sonnet (Anthropic)"), "Model", "the model trigger's name");
+				assert.equal(named("medium"), "Thinking level", "the level trigger's name");
+				assert.equal(
+					tree.nodes.some((node) => node.role?.value === "group" && node.name?.value === "Model"),
+					true,
+					"the picker's group",
+				);
+				await browser.click(MODEL);
+				await browser.wait(seen(SEARCH));
+				assert.equal(
+					await browser.evaluate(
+						`document.querySelector(${JSON.stringify(SEARCH)}).getAttribute("aria-labelledby")`,
+					),
+					null,
+				);
+				const search = await axTree(page);
+				assert.equal(
+					search.nodes.some((node) => node.role?.value === "combobox" && node.name?.value === "Search models"),
+					true,
+					"the search's name",
+				);
+				assert.deepEqual(browser.errors, []);
+				assert.deepEqual(page.server.errors, []);
+			} finally {
+				await page.close(context);
+			}
+		});
+
+		// ERNDL-1545 round 1, Astra's nested probe: the picker's keys stay in the picker inside a make form.
+		it(`in a make form, Escape dismisses only the list and Enter picks without submitting (${name})`, async () => {
+			const page = await pickerPage(look);
+			const { browser } = page;
+			const model = "[data-make-form] [data-providers-model-trigger]";
+			const level = "[data-make-form] [data-providers-thinking]";
+			try {
+				await browser.click("[data-open-form]");
+				await browser.click(model);
+				await browser.wait(seen(SEARCH));
+				await browser.type(SEARCH, "claude");
+				await browser.escape();
+				await browser.wait(`document.querySelector(${JSON.stringify(MODELS)}) === null`);
+				assert.equal(await browser.evaluate(seen(model)), true, "Escape in the search left the form");
+				await browser.click(model);
+				await browser.click(`${MODELS} [data-providers-model="sonnet"]`);
+				await browser.wait(seen(level));
+				await browser.click(level);
+				await browser.wait(seen('[data-providers-levels] [data-providers-level="high"]'));
+				await browser.escape();
+				await browser.wait(`document.querySelector('${level}').getAttribute("aria-expanded") === "false"`);
+				assert.equal(await browser.evaluate(seen(model)), true, "Escape in the levels left the form");
+				await browser.click(model);
+				await browser.wait(seen(SEARCH));
+				await browser.type(SEARCH, "haiku");
+				await browser.enter();
+				await browser.wait(`${CHOICE} === "a/haiku/medium"`);
+				assert.equal(await browser.evaluate(seen(model)), true, "Enter in the search left the form");
+				assert.deepEqual(browser.errors, []);
+				assert.deepEqual(page.server.errors, []);
+			} finally {
+				await page.close(context);
+			}
+		});
+
 		it(`returnFocus takes the focus after a pick and after Escape (${name})`, async () => {
 			const page = await pickerPage(look);
 			const { browser } = page;
@@ -238,6 +362,41 @@ describe("the model picker", { skip: BROWSER_SKIP }, () => {
 				}
 				await browser.wait(`document.querySelector(${JSON.stringify(MODELS)}) === null`);
 				await browser.wait(inText);
+				assert.deepEqual(browser.errors, []);
+				assert.deepEqual(page.server.errors, []);
+			} finally {
+				await page.close(context);
+			}
+		});
+	}
+
+	// ERNDL-1545 round 1, Astra must 3: on a phone the triggers were 26 px tall and the rows 32 px.
+	for (const look of LOOKS.filter((each) => each.viewport === PHONE)) {
+		it(`a phone's triggers and rows are 48 px touch targets (${look.colorScheme})`, async () => {
+			const page = await pickerPage(look);
+			const { browser } = page;
+			// The element's height (its layout's, not scaled by a popup's opening), and whether the points 23 px above and
+			// below its centre still hit it.
+			const target = (selector: string) =>
+				browser.evaluate<{ height: number; hits: boolean[] }>(
+					`(() => { const e = document.querySelector(${JSON.stringify(selector)}), r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; return { height: e.offsetHeight, hits: [-23, 0, 23].map((d) => e.contains(document.elementFromPoint(x, y + d))) }; })()`,
+				);
+			const touchable = async (selector: string, what: string) => {
+				const { height, hits } = await target(selector);
+				assert.ok(height >= 48, `${what}: ${height} px tall`);
+				assert.deepEqual(hits, [true, true, true], `${what}: hit across its height`);
+			};
+			try {
+				await touchable(MODEL, "the model trigger");
+				await browser.click(MODEL);
+				await browser.settled(`${MODELS} [data-providers-model="sonnet"]`);
+				await touchable(`${MODELS} [data-providers-model="sonnet"]`, "a model row");
+				await browser.click(`${MODELS} [data-providers-model="sonnet"]`);
+				await browser.wait(seen(LEVEL));
+				await touchable(LEVEL, "the level trigger");
+				await browser.click(LEVEL);
+				await browser.settled('[data-providers-levels] [data-providers-level="high"]');
+				await touchable('[data-providers-levels] [data-providers-level="high"]', "a level row");
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {

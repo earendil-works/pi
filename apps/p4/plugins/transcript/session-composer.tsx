@@ -106,8 +106,8 @@ function Wired(props: SessionComposerProps & { readonly model: ConversationModel
 }
 
 /**
- * `ModelPicker` in the composer's footer: inside `Composer.Root`, so a pick or a close puts the focus back in its text
- * at the caret; not on a touch screen, where that would raise the keyboard.
+ * `ModelPicker` in the composer's footer, a toolbar's ghost triggers: inside `Composer.Root`, so a pick or a close puts
+ * the focus back in its text at the caret; not on a touch screen, where that would raise the keyboard.
  */
 function FooterPicker(props: {
 	readonly models: readonly ProviderRows[] | undefined;
@@ -123,6 +123,7 @@ function FooterPicker(props: {
 			onChange={props.onChange}
 			returnFocus={touch ? undefined : returnFocus}
 			value={props.value}
+			variant="ghost"
 		/>
 	);
 }

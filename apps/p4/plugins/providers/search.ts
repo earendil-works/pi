@@ -1,6 +1,7 @@
 // Searching models by name (`SessionModels.list` on the server, the model picker and the Settings part on the page):
 // each word of the query a prefix of a word of the provider's name, the model's name or its id, folded as names are.
-// Plain functions: every host imports them; the model picker ranks by the same words (`model-list.ts`).
+// Plain functions: every host imports them; the model picker matches by the same rule and ranks on top of it
+// (`model-list.ts`).
 
 import type { ModelInfo, ProviderRows } from "./contract.ts";
 
@@ -11,7 +12,9 @@ export function filtered(rows: readonly ProviderRows[], query: string | undefine
 	const result: ProviderRows[] = [];
 	for (const row of rows) {
 		const provider = searchWords(row.providerName);
-		const models = row.models.filter((model) => matches(words, provider, model));
+		const models = row.models.filter((model) =>
+			matches(words, provider, searchWords(model.name), searchWords(model.model)),
+		);
 		if (models.length > 0) result.push({ ...row, models });
 	}
 	return result;
@@ -26,13 +29,25 @@ export function filteredModels(
 	const words = searchWords(query);
 	if (words.length === 0) return models;
 	const provider = searchWords(providerName);
-	return models.filter((model) => matches(words, provider, model));
+	return models.filter((model) => matches(words, provider, searchWords(model.name), searchWords(model.model)));
 }
 
-/** Whether every one of `words` prefixes a word of the provider's (`provider`) or of the model's name or id. */
-function matches(words: readonly string[], provider: readonly string[], model: ModelInfo): boolean {
-	const own = [...provider, ...searchWords(model.name), ...searchWords(model.model)];
-	return words.every((word) => own.some((candidate) => candidate.startsWith(word)));
+/**
+ * Whether every one of `typed` prefixes a word of the provider's name (`provider`), the model's name (`name`) or its
+ * id (`id`), each given as `searchWords` folds it.
+ */
+export function matches(
+	typed: readonly string[],
+	provider: readonly string[],
+	name: readonly string[],
+	id: readonly string[],
+): boolean {
+	return typed.every((word) => startsOne(word, provider) || startsOne(word, name) || startsOne(word, id));
+}
+
+/** Whether `word` prefixes one of `words`. */
+export function startsOne(word: string, words: readonly string[]): boolean {
+	return words.some((each) => each.startsWith(word));
 }
 
 /**

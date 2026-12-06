@@ -1,6 +1,7 @@
 // A conversation's model choice as the composer's `ModelPicker` shows it (Ramiz's model choice in p3's max-roam): a
 // pick shows at once, before the server takes it; if refused, the previous choice shows again and a notice above the
-// field says why, naming the model or the thinking level picked.
+// field says why, naming the thinking level when only it changed, else the model. The picker never hands over the
+// choice it shows (`ModelPicker`: picked again, it changes nothing).
 
 import { BACKGROUND_CONTEXT, type Context, type ModelChoice, type ProviderRows } from "@earendil-works/p4/v1";
 import { useErrorText, useMessages } from "@earendil-works/p4/v1/web";
@@ -100,9 +101,14 @@ export function shownPick(pending: Pending | undefined, saved: ModelChoice | nul
 	return pending?.over.some((each) => sameChoice(saved, each)) ? pending : undefined;
 }
 
-/** Whether `next` picks only another thinking level for the model `current` names. */
+/** Whether `next` picks only another thinking level for the model `current` names: the model the same, the level not. */
 export function levelPicked(current: ModelChoice | null, next: ModelChoice): boolean {
-	return current !== null && current.provider === next.provider && current.model === next.model;
+	return (
+		current !== null &&
+		current.provider === next.provider &&
+		current.model === next.model &&
+		current.thinking !== next.thinking
+	);
 }
 
 /** The name of the model `choice` names among `models`, else its id (a model no longer offered). */

@@ -1,8 +1,8 @@
 // Elanor's `Dropdown` parts in Ramiz's look (p3's max-roam), for the model picker's thinking level: a popup on a
 // surface with a border, its list scrolling with padding around the items, the highlights of an item on that surface,
 // and `ItemCheck`, a check at the end of the chosen item in place of Elanor's `ItemIndicator` (a radio frame). The
-// trigger is Elanor's own (`variant="ghost"`); every other part is used as Elanor has it. `searchable-dropdown.tsx`
-// shares the scroll area, the offset, the check and the class joining.
+// trigger is Elanor's own; every other part is used as Elanor has it. `searchable-dropdown.tsx` shares the scroll area,
+// the offset and the check. The parts set their own classes: the picker passes none.
 
 import {
 	Dropdown,
@@ -16,15 +16,6 @@ import { CheckIcon } from "@earendil-works/p4/v1/web";
 import type { ReactNode } from "react";
 import styles from "./dropdown.module.css";
 
-/** A Base UI part's class: a name, or a function of the part's state. */
-type ClassName<State> = string | ((state: State) => string | undefined) | undefined;
-
-/** The part's own class joined with the caller's, which Base UI may give as a function of the part's state. */
-export function withClass<State>(own: string | undefined, className: ClassName<State>): ClassName<State> {
-	if (typeof className === "function") return (state) => [own, className(state)].filter(Boolean).join(" ");
-	return [own, className].filter(Boolean).join(" ") || undefined;
-}
-
 /** The space between a trigger and its popup, in pixels: `semantic.dimension.space.gap.x-small`. */
 export const POPUP_OFFSET = 4;
 
@@ -37,8 +28,8 @@ export function Positioner({ sideOffset = POPUP_OFFSET, ...props }: DropdownPosi
  * Elanor's `Dropdown.Popup` on a surface with a border, which sets it off from the page in the dark scheme too; at least
  * a readable width whatever the trigger's, and no taller than a short list.
  */
-export function Popup({ className, ...props }: DropdownPopupProps) {
-	return <Dropdown.Popup {...props} className={withClass(styles.popup, className)} />;
+export function Popup(props: Omit<DropdownPopupProps, "className">) {
+	return <Dropdown.Popup {...props} className={styles.popup} />;
 }
 
 /**
@@ -61,17 +52,17 @@ export function ListScrollArea({ children }: { readonly children: ReactNode }) {
 }
 
 /** Elanor's `Dropdown.List` in a `ListScrollArea`, with padding around the items. */
-export function List({ className, ...props }: DropdownListProps) {
+export function List(props: Omit<DropdownListProps, "className">) {
 	return (
 		<ListScrollArea>
-			<Dropdown.List {...props} className={withClass(styles.list, className)} />
+			<Dropdown.List {...props} className={styles.list} />
 		</ListScrollArea>
 	);
 }
 
 /** Elanor's `Dropdown.Item`, with the highlights of an item on the popup's surface. */
-export function Item({ className, ...props }: DropdownItemProps) {
-	return <Dropdown.Item {...props} className={withClass(styles.item, className)} />;
+export function Item(props: Omit<DropdownItemProps, "className">) {
+	return <Dropdown.Item {...props} className={styles.item} />;
 }
 
 /**

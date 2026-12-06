@@ -41,6 +41,7 @@ export const messages = providersPlugin.messages({
 		model: "Model",
 		loadingModels: "Loading models",
 		chooseModel: "Choose a model",
+		noModel: "No model chosen",
 		search: "Search models",
 		noneFound: "No model matches.",
 		notAvailable: "Not available here",

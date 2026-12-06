@@ -12,6 +12,7 @@ import {
 	Button,
 	Dropdown,
 	Field,
+	Fieldset,
 	Input,
 	SelectionControlAndLabel,
 	Stack,
@@ -170,8 +171,8 @@ function DefaultsForm({
 			}}
 		>
 			<Stack gap="small">
-				<Field.Root>
-					<Field.Label>{t("model")}</Field.Label>
+				<Fieldset.Root>
+					<Fieldset.Legend>{t("model")}</Fieldset.Legend>
 					<Stack align="center" direction="row" gap="xSmall" wrap="wrap">
 						<ModelPicker
 							models={models}
@@ -189,7 +190,7 @@ function DefaultsForm({
 							</Button>
 						)}
 					</Stack>
-				</Field.Root>
+				</Fieldset.Root>
 				<Dropdown.Root
 					disabled={readOnly}
 					items={items}

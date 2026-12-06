@@ -158,12 +158,19 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a refused level pick is named as a level",
 		file: `${T}/model-choice.ts`,
-		find: "return current !== null && current.provider === next.provider && current.model === next.model;",
-		replace: "return false;",
+		find: "current.model === next.model &&\n\t\tcurrent.thinking !== next.thinking",
+		replace: "false",
 		tests: [`${T}/test/model-choice.test.ts`],
 		fails: "a level for the shown model is a level pick",
 	},
-
+	{
+		rule: "a refusal names a level only when the level changed",
+		file: `${T}/model-choice.ts`,
+		find: " &&\n\t\tcurrent.thinking !== next.thinking",
+		replace: "",
+		tests: [`${T}/test/model-choice.test.ts`],
+		fails: "the same choice is no level pick",
+	},
 	{
 		rule: "refused sends come back in the order they were sent",
 		file: `${T}/draft.ts`,
@@ -204,7 +211,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/composer.test.ts`],
 		fails: "an edited refused send became the person's text",
 	},
-
 	{
 		rule: "on a touch screen Enter adds a line",
 		file: `${T}/composer.tsx`,
@@ -213,7 +219,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/composer.test.ts`],
 		fails: "Enter sent nothing on a phone",
 	},
-
 	{
 		rule: "only a lone picture is drawn at its own shape",
 		file: `${T}/rows/images.tsx`,
