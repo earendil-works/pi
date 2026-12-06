@@ -1,4 +1,4 @@
-// The last apply's record (`@earendil-works/p4-control.plugins`' `lastApply`), kept in the data directory
+// The last apply's record (`ControlPlugins`' `lastApply`), kept in the data directory
 // (`server/last-apply.json`) so it outlives whoever asked for the apply and a restart: read once at the start (the next
 // apply's number continues from it), written after each apply to a temporary file renamed over it, one write after
 // another in the order of the records' numbers, so a record is never replaced by an older one.
@@ -13,7 +13,7 @@ import { FollowedValue } from "./followed-value.ts";
 export class ApplyRecords {
 	readonly #file: string;
 	readonly #report: (error: unknown) => void;
-	/** What `@earendil-works/p4-control.plugins` follows: the last record, `null` before the first. */
+	/** What `ControlPlugins` follows: the last record, `null` before the first. */
 	readonly followed: FollowedValue<ApplyRecord | null>;
 	/** The number the last record took (0 before the first). */
 	#seq: number;
@@ -43,7 +43,7 @@ export class ApplyRecords {
 	}
 
 	/**
-	 * Takes `record` as the last one: `@earendil-works/p4-control.plugins` gets it at once, its file after the writes
+	 * Takes `record` as the last one: `ControlPlugins` gets it at once, its file after the writes
 	 * before it.
 	 */
 	record(record: ApplyRecord): void {

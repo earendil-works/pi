@@ -458,15 +458,15 @@ export class World {
 		const { workspace, person, kinds } = source;
 		const frame = { viewer: { kind: "person", person } as const, under: workspace };
 		const shape: ViewShape = { rows: { kind: "kinds", kinds: [...kinds] }, depth: "below", sort: [] };
-		// Its name keys the view with its kinds, after a `:` and joined by `,`, which no name holds: no registered Selection
-		// (a `<package>.<short>`) and no other kind set shares it.
+		// Its name keys the view with its kinds, after a `:` and joined by `,`, which no name holds: no registered
+		// Selection (a `<package>.<short>`) and no other kind set shares it.
 		return this.views.attachBuilt(`${DESCENDANTS_VIEW}:${kinds.join(",")}`, shape, frame, observer, this.#context);
 	}
 
 	/**
-	 * Attaches `observer` to whether `workspace` (`""`: Pi) is on a path to where `asker` is present (`Workspace`'s inert
-	 * admission, `presence-paths.ts`): answers it now, and tells each change in the commit that made it; `undefined`
-	 * once closed.
+	 * Attaches `observer` to whether `workspace` (`""`: Pi) is on a path to where `asker` is present (`Workspace`'s
+	 * inert admission, `presence-paths.ts`): answers it now, and tells each change in the commit that made it;
+	 * `undefined` once closed.
 	 */
 	async attachOnPath(
 		workspace: WorkspaceId,
@@ -563,20 +563,20 @@ export class World {
 
 	/**
 	 * What the computed lists read (`list-rows.ts`): the access rules with the memos, the caches, the kinds now, and
-	 * the count of a picker's reads (`things.picker.reads`).
+	 * the count of a picker's reads (`PICKER_READS`).
 	 */
 	listReads(): ListReads {
 		return { rules: this.rules, c: this.c, kinds: this.#kinds, pickerRead: this.#pickerRead };
 	}
 
-	/** Counts one person, group or session line a picker read (`things.picker.reads`). */
+	/** Counts one person, group or session line a picker read (`PICKER_READS`). */
 	readonly #pickerRead = (): void => {
 		this.#context.telemetry.metrics?.counter(PICKER_READS).add(1);
 	};
 
 	/**
 	 * A page of the agents a picker offers (`agentsPage`, read now, not live) from `after`; `undefined` once closed.
-	 * Each session line read counted (`things.picker.reads`).
+	 * Each session line read counted (`PICKER_READS`).
 	 */
 	agents(source: AgentsSource, after: PickCursor | undefined, count: number): Picked | undefined {
 		if (!this.open) return undefined;
@@ -665,7 +665,7 @@ export class World {
 	 * Follows adopted commit `commit` (the store's `self.subscribeCommit`: once per commit, with every cache it
 	 * changed, inside the commit's publication, before its transaction resolves): drops the memos its rows invalidate,
 	 * asks the `Gives` and group views they reach (each told only a changed value) and settles the views, so
-	 * every frame it causes is the commit's. Timed as the World's own work (`things.world.apply`).
+	 * every frame it causes is the commit's. Timed as the World's own work (`WORLD_APPLY`).
 	 */
 	apply(commit: CommitChanges): void {
 		if (this.#closed) return;
@@ -852,14 +852,14 @@ export class World {
 		for (const [list, keys] of patches) this.#patchList(list, keys);
 	}
 
-	/** Asks `list` again (counted: `things.world.lists`), filing the parties it shows anew. */
+	/** Asks `list` again (counted: `WORLD_LISTS`), filing the parties it shows anew. */
 	#askList(list: AskedSource): void {
 		this.#context.telemetry.metrics?.counter(WORLD_LISTS).add(1);
 		list.ask(this.#context);
 		this.#show(list);
 	}
 
-	/** Patches `keys` in `list` (counted: `things.world.patches`), filing anew only whether it shows each of them. */
+	/** Patches `keys` in `list` (counted: `WORLD_PATCHES`), filing anew only whether it shows each of them. */
 	#patchList(list: AskedSource, keys: ReadonlySet<RowKey>): void {
 		this.#context.telemetry.metrics?.counter(WORLD_PATCHES).add(1);
 		list.patch(keys, this.#context);
@@ -1268,8 +1268,8 @@ export class World {
 	}
 
 	/**
-	 * What workspace `workspace` ends up with: from its memo, else computed from its parent's and its entries, memoized where
-	 * it is asked again (`#keeps`).
+	 * What workspace `workspace` ends up with: from its memo, else computed from its parent's and its entries, memoized
+	 * where it is asked again (`#keeps`).
 	 */
 	#accessOf(workspace: WorkspaceId): WorkspaceAccess {
 		const memo = this.#memos.get(workspace);

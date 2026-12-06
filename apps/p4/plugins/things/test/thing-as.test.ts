@@ -1,15 +1,15 @@
 // Holding a thing through an interface on the server (`thing-as.ts`, target §7): `thingAs(self, I)` holds the real
 // object of the thing's kind (from the caller's answer), at the newest version the server binds that implemented exactly
 // the requested interface identity, typed as the interface; an older consumer binds an older served version and reads
-// through its mappings; a refused version is skipped; a kind not installed (`uninstalled`), one implementing no such
-// version (`interface_version`) and one implementing another copy of it (`interface_mismatch`) are told apart, the last
+// through its mappings; a refused version is skipped; a kind not installed (`UNINSTALLED`), one implementing no such
+// version (`INTERFACE_VERSION`) and one implementing another copy of it (`INTERFACE_MISMATCH`) are told apart, the last
 // two reported once per holder and kind registration; the selection works on identities, never version numbers (a
 // rollback, the same wire shape with other audiences); the owner's history is what kinds are compared with: a kind its
 // owner contradicts implements nothing in the kinds' view, the answers and the interface's Make offers alike, and it
 // is reported, as is a kind implementing only an older version; an owner older than a kind contradicts nothing. The
 // page's binding (`pageBinding`, what `useThingAs` selects with): the newest version both the server binds and the
-// page knows, with the page's handle; `not_on_this_host` without the kind's page facet or for a version only another
-// build has, `uninstalled` and `interface_version` from the server's side first; a changed advertisement selects again
+// page knows, with the page's handle; `NOT_ON_THIS_HOST` without the kind's page facet or for a version only another
+// build has, `UNINSTALLED` and `INTERFACE_VERSION` from the server's side first; a changed advertisement selects again
 // (no match refuses, a match keeps the handle); separate builds whose fifth versions differ bind their shared fourth.
 // The page reports a refusal naming a party to update once per kind registration and interface, and what it told goes
 // with the registration (garbage).
@@ -284,7 +284,7 @@ describe("against the owner's history", () => {
 	/** An owner whose version 1 is another copy. */
 	const OtherOwner = testNames.interface("probe", { version: 1, ticks: { see: { label: label("see") } } });
 
-	it("refuses a consumer of a version neither owner nor kind has with `interface_version`, not `interface_mismatch`", async (t) => {
+	it("refuses a consumer of a version neither owner nor kind has with `INTERFACE_VERSION`, not `INTERFACE_MISMATCH`", async (t) => {
 		const { hold } = await boxes(t, Probe2, boxPlugin(BoxV1));
 		await w!.reload("test-probe", context, ownerOf(Probe1));
 		assert.equal(await refusal(() => hold(() => null)), "@earendil-works/p4-things.interface-version");
@@ -384,7 +384,7 @@ describe("selection by identities (pure)", () => {
 		assert.equal(cut.kind === "refused" ? cut.error.code : "bound", "@earendil-works/p4-things.interface-version");
 	});
 
-	it("refuses the same version with another fingerprint (another copy): `interface_mismatch`", () => {
+	it("refuses the same version with another fingerprint (another copy): `INTERFACE_MISMATCH`", () => {
 		const other = { ...Probe1.identity, fingerprint: "other" };
 		const refusedCopy = selectBinding(other, ids.kind("test.box"), item([v1, v2]), undefined);
 		assert.equal(
@@ -444,7 +444,7 @@ describe("the page's binding (pure)", () => {
 		assert.equal(handle(older), BoxV2.info.versions[0]!.contract);
 	});
 
-	it("refuses `not_on_this_host` without the kind's page facet, and for a version only another build has", () => {
+	it("refuses `NOT_ON_THIS_HOST` without the kind's page facet, and for a version only another build has", () => {
 		const both = advertised(BoxV2.info);
 		const unloaded = pageBinding(Probe2.identity, ids.kind("test.box"), undefined, both);
 		assert.equal(code(unloaded), "@earendil-works/p4-things.not-on-this-host");
@@ -461,7 +461,7 @@ describe("the page's binding (pure)", () => {
 		);
 	});
 
-	it("tells `uninstalled` and `interface_version` apart: the server's refusals come first", () => {
+	it("tells `UNINSTALLED` and `INTERFACE_VERSION` apart: the server's refusals come first", () => {
 		const none = pageBinding(Probe2.identity, ids.kind("test.box"), BoxV2.info.versions, advertised());
 		assert.equal(code(none), "@earendil-works/p4-things.uninstalled");
 		// The server at v1 binds no v2 consumer: the party to update is named, though this page knows v2.

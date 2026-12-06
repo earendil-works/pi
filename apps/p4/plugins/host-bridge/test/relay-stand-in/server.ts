@@ -7,7 +7,7 @@
 // bridge's `test/` folder, which no build reads and no release ships; only the run that copies it into a Pi's user root
 // loads it.
 
-import { contribute, defineFacet } from "@earendil-works/p4/v1";
+import { contribute, defineFacet, plugin } from "@earendil-works/p4/v1";
 import { Http, ServerRuntime } from "@earendil-works/p4/v1/server";
 import { RelayMark } from "./admission.ts";
 import { readConfig } from "./config.ts";
@@ -15,7 +15,7 @@ import { keepLink } from "./link.ts";
 import { serveSignIn } from "./sign-in.ts";
 
 export default defineFacet((host) => {
-	contribute(host, "relay-stand-in", (self) => {
+	contribute(host, plugin("@earendil-works/p4-relay-stand-in").id("relay"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		const mark = new RelayMark();
 		self.contribute(Http, { relays: [mark.relay] });

@@ -6,10 +6,11 @@ import { constants, type NodeGCPerformanceDetail, type PerformanceEntry, Perform
 import { constant, contribute, defineFacet, type Writable } from "@earendil-works/p4/v1";
 import { CodemodeSandbox, WorkerBusy, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { Probe } from "./contract.ts";
+import { probePlugin } from "./plugin.ts";
 
 export default defineFacet((host) => {
 	let busy: Writable<number> | undefined;
-	contribute(host, "probe.busy", (self) => {
+	contribute(host, probePlugin.id("busy"), (self) => {
 		busy = self.writable(0);
 		self.contribute(WorkerBusy, busy);
 	});

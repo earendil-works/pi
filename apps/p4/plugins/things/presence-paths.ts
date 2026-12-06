@@ -2,7 +2,7 @@
 // where the asker is present (a person, a session's agent). A workspace on such a path where they aren't present
 // themselves is held inert: `Workspace` admits them with fewer members, and a children list shows it toward their
 // presence. Built from the asker's member rows (`members.byParty` over their party keys) where they are present, and
-// those workspaces' lines up to the root: O(memberships x depth), counted (`things.world.paths`). Kept while held (an
+// those workspaces' lines up to the root: O(memberships x depth), counted (`WORLD_PATHS`). Kept while held (an
 // admission's source, a children view of the asker) and built again whenever a commit can change it
 // (`list-watches.ts`: a member or switch row of their parties, their groups, a line moved, gone or made private),
 // inside the commit, before the views settle: what a view and an admission read of it is the commit's.

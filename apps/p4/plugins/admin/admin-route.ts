@@ -1,9 +1,9 @@
 // Super Admin's piece of the address (target §21, "Super Admin"): after `-`, the focused tab's key and its face, then
 // the hosted view's own piece; or, on a phone, a tree level. A tab is keyed by its target only (`w.<ws>`,
 // `t.<ws>.<thing>`, `p.<ws>.<person>`, `g.<ws>.<group>`, or `plugins`), so View | Settings or another view keeps the
-// tab; its face (`~v.<viewId>`, the id through `pathName`, or `~settings`) is written once it is resolved. A key without a face (typed, or just
-// opened) is the tab with its face to resolve, which Super Admin writes in place. A phone tree level is
-// `w.<ws>~tree`. Anything else is malformed: the host falls back to no tab with a replace.
+// tab; its face (`~v.<viewId>`, the id through `pathName`, or `~settings`) is written once it is resolved. A key
+// without a face (typed, or just opened) is the tab with its face to resolve, which Super Admin writes in place. A
+// phone tree level is `w.<ws>~tree`. Anything else is malformed: the host falls back to no tab with a replace.
 
 import { type GroupId, type PersonId, type ThingId, ViewId, type WorkspaceId } from "@earendil-works/p4/v1";
 import { idOfPath, type PaneId, pathName, type RouteShape, type Target } from "@earendil-works/p4/v1/web";

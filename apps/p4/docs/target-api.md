@@ -29,7 +29,7 @@ needs to look one up.
 Contents:
 1. The model in one page
 2. A plugin: files, facets, imports
-3. Things: `defineThing`
+3. Things: `<plugin>Plugin.thing`
 4. A thing's server side: `thingServer` and the plugin's store
 5. A thing's page side: `thingPage`
 6. A thing's harness part: `thingHarness`, behind code mode
@@ -64,9 +64,9 @@ The words, the hosts, and the three rules everything else builds on.
 | Word | What it is |
 |---|---|
 | **thing** | anything people and agents use: a notebook, a login, a machine, a session's agent, a workspace |
-| **kind** | what a thing is: its state, methods and ticks, declared once with `defineThing`. Its members and ticks are one Chord contract (`Kind.contract`) with one version; the things layer adds who the ticks are for, default ticks, makers and the make input |
+| **kind** | what a thing is: its state, methods and ticks, declared once with `<plugin>Plugin.thing`. Its members and ticks are one Chord contract (`Kind.contract`) with one version; the things layer adds who the ticks are for, default ticks, makers and the make input |
 | **interface** | a contract many kinds implement, each from its own plugin (`@earendil-works/p4-environments.machine`: this device, an SSH host); a consumer holds a thing through the interface without naming its kind (section 7) |
-| **workspace** | a place: it holds things (linked in it), people (put in it) and, unless its workspace kind is a leaf, workspaces. Its **workspace kind** (`defineWorkspace`: a session, a project, the coding app) says what it is (section 8) |
+| **workspace** | a place: it holds things (linked in it), people (put in it) and, unless its workspace kind is a leaf, workspaces. Its **workspace kind** (`<plugin>Plugin.workspace`: a session, a project, the coding app) says what it is (section 8) |
 | **link** | a thing is linked in one or more workspaces. What is linked above shows below, unless hidden there |
 | **party** | whom a tick is given to: everyone here, the agents, a person, a group, one session's agent |
 | **tick** | one thing a thing grants a party in a workspace: a permission or a contribution (section 3). It gives members (methods, state, events) and other ticks, or nothing (a tick of its own); declared in the kind's Chord contract |
@@ -173,7 +173,7 @@ schema, refused by TypeScript where another brand belongs. Each is a type and a 
 - **One place makes each:** the things layer's make (a `ThingId`, a workspace's `WorkspaceId`; `makeThing` answers
   `IdOf<typeof Kind>`; a session's workspace is a `SessionId` through `sessionOf`), the people writes (`PersonId`,
   `GroupId`), each key function (`partyKey`, `callerKeyOf`, `sourceKey`, `itemKey`, `managedByKey`, `conversationKey`,
-  `linkKey`) and its parser, `plugin(...)`'s `thing`, `workspace` and `interface` (`Kind.name`), the page's address
+  `linkKey`) and its parser, `plugin(...)`'s `thing`, `workspace`, `interface` and `kindName` (`Kind.name`, a `KindName`), the page's address
   parser, `plugin(...)`'s `view` and `app`, and `idOfPath` for an id in a segment (`ViewId`), `epochNow()` (the
   clock; `epochPlus(at, ms)` a time and a span, `epochOf(ms)` an outside library's ms, rounded; `NO_TIME` none),
   `PI_WORKSPACE` (`""`: Pi, whatever its id: `Workspace { workspace: PI_WORKSPACE }`), and in tests `ids`
@@ -327,7 +327,7 @@ Facets are found by file name: `server.ts`, `web.tsx` and `worker.ts`, each with
 
 ---
 
-## 3. Things: `defineThing`
+## 3. Things: `<plugin>Plugin.thing`
 
 A kind is declared once, as data: its members, ticks, and who may make one. Notes is the running example (all files in
 section 24):
@@ -386,7 +386,7 @@ interfaces. With ERNDL-1539 (planned) a registration refuses a name of another p
 name; first by plugin name stays for contributions to another's name (section 2 "Names") and for entries keyed by what
 is no declared name (a tool card's tool name).
 
-**The kind holds a Chord contract.** `defineThing` passes the members and each tick's `label` and `gives` to Chord's
+**The kind holds a Chord contract.** `<plugin>Plugin.thing` (the things layer's `defineThing`) passes the members and each tick's `label` and `gives` to Chord's
 `remote()`, with the things layer's params `{ workspace, thing }` (`THING_PARAMS`: a `WorkspaceId` and a `ThingId`), its host address and its admission;
 `NotesKind.contract` is that contract (a reference is `self.get(NotesKind.contract, { workspace, thing })`, section 14).
 Chord fingerprints and versions members and ticks together, so a kind has one version. `for`, `defaultTicks`, `makers`,
@@ -641,7 +641,7 @@ view always has a held reference: nothing while it loads, the denial's message (
 - **Times** show with `formatTime(at, options)`, in the reader's language (a message may take it, as notes'
   `written` does).
 - **Texts from another plugin:** a plugin translates another's messages by contributing a catalog for that namespace,
-  `self.contribute(Translations, [{ namespace: "notes", locale: "de", messages: { tickRead: "Lesen" } }])`; missing
+  `self.contribute(Translations, [{ namespace: "@earendil-works/p4-notes", locale: "de", messages: { tickRead: "Lesen" } }])`; missing
   keys fall back to the first catalog.
 - Persons, groups and preferences take views too (`personView`, `groupView`, `preferenceView`, section 16); tool cards
   come from `toolCard` (section 18).
@@ -1129,7 +1129,7 @@ Workspaces are no interface: they are workspace kinds (section 8).
 ## 8. Workspaces and their workspace kinds
 
 Every workspace has one contract, `Workspace`, implemented by the things layer, with the same workspace ticks. A
-session, a project and the coding app differ only in their **workspace kind** (`defineWorkspace`, below): data, hooks
+session, a project and the coding app differ only in their **workspace kind** (`<plugin>Plugin.workspace`, below): data, hooks
 and a look, no contract of its own. A reference is `self.get(Workspace, { workspace })`, not the `{ workspace, thing }`
 form of a thing's kind. Workspaces are not things: they live in `@earendil-works/p4-things.workspaces` (section 23),
 never in `@earendil-works/p4-things.things`, and their kinds are no thing kinds (things-decisions 185).
@@ -1470,7 +1470,7 @@ main's `defineWorkspace` takes `views`.
 | `summary` | its rows' summary (`defineSummary`), what every list shows of its workspaces (`SessionSummary`, section 9; section 14) |
 | `making` (server) | before the commit; gets `{ workspace /* the new id */, parent, input, by }`; may answer `{ requires, without, showsPeople, showsThings, view, things }` (below) |
 | `made` (server) | after the commit: work that must come after it; gets `{ workspace /* the new id */, parent, by }`, no input (the make stores none: it reads what it needs from the kind's own store); retried with backoff until it succeeds, rerun after a crash, waits while the kind's plugin is away; the workspace's removal ends it at its cut (a running hook's abort signal fires before the removal answers, which never waits for the hook to settle, and none starts for a workspace no longer on a live path): a hook heeds its signal before any side effect, since no abort takes back a call already sent; safe to repeat. An archive of its subtree waits for it ("still being set up") |
-| `views` (page) | its views in order, the one list of them (no ids declared in `defineWorkspace`), `{ view, title, View, route?, area?, nests? }`, each `View` given `WorkspaceViewProps<R>` (`{ workspace, route }`, section 21). The first is its own view (the default); all-workspace views (`workspaceView`) are offered after them, on every workspace of every workspace kind (kinds installed later included) or, with `kinds`, on those workspace kinds only (section 21). An entry `{ view: "<plugin>.<view>" }` without `View` names an all-workspace view as this workspace kind's own. `route` declares the view's piece of the address. `area`: `"main"` (default) or `"page"`, as for thing views (section 5). Built with [ERNDL-1254 p4: Workspace views, the View menu, routes and the pane grid](https://linear.app/earendil/issue/ERNDL-1254) |
+| `views` (page) | its views in order, the one list of them (no ids declared in `<plugin>Plugin.workspace`), `{ view, title, View, route?, area?, nests? }`, each `View` given `WorkspaceViewProps<R>` (`{ workspace, route }`, section 21). The first is its own view (the default); all-workspace views (`workspaceView`) are offered after them, on every workspace of every workspace kind (kinds installed later included) or, with `kinds`, on those workspace kinds only (section 21). An entry `{ view: "<plugin>.<view>" }` without `View` names an all-workspace view as this workspace kind's own. `route` declares the view's piece of the address. `area`: `"main"` (default) or `"page"`, as for thing views (section 5). Built with [ERNDL-1254 p4: Workspace views, the View menu, routes and the pane grid](https://linear.app/earendil/issue/ERNDL-1254) |
 
 `making` resolves its one `input` inside itself (the nearest defaults, a start location: section 9) and never answers
 an `input`; the make stores no pending input. Its answer is written in the make's commit: the switches `without`,
@@ -2607,7 +2607,7 @@ const marks = useHeld(MyMarks, {});   // marks?.set({ workspace, row, mark: Pinn
   last active (milliseconds; a session's last turn), `attention` what it asks of its viewers: `"none"`, `"working"`,
   `"needs-you"` or `"failed"`. Anyone who sees the row sees them.
 - **A summary is the kind's own:** a small typed value per row (a session's last answer, its title), declared with the
-  kind (`summary: defineSummary(...)` on `defineThing` or `defineWorkspace`), checked as strict JSON of its schema
+  kind (`summary: defineSummary(...)` on `<plugin>Plugin.thing` or `.workspace`), checked as strict JSON of its schema
   when written, held in memory for every row of its kind (the kind keeps it small; no bound is enforced). Anyone who
   sees the row sees it, so it holds nothing a tick guards. Lists filter and sort by its declared `fields` only
   (numbers and texts at its top level, `Summary.field(name)` in a Selection; a text field sorts ascending, folded
@@ -2935,7 +2935,7 @@ only sheet open). The cost: a narrow pane on a desktop (a Settings view in a 300
 only the look should follow the pane (a row that wraps), a CSS container query reflows it (each pane's body is the query
 container of the view in it, section 21), never a form chosen by measuring.
 
-**A component's token is a component.** Each component above is a `defineComponent` token (`/v1/web`), and the token
+**A component's token is a component.** Each component above is a token its plugin makes with `<plugin>Web.component` (`/v1/web`'s `plugin`), and the token
 renders as written: `<Settings target={{ kind: "workspace", workspace }} />` renders the implementation `Components`
 has for it (the things plugin's, or an app's contributed before it by plugin name: the first by plugin name wins), and
 nothing while none does. `useComponent(Settings)` still gives the implementation itself (a layout that needs the
@@ -3094,7 +3094,7 @@ is left only among contributions to another's name and entries keyed by no decla
 | page | `pluginTitle` | the plugin's heading in the add dialog | replaces `PluginTitles` |
 | page | `pageHold` (`@earendil-works/p4-things.page-holds`) | a component the chrome's frame renders for the page's life, outside every view, holding through `useHeld` (section 21, "The chrome") (new) | |
 | page | `preferenceView` | parts in `/me` → Preferences (new) | replaces `MeSections` |
-| page | `defineComponent` / `Components` *(reference)* | replaceable components (`Settings`, `AddThing`, `Invite`, `PaneLayout`, ...) | kept |
+| page | `<plugin>Web.component` / `Components` *(reference)* | replaceable components (`Settings`, `AddThing`, `Invite`, `PaneLayout`, ...) | kept |
 | page | `toolCard` (`ToolCards`, the transcript plugin's) | tools' transcript cards, one per tool name, the first by plugin name winning (new) | |
 | page | `entryRenderer` (`EntryRenderers`, the transcript plugin's) and `ComposerParts` | renderers keyed by entry kind; composer buttons and completions (ERNDL-1430, planned) (new) | |
 | worker | `thingHarness` (`@earendil-works/p4-things.harness-parts`; `@earendil-works/p4-things.interface-harness-parts` for an interface) | a kind's registration and harness part; an interface-wide part, one per plugin and interface, all applied (the harness gives it the holding's list at its slot `<interface>@<plugin>`: the things implementing the interface, of every kind, nearest last, at the binding selected for its interface version) | replaces `ThingHarnessParts`; the model providers' interface-wide part replaces `LoginProviders` (`providers.providers`) |
@@ -3103,7 +3103,7 @@ is left only among contributions to another's name and entries keyed by no decla
 | worker | `MachineEnvs` (`@earendil-works/p4-environments.envs`) | a machine kind's execution environment, by kind, read by the machine interface's part (new) | replaces the machine part's check of a type by name |
 | worker | `HarnessSettings` (`@earendil-works/p4-harness.settings`) | Durable's run settings for the session (`RunSettings`: compaction, retries, ...), fixed or a watchable; each top-level field from the first contribution by plugin name that sets it, a second reported (an object field is one field, never merged); read at each use, so a change reaches the next decision without a commit (new) | |
 | worker | `SessionHarness` (`@earendil-works/p4-harness.session`) | the open harness | kept, contributed by the harness, read by the transcript, the sessions plugin's reporter and the backup (its urgent commits) |
-| any | an app's own registries | `defineRegistry` in the app's contract: what other plugins contribute to the app, used as the app decides: the coding rail's rows from other plugins (as p2's sidebar has); the coding app's `CodingSessionParts` (`@earendil-works/p4-coding.session-parts`: the session frame's transcript, composer and header items, section 20; in `/v1/web` with its entry type `CodingSessionPart`, so any plugin contributes) | |
+| any | an app's own registries | `<plugin>Plugin.registry` in the app's contract: what other plugins contribute to the app, used as the app decides: the coding rail's rows from other plugins (as p2's sidebar has); the coding app's `CodingSessionParts` (`@earendil-works/p4-coding.session-parts`: the session frame's transcript, composer and header items, section 20; in `/v1/web` with its entry type `CodingSessionPart`, so any plugin contributes) | |
 
 The base's own registries for plugins (`/v1/server`, `/v1/worker`): `p4.server-runtime` (`ServerRuntime`) and
 `p4.worker-runtime` (`WorkerRuntime`), which plugins read and never contribute to (a harness part holds session-scoped
@@ -3424,7 +3424,7 @@ a Recent group ([ERNDL-1448](https://linear.app/earendil/issue/ERNDL-1448)), unr
 ([ERNDL-1446](https://linear.app/earendil/issue/ERNDL-1446)), and the arrangement as the person's preference
 `@earendil-works/p4-coding.sidebar` ([ERNDL-1283](https://linear.app/earendil/issue/ERNDL-1283)).
 
-- **Everything the rail reads is public API,** so any plugin builds its own sidebar: Selections (`defineSelection` with
+- **Everything the rail reads is public API,** so any plugin builds its own sidebar: Selections (`<plugin>Plugin.selection` with
   its helpers, `serveSelections`, `useSelection`), `useWorkspace(level)`'s `children` for the workspace tree,
   `useArchived` for a level's archive, `useManagedThings` for the Context list, `ReadAt`, `markOf` and `SessionMark`,
   `SessionSummary`. A third-party sidebar registers its own Selections from its server facet and declares its own pin
@@ -4306,7 +4306,7 @@ export const CanvasKind = CanvasKindV1.evolve((e) => e.removeTick("export"));
 - **Older consumers.** A plugin pinned to an older version of a kind (section 2) still binds where the kind accepts
   that version: the provider computes that version's granted set from the current grant, and the consumer expands
   nothing.
-- **A new history base** (a params change, a plain member becoming given or the reverse) is a new `defineThing` with
+- **A new history base** (a params change, a plain member becoming given or the reverse) is a new `<plugin>Plugin.thing` with
   an explicit version: tick rows written before it count for nothing (section 3: decide what each tick gives in
   version 1).
 

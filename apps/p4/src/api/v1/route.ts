@@ -100,9 +100,8 @@ export function routeOf(at: string): Route {
 	const url = new URL(at, "http://page");
 	const segments = segmentsOf(url.pathname);
 	if (segments === undefined) return UNKNOWN;
-	// The address's view and app ids are made here, as its ids are below.
-	const app = (url.searchParams.get("app") ?? undefined) as ViewId | undefined;
-	const view = (url.searchParams.get("view") ?? undefined) as ViewId | undefined;
+	const app = choiceOf(url.searchParams.get("app"));
+	const view = choiceOf(url.searchParams.get("view"));
 	if (app !== undefined && view !== undefined) return UNKNOWN;
 	const [first, ...after] = segments;
 	if (first === "me") return segments.length === 1 ? ME : UNKNOWN;
@@ -249,6 +248,15 @@ function segmentsOf(pathname: string): string[] | undefined {
 	} catch {
 		return undefined;
 	}
+}
+
+/**
+ * A query's `?app=` or `?view=` value as an id, made here: `undefined` when absent or no id's characters (`VIEW_ID`),
+ * so a malformed one names nothing, as a missing app or view does, and the formatter, which writes ids as they are,
+ * writes the address back unchanged.
+ */
+function choiceOf(value: string | null): ViewId | undefined {
+	return value !== null && VIEW_ID.test(value) ? (value as ViewId) : undefined;
 }
 
 /** The target `<path>/<inner>/<id>` names, `workspace` the path's last. */

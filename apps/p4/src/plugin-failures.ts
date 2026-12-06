@@ -1,4 +1,4 @@
-// What `@earendil-works/p4-control.plugins` shows as `failures`: one entry per host that runs (the base's server, its
+// What `ControlPlugins` shows as `failures`: one entry per host that runs (the base's server, its
 // page, each session's worker, told apart by a tagged identity, so a session named `server` is a session), holding
 // exactly what that host last reported. Every report a host makes is its complete list of the plugins failing there
 // against the set it was told to run: a start's (the server's load, the page's first set of web scripts, a worker's
@@ -37,7 +37,7 @@ export class PluginFailures {
 	/** The sessions' workers by session id, in the order they started. */
 	readonly #sessions = new Map<string, SessionEntry>();
 	/**
-	 * What `@earendil-works/p4-control.plugins` follows: the entries as one list (the server, the page, then each
+	 * What `ControlPlugins` follows: the entries as one list (the server, the page, then each
 	 * worker).
 	 */
 	readonly followed = new FollowedValue<HostFailures[]>([]);

@@ -68,7 +68,7 @@ export default defineFacet((host) => {
 	});
 	/** The workers `probe.start` started, each held until its object ends (the server's close, a reload of the probe). */
 	const held: Reference<typeof Probe>[] = [];
-	contribute(host, "probe.start", (self) => {
+	contribute(host, probePlugin.id("start"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		const things = self.get(Things, {});
 		// The server's holds end with this object (the server's close, a reload of the probe).
@@ -96,21 +96,21 @@ export default defineFacet((host) => {
 			},
 		});
 	});
-	contribute(host, "probe.image", (self) => {
+	contribute(host, probePlugin.id("image"), (self) => {
 		self.contribute(ServerCommands, {
 			name: "probe.image",
 			// The last started worker fits an image and says whether it collected after it (`Probe.collectsAfterImage`).
 			run: (ctx) => held.at(-1)!.collectsAfterImage({}, ctx),
 		});
 	});
-	contribute(host, "probe.script", (self) => {
+	contribute(host, probePlugin.id("script"), (self) => {
 		self.contribute(ServerCommands, {
 			name: "probe.script",
 			// The last started worker runs a code-mode script (`Probe.script`).
 			run: (ctx) => held.at(-1)!.script({ code: "return [1, 2, 3].map((n) => n * 2).join(',');" }, ctx),
 		});
 	});
-	contribute(host, "probe.commit", (self) => {
+	contribute(host, probePlugin.id("commit"), (self) => {
 		const agents = self.get(ProbeAgents, {});
 		self.contribute(ServerCommands, {
 			name: "probe.commit",
@@ -119,7 +119,7 @@ export default defineFacet((host) => {
 				agents.letIn({ session: "committed" as SessionId, callerKey: "server" as CallerKey, ticks: [] }, ctx),
 		});
 	});
-	contribute(host, "probe.routes", (self) => {
+	contribute(host, probePlugin.id("routes"), (self) => {
 		self.contribute(Http, {
 			routes: {
 				"GET /_probe/principal": {

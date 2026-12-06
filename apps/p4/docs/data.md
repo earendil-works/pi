@@ -3,15 +3,15 @@
 Every change to stored data bumps its version, with a migration and a test that opens the old store; nothing stored is
 edited in place. Chord refuses a store whose recorded version has another definition: the
 owning object fails `broken`, its data unread. For the things store that stops the Pi, as dropping a column from
-`@earendil-works/p4-things.secrets` at version 1 did.
+`things.secrets` (its name then) at version 1 did.
 
 ## What is stored, and what versions it
 
 | Stored | Its version | A change is |
 | --- | --- | --- |
-| a table (`defineTable`) | `version`; columns, key and indexes are in its fingerprint | `evolveTable(previous, (t) => …)` |
+| a table (`<plugin>Plugin.table`) | `version`; columns, key and indexes are in its fingerprint | `evolveTable(previous, (t) => …)` |
 | a `json(...)` column | its own `version` | `t.json(name, json(schema, { version, migrate }))` in `evolveTable` |
-| a document (`defineDocument`) | `version`; its schema is in the fingerprint | a higher `version` with `migrate(old, from)` |
+| a document (`<plugin>Plugin.document`) | `version`; its schema is in the fingerprint | a higher `version` with `migrate(old, from)` |
 | a kind's tick rows, pending makes' input | the kind's `version` | `Prev.evolve(…)`, `accepts` for older holders |
 | a contract (`local`, `remote`) | the wire's `version` | `evolve`: nothing stored migrates with it |
 

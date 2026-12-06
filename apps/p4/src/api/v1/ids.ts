@@ -58,7 +58,10 @@ export const LinkKey = str<LinkKey>();
 export type SelectionRowKey = WorkspaceId | LinkKey;
 export const SelectionRowKey = str<SelectionRowKey>();
 
-/** A kind's, workspace kind's or interface's name: made by `defineThing`, `defineWorkspace`, `defineInterface`. */
+/**
+ * A kind's, workspace kind's or interface's name: made by `plugin(...)`'s `thing`, `workspace`, `interface` and
+ * `kindName`.
+ */
 export type KindName = Brand<string, "kind">;
 export const KindName = str<KindName>();
 

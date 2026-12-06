@@ -3,7 +3,7 @@
 // inputs its build read), the session workers' base (the static graph of the worker entry, as each fork loads it)
 // and the server's own code (the graph of its start script, `bootstrap`). Nothing is rebuilt or restarted live:
 // an apply answers `restartNeeded` with the files, and `p4 restart` applies them. Recorded at the first apply, or
-// once the owner holds `@earendil-works/p4-control.plugins` (`record`: a server nobody applies on or opens as the owner
+// once the owner holds `ControlPlugins` (`record`: a server nobody applies on or opens as the owner
 // pays nothing), the page's build first (its reads would contend with the scans; the surface builds once, so a page
 // request's build is the one taken, with the hashes of the bytes it read: an edit since is a change, an edit before any
 // page request is in the build), each scan in Chord's base child; a Node base's file edited since the server started
@@ -44,7 +44,7 @@ type Scan =
 
 /**
  * What an apply asks of the bases' records: whether every base is compared, once it is recorded; and the start of the
- * recording without a wait (the owner's `@earendil-works/p4-control.plugins`: base edits are named from then on, before
+ * recording without a wait (the owner's `ControlPlugins`: base edits are named from then on, before
  * any apply).
  */
 export type Bases = { compared(context: Context): Promise<BaseComparison>; record(): void };

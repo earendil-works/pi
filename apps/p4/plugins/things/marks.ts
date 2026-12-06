@@ -36,6 +36,15 @@ export type Mark<T extends MarkValue = MarkValue> = {
 	readonly rises: boolean;
 };
 
+/** The longest mark name (see `MarkName`). */
+const MARK_NAME_MAX = 256;
+
+/**
+ * A mark's name on the wire (`<package>.<mark>`): the one bound its declaration, a Selection's spec and `MyMarks.set`
+ * share, a view id's (an npm package name is at most 214 characters, so any package with a short mark name fits).
+ */
+export const MarkName = str({ max: MARK_NAME_MAX });
+
 /** How a mark is declared beyond its schema: `rises` for a number mark that only rises (a read-at). */
 export type MarkOptions = { readonly rises?: true };
 
@@ -52,6 +61,8 @@ export function defineMark<S extends Schema<MarkValue>>(
 	fallback: Static<S>,
 	options: MarkOptions = {},
 ): Mark<Static<S>> {
+	// Declaration policy: a name past the wire's bound is refused here, never minted unusable.
+	if (name.length > MARK_NAME_MAX) throw new Error(`defineMark: ${name} is longer than a mark's name may be`);
 	const rises = options.rises === true;
 	// A schema is plain JSON Schema: its `type` says whether it holds numbers.
 	if (rises && schema.type !== "integer" && schema.type !== "number")
@@ -78,7 +89,7 @@ export const MyMarks = thingsPlugin.remote("my-marks", {
 			obj({
 				workspace: str<WorkspaceId>({ max: 100 }),
 				row: str<ThingOrWorkspaceId>({ max: 100 }),
-				mark: str({ max: 200 }),
+				mark: MarkName,
 				value: unknown(),
 			}),
 		),

@@ -3,7 +3,7 @@
 // `useThingAs`'s answer, an interface view) and `Locate`, the World's over the real store: a thing `Locate` denies and
 // one it places whose hold the server denies (hidden there, for a Hide holder) answer the same; the kind is
 // `Locate`'s (the box ready with its reading); a mounted page holds once the kind's page facet loads (the
-// crate plugin, copied into the server's user root, applied while the page is open), `interface_version` is told
+// crate plugin, copied into the server's user root, applied while the page is open), `INTERFACE_VERSION` is told
 // apart and reported once, and a reinstall of the kind's server facet heals without a remount; an interface view is
 // hosted with its piece, as the thing's order picks it. The page's binding choice itself (`pageBinding`: another
 // build, a changed advertisement, the shared fourth version) is tested in Node (`thing-as.test.ts`). Skipped without
@@ -80,7 +80,7 @@ describe("useThingAs on the page", { skip: BROWSER_SKIP }, () => {
 		);
 	});
 
-	it("holds once the kind's page facet loads; tells interface_version apart; heals after a reinstall, never remounted", async () => {
+	it("holds once the kind's page facet loads; tells INTERFACE_VERSION apart; heals after a reinstall, never remounted", async () => {
 		await paging(
 			"anna",
 			async (page, { pi, A }) => {

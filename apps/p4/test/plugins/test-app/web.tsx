@@ -164,7 +164,7 @@ function AppProbe({ app, root, path, focus, route }: AppProps<string | undefined
 				t2
 			</button>
 			{focus?.kind === "workspace" ? (
-				<HostedView target={focus} view={"p4-test-app.items" as ViewId} piece={route.inner} onPiece={onItems} />
+				<HostedView target={focus} view={testAppPlugin.view("items")} piece={route.inner} onPiece={onItems} />
 			) : null}
 		</section>
 	);

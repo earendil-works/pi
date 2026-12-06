@@ -3,13 +3,13 @@
 // providers, `defineFacet` typed with p4's principals, p4's host kinds, and the helpers for plugins: `withTicks`
 // (`with-ticks.ts`), `checkValue` (`check-value.ts`: a value from outside checked against a schema), `contribute`,
 // `until` and `reportError`. Plugins import this module, never Chord: their builds leave it out and each process passes
-// its own instance in. Browser-safe: no Node module. The built-in plugins' promised declarations (target-api.md §2): the
-// things layer's shared names and kinds (`Workspace`, the shared types), every built-in kind and interface
+// its own instance in. Browser-safe: no Node module. The built-in plugins' promised declarations (target-api.md §2):
+// the things layer's shared names and kinds (`Workspace`, the shared types), every built-in kind and interface
 // (`NotesKind`, the environments plugin's `MachineV1`, `ThisDevice` and its picker `Machines`, the secrets plugin's
-// `VaultV1` and `FileVaultKind`, the backup plugin's `BackupKind`, the tools plugin's `CodingToolsKind`) and the control
-// plugin's `ControlPlugins`; later items add theirs. Their files are base files.
-// Those files import this module in turn: what they use of it at their top level is Chord's (a re-export, evaluated
-// first) or `plugin()` (declarations only at its module's top level), never another name this module defines itself.
+// `VaultV1` and `FileVaultKind`, the backup plugin's `BackupKind`, the tools plugin's `CodingToolsKind`) and the
+// control plugin's `ControlPlugins`; later items add theirs. Their files are base files. Those files import this module
+// in turn: what they use of it at their top level is Chord's (a re-export, evaluated first) or `plugin()` (declarations
+// only at its module's top level), never another name this module defines itself.
 
 import type { TableDefinition } from "@earendil-works/chord";
 import {
@@ -480,8 +480,8 @@ export type {
 	Provider,
 	ProviderAuth,
 } from "@earendil-works/pi-ai";
-// Durable's typed entry kinds, for every host: a plugin declares its own in its contract (`defineEntry<D>(kind)`, the
-// transcript draws it with `entryRenderer`), and the built-in kinds are the transcript's own rows.
+// Durable's typed entry kinds, for every host: a plugin declares its own in its contract (`plugin(...).entry<D>(name)`,
+// the transcript draws it with `entryRenderer`), and the built-in kinds are the transcript's own rows.
 export {
 	AssistantEntry,
 	CompactionEntry,
@@ -513,7 +513,8 @@ export {
 export { MySignIn, MySignIns } from "../../../plugins/sign-in/contract.ts";
 // The things layer's shared names. Its modules import this one in turn, so this module is the entry: importing
 // one of them (`contract.ts`, `interface.ts`, `messages.ts`) before this module throws a `ReferenceError`; plugins
-// import only this module, the things plugin's tests import it first (testing.md). The built-in kinds come last (below).
+// import only this module, the things plugin's tests import it first (testing.md). The built-in kinds come last
+// (below).
 export {
 	ATTENTION,
 	type Attention,

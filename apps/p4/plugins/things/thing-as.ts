@@ -6,9 +6,10 @@
 // selected by identities: the newest version the server binds whose implemented interface identity is the requested one
 // (name, version, fingerprint), the installed owner not declaring that version otherwise; then the real object at that
 // version (`ctx.get` of its contract), admitted by the kind's own ticks, typed as the interface. No facade, no second
-// admission. A refusal is a `PluginError` naming the party to update (`binding.ts`): `UNINSTALLED`, `INTERFACE_VERSION` (no served
-// version implements the requested one), `INTERFACE_MISMATCH` (the same version with another identity). A holder
-// reports `INTERFACE_VERSION` and `INTERFACE_MISMATCH` once per registration of the kind; `UNINSTALLED` isn't reported.
+// admission. A refusal is a `PluginError` naming the party to update (`binding.ts`): `UNINSTALLED`, `INTERFACE_VERSION`
+// (no served version implements the requested one), `INTERFACE_MISMATCH` (the same version with another identity). A
+// holder reports `INTERFACE_VERSION` and `INTERFACE_MISMATCH` once per registration of the kind; `UNINSTALLED` isn't
+// reported.
 
 import {
 	type Ctx,

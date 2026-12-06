@@ -1,5 +1,5 @@
 // The declaration policy kinds, interfaces and workspace kinds share (target §3, §7, §8): what Chord can't know of a
-// tick, checked at declaration (a name without `/` or `@`, every tick labelled, none giving `name`, a tick
+// tick, checked at declaration (a tick's name without `/` or `@`, every tick labelled, none giving `name`, a tick
 // giving only ticks its audience covers, default ticks for their party), the tick map Chord takes, and the types the
 // declarations and their next versions are written in (members, Chord's ticks, `name` on every reference, Chord's
 // `evolve` edits). Data only: kinds' and interfaces' contract files import it, on every host.

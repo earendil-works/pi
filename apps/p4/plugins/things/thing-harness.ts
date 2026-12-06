@@ -51,7 +51,8 @@ export const InterfaceHarnessParts = thingsPlugin.registry<
 /**
  * The slot of plugin `plugin`'s interface-wide part for interface `name` (`InterfaceHarnessParts`):
  * `<interface>@<plugin>`, where the holding lists the things held as that interface for it, and the name its extension
- * is installed under (a kind's slot is its name; `@` is in no kind's name).
+ * is installed under (a kind's slot is its name, which holds `@` only first, a scoped package's; a slot holds one after
+ * its interface's name, so the two never meet).
  */
 export function interfaceSlot(name: string, plugin: string): string {
 	return `${name}@${plugin}`;

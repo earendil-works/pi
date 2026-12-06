@@ -51,7 +51,7 @@ import type { Computed, RowsSpec } from "./world-rows.ts";
 
 /**
  * What the rows are computed over: the access rules (the World's, with its memos), its caches, the kinds now; and the
- * count of the person and group lines a picker reads (`things.picker.reads`).
+ * count of the person and group lines a picker reads (`PICKER_READS`, `world.ts`).
  */
 export type ListReads = {
 	readonly rules: AccessRules;

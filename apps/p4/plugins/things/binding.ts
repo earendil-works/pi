@@ -13,7 +13,9 @@ import type { KindVersion } from "./kind.ts";
 import type { KindView } from "./kinds-view.ts";
 import { thingsPlugin } from "./plugin.ts";
 
-/** A holder's refusal: the kind's registration isn't on its host (the page lacks the kind's web facet, or its build). */
+/**
+ * A holder's refusal: the kind's registration isn't on its host (the page lacks the kind's web facet, or its build).
+ */
 export const NOT_ON_THIS_HOST = thingsPlugin.id("not-on-this-host");
 
 /** A holder's refusal: the kind isn't installed on the server. */

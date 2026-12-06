@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { bool, int, type KindName, obj, plugin, Server, str, type ViewId } from "@earendil-works/p4/v1";
+import { bool, int, type KindName, marked, obj, plugin, Server, str, type ViewId } from "@earendil-works/p4/v1";
 import { plugin as webPlugin } from "@earendil-works/p4/v1/web";
 
 const polls = plugin("@acme/p4-polls");
@@ -103,5 +103,19 @@ describe("what plugin refuses", () => {
 			assert.throws(() => polls.id(short), /is no short name/, short);
 		assert.throws(() => polls.thing("a.b", { version: 1, ticks: {} }), /is no short name/);
 		assert.equal(polls.id("a_b-9"), "@acme/p4-polls.a_b-9");
+	});
+
+	// Astra should 2, round 1: a name past its wire bound is refused at declaration, never minted unusable.
+	it("refuses a view, app or mark name past its wire bound (256), and takes one at it", () => {
+		const long = plugin(`@acme/${"a".repeat(208)}`);
+		assert.throws(() => long.view(`v${"x".repeat(46)}`), /longer than a view id may be/);
+		assert.throws(() => long.app(`v${"x".repeat(46)}`), /longer than a view id may be/);
+		assert.equal(long.view(`v${"x".repeat(40)}`).length, 256);
+		assert.throws(() => long.mark(`m${"x".repeat(46)}`, bool(), false), /longer than a mark's name may be/);
+		const widest = plugin(`@acme/${"a".repeat(194)}`);
+		const read = widest.mark("read", bool(), false);
+		assert.doesNotThrow(() =>
+			widest.selection("unread", { kinds: "all", where: marked(read, false), depth: "here", sort: [] }),
+		);
 	});
 });

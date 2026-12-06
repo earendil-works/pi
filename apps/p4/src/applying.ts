@@ -1,9 +1,9 @@
 // The base's one apply path (target §2, §21): `p4 apply` (the control plugin's command),
-// `@earendil-works/p4-control.plugins`' `apply()` and an agent's shell all call it. It compares the bases, has Chord
+// `ControlPlugins`' `apply()` and an agent's shell all call it. It compares the bases, has Chord
 // build the changed plugins and roll them out (the server, the running workers, the page's publish; one apply at a
 // time, Chord's queue), and records the outcome once the rollout settled: the record's number comes next in rollout
 // order (Chord starts an apply only after the previous one settled, and no rollout ends without I/O, so an earlier
-// apply's record is always taken first), `@earendil-works/p4-control.plugins` gets it at once and its file follows. The
+// apply's record is always taken first), `ControlPlugins` gets it at once and its file follows. The
 // record outlives whoever asked: the requester's abort counts only until the rollout's first step starts (before it,
 // the apply builds nothing, as Chord's rule for a wait or a sweep); from then on the rollout runs under the server's
 // own context to its end and is recorded, and only the requester's wait ends. So a control object restarted by the

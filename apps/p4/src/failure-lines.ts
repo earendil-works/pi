@@ -1,4 +1,4 @@
-// Failures as `@earendil-works/p4-control.plugins` and `p4 apply` show them: Chord's messages as Chord formats them (a
+// Failures as `ControlPlugins` and `p4 apply` show them: Chord's messages as Chord formats them (a
 // failed build's `file:line:column: text` where esbuild located it, an evaluation or activation error's message), one
 // line each. No coordinates are parsed out and none are invented.
 

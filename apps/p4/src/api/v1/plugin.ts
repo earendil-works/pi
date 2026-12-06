@@ -47,7 +47,7 @@ import {
 import { defineMark, type Mark, type MarkOptions, type MarkValue } from "../../../plugins/things/marks.ts";
 import { defineSelection, type Selection, type SelectionDefinition } from "../../../plugins/things/selection-spec.ts";
 import { defineWorkspace, type WorkspaceDeclaration, type WorkspaceKind } from "../../../plugins/things/workspace.ts";
-import type { PluginName } from "./ids.ts";
+import { type PluginName, VIEW_ID_PATTERN } from "./ids.ts";
 
 /** Chord's params of a contract (any host kind's params). */
 type Params = NonNullable<KindShape["~params"]>;
@@ -197,8 +197,8 @@ export function plugin<const P extends string>(name: P): Plugin<P> {
 		mark: (short, schema, fallback, options) => defineMark(id(short), schema, fallback, options),
 		selection: (short, definition) => defineSelection(id(short), definition),
 		// A view's and an app's ids are made here.
-		view: (short) => id(short) as Brand<`${P}.${typeof short}`, "view">,
-		app: (short) => id(short) as Brand<`${P}.${typeof short}`, "view">,
+		view: (short) => viewIdOf(name, id(short)) as Brand<`${P}.${typeof short}`, "view">,
+		app: (short) => viewIdOf(name, id(short)) as Brand<`${P}.${typeof short}`, "view">,
 		// A kind's name is made here too, as `thing` and `workspace` make theirs.
 		kindName: (short) => id(short) as Brand<`${P}.${typeof short}`, "kind">,
 		route: (path) => `/x/${name}/${path}`,
@@ -207,8 +207,8 @@ export function plugin<const P extends string>(name: P): Plugin<P> {
 }
 
 /**
- * Chord's `remote` as a type: what `plugin()` hands the things layer's `defineThing` and `defineInterface`, which make a
- * kind's or an interface's contract with it (`/v1` exports no `remote` the things layer could import).
+ * Chord's `remote` as a type: what `plugin()` hands the things layer's `defineThing` and `defineInterface`, which make
+ * a kind's or an interface's contract with it (`/v1` exports no `remote` the things layer could import).
  */
 export type Remote = typeof remote;
 
@@ -231,6 +231,14 @@ export type ThingRemoteContract<
 	E extends Events,
 	T extends ChordTicks,
 > = ReturnType<typeof remote<N, typeof THING_PARAMS, V, S, M, E, T, typeof ThingAdmission>>;
+
+/** `id` as a view's or an app's id; throws when it is longer than one may be (`VIEW_ID_PATTERN`: 256). */
+function viewIdOf(name: string, id: string): string {
+	// Declaration policy: an id past the address's bound is refused here, never minted unusable.
+	if (!new RegExp(VIEW_ID_PATTERN).test(id))
+		throw new Error(`plugin "${name}": "${id}" is longer than a view id may be`);
+	return id;
+}
 
 /** Throws unless `name` is a lowercase npm package name of Chord's name characters, and not the base's `p4`. */
 function checkPackage(name: string): void {
