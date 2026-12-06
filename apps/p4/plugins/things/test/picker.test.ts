@@ -57,7 +57,7 @@ import { seeded } from "./seeded.ts";
 import { type World, worldWithEngine } from "./world.ts";
 import { probe } from "./world-probe.ts";
 
-const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 let w: World;
 let engine: Engine;
@@ -73,10 +73,7 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 const plain = (parent: WorkspaceId, name: string) =>
-	store.makeWorkspace(
-		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
-		context,
-	);
+	store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 
 /** A person put into each of `workspaces`: their principal, party and caller. */
 async function person(name: string, ...workspaces: WorkspaceId[]) {
@@ -802,13 +799,13 @@ describe("what asks a whole picker again", () => {
 	// Astra 5, round 1 (a sibling workspace) and Astra 1, round 2 (the picker's own): a thing's switch, which decides
 	// nobody's presence, re-read every open picker.
 	it("asks no people picker again for a thing-only switch in a sibling workspace or its own", async (t) => {
-		const by = { kind: "plugin", plugin: ids.plugin("test") } as const;
+		const by = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
 		const owner = {
 			person: ids.person("ann"),
 			name: "Ann",
 			owner: 1,
 			madeBy: by,
-			madeByKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test") }),
+			madeByKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test.maker") }),
 		} as const;
 		const { world, put, write, tables, count } = await probe(t);
 		await write((tx) => {

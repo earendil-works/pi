@@ -15,7 +15,7 @@ import {
 	type Tx,
 } from "@earendil-works/p4/v1";
 import { OneThing, ThingKinds, ThingsStore } from "./contract.server.ts";
-import { pluginOf, type Source, sourceKey } from "./contract.ts";
+import { pluginOfName, type Source, sourceKey } from "./contract.ts";
 import type { KindInfo } from "./kind.ts";
 import { type MakeStore, make } from "./make.ts";
 import type { Made } from "./tree.ts";
@@ -84,7 +84,7 @@ export class OneSeeding {
 			}
 			const unchanged = () => this.#registration(kind) === registered;
 			try {
-				const by: Source = { kind: "plugin", plugin: pluginOf(entry) };
+				const by: Source = { kind: "plugin", plugin: pluginOfName(kind) };
 				const found = await read((tx) => store.tree.one(tx, kind, by), ctx);
 				if (found !== undefined) return found;
 				const workspace = (await read((tx) => store.tree.root(tx), ctx))!;
@@ -130,12 +130,9 @@ export function serveOne(host: FacetHost<P4Principal>): void {
 	host.serve(OneThing, ({ kind }, self) => {
 		const kinds = self.registry(ThingKinds);
 		const store = self.get(ThingsStore, {});
-		// The plugin that serves the kind: its source key, the maker the query searches for.
-		const maker = self.derive([kinds], ([table]) => ({
-			// None serves it now: the key of no plugin's name, which no row has.
-			sourceKey: sourceKey({ kind: "plugin", plugin: pluginOf(table.get(kind) ?? { plugin: "" }) }),
-			kind,
-		}));
+		// The plugin that declared the kind: its source key, the maker the query searches for (a constant: the kind's name
+		// names its plugin).
+		const maker = { sourceKey: sourceKey({ kind: "plugin", plugin: pluginOfName(kind) }), kind };
 		const made = self.liveQuery(store.things.ofMaker, maker, { first: 1 });
 		// Only a kind that asks for a seeded thing has one: another thing its plugin made is no `OneThing`.
 		return {

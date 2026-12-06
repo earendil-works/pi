@@ -2,7 +2,7 @@
 // lists order by ("apple" before "Zebra", "Ärger" beside "Arm"), and a search matches when each of its folded words
 // starts a word of the folded name. One rule for the server's lists and the page's own sorts and filters
 // (`compareNames`, `matchesWords`, exported from `/v1/web`: whole lists come by key). A workspace's folded
-// name is stored (`@earendil-works/p4-things.workspaces.sort`, its ordered cache indexes walk it): a change of this
+// name is stored (`p4.things.workspaces.sort`, its ordered cache indexes walk it): a change of this
 // rule needs that column migrated; the other records fold their names in their caches' `map`, at each load.
 
 import type { GroupId, KindName, PartyKey, PersonId, ThingId, WorkspaceId } from "@earendil-works/p4/v1";

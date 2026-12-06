@@ -19,7 +19,7 @@ import { NO_PARENT } from "../tables.ts";
 import { Board } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
@@ -35,10 +35,7 @@ afterEach(() => w.close(context));
 
 /** A plain workspace under `parent`. */
 const plain = (name: string, parent = pi) =>
-	store.makeWorkspace(
-		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
-		context,
-	);
+	store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 
 /** A group `workspace` manages (outside: its Guests group's shape). */
 const managedGroup = async (workspace: WorkspaceId, outside = false): Promise<Party> => ({

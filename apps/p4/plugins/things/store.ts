@@ -59,6 +59,7 @@ import {
 	KindHooks,
 	Selections,
 	SignOuts,
+	STORE_HANDLE,
 	ThingInterfaces,
 	ThingKinds,
 	ThingMarks,
@@ -138,7 +139,7 @@ import {
 import { WORKSPACE_ITEM, type WorkspaceKindInfo } from "./workspace.ts";
 import { World } from "./world.ts";
 
-/** The key of the install's default app's one row (`@earendil-works/p4-things.home`). */
+/** The key of the install's default app's one row (`p4.things.home`). */
 const HOME = "home";
 
 /** Server code asking, as the rules name it (a report asked with no caller). */
@@ -314,6 +315,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		// Only `open`, `attach` and `answer` reach admissions: writes and the World's other operations stay the
 		// store's.
 		self.contribute(AccessHandles, {
+			mark: STORE_HANDLE,
 			get open() {
 				return world?.open === true;
 			},

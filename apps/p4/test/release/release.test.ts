@@ -79,7 +79,7 @@ describe("the installed release", () => {
 			],
 			{ cwd: P4_RELEASE, env: { ...process.env, NODE_TEST_CONTEXT: undefined } },
 		);
-		assert.equal(found.stdout.trim(), "contract.ts package.json server.ts worker.ts");
+		assert.equal(found.stdout.trim(), "contract.ts server.ts worker.ts");
 	});
 
 	it("starts in the background, says it runs with an owner link, and stops", async () => {
@@ -302,8 +302,8 @@ const HELLO = {
 	"contract.ts": [
 		'import { method, obj, oneOf, plugin, Server, Session, SessionId, str } from "@earendil-works/p4/v1";',
 		"",
-		"/** The maker of the plugin's names: its package's. */",
-		'export const hello = plugin("@someone/hello");',
+		"/** The maker of the plugin's names: its plugin name. */",
+		'export const hello = plugin("someone.hello");',
 		"",
 		"/** A greeting the server has for a signed-in person, plain or loud. */",
 		'export const Hello = hello.remote("greeting", {',
@@ -410,7 +410,7 @@ const HELLO = {
 		"		// A session made in Pi, as the server, whose worker the server reaches.",
 		"		const session = await t.host.root(async (ctx) => {",
 		"			const things = await ctx.get(Things, {});",
-		'			const by = { kind: "plugin", plugin: ids.plugin("@someone/hello") } as const;',
+		'			const by = { kind: "plugin", plugin: ids.plugin("someone.hello") } as const;',
 		"			const workspace = await things.pi({}, ctx);",
 		'			const made = await makeWorkspace(things, SessionWorkspace, { workspace, name: "Hi", input: {}, by }, ctx);',
 		"			return sessionOf(made.workspace);",

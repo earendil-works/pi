@@ -39,7 +39,7 @@ import { type World, world } from "./world.ts";
 
 const testNames = plugin("test");
 
-const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
@@ -109,7 +109,7 @@ beforeEach(async () => {
 
 afterEach(() => w.close(context));
 
-const make = (parent: WorkspaceId, name: string, kind = "@earendil-works/p4-things.plain") =>
+const make = (parent: WorkspaceId, name: string, kind = "p4.things.plain") =>
 	store.makeWorkspace({ kind: ids.kind(kind), workspace: parent, name, input: {}, by: BY }, context);
 
 /** Every line on disk, live or archived, by id: its parent and path text. */
@@ -266,7 +266,7 @@ describe("moving a workspace", () => {
 			(left) => ![cut, deep, ...leaves].some((id) => left.includes(id)),
 		);
 		await eventually(
-			() => w.runs("@earendil-works/p4-things.remove"),
+			() => w.runs("p4.things.remove"),
 			(count) => count === 0,
 		);
 		assert.equal(lines().get(w1)!.parent, b);
@@ -716,7 +716,7 @@ describe("a move racing a removal of its destination (Astra, ERNDL-1343 round 1)
 				: Promise.allSettled([cut(), go()]).then(([c, m]) => [m, c]));
 			assert.equal(c.status, "fulfilled");
 			await eventually(
-				() => w.runs("@earendil-works/p4-things.remove"),
+				() => w.runs("p4.things.remove"),
 				(n) => n === 0,
 			);
 			const end = lines();

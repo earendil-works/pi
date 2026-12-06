@@ -191,7 +191,7 @@ export const Secrets = thingsPlugin.table("secrets", {
 	indexes: { by_thing: ["thing", "tokenHash"], by_vault: ["vault", "tokenHash"] },
 });
 
-/** One secret write not yet committed to `@earendil-works/p4-things.secrets`, fenced by the current Secrets object. */
+/** One secret write not yet committed to `p4.things.secrets`, fenced by the current Secrets object. */
 export const PendingSecrets = thingsPlugin.table("pending-secrets", {
 	version: 1,
 	columns: {

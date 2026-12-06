@@ -30,7 +30,7 @@ import { Remote } from "./devices.ts";
 import { Board } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
@@ -41,7 +41,7 @@ beforeEach(async () => {
 	store = await w.host.get(ThingsStore, {}, context);
 	const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 	team = await store.makeWorkspace(
-		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
+		{ kind: ids.kind("p4.things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
 		context,
 	);
 });

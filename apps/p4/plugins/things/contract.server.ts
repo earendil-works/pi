@@ -235,7 +235,7 @@ export const GroupMemberRow = obj({ group: GroupId, person: PersonId, source: So
 /**
  * What a caller gets for one thing they are let in on: its kind, its ticks (sorted), the version of the kind's contract
  * they were read at, how far above it is linked, its name, the interface its kind implements (`""`: none; a workspace's
- * own: none, its kind is `@earendil-works/p4-things.workspace`'s contract, target §7, §8); on a workspace's own thing
+ * own: none, its kind is `p4.things.workspace`'s contract, target §7, §8); on a workspace's own thing
  * also the workspaces above it the caller is present in (item 96) and what they may make there (`makes`, target §8). An
  * archived workspace gives nobody anything: it is no workspace of the World's until restored.
  */
@@ -725,7 +725,7 @@ export const Things = thingsPlugin.local("things", {
 		hasWorkspaceOfKind: method(obj({ kind: KindName }), bool()),
 		/**
 		 * Makes `app` the install's default app (target §21, "Home") only while none is set, in one write: a plugin's
-		 * first start offering its app as home (the home plugin's `@earendil-works/p4-home.app`). An owner's choice is
+		 * first start offering its app as home (the home plugin's `p4.home.app`). An owner's choice is
 		 * never replaced: a default once set never goes back to none. Server code only.
 		 */
 		offerDefaultApp: method(obj({ app: ViewId })),
@@ -846,6 +846,8 @@ export function abortWhenLost<R extends { readonly state: NativeWatchable<RefSta
  * reference to the store: an admission holds no reference of its own (a reference per holder cost kilobytes).
  */
 export type AccessHandle = {
+	/** `STORE_HANDLE`: the things store's own handle, told apart from any other plugin's contribution by it. */
+	readonly mark: symbol;
 	readonly open: boolean;
 	attach(
 		workspace: WorkspaceId,
@@ -947,9 +949,16 @@ export type AccessHandle = {
 };
 
 /**
+ * The mark of the things store's own handle. Every copy of this file makes its own symbol (another plugin copying the
+ * file, or declaring a registry of this name, holds another), so a handle carrying the one of the things plugin's own
+ * script is its store's: no plugin name tells it, as Chord names plugins by their folders.
+ */
+export const STORE_HANDLE: unique symbol = Symbol("p4.things.store-handle");
+
+/**
  * How admissions reach the index: the store's object contributes its handle while it lives (decision 84), so a
- * reloaded store's index replaces the old one and nothing is module state. Composed: the things plugin's one
- * contribution.
+ * reloaded store's index replaces the old one and nothing is module state. Composed: the things store's one
+ * contribution (`STORE_HANDLE`).
  */
 export const AccessHandles = thingsPlugin.registry<AccessHandle, AccessHandle | undefined>("access", { version: 1 });
 
@@ -1041,7 +1050,7 @@ export const Selections = thingsPlugin.registry<Selection, ReadonlyMap<string, T
 
 /**
  * Ends every sign-in of the persons a commit removed (the cleanup of a source): the sign-in plugin contributes it; the
- * commit starts the store's `@earendil-works/p4-things.sign-out` job, whose run calls it (and tries again until it
+ * commit starts the store's `p4.things.sign-out` job, whose run calls it (and tries again until it
  * succeeds).
  */
 export type SignOut = (persons: readonly PersonId[], context: Context) => Promise<void>;

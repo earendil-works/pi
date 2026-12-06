@@ -122,7 +122,7 @@ describe("the one apply path", () => {
 
 	it("takes each base step's report as its host's complete failures, and edits no worker's", async () => {
 		failures.serverStarted({ failed: [{ plugin: "b", error: new Error("b: broken") }] });
-		failures.webStarted([{ plugin: ids.plugin("c"), lines: ["c.tsx:1:2: broken"] }]);
+		failures.webStarted([{ plugin: ids.pluginPath("c"), lines: ["c.tsx:1:2: broken"] }]);
 		failures.worker(ids.session("s9"), {
 			kind: "ready",
 			incarnation: 1,
@@ -188,7 +188,7 @@ describe("the one apply path", () => {
 	});
 
 	it("takes the page's step's report into the page's entry", async () => {
-		failures.webStarted([{ plugin: ids.plugin("c"), lines: ["c.tsx:1:2: broken"] }]);
+		failures.webStarted([{ plugin: ids.pluginPath("c"), lines: ["c.tsx:1:2: broken"] }]);
 		const path = new Applying(
 			{
 				plugins: chordApply(Promise.resolve()),

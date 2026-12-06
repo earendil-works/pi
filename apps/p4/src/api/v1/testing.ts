@@ -443,10 +443,12 @@ async function startTestServer(
 }
 
 /**
- * Links every entry of the built-in root `builtIn` (a relative one from the working directory) into `kept` but the
- * plugins named in `leaveOut`, each of which must be one of its plugin directories: a directory at its top in which
- * discovery finds a plugin, as the server's would. Each link names its entry by its absolute path, so it resolves from
- * `kept` as from the root.
+ * Links every plugin folder of the built-in root `builtIn` (a relative one from the working directory; one repository)
+ * into `kept` but the plugins named in `leaveOut`, each of which must be one of its plugin folders: a directory at its
+ * top in which discovery finds a plugin, as the server's would. `kept` is a root of repositories, one per link, named
+ * as in the built-in root; the repository's `package.json` stays behind (it lists folders, and a link leaving a
+ * repository is refused; the built-ins have no dependencies to install). Each link names its folder by its absolute
+ * path, so it resolves from `kept` as from the root.
  */
 async function linkBuiltIn(
 	builtIn: string,
@@ -466,9 +468,7 @@ async function linkBuiltIn(
 	const unknown = leaveOut.filter((name) => !named.has(name));
 	if (unknown.length > 0) throw new Error(`testServer: leaveOut names no built-in plugin: ${unknown.join(", ")}`);
 	const left = new Set(leaveOut);
-	for (const entry of entries) {
-		if (!left.has(entry.name)) await symlink(join(root, entry.name), join(kept, entry.name));
-	}
+	for (const name of named) if (!left.has(name)) await symlink(join(root, name), join(kept, name));
 }
 
 /** Removes the tested plugins' root and the built-in root of links, if one was made. */

@@ -38,7 +38,7 @@ import {
 const PLUGINS = ["test/plugins/lists-probe", "test/plugins/chrome-kinds"];
 
 /** Who writes the cases' rows. */
-const BY = { kind: "plugin", plugin: ids.plugin("test") } as const;
+const BY = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
 
 /** A page test on the lists probe as Anna, a member of Team; closed however `fn` ends. */
 async function probing(fn: (w: PageWorld) => Promise<void>) {
@@ -131,8 +131,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 		await probing(async (w) => {
 			await w.thing("A note");
 			const made = async () =>
-				(await sentHolds(w.page)).filter(({ contract }) => contract === "@earendil-works/p4-things.things-list")
-					.length;
+				(await sentHolds(w.page)).filter(({ contract }) => contract === "p4.things.things-list").length;
 			await recordFrames(w.page);
 			await w.probe("things");
 			// The note, and This device and Pi's session defaults coming down from Pi (the environments' and the sessions
@@ -155,12 +154,12 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			await w.tick(w.team, "managePeople");
 			await recordFrames(w.page);
 			const cases = [
-				["things", "@earendil-works/p4-things.things-list"],
-				["managed", "@earendil-works/p4-things.managed-things-list"],
-				["linkable", "@earendil-works/p4-things.linkable-list"],
-				["people", "@earendil-works/p4-things.people-list"],
-				["picker", "@earendil-works/p4-things.picker-list"],
-				["archived", "@earendil-works/p4-things.archived-list"],
+				["things", "p4.things.things-list"],
+				["managed", "p4.things.managed-things-list"],
+				["linkable", "p4.things.linkable-list"],
+				["people", "p4.things.people-list"],
+				["picker", "p4.things.picker-list"],
+				["archived", "p4.things.archived-list"],
 			] as const;
 			for (const [probe, contract] of cases) {
 				await w.probe("other", { next: probe, purpose: "people" });
@@ -199,7 +198,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			);
 			const archived = await w.store(async (s, ctx) => {
 				const gone = await s.makeWorkspace(
-					{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: team, name: "C", input: {}, by: BY },
+					{ kind: ids.kind("p4.things.plain"), workspace: team, name: "C", input: {}, by: BY },
 					ctx,
 				);
 				await s.setArchived({ parent: team, workspace: gone, archived: true }, ctx);
@@ -219,7 +218,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 					probe: "archived",
 					params: {},
 					alone: true,
-					row: { workspace: archived, kind: ids.kind("@earendil-works/p4-things.plain"), name: "C", sort: "c" },
+					row: { workspace: archived, kind: ids.kind("p4.things.plain"), name: "C", sort: "c" },
 				},
 				{
 					probe: "people",
@@ -313,10 +312,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 				// The first 30 touched two hours ago, the last 30 within the hour.
 				const at = i < 30 ? now - 2 * 60 * 60 * 1000 : now - 60 * 1000;
 				await w.store((s, ctx) =>
-					s.setFacts(
-						{ row: ids.thing(id), kind: ids.kind("@earendil-works/p4-things.plain"), touchedAt: ids.epochMs(at) },
-						ctx,
-					),
+					s.setFacts({ row: ids.thing(id), kind: ids.kind("p4.things.plain"), touchedAt: ids.epochMs(at) }, ctx),
 				);
 			}
 			// Within the last hour: the 30 touched since, in the first answer.
@@ -328,9 +324,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 				Array.from({ length: 30 }, (_, i) => `W${String(30 + i).padStart(2, "0")}`),
 			);
 			const frames = await sentFrames(w.page);
-			const hold = frames.find(
-				(frame) => frame.kind === "hold" && frame.contract === "@earendil-works/p4-things.selection-list",
-			);
+			const hold = frames.find((frame) => frame.kind === "hold" && frame.contract === "p4.things.selection-list");
 			assert.ok(hold?.kind === "hold");
 			const params = JSON.parse(hold.params);
 			assert.deepEqual(Object.keys(params).sort(), ["screen", "selection", "workspace"]);
@@ -392,8 +386,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			const { browser } = w.page;
 			// The archived fold's list objects the page held (a hold frame each).
 			const made = async () =>
-				(await sentHolds(w.page)).filter(({ contract }) => contract === "@earendil-works/p4-things.archived-list")
-					.length;
+				(await sentHolds(w.page)).filter(({ contract }) => contract === "p4.things.archived-list").length;
 			await recordFrames(w.page);
 			await w.probe("archived", { screen: "p4.page" });
 			await shows(w.page, `a.kind === "ready"`);
@@ -509,9 +502,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 				);
 				// A list object each: one hold of the things list from each page, with params (screens) apart.
 				const lists = async (paged: { readonly browser: Browser }) =>
-					(await sentHolds(paged)).filter(
-						({ contract }) => contract === "@earendil-works/p4-things.archived-list",
-					);
+					(await sentHolds(paged)).filter(({ contract }) => contract === "p4.things.archived-list");
 				const mine = await lists(page);
 				const theirs = await lists({ browser: other });
 				assert.deepEqual([mine.length, theirs.length], [1, 1], "a list each");

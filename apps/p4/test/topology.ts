@@ -51,8 +51,8 @@ type Plugin = { readonly name: string; readonly facet: Facet<P4Principal> };
 
 /** The server's plugins, by name: the base's own and the probe. */
 const SERVER_PLUGINS: readonly Plugin[] = [
-	{ name: "@earendil-works/p4-control", facet: controlServer },
-	{ name: "@earendil-works/p4-runner", facet: runnerServer },
+	{ name: "p4.control", facet: controlServer },
+	{ name: "p4.runner", facet: runnerServer },
 	{ name: "p4-test-probe", facet: probeServer },
 ];
 
@@ -66,14 +66,14 @@ export type Agents = "probe" | "sessions";
 const AGENTS: Readonly<Record<Agents, readonly Plugin[]>> = {
 	probe: [{ name: "p4-test-agents-probe", facet: agentsProbeServer }],
 	sessions: [
-		{ name: "@earendil-works/p4-things", facet: thingsServer },
-		{ name: "@earendil-works/p4-sessions", facet: sessionsServer },
+		{ name: "p4.things", facet: thingsServer },
+		{ name: "p4.sessions", facet: sessionsServer },
 	],
 };
 
 /** A worker's plugins, by name. */
 const WORKER_PLUGINS: readonly Plugin[] = [
-	{ name: "@earendil-works/p4-runner", facet: runnerWorker },
+	{ name: "p4.runner", facet: runnerWorker },
 	{ name: "p4-test-probe", facet: probeWorker },
 ];
 

@@ -198,7 +198,7 @@ export type InterfaceDeclaration<
 };
 
 /**
- * Declares interface `name` (`<package>.<name>`, made by `plugin(...).interface` with Chord's `remote`, which `/v1`
+ * Declares interface `name` (`<plugin>.<name>`, made by `plugin(...).interface` with Chord's `remote`, which `/v1`
  * doesn't export): its members (`state`, `methods`, `events`; `name` is on every reference and may not be declared),
  * its `ticks` (each a label, whom it is for, what it gives), and the default ticks of its ticks, which every kind
  * implementing it starts with. Keyed, `queries` and ordered members are refused: they exist only in local contracts,

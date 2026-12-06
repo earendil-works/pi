@@ -113,8 +113,8 @@ describe("typed ids", () => {
 			// The make's id and its held thing's are the same new thing of `Meter`.
 			const meters: IdOf<typeof Meter>[] = [made.thing, made.held.thing];
 			// Two plugins' brands are told apart by their names (`<plugin>.<noun>`), so one's id is not the other's.
-			type BackupDevice = Brand<string, "@earendil-works/p4-backup.device">;
-			type OauthDevice = Brand<string, "@earendil-works/p4-providers.device">;
+			type BackupDevice = Brand<string, "p4.backup.device">;
+			type OauthDevice = Brand<string, "p4.providers.device">;
 			const device = "d" as OauthDevice;
 			// @ts-expect-error a providers device id where backup's belongs
 			const backup: BackupDevice = device;

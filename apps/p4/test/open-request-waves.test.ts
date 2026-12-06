@@ -40,7 +40,7 @@ import { NO_PARENT } from "../plugins/things/tables.ts";
 const DELAY = 80;
 
 /** Who writes the fixture's rows. */
-const BY = { kind: "plugin", plugin: ids.plugin("test") } as const;
+const BY = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
 
 /** The ticks Anna gets in each team: she sees Who may and the management listing. */
 const TICKS = ["link", "hide", "rename", "managePeople", "manageTicks"];
@@ -110,7 +110,7 @@ async function annasPage(viewport: Viewport): Promise<{ page: OpenedPage; tree: 
 					const make = (workspace: string, name: string) =>
 						store.makeWorkspace(
 							{
-								kind: ids.kind("@earendil-works/p4-things.plain"),
+								kind: ids.kind("p4.things.plain"),
 								workspace: ids.workspace(workspace),
 								name,
 								input: {},
@@ -126,7 +126,7 @@ async function annasPage(viewport: Viewport): Promise<{ page: OpenedPage; tree: 
 						notes.push(
 							await store.make(
 								{
-									kind: ids.kind("@earendil-works/p4-notes.notes"),
+									kind: ids.kind("p4.notes.notes"),
 									workspace: team,
 									name: `Notebook ${i}`,
 									input: {},
@@ -137,7 +137,7 @@ async function annasPage(viewport: Viewport): Promise<{ page: OpenedPage; tree: 
 						);
 						await store.make(
 							{
-								kind: ids.kind("@earendil-works/p4-notes.notes"),
+								kind: ids.kind("p4.notes.notes"),
 								workspace: team2,
 								name: `Other ${i}`,
 								input: {},

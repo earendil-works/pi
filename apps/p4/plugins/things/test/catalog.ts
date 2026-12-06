@@ -20,7 +20,7 @@ export function checkCatalog(messages: Messages<string, Catalog>): void {
 	const second: Catalog = Object.fromEntries(
 		keys.map((key) => [key, typeof own.messages[key] === "function" ? () => `xx ${key}` : `xx ${key}`]),
 	);
-	// The same namespace again (a package's, or `<package>.<short>`, valid as a package name too).
+	// The same namespace again (a plugin's, or `<plugin>.<short>`, valid as a plugin name too).
 	const both = plugin(messages.namespace).messages({ de: second, en: own.messages });
 	for (const key of keys) {
 		const text = (both as unknown as (key: string, ...args: unknown[]) => string)(key, ...args(key));

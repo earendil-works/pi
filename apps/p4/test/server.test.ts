@@ -206,7 +206,7 @@ async function replaceRunner(running: RunningServer, builtIn: string, old: Worke
 	await writeFile(file, (await readFile(file, "utf8")).replace("runner: closed", "runner: closed now"));
 	await until(
 		running.plugins,
-		(marks) => marks.dirty.includes("@earendil-works/p4-runner"),
+		(marks) => marks.dirty.includes(ids.pluginPath("runner")),
 		within("the runner's edit marked", context),
 	);
 	assert.equal((await running.runtime.apply(context)).stopped, undefined);
@@ -881,7 +881,7 @@ describe("the runner the server uses", () => {
 		);
 		assert.equal(conflicts.length, 1);
 		assert.equal(conflicts[0]?.registry, WorkerRunners.name);
-		assert.deepEqual(conflicts[0]?.plugins, ["@earendil-works/p4-runner", "test.runner"]);
+		assert.deepEqual(conflicts[0]?.plugins, ["runner", "test.runner"]);
 	});
 });
 

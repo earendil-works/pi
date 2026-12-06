@@ -306,7 +306,6 @@ export {
 	useHeldAll,
 	useHeldOutcome,
 } from "./held.ts";
-export { idOfPath, pathName } from "./path-name.ts";
 export { type Popup, usePopup } from "./popup.ts";
 export {
 	type Face,
@@ -342,7 +341,7 @@ export const PageConnection = defineRegistry<ConnectionState, ConnectionState>("
 export type ComponentToken<Props> = { readonly name: string; readonly "~props"?: (props: Props) => Props };
 
 /**
- * `/v1`'s `plugin(name)` with `component(short)`, a component token named `<package>.<short>` (target §18; a token is a
+ * `/v1`'s `plugin(name)` with `component(short)`, a component token named `<plugin>.<short>` (target §18; a token is a
  * React component, and `/v1` holds no React): what a plugin's `contract.web.ts` declares its components with.
  */
 export function plugin<const P extends string>(name: P): WebPlugin<P> {
@@ -352,7 +351,7 @@ export function plugin<const P extends string>(name: P): WebPlugin<P> {
 
 /** What `/v1/web`'s `plugin(name)` answers: `/v1`'s `Plugin` and `component`. */
 export type WebPlugin<P extends string> = Plugin<P> & {
-	/** A component token named `<package>.<short>` (see `defineComponent`). */
+	/** A component token named `<plugin>.<short>` (see `defineComponent`). */
 	component<Props extends object>(short: string): ComponentToken<Props> & FunctionComponent<Props>;
 };
 

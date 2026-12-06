@@ -29,7 +29,7 @@ import { type World, world } from "./world.ts";
 
 const testNames = plugin("test");
 
-const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 /** A test object of a kind's own: what `givesTo` answers for its params. */
 const Given = testNames.local("given", {

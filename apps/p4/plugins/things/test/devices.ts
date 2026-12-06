@@ -29,6 +29,9 @@ import type { World } from "./world.ts";
 
 const testNames = plugin("test");
 
+/** The remote device's own plugin name, apart from the local one's: the kind view names each by its declarer. */
+const remoteNames = plugin("test-remote");
+
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
 /** The device interface: a plain status, Use giving `doUse`, Work for agents. */
@@ -55,7 +58,7 @@ export const Local = testNames.thing("local", {
 export const Address = obj({ host: str({ min: 1 }) });
 
 /** A remote device: its address under its own Edit tick, made by people with an address. */
-export const Remote = testNames.thing("remote", {
+export const Remote = remoteNames.thing("remote", {
 	implements: Device,
 	version: 1,
 	views: ["test.remote"],

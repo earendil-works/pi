@@ -2,7 +2,7 @@
 // the things layer with one admission (everyone present, with zero workspace ticks); a session, a project and the
 // coding app differ only in their workspace kind (`defineWorkspace`: `leaf`, `agent`, `madeIn`, `makers`, `input`,
 // `defaultTicks`, `showsPeople`, `showsThings`, `views`), its hooks (`workspaceServer`) and its look
-// (`workspacePage`). A workspace is no thing: its own line in `@earendil-works/p4-things.workspaces` holds its kind,
+// (`workspacePage`). A workspace is no thing: its own line in `p4.things.workspaces` holds its kind,
 // name and maker beside its place in the tree. Everyone present sees `info`, `makes` and `children`; the workspace
 // ticks give only management methods (Link, Hide, Rename; Manage people's calls and `invite`; Manage ticks' `setTick`,
 // the contract changing in place at version 1 until p4's first deploy). A workspace on a path to where the caller is
@@ -11,7 +11,7 @@
 // or given by default (decision 173): `present`, which gives `makes`, to everyone present (an inert holder has no
 // `makes`), and `make`, which gives `makeThing` and `makeWorkspace`, while `makes` offers anything (Make ticks are
 // reserved names, `makes.ts`). The things plugin declares its two workspace kinds itself,
-// `@earendil-works/p4-things.pi`, the root, and `@earendil-works/p4-things.plain`.
+// `p4.things.pi`, the root, and `p4.things.plain`.
 
 import {
 	arr,
@@ -393,7 +393,7 @@ function checkWorkspaceKind(
 }
 
 /**
- * The `Workspace` contract as a kind of the things layer (`@earendil-works/p4-things.workspace`): what the World reads
+ * The `Workspace` contract as a kind of the things layer (`p4.things.workspace`): what the World reads
  * of a workspace's own tick rows (their version, whom each tick is for). Its ticks are for all (a setup agent may hold
  * them, decision 81). No thing is of it, and nobody makes one: workspaces are made by their workspace kinds.
  */

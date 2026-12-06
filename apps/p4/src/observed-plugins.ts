@@ -28,7 +28,7 @@ import {
 	type LoadReport,
 	type PluginFacet,
 	type PluginMarks,
-	type PluginName,
+	type PluginPath,
 	type PluginRow,
 	type Principal,
 	type ProblemRow,
@@ -163,7 +163,7 @@ function rowsOf(discovery: Discovery): DiscoveryRows {
 	return {
 		plugins: discovery.plugins.map(({ name, root, facets }) => ({
 			// The discovery names the plugins it found: a plugin's name enters p4 here.
-			plugin: name as PluginName,
+			plugin: name as PluginPath,
 			root,
 			facets: Object.keys(facets).sort(),
 		})),
@@ -195,6 +195,6 @@ function sameProblem(a: ProblemRow, b: ProblemRow): boolean {
 function failedBuilds(scripts: readonly PluginScript[]): FailedPlugin[] {
 	return scripts.flatMap(({ plugin, built }) =>
 		// A script names the plugin it was built of: a plugin's name enters p4 here.
-		built.kind === "failed" ? [{ plugin: plugin.name as PluginName, lines: [...built.errors] }] : [],
+		built.kind === "failed" ? [{ plugin: plugin.name as PluginPath, lines: [...built.errors] }] : [],
 	);
 }

@@ -52,7 +52,7 @@ import {
 	type EpochMs,
 	epochNow,
 	epochOf,
-	type PluginName,
+	type PluginPath,
 	reportError,
 	Server,
 	type ServerBase,
@@ -592,10 +592,10 @@ function linkOpened(
 	request: HttpRequest,
 	close: () => void,
 ): (() => void) | undefined {
-	const ends: { readonly plugin: PluginName; readonly end: () => void }[] = [];
+	const ends: { readonly plugin: PluginPath; readonly end: () => void }[] = [];
 	for (const item of table) {
-		// Chord's registry rows name their plugin as text: its package name.
-		const plugin = item.plugin as PluginName;
+		// Chord's registry rows name their plugin as text: its folder's path in its root.
+		const plugin = item.plugin as PluginPath;
 		const end = isolated(plugin, () => item.value(request, close));
 		if (end !== undefined) ends.push({ plugin, end });
 	}
@@ -606,14 +606,14 @@ function linkOpened(
  * The disposer of a link's hooks: each one's `end`, on its own. Made apart from `linkOpened`, whose scope holds the
  * request: a closure there would keep the request for as long as the link stays open.
  */
-function disposerOf(ends: readonly { readonly plugin: PluginName; readonly end: () => void }[]): () => void {
+function disposerOf(ends: readonly { readonly plugin: PluginPath; readonly end: () => void }[]): () => void {
 	return () => {
 		for (const { plugin, end } of ends) isolated(plugin, end);
 	};
 }
 
 /** `run`'s result, or `undefined` when it threw: reported as `plugin`'s link hook failing. */
-function isolated<T>(plugin: PluginName, run: () => T): T | undefined {
+function isolated<T>(plugin: PluginPath, run: () => T): T | undefined {
 	try {
 		return run();
 	} catch (error) {

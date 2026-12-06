@@ -1,5 +1,5 @@
 // A kind's harness part (`thing-harness.ts`, target §6, §19) on a worker host with the things plugin's worker facet: a
-// facet's several `thingHarness` calls go into one contribution to `@earendil-works/p4-things.harness-parts`, one part
+// facet's several `thingHarness` calls go into one contribution to `p4.things.harness-parts`, one part
 // per kind; a second plugin's part for a taken kind is reported and the first by plugin name keeps it; a kind
 // implementing an interface takes a part as any kind, its held things typed by its merged contract; a kind registers
 // without a part too (its data and version chain); interface-wide parts of several plugins are all applied, one per
@@ -34,7 +34,7 @@ afterEach(async () => {
 /** A worker host with the things plugin's worker facet and `more`. */
 async function workerHost(more: readonly PluginFacet<P4Principal>[]): Promise<Host<P4Principal>> {
 	host = createHost<P4Principal>({ readyTimeout: 2000, onError: (error) => errors.push(error) });
-	const loaded = await host.load([{ name: "@earendil-works/p4-things", facet: thingsWorker }, ...more], context);
+	const loaded = await host.load([{ name: "p4.things", facet: thingsWorker }, ...more], context);
 	assert.deepEqual(loaded.failed, []);
 	return host;
 }

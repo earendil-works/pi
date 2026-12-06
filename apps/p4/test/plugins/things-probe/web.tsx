@@ -78,8 +78,7 @@ function countTitleReads(host: ReturnType<typeof useHost>): void {
 	counted.titleReads = 0;
 	const read = host.registry.bind(host);
 	host.registry = ((registry, ctx) => {
-		if (registry.name === "@earendil-works/p4-things.plugin-titles")
-			counted.titleReads = (counted.titleReads ?? 0) + 1;
+		if (registry.name === "p4.things.plugin-titles") counted.titleReads = (counted.titleReads ?? 0) + 1;
 		return read(registry, ctx);
 	}) as typeof host.registry;
 }
@@ -190,11 +189,7 @@ function Tab({ target }: { readonly target: Target }) {
 	const [shown, setShown] = useState<Target>(target);
 	const host = useMemo(() => ({ openTarget: (next: Target) => setShown(next) }), []);
 	const view = (
-		shown.kind === "person"
-			? "@earendil-works/p4-things.person"
-			: shown.kind === "group"
-				? "@earendil-works/p4-things.group"
-				: ""
+		shown.kind === "person" ? "p4.things.person" : shown.kind === "group" ? "p4.things.group" : ""
 	) as ViewId;
 	return (
 		<ViewHostProvider value={host}>

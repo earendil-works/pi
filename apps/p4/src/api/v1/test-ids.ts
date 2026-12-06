@@ -13,6 +13,7 @@ import type {
 	KindName,
 	PersonId,
 	PluginName,
+	PluginPath,
 	SessionId,
 	SignInId,
 	ThingId,
@@ -55,8 +56,10 @@ export const ids = {
 	entry: (id: number) => id as EntryId,
 	/** A model's id within its model provider (pi-ai's `Model.id`). */
 	model: (id: string) => id as ModelId,
-	/** A plugin's name (a test plugin's, a fixture's). */
+	/** A plugin's name as it declares it (a test plugin's, a fixture's). */
 	plugin: (name: string) => name as PluginName,
+	/** Chord's name of a plugin, its folder's path in its root (a test plugin's, a fixture's). */
+	pluginPath: (path: string) => path as PluginPath,
 	/** A sign-in's id (another authenticator's, a fixture's). */
 	signIn: (id: string) => id as SignInId,
 } as const;

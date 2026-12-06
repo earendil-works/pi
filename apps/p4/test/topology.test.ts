@@ -99,7 +99,7 @@ describe("reloads while in use", () => {
 			return ["stop", "apply"].map((name) => served.get(name) !== undefined);
 		};
 		assert.deepEqual(await commands(), [true, true]);
-		await t.reload("@earendil-works/p4-control");
+		await t.reload("p4.control");
 		assert.deepEqual(await commands(), [true, true]);
 		assert.deepEqual(t.errors, []);
 	});
@@ -107,7 +107,7 @@ describe("reloads while in use", () => {
 	it("the runner's worker facet: a worker still stops itself once idle", async () => {
 		const { t, id } = await withSession(200);
 		const probe = await (await t.client(ANN)).get(Probe, { session: id }, context);
-		await t.reload("@earendil-works/p4-runner", id);
+		await t.reload("p4.runner", id);
 		probe.release();
 		await eventually(
 			async () => t.closed,

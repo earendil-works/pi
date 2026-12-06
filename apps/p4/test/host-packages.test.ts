@@ -56,11 +56,11 @@ describe("the page's host packages", () => {
 			{ kinds: Object.keys(KINDS) },
 			context,
 		);
-		const probe = plugins.find((plugin) => plugin.name === "p4-test-packages-probe")!;
+		const probe = plugins.find((plugin) => plugin.name === "packages-probe")!;
 		const built = await buildFacet(
 			probe,
 			"web",
-			{ hostPackages: KINDS.web.hostPackages, platform: "browser", api: API, kinds: Object.keys(KINDS) },
+			{ hostPackages: KINDS.web.hostPackages, platform: "browser", api: API },
 			context,
 		);
 		if (built.kind === "failed") assert.fail(`the probe does not build:\n${built.errors.join("\n")}`);

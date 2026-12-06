@@ -302,7 +302,7 @@ function withChoice(path: string, face: Face): string {
 	}
 }
 
-/** `segments` as a path, each encoded but for `@` and `:`, which a segment carries as they are (`pathName`). */
+/** `segments` as a path, each encoded but for `@` and `:`, which a segment carries as they are (readable addresses). */
 function pathOf(segments: readonly string[]): string {
 	return `/${segments.map((segment) => encodeURIComponent(segment).replaceAll("%40", "@").replaceAll("%3A", ":")).join("/")}`;
 }

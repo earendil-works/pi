@@ -32,7 +32,7 @@ import { Workspace } from "../workspace.ts";
 import { refused } from "./kind-server.ts";
 import { THINGS, type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
@@ -48,10 +48,7 @@ afterEach(() => w.close(context));
 
 /** A plain workspace under `parent`. */
 const plain = (name: string, parent = pi) =>
-	store.makeWorkspace(
-		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
-		context,
-	);
+	store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 
 /** A person put into `workspace` (by the test plugin); their principal and party. */
 async function person(
@@ -215,7 +212,7 @@ describe("redeeming a link", () => {
 		assert.equal(guests.length, 1);
 		const group = String(guests[0]!.group);
 		assert.deepEqual(JSON.parse(String(guests[0]!.managedBy)), { kind: "workspace", workspace: ws });
-		assert.ok(putIn(ws).includes(`group/${group}<plugin/@earendil-works/p4-things`));
+		assert.ok(putIn(ws).includes(`group/${group}<plugin/p4.things`));
 		assert.ok(
 			!putIn(ws).some((entry) => entry.startsWith(`person/${first.person}`)),
 			"a guest is not put in by name",
@@ -251,7 +248,7 @@ describe("redeeming a link", () => {
 			ref.invite!({ note: "Anna", role: "member" }, ctx),
 		);
 		await store.redeemInvite({ link: linkOf(again.url), person: ids.person(anna.id) }, context);
-		assert.ok(putIn(ws).includes(`person/${anna.id}<plugin/test`));
+		assert.ok(putIn(ws).includes(`person/${anna.id}<plugin/test.maker`));
 		assert.deepEqual(
 			await store.redeemInvite({ link: linkOf(again.url), person: ids.person("nobody") }, context),
 			{ kind: "refused", reason: "invalid" },
@@ -544,9 +541,7 @@ describe("a redemption does all the link says, or nothing (round 1)", () => {
 		const link = await store.createInvite({ workspace: ws, role: "member", note: "x", group: team, by: BY }, context);
 		// The group's row gone without its cleanup (a hand-edited store): the link must still not lose its group.
 		const database = new DatabaseSync(w.path);
-		database
-			.prepare(`DELETE FROM "@earendil-works/p4-things.store:@earendil-works/p4-things.groups" WHERE "group" = ?`)
-			.run(team);
+		database.prepare(`DELETE FROM "p4.things.store:p4.things.groups" WHERE "group" = ?`).run(team);
 		database.close();
 		// The store reloaded: its caches read the edited table.
 		await w.reload(THINGS.name, context);
@@ -568,9 +563,7 @@ describe("a redemption does all the link says, or nothing (round 1)", () => {
 		const managedBy = { kind: "workspace", workspace: club };
 		const database = new DatabaseSync(w.path);
 		database
-			.prepare(
-				`UPDATE "@earendil-works/p4-things.store:@earendil-works/p4-things.groups" SET managedBy = ?, managedByKey = ? WHERE "group" = ?`,
-			)
+			.prepare(`UPDATE "p4.things.store:p4.things.groups" SET managedBy = ?, managedByKey = ? WHERE "group" = ?`)
 			.run(JSON.stringify(managedBy), `workspace/${club}`, team);
 		database.close();
 		await w.reload(THINGS.name, context);

@@ -14,10 +14,10 @@ const offer = (kind: KindName, plugin: string, title: string, face = "") =>
 
 describe("the add dialog's offers", () => {
 	const offers = [
-		offer(ids.kind("ssh.host"), "ssh", "SSH host", "@earendil-works/p4-environments.machine"),
-		offer(ids.kind("env.device"), "env", "This device", "@earendil-works/p4-environments.machine"),
-		offer(ids.kind("env.cloud"), "env", "Cloud box", "@earendil-works/p4-environments.machine"),
-		offer(ids.kind("@earendil-works/p4-notes.notes"), "notes", "Notes"),
+		offer(ids.kind("ssh.host"), "ssh", "SSH host", "p4.environments.machine"),
+		offer(ids.kind("env.device"), "env", "This device", "p4.environments.machine"),
+		offer(ids.kind("env.cloud"), "env", "Cloud box", "p4.environments.machine"),
+		offer(ids.kind("p4.notes.notes"), "notes", "Notes"),
 		offer(ids.kind("check.list"), "check", "Checklist"),
 		offer(ids.kind("check.board"), "check", "Board"),
 	];
@@ -26,7 +26,7 @@ describe("the add dialog's offers", () => {
 		assert.deepEqual(groupOffers(offers, ""), [
 			{
 				kind: "interface",
-				name: "@earendil-works/p4-environments.machine",
+				name: "p4.environments.machine",
 				plugins: [
 					{ plugin: "env", heading: true, offers: [offers[2], offers[1]] },
 					{ plugin: "ssh", heading: false, offers: [offers[0]] },
@@ -42,7 +42,7 @@ describe("the add dialog's offers", () => {
 		assert.deepEqual(found, [
 			{
 				kind: "interface",
-				name: "@earendil-works/p4-environments.machine",
+				name: "p4.environments.machine",
 				plugins: [{ plugin: "env", heading: false, offers: [offers[2]] }],
 			},
 		]);

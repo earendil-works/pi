@@ -1,4 +1,4 @@
-// The person page (`person-view.tsx`, the view `@earendil-works/p4-things.person`) in a browser, hosted as a host's tab
+// The person page (`person-view.tsx`, the view `p4.things.person`) in a browser, hosted as a host's tab
 // shows it (the components probe's `person`, by the view order), on the real store and the World's `Locate`: anyone who
 // sees a person in Team's people sees their name and where they come from, an owner marked Owner (also on their own
 // page, once); the person themself and the owners see their details (`PersonDetails`); a guest, who sees no other
@@ -37,7 +37,7 @@ describe("a person's page on every page", { skip: BROWSER_SKIP }, () => {
 		else {
 			assert.ok(await w.gone("[data-things-person-details]"));
 			// A member is neither Leo nor an owner: no `Person` hold sent.
-			assert.ok(!(await w.holds()).some(({ contract }) => contract === "@earendil-works/p4-things.person"));
+			assert.ok(!(await w.holds()).some(({ contract }) => contract === "p4.things.person"));
 		}
 		// Only Leo renames Leo.
 		assert.ok(await w.gone("[data-things-rename-input]"));
@@ -54,7 +54,7 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 			await recordFrames(w.page);
 			await w.probe("person", { p: me });
 			await w.shows("[data-things-person-groups]");
-			const hold = (await sentHolds(w.page)).find((frame) => frame.contract === "@earendil-works/p4-things.person");
+			const hold = (await sentHolds(w.page)).find((frame) => frame.contract === "p4.things.person");
 			assert.ok(hold !== undefined);
 			const follows = (await sentFrames(w.page)).filter((frame) => frame.kind === "follow" && frame.id === hold.id);
 			assert.deepEqual(follows, []);
@@ -165,7 +165,7 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 			const heading = `document.querySelector("[data-things-person] h1")?.textContent`;
 			await w.recordFrames();
 			await browser.call("Page.addScriptToEvaluateOnNewDocument", {
-				source: `window.gate.match = "@earendil-works/p4-things.person"`,
+				source: `window.gate.match = "p4.things.person"`,
 			});
 			await w.probe("person", { p: leo });
 			await gatedFrames(w.page);

@@ -1,4 +1,4 @@
-// Each kind as this store last registered it (`@earendil-works/p4-things.kind-forms`, a cached table): the form of its
+// Each kind as this store last registered it (`p4.things.kind-forms`, a cached table): the form of its
 // summary in use (`summaries.ts`) and a thing kind's ticks (its contract's version, whom each tick is for, the ticks
 // each gives, its guests' defaults, how several of its things combine, and what each older version's ticks became).
 // Recorded by one commit for every kind whose row a registration finds otherwise (the store's registry handlers, and a
@@ -29,7 +29,7 @@ export type KindForm = {
 	readonly ticks: RecordedTicks | undefined;
 };
 
-/** A row of `@earendil-works/p4-things.kind-forms` as the store puts it. */
+/** A row of `p4.things.kind-forms` as the store puts it. */
 export type KindFormRow = {
 	readonly kind: KindName;
 	readonly version: number;

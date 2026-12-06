@@ -313,13 +313,13 @@ describe("person, group and thing targets", { skip: BROWSER_SKIP }, () => {
 			const pat = await writes.person("Pat");
 			// A's kind roots the test app: `?view=` asks for no app; one not registered is the order's.
 			await page.open(pathTo([pi, A], `/p/${pat}?view=gone.view`));
-			await at(page, pathTo([pi, A], `/p/${pat}?view=@earendil-works/p4-things.person`));
+			await at(page, pathTo([pi, A], `/p/${pat}?view=p4.things.person`));
 			await shows(page, `[data-things-person="${pat}"]`);
 			await writes.takeOut({ kind: "person", person: ids.person(pat) }, ids.workspace(A));
 			await page.browser.wait(NOT_AVAILABLE);
 			const ops = await writes.group("Ops");
 			await page.open(pathTo([pi, A], `/g/${ops}?view=gone.view`));
-			await at(page, pathTo([pi, A], `/g/${ops}?view=@earendil-works/p4-things.group`));
+			await at(page, pathTo([pi, A], `/g/${ops}?view=p4.things.group`));
 			await shows(page, `[data-things-group="${ops}"]`);
 			await writes.takeOut({ kind: "group", group: ids.group(ops) }, ids.workspace(A));
 			await page.browser.wait(NOT_AVAILABLE);
@@ -333,20 +333,20 @@ describe("person, group and thing targets", { skip: BROWSER_SKIP }, () => {
 			await writes.tick(ids.thing(A), "hide");
 			await writes.hide({ kind: "thing", thing: ids.thing(plans) });
 			await page.open(pathTo([pi, A], `/t/${plans}?view=gone.view`));
-			await at(page, pathTo([pi, A], `/t/${plans}?view=@earendil-works/p4-notes.notes`));
+			await at(page, pathTo([pi, A], `/t/${plans}?view=p4.notes.notes`));
 			// Hide withheld from her: the hidden row is gone, and with it the thing, live.
 			await writes.tick(ids.thing(A), "hide", { gives: false });
 			await page.browser.wait(NOT_AVAILABLE);
 			// A thing of A only the owner is let in on; Link gives Anna its bare row: no view, no Settings.
 			const ledger = await writes.thing("Ledger", { without: { everyone: "all" } });
 			await writes.tick(ids.thing(A), "link");
-			await page.open(pathTo([pi, A], `/t/${ledger}?view=@earendil-works/p4-notes.notes`));
+			await page.open(pathTo([pi, A], `/t/${ledger}?view=p4.notes.notes`));
 			await page.browser.wait(NOT_AVAILABLE);
 			// The bare row's Settings face as a deep link: denied alike (Astra).
 			await page.open(pathTo([pi, A], `/t/${ledger}/settings`));
 			await denied(page);
 			await writes.tick(ids.thing(A), "manageTicks");
-			await page.open(pathTo([pi, A], `/t/${ledger}?view=@earendil-works/p4-notes.notes`));
+			await page.open(pathTo([pi, A], `/t/${ledger}?view=p4.notes.notes`));
 			await at(page, pathTo([pi, A], `/t/${ledger}/settings`));
 			await shows(page, `[data-frame="target"]`);
 		});

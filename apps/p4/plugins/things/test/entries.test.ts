@@ -32,12 +32,12 @@ import { lookupOf } from "../lookup.ts";
 import { makeTick } from "../makes.ts";
 import { type KindsLookup, ownerAnswer } from "../rules.ts";
 import { NO_PARENT } from "../tables.ts";
-import { BOARD, BOARD_PLUGIN, Board, boardFacetOf } from "./kinds.ts";
+import { BOARD, BOARD_PATH, Board, boardFacetOf } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
 const testNames = plugin("test");
 
-const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 /** Another source: Everyone's row beside the test's own (a source's `setTicks` replaces all its rows). */
 const KIND: Source = { kind: "plugin", plugin: ids.plugin("test-defaults") };
 const label = (key: string) => ({ namespace: "test", key, params: [] });
@@ -113,7 +113,7 @@ describe("reading stored ticks", () => {
 		);
 		const before = w.rows("ticks");
 		const renamed = Board.evolve((e) => e.renameTick("draw", "paint"));
-		await w.reload(BOARD_PLUGIN, context, boardFacetOf(renamed));
+		await w.reload(BOARD_PATH, context, boardFacetOf(renamed));
 		assert.deepEqual(await ticksAt(gives, thing, 2), ["paint", "read", "write"]);
 		const split = renamed.evolve((e) =>
 			e.splitTick("write", {
@@ -121,7 +121,7 @@ describe("reading stored ticks", () => {
 				comment: { label: label("comment") },
 			}),
 		);
-		await w.reload(BOARD_PLUGIN, context, boardFacetOf(split));
+		await w.reload(BOARD_PATH, context, boardFacetOf(split));
 		assert.deepEqual(await ticksAt(gives, thing, 3), ["comment", "edit", "paint", "read"]);
 		assert.deepEqual(w.rows("ticks"), before);
 		gives.release();
@@ -138,7 +138,7 @@ describe("reading stored ticks", () => {
 		);
 		const refused = refusals(t);
 		const removed = Board.evolve((e) => e.removeMethod("doLook").removeTick("look"));
-		await w.reload(BOARD_PLUGIN, context, boardFacetOf(removed));
+		await w.reload(BOARD_PATH, context, boardFacetOf(removed));
 		assert.deepEqual(await ticksAt(gives, thing, 2), ["read", "write"]);
 		assert.equal(refused(), 1);
 		// Read again (a write touches Pi): the row is reported no more.
@@ -171,11 +171,7 @@ describe("reading stored ticks", () => {
 		db.exec(`VACUUM INTO '${copy}'`);
 		db.close();
 		const old = new DatabaseSync(copy);
-		const moved = old
-			.prepare(
-				`UPDATE "@earendil-works/p4-things.store:@earendil-works/p4-things.ticks" SET version = 1 WHERE thing = ?`,
-			)
-			.run(pi);
+		const moved = old.prepare(`UPDATE "p4.things.store:p4.things.ticks" SET version = 1 WHERE thing = ?`).run(pi);
 		old.close();
 		assert.ok(Number(moved.changes) >= 4, "the rows are at version 1");
 		const refused = refusals(t);
@@ -208,9 +204,10 @@ describe("reading stored ticks", () => {
 		db.exec(`VACUUM INTO '${copy}'`);
 		db.close();
 		const old = new DatabaseSync(copy);
-		old.prepare(
-			`UPDATE "@earendil-works/p4-things.store:@earendil-works/p4-things.ticks" SET version = 7 WHERE thing = ? AND party = ?`,
-		).run(pi, JSON.stringify(ada.party));
+		old.prepare(`UPDATE "p4.things.store:p4.things.ticks" SET version = 7 WHERE thing = ? AND party = ?`).run(
+			pi,
+			JSON.stringify(ada.party),
+		);
 		old.close();
 		const refused = refusals(t);
 		const later = await world(context, [], { at: copy });
@@ -238,7 +235,7 @@ describe("reading stored ticks", () => {
 		);
 		// At version 2 (a changed label only): Draw withheld from Ada, Write given to her.
 		const v2 = Board.evolve((e) => e.changeTick("draw", { label: label("sketch") }));
-		await w.reload(BOARD_PLUGIN, context, boardFacetOf(v2));
+		await w.reload(BOARD_PATH, context, boardFacetOf(v2));
 		await ticksAt(gives, thing, 2);
 		await writeRows(store, pi, thing, ada.party, ["draw"], false);
 		await writeRows(store, pi, thing, ada.party, ["write"], true);
@@ -250,7 +247,7 @@ describe("reading stored ticks", () => {
 		// Back at version 1: her rows (version 2) cannot be read. The giving one gives nothing; the withheld one
 		// withholds every tick of the kind from her (fail closed), so everyone's Read and Draw do not reach her.
 		const refused = refusals(t);
-		await w.reload(BOARD_PLUGIN, context, BOARD.facet);
+		await w.reload(BOARD_PATH, context, BOARD.facet);
 		await until(gives.answers, (answers) => answers[thing] === undefined, within("version 1, nothing", context));
 		assert.equal(refused(), 2);
 		// Everyone else still gets everyone's ticks.
@@ -285,7 +282,7 @@ describe("an uninstalled kind's rows at its older versions", () => {
 			{ workspace: pi, callerKey: callerKeyOf({ kind: "person", person: ada.person }) },
 			context,
 		);
-		await w.reload(BOARD_PLUGIN, context, boardFacetOf(Board.evolve((e) => e.renameTick("draw", "paint"))));
+		await w.reload(BOARD_PATH, context, boardFacetOf(Board.evolve((e) => e.renameTick("draw", "paint"))));
 		const before = [await ticksAt(anns, thing, 2), await ticksAt(adas, thing, 2)];
 		assert.deepEqual(before, [["paint", "read"], ["read"]]);
 		// A commit queued after the registration's record of version 2: the record is in when it answers.
@@ -296,7 +293,7 @@ describe("an uninstalled kind's rows at its older versions", () => {
 			[2, [1]],
 		);
 		await w.reload(
-			BOARD_PLUGIN,
+			BOARD_PATH,
 			context,
 			defineFacet(() => {}),
 		);
@@ -318,12 +315,14 @@ describe("an uninstalled kind's rows at its older versions", () => {
 		db.exec(`VACUUM INTO '${copy}'`);
 		db.close();
 		const old = new DatabaseSync(copy);
-		old.prepare(
-			`UPDATE "@earendil-works/p4-things.store:@earendil-works/p4-things.ticks" SET version = 7 WHERE thing = ? AND party IN (?, ?)`,
-		).run(thing, JSON.stringify(ann.party), JSON.stringify(ada.party));
+		old.prepare(`UPDATE "p4.things.store:p4.things.ticks" SET version = 7 WHERE thing = ? AND party IN (?, ?)`).run(
+			thing,
+			JSON.stringify(ann.party),
+			JSON.stringify(ada.party),
+		);
 		old.close();
 		const refused = refusals(t);
-		const later = await world(context, [], { at: copy, without: [BOARD_PLUGIN] });
+		const later = await world(context, [], { at: copy, without: [BOARD_PATH] });
 		t.after(() => later.stop(context));
 		const answer = async (id: string) => {
 			const gives = await later.host.get(

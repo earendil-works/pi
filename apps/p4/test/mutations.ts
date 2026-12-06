@@ -177,6 +177,30 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/route.test.ts"],
 		fails: "a malformed choice on Settings is stray",
 	},
+	{
+		rule: "ERNDL-1542: a plugin name is dot-separated parts of [a-z0-9_-]",
+		file: "src/api/v1/plugin.ts",
+		find: "!/^[a-z0-9][a-z0-9_-]*(\\.[a-z0-9][a-z0-9_-]*)*$/.test(name)",
+		replace: "!/^[@a-z0-9][@/a-z0-9._-]*$/.test(name)",
+		tests: ["test/plugin.test.ts"],
+		fails: "@acme/polls",
+	},
+	{
+		rule: "ERNDL-1542: no plugin is named p4, the base's",
+		file: "src/api/v1/plugin.ts",
+		find: 'if (name === "p4") throw',
+		replace: 'if (name === "p4-base") throw',
+		tests: ["test/plugin.test.ts"],
+		fails: "no plugin is named p4",
+	},
+	{
+		rule: "ERNDL-1542: a view or app id holds a plugin name's characters only, no `/` or `@`",
+		file: "src/api/v1/ids.ts",
+		find: 'export const VIEW_ID_PATTERN = "^[a-z0-9][a-z0-9._-]{0,255}$";',
+		replace: 'export const VIEW_ID_PATTERN = "^[a-z0-9@][a-z0-9@/._-]{0,255}$";',
+		tests: ["test/route.test.ts"],
+		fails: "a view id holds no `@` or `/`",
+	},
 ];
 
 await mutate(MUTATIONS);

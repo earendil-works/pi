@@ -43,13 +43,13 @@ describe("the plans of the things store's queries", () => {
 			onError: (e) => assert.fail(e.kind),
 		});
 		try {
-			await host.load([THINGS, RUNTIME, BOARD, { name: "@earendil-works/p4-notes", facet: notesServer }], context);
+			await host.load([THINGS, RUNTIME, BOARD, { name: "p4.notes", facet: notesServer }], context);
 			const things = await host.get(ThingsStore, {}, context);
-			const by: Source = { kind: "plugin", plugin: ids.plugin("test") };
+			const by: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 			const pi = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 			const plain = (name: string, parent: WorkspaceId) =>
 				things.makeWorkspace(
-					{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by },
+					{ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by },
 					context,
 				);
 			const team = await plain("team", pi);
@@ -97,9 +97,9 @@ describe("the plans of the things store's queries", () => {
 			await notes.setOrder({ notebook, order: "oldest" }, context);
 			const people = await host.get(People, {}, context);
 			await things.setDefaultApp({ app: ids.view("test.home") }, context);
-			const T = "@earendil-works/p4-things.store:@earendil-works/p4-things";
+			const T = "p4.things.store:p4.things";
 			const cases: readonly (readonly [string, readonly Read[], string | undefined])[] = [
-				["@earendil-works/p4-things.one", first(things.things.one, { thing: idList[0]! }), undefined],
+				["p4.things.one", first(things.things.one, { thing: idList[0]! }), undefined],
 				["things.ofIds", pages(things.things.ofIds, { things: [idList[0]!, idList[1]!, "none"] }), undefined],
 				[
 					"things.ofMaker",
@@ -110,7 +110,7 @@ describe("the plans of the things store's queries", () => {
 				["workspaces.children", pages(things.workspaces.children, { parent: pi }), `${T}.workspaces:children`],
 				[
 					"workspaces.ofKind",
-					first(things.workspaces.ofKind, { kind: ids.kind("@earendil-works/p4-things.plain") }),
+					first(things.workspaces.ofKind, { kind: ids.kind("p4.things.plain") }),
 					`${T}.workspaces:by_name`,
 				],
 				["links.one", first(things.links.one, { workspace: team, thing: idList[0]! }), undefined],
@@ -146,12 +146,12 @@ describe("the plans of the things store's queries", () => {
 				[
 					"notes.ofNotebook newest",
 					pages(notes.notes.ofNotebook, { notebook, order: "newest" }),
-					"@earendil-works/p4-notes.store:@earendil-works/p4-notes.rows:by_time",
+					"p4.notes.store:p4.notes.rows:by_time",
 				],
 				[
 					"notes.ofNotebook oldest",
 					pages(notes.notes.ofNotebook, { notebook, order: "oldest" }),
-					"@earendil-works/p4-notes.store:@earendil-works/p4-notes.rows:by_time",
+					"p4.notes.store:p4.notes.rows:by_time",
 				],
 				["orders.ofNotebook", first(notes.orders.ofNotebook, { notebook }), undefined],
 			];
@@ -198,7 +198,7 @@ describe("the plans of the things store's queries", () => {
 					await eventually(
 						() =>
 							unrecorded(
-								`SELECT count(*) AS n FROM chord_documents WHERE namespace = 'chord.jobs' AND kind = '@earendil-works/p4-things.remove' AND retired_at IS NULL`,
+								`SELECT count(*) AS n FROM chord_documents WHERE namespace = 'chord.jobs' AND kind = 'p4.things.remove' AND retired_at IS NULL`,
 							).get()!.n,
 						(n) => n === 0,
 					);
@@ -220,7 +220,7 @@ describe("the plans of the things store's queries", () => {
 			const kids = await plain("kids", other);
 			const session = await things.makeWorkspace(
 				{
-					kind: ids.kind("@earendil-works/p4-things.plain"),
+					kind: ids.kind("p4.things.plain"),
 					workspace: kids,
 					name: "s",
 					input: {},

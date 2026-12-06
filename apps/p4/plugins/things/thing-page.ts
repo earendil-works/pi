@@ -3,7 +3,7 @@
 // dialog, and `useThing`/`useWorkspace` hold one thing or workspace by id. A kind's views and its Settings part get the
 // live reference as the person (`ThingViewProps`): `thingPage` holds it and draws loading and denied itself, so a view
 // always has a held reference. Every call of a facet's setup goes into the facet's one contribution to
-// `@earendil-works/p4-things.pages` (the collector, target §19); the first by plugin name wins a kind, a second is
+// `p4.things.pages` (the collector, target §19); the first by plugin name wins a kind, a second is
 // reported. Tokens, data and hooks: the base bundle carries this file through `/v1/web`.
 
 import {
@@ -13,6 +13,7 @@ import {
 	type MessageData,
 	type ParamsOf,
 	PI_WORKSPACE,
+	type PluginName,
 	type Reference,
 	type RefState,
 	type TableItem,
@@ -117,7 +118,7 @@ export type SettingsPartTarget = ThingTarget & { readonly readOnly: boolean };
 export type HostedThingProps = ThingTarget & { readonly route: ViewRoute<unknown> };
 
 /**
- * A kind's page entry as `@earendil-works/p4-things.pages` holds it: the kind's data with its version chain (what a
+ * A kind's page entry as `p4.things.pages` holds it: the kind's data with its version chain (what a
  * holder through an interface selects a binding from), its contract and, where it gives a look, its title, icon, views
  * and Settings (holding the thing themselves) with what each view's hold follows (`follows`, by view id), and its make
  * step.
@@ -141,14 +142,13 @@ export const ThingPages = thingsPlugin.registry<readonly ThingPage[], ReadonlyMa
 	{ version: 1 },
 );
 
-/** A plugin's title and icon: the add dialog's heading for its kinds. */
-export type PluginTitle = { readonly title: MessageData; readonly Icon: ComponentType };
+/** A plugin's title and icon, by its name as it declares it: the add dialog's heading for its kinds. */
+export type PluginTitle = { readonly plugin: PluginName; readonly title: MessageData; readonly Icon: ComponentType };
 
-/** The plugins' titles by plugin name; a plugin contributes its own once (`pluginTitle`). */
-export const PluginTitles = thingsPlugin.registry<PluginTitle, ReadonlyMap<string, TableItem<PluginTitle>>>(
-	"plugin-titles",
-	{ version: 1 },
-);
+/** The plugins' titles by plugin name (`pluginTitle`); of two for one name, the later contribution's. */
+export const PluginTitles = thingsPlugin.registry<PluginTitle, ReadonlyMap<PluginName, PluginTitle>>("plugin-titles", {
+	version: 1,
+});
 
 /**
  * Registers `Kind` on the page and, with `parts`, tells it how to name, show and make things of the kind (target §5);
@@ -209,7 +209,10 @@ function checkViews(
 	);
 }
 
-/** Gives the add dialog the heading of the calling plugin's kinds: its title and icon (once per facet). */
+/**
+ * Gives the add dialog the heading of plugin `title.plugin`'s kinds (`<plugin>Plugin.name`): its title and icon, also
+ * the source line of the rows that plugin writes (once per facet).
+ */
 export function pluginTitle(self: FacetSelf, title: PluginTitle): void {
 	self.contribute(PluginTitles, title);
 }
@@ -410,7 +413,7 @@ export type OwnView =
 	| { readonly kind: "own"; readonly entry: WorkspaceEntry }
 	| { readonly kind: "named"; readonly view: ViewId };
 
-/** A workspace kind's page entry as `@earendil-works/p4-things.workspace-pages` holds it. */
+/** A workspace kind's page entry as `p4.things.workspace-pages` holds it. */
 export type WorkspacePage = {
 	readonly kind: KindName;
 	readonly title: MessageData;
@@ -526,7 +529,7 @@ type InterfaceViewList<I extends ThingInterface, Rs extends readonly unknown[]> 
 };
 
 /**
- * A plugin's interface-wide views as `@earendil-works/p4-things.interface-views` holds them: the interface version they
+ * A plugin's interface-wide views as `p4.things.interface-views` holds them: the interface version they
  * were built for, each view holding the thing as that interface (`useThingAs`) for its component.
  */
 export type InterfaceViewSet = {

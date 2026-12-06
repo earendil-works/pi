@@ -64,7 +64,7 @@ import { type World, world, worldWithEngine } from "./world.ts";
 
 const testNames = plugin("test");
 
-const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 let w: World;
 let engine: TheWorld;
@@ -97,10 +97,7 @@ const extraFacetOf = (installed: boolean, withMaking = false) =>
 
 /** A plain workspace under `parent`. */
 const plain = (parent: WorkspaceId, name: string) =>
-	store.makeWorkspace(
-		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
-		context,
-	);
+	store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 
 /** A person put into `workspace`; their principal and party. */
 async function person(
@@ -152,7 +149,7 @@ describe("who is let in", () => {
 				present: true,
 				workspace: team,
 				name: "Team",
-				kind: ids.kind("@earendil-works/p4-things.plain"),
+				kind: ids.kind("p4.things.plain"),
 				parent: pi,
 				view: null,
 				showsThings: true,
@@ -1139,7 +1136,7 @@ describe("`makes` in the index", () => {
 
 // Workspace.children and inert ancestors (target §8): the children list, the inert holds, the paths they follow.
 
-const level = (parent: WorkspaceId, name: string, kind = "@earendil-works/p4-things.plain") =>
+const level = (parent: WorkspaceId, name: string, kind = "p4.things.plain") =>
 	store.makeWorkspace({ kind: ids.kind(kind), workspace: parent, name, input: {}, by: BY }, context);
 
 /** A person put into each of `where`: their principal, party and id. */
@@ -1202,7 +1199,7 @@ describe("a workspace's children", () => {
 		await expanded(ann.principal, team, async (held, ctx) => {
 			assert.deepEqual(childNames(held.children()), ["Apple", "zoo", "Äpfel"]);
 			const row = held.children().find(({ workspace }) => workspace === apple)!;
-			assert.equal(row.kind, "@earendil-works/p4-things.plain");
+			assert.equal(row.kind, "p4.things.plain");
 			assert.equal(row.presence.kind, "present");
 			// Each change is in the list once its write answers: told in its commit.
 			await store.rename({ thing: apple, name: "Banana" }, context);
@@ -1240,7 +1237,7 @@ describe("a workspace's children", () => {
 				await store.setFacts(
 					{
 						row: kid,
-						kind: ids.kind("@earendil-works/p4-things.plain"),
+						kind: ids.kind("p4.things.plain"),
 						touchedAt: ids.epochMs(1234),
 						attention: "working",
 					},
@@ -1268,7 +1265,7 @@ describe("a workspace's children", () => {
 			await store.setFacts(
 				{
 					row: team,
-					kind: ids.kind("@earendil-works/p4-things.plain"),
+					kind: ids.kind("p4.things.plain"),
 					touchedAt: ids.epochMs(77),
 					attention: "needs-you",
 				},
@@ -1351,7 +1348,7 @@ describe("inert ancestors", () => {
 				present: false,
 				workspace: pi,
 				name: "Pi",
-				kind: ids.kind("@earendil-works/p4-things.pi"),
+				kind: ids.kind("p4.things.pi"),
 				parent: null,
 			});
 			// Quiet is on no path of hers: not listed.
@@ -1365,7 +1362,7 @@ describe("inert ancestors", () => {
 				present: false,
 				workspace: coding,
 				name: "Coding",
-				kind: ids.kind("@earendil-works/p4-things.plain"),
+				kind: ids.kind("p4.things.plain"),
 				parent: pi,
 			});
 			assert.deepEqual(stands(held.children()), ["p3:inert"]);

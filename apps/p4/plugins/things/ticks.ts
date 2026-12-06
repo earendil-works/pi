@@ -33,7 +33,7 @@ import {
 	asThing,
 	type Party,
 	partyKey,
-	pluginOf,
+	pluginOfName,
 	type Source,
 	sourceKey,
 	type TickFor,
@@ -228,7 +228,7 @@ export class TickWrites {
 			without: Without | undefined;
 		},
 	): void {
-		const source: Source = { kind: "plugin", plugin: pluginOf(item) };
+		const source: Source = { kind: "plugin", plugin: pluginOfName(item.value.name) };
 		const parties = [
 			[{ kind: "everyone" }, granted.everyone, without?.everyone],
 			[{ kind: "agents" }, granted.agents, without?.agents],

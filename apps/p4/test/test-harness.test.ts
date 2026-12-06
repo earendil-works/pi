@@ -428,7 +428,7 @@ describe("refusals", () => {
 		process.env.TMPDIR = temporary;
 		try {
 			const started = testHarness(t, { plugins: [copy] }, context);
-			await assert.rejects(started, /"p4-test-harness-probe": probe: broken/);
+			await assert.rejects(started, /"harness-probe": probe: broken/);
 		} finally {
 			if (was === undefined) delete process.env.TMPDIR;
 			else process.env.TMPDIR = was;

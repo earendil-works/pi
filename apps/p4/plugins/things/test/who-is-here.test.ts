@@ -29,7 +29,7 @@ async function people(w: PageWorld): Promise<{ kids: GroupId; leo: PersonId; els
 	await w.hide({ kind: "party", party: { kind: "person", person: ids.person(leo) } });
 	const elsewhere = await w.store((store, ctx) =>
 		store.makeWorkspace(
-			{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: w.pi, name: "Elsewhere", input: {}, by: BY },
+			{ kind: ids.kind("p4.things.plain"), workspace: w.pi, name: "Elsewhere", input: {}, by: BY },
 			ctx,
 		),
 	);
@@ -74,7 +74,7 @@ describe("Who is here", { skip: BROWSER_SKIP }, () => {
 			// is no longer offered: the store refuses the put-in at its turn, and the sheet says why.
 			const sub = await w.store((store, ctx) =>
 				store.makeWorkspace(
-					{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: w.team, name: "Sub", input: {}, by: BY },
+					{ kind: ids.kind("p4.things.plain"), workspace: w.team, name: "Sub", input: {}, by: BY },
 					ctx,
 				),
 			);

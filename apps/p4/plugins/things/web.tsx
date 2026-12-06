@@ -2,7 +2,7 @@
 // `/v1/web`'s tokens (target §18, §21: Settings, What is here, Who is here, the add dialog, the manage dialog, the from
 // label, the Settings button, Who may, the invite dialog, the move dialog and its notice, the sheet frame, a person's
 // details, and the views' hosts `PageView` and `HostedView`), the views of persons and groups
-// (`@earendil-works/p4-things.person`, `@earendil-works/p4-things.group`: the person and group pages, target §10), and
+// (`p4.things.person`, `p4.things.group`: the person and group pages, target §10), and
 // two page holds: the install's default app (`DefaultApp`) held for the page's life, so home reads it without a fetch,
 // and the page's view host bound to what the page shows (`PageHostBinding`).
 

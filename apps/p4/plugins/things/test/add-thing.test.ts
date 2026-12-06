@@ -21,18 +21,16 @@ async function linkable(w: PageWorld, name: string) {
 
 describe("the add dialog", { skip: BROWSER_SKIP }, () => {
 	it("makes what makes offers, its defaults previewed, an unticked party left out; Back closes it", async () => {
-		const w = await pageWorld({ ticks: ["@make:@earendil-works/p4-notes.notes"] });
+		const w = await pageWorld({ ticks: ["@make:p4.notes.notes"] });
 		try {
 			await w.probe("add");
-			await w.shows(`[data-things-add-thing][data-things-held] [data-things-make="@earendil-works/p4-notes.notes"]`);
+			await w.shows(`[data-things-add-thing][data-things-held] [data-things-make="p4.notes.notes"]`);
 			assert.ok(await w.gone("[data-things-add-part]"), "no Link here: no Link part");
 			await w.page.browser.type("[data-things-add-query]", "zzz");
-			await w.page.browser.wait(
-				`document.querySelector('[data-things-make="@earendil-works/p4-notes.notes"]') === null`,
-			);
+			await w.page.browser.wait(`document.querySelector('[data-things-make="p4.notes.notes"]') === null`);
 			await w.probe("add");
-			await w.page.browser.click(`[data-things-make="@earendil-works/p4-notes.notes"]`);
-			await w.shows(`[data-things-defaults="@earendil-works/p4-notes.notes"] [data-things-default="agents"]`);
+			await w.page.browser.click(`[data-things-make="p4.notes.notes"]`);
+			await w.shows(`[data-things-defaults="p4.notes.notes"] [data-things-default="agents"]`);
 			await w.page.browser.click(`[data-things-default="everyone"]`);
 			await w.page.browser.click("[data-things-make-go]");
 			await w.page.browser.wait(`document.querySelector("[data-added]").textContent !== ""`);
@@ -108,12 +106,12 @@ describe("the add dialog", { skip: BROWSER_SKIP }, () => {
 // the close took the page back.
 describe("the add dialog's onAdded", { skip: BROWSER_SKIP }, () => {
 	it("navigating to the thing just made, stays there: the close's step back goes first", async () => {
-		const w = await pageWorld({ ticks: ["@make:@earendil-works/p4-notes.notes"] });
+		const w = await pageWorld({ ticks: ["@make:p4.notes.notes"] });
 		try {
 			const { browser } = w.page;
 			await w.probe("add-and-open");
 			await browser.evaluate(TRACK_TRAVERSALS);
-			await browser.click(`[data-things-make="@earendil-works/p4-notes.notes"]`);
+			await browser.click(`[data-things-make="p4.notes.notes"]`);
 			await w.shows("[data-things-make-go]");
 			await browser.click("[data-things-make-go]");
 			// The navigation leaves the probe's page at once: the thing's id is read from the address.
@@ -143,7 +141,7 @@ describe("the add dialog on every page", { skip: BROWSER_SKIP }, () => {
 		await w.shows("[data-things-add-thing][data-things-held]");
 		// The owner may make notes here (every Make by the owner route) and link; a member or guest neither.
 		if (role === "owner") {
-			await w.shows(`[data-things-make="@earendil-works/p4-notes.notes"]`);
+			await w.shows(`[data-things-make="p4.notes.notes"]`);
 			await w.shows(`[data-things-add-part="link"]`);
 		} else {
 			assert.ok(await w.gone("[data-things-make]"));

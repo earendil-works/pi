@@ -3,6 +3,7 @@
 // as `FromLabel` names one (a workspace off the reader's paths is denied, and the line says so in fixed words, also
 // while the hold loads), and the join of such a list's rows by id (one entry per group or person).
 
+import type { PluginName } from "@earendil-works/p4/v1";
 import { useMessages, useMessageText, useRegistry, useWatch } from "@earendil-works/p4/v1/web";
 import type { ManagedBy, Source } from "./contract.ts";
 import { compareNames, type Named } from "./fold.ts";
@@ -26,8 +27,8 @@ export function usePeopleTexts(): PeopleTexts {
 	const { t } = useMessages(page);
 	const titles = useRegistry(PluginTitles);
 	const text = useMessageText();
-	const pluginTitle = (plugin: string) => {
-		const title = titles?.get(plugin)?.value.title;
+	const pluginTitle = (plugin: PluginName) => {
+		const title = titles?.get(plugin)?.title;
 		return title === undefined ? plugin : text(title);
 	};
 	return {

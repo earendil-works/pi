@@ -1,8 +1,8 @@
 // A kind's page side (`thing-page.ts`, target §5, §19) on a host with the things plugin's web facet: a facet's several
-// `thingPage` calls go into one contribution to `@earendil-works/p4-things.pages` (one entry per kind, its views and
+// `thingPage` calls go into one contribution to `p4.things.pages` (one entry per kind, its views and
 // Settings holding the thing themselves, its make step kept); a second plugin's page entry for a taken kind is reported
 // and the first by plugin name keeps it; `pluginTitle` gives each plugin its one heading; the things plugin's own
-// heading, texts and its workspace kinds' page entries (`workspacePage`, `@earendil-works/p4-things.workspace-pages`)
+// heading, texts and its workspace kinds' page entries (`workspacePage`, `p4.things.workspace-pages`)
 // are there; a kind implementing an interface takes a page entry as any kind, its views getting its merged contract's
 // reference; a kind registers without its look too; a kind's and a workspace kind's page register exactly the views it
 // declares; an interface's group heading is its owner's only (`headingOf`), and every plugin's interface-wide views are
@@ -84,7 +84,7 @@ async function pageHost(more: readonly PluginFacet<P4Principal>[]): Promise<Host
 	host = createHost<P4Principal>({ readyTimeout: 2000, onError: (error) => errors.push(error) });
 	// The page's kit serves `Translations` (`startPage`); here a test's host does.
 	const kit = { name: "chord.kit", facet: translationsFacet<P4Principal>() };
-	const loaded = await host.load([kit, { name: "@earendil-works/p4-things", facet: thingsWeb }, ...more], context);
+	const loaded = await host.load([kit, { name: "p4.things", facet: thingsWeb }, ...more], context);
 	assert.deepEqual(loaded.failed, []);
 	return host;
 }
@@ -93,7 +93,7 @@ describe("a kind's page entry", () => {
 	it("collects a facet's kinds into one contribution; views and Settings hold the thing, the make step is kept", async () => {
 		const Make = () => null;
 		const facet = defineFacet((_host, self) => {
-			pluginTitle(self, { title: title("plugin"), Icon: View });
+			pluginTitle(self, { plugin: ids.plugin("test-board"), title: title("plugin"), Icon: View });
 			thingPage(self, Board, {
 				title: title("board"),
 				Icon: View,
@@ -354,20 +354,19 @@ describe("a workspace kind's declared views", () => {
 
 describe("the things plugin's web facet", () => {
 	it("gives each plugin its heading, its own texts, and its workspace kinds' page entries", async () => {
-		const facet = defineFacet((_host, self) => pluginTitle(self, { title: title("plugin"), Icon: View }));
+		const facet = defineFacet((_host, self) =>
+			pluginTitle(self, { plugin: ids.plugin("test-board"), title: title("plugin"), Icon: View }),
+		);
 		const page = await pageHost([{ name: "test-board", facet }]);
 		const titles = (await page.registry(PluginTitles, context)).value;
-		assert.deepEqual([...titles].map(([plugin, { value }]) => [plugin, value.title.key]).sort(), [
-			["@earendil-works/p4-things", "workspaces"],
+		assert.deepEqual([...titles].map(([plugin, { title: text }]) => [plugin, text.key]).sort(), [
+			["p4.things", "workspaces"],
 			["test-board", "plugin"],
 		]);
 		const workspaceKinds = (await page.registry(WorkspacePages, context)).value;
-		assert.deepEqual([...workspaceKinds.keys()].sort(), [
-			"@earendil-works/p4-things.pi",
-			"@earendil-works/p4-things.plain",
-		]);
+		assert.deepEqual([...workspaceKinds.keys()].sort(), ["p4.things.pi", "p4.things.plain"]);
 		const catalogs = (await page.registry(Translations, context)).value.catalogs;
-		assert.ok(catalogs.get("@earendil-works/p4-things")?.get("en") !== undefined);
+		assert.ok(catalogs.get("p4.things")?.get("en") !== undefined);
 	});
 });
 

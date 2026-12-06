@@ -1,4 +1,4 @@
-// Each running host's current failures (`src/plugin-failures.ts`, `@earendil-works/p4-control.plugins`' `failures`):
+// Each running host's current failures (`src/plugin-failures.ts`, `p4.control.plugins`' `failures`):
 // every report a host makes is its complete list, so the latest replaces its entry (a start's, a step's reload or
 // publication, a worker's skip with nothing failing); a worker's exit removes its entry; a report of a lower worker
 // number than the session's highest is dropped, also when a wrap delivers two workers' reports out of order; the base's
@@ -44,7 +44,7 @@ describe("each running host's failures", () => {
 	it("are the base hosts' latest complete reports", () => {
 		const failures = new PluginFailures();
 		failures.serverStarted(failing("a", "b"));
-		failures.webStarted([{ plugin: ids.plugin("c"), lines: ["c.tsx:1:1: x"] }]);
+		failures.webStarted([{ plugin: ids.pluginPath("c"), lines: ["c.tsx:1:1: x"] }]);
 		failures.webStarted([]);
 		assert.deepEqual(shown(failures), [
 			["server", ["a", "b"]],
@@ -121,21 +121,21 @@ describe("each running host's failures", () => {
 		const observer = recording<HostFailures[]>();
 		await failures.followed.attach(observer, context);
 		failures.serverStarted(failing("a", "b"));
-		failures.webStarted([{ plugin: ids.plugin("c"), lines: ["c.tsx:1:1: x"] }]);
+		failures.webStarted([{ plugin: ids.pluginPath("c"), lines: ["c.tsx:1:1: x"] }]);
 		failures.worker(ids.session("s1"), { kind: "ready", incarnation: 1, report: failing("d") });
 		const before = failures.followed.value;
 		const sends = observer.values.length;
 		// The same lists in new arrays, as a clean apply's server, web and workers steps report them.
 		failures.baseReported("server", failedPlugins(failing("a", "b").failed));
-		failures.baseReported("web", [{ plugin: ids.plugin("c"), lines: ["c.tsx:1:1: x"] }]);
+		failures.baseReported("web", [{ plugin: ids.pluginPath("c"), lines: ["c.tsx:1:1: x"] }]);
 		failures.worker(ids.session("s1"), { kind: "reloaded", incarnation: 1, report: reload([], ["d"]) });
 		assert.equal(failures.followed.value, before);
 		assert.equal(observer.values.length, sends);
 		// A changed line, a line more, another plugin with the same lines, a changed order, one plugin fewer: each is a
 		// new list.
-		failures.baseReported("web", [{ plugin: ids.plugin("c"), lines: ["c.tsx:1:2: x"] }]);
-		failures.baseReported("web", [{ plugin: ids.plugin("c"), lines: ["c.tsx:1:2: x", "c.tsx:2:1: y"] }]);
-		failures.baseReported("web", [{ plugin: ids.plugin("e"), lines: ["c.tsx:1:2: x", "c.tsx:2:1: y"] }]);
+		failures.baseReported("web", [{ plugin: ids.pluginPath("c"), lines: ["c.tsx:1:2: x"] }]);
+		failures.baseReported("web", [{ plugin: ids.pluginPath("c"), lines: ["c.tsx:1:2: x", "c.tsx:2:1: y"] }]);
+		failures.baseReported("web", [{ plugin: ids.pluginPath("e"), lines: ["c.tsx:1:2: x", "c.tsx:2:1: y"] }]);
 		failures.baseReported("server", failedPlugins(failing("b", "a").failed));
 		failures.baseReported("server", failedPlugins(failing("b").failed));
 		assert.equal(observer.values.length, sends + 5);

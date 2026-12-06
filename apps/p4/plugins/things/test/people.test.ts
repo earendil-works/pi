@@ -2,7 +2,7 @@
 // after the machine's user and marked, once (a reload or a restart makes no second); persons made by a source, with no
 // owner flag; groups and their members, one row per source (another source's row keeps a person in), and
 // `removeMember` keeping a provider's and a share's rows (theirs to rewrite); an old store's invite links (version 1 of
-// `@earendil-works/p4-things.invites`, the name the inviter typed) read with that text as their note.
+// `p4.things.invites`, the name the inviter typed) read with that text as their note.
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -30,7 +30,7 @@ import { type InviteId, InvitesV1 } from "../people.ts";
 import { thingsPlugin } from "../plugin.ts";
 import { THINGS, type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
@@ -156,7 +156,7 @@ describe("an old store's invite links", () => {
 									several: false,
 									group: ids.group(""),
 									by: BY,
-									byKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test") }),
+									byKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test.maker") }),
 									redeemedBy: ids.person(""),
 								});
 								return null;

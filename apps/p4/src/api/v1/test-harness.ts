@@ -473,8 +473,8 @@ async function startWorker(
 				kind: "worker",
 				core: [
 					{ name: "p4.worker", facet: workerCoreFacet(runtime) },
-					{ name: "@earendil-works/p4-things", facet: thingsWorker },
-					{ name: "@earendil-works/p4-harness", facet: harnessWorker },
+					{ name: "p4.things", facet: thingsWorker },
+					{ name: "p4.harness", facet: harnessWorker },
 					{ name: "p4.test-harness", facet: fixture },
 				],
 				scripts,

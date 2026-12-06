@@ -6,7 +6,14 @@
 // `useThingAs` through `pageBinding`, on what the server advertises (`ThingKindsView`) and this page's version chain
 // of the kind, which adds `NOT_ON_THIS_HOST` (the page lacks the kind's page facet, or has another build of it).
 
-import { type JsonValue, type KindName, PluginError, type PluginName, type TableItem } from "@earendil-works/p4/v1";
+import {
+	type JsonValue,
+	type KindName,
+	PluginError,
+	type PluginName,
+	type PluginPath,
+	type TableItem,
+} from "@earendil-works/p4/v1";
 import type { InterfaceEntry, ServedBinding } from "./contract.server.ts";
 import { contradicts, type InterfaceIdentity } from "./interface.ts";
 import type { KindVersion } from "./kind.ts";
@@ -79,7 +86,7 @@ export function selectBinding<B extends Bindable>(
 export type Advertised = {
 	readonly kinds: ReadonlyMap<KindName, KindView>;
 	readonly interfaces: Readonly<
-		Record<string, { readonly plugin: PluginName; readonly versions: readonly InterfaceIdentity[] }>
+		Record<string, { readonly plugin: PluginPath; readonly versions: readonly InterfaceIdentity[] }>
 	>;
 };
 
