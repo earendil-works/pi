@@ -9,7 +9,7 @@ import { evolveInterface, plugin, str } from "@earendil-works/p4/v1";
 const probePlugin = plugin("p4-test-thing-as-probe");
 
 /** A message of the probe (labels only: the tests read `data-` hooks). */
-export const label = (key: string) => ({ namespace: "thing-as-probe", key, params: [] });
+export const label = (key: string) => ({ namespace: probePlugin.name, key, params: [] });
 
 /** The gauge's first version: a reading. */
 export const GaugeV1 = probePlugin.interface("gauge", {

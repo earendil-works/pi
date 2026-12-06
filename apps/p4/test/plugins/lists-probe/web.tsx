@@ -44,14 +44,14 @@ import { ByPlace, Here, Recent } from "./views.ts";
 /** A kind registered on the page only, for `KindMake`: its make step asks a title. */
 const Poster = listsProbePlugin.thing("poster", {
 	version: 1,
-	ticks: { read: { label: { namespace: "test", key: "read", params: [] } } },
+	ticks: { read: { label: { namespace: listsProbePlugin.name, key: "read", params: [] } } },
 	input: obj({ title: str() }),
 });
 
 export default defineFacet((_host, self) => {
 	self.contribute(PageRoot, ListsProbe);
 	thingPage(self, Poster, {
-		title: { namespace: "test", key: "poster", params: [] },
+		title: { namespace: listsProbePlugin.name, key: "poster", params: [] },
 		Icon: SettingsIcon,
 		views: [],
 		Make: PosterMake,

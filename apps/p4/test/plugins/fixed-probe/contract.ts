@@ -6,7 +6,7 @@ import { obj } from "@earendil-works/p4/v1";
 import { fixedProbePlugin } from "./plugin.ts";
 
 /** A message of the fixtures. */
-export const label = (key: string) => ({ namespace: "fixed-probe", key, params: [] });
+export const label = (key: string) => ({ namespace: fixedProbePlugin.name, key, params: [] });
 
 /** A badge, only a plugin makes it: Use, for everyone. */
 export const BadgeKind = fixedProbePlugin.thing("badge", {

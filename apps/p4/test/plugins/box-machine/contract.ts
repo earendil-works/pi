@@ -8,7 +8,7 @@
 import { MachineV1, obj } from "@earendil-works/p4/v1";
 import { boxMachinePlugin } from "./plugin.ts";
 
-const label = (key: string) => ({ namespace: "box-machine", key, params: [] });
+const label = (key: string) => ({ namespace: boxMachinePlugin.name, key, params: [] });
 
 /** A box a person may edit without using it. */
 export const EditBox = boxMachinePlugin.thing("box", {
