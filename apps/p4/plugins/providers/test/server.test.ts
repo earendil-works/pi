@@ -26,7 +26,7 @@ registerHooks({
 });
 
 /** The Baseten kind. */
-const Baseten = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "providers.baseten")!;
+const Baseten = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "@earendil-works/p4-providers.baseten")!;
 
 /** A Baseten provider with one model whose API key sign-in answers at once. */
 function baseten(): Provider {
@@ -64,7 +64,10 @@ describe("a built-in kind's provider", () => {
 		const store = await s.host.get(ModelProviderStore, {}, context);
 		const signIn = () =>
 			s!.signInAs(ann, async (sign, ctx) => {
-				const attempt = await sign.start({ flow: own.flow("providers.baseten"), method: "api_key" }, ctx);
+				const attempt = await sign.start(
+					{ flow: own.flow("@earendil-works/p4-providers.baseten"), method: "api_key" },
+					ctx,
+				);
 				const ended = await until(
 					sign.attempt,
 					(now) => now?.attempt === attempt && now.status !== "working",

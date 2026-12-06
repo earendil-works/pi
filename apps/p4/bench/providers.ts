@@ -46,7 +46,7 @@ import { benchResults } from "./support/result.ts";
 
 /** The kinds of the model providers made in Pi, in order: the 1-provider rows use the first. */
 const KINDS = ["anthropic", "openai", "google", "openrouter", "groq"].map(
-	(id) => BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === `providers.${id}`)!,
+	(id) => BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === `@earendil-works/p4-providers.${id}`)!,
 );
 
 /**

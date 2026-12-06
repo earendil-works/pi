@@ -42,6 +42,7 @@ import { MAX_SECRET_VALUE_BYTES } from "../contract.server.ts";
 import { EncryptedValueStore } from "../encrypted-value-store.ts";
 import { FileVaultCustodian } from "../file-vault.ts";
 import { messages } from "../messages.ts";
+import { secretsPlugin } from "../plugin.ts";
 import secretsServer from "../server.ts";
 
 const testNames = plugin("test");
@@ -84,7 +85,7 @@ function custodian(t: TestContext) {
 
 	const key = (reference: string, length = 32) => {
 		const fill = versions.get(reference);
-		if (fill === undefined) throw new PluginError("secrets.key_missing", "untrusted custodian diagnostic");
+		if (fill === undefined) throw new PluginError(secretsPlugin.id("key_missing"), "untrusted custodian diagnostic");
 		const value = new Uint8Array(length).fill(fill);
 		issued.push(value);
 		return value;
@@ -195,7 +196,7 @@ async function setup(t: TestContext, more: readonly PluginFacet<P4Principal>[] =
 async function refused(promise: Promise<unknown>, code: keyof typeof ERROR_MESSAGES): Promise<void> {
 	await assert.rejects(promise, (error: unknown) => {
 		assert.ok(error instanceof PluginError);
-		assert.equal(error.code, `secrets.${code}`);
+		assert.equal(error.code, secretsPlugin.id(code));
 		assert.equal(error.message, ERROR_MESSAGES[code].text);
 		assert.deepEqual(error.details, { message: ERROR_MESSAGES[code].message });
 		return true;
@@ -258,9 +259,9 @@ function secretMakingPlugin(
 	afterPut: (thing: ThingId, token: string, secrets: Reference<typeof Secrets>) => Promise<void>,
 	deleted: ((thing: ThingId) => Promise<void>) | undefined = undefined,
 ) {
-	const kind = plugin(`p4-${name}`).thing(name, { version: 1, makers: "plugin", ticks: {} });
+	const kind = plugin(`p4-test-${name}`).thing(name, { version: 1, makers: "plugin", ticks: {} });
 	const facet: PluginFacet<P4Principal> = {
-		name: `p4-${name}`,
+		name: `p4-test-${name}`,
 		facet: defineFacet((host) =>
 			thingServer(host, kind, {
 				implement: () => ({}),
@@ -289,7 +290,7 @@ describe("Secrets operations", () => {
 
 	it("stores a secret during making and keeps it after the Thing commits", async (t) => {
 		const tokens = new Map<string, string>();
-		const owner = secretMakingPlugin("test.secret-making-success", async (thing, token) => {
+		const owner = secretMakingPlugin("secret-making-success", async (thing, token) => {
 			tokens.set(thing, token);
 		});
 		const { things, secrets, thingSecrets, workspace, vault } = await setup(t, [owner.plugin]);
@@ -311,7 +312,7 @@ describe("Secrets operations", () => {
 		const secretCount = 51;
 		let pendingThing: ThingId | undefined;
 		const owner = secretMakingPlugin(
-			"test.secret-making-throws",
+			"secret-making-throws",
 			async (thing, _token, secrets) => {
 				pendingThing = thing;
 				for (let index = 1; index < secretCount; index++) await secrets.put({ thing, value: SECOND }, context);
@@ -360,7 +361,7 @@ describe("Secrets operations", () => {
 		const entered = Promise.withResolvers<ThingId>();
 		const release = Promise.withResolvers<void>();
 		const owner = secretMakingPlugin(
-			"test.secret-making-refused",
+			"secret-making-refused",
 			async (thing) => {
 				events.push("put");
 				entered.resolve(thing);
@@ -438,7 +439,7 @@ describe("Secrets operations", () => {
 		const release = Promise.withResolvers<void>();
 		const deleted: ThingId[] = [];
 		const owner = secretMakingPlugin(
-			"test.secret-making-crash",
+			"secret-making-crash",
 			async (thing) => {
 				entered.resolve(thing);
 				await release.promise;

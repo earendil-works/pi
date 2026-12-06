@@ -9,20 +9,20 @@ server and worker side.
 | --- | --- | --- |
 | server | `session.ts` the workspace kind; `agent-thing.ts` the agent thing over `store.ts`/`tables.ts`; `session-access.ts` (`SessionAccess`); `own-agent.ts` (the worker's object); `facts.ts` (row facts); `start-pass.ts`, `sweep.ts`; `defaults.ts` | – |
 | worker | `holding.ts` (what the agent holds), `settings.ts` (what it follows), `reporter.ts` (what it reports), `start.ts`; `agent-conversation.ts`: `AgentConversation`, one follow per conversation | – |
-| page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `toolCard`, `entryRenderer`; the view `transcript.session` |
+| page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `toolCard`, `entryRenderer`; the view `@earendil-works/p4-transcript.session` |
 
 The shared names come through `/v1`: `SessionWorkspace`, `AgentKind`, `ReadAt`, `SessionSummary`, `AgentConversation`,
 `MAIN_CONVERSATION`, `conversationKey`; server code gets `SessionStart` from `/v1/server`.
 
 ### The session workspace
 
-`sessions.session` is a leaf workspace with `agent: true`: the things layer puts the party "this session's agent" into
-it in its make commit, so the agent holds the session's providers, tools and machines from the start. Its `making`
-resolves the input and names the agent thing as its **fixed thing**, made in the same commit
+`@earendil-works/p4-sessions.session` is a leaf workspace with `agent: true`: the things layer puts the party "this
+session's agent" into it in its make commit, so the agent holds the session's providers, tools and machines from the
+start. Its `making` resolves the input and names the agent thing as its **fixed thing**, made in the same commit
 (`sessions/session.ts:15-42`).
 
-- **A field the form leaves out** comes from the nearest session defaults (`sessions.defaults`), read as the server. An
-  explicit `null` stays `null`: `location: null` means a folder of its own, never "inherit".
+- **A field the form leaves out** comes from the nearest session defaults (`@earendil-works/p4-sessions.defaults`),
+  read as the server. An explicit `null` stays `null`: `location: null` means a folder of its own, never "inherit".
 - **`requires`** is checked again just before the commit: a model the new session's agents are offered there, and the
   maker's Use (an agent's Work) on the start machine.
 - **Private** (`shared: false`): people from above are hidden, and the agent thing gets no Read or Send for Everyone.
@@ -31,8 +31,8 @@ resolves the input and names the agent thing as its **fixed thing**, made in the
 
 ### The agent thing
 
-`sessions.agent` (`AgentKind`), one per session, `makers: "plugin"`, `workspaces: "one"`. Its ticks are the
-per-session rights over the agents:
+`@earendil-works/p4-sessions.agent` (`AgentKind`), one per session, `makers: "plugin"`, `workspaces: "one"`. Its
+ticks are the per-session rights over the agents:
 
 | Tick | For | Gives |
 | --- | --- | --- |
@@ -105,8 +105,8 @@ starts a worker.
 
 ### The transcript
 
-**`AgentConversation { session, conversation }`** (`sessions.agent-conversation`) on the worker, served by the
-sessions plugin and drawn by the transcript plugin: `view` (Durable's conversation view, images as
+**`AgentConversation { session, conversation }`** (`@earendil-works/p4-sessions.agent-conversation`) on the worker,
+served by the sessions plugin and drawn by the transcript plugin: `view` (Durable's conversation view, images as
 references), `entries(query)` (earlier pages, at most 100), `image(ref)` (bytes), `submit({ text, requestId })`,
 `abort()`. One local object per conversation follows Durable's view once, however many people read it.
 
@@ -139,17 +139,17 @@ A request id is its sender's own: a retry with the same id sends once. The serve
 hold worker objects (the route and `admitBySessionAccess` admit them; the start pass holds `SessionStart`), but an input has an
 author, so `submit` refuses them; agents' inputs go through `SessionHarness.submit` with an author of their own.
 
-**Who sent an input:** the feed records the admitted person as the input's author: Durable's entry `harness.input`
-with `{ author }` (`InputAuthor`: a person, another session's agent, a subagent), and the model's user message starts
+**Who sent an input:** the feed records the admitted person as the input's author: Durable's entry
+`@earendil-works/p4-harness.input` (`INPUT_ENTRY`) with `{ author }` (`InputAuthor`: a person, another session's agent, a subagent), and the model's user message starts
 with a sender block the harness writes. Read the author with `inputAuthor(entry)` and the words with `saidParts`
 (`/v1`), never by parsing text. The transcript places `SenderLine` on anyone else's message and names the reader's
 own "You".
 
 ### Read marks
 
-`ReadAt` (`sessions.read-at`) is a mark per person and session: the newest answer's time they have seen, an answer's
-time being its assistant message's `timestamp` (`entry.model[0].timestamp`), the clock of the summary's `answeredAt`.
-It only rises. The session is unread while `answeredAt` is above the mark (`unread(ReadAt, ...)` in a Selection,
+`ReadAt` (`@earendil-works/p4-sessions.read-at`) is a mark per person and session: the newest answer's time they
+have seen, an answer's time being its assistant message's `timestamp` (`entry.model[0].timestamp`), the clock of the
+summary's `answeredAt`. It only rises. The session is unread while `answeredAt` is above the mark (`unread(ReadAt, ...)` in a Selection,
 `markOf(row)` on the page); a row with no stored mark is never unread.
 
 **Reading it:** the reader's marks ride on the session's row in its parent's children (type-checked):
@@ -241,25 +241,25 @@ const agent = useLive(useHeld(AgentKind.contract,
 Paths under `apps/p4/plugins/`.
 
 - Facet files listing one `serveX(host)` per concept: `sessions/server.ts:21-34`, `sessions/worker.ts:14-21`.
-- Kind, workspace, summary and mark: `sessions/contract.ts:158-255`; worker-server objects `:307-404`.
-- A private store and its tables: `sessions/store.ts:104-479`, `sessions/tables.ts:71-185`; the smallest kind with its
+- Kind, workspace, summary and mark: `sessions/contract.ts:155-254`; worker-server objects `:306-403`.
+- A private store and its tables: `sessions/store.ts:104-479`, `sessions/tables.ts:51-145`; the smallest kind with its
   own data: `sessions/defaults.ts:66-152`.
 - The agent thing: `sessions/agent-thing.ts:16-48`; the session's `making`: `sessions/session.ts:15-42`;
   `sessions/start-location.ts:43-69`; checks beyond a tick: `sessions/choice-checks.ts:25-57`.
 - The report fence: `sessions/store.ts:326-358, 524-534`; live admission from the World: `sessions/own-agent.ts:27-74`.
 - Publishing a projection after your own commit: `sessions/facts.ts:84-162`; the start pass:
-  `sessions/start-pass.ts:50-118`; a paged walk: `sessions/pages.ts:15-22`.
+  `sessions/start-pass.ts:51-119`; a paged walk: `sessions/pages.ts:15-22`.
 - `markOf` and its component: `sessions/status.ts:22-29`, `sessions/session-mark.tsx:20-70`.
-- `AgentConversation` and one follow for many readers: `sessions/contract.ts:460-477`,
-  `sessions/agent-conversation.ts:36-113`.
+- `AgentConversation` and one follow for many readers: `sessions/contract.ts:459-476`,
+  `sessions/agent-conversation.ts:31-106`.
 - The page model and rows: `transcript/conversation-model.ts:44-201`, `transcript/live-store.ts:70-150`,
   `transcript/rows.ts:85-159, 256-313`, `transcript/row-cache.ts:7-29`.
-- Extension points: `transcript/contract.web.ts:160-280`; the smallest card: `transcript/codemode-card.ts:8-12`.
+- Extension points: `transcript/contract.web.ts:163-283`; the smallest card: `transcript/codemode-card.ts:8-12`.
 - Read marks: `transcript/shown.ts:9-69`, `transcript/session-view.tsx:61-87`, `transcript/mark-read.ts:17-28`.
 
 ## Don't copy
 
-- `sessions/reporter.ts:441-447`: `pi.agent` read through a structural cast; use Durable's `AgentDoc`.
+- `sessions/reporter.ts:442-448`: `pi.agent` read through a structural cast; use Durable's `AgentDoc`.
 - An inline `subscribe` for `useSyncExternalStore` (`transcript/transcript-context.ts:38-41`,
   `transcript/session-composer.tsx:44-47`): it resubscribes every render. Keep it stable
   (`transcript/conversation-model.ts:72-76`).

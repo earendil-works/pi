@@ -32,6 +32,7 @@ import {
 import { callerKey, OneThing, Things, thingAs } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
+import { UNINSTALLED } from "../../things/binding.ts";
 import { BY, type KindServer, kindServer, refused } from "../../things/test/kind-server.ts";
 import { world } from "../../things/test/world.ts";
 import environmentsServer from "../server.ts";
@@ -225,7 +226,7 @@ describe("uninstalled", () => {
 				defineFacet(() => {}),
 			);
 			await until(held.state, (state) => state.kind !== "live", within("not served", ctx));
-			assert.equal(await probe.status({ workspace: n.pi, thing: device }, context), "uninstalled");
+			assert.equal(await probe.status({ workspace: n.pi, thing: device }, context), UNINSTALLED);
 			await n.world.reload(ENVIRONMENTS, context, environmentsServer);
 			await until(held.state, (state) => state.kind === "live", within("served again", ctx));
 			assert.equal(held.status.value, "ready");

@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -28,10 +28,20 @@ async function sources(dir: string): Promise<{ path: string; text: string }[]> {
 
 describe("the harness core", () => {
 	it("names no kind and imports no other plugin", async () => {
+		// A kind is `<package>.<short>`: its plugin's maker (`plugin("<package>")` in its plugin.ts) and the short name
+		// its `thing`, `interface` or `workspace` call gives.
+		const files = await sources(PLUGINS);
+		const packages = new Map<string, string>();
+		for (const { path, text } of files) {
+			const made = path.endsWith("/plugin.ts") ? /\bplugin\("([^"]+)"\)/.exec(text) : null;
+			if (made !== null) packages.set(folderOf(path), made[1]!);
+		}
 		const kinds = new Set<string>();
-		for (const { text } of await sources(PLUGINS)) {
-			for (const [, name] of text.matchAll(/define(?:Thing|Interface|Workspace)(?:<[^>]*>)?\(\s*"([^"]+)"/g))
-				kinds.add(name!);
+		for (const { path, text } of files) {
+			const pkg = packages.get(folderOf(path));
+			if (pkg === undefined) continue;
+			for (const [, short] of text.matchAll(/\b\w+Plugin\.(?:thing|interface|workspace)(?:<[^>]*>)?\(\s*"([^"]+)"/g))
+				kinds.add(`${pkg}.${short}`);
 		}
 		assert.ok(kinds.has("@earendil-works/p4-notes.notes"), "the scan finds the plugins' kinds");
 		for (const { path, text } of await sources(HARNESS)) {
@@ -42,3 +52,8 @@ describe("the harness core", () => {
 		}
 	});
 });
+
+/** The plugin folder `path` is in (its first segment under the plugins' folder). */
+function folderOf(path: string): string {
+	return relative(PLUGINS, path).split("/")[0]!;
+}

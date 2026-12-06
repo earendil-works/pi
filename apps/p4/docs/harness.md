@@ -48,7 +48,8 @@ thingHarness(self, NotesKind, (things) => {
   an author).
 - **No part:** `thingHarness(self, Kind)` registers a kind on the worker. A kind implementing an interface registers on
   every host. `thingHarness(self, Interface, part)` gives one part over every kind implementing it (`InterfaceHeld`).
-- **A part needing a registry** is set up inside an object: `contribute(host, "tools.coding-part", (self) => ...)`.
+- **A part needing a registry** is set up inside an object:
+  `contribute(host, toolsPlugin.id("coding-part"), (self) => ...)`.
 - **A part that throws** gives its kind nothing, reported once; other kinds keep theirs.
 
 What a part returns (all optional):
@@ -78,7 +79,7 @@ session-scoped object for as long as a `ready` or `effect` context lasts) and `s
 - **Values for scripts.** A tool behind code mode declares `structuredOutputSchema` and returns `structuredOutput`
   (`HarnessTool`'s type requires the schema, not the value); `output` is the model's text. A text-only tool declares
   `str()`. A missing `structuredOutput` passes tsc and `giving`, which calls `execute` directly: only a script catches
-  it (`harness/test/codemode.test.ts:650-722`; its helpers are that file's own: copy the pattern).
+  it (`harness/test/codemode.test.ts:652-724`; its helpers are that file's own: copy the pattern).
 - **Replay.** Reads set `replay: "safe"`; writes keep Durable's default (`"unsafe"`): a restart answers them
   `interrupted` instead of running them twice.
 - **Checked twice.** Offer from `granted`; at the call, take the tick again from the reference with
@@ -109,7 +110,7 @@ return {
 };
 ```
 
-Test a kind's section by calling its `render` with the fields it reads (`environments/test/worker.test.ts:159-165`);
+Test a kind's section by calling its `render` with the fields it reads (`environments/test/worker.test.ts:160-166`);
 `harnessWorld` is only for runtime behaviour ([testing.md](testing.md)):
 
 ```ts
@@ -282,20 +283,20 @@ Paths under `apps/p4/plugins/`.
 
 - A part: `notes/worker.ts:27-40`; tools `notes/worker.ts:64-122` (schema, `replay`, `withTicks` at the call, one
   tagged `change`).
-- A part reading a registry from an object: `tools/worker.ts:30-40`.
-- `env` and a prompt section: `environments/worker.ts:58-96`.
-- Testing a part over real references: `notes/test/worker.test.ts:28-120`.
+- A part reading a registry from an object: `tools/worker.ts:31-41`.
+- `env` and a prompt section: `environments/worker.ts:59-97`.
+- Testing a part over real references: `notes/test/worker.test.ts:29-121`.
 - The part's types: `things/contract.worker.ts:118-176`.
 - Frozen harness code that shows a pattern to copy: `harness/again-when.ts:12-37`, `harness/waits.ts:14-43` (a shared wait callers can
   leave), `harness/installed-tool.ts:22-41`, `harness/compose.ts:12-65` (registry compose with `report`),
-  `harness/worker.ts:16-24`, `harness/codemode.ts:20-47` (lazy sandbox), `harness/settings.ts:56-220` (make Durable
+  `harness/worker.ts:17-25`, `harness/codemode.ts:20-47` (lazy sandbox), `harness/settings.ts:56-220` (make Durable
   match a row), `harness/wakeups.ts:13-68`.
 
 ## Don't copy
 
 - The amount of state in `harness/agent-parts.ts` and `harness/runtime.ts`: read them to learn when a part is called,
   never as the shape of a part. A part looks like `againWhen`: small, one job.
-- `environments/worker.ts:99-117` (`envsByKind`): see plugins.md's Don't copy.
+- `environments/worker.ts:100-118` (`envsByKind`): see plugins.md's Don't copy.
 
 ## Planned (target-api §6, §13)
 

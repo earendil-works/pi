@@ -55,6 +55,7 @@ import { AgentParts, type Plugins } from "./agent-parts.ts";
 import { sessionCodemode, workerSandbox } from "./codemode.ts";
 import { effectsOf } from "./effects.ts";
 import { messages } from "./messages.ts";
+import { harnessPlugin } from "./plugin.ts";
 import { SENDERS } from "./senders.ts";
 import { type OpenSession, openSession } from "./session.ts";
 import { ConversationSettings } from "./settings.ts";
@@ -73,8 +74,11 @@ const ENDED = new Error("harness: the session's work ended");
 /** What a withdrawn holding leaves the session object: no things (the same map each time). */
 const NO_THINGS: Holding["things"] = new Map();
 
-/** The owner name of Durable's tables and documents in the session's store. */
-const STORAGE_OWNER = "harness";
+/**
+ * The owner name of Durable's tables and documents in the session's store: the first part of their SQL names, beside
+ * every object's contract name there, so the plugin's name prefixes it.
+ */
+const STORAGE_OWNER = harnessPlugin.id("durable");
 
 /** The open harness: Durable, what the agent holds applied, its session object and its settings. */
 type Opened = {

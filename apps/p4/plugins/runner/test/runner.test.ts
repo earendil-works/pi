@@ -1197,7 +1197,9 @@ describe("the local runner with the real worker", () => {
 			// Frozen, not ended: the close wrote the task back as pending for the session's next worker.
 			const db = new DatabaseSync(join(own.runtime.dataDir, "workers", "a", "store.sqlite"), { readOnly: true });
 			try {
-				const row = db.prepare(`SELECT status FROM "harness:tasks" WHERE kind = ?`).get("runner-test.joining");
+				const row = db
+					.prepare(`SELECT status FROM "@earendil-works/p4-harness.durable:tasks" WHERE kind = ?`)
+					.get("p4-runner-test-joining.joining");
 				assert.deepEqual({ ...row }, { status: "pending" });
 			} finally {
 				db.close();

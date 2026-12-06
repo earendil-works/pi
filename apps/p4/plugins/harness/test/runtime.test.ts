@@ -490,7 +490,7 @@ describe("the always-installed extensions", () => {
 		// image fitting moving back behind it.
 		assert.deepEqual(
 			(await extensions(harness)).map(({ name }) => name),
-			["codemode", "harness.inputs", "test.first", "test.later", "fit-images"],
+			["codemode", "@earendil-works/p4-harness.inputs", "test.first", "test.later", "fit-images"],
 		);
 		given!.set([]);
 		await eventually(

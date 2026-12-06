@@ -131,9 +131,9 @@ describe("the providers chosen on this device", () => {
 	});
 
 	it("reads a broken record as none, and leaves out entries that are not times", () => {
-		store.set("p4.transcript.model-providers", "{not json");
+		store.set("@earendil-works/p4-transcript.model-providers", "{not json");
 		assert.equal(recentProviders().size, 0);
-		store.set("p4.transcript.model-providers", JSON.stringify({ OpenAI: 5, Broken: "x" }));
+		store.set("@earendil-works/p4-transcript.model-providers", JSON.stringify({ OpenAI: 5, Broken: "x" }));
 		assert.deepEqual([...recentProviders()], [["OpenAI", 5]]);
 	});
 });

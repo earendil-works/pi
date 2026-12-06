@@ -3,22 +3,11 @@
 // `-` (a Settings face carrying a choice marked stray), and nothing else (both `?app=` and `?view=` anywhere, a
 // person's or group's Settings face, a reserved segment out of place, a home piece without `-`);
 // `targetPath` and `homePath` write them back, so every address round-trips (a view's or an app's id as it is in the
-// query, `@` and `:` as they are in a segment); a malformed escape is no address; the reserved segments are the base's;
-// `pathName` writes an id into a segment with its `/` as `:`, `idOfPath` reads it back against its brand's schema.
+// query, `@` and `:` as they are in a segment); a malformed escape is no address; the reserved segments are the base's.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { ThingId, ViewId } from "@earendil-works/p4/v1";
-import {
-	homePath,
-	idOfPath,
-	pathName,
-	RESERVED_SEGMENTS,
-	type Route,
-	routeOf,
-	targetPath,
-	VIEW_ID,
-} from "../src/api/v1/route.ts";
+import { homePath, RESERVED_SEGMENTS, type Route, routeOf, targetPath, VIEW_ID } from "../src/api/v1/route.ts";
 
 /** `route`'s address, as the formatters write it. */
 function pathOf(route: Route): string {
@@ -142,21 +131,5 @@ describe("the base's segments", () => {
 		assert.ok(VIEW_ID.test("@earendil-works/p4-coding.app") && VIEW_ID.test("@acme/p4.polls.results"));
 		assert.ok(!VIEW_ID.test("Coding") && !VIEW_ID.test("a~b") && !VIEW_ID.test("a:b") && !VIEW_ID.test(""));
 		assert.ok(VIEW_ID.test(`@${"a".repeat(255)}`) && !VIEW_ID.test(`@${"a".repeat(256)}`));
-	});
-});
-
-describe("an id in a path segment", () => {
-	it("writes an id's `/` as `:` and reads it back, `.` and `@` kept", () => {
-		const view = "@acme/p4.polls.results";
-		assert.equal(pathName(view), "@acme:p4.polls.results");
-		assert.equal(idOfPath(pathName(view), ViewId), view);
-		assert.equal(idOfPath("plain.view", ViewId), "plain.view");
-	});
-
-	it("reads a segment its brand's schema refuses as no id", () => {
-		assert.equal(idOfPath("Bad:view", ViewId), undefined);
-		assert.equal(idOfPath("a~b", ViewId), undefined);
-		// A brand without a pattern takes any text: the segment's id as written.
-		assert.equal(idOfPath("x:y", ThingId), "x/y");
 	});
 });

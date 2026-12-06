@@ -5,7 +5,7 @@
 // writes no read mark. Without Read it says so; while the feed loads, a skeleton.
 
 import { Message, Prose, SkeletonText, Text } from "@earendil-works/elanor-react";
-import { AgentConversation, withTicks } from "@earendil-works/p4/v1";
+import { AgentConversation, type ConversationKey, type SessionId, withTicks } from "@earendil-works/p4/v1";
 import {
 	type AssistantMessage,
 	useHeld,
@@ -23,6 +23,7 @@ import type { KeptHeights } from "./list/heights.ts";
 import { VirtualList } from "./list/virtual-list.tsx";
 import type { LiveStore } from "./live-store.ts";
 import { messages } from "./messages.ts";
+import { transcriptPlugin } from "./plugin.ts";
 import { RowCache } from "./row-cache.ts";
 import { RowView } from "./rows/row-view.tsx";
 import { type AnyRow, CallCache, committedRows, type Row, type TailRow, tailRows } from "./rows.ts";
@@ -120,12 +121,22 @@ function Loading() {
 /** No activity opened. */
 const NO_OPEN: ReadonlySet<string> = new Set();
 
+const OPEN = transcriptPlugin.id("open");
+
+/**
+ * The page-state key of the activities opened in `session`'s `conversation`: page state is shared by every plugin, so
+ * the key starts with the plugin's name; a session's id (a UUID) and a conversation's key (decimal) hold no `:`.
+ */
+function openKey(session: SessionId, conversation: ConversationKey): string {
+	return `${OPEN}:${session}:${conversation}`;
+}
+
 /** A held conversation's rows in the list. */
 function Conversation(props: TranscriptProps & { readonly parts: TranscriptParts; readonly model: ConversationModel }) {
 	const { t } = useMessages(messages);
 	const { model, parts, session, conversation } = props;
 	const items = useSyncExternalStore(model.subscribe, () => model.items());
-	const [open, setOpen] = usePageState(`transcript.open:${session}:${conversation}`, NO_OPEN);
+	const [open, setOpen] = usePageState(openKey(session, conversation), NO_OPEN);
 	const caches = useRef<{ rows: RowCache<Row>; calls: CallCache } | undefined>(undefined);
 	caches.current ??= { rows: new RowCache(), calls: new CallCache() };
 	const committed = useMemo(

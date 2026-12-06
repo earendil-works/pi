@@ -81,8 +81,8 @@ describe("the providers plugin on a worker", () => {
 		assert.equal(parts?.length, 1);
 		const part = parts![0]!.value.part;
 		const things = [
-			held("with-use", "providers.anthropic", ["use"]),
-			held("without-use", "providers.anthropic", []),
+			held("with-use", "@earendil-works/p4-providers.anthropic", ["use"]),
+			held("without-use", "@earendil-works/p4-providers.anthropic", []),
 			held("no-code", "other.kind", ["use"]),
 		];
 		// The interface's part takes the things held as the interface: these stand in for them.

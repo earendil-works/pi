@@ -98,7 +98,7 @@ plugin builds dominate (15 of 16.7 s idle waiting), a build cache across starts]
 the main thread was idle 15 of 16.7 s, waiting on esbuild's plugin builds in a child process; module loading took
 about 0.4 s and Chord's code about 0.4 s. An idle main thread is a wait on something else, not slow JavaScript.
 Workers are forked with `WORKER_V8_FLAGS` (`src/install.ts`); to profile them, put `--cpu-prof` in `NODE_OPTIONS`:
-the runner forks them with the server's environment (`plugins/runner/worker-process.ts:133`).
+the runner forks them with the server's environment (`plugins/runner/worker-process.ts:135`).
 
 **Memory.**
 
@@ -127,8 +127,8 @@ one action, through `count(name)` of `kindServer`, `world` (`plugins/things/test
 | `chord.link.bytes` (`direction`), `chord.link.state_messages` | bytes on a host's links; `state` messages sent |
 | `chord.cache.loaded`, `.read_back`, `.splices` | cached tables' loads and keyed read-backs |
 | `chord.backpressure.wait` (histogram) | how long an origin's state waited for a slot of its window |
-| `things.world.attaches`, `.asks`, `.computes`, `.lists`, `.patches`, `.paths` | the World's views attached and asked, answers and lists computed, facts patched by key, paths to presence |
-| `things.world.archived`, `things.picker.reads` | archived folds read; the picker's reads |
+| `@earendil-works/p4-things.world-attaches`, `-asks`, `-computes`, `-lists`, `-patches`, `-paths` (`thingsPlugin.id("world-attaches")`) | the World's views attached and asked, answers and lists computed, facts patched by key, paths to presence |
+| `…world-archived`, `…picker-reads` | archived folds read; the picker's reads |
 
 ```ts
 // plugins/things/test/admission.test.ts:280-291
@@ -137,11 +137,11 @@ one action, through `count(name)` of `kindServer`, `world` (`plugins/things/test
 		await put(pi, { kind: "person", person: ada.person });
 		const things: ThingId[] = [];
 		for (let i = 0; i < 40; i++) things.push(await board(pi));
-		const [attaches, runs] = [w.count("things.world.attaches"), w.count("chord.query.runs")];
+		const [attaches, runs] = [w.count(thingsPlugin.id("world-attaches")), w.count("chord.query.runs")];
 		await as(ada, async (ctx) => {
 			for (const thing of things) await ctx.get(Board.contract, { workspace: pi, thing });
 		});
-		assert.equal(w.count("things.world.attaches") - attaches, 1);
+		assert.equal(w.count(thingsPlugin.id("world-attaches")) - attaches, 1);
 		assert.equal(w.count("chord.query.runs") - runs, 0);
 	});
 ```
@@ -252,7 +252,7 @@ after a start, whichever comes first: time them in the order a Pi meets them.
 ## Don't copy
 
 - `plugins/notes/test/notes-view.test.ts:26-83`: renders counted in a `vm` with a stubbed page API, not on the page.
-- `plugins/coding/test/rail-cost.test.ts:17-48`: a second copy of the DevTools render counter; use `COUNT_RENDERS`.
+- `plugins/coding/test/rail-cost.test.ts:23-56`: a second copy of the DevTools render counter; use `COUNT_RENDERS`.
 
 ## Where to read next
 
