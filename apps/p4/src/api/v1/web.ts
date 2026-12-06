@@ -306,16 +306,15 @@ export {
 	useHeldAll,
 	useHeldOutcome,
 } from "./held.ts";
+export { idOfPath, pathName } from "./path-name.ts";
 export { type Popup, usePopup } from "./popup.ts";
 export {
 	type Face,
 	followLink,
 	homePath,
-	idOfPath,
 	type LinkClick,
 	navigate,
 	type OnPiece,
-	pathName,
 	type Route,
 	type RouteShape,
 	redirect,

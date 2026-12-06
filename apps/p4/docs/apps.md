@@ -30,12 +30,10 @@ type AppProps<R = undefined> = {
 };
 ```
 
-The root kind is an ordinary workspace kind: `defineWorkspace`, served with `workspaceServer` even without hooks (else
-it can't be made). App ids use view id characters, the plugin's short name first; a duplicate id is reported and stays
-with the first plugin by name (`things/apps.ts:89-103`). With [ERNDL-1539 Names: every declared name is
-`<package>.<name>`, checked at registration](https://linear.app/earendil/issue/ERNDL-1539) (planned) an app id is
-made by `plugin("<package>").app(name)` (`@earendil-works/p4-coding.app`), only its package registers it, and the
-address carries it as page.md "The address and openTarget" says.
+The root kind is an ordinary workspace kind: `<plugin>Plugin.workspace`, served with `workspaceServer` even without
+hooks (else it can't be made). An app id is made by `<plugin>Plugin.app(name)` (`@earendil-works/p4-coding.app`); a
+duplicate id is reported and stays with the first plugin by name (`things/apps.ts`; ERNDL-1539, planned: only its
+package registers it), and the address carries it as page.md "The address and openTarget" says.
 
 ## Which app draws
 

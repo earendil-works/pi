@@ -91,9 +91,9 @@ plugin makes its ids where they come in (the page's address, a command's text), 
    the agent, an outsider, and a grant changed while held.
 5. **Reload** every facet you touch while in use (a list open, a worker held): nothing lost, no error.
 6. **Query plans.** Every named query has a plan test ("A kind's tests").
-7. **Counted work.** Pin `count("chord.query.runs")` per common action: a shared live query runs once however many
-   hold it, nothing runs for what did not change. The World's counters (`things.world.*`) show a cost that grows with
-   the tree, not the change.
+7. **Counted work.** Pin `count("chord.query.runs")` per common action: a shared live query runs once however many hold
+   it, nothing runs for what did not change. The World's counters (`@earendil-works/p4-things.world-*`) show a cost that
+   grows with the tree, not the change.
 8. **GC.** Every cache is a `WeakMap` keyed by its owner, with no module-level strong caches (they keep old code alive
    after a reload). Drop the owner and assert `await collected([ref])`.
 9. **Serial and loaded.** The suite passes with `--test-concurrency=1` (the daily run) and with four `npm test` at
@@ -185,7 +185,7 @@ afterEach(() => n.close());
 - **The first wave:** open the workspace's
   `/settings` (on a phone, click `[data-things-section-toggle="what"]`), `gateFrames(page, "")` to hold back every
   frame, click the row (`[data-things-open="<id>"]`), then `eventually(() => heldFrames(page), …)` until it holds
-  `things.locate` and the thing's hold, sent before any answer (`gatedFrames` returns too early);
+  `@earendil-works/p4-things.locate` and the thing's hold, sent before any answer (`gatedFrames` returns too early);
   release; assert `sentFrames` has no `follow` for those hold ids.
 - **An app from the switcher:** `openPage` with `plugins: []` for a built-in app, its rows made in `as(server, ctx)`;
   open `/me`; click `[data-switcher]` (desktop) or `[data-place]` (phone), then `[data-switcher-root="<id>"]` (also

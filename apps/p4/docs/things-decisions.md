@@ -2404,9 +2404,9 @@ builds it.
        data (accepted).
      - **`plugin()` alone:** `plugin("<package>")` makes every name (`.thing`, `.workspace`, `.interface`, `.local`,
        `.remote`, `.registry`, `.table`, `.document`, `.job`, `.messages`, `.mark`, `.selection`, `.view`, `.app`,
-       `.route`, `.entry`, `.id`; `/v1/web`'s adds `.component`, a React component `/v1` can't hold; a preference is
-       named by the item that builds preferences); `/v1` exports no raw definer. The base keeps them for its own names,
-       which start with `p4.`, reserved. `.messages(catalog)` names the plugin's catalog by the package;
+       `.route`, `.entry`, `.kindName`, `.id`; `/v1/web`'s adds `.component`, a React component `/v1` can't hold; a
+       preference is named by the item that builds preferences); `/v1` exports no raw definer. The base keeps them for
+       its own names, which start with `p4.`, reserved. `.messages(catalog)` names the plugin's catalog by the package;
        `.messages(catalog, short)` a second catalog of its own, `<package>.<short>`, for texts kept apart (the things
        layer's page components, live-applied, beside the texts its base files read; the main session, 2026-12-06).
      - **Each plugin's maker in its own `plugin.ts`,** `export const <plugin>Plugin = plugin("<package>")` (the main
@@ -2426,13 +2426,15 @@ builds it.
        open question.
      - **Prefixed is every name in a space several plugins share** (the main session, 2026-12-06), through
        `<plugin>Plugin.id(short)` where no method makes it: `contribute` objects, `ThingReferences` names, page-state
-       and localStorage keys, list screen ids, Durable extension names, telemetry counter names, `PluginError` codes.
+       and localStorage keys, list screen ids, Durable extension and signal names, telemetry counter names,
+       `PluginError` codes; where the space forbids `/` (Durable signals, an address's segment) written through
+       `pathName` (`/` as `:`).
        **Not prefixed:** what one plugin's own object scopes (ticks, members, events, columns, index names, message
        keys, summary fields, the segments of a view's piece), tool names and code-mode namespaces, which the model sees
        and model APIs bound (the harness reports their clashes), and `ServerCommands` names, which people type at the
        command line (the registry reports a duplicate).
      - **Addresses:** full ids in query values; inside a path segment `/` written `:` (`pathName`, `idOfPath` in
-       `/v1/web`, the second checking against the brand's schema); a plugin's HTTP routes under `/x/<package>/`.
+       `/v1`, the second checking against the brand's schema); a plugin's HTTP routes under `/x/<package>/`.
        Rejected: short aliases in addresses (they bring the clashes back). The view and app id pattern widens to
        Chord's name characters, which lose `~` (a Chord change: `[a-z0-9@/._-]`), so a host's `~` delimiter (Super
        Admin's tab keys) never meets a name, and Chord's published plugin files, which write a name's `/` as `~`,

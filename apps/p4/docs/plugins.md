@@ -33,13 +33,13 @@ plugins/<plugin>/
   elsewhere is loaded with `testServer({ plugins: [dir] })`. A built-in folder passed there is refused as a duplicate.
 - **Apply** rebuilds changed plugins and restarts their objects; tables stay. Changing what `/v1*` re-exports (a
   built-in kind's `contract.ts` too) answers "restart needed".
-- **Names** ([target-api.md](target-api.md) §2 "Names"): `plugin.ts`'s `notesPlugin = plugin("@earendil-works/p4-notes")`
-  (the `package.json` name) makes every name the plugin declares: `notesPlugin.thing("notes", …)` is
-  `@earendil-works/p4-notes.notes`, `notesPlugin.table("rows", …)`, `notesPlugin.messages(catalog)`,
-  `notesPlugin.view("notes")`; and `notesPlugin.id(short)` every other name in a space plugins share (a `contribute`
-  object, a page-state key, a telemetry counter, an error code). A short name is `[a-z0-9][a-z0-9_-]*`. `/v1` exports no
-  raw definer; a registration refusing a name of another package is ERNDL-1539, planned. Ticks, members, columns,
-  message keys, tool names and command names stay short.
+- **Names** ([target-api.md](target-api.md) §2 "Names"): `plugin.ts`'s `notesPlugin =
+  plugin("@earendil-works/p4-notes")` (the `package.json` name) makes every name the plugin declares:
+  `notesPlugin.thing("notes", …)` is `@earendil-works/p4-notes.notes`, `notesPlugin.table("rows", …)`,
+  `notesPlugin.messages(catalog)`, `notesPlugin.view("notes")`; and `notesPlugin.id(short)` every other name in a space
+  plugins share (a `contribute` object, a page-state key, a telemetry counter, an error code). A short name is
+  `[a-z0-9][a-z0-9_-]*`. `/v1` exports no raw definer; a registration refusing a name of another package is ERNDL-1539,
+  planned. Ticks, members, columns, message keys, tool names and command names stay short.
 
 ## 2. A kind: `<plugin>Plugin.thing`
 
@@ -85,14 +85,14 @@ export const NotesKind = notesPlugin.thing("notes", {
 
 ## 3. Serving it: the store and `thingServer`
 
-**The store** is a `local` with empty params, `<plugin>Plugin.local("store", …)` (`notes/store.ts:37-151`): it owns the tables, keys rows
-by thing id, reads through named queries, writes one transaction each, and checks no caller. An id, a key, a time or a
-kind name is its brand's schema from `/v1` (`ThingId`, `WorkspaceId`, `PartyKey`, `EpochMs`, `KindName`; your own
-`NoteId` from `str<NoteId>()`, its brand named `<package>.<noun>` so no other plugin's id passes for it, names.md "Ids,
-keys and fields"); the rest are plain `str()`, `int()`, `num()`, `bool()`, `opt(…)` or `json(…)`. Columns carry no
-bounds or patterns (argument schemas check them). Keys and conditions are checked by brand: `tx.get(rows, { notebook,
-note })` with the two swapped, or `eq(n.notebook, workspace)`, doesn't compile (a condition takes its column's type;
-name a wider one to compare as it: `inArray<ThingId>(r.machine, things)`).
+**The store** is a `local` with empty params, `<plugin>Plugin.local("store", …)` (`notes/store.ts:37-151`): it owns the
+tables, keys rows by thing id, reads through named queries, writes one transaction each, and checks no caller. An id, a
+key, a time or a kind name is its brand's schema from `/v1` (`ThingId`, `WorkspaceId`, `PartyKey`, `EpochMs`,
+`KindName`; your own `NoteId` from `str<NoteId>()`, its brand named `<package>.<noun>` so no other plugin's id passes
+for it, names.md "Ids, keys and fields"); the rest are plain `str()`, `int()`, `num()`, `bool()`, `opt(…)` or `json(…)`.
+Columns carry no bounds or patterns (argument schemas check them). Keys and conditions are checked by brand:
+`tx.get(rows, { notebook, note })` with the two swapped, or `eq(n.notebook, workspace)`, doesn't compile (a condition
+takes its column's type; name a wider one to compare as it: `inArray<ThingId>(r.machine, things)`).
 
 ```ts
 export type NoteId = Brand<string, "@earendil-works/p4-notes.note">; // the plugin's own id, named <package>.<noun>
@@ -191,8 +191,8 @@ A workspace's own state lives in things it is made with (`things` in `making`'s 
 never unlinked or moved). `madeIn` limits the parents.
 
 **Interfaces** are one contract many kinds implement (`environments/contract.ts:29-54`): the owner declares it
-(`<plugin>Plugin.interface`) and registers it (`thingInterface`); a kind declares `implements`; consumers hold through it,
-never naming a kind (`thingAs` on the server, `useThingAs` on the page, `thingHarness(self, Interface, part)`).
+(`<plugin>Plugin.interface`) and registers it (`thingInterface`); a kind declares `implements`; consumers hold through
+it, never naming a kind (`thingAs` on the server, `useThingAs` on the page, `thingHarness(self, Interface, part)`).
 
 Interface names are reserved in the kind; a plain interface member stays plain; a kind adds no members to an
 interface tick. Native code goes through the owner's registries keyed by kind
@@ -297,7 +297,7 @@ no flag parameters, tagged unions, casts with their why). Also:
   where the value is made (names.md "Ids, keys and fields"), with its why. Import the owner's constant
   (`ThisDevice.name`), never a kind name written out.
 - Never join or split an id with a separator of your own (an id or a name may hold any of Chord's name characters):
-  the key function, or `pathName(id)` / `idOfPath(segment, schema)` (`/v1/web`) for an address.
+  the key function, or `pathName(id)` / `idOfPath(segment, schema)` (`/v1`) for an address or a signal's name.
 - Use Chord's primitive (`keyedEntries`, `self.follow`, lists), never a hand-made one.
 
 ## 8. Latency and cost

@@ -11,7 +11,7 @@
 
 import { useMemo, useSyncExternalStore } from "react";
 import type { GroupId, PersonId, ThingId, ViewId, WorkspaceId } from "./ids.ts";
-import { checkValue, type Schema, type Static, VIEW_ID_PATTERN } from "./index.ts";
+import { VIEW_ID_PATTERN } from "./index.ts";
 import { type HistoryWindow, historyOf } from "./page-history.ts";
 import { sheetsOf } from "./sheet.ts";
 
@@ -82,25 +82,6 @@ export type OnPiece = (piece: readonly string[], how: "push" | "replace") => voi
 
 /** A view's or an app's id's characters (in `?view=`, `?app=`, a tab's `~v.<view>`): `/v1`'s `VIEW_ID_PATTERN`. */
 export const VIEW_ID = new RegExp(VIEW_ID_PATTERN);
-
-/**
- * `id` (a view's or an app's id, any name or id of Chord's name characters) as it goes inside a path segment: its `/`
- * written `:`, which no npm package name, Chord name or id holds, so the segment stays one and reads back with
- * `idOfPath`.
- */
-export function pathName(id: string): string {
-	return id.replaceAll("/", ":");
-}
-
-/**
- * The id `pathName` wrote into `segment`, checked against its brand's schema (`idOfPath(segment, ViewId)`: an address
- * is a trust boundary), or `undefined` when the text isn't one.
- */
-export function idOfPath<S extends Schema<string>>(segment: string, schema: S): Static<S> | undefined {
-	const id = segment.replaceAll(":", "/");
-	// The address's ids are made here, each checked against its brand's schema.
-	return checkValue(schema, id) === undefined ? (id as Static<S>) : undefined;
-}
 
 /** The segment after which the piece of what draws the main area starts. */
 export const PIECE = "-";

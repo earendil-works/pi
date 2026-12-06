@@ -5,9 +5,6 @@ edited in place. Chord refuses a store whose recorded version has another defini
 owning object fails `broken`, its data unread. For the things store that stops the Pi, as dropping a column from
 `things.secrets` at version 1 did.
 
-Until [ERNDL-1539](https://linear.app/earendil/issue/ERNDL-1539) lands, renames are made in place and deploys start
-from fresh data (Mario, 2026-12-05).
-
 ## What is stored, and what versions it
 
 | Stored | Its version | A change is |
@@ -24,14 +21,14 @@ An older store migrates when its object activates, one version at a time (a rest
 A brand changes nothing stored: `str<ThingId>()` is `str()` in the fingerprint, so typing a column's ids
 (names.md "Ids, keys and fields") bumps no version, and it is checked wherever the column is named (a key in
 `tx.get`, `update`, `delete` or a cache lookup, a condition such as `eq` or `inArray`): a swapped or plain id there
-doesn't compile. Renaming a column changes the fingerprint: an `evolveTable` step, unless made in place (above).
+doesn't compile. Renaming a column changes the fingerprint: an `evolveTable` step.
 
-**Planned:** [ERNDL-1539 Names: every declared name is `<package>.<name>`, checked at
-registration](https://linear.app/earendil/issue/ERNDL-1539) moves every built-in name to `<package>.<name>` in one
-step, and with it the names stored data holds: things-store rows naming a kind, tick rows' `@make:<kind>`, marks,
-Selection and preference names, Chord tables and documents. Those change in place, an exception to this doc's rules:
-no version, no migration and no test opening the old store for names; the deploy that lands it starts from fresh data
-([target-api.md](target-api.md) §2 "Names", §23).
+A name is stored data too: a table's or a document's name is its SQL table's, a kind's name is in its things' rows and
+its Make ticks, a mark's and a Selection's in theirs. Renaming one (a new short name, or a package rename) is a new
+table, document or kind: its data does not follow. The one exception was [ERNDL-1539 Names: every declared name is
+`<package>.<name>`, checked at registration](https://linear.app/earendil/issue/ERNDL-1539), which moved every built-in
+name to `<package>.<name>` in place, its deploy starting from fresh data ([target-api.md](target-api.md) §2 "Names",
+§23).
 
 ## A table: `evolveTable`
 

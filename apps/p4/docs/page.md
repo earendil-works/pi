@@ -203,11 +203,10 @@ const sheet = useSheet();
   the path, keeps an app where that app draws the target, and inside a host (a Super Admin tab) opens it there.
 - Code holding the full path links to `targetPath(path, target, face?, piece?)` or `homePath(piece, app?)`: one push,
   no lookup; its `href` from `useLinkHref()` (see "Back and history").
-- **Ids in the address** ([ERNDL-1539 Names: every declared name is `<package>.<name>`, checked at
-  registration](https://linear.app/earendil/issue/ERNDL-1539), planned): view and app ids become full names
+- **Ids in the address** ([target-api.md](target-api.md) §2, "Names"): view and app ids are full names
   (`@earendil-works/p4-transcript.session`), as they are in a query value (`?view=`, `?app=`) and with `/` written `:`
   inside a path segment (a piece, a tab key: `~v.@earendil-works:p4-transcript.session`), through `pathName(id)` and
-  `idOfPath(segment)` (`/v1/web`); never written by hand.
+  `idOfPath(segment, ViewId)` (`/v1`, re-exported by `/v1/web`); never written by hand.
 - **A view never writes the address.** Its host hands it its piece (after `-`) as `route: ViewRoute<R>`, parsed by
   the `RouteShape<R>` it registers; `go` pushes, `replace` replaces. A view hosting others passes `route.inner` on.
 
@@ -257,17 +256,20 @@ navigate(`/w/${session}`); // wrong: "Not available"
 useViewHost().openTarget({ kind: "workspace", workspace: session }); // right
 ```
 
-**An id packed into a piece** (ERNDL-1539, planned): an id or a name may hold `/` and `.` (Chord's name characters;
-never `~`). An id goes in its own segment through `pathName(id)` / `idOfPath(segment)`; when it must share a
+**An id packed into a piece:** an id or a name may hold `/` and `.` (Chord's name characters;
+never `~`). An id goes in its own segment through `pathName(id)` / `idOfPath(segment, schema)`; when it must share a
 segment, the separator is one no id holds (`~`, as Super Admin's tab keys), never a character an id may hold.
 
 ```tsx
 // wrong: a "/" in an id splits the segment, and every package name holds "."
 format: ({ thing, view }) => [`${thing}.${view}`],
 parse: ([segment, ...inner]) => { const [thing, view] = segment.split("."); /* … */ },
-// right: each id in its own segment, through pathName / idOfPath (/v1/web)
+// right: each id in its own segment, through pathName / idOfPath (/v1), checked against each brand's schema
 format: ({ thing, view }) => [pathName(thing), pathName(view)],
-parse: ([thing, view, ...inner]) => ({ value: { thing: idOfPath(thing), view: idOfPath(view) }, inner }),
+parse: ([thing, view, ...inner]) => {
+	const [id, viewId] = [idOfPath(thing, ThingId), idOfPath(view, ViewId)];
+	return id === undefined || viewId === undefined ? undefined : { value: { thing: id, view: viewId }, inner };
+},
 // right, one segment: joined with "~", which no id holds
 format: ({ thing, view }) => [`${pathName(thing)}~v.${pathName(view)}`],
 ```

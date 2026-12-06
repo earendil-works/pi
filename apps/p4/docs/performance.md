@@ -127,8 +127,8 @@ one action, through `count(name)` of `kindServer`, `world` (`plugins/things/test
 | `chord.link.bytes` (`direction`), `chord.link.state_messages` | bytes on a host's links; `state` messages sent |
 | `chord.cache.loaded`, `.read_back`, `.splices` | cached tables' loads and keyed read-backs |
 | `chord.backpressure.wait` (histogram) | how long an origin's state waited for a slot of its window |
-| `things.world.attaches`, `.asks`, `.computes`, `.lists`, `.patches`, `.paths` | the World's views attached and asked, answers and lists computed, facts patched by key, paths to presence |
-| `things.world.archived`, `things.picker.reads` | archived folds read; the picker's reads |
+| `@earendil-works/p4-things.world-attaches`, `-asks`, `-computes`, `-lists`, `-patches`, `-paths` (`thingsPlugin.id("world-attaches")`) | the World's views attached and asked, answers and lists computed, facts patched by key, paths to presence |
+| `…world-archived`, `…picker-reads` | archived folds read; the picker's reads |
 
 ```ts
 // plugins/things/test/admission.test.ts:280-291
@@ -137,11 +137,11 @@ one action, through `count(name)` of `kindServer`, `world` (`plugins/things/test
 		await put(pi, { kind: "person", person: ada.person });
 		const things: ThingId[] = [];
 		for (let i = 0; i < 40; i++) things.push(await board(pi));
-		const [attaches, runs] = [w.count("things.world.attaches"), w.count("chord.query.runs")];
+		const [attaches, runs] = [w.count(thingsPlugin.id("world-attaches")), w.count("chord.query.runs")];
 		await as(ada, async (ctx) => {
 			for (const thing of things) await ctx.get(Board.contract, { workspace: pi, thing });
 		});
-		assert.equal(w.count("things.world.attaches") - attaches, 1);
+		assert.equal(w.count(thingsPlugin.id("world-attaches")) - attaches, 1);
 		assert.equal(w.count("chord.query.runs") - runs, 0);
 	});
 ```
