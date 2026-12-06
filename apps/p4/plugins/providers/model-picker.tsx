@@ -2,12 +2,12 @@
 // look from p3's max-roam: a group of two triggers named for themselves, the model ("Claude Sonnet (Anthropic)") and,
 // for a reasoning model or one not offered, the thinking level; field triggers in a form, ghost ones in a toolbar (the
 // composer's footer). The model's list is a search over the models grouped by model provider (`model-list.ts`), a check
-// at the end of the chosen one; on a wide viewport a popover, on a phone a full-screen sheet (Back closes it first). The
-// thinking level's list is a popover at both widths. A model picked keeps the level, a level keeps the model; picking
-// the choice there is changes nothing. Without `onChange` the choice is plain text; while `models` is `undefined`, a
-// skeleton; a `value` no longer offered shows marked (with no models at all, as plain text); no models and no choice:
-// the no-models line. The model trigger owns its sheet, so the sheet and its history entry go with it when nothing is
-// left to pick.
+// at the end of the chosen one; on a wide viewport a popover, on a phone a full-screen sheet (Back closes it first).
+// The thinking level's list is a popover at both widths. A model picked keeps the level, a level keeps the model;
+// picking the choice there is changes nothing. Without `onChange` the choice is plain text; while `models` is
+// `undefined`, a skeleton; a `value` no longer offered shows marked (with no models at all, as plain text); no models
+// and no choice: the no-models line. The model trigger owns its sheet, so the sheet and its history entry go with it
+// when nothing is left to pick.
 
 import { Dropdown, SearchableDropdown, Skeleton, Text } from "@earendil-works/elanor-react";
 import { type ModelChoice, THINKING_LEVELS } from "@earendil-works/p4/v1";
@@ -268,9 +268,9 @@ type Shown = {
 
 /**
  * The model list's state: `root`, the props both of its roots share (the trigger's, and on a phone the sheet's), which
- * hand a pick to `picked` (Base UI's, also of the model selected already); `shown`, what the list shows; `opened`, called as a list
- * opens: it starts with an empty search, the providers ordered by the device's latest picks. The rows' words are
- * folded once per change of `models`; a keystroke folds only the query.
+ * hand a pick to `picked` (Base UI's, also of the model selected already); `shown`, what the list shows; `opened`,
+ * called as a list opens: it starts with an empty search, the providers ordered by the device's latest picks. The rows'
+ * words are folded once per change of `models`; a keystroke folds only the query.
  */
 function useModelList(
 	models: readonly ProviderRows[],
@@ -370,7 +370,9 @@ const ModelRow = memo(function ModelRow({
 	);
 });
 
-/** The thinking level's trigger and list, a popover at both widths; the level there is, picked again, changes nothing. */
+/**
+ * The thinking level's trigger and list, a popover at both widths; the level there is, picked again, changes nothing.
+ */
 function PickLevel({
 	value,
 	onChange,

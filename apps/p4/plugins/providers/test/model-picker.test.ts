@@ -1,14 +1,14 @@
-// The model picker in a browser (`model-picker.tsx`; target §18), at both widths, light and dark, on a page of
-// pickers in every state (`test/plugins/providers-picker`): a group of two triggers named for themselves (field ones
-// in a form, ghost ones in a toolbar), the model and, for a reasoning model, the thinking level, with ids of their own; the model's list a popover on a wide viewport and a full-screen sheet on a phone, with its exact
-// history moves (a phone sheet one push, closed by a pick or Back; a popover none, closed when the page traverses);
-// the groups in order (the one in use, then the nearest first); a ranked search with each model's provider, Enter
-// taking the first; a check on the chosen row only, never Elanor's radio indicator; a model picked keeps the level, a
-// level keeps the model; the choice there is, picked again, changes nothing; read-only as plain text ("No model
-// chosen" without one); a skeleton while loading; the no-models line; a value no longer
-// offered marked, also with no models at all (plain text then); `returnFocus` taking the focus after a pick and after
-// Escape, at once (a key typed as the popover closes lands there); in a make form Escape and Enter stay in the picker;
-// a phone's triggers and rows 48 px touch targets.
+// The model picker in a browser (`model-picker.tsx`; target §18), at both widths, light and dark, on a page of pickers
+// in every state (`test/plugins/providers-picker`): a group of two triggers named for themselves (field ones in a form,
+// ghost ones in a toolbar), the model and, for a reasoning model, the thinking level, with ids of their own; the
+// model's list a popover on a wide viewport and a full-screen sheet on a phone, with its exact history moves (a phone
+// sheet one push, closed by a pick or Back; a popover none, closed when the page traverses); the groups in order (the
+// one in use, then the nearest first); a ranked search with each model's provider, Enter taking the first; a check on
+// the chosen row only, never Elanor's radio indicator; a model picked keeps the level, a level keeps the model; the
+// choice there is, picked again, changes nothing; read-only as plain text ("No model chosen" without one); a skeleton
+// while loading; the no-models line; a value no longer offered marked, also with no models at all (plain text then);
+// `returnFocus` taking the focus after a pick and after Escape, at once (a key typed as the popover closes lands
+// there); in a make form Escape and Enter stay in the picker; a phone's triggers and rows 48 px touch targets.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -374,21 +374,24 @@ describe("the model picker", { skip: BROWSER_SKIP }, () => {
 		});
 	}
 
-	// ERNDL-1545 round 1, Astra must 3: on a phone the triggers were 26 px tall and the rows 32 px.
+	// ERNDL-1545 round 1, Astra must 3: on a phone the triggers were 26 px tall and the rows 32 px; recheck: the level
+	// trigger at "off" was 36.8 px wide.
 	for (const look of LOOKS.filter((each) => each.viewport === PHONE)) {
 		it(`a phone's triggers and rows are 48 px touch targets (${look.colorScheme})`, async () => {
 			const page = await pickerPage(look);
 			const { browser } = page;
-			// The element's height (its layout's, not scaled by a popup's opening), and whether the points 23 px above and
-			// below its centre still hit it.
+			// The element's size (its layout's, not scaled by a popup's opening), and whether the points 23 px above, below,
+			// left and right of its centre still hit it.
 			const target = (selector: string) =>
-				browser.evaluate<{ height: number; hits: boolean[] }>(
-					`(() => { const e = document.querySelector(${JSON.stringify(selector)}), r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; return { height: e.offsetHeight, hits: [-23, 0, 23].map((d) => e.contains(document.elementFromPoint(x, y + d))) }; })()`,
+				browser.evaluate<{ width: number; height: number; hits: boolean[]; across: boolean[] }>(
+					`(() => { const e = document.querySelector(${JSON.stringify(selector)}), r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; return { width: e.offsetWidth, height: e.offsetHeight, hits: [-23, 0, 23].map((d) => e.contains(document.elementFromPoint(x, y + d))), across: [-23, 23].map((d) => e.contains(document.elementFromPoint(x + d, y))) }; })()`,
 				);
 			const touchable = async (selector: string, what: string) => {
-				const { height, hits } = await target(selector);
+				const { width, height, hits, across } = await target(selector);
 				assert.ok(height >= 48, `${what}: ${height} px tall`);
+				assert.ok(width >= 48, `${what}: ${width} px wide`);
 				assert.deepEqual(hits, [true, true, true], `${what}: hit across its height`);
+				assert.deepEqual(across, [true, true], `${what}: hit across its width`);
 			};
 			try {
 				await touchable(MODEL, "the model trigger");
@@ -401,6 +404,11 @@ describe("the model picker", { skip: BROWSER_SKIP }, () => {
 				await browser.click(LEVEL);
 				await browser.settled('[data-providers-levels] [data-providers-level="high"]');
 				await touchable('[data-providers-levels] [data-providers-level="high"]', "a level row");
+				// The shortest level, "off": its trigger keeps the whole target (Astra's recheck: 36.8 px wide).
+				await browser.click('[data-providers-levels] [data-providers-level="off"]');
+				await browser.wait(`${CHOICE} === "a/sonnet/off"`);
+				await browser.wait(`document.querySelector('${LEVEL}').getAttribute("aria-expanded") === "false"`);
+				await touchable(LEVEL, "the level trigger at off");
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {

@@ -2,10 +2,10 @@
 // one to choose with, captioned as a form captions it (its choice and how many changes it reported shown beside it),
 // one read-only, one read-only with no choice, one loading, one with no models, one whose value is not offered, one
 // with a value and no models at all, one whose only provider offers no model, one in the ghost look whose lists give
-// the focus back to a text field (`returnFocus`), and a sheet with a make form holding a picker (a submit is an error). It is the only global app the tests load (they leave Super Admin
-// out), so home draws it. With `localStorage`'s `providers-picker.hooks` set (`{ workspace, session }`) it shows
-// instead what the hooks answer: `useNewSessionModels` of the workspace from two components, and `useSessionModels` of
-// the session.
+// the focus back to a text field (`returnFocus`), and a sheet with a make form holding a picker (a submit is an error).
+// It is the only global app the tests load (they leave Super Admin out), so home draws it. With `localStorage`'s
+// `providers-picker.hooks` set (`{ workspace, session }`) it shows instead what the hooks answer: `useNewSessionModels`
+// of the workspace from two components, and `useSessionModels` of the session.
 
 import { Button, Fieldset } from "@earendil-works/elanor-react";
 import {

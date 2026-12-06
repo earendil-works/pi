@@ -25,8 +25,8 @@ export function Positioner({ sideOffset = POPUP_OFFSET, ...props }: DropdownPosi
 }
 
 /**
- * Elanor's `Dropdown.Popup` on a surface with a border, which sets it off from the page in the dark scheme too; at least
- * a readable width whatever the trigger's, and no taller than a short list.
+ * Elanor's `Dropdown.Popup` on a surface with a border, which sets it off from the page in the dark scheme too; at
+ * least a readable width whatever the trigger's, and no taller than a short list.
  */
 export function Popup(props: Omit<DropdownPopupProps, "className">) {
 	return <Dropdown.Popup {...props} className={styles.popup} />;

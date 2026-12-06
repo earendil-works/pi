@@ -35,9 +35,9 @@ export type ShownModelChoice = {
 export type Pending = { readonly choice: ModelChoice; readonly over: readonly (ModelChoice | null | undefined)[] };
 
 /**
- * The choice to show: `saved`, or the pick in flight through `setter` (`undefined`: the person may not choose); `models`
- * names a refused model. A pick is written at once, unordered against the conversation's sends: a send right after it
- * may still go to the previous model (the session's settings reach the worker eventually).
+ * The choice to show: `saved`, or the pick in flight through `setter` (`undefined`: the person may not choose);
+ * `models` names a refused model. A pick is written at once, unordered against the conversation's sends: a send right
+ * after it may still go to the previous model (the session's settings reach the worker eventually).
  */
 export function useModelChoice(
 	saved: ModelChoice | null | undefined,
@@ -101,7 +101,9 @@ export function shownPick(pending: Pending | undefined, saved: ModelChoice | nul
 	return pending?.over.some((each) => sameChoice(saved, each)) ? pending : undefined;
 }
 
-/** Whether `next` picks only another thinking level for the model `current` names: the model the same, the level not. */
+/**
+ * Whether `next` picks only another thinking level for the model `current` names: the model the same, the level not.
+ */
 export function levelPicked(current: ModelChoice | null, next: ModelChoice): boolean {
 	return (
 		current !== null &&

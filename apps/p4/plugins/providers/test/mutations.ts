@@ -384,6 +384,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a model row:",
 	},
 	{
+		rule: "a phone's short level trigger is a 48 px touch target",
+		file: `${P}/model-picker.module.css`,
+		find: "\t\tmin-inline-size: var(--semantic-dimension-size-x-large);",
+		replace: "",
+		tests: [`${P}/test/model-picker.test.ts`],
+		fails: "the level trigger at off:",
+	},
+	{
 		rule: "a search folds no model's words",
 		file: `${P}/model-list.ts`,
 		find: "if (!matches(typed, group.providerWords, model.nameWords, model.idWords)) continue;",
@@ -394,8 +402,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "equal ranks keep the groups' order",
 		file: `${P}/model-list.ts`,
-		find: "ranks[rank]!.push(model);",
-		replace: "ranks[rank]!.unshift(model);",
+		find: "ranks[rank].push(model);",
+		replace: "ranks[rank].unshift(model);",
 		tests: [`${P}/test/model-list.test.ts`],
 		fails: "equal ranks in the groups' order",
 	},

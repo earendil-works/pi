@@ -95,7 +95,7 @@ export function rankedModels(groups: readonly ModelGroup[], typed: readonly stri
 	// Word by word, the last typed word a prefix: "claude-opus" and "opus  4" rank as "claude opus" and "opus 4" do.
 	const nameStarts = (name: readonly string[]): boolean =>
 		typed.every((word, at) => (at === lastTyped ? name[at]?.startsWith(word) : name[at] === word));
-	const ranks: ListedModel[][] = [[], [], [], []];
+	const ranks: [ListedModel[], ListedModel[], ListedModel[], ListedModel[]] = [[], [], [], []];
 	for (const group of groups) {
 		for (const model of group.models) {
 			if (!matches(typed, group.providerWords, model.nameWords, model.idWords)) continue;
@@ -106,7 +106,7 @@ export function rankedModels(groups: readonly ModelGroup[], typed: readonly stri
 					: typed.some((word) => startsOne(word, group.providerWords))
 						? 2
 						: 3;
-			ranks[rank]!.push(model);
+			ranks[rank].push(model);
 		}
 	}
 	return ranks.flat();

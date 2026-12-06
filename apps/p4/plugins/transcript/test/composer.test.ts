@@ -498,6 +498,25 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 					);
 					await releaseFrames(w.world.page);
 					await modelBecomes(w.world, w.agent, { provider, model: ids.model("faux-thinking"), thinking: "high" });
+					// Astra's recheck: on a phone the footer's level trigger at "off" was 36.8 px wide.
+					if (look.viewport.phone) {
+						const level = "[data-composer-footer] [data-providers-thinking]";
+						await b.click(level);
+						await b.click('[data-providers-levels] [data-providers-level="off"]');
+						await modelBecomes(w.world, w.agent, {
+							provider,
+							model: ids.model("faux-thinking"),
+							thinking: "off",
+						});
+						await b.wait(`document.querySelector('${level}').getAttribute("aria-expanded") === "false"`);
+						assert.equal(
+							await b.evaluate<boolean>(
+								`(() => { const e = document.querySelector('${level}'), r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; return e.offsetWidth >= 48 && [-23, 23].every((d) => e.contains(document.elementFromPoint(x + d, y))); })()`,
+							),
+							true,
+							"the level trigger at off: 48 px wide",
+						);
+					}
 					assert.equal(await w.world.gone('[data-composer] [data-notice="negative"]'), true);
 				} finally {
 					await w.world.store((store, ctx) => store.unlink({ workspace: w.world.team, thing: provider }, ctx));
