@@ -65,7 +65,7 @@ it("opens the Provider store and retires an unreadable pending credential after 
 				},
 				context,
 			),
-			{ code: "secrets.key_missing" },
+			{ code: "@earendil-works/p4-secrets.key_missing" },
 			"signing in again did not report the missing vault key",
 		);
 		assert.equal(storedPendingCredentialCount({ path }, thing), 1);

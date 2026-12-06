@@ -307,7 +307,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				error: unknown,
 			): Promise<void> => {
 				try {
-					if (error instanceof PluginError && error.code === "secrets.changed") {
+					if (error instanceof PluginError && error.code === "@earendil-works/p4-secrets.changed") {
 						await forgetMetadata(host, prepared);
 						return;
 					}
@@ -497,10 +497,10 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 							ctx.abortSignal?.throwIfAborted();
 							if (
 								!(error instanceof PluginError) ||
-								(error.code !== "secrets.item_missing" &&
-									error.code !== "secrets.key_missing" &&
-									error.code !== "secrets.access_denied" &&
-									error.code !== "secrets.vault_failed")
+								(error.code !== "@earendil-works/p4-secrets.item_missing" &&
+									error.code !== "@earendil-works/p4-secrets.key_missing" &&
+									error.code !== "@earendil-works/p4-secrets.access_denied" &&
+									error.code !== "@earendil-works/p4-secrets.vault_failed")
 							) {
 								throw error;
 							}
@@ -612,7 +612,8 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 									{ operation, kind: "signIn", provider, expectedRevision: row.revision, change: metadata },
 									error,
 								);
-								if (error instanceof PluginError && error.code === "secrets.changed") continue;
+								if (error instanceof PluginError && error.code === "@earendil-works/p4-secrets.changed")
+									continue;
 								throw error;
 							}
 							return persistMetadata(host, {
