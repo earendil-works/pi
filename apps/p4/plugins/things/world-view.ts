@@ -832,8 +832,8 @@ export class View {
 			if (value === undefined || !inWindow(value, window, this.#now)) continue;
 			if (end === undefined || value + window.ms < end) end = value + window.ms;
 		}
-		// A field's time plus a window's length: a time (a summary's number field holds one too). Not rounded: an earlier
-		// end would come before the row leaves its window.
+		// A field's time plus a window's length: a time (a summary's number field holds one too). Cast, not `epochOf`: an
+		// end rounded down would fire before the row leaves its window.
 		return end as EpochMs | undefined;
 	}
 

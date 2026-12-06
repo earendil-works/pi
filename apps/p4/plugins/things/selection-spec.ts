@@ -97,9 +97,9 @@ export const Sort = union([
 export type Sort = Static<typeof Sort>;
 
 /**
- * Whose eyes: a person, the server (present wherever a workspace exists, seeing every row, with no marks), or a group
- * (as one who is in it alone); for the lists the things layer builds itself (a workspace's children) also a session's
- * agent.
+ * Whose eyes: a person, the server (for any workspace id, one of no workspace an empty view, seeing every row, with no
+ * marks), or a group (as one who is in it alone); for the lists the things layer builds itself (a workspace's
+ * children) also a session's agent.
  */
 export const Viewer = union([
 	obj({ kind: lit("person"), person: PersonId }),
