@@ -13,9 +13,9 @@
 // cover goes by itself (Show anyway is the person's choice). Under the cover the window says what it waits for: the
 // state of the window's state machine (WindowState in Pi.Core) as a debug string; signed out, Sign in; in the fallback
 // and over a page slow to say it is ready, what happened, with Reload and Show anyway (ERNDL-1185). While the cover is
-// up it holds the keyboard, so a key never reaches a page the person cannot see. Known limit: a screen reader's scan
-// mode still reaches the page under the cover; WebView2 puts the page's UI Automation tree under the window's own, past
-// any XAML means of hiding it (measured; README.md, "Known limits").
+// up it holds the keyboard, so a key never reaches a page the person cannot see, and the page there is inert, out of a
+// screen reader's reach (PageInert in Pi.Core, which PageHost runs: no XAML means reaches WebView2's UI Automation
+// tree; README.md, "Known limits").
 using System.Runtime.InteropServices;
 using Microsoft.UI;
 using Microsoft.UI.Input;

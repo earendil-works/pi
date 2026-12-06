@@ -1,13 +1,13 @@
 // One web view showing the Pi's page, and everything that lives and dies with it: the app's link to the page (PageLink
 // in Pi.Core: the host bridge's scripts, which it runs with WebView2, and the pointer as the page hears of it), the
-// sign-in's scripts, which it runs through DevTools' `Runtime.evaluate` (PageScript), and WebView2's navigation,
-// message and process events, each told to the window's model of the page (PageModel in Pi.Core), which signs in, says
-// what the window shows and decides what to do. This is the model's view: it does what the model asks with WebView2.
-// The window (PiWindow.xaml.cs) measures, follows the cursor, draws the cover and marks the caption; it makes a new
-// PageHost when the window's table needs one after this one's browser ended (at once to recover a page or a sign-in,
-// else at the person's Reload or Sign in, or the load once measured), which starts where the table left this one
-// (`WindowStart`). A host that is closed changes nothing more: its late events are dropped and its unfinished work
-// ends quietly.
+// sign-in's scripts, which it runs through DevTools' `Runtime.evaluate` (PageScript), the document there inert while
+// the window covers it (PageInert, its scripts through DevTools too), and WebView2's navigation, message and process
+// events, each told to the window's model of the page (PageModel in Pi.Core), which signs in, says what the window
+// shows and decides what to do. This is the model's view: it does what the model asks with WebView2. The window
+// (PiWindow.xaml.cs) measures, follows the cursor, draws the cover and marks the caption; it makes a new PageHost when
+// the window's table needs one after this one's browser ended (at once to recover a page or a sign-in, else at the
+// person's Reload or Sign in, or the load once measured), which starts where the table left this one (`WindowStart`). A
+// host that is closed changes nothing more: its late events are dropped and its unfinished work ends quietly.
 //
 // Whether the browser process ended is read from the process itself (held by its handle from the web view's start),
 // never guessed from time: WebView2 may fail a call because it ended before it raises `ProcessFailed`, and a browser
@@ -41,11 +41,13 @@ sealed class PageHost : IPageView
 {
 	readonly PageEvents events;
 	readonly PageModel model;
+	/// <summary>The document there inert while the window covers it, its focus kept.</summary>
+	readonly PageInert inert;
 	/// <summary>What the Pi's channel needs in the web view before it signs in (the stand-in serves its page).</summary>
 	readonly Action<CoreWebView2> prepare;
 	/// <summary>The Pi's profile key (PiProfile), from its channel.</summary>
 	readonly string key;
-	// Set in StartAsync just before SetUp, before the model starts: the model loads, reloads and runs scripts only once
+	// Set in StartAsync before SetUp, before the model starts: the model loads, reloads and runs scripts only once
 	// started (those calls below use it unchecked); the link's calls go nowhere before (a host whose browser ended while
 	// it started).
 	CoreWebView2? core;
@@ -78,6 +80,13 @@ sealed class PageHost : IPageView
 		this.prepare = prepare;
 		key = channel.Key;
 		model = new PageModel(channel, this, start, PageTimes.App);
+		inert = new PageInert(
+			(method, parameters) => core!.CallDevToolsProtocolMethodAsync(method, parameters).AsTask(),
+			() =>
+			{
+				if (!model.Closed) link?.GiveAgain();
+			},
+			App.End);
 	}
 
 	/// <summary>
@@ -100,6 +109,9 @@ sealed class PageHost : IPageView
 			core = View.CoreWebView2;
 			Hold((int)core.BrowserProcessId);
 			core.ProcessFailed += OnProcessFailed;
+			// Before the first navigation: every document of this web view starts inert.
+			await core.AddScriptToExecuteOnDocumentCreatedAsync(PageInert.DocumentCreated);
+			if (model.Closed) return;
 			SetUp(core);
 		}
 		catch (Exception) when (model.Closed)
@@ -263,7 +275,9 @@ sealed class PageHost : IPageView
 		link?.Show(state);
 		// What the table says now: a browser's end heard inside the pointer's leave (its script into the dead web view)
 		// moved it, and the window drew that already. Retired, the next web view draws its own.
-		if (!model.Closed) events.State(model.State);
+		if (model.Closed) return;
+		inert.Show(model.State);
+		events.State(model.State);
 	}
 
 	// The link's calls below reach a host not set up yet only when its browser ended while it started: they go nowhere.
@@ -380,6 +394,8 @@ sealed class PageHost : IPageView
 		switch (args.ProcessFailedKind)
 		{
 			case CoreWebView2ProcessFailedKind.RenderProcessExited:
+				// Before the model covers the page: the next document starts inert.
+				inert.ProcessEnded();
 				model.RendererExited();
 				break;
 			case CoreWebView2ProcessFailedKind.BrowserProcessExited:

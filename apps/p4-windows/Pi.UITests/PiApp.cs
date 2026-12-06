@@ -319,6 +319,37 @@ sealed partial class PiApp : IDisposable
 	AutomationElement? FindControl() =>
 		Window.FindFirstDescendant(cf => cf.ByControlType(ControlType.Button).And(cf.ByName("Control")));
 
+	/// <summary>
+	/// Whether UI Automation finds the stand-in page's control, asked again while it times out (a look it gave up on
+	/// answers nothing).
+	/// </summary>
+	public bool FindsControl() => Finds(FindControl);
+
+	/// <summary>
+	/// Whether UI Automation finds a button named <paramref name="name"/>, as <see cref="FindsControl"/>.
+	/// </summary>
+	public bool FindsButton(string name) =>
+		Finds(() => Window.FindFirstDescendant(cf => cf.ByControlType(ControlType.Button).And(cf.ByName(name))));
+
+	/// <summary>Whether <paramref name="find"/> finds an element, asked again while UI Automation times out.</summary>
+	static bool Finds(Func<AutomationElement?> find)
+	{
+		bool found = false;
+		Until(() => "an answer of UI Automation", () =>
+		{
+			try
+			{
+				found = find() is not null;
+				return true;
+			}
+			catch (Exception error) when (error is COMException or TimeoutException)
+			{
+				return false;
+			}
+		});
+		return found;
+	}
+
 	/// <summary>The stand-in page's control in its top bar, in client DIPs.</summary>
 	public CssRect Control()
 	{
