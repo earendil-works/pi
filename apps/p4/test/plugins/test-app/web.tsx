@@ -312,7 +312,7 @@ const tabPane = (key: string) => key as PaneId;
 
 /** A nested pane layout of two panes, the focused one in the route. */
 function Items({ workspace, route }: WorkspaceViewProps<string | undefined>) {
-	const [tree, setTree] = useStoredGrid<PaneNode>(`${testAppPlugin.id("items")}.${workspace}`, {
+	const [tree, setTree] = useStoredGrid<PaneNode>(`${testAppPlugin.id("items")}:${workspace}`, {
 		parse: parsePaneTree,
 		initial: paneTree(ITEMS),
 	});
@@ -370,7 +370,7 @@ function parseTabs(value: unknown): TabsGrid | undefined {
 
 /** A host of tabs by target: the focused tab's piece from the address, the others' from the stored grid. */
 function Tabs({ workspace, route }: WorkspaceViewProps<Focus>) {
-	const [grid, setGrid] = useStoredGrid<TabsGrid>(`${testAppPlugin.id("tabs")}.${workspace}`, {
+	const [grid, setGrid] = useStoredGrid<TabsGrid>(`${testAppPlugin.id("tabs")}:${workspace}`, {
 		parse: parseTabs,
 		initial: { tree: paneTree([]), tabs: {} },
 	});

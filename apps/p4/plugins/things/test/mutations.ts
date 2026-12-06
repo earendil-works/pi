@@ -1531,6 +1531,50 @@ const OWNERS: readonly Mutation[] = [
 ];
 
 /** The mutations, one per rule or fix the design names. */
+/** ERNDL-1539 round 1: names holding `/` and `.`, the World's own view names, the rule of a registration's names. */
+const NAMES_1539: readonly Mutation[] = [
+	{
+		rule: "ERNDL-1539 r1: the descendants list splits the kind names the page joined with `,`",
+		file: `${T}/list-objects.ts`,
+		find: '(kinds.split(",") as KindName[])',
+		replace: '(kinds.split("/") as KindName[])',
+		tests: [`${T}/test/descendants-list.test.ts`],
+		fails: "lists the workspaces of a scoped package's kind",
+	},
+	{
+		rule: "ERNDL-1539 r1: Workspace.children's view is named as the things plugin's",
+		file: `${T}/world.ts`,
+		find: 'const CHILDREN_VIEW = thingsPlugin.id("children");',
+		replace: 'const CHILDREN_VIEW = "things.children";',
+		tests: [`${T}/test/world.test.ts`],
+		fails: "keeps Workspace.children apart from a plugin's Selection",
+	},
+	{
+		rule: "ERNDL-1539 r1: a plugin's main catalog namespace is its own",
+		file: `${T}/contract.ts`,
+		find: ": name === plugin || (dot > 0 && name.slice(0, dot) === plugin);",
+		replace: ": dot > 0 && name.slice(0, dot) === plugin;",
+		tests: [`${T}/test/contract.test.ts`],
+		fails: "takes the package's own catalog namespace",
+	},
+	{
+		rule: "ERNDL-1539 r1: a route is the plugin's under /x/<package>/ only",
+		file: `${T}/contract.ts`,
+		find: "? name.startsWith(`/x/${plugin}/`)",
+		replace: "? name.includes(plugin)",
+		tests: [`${T}/test/contract.test.ts`],
+		fails: "takes the package's own catalog namespace",
+	},
+	{
+		rule: "ERNDL-1539 r1: a mark name past the wire's bound is refused at declaration",
+		file: `${T}/marks.ts`,
+		find: "if (name.length > MARK_NAME_MAX) throw",
+		replace: "if (name.length > 100000) throw",
+		tests: ["test/plugin.test.ts"],
+		fails: "refuses a view, app or mark name past its wire bound",
+	},
+];
+
 const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the World's views: a group viewer is counted as a party of its group alone",
@@ -5145,6 +5189,7 @@ const MUTATIONS: readonly Mutation[] = [
 	...OWNERS,
 	...GUESTS_ROWS,
 	...SERVER_SELECTIONS,
+	...NAMES_1539,
 ];
 
 await mutate(MUTATIONS);

@@ -40,6 +40,22 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/test-people.test.ts"],
 		fails: "owner answers the machine's owner",
 	},
+	{
+		rule: "ERNDL-1539 r1: an address's ?app= of other characters names nothing",
+		file: "src/api/v1/route.ts",
+		find: "return value !== null && VIEW_ID.test(value) ? (value as ViewId) : undefined;",
+		replace: "return value !== null ? (value as ViewId) : undefined;",
+		tests: ["test/route.test.ts"],
+		fails: "reads an `?app=` or `?view=` of other characters as none named",
+	},
+	{
+		rule: "ERNDL-1539 r1: a view or app id past the address's bound is refused at declaration",
+		file: "src/api/v1/plugin.ts",
+		find: "if (!new RegExp(VIEW_ID_PATTERN).test(id))",
+		replace: "if (id.length > 100000)",
+		tests: ["test/plugin.test.ts"],
+		fails: "refuses a view, app or mark name past its wire bound",
+	},
 ];
 
 await mutate(MUTATIONS);
