@@ -50,7 +50,7 @@ import {
 } from "./read-declarations.ts";
 import { retrySource } from "./retry-on.ts";
 
-/** A plugin's facet as `load` and `reload` take it: its name (its `package.json` name) and its facet. */
+/** A plugin's facet as `load` and `reload` take it: its name (its folder's path in its root) and its facet. */
 export type PluginFacet<P extends Principal = Principal> = { readonly name: string; readonly facet: Facet<P> };
 
 /** A registry a staged plugin serves: the defining plugin, the token and its provider. */

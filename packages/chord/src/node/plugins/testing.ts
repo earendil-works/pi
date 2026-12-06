@@ -106,6 +106,7 @@ export async function testPlugin<P extends Principal = Principal>(
 		{
 			hostPackages: Object.keys(modules),
 			platform: options.platform ?? "node",
+			plugins: plugin.plugins,
 			...(options.api === undefined ? {} : { api: options.api }),
 		},
 		context,

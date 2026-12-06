@@ -34,6 +34,11 @@ export type BuildOptions = {
 	readonly platform: "node" | "browser";
 	/** The app's API: its imports checked by version and kind, Chord refused. Without one, host packages as listed. */
 	readonly api?: AppApi;
+	/**
+	 * The discovered plugins: the repository of a plugin of the same root counts as the root's, also one linked into it
+	 * from elsewhere (its files are copied as the root's own).
+	 */
+	readonly plugins?: readonly Plugin[];
 	/** Where the app serves a browser build's assets: the URL prefix their imports evaluate to (`/` by default). */
 	readonly publicPath?: string;
 };
@@ -279,6 +284,8 @@ class ImportRules {
 	readonly #owners = new Map<string, Promise<OwnerRead>>();
 	/** The `node_modules` directories of every owner a check met: where package files may lie. */
 	readonly #modules = new Set<string>();
+	/** The repositories of the plugins of its root lying outside the root's real path (linked into it). */
+	readonly #linked: readonly string[];
 
 	constructor(own: Plugin, kind: string, entry: string, options: BuildOptions) {
 		this.#own = own;
@@ -286,6 +293,13 @@ class ImportRules {
 		this.#entry = entry;
 		this.#options = options;
 		this.#hostPackages = new Set(options.hostPackages);
+		this.#linked = [
+			...new Set(
+				(options.plugins ?? [])
+					.filter(({ root, repo, layout }) => root === own.root && layout === "directory" && !inside(root, repo))
+					.map(({ repo }) => repo),
+			),
+		];
 		this.plugin = {
 			name: "chord-plugin-imports",
 			setup: (builder) => {
@@ -500,15 +514,17 @@ class ImportRules {
 	/** Where `path` (a real path) lies (see `Place`). */
 	#place(path: string): Place {
 		for (const modules of this.#modules) if (inside(modules, path)) return { kind: "package" };
+		const within = inside(this.#own.dir, path) ? this.#own.dir : this.#regionOf(path);
 		// A file under a `node_modules` no check admitted is no source file of the plugin or its root.
-		const within = inside(this.#own.dir, path)
-			? this.#own.dir
-			: inside(this.#own.root, path)
-				? this.#own.root
-				: undefined;
 		if (within === undefined || relative(within, path).split(sep).includes("node_modules"))
 			return { kind: "outside" };
 		return within === this.#own.dir ? { kind: "own" } : { kind: "copied" };
+	}
+
+	/** The part of the plugin's root `path` lies in: the root's real path, or a repository linked into it. */
+	#regionOf(path: string): string | undefined {
+		if (inside(this.#own.root, path)) return this.#own.root;
+		return this.#linked.find((repo) => inside(repo, path));
 	}
 
 	/**
@@ -539,6 +555,8 @@ class ImportRules {
 	#repositoryOf(dir: string): string | undefined {
 		const { repo, root } = this.#own;
 		if (dir === repo || inside(repo, dir)) return repo;
+		const linked = this.#linked.find((each) => dir === each || inside(each, dir));
+		if (linked !== undefined) return linked;
 		if (repo === root || !inside(root, dir)) return undefined;
 		const [first, second] = relative(root, dir).split(sep);
 		return first!.startsWith("@") && second !== undefined ? join(root, first!, second) : join(root, first!);

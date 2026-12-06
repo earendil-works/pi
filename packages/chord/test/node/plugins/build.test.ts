@@ -339,6 +339,24 @@ describe("building a facet: the import table", () => {
 		expect(stats.copied).toEqual([join(real, "other", "contract.ts"), join(real, "suite", "shared", "vote.ts")]);
 	});
 
+	it("copies a file of a repository linked into the root as the root's own, given the discovered plugins", async () => {
+		const elsewhere = await realpath(await tempRoot());
+		await writePlugin(elsewhere, "things", { "server.ts": "", "contract.ts": 'export const things = "things";' });
+		await writePlugin(elsewhere, "user", {
+			"server.ts": 'import { things } from "../things/contract.ts";\nexport default { setup: () => things };',
+		});
+		const root = await tempRoot();
+		for (const name of ["things", "user"]) await symlink(join(elsewhere, name), join(root, name), "dir");
+		const { plugins } = await discoverPlugins([root], { kinds: KINDS }, context);
+		const user = plugins.find(({ name }) => name === "user")!;
+		const built = script(await buildFacet(user, "server", { ...NODE, plugins }, context));
+		expect(built.copied).toEqual([join(elsewhere, "things", "contract.ts")]);
+		// Without them, the linked repository's files lie outside the root.
+		expect(errors(await buildFacet(user, "server", NODE, context))).toEqual([
+			expect.stringMatching(/^server\.ts:1:24: "\.\.\/things\/contract\.ts": outside the plugin's root/),
+		]);
+	});
+
 	it("resolves a workspace member's packages up to its install top, never above it", async () => {
 		const root = await tempRoot();
 		const suite = join(root, "suite");

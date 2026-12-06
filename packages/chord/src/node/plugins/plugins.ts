@@ -657,6 +657,7 @@ class PluginsComponent implements Plugins {
 		const options = {
 			hostPackages,
 			platform,
+			plugins: this.#discovery.plugins,
 			...(api === undefined ? {} : { api }),
 			...(publicPath === undefined ? {} : { publicPath }),
 		} as const;
