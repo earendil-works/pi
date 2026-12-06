@@ -16,7 +16,6 @@ import type {
 	TickInfo,
 } from "@earendil-works/p4/v1";
 import { RESERVED, type TickFor } from "./contract.ts";
-import { type Reach, reaches } from "./rungs.ts";
 
 /**
  * What a new link of a thing of a kind starts with, as tick rows: the ticks of everyone here and of the agents; and
@@ -40,16 +39,14 @@ export function covers(given: TickFor, by: TickFor | "people" | "agents"): boole
 
 /**
  * The declaration policy of ticks Chord can't know (target §3), for a kind's and an interface's alike (`what` names
- * it): every tick has a label and a name without `/` or `@`, none gives `name` (on every reference), a tick gives only
- * ticks whose `for` (`forOf`: `undefined` for a member) covers its own (a people tick no agents-only tick, an `all`
- * tick only `all` ones), and only ticks whose lowest rung (`reachOf`) is not above its own, so a rung's ticks are
- * closed. Plugin roles are not compared: a role only adds, its ticks bringing what they give.
+ * it): every tick has a label and a name without `/` or `@`, none gives `name` (on every reference), and a tick gives
+ * only ticks whose `for` (`forOf`: `undefined` for a member) covers its own: a people tick no agents-only tick, an
+ * `all` tick only `all` ones. Rungs are the rung table's to check (`rung-table.ts`).
  */
 export function checkTicks(
 	what: string,
 	ticks: readonly TickInfo[],
 	forOf: (tick: string) => TickFor | undefined,
-	reachOf: (tick: string) => Reach,
 ): void {
 	for (const { name, label, gives } of ticks) {
 		checkTickName(name, `${what}: a tick's name`);
@@ -63,13 +60,6 @@ export function checkTicks(
 			// A member given, not a tick: no audience of its own.
 			if (of === undefined) continue;
 			if (!covers(of, own)) throw new Error(`${what}.ticks.${name}: gives "${given}", which is not for ${own}`);
-			const rung = reachOf(name).rung;
-			const needs = reachOf(given).rung;
-			if (!reaches(rung, needs)) {
-				throw new Error(
-					`${what}.ticks.${name}: at ${rung}, gives "${given}", which is at ${needs}: a rung's ticks are closed`,
-				);
-			}
 		}
 	}
 }

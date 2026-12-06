@@ -53,6 +53,7 @@ import {
 	type VersionOfContract,
 } from "./declaration.ts";
 import { thingsPlugin } from "./plugin.ts";
+import { rungTableOf } from "./rung-table.ts";
 import { ADMIN_REACH, type AtLeast, type Reach, reachOf } from "./rungs.ts";
 
 /** An interface's identity: its name, version and fingerprint (its contract's with whom each tick is for). */
@@ -407,8 +408,12 @@ function interfaceOf<C extends Contract>(
 	const name = contract.name as KindName;
 	const what = `${name} v${contract.version}`;
 	const tickFor = (tick: string) => (Object.hasOwn(data.ticks, tick) ? data.ticks[tick]!.for : undefined);
-	// Every tick `checkTicks` asks about is one of the version's (`ticksData` gave each its reach).
-	checkTicks(what, ticksOf(contract), tickFor, (tick) => data.ticks[tick]!.atLeast);
+	checkTicks(what, ticksOf(contract), tickFor);
+	// The rung policy (a rung's ticks closed) is the rung table's: built here only to check it.
+	rungTableOf(
+		Object.entries(data.ticks).map(([name, tick]) => ({ name, ...tick })),
+		what,
+	);
 	checkDefaults(what, data.defaultTicks, tickFor);
 	return {
 		kind: "interface",

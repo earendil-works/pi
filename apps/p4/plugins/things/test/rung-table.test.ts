@@ -80,17 +80,83 @@ describe("a rung table", () => {
 	});
 
 	it("gives a kind whose ticks have no `atLeast` only Admin anything", () => {
-		const table = rungTableOf([
-			{ name: "manage", for: "people", atLeast: ADMIN_REACH, gives: ["use"] },
-			{ name: "use", for: "all", atLeast: ADMIN_REACH, gives: [] },
-		]);
+		const table = rungTableOf(
+			[
+				{ name: "manage", for: "people", atLeast: ADMIN_REACH, gives: ["use"] },
+				{ name: "use", for: "all", atLeast: ADMIN_REACH, gives: [] },
+			],
+			"test.kind",
+		);
 		assert.deepEqual(rows(table, "people"), [[], [], [], ["manage", "use"]]);
 		assert.deepEqual(rows(table, "agents"), [[], [], [], ["use"]]);
 	});
 
+	describe("refuses a tick giving one at a higher rung: a rung's ticks are closed", () => {
+		const reach = (rung: Rung, roles: readonly string[] = []) => ({ rung, roles: [...roles] });
+		const MOD = "acme.forums.moderator";
+		const CASES: readonly {
+			readonly name: string;
+			readonly ticks: readonly TableTick[];
+			readonly refused?: RegExp;
+		}[] = [
+			{
+				name: "Participant's write gives Viewer's read",
+				ticks: [
+					{ name: "read", for: "all", atLeast: reach(viewer), gives: [] },
+					{ name: "write", for: "all", atLeast: reach(participant), gives: ["read", "add"] },
+				],
+			},
+			{
+				name: "Admin's tick gives a lower one",
+				ticks: [
+					{ name: "manage", for: "all", atLeast: ADMIN_REACH, gives: ["read"] },
+					{ name: "read", for: "all", atLeast: reach(viewer), gives: [] },
+				],
+			},
+			{
+				name: "a lower tick gives a higher one: refused",
+				ticks: [
+					{ name: "moderate", for: "all", atLeast: reach(participant), gives: ["export"] },
+					{ name: "export", for: "all", atLeast: ADMIN_REACH, gives: [] },
+				],
+				refused:
+					/test\.kind\.ticks\.moderate: at participant, gives "export", which is at admin: a rung's ticks are closed/,
+			},
+			{
+				name: "a plugin role only adds: Admin or Moderator locks, which gives Participant's post",
+				ticks: [
+					{ name: "post", for: "all", atLeast: reach(participant), gives: [] },
+					{ name: "lock", for: "all", atLeast: reach(admin, [MOD]), gives: ["post"] },
+				],
+			},
+			{
+				name: "rung entries are compared: Participant or Moderator gives an Editor tick, refused",
+				ticks: [
+					{ name: "edit", for: "all", atLeast: reach(editor), gives: [] },
+					{ name: "lock", for: "all", atLeast: reach(participant, [MOD]), gives: ["edit"] },
+				],
+				refused: /at participant, gives "edit", which is at editor/,
+			},
+			{
+				name: "the given tick's plugin roles don't count: Viewer's read gives Participant-or-Moderator's post, refused",
+				ticks: [
+					{ name: "post", for: "all", atLeast: reach(participant, [MOD]), gives: [] },
+					{ name: "read", for: "all", atLeast: reach(viewer), gives: ["post"] },
+				],
+				refused: /at viewer, gives "post", which is at participant/,
+			},
+		];
+		for (const { name, ticks, refused } of CASES) {
+			it(name, () => {
+				if (refused === undefined) rungTableOf(ticks, "test.kind");
+				else assert.throws(() => rungTableOf(ticks, "test.kind"), refused);
+			});
+		}
+	});
+
 	it("is the same from the kind's record as from its declaration", () => {
 		const recorded: TableTick[] = recordedTicksOf(Thread.info).ticks;
-		assert.deepEqual(rungTableOf(recorded), Thread.info.table);
+		assert.deepEqual(rungTableOf(recorded, Thread.name), Thread.info.table);
 	});
 });
 

@@ -739,7 +739,7 @@ export function kindOf<C extends Contract, I, F = undefined, W extends ViewIds =
 	data: Omit<KindInfo, "table">,
 ): ThingKind<C, I, F, W> {
 	checkKind(data);
-	const info: KindInfo = { ...data, table: rungTableOf(tableTicksOf(data)) };
+	const info: KindInfo = { ...data, table: rungTableOf(tableTicksOf(data), data.name) };
 	return {
 		kind: "thing",
 		name: info.name,
@@ -932,17 +932,11 @@ export function makeOf(make: MakeDeclaration | undefined, name: string): Make | 
 
 /**
  * Declaration policy the types state but JavaScript callers can skip, and what Chord can't know (target §3): the
- * ticks' labels, names, audiences and rungs (`checkTicks`), and a party's default ticks are ticks for that party
- * (`everyone` and `guests`: people; `agents`: agents).
+ * ticks' labels, names and audiences (`checkTicks`), and a party's default ticks are ticks for that party
+ * (`everyone` and `guests`: people; `agents`: agents). Rungs: the rung table's (`kindOf`).
  */
 export function checkKind(info: Omit<KindInfo, "table">): void {
-	// Every tick `checkTicks` asks about is one of the contract's, each with its reach (`atLeast` in `defineThing`).
-	checkTicks(
-		info.name,
-		ticksOf(info.contract),
-		(tick) => tickFor(info, tick),
-		(tick) => info.atLeast[tick]!,
-	);
+	checkTicks(info.name, ticksOf(info.contract), (tick) => tickFor(info, tick));
 	checkDefaults(info.name, info.defaultTicks, (tick) => tickFor(info, tick));
 }
 

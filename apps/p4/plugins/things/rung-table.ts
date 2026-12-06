@@ -1,8 +1,9 @@
 // A kind's rung table (target §3, §11): for each rung and audience the ticks it has, every tick whose reach the rung
 // meets, for that audience, with every tick they give (the closure Chord takes over `gives`); and for each plugin role
 // the ticks it adds. Computed once from a kind's ticks (its declaration, or its record in `p4.things.kind-forms` for a
-// kind no plugin registers now), then looked up per admission. Data only, on every host: the page reads the same table
-// for Share's invite preview.
+// kind no plugin registers now), then looked up per admission. The one place a tick's `atLeast` and `for` are read as
+// rungs: the declaration policy over rungs (a rung's ticks closed) is checked here too. Data only, on every host: the
+// page reads the same table for Share's invite preview.
 
 import type { TickFor } from "./contract.ts";
 import { covers } from "./declaration.ts";
@@ -30,9 +31,13 @@ export type RungTable = {
 /** The ticks a rung's table holds for no tick: a shared empty set. */
 const NONE: ReadonlySet<string> = new Set();
 
-/** The rung table of a kind with `ticks`. */
-export function rungTableOf(ticks: readonly TableTick[]): RungTable {
+/**
+ * The rung table of kind or interface `what` with `ticks`. Throws when a tick gives one at a higher rung (a rung's
+ * ticks are closed); only rung entries are compared: a plugin role only adds, its ticks bringing what they give.
+ */
+export function rungTableOf(ticks: readonly TableTick[], what: string): RungTable {
 	const byName = new Map(ticks.map((tick) => [tick.name, tick]));
+	checkClosed(ticks, byName, what);
 	return {
 		rungs: { people: rungsFor(ticks, byName, "people"), agents: rungsFor(ticks, byName, "agents") },
 		roles: { people: rolesFor(ticks, byName, "people"), agents: rolesFor(ticks, byName, "agents") },
@@ -53,6 +58,20 @@ export function ticksAt(
 	const all = new Set(base);
 	for (const ticks of added) for (const tick of ticks) all.add(tick);
 	return all;
+}
+
+/** Refuses a tick of `ticks` that gives one whose lowest rung is above its own (declaration policy, `what`'s). */
+function checkClosed(ticks: readonly TableTick[], byName: ReadonlyMap<string, TableTick>, what: string): void {
+	for (const { name, atLeast, gives } of ticks) {
+		for (const given of gives) {
+			const needs = byName.get(given)?.atLeast.rung;
+			if (needs !== undefined && !reaches(atLeast.rung, needs)) {
+				throw new Error(
+					`${what}.ticks.${name}: at ${atLeast.rung}, gives "${given}", which is at ${needs}: a rung's ticks are closed`,
+				);
+			}
+		}
+	}
 }
 
 /** Each rung's ticks for `audience`: those whose reach it meets, closed over `gives`. */
