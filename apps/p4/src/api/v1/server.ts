@@ -36,6 +36,9 @@ import type {
 import type { P4Principal } from "../../app.ts";
 import type { SessionId, SignInId } from "./ids.ts";
 import type { Session } from "./index.ts";
+// `/v1` evaluates first: the plugin files this module re-exports import it and call its `plugin()` at their top level,
+// so a module whose first import is this one finds `/v1` loaded.
+import "./index.ts";
 
 export * from "@earendil-works/chord/http";
 // Whether a value is strict JSON (finite numbers, plain objects and arrays, no cycles): stored by a JSON column as is.
