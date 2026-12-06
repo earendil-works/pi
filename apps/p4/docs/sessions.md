@@ -120,9 +120,10 @@ card with `toolCard(self, name, card)`.
 
 **Components** (`/v1/web` tokens, swappable one by one):
 - `Transcript { session, conversation, onShown?, onQuote? }`: the rows only. No Read: it says so.
-- `SessionComposer { session, conversation, ref? }`: the field wired to `submit` and `abort`, the model and thinking
-  pickers over A in its footer (disabled without Configure). Renders nothing without Send. A pick and a send go out
-  at once, unordered: a send right after a pick may go to the previous model.
+- `SessionComposer { session, conversation, ref? }`: the field wired to `submit` and `abort`, `ModelPicker` over A
+  in its footer (plain text without Configure; [ERNDL-1545](https://linear.app/earendil/issue/ERNDL-1545), planned:
+  on main pickers of its own, disabled). Renders nothing without Send. A pick and a send go out at once, unordered: a
+  send right after a pick may go to the previous model.
 - `Composer`: the field alone. Its `draft` key (`<session>/<conversation>`) keeps the draft per person and device across
   page loads.
 
