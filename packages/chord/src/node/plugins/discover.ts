@@ -33,8 +33,9 @@ export function installedRoot(root: PluginRoot): boolean {
 /**
  * The `package.json` a plugin's dependencies come from: its real directory, the install top (where `npm install` runs:
  * the workspace top inside the repository that lists it, else its own directory), its `dependencies` and
- * `chord.external` packages, and the hash of its bytes as discovery parsed them (what the watcher compares a later read
- * with: a change asks for an install). Plain data.
+ * `chord.external` packages, and the hash of what an install reads: its bytes as discovery parsed them, with its
+ * install top's when that is another `package.json` (a workspace's `overrides`); what the watcher compares a later
+ * discovery with: a change asks for an install. Plain data.
  */
 export type PluginPackage = {
 	readonly dir: string;
@@ -631,13 +632,43 @@ function insideDir(dir: string, path: string): boolean {
 }
 
 /**
- * Whether the `/`-separated `path` matches the glob `pattern`: `*` and `?` within one segment, `**` across segments
+ * Whether the `/`-separated `path` matches the glob `pattern` as npm's workspaces and pi's manifests read one: `*` and
+ * `?` within one segment, `**` across segments, `[...]` classes (`[!...]` negated) and `{a,b}` alternatives, nested
  * (`node:path`'s `matchesGlob` is experimental in Node 22, Chord's floor); anything else literal.
  */
 export function matchesGlob(path: string, pattern: string): boolean {
+	return alternativesOf(pattern).some((each) => globExpression(each).test(path));
+}
+
+/** `pattern` with its first `{a,b}` group (and those in its parts) expanded; a group without a `,` stays as written. */
+function alternativesOf(pattern: string): string[] {
+	for (let open = pattern.indexOf("{"); open !== -1; open = pattern.indexOf("{", open + 1)) {
+		const parts: string[] = [];
+		let depth = 0;
+		let from = open + 1;
+		for (let at = open; at < pattern.length; at++) {
+			const char = pattern[at];
+			if (char === "{") depth++;
+			else if (char === "}" && --depth === 0) {
+				parts.push(pattern.slice(from, at));
+				if (parts.length === 1) break;
+				const [before, after] = [pattern.slice(0, open), pattern.slice(at + 1)];
+				return parts.flatMap((part) => alternativesOf(`${before}${part}${after}`));
+			} else if (char === "," && depth === 1) {
+				parts.push(pattern.slice(from, at));
+				from = at + 1;
+			}
+		}
+	}
+	return [pattern];
+}
+
+/** The regular expression of a glob without `{}` groups (see `matchesGlob`). */
+function globExpression(pattern: string): RegExp {
 	let source = "";
 	for (let at = 0; at < pattern.length; at++) {
 		const char = pattern[at]!;
+		const close = char === "[" ? pattern.indexOf("]", at + 2) : -1;
 		if (pattern.startsWith("**/", at)) {
 			source += "(?:.*/)?";
 			at += 2;
@@ -646,9 +677,16 @@ export function matchesGlob(path: string, pattern: string): boolean {
 			at += 1;
 		} else if (char === "*") source += "[^/]*";
 		else if (char === "?") source += "[^/]";
-		else source += char.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+		else if (close !== -1) {
+			const body = pattern
+				.slice(at + 1, close)
+				.replace(/^!/, "^")
+				.replace(/[\\\]]/g, "\\$&");
+			source += `[${body}]`;
+			at = close;
+		} else source += char.replace(/[.+^${}()|[\]\\]/g, "\\$&");
 	}
-	return new RegExp(`^${source}$`).test(path);
+	return new RegExp(`^${source}$`);
 }
 
 /** How deep a glob of `chord.plugins` looks for folders (links followed included). */
@@ -759,10 +797,11 @@ async function packageOf(
 			}
 			const packages = typeof dependencies === "object" && dependencies !== null ? Object.keys(dependencies) : [];
 			const top = await installTop(dir, repository, manifests);
-			return {
-				kind: "package",
-				package: { dir, top, dependencies: packages, external, hash: manifest.hash },
-			};
+			const above = top === dir ? undefined : await manifests.of(top);
+			// An install at a workspace top reads its package.json too: its bytes are part of what was installed.
+			const hash =
+				above?.kind === "read" ? contentHash(Buffer.from(`${manifest.hash}:${above.hash}`)) : manifest.hash;
+			return { kind: "package", package: { dir, top, dependencies: packages, external, hash } };
 		}
 		if (dir === repository || !insideDir(repository, dir)) return { kind: "package", package: undefined };
 	}
@@ -789,7 +828,8 @@ export async function packageAbove(
 
 /**
  * Where the package in `dir` is installed: the nearest directory above it inside `repository` whose `package.json`
- * lists it in `workspaces` (a list of globs, or `{ packages }`), else `dir` itself.
+ * lists it in `workspaces` (a list of globs, or `{ packages }`, matched as npm does: braces, `!` exclusions), else
+ * `dir` itself.
  */
 async function installTop(dir: string, repository: string, manifests: Manifests): Promise<string> {
 	for (let above = dir; above !== repository && insideDir(repository, above); ) {
@@ -801,7 +841,9 @@ async function installTop(dir: string, repository: string, manifests: Manifests)
 		const globs = Array.isArray(workspaces) ? workspaces : (workspaces as { packages?: unknown })?.packages;
 		if (!Array.isArray(globs)) continue;
 		const rest = posix(relative(above, dir));
-		if (globs.some((glob) => typeof glob === "string" && matchesGlob(rest, posix(glob)))) return above;
+		const patterns = globs.filter((glob): glob is string => typeof glob === "string").map(posix);
+		const excluded = patterns.some((glob) => glob.startsWith("!") && matchesGlob(rest, glob.slice(1)));
+		if (!excluded && patterns.some((glob) => !glob.startsWith("!") && matchesGlob(rest, glob))) return above;
 	}
 	return dir;
 }

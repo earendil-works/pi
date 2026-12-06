@@ -474,21 +474,28 @@ class PluginsComponent implements Plugins {
 	}
 
 	async installDependencies(name: string, context: Context): Promise<void> {
-		await this.#discoverFirst(context);
-		const plugin = this.#discovery.plugins.find((each) => each.name === name);
+		// A discovery first, so the install counts the bytes on disk as installed (not an older discovery's), and a change
+		// after its reads asks again.
+		const since = this.#watcher.discoverySnapshot();
+		await this.#discover(context);
+		const discovery = this.#discovery;
+		const plugin = discovery.plugins.find((each) => each.name === name);
 		if (plugin === undefined) throw new Error(`plugins.installDependencies: no plugin "${name}"`);
 		await installDependencies(plugin, context, this.#options.install);
 		const top = plugin.package?.top;
+		if (top === undefined) return;
 		this.#watcher.installed(
-			this.#discovery.plugins.filter((each) => each.package?.top === top).map((each) => each.name),
+			top,
+			discovery.plugins.filter((each) => each.package?.top === top),
+			since,
 		);
 	}
 
 	async installPlugin(source: PluginSource, root: string, context: Context): Promise<readonly string[]> {
 		const roots = this.#options.roots.map((each) => (typeof each === "string" ? each : each.path));
 		if (!roots.includes(root)) throw new Error(`plugins.installPlugin: ${root} is not one of the roots`);
-		const options = { ...this.#options.install, kinds: Object.keys(this.#options.kinds), roots: this.#options.roots };
-		const names = await installPlugin(source, root, context, options);
+		const options = { ...this.#options.install, roots: this.#options.roots };
+		const names = await installPlugin(source, root, Object.keys(this.#options.kinds), context, options);
 		this.#watcher.added();
 		return names;
 	}

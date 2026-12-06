@@ -387,6 +387,26 @@ describe("discovery: repositories of several plugins (chord.plugins)", () => {
 		]);
 	});
 
+	it("finds a member's install top as npm's workspaces match it: braces and `!` exclusions", async () => {
+		const root = await tempRoot();
+		await writeFiles(join(root, "suite"), {
+			"package.json": JSON.stringify({
+				workspaces: ["{apps,plugins}/*", "!plugins/draft"],
+				chord: { plugins: ["plugins/reader", "plugins/draft"] },
+			}),
+			"plugins/reader/package.json": JSON.stringify({ name: "reader" }),
+			"plugins/reader/web.ts": "",
+			"plugins/draft/package.json": JSON.stringify({ name: "draft" }),
+			"plugins/draft/web.ts": "",
+		});
+		const real = await realpath(root);
+		const { plugins } = await discoverPlugins([root], { kinds: ["web"] }, context);
+		expect(plugins.map(({ name, package: own }) => [name, own?.top.slice(real.length)])).toEqual([
+			["suite/plugins/draft", "/suite/plugins/draft"],
+			["suite/plugins/reader", "/suite"],
+		]);
+	});
+
 	it("follows an in-repository directory link a glob has segments left to match, named by the path it matched", async () => {
 		const root = await tempRoot();
 		await writeFiles(join(root, "suite"), {

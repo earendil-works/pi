@@ -167,9 +167,8 @@ describe("installPlugin (slice 12 §5)", () => {
 		const tools = await tempRoot();
 		const npmCommand = await fakeNpm(tools, 0);
 		expect(
-			await installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, context, {
+			await installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, KINDS, context, {
 				npmCommand,
-				kinds: KINDS,
 			}),
 		).toEqual(["hello"]);
 		expect(JSON.parse(await readFile(join(tools, "record.json"), "utf8")).cwd).toBe(
@@ -178,7 +177,7 @@ describe("installPlugin (slice 12 §5)", () => {
 		// No updating in place.
 		expect(
 			await rejection(
-				installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, context, { npmCommand, kinds: KINDS }),
+				installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, KINDS, context, { npmCommand }),
 			),
 		).toMatchObject({
 			message: `installPlugin: ${join(root, "hello")} exists already`,
@@ -198,9 +197,8 @@ describe("installPlugin (slice 12 §5)", () => {
 		await gitRepository("bob-plugins", { "later/worker.ts": "" }, "v2", first);
 		const root = await tempRoot();
 		const tools = await tempRoot();
-		const names = await installPlugin({ kind: "git", git: first.url, ref: first.commit }, root, context, {
+		const names = await installPlugin({ kind: "git", git: first.url, ref: first.commit }, root, KINDS, context, {
 			npmCommand: await fakeNpm(tools, 0),
-			kinds: KINDS,
 		});
 		expect([...names].sort()).toEqual(["bob-plugins/notes", "bob-plugins/search"]);
 		expect(JSON.parse(await readFile(join(tools, "record.json"), "utf8")).cwd).toBe(
@@ -215,7 +213,7 @@ describe("installPlugin (slice 12 §5)", () => {
 		const root = await tempRoot();
 		await writeFiles(root, { "package.json": JSON.stringify({ chord: { plugins: ["*"] } }) });
 		expect(
-			await rejection(installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, context)),
+			await rejection(installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, KINDS, context)),
 		).toMatchObject({
 			message: `installPlugin: ${root} is one repository (its package.json lists its plugins)`,
 		});
@@ -230,11 +228,12 @@ describe("installPlugin (slice 12 §5)", () => {
 		await symlink("a", join(first.work, "alias"), "dir");
 		const next = await gitRepository("suite", {}, "v2", first);
 		const root = await tempRoot();
-		const installing = installPlugin({ kind: "git", git: next.url, ref: "v2" }, root, context, {
-			kinds: ["server"],
+		const installing = installPlugin({ kind: "git", git: next.url, ref: "v2" }, root, ["server"], context, {
 			npmCommand: [process.execPath, "-e", "process.exit(0)", "--"],
 		});
-		expect((await rejection(installing)).message).toMatch(/suite\/alias.*suite\/a|inside or around/);
+		expect(await rejection(installing)).toMatchObject({
+			message: expect.stringMatching(/plugin "suite\/alias" overlaps plugin "suite\/a"/),
+		});
 		expect((await discoverPlugins([root], { kinds: ["server"] }, context)).plugins).toEqual([]);
 	});
 
@@ -243,8 +242,8 @@ describe("installPlugin (slice 12 §5)", () => {
 		const root = await tempRoot();
 		await writeFiles(root, { "package.json": "{" });
 		expect(
-			(await rejection(installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, context))).message,
-		).toMatch(/^installPlugin: .*: package\.json: /);
+			await rejection(installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, KINDS, context)),
+		).toMatchObject({ message: expect.stringMatching(/^installPlugin: .*: package\.json: /) });
 	});
 
 	it("installs an npm package (here a local tarball) into <root>/<name>", async () => {
@@ -261,8 +260,8 @@ describe("installPlugin (slice 12 §5)", () => {
 		const names = await installPlugin(
 			{ kind: "npm", npm: "@bob/clock", version: `file:${join(source, packed)}` },
 			root,
+			KINDS,
 			context,
-			{ kinds: KINDS },
 		);
 		expect(names).toEqual(["@bob/clock"]);
 		expect(JSON.parse(await readFile(join(root, "@bob", "clock", "package.json"), "utf8"))).toMatchObject({
@@ -299,9 +298,8 @@ describe("installPlugin (slice 12 §5)", () => {
 		const root = await tempRoot();
 		const npmCommand = [process.execPath, script];
 		expect(
-			await installPlugin({ kind: "npm", npm: "@bob/clock", version: "1.2.0" }, root, context, {
+			await installPlugin({ kind: "npm", npm: "@bob/clock", version: "1.2.0" }, root, KINDS, context, {
 				npmCommand,
-				kinds: KINDS,
 			}),
 		).toEqual(["@bob/clock"]);
 		expect(JSON.parse(await readFile(join(root, "@bob", "clock", "package.json"), "utf8"))).toMatchObject({
@@ -322,9 +320,8 @@ describe("installPlugin (slice 12 §5)", () => {
 		);
 		const root = await tempRoot();
 		const tools = await tempRoot();
-		const names = await installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, context, {
+		const names = await installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, KINDS, context, {
 			npmCommand: await fakeNpm(tools, 0),
-			kinds: KINDS,
 		});
 		expect(names).toEqual(["bob-plugins/plugins/notes"]);
 	});
@@ -340,7 +337,7 @@ describe("installPlugin (slice 12 §5)", () => {
 			{ kind: "npm", npm: "x", version: "--foreground-scripts" },
 			{ kind: "npm", npm: "../escaped", version: "1.0.0" },
 		] as const) {
-			expect(await rejection(installPlugin(source, root, context))).toMatchObject({
+			expect(await rejection(installPlugin(source, root, KINDS, context))).toMatchObject({
 				message: expect.stringMatching(/^installPlugin: .* (is refused|is not an npm package name)$/),
 			});
 		}
@@ -356,7 +353,7 @@ describe("installPlugin (slice 12 §5)", () => {
 		const roots = [first, root];
 		expect(
 			await rejection(
-				installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, context, { roots, kinds: KINDS }),
+				installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, KINDS, context, { roots }),
 			),
 		).toMatchObject({
 			message: `installPlugin: plugin "alpha" is in ${join(await realpath(first), "alpha")} already`,
@@ -370,8 +367,8 @@ describe("installPlugin (slice 12 §5)", () => {
 		const tools = await tempRoot();
 		const npmCommand = await fakeNpm(tools, 0);
 		const both = await Promise.allSettled([
-			installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, context, { npmCommand, kinds: KINDS }),
-			installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, context, { npmCommand, kinds: KINDS }),
+			installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, KINDS, context, { npmCommand }),
+			installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, KINDS, context, { npmCommand }),
 		]);
 		expect(both.map((each) => each.status).sort()).toEqual(["fulfilled", "rejected"]);
 		expect(both.find((each) => each.status === "rejected")).toMatchObject({
@@ -385,7 +382,7 @@ describe("installPlugin (slice 12 §5)", () => {
 		const tools = await tempRoot();
 		expect(
 			await rejection(
-				installPlugin({ kind: "npm", npm: "@bob/notes", version: "1.0.0" }, root, context, {
+				installPlugin({ kind: "npm", npm: "@bob/notes", version: "1.0.0" }, root, KINDS, context, {
 					npmCommand: await fakeNpm(tools, 1),
 				}),
 			),
@@ -401,9 +398,8 @@ describe("installPlugin (slice 12 §5)", () => {
 		const hourAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
 		await utimes(join(root, ".chord-install-old"), hourAgo, hourAgo);
 		const tools = await tempRoot();
-		await installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, context, {
+		await installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, KINDS, context, {
 			npmCommand: await fakeNpm(tools, 0),
-			kinds: KINDS,
 		});
 		expect((await readdir(root)).sort()).toEqual([".chord-install-recent", "hello"]);
 	});
@@ -412,7 +408,7 @@ describe("installPlugin (slice 12 §5)", () => {
 		const repository = await gitRepository("empty", { "readme.md": "" }, "v1");
 		const root = await tempRoot();
 		expect(
-			await rejection(installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, context)),
+			await rejection(installPlugin({ kind: "git", git: repository.url, ref: "v1" }, root, KINDS, context)),
 		).toMatchObject({
 			message: expect.stringMatching(
 				/^installPlugin: .*empty: no plugin found: list your plugins in chord\.plugins$/,

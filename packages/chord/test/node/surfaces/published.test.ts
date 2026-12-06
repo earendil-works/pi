@@ -29,6 +29,7 @@ function script(name: string, text: string, css?: string): PluginScript {
 		digest: text,
 		inputs: [],
 		copied: [],
+		tops: [],
 		...(css === undefined ? {} : { css: { name: "web.css", text: css } }),
 		assets: [],
 	};

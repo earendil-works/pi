@@ -213,6 +213,7 @@ async function watched() {
 		digest: "",
 		inputs: files.map((file) => ({ file, hash: "" })),
 		copied: [contract],
+		tops: [],
 		assets: [],
 	});
 	watcher.built(used("a", "worker", [join(root, "a", "worker.ts"), contract]), watcher.building());
@@ -240,7 +241,8 @@ describe("the watcher's marks", () => {
 		watcher.mark(join(root, "b", "package.json"));
 		expect(watcher.value).toEqual({ dirty: ["a"], install: ["b"], set: false, base: [] });
 		// Installed: the mark clears, and the plugin is dirty (its packages changed).
-		watcher.installed(["b"]);
+		const b = (await discoverPlugins([root], { kinds: KINDS }, context)).plugins.find(({ name }) => name === "b")!;
+		watcher.installed(b.package!.top, [b], watcher.discoverySnapshot());
 		expect(watcher.value).toEqual({ dirty: ["a", "b"], install: [], set: false, base: [] });
 		watcher.close();
 	});
@@ -300,8 +302,10 @@ describe("the watcher's marks", () => {
 		watcher.mark(join(root, "suite", "package.json"));
 		expect(watcher.value).toMatchObject({ install: ["suite/polls", "suite/stats"], dirty: [], set: true });
 		const seen = watcher.discoverySnapshot();
-		watcher.know(await discoverPlugins([root], { kinds: KINDS }, context), seen);
-		watcher.installed(["suite/polls", "suite/stats"]);
+		const discovery = await discoverPlugins([root], { kinds: KINDS }, context);
+		watcher.know(discovery, seen);
+		const suite = discovery.plugins.filter(({ name }) => name.startsWith("suite/"));
+		watcher.installed(suite[0]!.package!.top, suite, watcher.discoverySnapshot());
 		expect(watcher.value).toMatchObject({ install: [], dirty: ["suite/polls", "suite/stats"] });
 		watcher.mark(join(root, "nested", "src", "own.ts"));
 		expect(watcher.value).toMatchObject({ set: false, dirty: ["nested", "suite/polls", "suite/stats"] });
@@ -348,6 +352,48 @@ describe("the watcher's marks", () => {
 	});
 });
 
+describe("install marks: what is installed, compared (ERNDL-1542)", () => {
+	it("asks for an install from discoveries alone: a first package.json, an install top's own edit (no event)", async () => {
+		const root = await tempRoot();
+		const top = { workspaces: ["packages/*"], chord: { plugins: ["packages/*"] } };
+		await writeFiles(root, {
+			"reader/web.ts": "",
+			"suite/package.json": JSON.stringify(top),
+			"suite/packages/member/web.ts": "",
+			"suite/packages/member/package.json": "{}",
+		});
+		// An installed root: never watched, so no event comes; only the discoveries compare.
+		const watcher = new PluginWatcher(
+			{
+				roots: [{ path: root, installed: true }],
+				base: [],
+				kinds: ["web"],
+				failed: () => {},
+				compareFailed: () => {},
+			},
+			new Batch(() => {}, undefined),
+		);
+		const discover = async () => {
+			const seen = watcher.discoverySnapshot();
+			watcher.know(await discoverPlugins([root], { kinds: ["web"] }, context), seen);
+		};
+		await discover();
+		expect(watcher.value).toMatchObject({ install: [] });
+		await writeFiles(root, {
+			"reader/package.json": JSON.stringify({ dependencies: { format: "1" } }),
+			"suite/package.json": JSON.stringify({ ...top, overrides: { format: "1.1.0" } }),
+		});
+		await discover();
+		expect(watcher.value).toMatchObject({ install: ["reader", "suite/packages/member"] });
+		// The edits taken back: the same bytes as installed, nothing to install.
+		await writeFiles(root, { "suite/package.json": JSON.stringify(top) });
+		await rm(join(root, "reader", "package.json"));
+		await discover();
+		expect(watcher.value).toMatchObject({ install: [] });
+		watcher.close();
+	});
+});
+
 describe("what a build used, and what a discovery makes stale (ERNDL-1292, ERNDL-1305)", () => {
 	/** A built script of `plugin`'s worker facet that read `inputs`. */
 	const script = (plugin: string, inputs: readonly string[]): BuiltFacet => ({
@@ -358,6 +404,7 @@ describe("what a build used, and what a discovery makes stale (ERNDL-1292, ERNDL
 		digest: "",
 		inputs: inputs.map((file) => ({ file, hash: "" })),
 		copied: [],
+		tops: [],
 		assets: [],
 	});
 
@@ -1532,6 +1579,7 @@ describe("the sweep's own mechanics (D154, D172; ERNDL-1294 rounds 3 and 4)", ()
 						digest: "",
 						inputs: [{ file, hash: read }],
 						copied: [],
+						tops: [],
 						assets: [],
 					},
 					since,
@@ -2095,6 +2143,7 @@ async function builtFrom(watcher: PluginWatcher, name: string, facet: string, fi
 			digest: "",
 			inputs,
 			copied: [],
+			tops: [],
 			assets: [],
 		},
 		since,

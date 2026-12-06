@@ -10,15 +10,20 @@ import { mkdir, mkdtemp, readdir, rename, rm, rmdir, stat } from "node:fs/promis
 import { basename, dirname, join } from "node:path";
 import type { Context } from "../../context/index.ts";
 import { isPluginName } from "../../host/staging.ts";
-import { discoverPlugins, discoverRepository, type Plugin, type PluginRoot, pluginListing } from "./discover.ts";
+import {
+	discoverPlugins,
+	discoverRepository,
+	type Plugin,
+	type PluginRoot,
+	pluginListing,
+	type RootContext,
+} from "./discover.ts";
 
 /** What installs take: the npm command (`["npm"]` by default, e.g. `["pnpm"]`); git and tar are run as `git`, `tar`. */
 export type InstallOptions = { readonly npmCommand?: readonly string[] };
 
-/** What `installPlugin` takes besides the source and the root. */
+/** What `installPlugin` takes besides the source, the root and the kinds. */
 export type InstallPluginOptions = InstallOptions & {
-	/** The app's facet kinds: the facet files discovery finds (`[]` by default). */
-	readonly kinds?: readonly string[];
 	/** Every root of the app: a new plugin named like one in any of them is refused (`[root]` by default). */
 	readonly roots?: readonly PluginRoot[];
 };
@@ -55,16 +60,20 @@ export async function installDependencies(
  * `<root>/<name>` (`<root>/@scope/name` for a scoped one). Its plugins are its `chord.plugins` folders, else itself
  * (discovery's rules). Returns their names. Refused: a source option (`-…`), an invalid name, an existing directory (no
  * updating in place: install another ref, or delete and install), a repository discovery reports a problem in or finds
- * no plugin in, a plugin name another plugin of `options.roots` has. Only what this install created is removed on
- * failure.
+ * no plugin in, a plugin name another plugin of `options.roots` has. `kinds` are the app's facet kinds: the facet
+ * files discovery finds, so a repository's plugins are found as the app's discovery finds them. Only what this install
+ * created is removed on failure.
  */
 export async function installPlugin(
 	source: PluginSource,
 	root: string,
+	kinds: readonly string[],
 	context: Context,
 	options: InstallPluginOptions = {},
 ): Promise<readonly string[]> {
 	const name = targetName(source);
+	// The root a repository is discovered as part of.
+	const at: RootContext = { root, required: false, kinds };
 	await refuseRepositoryRoot(root);
 	await removeStaleStaging(root);
 	const made = await claim(root, name);
@@ -75,12 +84,12 @@ export async function installPlugin(
 		const staged = join(staging, "package");
 		if (source.kind === "git") await clone(source.git, source.ref, staged, context);
 		else await unpack(source.npm, source.version, staged, context, options);
-		await checkRepository(staged, name, made.target, root, context, options);
+		await checkRepository(staged, name, made.target, at, options.roots ?? [root], context);
 		// The claimed directory is empty: renaming onto it moves the package into place in one step. Windows renames onto
 		// no existing directory: there the claim is released first (a concurrent install of the name may then win).
 		if (process.platform === "win32") await rmdir(made.target);
 		await rename(staged, made.target);
-		const { plugins } = await discoverRepository(made.target, name, atRoot(root, options), context);
+		const { plugins } = await discoverRepository(made.target, name, at, context);
 		const tops = new Map<string, Plugin>();
 		for (const plugin of plugins) if (plugin.package !== undefined) tops.set(plugin.package.top, plugin);
 		for (const plugin of tops.values()) await installDependencies(plugin, context, options);
@@ -177,11 +186,6 @@ async function claim(root: string, name: string): Promise<{ readonly target: str
 	return scope === undefined ? { target } : { target, scope };
 }
 
-/** The root a package is discovered as part of. */
-function atRoot(root: string, options: InstallPluginOptions) {
-	return { root, required: false, kinds: options.kinds ?? [] };
-}
-
 /**
  * Checks the repository staged at `staged` (going to `target`, named `name` in the root): discovery reports no problem
  * in it, finds a plugin, and none of its plugins' names is taken in the app's roots.
@@ -190,16 +194,16 @@ async function checkRepository(
 	staged: string,
 	name: string,
 	target: string,
-	root: string,
+	at: RootContext,
+	roots: readonly PluginRoot[],
 	context: Context,
-	options: InstallPluginOptions,
 ): Promise<void> {
-	const { plugins, problems } = await discoverRepository(staged, name, atRoot(root, options), context);
+	const { plugins, problems } = await discoverRepository(staged, name, at, context);
 	const [problem] = problems;
 	if (problem !== undefined)
 		throw new Error(`installPlugin: ${problem.path.replace(staged, target)}: ${problem.error}`);
 	if (plugins.length === 0) throw new Error(`installPlugin: ${target} holds no plugin`);
-	const installed = await discoverPlugins(options.roots ?? [root], { kinds: options.kinds ?? [] }, context);
+	const installed = await discoverPlugins(roots, { kinds: at.kinds }, context);
 	for (const plugin of plugins) {
 		const other = installed.plugins.find((each) => each.name === plugin.name);
 		if (other !== undefined) throw new Error(`installPlugin: plugin "${plugin.name}" is in ${other.dir} already`);

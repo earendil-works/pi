@@ -1804,7 +1804,71 @@ describe("installs through the component", () => {
 		expect(readFileSync(join(tools, "runs"), "utf8")).toBe(`${await realpath(join(root, "suite"))}\n`);
 		plugins.close();
 	});
+
+	it("counts the bytes an install read as installed: the next apply asks no install for them, a later edit asks again", async () => {
+		const root = await tempRoot();
+		const manifest = { chord: { plugins: ["a", "b"] } };
+		await writeFiles(join(root, "suite"), {
+			"package.json": JSON.stringify(manifest),
+			"a/web.ts": "export default 1;",
+			"b/web.ts": "export default 2;",
+		});
+		const plugins = createPlugins(
+			{
+				roots: [root],
+				kinds: { web: { platform: "browser", hostPackages: [] } },
+				install: { npmCommand: [process.execPath, "-e", "process.exit(0)", "--"] },
+				onError: () => {},
+			},
+			context,
+		);
+		await plugins.scripts("web", context);
+		await writeFile(join(root, "suite", "package.json"), JSON.stringify({ ...manifest, dependencies: {} }));
+		await waitFor(() => expect(plugins.state.value.install).toEqual(["suite/a", "suite/b"]));
+		await plugins.installDependencies("suite/a", context);
+		expect(plugins.state.value.install).toEqual([]);
+		await plugins.apply([NO_PAGES], context);
+		expect(plugins.state.value.install).toEqual([]);
+		await writeFile(join(root, "suite", "package.json"), JSON.stringify({ ...manifest, dependencies: { x: "1" } }));
+		await plugins.apply([NO_PAGES], context);
+		expect(plugins.state.value.install).toEqual(["suite/a", "suite/b"]);
+		plugins.close();
+	});
+
+	it("rebuilds every facet that bundled a package from the top an install ran at, a copied file's import too", async () => {
+		const root = await tempRoot();
+		await writeFiles(root, {
+			"consumer/web.ts": 'export { value } from "../producer/contract.ts";',
+			"producer/package.json": JSON.stringify({ dependencies: { format: "1" } }),
+			"producer/web.ts": "export default 1;",
+			"producer/contract.ts": 'export { value } from "format";',
+		});
+		await writePackage(join(root, "producer"), "format", { "index.js": 'export const value = "version_A";' });
+		const install =
+			'require("node:fs").writeFileSync("node_modules/format/index.js", \'export const value = "version_B";\')';
+		const plugins = createPlugins(
+			{
+				roots: [root],
+				kinds: { web: { platform: "browser", hostPackages: [] } },
+				install: { npmCommand: [process.execPath, "-e", install, "--"] },
+				onError: () => {},
+			},
+			context,
+		);
+		const consumer = async () => {
+			const built = (await plugins.scripts("web", context)).find(({ plugin }) => plugin.name === "consumer")!.built;
+			return built.kind === "script" ? built.source : built.errors.join("; ");
+		};
+		expect(await consumer()).toContain("version_A");
+		await plugins.installDependencies("producer", context);
+		await plugins.apply([NO_PAGES], context);
+		expect(await consumer()).toContain("version_B");
+		plugins.close();
+	});
 });
+
+/** A rollout step for browser builds that ships nothing: an apply's pages. */
+const NO_PAGES = { name: "web", kinds: ["web"], reload: async () => ({ hosts: [] }) };
 
 describe("the app's API, required roots and installs (slice 12 §1, §5)", () => {
 	it("checks plugins' imports against the app's API, and its required root makes load reject", async () => {
@@ -2078,6 +2142,31 @@ function recordingSteps(): { readonly steps: RolloutStep[]; readonly shipped: st
 }
 
 describe("what keeps a copied file's readers current (ERNDL-1292 round 1, D113)", () => {
+	it("rebuilds a reader on apply when a link it reached a file through is retargeted", async () => {
+		const root = await tempRoot();
+		await writeFiles(root, {
+			"package.json": JSON.stringify({ chord: { plugins: ["reader"] } }),
+			"reader/web.ts": 'export { v } from "../shared/current.ts";',
+			"shared/v1.ts": 'export const v = "version_A";',
+			"shared/v2.ts": 'export const v = "version_B";',
+		});
+		symlinkSync("v1.ts", join(root, "shared", "current.ts"));
+		const plugins = createPlugins(
+			{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+			context,
+		);
+		const code = async () => {
+			const built = (await plugins.scripts("web", context))[0]!.built;
+			return built.kind === "script" ? built.source : built.errors.join("; ");
+		};
+		expect(await code()).toContain("version_A");
+		symlinkSync("v2.ts", join(root, "shared", "next.ts"));
+		renameSync(join(root, "shared", "next.ts"), join(root, "shared", "current.ts"));
+		await plugins.apply([NO_PAGES], context);
+		expect(await code()).toContain("version_B");
+		plugins.close();
+	});
+
 	it("keeps a failed reader dirty where no host reported its failure (a step without running hosts)", async () => {
 		const a = await tempRoot();
 		const polls = await writePlugin(a, "polls", { "contract.ts": titled("VALUE_FIRST") });

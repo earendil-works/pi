@@ -622,6 +622,24 @@ describe("building a facet: what lies outside the plugin (slice 12 fix round 1: 
 });
 
 describe("building a facet: packages through their exports (slice 12 §2)", () => {
+	it("checks each bare import against its own file's package.json: another file's admits no package for it", async () => {
+		const root = await tempRoot();
+		await writeFiles(join(root, "suite"), {
+			"package.json": JSON.stringify({ dependencies: { format: "1" }, chord: { plugins: ["a"] } }),
+			"a/worker.ts":
+				'import { value } from "format";\nimport { again } from "./m/use.ts";\nexport default { setup: () => [value, again] };',
+			"a/m/package.json": JSON.stringify({ dependencies: { format: "1" } }),
+			"a/m/use.ts": 'export { value as again } from "format";',
+		});
+		await writePackage(join(root, "suite"), "format", { "index.js": 'export const value = "v";' });
+		const { plugin } = await discovered(root, "suite/a");
+		// `m`'s package.json installs to its own node_modules: the suite's copy, found by Node's lookup, is not its own.
+		expect(errors(await buildFacet(plugin, "worker", NODE, context))).toEqual([
+			expect.stringMatching(
+				/^m\/use\.ts:1:\d+: "format": resolves outside the node_modules its package\.json installs to/,
+			),
+		]);
+	});
 	it("inlines a dependency's shared and per-kind contract files as its exports map them", async () => {
 		const root = await tempRoot();
 		const dir = await writePlugin(
