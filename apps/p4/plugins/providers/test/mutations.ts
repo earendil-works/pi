@@ -328,12 +328,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "document.activeElement === document.querySelector",
 	},
 	{
-		rule: "a pick or Escape in a popover sends the focus to returnFocus",
+		rule: "a pick or Escape in a popover sends the focus to returnFocus at once",
 		file: `${P}/return-focus.ts`,
 		find: 'new Set<CloseReason>(["item-press", "escape-key", "trigger-press"])',
 		replace: "new Set<CloseReason>()",
 		tests: [`${P}/test/model-picker.test.ts`],
-		fails: "document.activeElement === document.querySelector",
+		fails: '.value === "x"',
 	},
 ];
 

@@ -6,7 +6,7 @@
 // taking the first; a check on the chosen row only, never Elanor's radio indicator; a model picked keeps the level, a
 // level keeps the model; read-only as plain text; a skeleton while loading; the no-models line; a value no longer
 // offered marked, also with no models at all (plain text then); `returnFocus` taking the focus after a pick and after
-// Escape.
+// Escape, at once (a key typed as the popover closes lands there).
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -225,6 +225,17 @@ describe("the model picker", { skip: BROWSER_SKIP }, () => {
 				await browser.click(trigger);
 				await browser.wait(seen(SEARCH));
 				await browser.escape();
+				if (!phone) {
+					// A key typed while the popover closes lands in the text: the focus moves at once, not after the
+					// popover's exit.
+					for (const type of ["keyDown", "keyUp"] as const)
+						await browser.call("Input.dispatchKeyEvent", {
+							type,
+							key: "x",
+							...(type === "keyDown" ? { text: "x" } : {}),
+						});
+					await browser.wait(`document.querySelector('[data-picker="focus"] [data-text]').value === "x"`);
+				}
 				await browser.wait(`document.querySelector(${JSON.stringify(MODELS)}) === null`);
 				await browser.wait(inText);
 				assert.deepEqual(browser.errors, []);
