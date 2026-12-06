@@ -79,7 +79,7 @@ session-scoped object for as long as a `ready` or `effect` context lasts) and `s
 - **Values for scripts.** A tool behind code mode declares `structuredOutputSchema` and returns `structuredOutput`
   (`HarnessTool`'s type requires the schema, not the value); `output` is the model's text. A text-only tool declares
   `str()`. A missing `structuredOutput` passes tsc and `giving`, which calls `execute` directly: only a script catches
-  it (`harness/test/codemode.test.ts:650-722`; its helpers are that file's own: copy the pattern).
+  it (`harness/test/codemode.test.ts:652-724`; its helpers are that file's own: copy the pattern).
 - **Replay.** Reads set `replay: "safe"`; writes keep Durable's default (`"unsafe"`): a restart answers them
   `interrupted` instead of running them twice.
 - **Checked twice.** Offer from `granted`; at the call, take the tick again from the reference with
@@ -289,7 +289,7 @@ Paths under `apps/p4/plugins/`.
 - The part's types: `things/contract.worker.ts:118-176`.
 - Frozen harness code that shows a pattern to copy: `harness/again-when.ts:12-37`, `harness/waits.ts:14-43` (a shared wait callers can
   leave), `harness/installed-tool.ts:22-41`, `harness/compose.ts:12-65` (registry compose with `report`),
-  `harness/worker.ts:16-24`, `harness/codemode.ts:20-47` (lazy sandbox), `harness/settings.ts:56-220` (make Durable
+  `harness/worker.ts:17-25`, `harness/codemode.ts:20-47` (lazy sandbox), `harness/settings.ts:56-220` (make Durable
   match a row), `harness/wakeups.ts:13-68`.
 
 ## Don't copy

@@ -79,7 +79,10 @@ const CHOSEN = Symbol("the settings");
 /** No interface-wide parts. */
 const NO_INTERFACES: InterfaceParts = new Map();
 
-/** The parts table with `parts` by kind name, each from plugin `test`. */
+/**
+ * The parts table with `parts` by kind name (`test.a`, or a bare `a`: the harness reads no kind's info), each from
+ * plugin `test`.
+ */
 const partsOf = (parts: Record<string, KindPart>): Parts =>
 	new Map(
 		Object.entries(parts).map(([kind, part]) => [
@@ -87,7 +90,7 @@ const partsOf = (parts: Record<string, KindPart>): Parts =>
 			{
 				value: {
 					kind: ids.kind(kind),
-					info: testNames.thing(kind.slice("test.".length), { version: 1, ticks: {} }).info,
+					info: testNames.thing(kind.replace(/^test\./, ""), { version: 1, ticks: {} }).info,
 					part,
 				},
 				plugin: "test",

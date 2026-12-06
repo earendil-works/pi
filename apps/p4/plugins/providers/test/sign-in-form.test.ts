@@ -11,7 +11,7 @@ import { describe, it } from "node:test";
 import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
 import { LOOKS, pageWorld } from "../../things/test/page-world.ts";
 
-const KIND = "providers.anthropic";
+const KIND = "@earendil-works/p4-providers.anthropic";
 
 describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 	for (const look of LOOKS) {
@@ -72,8 +72,8 @@ describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 			await w.probe("add");
 			await w.shows("[data-things-add-thing]");
 			await w.page.browser.type("[data-things-add-query]", "copilot");
-			await w.shows(`[data-things-make="providers.github-copilot"]`);
-			await w.page.browser.click(`[data-things-make="providers.github-copilot"]`);
+			await w.shows(`[data-things-make="@earendil-works/p4-providers.github-copilot"]`);
+			await w.page.browser.click(`[data-things-make="@earendil-works/p4-providers.github-copilot"]`);
 			// Its first question, before any call to GitHub: the enterprise address, blank for github.com.
 			await w.shows(`[data-providers-prompt="text"]`);
 			assert.deepEqual(

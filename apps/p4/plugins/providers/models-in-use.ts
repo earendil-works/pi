@@ -41,6 +41,7 @@ import {
 } from "./contract.ts";
 import type { ModelProviderRequests } from "./contract.worker.ts";
 import { heldProvider } from "./held-provider.ts";
+import { providersPlugin } from "./plugin.ts";
 
 /** A model provider held as the interface. */
 type Held = InterfaceHeld<typeof ModelProviderV1>;
@@ -210,7 +211,7 @@ export class ModelsInUse {
 			} catch {
 				const loading = usable.map(({ thing }) => thing).filter((thing) => this.#loading(thing));
 				throw new PluginError(
-					"providers.loading",
+					providersPlugin.id("loading"),
 					`providers: the models of ${loading.join(", ")} are still loading`,
 					{
 						loading,
@@ -412,7 +413,9 @@ export class ModelsInUse {
 	#load(kind: KindName): Promise<Provider> {
 		const entry = this.#code(kind);
 		if (entry === undefined)
-			return Promise.reject(new PluginError("providers.noCode", `providers: no request code for ${kind}`));
+			return Promise.reject(
+				new PluginError(providersPlugin.id("no-code"), `providers: no request code for ${kind}`),
+			);
 		let loading = this.#loaded.get(entry);
 		if (loading === undefined) {
 			loading = entry.load();

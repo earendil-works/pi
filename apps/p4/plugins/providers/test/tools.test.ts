@@ -11,7 +11,7 @@ import { ModelsInUse } from "../models-in-use.ts";
 import { modelsList } from "../tools.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "providers.anthropic")!;
+const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "@earendil-works/p4-providers.anthropic")!;
 
 let s: ProvidersServer;
 

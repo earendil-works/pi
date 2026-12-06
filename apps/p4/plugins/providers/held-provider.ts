@@ -16,7 +16,7 @@ import {
 	type Provider,
 } from "@earendil-works/p4/v1";
 import { type InterfaceHeld, lazyStream } from "@earendil-works/p4/v1/worker";
-import type { ModelProviderV1, ProviderId } from "./contract.ts";
+import { type ModelProviderV1, NOT_OFFERED, type ProviderId } from "./contract.ts";
 
 /** What a held provider reads of the session: its definitions now, and its kind's request code (loaded once). */
 export type ProviderSource = {
@@ -45,7 +45,7 @@ export function heldProvider(held: InterfaceHeld<typeof ModelProviderV1>, source
 				const provider = await source.code(kind);
 				const now = source.models(thing).find(({ id }) => id === model.id);
 				if (now === undefined)
-					throw new PluginError("providers.notOffered", `providers: ${thing} offers no model ${model.id}`);
+					throw new PluginError(NOT_OFFERED, `providers: ${thing} offers no model ${model.id}`);
 				// The request's own address kept: pi-ai lays the auth's per-credential endpoint over it (Copilot's).
 				return run(provider, { ...now, baseUrl: model.baseUrl, provider: provider.id });
 			},

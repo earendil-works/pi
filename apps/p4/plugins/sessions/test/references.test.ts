@@ -94,7 +94,7 @@ describe("a move's report", () => {
 		const report = () => s.n.things.moveReport({ parent: a, workspace: moved, to: b }, context);
 		const before = await report();
 		assert.deepEqual(lines(before.choices), [`choiceDefaults ${box} 1`, `choiceLocation ${box} 3`]);
-		assert.deepEqual(before.choices[0]?.what.namespace, "sessions");
+		assert.deepEqual(before.choices[0]?.what.namespace, "@earendil-works/p4-sessions");
 		assert.equal(before.archivedLeftOut, false);
 		await s.n.things.setArchived({ parent: moved, workspace: second.session, archived: true }, context);
 		const after = await report();
