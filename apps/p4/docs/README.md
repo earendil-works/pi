@@ -94,7 +94,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
   reader's language".
 - **target-api:** §5, §18; §21 "The address", "Back, reload, links" for addresses and sheets.
 - **Source:** `plugins/notes/notes-view.tsx`, `plugins/things/thing-page.ts`, `src/api/v1/held.ts`,
-  `plugins/things/lists-page.ts`, `plugins/coding/rail-level.tsx` (a list) (`page.md` "Reference code").
+  `plugins/things/lists-page.ts`, `plugins/coding/rail-sections.tsx` (a list) (`page.md` "Reference code").
 - **Chord:** `packages/chord/docs/shared-holds/design.md`; `packages/chord/src/react/`.
 - **Skip:** `things.md`, `base.md`, `harness.md`; Durable.
 
@@ -102,11 +102,14 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Docs:** core, `page.md`, `apps.md`; about 25k.
 - **Recipes:** "I want an app" (the template), "I want my app's sidebar to stay loaded"; "I want a settings screen per
   level in my app", "I want a global app (home)" or "I want a header item or a side pane in a session" only when you
-  build that.
-- **target-api:** §20 up to "Sessions in lists", and "The view"; §21 "Views and apps", "Which app or view draws", "The
+  build that; for the coding app's extension points "I want a section in the coding app's settings", "I want my
+  workspace kind's rows to look different in the rail", "I want a menu item on the coding rail's rows", "I want my own
+  group in the coding rail".
+- **target-api:** §20 up to "Sessions in lists", "The view" and "The settings sheet"; §21 "Views and apps", "Which app or view draws", "The
   address", "Back, reload, links".
-- **Source:** `plugins/admin/web.tsx` (global) and `admin-route.ts`; `plugins/coding/web.tsx` (anchored),
-  `coding-app.tsx`, `app-frame.tsx`, `app-route.ts`, `settings-screen.tsx` (`apps.md` "Reference code").
+- **Source:** `plugins/admin/web.tsx` (global) and `admin-route.ts`; `plugins/coding/web.tsx` (global, its own
+  registries), `coding-app.tsx`, `app-frame.tsx`, `app-route.ts`, `rail-model.ts`, `settings-model.ts` (`apps.md`
+  "Reference code").
 - **Skip:** `things.md`, `base.md`, `harness.md`; Durable.
 
 ### Server code that makes workspaces, things, people and sessions

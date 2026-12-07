@@ -28,5 +28,10 @@ export const messages = teamPlugin.messages({
 		chip: "Team",
 		moveTo: "Move to…",
 		opensOnBoard: "Open on its board there",
+		teams: "Teams",
+		openBoard: "Open its board",
+		motdSection: "Message of the day",
+		motdLine: "What people see first here.",
+		teamCount: (count: number) => `${count} below`,
 	},
 });

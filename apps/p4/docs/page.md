@@ -359,8 +359,9 @@ const mine = useLive(useHeld(MySignIns, {}, LIST)); // right
 | Ticks decide what is offered | `plugins/things/what-is-here.tsx:37-128` |
 | An action's failure in the plugin's words | `plugins/chrome/sign-out.ts:12-19`, `plugins/chrome/account-menu.tsx:65-84` |
 | The viewport's form; a persisted layout with quota handling | `plugins/layout/pane-layout.tsx:15-24`, `plugins/layout/tree.ts`, `plugins/layout/grid-store.ts` |
-| An app's frame holding its chrome; a sheet closed on widening | `plugins/coding/app-frame.tsx:18-93`, `plugins/coding/rail-tree.tsx:48-139` |
-| A list sorted once per change, the mark taken once per list | `plugins/coding/rail-level.tsx:26-85` |
+| An app's frame holding its chrome; a sheet closed on widening | `plugins/coding/app-frame.tsx`, `plugins/coding/rail-data.tsx` (`RailProvider`, `LevelHolder`) |
+| A list sorted once per change, the mark taken once per list | `plugins/coding/rail-model.ts` (`levelModel`, cached by its held level), `plugins/coding/session-rows.tsx` (`SessionMarks`) |
+| A headless model and dumb views: the rules a pure function of plain inputs, a gathering hook, the look as component tokens over the model, named states as fixtures | `plugins/coding/rail-model.ts`, `rail-data.tsx`, `rail-view.tsx`; `plugins/coding/fixtures/`; apps.md "Built so the look can change" |
 | A mark written once the marks are held | `plugins/transcript/session-view.tsx:61-87` |
 | A dropdown on Elanor's parts with a check on the chosen item (not its radio `ItemIndicator`); one list as a popover on a desktop and an inline list in a sheet on a phone; the focus handed back after it. The parts are the providers plugin's own: use the `ModelPicker` token, don't copy them (a second user moves them to one exported place) | `plugins/providers/dropdown.tsx`, `plugins/providers/searchable-dropdown.tsx`, `plugins/providers/model-picker.tsx:163-316`, `plugins/providers/return-focus.ts` |
 | Browser tests: real visibility (a hit test); a sheet's exact moves | `plugins/chrome/test/breadcrumb.test.ts:74-101`, `plugins/chrome/test/history-moves.test.ts:81-118` |
@@ -370,8 +371,7 @@ const mine = useLive(useHeld(MySignIns, {}, LIST)); // right
 | What | Where | Why |
 | --- | --- | --- |
 | Another plugin's internals imported by path | `plugins/coding/project.ts:29` (`../sessions/defaults.ts`), `plugins/coding/mark-read.ts:10` | Facets reach other plugins only through `/v1*` |
-| A second copy of `useDialog` in the repo | `plugins/admin/admin-actions.tsx:492-503` | A helper two built-ins need belongs in one exported place |
-| A raw `href` on a Pi-route link | `plugins/chrome/plugins-chip.tsx:69`, `plugins/coding/rail-row.tsx:25-31` | Skips `useLinkHref()`: under a framing host, Copy Link goes to the bare path. Copy `plugins/chrome/workspace-switcher.tsx:130-146` |
+| A raw `href` on a Pi-route link | `plugins/chrome/plugins-chip.tsx:69` | Skips `useLinkHref()`: under a framing host, Copy Link goes to the bare path. Copy `plugins/chrome/workspace-switcher.tsx:130-146` |
 | A placeholder contract to keep the hook order | `plugins/things/page-view.ts:159-167` | Split the component, or pass `undefined` params with the real contract |
 
 ## Where to read next
