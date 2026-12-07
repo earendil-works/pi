@@ -87,17 +87,15 @@ describe("the settings sheet in the app", { skip: BROWSER_SKIP }, () => {
 			const { browser } = w.page;
 			const entries = (level: string) =>
 				`[...document.querySelectorAll("[data-coding-settings='${level}'] [data-coding-settings-entry]")].map((e) => e.dataset.codingSettingsEntry).join()`;
-			const all =
-				"p4.sessions.defaults,p4.tools.tools,p4.providers.providers,p4.environments.machines,p4.prompt.instructions";
+			const prompt = "p4.prompt.instructions,p4.prompt.agents-files";
+			const all = `p4.sessions.defaults,p4.tools.tools,p4.providers.providers,p4.environments.machines,${prompt}`;
 			const own = "p4.coding.other,p4.coding.from-above,p4.coding.people,p4.coding.you";
 			await w.page.open(settingsAt([w.pi]));
 			await browser.wait(`${entries(w.pi)} === "${all},${own}"`);
 			await w.page.open(settingsAt([w.pi, w.p3]));
 			await browser.wait(`${entries(w.p3)} === "${all},${own}"`);
 			await w.page.open(settingsAt([w.pi, w.p3, w.deployFix]));
-			await browser.wait(
-				`${entries(w.deployFix)} === "p4.sessions.defaults,p4.tools.tools,p4.prompt.instructions,${own}"`,
-			);
+			await browser.wait(`${entries(w.deployFix)} === "p4.sessions.defaults,p4.tools.tools,${prompt},${own}"`);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {

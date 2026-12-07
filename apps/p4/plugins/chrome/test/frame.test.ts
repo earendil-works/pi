@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, openPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { WITHOUT_APPS } from "../../../test/support.ts";
 import { eventually } from "../../../test/until.ts";
 import {
 	gatedFrames,
@@ -62,8 +63,8 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 		const page = await openPage(
 			{
 				plugins: [],
-				// No app registered: the built-in global apps, Super Admin and Home, left out.
-				leaveOut: ["admin", "home"],
+				// No app registered: the built-in apps left out.
+				leaveOut: WITHOUT_APPS,
 				as: { kind: "person", person: ids.person("anna"), name: "anna" },
 				viewport: DESKTOP,
 			},

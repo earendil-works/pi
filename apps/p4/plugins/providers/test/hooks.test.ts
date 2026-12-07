@@ -26,7 +26,8 @@ describe("the model hooks", { skip: BROWSER_SKIP }, () => {
 		const page = await openPage(
 			{
 				plugins: [PICKER_PAGE, TEST_MODEL_PROVIDER],
-				// Super Admin and Home left out: home draws the picker page, the tests' one global app.
+				// Super Admin and Home left out; the picker page named by `?app=` (the coding app, a global app first in plugin
+				// order, is home's where no default is set).
 				leaveOut: ["admin", "home"],
 				viewport: DESKTOP,
 				as: async (server, ctx) => {
@@ -39,7 +40,7 @@ describe("the model hooks", { skip: BROWSER_SKIP }, () => {
 		try {
 			const thing = await testModelProvider(page.server, { workspace: pi, by: page.as }, context);
 			await recordFrames(page);
-			await page.open("/");
+			await page.open("/?app=p4-providers-picker.home");
 			await page.browser.evaluate(
 				`localStorage.setItem("providers-picker.hooks", ${JSON.stringify(JSON.stringify({ workspace: pi, session: "no-such-session" }))})`,
 			);

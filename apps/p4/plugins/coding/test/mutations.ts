@@ -438,6 +438,13 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: MODEL,
 	},
 	{
+		rule: "4b a dialog's late close leaves the next dialog open",
+		file: `${C}/open-dialog.ts`,
+		find: "return () => setDialog((open) => (open === which ? undefined : open));",
+		replace: "return () => setDialog(undefined);",
+		tests: [`${C}/test/open-dialog.test.ts`],
+	},
+	{
 		rule: "4b things only while the tree shows",
 		file: `${C}/rail-model.ts`,
 		find: "const showThings = switches.showTree && switches.showThings;",

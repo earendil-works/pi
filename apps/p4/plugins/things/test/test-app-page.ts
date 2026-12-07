@@ -16,6 +16,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { DESKTOP, ids, type OpenedPage, openPage, type Viewport } from "@earendil-works/p4/v1/testing";
+import { WITHOUT_APPS } from "../../../test/support.ts";
 import { ThingsStore } from "../contract.server.ts";
 import { NO_PARENT } from "../tables.ts";
 import { type StoreWrites, storeWrites } from "./page-world.ts";
@@ -68,9 +69,9 @@ export async function paging(
 	const page = await openPage(
 		{
 			plugins,
-			// Super Admin and Home left out: home's global apps are the test app's (`p4-test-app.global`, then
-			// `test-home`), and no install default is offered.
-			leaveOut: options.chrome === true ? ["admin", "home"] : ["chrome", "admin", "home"],
+			// The built-in apps left out under the chrome: home's global apps are the test app's (`p4-test-app.global`,
+			// then `test-home`), and no install default is offered.
+			leaveOut: options.chrome === true ? WITHOUT_APPS : ["chrome", "admin", "home"],
 			as: async (server, ctx) => {
 				tree = await server.host.root((rctx) => plantTree(name, who, rctx), ctx);
 				return { kind: "person", person: tree.person[who], name };

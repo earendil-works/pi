@@ -24,6 +24,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useState } from "react";
 import { messages } from "./messages.ts";
+import { closeOf } from "./open-dialog.ts";
 import { ConfirmDialog } from "./rail-dialogs.tsx";
 import styles from "./settings.module.css";
 import type { SettingsModel, SettingsSectionModel } from "./settings-model.ts";
@@ -176,8 +177,8 @@ function OverrideBody({
 			</Stack>
 			{dialog === "make" ? (
 				<AddThing
-					onAdded={() => setDialog(undefined)}
-					onClose={() => setDialog(undefined)}
+					onAdded={closeOf(setDialog, "make")}
+					onClose={closeOf(setDialog, "make")}
 					start={{ kind, overrides: state.overrides }}
 					workspace={model.level}
 				/>
@@ -185,7 +186,7 @@ function OverrideBody({
 			{dialog === "useAbove" && confirmed !== undefined ? (
 				<ConfirmDialog
 					confirm={t("useAbove")}
-					onClose={() => setDialog(undefined)}
+					onClose={closeOf(setDialog, "useAbove")}
 					onConfirm={(ctx) => model.removeThing(confirmed.thing, ctx)}
 					text={
 						state.after !== undefined ? (
@@ -261,8 +262,8 @@ function OnePerPlaceBody({
 			</Stack>
 			{dialog === "add" ? (
 				<AddThing
-					onAdded={() => setDialog(undefined)}
-					onClose={() => setDialog(undefined)}
+					onAdded={closeOf(setDialog, "add")}
+					onClose={closeOf(setDialog, "add")}
 					start={{ kind }}
 					workspace={model.level}
 				/>
@@ -270,7 +271,7 @@ function OnePerPlaceBody({
 			{dialog === "remove" && here !== undefined ? (
 				<ConfirmDialog
 					confirm={t("removeHere")}
-					onClose={() => setDialog(undefined)}
+					onClose={closeOf(setDialog, "remove")}
 					onConfirm={(ctx) => model.removeThing(here.thing, ctx)}
 					text={<Text>{t("removeThing", model.nameOf(here))}</Text>}
 					title={t("remove")}

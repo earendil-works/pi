@@ -61,7 +61,8 @@ async function axTree(page: OpenedPage): Promise<AxTree> {
 /** The picker page as Ann, at `look`, its history recorded. */
 async function pickerPage(look: (typeof LOOKS)[number]): Promise<OpenedPage> {
 	const page = await openPage(
-		// Super Admin and Home left out: home draws the picker page, the tests' one global app.
+		// Super Admin and Home left out; the picker page named by `?app=` (the coding app, a global app first in plugin
+		// order, is home's where no default is set).
 		{
 			plugins: [PICKER_PAGE],
 			leaveOut: ["admin", "home"],
@@ -71,7 +72,7 @@ async function pickerPage(look: (typeof LOOKS)[number]): Promise<OpenedPage> {
 		context,
 	);
 	await recordHistory(page);
-	await page.open("/");
+	await page.open("/?app=p4-providers-picker.home");
 	await page.browser.wait(seen(MODEL));
 	return page;
 }

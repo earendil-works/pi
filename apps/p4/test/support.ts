@@ -1,6 +1,6 @@
 // What the tests of the whole share besides `/v1/testing`'s `testServer`: the probe's directory (a plugin under test
 // that drives a session's worker), the agents probe's (the route's `SessionAccess` as a test sets it, in the sessions
-// plugin's place), a test person and letting a principal in on a session (`letIn`), a single-file worker plugin
+// plugin's place), the built-ins a page with no built-in app leaves out (`WITHOUT_APPS`), a test person and letting a principal in on a session (`letIn`), a single-file worker plugin
 // serving one value (`constantPlugin`), a single-file server plugin contributing a script of a page with no sign-in
 // (`scriptPlugin`) and the page's HTML (`pageHtml`), a server starting in the test's process with the server's own
 // facets (`starting`) and a facet holding its start (`held`), and for launched processes (the command's and the
@@ -46,6 +46,22 @@ export const AGENTS_PROBE = fileURLToPath(new URL("./plugins/agents-probe/", imp
  * the coding plugin, which builds on it (its project kind reads the sessions plugin's nearest defaults).
  */
 export const WITHOUT_SESSIONS = ["sessions", "coding"] as const;
+
+/**
+ * What a page with no built-in app leaves out: Super Admin, Home and the coding app (global apps: home draws the first in
+ * plugin order where no default is set), and with the coding app the plugins contributing to its registries (a
+ * contribution to a registry no plugin serves is reported on the page).
+ */
+export const WITHOUT_APPS = [
+	"admin",
+	"home",
+	"coding",
+	"sessions",
+	"tools",
+	"providers",
+	"environments",
+	"prompt",
+] as const;
 
 /** A person the tests sign in as. */
 export const ANN: P4Principal = { kind: "person", person: ids.person("ann"), name: "Ann" };

@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, openPage, owner } from "@earendil-works/p4/v1/testing";
+import { WITHOUT_APPS } from "../../../test/support.ts";
 import { eventually } from "../../../test/until.ts";
 import { recordFrames, sentHolds } from "../../things/test/page-world.ts";
 import { statusNames } from "./chrome-page.ts";
@@ -67,10 +68,10 @@ describe("the Plugins chip", { skip: BROWSER_SKIP }, () => {
 
 	it("is not shown to a person who isn't an owner, who never holds p4.control.plugins", async () => {
 		const page = await openPage(
-			// Super Admin and Home left out: home has nothing to show (its own case is Super Admin's Plugins tab's).
+			// The built-in apps left out: home has nothing to show (its own case is Super Admin's Plugins tab's).
 			{
 				plugins: [],
-				leaveOut: ["admin", "home"],
+				leaveOut: WITHOUT_APPS,
 				as: { kind: "person", person: ids.person("kim"), name: "kim" },
 				viewport: DESKTOP,
 			},

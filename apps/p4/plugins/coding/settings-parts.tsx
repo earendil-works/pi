@@ -25,6 +25,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useState } from "react";
 import { messages } from "./messages.ts";
+import { closeOf } from "./open-dialog.ts";
 import { ConfirmDialog, NameDialog } from "./rail-dialogs.tsx";
 import styles from "./settings.module.css";
 import type { SettingsModel } from "./settings-model.ts";
@@ -163,7 +164,7 @@ function OtherRow({ model, row }: { readonly model: SettingsModel; readonly row:
 					{dialog === "rename" ? (
 						<NameDialog
 							initial={name}
-							onClose={() => setDialog(undefined)}
+							onClose={closeOf(setDialog, "rename")}
 							onSave={(next, ctx) => model.renameThing(row.thing, next, ctx)}
 						/>
 					) : dialog === "move" ? (
@@ -171,13 +172,13 @@ function OtherRow({ model, row }: { readonly model: SettingsModel; readonly row:
 							from={model.level}
 							moving="thing"
 							name={name}
-							onClose={() => setDialog(undefined)}
+							onClose={closeOf(setDialog, "move")}
 							thing={row.thing}
 						/>
 					) : dialog === "remove" ? (
 						<ConfirmDialog
 							confirm={t("removeHere")}
-							onClose={() => setDialog(undefined)}
+							onClose={closeOf(setDialog, "remove")}
 							onConfirm={(ctx) => model.removeThing(row.thing, ctx)}
 							text={t("removeThing", name)}
 							title={t("remove")}

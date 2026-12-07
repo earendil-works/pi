@@ -19,6 +19,7 @@ import {
 import { type ReactNode, useState } from "react";
 import type { RailRow } from "./contract.web.ts";
 import { messages } from "./messages.ts";
+import { closeOf } from "./open-dialog.ts";
 import styles from "./rail.module.css";
 import { useRail } from "./rail-data.tsx";
 import { RailDialogView } from "./rail-dialogs.tsx";
@@ -37,7 +38,7 @@ export function RowActions({
 	readonly children: ReactNode;
 }) {
 	const [dialog, setDialog] = useState<RailDialog | undefined>(undefined);
-	const shown = dialog === undefined ? null : <RailDialogView dialog={dialog} onClose={() => setDialog(undefined)} />;
+	const shown = dialog === undefined ? null : <RailDialogView dialog={dialog} onClose={closeOf(setDialog, dialog)} />;
 	// The dialog sits beside the row, not in it: its events never reach the row's menu triggers.
 	return (
 		<>
