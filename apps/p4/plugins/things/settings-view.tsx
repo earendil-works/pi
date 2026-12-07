@@ -1,8 +1,8 @@
 // `Settings` (target §18): the generic Settings view of a workspace or a thing, its sections stacked and each
 // collapsible (all open on a wide viewport, the first on a phone's; a collapsed section renders nothing, so it holds no
-// list). A workspace: General (its name with Rename and Opens with where its parent gives them, Archive where the
-// parent gives Move: archived, it is unreadable until restored from its parent's archive), What is here, Who is here,
-// Who may. A thing as seen from the workspace it lives in or comes down to: its name; living there, Rename, Opens with
+// list). A workspace: General (its name with Rename and Opens with, its views and the apps (`OpensWithChoice`), on
+// itself with its own Rename, read-only without it; Archive where the parent gives Move: archived, it is unreadable
+// until restored from its parent's archive), What is here, Who is here, Who may. A thing as seen from the workspace it lives in or comes down to: its name; living there, Rename, Opens with
 // and, unless fixed, Delete (removing is deleting), a fixed one a line saying why it has none (worded by its workspace
 // kind); from above, its Hide switch and where it comes from; then its kind's Settings part, then Who may. A row the
 // reader isn't let in on (they manage it here: Move, Hide or Share) shows exactly those: Delete, the Hide switch, Who may.
@@ -10,7 +10,6 @@
 import {
 	Button,
 	Collapsible,
-	Dropdown,
 	Heading,
 	SelectionControlAndLabel,
 	Stack,
@@ -20,8 +19,8 @@ import {
 import {
 	type Context,
 	type KindName,
+	type OpensWith,
 	type ThingId,
-	type ViewId,
 	type WithTicks,
 	type Workspace,
 	type WorkspaceId,
@@ -42,7 +41,6 @@ import {
 	useNames,
 	useNarrowViewport,
 	useRegistry,
-	useViewChoices,
 	useViewHost,
 	useWatch,
 	useWorkspace,
@@ -52,11 +50,11 @@ import {
 import { type ReactNode, useState } from "react";
 import { ActionError } from "./action-error.tsx";
 import { useDialog } from "./dialog.ts";
+import { OpensWithChoice, viewOpensWith } from "./opens-with-choice.tsx";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { RenameField } from "./rename-field.tsx";
 import { WorkspacePages } from "./thing-page.ts";
-import { openedView } from "./view-order.ts";
 
 /** The Settings view of `target`. */
 export function Settings({ target }: { readonly target: SettingsTarget }) {
@@ -87,8 +85,8 @@ function WorkspaceSettings({ workspace, narrow }: { readonly workspace: Workspac
 					kind={info.kind}
 					name={info.name}
 					parent={parent}
+					opensWith={info.opensWith}
 					target={{ kind: "workspace", workspace }}
-					view={openedView(info.opensWith)}
 				/>
 				{parent === undefined ? null : <ArchiveButton parent={parent} workspace={workspace} />}
 			</Section>
@@ -140,8 +138,8 @@ function ThingSettings({
 								kind={row.kind}
 								name={row.name}
 								parent={workspace}
+								opensWith={viewOpensWith(row.view)}
 								target={{ kind: "thing", workspace, thing }}
-								view={row.view}
 							/>
 						) : (
 							<Heading level={4}>{names.thing(row.kind, row.name)}</Heading>
@@ -240,13 +238,13 @@ function Section({
 
 /**
  * What General shows of `target` (a workspace, or a thing seen from a workspace): its name, its kind (a thing kind or a
- * workspace kind) and the view its Opens with shows; Opens with offers the page's view choices for it.
+ * workspace kind) and what it opens with (a thing: a view, or its default).
  */
 type GeneralProps = {
 	readonly name: string;
 	readonly target: SettingsTarget;
 	readonly kind: KindName;
-	readonly view: ViewId | null;
+	readonly opensWith: OpensWith;
 };
 
 /**
@@ -275,15 +273,14 @@ function GeneralOf({ holder, ...props }: GeneralProps & { readonly holder: Works
 }
 
 /**
- * General as shown; Opens with offers the views the page offers for `target` (its View menu's, Settings aside): a
- * workspace's kind's own views, the all-workspace views offered on its kind and those on every kind; a thing's kind's
- * and interface's.
+ * General as shown: the name with Rename, and Opens with (`OpensWithChoice`: a workspace's views and apps, a thing's
+ * views), both given by the holder's Rename and shown read-only without it (the name as text, the choice disabled).
  */
 function GeneralView({
 	name,
 	target,
 	kind,
-	view,
+	opensWith,
 	rename,
 	parentHeld,
 }: GeneralProps & {
@@ -291,7 +288,6 @@ function GeneralView({
 	/** Whether the parent's reference is in (or there is none): Rename's absence means no Rename only then. */
 	readonly parentHeld: boolean;
 }) {
-	const { t } = useMessages(page);
 	const names = useNames();
 	// Rename and Opens with: a workspace's own (`setName`, `setOpensWith`), a thing's on the workspace it lives in.
 	type Renamer = NonNullable<typeof rename>;
@@ -299,58 +295,25 @@ function GeneralView({
 		target.kind === "workspace"
 			? by.setName({ name: next }, ctx)
 			: by.renameThing({ thing: target.thing, name: next }, ctx);
-	const opensWith = (by: Renamer, next: ViewId, ctx: Context) =>
+	const opened = (by: Renamer, next: OpensWith, ctx: Context) =>
 		target.kind === "workspace"
-			? by.setOpensWith({ opensWith: next === "" ? null : { kind: "view", view: next } }, ctx)
-			: by.setView({ thing: target.thing, view: next === "" ? null : next }, ctx);
-	const choices = (useViewChoices(target, "page") ?? []).flatMap((choice) => (choice.kind === "view" ? [choice] : []));
-	const text = useMessageText();
+			? by.setOpensWith({ opensWith: next }, ctx)
+			: by.setView({ thing: target.thing, view: next?.kind === "view" ? next.view : null }, ctx);
 	const action = useAction();
-	const shown = names.thing(kind, name);
 	return (
 		<Stack data-things-general={parentHeld ? "held" : "loading"} gap="small">
 			{rename === undefined ? (
 				<Heading data-things-name="" level={4}>
-					{shown}
+					{names.thing(kind, name)}
 				</Heading>
 			) : (
 				<RenameField name={name} onRename={(next, ctx) => renamed(rename, next, ctx)} />
 			)}
-			{rename === undefined || choices.length === 0 ? null : (
-				<Dropdown.Root
-					items={[
-						{ value: "", label: t("opensWithDefault") },
-						...choices.map((choice) => ({ value: choice.view, label: text(choice.title) })),
-					]}
-					// The items' values are the choices' view ids, `""` the default.
-					onValueChange={(value: string | null) =>
-						action.run((ctx) => opensWith(rename, (value ?? "") as ViewId, ctx))
-					}
-					value={view ?? ""}
-				>
-					<Dropdown.Label>{t("opensWith")}</Dropdown.Label>
-					<Dropdown.Trigger data-things-opens-with="">
-						<Dropdown.Value />
-						<Dropdown.Icon />
-					</Dropdown.Trigger>
-					<Dropdown.Portal>
-						<Dropdown.Positioner>
-							<Dropdown.Popup>
-								<Dropdown.List>
-									<Dropdown.Item data-things-view="" value="">
-										<Dropdown.ItemText>{t("opensWithDefault")}</Dropdown.ItemText>
-									</Dropdown.Item>
-									{choices.map((choice) => (
-										<Dropdown.Item data-things-view={choice.view} key={choice.view} value={choice.view}>
-											<Dropdown.ItemText>{text(choice.title)}</Dropdown.ItemText>
-										</Dropdown.Item>
-									))}
-								</Dropdown.List>
-							</Dropdown.Popup>
-						</Dropdown.Positioner>
-					</Dropdown.Portal>
-				</Dropdown.Root>
-			)}
+			<OpensWithChoice
+				onChoose={rename === undefined ? undefined : (next) => action.run((ctx) => opened(rename, next, ctx))}
+				opensWith={opensWith}
+				target={target}
+			/>
 			<ActionError text={action.error} />
 		</Stack>
 	);

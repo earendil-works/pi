@@ -74,8 +74,8 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 			await page.open(`/w/${pi}/${A}/${C}/settings`);
 			await page.browser.click("[data-things-opens-with]");
 			for (const view of ["p4-test-app.child", "p4-test-app.kids", "p4-test-app.wide"])
-				await page.browser.wait(`document.querySelector('[data-things-view="${view}"]') !== null`);
-			await page.browser.click(`[data-things-view="p4-test-app.child"]`);
+				await page.browser.wait(`document.querySelector('[data-things-opens-with-item="view ${view}"]') !== null`);
+			await page.browser.click(`[data-things-opens-with-item="view p4-test-app.child"]`);
 			const chosen = async () =>
 				page.server.host.root(
 					async (ctx) =>
@@ -86,6 +86,48 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 			// Its own setOpensWith wrote the view (an Editor of A is one of C).
 			await eventually(chosen, (opensWith) => opensWith?.kind === "view" && opensWith.view === "p4-test-app.child");
 		});
+	});
+
+	it("a workspace's Opens with offers the apps too; one chosen holds below: Default reads As above there", async () => {
+		await paging("anna", async (page, { pi, A, C }) => {
+			await page.open(`/w/${pi}/${A}/settings`);
+			await page.browser.click("[data-things-opens-with]");
+			await page.browser.wait(
+				`document.querySelector('[data-things-opens-with-item="app p4-test-app.global"]') !== null`,
+			);
+			await page.browser.click(`[data-things-opens-with-item="app p4-test-app.global"]`);
+			const opensWith = () =>
+				page.server.host.root(
+					async (ctx) =>
+						(await (await ctx.get(ThingsStore, {})).workspaces.one.page({ workspace: ids.workspace(A) }, 1, ctx))
+							.items[0]?.opensWith,
+					context,
+				);
+			await eventually(opensWith, (value) => value?.kind === "app" && value.app === "p4-test-app.global");
+			// Below A, C's Default is A's app.
+			await page.open(`/w/${pi}/${A}/${C}/settings`);
+			await page.browser.wait(
+				`document.querySelector("[data-things-opens-with]")?.textContent.includes("As above: Global") === true`,
+			);
+		});
+	});
+
+	it("without the workspace's Rename (a Participant) its name is text and Opens with is disabled", async () => {
+		const w = await pageWorld({ as: "participant" });
+		try {
+			await w.probe("settings");
+			await w.shows("[data-things-general] [data-things-name]");
+			assert.ok(await w.gone("[data-things-rename-input]"));
+			await w.shows("[data-things-opens-with]");
+			assert.equal(
+				await w.page.browser.evaluate(
+					`document.querySelector("[data-things-opens-with]").hasAttribute("data-disabled")`,
+				),
+				true,
+			);
+		} finally {
+			await w.close();
+		}
 	});
 
 	it("a thing living here: Rename, Opens with, Delete, the confirm ending on the workspace's Settings", async () => {
@@ -161,7 +203,12 @@ describe("what the Settings view holds (counted from the frames the page sends)"
 			assert.equal(new Set(named).size, named.length, `no object held twice: ${named.join(" | ")}`);
 			const contracts = holds.map(({ contract }) => contract).sort();
 			assert.deepEqual(contracts, [
-				"p4.things.managed-things-list",
+				// What is here's parts tell override and one-per-place kinds from the rest by the kinds view.
+				"p4.things.kinds",
+				// General's Opens with reads the path's rows ("As above"); Applies here's things' parts wait for their
+				// disclosures.
+				"p4.things.locate",
+				// What is here's one listing: Here, Applies here and From above are its parts.
 				"p4.things.managed-things-list",
 				// Who is here's and Who may's: one object.
 				"p4.things.share-list",
@@ -187,9 +234,9 @@ describe("what the Settings view holds (counted from the frames the page sends)"
 			// The section's lists are held by its components' effects, a moment after they render.
 			const opened = await eventually(
 				async () => (await lists()).map(({ contract }) => contract),
-				(contracts) => contracts.length === 2,
+				(contracts) => contracts.length === 1,
 			);
-			assert.deepEqual(opened, ["p4.things.managed-things-list", "p4.things.managed-things-list"]);
+			assert.deepEqual(opened, ["p4.things.managed-things-list"]);
 		} finally {
 			await w.close();
 		}

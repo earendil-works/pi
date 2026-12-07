@@ -16,6 +16,10 @@ export const page = thingsPlugin.messages(
 			rename: "Rename",
 			opensWith: "Opens with",
 			opensWithDefault: "Its default view",
+			// Opens with's default where an Opens with above names an app (it holds below), and its two groups.
+			opensWithAbove: (app: string) => `As above: ${app}`,
+			opensWithViews: "Views",
+			opensWithApps: "Apps",
 			settings: "Settings",
 			settingsOf: (name: string) => `Settings of ${name}`,
 			archive: "Archive",
@@ -51,6 +55,27 @@ export const page = thingsPlugin.messages(
 			startWith: "Start with",
 			search: "Search",
 			nothingHere: "Nothing here yet.",
+			// What is here's parts (`what-is-here.tsx`): Here, Applies here (override kinds), "<Kind> here" (one per
+			// place), From above; a thing's disclosure and its Remove; Override here, Use the one above again and its
+			// confirm naming what applies after.
+			hereTitle: "Here",
+			appliesHereTitle: "Applies here",
+			fromAboveTitle: "From above",
+			thingSettings: (name: string) => `Settings of ${name}`,
+			removeThing: "Remove",
+			confirmRemove: (name: string) => `Remove ${name}? This deletes it.`,
+			noneApplies: "None applies here.",
+			noneAppliesHidden: "None applies here (things from above are hidden here).",
+			overrideHere: "Override here",
+			makeOneHere: "Make one here",
+			useAboveAgain: "Use the one above again",
+			confirmUseAbove: (kind: string, after: string) => `Remove the ${kind} here? This place uses ${after} again.`,
+			confirmUseAboveHidden: (kind: string) =>
+				`Remove the ${kind} here? None applies here then (things from above are hidden here).`,
+			confirmUseAboveNone: (kind: string) => `Remove the ${kind} here? None applies then.`,
+			kindHere: (kind: string) => `${kind} here`,
+			addOneHere: "Add one here",
+			noneHere: "None here.",
 			nothingToAdd: "Nothing to add here.",
 			remove: "Remove from here",
 			delete: "Delete",

@@ -161,3 +161,16 @@
 .offer[data-narrow] {
 	min-block-size: var(--semantic-dimension-size-x-large);
 }
+
+/* A row's disclosed part (its details, a Settings part read-only): under the row, indented to its name. */
+.disclosed {
+	padding-block: var(--semantic-dimension-space-padding-small);
+	padding-inline-start: var(--semantic-dimension-space-padding-large);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+/* A section's main button: full width and 48 px tall on a phone. */
+.wide[data-narrow] {
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-x-large);
+}

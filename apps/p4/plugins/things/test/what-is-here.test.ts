@@ -3,8 +3,13 @@
 // switches (a switch turned off writes it, and the row joins the hidden ones) and the hidden ones folded, the default
 // "Show things from above" (it writes `setShowsThings`, and the switch follows `info.showsThings`); a Participant gets
 // the rows and no switch, no default, no Add; every row opens: a bare row its Settings face, a let-in row's name its
-// view, through the view host; every row at once, by name; rows that arrive open no registry read of their own.
-// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// view, through the view host; every row at once, by name; rows that arrive open no registry read of their own. Its
+// parts (the making table's rows 6-8, 18, 20-24): Applies here's defaults from above by name (no Hide, not under From
+// above), their Settings part held only while its disclosure is open and read-only, Override here starting from them, Use the one above again confirming what applies after; a quiet place's
+// none applying, Make one here, Show bringing Pi's back; a Participant reading only; a fixed one here without Use the
+// one above again; a one-per-place kind's "<Kind> here" (Add one here, the one here, the ones above read-only); Here's
+// disclosure holding a thing's part only while open, its Remove deleting. Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -76,7 +81,7 @@ describe("What is here", { skip: BROWSER_SKIP }, () => {
 			);
 			assert.ok(await w.gone("[data-things-hide]"));
 			assert.ok(await w.gone("[data-things-shows-things]"));
-			assert.ok(await w.gone("[data-things-add]"));
+			assert.ok(await w.gone("[data-things-new]"));
 		} finally {
 			await w.close();
 		}
@@ -145,10 +150,176 @@ describe("What is here on every page", { skip: BROWSER_SKIP }, () => {
 		// Hide's switches and Add from Editor up (the owner is Admin at Pi); a Participant, a Viewer or a guest neither.
 		if (role === "owner" || role === "admin" || role === "editor") {
 			await w.shows(`[data-things-hide="${groceries}"]`);
-			await w.shows("[data-things-add]");
+			await w.shows("[data-things-new]");
 		} else {
 			assert.ok(await w.gone(`[data-things-hide="${groceries}"]`));
-			assert.ok(await w.gone("[data-things-add]"));
+			assert.ok(await w.gone("[data-things-new]"));
+		}
+	});
+});
+
+const DEFAULTS = "p4.sessions.defaults";
+const INSTRUCTIONS = "p4.prompt.instructions";
+
+/** Applies here's entry of the session defaults, drawn from `from` ("here", "above", "none"). */
+const defaultsFrom = (from: string) => `[data-things-applies="${DEFAULTS}"][data-things-applies-from="${from}"]`;
+
+/** Confirms the open confirm. */
+async function confirm(w: PageWorld): Promise<void> {
+	await w.shows("[data-things-confirm] [data-things-confirm-yes]");
+	await w.page.browser.click("[data-things-confirm-yes]");
+	await w.page.browser.wait(`document.querySelector("[data-things-confirm]") === null`);
+}
+
+describe("What is here's parts", { skip: BROWSER_SKIP }, () => {
+	for (const viewport of [DESKTOP, PHONE]) {
+		const width = viewport.phone ? "phone" : "desktop";
+		it(`Applies here: from above read-only, Override here from it, Use the one above again with a confirm (${width})`, async () => {
+			const w = await pageWorld({ viewport });
+			try {
+				const { browser } = w.page;
+				await w.probe("what");
+				await w.shows(defaultsFrom("above"));
+				const above = await browser.evaluate<string>(
+					`document.querySelector('${defaultsFrom("above")} [data-things-applies-thing]').getAttribute("data-things-applies-thing")`,
+				);
+				// A shown override thing from above has no Hide (Override here instead); it is not under From above.
+				assert.ok(await w.gone(`[data-things-applies="${DEFAULTS}"] [data-things-hide]`));
+				assert.ok(await w.gone(`[data-things-rows="above"] [data-things-row="${above}"]`));
+				await browser.click(`[data-things-override="${DEFAULTS}"]`);
+				await w.shows("[data-things-add-thing] [data-sessions-defaults-done]:not([disabled])");
+				await browser.click("[data-things-add-thing] [data-sessions-defaults-done]");
+				await w.shows(`${defaultsFrom("here")} [data-things-use-above="${DEFAULTS}"]`);
+				// The add sheet's close went back first: the confirm's sheet opens on the entry it left.
+				await browser.wait(`document.querySelector("[data-sheet-frame]") === null`);
+				await browser.click(`[data-things-use-above="${DEFAULTS}"]`);
+				// The confirm names what applies after: Pi's.
+				await w.shows("[data-things-confirm]");
+				assert.match(await browser.text("[data-things-confirm]"), /uses Defaults again/);
+				await confirm(w);
+				await w.shows(defaultsFrom("above"));
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
+
+	it("Applies here's Settings part is held only while its disclosure is open, read-only for one from above", async () => {
+		const w = await pageWorld();
+		try {
+			const { browser } = w.page;
+			await w.probe("what");
+			await w.shows(defaultsFrom("above"));
+			assert.ok(await w.gone(`[data-things-applies="${DEFAULTS}"] [data-sessions-defaults]`), "closed: no part");
+			await browser.click(`${defaultsFrom("above")} [data-things-disclose]`);
+			await w.shows(`${defaultsFrom("above")} [data-things-disclosed] [data-sessions-defaults]`);
+			// Read-only: the form offers no Save, and its controls are disabled.
+			assert.ok(await w.gone(`${defaultsFrom("above")} [data-sessions-defaults-done]`));
+			assert.equal(
+				await browser.evaluate(
+					`document.querySelector('${defaultsFrom("above")} [data-sessions-shared]').hasAttribute("data-disabled")`,
+				),
+				true,
+			);
+			await browser.click(`${defaultsFrom("above")} [data-things-disclose]`);
+			await browser.wait(
+				`document.querySelector('[data-things-applies="${DEFAULTS}"] [data-sessions-defaults]') === null`,
+			);
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("a quiet place: none applies (hidden here), Show brings Pi's back; Make one here meanwhile", async () => {
+		const w = await pageWorld();
+		try {
+			const { browser } = w.page;
+			await w.store((store, ctx) => store.setDefaults({ workspace: w.team, showsThings: false }, ctx));
+			await w.probe("what");
+			await w.shows(`${defaultsFrom("none")} [data-things-none-applies]`);
+			assert.match(await browser.text(`${defaultsFrom("none")} [data-things-none-applies]`), /hidden here/);
+			await w.shows(`${defaultsFrom("none")} [data-things-override="${DEFAULTS}"]`);
+			assert.equal(await browser.text(`[data-things-override="${DEFAULTS}"]`), "Make one here");
+			await browser.click(`[data-things-hidden-above="${DEFAULTS}"] [data-things-hide]`);
+			await w.shows(defaultsFrom("above"));
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("a Participant: what applies read-only, no Override here, Use the one above again, Remove or Add one here", async () => {
+		const w = await pageWorld({ as: "participant" });
+		try {
+			await w.probe("what");
+			await w.shows(defaultsFrom("above"));
+			assert.ok(await w.gone(`[data-things-override="${DEFAULTS}"]`));
+			assert.ok(await w.gone("[data-things-use-above]"));
+			assert.ok(await w.gone(`[data-things-add-one="${INSTRUCTIONS}"]`));
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("a fixed one here (Pi's own, seeded) is edited there, with no Use the one above again", async () => {
+		const w = await pageWorld({ as: "owner" });
+		try {
+			await w.probe("what", { w: w.pi });
+			await w.shows(defaultsFrom("here"));
+			assert.ok(await w.gone("[data-things-use-above]"));
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("<Kind> here for a one-per-place kind: Add one here, then the one here; Pi's above read-only; From above leaves it out", async () => {
+		const w = await pageWorld({ as: "owner" });
+		try {
+			const { browser } = w.page;
+			const pis = await w.thing("Pi's rules", { workspace: w.pi, kind: ids.kind(INSTRUCTIONS) });
+			await w.probe("what");
+			const section = `[data-things-one-per-place="${INSTRUCTIONS}"]`;
+			await w.shows(`${section} [data-things-row="${pis}"]`);
+			assert.ok(await w.gone(`[data-things-rows="above"] [data-things-row="${pis}"]`));
+			// Pi's, from above: its part on demand, read-only.
+			await browser.click(`${section} [data-things-disclose="${pis}"]`);
+			await w.shows(`${section} [data-things-disclosed="${pis}"]`);
+			await browser.click(`[data-things-add-one="${INSTRUCTIONS}"]`);
+			await w.shows("[data-things-add-thing] [data-things-make-go]:not([disabled])");
+			await browser.click("[data-things-add-thing] [data-things-make-go]");
+			await w.shows(`${section} [data-things-one-here]`);
+			assert.ok(await w.gone(`[data-things-add-one="${INSTRUCTIONS}"]`));
+			// Every one on the path applies: Pi's still listed above.
+			await w.shows(`${section} [data-things-row="${pis}"]`);
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("Here: a thing's disclosure holds its Settings part only while open; Remove confirms and deletes it", async () => {
+		const w = await pageWorld();
+		try {
+			const { browser } = w.page;
+			const plan = await w.thing("Plan");
+			await w.recordFrames();
+			await w.probe("what");
+			await w.shows(`[data-things-row="${plan}"]`);
+			const notesHolds = async () =>
+				(await w.holds()).filter(({ contract }) => contract === "p4.notes.notes").length;
+			assert.equal(await notesHolds(), 0, "no row's thing held while closed");
+			await browser.click(`[data-things-disclose="${plan}"]`);
+			await w.shows(`[data-things-disclosed="${plan}"] [data-things-remove="${plan}"]`);
+			await eventually(notesHolds, (count) => count === 1);
+			await browser.click(`[data-things-remove="${plan}"]`);
+			await confirm(w);
+			await browser.wait(`document.querySelector('[data-things-row="${plan}"]') === null`);
+			const left = await w.store(async (store, ctx) => (await store.things.one.page({ thing: plan }, 1, ctx)).items);
+			assert.deepEqual(left, [], "removing is deleting");
+		} finally {
+			await w.close();
 		}
 	});
 });

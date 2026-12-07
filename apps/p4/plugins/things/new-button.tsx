@@ -1,12 +1,13 @@
 // `NewButton` (target §18): "+ New" at a place, offered while its `makes` offers the reader anything. On a desktop
 // (from 48rem of the viewport) a menu of what is recommended there (a pick opens the add sheet on that kind's make
 // form) and More… (the sheet on its list); with nothing recommended, the sheet at once (no one-item menu). On a phone
-// the sheet at once, a full-screen drawer. The menu closes on Back and Forward (`usePopup`); the sheet is one history
+// the sheet at once, a full-screen drawer. Closed, it holds only the place and its `makes`: the offers (and with an
+// override kind in `makes`, the place's things list) are held by the open menu and the sheet. The menu closes on Back and Forward (`usePopup`); the sheet is one history
 // entry. `look` "button" (labelled New) or "icon" (a "+" for a row: the rail's levels); with `opens` what was made opens
 // through the view host while the sheet is open.
 
 import { Button, IconButton, Menu } from "@earendil-works/elanor-react";
-import type { WorkspaceId } from "@earendil-works/p4/v1";
+import type { KindName, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	AddIcon,
 	AddThing,
@@ -43,9 +44,7 @@ export function NewButton({ workspace, look = "button", opens, onAdded }: NewBut
 	if (makes === undefined || makes.length === 0) return null;
 	return (
 		<>
-			<OffersHold kind={undefined} workspace={workspace}>
-				{(offers) => <Opener look={look} offers={offers} onAdd={setAdding} workspace={workspace} />}
-			</OffersHold>
+			<Opener look={look} onAdd={setAdding} workspace={workspace} />
 			{adding === undefined ? null : (
 				<AddThing
 					onAdded={(added) => {
@@ -62,30 +61,29 @@ export function NewButton({ workspace, look = "button", opens, onAdded }: NewBut
 	);
 }
 
-/** The button, or on a desktop with something recommended the menu: Recommended here, then More…. */
+/**
+ * The button, or on a desktop with something recommended the menu: Recommended here, then More…. Closed, it holds only
+ * what decides between the two (the place and its `makes`); the menu's items read the offers once it opens.
+ */
 function Opener({
 	workspace,
 	look,
-	offers,
 	onAdd,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly look: "button" | "icon";
-	readonly offers: readonly Offer[] | undefined;
 	readonly onAdd: (adding: Adding) => void;
 }) {
 	const { t } = useMessages(page);
 	const narrow = useNarrowViewport();
 	const popup = usePopup();
-	const icon = useKindIcon();
 	const recommended = useRecommended(workspace);
 	const held = useWorkspace(workspace);
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
 	// Drawn once what it offers is known, so a click never opens the sheet where the menu was about to be.
-	if (info === undefined || offers === undefined || recommended === undefined) return null;
+	if (info === undefined || recommended === undefined) return null;
 	const label = t("newIn", info.name);
-	const first = narrow ? [] : recommended.flatMap((kind) => offers.find((offer) => offer.kind === kind) ?? []);
-	if (first.length === 0)
+	if (narrow || recommended.length === 0)
 		return <TriggerLook label={label} look={look} onClick={() => onAdd({ kind: "list" })} workspace={workspace} />;
 	return (
 		<Menu.Root {...popup}>
@@ -95,27 +93,9 @@ function Opener({
 					<Menu.Popup data-things-new-menu={workspace}>
 						<Menu.Group>
 							<Menu.GroupLabel>{t("recommendedHere")}</Menu.GroupLabel>
-							{first.map((offer) => {
-								const Icon = icon(offer.kind);
-								return (
-									<Menu.Item
-										data-things-new-pick={offer.kind}
-										key={offer.kind}
-										onClick={() =>
-											onAdd({
-												kind: "start",
-												start:
-													offer.overrides === undefined
-														? { kind: offer.kind }
-														: { kind: offer.kind, overrides: offer.overrides },
-											})
-										}
-									>
-										<Icon />
-										{offer.overriding ? t("overrideOffer", offer.title) : offer.title}
-									</Menu.Item>
-								);
-							})}
+							<OffersHold kind={undefined} workspace={workspace}>
+								{(offers) => <Picks kinds={recommended} offers={offers} onAdd={onAdd} />}
+							</OffersHold>
 						</Menu.Group>
 						<Menu.Separator />
 						<Menu.Item data-things-new-more="" onClick={() => onAdd({ kind: "list" })}>
@@ -126,6 +106,40 @@ function Opener({
 			</Menu.Portal>
 		</Menu.Root>
 	);
+}
+
+/** The menu's recommended kinds as items, each named as offered ("Override here" for an override kind applying here). */
+function Picks({
+	kinds,
+	offers,
+	onAdd,
+}: {
+	readonly kinds: readonly KindName[];
+	readonly offers: readonly Offer[] | undefined;
+	readonly onAdd: (adding: Adding) => void;
+}) {
+	const { t } = useMessages(page);
+	const icon = useKindIcon();
+	return kinds.flatMap((kind) => {
+		const offer = offers?.find((each) => each.kind === kind);
+		if (offer === undefined) return [];
+		const Icon = icon(kind);
+		return [
+			<Menu.Item
+				data-things-new-pick={kind}
+				key={kind}
+				onClick={() =>
+					onAdd({
+						kind: "start",
+						start: offer.overrides === undefined ? { kind } : { kind, overrides: offer.overrides },
+					})
+				}
+			>
+				<Icon />
+				{offer.overriding ? t("overrideOffer", offer.title) : offer.title}
+			</Menu.Item>,
+		];
+	});
 }
 
 /** The button's look: "New" with a "+", or a "+" alone named "New in <place>"; a menu trigger's props passed on. */
