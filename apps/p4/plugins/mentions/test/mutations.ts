@@ -79,10 +79,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the composer drops the answers of subjects that leave the draft (a chip deleted, the draft sent)",
 		file: "plugins/transcript/mention-marks.ts",
-		find: "if (same) return;\n\t\t\t// A subject that left the draft (a chip deleted, the draft sent) is asked about again when it comes back.\n\t\t\tkeep();",
-		replace: "if (same) return;",
+		find: "\t\t\t// A subject that left the draft (a chip deleted, the draft sent) is asked about again when it comes back.\n\t\t\tkeep();\n",
+		replace: "",
 		tests: MARKS,
 		fails: "a deleted chip's subject asked again",
+	},
+	{
+		rule: "an ask under way is dropped when the chips change (a chip removed and put back is asked about again)",
+		file: "plugins/transcript/mention-marks.ts",
+		find: "\t\t\t// meanwhile is asked about again): the ask under way is dropped at once, not at the next ask.\n\t\t\tasking?.cancel();",
+		replace: "\t\t\t// meanwhile is asked about again): the ask under way is dropped at once, not at the next ask.",
+		tests: MARKS,
+		fails: "an answer about the chips before the change answers none now",
 	},
 	{
 		rule: "Things here leaves out a thing hidden here (a Hide holder's row of it)",

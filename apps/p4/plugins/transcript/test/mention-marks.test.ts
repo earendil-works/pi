@@ -5,7 +5,7 @@
 // a closed composer asks nothing more. The answers are kept by subject: a changed set asks only about the subjects with
 // no answer (one question for two chips of one subject); a recheck asks about every chip and replaces them, and one cut
 // short by a newer ask is owed to the next; a subject that leaves the draft (a chip deleted, the draft sent) loses its
-// answer, so it is asked about again when it comes back.
+// answer, so it is asked about again when it comes back, also when its ask was still under way.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
@@ -187,6 +187,21 @@ describe("the composer's mention marks", () => {
 		marks.track([{ ...chip("plan"), id: "next-draft" }]);
 		mock.timers.tick(CHECK_PAUSE_MS);
 		assert.equal(asks.length, 3, "a sent draft's subject is asked about again in the next draft");
+		marks.close();
+	});
+
+	it("drop an ask under way when the chips change: a chip removed and put back is asked about again", async () => {
+		const marks = mentionMarks(() => check);
+		marks.track([chip("plan")]);
+		mock.timers.tick(CHECK_PAUSE_MS);
+		// The ask is under way; its chip is removed and put back within the pause.
+		marks.track([]);
+		mock.timers.tick(100);
+		marks.track([{ ...chip("plan"), id: "back" }]);
+		asks[0]!.answer(["readable"]);
+		await settled();
+		mock.timers.tick(CHECK_PAUSE_MS);
+		assert.equal(asks.length, 2, "an answer about the chips before the change answers none now");
 		marks.close();
 	});
 

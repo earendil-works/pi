@@ -1,7 +1,7 @@
 // The project kind's tools for the agents (`worker.ts`), run by a real session's agents on a faux model (`testHarness`,
 // with the coding plugin's worker facet): a project made right below a place where the agents may make one, its
 // folder theirs, the maker Admin of it; refused where they have no role; Private in its make's commit when asked
-// (`private`; Opus's final review of ERNDL-1547).
+// (`private`).
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";

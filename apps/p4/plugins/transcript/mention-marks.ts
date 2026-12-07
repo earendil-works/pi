@@ -7,9 +7,9 @@
 // of chips asks only about the subjects it has no answer for (a check opens each thing on the worker: a draft's fifth
 // chip costs one, not five), and a subject that leaves the draft (its chip deleted, the draft sent) loses its answer, so
 // the next draft asks again; the focus from outside and a new `check` ask about every chip again and replace them (a
-// grant may have changed meanwhile). An answer to an older ask is dropped; a failed ask keeps the marks and the answers as
-// they were (a recheck cut short by a newer ask is owed: the next ask asks about every chip). No `check`: nothing is
-// asked, nothing marked.
+// grant may have changed meanwhile). An answer to an older ask is dropped, and so is an ask under way once the set of
+// chips changes; a failed ask keeps the marks and the answers as they were (a recheck cut short is owed: the next ask
+// asks about every chip). No `check`: nothing is asked, nothing marked.
 
 import { Composer } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, MENTIONS_MAX, type MentionAvailability, withCancel } from "@earendil-works/p4/v1";
@@ -124,6 +124,9 @@ export function mentionMarks(checkOf: () => Check | undefined): MentionMarks {
 			const same = now.length === chips.length && now.every((chip, index) => chip.id === chips[index]!.id);
 			chips = now;
 			if (same) return;
+			// An answer about the chips before the change answers none of them now (a chip removed and put back
+			// meanwhile is asked about again): the ask under way is dropped at once, not at the next ask.
+			asking?.cancel();
 			// A subject that left the draft (a chip deleted, the draft sent) is asked about again when it comes back.
 			keep();
 			clearTimeout(timer);

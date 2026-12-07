@@ -1,7 +1,7 @@
 // Plain's tools for the agents (`plain-tools.ts`), run by a real session's agents on a faux model (`testHarness`): a
 // workspace made right below a place where the agents may make one, the maker Admin of it; refused where they have no
-// role, and in their session (a session holds no workspaces); Private in its make's commit when asked (`private`;
-// Opus's final review of ERNDL-1547), shared when not.
+// role, and in their session (a session holds no workspaces); Private in its make's commit when asked (`private`),
+// shared when not.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";

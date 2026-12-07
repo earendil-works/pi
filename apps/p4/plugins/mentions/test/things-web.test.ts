@@ -1,7 +1,7 @@
 // Thing kinds' sources on the page (`things-web.ts`, ERNDL-1496 review round 1, Astra's should 5): the things list is
 // split by kind once per list value, shared by every kind's source, so a keystroke walks only the kind's own things;
 // only things the person is let in on, that have a name and that show here are offered (a Hide holder's row of a thing
-// hidden here is not: ERNDL-1547's final review); the split goes with its list (a `WeakMap`).
+// hidden here is not); the split goes with its list (a `WeakMap`).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
