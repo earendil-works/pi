@@ -305,11 +305,13 @@ export function shareList(
 	if (here === undefined) return NOTHING;
 	const on = thing === "" ? undefined : onThing(r, here, thing);
 	if (thing !== "" && on === undefined) return NOTHING;
-	const rowOf = (key: PartyKey) => shareRow(r, here, key, on);
+	// The parties with a row on the path (or on the thing): a role row changing asks the list whole, so a patch (a label,
+	// a person's groups) re-rows only these.
 	const keys = new Set<PartyKey>();
 	for (const at of here.depths.keys())
 		for (const row of r.c.roles.index("here").get(at).values()) keys.add(row.partyKey);
 	if (on !== undefined) for (const row of r.c.roles.index("here").get(on.thing).values()) keys.add(row.partyKey);
+	const rowOf = (key: PartyKey) => (keys.has(key) ? shareRow(r, here, key, on) : undefined);
 	const rows: ShareRow[] = [];
 	for (const key of keys) {
 		const row = rowOf(key);

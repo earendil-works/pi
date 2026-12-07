@@ -533,7 +533,7 @@ const ALONE = "~alone";
 function aloneIn(all: ReturnType<typeof readEverything>, group: string): ReturnType<typeof readEverything> {
 	return {
 		...all,
-		persons: [...all.persons, { id: ALONE, owner: false }],
+		persons: [...all.persons, { id: ALONE, owner: false, name: "" }],
 		memberships: [...all.memberships, { group, person: ALONE }],
 	};
 }

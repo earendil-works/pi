@@ -111,6 +111,26 @@ describe("the descendants list", () => {
 		});
 	});
 
+	// The World against the reference (step 2's review round): a view built for the list read its viewer's paths to
+	// presence, so a workspace they were only on the path to (inert) came in.
+	it("leaves out a workspace the caller is only on the way to: a row on a thing there makes no presence", async () => {
+		const team = await workspace(pi, "Team");
+		const ann = await person("Ann", team);
+		const deep = await workspace(team, "Deep");
+		await store.setPrivate({ workspace: deep, private: true }, context);
+		const plan = await store.make(
+			{ kind: ids.kind("test.board"), workspace: deep, name: "Plan", input: {}, by: BY },
+			context,
+		);
+		await store.setRole(
+			{ workspace: deep, thing: plan, party: ann.party, role: "viewer", source: BY, by: BY },
+			context,
+		);
+		await holding(ann.principal, { workspace: team, kinds: Plain.name }, async (held) => {
+			assert.deepEqual(names(held.rows()), []);
+		});
+	});
+
 	// Opus M1 and Astra must 1, round 1: kind names hold `/` (a scoped package's), so the list joins them with `,`.
 	it("lists the workspaces of a scoped package's kind, alone and beside another kind (names joined by `,`)", async () => {
 		const team = await workspace(pi, "Team");

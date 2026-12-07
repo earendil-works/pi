@@ -142,12 +142,21 @@ export type Everything = {
 		showsThings: boolean;
 		private: boolean;
 	}[];
-	readonly things: { thing: string; kind: string; name: string }[];
+	readonly things: { thing: string; kind: string; name: string; fixed: boolean }[];
 	readonly places: { workspace: string; thing: string; kind: string }[];
 	readonly roles: { at: string; party: string; role: string; extras: string[] }[];
 	readonly switches: { workspace: string; thing: string; shown: boolean }[];
 	readonly memberships: { group: string; person: string }[];
-	readonly persons: { id: string; owner: boolean }[];
+	readonly persons: { id: string; owner: boolean; name: string }[];
+	readonly groups: { id: string; name: string }[];
+	readonly invites: {
+		invite: string;
+		workspace: string;
+		target: string;
+		expiresAt: number;
+		uses: number | "unlimited";
+		used: number;
+	}[];
 };
 
 type Json = Record<string, unknown>;
@@ -180,7 +189,12 @@ export function readEverything(path: string, owner = "p4.things.store"): Everyth
 			showsThings: r.showsThings === 1,
 			private: r.private === 1,
 		})),
-		things: live("things").map((r) => ({ thing: String(r.thing), kind: String(r.kind), name: String(r.name) })),
+		things: live("things").map((r) => ({
+			thing: String(r.thing),
+			kind: String(r.kind),
+			name: String(r.name),
+			fixed: r.fixed === 1,
+		})),
 		places: live("places").map((r) => ({
 			workspace: String(r.workspace),
 			thing: String(r.thing),
@@ -197,7 +211,16 @@ export function readEverything(path: string, owner = "p4.things.store"): Everyth
 			return { workspace: String(r.workspace), thing: String(item.thing), shown: r.shown === 1 };
 		}),
 		memberships: all("group-members").map((r) => ({ group: String(r.group), person: String(r.person) })),
-		persons: all("persons").map((r) => ({ id: String(r.person), owner: r.owner === 1 })),
+		persons: all("persons").map((r) => ({ id: String(r.person), owner: r.owner === 1, name: String(r.name) })),
+		groups: all("groups").map((r) => ({ id: String(r.group), name: String(r.name) })),
+		invites: all("invites").map((r) => ({
+			invite: String(r.invite),
+			workspace: String(r.workspace),
+			target: String(r.target),
+			expiresAt: Number(r.expiresAt),
+			uses: JSON.parse(String(r.uses)) as number | "unlimited",
+			used: Number(r.used),
+		})),
 	};
 	db.close();
 	return everything;
@@ -256,7 +279,15 @@ function partiesOf(all: Everything, caller: Caller): { own: string; groups: stri
  * (each group's nearest row; a group's None ends that group); the plugin roles of the deciding rows add up.
  */
 function roleOn(all: Everything, caller: Caller, walk: readonly Step[]): Held {
-	const { own, groups } = partiesOf(all, caller);
+	return roleOfParties(all, partiesOf(all, caller), walk);
+}
+
+/** `roleOn` for parties `own` and `groups` (a party alone: no groups). */
+function roleOfParties(
+	all: Everything,
+	{ own, groups }: { own: string; groups: string[] },
+	walk: readonly Step[],
+): Held {
 	const row = (at: string, party: string) => all.roles.find((r) => r.at === at && r.party === party);
 	for (const step of walk)
 		if ([own, ...groups].some((party) => row(step.at, party)?.role === "admin"))
@@ -335,20 +366,7 @@ export function answerFrom(
 ): Answer {
 	const place = placeOf(all, workspace, thing);
 	if (place === undefined) return undefined;
-	const home = roleOn(all, caller, [{ at: thing, private: false }, ...walkOf(all, place.at)!]);
-	let held = home;
-	if (place.at !== workspace) {
-		const there = roleAtPlace(all, caller, workspace);
-		const { own, groups } = partiesOf(all, caller);
-		const noneOnThing = all.roles.some(
-			(r) => r.at === thing && r.role === "none" && [own, ...groups].includes(r.party),
-		);
-		if ((noneOnThing && home.role === "none") || there.role === "none") held = NONE;
-		else {
-			const capped = rank(there.role) > rank("participant") ? "participant" : there.role;
-			held = { role: rank(home.role) > rank(capped) ? home.role : capped, extras: home.extras };
-		}
-	}
+	const held = thingHeld(all, partiesOf(all, caller), workspace, thing, place.at);
 	const ticks = ticksFor(kinds, place.kind, held.role, caller.kind === "person" ? "people" : "agents", held.extras);
 	if (ticks.length === 0) return undefined;
 	const way = wayUp(all, workspace)!;
@@ -360,6 +378,30 @@ export function answerFrom(
 		name: all.things.find((t) => t.thing === thing)?.name ?? "",
 		implements: kinds.get(place.kind)?.implements ?? "",
 	};
+}
+
+/**
+ * What `parties` hold on `thing` living at `at`, opened at `workspace` (at or below it): at its place, their role with
+ * the thing's own rows as the first step; through a place below, None where the thing's own rows hold a None of theirs
+ * and nothing passes it on its place's side, or where they have no role there, else the higher of the role there
+ * capped at Participant and the place's side (plugin roles from the place's side only).
+ */
+function thingHeld(
+	all: Everything,
+	parties: { own: string; groups: string[] },
+	workspace: string,
+	thing: string,
+	at: string,
+): Held {
+	const home = roleOfParties(all, parties, [{ at: thing, private: false }, ...walkOf(all, at)!]);
+	if (at === workspace) return home;
+	const there = roleOfParties(all, parties, walkOf(all, workspace)!);
+	const noneOnThing = all.roles.some(
+		(r) => r.at === thing && r.role === "none" && [parties.own, ...parties.groups].includes(r.party),
+	);
+	if ((noneOnThing && home.role === "none") || there.role === "none") return NONE;
+	const capped = rank(there.role) > rank("participant") ? "participant" : there.role;
+	return { role: rank(home.role) > rank(capped) ? home.role : capped, extras: home.extras };
 }
 
 /** The workspace contract's internal ticks: granted by the admission, never by rung. */
@@ -433,4 +475,226 @@ function makesFrom(
 				),
 		)
 		.map((kind) => kind.name);
+}
+
+// The lists, read as the target says (target §8, §10, §11, §14), as dumb as the rest: every question walks the rows.
+
+/** A caller's audience. */
+function audienceOf(caller: Caller): "people" | "agents" {
+	return caller.kind === "person" ? "people" : "agents";
+}
+
+/** The caller's role at `workspace` (`none` where it doesn't exist): who wins. */
+export function roleAtFrom(all: Everything, caller: Caller, workspace: string): string {
+	return roleAtPlace(all, caller, workspace).role;
+}
+
+/** The workspace ticks the caller holds at `workspace` by their rung there. */
+function workspaceTicks(all: Everything, kinds: KindTicks, caller: Caller, workspace: string): string[] {
+	const held = roleAtPlace(all, caller, workspace);
+	return ticksFor(kinds, "p4.things.workspace", held.role, audienceOf(caller), held.extras);
+}
+
+/** What `caller` would get on `thing` living at `at` opened at `workspace`, shown there (hidden or not). */
+function ticksOn(
+	all: Everything,
+	kinds: KindTicks,
+	caller: Caller,
+	workspace: string,
+	thing: string,
+	at: string,
+): string[] {
+	const kind = all.places.find((p) => p.thing === thing)!.kind;
+	const held = thingHeld(all, partiesOf(all, caller), workspace, thing, at);
+	return ticksFor(kinds, kind, held.role, audienceOf(caller), held.extras);
+}
+
+/** Where `thing` comes down to the workspace above `workspace` from (its place), when it does; none at the root. */
+function fromAbove(all: Everything, workspace: string, thing: string): { at: string; kind: string } | undefined {
+	const parent = all.workspaces.find((w) => w.id === workspace)?.parent;
+	return parent === undefined || parent === "" ? undefined : placeOf(all, parent, thing);
+}
+
+/** A list row as compared: a thing, where it comes from (`null`: here), whether hidden there, whether let in. */
+export type ListRow = {
+	readonly thing: string;
+	readonly from: string | null;
+	readonly hidden: boolean;
+	readonly letIn: boolean;
+};
+
+/**
+ * `ThingsList` (target §14): for a caller present at `workspace`, every thing available there they are let in on, and,
+ * for a Hide holder there, every thing hidden there (from above, not available here) they would be let in on shown.
+ * `managed`: also a bare row of each thing (available, or hidden for a Hide holder) of a kind with a tick at all they
+ * have an action on there: Move (it lives here, not fixed), Hide (from above; never hiding one of an `override` kind),
+ * Share (Share there, Admin on it seen from there, not hidden).
+ */
+export function thingsListFrom(
+	all: Everything,
+	kinds: KindTicks,
+	workspace: string,
+	caller: Caller,
+	managed: boolean,
+): ListRow[] {
+	if (roleAtFrom(all, caller, workspace) === "none") return [];
+	const own = workspaceTicks(all, kinds, caller, workspace);
+	const rows: ListRow[] = [];
+	for (const { thing, kind } of all.places) {
+		const available = placeOf(all, workspace, thing);
+		const given = available ?? (own.includes("hide") ? fromAbove(all, workspace, thing) : undefined);
+		if (given === undefined) continue;
+		const hidden = available === undefined;
+		const from = given.at === workspace ? null : given.at;
+		if (ticksOn(all, kinds, caller, workspace, thing, given.at).length > 0) {
+			rows.push({ thing, from, hidden, letIn: true });
+			continue;
+		}
+		if (!managed || (kinds.get(kind)?.ticks.size ?? 0) === 0) continue;
+		const fixed = all.things.find((t) => t.thing === thing)?.fixed === true;
+		const move = given.at === workspace && !fixed && own.includes("move");
+		const hide = given.at !== workspace && own.includes("hide") && (hidden || kinds.get(kind)?.override !== true);
+		const held = thingHeld(all, partiesOf(all, caller), workspace, thing, given.at);
+		const share = !move && !hide && !hidden && own.includes("share") && held.role === "admin";
+		if (move || hide || share) rows.push({ thing, from, hidden, letIn: false });
+	}
+	return rows.sort((a, b) => (a.thing < b.thing ? -1 : 1));
+}
+
+/** The parties a party key counts as: a person with their groups; a group or a session's agents alone. */
+function partiesOfKey(all: Everything, key: string): { own: string; groups: string[] } {
+	if (!key.startsWith("person/")) return { own: key, groups: [] };
+	const person = key.slice("person/".length);
+	return { own: key, groups: all.memberships.filter((m) => m.person === person).map((m) => `group/${m.group}`) };
+}
+
+/** A share row as compared: the party, its rung there, its name (an agent's `""` unnamed). */
+export type ShareRowSeen = { readonly party: string; readonly role: string; readonly name: string };
+
+/**
+ * `ShareList` (target §11, §14): for a caller present at `workspace` (on `thing`, `""` none: one available there they
+ * are let in on or may share), each party with a row on the path from Pi to `workspace` (or on the thing) that has a
+ * rung there (rule (c) on the thing), named: a person or a group that exists, a session's agents of a live session,
+ * named only for a caller present in that session.
+ */
+export function shareListFrom(
+	all: Everything,
+	kinds: KindTicks,
+	workspace: string,
+	caller: Caller,
+	thing: string,
+): ShareRowSeen[] {
+	if (roleAtFrom(all, caller, workspace) === "none") return [];
+	const way = wayUp(all, workspace)!;
+	const place = thing === "" ? undefined : placeOf(all, workspace, thing);
+	if (thing !== "") {
+		if (place === undefined) return [];
+		const letIn = ticksOn(all, kinds, caller, workspace, thing, place.at).length > 0;
+		const shares =
+			workspaceTicks(all, kinds, caller, workspace).includes("share") &&
+			thingHeld(all, partiesOf(all, caller), workspace, thing, place.at).role === "admin";
+		if (!letIn && !shares) return [];
+	}
+	const ats = new Set([...way.map((w) => w.id), ...(thing === "" ? [] : [thing])]);
+	const keys = new Set(all.roles.filter((r) => ats.has(r.at)).map((r) => r.party));
+	const rows: ShareRowSeen[] = [];
+	for (const key of keys) {
+		const parties = partiesOfKey(all, key);
+		const role =
+			place === undefined
+				? roleOfParties(all, parties, walkOf(all, workspace)!).role
+				: thingHeld(all, parties, workspace, thing, place.at).role;
+		if (role === "none") continue;
+		const name = nameOf(all, key, caller);
+		if (name === undefined) continue;
+		rows.push({ party: key, role, name });
+	}
+	return rows.sort((a, b) => (a.party < b.party ? -1 : 1));
+}
+
+/** Party `key`'s name for `caller` (`undefined`: gone): a session's agents named only for one present there. */
+function nameOf(all: Everything, key: string, caller: Caller): string | undefined {
+	const [kind, id] = [key.slice(0, key.indexOf("/")), key.slice(key.indexOf("/") + 1)];
+	if (kind === "person") return all.persons.find((p) => p.id === id)?.name;
+	if (kind === "group") return all.groups.find((g) => g.id === id)?.name;
+	const session = all.workspaces.find((w) => w.id === id);
+	if (session === undefined) return undefined;
+	return roleAtFrom(all, caller, id) === "none" ? "" : session.name;
+}
+
+/**
+ * Where `thing` sits for `caller` seen from `workspace` (`Locate`): present there, its management row's placement
+ * (`hidden`, `here`, `above`; with whether they are let in); not present, `here` only at its home for one let in on it
+ * by its rows (rule (c)); else `denied`.
+ */
+export function locateFrom(
+	all: Everything,
+	kinds: KindTicks,
+	workspace: string,
+	caller: Caller,
+	thing: string,
+): string {
+	if (roleAtFrom(all, caller, workspace) === "none") {
+		const place = placeOf(all, workspace, thing);
+		if (place === undefined || place.at !== workspace) return "denied";
+		return ticksOn(all, kinds, caller, workspace, thing, place.at).length > 0 ? "here let in" : "denied";
+	}
+	const row = thingsListFrom(all, kinds, workspace, caller, true).find((r) => r.thing === thing);
+	if (row === undefined) return "denied";
+	return `${row.hidden ? "hidden" : row.from === null ? "here" : "above"}${row.letIn ? " let in" : ""}`;
+}
+
+/**
+ * The workspaces on `caller`'s paths to presence (target §8): every workspace at or above one where a row of their
+ * parties (not a None) makes them present (a row at a workspace they are present at; a row on a thing they hold a role on at its
+ * place, which the thing's place starts).
+ */
+export function pathsFrom(all: Everything, caller: Caller): Set<string> {
+	const parties = partiesOf(all, caller);
+	const mine = new Set([parties.own, ...parties.groups]);
+	const on = new Set<string>();
+	for (const row of all.roles) {
+		// A None row gives no role: presence there comes down from a row above, whose path starts there.
+		if (!mine.has(row.party) || row.role === "none") continue;
+		let start: string | undefined;
+		if (all.workspaces.some((w) => w.id === row.at)) {
+			if (roleAtFrom(all, caller, row.at) !== "none") start = row.at;
+		} else {
+			// A thing in a workspace that is gone (below a removed one, its rows cleared later) is in no place.
+			const place = all.places.find((p) => p.thing === row.at);
+			const live = place !== undefined && wayUp(all, place.workspace) !== undefined;
+			if (live && thingHeld(all, parties, place.workspace, row.at, place.workspace).role !== "none")
+				start = place.workspace;
+		}
+		for (const w of start === undefined ? [] : (wayUp(all, start) ?? [])) on.add(w.id);
+	}
+	return on;
+}
+
+/**
+ * `InviteLinks` (target §10): for a Share holder at `workspace`, its open links (not expired by `now`, not used up),
+ * a link to a thing only while that thing is available there; their ids, sorted.
+ */
+export function linksFrom(all: Everything, kinds: KindTicks, workspace: string, caller: Caller, now: number): string[] {
+	if (!workspaceTicks(all, kinds, caller, workspace).includes("share")) return [];
+	return all.invites
+		.filter((i) => i.workspace === workspace && i.expiresAt > now && (i.uses === "unlimited" || i.used < i.uses))
+		.filter((i) => i.target === "" || placeOf(all, workspace, i.target) !== undefined)
+		.map((i) => i.invite)
+		.sort();
+}
+
+/** `DescendantsList` (target §14): the workspaces of `kinds` at any depth below `workspace` the caller is present in. */
+export function descendantsFrom(
+	all: Everything,
+	workspace: string,
+	caller: Caller,
+	kinds: readonly string[],
+): string[] {
+	return all.workspaces
+		.filter((w) => w.id !== workspace && kinds.includes(w.kind))
+		.filter((w) => (wayUp(all, w.id) ?? []).some((up) => up.id === workspace))
+		.filter((w) => roleAtFrom(all, caller, w.id) !== "none")
+		.map((w) => w.id)
+		.sort();
 }

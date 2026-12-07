@@ -722,6 +722,63 @@ describe("a computed list's upkeep", () => {
 	});
 
 	// Astra 12, step 2 round 1: a rename patched the row of the renamed party, not the rows naming them as who set them.
+	it("names a row's inherited rung: its party's without its own row here (Use inherited)", async () => {
+		const team = await plain(pi, "Team");
+		const owner = await store.machineOwner({}, context);
+		const asOwner: P4Principal = { kind: "person", person: owner.person, name: "Owner" };
+		const kim = await person("Kim", pi, "editor");
+		await role(team, kim.party, "viewer");
+		await holding<{ name: string; role: string; inherited: { role: string; from: string } | null }>(
+			asOwner,
+			ShareList,
+			{ workspace: team, thing: "" },
+			async (held) => {
+				const row = held.rows().find(({ name }) => name === "Kim");
+				assert.deepEqual([row?.role, row?.inherited], ["viewer", { role: "editor", from: pi }]);
+			},
+		);
+	});
+
+	// The World against the reference (step 2's review round): a person's groups changing patched only their own lists.
+	it("follows a person's groups in others' share lists: one who comes to be present through a group comes in", async () => {
+		const team = await plain(pi, "Team");
+		await store.setPrivate({ workspace: team, private: true }, context);
+		const owner = await store.machineOwner({}, context);
+		const asOwner: P4Principal = { kind: "person", person: owner.person, name: "Owner" };
+		// Kim's own row is on Team's path (at Pi) but stops at Team (Private); the crew's row is at Team.
+		const kim = await person("Kim", pi, "viewer");
+		const crew = await store.makeGroup({ name: "Crew", managedBy: { kind: "people" } }, context);
+		await role(team, { kind: "group", group: crew }, "participant");
+		await holding<{ name: string; role: string }>(
+			asOwner,
+			ShareList,
+			{ workspace: team, thing: "" },
+			async (held) => {
+				const kims = () =>
+					held
+						.rows()
+						.filter(({ name }) => name === "Kim")
+						.map(({ role }) => role);
+				assert.deepEqual(kims(), []);
+				await store.addToGroup({ group: crew, person: kim.id, source: BY }, context);
+				assert.deepEqual(kims(), ["participant"]);
+			},
+		);
+	});
+
+	it("lists no party without a row of its own on the path: a member present through a group is the group's row", async () => {
+		const team = await plain(pi, "Team");
+		const owner = await store.machineOwner({}, context);
+		const asOwner: P4Principal = { kind: "person", person: owner.person, name: "Owner" };
+		const kim = await person("Kim");
+		const crew = await store.makeGroup({ name: "Crew", managedBy: { kind: "people" } }, context);
+		await role(team, { kind: "group", group: crew }, "viewer");
+		await holding<{ name: string }>(asOwner, ShareList, { workspace: team, thing: "" }, async (held) => {
+			await store.addToGroup({ group: crew, person: kim.id, source: BY }, context);
+			assert.ok(!held.rows().some(({ name }) => name === "Kim"));
+		});
+	});
+
 	it("patches a renamed setter into the rows they set, by key: Share's set by follows their name", async () => {
 		const team = await plain(pi, "Team");
 		const ann = await person("Ann", team, "admin");

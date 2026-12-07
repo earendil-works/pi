@@ -501,15 +501,15 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1409 equal descendants sources share one World view",
 		file: `${T}/world.ts`,
-		find: `this.views.attachBuilt(\`\${DESCENDANTS_VIEW}:\${kinds.join(",")}\`,`,
-		replace: `this.views.attachBuilt(\`\${DESCENDANTS_VIEW}:\${kinds.join(",")}:\${Math.random()}\`,`,
+		find: `\`\${DESCENDANTS_VIEW}:\${kinds.join(",")}\`,`,
+		replace: `\`\${DESCENDANTS_VIEW}:\${kinds.join(",")}:\${Math.random()}\`,`,
 		tests: [`${T}/test/descendants-list.test.ts`],
 	},
 	{
 		rule: "ERNDL-1409 a descendants view per set of kinds",
 		file: `${T}/world.ts`,
-		find: `this.views.attachBuilt(\`\${DESCENDANTS_VIEW}:\${kinds.join(",")}\`,`,
-		replace: "this.views.attachBuilt(DESCENDANTS_VIEW,",
+		find: `\`\${DESCENDANTS_VIEW}:\${kinds.join(",")}\`,`,
+		replace: "DESCENDANTS_VIEW,",
 		tests: [`${T}/test/descendants-list.test.ts`],
 	},
 ];
@@ -1549,6 +1549,27 @@ const REVIEW_1503: readonly Mutation[] = [
 		find: "at === target && party === parties.own ? undefined :",
 		replace: "",
 		tests: [`${T}/test/list-objects.test.ts`, `${T}/test/roles-world.test.ts`],
+	},
+	{
+		rule: "a person's groups changing re-rows their party in every list of parties",
+		file: `${T}/world.ts`,
+		find: '\t\tfor (const person of pending.persons) {\n\t\t\tconst key = partyKey({ kind: "person", person });\n\t\t\tfor (const list of this.#lists) patch(list, "parties", key);\n\t\t}\n',
+		replace: "",
+		tests: [`${T}/test/list-objects.test.ts`],
+	},
+	{
+		rule: "a share list re-rows by key only the parties with a row of their own on its path",
+		file: `${T}/list-rows.ts`,
+		find: "(keys.has(key) ? shareRow(r, here, key, on) : undefined)",
+		replace: "shareRow(r, here, key, on)",
+		tests: [`${T}/test/list-objects.test.ts`],
+	},
+	{
+		rule: "a descendants view shows only the workspaces its viewer is present in",
+		file: `${T}/world.ts`,
+		find: "\t\t\tshape,\n\t\t\tfalse,\n",
+		replace: "\t\t\tshape,\n\t\t\ttrue,\n",
+		tests: [`${T}/test/descendants-list.test.ts`],
 	},
 ];
 
@@ -3537,8 +3558,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a session made, gone or back patches its agent in every list of parties",
 		file: `${T}/world.ts`,
-		find: '\t\t\tfor (const list of this.#lists) patch(list, "parties", key);\n',
-		replace: "",
+		find: '\t\t\tfor (const list of this.#lists) patch(list, "parties", key);\n\t\t\tfor (const list of this.#showing',
+		replace: "\t\t\tfor (const list of this.#showing",
 		tests: [`${T}/test/list-objects.test.ts`],
 	},
 	{

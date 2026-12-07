@@ -502,7 +502,7 @@ export class World {
 	async attachChildren(source: ChildrenSource, observer: OrderedValueObserver<Ref>): Promise<ViewHold | undefined> {
 		if (!this.open) return undefined;
 		const frame = { viewer: source.viewer, under: this.#resolved(source.workspace) };
-		return this.views.attachBuilt(CHILDREN_VIEW, CHILDREN, frame, observer, this.#context);
+		return this.views.attachBuilt(CHILDREN_VIEW, CHILDREN, true, frame, observer, this.#context);
 	}
 
 	/**
@@ -520,7 +520,14 @@ export class World {
 		const shape: ViewShape = { rows: { kind: "kinds", kinds: [...kinds] }, depth: "below", sort: [] };
 		// Its name keys the view with its kinds, after a `:` and joined by `,`, which no name holds: no registered
 		// Selection (a `<plugin>.<short>`) and no other kind set shares it.
-		return this.views.attachBuilt(`${DESCENDANTS_VIEW}:${kinds.join(",")}`, shape, frame, observer, this.#context);
+		return this.views.attachBuilt(
+			`${DESCENDANTS_VIEW}:${kinds.join(",")}`,
+			shape,
+			false,
+			frame,
+			observer,
+			this.#context,
+		);
 	}
 
 	/**
@@ -969,6 +976,12 @@ export class World {
 		}
 		// An owner made, gone, or a person's owner flag turned: an owner's row is in every people list.
 		for (const key of pending.owners) for (const list of this.#lists) patch(list, "parties", key);
+		// A person whose groups changed: their rung through a group may have changed in any list of parties, or given
+		// them one where they had none (their own row there stood).
+		for (const person of pending.persons) {
+			const key = partyKey({ kind: "person", person });
+			for (const list of this.#lists) patch(list, "parties", key);
+		}
 		for (const [list, keys] of patches) this.#patchList(list, keys);
 	}
 
