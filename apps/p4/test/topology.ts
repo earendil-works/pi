@@ -183,6 +183,7 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 		currentWorker: (session) => current.of(session),
 		runner: (ctx) => used.now(ctx),
 		stop: () => {},
+		restart: () => {},
 		// No listener: no link to close.
 		closeLinks: () => {},
 	};

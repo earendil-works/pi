@@ -306,6 +306,38 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/browser.test.ts"],
 		fails: 'document.getElementById("corners").scrollTop >',
 	},
+	{
+		rule: "ERNDL-1160: staged data not marked complete is dropped, never taken",
+		file: "src/files.ts",
+		find: "if (entries.includes(COMPLETE)) {",
+		replace: "if (entries.length > 0) {",
+		tests: ["test/files.test.ts"],
+		fails: "staging cut off takes nothing",
+	},
+	{
+		rule: "ERNDL-1160: staged data marked complete replaces its namesakes",
+		file: "src/files.ts",
+		find: "await rename(join(staged, name), join(dataDir, name));",
+		replace: "",
+		tests: ["test/files.test.ts"],
+		fails: "complete staging replaces the server store",
+	},
+	{
+		rule: "ERNDL-1160: a start takes the staged data before it opens the store",
+		file: "src/server.ts",
+		find: "await takeStaged(dataDir);",
+		replace: "",
+		tests: ["plugins/backup/test/onboarding.test.ts"],
+		fails: "the restarted Pi has the old Pi's session",
+	},
+	{
+		rule: "ERNDL-1160: the supervisor starts a server that asked to restart again at once, as no crash",
+		file: "src/supervisor.ts",
+		find: "if (!stopping && ended.code === RESTART_EXIT) {",
+		replace: "if (false) {",
+		tests: ["test/command.test.ts"],
+		fails: "the supervisor says the server restarts",
+	},
 ];
 
 await mutate(MUTATIONS);

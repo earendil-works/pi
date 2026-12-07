@@ -150,6 +150,8 @@ export {
 } from "../../../plugins/things/thing-server.ts";
 export { makeThing, makeWorkspace, setRowFacts } from "../../../plugins/things/things-object.ts";
 export { callerKey } from "../../app.ts";
+// Data staged to replace this Pi's, taken at the next start (`ServerRuntime.restart`): a restore's.
+export { completeStaged, stagedDir } from "../../files.ts";
 // `/v1`'s, here too: a server facet checks its own trust boundaries with it, as every host does.
 export { checkValue } from "./check-value.ts";
 export * from "./control.ts";
@@ -221,6 +223,11 @@ export type ServerRuntime = {
 	runner(context: Context): Promise<WorkerRunner | undefined>;
 	/** Stops the server, as `SIGTERM` does (the control plugin's command `stop`). */
 	stop(): void;
+	/**
+	 * Stops the server and has its supervisor start it again at once; that start takes the data staged to replace the
+	 * Pi's (`stagedDir`, `completeStaged`: a restore's). A server without a supervisor (`p4 server`) only stops.
+	 */
+	restart(): void;
 	/**
 	 * Closes every open link of sign-in `signIn` (the base records each signed-in person's link under its
 	 * sign-in before any hook sees it): the sign-in plugin calls it after deleting the sign-in's row.

@@ -200,6 +200,7 @@ function serverStubs(host: Host<P4Principal>, store: ChordStore, dataDir: string
 		currentWorker: () => undefined,
 		runner: (ctx) => used.now(ctx),
 		stop: () => {},
+		restart: () => {},
 		// The plugin tier opens no link.
 		closeLinks: () => {},
 	};

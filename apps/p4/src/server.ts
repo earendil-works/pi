@@ -89,7 +89,7 @@ import { ApplyRecords } from "./apply-records.ts";
 import { Applying } from "./applying.ts";
 import { BaseRecords, type Bases, INSTALLED_BASES } from "./base-code.ts";
 import { CurrentWorkers } from "./current-workers.ts";
-import { openDataDir, openPrivateStore, privateDirectory } from "./files.ts";
+import { openDataDir, openPrivateStore, privateDirectory, takeStaged } from "./files.ts";
 import { WEB_ENTRY } from "./install.ts";
 import { SignInLinks } from "./links.ts";
 import { type ServerAnswer, type ServerStatus, serverSocket, takeSocket } from "./local-socket.ts";
@@ -123,15 +123,22 @@ export type ServerOptions = {
 	/** Facets of the server's own besides the base's, loaded with them (the memory test's telemetry ingest). */
 	readonly facets?: readonly { readonly name: string; readonly facet: Facet<P4Principal> }[];
 	/**
-	 * What ends the server's process: the owner's stop (`stopped`: close, exit 0), or a failed store (`failed`: close,
-	 * exit non-zero, so a supervisor starts it again). Also asked while the server starts.
+	 * What ends the server's process: the owner's stop (`stopped`: close, exit 0), a restart server code asked for
+	 * (`restart`: close, exit `RESTART_EXIT`, so a supervisor starts it again at once), or a failed store (`failed`:
+	 * close, exit non-zero, so a supervisor starts it again after a wait). Also asked while the server starts.
 	 */
 	readonly onStop: (end: ServerEnd) => void;
 	readonly onError: (error: ServerError) => void;
 };
 
-/** Why the server ends: the owner stopped it, or its store failed (the host closed itself, Chord design §3). */
-export type ServerEnd = { readonly kind: "stopped" } | { readonly kind: "failed"; readonly error: unknown };
+/**
+ * Why the server ends: the owner stopped it, server code asked for a restart (`ServerRuntime.restart`), or its store
+ * failed (the host closed itself, Chord design §3).
+ */
+export type ServerEnd =
+	| { readonly kind: "stopped" }
+	| { readonly kind: "restart" }
+	| { readonly kind: "failed"; readonly error: unknown };
 
 /** What the server reports in the background. */
 export type ServerError =
@@ -182,6 +189,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 	// No page may be waiting when a start fails: its rejection is then nobody's, and no unhandled one.
 	signedOutPageScripts.promise.catch(() => {});
 	try {
+		// Data staged to replace this Pi's (a restore's) is taken before anything opens it.
+		await takeStaged(dataDir);
 		await privateDirectory(join(dataDir, "server"));
 		// Made now, so the plugin watcher watches a root nobody created yet (the user's): a plugin added later is seen.
 		for (const { path } of options.roots) await mkdir(path, { recursive: true });
@@ -373,6 +382,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			currentWorker: (session) => current.of(session),
 			runner: (ctx) => used.now(ctx),
 			stop: () => options.onStop({ kind: "stopped" }),
+			restart: () => options.onStop({ kind: "restart" }),
 			closeLinks: (signIn) => signInLinks.close(signIn),
 		};
 		const core = [

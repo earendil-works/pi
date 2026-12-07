@@ -168,6 +168,52 @@ export async function openPrivateStore(path: string, context: Context, options?:
 }
 
 /**
+ * The exit code of a server that asks to be started again at once (`ServerRuntime.restart`): its supervisor starts it
+ * again without a crash's wait. 75 is `EX_TEMPFAIL`.
+ */
+export const RESTART_EXIT = 75;
+
+/**
+ * Where data staged to replace this Pi's lies (`staged/` in the data directory), each entry under its name in the data
+ * directory (`server/`, `workers/`). It replaces them at the server's next start (`takeStaged`) once marked complete
+ * (`completeStaged`): staging cut off leaves no mark, and its data is dropped.
+ */
+export function stagedDir(dataDir: string): string {
+	return join(dataDir, "staged");
+}
+
+/** The mark of staged data complete, written last. */
+const COMPLETE = ".complete";
+
+/** Marks the data staged in `dataDir` complete: the next start takes it. */
+export async function completeStaged(dataDir: string): Promise<void> {
+	await writePrivate(join(stagedDir(dataDir), COMPLETE), "");
+}
+
+/**
+ * At a start, before anything is opened: staged data marked complete replaces the data directory's entries of the same
+ * names, one by one; unmarked staged data is dropped. A crash in between leaves the mark, so the next start goes on (an
+ * entry already moved is no longer staged).
+ */
+export async function takeStaged(dataDir: string): Promise<void> {
+	const staged = stagedDir(dataDir);
+	const entries = await readdir(staged).catch((error: NodeJS.ErrnoException) => {
+		if (error.code === "ENOENT") return undefined;
+		throw error;
+	});
+	if (entries === undefined) return;
+	if (entries.includes(COMPLETE)) {
+		for (const name of entries) {
+			if (name === COMPLETE) continue;
+			await rm(join(dataDir, name), { recursive: true, force: true });
+			await rename(join(staged, name), join(dataDir, name));
+		}
+		await flushDir(dataDir);
+	}
+	await rm(staged, { recursive: true, force: true });
+}
+
+/**
  * Writes `text` to `path` with mode 0600 in one step: a temporary file of the same directory, synced, renamed, and the
  * directory synced, so the new name survives a power loss too (#12683).
  */

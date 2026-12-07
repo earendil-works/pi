@@ -1,5 +1,5 @@
 // The backup plugin's texts people see: the kind's title and its tick, the Settings part's texts, its refusals the
-// owner can cause, and why a target does not open.
+// owner can cause (a restore's among them), and why a target does not open.
 
 import { formatTime } from "@earendil-works/p4/v1";
 import { backupPlugin } from "./plugin.ts";
@@ -50,5 +50,8 @@ export const messages = backupPlugin.messages({
 		notAbsolute: (path: string) => `${path} is not a full path: start it at the top of the machine's file system.`,
 		insidePiData: "A backup may not go inside Pi's own data folder.",
 		noTarget: "Choose where backups go first.",
+		notNewPi: "This Pi is not new: a restore would replace what is in it.",
+		noBackupThere: (device: string) => `There is no backup of ${device} here.`,
+		restoring: "A restore is already under way.",
 	},
 });

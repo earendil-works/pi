@@ -15,7 +15,8 @@
 // runner's: `<dataDir>/server/store.sqlite`, `<dataDir>/workers/<session>/store.sqlite`. Secrets need their keys: those
 // stay in the old machine's vault, so logins ask to sign in again.
 
-import { chmod, mkdir, open, readdir } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, open, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { type Context, sqliteBackend } from "@earendil-works/p4/v1";
@@ -77,33 +78,40 @@ export async function restorePi(
 	if (there.length > 0) throw new RestoreRefused(`p4: ${dataDir} is not empty: a restore writes a new Pi only`, []);
 	const stores = await storesAt(remote, context);
 	const from = chosen(stores, device);
-	// The server store first: the sessions' sync state goes under the target's id, which it holds.
-	await privateDirectory(join(dataDir, "server"));
-	const serverStore = join(dataDir, "server", "store.sqlite");
-	const server = `${SERVER}${from}`;
-	const pulled = await pull(
-		server,
-		remote,
-		serverStore,
-		new FileSyncStateStore(files, join(dataDir, "restore")),
-		context,
-	);
-	// Offered only with a published history, so an empty pull is a backup emptied meanwhile: no Pi to restore.
-	if (pulled === LOG_START)
-		throw new RestoreRefused(`p4: the backup of device ${from} holds nothing`, devicesIn(stores));
-	const target = targetIdIn(serverStore);
-	const sessions: string[] = [];
-	await inTurns(candidates(stores), async (session) => {
-		if (lastSlot(await remote.list(session, context))?.device !== from) return;
-		const dir = join(dataDir, "workers", session);
-		await privateDirectory(dir);
-		// Without a target chosen at backup time there is no bookmark to keep: the first upload sends each store whole.
-		const state = join(...(target === undefined ? [dataDir, "restore"] : [bookmarksOf(dir, target)]));
-		await pull(session, remote, join(dir, "store.sqlite"), new FileSyncStateStore(files, state), context);
-		sessions.push(session);
-	});
-	// Pulled at once, so finished in any order: answered in id order.
-	return { device: from, sessions: sessions.sort() };
+	// Sync state no upload reads afterwards (the server store's: the new Pi uploads under its own device; every store's
+	// without a target chosen) goes outside the new Pi, gone with the restore.
+	const scratch = await mkdtemp(join(tmpdir(), "p4-restore-"));
+	try {
+		// The server store first: the sessions' sync state goes under the target's id, which it holds.
+		await privateDirectory(join(dataDir, "server"));
+		const serverStore = join(dataDir, "server", "store.sqlite");
+		const pulled = await pull(
+			`${SERVER}${from}`,
+			remote,
+			serverStore,
+			new FileSyncStateStore(files, scratch),
+			context,
+		);
+		// Offered only with a published history, so an empty pull is a backup emptied meanwhile: no Pi to restore.
+		if (pulled === LOG_START) {
+			throw new RestoreRefused(`p4: the backup of device ${from} holds nothing`, devicesIn(stores));
+		}
+		const target = targetIdIn(serverStore);
+		const sessions: string[] = [];
+		await inTurns(candidates(stores), async (session) => {
+			if (lastSlot(await remote.list(session, context))?.device !== from) return;
+			const dir = join(dataDir, "workers", session);
+			await privateDirectory(dir);
+			// Without a target chosen at backup time no bookmark is kept: the first upload sends each store whole.
+			const state = target === undefined ? scratch : bookmarksOf(dir, target);
+			await pull(session, remote, join(dir, "store.sqlite"), new FileSyncStateStore(files, state), context);
+			sessions.push(session);
+		});
+		// Pulled at once, so finished in any order: answered in id order.
+		return { device: from, sessions: sessions.sort() };
+	} finally {
+		await rm(scratch, { recursive: true, force: true });
+	}
 }
 
 /** A Pi's server store at a target is `server-<device>`. */
