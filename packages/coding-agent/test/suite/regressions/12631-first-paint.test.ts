@@ -261,19 +261,25 @@ describe("extension editor and footer before first paint", () => {
 
 	it("keeps reload blocker even when session_start replaces editor", async () => {
 		const blocker = Promise.withResolvers();
+		const replacementDone = Promise.withResolvers();
 		const { mode, state, terminal } = await createMode([
 			(pi) => {
 				pi.registerEditor((tui, theme, keys) => new NamedEditor(tui, theme, keys));
-				pi.on("session_start", async (_ev, ctx) => {
-					if (ctx.reason !== "reload") return;
+				pi.on("session_start", async (ev, ctx) => {
+					if (ev.reason !== "reload") return;
 					ctx.ui.setEditorComponent((t, th, k) => new NamedEditor(t, th, k));
-					await blocker.promise;
+					replacementDone.resolve(void 0);
+					try {
+						await blocker.promise;
+					} finally {
+					}
 				});
 			},
 		]);
 		await mode.init();
 		const reloadDone = state.handleReloadCommand();
-		await vi.waitFor(() => expect(terminal.viewport.join("\n")).toContain("Reloading"));
+		await replacementDone.promise;
+		await vi.waitFor(() => expect(terminal.getViewport().join("\n")).toContain("Reloading"));
 		blocker.resolve(void 0);
 		await reloadDone;
 		state.ui.renderNow();
