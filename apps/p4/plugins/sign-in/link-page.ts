@@ -1,10 +1,11 @@
 // A sign-in link's page (the owner link's and invite links'): its script posts the token from the URL's fragment (never
-// sent to a server by the browser itself) to the provider's route, keeps the sign-in token it answers in `localStorage`
-// (origin-scoped: scheme, host and port; no cookie) and opens the place it answers. An invite link's page asks a
-// newcomer their name first, when the route answers that it asks. The page is plain HTML before any sign-in (no page
-// bundle), so it links the page's own stylesheets (its fonts and the brand's tokens, the stable files every page of p4
-// links) and the provider's `link.css` (`linkStylesheet`), which sets it in Elanor's tokens: the CSP allows
-// stylesheets only from the origin, no inline style.
+// sent to a server by the browser itself) to the provider's route, with the browser's own sign-in token as a bearer
+// token when it keeps one, keeps the sign-in token it answers in `localStorage` (origin-scoped: scheme, host and port;
+// no cookie) and opens the place it answers. An invite link's page asks a newcomer their name first, when the route
+// answers that it asks. The page is plain HTML before any sign-in (no page bundle), so it links the page's own
+// stylesheets (its fonts and the brand's tokens, the stable files every page of p4 links) and the provider's `link.css`
+// (`linkStylesheet`), which sets it in Elanor's tokens: the CSP allows stylesheets only from the origin, no inline
+// style.
 
 import { SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
 import type { HttpResponse, HttpRoute } from "@earendil-works/p4/v1/server";
@@ -16,7 +17,7 @@ const STORAGE = JSON.stringify(SIGN_IN_STORAGE);
 
 /**
  * The owner link's page at `path`: its script (the response's nonce) posts the fragment's token there, keeps the
- * sign-in token the answer brings and opens the place the answer names.
+ * sign-in token the answer brings (none for an owner signed in already) and opens the place the answer names.
  */
 export function linkPage(path: string, nonce: string): string {
 	return page(nonce, `<p id=status>${messages("signingIn")}</p>`, [
@@ -29,10 +30,10 @@ export function linkPage(path: string, nonce: string): string {
 }
 
 /**
- * An invite link's page at `path`: as `linkPage`, with the browser's own sign-in token as a bearer token when it keeps
- * one (an invite link puts a person signed in already in as themself). When the answer asks for a name (a newcomer),
- * it shows "Your name", offering the inviter's note, and posts the token again with the name typed, trimmed. A refusal
- * (403 with its reason) is worded by its reason; any other failure says to try again.
+ * An invite link's page at `path`: as `linkPage` (an invite link puts a person signed in already in as themself). When
+ * the answer asks for a name (a newcomer), it shows "Your name", offering the inviter's note, and posts the token again
+ * with the name typed, trimmed. A refusal (403 with its reason) is worded by its reason; any other failure says to try
+ * again.
  */
 export function inviteLinkPage(path: string, nonce: string): string {
 	const body = [
@@ -46,8 +47,6 @@ export function inviteLinkPage(path: string, nonce: string): string {
 	].join("\n");
 	return page(nonce, body, [
 		...prelude(path),
-		`const kept = localStorage.getItem(${STORAGE});`,
-		"if (kept) headers.authorization = 'Bearer ' + kept;",
 		"const form = document.getElementById('join');",
 		"const name = document.getElementById('name');",
 		`const done = (answer) => { if (answer?.token) localStorage.setItem(${STORAGE}, answer.token);`,
@@ -113,12 +112,17 @@ function page(nonce: string, body: string, script: readonly string[]): string {
 	].join("\n");
 }
 
-/** The script's start: the fragment's token read and dropped from the address, `status`, `headers` and `post`. */
+/**
+ * The script's start: the fragment's token read and dropped from the address, `status`, `headers` (with the browser's
+ * own sign-in token as a bearer token when it keeps one) and `post`.
+ */
 function prelude(path: string): string[] {
 	return [
 		"const token = location.hash.slice(1); history.replaceState(null, '', location.pathname);",
 		"const status = document.getElementById('status');",
 		"const headers = { 'content-type': 'application/json' };",
+		`const kept = localStorage.getItem(${STORAGE});`,
+		"if (kept) headers.authorization = 'Bearer ' + kept;",
 		`const post = (body) => fetch(${JSON.stringify(path)}, { method: 'POST', headers, body: JSON.stringify(body) })`,
 		// A refusal is a 403 that may say why (an invite's reason): read as JSON when it is.
 		"  .then((r) => r.ok || r.status === 403 ? r.json().catch(() => undefined) : undefined, () => undefined);",

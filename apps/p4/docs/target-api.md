@@ -2260,7 +2260,10 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   `/_p4/sign-in/<name>/` (a base path, as `/_p4/sign-out` is), public. The `owner`
   provider is built in: `p4` asks the server for a one-time owner link (10 minutes, a fresh one drops the previous)
   over the data directory's socket, which any process of the owner's OS user may ask (a stated non-goal: Pi trusts
-  that user); the link's page posts the fragment's token, which never reaches a server log.
+  that user); the link's page posts the fragment's token, which never reaches a server log, with the browser's own
+  sign-in as a bearer token when it keeps one: a link that is not valid (used up, expired) opens Pi for a browser
+  signed in as the owner already, which keeps its sign-in (the owner who opens the link again finds Pi, not a
+  refusal), and refuses anyone else; a valid link is used up whoever posts it, as at a first use.
 
 ---
 
