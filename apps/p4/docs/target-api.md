@@ -1086,9 +1086,10 @@ places the expansions after the said text; pages draw chips from the data, never
   `admitBySessionAccess` (`send` gives `check`; a person's only), answers per mention `readable` or `unavailable` from
   each type's `available` (a type the worker doesn't have, or a subject its schema refuses: `unavailable`). The
   session's composer holds it beside the feed it holds already, so a check never starts a worker. It asks 300 ms after
-  its set of mention chips changed, about the subjects it has no answer for yet (the answers are kept by subject for
-  the composer's life: a fifth chip costs one thing opened, not five; typing asks nothing), and about every chip again
-  when it gets the focus from outside or its `check` arrives or changes (a grant may have changed meanwhile).
+  its set of mention chips changed, about the subjects it has no answer for yet (the answers are kept by subject while
+  the subject is in the draft: a fifth chip costs one thing opened, not five; typing asks nothing; a chip deleted or the
+  draft sent drops its answer, so the next draft asks again), and about every chip again when it gets the focus from
+  outside or its `check` arrives or changes (a grant may have changed meanwhile). The send checks again on the worker.
 - **The feed** (section 9) sends each expansion block as an empty text block in its place (committed entries, earlier
   pages, the inbox): a page draws chips, never expansions, and a window of inputs carries none of their text.
 

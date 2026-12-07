@@ -3,10 +3,11 @@
 // changes (`Mentions.check` on the session's worker: a restored draft is checked once the hold is live), the composer
 // asks `check` about its first `MENTIONS_MAX` mention chips (a send refuses more; `check` takes no more) and marks those
 // answered `unavailable`; it also keeps which chips the last answer covered (`checked`: a chip shows it, so a test
-// waits for the answer, not for time). The answers are kept by subject for the composer's life: a changed set of chips
-// asks only about the subjects it has no answer for (a check opens each thing on the worker: a draft's fifth chip costs
-// one, not five), while the focus from outside and a new `check` ask about every chip again and replace them (a grant
-// may have changed meanwhile). An answer to an older ask is dropped; a failed ask keeps the marks and the answers as
+// waits for the answer, not for time). The answers are kept by subject while the subject is in the draft: a changed set
+// of chips asks only about the subjects it has no answer for (a check opens each thing on the worker: a draft's fifth
+// chip costs one, not five), and a subject that leaves the draft (its chip deleted, the draft sent) loses its answer, so
+// the next draft asks again; the focus from outside and a new `check` ask about every chip again and replace them (a
+// grant may have changed meanwhile). An answer to an older ask is dropped; a failed ask keeps the marks and the answers as
 // they were (a recheck cut short by a newer ask is owed: the next ask asks about every chip). No `check`: nothing is
 // asked, nothing marked.
 
@@ -45,7 +46,7 @@ const NONE: Marks = { unavailable: new Set(), checked: new Set() };
 export function mentionMarks(checkOf: () => Check | undefined): MentionMarks {
 	let marked: Marks = NONE;
 	let chips: readonly MentionChip[] = [];
-	/** The answers by subject (`subjectKey`), for the composer's life. */
+	/** The answers by subject (`subjectKey`), of the subjects in the draft's checked chips only. */
 	let known: ReadonlyMap<string, MentionAvailability> = new Map();
 	/** Whether the next ask asks about every chip (a recheck not answered yet). */
 	let everyChip = false;
@@ -56,6 +57,12 @@ export function mentionMarks(checkOf: () => Check | undefined): MentionMarks {
 		if (same(next.unavailable, marked.unavailable) && same(next.checked, marked.checked)) return;
 		marked = next;
 		for (const changed of subscribers) changed();
+	};
+	/** Keeps only the answers of subjects among the draft's first `MENTIONS_MAX` chips (one sent: none). */
+	const keep = () => {
+		const kept = new Set(chips.slice(0, MENTIONS_MAX).map(subjectKey));
+		if ([...known.keys()].every((key) => kept.has(key))) return;
+		known = new Map([...known].filter(([key]) => kept.has(key)));
 	};
 	/** The marks of chips `asked` from the answers known. */
 	const show = (asked: readonly MentionChip[]) =>
@@ -91,6 +98,8 @@ export function mentionMarks(checkOf: () => Check | undefined): MentionMarks {
 				const next = new Map(all ? [] : known);
 				for (const [index, key] of [...questions.keys()].entries()) next.set(key, answers[index]!);
 				known = next;
+				// A chip that left the draft while it was asked about keeps no answer.
+				keep();
 				if (all) everyChip = false;
 				show(asked);
 			},
@@ -115,6 +124,8 @@ export function mentionMarks(checkOf: () => Check | undefined): MentionMarks {
 			const same = now.length === chips.length && now.every((chip, index) => chip.id === chips[index]!.id);
 			chips = now;
 			if (same) return;
+			// A subject that left the draft (a chip deleted, the draft sent) is asked about again when it comes back.
+			keep();
 			clearTimeout(timer);
 			timer = setTimeout(ask, CHECK_PAUSE_MS);
 		},

@@ -1,12 +1,13 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the mentions plugin's rules (ERNDL-1496, ERNDL-1547): a
 // mention the agents can't open carries no id; the check opens the thing as the agents, a refusal is no error; the
 // session's own agent from its workspace; the composer asks per subject without an answer, a recheck about every chip
-// and owed when cut short; a notebook's expansion says what it left; the input's mention count bound; each mention's
-// share of the input's bytes, the blocks' own text counted; a type's error gives a fixed reason, its forbidden
-// unavailable; a subject nothing checked is not stored; no lines left keeps nothing; the composer's check is a
-// person's; the feed empties the expansions; on the page, obsolete reports are dropped, a late check rechecks, a
-// draft's subject is checked, the groups keep their fixed order, the things list is split once, punctuation matches no
-// words. Run by hand (through `heavy.sh test`), not by `npm test`:
+// and owed when cut short, an answer dropped with its subject's leaving the draft; Things here without a thing hidden
+// here; a notebook's expansion says what it left; the input's mention count bound; each mention's share of the input's
+// bytes, the blocks' own text counted; a type's error gives a fixed reason, its forbidden unavailable; a subject
+// nothing checked is not stored; no lines left keeps nothing; the composer's check is a person's; the feed empties the
+// expansions; on the page, obsolete reports are dropped, a late check rechecks, a draft's subject is checked, the
+// groups keep their fixed order, the things list is split once, punctuation matches no words. Run by hand (through
+// `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/mentions/test/mutations.ts
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -74,6 +75,22 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "const all = everyChip;\n\t\teveryChip = false;",
 		tests: MARKS,
 		fails: "the cut-short recheck is owed",
+	},
+	{
+		rule: "the composer drops the answers of subjects that leave the draft (a chip deleted, the draft sent)",
+		file: "plugins/transcript/mention-marks.ts",
+		find: "if (same) return;\n\t\t\t// A subject that left the draft (a chip deleted, the draft sent) is asked about again when it comes back.\n\t\t\tkeep();",
+		replace: "if (same) return;",
+		tests: MARKS,
+		fails: "a deleted chip's subject asked again",
+	},
+	{
+		rule: "Things here leaves out a thing hidden here (a Hide holder's row of it)",
+		file: `${M}/things-web.ts`,
+		find: 'if (!row.letIn || row.hidden || row.name === "") continue;',
+		replace: 'if (!row.letIn || row.name === "") continue;',
+		tests: [`${M}/test/things-web.test.ts`],
+		fails: "a thing hidden here is not offered",
 	},
 	{
 		rule: "a mentioned notebook says what it left past its first page",

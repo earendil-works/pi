@@ -2724,5 +2724,5 @@ builds it.
        Structured inputs: mentions that expand](https://linear.app/earendil/issue/ERNDL-1496)): a thing's mention is
        checked and expanded as the agents by opening the thing for the call (`getThing`), as a tool opens it, so a
        mention reads exactly what a tool could; nothing is held for a mentionable kind (no `holdKind`); a kind's own
-       expansion gets the call's reference. The composer asks only about the mentions it has no answer for yet, and
-       about every one again on focus.
+       expansion gets the call's reference. The composer asks only about the mentions in its draft it has no answer for
+       yet (an answer goes with its mention's leaving the draft, a sent draft's too), and about every one again on focus.

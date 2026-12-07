@@ -4,7 +4,8 @@
 // `MENTIONS_MAX` chips are asked about; no `check` marks nothing, and a `check` that arrives later asks at `recheck`;
 // a closed composer asks nothing more. The answers are kept by subject: a changed set asks only about the subjects with
 // no answer (one question for two chips of one subject); a recheck asks about every chip and replaces them, and one cut
-// short by a newer ask is owed to the next.
+// short by a newer ask is owed to the next; a subject that leaves the draft (a chip deleted, the draft sent) loses its
+// answer, so it is asked about again when it comes back.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
@@ -161,6 +162,31 @@ describe("the composer's mention marks", () => {
 		marks.track([chip("a"), chip("b"), chip("c"), chip("d")]);
 		mock.timers.tick(CHECK_PAUSE_MS);
 		assert.equal(asks[3]!.asked.length, 1, "paid: the next change asks only about the new chip");
+		marks.close();
+	});
+
+	it("drop the answers of subjects that leave the draft: the next draft asks again", async () => {
+		const marks = mentionMarks(() => check);
+		marks.track([chip("plan"), chip("other")]);
+		mock.timers.tick(CHECK_PAUSE_MS);
+		asks[0]!.answer(["readable", "readable"]);
+		await settled();
+		// A chip deleted: its subject's answer goes, with no ask needed for the rest.
+		marks.track([chip("plan")]);
+		mock.timers.tick(CHECK_PAUSE_MS);
+		assert.equal(asks.length, 1, "the chips left have their answers");
+		marks.track([chip("plan"), { ...chip("other"), id: "other-again" }]);
+		mock.timers.tick(CHECK_PAUSE_MS);
+		assert.deepEqual(asks[1]?.asked, [{ id: "other", readable: true }], "a deleted chip's subject asked again");
+		asks[1]!.answer(["readable"]);
+		await settled();
+		// Enter sends: the field empties, the composer stays and keeps the focus.
+		marks.track([]);
+		mock.timers.tick(CHECK_PAUSE_MS);
+		assert.equal(marks.read().unavailable.size + marks.read().checked.size, 0, "an empty draft marks nothing");
+		marks.track([{ ...chip("plan"), id: "next-draft" }]);
+		mock.timers.tick(CHECK_PAUSE_MS);
+		assert.equal(asks.length, 3, "a sent draft's subject is asked about again in the next draft");
 		marks.close();
 	});
 
