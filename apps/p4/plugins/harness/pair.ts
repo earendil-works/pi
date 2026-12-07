@@ -1,15 +1,17 @@
 // Which holding the harness gives the parts (target §6, "The pair's transitions"): the holding publishes its
 // `Workspace` and agent thing references (the pair) only once both are live, and no part, kind tool or effect is ever
-// given a pair that isn't. The harness applies the newest published holding whose pair is live; while none is (a
-// sessions plugin's reload: its successor publishes nothing yet, or no plugin gives one for a moment), it keeps the
-// holding it applied last for as long as that one's pair stays usable, and withdraws everything once it isn't. A pair
-// stays usable while it is live, and while it is only `loading` (a things plugin's reload on the server, a link coming
-// back) for at most `LOADING_MS`, so a run already going keeps its model and tools across a moment's blip; it is gone
-// at once when a reference of it is denied, failed or ended (the old holding released it, after a hand-over's
-// `HAND_OVER_MS` or at once when the plugin went for good). So a hand-over is told from a removal by what the old
-// holding does with its references, never by a registry value seen in between. `AppliedHolding` follows the states of
-// the pairs it decides from (a released reference ends its watch rather than sending a value: the watch's end counts
-// as a change too) and tells the harness of each change, and of a loading bound passing.
+// given a pair that isn't, but for a kept give within the loading bound below: while its pair is only `loading`, its
+// `again` may call its part again and an effect pending may start with that pair. The harness applies the newest
+// published holding whose pair is live; while none is (a sessions plugin's reload: its successor publishes nothing
+// yet, or no plugin gives one for a moment), it keeps the holding it applied last for as long as that one's pair
+// stays usable, and withdraws everything once it isn't. A pair stays usable while it is live, and while it is only
+// `loading` (a things plugin's reload on the server, a link coming back) for at most `LOADING_MS`, so a run already
+// going keeps its model and tools across a moment's blip; it is gone at once when a reference of it is denied, failed
+// or ended (the old holding released it, after a hand-over's `HAND_OVER_MS` or at once when the plugin went for
+// good). So a hand-over is told from a removal by what the old holding does with its references, never by a registry
+// value seen in between. `AppliedHolding` follows the states of the pairs it decides from (a released reference ends
+// its watch rather than sending a value: the watch's end counts as a change too) and tells the harness of each
+// change, and of a loading bound passing.
 
 import type { Context, NativeWatchable } from "@earendil-works/p4/v1";
 import type { Holding } from "@earendil-works/p4/v1/worker";
