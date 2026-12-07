@@ -33,6 +33,7 @@ import type { InterfaceRef } from "./interface-ref.ts";
 import type { AnyKind, IdOf, IdOfEither } from "./kind.ts";
 
 export {
+	type ExactPart,
 	type HeldKind,
 	HeldKinds,
 	holdKind,

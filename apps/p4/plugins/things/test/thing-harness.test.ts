@@ -89,6 +89,17 @@ describe("a kind's harness part", () => {
 		assert.deepEqual(errors, []);
 	});
 
+	it("refuses a part answering a field a part has not, a dropped `namespace` included (types)", () => {
+		const declare = (self: Parameters<typeof thingHarness>[0]) => {
+			// @ts-expect-error `namespace` is no field of a part (its kind's namespace is the harness's, from `description`).
+			thingHarness(self, Board, () => ({ namespace: { name: "board", description: "Boards." } }));
+			// @ts-expect-error neither in one branch of a part's answer.
+			thingHarness(self, Board, (things) => (things.length > 0 ? { description: "Boards.", tool: [] } : {}));
+			thingHarness(self, Board, () => ({ description: "Boards.", tools: [] }));
+		};
+		assert.equal(typeof declare, "function");
+	});
+
 	it("registers a kind without a part, with its data and version chain", async () => {
 		const facet = defineFacet((_host, self) => thingHarness(self, Remote));
 		const worker = await workerHost([{ name: "test-remote", facet }]);

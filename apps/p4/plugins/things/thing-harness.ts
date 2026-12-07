@@ -84,23 +84,31 @@ export function interfaceSlot(name: string, plugin: string): string {
 }
 
 /**
+ * What a part's function answers: a `HarnessPart` naming no field `HarnessPart` lacks (each such key typed `never`), so
+ * a field the API dropped or misspelled (a part's old `namespace`) is a type error, which a callback's inferred return
+ * type is not checked for otherwise (`P` is that return type, so it is left unconstrained: a constraint would fall back
+ * to `HarnessPart` itself for an answer naming no field of it).
+ */
+export type ExactPart<P> = P & HarnessPart & Record<Exclude<keyof P, keyof HarnessPart>, never>;
+
+/**
  * Registers `Kind` on this worker and, with `part`, gives the agent what the things of the kind it holds give: `part`
  * is called with every held thing of the kind, nearest last (by depth, then id), and the session's objects, again
  * whenever that list, a grant or the objects change, and also with none.
  */
-export function thingHarness<K extends AnyKind>(
+export function thingHarness<K extends AnyKind, P>(
 	self: FacetSelf,
 	Kind: K,
-	part?: (things: readonly HeldThing<K>[], objects: SessionObjects) => HarnessPart,
+	part?: (things: readonly HeldThing<K>[], objects: SessionObjects) => ExactPart<P>,
 ): void;
 /**
  * Gives the agent what the things implementing `Interface` it holds give, whatever their kind: `part` is called with
  * each held as `Interface` (its binding selected for this interface version), as a kind's part is.
  */
-export function thingHarness<I extends ThingInterface>(
+export function thingHarness<I extends ThingInterface, P>(
 	self: FacetSelf,
 	Interface: I,
-	part: (things: readonly InterfaceHeld<I>[], objects: SessionObjects) => HarnessPart,
+	part: (things: readonly InterfaceHeld<I>[], objects: SessionObjects) => ExactPart<P>,
 ): void;
 export function thingHarness(
 	self: FacetSelf,

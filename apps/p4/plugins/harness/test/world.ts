@@ -43,6 +43,7 @@ import {
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
+	type ExactPart,
 	fauxProvider,
 	type HarnessPart,
 	type HeldThing,
@@ -360,10 +361,10 @@ export async function pairOf(
 }
 
 /** The part functions a test kind's facet registers, for the facets the world loads. */
-export function partFacet<K extends ThingKind>(
+export function partFacet<K extends ThingKind, P>(
 	name: string,
 	Kind: K,
-	part: (things: readonly HeldThing<K>[], objects: SessionObjects) => HarnessPart,
+	part: (things: readonly HeldThing<K>[], objects: SessionObjects) => ExactPart<P>,
 ): PluginFacet<P4Principal> {
 	return { name, facet: defineFacet((_host, self) => thingHarness(self, Kind, part)) };
 }

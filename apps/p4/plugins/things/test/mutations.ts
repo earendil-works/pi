@@ -4704,6 +4704,14 @@ const MUTATIONS: readonly Mutation[] = [
 	...REVIEW_1503,
 	...MAKING_4A,
 	...SHARE,
+	{
+		rule: "ERNDL-1547: a part answering a field a part has not is a type error",
+		file: `${T}/thing-harness.ts`,
+		find: "export type ExactPart<P> = P & HarnessPart & Record<Exclude<keyof P, keyof HarnessPart>, never>;",
+		replace: "export type ExactPart<P> = P & HarnessPart;",
+		tests: [`${T}/test/thing-harness.test.ts`],
+		types: true,
+	},
 ];
 
 await mutate(MUTATIONS);
