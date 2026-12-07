@@ -1,9 +1,8 @@
-// Things-owned secret records: writer fencing, pending-write recovery and final association with Pi's fixed vault.
+// Things-owned secret records: pending-write recovery and final association with Pi's fixed vault.
 
 import {
 	type FacetHost,
 	invalid,
-	ne,
 	type P4Principal,
 	query,
 	type Static,
@@ -11,21 +10,19 @@ import {
 	type Tx,
 } from "@earendil-works/p4/v1";
 import {
-	type PendingSecretRow,
 	type SecretCommitResult,
 	SecretRecords,
 	type SecretReserveResult,
-	type SecretWriteArgs,
+	type ThingSecretRow,
 	ThingsStore,
 } from "./contract.server.ts";
 import { NOT_ARCHIVED, PendingSecrets, type Tables } from "./tables.ts";
 
-type PendingSecret = Static<typeof PendingSecretRow>;
-type SecretWrite = Static<typeof SecretWriteArgs>;
+type SecretBinding = Static<typeof ThingSecretRow>;
 type CommitResult = Static<typeof SecretCommitResult>;
 type ReserveResult = Static<typeof SecretReserveResult>;
 type ThingSecretPhase = "live" | "making" | "none";
-type ThingSecretTables = Pick<Tables, "things" | "secrets" | "pendingSecrets" | "secretWriter">;
+type ThingSecretTables = Pick<Tables, "things" | "secrets" | "pendingSecrets">;
 
 /** Serves the Things-owned record facade on `host`. */
 export function serveSecretRecords(host: FacetHost<P4Principal>): void {
@@ -33,12 +30,10 @@ export function serveSecretRecords(host: FacetHost<P4Principal>): void {
 		const store = self.get(ThingsStore, {});
 		return {
 			secrets: store.secrets,
-			beginWrites: (args, ctx) => store.beginSecretWrites(args, ctx),
 			checkOwner: (args, ctx) => store.checkSecretOwner(args, ctx),
 			reserve: (args, ctx) => store.reserveSecret(args, ctx),
 			commit: (args, ctx) => store.commitSecret(args, ctx),
-			claimPending: (args, ctx) => store.claimPendingSecret(args, ctx),
-			settlePending: (args, ctx) => store.settlePendingSecret(args, ctx),
+			pending: (args, ctx) => store.pendingSecret(args, ctx),
 			cancelPending: (args, ctx) => store.cancelPendingSecret(args, ctx),
 			isBound: (args, ctx) => store.secretIsBound(args, ctx),
 			remove: (args, ctx) => store.removeSecret(args, ctx),
@@ -46,9 +41,7 @@ export function serveSecretRecords(host: FacetHost<P4Principal>): void {
 	});
 }
 
-const WRITER_ROW = "current";
-
-/** Fences writers and moves secret metadata from pending to committed over one store object's tables. */
+/** Moves secret metadata from pending to committed over one store object's tables. */
 export class SecretRecordWrites {
 	readonly #tables: ThingSecretTables;
 	readonly #makingThingKind: (thing: ThingId) => string | undefined;
@@ -58,25 +51,14 @@ export class SecretRecordWrites {
 		this.#makingThingKind = makingThingKind;
 	}
 
-	/** Makes `writer` current so older Secrets objects can neither reserve nor commit another write. */
-	async beginWrites(tx: Tx, writer: string): Promise<null> {
-		if ((await tx.get(this.#tables.secretWriter, { row: WRITER_ROW })) === undefined) {
-			tx.put(this.#tables.secretWriter, { row: WRITER_ROW, writer });
-		} else {
-			tx.update(this.#tables.secretWriter, { row: WRITER_ROW }, { writer });
-		}
-		return null;
-	}
-
 	/** Refuses unless `thing` is a live ordinary Thing or its ordinary make is still pending. */
 	async checkOwner(tx: Tx, thing: ThingId): Promise<null> {
 		if ((await this.#thingPhase(tx, thing)) === "none") throw invalid("args", "things: no secret Thing");
 		return null;
 	}
 
-	/** Persists one current writer's pending metadata before it writes ciphertext. */
-	async reserve(tx: Tx, write: SecretWrite): Promise<ReserveResult> {
-		if (!(await this.#isCurrent(tx, write.writer))) return CHANGED;
+	/** Persists pending metadata before Secrets writes ciphertext. */
+	async reserve(tx: Tx, write: SecretBinding): Promise<ReserveResult> {
 		const thingPhase = await this.#thingPhase(tx, write.thing);
 		if (thingPhase === "none") return CHANGED;
 		if (
@@ -91,57 +73,35 @@ export class SecretRecordWrites {
 	}
 
 	/** Atomically promotes one exact pending write to its final record while its owner remains eligible. */
-	async commit(tx: Tx, write: SecretWrite): Promise<CommitResult> {
-		if (!(await this.#isCurrent(tx, write.writer))) return CHANGED;
+	async commit(tx: Tx, write: SecretBinding): Promise<CommitResult> {
 		const pending = await tx.get(this.#tables.pendingSecrets, { token: write.token });
-		if (pending === undefined || !sameWrite(pending, write)) return CHANGED;
+		if (pending === undefined || !sameBinding(pending, write)) return CHANGED;
 		const thingPhase = await this.#thingPhase(tx, write.thing);
 		if (thingPhase === "none") return CHANGED;
 		if ((await tx.get(this.#tables.secrets, { token: write.token })) !== undefined) return COLLISION;
 		this.#checkMaking(tx, write.thing, thingPhase);
 		tx.delete(this.#tables.pendingSecrets, { token: write.token });
-		tx.put(this.#tables.secrets, {
-			token: write.token,
-			thing: write.thing,
-			vault: write.vault,
-		});
+		tx.put(this.#tables.secrets, write);
 		return { kind: "committed" };
 	}
 
-	/** Claims one older writer's pending metadata before startup recovery touches its ciphertext. */
-	async claimPending(tx: Tx, writer: string): Promise<PendingSecret | null> {
-		if (!(await this.#isCurrent(tx, writer))) return null;
-		const older = query(PendingSecrets)
-			.where((row) => ne(row.writer, writer))
-			.orderBy((row) => row.token, "asc");
-		for await (const pending of tx.rows(this.#tables.pendingSecrets, older)) {
-			tx.update(this.#tables.pendingSecrets, { token: pending.token }, { writer });
-			return { ...pending, writer };
-		}
+	/** Reads the first pending write; startup recovery releases it before reading the next. */
+	async pending(tx: Tx): Promise<SecretBinding | null> {
+		for await (const pending of tx.rows(this.#tables.pendingSecrets, query(PendingSecrets))) return pending;
 		return null;
 	}
 
-	/** Releases one claimed pending write after its encrypted value is absent. */
-	async settlePending(tx: Tx, write: SecretWrite): Promise<null> {
-		if (!(await this.#isCurrent(tx, write.writer))) return null;
+	/** Releases one exact reservation. */
+	async cancelPending(tx: Tx, write: SecretBinding): Promise<null> {
 		const pending = await tx.get(this.#tables.pendingSecrets, { token: write.token });
-		if (pending !== undefined && sameWrite(pending, write)) {
-			tx.delete(this.#tables.pendingSecrets, { token: write.token });
-		}
-		return null;
-	}
-
-	/** Cancels one exact reservation still owned by its writer. */
-	async cancelPending(tx: Tx, write: SecretWrite): Promise<null> {
-		const pending = await tx.get(this.#tables.pendingSecrets, { token: write.token });
-		if (pending !== undefined && sameWrite(pending, write)) {
+		if (pending !== undefined && sameBinding(pending, write)) {
 			tx.delete(this.#tables.pendingSecrets, { token: write.token });
 		}
 		return null;
 	}
 
 	/** Whether this Thing and encrypted-value row exactly match the bound secret. */
-	async isBound(tx: Tx, { thing, token, vault }: Pick<SecretWrite, "thing" | "token" | "vault">): Promise<boolean> {
+	async isBound(tx: Tx, { thing, token, vault }: SecretBinding): Promise<boolean> {
 		const row = await tx.get(this.#tables.secrets, { token });
 		return row?.thing === thing && row.vault === vault;
 	}
@@ -151,10 +111,6 @@ export class SecretRecordWrites {
 		const row = await tx.get(this.#tables.secrets, { token });
 		if (row?.thing === thing) tx.delete(this.#tables.secrets, { token });
 		return null;
-	}
-
-	async #isCurrent(tx: Tx, writer: string): Promise<boolean> {
-		return (await tx.get(this.#tables.secretWriter, { row: WRITER_ROW }))?.writer === writer;
 	}
 
 	#checkMaking(tx: Tx, thing: ThingId, phase: ThingSecretPhase): void {
@@ -190,6 +146,6 @@ export function refusedSecretWrite(error: unknown): typeof CHANGED {
 	throw error;
 }
 
-function sameWrite(a: PendingSecret, b: SecretWrite): boolean {
-	return a.writer === b.writer && a.token === b.token && a.thing === b.thing && a.vault === b.vault;
+function sameBinding(a: SecretBinding, b: SecretBinding): boolean {
+	return a.thing === b.thing && a.vault === b.vault;
 }

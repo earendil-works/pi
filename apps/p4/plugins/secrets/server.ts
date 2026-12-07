@@ -1,6 +1,5 @@
 // The secrets plugin's server facet: server-only value operations, VaultV1's owner and the built-in file vault's key custody.
 
-import { randomUUID } from "node:crypto";
 import {
 	BACKGROUND_CONTEXT,
 	type Context,
@@ -69,12 +68,10 @@ export default defineFacet((host) => {
 		const values = self.get(EncryptedValueStore, {});
 		return {
 			secrets: records.secrets,
-			beginWrites: (args, ctx) => records.beginWrites(args, ctx),
 			checkOwner: (args, ctx) => records.checkOwner(args, ctx),
 			reserve: (args, ctx) => records.reserve(args, ctx),
 			commit: (args, ctx) => records.commit(args, ctx),
-			claimPending: (args, ctx) => records.claimPending(args, ctx),
-			settlePending: (args, ctx) => records.settlePending(args, ctx),
+			pending: (args, ctx) => records.pending(args, ctx),
 			cancelPending: (args, ctx) => records.cancelPending(args, ctx),
 			isBound: (args, ctx) => records.isBound(args, ctx),
 			remove: (args, ctx) => records.remove(args, ctx),
@@ -92,14 +89,13 @@ export default defineFacet((host) => {
 			const runtime = self.registry(ServerRuntime);
 			const custodian = new FileVaultCustodian(() => runtime.value.dataDir);
 			const fileVault = self.get(OneThing, { kind: FileVaultKind.name });
-			const writer = randomUUID();
 			self.open(
-				(ctx) => activateWrites(things, values, writer, ctx),
+				(ctx) => recoverWrites(things, values, ctx),
 				() => {},
 			);
 			return {
 				put: ({ thing, value }, context) =>
-					put(things, values, custodian, () => fileVault.thing.value, writer, thing, value, context),
+					put(things, values, custodian, () => fileVault.thing.value, thing, value, context),
 				get: async ({ thing, token }, context) => {
 					const binding = await requiredBinding(things, thing, token, context);
 					const row = await requiredRow(values, binding, context);
@@ -114,7 +110,7 @@ export default defineFacet((host) => {
 				replace: async ({ thing, token, value }, context) => {
 					const binding = await requiredBinding(things, thing, token, context);
 					await requiredRow(values, binding, context);
-					const row = await encryptForVault(custodian, valueBinding(binding), value, context);
+					const row = await encryptForVault(custodian, binding, value, context);
 					return values.replace({ row }, context);
 				},
 				remove: async ({ thing, token }, context) => {
@@ -134,7 +130,6 @@ async function put(
 	values: ValueStore,
 	custodian: FileVaultCustodian,
 	fileVault: () => ThingId,
-	writer: string,
 	thing: ThingId,
 	value: Uint8Array,
 	context: Context,
@@ -144,7 +139,7 @@ async function put(
 		const vault = fileVault();
 		if (vault === "") throw secretError("vault-failed");
 		const token = newToken();
-		const pending = { writer, token, thing, vault };
+		const pending = { token, thing, vault };
 		// If reserve's reply is lost, leave any reservation for startup rather than cancel a colliding put.
 		const reserved = await things.reserve(pending, context);
 		if (reserved.kind !== "reserved") {
@@ -152,30 +147,29 @@ async function put(
 			throw secretError("vault-failed");
 		}
 		const cancel = () => things.cancelPending(pending, BACKGROUND_CONTEXT);
-		const discard = () => values.discard(valueBinding(pending), BACKGROUND_CONTEXT);
+		const discard = () => values.discard(pending, BACKGROUND_CONTEXT);
 		const abandon = async () => {
 			await discard().catch(() => {});
 			await cancel().catch(() => {});
 		};
 		let row: Awaited<ReturnType<typeof encryptForVault>>;
 		try {
-			row = await encryptForVault(custodian, valueBinding(pending), value, context);
+			row = await encryptForVault(custodian, pending, value, context);
 		} catch (error) {
 			await cancel().catch(() => {});
 			throw error;
 		}
 		let inserted: Awaited<ReturnType<typeof values.insert>>;
 		try {
-			inserted = await values.insert({ writer, row }, context);
+			inserted = await values.insert({ row }, context);
 		} catch (error) {
 			// Cancellation may hide a committed insert. The association guard cannot delete a different secret.
 			await abandon();
 			throw error;
 		}
-		if (inserted.kind !== "inserted") {
+		if (inserted.kind === "collision") {
 			await cancel().catch(() => {});
-			if (inserted.kind === "collision") continue;
-			throw secretError("vault-failed");
+			continue;
 		}
 		try {
 			const result = await things.commit(pending, context);
@@ -183,7 +177,7 @@ async function put(
 		} catch (error) {
 			// A cancelled delivery may hide a commit. Keep ciphertext if the read-behind itself is inconclusive.
 			try {
-				if (!(await things.isBound(valueBinding(pending), BACKGROUND_CONTEXT))) await abandon();
+				if (!(await things.isBound(pending, BACKGROUND_CONTEXT))) await abandon();
 			} catch {
 				// Startup recovery resolves the ambiguous pending or unreferenced row without risking committed ciphertext.
 			}
@@ -194,29 +188,20 @@ async function put(
 	throw secretError("vault-failed");
 }
 
-/** Fences older writers, then removes every pending write before this Secrets object goes live. */
-async function activateWrites(
-	things: ThingSecretStore,
-	values: ValueStore,
-	writer: string,
-	context: Context,
-): Promise<void> {
-	// Fence ciphertext insertion first: an older object cannot write after recovery finds no row to discard.
-	await values.beginWrites({ writer }, context);
-	await things.beginWrites({ writer }, context);
+/** Removes abandoned writes before going live; Chord has sealed any previous Secrets attempt. */
+async function recoverWrites(things: ThingSecretStore, values: ValueStore, context: Context): Promise<void> {
 	for (;;) {
-		const pending = await things.claimPending({ writer }, context);
+		const pending = await things.pending({}, context);
 		if (pending === null) break;
-		await values.discard(valueBinding(pending), context);
-		await things.settlePending(pending, context);
+		await values.discard(pending, context);
+		await things.cancelPending(pending, context);
 	}
 	let after: string | undefined;
 	for (;;) {
 		const page = await values.rows.all.page({}, RECOVERY_PAGE, context, after === undefined ? {} : { after });
-		for (const row of page.items) {
-			if (!(await things.isBound(valueBinding(row), context))) {
-				await values.discard(valueBinding(row), context);
-			}
+		for (const { token, thing, vault } of page.items) {
+			const binding = { token, thing, vault };
+			if (!(await things.isBound(binding, context))) await values.discard(binding, context);
 		}
 		if (page.next === undefined) return;
 		after = page.next;
@@ -237,7 +222,7 @@ async function requiredBinding(
 
 /** Reads only the encrypted value associated with the Things row. */
 async function requiredRow(values: ValueStore, binding: BoundValue, context: Context) {
-	const row = await values.read(valueBinding(binding), context).catch(() => {
+	const row = await values.read(binding, context).catch(() => {
 		throw secretError("access-denied");
 	});
 	if (row === null) throw secretError("item-missing");
@@ -292,11 +277,6 @@ async function bindingFor(things: ThingSecretStore, thing: ThingId, token: strin
 	return (await things.secrets.one.page({ token, thing }, 1, context)).items[0];
 }
 
-/** The encrypted-value store and Things record share these exact association fields. */
-function valueBinding({ token, thing, vault }: BoundValue) {
-	return { token, thing, vault };
-}
-
 /** Retires all values controlled by a Thing after its kind's `deleted` hook, without using the key custodian. */
 async function retireThingSecrets(
 	things: SecretRecordStore,
@@ -318,6 +298,6 @@ async function removeValue(
 	binding: BoundValue,
 	context: Context,
 ): Promise<void> {
-	await values.remove(valueBinding(binding), context);
+	await values.remove(binding, context);
 	await things.remove({ token: binding.token, thing: binding.thing }, context);
 }

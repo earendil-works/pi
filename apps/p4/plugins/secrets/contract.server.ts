@@ -6,7 +6,7 @@ import { secretsPlugin } from "./plugin.ts";
 /** The largest plaintext secret value accepted by the shared API. */
 export const MAX_SECRET_VALUE_BYTES = 64 * 1024;
 
-/** An opaque secret reference persisted by a feature plugin but interpreted only by Secrets. */
+/** An opaque random secret ID persisted by a feature plugin, never deliberately reused. */
 const SecretToken = str({ min: 1, max: 200 });
 
 /** Plaintext bytes accepted or returned only through the server API. */

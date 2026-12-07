@@ -496,6 +496,26 @@ describe("Secrets operations", () => {
 		const first = secrets.put({ thing, value: FIRST }, context);
 		try {
 			await pause.started;
+			const cancelled = new AbortController();
+			const reason = new Error("collision reply cancelled");
+			const reserve = SecretRecordWrites.prototype.reserve;
+			const gate = t.mock.method(
+				SecretRecordWrites.prototype,
+				"reserve",
+				async function (this: SecretRecordWrites, ...args: Parameters<typeof reserve>) {
+					const result = await reserve.apply(this, args);
+					if (result.kind === "collision") {
+						gate.mock.restore();
+						cancelled.abort(reason);
+					}
+					return result;
+				},
+			);
+			repeat = true;
+			await assert.rejects(
+				secrets.put({ thing, value: SECOND }, withAbortSignal(cancelled.signal, context)),
+				(error: unknown) => error === reason,
+			);
 			repeat = true;
 			const second = await secrets.put({ thing, value: SECOND }, context);
 			assert.equal(pendingSecretCount(running), 1, "a collision cancelled the first reservation");
@@ -517,6 +537,112 @@ describe("Secrets operations", () => {
 			await Promise.allSettled([first]);
 		}
 	});
+
+	for (const stage of ["reserve", "commit"] as const) {
+		it(`recovers a put paused in ${stage} when Secrets reloads`, async (t) => {
+			const { running, secrets, thing } = await setup(t);
+			const saved = await secrets.put({ thing, value: FIRST }, context);
+			const entered = Promise.withResolvers<void>();
+			const release = Promise.withResolvers<void>();
+			const { reserve, commit } = SecretRecordWrites.prototype;
+			const gate = t.mock.method(
+				SecretRecordWrites.prototype,
+				stage,
+				async function (this: SecretRecordWrites, ...args: Parameters<typeof reserve>) {
+					gate.mock.restore();
+					const result = await (stage === "reserve" ? reserve.apply(this, args) : commit.apply(this, args));
+					entered.resolve();
+					await release.promise;
+					return result;
+				},
+			);
+			const putting = secrets.put({ thing, value: SECOND }, context);
+			try {
+				await Promise.race([entered.promise, putting.then(() => assert.fail("put finished before the pause"))]);
+				const refused = assert.rejects(putting);
+				const reloading = running.reload(SECRETS.name, context);
+				void reloading.catch(() => {});
+				await refused;
+				// Release the transaction line only after the old call has ended.
+				release.resolve();
+				await reloading;
+				const next = await running.host.get(Secrets, {}, context, { readyTimeout: 30_000 });
+				await readValue(next, thing, saved, FIRST);
+				assert.equal(pendingSecretCount(running), 0);
+				assert.equal(encryptedValueCount(running), 1);
+				assert.equal(running.rows("secrets").length, 1);
+				const fresh = await next.put({ thing, value: SECOND }, context);
+				await readValue(next, thing, fresh, SECOND);
+				assert.equal(encryptedValueCount(running), 2);
+			} finally {
+				release.resolve();
+				await Promise.allSettled([putting]);
+			}
+		});
+	}
+
+	it("recovers on reload while the previous Secrets attempt still awaits a key", async (t) => {
+		const { running, probe, secrets, thing } = await setup(t);
+		const saved = await secrets.put({ thing, value: FIRST }, context);
+		const pause = probe.pauseNextActive();
+		const putting = secrets.put({ thing, value: SECOND }, context);
+		try {
+			await pause.started;
+			assert.equal(pendingSecretCount(running), 1);
+			const refused = assert.rejects(putting);
+			await running.reload(SECRETS.name, context);
+			await refused;
+			const next = await running.host.get(Secrets, {}, context, { readyTimeout: 30_000 });
+			await readValue(next, thing, saved, FIRST);
+			assert.equal(pendingSecretCount(running), 0, "reload left a pending secret");
+			assert.equal(encryptedValueCount(running), 1);
+			const fresh = await next.put({ thing, value: SECOND }, context);
+			const copies = probe.issued.length;
+			pause.release();
+			await eventually(() => probe.issued.length > copies && probe.issued.every(cleared), Boolean);
+			await readValue(next, thing, saved, FIRST);
+			await readValue(next, thing, fresh, SECOND);
+			assert.equal(pendingSecretCount(running), 0);
+			assert.equal(encryptedValueCount(running), 2);
+			assert.equal(running.rows("secrets").length, 2);
+		} finally {
+			pause.release();
+			await Promise.allSettled([putting]);
+		}
+	});
+
+	for (const stage of ["reserve", "insert"] as const) {
+		it(`recovers a lost ${stage} response after its SQLite commit`, async (t) => {
+			const { running, secrets, thing } = await setup(t);
+			const saved = await secrets.put({ thing, value: FIRST }, context);
+			const cancelled = new AbortController();
+			const reason = new Error("delivery cancelled after commit");
+			const exec = DatabaseSync.prototype.exec;
+			const gate = t.mock.method(DatabaseSync.prototype, "exec", function (this: DatabaseSync, sql: string) {
+				exec.call(this, sql);
+				if (
+					sql === "COMMIT" &&
+					pendingSecretCount(running) === 1 &&
+					encryptedValueCount(running) === (stage === "reserve" ? 1 : 2)
+				) {
+					gate.mock.restore();
+					cancelled.abort(reason);
+				}
+			});
+			await assert.rejects(
+				secrets.put({ thing, value: SECOND }, withAbortSignal(cancelled.signal, context)),
+				(error: unknown) => error === reason,
+			);
+			await running.reload(SECRETS.name, context);
+			const next = await running.host.get(Secrets, {}, context);
+			await readValue(next, thing, saved, FIRST);
+			assert.equal(pendingSecretCount(running), 0);
+			assert.equal(encryptedValueCount(running), 1);
+			assert.equal(running.rows("secrets").length, 1);
+			const fresh = await next.put({ thing, value: SECOND }, context);
+			await readValue(next, thing, fresh, SECOND);
+		});
+	}
 
 	it("startup clears a reservation abandoned before ciphertext", async (t) => {
 		const { running, openAt, probe, secrets, thing } = await setup(t);

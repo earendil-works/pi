@@ -248,25 +248,12 @@ export const MadePending = obj({ thing: ThingOrWorkspaceId, attempts: int(), err
 /** The install's default app, its one row (`DefaultApp`). */
 export const HomeRow = obj({ app: str<ViewId>() });
 
-/** A secret associated with the ordinary Thing controlling its lifecycle, Pi's fixed vault. */
+/** A secret associated with the ordinary Thing controlling its lifecycle and Pi's fixed vault. */
 export const ThingSecretRow = obj({ token: str(), thing: ThingId, vault: ThingId });
 
 const SECRET_OWNER_ARGS = obj({ thing: ThingId });
-const SECRET_WRITER_ARGS = obj({ writer: str() });
-const SECRET_WRITE_FIELDS = {
-	writer: str(),
-	thing: ThingId,
-	token: str(),
-	vault: ThingId,
-};
 
-/** A secret write reserved before ciphertext is persisted. */
-export const PendingSecretRow = obj(SECRET_WRITE_FIELDS);
-
-/** A candidate secret write, fenced to one Secrets object. */
-export const SecretWriteArgs = obj(SECRET_WRITE_FIELDS);
-
-/** Secret write reserved, the token already exists, or its writer or owning Thing changed. */
+/** Secret write reserved, the token already exists, or its owning Thing changed. */
 export const SecretReserveResult = union([
 	obj({ kind: lit("reserved") }),
 	obj({ kind: lit("collision") }),
@@ -285,12 +272,6 @@ const SECRET_QUERIES = {
 	one: obj({ token: str(), thing: ThingId }),
 	ofThing: obj({ thing: ThingId }),
 };
-
-const SECRET_IDENTITY_ARGS = obj({
-	thing: ThingId,
-	token: str(),
-	vault: ThingId,
-});
 
 /** Whether one workspace is archived now (`Things.archivedOf`'s answer, per workspace). */
 export const ArchivedOf = obj({ workspace: WorkspaceId, archived: bool() });
@@ -323,7 +304,7 @@ export type WorldFacts = Static<typeof WorldFacts>;
 
 /** The things plugin's store: every table's rows as named queries (each a key or index search), and every write. */
 export const ThingsStore = thingsPlugin.local("store", {
-	version: 3,
+	version: 4,
 	params: {},
 	members: {
 		things: queries(ThingRow, {
@@ -607,22 +588,18 @@ export const ThingsStore = thingsPlugin.local("store", {
 		setMark: method(
 			obj({ person: PersonId, workspace: WorkspaceId, row: ThingOrWorkspaceId, mark: str(), value: unknown() }),
 		),
-		/** Makes `writer` the only Secrets object allowed to reserve and commit writes. */
-		beginSecretWrites: method(SECRET_WRITER_ARGS),
 		/** Refuses unless `thing` is a live ordinary Thing or its ordinary make is still pending. */
 		checkSecretOwner: method(SECRET_OWNER_ARGS),
-		/** Persists pending metadata before encryption, only for the current writer and an eligible owner. */
-		reserveSecret: method(SecretWriteArgs, SecretReserveResult),
+		/** Persists pending metadata before encryption, only for an eligible owner. */
+		reserveSecret: method(ThingSecretRow, SecretReserveResult),
 		/** Atomically promotes an exact reservation to its final secret record while the owner remains eligible. */
-		commitSecret: method(SecretWriteArgs, SecretCommitResult),
-		/** Claims one older writer's pending secret for startup recovery. */
-		claimPendingSecret: method(SECRET_WRITER_ARGS, union([PendingSecretRow, nul()])),
-		/** Releases one exact pending secret after its encrypted value is absent. */
-		settlePendingSecret: method(SecretWriteArgs),
-		/** Cancels one exact reservation still belonging to its writer. */
-		cancelPendingSecret: method(SecretWriteArgs),
+		commitSecret: method(ThingSecretRow, SecretCommitResult),
+		/** Reads one pending secret for startup recovery. */
+		pendingSecret: method(obj({}), union([ThingSecretRow, nul()])),
+		/** Releases one exact reservation. */
+		cancelPendingSecret: method(ThingSecretRow),
 		/** Reads whether the exact secret is bound on the Things transaction line, behind any write already in flight. */
-		secretIsBound: method(SECRET_IDENTITY_ARGS, bool()),
+		secretIsBound: method(ThingSecretRow, bool()),
 		/** Removes one Thing's secret after its encrypted value is gone. Safe to repeat and Thing-scoped. */
 		removeSecret: method(obj({ token: str(), thing: ThingId })),
 	},
@@ -630,36 +607,32 @@ export const ThingsStore = thingsPlugin.local("store", {
 
 const SECRET_RECORD_MEMBERS = {
 	secrets: queries(ThingSecretRow, SECRET_QUERIES),
-	/** Makes `writer` current, fencing every older Secrets object. */
-	beginWrites: method(SECRET_WRITER_ARGS),
 	/** Refuses unless `thing` can own a new secret. */
 	checkOwner: method(SECRET_OWNER_ARGS),
 	/** Persists pending metadata before encryption. */
-	reserve: method(SecretWriteArgs, SecretReserveResult),
+	reserve: method(ThingSecretRow, SecretReserveResult),
 	/** Promotes an exact pending write to its final record. */
-	commit: method(SecretWriteArgs, SecretCommitResult),
-	/** Claims one pending write from an older Secrets object for recovery. */
-	claimPending: method(SECRET_WRITER_ARGS, union([PendingSecretRow, nul()])),
-	/** Releases one claimed pending write after its encrypted value is absent. */
-	settlePending: method(SecretWriteArgs),
-	/** Cancels one exact pending write still owned by its writer. */
-	cancelPending: method(SecretWriteArgs),
+	commit: method(ThingSecretRow, SecretCommitResult),
+	/** Reads one pending write for startup recovery. */
+	pending: method(obj({}), union([ThingSecretRow, nul()])),
+	/** Releases one exact reservation. */
+	cancelPending: method(ThingSecretRow),
 	/** Checks whether this exact secret is bound after an ambiguous commit delivery. */
-	isBound: method(SECRET_IDENTITY_ARGS, bool()),
+	isBound: method(ThingSecretRow, bool()),
 	/** Removes one Thing's secret after its encrypted value is gone. */
 	remove: method(obj({ token: str(), thing: ThingId })),
 };
 
 /** The lifecycle and routing records Things owns. Secret values never pass through this server-only facade. */
 export const SecretRecords = thingsPlugin.local("secret-records", {
-	version: 6,
+	version: 7,
 	params: {},
 	members: SECRET_RECORD_MEMBERS,
 });
 
 /** Secrets' integration over Things-owned records, including retirement after a Thing's `deleted` hook. */
 export const ThingSecrets = thingsPlugin.local("secrets", {
-	version: 6,
+	version: 7,
 	params: {},
 	members: {
 		...SECRET_RECORD_MEMBERS,

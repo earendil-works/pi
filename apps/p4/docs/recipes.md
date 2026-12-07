@@ -1732,8 +1732,8 @@ describe("a secret", () => {
 - Secrets stores authenticated ciphertext in its own Chord table; the file vault stores only the exact 32-byte key
   version. A Chord backup therefore carries ciphertext and key references, not the key. Keep and restore the key file
   separately.
-- A successful write promotes pending Things metadata only after its ciphertext exists. At startup Secrets fences old
-  writers, removes abandoned provisional ciphertext and sweeps encrypted rows with no committed `things.secrets`
+- A successful write promotes pending Things metadata only after its ciphertext exists. Before going live Secrets
+  removes abandoned reservations and provisional ciphertext and sweeps encrypted rows with no committed `things.secrets`
   record.
 - Model Providers keep only the token and safe account metadata. Sign-in selects a new secret; refresh replaces the
   leased secret.

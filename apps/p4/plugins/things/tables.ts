@@ -206,24 +206,11 @@ export const Secrets = thingsPlugin.table("secrets", {
 	indexes: { by_thing: ["thing", "token"], by_vault: ["vault", "token"] },
 });
 
-/** One secret write not yet committed to `p4.things.secrets`, fenced by the current Secrets object. */
+/** One secret write not yet committed to `p4.things.secrets`. */
 export const PendingSecrets = thingsPlugin.table("pending-secrets", {
 	version: 1,
-	columns: {
-		writer: str(),
-		token: str(),
-		thing: ThingId,
-		vault: ThingId,
-	},
+	columns: { token: str(), thing: ThingId, vault: ThingId },
 	key: ["token"],
-	indexes: { by_writer: ["writer", "token"] },
-});
-
-/** The Secrets object currently allowed to reserve and commit secret writes. */
-export const SecretWriter = thingsPlugin.table("secret-writer", {
-	version: 1,
-	columns: { row: str(), writer: str() },
-	key: ["row"],
 });
 
 /**
@@ -396,7 +383,6 @@ export type Tables = PeopleTables & {
 	readonly places: TableOf<typeof Places>;
 	readonly secrets: TableOf<typeof Secrets>;
 	readonly pendingSecrets: TableOf<typeof PendingSecrets>;
-	readonly secretWriter: TableOf<typeof SecretWriter>;
 	readonly roles: TableOf<typeof Roles>;
 	readonly switches: TableOf<typeof Switches>;
 	readonly marks: TableOf<typeof Marks>;

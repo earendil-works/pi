@@ -95,7 +95,7 @@ async function temporaryStore(t: TestContext) {
 	return join(root, "store.sqlite");
 }
 
-async function openValues(path: string, writer = "writer") {
+async function openValues(path: string) {
 	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
 	const host = createHost<P4Principal>({
 		address: Server(),
@@ -110,7 +110,6 @@ async function openValues(path: string, writer = "writer") {
 		throw new Error("secret values plugin failed", { cause: loaded.failed[0]!.error });
 	}
 	const values = await host.get(EncryptedValueStore, {}, context);
-	await values.beginWrites({ writer }, context);
 	return {
 		values,
 		close: async () => {
@@ -128,8 +127,8 @@ describe("the encrypted value store", () => {
 	it("keeps one row scoped to its exact token, thing and vault", async (t) => {
 		const world = await openValues(await temporaryStore(t));
 		try {
-			assert.deepEqual(await world.values.insert({ writer: "writer", row: FIRST }, context), { kind: "inserted" });
-			assert.deepEqual(await world.values.insert({ writer: "writer", row: SECOND }, context), { kind: "collision" });
+			assert.deepEqual(await world.values.insert({ row: FIRST }, context), { kind: "inserted" });
+			assert.deepEqual(await world.values.insert({ row: SECOND }, context), { kind: "collision" });
 			await current(world.values, FIRST);
 
 			for (const changed of [
@@ -149,14 +148,6 @@ describe("the encrypted value store", () => {
 			await world.values.remove(association(FIRST), context);
 			await world.values.remove(association(FIRST), context);
 			assert.equal(await world.values.read(association(FIRST), context), null);
-
-			await world.values.beginWrites({ writer: "next-writer" }, context);
-			const next = { ...FIRST, token: "next-token" };
-			assert.deepEqual(await world.values.insert({ writer: "writer", row: next }, context), { kind: "changed" });
-			assert.equal(await world.values.read(association(next), context), null);
-			assert.deepEqual(await world.values.insert({ writer: "next-writer", row: next }, context), {
-				kind: "inserted",
-			});
 		} finally {
 			await world.close();
 		}
@@ -165,7 +156,7 @@ describe("the encrypted value store", () => {
 	it("replaces the complete row and discards only the exact association", async (t) => {
 		const world = await openValues(await temporaryStore(t));
 		try {
-			await world.values.insert({ writer: "writer", row: FIRST }, context);
+			await world.values.insert({ row: FIRST }, context);
 			await world.values.replace({ row: SECOND }, context);
 			await current(world.values, SECOND);
 			await refused(
@@ -191,7 +182,7 @@ describe("the encrypted value store", () => {
 		const path = await temporaryStore(t);
 		const first = await openValues(path);
 		try {
-			await first.values.insert({ writer: "writer", row: FIRST }, context);
+			await first.values.insert({ row: FIRST }, context);
 		} finally {
 			await first.close();
 		}

@@ -11,4 +11,12 @@ await mutate([
 		tests: ["plugins/secrets/test/secrets.test.ts"],
 		fails: "✖ retries a token collision",
 	},
+	{
+		rule: "startup settles abandoned reservations",
+		file: "plugins/secrets/server.ts",
+		find: "await things.cancelPending(pending, context);",
+		replace: "return;",
+		tests: ["plugins/secrets/test/secrets.test.ts"],
+		fails: "reload left a pending secret",
+	},
 ]);

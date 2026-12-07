@@ -37,26 +37,15 @@ const EncryptedValues = secretsPlugin.table("encrypted-values", {
 	key: ["token"],
 });
 
-const SecretWriter = secretsPlugin.table("writer", {
-	version: 1,
-	columns: { row: str(), writer: str() },
-	key: ["row"],
-});
-
-const InsertResult = union([
-	obj({ kind: lit("inserted") }),
-	obj({ kind: lit("collision") }),
-	obj({ kind: lit("changed") }),
-]);
+const InsertResult = union([obj({ kind: lit("inserted") }), obj({ kind: lit("collision") })]);
 
 /** Local encrypted-value storage. Neither plaintext nor encryption keys are accepted by this contract. */
 export const EncryptedValueStore = secretsPlugin.local("encrypted-value-store", {
-	version: 4,
+	version: 5,
 	params: {},
 	members: {
 		rows: queries(EncryptedValue, { all: obj({}) }),
-		beginWrites: method(obj({ writer: str() })),
-		insert: method(obj({ writer: str(), row: EncryptedValue }), InsertResult),
+		insert: method(obj({ row: EncryptedValue }), InsertResult),
 		read: method(obj(ASSOCIATION), union([EncryptedValue, nul()])),
 		replace: method(obj({ row: EncryptedValue })),
 		discard: method(obj(ASSOCIATION)),
@@ -70,7 +59,6 @@ export function serveEncryptedValueStore(host: FacetHost<P4Principal>): void {
 		EncryptedValueStore,
 		(_params, self) => {
 			const values = self.table(EncryptedValues);
-			const writers = self.table(SecretWriter);
 			return {
 				rows: self.queries(
 					values,
@@ -82,18 +70,8 @@ export function serveEncryptedValueStore(host: FacetHost<P4Principal>): void {
 						all: (_params: Record<string, never>) => query(EncryptedValues).orderBy((row) => row.token, "asc"),
 					},
 				),
-				beginWrites: ({ writer }, context) =>
+				insert: ({ row }, context) =>
 					self.tx(async (tx) => {
-						if ((await tx.get(writers, { row: "current" })) === undefined) {
-							tx.put(writers, { row: "current", writer });
-						} else {
-							tx.update(writers, { row: "current" }, { writer });
-						}
-						return null;
-					}, context),
-				insert: ({ writer, row }, context) =>
-					self.tx(async (tx) => {
-						if ((await tx.get(writers, { row: "current" }))?.writer !== writer) return { kind: "changed" };
 						if ((await tx.get(values, { token: row.token })) !== undefined) return { kind: "collision" };
 						tx.put(values, row);
 						return { kind: "inserted" };
