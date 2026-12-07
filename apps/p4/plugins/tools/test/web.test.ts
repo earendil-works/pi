@@ -3,8 +3,8 @@
 // switches the tool at once; shown read-only (`readOnly`, a level's screen showing a thing from above) even the owner
 // can't switch. The make form (Override here at Team, of Pi's with bash off): it starts from Pi's switches, bash off,
 // the rest on; write switched off too, Make: the thing made has both off, also when the place went quiet while the
-// sheet was open (the form keeps what it read); made from "+ New", bash switched off in its form. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// sheet was open (the form keeps what it read); all on when the source can't be read from the start; made from "+ New",
+// bash switched off in its form. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -113,11 +113,10 @@ describe("the coding tools' page side", { skip: BROWSER_SKIP }, () => {
 				await w.shows('[data-tools-switch="write"][data-unchecked]');
 				// Team goes quiet: Pi's coding tools are hidden there, so the person reads them no more.
 				await w.store((s, ctx) => s.setDefaults({ workspace: w.team, showsThings: false }, ctx));
-				await w.page.browser.wait(
-					`document.querySelector('[data-tools-override-source="kept"]') !== null || document.querySelector("[data-tools-make-next]") === null`,
-				);
+				// The page's hold of Pi's coding tools is denied now.
+				await w.page.browser.wait(`document.querySelector('[data-tools-override-source="denied"]') !== null`);
 				assert.equal(
-					await w.page.browser.evaluate(`document.querySelector('[data-tools-override-source="kept"]') !== null`),
+					await w.page.browser.evaluate(`document.querySelector("[data-tools-make-next]") !== null`),
 					true,
 					"the form kept once its source stopped answering",
 				);
@@ -136,4 +135,32 @@ describe("the coding tools' page side", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 	}
+
+	// roles-1503, 4a review: a refused source left the sheet blank.
+	it("the make form starts all on when the thing it overrides can't be read from the start, and Make works", async () => {
+		const w = await pageWorld({ viewport: DESKTOP });
+		try {
+			const pi = await seeded(w);
+			const store = await w.page.server.host.get(CodingToolsStore, {}, context);
+			await store.set({ codingTools: pi, disabled: ["bash"] }, context);
+			// Team quiet before the sheet opens: Pi's coding tools are hidden there, its hold refused.
+			await w.store((s, ctx) => s.setDefaults({ workspace: w.team, showsThings: false }, ctx));
+			await w.probe("add-override", { kind: CodingToolsKind.name, t: pi });
+			await w.page.browser.wait(`document.querySelector('[data-tools-override-source="denied"]') !== null`);
+			assert.equal(
+				await w.page.browser.evaluate(`document.querySelector("[data-tools-make-next]") !== null`),
+				true,
+				"the form shown though its source is refused",
+			);
+			await switchesShown(w, true);
+			await w.page.browser.click("[data-tools-make-next]");
+			await w.page.browser.wait(`document.querySelector("[data-added]").textContent !== ""`);
+			const made = await w.page.browser.text("[data-added]");
+			assert.deepEqual(await stored(w, ids.thing(made, CodingToolsKind)), [], "made all on");
+			assert.deepEqual(w.page.browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
 });
