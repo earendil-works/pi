@@ -30,6 +30,7 @@ export function TeamRows({ team, path }: { readonly team: WorkspaceId; readonly 
 			{moving === undefined ? null : (
 				<MoveDialog
 					kind={moving.kind}
+					moving="workspace"
 					onClose={() => setMoving(undefined)}
 					parent={team}
 					workspace={moving.workspace}

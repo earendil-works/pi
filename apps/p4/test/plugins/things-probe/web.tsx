@@ -35,14 +35,13 @@ import {
 	PersonDetails,
 	Settings,
 	SettingsButton,
-	ShareAndTicks,
+	Share,
 	type Target,
 	ThingPart,
 	useHost,
 	useRoute,
 	ViewHostProvider,
 	WhatIsHere,
-	WhoIsHere,
 } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -133,8 +132,8 @@ function Probe({
 			return <ThingPart part="Settings" readOnly thing={t} workspace={w} />;
 		case "what":
 			return <WhatIsHere kind={of} workspace={w} />;
-		case "who":
-			return <WhoIsHere workspace={w} />;
+		case "share":
+			return <Share workspace={w} />;
 		case "add-and-open":
 			return (
 				<Dialog
@@ -219,13 +218,16 @@ function Probe({
 				</>
 			);
 		case "manage-share":
-			return <Dialog render={(close) => <ManageDialog onClose={close} part="share" thing={t} workspace={w} />} />;
-		case "who-may-cards":
+			// No `t`: the workspace's own Share.
 			return (
-				<div style={{ width: 300 }}>
-					<ShareAndTicks thing={t} workspace={w} />
-				</div>
+				<Dialog
+					render={(close) => (
+						<ManageDialog onClose={close} part="share" workspace={w} {...(t === "" ? {} : { thing: t })} />
+					)}
+				/>
 			);
+		case "share-thing":
+			return <Share thing={t} workspace={w} />;
 		case "from":
 			return <FromLabel from={from} />;
 		case "button":

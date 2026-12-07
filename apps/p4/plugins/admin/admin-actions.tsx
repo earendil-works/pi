@@ -11,7 +11,7 @@ import {
 	type Context,
 	type Reference,
 	type ThingListRow,
-	type Workspace,
+	Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
@@ -24,6 +24,7 @@ import {
 	type Sheet,
 	SheetFrame,
 	useAction,
+	useHeld,
 	useMessages,
 	usePopup,
 	useSheet,
@@ -254,12 +255,12 @@ type WorkspaceDialog =
 	| { readonly kind: "add" }
 	| { readonly kind: "rename" }
 	| { readonly kind: "delete" }
-	| { readonly kind: "whoMay" }
+	| { readonly kind: "share" }
 	| { readonly kind: "invite" }
 	| { readonly kind: "makeGroup" };
 
 /**
- * A workspace node's actions (an inert one has none): Open, New, Rename, Move to, Archive, Delete, Who may, Invite,
+ * A workspace node's actions (an inert one has none): Open, New, Rename, Move to, Archive, Delete, Share, Invite,
  * Make group, each by its tick (Rename by its own Rename; Move to, Archive and Delete by the parent's Move; Move to
  * checks the destination's in its dialog; Invite and Make group by its Share).
  */
@@ -286,7 +287,7 @@ export function useWorkspaceActions(node: WorkspaceNodeRef): Actions {
 	if (parentMove) {
 		// The app's dialog (`admin.move`): this node leaves its level when the move commits.
 		if (info?.present === true && info.parent !== null) {
-			const target = { parent: info.parent, workspace, kind: info.kind };
+			const target = { moving: "workspace", parent: info.parent, workspace, kind: info.kind } as const;
 			items.push({ action: "move", label: t("moveTo"), kind: "do", run: () => admin.move(target) });
 		}
 		items.push({
@@ -297,7 +298,8 @@ export function useWorkspaceActions(node: WorkspaceNodeRef): Actions {
 		});
 		items.push({ action: "delete", label: t("delete"), kind: "do", run: opened({ kind: "delete" }) });
 	}
-	items.push({ action: "whoMay", label: t("whoMay"), kind: "do", run: opened({ kind: "whoMay" }) });
+	// Share for everyone present (its list read only), with role menus for a Share holder.
+	items.push({ action: "share", label: t("share"), kind: "do", run: opened({ kind: "share" }) });
 	if (people) {
 		items.push({ action: "invite", label: t("invite"), kind: "do", run: opened({ kind: "invite" }) });
 		items.push({ action: "makeGroup", label: t("makeGroup"), kind: "do", run: opened({ kind: "makeGroup" }) });
@@ -339,8 +341,8 @@ export function useWorkspaceActions(node: WorkspaceNodeRef): Actions {
 						onConfirm={(ctx) => parentMove.removeWorkspace({ workspace }, ctx)}
 					/>
 				) : null;
-			case "whoMay":
-				return <ManageDialog workspace={workspace} part="share" thing={workspace} onClose={close} />;
+			case "share":
+				return <ManageDialog workspace={workspace} part="share" onClose={close} />;
 			case "invite":
 				return <Invite workspace={workspace} onClose={close} />;
 			case "makeGroup":
@@ -365,11 +367,13 @@ export type ThingRowRef = {
 };
 
 /** A dialog a thing row's action opened. */
-type ThingDialog = { readonly kind: "rename" } | { readonly kind: "delete" } | { readonly kind: "whoMay" };
+type ThingDialog = { readonly kind: "rename" } | { readonly kind: "delete" } | { readonly kind: "share" };
 
 /**
- * A thing row's actions: Open (a row the reader isn't let in on opens its Settings: they manage it there), Rename and
- * Delete (living here; Delete not for a fixed thing), Who may.
+ * A thing row's actions: Open (a row the reader isn't let in on opens its Settings: they manage it there), Rename,
+ * Move to and Delete (living here; Move to and Delete not for a fixed thing; Rename and Move to on a row let in on), and
+ * Share: on a row let in on (read only without Share), on one they manage only where they may change its roles (Share
+ * here and where it lives).
  */
 export function useThingActions({ workspace, ws, row }: ThingRowRef): Actions {
 	const { t } = useMessages(messages);
@@ -378,6 +382,10 @@ export function useThingActions({ workspace, ws, row }: ThingRowRef): Actions {
 	const rename = withTicks(ws, "rename");
 	const move = withTicks(ws, "move");
 	const here = row.from === null;
+	// A bare row from above: Share where it lives too (no hold for a row let in on or living here).
+	const shareHere = withTicks(ws, "share") !== undefined;
+	const lives = useHeld(Workspace, !row.letIn && shareHere && row.from !== null ? { workspace: row.from } : undefined);
+	const sharesBare = shareHere && (here || withTicks(lives, "share") !== undefined);
 	const target = { kind: "thing", workspace, thing: row.thing } as const;
 	const opened = (next: ThingDialog) => () => setDialog(next);
 	// A row the reader isn't let in on is one they manage here (Move, Hide or Share): it opens its Settings.
@@ -391,9 +399,14 @@ export function useThingActions({ workspace, ws, row }: ThingRowRef): Actions {
 	];
 	if (row.letIn && here && rename)
 		items.push({ action: "rename", label: t("rename"), kind: "do", run: opened({ kind: "rename" }) });
+	if (row.letIn && here && !row.fixed && move) {
+		const moving = { moving: "thing", from: workspace, thing: row.thing, name: row.name } as const;
+		items.push({ action: "move", label: t("moveTo"), kind: "do", run: () => admin.move(moving) });
+	}
 	if (here && !row.fixed && move)
 		items.push({ action: "delete", label: t("delete"), kind: "do", run: opened({ kind: "delete" }) });
-	items.push({ action: "whoMay", label: t("whoMay"), kind: "do", run: opened({ kind: "whoMay" }) });
+	if (row.letIn || sharesBare)
+		items.push({ action: "share", label: t("share"), kind: "do", run: opened({ kind: "share" }) });
 	return { items, dialog: dialog === undefined ? null : thingDialog(dialog) };
 
 	function thingDialog(shown: ThingDialog): ReactNode {
@@ -422,7 +435,7 @@ export function useThingActions({ workspace, ws, row }: ThingRowRef): Actions {
 						}}
 					/>
 				) : null;
-			case "whoMay":
+			case "share":
 				return <ManageDialog workspace={workspace} part="share" thing={row.thing} onClose={close} />;
 		}
 	}

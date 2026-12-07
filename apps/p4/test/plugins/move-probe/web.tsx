@@ -71,6 +71,7 @@ function Dialog({ query, w }: { readonly query: URLSearchParams; readonly w: Wor
 			<p data-closed>{open ? "" : "closed"}</p>
 			{open ? (
 				<MoveDialog
+					moving="workspace"
 					kind={(query.get("kind") ?? "p4.things.plain") as KindName}
 					onClose={() => setOpen(false)}
 					onMoved={setMoved}

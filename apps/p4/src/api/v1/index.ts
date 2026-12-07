@@ -602,6 +602,7 @@ export {
 	type PluginRole,
 	participant,
 	Role,
+	RoleValue,
 	Rung,
 	reaches,
 	viewer,

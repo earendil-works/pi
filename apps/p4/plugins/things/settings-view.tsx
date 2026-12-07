@@ -2,10 +2,12 @@
 // collapsible (all open on a wide viewport, the first on a phone's; a collapsed section renders nothing, so it holds no
 // list). A workspace: General (its name with Rename and Opens with, its views and the apps (`OpensWithChoice`), on
 // itself with its own Rename, read-only without it; Archive where the parent gives Move: archived, it is unreadable
-// until restored from its parent's archive), What is here, Who is here, Who may. A thing as seen from the workspace it lives in or comes down to: its name; living there, Rename, Opens with
-// and, unless fixed, Delete (removing is deleting), a fixed one a line saying why it has none (worded by its workspace
-// kind); from above, its Hide switch and where it comes from; then its kind's Settings part, then Who may. A row the
-// reader isn't let in on (they manage it here: Move, Hide or Share) shows exactly those: Delete, the Hide switch, Who may.
+// until restored from its parent's archive), What is here, Share. A thing as seen from the workspace it lives in or
+// comes down to: its name; living there, Rename, Opens with, Move and, unless fixed, Delete (removing is deleting), a
+// fixed one a line saying why it has none (worded by its workspace kind); from above, its Hide switch and where it
+// comes from; then its kind's Settings part, then Share. A row the reader isn't let in on (they manage it here: Move,
+// Hide or Share) is its Settings face: its name, where it lives, and exactly those actions: Delete, the Hide switch,
+// Share; never a "no access" mark.
 
 import {
 	Button,
@@ -20,6 +22,7 @@ import {
 	type Context,
 	type KindName,
 	type OpensWith,
+	type ManagedRow,
 	type ThingId,
 	type WithTicks,
 	type Workspace,
@@ -30,11 +33,13 @@ import {
 	ChevronRightIcon,
 	FromLabel,
 	LockIcon,
+	MoveDialog,
 	type SettingsTarget,
-	ShareAndTicks,
+	Share,
 	SheetFrame,
 	ThingPart,
 	useAction,
+	useHeld,
 	useLocate,
 	useMessages,
 	useMessageText,
@@ -45,15 +50,16 @@ import {
 	useWatch,
 	useWorkspace,
 	WhatIsHere,
-	WhoIsHere,
 } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useState } from "react";
 import { ActionError } from "./action-error.tsx";
 import { useDialog } from "./dialog.ts";
 import { OpensWithChoice, viewOpensWith } from "./opens-with-choice.tsx";
+import { ThingKindsView } from "./kinds-view.ts";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { RenameField } from "./rename-field.tsx";
+import { useShareTicks } from "./share-ticks.ts";
 import { WorkspacePages } from "./thing-page.ts";
 
 /** The Settings view of `target`. */
@@ -93,17 +99,19 @@ function WorkspaceSettings({ workspace, narrow }: { readonly workspace: Workspac
 			<Section marker="what" narrow={narrow} title={t("whatIsHere")}>
 				<WhatIsHere workspace={workspace} />
 			</Section>
-			<Section marker="who" narrow={narrow} title={t("whoIsHere")}>
-				<WhoIsHere workspace={workspace} />
-			</Section>
-			<Section marker="who-may" narrow={narrow} title={t("whoMay")}>
-				<ShareAndTicks thing={workspace} workspace={workspace} />
+			<Section marker="share" narrow={narrow} title={t("share")}>
+				<Share workspace={workspace} />
 			</Section>
 		</>
 	);
 }
 
-/** A thing's sections, as seen from `workspace`. */
+/**
+ * A thing's sections, as seen from `workspace`. A row the reader is let in on: General (living here: Rename, Opens with,
+ * Move, Delete; from above: where from, Hide), its kind's Settings part, Share. A row they only manage (its Settings
+ * face, D898 addendum 4): its name, where it lives, the fixed line, and exactly their actions there: Delete (Move here,
+ * a thing living here, not fixed), Hide or Show (Hide, a thing from above), Share (Share here and where it lives).
+ */
 function ThingSettings({
 	workspace,
 	thing,
@@ -116,18 +124,10 @@ function ThingSettings({
 	const { t } = useMessages(page);
 	const names = useNames();
 	const located = useLocate({ workspace, thing });
-	const held = useWorkspace(workspace);
-	const ws = held.kind === "ready" ? held.ref : undefined;
-	const hide = ws && withTicks(ws, "hide");
-	const action = useAction();
+	const share = useShareTicks(workspace, thing);
 	if (located.kind !== "ready" || located.placement === "people" || located.placement === "workspace") return null;
 	const { row } = located;
-	const whoMay = (
-		<Section marker="who-may" narrow={narrow} title={t("whoMay")}>
-			<ShareAndTicks thing={thing} workspace={workspace} />
-		</Section>
-	);
-	// A row the reader isn't let in on: only what they manage (no Rename, Opens with or the kind's part).
+	const name = names.thing(row.kind, row.name);
 	return (
 		<>
 			<Section first marker="general" narrow={narrow} title={t("general")}>
@@ -142,39 +142,100 @@ function ThingSettings({
 								target={{ kind: "thing", workspace, thing }}
 							/>
 						) : (
-							<Heading level={4}>{names.thing(row.kind, row.name)}</Heading>
+							<Stack gap="xSmall">
+								<Heading level={4}>{name}</Heading>
+								<Text className={styles.hint}>{t("livesHere")}</Text>
+							</Stack>
 						)}
 						{row.fixed ? (
 							<FixedLine workspace={workspace} />
 						) : (
-							<Remove name={names.thing(row.kind, row.name)} thing={thing} workspace={workspace} />
+							<Stack direction="row" gap="small" wrap="wrap">
+								{row.letIn ? <MoveButton name={name} thing={thing} workspace={workspace} /> : null}
+								<Remove name={name} thing={thing} workspace={workspace} />
+							</Stack>
 						)}
 					</>
 				) : (
 					<Stack gap="small">
-						<Heading level={4}>{names.thing(row.kind, row.name)}</Heading>
+						<Heading level={4}>{name}</Heading>
 						<FromLabel from={row.from} />
-						{hide === undefined ? null : (
-							<SelectionControlAndLabel
-								control={
-									<Switch.Root
-										checked={!row.hidden}
-										data-things-hide={thing}
-										onCheckedChange={(shown) => action.run((ctx) => hide.hideThing({ thing, shown }, ctx))}
-									>
-										<Switch.Thumb />
-									</Switch.Root>
-								}
-							>
-								{t("shownHere")}
-							</SelectionControlAndLabel>
-						)}
-						<ActionError text={action.error} />
+						<HideSwitch row={row} workspace={workspace} />
 					</Stack>
 				)}
 				{row.letIn ? <ThingPart part="Settings" thing={thing} workspace={workspace} /> : null}
 			</Section>
-			{whoMay}
+			{row.letIn || share !== undefined ? (
+				<Section marker="share" narrow={narrow} title={t("share")}>
+					<Share thing={thing} workspace={workspace} />
+				</Section>
+			) : null}
+		</>
+	);
+}
+
+/**
+ * A thing from above's Hide switch, for a Hide holder here: hiding one of an `override` kind is refused (it would bring
+ * back the one above: Override here instead), so such a thing has a switch only while hidden, to show it again.
+ */
+function HideSwitch({ workspace, row }: { readonly workspace: WorkspaceId; readonly row: ManagedRow }) {
+	const { t } = useMessages(page);
+	const held = useWorkspace(workspace);
+	const hide = withTicks(held.kind === "ready" ? held.ref : undefined, "hide");
+	const kinds = useWatch(useHeld(ThingKindsView, {})?.kinds);
+	const action = useAction();
+	const kind = kinds?.[row.kind];
+	if (hide === undefined || kind === undefined || (kind.override && !row.hidden)) return null;
+	return (
+		<>
+			<SelectionControlAndLabel
+				control={
+					<Switch.Root
+						checked={!row.hidden}
+						data-things-hide={row.thing}
+						onCheckedChange={(shown) => action.run((ctx) => hide.hideThing({ thing: row.thing, shown }, ctx))}
+					>
+						<Switch.Thumb />
+					</Switch.Root>
+				}
+			>
+				{t("shownHere")}
+			</SelectionControlAndLabel>
+			<ActionError text={action.error} />
+		</>
+	);
+}
+
+/** Move (a thing living here the reader is let in on), where the reference gives Move: `MoveDialog`, then its new place. */
+function MoveButton({
+	workspace,
+	thing,
+	name,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly thing: ThingId;
+	readonly name: string;
+}) {
+	const { t } = useMessages(page);
+	const held = useWorkspace(workspace);
+	const host = useViewHost();
+	const [moving, setMoving] = useState(false);
+	if (withTicks(held.kind === "ready" ? held.ref : undefined, "move") === undefined) return null;
+	return (
+		<>
+			<Button data-things-move-open="" hierarchy="secondary" onClick={() => setMoving(true)}>
+				{t("move")}
+			</Button>
+			{moving ? (
+				<MoveDialog
+					from={workspace}
+					moving="thing"
+					name={name}
+					onClose={() => setMoving(false)}
+					onMoved={(to) => host.openTarget({ kind: "thing", workspace: to, thing }, SETTINGS)}
+					thing={thing}
+				/>
+			) : null}
 		</>
 	);
 }

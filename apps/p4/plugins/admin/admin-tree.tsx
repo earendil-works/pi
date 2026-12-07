@@ -693,7 +693,7 @@ function Mark({ data, text }: { readonly data: "hidden" | "owner"; readonly text
 	);
 }
 
-/** The parties with a role in `workspace` (Share's rows): named parties before unnamed agents, each part by name. */
+/** The parties with a role in `workspace` (Share's rows), in Share's order. */
 function PeopleRows({ workspace }: { readonly workspace: WorkspaceId }) {
 	const people = usePeople(workspace);
 	const rows = people.kind === "ready" ? people.rows : undefined;
@@ -708,8 +708,9 @@ function PeopleRows({ workspace }: { readonly workspace: WorkspaceId }) {
 	);
 }
 
-/** The people fold's order: unnamed agents after named parties, each part by name. */
+/** The people fold's order, Share's: the owners first, then named parties, unnamed agents last, each part by name. */
 function partyOrder(a: ShareRow, b: ShareRow): number {
+	if (a.owner !== b.owner) return a.owner ? -1 : 1;
 	if (a.unnamed !== b.unnamed) return a.unnamed ? 1 : -1;
 	return compareNames(a, b);
 }

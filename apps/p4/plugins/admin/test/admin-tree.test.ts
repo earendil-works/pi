@@ -160,7 +160,7 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 		);
 	});
 
-	it("orders People as Who is here does: named, then unnamed agents; a None row takes one out (desktop)", async () => {
+	it("orders People as Share does: the owners, named, then unnamed agents; a None row takes one out (desktop)", async () => {
 		// Opus, ERNDL-1274 round 1, must 2 (target §14); should 2: an unnamed agent's row opens nothing.
 		await adminPage("leo", { viewport: DESKTOP }, async (page, world, writes) => {
 			const lab = await writes.workspace("Lab", world.pi);
@@ -179,7 +179,7 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(
 				await page.browser.evaluate(rows),
 				["Anna (owner)", "leo", "Zed", "an agent"],
-				"People in Who is here's order, the owner among the named",
+				"People in Share's order, the owner first",
 			);
 			// The unnamed agent is text, no button.
 			assert.equal(

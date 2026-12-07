@@ -187,7 +187,7 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("a thing from above has only its Hide switch; a bare row its Delete and Who may", async () => {
+	it("a thing from above has only its Hide switch; a bare row its Delete (no Share for a reader without it)", async () => {
 		const w = await pageWorld();
 		try {
 			// Groceries comes down from Pi, where the person is too: where it comes from is named.
@@ -199,12 +199,13 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 			assert.ok(await w.gone("[data-things-rename-input]"));
 			assert.ok(await w.gone("[data-things-delete]"));
 			assert.ok(await w.gone("[data-things-opens-with]"));
-			// Not let in (her own None row on it), but hers to move: its Settings with Delete and the share list.
+			// Not let in (her own None row on it), but hers to move: its Settings face with Delete alone (an Editor has
+			// no Share: no Share section).
 			const bare = await w.thing("Tools");
 			await w.role(w.party, "none", { thing: bare });
 			await w.probe("settings-thing", { t: bare });
-			await w.shows(`[data-things-section="who-may"]`);
 			await w.shows("[data-things-delete]");
+			assert.ok(await w.gone(`[data-things-section="share"]`));
 			assert.ok(await w.gone("[data-things-rename-input]"));
 			assert.ok(await w.gone("[data-things-opens-with]"));
 		} finally {
@@ -233,7 +234,7 @@ describe("what the Settings view holds (counted from the frames the page sends)"
 		try {
 			await w.recordFrames();
 			await w.probe("settings");
-			await w.shows(`[data-things-section="who-may"]`);
+			await w.shows(`[data-things-section="share"] [data-things-share-ready]`);
 			await w.shows("[data-things-what-is-here]");
 			const holds = (await w.holds()).filter(({ contract }) => contract.startsWith("p4.things."));
 			const named = holds.map(({ contract, params }) => `${contract} ${params}`);
@@ -247,7 +248,7 @@ describe("what the Settings view holds (counted from the frames the page sends)"
 				"p4.things.locate",
 				// What is here's one listing: Here, Applies here and From above are its parts.
 				"p4.things.managed-things-list",
-				// Who is here's and Who may's: one object.
+				// Share's people (a reader without Share holds nothing else of it).
 				"p4.things.share-list",
 				// The workspace itself, and its parent (General's archive is its parent's method).
 				"p4.things.workspace",
@@ -328,7 +329,7 @@ describe("a fixed thing's Settings", { skip: BROWSER_SKIP }, () => {
 describe("the Settings view's sections by the viewport", { skip: BROWSER_SKIP }, () => {
 	for (const { viewport, colorScheme } of LOOKS) {
 		const look = `${viewport.phone ? "phone" : "desktop"}, ${colorScheme}`;
-		const opened = viewport.phone ? ["general"] : ["general", "what", "who", "who-may"];
+		const opened = viewport.phone ? ["general"] : ["general", "what", "share"];
 		it(`opens ${viewport.phone ? "only General, holding no list" : "every section"}, from its first render (${look})`, async () => {
 			const w = await pageWorld({ viewport, colorScheme });
 			try {
@@ -376,6 +377,6 @@ describe("the Settings view on every page", { skip: BROWSER_SKIP }, () => {
 			await w.shows(`[data-things-general="held"] [data-things-name]`);
 			assert.ok(await w.gone("[data-things-rename-input]"));
 		}
-		assert.ok(!(await w.gone(`[data-things-section="who-may"]`)));
+		assert.ok(!(await w.gone(`[data-things-section="share"]`)));
 	});
 });

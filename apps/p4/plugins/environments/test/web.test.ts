@@ -48,8 +48,8 @@ describe("the environments plugin's page side", { skip: BROWSER_SKIP }, () => {
 				assert.deepEqual(row, { name: "This device", icon: renderToStaticMarkup(createElement(ComputerIcon)) });
 				await w.probe("settings-thing", { w: w.pi, t: device });
 				await w.shows("[data-things-settings]");
-				if (viewport.phone) await w.page.browser.click(`[data-things-section-toggle="who-may"]`);
-				// Who may (the share list of the device), the owner's row there marked.
+				if (viewport.phone) await w.page.browser.click(`[data-things-section-toggle="share"]`);
+				// Share (the device's people), the owner's row there marked.
 				await w.shows(`[data-things-share="${device}"] [data-things-share-row] [data-things-share-owner]`);
 				await w.page.browser.screenshot(join(SHOTS, `environments-this-device-${look.replace(", ", "-")}.png`));
 				assert.deepEqual(w.page.browser.errors, []);

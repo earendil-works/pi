@@ -11,6 +11,7 @@ import {
 	type KindName,
 	type P4Principal,
 	type Reference,
+	type ThingId,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
@@ -61,6 +62,20 @@ export async function moveFrom(
 	const ref = await host.get(Workspace, { workspace: parent }, context);
 	try {
 		await moveIn(ref).moveWorkspace({ workspace, to }, context);
+	} finally {
+		ref.release();
+	}
+}
+
+/** Moves `thing`, living in `from`, to `to` through `to`'s `Workspace` (`moveThing`: Move at both ends), held for it. */
+export async function moveThingTo(
+	host: Host<P4Principal>,
+	{ thing, from, to }: { readonly thing: ThingId; readonly from: WorkspaceId; readonly to: WorkspaceId },
+	context: Context,
+): Promise<void> {
+	const ref = await host.get(Workspace, { workspace: to }, context);
+	try {
+		await moveIn(ref).moveThing({ thing, from }, context);
 	} finally {
 		ref.release();
 	}

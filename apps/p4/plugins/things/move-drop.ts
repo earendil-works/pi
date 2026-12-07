@@ -47,6 +47,7 @@ export function useMoveDrop(): MoveDrop {
 			? null
 			: shown.kind === "dialog"
 				? createElement(MoveDialog, {
+						moving: "workspace",
 						kind: shown.move.kind,
 						onClose: close,
 						parent: shown.move.parent,

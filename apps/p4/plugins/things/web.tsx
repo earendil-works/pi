@@ -33,10 +33,9 @@ import {
 	PrivateChoice,
 	Settings,
 	SettingsButton,
-	ShareAndTicks,
+	Share,
 	SheetFrame,
 	WhatIsHere,
-	WhoIsHere,
 } from "./contract.web.ts";
 import { FromLabel as FromLabelView } from "./from-label.tsx";
 import { GroupScreen } from "./group-view.tsx";
@@ -55,10 +54,9 @@ import { PlainMake } from "./plain-make.tsx";
 import { PrivateChoice as PrivateChoiceView } from "./private-choice.tsx";
 import { SettingsButton as SettingsButtonView } from "./settings-button.tsx";
 import { Settings as SettingsView } from "./settings-view.tsx";
-import { ShareAndTicks as ShareAndTicksView } from "./share-and-ticks.tsx";
+import { Share as ShareView } from "./share.tsx";
 import { FramedSheet } from "./sheet-frame.tsx";
 import { WhatIsHere as WhatIsHereView } from "./what-is-here.tsx";
-import { WhoIsHere as WhoIsHereView } from "./who-is-here.tsx";
 
 export default defineFacet((host, self) => {
 	servePageRegistries(host, self, PlainMake);
@@ -66,14 +64,13 @@ export default defineFacet((host, self) => {
 		componentOf(SheetFrame, FramedSheet),
 		componentOf(Settings, SettingsView),
 		componentOf(WhatIsHere, WhatIsHereView),
-		componentOf(WhoIsHere, WhoIsHereView),
 		componentOf(AddThing, AddThingView),
 		componentOf(NewButton, NewButtonView),
 		componentOf(PrivateChoice, PrivateChoiceView),
 		componentOf(ManageDialog, ManageDialogView),
 		componentOf(FromLabel, FromLabelView),
 		componentOf(SettingsButton, SettingsButtonView),
-		componentOf(ShareAndTicks, ShareAndTicksView),
+		componentOf(Share, ShareView),
 		componentOf(Invite, InviteView),
 		componentOf(PersonDetails, PersonDetailsView),
 		componentOf(MoveDialog, MoveDialogView),

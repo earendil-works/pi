@@ -33,7 +33,7 @@ export const messages = adminPlugin.messages({
 		archive: "Archive",
 		moveTo: "Move to…",
 		restore: "Restore",
-		whoMay: "Who may",
+		share: "Share…",
 		invite: "Invite…",
 		makeGroup: "Make group…",
 		name: "Name",

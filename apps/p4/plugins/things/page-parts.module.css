@@ -1,5 +1,5 @@
 /*
- * The things plugin's page components (Settings, What is here, Who is here, the add dialog, Invite, Who may): parts and
+ * The things plugin's page components (Settings, What is here, Share, the add dialog, Invite): parts and
  * their heads, rows with a name, where it comes from and its controls, the folded groups. Elanor's tokens only; each
  * inline part takes its phone form below 48rem of the viewport (`[data-narrow]`).
  */
@@ -131,26 +131,31 @@
 	padding-block-end: var(--semantic-dimension-space-flow-medium);
 }
 
-/* A Who may cell: its look by `data-look` (✓ given, ✕ withheld, a greyed ✓ another route's, locked an owner's). */
-.cell[data-look="inherited"] {
+/* A phone's touch target: at least 48 px each way. */
+.touch {
+	min-block-size: var(--semantic-dimension-size-x-large);
+	min-inline-size: var(--semantic-dimension-size-x-large);
+}
+
+/* A secondary line that wraps: Share's Why?, a hint under a control, a link's facts. */
+.hint {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* A Share row from above: greyed (changing it writes a row here). */
+.part [data-things-share-above] {
 	color: var(--semantic-color-text-secondary);
 }
 
-.cell[data-look="withheld"] {
-	color: var(--semantic-color-text-negative);
-}
-
-.cell[data-look="locked"] {
-	color: var(--semantic-color-text-secondary);
-}
-
-.nested {
-	padding-inline-start: var(--semantic-dimension-space-padding-medium);
-}
-
-.cell {
-	min-inline-size: var(--semantic-dimension-size-large);
-	min-block-size: var(--semantic-dimension-size-large);
+/* An invite link in Share's list: its facts, then Revoke. */
+.link {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }
 
 /* An offer in the add sheet: a full-width row button, its title then its plugin; 48 px tall on a phone. */

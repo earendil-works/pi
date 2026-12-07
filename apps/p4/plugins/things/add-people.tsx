@@ -1,0 +1,99 @@
+// Share's Add people (target §14, §18), in a sheet: the persons and groups the reader may give a role here (the
+// picker's `people`) or the sessions' agents (`useAgentsPicker`), searched; one picked, then its rung (Viewer first, the
+// least), then Add: one `setRole` here or on the thing. A refusal (a party no longer offered, a group outside its
+// subtree) is shown in words and the sheet stays.
+
+import { Button, SegmentedControl, Stack, Text } from "@earendil-works/elanor-react";
+import type { PickerRow, Rung, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import { SheetFrame, useAction, useMessages } from "@earendil-works/p4/v1/web";
+import { useState } from "react";
+import { ActionError } from "./action-error.tsx";
+import { useDialog } from "./dialog.ts";
+import { page } from "./page-messages.ts";
+import styles from "./page-parts.module.css";
+import { usePartyLabel } from "./party-label.ts";
+import { PartyPicker } from "./party-picker.tsx";
+import { RUNGS } from "./rungs.ts";
+import { RUNG_WORD } from "./share-order.ts";
+import type { ShareTicks } from "./share-ticks.ts";
+
+/** Add people to `workspace` (or to `thing` there), for Share holder `share`. */
+export function AddPeople({
+	workspace,
+	thing,
+	share,
+	onClose,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly thing: ThingId | undefined;
+	readonly share: ShareTicks;
+	readonly onClose: () => void;
+}) {
+	const { t } = useMessages(page);
+	const label = usePartyLabel();
+	const { sheet, open } = useDialog(onClose);
+	const action = useAction();
+	const [among, setAmong] = useState<"people" | "agents">("people");
+	const [picked, setPicked] = useState<PickerRow | undefined>(undefined);
+	const [role, setRole] = useState<Rung>("viewer");
+	if (!open) return null;
+	return (
+		<SheetFrame onClose={sheet.close} title={t("addPeople")}>
+			<div className={styles.fields} data-things-add-people-sheet="">
+				<SegmentedControl.Root
+					onValueChange={(value) => setAmong(value[0] === "agents" ? "agents" : "people")}
+					value={[among]}
+				>
+					<SegmentedControl.Item data-things-add-among="people" value="people">
+						{t("addPeoplePeople")}
+					</SegmentedControl.Item>
+					<SegmentedControl.Item data-things-add-among="agents" value="agents">
+						{t("addPeopleAgents")}
+					</SegmentedControl.Item>
+				</SegmentedControl.Root>
+				<PartyPicker
+					disabled={action.pending}
+					key={among}
+					label={t("addPeopleFind")}
+					onPick={setPicked}
+					purpose={among}
+					workspace={workspace}
+				/>
+				{picked === undefined ? null : (
+					<Stack gap="small">
+						<Text data-things-add-picked={picked.partyKey}>
+							{t("addPeopleChosen", label(picked.party, picked.name))}
+						</Text>
+						<Text>{t("addPeopleRole")}</Text>
+						<SegmentedControl.Root
+							onValueChange={(value) => setRole(RUNGS.find((each) => each === value[0]) ?? "viewer")}
+							value={[role]}
+						>
+							{RUNGS.map((each) => (
+								<SegmentedControl.Item data-things-add-role={each} key={each} value={each}>
+									{t(RUNG_WORD[each])}
+								</SegmentedControl.Item>
+							))}
+						</SegmentedControl.Root>
+						<ActionError text={action.error} />
+						<Button
+							data-things-add-go=""
+							disabled={action.pending}
+							onClick={() =>
+								action.run(async (ctx) => {
+									await share.setRole(
+										{ party: picked.party, role, ...(thing === undefined ? {} : { thing }) },
+										ctx,
+									);
+									sheet.close();
+								})
+							}
+						>
+							{t("addPeopleGo")}
+						</Button>
+					</Stack>
+				)}
+			</div>
+		</SheetFrame>
+	);
+}

@@ -11,7 +11,7 @@ import {
 	AccountTreeIcon,
 	type AppProps,
 	MoveDialog,
-	type MoveDialogProps,
+	type Moving,
 	type PaneId,
 	useErrorText,
 	useMe,
@@ -40,7 +40,7 @@ export function SuperAdmin({ path, focus, route }: AppProps<AdminPiece>) {
 	const [marks] = useState(() => new AdminMarks());
 	const [pinned, setPinned] = useState<WorkspaceId | undefined>(undefined);
 	// The workspace Move to was opened for: its dialog is the app's, outliving the node that leaves its level.
-	const [moving, setMoving] = useState<Pick<MoveDialogProps, "parent" | "workspace" | "kind"> | undefined>(undefined);
+	const [moving, setMoving] = useState<Moving | undefined>(undefined);
 	const value = route.value;
 	const focusedTarget =
 		tabs.focused === undefined || tabs.focused.tab.kind === "plugins" ? undefined : tabs.focused.tab;

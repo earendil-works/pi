@@ -68,7 +68,7 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 				"move",
 				"archive",
 				"delete",
-				"whoMay",
+				"share",
 				"invite",
 				"makeGroup",
 			]);
@@ -77,7 +77,7 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 			await menuOf(page, `[data-admin-node='${world.pi}']`);
 			assert.deepEqual(
 				await page.browser.evaluate(OFFERED),
-				["open", "new", "rename", "whoMay", "invite", "makeGroup"],
+				["open", "new", "rename", "share", "invite", "makeGroup"],
 				"Pi offers none of its parent's actions",
 			);
 		});
@@ -101,7 +101,7 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 			await writes.role({ kind: "person", person: world.person.leo }, "viewer", { workspace: world.coding });
 			await page.open("/?app=p4.admin.app");
 			await menuOf(page, `[data-admin-node='${world.coding}']`);
-			assert.deepEqual(await page.browser.evaluate(OFFERED), ["open", "whoMay"]);
+			assert.deepEqual(await page.browser.evaluate(OFFERED), ["open", "share"]);
 		});
 	});
 
@@ -163,12 +163,12 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 				await press(page, `[data-admin-toggle='${crew}']`);
 				await shows(page, `[data-admin-things='${crew}'] [data-admin-lock]`);
 				await menuOf(page, `[data-admin-things='${crew}'] [data-admin-lock]`);
-				assert.deepEqual(await page.browser.evaluate(OFFERED), ["open", "rename", "whoMay"]);
+				assert.deepEqual(await page.browser.evaluate(OFFERED), ["open", "rename", "share"]);
 			},
 		);
 	});
 
-	it("calls Make group, Invite and Who may (desktop)", async () => {
+	it("calls Make group, Invite and Share (desktop)", async () => {
 		// Opus, ERNDL-1274 round 1, should 6: each action called, not only offered.
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world, writes) => {
 			await page.open("/?app=p4.admin.app");
@@ -192,7 +192,7 @@ describe("Super Admin's actions", { skip: BROWSER_SKIP }, () => {
 			await page.browser.back();
 			await page.browser.wait(`document.querySelector("[data-sheet-frame]") === null`);
 			await menuOf(page, `[data-admin-node='${world.family}']`);
-			await pick(page, "whoMay");
+			await pick(page, "share");
 			await shows(page, "[data-things-manage='share']");
 		});
 	});

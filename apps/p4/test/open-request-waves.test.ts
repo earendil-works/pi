@@ -11,13 +11,13 @@
 // with the management ticks): a workspace's link 2 (its `Locate` and `Workspace`, then its view's lists; on a phone,
 // then its parent's `Workspace` for General), a crumb to a workspace not held 2, a notebook from What is here 1, a
 // reload of its address 1, a typed link to a notebook naming no view 2 (`Locate`, then the view's hold with its list),
-// a thing's Who may 1, a section a phone expands 1, Back within the linger 0 (also to a notebook after its Settings
-// face), "+ New"'s menu 1 (the place's things list, read only once it opens and only with an override kind in
-// `makes`) and its sheet then 0. The coding plugin is left out: it registers the one anchored app among the built-ins, whose presence starts
-// the chrome's app reach (`AppReach`, a page hold walking the reader's places for the switcher) on every page, and its
-// waves are the switcher's, not an open's; so the switcher lists no plain workspace since apps are chosen by the
-// address (ERNDL-1409): a workspace opens here by its link and by a crumb. Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// a thing's Share 1, a section a phone expands 1, Back within the linger 0 (also to a notebook after its Settings
+// face), "+ New"'s menu 1 (the place's things list, read only once it opens and only with an override kind in `makes`)
+// and its sheet then 0. The coding plugin is left out: it registers the one anchored app among the built-ins, whose
+// presence starts the chrome's app reach (`AppReach`, a page hold walking the reader's places for the switcher) on
+// every page, and its waves are the switcher's, not an open's; so the switcher lists no plain workspace since apps are
+// chosen by the address (ERNDL-1409): a workspace opens here by its link and by a crumb. Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -223,20 +223,19 @@ const present = (selector: string) => `document.querySelector(${JSON.stringify(s
 const pathTo = (ids: readonly string[], rest = "") => `/w/${ids.join("/")}${rest}`;
 
 describe("request waves per open", { skip: BROWSER_SKIP }, () => {
-	it("desktop: a workspace 2, a notebook 1 (its reload too), Who may 1, Back 0", async () => {
+	it("desktop: a workspace 2, a notebook 1 (its reload too), a thing's Share 1, Back 0", async () => {
 		const { page, tree } = await annasPage(DESKTOP);
 		try {
 			const workspace = (w: string) =>
 				[
 					`location.pathname.endsWith("${w}/settings")`,
 					present("[data-things-what-is-here][data-things-held]"),
-					present(`[data-things-who-is-here="${w}"][data-things-held]`),
-					present("[data-things-share] [data-things-share-row]"),
+					present(`[data-things-share="${w}"][data-things-share-ready] [data-things-share-row]`),
 				].join(" && ");
 			const notebook = `document.body.textContent.includes("No notes yet")`;
-			const whoMay = [
+			const share = [
 				present('[data-things-settings="thing"]'),
-				present("[data-things-share] [data-things-share-row]"),
+				present("[data-things-share-ready] [data-things-share-row]"),
 			].join(" && ");
 			const team = pathTo([tree.pi, tree.team]);
 			await page.open("/");
@@ -246,7 +245,7 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 			seen.link = await loaded(page, workspace(tree.team), team);
 			seen.notebook = await waves(page, click(`[data-things-open="${tree.notes[0]}"]`), notebook);
 			seen.menu = await waves(page, click("[data-view-menu]"), present('[data-view-choice="settings"]'));
-			seen.whoMay = await waves(page, click('[data-view-choice="settings"]'), whoMay);
+			seen.share = await waves(page, click('[data-view-choice="settings"]'), share);
 			seen.backToNotebook = await waves(page, "history.back()", notebook);
 			seen.backToTeam = await waves(page, "history.back()", workspace(tree.team));
 			seen.another = await waves(page, click(`[data-things-open="${tree.notes[1]}"]`), notebook);
@@ -271,7 +270,7 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 				link: 2,
 				notebook: 1,
 				menu: 0,
-				whoMay: 1,
+				share: 1,
 				// The notebook's Settings face took it naming nothing; its entry still follows its list (the union of what
 				// its holders named).
 				backToNotebook: 0,
@@ -290,7 +289,7 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("phone: a workspace 2, a section 1 (Who may 0: Who is here's list), a notebook 1, Back 0", async () => {
+	it("phone: a workspace 2, a section 1, a notebook 1, Back 0", async () => {
 		const { page, tree } = await annasPage(PHONE);
 		try {
 			const fields = `'[data-things-settings="workspace"] [data-things-section-fields="general"]'`;
@@ -310,12 +309,7 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 				toggle("what"),
 				present("[data-things-what-is-here][data-things-held] [data-things-open]"),
 			);
-			seen.who = await waves(
-				page,
-				toggle("who"),
-				present("[data-things-who-is-here][data-things-held] [data-things-share-row]"),
-			);
-			seen.whoMay = await waves(page, toggle("who-may"), present("[data-things-share] [data-things-share-row]"));
+			seen.share = await waves(page, toggle("share"), present("[data-things-share-ready] [data-things-add-people]"));
 			seen.notebook = await waves(page, click(`[data-things-open="${tree.notes[0]}"]`), notebook);
 			seen.backToTeam = await waves(page, "history.back()", general(tree.team, "Team"));
 			await page.open(pathTo([tree.pi, tree.team, tree.project]));
@@ -335,9 +329,7 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 				// ticks, its id from the workspace's `info`).
 				link: 2,
 				what: 1,
-				who: 1,
-				// Who may's share list is Who is here's (one object, held already).
-				whoMay: 0,
+				share: 1,
 				notebook: 1,
 				backToTeam: 0,
 				places: 0,

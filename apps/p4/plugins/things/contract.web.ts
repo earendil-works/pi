@@ -2,12 +2,11 @@
 // (`thing-page.ts`), apps (`appView`, `apps.ts`), a target's path rows (`path-rows.ts`), the view host
 // (`view-host.ts`), the hooks a kind's views use (`useThing`, `useWorkspace`; `useAction`, `useErrorText`,
 // `useMessageText`; `useNames`; making a thing, `useMakeIn`), and the types they take (`ThingViewProps`, `MakeProps`).
-// The page components' tokens (`Settings`, `WhatIsHere`, `WhoIsHere`, `AddThing`, `Invite`, `ShareAndTicks`,
-// `ManageDialog`, `FromLabel`, `SettingsButton`, `SheetFrame`, `PersonDetails`, `MoveDialog`, `MovedNotice`), what
-// "+ New" recommends (`Recommended`, `recommended.ts`), moving a workspace's drop rule, drag helper and options
-// (`move-drop.ts`, `move-drag.ts`, `move-options.ts`), the list hooks (`lists-page.ts`), a kind's parts embedded
-// (`thing-part.ts`), the views' order (`use-view-order.ts`), which app draws (`pickApp`, `keepsApp`, `app-order.ts`)
-// and whether a component renders inside a hosted view (`hosted-view-scope.ts`). Tokens, data and hooks only: the base
+// The page components' tokens (`Settings`, `WhatIsHere`, `AddThing`, `Invite`, `Share`, `ManageDialog`, `FromLabel`,
+// `SettingsButton`, `SheetFrame`, `PersonDetails`, `MoveDialog`, `MovedNotice`), what "+ New" recommends
+// (`Recommended`, `recommended.ts`), moving a workspace's drop rule, drag helper and options (`move-drop.ts`,
+// `move-drag.ts`, `move-options.ts`), the list hooks (`lists-page.ts`), a kind's parts embedded (`thing-part.ts`), the
+// views' order (`use-view-order.ts`), which app draws (`pickApp`, `keepsApp`, `app-order.ts`) and whether a component renders inside a hosted view (`hosted-view-scope.ts`). Tokens, data and hooks only: the base
 // bundle carries this file (`/v1/web` re-exports it); the components behind the tokens are the things plugin's web
 // facet's (`web.tsx`), so a live apply of the plugin changes them on every open page.
 
@@ -19,7 +18,6 @@ import {
 	type P4Principal,
 	type PersonId,
 	type ThingId,
-	type ThingOrWorkspaceId,
 	type ViewId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
@@ -172,9 +170,6 @@ export const WhatIsHere = thingsWeb.component<{ readonly workspace: WorkspaceId;
 	"what-is-here",
 );
 
-/** People here and from above, with their switches, Take out, Invite, Make group and Add. */
-export const WhoIsHere = thingsWeb.component<{ readonly workspace: WorkspaceId }>("who-is-here");
-
 /** What an add made: a thing, or a workspace right below. */
 export type Added =
 	| { readonly kind: "thing"; readonly thing: ThingId }
@@ -216,13 +211,22 @@ export const PrivateChoice = thingsWeb.component<{
 	readonly onChange: (checked: boolean) => void;
 }>("private-choice");
 
+/**
+ * What `MoveDialog` moves: a workspace right below `parent` (where `moveWorkspace` is called; `kind` its workspace kind,
+ * what the destinations and the options are read by), or a thing living in `from` (named `name`; `moveThing` on the
+ * destination).
+ */
+export type Moving =
+	| {
+			readonly moving: "workspace";
+			readonly parent: WorkspaceId;
+			readonly workspace: WorkspaceId;
+			readonly kind: KindName;
+	  }
+	| { readonly moving: "thing"; readonly from: WorkspaceId; readonly thing: ThingId; readonly name: string };
+
 /** What `MoveDialog` moves and where it starts. */
-export type MoveDialogProps = {
-	/** The workspace it is right below now (where `moveWorkspace` is called). */
-	readonly parent: WorkspaceId;
-	readonly workspace: WorkspaceId;
-	/** Its workspace kind (a row's `kind`): what the destinations and the options are read by. */
-	readonly kind: KindName;
+export type MoveDialogProps = Moving & {
 	/** The destination chosen already (a drop's), else none. */
 	readonly to?: WorkspaceId;
 	/** After the move committed (and its options' steps ran), with where it went. */
@@ -231,8 +235,8 @@ export type MoveDialogProps = {
 };
 
 /**
- * Moving a workspace, in a sheet (target §8): a destination picked level by level, what the move would take, the
- * kinds' options, and Move.
+ * Moving a workspace or a thing, in a sheet (target §8): a destination picked level by level; for a workspace what the
+ * move would take and the kinds' options; then Move.
  */
 export const MoveDialog = thingsWeb.component<MoveDialogProps>("move-dialog");
 
@@ -248,23 +252,27 @@ export const MovedNotice = thingsWeb.component<{
 	readonly onDone: () => void;
 }>("moved-notice");
 
-/** The invite dialog: an optional note, member or guest, uses, expiry, an optional group; the link to copy. */
-export const Invite = thingsWeb.component<{ readonly workspace: WorkspaceId; readonly onClose: () => void }>("invite");
+/**
+ * The invite sheet (target §10, §18): the role, the target (this place or one thing, `thing` to begin with), uses,
+ * expiry, an optional group and note, a preview of what the newcomer would see; the link to copy.
+ */
+export const Invite = thingsWeb.component<{
+	readonly workspace: WorkspaceId;
+	readonly thing?: ThingId;
+	readonly onClose: () => void;
+}>("invite");
 
 /**
- * The parties with a role at `workspace`, or on `thing` there (the workspace itself when `thing` is it), read only
- * until Share replaces it (ERNDL-1503 step 3).
+ * The people with a role at `workspace`, or on `thing` there (target §18): each party's role, where it is set and why;
+ * for a Share holder the role menus, Add people, Invite link, the open links and (a workspace's) Private.
  */
-export const ShareAndTicks = thingsWeb.component<{
-	readonly workspace: WorkspaceId;
-	readonly thing: ThingOrWorkspaceId;
-}>("share-and-ticks");
+export const Share = thingsWeb.component<{ readonly workspace: WorkspaceId; readonly thing?: ThingId }>("share");
 
-/** What is here, or the Share dialog of one thing (its share list), in a sheet. */
+/** What is here, or Share of the workspace or of `thing` there, in a sheet (a modal on a desktop, a phone's drawer). */
 export const ManageDialog = thingsWeb.component<
 	{ readonly workspace: WorkspaceId; readonly onClose: () => void } & (
 		| { readonly part: "what" }
-		| { readonly part: "share"; readonly thing: ThingOrWorkspaceId }
+		| { readonly part: "share"; readonly thing?: ThingId }
 	)
 >("manage-dialog");
 
