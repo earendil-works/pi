@@ -136,6 +136,11 @@ does with ERNDL-1503 step 4b, planned; until then `coding/applies-here.tsx` keep
 6. **A place opens with an app** where its General's Opens with names one (`{ kind: "app", app }`): the app draws the
    place and everything below it ("Which app draws").
 
+**Careful in a quiet place.** Where "Show things from above" is off (`showsThings: false`), the ones from above are
+hidden, and "Make one here" starts from the kind's defaults, never from a hidden one above. For coding tools that is
+every tool on, bash included, even where Pi's have bash off. To start from the one above, Show it first (Show on its
+row under Applies here); it then applies, and Override here starts from it.
+
 ## Latency and cost
 
 - **Holds name their follow sets; token components once per list** ([page.md](page.md#holds-and-follow-sets)). A
