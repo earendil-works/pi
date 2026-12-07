@@ -3086,15 +3086,15 @@ export class InteractiveMode {
 	 * Set a custom editor component from an extension.
 	 * Pass undefined to restore the default editor.
 	 */
-	private setCustomEditorComponent(factory: EditorFactory | undefined, { skipFocus }: { skipFocus?: boolean } = {}): void {
+	private setCustomEditorComponent(factory: EditorFactory | undefined, { skipFocus, skipMount }: { skipFocus?: boolean; skipMount?: boolean } = {}): void {
 		this.editorComponentFactory = factory;
 
 		// Save text from current editor before switching
 		const currentText = this.editor.getExpandedText?.() ?? this.editor.getText();
 
-		// An open extension dialog keeps the editor slot; the new editor is shown when the last dialog closes.
+		// An open extension dialog keeps the editor slot; skipMount holds slot for reload blocker.
 		const dialogOpen = this.extensionDialogs.length > 0;
-		if (!dialogOpen) {
+		if (!dialogOpen && !skipMount) {
 			this.disposeActiveSelector();
 			this.editorContainer.clear();
 		}
@@ -3130,20 +3130,20 @@ export class InteractiveMode {
 			this.editor = this.defaultEditor;
 		}
 
-		if (!dialogOpen) this.editorContainer.addChild(this.editor as Component);
-		if (this.activeStatusIndicator) {
+		if (!dialogOpen && !skipMount) this.editorContainer.addChild(this.editor as Component);
+		if (this.activeStatusIndicator && !skipMount) {
 			this.statusContainer.clear();
 			this.activeWorkingIndicatorEmbedded = this.setEditorWorkingStatusIndicator(this.activeStatusIndicator);
 			if (!this.activeWorkingIndicatorEmbedded) {
 				this.statusContainer.addChild(this.activeStatusIndicator);
 			}
 		}
-		if (!dialogOpen && !skipFocus) this.ui.setFocus(this.editor as Component);
-		this.ui.requestRender();
+		if (!dialogOpen && !skipMount && !skipFocus) this.ui.setFocus(this.editor as Component);
+		if (!skipMount) this.ui.requestRender();
 	}
 
 	/** Install load-time declarations, returning any extension errors for later display. */
-	private applyRegisteredEditorAndFooter(options?: { skipFocus?: boolean }): Array<{ path: string; message: string }> {
+	private applyRegisteredEditorAndFooter(options?: { skipFocus?: boolean; skipMount?: boolean }): Array<{ path: string; message: string }> {
 		const errors: Array<{ path: string; message: string }> = [];
 		const runner = this.session.extensionRunner;
 		const editor = runner.getEditorFactory();
@@ -6837,7 +6837,7 @@ export class InteractiveMode {
 			setRegisteredThemes(this.session.resourceLoader.getThemes().themes);
 			this.themeController.applyFromSettings();
 			this.rebuildChatFromMessages();
-			const reloadErrors = this.applyRegisteredEditorAndFooter({ skipFocus: true });
+			const reloadErrors = this.applyRegisteredEditorAndFooter({ skipFocus: true, skipMount: true });
 			for (const err of reloadErrors) this.showExtensionError(err.path, err.message);
 			chatRestoredBeforeSessionStart = true;
 		};

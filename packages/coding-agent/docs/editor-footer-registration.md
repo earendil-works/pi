@@ -4,6 +4,7 @@ Replacing components from `session_start` happens after the interactive UI start
 
 ```ts
 import { CustomEditor, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { truncateToWidth } from "@earendil-works/pi-tui";
 
 export default function (pi: ExtensionAPI) {
   pi.registerEditor((tui, theme, keybindings) =>
