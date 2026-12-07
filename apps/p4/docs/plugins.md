@@ -132,6 +132,34 @@ export const NotesKind = notesPlugin.thing("notes", {
   (`castVote`, `linkThing`).
 - **Decide in version 1 what each tick gives:** making a plain member given starts a new history.
 - **No settings:** a setting is state plus a method behind a tick (`setOrder`).
+- **A method changes what it names, nothing else.** A method that replaces a whole value (`set({ defaults })`,
+  `setDisabled([...])`) invites races: two callers each read the value, change their part and write the whole back,
+  and the last one wins, undoing the other's change. Agents' scripts run tools in parallel (`Promise.all`), and two
+  people may flip two switches at once, so it happens. Give a partial change its own method, applied on the stored row
+  in the store's transaction, and answer what was committed:
+
+  ```ts
+  // Before: read, change and write back on the caller's side; a second switch at once is lost
+  const off = new Set(edit.disabled.value);
+  off.add("bash");
+  await edit.setDisabled([...off], ctx);
+
+  // After: one switch, applied in the server's transaction on the row as stored
+  methods: { setDisabled: method(Disabled), switchTool: method(obj({ tool: CodingTool, on: bool() }), Disabled) },
+  // the store (tools/server.ts)
+  switchTool: ({ codingTools, tool, on }, ctx) =>
+    self.tx(async (tx) => {
+      const off = (await tx.get(rows, { codingTools }))?.disabled ?? [];
+      const disabled = inKindOrder(on ? off.filter((name) => name !== tool) : [...off, tool]);
+      tx.put(rows, { codingTools, disabled });
+      return disabled;
+    }, ctx),
+  // the caller
+  await edit.switchTool({ tool: "bash", on: false }, ctx);
+  ```
+
+  A whole-value set is fine where the whole value is the change: one person editing a form and saving what they see
+  (Session defaults' Settings form calls `set`); its partial sibling (`setFields`) serves the agents' `edit`.
 - `granted` holds the ticks, the ticks they give and their members; an answer read as data (`things.answerOf`,
   `givesTo`) holds the ticks with every tick they give, no members. Never expand either by hand.
 
@@ -400,12 +428,11 @@ compose: (table) => { const m = new Map(); for (…) … }
 // right
 compose: (table, { report }) => keyedEntries(table, (vs) => Object.fromEntries(vs.map((v) => [v.kind, v])), report)
 
-// One field changed by writing the whole value read before: a second change at once (a script's Promise.all, another
-// person's switch) is undone by the first's stale copy
-const off = new Set(edit.disabled.value); off.add(tool); await edit.setDisabled([...off], ctx);
-// right: a method that changes that one thing on the row as stored, in the store's commit, answering what it wrote
-switchTool: ({ tool, on }, ctx) => self.tx(async (tx) => { const row = await tx.get(rows, { codingTools }); … }, ctx)
-// (a whole-value method stays right where one editor saves the whole form they see: Session defaults' `set`)
+// A whole value written back to change one part of it: a second change at once is lost (§2, "A method changes what
+// it names, nothing else")
+await edit.setDisabled([...edit.disabled.value, "bash"], ctx);
+// right
+await edit.switchTool({ tool: "bash", on: false }, ctx);
 
 // A tick named like a member: "Type 'Method<…>' is not assignable to type 'never'"
 methods: { edit: method(…) }, ticks: { edit: { label, gives: ["edit"] } }

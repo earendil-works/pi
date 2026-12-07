@@ -760,7 +760,7 @@ function add() {
 - **A partial change is the kind's method, applied in its store's commit:** a tool that changes one field or one switch
   calls a method that merges it there (Session defaults' `setFields`, coding tools' `switchTool`), never a whole value
   built from what it read: a script runs its calls in parallel, and two whole-value writes from one snapshot undo each
-  other (plugins.md "Footguns").
+  other (plugins.md §2, "A method changes what it names, nothing else").
 
 A shaping kind's part (`thingHarness`):
 

@@ -83,9 +83,6 @@ function add() {
   values where none is).
 - **Arguments are parsed JSON:** one left out is absent, never `undefined`. A make passes its input on by rest-spread
   (`execute: async ({ workspace, name, ...input }) => …`); an Override here merges `{ ...from, ...given }`.
-- **A partial change goes through the kind's partial method** (Session defaults' `setFields`, coding tools'
-  `switchTool`), merged in the store's commit: a script runs its calls in parallel ([plugins.md](plugins.md)
-  "Footguns").
 - **No list tool:** the agent finds things with `p4__things__workspace__things` and places with `__workspaces`.
 - **Every id parameter says where it comes from**, once in each description (one constant per file keeps the wording):
 
@@ -169,6 +166,22 @@ result's); one that can't be fitted is left out with a note after it.
 - **Checked at the call.** A kind's tool opens its thing with `getThingWith(Kind, thing, "write", ctx)`: the tick at
   the call, or the refusal with what the agents may do and the fix. A part's tool offers from `granted` and checks the
   reference again at the call.
+- **A tool changes only what it says it changes.** A script runs tools in parallel (`Promise.all`), so a tool that
+  reads a value, changes one part and writes the whole back races its own siblings: the last write wins and undoes
+  the others. Call the kind's partial method, applied in the server's transaction ([plugins.md](plugins.md) §2, "A
+  method changes what it names, nothing else"):
+
+  ```ts
+  // Before: four switches at once in one script end as two
+  const off = new Set(editing.disabled.value);
+  on ? off.delete(tool) : off.add(tool);
+  await editing.setDisabled([...off], ctx);
+  // After: one switch, merged with the stored row in the commit
+  await (await getThingWith(CodingToolsKind, codingTools, "edit", ctx)).switchTool({ tool, on }, ctx);
+  ```
+
+  Session defaults' `edit` tool does the same with `setFields` (only the fields given). A whole-value set suits a
+  person's form saved whole, not a tool.
 - **Context last:** pass the tool's `context` on, so Stop cancels the call on the server.
 - **An object for one call:** `chord(async (ctx) => (await ctx.get(Contract, params)).method(...), context)` runs as the
   session's worker and releases what it took when it settles.
