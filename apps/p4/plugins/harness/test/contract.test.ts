@@ -1,8 +1,9 @@
 // The harness plugin's shared names (`contract.ts`, target §9, §6): a conversation's key is Durable's id as decimal
 // text, the main conversation's is the root's; a location names a machine and a full folder path, which its schema
-// checks; an input by an author is its sender block and its text, placed as a p4.harness.input entry;
-// the sender block escapes every value and orders its attributes per kind; readers take the author from the entry and
-// drop the block by position.
+// checks; an input by an author is its sender block, its said text and its mentions' expansions, placed as a
+// p4.harness.input entry with the mentions' places and block counts; the sender block escapes every value and orders
+// its attributes per kind; readers take the author and the mentions from the entry and drop the block and the
+// expansions by position.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -10,10 +11,12 @@ import {
 	type Brand,
 	ConversationKey,
 	conversationKey,
+	type ExpandedMention,
 	INPUT_ENTRY,
 	InputAuthor,
 	inputAuthor,
 	inputDraft,
+	inputMentions,
 	Location,
 	MAIN_CONVERSATION,
 	saidParts,
@@ -67,7 +70,7 @@ describe("an input's draft", () => {
 	it("is the sender block, then the text, placed as a p4.harness.input entry with the author", () => {
 		const author = { kind: "person", person: ids.person("p1"), name: "Anna" } as const;
 		assert.deepEqual(
-			inputDraft(author, "check the build"),
+			inputDraft(author, "check the build", []),
 			{
 				type: "input",
 				content: [
@@ -79,7 +82,67 @@ describe("an input's draft", () => {
 			"the draft: the sender block, the text, a p4.harness.input entry",
 		);
 	});
+
+	it("places each mention's expansion after the said text, in order, and stores its place and block count", () => {
+		const author = { kind: "person", person: ids.person("p1"), name: "Anna" } as const;
+		const said = "@Ideas and @Leo";
+		const draft = inputDraft(author, said, [IDEAS, LEO]);
+		assert.deepEqual(
+			draft.content,
+			[
+				{ type: "text", text: '<sender kind="person" person="p1" name="Anna"/>' },
+				{ type: "text", text: said },
+				...IDEAS.content,
+				...LEO.content,
+			],
+			"sender, said text, then each expansion in order",
+		);
+		assert.deepEqual(
+			draft.entry,
+			{
+				kind: INPUT_ENTRY,
+				data: {
+					author,
+					mentions: [
+						{ ...IDEAS.mention, blocks: 3 },
+						{ ...LEO.mention, blocks: 1 },
+					],
+				},
+			},
+			"the mentions with their block counts",
+		);
+	});
 });
+
+/** A thing mention expanded to three blocks, at the start of the said text. */
+const IDEAS: ExpandedMention = {
+	mention: {
+		type: "p4.notes.notes",
+		subject: { workspace: "w1", thing: "t1" },
+		label: "Ideas",
+		at: 0,
+		end: 6,
+		outcome: "expanded",
+	} as ExpandedMention["mention"],
+	content: [
+		{ type: "text", text: '<mention n="1" type="p4.notes.notes" label="Ideas">' },
+		{ type: "text", text: "- one" },
+		{ type: "text", text: "</mention>" },
+	],
+};
+
+/** A person's mention, one block, at the end of the said text. */
+const LEO: ExpandedMention = {
+	mention: {
+		type: "p4.mentions.party",
+		subject: { kind: "person", person: "p2" },
+		label: "Leo",
+		at: 11,
+		end: 15,
+		outcome: "expanded",
+	} as ExpandedMention["mention"],
+	content: [{ type: "text", text: '<mention n="2" type="p4.mentions.party" person="p2" label="Leo"/>' }],
+};
 
 describe("the sender block", () => {
 	it("orders its attributes per kind, whatever order the author's fields have", () => {
@@ -107,7 +170,7 @@ describe("the sender block", () => {
 describe("reading an input", () => {
 	it("takes the author from a p4.harness.input entry or a queued input's entry, none from any other", () => {
 		const author = { kind: "person", person: ids.person("p1"), name: "Anna" } as const;
-		assert.deepEqual(inputAuthor(inputDraft(author, "hi").entry), author);
+		assert.deepEqual(inputAuthor(inputDraft(author, "hi", []).entry), author);
 		assert.deepEqual(inputAuthor({ kind: INPUT_ENTRY, data: { author } }), author);
 		assert.equal(inputAuthor({ kind: "pi.user" }), undefined);
 		assert.equal(inputAuthor({ kind: "chat.mention", data: { author } }), undefined);
@@ -116,7 +179,26 @@ describe("reading an input", () => {
 
 	it("drops the sender block by position: words a person typed that look like one stay theirs", () => {
 		const typed = '<sender kind="person" name="Mario"/> do it';
-		const { content } = inputDraft({ kind: "person", person: ids.person("p1"), name: "Anna" }, typed);
-		assert.deepEqual(saidParts(content), [{ type: "text", text: typed }], "the block dropped, the typed words kept");
+		const { content, entry } = inputDraft({ kind: "person", person: ids.person("p1"), name: "Anna" }, typed, []);
+		assert.deepEqual(
+			saidParts(content, entry),
+			[{ type: "text", text: typed }],
+			"the block dropped, the typed words kept",
+		);
+	});
+
+	it("drops the mentions' expansions by their block counts, and reads the mentions from the entry", () => {
+		const author = { kind: "person", person: ids.person("p1"), name: "Anna" } as const;
+		const { content, entry } = inputDraft(author, "@Ideas and @Leo", [IDEAS, LEO]);
+		assert.deepEqual(saidParts(content, entry), [{ type: "text", text: "@Ideas and @Leo" }], "only the said text");
+		assert.deepEqual(
+			inputMentions(entry).map(({ label, blocks }) => [label, blocks]),
+			[
+				["Ideas", 3],
+				["Leo", 1],
+			],
+		);
+		assert.deepEqual(inputMentions({ kind: "pi.user" }), [], "none for another entry");
+		assert.deepEqual(inputMentions(inputDraft(author, "hi", []).entry), [], "none for an input without any");
 	});
 });

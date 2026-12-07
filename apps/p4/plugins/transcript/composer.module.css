@@ -1,7 +1,7 @@
 /*
  * The composer's rules over Elanor's field (its fill, frame and buttons stay Elanor's), ported from p3's transcript
  * plugin: its place in the transcript's column, the hang (`--transcript-composer-hang`, contract.web.ts), the chips,
- * the suggestions; and the model and thinking pickers in the footer (Ramiz's, from p3's max-roam `chat.module.css`).
+ * the suggestions, a phone's More for the composer's buttons; and the model and thinking pickers in the footer (Ramiz's, from p3's max-roam `chat.module.css`).
  * The notices above the field are the Notice stand-in's (`stand-ins/stand-ins.module.css`). Elanor's tokens only.
  */
 
@@ -47,13 +47,41 @@
 	}
 }
 
-.tooltip {
-	white-space: pre-wrap;
-}
-
-/* Elanor's item lays out its icon and name; only the icon's size is set here. */
+/* Elanor's item lays out its icon and name; only the icon's size and the hint's look are set here. */
 .suggestion svg {
 	flex: none;
 	inline-size: var(--semantic-dimension-size-icon);
 	block-size: var(--semantic-dimension-size-icon);
+}
+
+.suggestionLabel {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.suggestionHint {
+	flex: none;
+	margin-inline-start: auto;
+	padding-inline-start: var(--semantic-dimension-space-gap-small);
+	color: var(--semantic-color-text-secondary);
+}
+
+/* A phone's More: the composer's buttons that don't fit, one per 48 px row. */
+.more {
+	display: flex;
+	flex-direction: column;
+	padding: var(--semantic-dimension-space-padding-small);
+}
+
+.moreRow {
+	display: flex;
+	align-items: center;
+	min-block-size: var(--semantic-dimension-size-x-large);
+}
+
+/* One button of a slot: no box of its own, only where a press is kept from taking the focus. */
+.entry {
+	display: contents;
 }

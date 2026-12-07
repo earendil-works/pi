@@ -18,9 +18,12 @@ import {
 	contribute,
 	conversationKey,
 	defineFacet,
+	type ExpandedMention,
+	INPUT_ENTRY,
 	isChordError,
 	MAIN_CONVERSATION,
 	MachineV1,
+	type MentionTypeName,
 	ModelProviderV1,
 	obj,
 	type P4Principal,
@@ -949,6 +952,133 @@ describe("the session's work ended", () => {
 	});
 });
 
+/** A mention with its expansion: one text block between its tags, or `content` instead. */
+function expansionOf(
+	label: string,
+	content: ExpandedMention["content"] = [{ type: "text", text: `about ${label}` }],
+): ExpandedMention {
+	return {
+		mention: {
+			type: "test.note" as MentionTypeName,
+			subject: {},
+			label,
+			at: 0,
+			end: label.length + 1,
+			outcome: "expanded",
+		},
+		content,
+	};
+}
+
+/** The blocks of the main conversation's last input, as the model reads them. */
+async function lastInput(harness: OpenHarness): Promise<readonly { type: string; text?: string; data?: string }[]> {
+	const root = await harness.durable.root(context);
+	const inputs = (await root.entries({ order: "ascending" }, 100, undefined, context)).items.filter(
+		({ kind }) => kind === INPUT_ENTRY,
+	);
+	return inputs.at(-1)!.model![0]!.content as readonly { type: string; text?: string; data?: string }[];
+}
+
+// Astra, ERNDL-1496 review round 1 (must 6): a send waited for readiness, then for the mentions' own 10 s, then for
+// readiness again; and an expansion could read the session before any holding.
+describe("a send's mentions", () => {
+	it("are expanded once, after the one readiness, with the ready bound as the send's one deadline", async () => {
+		world = await harnessWorld(context, { settings: SETTINGS });
+		const harness = await world.harness(context);
+		FAUX.setResponses([fauxAssistantMessage("ok")]);
+		const calls: { at: number; deadline: number; session: boolean }[] = [];
+		const started = Date.now();
+		const submitting = harness.submit(
+			undefined,
+			{
+				text: "@Plan",
+				requestId: "r-mentions",
+				author: SENDER,
+				mentions: async (deadline) => {
+					calls.push({ at: Date.now(), deadline, session: harness.session !== undefined });
+					return [expansionOf("Plan")];
+				},
+			},
+			context,
+		);
+		await settledFor(200);
+		assert.equal(calls.length, 0, "not before the holding came");
+		world.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
+		await submitting;
+		assert.equal(calls.length, 1);
+		assert.ok(calls[0]!.session, "the session is there once a holding was applied");
+		assert.ok(
+			Math.abs(calls[0]!.deadline - (started + READY_MS)) < 100,
+			"the deadline is the ready bound from the call",
+		);
+		assert.deepEqual(
+			(await lastInput(harness)).slice(1).map(({ text }) => text),
+			["@Plan", "about Plan"],
+		);
+	});
+
+	it("with no holding in time: expanded at the deadline, with no session to read", { timeout: 30_000 }, async () => {
+		const reported = mock.method(console, "error", () => {});
+		try {
+			world = await harnessWorld(context, { settings: SETTINGS });
+			const harness = await world.harness(context);
+			const seen: { late: boolean; session: boolean }[] = [];
+			await harness.submit(
+				undefined,
+				{
+					text: "@Plan",
+					requestId: "r-absent",
+					author: SENDER,
+					mentions: async (deadline) => {
+						seen.push({ late: deadline <= Date.now(), session: harness.session !== undefined });
+						return [expansionOf("Plan", [{ type: "text", text: "nothing" }])];
+					},
+				},
+				context,
+			);
+			assert.deepEqual(seen, [{ late: true, session: false }]);
+			assert.ok(reported.mock.callCount() > 0, "the missing holding is reported");
+		} finally {
+			mock.restoreAll();
+		}
+	});
+
+	it("a cancelled send places nothing: the expansion's context ends with it", async () => {
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
+			settings: SETTINGS,
+		});
+		const harness = await world.harness(context);
+		const gone = new Error("the person went");
+		const { context: cancelled, cancel } = withCancel(context);
+		let ended = false;
+		const submitting = harness.submit(
+			undefined,
+			{
+				text: "@Plan",
+				requestId: "r-cancelled",
+				author: SENDER,
+				mentions: (_deadline, ctx) =>
+					new Promise((_resolve, reject) => {
+						ctx.abortSignal?.addEventListener("abort", () => {
+							ended = true;
+							reject(ctx.abortSignal?.reason);
+						});
+						cancel(gone);
+					}),
+			},
+			cancelled,
+		);
+		await assert.rejects(submitting, (error) => error === gone);
+		assert.ok(ended);
+		const root = await harness.durable.root(context);
+		const inputs = (await root.entries({ order: "ascending" }, 100, undefined, context)).items.filter(
+			({ kind }) => kind === INPUT_ENTRY,
+		);
+		assert.deepEqual(inputs, []);
+	});
+});
+
 /** A tool that returns a 3000x2000 PNG (and a damaged one). */
 const Screens = testNames.thing("screens", { version: 1, ticks: {}, input: obj({}) });
 const shot = defineTool({
@@ -991,6 +1121,41 @@ describe("images", () => {
 		assert.ok(
 			notes.some((text) => /\[info\].*cannot be prepared/s.test(text)),
 			notes.join("\n"),
+		);
+	});
+
+	// Astra and Opus, ERNDL-1496 review round 1 (must 5): a mention's images were stored as its type gave them.
+	it("fits a mention's images to the conversation's model before they are stored; a damaged one is left out with a note", async () => {
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
+			settings: SETTINGS,
+		});
+		const harness = await world.harness(context);
+		FAUX.setResponses([fauxAssistantMessage("ok")]);
+		const big = png(3000, 2000).toString("base64");
+		await harness.submit(
+			undefined,
+			{
+				text: "@Shot",
+				requestId: "r-image",
+				author: SENDER,
+				mentions: async () => [
+					expansionOf("Shot", [
+						{ type: "image", data: big, mimeType: "image/png" },
+						{ type: "image", data: Buffer.from("not a png").toString("base64"), mimeType: "image/png" },
+					]),
+				],
+			},
+			context,
+		);
+		const blocks = (await lastInput(harness)).slice(2);
+		const images = blocks.filter(({ type }) => type === "image");
+		assert.equal(images.length, 1, "the damaged image left out");
+		const [width, height] = pngSize(Buffer.from(images[0]!.data!, "base64"));
+		assert.ok(width <= 2000 && height <= 2000, `${width}x${height}`);
+		assert.ok(
+			blocks.some(({ text }) => text?.includes("cannot be prepared")),
+			JSON.stringify(blocks.map(({ text }) => text)),
 		);
 	});
 

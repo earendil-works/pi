@@ -1,10 +1,12 @@
 // Images as references (`image-references.ts`): an entry with no image and no context edits is sent as it is (the same
 // object); one with images gets references with their sizes, made once per entry (the next view keeps the object);
 // context edits are left out; a view keeps its documents' object unless a queued input has an image; an image's bytes
-// come back from its part, and a part that is no image is refused.
+// come back from its part, and a part that is no image is refused; an input's mentions' expansions go out emptied in
+// their places (committed and queued), the said text and a user image keeping theirs.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { INPUT_ENTRY, saidParts } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import type { ConversationView, EntryRecord } from "@earendil-works/p4/v1/worker";
 import type { ImageReference } from "../contract.ts";
@@ -123,5 +125,53 @@ describe("the queue and unchanged views", () => {
 		assert.equal(reads, 0, "the queued screenshot wasn't read again");
 		assert.equal(second.entries, first.entries, "the same mapped entries");
 		assert.equal(second.docs["pi.inbox"], first.docs["pi.inbox"], "the same mapped queue");
+	});
+});
+
+describe("mentions' expansions", () => {
+	/** An input of the said text, a user image, and one mention's three expansion blocks (one an image). */
+	const content = [
+		{ type: "text", text: '<sender kind="person" person="p1" name="Ann"/>' },
+		{ type: "text", text: "@Plan and this" },
+		{ type: "image", data: PNG, mimeType: "image/png" },
+		{ type: "text", text: '<mention n="1" type="test.note" note="n1" label="Plan">' },
+		{ type: "image", data: PNG, mimeType: "image/png" },
+		{ type: "text", text: "</mention>" },
+	];
+	const data = {
+		author: { kind: "person", person: "p1", name: "Ann" },
+		mentions: [
+			{ type: "test.note", subject: { id: "n1" }, label: "Plan", at: 0, end: 5, blocks: 3, outcome: "expanded" },
+		],
+	};
+	const input = {
+		id: 4,
+		conversationId: 1,
+		kind: INPUT_ENTRY,
+		data,
+		model: [{ role: "user", content, timestamp: 4 }],
+	};
+	const EMPTY = { type: "text", text: "" };
+
+	it("empties a committed input's expansion blocks in their places; the said text and the user image keep theirs", () => {
+		const shown = shownEntry(input as unknown as EntryRecord) as unknown as typeof input;
+		const parts = shown.model[0]!.content as readonly object[];
+		assert.equal(parts.length, content.length, "every block keeps its place");
+		assert.deepEqual(parts.slice(3), [EMPTY, EMPTY, EMPTY], "the expansion's blocks, image included, emptied");
+		assert.deepEqual((parts[2] as ImageReference).ref, { kind: "entry", entry: ids.entry(4), message: 0, part: 2 });
+		assert.deepEqual(saidParts(parts, input).slice(0, 1), [{ type: "text", text: "@Plan and this" }]);
+	});
+
+	it("empties a queued input's expansion blocks, in the view's entries and its inbox alike", () => {
+		const mapped = viewMapper();
+		const queued = { id: 9, mode: "followUp", content, entry: { kind: INPUT_ENTRY, data } };
+		const shown = mapped(view([input], { "pi.inbox": { items: [queued] } })) as unknown as {
+			entries: { model: { content: object[] }[] }[];
+			docs: { "pi.inbox": { items: { content: object[] }[] } };
+		};
+		assert.deepEqual(shown.entries[0]!.model[0]!.content.slice(3), [EMPTY, EMPTY, EMPTY]);
+		const items = shown.docs["pi.inbox"].items;
+		assert.deepEqual(items[0]!.content.slice(3), [EMPTY, EMPTY, EMPTY]);
+		assert.deepEqual((items[0]!.content[2] as ImageReference).ref, { kind: "queued", item: 9, part: 2 });
 	});
 });

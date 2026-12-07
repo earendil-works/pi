@@ -19,6 +19,9 @@ import {
 	BACKGROUND_CONTEXT,
 	type Context,
 	conversationId,
+	type ExpandedMention,
+	epochNow,
+	epochPlus,
 	forbidden,
 	inputDraft,
 	invalid,
@@ -31,15 +34,19 @@ import {
 	withCancel,
 } from "@earendil-works/p4/v1";
 import {
+	type Conversation,
 	createFitImagesExtension,
 	createRegistry,
 	type Deadline,
+	fitImages,
 	Harness,
 	HarnessPlugins,
 	HarnessSettings,
 	HeldThings,
 	type Holding,
+	type ImageProcessor,
 	InterfaceHarnessParts,
+	imageLimits,
 	type OpenHarness,
 	type RunSettings,
 	SessionHarness,
@@ -70,6 +77,9 @@ export const READY_MS = 10_000;
 
 /** Why a wait for readiness ended early: the session's work ended. */
 const ENDED = new Error("harness: the session's work ended");
+
+/** An input without mentions (the same array each time). */
+const NO_MENTIONS: readonly ExpandedMention[] = [];
 
 /** What a withdrawn holding leaves the session object: no things (the same map each time). */
 const NO_THINGS: Holding["things"] = new Map();
@@ -271,23 +281,68 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 			return closing();
 		},
 		deadline,
+		get session() {
+			// Before a holding was applied nothing reads the session object: its workspace and things are the holding's.
+			return held === undefined ? undefined : opened.value.session.session;
+		},
 		location: (conversation, context) => opened.value.settings.location(conversationId(conversation), context),
-		submit: async (conversation, { text, requestId, author }, context) => {
+		ready,
+		submit: async (conversation, { text, requestId, author, mentions }, context) => {
+			// The send's one deadline: readiness and the mentions' expansion share the ready bound.
+			const deadline = epochPlus(epochNow(), READY_MS);
 			await ready(context);
 			refuseEnded();
-			const { durable } = opened.value;
+			const expanded = mentions === undefined ? NO_MENTIONS : await mentions(deadline, context);
+			refuseEnded();
+			const { durable, parts } = opened.value;
 			const target =
 				conversation === undefined
 					? await durable.root(context)
 					: await durable.conversation(conversationId(conversation), context);
 			if (target === undefined) throw invalid("args", `harness: no conversation ${conversation}`);
+			const placed = await fittedImages(expanded, target, parts, runtime.value.images, context);
 			// Again at the write: the work may have ended (its Durable closing) while the conversation was looked up; a
 			// send submitted before the end is frozen with the rest of the work.
 			refuseEnded();
-			return (await target.submit({ ...inputDraft(author, text), requestId }, context)).id;
+			return (await target.submit({ ...inputDraft(author, text, placed), requestId }, context)).id;
 		},
 	};
 	self.contribute(SessionHarness, harness);
+}
+
+/**
+ * `mentions` with each image of their expansions fitted to `target`'s model (Durable's `fitImages`, as a tool's result
+ * is): stored as the model can take it, so the transcript never changes later. An image that can't be fitted is left
+ * out; what changed is said in a text block right after it. The same array when no mention carries an image.
+ */
+async function fittedImages(
+	mentions: readonly ExpandedMention[],
+	target: Conversation,
+	parts: AgentParts,
+	processor: ImageProcessor,
+	context: Context,
+): Promise<readonly ExpandedMention[]> {
+	if (!mentions.some(({ content }) => content.some((block) => block.type === "image"))) return mentions;
+	const ref = (await target.agent(context)).model;
+	const limits = imageLimits(ref === undefined ? undefined : parts.models.getModel(ref.provider, ref.modelId));
+	return Promise.all(
+		mentions.map(async ({ mention, content }) => {
+			const blocks: ExpandedMention["content"][number][] = [];
+			for (const block of content) {
+				if (block.type !== "image") {
+					blocks.push(block);
+					continue;
+				}
+				const fitted = await fitImages([block], limits, processor);
+				if (fitted.kind === "unchanged") blocks.push(block);
+				else {
+					blocks.push(...fitted.content);
+					if (fitted.notes.length > 0) blocks.push({ type: "text", text: fitted.notes.join(" ") });
+				}
+			}
+			return { mention, content: blocks };
+		}),
+	);
 }
 
 /** The registries and writables the harness opens with, read at each use. */
@@ -348,7 +403,9 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 			},
 			context,
 		);
-		const session = openSession(runtime, sources.holding, settings.location);
+		const session = openSession(runtime, sources.holding, settings.location, (location, ctx) =>
+			parts.env(location, ctx),
+		);
 		const codemode = sessionCodemode(() => workerSandbox(runtime.codemode));
 		close = async () => {
 			await durable.close(BACKGROUND_CONTEXT);

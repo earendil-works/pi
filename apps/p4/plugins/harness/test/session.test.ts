@@ -1,6 +1,7 @@
 // The session object the parts get (`session.ts`, target §6): the holding's things of a kind; `hold` a plain reference
 // each time, held as long as the context it is given lasts (a give's `ready` or `effect` context) or until the harness
-// closes, two parts' references to one object sharing one wire hold (Chord's), nothing accumulating per declaration.
+// closes, two parts' references to one object sharing one wire hold (Chord's), nothing accumulating per declaration;
+// `env` the environment the parts give at a location.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -20,7 +21,7 @@ import {
 	withCancel,
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import type { HeldThing, Holding, WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import type { ExecutionEnv, HeldThing, Holding, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { SERVER } from "../../../src/app.ts";
 import { collected } from "../../../test/until.ts";
 import { openSession } from "../session.ts";
@@ -62,6 +63,7 @@ const sessionOf = (runtime: WorkerRuntime) =>
 	openSession(
 		runtime,
 		() => undefined,
+		async () => undefined,
 		async () => undefined,
 	);
 
@@ -133,9 +135,24 @@ describe("the session object", () => {
 			runtime,
 			() => holding,
 			async () => undefined,
+			async () => undefined,
 		);
 		assert.deepEqual(session.things(Kind), [thing]);
 		assert.equal(session.workspace, "w1");
 		assert.deepEqual(session.things(testNames.thing("other", { version: 1, ticks: {}, input: obj({}) })), []);
+	});
+
+	it("answers the environment the parts give at a location, none where they give none", async () => {
+		const { runtime } = await linked();
+		const env = { cwd: "/w" } as unknown as ExecutionEnv;
+		const given = { machine: ids.thing("m1"), folder: ids.folder("/w") };
+		const { session } = openSession(
+			runtime,
+			() => undefined,
+			async () => undefined,
+			async (location) => (location.machine === given.machine ? env : undefined),
+		);
+		assert.equal(await session.env(given, context), env);
+		assert.equal(await session.env({ ...given, machine: ids.thing("m2") }, context), undefined);
 	});
 });

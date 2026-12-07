@@ -1,10 +1,10 @@
 // The transcript plugin's web facet: the components behind `/v1/web`'s tokens (`Transcript`, `SessionComposer`,
 // `Composer`, `SenderLine`), code mode's tool card, the registries of its extension points (`EntryRenderers`,
-// `ToolCards`: one entry per entry kind and per tool name, the first by plugin name, a second reported), the registry
-// of what plugins add to a session view (`SessionParts`, in plugin order, each part once), the session's own view
-// (`p4.transcript.session`, on sessions only), and its texts. What its parts share for the page's life lives here, in
-// the facet (a reload of the plugin starts it over): the models of the held conversations, the measured heights of the
-// 8 conversations shown last, the rows' estimator.
+// `ToolCards`, `ComposerParts`: one entry per entry kind, tool name and part, the first by plugin name, a second
+// reported), the registry of what plugins add to a session view (`SessionParts`, in plugin order, each part once), the
+// session's own view (`p4.transcript.session`, on sessions only), and its texts. What its parts share for the page's
+// life lives here, in the facet (a reload of the plugin starts it over): the models of the held conversations, the
+// measured heights of the 8 conversations shown last, the rows' estimator.
 
 import { defineFacet, SessionWorkspace, Translations } from "@earendil-works/p4/v1";
 import { Components, componentOf, toolCard, workspaceView } from "@earendil-works/p4/v1/web";
@@ -12,8 +12,10 @@ import { collectedByKey } from "../things/collect.ts";
 import { CODEMODE_TOOL } from "./cards.ts";
 import { codemodeWords } from "./codemode-card.ts";
 import { MessageComposer } from "./composer.tsx";
+import { composerParts } from "./composer-parts.ts";
 import {
 	Composer,
+	ComposerParts,
 	type EntryRendererEntry,
 	EntryRenderers,
 	SenderLine,
@@ -46,6 +48,7 @@ export default defineFacet((host, self) => {
 		compose: (table, { report }) => collectedByKey<ToolCardEntry>(table, (entry) => entry.tool, report),
 	});
 	host.serve(SessionParts, { compose: (table, { report }) => composedSessionParts(table, report) });
+	host.serve(ComposerParts, { compose: (table, { report }) => composerParts(table, report) });
 	const models = new ConversationModels(FRAMES);
 	const parts: TranscriptParts = { models, heights: new KeptHeights(), estimator: new RowEstimator() };
 	self.contribute(Components, [

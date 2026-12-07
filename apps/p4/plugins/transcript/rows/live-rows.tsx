@@ -31,7 +31,7 @@ export function QueuedRow({ item }: { readonly item: number }) {
 	const at = inputs.findIndex((input) => input.id === item);
 	const queued = inputs[at];
 	if (queued === undefined) return null;
-	const { author, content } = saidOf(queued.entry, queued.content);
+	const { author, content, mentions } = saidOf(queued.entry, queued.content);
 	const next = inputs[at + 1];
 	const shared = next !== undefined && next.mode === queued.mode && sameAuthor(author, inputAuthor(next.entry));
 	return (
@@ -40,6 +40,7 @@ export function QueuedRow({ item }: { readonly item: number }) {
 			// plain input, placed as Durable's own `pi.user`.
 			sender={queued.entry !== undefined && author === undefined ? SOMEONE : senderOf(author, senders)}
 			text={textOf(content)}
+			mentions={mentions}
 			images={<Images images={imagesOf(content)} />}
 			pending
 			footer={shared ? undefined : labels.queued(queued.mode)}

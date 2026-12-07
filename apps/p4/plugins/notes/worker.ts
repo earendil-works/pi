@@ -3,13 +3,16 @@
 // read and write it) while it holds one; `notes__read` (a page via `page`) while one gives Read, which Write includes;
 // `notes__write` (a tagged change: add, edit, remove, order) while one gives Write. The tools take a notebook's id from
 // `notes__list`, so their descriptions stay fixed text. Each checks its tick on the held reference at the call: a tick
-// taken back after the tools were offered refuses it. `notes__create` comes with the session's `make` (ERNDL-1246).
+// taken back after the tools were offered refuses it. `notes__create` comes with the session's `make` (ERNDL-1246). A
+// notebook mentioned in an input (`thingMention`) expands to its first page of notes, one per line, as the agent reads
+// it (Read on the held reference, now).
 //
 // Tool names follow names.md's `<noun>__<verb>`: a script calls `tools.notes.list()` or `tools.notes__list()`.
 
 import {
 	arr,
 	bool,
+	type Context,
 	defineFacet,
 	forbidden,
 	invalid,
@@ -20,13 +23,14 @@ import {
 	union,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { defineTool, type HeldThing, thingHarness } from "@earendil-works/p4/v1/worker";
+import { type Budget, defineTool, type HeldThing, thingHarness, thingMention } from "@earendil-works/p4/v1/worker";
 import { NotebookId, NoteId, NotesKind, NotesOrder, NotesPage, NoteText } from "./contract.ts";
 
 /** A notebook the agent holds. */
 type Notebook = HeldThing<typeof NotesKind>;
 
 export default defineFacet((_host, self) => {
+	thingMention(self, NotesKind, { expand: notebookText });
 	thingHarness(self, NotesKind, (things) => {
 		const readable = things.filter((notebook) => notebook.granted.has("read"));
 		const writable = things.filter((notebook) => notebook.granted.has("write"));
@@ -40,6 +44,32 @@ export default defineFacet((_host, self) => {
 		};
 	});
 });
+
+/**
+ * A mentioned notebook as the model reads it: its first page of notes, one per line (a note's line breaks kept), within
+ * `budget`; what is left is said in `cut`.
+ */
+async function notebookText(held: Notebook, budget: Budget, context: Context) {
+	// Read, as it is now: without it the agent may not read the notebook (no id, no content).
+	const read = withTicks(held.ref, "read");
+	if (read === undefined) return { kind: "unavailable" } as const;
+	const page = await read.page({}, context);
+	const lines: string[] = [];
+	let bytes = 0;
+	for (const { text } of page.rows) {
+		const line = `- ${text}`;
+		bytes += ENCODER.encode(line).length + 1;
+		if (bytes > budget.bytes || lines.length === budget.lines) break;
+		lines.push(line);
+	}
+	const left = page.rows.length - lines.length;
+	const content = lines.length === 0 ? [] : [{ type: "text" as const, text: lines.join("\n") }];
+	if (left === 0 && page.next === undefined) return { kind: "expanded", content } as const;
+	const cut = `${left > 0 ? `${left} more notes on this page` : "more notes"}; notes__read gives them`;
+	return { kind: "expanded", content, cut } as const;
+}
+
+const ENCODER = new TextEncoder();
 
 /** notes__list: the notebooks the agent holds, with what it may do in each. */
 function notesList(things: readonly Notebook[]) {

@@ -56,6 +56,7 @@ describe("testModelProvider", () => {
 					things: () => [],
 					hold: (Type, params, holdContext) => s.host.hold(Type, params, holdContext),
 					location: async () => undefined,
+					env: async () => undefined,
 				};
 				const inUse = new ModelsInUse(
 					() => ({

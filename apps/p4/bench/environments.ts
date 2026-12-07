@@ -254,6 +254,7 @@ const session: HarnessSession = {
 		throw new Error("bench: no session-scoped object");
 	},
 	location: async () => undefined,
+	env: async () => undefined,
 };
 const env = machinePart([held1], session).env!;
 const location = { machine: ids.thing("device"), folder: ids.folder("/tmp") };

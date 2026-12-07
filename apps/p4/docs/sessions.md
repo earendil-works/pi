@@ -9,7 +9,7 @@ server and worker side.
 | --- | --- | --- |
 | server | `session.ts` the workspace kind; `agent-thing.ts` the agent thing over `store.ts`/`tables.ts`; `session-access.ts` (`SessionAccess`); `own-agent.ts` (the worker's object); `facts.ts` (row facts); `start-pass.ts`, `sweep.ts`; `defaults.ts` | – |
 | worker | `holding.ts` (what the agent holds), `settings.ts` (what it follows), `reporter.ts` (what it reports), `start.ts`; `agent-conversation.ts`: `AgentConversation`, one follow per conversation | – |
-| page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `toolCard`, `entryRenderer`; the view `p4.transcript.session` |
+| page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `toolCard`, `entryRenderer`, `composerPart` (`ComposerParts`); the view `p4.transcript.session` |
 
 The shared names come through `/v1`: `SessionWorkspace`, `AgentKind`, `ReadAt`, `SessionSummary`, `AgentConversation`,
 `MAIN_CONVERSATION`, `conversationKey`; server code gets `SessionStart` from `/v1/server`.
@@ -107,8 +107,10 @@ starts a worker.
 
 **`AgentConversation { session, conversation }`** (`p4.sessions.agent-conversation`) on the worker,
 served by the sessions plugin and drawn by the transcript plugin: `view` (Durable's conversation view, images as
-references), `entries(query)` (earlier pages, at most 100), `image(ref)` (bytes), `submit({ text, requestId })`,
-`abort()`. One local object per conversation follows Durable's view once, however many people read it.
+references, mentions' expansions emptied), `entries(query)` (earlier pages, at most 100), `image(ref)` (bytes),
+`submit({ parts, requestId })` (words and mentions), `abort()`. One local object per conversation follows Durable's
+view once, however many people read it. Version 2: `submit` took the text before, so an older page's holder gets
+`contract_mismatch` and reloads.
 
 **Entries** are Durable's: committed entries never change, so the page merges each view into Durable's
 `ConversationTranscript` (`conversation-model.ts`), which only grows and loads earlier pages and gaps through
@@ -121,10 +123,12 @@ card with `toolCard(self, name, card)`.
 **Components** (`/v1/web` tokens, swappable one by one):
 - `Transcript { session, conversation, onShown?, onQuote? }`: the rows only. No Read: it says so.
 - `SessionComposer { session, conversation, ref? }`: the field wired to `submit` and `abort`, `ModelPicker` over A
-  in its footer (the ghost look; plain text without Configure). Renders nothing without Send. A pick and a send go out
+  in its footer (the ghost look; plain text without Configure), and `check` over the mentions plugin's `Mentions` (held
+  beside the feed: the same worker, never a start of its own). Renders nothing without Send. A pick and a send go out
   at once, unordered: a send right after a pick may go to the previous model.
-- `Composer`: the field alone. Its `draft` key (`<session>/<conversation>`) keeps the draft per person and device across
-  page loads.
+- `Composer`: the field alone, its parts from `ComposerParts` (buttons beside Send and below, completions at their
+  triggers; target §18). Its `draft` key (`<session>/<conversation>`) keeps the draft per person and device across page
+  loads; a stored draft the chips' schema refuses (an older shape) is dropped.
 
 `Transcript` and `SessionComposer` hold the feed through `useHeld`: one reference between them. A plugin swaps one for
 every session view with `componentOf(Transcript, Terse, { replaces: true })` (`Components`: the declared replacement
@@ -136,7 +140,7 @@ the coding app's session frame shows it; the session's own view shows none of it
 
 ```ts
 const feed = withTicks(await ctx.get(AgentConversation, { session, conversation: MAIN_CONVERSATION }), "send");
-await feed!.submit({ text, requestId: crypto.randomUUID() }, ctx); // ctx: the person's
+await feed!.submit({ parts: [text], requestId: crypto.randomUUID() }, ctx); // ctx: the person's
 ```
 
 A request id is its sender's own: a retry with the same id sends once. The server and the session's own worker may
@@ -144,10 +148,18 @@ hold worker objects (the route and `admitBySessionAccess` admit them; the start 
 author, so `submit` refuses them; agents' inputs go through `SessionHarness.submit` with an author of their own.
 
 **Who sent an input:** the feed records the admitted person as the input's author: Durable's entry `p4.harness.input`
-(`INPUT_ENTRY`) with `{ author }` (`InputAuthor`: a person, another session's agent, a subagent), and the model's user
-message starts with a sender block the harness writes. Read the author with `inputAuthor(entry)` and the words with
-`saidParts` (`/v1`), never by parsing text. The transcript places `SenderLine` on anyone else's message and names the
-reader's own "You".
+(`INPUT_ENTRY`) with `{ author, mentions? }` (`InputAuthor`: a person, another session's agent, a subagent), and the
+model's user message starts with a sender block the harness writes. Read the author with `inputAuthor(entry)`, the
+mentions with `inputMentions(entry)` and the words with `saidParts(parts, entry)` (`/v1`), never by parsing text. The
+transcript places `SenderLine` on anyone else's message and names the reader's own "You".
+
+**Mentions** (target §6, "Mentions"; §18, "Mentions on the page"): a send carries at most `MENTIONS_MAX` (100)
+mentions (`MentionPart`; more refuse the send, `invalid`). They are expanded on the worker as the agent, at send, by
+the mentions plugin's `Expansion`: `AgentConversation.submit` hands `SessionHarness.submit` a callback (only when there
+are mentions), which the harness calls after its one `ready` with the send's deadline. They are placed after the said
+text; the input stores each one's place in the said text, block count
+and outcome. The feed empties the expansion blocks in place (a window of inputs carries none of a file's text; every
+block keeps its index), and the user row draws a chip per stored mention from its place, never from the words.
 
 ### Read marks
 

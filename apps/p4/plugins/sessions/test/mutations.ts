@@ -400,7 +400,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an entry with images is sent with references, never its bytes",
 		file: `${S}/image-references.ts`,
-		find: "if (!images && entry.edits === undefined) return entry as unknown as JsonValue;",
+		find: "if (!images && emptied === 0 && entry.edits === undefined) return entry as unknown as JsonValue;",
 		replace: "return entry as unknown as JsonValue;",
 		tests: [`${S}/test/image-references.test.ts`],
 	},

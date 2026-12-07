@@ -1,15 +1,17 @@
 // The composer (`Composer` of contract.web.ts) on Elanor's Composer (Max's Composer spec), ported from p3's transcript
-// plugin: words and chips (mentions, long pastes, quoted answers) in one field; the placing view quotes into it through
-// its handle (`ComposerHandle`). Enter sends and Shift+Enter adds a line; on a touch screen Enter adds a line and only
-// the send button sends. While the agent works and the field is empty, Stop replaces Send, and Escape stops (only
-// then: something written, even a space, keeps the run going). The draft is per person and draft key (draft.ts); a
-// reload of the plugin or the page keeps it. A send empties the field at once, so one can go on writing; a refused one
-// comes back before what was written since, with the reason above the field (also for a send started elsewhere:
-// `sending`).
+// plugin: words and chips (mentions of every mention type, long pastes, quoted answers) in one field; the placing view
+// quotes into it through its handle (`ComposerHandle`). Enter sends and Shift+Enter adds a line; on a touch screen
+// Enter adds a line and only the send button sends. While the agent works and the field is empty, Stop replaces Send,
+// and Escape stops (only then: something written, even a space, keeps the run going). The draft is per person and
+// draft key (draft.ts); a reload of the plugin or the page keeps it. A send empties the field at once, so one can go on
+// writing; a refused one comes back, chips and all, before what was written since, with the reason above the field
+// (also for a send started elsewhere: `sending`). The composer's parts (`ComposerParts`): the completions at their
+// triggers (`suggestions.tsx`), buttons beside Send and in the row below (`composer-buttons.tsx`). Given `check`, it
+// marks the mentions the agent can't read (`mention-marks.ts`).
 
 import { Composer, type ComposerActions, type ComposerSubmitDetails } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, type PersonId } from "@earendil-works/p4/v1";
-import { useErrorText, useMe, useMessages } from "@earendil-works/p4/v1/web";
+import { BACKGROUND_CONTEXT, checkValue, type MentionWhere, type PersonId } from "@earendil-works/p4/v1";
+import { MentionTypes, useErrorText, useMe, useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
 import {
 	memo,
 	type ReactNode,
@@ -23,23 +25,33 @@ import {
 	useSyncExternalStore,
 } from "react";
 import {
+	ChipPlaceContext,
 	chipDeletion,
 	chipSelectable,
 	type Message,
 	type MessageChip,
+	partsValue,
 	pastedValue,
 	quotedValue,
 	renderChip,
 	spokenLabel,
+	toParts,
 	toText,
 } from "./chips.tsx";
 import styles from "./composer.module.css";
-import type { ComposerProps } from "./contract.web.ts";
+import { ComposerButtons } from "./composer-buttons.tsx";
+import { type ComposerPart, ComposerParts, type ComposerProps } from "./contract.web.ts";
 import { type DraftStore, useDraftStore } from "./draft.ts";
+import { ChipsProvider } from "./mention-chip.tsx";
+import { type MentionMarks, mentionMarks } from "./mention-marks.ts";
 import { messages } from "./messages.ts";
 import { Notice } from "./stand-ins/notice.tsx";
 import { MessageSuggestions } from "./suggestions.tsx";
 import { useTouch } from "./touch.ts";
+
+/** The slots a composer takes in a session, and without one (`ComposerProps.slots`). */
+const ALL_SLOTS: readonly ComposerPart["slot"][] = ["controls", "footer", "suggestions"];
+const NO_SESSION_SLOTS: readonly ComposerPart["slot"][] = ["footer", "suggestions"];
 
 /** The composer, rendered once the person is known: the draft is theirs. */
 export function MessageComposer(props: ComposerProps) {
@@ -71,8 +83,8 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	const onSubmit = useCallback(
 		(message: Message, details: ComposerSubmitDetails) => {
 			// Enter submits even when the send button is disabled: drop an empty message here.
-			const text = toText(message).trim();
-			if (text === "") return;
+			const parts = toParts(message);
+			if (parts.every((part) => typeof part === "string" && part.trim() === "")) return;
 			if (details.event?.type === "click") {
 				// A tap on Send closes a phone's keyboard (spec row). Pressed with a keyboard, Send turns disabled as the
 				// field empties, so the focus goes back to the text.
@@ -84,7 +96,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 			const { props, errorText } = latest.current;
 			props.notice?.onClose();
 			void props
-				.send(text, BACKGROUND_CONTEXT)
+				.send(parts, BACKGROUND_CONTEXT)
 				.catch((error: unknown) => store.refused(message, errorText(error), sendNumber));
 		},
 		[store, touch],
@@ -92,7 +104,9 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	const { sending } = props;
 	useEffect(() => {
 		if (sending === undefined || !store.take(sending.sent)) return;
-		void sending.sent.catch((error: unknown) => store.refused([sending.text], latest.current.errorText(error)));
+		void sending.sent.catch((error: unknown) =>
+			store.refused(partsValue(sending.parts), latest.current.errorText(error)),
+		);
 	}, [sending, store]);
 	// Not on a touch screen: the focus would raise the keyboard unasked.
 	const focusText = useCallback(() => {
@@ -116,23 +130,42 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 		store.dismiss();
 		focusText();
 	}, [store, focusText]);
+	const { footer, where, notice } = props;
+	const slots = props.slots ?? (where.session === undefined ? NO_SESSION_SLOTS : ALL_SLOTS);
+	const controls = slots.includes("controls");
+	const footers = slots.includes("footer");
+	const suggesting = slots.includes("suggestions");
+	const parts = useRegistry(ComposerParts);
+	// The row below the field shows only with something in it.
+	const footed = useMemo(
+		() =>
+			footer !== undefined || (footers && [...(parts?.values() ?? [])].some(({ value }) => value.slot === "footer")),
+		[footer, footers, parts],
+	);
 	const field = useMemo(
 		() => (
 			<Composer.InputGroup data-composer-field="">
 				<Composer.Prompt aria-label={t("message")} data-message="" placeholder={t("placeholder")} />
 				<Composer.Controls className={styles.controls}>
+					{controls ? <ComposerButtons slot="controls" where={where} /> : null}
 					<SendOrStop stop={stoppable ? stop : undefined} />
 				</Composer.Controls>
 			</Composer.InputGroup>
 		),
-		[t, stoppable, stop],
+		[t, stoppable, stop, where, controls],
 	);
-	const { footer, workspace, notice } = props;
-	const suggestions = useMemo(() => <MessageSuggestions workspace={workspace} />, [workspace]);
+	const suggestions = useMemo(() => (suggesting ? <MessageSuggestions where={where} /> : null), [where, suggesting]);
+	const marks = useMemo(() => mentionMarks(() => latest.current.props.check), []);
+	useEffect(() => marks.close, [marks]);
+	// A check that arrives or changes (the hold went live, a reload) asks again: a restored draft's chips included.
+	const { check } = props;
+	useEffect(() => {
+		if (check !== undefined) marks.recheck();
+	}, [check, marks]);
 	const content = useMemo(
 		() => (
 			<>
-				<StoppingPanel stop={stoppable ? stop : undefined}>
+				<StoppingPanel stop={stoppable ? stop : undefined} onFocus={marks.recheck}>
 					<Composer.Header>
 						{notice === undefined ? null : (
 							<Notice
@@ -149,15 +182,28 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 						<DraftNotices onClose={onClose} store={store} />
 					</Composer.Header>
 					{field}
-					{footer === undefined ? null : <Composer.Footer data-composer-footer="">{footer}</Composer.Footer>}
+					{footed ? (
+						<Composer.Footer data-composer-footer="">
+							{footers ? <ComposerButtons slot="footer" where={where} /> : null}
+							{footer}
+						</Composer.Footer>
+					) : null}
 				</StoppingPanel>
 				{suggestions}
 			</>
 		),
-		[field, footer, notice, suggestions, store, stoppable, stop, onClose, focusText],
+		[field, footer, footed, footers, notice, suggestions, store, stoppable, stop, onClose, focusText, where, marks],
 	);
 	return (
-		<DraftRoot actions={actions} draft={props.draft} onSubmit={onSubmit} store={store} touch={touch}>
+		<DraftRoot
+			actions={actions}
+			draft={props.draft}
+			marks={marks}
+			onSubmit={onSubmit}
+			store={store}
+			touch={touch}
+			where={where}
+		>
 			{content}
 		</DraftRoot>
 	);
@@ -171,15 +217,28 @@ const DraftRoot = memo(function DraftRoot(props: {
 	readonly touch: boolean;
 	readonly actions: RefObject<ComposerActions<MessageChip> | null>;
 	readonly onSubmit: (message: Message, details: ComposerSubmitDetails) => void;
+	readonly where: MentionWhere;
+	readonly marks: MentionMarks;
 	readonly children: ReactNode;
 }) {
 	const { t } = useMessages(messages);
-	const { store, actions } = props;
+	const text = useMessageText();
+	const types = useRegistry(MentionTypes);
+	const { store, actions, marks, where } = props;
 	const value = useSyncExternalStore(store.subscribe, () => store.read().value);
+	const marked = useSyncExternalStore(marks.subscribe, marks.read);
+	useEffect(() => marks.track(value), [marks, value]);
+	const place = useMemo(() => ({ where, marks: marked }), [where, marked]);
 	const describe = (chip: MessageChip): string => {
 		switch (chip.kind) {
-			case "mention":
-				return t(chip.party);
+			case "mention": {
+				const entry = types?.get(chip.type)?.value;
+				// A trust boundary: a draft's subject is stored data, from before its type changed or written by hand. A
+				// chip of a type this page doesn't have, or a subject its schema refuses, shows as words: say its label.
+				if (entry === undefined || checkValue(entry.type.subject, chip.subject) !== undefined) return chip.label;
+				// Checked against the type's schema just above: the subject the type's `describe` takes.
+				return text(entry.page.describe?.(chip.subject as never) ?? entry.page.title);
+			}
 			case "paste":
 				return t("pastedText");
 			case "quote":
@@ -191,26 +250,31 @@ const DraftRoot = memo(function DraftRoot(props: {
 		// Not on a touch screen: the focus would raise the keyboard unasked.
 		if (!props.touch) actions.current?.focus({ at: "end" });
 	}, []);
+	// Around the root: Elanor renders the chips beside its children, inside its own contexts only.
 	return (
-		<Composer.Root<MessageChip>
-			actionsRef={actions}
-			chipDeletion={chipDeletion}
-			chipSelectable={chipSelectable}
-			getChipDescription={describe}
-			getChipRemovedMessage={(chip) => t("chipRemoved", spokenLabel(chip))}
-			getChipSelectedMessage={(chip, key) => t("chipSelected", spokenLabel(chip), describe(chip), key)}
-			getPastedValue={(text) => pastedValue(text, (lines) => t("lines", lines))}
-			historyKey={props.draft}
-			onSubmit={props.onSubmit}
-			onValueChange={store.edit}
-			renderChip={renderChip}
-			// On a touch screen Enter adds a line; only the send button sends.
-			submitShortcut={props.touch ? "mod-enter" : "enter"}
-			toText={toText}
-			value={value}
-		>
-			{props.children}
-		</Composer.Root>
+		<ChipPlaceContext value={place}>
+			<ChipsProvider>
+				<Composer.Root<MessageChip>
+					actionsRef={actions}
+					chipDeletion={chipDeletion}
+					chipSelectable={chipSelectable}
+					getChipDescription={describe}
+					getChipRemovedMessage={(chip) => t("chipRemoved", spokenLabel(chip))}
+					getChipSelectedMessage={(chip, key) => t("chipSelected", spokenLabel(chip), describe(chip), key)}
+					getPastedValue={(text) => pastedValue(text, (lines) => t("lines", lines))}
+					historyKey={props.draft}
+					onSubmit={props.onSubmit}
+					onValueChange={store.edit}
+					renderChip={renderChip}
+					// On a touch screen Enter adds a line; only the send button sends.
+					submitShortcut={props.touch ? "mod-enter" : "enter"}
+					toText={toText}
+					value={value}
+				>
+					{props.children}
+				</Composer.Root>
+			</ChipsProvider>
+		</ChipPlaceContext>
 	);
 });
 
@@ -220,12 +284,24 @@ const DraftRoot = memo(function DraftRoot(props: {
  * written). An open popup (the suggestions) takes Escape first: it is handled on bubbling. An input method's Escape is
  * its own (it cancels the composition, Astra, round 2): a composing key event is left to it, as Elanor's editor does.
  */
-function StoppingPanel({ stop, children }: { readonly stop: (() => void) | undefined; readonly children: ReactNode }) {
+function StoppingPanel({
+	stop,
+	onFocus,
+	children,
+}: {
+	readonly stop: (() => void) | undefined;
+	readonly onFocus: () => void;
+	readonly children: ReactNode;
+}) {
 	const { empty } = Composer.useStatus();
 	return (
 		<Composer.Panel
 			className={styles.panel}
 			data-composer=""
+			onFocus={(event) => {
+				// Focus moving inside the panel (a button, the field) is no new visit: only one from outside asks again.
+				if (!event.currentTarget.contains(event.relatedTarget)) onFocus();
+			}}
 			onKeyDown={(event) => {
 				if (event.key !== "Escape" || event.nativeEvent.isComposing || event.defaultPrevented) return;
 				if (stop === undefined || !empty) return;

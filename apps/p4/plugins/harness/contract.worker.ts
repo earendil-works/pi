@@ -6,7 +6,7 @@
 // the reporter. `/v1/worker` re-exports it.
 
 import type { Context, EpochMs, NativeWatchable, TableItem, WorkspaceId } from "@earendil-works/p4/v1";
-import type { HeldThing } from "@earendil-works/p4/v1/worker";
+import type { HarnessSession, HeldThing } from "@earendil-works/p4/v1/worker";
 import type {
 	CompactionSettings,
 	HarnessSettings as DurableSettings,
@@ -14,7 +14,7 @@ import type {
 	Harness,
 	SubmissionId,
 } from "@earendil-works/pi-durable";
-import type { ConversationKey, InputAuthor, Location, ModelChoice } from "./contract.ts";
+import type { ConversationKey, ExpandedMention, InputAuthor, Location, ModelChoice } from "./contract.ts";
 import { harnessPlugin } from "./plugin.ts";
 
 /**
@@ -109,16 +109,35 @@ export type OpenHarness = {
 	readonly closing: boolean;
 	/** The earliest sleep's deadline (Durable's `wake().at`), live: the reporter sends each change. */
 	readonly deadline: NativeWatchable<Deadline>;
+	/**
+	 * The session object the parts get (`HarnessSession`): what the agent holds, the session-scoped holds, where a
+	 * conversation works and the environment there. For work done as the agent outside a part (a mention's expansion).
+	 * `undefined` until a holding was applied (no part runs before either): nothing reads a session without one.
+	 */
+	readonly session: HarnessSession | undefined;
 	/** Where conversation `conversation` works now: its own location, else its owner's, else the session's. */
 	location(conversation: ConversationKey, context: Context): Promise<Location | undefined>;
 	/**
-	 * The one way to start work: waits until what the agent holds is applied, its parts are ready and their effects ran
-	 * (each at most the harness's ready bound), then submits `text` by `author` to `conversation` (the main one when
-	 * `undefined`), placed as an input entry with the sender block first (`inputDraft`).
+	 * Waits until what the agent holds is applied, its parts are ready and their effects ran, and the settings are
+	 * applied: at most the harness's ready bound (past it, or on a failure, it goes on, reported), at once once the
+	 * session's work ended; rejects only when `context` is cancelled. What `submit` waits before it places an input.
+	 */
+	ready(context: Context): Promise<void>;
+	/**
+	 * The one way to start work: waits as `ready` does, then has `mentions` expanded (given the send's one deadline:
+	 * the ready bound from the call, what readiness left of it), fits their images to the conversation's model, and
+	 * submits `text` by `author` to `conversation` (the main one when `undefined`), placed as an input entry with the
+	 * sender block first and the expansions last (`inputDraft`). One readiness per send; the end of the session's work
+	 * is checked again at the write.
 	 */
 	submit(
 		conversation: ConversationKey | undefined,
-		input: { readonly text: string; readonly requestId: string; readonly author: InputAuthor },
+		input: {
+			readonly text: string;
+			readonly requestId: string;
+			readonly author: InputAuthor;
+			readonly mentions?: (deadline: EpochMs, context: Context) => Promise<readonly ExpandedMention[]>;
+		},
 		context: Context,
 	): Promise<SubmissionId>;
 };

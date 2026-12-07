@@ -4,11 +4,13 @@
 // the harness closes: a plain reference each time, as Chord shares one wire hold among a host's references to one
 // object. A give's `ready` context ends with the give (the part given again, the kind gone, the holding withdrawn); an
 // `effect` context lasts as long as the part function (a give again with the same function keeps it; a new function,
-// the kind gone or the holding withdrawn ends it). `location` is where a conversation works (`settings.ts`).
+// the kind gone or the holding withdrawn ends it). `location` is where a conversation works (`settings.ts`), `env` the
+// environment the installed parts give at a location (the one Durable's tools get there).
 
 import type { Context, Contract, ParamsOf } from "@earendil-works/p4/v1";
 import type {
 	ConversationId,
+	ExecutionEnv,
 	HarnessLocation,
 	HarnessSession,
 	HeldThing,
@@ -21,12 +23,13 @@ export type OpenSession = { readonly session: HarnessSession; release(): void };
 
 /**
  * The session object of the worker `runtime`: held things from `holding()` (the holding last applied), conversations'
- * locations from `location`.
+ * locations from `location`, environments from `env`.
  */
 export function openSession(
 	runtime: WorkerRuntime,
 	holding: () => Holding | undefined,
 	location: (conversation: ConversationId, context: Context) => Promise<HarnessLocation | undefined>,
+	env: (location: HarnessLocation, context: Context) => Promise<ExecutionEnv | undefined>,
 ): OpenSession {
 	/** The references held and not yet released, each with its owner's abort listener. */
 	const held = new Map<{ release(): void }, () => void>();
@@ -56,6 +59,7 @@ export function openSession(
 			return ref;
 		},
 		location,
+		env,
 	};
 	return {
 		session,

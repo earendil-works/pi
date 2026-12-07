@@ -34,6 +34,27 @@ export const ThingHarnessParts = thingsPlugin.registry<
 >("harness-parts", { version: 1 });
 
 /**
+ * A kind whose things the agent holds at the kind's own binding on this worker though no part of the kind may take
+ * them: its name and its data with its version chain (`holdKind`).
+ */
+export type HeldKind = { readonly kind: KindName; readonly info: KindInfo };
+
+/** The kinds held without a part on this worker, by kind name (the first by plugin name wins; a second is reported). */
+export const HeldKinds = thingsPlugin.registry<readonly HeldKind[], ReadonlyMap<string, TableItem<HeldKind>>>(
+	"held-kinds",
+	{ version: 1 },
+);
+
+/**
+ * Has the holding hold the things of `Kind` the agent is given at the kind's own binding on this worker, also when no
+ * part of the kind takes them: for what reads `session.things(Kind)` outside a part (a mentioned thing's expansion,
+ * `thingMention`). A kind with a part is held already.
+ */
+export function holdKind(self: FacetSelf, Kind: AnyKind): void {
+	collect(self, HeldKinds, [{ kind: Kind.name, info: Kind.info }]);
+}
+
+/**
  * An interface-wide part as `p4.things.interface-harness-parts` holds it: the interface version it was
  * built against.
  */

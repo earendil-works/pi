@@ -1,0 +1,55 @@
+// Thing kinds' sources on the page (`things-web.ts`, ERNDL-1496 review round 1, Astra's should 5): the things list is
+// split by kind once per list value, shared by every kind's source, so a keystroke walks only the kind's own things;
+// only things the person is let in on and that have a name are offered; the split goes with its list (a `WeakMap`).
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type { ThingListRow } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
+import { collected } from "../../../test/until.ts";
+import { rowsOfKind } from "../things-web.ts";
+
+/** A row of `kind` named `name`. */
+const row = (thing: string, kind: string, name: string, letIn = true): ThingListRow => ({
+	thing: ids.thing(thing),
+	kind: ids.kind(kind),
+	implements: ids.kind(""),
+	name,
+	view: null,
+	from: null,
+	level: 0,
+	hidden: false,
+	available: true,
+	letIn,
+	fixed: false,
+});
+
+describe("the things list by kind", () => {
+	it("is split once per list value and shared by the kinds; only named things the person is let in on", () => {
+		const rows = [
+			row("n1", "notes", "Plan"),
+			row("t1", "tally", "Votes"),
+			row("n2", "notes", ""),
+			row("n3", "notes", "Hidden", false),
+		];
+		const notes = rowsOfKind(rows, "notes");
+		assert.deepEqual(
+			notes.map(({ thing }) => thing),
+			["n1"],
+		);
+		assert.equal(rowsOfKind(rows, "notes"), notes, "the same split for the same list: no walk per keystroke");
+		assert.deepEqual(
+			rowsOfKind(rows, "tally").map(({ thing }) => thing),
+			["t1"],
+		);
+		assert.deepEqual(rowsOfKind(rows, "other"), []);
+		assert.notEqual(rowsOfKind([...rows], "notes"), notes, "a new list value is split again");
+	});
+
+	it("goes with its list", async () => {
+		let rows: ThingListRow[] | undefined = [row("n1", "notes", "Plan")];
+		const split = new WeakRef(rowsOfKind(rows, "notes"));
+		rows = undefined;
+		assert.ok(await collected([split]));
+	});
+});

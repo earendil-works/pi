@@ -48,6 +48,7 @@ const SESSION: HarnessSession = {
 		throw new Error("no session-scoped object here");
 	},
 	location: async () => undefined,
+	env: async () => undefined,
 };
 
 /** A held model provider of `kind` (the part reads its id, kind, grant and its provider's name). */

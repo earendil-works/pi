@@ -96,6 +96,7 @@ const harnessSession = (session: SessionId): HarnessSession => ({
 	things: () => [],
 	hold: (Type, params, holdContext) => s.host.hold(Type, params, holdContext),
 	location: async () => undefined,
+	env: async () => undefined,
 });
 
 /** Settings choosing `model` of `provider` for the session. */

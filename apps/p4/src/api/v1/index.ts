@@ -499,19 +499,37 @@ export {
 	ConversationKey,
 	conversationId,
 	conversationKey,
+	ExpandedMention,
 	INPUT_ENTRY,
 	InputAuthor,
 	type InputData,
 	inputAuthor,
 	inputDraft,
+	inputMentions,
 	Location,
 	MAIN_CONVERSATION,
 	ModelChoice,
+	PlacedMention,
+	SentMention,
 	saidParts,
 	senderText,
 	THINKING_LEVELS,
 	ThinkingLevel,
 } from "../../../plugins/harness/contract.ts";
+// The mentions plugin's shared names (target §6, §18): a mention type's declaration, where mentions are looked for and
+// shown, a mention as the composer holds it and as a send carries it, the session worker's `Mentions` (its `check`),
+// and people and agents, the plugin's own type. After the harness's names: its contract takes `ConversationKey`.
+export {
+	defineMentionType,
+	MENTIONS_MAX,
+	MentionAvailability,
+	MentionPart,
+	Mentions,
+	type MentionType,
+	MentionTypeName,
+	type MentionWhere,
+	PartyMention,
+} from "../../../plugins/mentions/contract.ts";
 export { MySignIn, MySignIns } from "../../../plugins/sign-in/contract.ts";
 // The things layer's shared names. Its modules import this one in turn, so this module is the entry: importing
 // one of them (`contract.ts`, `interface.ts`, `messages.ts`) before this module throws a `ReferenceError`; plugins
@@ -818,7 +836,9 @@ export {
 	ModelChoiceOrNull,
 	ReadAt,
 	RunState,
+	SAID_MAX,
 	Send,
+	SendPart,
 	SessionDefaultsKind,
 	SessionSummary,
 	SessionWorkspace,

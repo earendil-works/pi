@@ -43,6 +43,7 @@ describe("models__list", () => {
 			things: () => [],
 			hold: (Type, params, holdContext) => s.host.hold(Type, params, holdContext),
 			location: async () => undefined,
+			env: async () => undefined,
 		};
 		const { context: give, cancel } = withCancel(context);
 		inUse.attach(harness, give);

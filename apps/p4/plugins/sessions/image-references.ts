@@ -4,9 +4,12 @@
 // object; one with images becomes a new object once per entry (`mapShared` keeps it), so a commit costs one identity
 // comparison per unchanged entry, and a view whose entries or queue didn't change (a token) reuses their last mapping
 // whole. Context edits are the model's context only, never drawn: the feed leaves them out. A queued write (an entry
-// waiting for a boundary, never drawn) goes out as its id and mode only.
+// waiting for a boundary, never drawn) goes out as its id and mode only. An input's mentions' expansions (a file's
+// text, a checklist's items: up to 200 KB per input) are the model's, never drawn either: each of their blocks goes out
+// as an empty text block, so a window of inputs carries none of them, and every block keeps its place (`saidParts`
+// reads by position, user images keep their index).
 
-import { invalid, type JsonValue, mapShared } from "@earendil-works/p4/v1";
+import { inputMentions, invalid, type JsonValue, mapShared } from "@earendil-works/p4/v1";
 import type { ConversationView, EntryRecord } from "@earendil-works/p4/v1/worker";
 import type { ImageRef, ImageReference } from "./contract.ts";
 import { imageSize } from "./image-size.ts";
@@ -17,8 +20,16 @@ type ImagePart = { readonly type: "image"; readonly data: string; readonly mimeT
 /** A message's content as entries and inputs hold it: a text, or parts. */
 type Content = string | readonly { readonly type: string }[];
 
-/** A queued item of Durable's `pi.inbox` document, as far as the feed reads it: an input (with content) or a write. */
-type Queued = { readonly id: number; readonly mode: string; readonly content?: Content };
+/**
+ * A queued item of Durable's `pi.inbox` document, as far as the feed reads it: an input (with content, and the entry
+ * it is placed as) or a write.
+ */
+type Queued = {
+	readonly id: number;
+	readonly mode: string;
+	readonly content?: Content;
+	readonly entry?: { readonly kind: string; readonly data?: unknown };
+};
 
 /** Durable's `pi.inbox` document, as far as the feed reads it. */
 type Inbox = { readonly items?: readonly Queued[] };
@@ -53,21 +64,26 @@ export function viewMapper(): ViewMapper {
 /** The queue with its inputs' images as references and its writes as their id and mode: itself when neither applies. */
 function shownInbox(inbox: Inbox): Inbox {
 	const items = inbox.items;
-	if (items === undefined || !items.some((item) => item.mode === "write" || hasImage(item.content))) return inbox;
+	const changes = (item: Queued) => item.mode === "write" || hasImage(item.content) || expansions(item.entry) > 0;
+	if (items === undefined || !items.some(changes)) return inbox;
 	return {
 		...inbox,
 		items: items.map((item) => (item.mode === "write" ? { id: item.id, mode: item.mode } : shownQueued(item))),
 	};
 }
 
-/** `entry` with its images as references and no context edits: `entry` itself when it has neither. */
+/**
+ * `entry` with its images as references, its mentions' expansions emptied and no context edits: `entry` itself when it
+ * has none of them.
+ */
 export function shownEntry(entry: EntryRecord): JsonValue {
-	const model = entry.model;
+	const emptied = expansions(entry);
+	const model = emptied === 0 ? entry.model : withoutExpansions(entry.model, emptied);
 	const images = model?.some((message) => hasImage(message.content as Content)) === true;
-	if (!images && entry.edits === undefined) return entry as unknown as JsonValue;
+	if (!images && emptied === 0 && entry.edits === undefined) return entry as unknown as JsonValue;
 	const { edits: _edits, ...kept } = entry;
 	const shown = !images
-		? kept
+		? { ...kept, model }
 		: {
 				...kept,
 				model: model!.map((message, index) =>
@@ -87,6 +103,32 @@ export function shownEntry(entry: EntryRecord): JsonValue {
 	return shown as unknown as JsonValue;
 }
 
+/** How many content blocks the mentions of input `entry` added (none for any other entry). */
+function expansions(entry: { readonly kind: string; readonly data?: unknown } | undefined): number {
+	let blocks = 0;
+	for (const mention of inputMentions(entry)) blocks += mention.blocks;
+	return blocks;
+}
+
+/** A mention's expansion block as the feed sends it: empty text in its place. */
+const EMPTIED = { type: "text", text: "" } as const;
+
+/** `model` (an input's: its user message first) with the last `blocks` blocks of its message emptied. */
+function withoutExpansions(model: EntryRecord["model"], blocks: number): EntryRecord["model"] {
+	const [message, ...rest] = model ?? [];
+	if (message === undefined || typeof message.content === "string") return model;
+	return [
+		{ ...message, content: emptiedParts(message.content as readonly { type: string }[], blocks) },
+		...rest,
+	] as EntryRecord["model"];
+}
+
+/** `parts` with its last `blocks` parts emptied. */
+function emptiedParts<P>(parts: readonly P[], blocks: number): readonly (P | typeof EMPTIED)[] {
+	const from = parts.length - blocks;
+	return parts.map((part, index) => (index < from ? part : EMPTIED));
+}
+
 /** The bytes of the image `ref` names in `entry` (or in the queued input `queued`), refused when there is none. */
 export function imageBytes(content: Content | undefined, part: number): Uint8Array {
 	const found = typeof content === "string" ? undefined : content?.[part];
@@ -99,12 +141,17 @@ export function entryContent(entry: EntryRecord, ref: Extract<ImageRef, { kind: 
 	return entry.model?.[ref.message]?.content as Content | undefined;
 }
 
-/** A queued input with its images as references. */
+/** A queued input with its mentions' expansions emptied and its images as references. */
 function shownQueued(item: Queued): Queued {
-	if (!hasImage(item.content)) return item;
+	const emptied = expansions(item.entry);
+	const content =
+		emptied === 0 || item.content === undefined || typeof item.content === "string"
+			? item.content
+			: (emptiedParts(item.content, emptied) as Content);
+	if (!hasImage(content)) return content === item.content ? item : { ...item, content };
 	return {
 		...item,
-		content: shownParts(item.content as readonly { type: string }[], (part) => ({
+		content: shownParts(content as readonly { type: string }[], (part) => ({
 			kind: "queued",
 			item: item.id,
 			part,

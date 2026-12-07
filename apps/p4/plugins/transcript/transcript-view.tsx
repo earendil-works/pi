@@ -22,6 +22,7 @@ import type { Estimable, RowEstimator } from "./list/estimate.ts";
 import type { KeptHeights } from "./list/heights.ts";
 import { VirtualList } from "./list/virtual-list.tsx";
 import type { LiveStore } from "./live-store.ts";
+import { ChipsProvider } from "./mention-chip.tsx";
 import { messages } from "./messages.ts";
 import { transcriptPlugin } from "./plugin.ts";
 import { RowCache } from "./row-cache.ts";
@@ -191,22 +192,29 @@ function Conversation(props: TranscriptProps & { readonly parts: TranscriptParts
 	return (
 		<TranscriptContext value={shared}>
 			<SendersContext value={senders}>
-				<div className={styles.transcript} role="log" aria-label={t("sessionView")} data-transcript={conversation}>
-					<VirtualList
-						rows={rows}
-						heights={heights}
-						estimate={estimate}
-						measured={measured}
-						renderRow={renderRow}
-						holding={busy}
-						onEarlier={onEarlier}
-						jumpLabel={t("jump")}
-						scrollerRef={(element) => {
-							shown.root(element);
-							if (element !== null) estimator.resize(element.clientWidth);
-						}}
-					/>
-				</div>
+				<ChipsProvider>
+					<div
+						className={styles.transcript}
+						role="log"
+						aria-label={t("sessionView")}
+						data-transcript={conversation}
+					>
+						<VirtualList
+							rows={rows}
+							heights={heights}
+							estimate={estimate}
+							measured={measured}
+							renderRow={renderRow}
+							holding={busy}
+							onEarlier={onEarlier}
+							jumpLabel={t("jump")}
+							scrollerRef={(element) => {
+								shown.root(element);
+								if (element !== null) estimator.resize(element.clientWidth);
+							}}
+						/>
+					</div>
+				</ChipsProvider>
 			</SendersContext>
 		</TranscriptContext>
 	);

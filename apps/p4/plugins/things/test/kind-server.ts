@@ -195,6 +195,7 @@ export async function kindServer<K extends ThingKind>(
 							throw new Error("kind-server: a kind's part here holds no session-scoped object");
 						},
 						location: async () => undefined,
+						env: async () => undefined,
 					};
 					// The registry's part takes any kind's held things; these are its kind's (a kind this helper serves has a part).
 					return fn(entry.part!(held as unknown as readonly HeldThing[], harness), ctx, held);

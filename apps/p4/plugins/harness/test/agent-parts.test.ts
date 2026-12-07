@@ -48,6 +48,7 @@ const SESSION: HarnessSession = {
 		throw new Error("no session-scoped object here");
 	},
 	location: async () => undefined,
+	env: async () => undefined,
 };
 
 /** A tool named `name` (behind code mode by default: it declares a schema). */

@@ -928,10 +928,27 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1485: a submit places the input as a p4.harness.input entry with its author",
 		file: `${H}/runtime.ts`,
-		find: "target.submit({ ...inputDraft(author, text), requestId }",
-		replace: 'target.submit({ type: "input", content: inputDraft(author, text).content, requestId }',
+		find: "target.submit({ ...inputDraft(author, text, placed), requestId }",
+		replace: 'target.submit({ type: "input", content: inputDraft(author, text, placed).content, requestId }',
 		tests: SENDERS,
 		fails: "placed as p4.harness.input with its author, the block first",
+	},
+	{
+		rule: "ERNDL-1496: a send's mentions are expanded after the one readiness, never before the holding",
+		file: `${H}/runtime.ts`,
+		find: "await ready(context);\n\t\t\trefuseEnded();\n\t\t\tconst expanded = mentions === undefined ? NO_MENTIONS : await mentions(deadline, context);",
+		replace:
+			"const expanded = mentions === undefined ? NO_MENTIONS : await mentions(deadline, context);\n\t\t\tawait ready(context);\n\t\t\trefuseEnded();",
+		tests: RUNTIME,
+		fails: "not before the holding came",
+	},
+	{
+		rule: "ERNDL-1496: a mention's images are fitted to the model before they are stored",
+		file: `${H}/runtime.ts`,
+		find: "const placed = await fittedImages(expanded, target, parts, runtime.value.images, context);",
+		replace: "const placed = expanded;",
+		tests: RUNTIME,
+		fails: "the damaged image left out",
 	},
 	{
 		rule: "ERNDL-1485: the model reads the sender block before the text",
@@ -960,8 +977,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1485: readers drop the sender block by position",
 		file: `${H}/contract.ts`,
-		find: "return parts.slice(1);",
-		replace: "return parts;",
+		find: "return parts.slice(1, parts.length - expansions);",
+		replace: "return parts.slice(0, parts.length - expansions);",
 		tests: CONTRACT,
 		fails: "the block dropped, the typed words kept",
 	},

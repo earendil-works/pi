@@ -1585,7 +1585,8 @@ See: target [§14](target-api.md#14-lists-finding-things) ("Selections"),
 A session is a workspace of kind `SessionWorkspace` (`p4.sessions.session`, a leaf); server code makes
 one like any workspace, its input naming what the session defaults don't (`model`, `location`, `shared`, `opensWith`).
 Its agents live in its fixed agent thing; a person with Send there writes to them through `AgentConversation` (`/v1`),
-one conversation of the session on its worker: `submit({ text, requestId })` (Send), `abort()` (Stop). The first hold
+one conversation of the session on its worker: `submit({ parts, requestId })` (Send: words, and mentions as
+`{ kind: "mention", type, subject, label }`), `abort()` (Stop). The first hold
 starts the worker.
 
 ```ts
@@ -1636,7 +1637,7 @@ describe("a session", () => {
     const answer = await as(ann, async (ctx) => {
       const feed = await ctx.get(AgentConversation, { session, conversation: MAIN_CONVERSATION });
       // A random id per input: a retry with the same id is taken once.
-      await withTicks(feed, "send")!.submit({ text: "Hi!", requestId: randomUUID() }, ctx);
+      await withTicks(feed, "send")!.submit({ parts: ["Hi!"], requestId: randomUUID() }, ctx);
       const read = withTicks(feed, "read")!;
       // The feed's `view` and entries are Durable's shapes, sent as `unknown()` (no schema): typed here as Durable's.
       await until(read.view, (view) => answered(view as ConversationView | null), within("the answer", ctx));
@@ -2290,6 +2291,97 @@ import { TallyNote } from "./contract.ts";
 - The renderer gets `session` and `conversation` beside the entry: it renders inside that conversation's transcript.
 
 Test: `apps/p4/plugins/transcript/test/transcript-view.test.ts`, "draws another plugin's entry kind". See: target
+[§18](target-api.md#18-reusing-built-ins).
+
+### I want my kind to be mentionable
+
+A person types `@` in a composer and picks one of your things; the agent reads what you say it holds, as the agent.
+Opt in on both hosts with `thingMention`: on the page with the kind's title and icon (its things join "Things here",
+filtered from the things list the page holds already), on the worker with what a mention expands to (without one, the
+model gets the thing's id and kind only).
+
+```tsx
+// rc-tally/web.tsx
+import { BuildIcon, thingMention } from "@earendil-works/p4/v1/web";
+import { TallyKind } from "./contract.ts";
+import { messages } from "./messages.ts";
+
+  // Its things in the composer's "Things here", with the kind's title and icon (the generic source and chip).
+  thingMention(self, TallyKind, { title: messages.message("kindTitle"), Icon: BuildIcon });
+```
+```ts
+// rc-tally/worker.ts
+import { withTicks } from "@earendil-works/p4/v1";
+import { thingMention } from "@earendil-works/p4/v1/worker";
+import { TallyKind } from "./contract.ts";
+
+  // A tally mentioned in an input: what the model reads of it, within the mention's budget (a line here).
+  thingMention(self, TallyKind, {
+    expand: async (held) => {
+      // Read, as it is now: a tick withdrawn since the mention was checked makes it unavailable (no id, no content).
+      const read = withTicks(held.ref, "read");
+      if (read === undefined) return { kind: "unavailable" };
+      return { kind: "expanded", content: [{ type: "text", text: `count ${read.count.value}, goal ${read.goal.value}` }] };
+    },
+  });
+```
+
+- The plugin wraps what you give in a `<mention n type kind thing label>` block after the said text, at send time: the
+  model reads a snapshot and the id to read it again with your tools.
+- Answer `{ kind: "unavailable" }` when the tick you read with is not on the held reference now: the model gets the
+  label and `available="false"`, no id. Don't throw for it: a thrown error is reported as a bug and the model reads
+  "it could not be read".
+- Stay within `budget` (`expand`'s second argument: at most 50 KB, less when the input mentions several things, 2,000
+  lines, one image) and say what you left out in `cut` ("312 more items; checklist__read gives them"); past it the
+  plugin cuts and says so. Images you give are fitted to the model by the harness.
+- `thingMention` has the session hold your kind's things even when your kind has no harness part. A thing the agent
+  doesn't hold with a tick is never expanded. Don't check the sender: the agent reads as itself.
+- A mention type that is no thing (a file, a person) is `defineMentionType` in your contract with `mentionType` on the
+  page and `mentionExpander` on the worker (target §6, "Mentions"; §18, "Mentions on the page").
+
+Test: `apps/p4/plugins/mentions/test/things-type.test.ts` (a kind mentionable alone, a thing held or not, the hard
+rule) and `apps/p4/plugins/mentions/test/worker.test.ts` (budgets, failures). See: target
+[§6](target-api.md#mentions).
+
+### I want a composer button
+
+A button beside Send (`slot: "controls"`: voice) or in the row below the field (`slot: "footer"`: attach) in every
+composer that takes the slot, in plugin order; it gets where the composer writes and can insert at the caret.
+
+```tsx
+// rc-tally/web.tsx
+import { IconButton } from "@earendil-works/elanor-react";
+import { type ComposerButtonProps, composerPart, HowToVoteIcon, useMessages } from "@earendil-works/p4/v1/web";
+import { messages } from "./messages.ts";
+import { tallyPlugin } from "./plugin.ts";
+
+  // A button in the row below the field: it writes a request into the message, where the caret is.
+  composerPart(self, { slot: "footer", part: tallyPlugin.id("count-it"), Button: CountIt });
+
+/** The composer button: inserts "Count it" and gives the focus back to the text. */
+function CountIt({ insert, focus }: ComposerButtonProps) {
+  const { t } = useMessages(messages);
+  // The composer keeps its focus (and a phone's keyboard) while one of its buttons is pressed.
+  return (
+    <IconButton
+      aria-label={t("countIt")}
+      hierarchy="tertiary"
+      onClick={() => {
+        insert(`${t("countIt")} `);
+        focus();
+      }}
+    >
+      <HowToVoteIcon />
+    </IconButton>
+  );
+}
+```
+
+- On a phone a row shows two buttons and puts the rest in More: keep a button one icon or a short word.
+- `insert` takes text or words and mention chips (`ComposerSegment`); a completion at a typed character is the
+  `suggestions` slot (`{ kind: "text", title, Source }` inserts text, `{ kind: "mentions", types }` mention chips).
+
+Test: `apps/p4/plugins/mentions/test/web.test.ts`, "the composer's parts". See: target
 [§18](target-api.md#18-reusing-built-ins).
 
 ---

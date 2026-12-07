@@ -131,6 +131,26 @@ export {
 	startPaneDrag,
 	useStoredGrid,
 } from "../../../plugins/layout/contract.web.ts";
+// The mentions plugin's page side (target §18): mention types' page registry and its registration, the composer's
+// completions' ranking and late searches, a sent input back as a composer value, and thing kinds opting in.
+export {
+	type ChipProps,
+	type ChipTooltipProps,
+	type Found,
+	MentionChip,
+	type MentionOutcome,
+	type MentionTypeEntry,
+	type MentionTypePage,
+	MentionTypes,
+	mentionType,
+	type OpenAt,
+	type SourceItem,
+	type SourceProps,
+} from "../../../plugins/mentions/contract.web.ts";
+export { useMentionSearch } from "../../../plugins/mentions/mention-search.ts";
+export { byRank, rankLabel } from "../../../plugins/mentions/rank.ts";
+export { sentValue } from "../../../plugins/mentions/sent-value.ts";
+export { type ThingMentionPage, thingMention } from "../../../plugins/mentions/things-web.ts";
 export {
 	ModelPicker,
 	type ModelPickerProps,
@@ -271,8 +291,13 @@ export {
 	type CardArgs,
 	type CardCall,
 	Composer,
+	type ComposerButtonProps,
 	type ComposerHandle,
+	type ComposerPart,
+	ComposerParts,
 	type ComposerProps,
+	type ComposerSegment,
+	composerPart,
 	type EntryRendererEntry,
 	type EntryRendererProps,
 	EntryRenderers,
@@ -293,6 +318,8 @@ export {
 	type ShownImage,
 	type SidePartProps,
 	sidePart,
+	type TextItem,
+	type TextSourceProps,
 	type ToolCall,
 	type ToolCard,
 	type ToolCardEntry,

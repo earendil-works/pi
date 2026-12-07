@@ -152,6 +152,7 @@ async function giving<T>(
 					throw new Error("the machine part holds no session-scoped object");
 				},
 				location: async (conversation) => locations.get(conversation),
+				env: async () => undefined,
 			};
 			// The registry keeps any interface's part; this one is the machine interface's.
 			return fn(part(held as unknown as Parameters<typeof part>[0], session), ctx, held);
@@ -291,6 +292,7 @@ describe("the environment", () => {
 				throw new Error("unused");
 			},
 			location: async () => undefined,
+			env: async () => undefined,
 		};
 		const given = part([allowed] as unknown as Parameters<typeof part>[0], session);
 		checks = 0;

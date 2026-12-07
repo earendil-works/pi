@@ -92,9 +92,9 @@ export {
 export { CODEMODE_TOOL_NAME, createCodemodeExtension } from "@earendil-works/pi-durable/codemode";
 export type { ExecutionEnv } from "@earendil-works/pi-durable/env";
 export { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
-export { createFitImagesExtension } from "@earendil-works/pi-durable/images/fit";
+export { createFitImagesExtension, fitImages } from "@earendil-works/pi-durable/images/fit";
 export { StoreStorage } from "@earendil-works/pi-durable/storage/store";
-export { createCodingTools, type ImageProcessor } from "@earendil-works/pi-durable/tools";
+export { createCodingTools, type ImageProcessor, imageLimits } from "@earendil-works/pi-durable/tools";
 // pi-env's client, for machine kinds' environments (This device through its daemon, remote machines); the daemons it
 // starts are found by `piEnvDaemons` (exported below).
 export { Connection, LocalExecutionEnv, RemoteExecutionEnv } from "@earendil-works/pi-env";
@@ -111,6 +111,20 @@ export {
 	SessionHarness,
 	SessionSettings,
 } from "../../../plugins/harness/contract.worker.ts";
+// The mentions plugin's worker side (target §6): mention types' worker registry and its registration, what an
+// expansion takes and answers, the expansion of a send's mentions, and thing kinds opting in.
+export {
+	type Availability,
+	type Budget,
+	type ExpandAt,
+	type Expanded,
+	Expansion,
+	type MentionExpanderEntry,
+	MentionExpanders,
+	type MentionTypeWorker,
+	mentionExpander,
+} from "../../../plugins/mentions/contract.worker.ts";
+export { type ThingMentionWorker, thingMention } from "../../../plugins/mentions/things-type.ts";
 // The providers plugin's request code by kind: a model provider kind's requests on the worker (target §7, §19).
 export { ModelProviderCode, type ModelProviderRequests } from "../../../plugins/providers/contract.worker.ts";
 export {
@@ -122,7 +136,10 @@ export {
 	type HarnessPart,
 	type HarnessSession,
 	type HarnessTool,
+	type HeldKind,
+	HeldKinds,
 	type HeldThing,
+	holdKind,
 	type InterfaceHarness,
 	InterfaceHarnessParts,
 	type InterfaceHeld,

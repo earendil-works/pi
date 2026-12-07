@@ -12,7 +12,8 @@ worker   sessions/holding.ts   one reference per given thing, held as the agent 
          <your plugin>/worker.ts thingHarness(self, Kind, part)
 ```
 
-In `plugins/harness/`: `contract.ts` (`ConversationKey`, `MAIN_CONVERSATION`, `Location`, `ModelChoice`),
+In `plugins/harness/`: `contract.ts` (`ConversationKey`, `MAIN_CONVERSATION`, `Location`, `ModelChoice`; an input:
+`inputDraft`, `InputData` with its `SentMention`s, `saidParts`),
 `contract.worker.ts` (the registries `HarnessPlugins`, `HarnessSettings`, `HeldThings`, `SessionSettings`,
 `SessionHarness`), `runtime.ts` (open, ready, resume, submit, end), `agent-parts.ts` and `installs.ts` (calling parts,
 installing them), `settings.ts` (choices into Durable), `codemode.ts`.
@@ -69,7 +70,15 @@ What a part returns (all optional):
 
 `session` (`HarnessSession`) is built once per harness: `session.session`, `session.workspace` (today the same id; don't
 rely on it), `session.things(OtherKind)` (synchronous, as last published), `session.hold(Contract, params, ctx)` (a
-session-scoped object for as long as a `ready` or `effect` context lasts) and `session.location(conversationId, ctx)`.
+session-scoped object for as long as a `ready` or `effect` context lasts), `session.location(conversationId, ctx)` and
+`session.env(location, ctx)` (the environment the installed parts give there, `undefined` where none does). The open
+harness (`SessionHarness`) gives the same `session` and `ready(ctx)`, for work done as the agent outside a part;
+its `session` is `undefined` until a holding was applied (before that nothing of the agent's is known). Its
+`submit(conversation, { text, requestId, author, mentions? }, ctx)` takes the send's one deadline (`READY_MS` from its
+start), waits for one `ready`, then calls `mentions(deadline, ctx)`: the mentions plugin expands a send's mentions
+there, as the agent, by that deadline (target §6, "Mentions"). Each image of the expansions is fitted to the
+conversation's model before the input is stored (Durable's `fitImages` with the model's `imageLimits`, as a tool
+result's); one that can't be fitted is left out with a note after it.
 
 ### Tools
 
@@ -95,7 +104,8 @@ session-scoped object for as long as a `ready` or `effect` context lasts) and `s
 A section is Durable's `{ key, render(input, ctx) }` (or `section(key, render)`), rendered before every request;
 `undefined` omits it. Durable sends only what changed since the last request, so the text must change only when its
 content does. The harness's own `senders` section follows code mode's: it tells the model that every user message
-starts with a sender block. A key matches `^[a-z][a-z0-9_-]*$`, unique in the part; `instructions` is
+starts with a sender block. The mentions plugin's `mentions` section (an always-installed extension, `HarnessPlugins`)
+tells it how to read the `<mention>` blocks after an input's said text. A key matches `^[a-z][a-z0-9_-]*$`, unique in the part; `instructions` is
 reserved. The machine part's section reads the request's environment:
 
 ```ts

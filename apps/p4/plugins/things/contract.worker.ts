@@ -36,6 +36,9 @@ import type { AnyKind, IdOf, IdOfEither, ThingKind } from "./kind.ts";
 
 export { makeAsAgent } from "./held-make.ts";
 export {
+	type HeldKind,
+	HeldKinds,
+	holdKind,
 	type InterfaceHarness,
 	InterfaceHarnessParts,
 	interfaceSlot,
@@ -97,7 +100,8 @@ export type HarnessLocation = { readonly machine: ThingId; readonly folder: Fold
  * as the session's worker for as long as `context` lasts (a give's `ready` context ends with the give, an `effect`
  * context with the part function; a plain reference each time, Chord sharing one wire hold among a host's references
  * to one object; a tool needing an object for one call uses `chord()`'s call scope instead); where a conversation
- * works.
+ * works; the environment the installed parts give at a location (the one Durable's tools get there: for a machine the
+ * agent holds with Work), `undefined` where none does.
  */
 export type HarnessSession = {
 	readonly session: SessionId;
@@ -105,6 +109,7 @@ export type HarnessSession = {
 	things<K extends AnyKind>(Kind: K): readonly HeldThing<K>[];
 	hold<C extends Contract>(Type: C, params: ParamsOf<C>, context: Context): Reference<C>;
 	location(conversation: ConversationId, context: Context): Promise<HarnessLocation | undefined>;
+	env(location: HarnessLocation, context: Context): Promise<ExecutionEnv | undefined>;
 };
 
 /**

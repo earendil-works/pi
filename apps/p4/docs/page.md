@@ -380,8 +380,9 @@ const mine = useLive(useHeld(MySignIns, {}, LIST)); // right
   marks), [things.md](things.md) (the page host from the inside), [testing.md](testing.md), [recipes.md](recipes.md).
 - Planned (target-api): [ERNDL-1404 Kinds declare no view ids; the page's registration is the one
   list](https://linear.app/earendil/issue/ERNDL-1404) (§5), [ERNDL-1429 The session
-  grid](https://linear.app/earendil/issue/ERNDL-1429) (§21), [ERNDL-1430 The composer's contributions
-  (ComposerParts)](https://linear.app/earendil/issue/ERNDL-1430) (§18).
+  grid](https://linear.app/earendil/issue/ERNDL-1429) (§21).
+- The composer's parts (`composerPart`, buttons and completions) and mention types on the page (`mentionType`,
+  `thingMention`): target-api §18; recipes "I want my kind to be mentionable", "I want a composer button".
 - Source: `src/api/v1/` (`held.ts`, `route.ts`, `sheet.ts`, `page-history.ts`), `plugins/things/view-host.ts`,
   `page-view.ts`, `plugins/chrome/`, `plugins/layout/`. Chord's holds and follow sets:
   `packages/chord/docs/shared-holds/design.md`, `packages/chord/src/react/`.

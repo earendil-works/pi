@@ -54,6 +54,7 @@ import {
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
+import type { TelemetryContext } from "@earendil-works/pi-telemetry";
 import { workerRuntime } from "../../../src/worker.ts";
 import thingsWorker from "../../things/worker.ts";
 import harnessWorker from "../worker.ts";
@@ -122,6 +123,8 @@ export type WorldOptions = {
 	readonly at?: string;
 	/** The worker's idle time (`WorkerRuntime.idleMs`, the runner's), 5 minutes by default. */
 	readonly idleMs?: number;
+	/** The worker host's telemetry (counted work: the in-memory adapter); none by default. */
+	readonly telemetry?: TelemetryContext;
 	/** The session the worker is for (`SESSION` by default). */
 	readonly session?: SessionId;
 	/** A server host the worker links to, as its parent (the server's objects are reached over the link). */
@@ -156,6 +159,7 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 		principalKey: callerKey,
 		store,
 		readyTimeout: 5000,
+		...(options.telemetry === undefined ? {} : { telemetry: options.telemetry }),
 		...(options.closeTimeout === undefined ? {} : { closeTimeout: options.closeTimeout }),
 		onError: (error) => errors.push(error),
 	});

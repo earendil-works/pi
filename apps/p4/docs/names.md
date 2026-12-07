@@ -35,6 +35,8 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | agent thing | the thing in a session holding its agents (`AgentKind`, `p4.sessions.agent`) | |
 | conversation | one line of talk in a session; branches and subagents too | |
 | transcript | a conversation's entries, and the plugin and view that show them | chat |
+| mention | a person, a thing or a file an input names with `@`: its type, its `subject` (what it names) and its label; stored with the input, expanded for the agent | reference (Chord's word for a held object) |
+| mention type | what a mention can name, declared once by its owner (`defineMentionType`): `p4.mentions.party`, a thing kind's | |
 | entry | one item in a transcript: a message, a tool call, a marker | |
 | run | the agent's work from an input to its answer | |
 | turn | one assistant answer plus its tool calls; a run has one or more | |

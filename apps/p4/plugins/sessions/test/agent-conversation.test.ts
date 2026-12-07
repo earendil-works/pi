@@ -11,6 +11,8 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	type AgentThingId,
+	bytes,
+	ConversationKey,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	conversationKey,
@@ -18,11 +20,16 @@ import {
 	INPUT_ENTRY,
 	isChordError,
 	MAIN_CONVERSATION,
+	method,
+	obj,
 	type P4Principal,
 	type RefState,
-	type SessionId,
+	Session,
+	SessionId,
 	SystemEntry,
+	str,
 	UserEntry,
+	unknown,
 	until,
 	type WithTicks,
 	withTicks,
@@ -47,7 +54,8 @@ import {
 	SETTINGS,
 } from "../../harness/test/world.ts";
 import { serveAgentConversation } from "../agent-conversation.ts";
-import { AgentConversation, type EntriesPage, type ImageReference } from "../contract.ts";
+import { AgentConversation, EntriesPage, EntriesQuery, ImageRef, type ImageReference } from "../contract.ts";
+import { sessionsPlugin } from "../plugin.ts";
 import { type SessionsServer, sessionsServer } from "./sessions.ts";
 
 /** The sessions plugin's worker facet as far as this file tests it: `AgentConversation` alone. */
@@ -169,7 +177,7 @@ describe("one follow per conversation", () => {
 		const observed = countObservations(harness);
 		const people = await Promise.all(Array.from({ length: 10 }, (_, i) => s.n.person(`P${i}`)));
 		FAUX.setResponses([fauxAssistantMessage("hello")]);
-		await feeding(people[0]!, (feed, ctx) => feed.submit({ text: "hi", requestId: "r1" }, ctx));
+		await feeding(people[0]!, (feed, ctx) => feed.submit({ parts: ["hi"], requestId: "r1" }, ctx));
 		// A holder follows the view while it holds the feed: that one let go.
 		observed.count = 0;
 		// All ten hold at once: each waits until every one has the view before it lets go.
@@ -191,10 +199,10 @@ describe("one follow per conversation", () => {
 		const ann = await s.n.person("Ann");
 		FAUX.setResponses([fauxAssistantMessage("one"), fauxAssistantMessage("two")]);
 		await feeding(ann, async (feed, ctx) => {
-			await feed.submit({ text: "first", requestId: "r1" }, ctx);
+			await feed.submit({ parts: ["first"], requestId: "r1" }, ctx);
 			await viewWith(feed, 2, ctx);
 			await w.reload(HARNESS.name, ctx);
-			await feed.submit({ text: "second", requestId: "r2" }, ctx);
+			await feed.submit({ parts: ["second"], requestId: "r2" }, ctx);
 			const view = (await until(
 				feed.view,
 				(value) => answers(value as ConversationView | null) === 2,
@@ -233,7 +241,7 @@ describe("conversations by key", () => {
 			async (feed, ctx) => {
 				assert.equal(await until(feed.view, () => true, ctx), null);
 				await assert.rejects(feed.entries({ limit: 10 }, ctx), /no conversation 99/);
-				await assert.rejects(feed.submit({ text: "hi", requestId: "r9" }, ctx), /no conversation 99/);
+				await assert.rejects(feed.submit({ parts: ["hi"], requestId: "r9" }, ctx), /no conversation 99/);
 			},
 			ids.conversation("99"),
 		);
@@ -301,7 +309,7 @@ describe("a queued input's images", () => {
 		]);
 		const shot = pngOf(100_000, 64, 32);
 		await feeding(ann, async (feed, ctx) => {
-			await feed.submit({ text: "first", requestId: "r1" }, ctx);
+			await feed.submit({ parts: ["first"], requestId: "r1" }, ctx);
 			const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, ctx))!;
 			await root.submit(
 				{
@@ -330,7 +338,7 @@ describe("who sends", () => {
 		const ann = await s.n.person("Ann");
 		FAUX.setResponses([fauxAssistantMessage("hello")]);
 		await feeding(ann, async (feed, ctx) => {
-			await feed.submit({ text: "hi", requestId: "r1" }, ctx);
+			await feed.submit({ parts: ["hi"], requestId: "r1" }, ctx);
 			const input = (await viewWith(feed, 1, ctx)).entries.find(({ kind }) => kind === INPUT_ENTRY);
 			assert.deepEqual(
 				{ data: input?.data, content: input?.model?.[0]?.content },
@@ -355,7 +363,7 @@ describe("who sends", () => {
 		FAUX.setResponses([fauxAssistantMessage("hello")]);
 		await feeding(phone, () =>
 			feeding(desktop, async (feed, ctx) => {
-				await feed.submit({ text: "hello", requestId: "desktop" }, ctx);
+				await feed.submit({ parts: ["hello"], requestId: "desktop" }, ctx);
 				const input = (await viewWith(feed, 1, ctx)).entries.find(({ kind }) => kind === INPUT_ENTRY);
 				assert.deepEqual(
 					(input?.data as { author?: unknown } | undefined)?.author,
@@ -372,7 +380,7 @@ describe("who sends", () => {
 		FAUX.setResponses([fauxAssistantMessage("one"), fauxAssistantMessage("two")]);
 		const harness = await w.harness(context);
 		const send = (person: P4Principal, text: string) =>
-			feeding(person, (feed, ctx) => feed.submit({ text, requestId: "same" }, ctx));
+			feeding(person, (feed, ctx) => feed.submit({ parts: [text], requestId: "same" }, ctx));
 		await send(ann, "from Ann");
 		await send(bob, "from Bob");
 		await send(ann, "Ann's retry");
@@ -392,12 +400,47 @@ describe("who sends", () => {
 		for (const principal of [{ kind: "worker", session }, { kind: "server" }] as const) {
 			await feeding(principal, async (feed, ctx) => {
 				await assert.rejects(
-					feed.submit({ text: "hi", requestId: "r1" }, ctx),
+					feed.submit({ parts: ["hi"], requestId: "r1" }, ctx),
 					(error) => isChordError(error, "forbidden"),
 					`a ${principal.kind} refused`,
 				);
 			});
 		}
+	});
+});
+
+// Astra, ERNDL-1496 review round 1 (must 1): `submit` took `{ text }` before it took `{ parts }`; a page from before
+// must not reach the new worker with the old shape.
+describe("an older holder", () => {
+	it("a holder of version 1 (submit with text) is told contract_mismatch, never served", async () => {
+		const ann = await s.n.person("Ann");
+		// Version 1 as it was.
+		const old = sessionsPlugin.remote("agent-conversation", {
+			version: 1,
+			params: { session: SessionId, conversation: ConversationKey },
+			hostAddress: ({ session }) => Session({ session }),
+			admission: obj({}),
+			state: { view: unknown() },
+			methods: {
+				entries: method(EntriesQuery, EntriesPage),
+				image: method(ImageRef, bytes()),
+				submit: method(obj({ text: str({ min: 1, max: 1_000_000 }), requestId: str({ min: 1, max: 200 }) })),
+				abort: method(),
+			},
+			ticks: {
+				read: { gives: ["view", "entries", "image"] },
+				send: { gives: ["submit"] },
+				stop: { gives: ["abort"] },
+			},
+		});
+		await assert.rejects(
+			w.host.root(
+				(ctx) => ctx.get(old, { session, conversation: MAIN_CONVERSATION }, { readyTimeout: 2000 }),
+				context,
+				{ principal: ann },
+			),
+			(error) => isChordError(error, "contract_mismatch"),
+		);
 	});
 });
 

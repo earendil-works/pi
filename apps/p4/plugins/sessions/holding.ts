@@ -1,6 +1,7 @@
 // The holding on a session's worker (target §6, §7, §9): one reference per thing the session's agent party is given
 // (`AgentThings`) and binding, held as the worker (the agent), for each part on this worker that takes it: its kind's
-// part (`ThingHarnessParts`, at the kind's version here) and every interface-wide part of the interface its kind
+// part (`ThingHarnessParts`, at the kind's version here; also without a part for a kind held as such, `HeldKinds`:
+// one a mention reads) and every interface-wide part of the interface its kind
 // implements (`InterfaceHarnessParts`, at the binding selected for that part's interface version: the newest the server
 // binds, `ThingKindsView`, that this worker knows and that implements exactly that version). Parts selecting the same
 // binding share one reference, so a part built against an older interface copy gets a hold of its own and never sees
@@ -28,6 +29,8 @@ import {
 	type Writable,
 } from "@earendil-works/p4/v1";
 import {
+	type HeldKind,
+	HeldKinds,
 	type HeldThing,
 	HeldThings,
 	type Holding,
@@ -49,6 +52,7 @@ export function serveHolding(host: FacetHost<P4Principal>): void {
 	contribute(host, sessionsPlugin.id("holding"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
 		const kinds = self.registry(ThingHarnessParts);
+		const heldKinds = self.registry(HeldKinds);
 		const interfaces = self.registry(InterfaceHarnessParts);
 		const held = self.writable<Holding | undefined>(undefined);
 		// The server's objects are held in the opener, not declared: the contribution stands from the facet's load (the
@@ -76,9 +80,10 @@ export function serveHolding(host: FacetHost<P4Principal>): void {
 			if (!following) return;
 			const { holdings, agent, view } = holding.value;
 			const advertised = { kinds: advertisedKinds(view.kinds.value), interfaces: view.interfaces.value };
-			holdings.sync(agent.things.value, wantsOf(kinds, interfaces, advertised, told));
+			holdings.sync(agent.things.value, wantsOf(kinds, heldKinds, interfaces, advertised, told));
 		};
 		self.on(kinds, sync);
+		self.on(heldKinds, sync);
 		self.on(interfaces, sync);
 		self.onLive(async (ctx) => {
 			const { agent, view } = holding.value;
@@ -109,11 +114,13 @@ type Want = { readonly key: string; readonly contract: Contract; readonly slots:
 /** The selection of each thing's bindings for the parts on this worker (see the file's head). */
 function wantsOf(
 	kinds: RegistryValue<ReadonlyMap<string, TableItem<ThingHarness>>>,
+	heldKinds: RegistryValue<ReadonlyMap<string, TableItem<HeldKind>>>,
 	interfaces: RegistryValue<ReadonlyMap<string, readonly TableItem<InterfaceHarness>[]>>,
 	advertised: Advertised,
 	told: Set<string>,
 ): Wants {
 	const kindParts = kinds.value;
+	const held = heldKinds.value;
 	const interfaceParts = interfaces.value;
 	return ({ thing, kind, implements: face }) => {
 		const wants = new Map<string, { contract: Contract; slots: string[] }>();
@@ -124,8 +131,12 @@ function wantsOf(
 			wants.set(key, found);
 		};
 		const own = kindParts.get(kind)?.value;
-		// The kind's own part, at its version on this worker.
+		// The kind's own part, at its version on this worker; without one, the kind held as such (a mention reads it).
 		if (own?.part !== undefined) want(own.info.contract, kind);
+		else {
+			const alone = held.get(kind)?.value;
+			if (alone !== undefined) want(alone.info.contract, kind);
+		}
 		for (const { value, plugin } of face === "" ? [] : (interfaceParts.get(face) ?? [])) {
 			const chosen = pageBinding(value.interface, kind, own?.info.versions, advertised);
 			if (chosen.kind === "bound") want(chosen.binding.contract, interfaceSlot(face, plugin));

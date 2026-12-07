@@ -1,8 +1,16 @@
 // The tally kind on a session's worker: `tally__list` while the agent holds a tally, `tally__add` while one gives Count,
-// in the code-mode namespace `tally`, a prompt section naming the tallies and their counts, and a gate: a big count
-// waits for a person's yes.
+// in the code-mode namespace `tally`, a prompt section naming the tallies and their counts, a gate (a big count waits
+// for a person's yes), and a mentioned tally's expansion: its count and goal, read as the agent.
 import { arr, bool, defineFacet, forbidden, int, invalid, obj, str, withTicks } from "@earendil-works/p4/v1";
-import { defineSignal, defineTool, type HeldThing, hook, ToolTask, thingHarness } from "@earendil-works/p4/v1/worker";
+import {
+	defineSignal,
+	defineTool,
+	type HeldThing,
+	hook,
+	ToolTask,
+	thingHarness,
+	thingMention,
+} from "@earendil-works/p4/v1/worker";
 import { TallyId, TallyKind } from "./contract.ts";
 import { tallyPlugin } from "./plugin.ts";
 
@@ -10,6 +18,18 @@ import { tallyPlugin } from "./plugin.ts";
 type Tally = HeldThing<typeof TallyKind>;
 
 export default defineFacet((_host, self) => {
+	// A tally mentioned in an input: what the model reads of it, within the mention's budget (a line here).
+	thingMention(self, TallyKind, {
+		expand: async (held) => {
+			// Read, as it is now: a tick withdrawn since the mention was checked makes it unavailable (no id, no content).
+			const read = withTicks(held.ref, "read");
+			if (read === undefined) return { kind: "unavailable" };
+			return {
+				kind: "expanded",
+				content: [{ type: "text", text: `count ${read.count.value}, goal ${read.goal.value}` }],
+			};
+		},
+	});
 	thingHarness(self, TallyKind, (things) => {
 		if (things.length === 0) return {};
 		const writable = things.filter((tally) => tally.granted.has("write"));

@@ -1,19 +1,30 @@
-// The chips in the composer's text: a mention of a person or an agent, sent as `@name`; a pasted text of more than
-// ten lines, sent as that text; and a long answer quoted whole, sent as its Markdown quote in place. Backspace turns a
-// mention back into its text (the suggestions open on it) and selects a paste or a quote first, as each is costly to
-// lose. The callbacks are module-level: the prompt renders every chip again when one changes identity. Ported from
-// p3's transcript plugin (its composer on Elanor's Composer).
+// The chips in the composer's text: a mention (of any mention type: a person, an agent, a thing), sent as a mention
+// part whose words are `@<label>`; a pasted text of more than ten lines, sent as that text; and a long answer quoted
+// whole, sent as its Markdown quote in place. Backspace turns a person's or an agent's mention back into its text (the
+// suggestions open on it) and selects any other chip first (a paste, a quote, or a mention whose pick took a search),
+// as each is costly to lose. The callbacks are module-level: the prompt renders every chip again when one changes
+// identity. Ported from p3's transcript plugin (its composer on Elanor's Composer).
 
-import { Chip, Composer, type ComposerValue, Mention, Tooltip } from "@earendil-works/elanor-react";
-import { arr, lit, obj, oneOf, type Static, str, union } from "@earendil-works/p4/v1";
-import { DescriptionIcon, useMessages } from "@earendil-works/p4/v1/web";
-import type { ReactElement, ReactNode } from "react";
+import { Chip, Composer, type ComposerValue } from "@earendil-works/elanor-react";
+import {
+	arr,
+	lit,
+	type MentionPart,
+	type MentionWhere,
+	obj,
+	PartyMention,
+	type SendPart,
+	type Static,
+	str,
+	union,
+} from "@earendil-works/p4/v1";
+import { DescriptionIcon, MentionChip, useMessages } from "@earendil-works/p4/v1/web";
+import { createContext, type ReactNode, use } from "react";
 import styles from "./composer.module.css";
 import type { Quote } from "./contract.web.ts";
+import { MentionChipView, WithTooltip } from "./mention-chip.tsx";
+import type { Marks } from "./mention-marks.ts";
 import { messages } from "./messages.ts";
-
-/** A mention of a person or an agent; `label` is the name it is sent as. */
-const MentionChip = obj({ kind: lit("mention"), id: str(), label: str(), party: oneOf("person", "agent") });
 
 /** A long pasted text, sent as `text`; `label` gives its line count. */
 const PasteChip = obj({ kind: lit("paste"), id: str(), label: str(), text: str() });
@@ -31,17 +42,18 @@ const Segment = union([str(), MentionChip, PasteChip, QuoteChip]);
 export const Message = arr(Segment);
 
 /** A chip in a message: a mention, a long paste or a quoted answer. */
-export type MessageChip = Static<typeof MentionChip> | Static<typeof PasteChip> | Static<typeof QuoteChip>;
+export type MessageChip = MentionChip | Static<typeof PasteChip> | Static<typeof QuoteChip>;
 
 /** A message as the composer holds it (Elanor's `ComposerValue`). */
 export type Message = ComposerValue<MessageChip>;
 
 /**
- * The message as text: what is sent, copied, and what a reverted mention becomes. A quote chip becomes a blockquote in
- * its own paragraph, also when placed mid-sentence (Markdown has no inline quote); the whitespace around it is dropped,
- * as the paragraph breaks replace it.
+ * The message as parts: words and mentions, in order, what is sent. A paste is its text; a quote chip becomes a
+ * blockquote in its own paragraph, also when placed mid-sentence (Markdown has no inline quote); the whitespace around
+ * it is dropped, as the paragraph breaks replace it. Adjacent words are one part.
  */
-export function toText(value: Message): string {
+export function toParts(value: Message): SendPart[] {
+	const parts: SendPart[] = [];
 	let text = "";
 	let afterQuote = false;
 	for (const segment of value) {
@@ -50,21 +62,54 @@ export function toText(value: Message): string {
 			afterQuote &&= segment.trim() === "";
 		} else if (segment.kind === "quote") {
 			const before = text.trimEnd();
-			text = `${before}${before === "" ? "" : "\n\n"}${blockquote(segment.text)}\n\n`;
+			const paragraph = before !== "" || parts.length > 0;
+			text = `${before}${paragraph ? "\n\n" : ""}${blockquote(segment.text)}\n\n`;
 			afterQuote = true;
+		} else if (segment.kind === "paste") {
+			text += segment.text;
+			afterQuote = false;
 		} else {
-			text += chipText(segment);
+			if (text !== "") parts.push(text);
+			text = "";
+			parts.push(mentionPart(segment));
 			afterQuote = false;
 		}
 	}
-	return text;
+	if (text !== "") parts.push(text);
+	return parts;
 }
 
-/** Backspace on a chip: a mention turns back into its text, a paste or a quote is selected first. */
-export const chipDeletion = (chip: MessageChip) => (chip.kind === "mention" ? "revert" : "select");
+/** A mention chip as a send carries it: without the editor's id. */
+function mentionPart({ type, subject, label }: MentionChip): MentionPart {
+	return { kind: "mention", type, subject, label };
+}
 
-/** The arrow keys move past a mention in one press instead of selecting it: it is quick to type again. */
-export const chipSelectable = (chip: MessageChip) => chip.kind !== "mention";
+/** The message as text: what is copied and what a reverted mention becomes; a mention is its `@<label>`. */
+export function toText(value: Message): string {
+	return toParts(value)
+		.map((part) => (typeof part === "string" ? part : `@${part.label}`))
+		.join("");
+}
+
+/** `parts` as a composer value again: words, and each mention as a new chip (a refused send's, put back). */
+export function partsValue(parts: readonly SendPart[]): Message {
+	return parts.map((part) =>
+		typeof part === "string"
+			? part
+			: { kind: "mention", id: crypto.randomUUID(), label: part.label, type: part.type, subject: part.subject },
+	);
+}
+
+/** Whether `chip` is a person's or an agent's mention: quick to type again. */
+const typedAgain = (chip: MessageChip): boolean => chip.kind === "mention" && chip.type === PartyMention.name;
+
+/**
+ * Backspace on a chip: a person's or an agent's mention turns back into its text; any other chip is selected first.
+ */
+export const chipDeletion = (chip: MessageChip) => (typedAgain(chip) ? "revert" : "select");
+
+/** The arrow keys move past a person's or an agent's mention in one press instead of selecting it. */
+export const chipSelectable = (chip: MessageChip) => !typedAgain(chip);
 
 const SPOKEN_CHARACTERS = 60;
 
@@ -184,15 +229,6 @@ function blockquote(markdown: string): string {
 		.join("\n");
 }
 
-function chipText(chip: Exclude<MessageChip, { kind: "quote" }>): string {
-	switch (chip.kind) {
-		case "mention":
-			return `@${chip.label}`;
-		case "paste":
-			return chip.text;
-	}
-}
-
 /** A chip's tooltip shows the first lines of its text, cut short: a long first paragraph would fill the screen. */
 const TOOLTIP_LINES = 4;
 const TOOLTIP_CHARACTERS = 300;
@@ -204,18 +240,34 @@ function tooltipText(text: string): string {
 	return short === shown && lines.length > TOOLTIP_LINES ? `${shown}…` : short;
 }
 
+/**
+ * Where the composer's chips are, which of its mentions the agent can't read and which the last check covered (by
+ * chip id): its mention chips read it to draw themselves.
+ */
+export type ChipPlace = { readonly where: MentionWhere; readonly marks: Marks };
+
+/** The composer's `ChipPlace`, provided around its prompt. */
+export const ChipPlaceContext = createContext<ChipPlace | undefined>(undefined);
+
 function ChipView(props: { readonly chip: MessageChip }) {
 	const { chip } = props;
 	const { t } = useMessages(messages);
+	const place = use(ChipPlaceContext);
 	switch (chip.kind) {
 		case "mention":
-			return (
-				<WithTooltip
-					render={<Mention data-chip-kind="mention" />}
-					tooltip={chip.party === "agent" ? t("mentionedAgent", chip.label) : t("mentionedPerson", chip.label)}
-				>
-					{`@${chip.label}`}
-				</WithTooltip>
+			return place === undefined ? (
+				`@${chip.label}`
+			) : (
+				<span data-mention-checked={place.marks.checked.has(chip.id) ? "" : undefined}>
+					<MentionChipView
+						label={chip.label}
+						outcome={place.marks.unavailable.has(chip.id) ? "unavailable" : undefined}
+						place="composer"
+						subject={chip.subject}
+						type={chip.type}
+						where={place.where}
+					/>
+				</span>
 			);
 		case "paste":
 			return (
@@ -250,18 +302,4 @@ function ChipView(props: { readonly chip: MessageChip }) {
 				</WithTooltip>
 			);
 	}
-}
-
-/** `render` with a tooltip. A touch opens no tooltip; `getChipDescription` (composer.tsx) describes the chip there. */
-function WithTooltip(props: { readonly render: ReactElement; readonly tooltip: string; readonly children: ReactNode }) {
-	return (
-		<Tooltip.Root>
-			<Tooltip.Trigger render={props.render}>{props.children}</Tooltip.Trigger>
-			<Tooltip.Portal>
-				<Tooltip.Positioner>
-					<Tooltip.Popup className={styles.tooltip}>{props.tooltip}</Tooltip.Popup>
-				</Tooltip.Positioner>
-			</Tooltip.Portal>
-		</Tooltip.Root>
-	);
 }

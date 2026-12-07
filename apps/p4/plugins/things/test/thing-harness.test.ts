@@ -63,6 +63,7 @@ describe("a kind's harness part", () => {
 				throw new Error("not held here");
 			},
 			location: async () => undefined,
+			env: async () => undefined,
 		};
 		assert.equal(parts.get(Board.name)?.value.part?.([], session).namespace?.description, "0 boards");
 		assert.deepEqual(errors, []);
@@ -103,6 +104,7 @@ describe("a kind's harness part", () => {
 				throw new Error("not held here");
 			},
 			location: async () => undefined,
+			env: async () => undefined,
 		};
 		// The registry keeps every kind's part as any kind's: handed as the holding hands them.
 		const things = [
