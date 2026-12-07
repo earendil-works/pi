@@ -1262,8 +1262,9 @@ describe("the holding", () => {
 	});
 
 	// Astra, ERNDL-1250 non-core round: a reference that went from live back to loading (its link lost) stayed listed
-	// with its old grant.
-	it("takes a thing away once its reference is no longer live (the worker's link lost)", async (t) => {
+	// with its old grant. Since ERNDL-1547 the session's objects go down with it: the holding publishes nothing while
+	// they are, and the harness withdraws every part at once (target §6, "The pair's transitions").
+	it("withdraws every part once the worker's link is lost (the session's objects no longer live)", async (t) => {
 		let link: Link | undefined;
 		const accept = s.n.host.accept.bind(s.n.host);
 		t.mock.method(
@@ -1284,12 +1285,17 @@ describe("the holding", () => {
 			within("the holding", context),
 		);
 		const [device] = holding!.things.get(slot)!;
+		const harness = await worker.harness(context);
+		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
+		const installed = async () => (await root.agent(context)).extensions.map(({ name }) => name);
+		await eventually(installed, (names) => names.includes(slot));
 		link!.close();
 		await eventually(
 			() => device!.ref.state.value.kind,
 			(kind) => kind !== "live",
 		);
-		await until(held, (value) => value?.things.get(slot) === undefined, within("the device taken away", context));
+		await eventually(installed, (names) => !names.includes(slot));
+		assert.equal(held.value, holding, "nothing published while the session's objects are down");
 	});
 });
 

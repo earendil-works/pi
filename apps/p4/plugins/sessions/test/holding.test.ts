@@ -23,11 +23,12 @@ import {
 	until,
 } from "@earendil-works/p4/v1";
 import { thingInterface, thingServer } from "@earendil-works/p4/v1/server";
-import { HeldThings, type Holding, interfaceSlot, thingHarness } from "@earendil-works/p4/v1/worker";
+import { HeldThings, type Holding, interfaceSlot, thingHarness, thingTools } from "@earendil-works/p4/v1/worker";
 import { collected, within } from "../../../test/until.ts";
 import { type HarnessWorld, harnessWorld } from "../../harness/test/world.ts";
 import { DEVICES, Local } from "../../things/test/devices.ts";
 import { BY } from "../../things/test/kind-server.ts";
+import { AgentThings } from "../contract.ts";
 import sessionsWorker from "../worker.ts";
 import { SESSIONS, type SessionsServer, sessionsServer } from "./sessions.ts";
 
@@ -218,5 +219,70 @@ describe("the holding", () => {
 			within("the device taken away", context),
 		);
 		assert.ok(await collected([ref]), "the taken-away thing's reference is collected");
+	});
+});
+
+describe("the session's objects", () => {
+	it("holds the session's workspace and its agent thing as the worker, published with every list once both are live", async () => {
+		const session = await s.session("Robot");
+		const worker = await workerOf(session);
+		const held = await worker.host.registry(HeldThings, context);
+		const holding = (await until(
+			held,
+			(value) => value !== undefined && value !== null,
+			within("the holding", context),
+		))!;
+		assert.deepEqual([holding.here.state.value.kind, holding.agent.state.value.kind], ["live", "live"]);
+		assert.equal((holding.here.info.value as { workspace: string }).workspace, session);
+		// The agent thing's own state, as its agents read it (no model chosen for the session).
+		assert.equal(holding.agent.model.value, null);
+		await box();
+		const next = (await until(
+			held,
+			(value) => (value?.things.get(BoxV2.name)?.length ?? 0) > 0,
+			within("the box", context),
+		))!;
+		assert.deepEqual([next.here, next.agent], [holding.here, holding.agent], "the same pair");
+	});
+
+	it("holds nothing of a kind with tools only: its things are given to the agents, not held", async () => {
+		const Card = testNames.thing("card", {
+			version: 1,
+			make: { atLeast: "editor" },
+			ticks: { read: { label: label("read"), for: "all", atLeast: "viewer" } },
+		});
+		const cards = defineFacet((host) => thingServer(host, Card, { implement: () => ({}) }));
+		await s.close();
+		s = await sessionsServer(context, [...SERVERS, { name: "test-cards", facet: cards }]);
+		const session = await s.session("Robot");
+		await s.n.things.make({ kind: Card.name, workspace: session, name: "Card", input: {}, by: BY }, context);
+		w = await harnessWorld(context, {
+			standIn: false,
+			session,
+			server: s.n.host,
+			facets: [
+				{ name: SESSIONS, facet: sessionsWorker },
+				...PARTS,
+				{
+					name: "test.card-tools",
+					facet: defineFacet((_host, self) => thingTools(self, Card, { description: "Cards.", tools: () => [] })),
+				},
+			],
+		});
+		const held = await w.host.registry(HeldThings, context);
+		const given = await w.host.get(AgentThings, { session }, context);
+		const watch = await given.things.watch(context);
+		assert.ok(
+			watch.value.some((row) => row.kind === Card.name),
+			"the card is given to the session's agents",
+		);
+		await watch.stop();
+		await box();
+		const holding = (await until(
+			held,
+			(value) => (value?.things.get(BoxV2.name)?.length ?? 0) > 0,
+			within("the box", context),
+		))!;
+		assert.equal(holding.things.get(Card.name), undefined, "no card held");
 	});
 });

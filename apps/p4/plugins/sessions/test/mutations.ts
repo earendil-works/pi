@@ -569,6 +569,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "return known ? <MakeForm {...props} value={defaults ?? NEW_DEFAULTS} /> : null;",
 		tests: [`${THINGS}/test/make-sheet.test.ts`],
 	},
+	{
+		rule: "ERNDL-1547: the holding publishes only while the session's objects are live",
+		file: `${S}/holding.ts`,
+		find: 'if (agent === undefined || this.#here.state.value.kind !== "live" || agent.state.value.kind !== "live")',
+		replace: "if (agent === undefined)",
+		tests: [`${S}/test/worker.test.ts`],
+		fails: "nothing published while the session's objects are down",
+	},
 ];
 
 await mutate(MUTATIONS);

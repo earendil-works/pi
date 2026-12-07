@@ -46,7 +46,7 @@ import {
 	Things,
 } from "@earendil-works/p4/v1/server";
 import { ids, testPlugin } from "@earendil-works/p4/v1/testing";
-import { type HarnessSession, type InterfaceHeld, NodeExecutionEnv } from "@earendil-works/p4/v1/worker";
+import { type InterfaceHeld, NodeExecutionEnv, type SessionObjects } from "@earendil-works/p4/v1/worker";
 import environmentsServer from "../plugins/environments/server.ts";
 import { BOXES, BoxConnects, connectedBoxes, TestBox } from "../plugins/environments/test/test-machine.ts";
 import { ThingsStore } from "../plugins/things/contract.server.ts";
@@ -249,17 +249,9 @@ const held1 = {
 	ref: { name: { value: "This device" }, state: { value: { kind: "live" } }, granted: new Set(["work"]) },
 	granted: new Set(["work"]),
 } as unknown as InterfaceHeld;
-const session: HarnessSession = {
-	session: ids.session("s1"),
-	workspace: ids.workspace("s1"),
-	things: () => [],
-	hold: () => {
-		throw new Error("bench: no session-scoped object");
-	},
-	location: async () => undefined,
-	env: async () => undefined,
-};
-const env = machinePart([held1], session).env!;
+// The machine part reads no object of the session: its environments come from its things.
+const objects = {} as SessionObjects;
+const env = machinePart([held1], objects).env!;
 const location = { machine: ids.thing("device"), folder: ids.folder("/tmp") };
 const viaPart: number[] = [];
 const direct: number[] = [];

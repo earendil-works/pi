@@ -107,6 +107,7 @@ const PROMISED = [
  */
 const SHARED = [
 	...PROMISED,
+	"src/api/v1/agent-names.ts",
 	"src/api/v1/check-value.ts",
 	"src/api/v1/control.ts",
 	"src/api/v1/ids.ts",
@@ -179,6 +180,7 @@ describe("the bases", () => {
 				"plugins/things/views.ts",
 				"plugins/transcript/contract.web.ts",
 				"plugins/transcript/plugin.ts",
+				"src/api/v1/agent-names.ts",
 				"src/api/v1/check-value.ts",
 				"src/api/v1/held.ts",
 				"src/api/v1/ids.ts",
@@ -219,8 +221,8 @@ describe("the bases", () => {
 				"plugins/providers/contract.worker.ts",
 				"plugins/things/collect.ts",
 				"plugins/things/contract.worker.ts",
-				"plugins/things/held-make.ts",
 				"plugins/things/thing-harness.ts",
+				"plugins/things/thing-tools.ts",
 				"plugins/transcript/plugin.ts",
 				"src/api/v1/admit-by-session-access.ts",
 				"src/api/v1/chord-scope.ts",

@@ -142,7 +142,7 @@ describe("a part with its plugin's server", () => {
 		const there = await counterIn(t, owner.person, elsewhere);
 		const held = await h.held(here, () => true, within("the counter held", context));
 		assert.equal(held.kind, CounterKind.name, "the agent holds what it is given in its workspace");
-		h.respond([scripted("return await tools.counter__list({});"), answer("ok")]);
+		h.respond([scripted("return await tools.p4_test_harness_probe__counter__list({});"), answer("ok")]);
 		assert.equal((await h.ask("list", context)).status, "done");
 		const { isError, text } = lastScript(h);
 		assert.equal(isError, false, text);
@@ -154,7 +154,10 @@ describe("a part with its plugin's server", () => {
 	it("runs a script's calls of the part's tools as the agent, writing through the server's object", async () => {
 		const counter = await counterIn(t, owner.person, h.workspace);
 		await h.held(counter, () => true, within("the counter held", context));
-		h.respond([scripted(`return await tools.counter__add({ counter: "${counter}", by: 2 });`), answer("ok")]);
+		h.respond([
+			scripted(`return await tools.p4_test_harness_probe__counter__add({ counter: "${counter}", by: 2 });`),
+			answer("ok"),
+		]);
 		assert.equal((await h.ask("count", context)).status, "done", "the run is answered by the faux steps");
 		assert.match(lastScript(h).text, /"count":2/);
 		const { value, lastBy } = await counterAs(counter, (n) => n === 2);
@@ -167,13 +170,13 @@ describe("a part with its plugin's server", () => {
 		const counter = await counterIn(t, owner.person, h.workspace);
 		await h.held(counter, () => true, within("the counter held", context));
 		h.respond([
-			fauxAssistantMessage([fauxToolCall("counter__peek", { counter })], { stopReason: "toolUse" }),
-			scripted(`return (await tools.counter__peek({ counter: "${counter}" })).count + 10;`),
+			fauxAssistantMessage([fauxToolCall("counter_peek", { counter })], { stopReason: "toolUse" }),
+			scripted(`return (await tools.counter_peek({ counter: "${counter}" })).count + 10;`),
 			answer("ok"),
 		]);
 		assert.equal((await h.ask("peek", context)).status, "done");
 		const [peeked, script] = h.results();
-		assert.deepEqual([peeked?.tool, peeked?.text], ["counter__peek", "count: 0"]);
+		assert.deepEqual([peeked?.tool, peeked?.text], ["counter_peek", "count: 0"]);
 		assert.equal(script?.tool, "codemode");
 		assert.match(script!.text, /\b10\b/);
 		assert.deepEqual([h.errors, t.errors], [[], []]);
@@ -197,15 +200,15 @@ describe("a part with its plugin's server", () => {
 		const withheld = await waiting;
 		assert.equal(withheld.granted.has("count"), false, "held answers the entry its predicate waited for");
 		h.respond([
-			scripted(`return await tools.counter__add({ counter: "${counter}", by: 1 });`),
-			scripted("return await tools.counter__list({});"),
+			scripted(`return await tools.p4_test_harness_probe__counter__add({ counter: "${counter}", by: 1 });`),
+			scripted("return await tools.p4_test_harness_probe__counter__list({});"),
 			answer("ok"),
 		]);
 		assert.equal((await h.ask("count", context)).status, "done");
 		const [add, list] = h.results().filter(({ tool }) => tool === "codemode");
 		assert.match(
 			add?.text ?? "",
-			/tools\.counter__add does not exist\. Available: counter__list, counter__peek\./,
+			/tools\.p4_test_harness_probe__counter__add does not exist\. Available: p4_test_harness_probe__counter__list, counter_peek\./,
 			"the tool is gone once Count is withheld",
 		);
 		assert.equal(add?.isError, true);
@@ -220,7 +223,10 @@ describe("a part with its plugin's server", () => {
 		h.respond([answer("hi")]);
 		assert.equal((await h.ask("hi", context)).status, "done");
 		assert.equal(h.sections().get("counters"), `<counters>\n${counter}: 0\n</counters>`);
-		h.respond([scripted(`return await tools.counter__add({ counter: "${counter}", by: 3 });`), answer("ok")]);
+		h.respond([
+			scripted(`return await tools.p4_test_harness_probe__counter__add({ counter: "${counter}", by: 3 });`),
+			answer("ok"),
+		]);
 		assert.equal((await h.ask("count", context)).status, "done");
 		await counterAs(counter, (n) => n === 3);
 		h.respond([answer("again")]);
@@ -232,7 +238,7 @@ describe("a part with its plugin's server", () => {
 	it("restarts the worker on its store: the conversation resumes and the tools work in the next run", async () => {
 		const counter = await counterIn(t, owner.person, h.workspace);
 		await h.held(counter, () => true, within("the counter held", context));
-		const add = scripted(`return await tools.counter__add({ counter: "${counter}", by: 1 });`);
+		const add = scripted(`return await tools.p4_test_harness_probe__counter__add({ counter: "${counter}", by: 1 });`);
 		h.respond([add, answer("ok")]);
 		assert.equal((await h.ask("count", context)).status, "done");
 		const before = h.host;

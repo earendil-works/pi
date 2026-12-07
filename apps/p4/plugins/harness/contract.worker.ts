@@ -5,8 +5,16 @@
 // an optional dependency is a registry its dependent owns). `SessionHarness`: the open harness, for the transcript and
 // the reporter. `/v1/worker` re-exports it.
 
-import type { Context, EpochMs, NativeWatchable, TableItem, WorkspaceId } from "@earendil-works/p4/v1";
-import type { HarnessSession, HeldThing } from "@earendil-works/p4/v1/worker";
+import type {
+	AgentKind,
+	Context,
+	EpochMs,
+	NativeWatchable,
+	Reference,
+	TableItem,
+	Workspace,
+} from "@earendil-works/p4/v1";
+import type { HeldThing } from "@earendil-works/p4/v1/worker";
 import type {
 	CompactionSettings,
 	HarnessSettings as DurableSettings,
@@ -40,9 +48,13 @@ export type RunSettings = Omit<DurableSettings, "extensions">;
  */
 export const HarnessSettings = harnessPlugin.registry<RunSettings, RunSettings>("settings", { version: 1 });
 
-/** One value of the holding: the workspace its things are held in, and the held things by slot. */
+/**
+ * One value of the holding: the held things by slot, and the session's objects it holds as the worker (its
+ * `Workspace` and its agent thing), both live when it is published (the harness gives parts nothing without them).
+ */
 export type Holding = {
-	readonly workspace: WorkspaceId;
+	readonly here: Reference<typeof Workspace>;
+	readonly agent: Reference<typeof AgentKind.contract>;
 	/**
 	 * By slot (a kind's name for its part, `interfaceSlot` for an interface-wide part), each slot's things nearest last
 	 * (by depth, then id); a slot whose list didn't change keeps its array.
@@ -51,8 +63,9 @@ export type Holding = {
 };
 
 /**
- * What the session's agent holds: `undefined` while the holding is not ready yet; `null` when no plugin contributes one
- * (no holding on this worker: the agent holds nothing, no part is called and nothing a part gave stays).
+ * What the session's agent holds: `undefined` while the holding is not ready yet (or its objects are not live); `null`
+ * when no plugin contributes one (no holding on this worker: the agent holds nothing, no part is called and nothing a
+ * part gave stays).
  */
 export const HeldThings = harnessPlugin.registry<Holding | undefined, Holding | undefined | null>("held", {
 	version: 1,

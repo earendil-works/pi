@@ -17,10 +17,14 @@ import {
 	type PluginFacet,
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
+import type { SessionObjects } from "../contract.worker.ts";
 import { InterfaceHarnessParts, ThingHarnessParts, thingHarness } from "../thing-harness.ts";
 import thingsWorker from "../worker.ts";
 import { Device, Remote } from "./devices.ts";
 import { Board, Defaults } from "./kinds.ts";
+
+/** The session's objects for the parts here, which read none: the harness gives the real ones (`runtime.test.ts`). */
+const NO_OBJECTS = {} as SessionObjects;
 
 let host: Host<P4Principal> | undefined;
 let errors: HostError[] = [];
@@ -42,30 +46,14 @@ async function workerHost(more: readonly PluginFacet<P4Principal>[]): Promise<Ho
 describe("a kind's harness part", () => {
 	it("collects a facet's kinds into one contribution, one part per kind, called with the held things", async () => {
 		const facet = defineFacet((_host, self) => {
-			thingHarness(self, Board, (things) => ({
-				namespace: { name: "board", description: `${things.length} boards` },
-			}));
+			thingHarness(self, Board, (things) => ({ description: `${things.length} boards` }));
 			thingHarness(self, Defaults, () => ({}));
 		});
 		const worker = await workerHost([{ name: "test-board", facet }]);
 		const parts = (await worker.registry(ThingHarnessParts, context)).value;
 		assert.deepEqual([...parts.keys()].sort(), [Board.name, Defaults.name]);
 		assert.equal(parts.get(Board.name)?.plugin, "test-board");
-		const session = {
-			session: ids.session("s1"),
-			workspace: ids.workspace("s1"),
-			makes: [],
-			make: () => {
-				throw new Error("not made here");
-			},
-			things: () => [],
-			hold: () => {
-				throw new Error("not held here");
-			},
-			location: async () => undefined,
-			env: async () => undefined,
-		};
-		assert.equal(parts.get(Board.name)?.value.part?.([], session).namespace?.description, "0 boards");
+		assert.equal(parts.get(Board.name)?.value.part?.([], NO_OBJECTS).description, "0 boards");
 		assert.deepEqual(errors, []);
 	});
 
@@ -78,7 +66,7 @@ describe("a kind's harness part", () => {
 				);
 				// @ts-expect-error a member neither the interface nor the kind declares
 				void things[0]?.ref.shell;
-				return { namespace: { name: "devices", description: offered.join(", ") } };
+				return { description: offered.join(", ") };
 			});
 		});
 		const worker = await workerHost([{ name: "test-remote", facet }]);
@@ -92,26 +80,12 @@ describe("a kind's harness part", () => {
 			ref,
 			granted: new Set<string>(),
 		});
-		const session = {
-			session: ids.session("s1"),
-			workspace: ids.workspace("s1"),
-			makes: [],
-			make: () => {
-				throw new Error("nothing is made here");
-			},
-			things: () => [],
-			hold: () => {
-				throw new Error("not held here");
-			},
-			location: async () => undefined,
-			env: async () => undefined,
-		};
 		// The registry keeps every kind's part as any kind's: handed as the holding hands them.
 		const things = [
 			held({ doUse: async () => "" }),
 			held({ doUse: async () => "", setAddress: async () => null }),
 		] as never;
-		assert.equal(part(things, session).namespace?.description, "test.device use -, test.device use edit");
+		assert.equal(part(things, NO_OBJECTS).description, "test.device use -, test.device use edit");
 		assert.deepEqual(errors, []);
 	});
 
@@ -123,7 +97,7 @@ describe("a kind's harness part", () => {
 	});
 
 	it("applies interface-wide parts of two plugins both, and reports one plugin's second for the same interface", async () => {
-		const part = (name: string) => () => ({ namespace: { name, description: name } });
+		const part = (name: string) => () => ({ description: name });
 		const worker = await workerHost([
 			{ name: "test-terminals", facet: defineFacet((_host, self) => thingHarness(self, Device, part("terminals"))) },
 			{
@@ -136,11 +110,7 @@ describe("a kind's harness part", () => {
 		]);
 		const parts = (await worker.registry(InterfaceHarnessParts, context)).value.get(Device.name) ?? [];
 		assert.deepEqual(
-			parts.map(({ plugin, value }) => [
-				plugin,
-				value.interface,
-				value.part([], undefined as never).namespace?.name,
-			]),
+			parts.map(({ plugin, value }) => [plugin, value.interface, value.part([], NO_OBJECTS).description]),
 			[
 				["test-files", Device.identity, "files"],
 				["test-terminals", Device.identity, "terminals"],
@@ -151,7 +121,7 @@ describe("a kind's harness part", () => {
 
 	it("keeps a taken kind's part of the first plugin by name and reports the second", async () => {
 		const part = (name: string) =>
-			defineFacet((_host, self) => thingHarness(self, Board, () => ({ namespace: { name, description: name } })));
+			defineFacet((_host, self) => thingHarness(self, Board, () => ({ description: name })));
 		const worker = await workerHost([
 			{ name: "test-b", facet: part("b") },
 			{ name: "test-a", facet: part("a") },

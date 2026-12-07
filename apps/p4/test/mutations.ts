@@ -428,6 +428,34 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/release-local.test.ts"],
 		fails: "the preflight refuses a workspace without pi-env",
 	},
+	{
+		rule: "ERNDL-1547: the agent form writes a declared name's '-' as '_'",
+		file: "src/api/v1/agent-names.ts",
+		find: 'return name.replaceAll(".", "__").replaceAll("-", "_");',
+		replace: 'return name.replaceAll(".", "__");',
+		tests: ["test/agent-names.test.ts"],
+	},
+	{
+		rule: "ERNDL-1547: an agent form no declared name gives reads back to none",
+		file: "src/api/v1/agent-names.ts",
+		find: "if (!AGENT_FORM.test(form)) return undefined;",
+		replace: "",
+		tests: ["test/agent-names.test.ts"],
+	},
+	{
+		rule: "ERNDL-1547: hold releases its reference when its context aborts",
+		file: "src/api/v1/chord-scope.ts",
+		find: 'signal.addEventListener("abort", () => ref.release(), { once: true });',
+		replace: "",
+		tests: ["test/chord-scope.test.ts"],
+	},
+	{
+		rule: "ERNDL-1547: hold refuses a context without an abort signal",
+		file: "src/api/v1/chord-scope.ts",
+		find: 'if (signal === undefined) throw new Error("hold: this context has no abort signal (nothing would release the hold)");',
+		replace: "if (signal === undefined) return host.hold(Type, params, context);",
+		tests: ["test/chord-scope.test.ts"],
+	},
 ];
 
 await mutate(MUTATIONS);

@@ -112,7 +112,7 @@ describe("the coding tools' harness part", () => {
 		const durable = createCodingTools().tools ?? [];
 		await giving([tools], async (part) => {
 			assert.deepEqual(toolNames(part), ALL);
-			assert.equal(part.namespace, undefined);
+			assert.equal(part.description, undefined);
 			for (const tool of part.tools ?? []) {
 				const original = durable.find(({ name }) => name === tool.name)!;
 				assert.equal(tool.direct, true, `${tool.name} offered directly`);

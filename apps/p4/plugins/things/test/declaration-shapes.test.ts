@@ -49,7 +49,7 @@ export const worker = defineFacet((host, self) => {
 	contribute(host, "p4.environments.machine-part", (part) => {
 		const envs = part.registry(MachineEnvs);
 		thingHarness(part, MachineV1, (things) => ({
-			namespace: { name: "m", description: String(things.filter((h) => envs.value.has(h.kind)).length) },
+			description: String(things.filter((h) => envs.value.has(h.kind)).length),
 		}));
 	});
 });

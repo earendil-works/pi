@@ -55,10 +55,10 @@ import {
 	fauxToolCall,
 	type HarnessPart,
 	HarnessPlugins,
-	type HarnessSession,
 	HarnessSettings,
 	type HeldThing,
 	HeldThings,
+	hold,
 	hook,
 	interfaceSlot,
 	LiveDoc,
@@ -66,11 +66,13 @@ import {
 	ROOT_CONVERSATION_ID,
 	type RunSettings,
 	SessionHarness,
+	type SessionObjects,
 	SessionSettings,
 	type SubmissionId,
 	ToolTask,
 	type Tx,
 	thingHarness,
+	thingTools,
 	WorkerBusy,
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
@@ -359,7 +361,7 @@ describe("a worker's first input", () => {
 					providers: things.some(({ thing }) => thing === FAUX.provider.id) ? [FAUX.provider] : [],
 				}));
 				self.contribute(SessionSettings, SETTINGS);
-				self.contribute(HeldThings, holdingOf({ [ModelProviderKind.name]: [PROVIDER] }));
+				self.contribute(HeldThings, { ...world!.pair!, things: new Map([[ModelProviderKind.name, [PROVIDER]]]) });
 			}),
 		);
 		FAUX.setResponses([fauxAssistantMessage("hello")]);
@@ -570,7 +572,7 @@ describe("interface-wide parts", () => {
 		const gadgets = defineFacet((_host, self) =>
 			thingHarness(self, Gadget, (things) => {
 				seen.push(things.map(({ thing }) => thing));
-				return { namespace: { name: "gadgets", description: "Gadgets." } };
+				return { description: "Gadgets." };
 			}),
 		);
 		const slot = interfaceSlot(Gadget.name, "test.gadgets");
@@ -1755,8 +1757,41 @@ describe("a tool's Chord calls", () => {
 		assert.equal(await settled(harness, id), "done");
 		assert.deepEqual(
 			(await transcript(harness)).results.map((text) => JSON.parse(text)),
-			[{ kind: "worker", session: "s1" }],
+			[{ kind: "worker", session: world.session }],
 		);
+	});
+
+	it("releases what a tool held with `hold` once its invocation ends, also on success", async () => {
+		const Keep = testNames.thing("keep", { version: 1, ticks: {}, input: obj({}) });
+		const Kept = testNames.local("kept", { version: 1, params: {}, members: {} });
+		let ref: Reference<typeof Kept> | undefined;
+		const keep = defineTool({
+			name: "keep",
+			direct: true,
+			description: "Holds an object for its call.",
+			parameters: obj({}),
+			execute: async (_args, _api, ctx) => {
+				ref = hold(Kept, {}, ctx);
+				await until(ref.state, (state) => state.kind === "live", ctx);
+				return { output: [{ type: "text", text: "kept" }] };
+			},
+		});
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Keep.name]: [] }),
+			settings: SETTINGS,
+			facets: [
+				partFacet("test.keep", Keep, () => ({ tools: [keep] })),
+				{ name: "test.kept", facet: defineFacet((host) => host.serve(Kept, () => ({}))) },
+			],
+		});
+		const harness = await world.harness(context);
+		FAUX.setResponses([
+			fauxAssistantMessage([fauxToolCall("keep", {})], { stopReason: "toolUse" }),
+			fauxAssistantMessage([fauxText("ok")]),
+		]);
+		const id = await harness.submit(undefined, { text: "keep", requestId: "r-keep", author: SENDER }, context);
+		assert.equal(await settled(harness, id), "done");
+		assert.equal(ref?.state.value.kind, "ended");
 	});
 });
 
@@ -2159,12 +2194,12 @@ describe("GC", () => {
 		});
 	}
 
-	/** What the parts gave, weakly: per call of the part, its result, tool, `again`'s refresh and the session. */
-	let given: { result: WeakRef<object>; tool: WeakRef<object>; refresh?: WeakRef<object>; session: WeakRef<object> }[];
+	/** What the parts gave, weakly: per call of the part, its result, tool, `again`'s refresh and the objects. */
+	let given: { result: WeakRef<object>; tool: WeakRef<object>; refresh?: WeakRef<object>; objects: WeakRef<object> }[];
 	/** The source's writable, once served. */
 	let source: Writable<number> | undefined;
-	/** The reference the part held through the session. */
-	let held: WeakRef<object> | undefined;
+	/** The reference the part's effect held (`hold`, for its context's life). */
+	let held: WeakRef<Reference<typeof Source>> | undefined;
 
 	const followed = {
 		name: "test.followed",
@@ -2173,7 +2208,7 @@ describe("GC", () => {
 				source = object.writable(0);
 				return {};
 			});
-			thingHarness(self, Followed, (_things, session) => {
+			thingHarness(self, Followed, (_things, objects) => {
 				const tool = defineTool({
 					name: "followed_read",
 					direct: true,
@@ -2184,16 +2219,19 @@ describe("GC", () => {
 				const entry: (typeof given)[number] = {
 					result: new WeakRef({}),
 					tool: new WeakRef(tool),
-					session: new WeakRef(session),
+					objects: new WeakRef(objects),
 				};
 				const result: HarnessPart = {
 					tools: [tool],
+					// Held for the effect's context: released when the part function goes or the harness closes.
+					effect: async (_h, ctx) => {
+						held ??= new WeakRef(hold(Source, {}, ctx));
+					},
 					...(source === undefined
 						? {}
 						: {
 								again: (refresh: () => void) => {
 									entry.refresh = new WeakRef(refresh);
-									held ??= new WeakRef(session.hold(Source, {}, context));
 									return againWhen([source!], (value) => value)(refresh);
 								},
 							}),
@@ -2207,6 +2245,7 @@ describe("GC", () => {
 
 	it("lets go of what a kind gave before, its watch included, once it is given again", async () => {
 		given = [];
+		held = undefined;
 		world = await harnessWorld(context, {
 			holding: holdingOf({ [Followed.name]: [] }),
 			settings: SETTINGS,
@@ -2229,8 +2268,9 @@ describe("GC", () => {
 		assert.ok(await collected([first.result, first.tool, first.refresh!]));
 	});
 
-	it("releases what the session held when the harness closes (a reload), the worker still running", async () => {
+	it("releases what a part held with `hold` when the harness closes (a reload), the worker still running", async () => {
 		given = [];
+		held = undefined;
 		world = await harnessWorld(context, {
 			holding: holdingOf({ [Followed.name]: [] }),
 			settings: SETTINGS,
@@ -2242,9 +2282,12 @@ describe("GC", () => {
 			async () => given.length > 0,
 			(held) => held,
 		);
-		// Held from outside any of the host's calls, as a tool's code holds through the session it kept.
-		const session = given.at(-1)!.session.deref() as HarnessSession;
-		const ref = session.hold(Source, {}, context);
+		// The part's effect held it with its context, which the harness's close aborts.
+		await eventually(
+			async () => held?.deref() !== undefined,
+			(found) => found,
+		);
+		const ref = held!.deref()!;
 		await until(ref.state, (state) => state.kind === "live", context);
 		await world.reload(HARNESS.name, context);
 		// The old harness's close runs after the reload answered (its Durable closes first); an ended reference's watch
@@ -2262,8 +2305,8 @@ describe("GC", () => {
 			name: "test.keeper",
 			facet: defineFacet((host, self) => {
 				host.serve(Source, () => ({}));
-				thingHarness(self, Keeper, (_things, session) => ({
-					ready: async (ctx) => void holds.push(session.hold(Source, {}, ctx)),
+				thingHarness(self, Keeper, () => ({
+					ready: async (ctx) => void holds.push(hold(Source, {}, ctx)),
 				}));
 			}),
 		};
@@ -2285,8 +2328,9 @@ describe("GC", () => {
 		);
 	});
 
-	it("lets go of the harness, its session object and what the session held once the worker closes", async () => {
+	it("lets go of the harness, the session's objects given and what a part held once the worker closes", async () => {
 		given = [];
+		held = undefined;
 		world = await harnessWorld(context, {
 			holding: holdingOf({ [Followed.name]: [] }),
 			settings: SETTINGS,
@@ -2299,7 +2343,7 @@ describe("GC", () => {
 			async () => held !== undefined,
 			(held) => held,
 		);
-		const refs = [harness, held!, ...given.flatMap(({ result, session }) => [result, session])];
+		const refs = [harness, held!, ...given.flatMap(({ result, objects }) => [result, objects])];
 		await world.close(context);
 		world = undefined;
 		source = undefined;
@@ -2308,17 +2352,69 @@ describe("GC", () => {
 	});
 });
 
-describe("a withdrawn holding", () => {
-	it("uninstalls the kinds and stops their watches when the holding's plugin goes", async () => {
+/** A board tool behind code mode (a kind's tool: a verb). */
+const boardRead = defineTool({
+	name: "read",
+	description: "Reads a board.",
+	parameters: obj({}),
+	structuredOutputSchema: obj({}),
+	execute: async () => ({ output: [], structuredOutput: {} }),
+});
+
+describe("the session's objects (the pair)", () => {
+	it("withdraws every part and kind tool while a reference of the pair is not live, and gives them anew once it is", async () => {
 		const Leased = testNames.thing("leased", { version: 1, ticks: {}, input: obj({}) });
-		let stops = 0;
-		let session: HarnessSession | undefined;
+		const Board = testNames.thing("board", { version: 1, ticks: {}, input: obj({}) });
+		let calls = 0;
+		const seen: SessionObjects[] = [];
 		world = await harnessWorld(context, {
 			holding: holdingOf({ [Leased.name]: [PROVIDER] }),
 			settings: SETTINGS,
 			facets: [
-				partFacet("test.leased", Leased, (_things, given) => {
-					session = given;
+				partFacet("test.leased", Leased, (_things, objects) => {
+					calls++;
+					seen.push(objects);
+					return {};
+				}),
+				{
+					name: "test.board",
+					facet: defineFacet((_host, self) =>
+						thingTools(self, Board, { description: "Boards.", tools: () => [boardRead] }),
+					),
+				},
+			],
+		});
+		const harness = await world.harness(context);
+		const installed = async () => (await extensions(harness)).map(({ name }) => name);
+		await eventually(installed, (names) => names.includes(Leased.name) && names.includes(Board.name));
+		assert.deepEqual([seen[0]!.here, seen[0]!.agent], [world.pair!.here, world.pair!.agent]);
+		const before = calls;
+		// The session's own agents' row unset: neither their workspace nor their agent thing admits them any more.
+		const things = world.sessions!.n.things;
+		const party = { kind: "agent", session: world.session } as const;
+		await things.unsetRole({ workspace: world.session, party }, context);
+		await until(world.pair!.here.state, (state) => state.kind !== "live", within("the workspace denied", context));
+		await eventually(installed, (names) => !names.includes(Leased.name) && !names.includes(Board.name));
+		assert.equal(calls, before, "no part is called while the pair is down");
+		const own = { kind: "system", as: "own-agents" } as const;
+		await things.setRole({ workspace: world.session, party, role: "editor", source: own, by: own }, context);
+		await eventually(installed, (names) => names.includes(Leased.name) && names.includes(Board.name));
+		assert.ok(calls > before, "every part given anew");
+		assert.equal(seen.at(-1), seen[0], "the same pair: the same objects");
+	});
+});
+
+describe("a withdrawn holding", () => {
+	it("uninstalls the kinds and stops their watches when the holding's plugin goes", async () => {
+		const Leased = testNames.thing("leased", { version: 1, ticks: {}, input: obj({}) });
+		let stops = 0;
+		let calls = 0;
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [Leased.name]: [PROVIDER] }),
+			settings: SETTINGS,
+			facets: [
+				partFacet("test.leased", Leased, () => {
+					calls++;
 					return { again: () => () => void stops++ };
 				}),
 			],
@@ -2339,8 +2435,8 @@ describe("a withdrawn holding", () => {
 		);
 		assert.equal(stops, 1);
 		assert.ok((await extensions(harness)).some(({ name }) => name === "fit-images"));
-		// A part's session object holds nothing of the withdrawn holding: no things, its workspace only.
-		assert.deepEqual([session?.things(Leased), session?.workspace], [[], "w1"]);
+		// Nothing is given while there is no holding: the part is not called again.
+		assert.equal(calls, 1);
 	});
 });
 

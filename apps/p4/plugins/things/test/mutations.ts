@@ -3511,14 +3511,6 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 
 	{
-		rule: "ERNDL-1346: the new held thing of an implementing kind keeps its merged contract (types)",
-		file: `${T}/contract.worker.ts`,
-		find: ") => Promise<AgentMade<ThingKind<C, I, F>>>;",
-		replace: ") => Promise<AgentMade<AnyKind>>;",
-		tests: [`${T}/test/held-make.test.ts`],
-		types: true,
-	},
-	{
 		rule: "target §4: a removal aborts its thing's pending `made`",
 		file: `${T}/store.ts`,
 		find: "pendingRun.removed(new Set(retired.map((row) => row.thing as ThingId)), live);",

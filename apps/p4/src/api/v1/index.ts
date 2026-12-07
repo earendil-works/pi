@@ -637,6 +637,7 @@ export {
 	SIGN_OUT_PATH,
 	TOKEN_PROTOCOL,
 } from "../../app.ts";
+export { agentKind, agentTool, kindOfAgent, toolOfAgent } from "./agent-names.ts";
 export { checkValue } from "./check-value.ts";
 export {
 	CallerKey,

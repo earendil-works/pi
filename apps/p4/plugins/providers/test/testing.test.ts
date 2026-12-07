@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { type Api, BACKGROUND_CONTEXT as context, type Model, until, withCancel } from "@earendil-works/p4/v1";
 import { ids, testModelProvider } from "@earendil-works/p4/v1/testing";
-import { createModels, type HarnessSession, type InterfaceHeld } from "@earendil-works/p4/v1/worker";
+import { createModels, type InterfaceHeld, type SessionObjects, withChordHost } from "@earendil-works/p4/v1/worker";
 import { FauxModelProvider } from "../../../src/api/v1/faux-model-provider/contract.ts";
 import fauxServer from "../../../src/api/v1/faux-model-provider/server.ts";
 import { scripted } from "../../../src/api/v1/faux-model-provider/worker.ts";
@@ -50,14 +50,8 @@ describe("testModelProvider", () => {
 					ref,
 					granted: ref.granted,
 				} as unknown as InterfaceHeld<typeof ModelProviderV1>;
-				const harness: HarnessSession = {
-					session,
-					workspace: session,
-					things: () => [],
-					hold: (Type, params, holdContext) => s.host.hold(Type, params, holdContext),
-					location: async () => undefined,
-					env: async () => undefined,
-				};
+				// Only `here.info`'s workspace is read (the session's); `hold` holds on the test host, as the server.
+				const objects = { here: { info: { value: { workspace: session } } } } as unknown as SessionObjects;
 				const inUse = new ModelsInUse(
 					() => ({
 						model: { provider: thing, model: ids.model("faux-1"), thinking: "off" },
@@ -68,7 +62,7 @@ describe("testModelProvider", () => {
 					() => ({ kind: FauxModelProvider.name, load: async () => scripted() }),
 				);
 				const { context: give, cancel } = withCancel(context);
-				inUse.attach(harness, give);
+				inUse.attach(objects, withChordHost(s.host, give));
 				await inUse.ready([held], within("the models", context));
 				const models = createModels();
 				models.setProvider(inUse.provider(held));

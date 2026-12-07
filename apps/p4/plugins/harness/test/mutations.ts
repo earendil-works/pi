@@ -9,7 +9,6 @@ const H = "plugins/harness";
 const PARTS = [`${H}/test/agent-parts.test.ts`];
 const RUNTIME = [`${H}/test/runtime.test.ts`];
 const SETTINGS = [`${H}/test/settings.test.ts`];
-const SESSION = [`${H}/test/session.test.ts`];
 const AGAIN = [`${H}/test/again-when.test.ts`];
 const COMPOSE = [`${H}/test/compose.test.ts`];
 const CODEMODE = [`${H}/test/codemode.test.ts`];
@@ -30,8 +29,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "§2: only a kind whose held things or part changed is called again",
 		file: `${H}/agent-parts.ts`,
-		find: "const same = old !== undefined && old.things === things && old.part === part && stale.get(kind) !== old;",
-		replace: "const same = false;",
+		find: "const same =\n\t\t\t\told !== undefined &&",
+		replace: "const same =\n\t\t\t\tfalse &&",
 		tests: PARTS,
 	},
 	{
@@ -44,8 +43,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "§3: an equal result keeps its extension object (no publication)",
 		file: `${H}/agent-parts.ts`,
-		find: "old?.extension !== undefined &&\n\t\t\tsameResult(old.result, result) &&",
-		replace: "false &&",
+		find: "const kept = given.extension !== undefined && given.built !== undefined && sameBuilt(given.built, built);",
+		replace: "const kept = false;",
 		tests: PARTS,
 	},
 	{
@@ -65,7 +64,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "§2: a refused install leaves the kind out (its earlier extension uninstalled)",
 		file: `${H}/installs.ts`,
-		find: "if (had) this.#registry.uninstall(entry.extension);",
+		find: "if (had) this.#registry.uninstall(extension);",
 		replace: "",
 		tests: PARTS,
 	},
@@ -100,7 +99,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "§2: a blocked install gets in once its blocker leaves",
 		file: `${H}/installs.ts`,
-		find: "while (changed && this.#waiting.size > 0) {",
+		find: "while (changed && (this.#waiting.size > 0 || this.#short.size > 0)) {",
 		replace: "while (false) {",
 		tests: PARTS,
 	},
@@ -128,8 +127,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "§3: a part's new tasks wait for its effect",
 		file: `${H}/agent-parts.ts`,
-		find: "const tasks = waits ? result.tasks?.filter((task) => installed.has(task.definition.name)) : result.tasks;",
-		replace: "const tasks = result.tasks;",
+		find: "given.tasks = waits ? result.tasks?.filter((task) => installed.has(task.definition.name)) : result.tasks;",
+		replace: "given.tasks = result.tasks;",
 		tests: PARTS,
 	},
 	{
@@ -275,15 +274,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "§3: a withdrawn holding clears the kinds",
 		file: `${H}/runtime.ts`,
-		find: "opened.value.parts.withdraw();",
-		replace: "",
-		tests: RUNTIME,
-	},
-	{
-		rule: "§4: a withdrawn holding leaves the session object no things",
-		file: `${H}/runtime.ts`,
-		find: "if (held !== undefined) held = { workspace: held.workspace, things: NO_THINGS };",
-		replace: "",
+		find: "if (now === null) given.withdraw();",
+		replace: "if (now === null) {}",
 		tests: RUNTIME,
 	},
 	{
@@ -303,8 +295,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the end freezes the work: Durable closed",
 		file: `${H}/runtime.ts`,
-		find: "\t\tparts.close();\n\t\tawait durable.close(BACKGROUND_CONTEXT);\n\t\tsession.release();",
-		replace: "\t\tparts.close();\n\t\tsession.release();",
+		find: "\t\tparts.close();\n\t\tawait durable.close(BACKGROUND_CONTEXT);\n\t\tcancel();",
+		replace: "\t\tparts.close();\n\t\tcancel();",
 		tests: RUNTIME,
 	},
 	{
@@ -478,13 +470,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: RUNTIME,
 	},
 	{
-		rule: "§4 (Q3): what the session held is released when the harness closes",
-		file: `${H}/runtime.ts`,
-		find: "\t\tawait durable.close(BACKGROUND_CONTEXT);\n\t\tsession.release();\n\t\tcancel();",
-		replace: "\t\tawait durable.close(BACKGROUND_CONTEXT);\n\t\tcancel();",
-		tests: RUNTIME,
-	},
-	{
 		rule: "§8: every phase context carries the worker's host (chord())",
 		file: `${H}/runtime.ts`,
 		find: "withChordHost(runtime.host, withAbortSignal(opening.abortSignal!, BACKGROUND_CONTEXT))",
@@ -525,13 +510,6 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (owner !== undefined) return this.location(owner, context);",
 		replace: "",
 		tests: SETTINGS,
-	},
-	{
-		rule: "\u00a74 (Q3): the harness's close lets go of every hold still held",
-		file: `${H}/session.ts`,
-		find: "\t\t\t\tstop();\n\t\t\t\tref.release();",
-		replace: "\t\t\t\tstop();",
-		tests: SESSION,
 	},
 	{
 		rule: "§5: againWhen calls nothing for an equal decision",
@@ -638,13 +616,6 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "composed: changed,",
 		replace: "composed: () => {},",
 		tests: RUNTIME,
-	},
-	{
-		rule: "§4 (Q3): a hold goes when the context it was made with ends (a give's)",
-		file: `${H}/session.ts`,
-		find: 'else signal?.addEventListener("abort", ended, { once: true });',
-		replace: "",
-		tests: [...SESSION, ...RUNTIME],
 	},
 	{
 		rule: "§6: an own model is written",
@@ -834,8 +805,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "code mode: a tool behind it must declare structuredOutputSchema (the type)",
 		file: "plugins/things/contract.worker.ts",
-		find: "{ readonly direct?: undefined; readonly structuredOutputSchema: object }",
-		replace: "{ readonly direct?: undefined; readonly structuredOutputSchema?: object }",
+		find: "\treadonly direct?: undefined;\n\treadonly structuredOutputSchema: object;",
+		replace: "\treadonly direct?: undefined;\n\treadonly structuredOutputSchema?: object;",
 		tests: ["plugins/things/test/contract.worker.test.ts"],
 		types: true,
 	},
@@ -864,15 +835,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1360: a kind's hooks are installed only while one of its things is held",
 		file: `${H}/agent-parts.ts`,
-		find: "const hooks = things.length > 0 ? result.hooks : undefined;",
-		replace: "const hooks = result.hooks;",
+		find: "const partHooks = things.length > 0 ? result.hooks : undefined;",
+		replace: "const partHooks = result.hooks;",
 		tests: PARTS,
 		fails: "no hooks with nothing held",
 	},
 	{
 		rule: "ERNDL-1360: a kind's hooks are in its extension",
 		file: `${H}/agent-parts.ts`,
-		find: "...(hooks === undefined ? {} : { hooks }),",
+		find: "...(built.hooks === undefined ? {} : { hooks: built.hooks }),",
 		replace: "",
 		tests: [...PARTS, ...RUNTIME],
 		fails: "the hooks while held",
@@ -880,24 +851,25 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1360: other hooks replace the kind's extension (held, let go, a reload)",
 		file: `${H}/agent-parts.ts`,
-		find: "sameList(old.extension.tasks, tasks) &&\n\t\t\tsameList(old.extension.hooks, hooks)",
-		replace: "sameList(old.extension.tasks, tasks)",
+		find: "\t\tsameList(a.hooks, b.hooks) &&\n",
+		replace: "",
 		tests: PARTS,
 		fails: "the hooks while held",
 	},
 	{
 		rule: "ERNDL-1360: the same hook objects reinstall nothing",
 		file: `${H}/agent-parts.ts`,
-		find: "sameList(old.extension.hooks, hooks)",
-		replace: "old.extension.hooks === undefined && hooks === undefined",
+		find: "sameList(a.hooks, b.hooks) &&",
+		replace: "a.hooks === undefined && b.hooks === undefined &&",
 		tests: PARTS,
 		fails: "the same hooks reinstall nothing",
 	},
 	{
 		rule: "ERNDL-1360: the extension with every task keeps the hooks (after an effect)",
 		file: `${H}/agent-parts.ts`,
-		find: "given.full = extensionOf(kind, result, result.tasks, hooks);",
-		replace: "given.full = extensionOf(kind, result, result.tasks, undefined);",
+		find: "else if (!kept || given.full === undefined) given.full = extensionOf(kind, built, result.tasks);",
+		replace:
+			"else if (!kept || given.full === undefined) given.full = extensionOf(kind, { ...built, hooks: undefined }, result.tasks);",
 		tests: PARTS,
 		fails: "the hooks once every task is installed",
 	},
@@ -989,6 +961,88 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "before: [codemode]",
 		tests: [...SENDERS, ...RUNTIME],
 		fails: "code mode's section, then the senders section, then a part's",
+	},
+	{
+		rule: "ERNDL-1547: a part's tool behind code mode outside its kind's agent form is left out",
+		file: `${H}/tool-names.ts`,
+		find: 'if (naming.kind === "free" || toolOfAgent(tool)?.name === naming.name) return undefined;',
+		replace: "return undefined;",
+		tests: PARTS,
+		fails: "test__other__list",
+	},
+	{
+		rule: "ERNDL-1547: a tool name a script can't call as it is (not a fixed point of code mode's identifier) is left out",
+		file: `${H}/tool-names.ts`,
+		find: "if (toCodemodeIdentifier(tool) !== tool) return",
+		replace: "if (false) return",
+		tests: PARTS,
+		fails: "p-x",
+	},
+	{
+		rule: "ERNDL-1547: a kind tool's name is a kebab-case verb",
+		file: `${H}/tool-names.ts`,
+		find: "return /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(verb) ? undefined :",
+		replace: "return undefined;",
+		tests: PARTS,
+		fails: "Read",
+	},
+	{
+		rule: "ERNDL-1547: the first installed extension with a tool name keeps it",
+		file: `${H}/installs.ts`,
+		find: "if (owner !== undefined && owner !== entry) withheld.add(name);",
+		replace: "",
+		tests: PARTS,
+		fails: "the kind goes without the tool p owns",
+	},
+	{
+		rule: "ERNDL-1547: an extension installed without a tool gets it once its owner lets it go",
+		file: `${H}/installs.ts`,
+		find: "if ([...entry.withheld].some((tool) => !this.#tools.has(tool))) changed = this.#arrive(entry) || changed;",
+		replace: "if (false) changed = true;",
+		tests: PARTS,
+	},
+	{
+		rule: "ERNDL-1547: a kind's tools are built once per declaration and objects",
+		file: `${H}/agent-parts.ts`,
+		find: "if (built?.objects === objects) return built.tools;",
+		replace: "",
+		tests: PARTS,
+	},
+	{
+		rule: "ERNDL-1547: a kind's tools' hooks are installed with them, also with nothing held",
+		file: `${H}/agent-parts.ts`,
+		find: "const hooks = entry?.hooks === undefined ? partHooks : [...(partHooks ?? []), ...entry.hooks];",
+		replace: "const hooks = partHooks;",
+		tests: PARTS,
+	},
+	{
+		rule: "ERNDL-1547: an interface's slots take their owner plugin's part's description",
+		file: `${H}/agent-parts.ts`,
+		find: "return slot.owner === undefined ? undefined : next.get(slot.owner)?.result;",
+		replace: "return given.result;",
+		tests: PARTS,
+	},
+	{
+		rule: "ERNDL-1547: a holding whose pair is not live withdraws every part",
+		file: `${H}/runtime.ts`,
+		find: "else given.withdraw();",
+		replace: "else given.apply(now, tablesNow());",
+		tests: RUNTIME,
+	},
+	{
+		rule: "ERNDL-1547: a thing is given only once its give's extension is installed (a refused install is none)",
+		file: `${H}/agent-parts.ts`,
+		find: "return given?.extension !== undefined && installed === given.extension ? given.things : undefined;",
+		replace: "return given?.things;",
+		tests: PARTS,
+		fails: "a refused install is no give",
+	},
+	{
+		rule: "ERNDL-1547: a withdrawn holding answers every waiter not-given",
+		file: `${H}/agent-parts.ts`,
+		find: "if (this.#inputs === undefined) this.#waits.end();",
+		replace: "",
+		tests: PARTS,
 	},
 ];
 

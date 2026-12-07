@@ -4,7 +4,7 @@
 // (the route's real paths: `SessionAccess`, the session's own agent thing), the model runs the script through code mode
 // on the notes plugin's real part, as the session's agent: Groceries gets Eggs, written by the session's agent party.
 // The session's agents are made Viewers of their session while the script waits between its two writes: the holding republishes
-// the notebook read-only and the notes part offers no write, so the next request's tools have no `notes__write` and the
+// the notebook read-only and the notes part offers no write, so the next request's tools have no `p4__notes__notes__write` and the
 // script, holding the old tool list, is refused at its second write's call (the first note kept, the script failing
 // there), and the run still answers.
 
@@ -90,17 +90,17 @@ describe("the end-to-end walk", () => {
 			const { status, tool } = await sent;
 			assert.equal(status, "done");
 			// The holding republishes the notebook as read-only: the notes part offers no write any more, so the next turn's
-			// tools have no `notes__write`, and the script holding the old tool list is refused at its second write's call
+			// tools have no `p4__notes__notes__write`, and the script holding the old tool list is refused at its second write's call
 			// (its first stays done).
 			assert.deepEqual(
 				[before, await walk.notesTools(ctx)],
 				[
-					["notes__list", "notes__read", "notes__write"],
-					["notes__list", "notes__read"],
+					["p4__notes__notes__list", "p4__notes__notes__read", "p4__notes__notes__write"],
+					["p4__notes__notes__list", "p4__notes__notes__read"],
 				],
 			);
-			assert.match(tool, /Tool notes__write is not available/);
-			assert.match(tool, /notes__write \(ok\), walk__wait \(ok\), notes__write \(error\)/);
+			assert.match(tool, /Tool p4__notes__notes__write is not available/);
+			assert.match(tool, /p4__notes__notes__write \(ok\), walk_wait \(ok\), p4__notes__notes__write \(error\)/);
 			const notes = await (await ctx.get(NotesStore, {})).notes.ofNotebook.page(
 				{ notebook: groceries, order: "newest" },
 				10,

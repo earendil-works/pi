@@ -3,7 +3,8 @@
 // a kind's cases set up there: people put into a workspace, workspaces with a session's agent put in, things of the
 // kind, ticks given or withheld, a thing held by one caller or several at once, the counted work, a reload of the
 // kind's facet, and the kind's harness part (its worker facet, built as a session's worker builds it) given real
-// references held as the session's worker.
+// references held as the session's worker: its things, and the session's `Workspace` (this tier serves no agent thing:
+// a part reading `agent` is tested with `testHarness`).
 
 import assert from "node:assert/strict";
 import {
@@ -29,11 +30,12 @@ import {
 import { ids, type TestedPlugin, testPlugin } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../contract.server.ts";
 import { NO_KIND, type Party, type Source } from "../contract.ts";
-import type { HarnessPart, HarnessSession, HeldThing } from "../contract.worker.ts";
+import type { HarnessPart, HeldThing, SessionObjects } from "../contract.worker.ts";
 import type { ThingKind } from "../kind.ts";
 import type { Role } from "../rungs.ts";
 import { NO_PARENT } from "../tables.ts";
 import { ThingHarnessParts } from "../thing-harness.ts";
+import { Workspace } from "../workspace.ts";
 import { type Recording, type World, world } from "./world.ts";
 
 /** A person's principal. */
@@ -86,7 +88,8 @@ export type KindServer<K extends ThingKind> = {
 	reload(): Promise<void>;
 	/**
 	 * Runs `fn` with session `session`'s agent holding `things` in `workspace`: the part the kind's harness part gives
-	 * for them, and the held things.
+	 * for them and the session's objects (`workspace`'s `Workspace` held as the worker; no agent thing: reading it, or
+	 * waiting for a give, throws), and the held things.
 	 */
 	giving<T>(
 		at: { readonly session: SessionId; readonly workspace: WorkspaceId },
@@ -201,18 +204,9 @@ export async function kindServer<K extends ThingKind>(
 							granted,
 						});
 					}
-					const harness: HarnessSession = {
-						session,
-						workspace,
-						things: () => [],
-						hold: () => {
-							throw new Error("kind-server: a kind's part here holds no session-scoped object");
-						},
-						location: async () => undefined,
-						env: async () => undefined,
-					};
+					const objects = await workerObjects(workspace, ctx);
 					// The registry's part takes any kind's held things; these are its kind's (a kind this helper serves has a part).
-					return fn(entry.part!(held as unknown as readonly HeldThing[], harness), ctx, held);
+					return fn(entry.part!(held as unknown as readonly HeldThing[], objects), ctx, held);
 				},
 				context,
 				{ principal },
@@ -306,4 +300,21 @@ export async function runTool(part: HarnessPart, name: string, args: object, con
 /** The names of `part`'s tools, sorted. */
 export function toolNames(part: HarnessPart): readonly string[] {
 	return (part.tools ?? []).map((tool) => tool.name).toSorted();
+}
+
+/**
+ * The session's objects a part gets on this tier, in `ctx` (as the session's worker): `workspace`'s `Workspace`, held
+ * as the worker; no agent thing and no harness (reading `agent` or waiting for a give throws: `testHarness` has both).
+ */
+export async function workerObjects(workspace: WorkspaceId, ctx: Ctx<P4Principal>): Promise<SessionObjects> {
+	const here = await ctx.get(Workspace, { workspace }, { readyTimeout: 500 });
+	return {
+		here,
+		get agent(): never {
+			throw new Error("kind-server: this tier serves no agent thing (testHarness has one)");
+		},
+		given: () => {
+			throw new Error("kind-server: this tier has no harness to give a part (testHarness has one)");
+		},
+	};
 }

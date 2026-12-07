@@ -46,7 +46,7 @@ it("counts a tally from a script, and the prompt shows the new count", async () 
 	await h.held(tally, (held) => held.granted.has("write"), context);
 	// The model's answers: a script calling the tally's tools, then a plain answer.
 	const code =
-		"const [laps] = await tools.tally__list({}); return await tools.tally__add({ tally: laps.tally, by: 2 });";
+		"const [laps] = await tools.acme__tally__tally__list({}); return await tools.acme__tally__tally__add({ tally: laps.tally, by: 2 });";
 	h.respond([
 		fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" }),
 		fauxAssistantMessage([fauxText("Counted.")]),

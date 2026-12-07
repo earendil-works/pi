@@ -178,7 +178,7 @@ describe("refreshing", () => {
 		const logged: string[] = [];
 		mock.method(console, "error", (...args: unknown[]) => logged.push(args.map(String).join(" ")));
 		const ann = await s.person("Ann");
-		const workspace = await s.workspace("Session");
+		const workspace = await s.session("Session");
 		const attempt = await s.signIn(ann, flowOf(Kind), "oauth");
 		const made = await s.things.make(
 			{ kind: Kind.name, name: "OAuth", workspace, input: { attempt }, by: { kind: "person", person: ann.person } },

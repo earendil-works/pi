@@ -1,10 +1,12 @@
-// The things plugin on a session's worker: the registries the harness reads there,
-// `p4.things.harness-parts` (each kind, with its part, by kind name), `p4.things.held-kinds` (the kinds held without
-// a part, by kind name) and `p4.things.interface-harness-parts` (the interface-wide parts, by interface name).
+// The things plugin on a session's worker: the registries the harness reads there, `p4.things.harness-parts` (each
+// kind, with its part, by kind name), `p4.things.held-kinds` (the kinds held without a part, by kind name),
+// `p4.things.interface-harness-parts` (the interface-wide parts, by interface name) and `p4.things.kind-tools` (each
+// acting kind's tools, by kind name).
 
 import { defineFacet } from "@earendil-works/p4/v1";
 import { collectedByKey, collectedByPlugin } from "./collect.ts";
 import { HeldKinds, InterfaceHarnessParts, ThingHarnessParts } from "./thing-harness.ts";
+import { KindTools } from "./thing-tools.ts";
 
 export default defineFacet((host) => {
 	host.serve(ThingHarnessParts, {
@@ -13,5 +15,8 @@ export default defineFacet((host) => {
 	host.serve(HeldKinds, { compose: (table, { report }) => collectedByKey(table, (held) => held.kind, report) });
 	host.serve(InterfaceHarnessParts, {
 		compose: (table, { report }) => collectedByPlugin(table, (part) => part.interface.name, report),
+	});
+	host.serve(KindTools, {
+		compose: (table, { report }) => collectedByKey(table, (entry) => entry.kind, report),
 	});
 });
