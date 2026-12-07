@@ -297,6 +297,9 @@ Not built, things-layer parts only (the other planned items are their area docs'
   touches](https://linear.app/earendil/issue/ERNDL-1563)).
 - §8, §13: the `Workspace` tick `request` at Participant, with requests ([ERNDL-1280 Inbox:
   requests](https://linear.app/earendil/issue/ERNDL-1280)).
+- §18: `ThingPart` drawing a placeholder the size of a loading part, and page holds that linger, so embedded parts
+  never push the page (What is here's and Settings' parts) ([ERNDL-1562 Parts never push the page: placeholders the
+  size of a loading part, and holds that linger](https://linear.app/earendil/issue/ERNDL-1562)).
 
 ## Where to read next
 
