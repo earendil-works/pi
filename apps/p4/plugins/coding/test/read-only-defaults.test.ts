@@ -129,8 +129,8 @@ describe("the read-only defaults", { skip: BROWSER_SKIP }, () => {
 				const { browser } = w.page;
 				const provider = await testModelProvider(w.page.server, { workspace: w.coding, by: anna(w) }, context);
 				await w.page.open(w.at([w.pi, w.coding, w.p3]));
-				await browser.wait(shown("[data-coding-project] [data-coding-settings-gear]"));
-				await browser.click("[data-coding-project] [data-coding-settings-gear]");
+				await browser.wait(shown("[data-coding-hosted] [data-coding-settings-gear]"));
+				await browser.click("[data-coding-hosted] [data-coding-settings-gear]");
 				await browser.wait(drawn(w.p3));
 				if (chosen) {
 					// A choice made: losing its provider leaves it shown, read-only, with nothing to pick from.
@@ -197,8 +197,8 @@ describe("the read-only defaults", { skip: BROWSER_SKIP }, () => {
 			}, context);
 			const thing = ids.thing(made, Kind);
 			await w.page.open(w.at([w.pi, w.coding, w.p3]));
-			await browser.wait(shown("[data-coding-project] [data-coding-settings-gear]"));
-			await browser.click("[data-coding-project] [data-coding-settings-gear]");
+			await browser.wait(shown("[data-coding-hosted] [data-coding-settings-gear]"));
+			await browser.click("[data-coding-hosted] [data-coding-settings-gear]");
 			await browser.wait(drawn(w.p3));
 			await browser.click(`${DEFAULTS} [data-providers-model-trigger]`);
 			await browser.wait(`history.state?.p4sheet && document.querySelector("[data-providers-model]")`);

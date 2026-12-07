@@ -181,11 +181,13 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			const { browser } = w.page;
 			const start = w.at([w.pi, w.coding]);
 			await w.page.open(start);
-			await browser.wait(`document.querySelector("[data-coding-start] [data-coding-new-project]") !== null`);
-			await browser.click("[data-coding-start] [data-coding-new-project]");
-			await browser.wait(`document.querySelector("[data-coding-new-project-sheet]") !== null`);
-			await browser.type("[data-coding-project-name]", "pi-mono");
+			// Nothing recommended at Coding: "+ New" opens the sheet's list at once.
+			await browser.wait(`document.querySelector("[data-coding-start] [data-things-new]") !== null`);
+			await browser.click("[data-coding-start] [data-things-new]");
+			await browser.click('[data-things-places] [data-things-make="p4.coding.project"]');
+			await browser.wait(`document.querySelector("[data-coding-folder]") !== null`);
 			await browser.type("[data-coding-folder]", "/home/anna/pi-mono");
+			await browser.wait(`document.querySelector("[data-coding-project-next]:not([disabled])") !== null`);
 			await browser.click("[data-coding-project-next]");
 			await browser.wait(
 				`document.querySelector("[data-coding-project-folder]")?.textContent.includes("/home/anna/pi-mono")`,

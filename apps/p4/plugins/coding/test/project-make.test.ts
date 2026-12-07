@@ -20,11 +20,11 @@ describe("a project's machine", { skip: BROWSER_SKIP }, () => {
 				store.make({ kind: CodingBox.name, workspace: w.coding, name: "Build box", input: {}, by: BY }, ctx),
 			);
 			await w.page.open(w.at([w.pi, w.coding]));
-			const open = "[data-coding-start] [data-coding-new-project]";
+			const open = "[data-coding-start] [data-things-new]";
 			await browser.wait(`document.querySelector(${JSON.stringify(open)}) !== null`);
 			await browser.click(open);
+			await browser.click('[data-things-places] [data-things-make="p4.coding.project"]');
 			await browser.wait(`document.querySelector("[data-coding-folder]") !== null`);
-			await browser.type("[data-coding-project-name]", "Remote");
 			await browser.type("[data-coding-folder]", "/build");
 			await browser.click("[data-coding-machine]");
 			await browser.wait(`document.querySelector('[data-coding-machine-item="${box}"]') !== null`);
@@ -40,11 +40,11 @@ describe("a project's machine", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`document.querySelector("[data-coding-project-next]:not([disabled])") !== null`);
 			await browser.click("[data-coding-project-next]");
 			// The make's end: its refusal in the sheet, or (wrongly) the project made and opened.
-			const refusal = `document.querySelector("[data-coding-new-project-sheet] [role=alert]")`;
+			const refusal = `document.querySelector("[data-things-add-thing] [data-things-error]")`;
 			await browser.wait(`${refusal} !== null || document.querySelector("[data-coding-project]") !== null`);
 			const made = await w.store(async (store, ctx) =>
 				(await store.workspaces.children.page({ parent: w.coding }, 20, ctx)).items.filter(
-					(row) => row.name === "Remote",
+					(row) => row.name === "Project",
 				),
 			);
 			assert.deepEqual(made, [], "a gone machine's project was made on This device");

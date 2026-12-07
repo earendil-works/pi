@@ -13,10 +13,14 @@ import {
 	type Static,
 	str,
 } from "@earendil-works/p4/v1";
+import { ProjectView } from "./app-id.ts";
 import { codingPlugin } from "./plugin.ts";
 
-/** The coding app's token (`app-id.ts`: a module of its own, so `/v1` promises it without loading this one first). */
-export { CodingApp } from "./app-id.ts";
+/**
+ * The coding app's and the project view's tokens (`app-id.ts`: a module of its own, so `/v1` promises them without
+ * loading this one first).
+ */
+export { CodingApp, ProjectView } from "./app-id.ts";
 
 /** A project's make input (see `Project`). */
 export const ProjectInput = obj({
@@ -39,6 +43,7 @@ export const Project = codingPlugin.workspace("project", {
 	leaf: false,
 	make: { atLeast: editor },
 	input: ProjectInput,
+	views: [ProjectView],
 });
 
 /** Coding: projects and sessions below it, made right here as their kinds' `make` says. */

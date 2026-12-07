@@ -102,8 +102,8 @@ describe("the rail's cost", { skip: BROWSER_SKIP }, () => {
 				`document.querySelector("[data-coding-level='${w.p3}'] [data-coding-session-row]")?.dataset.codingSessionRow === "${moved}"`,
 			);
 			const renders = await browser.evaluate<Record<string, number>>("window.railRenders");
-			// Only the moved row and its own level row re-render.
-			assert.deepEqual(Object.keys(renders).sort(), [moved, w.p3].sort());
+			// Only the moved row re-renders (its level row holds no level data of its own: its "+ New" reads the place).
+			assert.deepEqual(Object.keys(renders), [moved]);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {

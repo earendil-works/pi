@@ -293,6 +293,8 @@ describe("+ New", { skip: BROWSER_SKIP }, () => {
 			await gateFrames(w.page, "");
 			await browser.click("[data-things-make-go]");
 			await gatedFrames(w.page);
+			// One make at a time: Make is held while this one is out.
+			assert.equal(await browser.evaluate(`document.querySelector("[data-things-make-go]").disabled`), true);
 			await browser.back();
 			await browser.wait(`document.querySelector("[data-sheet-frame]") === null`);
 			await releaseFrames(w.page);

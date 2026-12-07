@@ -49,8 +49,8 @@ describe("the coding app's settings screen and its gears", { skip: BROWSER_SKIP 
 				await browser.wait(`document.querySelector('${DEFAULTS} [data-things-from]')?.textContent === "from Pi"`);
 				await browser.screenshot(join(SHOTS, `coding-settings-coding-${form}.png`));
 				await w.page.open(w.at([w.pi, w.coding, w.p3]));
-				await browser.wait(shown("[data-coding-project] [data-coding-settings-gear]"));
-				await browser.click("[data-coding-project] [data-coding-settings-gear]");
+				await browser.wait(shown("[data-coding-hosted] [data-coding-settings-gear]"));
+				await browser.click("[data-coding-hosted] [data-coding-settings-gear]");
 				await browser.wait(shown(`${held(w.p3)} ${DEFAULTS}[data-coding-applies-from="here"]`));
 				await browser.screenshot(join(SHOTS, `coding-settings-project-${form}.png`));
 				assert.deepEqual(browser.errors, []);
@@ -91,7 +91,7 @@ describe("the coding app's settings screen and its gears", { skip: BROWSER_SKIP 
 			const { browser } = w.page;
 			const start = w.at([w.pi, w.coding]);
 			await w.page.open(start);
-			await browser.wait(shown("[data-coding-rail-main] [data-coding-new-session='rail']"));
+			await browser.wait(shown("[data-coding-rail-main] [data-things-new]"));
 			await browser.click("[data-coding-rail-main] [data-coding-settings-gear]");
 			await browser.wait(shown(held(w.coding)));
 			assert.equal(await browser.evaluate("location.pathname + location.search"), settingsAt([w.pi, w.coding]));
@@ -113,8 +113,8 @@ describe("the coding app's settings screen and its gears", { skip: BROWSER_SKIP 
 				const { browser } = w.page;
 				const ids = [w.pi, w.coding, w.p3];
 				await w.page.open(w.at(ids));
-				await browser.wait(shown("[data-coding-project] [data-coding-settings-gear]"));
-				await browser.click("[data-coding-project] [data-coding-settings-gear]");
+				await browser.wait(shown("[data-coding-hosted] [data-coding-settings-gear]"));
+				await browser.click("[data-coding-hosted] [data-coding-settings-gear]");
 				await browser.wait(shown(`${held(w.p3)} [data-coding-all-settings]`));
 				await browser.click("[data-coding-all-settings]");
 				await browser.wait(shown('[data-things-settings="workspace"]'));

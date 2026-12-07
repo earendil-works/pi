@@ -76,28 +76,35 @@ describe("the rail", { skip: BROWSER_SKIP }, () => {
 
 	for (const viewport of [DESKTOP, PHONE]) {
 		const form = viewport.phone ? "phone" : "desktop";
-		it(`makes a session from the sheet: Back closes the sheet, Back from the session returns (${form})`, async () => {
+		it(`makes a session with + New at a project: Back closes the sheet, Back from the session returns (${form})`, async () => {
 			const w = await codingWorld(viewport);
 			try {
 				const { browser } = w.page;
 				const start = w.at([w.pi, w.coding, w.p3]);
+				const plus = "[data-coding-project] [data-things-new]";
+				// On a desktop the menu's recommended Session opens its form; on a phone the sheet lists it first.
+				const pick = viewport.phone
+					? '[data-things-recommended] [data-things-make="p4.sessions.session"]'
+					: '[data-things-new-pick="p4.sessions.session"]';
 				await w.page.open(start);
-				await browser.wait(`document.querySelector("[data-coding-project] [data-coding-new-session]") !== null`);
-				await browser.click("[data-coding-project] [data-coding-new-session]");
-				await browser.wait(`document.querySelector("[data-coding-new-session-sheet]") !== null`);
+				await browser.wait(`document.querySelector(${JSON.stringify(plus)}) !== null`);
+				await browser.click(plus);
+				await browser.click(pick);
+				await browser.wait(`document.querySelector("[data-sessions-make]") !== null`);
 				await browser.back();
-				await browser.wait(`document.querySelector("[data-coding-new-session-sheet]") === null`);
+				await browser.wait(`document.querySelector("[data-things-add-thing]") === null`);
 				assert.equal(await browser.evaluate(HERE), start);
-				await browser.click("[data-coding-project] [data-coding-new-session]");
-				await browser.wait(`document.querySelector("[data-coding-make-session]:not([disabled])") !== null`);
-				await browser.click("[data-coding-make-session]");
+				await browser.click(plus);
+				await browser.click(pick);
+				await browser.wait(`document.querySelector("[data-sessions-make-go]:not([disabled])") !== null`);
+				await browser.click("[data-sessions-make-go]");
 				await browser.wait(
 					`document.querySelector("[data-coding-session]") !== null && location.pathname.split("/").length === 6`,
 				);
 				assert.ok((await browser.evaluate<string>(HERE)).endsWith("?app=p4.coding.app"));
 				await browser.back();
 				await browser.wait(`${HERE} === ${JSON.stringify(start)}`);
-				await browser.wait(`document.querySelector("[data-coding-new-session-sheet]") === null`);
+				await browser.wait(`document.querySelector("[data-things-add-thing]") === null`);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {
@@ -151,7 +158,7 @@ describe("the rail", { skip: BROWSER_SKIP }, () => {
 				true,
 			);
 			assert.equal(
-				await browser.evaluate(`document.querySelector("[data-coding-new-project='rail']") === null`),
+				await browser.evaluate(`document.querySelector("[data-coding-rail] > * [data-things-new]") === null`),
 				true,
 			);
 			assert.deepEqual(browser.errors, []);

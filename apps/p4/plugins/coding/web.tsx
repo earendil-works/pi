@@ -6,15 +6,21 @@ import { defineFacet, NotesKind, Pi, Plain, SessionWorkspace, Translations } fro
 import { appView, CodeIcon, FolderIcon, pluginTitle, Recommended, workspacePage } from "@earendil-works/p4/v1/web";
 import { codingRoute } from "./app-route.ts";
 import { CodingAppView } from "./coding-app.tsx";
-import { Coding, CodingApp, Project } from "./contract.ts";
+import { Coding, CodingApp, Project, ProjectView } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { codingPlugin } from "./plugin.ts";
 import { ProjectMake } from "./project-make.tsx";
+import { ProjectScreen } from "./project-screen.tsx";
 
 export default defineFacet((_host, self) => {
 	pluginTitle(self, { plugin: codingPlugin.name, title: messages.message("plugin"), Icon: CodeIcon });
 	workspacePage(self, Coding, { title: messages.message("coding"), Icon: CodeIcon });
-	workspacePage(self, Project, { title: messages.message("project"), Icon: FolderIcon, Make: ProjectMake });
+	workspacePage(self, Project, {
+		title: messages.message("project"),
+		Icon: FolderIcon,
+		Make: ProjectMake,
+		views: [{ view: ProjectView, title: messages.message("projectView"), View: ProjectScreen }],
+	});
 	appView(self, {
 		app: CodingApp,
 		title: messages.message("app"),

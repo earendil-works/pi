@@ -1,7 +1,8 @@
 // The coding app (`p4.coding.app`, ERNDL-1275; target §20): anchored to Coding, it holds the rail's
 // data for its whole life (`RailTreeProvider`) and draws the rail beside the main area, which follows the focus: the
-// app's start (no focus: the path ends at Coding), a session's frame, a project's screen, anything else below Coding (a
-// plain workspace, a thing, a person, a group) in its own view by the order, hosted with the rest of the app's piece;
+// app's start (no focus: the path ends at Coding), a session's frame, anything else below Coding (a project: its kind's
+// own view; a plain workspace, a thing, a person, a group) in its own view by the order, hosted with the rest of the
+// app's piece;
 // with its piece `~settings` (`app-route.ts`, ERNDL-1279), the settings screen of the focused workspace (Coding at the
 // start), which every gear inside the app opens; with `~side/<part>`, a session's side pane on that entry (any other
 // focus falls back to the main area). Named by `?app=` where no Coding is on the path, it draws its empty
@@ -22,10 +23,8 @@ import { useEffect } from "react";
 import { AppFrame, RailButton } from "./app-frame.tsx";
 import { type CodingRoute, MAIN, SETTINGS } from "./app-route.ts";
 import styles from "./coding.module.css";
-import { Project } from "./contract.ts";
 import { Empty } from "./empty.tsx";
 import { messages } from "./messages.ts";
-import { ProjectScreen } from "./project-screen.tsx";
 import { Rail } from "./rail.tsx";
 import { RailTreeProvider } from "./rail-tree.tsx";
 import { SessionFrame } from "./session-frame.tsx";
@@ -92,20 +91,12 @@ function Main({
 		const level = focus === null ? root : focus.workspace;
 		return <SettingsScreen key={level} level={level} />;
 	}
-	if (focus === null) return <Start path={path} root={root} />;
-	if (focus.kind === "workspace") {
-		if (sessionFocus)
-			return (
-				<SessionFrame
-					key={focus.workspace}
-					route={route}
-					session={sessionOf(focus.workspace)}
-					sideWidth={sideWidth}
-				/>
-			);
-		if (path.at(-1)!.kind === Project.name)
-			return <ProjectScreen key={focus.workspace} path={path} project={focus.workspace} />;
-	}
+	if (focus === null) return <Start root={root} />;
+	// The focus's own path row (the path ends at the focused workspace): a session draws in the app's own frame.
+	if (focus.kind === "workspace" && sessionFocus)
+		return (
+			<SessionFrame key={focus.workspace} route={route} session={sessionOf(focus.workspace)} sideWidth={sideWidth} />
+		);
 	return <HostedFocus route={route} target={focus} />;
 }
 
