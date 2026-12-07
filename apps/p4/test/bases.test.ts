@@ -92,6 +92,7 @@ const PROMISED = [
 	"plugins/things/rung-table.ts",
 	"plugins/things/rungs.ts",
 	"plugins/things/summary.ts",
+	"plugins/things/thing-place.ts",
 	"plugins/things/workspace.ts",
 	"plugins/things/selection-spec.ts",
 	"plugins/things/plugin.ts",
