@@ -6,10 +6,10 @@ name: Windows process trees
 on:
   push:
     branches: [main]
-    paths: ["packages/coding-agent/native/win32/**", "packages/coding-agent/src/utils/shell.ts", "packages/coding-agent/src/core/tools/bash.ts", "packages/coding-agent/test/shell-process-tree*", "packages/coding-agent/test/bash-close-hang-windows.test.ts", "packages/coding-agent/test/suite/regressions/11613-*", ".github/workflows/windows-process-tree.yml"]
+    paths: ["packages/coding-agent/native/win32/**", "packages/coding-agent/src/utils/shell.ts", "packages/coding-agent/src/core/tools/bash.ts", "packages/coding-agent/src/core/tools/powershell.ts", "packages/coding-agent/src/config.ts", "packages/coding-agent/src/utils/child-process.ts", "packages/coding-agent/test/shell-process-tree*", "packages/coding-agent/test/shell-kill-process-tree.test.ts", "packages/coding-agent/test/windows-shell-config.test.ts", "packages/coding-agent/test/powershell-tool.test.ts", "packages/coding-agent/test/bash-close-hang-windows.test.ts", "packages/coding-agent/test/suite/regressions/11613-*", ".github/workflows/windows-process-tree.yml"]
   pull_request:
     branches: [main]
-    paths: ["packages/coding-agent/native/win32/**", "packages/coding-agent/src/utils/shell.ts", "packages/coding-agent/src/core/tools/bash.ts", "packages/coding-agent/test/shell-process-tree*", "packages/coding-agent/test/bash-close-hang-windows.test.ts", "packages/coding-agent/test/suite/regressions/11613-*", ".github/workflows/windows-process-tree.yml"]
+    paths: ["packages/coding-agent/native/win32/**", "packages/coding-agent/src/utils/shell.ts", "packages/coding-agent/src/core/tools/bash.ts", "packages/coding-agent/src/core/tools/powershell.ts", "packages/coding-agent/src/config.ts", "packages/coding-agent/src/utils/child-process.ts", "packages/coding-agent/test/shell-process-tree*", "packages/coding-agent/test/shell-kill-process-tree.test.ts", "packages/coding-agent/test/windows-shell-config.test.ts", "packages/coding-agent/test/powershell-tool.test.ts", "packages/coding-agent/test/bash-close-hang-windows.test.ts", "packages/coding-agent/test/suite/regressions/11613-*", ".github/workflows/windows-process-tree.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -43,6 +43,10 @@ jobs:
           node ../../node_modules/vitest/dist/cli.js --run
           test/shell-process-tree.test.ts
           test/shell-process-tree-unusable-helper.test.ts
+          test/shell-process-tree-helper-removed.test.ts
+          test/shell-kill-process-tree.test.ts
+          test/windows-shell-config.test.ts
+          test/powershell-tool.test.ts
           test/bash-close-hang-windows.test.ts
           test/suite/regressions/11613-bash-timeout-after-shell-exit.test.ts
 

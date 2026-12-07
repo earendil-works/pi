@@ -26,10 +26,10 @@ describe("issue #11613 bash timeout after the shell exited", () => {
 	}
 
 	it("reports the shell's exit code when background processes kept writing until the timeout", async () => {
-		const message = await runExpectingTimeout(
-			"(while true; do echo tick; sleep 0.02; done) & sleep 0.2; echo boom >&2; exit 3",
-			1,
-		);
+		// One process writes steadily. A shell loop starting `sleep` every 20 ms left gaps longer than the tool's grace for
+		// output after the shell exited when the machine was busy (Git Bash starts processes slowly).
+		const writer = `${JSON.stringify(process.execPath)} -e "setInterval(() => console.log('tick'), 20)"`;
+		const message = await runExpectingTimeout(`${writer} & sleep 0.5; echo boom >&2; exit 3`, 1);
 		expect(message).toContain("boom");
 		expect(message).toMatch(
 			/Command timed out after 1 seconds\. The shell exited with code 3 after 0\.\d seconds, but background processes it started kept writing output until the timeout\.$/,

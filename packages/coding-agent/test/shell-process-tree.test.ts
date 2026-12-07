@@ -1,4 +1,4 @@
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import { accessSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { getWindowsJobHelperPath } from "../src/config.ts";
@@ -46,6 +46,8 @@ function readFirstLine(child: ChildProcess): Promise<string> {
 			if (newline >= 0) resolve(output.slice(0, newline).trim());
 		});
 		child.once("error", reject);
+		// Does nothing after a line arrived; before that, the child ended without printing one.
+		child.once("exit", (code) => reject(new Error(`exited with code ${code} before printing a line`)));
 	});
 }
 
@@ -134,17 +136,19 @@ describe("spawnProcessTree", () => {
 	// package environment. Both cases: while the Store's pwsh runs, and after it exited.
 	const storePwsh = `${process.env.LOCALAPPDATA}\\Microsoft\\WindowsApps\\pwsh.exe`;
 	it.skipIf(process.platform !== "win32" || !aliasExists(storePwsh)).each([
-		["while it runs", "Start-Sleep 30"],
-		["after it exited", "exit 0"],
+		["while it runs", "Start-Sleep 30", storePwsh],
+		["after it exited", "exit 0", storePwsh],
+		// A shellPath may use forward slashes.
+		["after it exited, started by a path with forward slashes", "exit 0", storePwsh.replaceAll("\\", "/")],
 	])(
 		"kills what the Store's pwsh started %s",
-		async (_when, then) => {
+		async (_when, then, shell) => {
 			const command = [
 				"$p = Start-Process -NoNewWindow -PassThru -RedirectStandardOutput NUL ping -ArgumentList '-n','60','127.0.0.1'",
 				"[Console]::Out.WriteLine($p.Id)",
 				then,
 			].join("; ");
-			const tree = spawnProcessTree(storePwsh, ["-NoProfile", "-NonInteractive", "-Command", command], {
+			const tree = spawnProcessTree(shell, ["-NoProfile", "-NonInteractive", "-Command", command], {
 				stdio: ["ignore", "pipe", "ignore"],
 				windowsHide: true,
 			});
@@ -194,20 +198,23 @@ describe.skipIf(process.platform !== "win32")("pi-job.exe", () => {
 	it("runs the command without a job when the job name is taken", async () => {
 		const helper = getWindowsJobHelperPath();
 		const name = `pi-test-${process.pid}-taken`;
-		const first = spawn(helper, ["run", name, process.execPath, "-e", "setInterval(() => {}, 1000)"], {
-			stdio: "ignore",
-			windowsHide: true,
-		});
+		// The command prints a line once it runs, which is after pi-job put it in the job.
+		const first = spawn(
+			helper,
+			["run", name, process.execPath, "-e", "console.log('ready'); setInterval(() => {}, 1000)"],
+			{ stdio: ["ignore", "pipe", "ignore"], windowsHide: true },
+		);
 		try {
-			await new Promise((resolve) => setTimeout(resolve, 500));
+			expect(await readFirstLine(first)).toBe("ready");
 			const second = spawn(helper, ["run", name, process.execPath, "-e", "process.exit(4)"], {
 				stdio: "ignore",
 				windowsHide: true,
 			});
 			expect(await waitForExit(second)).toBe(4);
 		} finally {
-			execFileSync(helper, ["terminate", name]);
-			await waitForExit(first);
+			// Exits with 1 when the job is already gone; the test's own assertion reports why.
+			spawnSync(helper, ["terminate", name]);
+			if (first.exitCode === null) await waitForExit(first);
 		}
 	});
 });

@@ -1,6 +1,12 @@
 import type * as ChildProcess from "node:child_process";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { killProcessTree, killTrackedProcessTrees, type ProcessTree, trackProcessTree } from "../src/utils/shell.ts";
+import {
+	killProcessTree,
+	killTrackedProcessTrees,
+	type ProcessTree,
+	spawnProcessTree,
+	trackProcessTree,
+} from "../src/utils/shell.ts";
 
 const { spawnMock, spawnSyncMock } = vi.hoisted(() => ({
 	spawnMock: vi.fn(),
@@ -15,9 +21,12 @@ vi.mock("child_process", async (importOriginal) => ({
 
 const platformDescriptor = Object.getOwnPropertyDescriptor(process, "platform");
 
-function fakeTree(kind: ProcessTree["kind"], pid: number, exitCode: number | null = null): ProcessTree {
-	const child = { pid, exitCode, signalCode: null } as ChildProcess.ChildProcess;
-	return kind === "job" ? { kind, child, kill: vi.fn(), terminateJob: vi.fn() } : { kind, child, kill: vi.fn() };
+function fakeChild(pid: number, exitCode: number | null = null): ChildProcess.ChildProcess {
+	return { pid, exitCode, signalCode: null, once: vi.fn() } as unknown as ChildProcess.ChildProcess;
+}
+
+function fakeTree(pid: number, exitCode: number | null = null): ProcessTree {
+	return { child: fakeChild(pid, exitCode), kill: vi.fn() };
 }
 
 // Regression coverage for #11252: stop-before-kill is macOS-only and best-effort.
@@ -103,7 +112,7 @@ describe("killTrackedProcessTrees", () => {
 
 	it("waits for one taskkill of all running trees without a job on Windows", () => {
 		Object.defineProperty(process, "platform", { configurable: true, value: "win32" });
-		const trees = [fakeTree("taskkill", 1234), fakeTree("taskkill", 5678), fakeTree("taskkill", 9012, 0)];
+		const trees = [fakeTree(1234), fakeTree(5678), fakeTree(9012, 0)];
 		for (const tree of trees) trackProcessTree(tree);
 
 		killTrackedProcessTrees();
@@ -121,31 +130,35 @@ describe("killTrackedProcessTrees", () => {
 		expect(spawnSyncMock).toHaveBeenCalledTimes(1);
 	});
 
-	// Processes started by Store apps (Store pwsh) leave the job; taskkill /T reaches them through their parents, so it
-	// must run to its end before the job is terminated.
-	it("waits for taskkill of job trees on Windows, then terminates their jobs", () => {
+	// Processes started by a Store app the command launched leave the job; taskkill /T reaches them through their
+	// parents, so it runs to its end before the jobs are terminated. A kill() still waiting for its own taskkill when pi
+	// exits never gets to start `terminate`, so the shutdown ends that job as well.
+	it("waits for taskkill on Windows, then ends the jobs, also of a tree whose kill() was still waiting", () => {
 		Object.defineProperty(process, "platform", { configurable: true, value: "win32" });
 		const order: string[] = [];
-		spawnSyncMock.mockImplementation(() => order.push("taskkill"));
-		const trees = [fakeTree("job", 1234), fakeTree("taskkill", 5678)];
-		const job = trees[0];
-		if (job.kind !== "job") throw new Error("expected a job tree");
-		vi.mocked(job.terminateJob).mockImplementation(() => order.push("terminate"));
-		for (const tree of trees) trackProcessTree(tree);
+		spawnSyncMock.mockImplementation((command: string, args: string[]) => {
+			if (args[1]?.startsWith("pi-probe-")) return { status: 1 };
+			order.push(command.endsWith("taskkill.exe") ? `taskkill ${args.slice(2).join(" ")}` : args.join(" "));
+			return { status: 0 };
+		});
+		spawnMock.mockImplementation(() => fakeChild(4000 + spawnMock.mock.calls.length));
+		const tracked = spawnProcessTree(process.execPath, ["-e", ""], { stdio: "ignore" });
+		const aborted = spawnProcessTree(process.execPath, ["-e", ""], { stdio: "ignore" });
+		trackProcessTree(tracked);
+		// An abort whose taskkill has not finished when pi exits: its exit event never comes.
+		aborted.kill();
 
 		killTrackedProcessTrees();
 
-		expect(spawnSyncMock).toHaveBeenCalledWith(
-			expect.stringMatching(/taskkill.exe$/),
-			["/F", "/T", "/PID", "1234", "/PID", "5678"],
-			expect.anything(),
-		);
-		expect(order).toEqual(["taskkill", "terminate"]);
-		for (const tree of trees) expect(tree.kill).not.toHaveBeenCalled();
+		const jobs = spawnMock.mock.calls.filter(([, args]) => args[0] === "run").map(([, args]) => args[1]);
+		expect(jobs).toHaveLength(2);
+		expect(order[0]).toBe(`taskkill /PID ${tracked.child.pid}`);
+		expect(order.slice(1).sort()).toEqual(jobs.map((job) => `terminate ${job}`).sort());
 	});
 
 	it("kills process groups through their own kill without waiting", () => {
-		const tree = fakeTree("group", 5678);
+		Object.defineProperty(process, "platform", { configurable: true, value: "linux" });
+		const tree = fakeTree(5678);
 		trackProcessTree(tree);
 
 		killTrackedProcessTrees();
