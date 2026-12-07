@@ -406,7 +406,7 @@ describe("a session's own agents and a setup agent (ERNDL-1503)", () => {
 				await refused(
 					ref.makeThing!({ kind: SessionDefaultsKind.name, name: "Own", input: NO_PRESET }, ctx),
 					"forbidden",
-					"makeNeedsRung",
+					"makeNeedsAdmin",
 				);
 			},
 			context,
@@ -442,7 +442,7 @@ describe("a session's own agents and a setup agent (ERNDL-1503)", () => {
 			async (ref, ctx) => (await ref.makeThing!({ kind: NotesKind.name, name: "Notes", input: {} }, ctx)).thing,
 			context,
 		);
-		assert.equal(s.n.world.rows("links").find((row) => row.thing === notebook)?.workspace, session);
+		assert.equal(s.n.world.rows("places").find((row) => row.thing === notebook)?.workspace, session);
 	});
 });
 
