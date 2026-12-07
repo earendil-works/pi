@@ -204,6 +204,7 @@ describe("the entry points", () => {
 			"Source",
 			"SourceKey",
 			"StartLocation",
+			"StarterThing",
 			"SystemEntry",
 			"THINKING_LEVELS",
 			"TOKEN_PROTOCOL",
