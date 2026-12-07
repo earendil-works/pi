@@ -13,6 +13,13 @@
 	flex-direction: column;
 }
 
+/* A phone's tree level scrolls inside the app, as the desktop's tree pane does: the main area itself never scrolls. */
+.app[data-admin-app="phone"] > .level {
+	flex: 1;
+	min-block-size: 0;
+	overflow: auto;
+}
+
 .treePane {
 	flex: none;
 	inline-size: var(--semantic-dimension-size-sidebar);
