@@ -549,20 +549,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${S}/test/defaults-form.test.ts`],
 	},
 	{
-		rule: "DefaultsMake starts from the empty ones where it can't read what it overrides",
-		file: `${S}/defaults-form.tsx`,
-		find: "else if (start === undefined && unreadable) setStart(FIRST_DEFAULTS);",
-		replace: "",
-		tests: [`${S}/test/defaults-form.test.ts`],
-	},
-	{
-		rule: "DefaultsMake keeps what it read of the one it overrides once it can't read it any more",
-		file: `${S}/defaults-form.tsx`,
-		find: "<MakeForm {...props} source={held.kind} value={start} />",
-		replace: "<MakeForm {...props} source={held.kind} value={unreadable ? NEW_DEFAULTS : start} />",
-		tests: [`${S}/test/defaults-form.test.ts`],
-	},
-	{
 		rule: "DefaultsMake keeps its first start from the nearest defaults while new nearest ones come",
 		file: `${S}/defaults-form.tsx`,
 		find: "return start === undefined ? null : <MakeForm {...props} value={start} />;",

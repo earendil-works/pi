@@ -33,21 +33,24 @@ import {
 import {
 	type MakeProps,
 	ModelPicker,
+	type OverriddenStart,
+	type ReadOf,
 	type ThingSettingsProps,
 	useAction,
 	useMachines,
 	useMessages,
 	useNewSessionModels,
-	useThing,
+	useOverriddenStart,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useRef, useState } from "react";
-import { FIRST_DEFAULTS, type SessionDefaults, type SessionDefaultsId } from "./contract.ts";
+import { FIRST_DEFAULTS, type SessionDefaults } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { useNearestDefaults } from "./nearest-defaults.ts";
 
-/** How a make form's hold of the thing it overrides stands (`useThing`'s answer), for a page test. */
-type Source = "loading" | "ready" | "denied";
+/** How a make form's hold of the thing it overrides stands, for a page test. */
+type Source = OverriddenStart<unknown>["source"];
+
 /**
  * The make form: the form, starting from the thing it overrides when given (Override here), else from the nearest
  * defaults the person sees at or above `workspace`, else the first ones, so a thing made here carries every value from
@@ -70,25 +73,26 @@ function FromNearest(props: MakeProps<{ readonly defaults: SessionDefaults }>) {
 }
 
 /**
- * The make form starting from `thing`'s values (the defaults it overrides, in effect here from above): their first
- * value read is the form's start and stays, also once the person can't read them any more (the place went quiet while
- * the sheet is open), so Make stores the values shown; from the first ones where they can't be read from the start
- * (denied or gone, or let in without Read). A transient failure still loads.
+ * The make form starting from `thing`'s values (the defaults it overrides, in effect here from above), as
+ * `useOverriddenStart` keeps them: the first read, also once they can't be read any more, or the first ones where they
+ * can't be read from the start.
  */
 function FromThing({
 	thing,
 	...props
 }: MakeProps<{ readonly defaults: SessionDefaults }> & { readonly thing: ThingId }) {
-	// `overrides` comes from the sheet's offer of this kind: a session defaults thing.
-	const held = useThing(SessionDefaultsKind, props.workspace, thing as SessionDefaultsId);
-	const read = held.kind === "ready" ? withTicks(held.ref, "read") : undefined;
-	const value = useWatch(read?.defaults);
-	const unreadable = held.kind === "denied" || (held.kind === "ready" && read === undefined);
-	const [start, setStart] = useState<SessionDefaults>();
-	if (start === undefined && value !== undefined) setStart(value);
-	else if (start === undefined && unreadable) setStart(FIRST_DEFAULTS);
-	return start === undefined ? null : <MakeForm {...props} source={held.kind} value={start} />;
+	const { start, source } = useOverriddenStart(
+		SessionDefaultsKind,
+		props.workspace,
+		thing,
+		useDefaults,
+		FIRST_DEFAULTS,
+	);
+	return start === undefined ? null : <MakeForm {...props} source={source} value={start} />;
 }
+
+/** The defaults, as Read gives them. */
+const useDefaults = (read: ReadOf<typeof SessionDefaultsKind> | undefined) => useWatch(read?.defaults);
 
 /**
  * The make form over `value`: the name first, the fields, the submit; `source`, how the hold of the thing it overrides

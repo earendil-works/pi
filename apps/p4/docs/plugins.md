@@ -260,6 +260,14 @@ self.contribute(Recommended, [{ place: Project, app: CodingApp, kinds: [NotesKin
 A kind whose input needs a form registers it (`thingPage`'s or `workspacePage`'s `Make`): it gets `MakeProps` (the
 add sheet's name field to render first, the submit's label and whether it is held, the thing it overrides for Override
 here) and hands the input to `onReady`; the sheet makes with it, one form and one Make.
+A form that overrides starts from the thing it overrides through `useOverriddenStart` (`/v1/web`): it holds the thing,
+keeps the first value read (also once the place goes quiet under the open sheet), and gives the kind's first values
+where the thing can't be read from the start, so the form is never blank:
+
+```ts
+const { start, source } = useOverriddenStart(CodingToolsKind, workspace, overrides, useOff, ALL_ON); // switches.tsx
+const useOff = (read: ReadOf<typeof CodingToolsKind> | undefined) => useWatch(read?.disabled);
+```
 
 Agents are offered only kinds that give agents a tick. Server code calls `makeThing(things, Kind, { workspace, name,
 input, by }, ctx)`, the page `useMakeIn()`, the agents `makeAsAgents` and `makeWorkspaceAsAgents` (`/v1/worker`, harness.md). `by` is a

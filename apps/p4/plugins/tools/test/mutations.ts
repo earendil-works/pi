@@ -205,22 +205,6 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "made with Pi's bash off and write off",
 	},
 	{
-		rule: "the make form keeps what it read of the thing it overrides once it can't read it",
-		file: `${T}/switches.tsx`,
-		find: "return start === undefined ? (",
-		replace: "return off === undefined ? (",
-		tests: WEB,
-		fails: "the form kept once its source stopped answering",
-	},
-	{
-		rule: "the make form is never blank: a source refused from the start starts all on",
-		file: `${T}/switches.tsx`,
-		find: 'else if (start === undefined && held.kind === "denied") setStart(ALL_ON);',
-		replace: "",
-		tests: WEB,
-		fails: "the form shown though its source is refused",
-	},
-	{
 		rule: "Override here's make form starts from the switches of the thing it overrides",
 		file: `${T}/switches.tsx`,
 		find: "<FromThing {...props} thing={overrides} />",

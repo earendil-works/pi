@@ -588,6 +588,7 @@ describe("the entry points", () => {
 				"useNearestDefaults",
 				"useNewSessionModels",
 				"useOpenWorkspace",
+				"useOverriddenStart",
 				"usePageView",
 				"usePathRows",
 				"usePeople",

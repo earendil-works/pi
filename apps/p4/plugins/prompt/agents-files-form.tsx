@@ -8,14 +8,15 @@ import { Button, SelectionControlAndLabel, Stack, Switch, Text } from "@earendil
 import { type ThingId, withTicks } from "@earendil-works/p4/v1";
 import {
 	type MakeProps,
+	type ReadOf,
 	type ThingSettingsProps,
 	useAction,
 	useMessages,
-	useThing,
+	useOverriddenStart,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
-import { type AgentsFilesId, AgentsFilesKind, type AgentsFilesSwitches } from "./contract.ts";
+import { AgentsFilesKind, type AgentsFilesSwitches } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 /** What the make form hands over. */
@@ -33,23 +34,22 @@ export function AgentsFilesMake({ overrides, ...props }: Props) {
 }
 
 /**
- * The make form starting from `thing`'s switches (the AGENTS.md files it overrides): their first value read is the
- * form's start and stays, also once the person can't read them any more (the place went quiet while the sheet is
- * open), so Make stores exactly the switches shown. Never blank: a hold of `thing` refused before anything was read
- * starts with every switch on, as a form with nothing to override does.
+ * The make form starting from `thing`'s switches (the AGENTS.md files it overrides), as `useOverriddenStart` keeps them:
+ * the first read, also once they can't be read any more, or every switch on where they can't be read from the start.
  */
 function FromThing({ thing, ...props }: Props & { readonly thing: ThingId }) {
-	// `overrides` comes from the sheet's offer of this kind: an AGENTS.md files thing.
-	const held = useThing(AgentsFilesKind, props.workspace, thing as AgentsFilesId);
-	const read = held.kind === "ready" ? withTicks(held.ref, "read") : undefined;
+	const { start } = useOverriddenStart(AgentsFilesKind, props.workspace, thing, useSwitches, ALL_ON);
+	return start === undefined ? null : <MakeForm {...props} start={start} />;
+}
+
+/** The three switches, as Read gives them; `undefined` until all three are in. */
+function useSwitches(read: ReadOf<typeof AgentsFilesKind> | undefined): AgentsFilesSwitches | undefined {
 	const serverGlobal = useWatch(read?.serverGlobal);
 	const machineGlobal = useWatch(read?.machineGlobal);
 	const workingFolder = useWatch(read?.workingFolder);
-	const [start, setStart] = useState<AgentsFilesSwitches>();
-	if (start === undefined && serverGlobal !== undefined && machineGlobal !== undefined && workingFolder !== undefined)
-		setStart({ serverGlobal, machineGlobal, workingFolder });
-	else if (start === undefined && held.kind === "denied") setStart(ALL_ON);
-	return start === undefined ? null : <MakeForm {...props} start={start} />;
+	return serverGlobal === undefined || machineGlobal === undefined || workingFolder === undefined
+		? undefined
+		: { serverGlobal, machineGlobal, workingFolder };
 }
 
 /** The make form over the switches `start`: the name first, the switches, the submit. */

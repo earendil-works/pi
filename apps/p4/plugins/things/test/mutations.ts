@@ -1466,6 +1466,20 @@ const MAKING_4A: readonly Mutation[] = [
 		tests: [`${T}/test/making-rules.test.ts`],
 	},
 	{
+		rule: "a make form keeps what it first read of the thing it overrides once it can't read it any more",
+		file: `${T}/overridden-start.ts`,
+		find: "return { start, source: held.kind };",
+		replace: "return { start: value, source: held.kind };",
+		tests: ["plugins/tools/test/web.test.ts", "plugins/sessions/test/defaults-form.test.ts"],
+	},
+	{
+		rule: "a make form is never blank: an overridden thing it can't read from the start gives the kind's first values",
+		file: `${T}/overridden-start.ts`,
+		find: 'else if (start === undefined && held.kind === "denied") setStart(first);',
+		replace: "",
+		tests: ["plugins/tools/test/web.test.ts", "plugins/sessions/test/defaults-form.test.ts"],
+	},
+	{
 		rule: "a workspace kind's making without a deleted is not written down: its make is one commit",
 		file: `${T}/make.ts`,
 		find: 'const clears = hooks.deleted !== undefined || makes === "thing";',

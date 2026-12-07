@@ -7,13 +7,15 @@
 // desktop and phone alike.
 
 import { Button, SelectionControlAndLabel, Stack, Switch, Text } from "@earendil-works/elanor-react";
-import { type CodingToolsId, type ThingId, withTicks } from "@earendil-works/p4/v1";
+import { type ThingId, withTicks } from "@earendil-works/p4/v1";
 import {
 	type MakeProps,
+	type OverriddenStart,
+	type ReadOf,
 	type ThingSettingsProps,
 	useAction,
 	useMessages,
-	useThing,
+	useOverriddenStart,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
@@ -43,25 +45,16 @@ export function CodingToolsMake({ overrides, ...props }: Props) {
 }
 
 /**
- * The make form starting from `thing`'s switches (the coding tools it overrides): their first value read is the form's
- * start and stays, also once the person can't read them any more (the place went quiet while the sheet is open), so
- * Make stores exactly the switches shown. Never blank: a hold of `thing` refused before anything was read starts with
- * every tool on, as a form with nothing to override does.
+ * The make form starting from `thing`'s switches (the coding tools it overrides), as `useOverriddenStart` keeps them:
+ * the first read, also once they can't be read any more, or every tool on where they can't be read from the start.
  */
 function FromThing({ thing, ...props }: Props & { readonly thing: ThingId }) {
-	// `overrides` comes from the sheet's offer of this kind: a coding tools thing.
-	const held = useThing(CodingToolsKind, props.workspace, thing as CodingToolsId);
-	const off = useWatch(held.kind === "ready" ? withTicks(held.ref, "read")?.disabled : undefined);
-	const [start, setStart] = useState<readonly CodingTool[]>();
-	if (start === undefined && off !== undefined) setStart(off);
-	else if (start === undefined && held.kind === "denied") setStart(ALL_ON);
-	// Until there is a start, an empty element saying how the hold stands (a page test waits on it).
-	return start === undefined ? (
-		<div data-tools-override-source={held.kind} />
-	) : (
-		<MakeForm {...props} source={held.kind} start={start} />
-	);
+	const { start, source } = useOverriddenStart(CodingToolsKind, props.workspace, thing, useOff, ALL_ON);
+	return start === undefined ? null : <MakeForm {...props} source={source} start={start} />;
 }
+
+/** The tools switched off, as Read gives them. */
+const useOff = (read: ReadOf<typeof CodingToolsKind> | undefined) => useWatch(read?.disabled);
 
 /**
  * The make form over the switches `start`: the name first, the switches, the submit; `source` says how the hold of the
@@ -75,7 +68,7 @@ function MakeForm({
 	onReady,
 	start,
 	source,
-}: Props & { readonly start: readonly CodingTool[]; readonly source?: "loading" | "denied" | "ready" }) {
+}: Props & { readonly start: readonly CodingTool[]; readonly source?: OverriddenStart<unknown>["source"] }) {
 	const [off, setOff] = useState(start);
 	return (
 		<Stack data-tools-override-source={source} gap="small">

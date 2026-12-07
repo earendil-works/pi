@@ -1,7 +1,8 @@
 // The things plugin's contract for web facets (target §5): `thingPage`, `workspacePage` and `pluginTitle`
 // (`thing-page.ts`), apps (`appView`, `apps.ts`), a target's path rows (`path-rows.ts`), the view host
 // (`view-host.ts`), the hooks a kind's views use (`useThing`, `useWorkspace`; `useAction`, `useErrorText`,
-// `useMessageText`; `useNames`; making a thing, `useMakeIn`), and the types they take (`ThingViewProps`, `MakeProps`).
+// `useMessageText`; `useNames`; making a thing, `useMakeIn`; a make form's start from the thing it overrides,
+// `useOverriddenStart`), and the types they take (`ThingViewProps`, `MakeProps`).
 // The page components' tokens (`Settings`, `WhatIsHere`, `AddThing`, `Invite`, `Share`, `ManageDialog`, `FromLabel`,
 // `SettingsButton`, `SheetFrame`, `PersonDetails`, `MoveDialog`, `MovedNotice`), what "+ New" recommends
 // (`Recommended`, `recommended.ts`), moving a workspace's drop rule, drag helper and options (`move-drop.ts`,
@@ -73,6 +74,7 @@ export {
 export { type MoveDrop, type MoveDropArgs, useMoveDrop } from "./move-drop.ts";
 export { type MoveOffer, type MoveOfferArgs, type MoveOption, MoveOptions, moveOption } from "./move-options.ts";
 export { type Names, useAgentName, useNames } from "./names.ts";
+export { type OverriddenStart, type ReadOf, useOverriddenStart } from "./overridden-start.ts";
 export { type PageHoldEntry, PageHolds, pageHold } from "./page-holds.ts";
 export { type PageContent, PageHostBinding, type PageShown, usePageView } from "./page-view.ts";
 export { type PathRows, usePathRows } from "./path-rows.ts";

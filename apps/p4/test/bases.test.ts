@@ -164,6 +164,7 @@ describe("the bases", () => {
 				"plugins/things/move-options.ts",
 				"plugins/things/move-read.ts",
 				"plugins/things/names.ts",
+				"plugins/things/overridden-start.ts",
 				"plugins/things/page-holds.ts",
 				"plugins/things/page-view.ts",
 				"plugins/things/path-rows.ts",
