@@ -23,6 +23,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type PersonId,
 	Plain,
+	SessionWorkspace,
 	until,
 	Workspace,
 	type WorkspaceId,
@@ -149,6 +150,21 @@ describe("a part with its plugin's server", () => {
 		assert.match(text, new RegExp(`"counter":"${here}","count":0,"add":true`));
 		assert.doesNotMatch(text, new RegExp(there));
 		assert.deepEqual([h.errors, t.errors], [[], []]);
+	});
+
+	it("works in a real session of its own, whose worker nothing on the server starts", async () => {
+		// Its session: a session workspace with its agent thing, the session's own agents Editors there.
+		const kind = await t.host.root(async (ctx) => {
+			const ws = await ctx.get(Workspace, { workspace: h.workspace });
+			await until(ws.state, (state) => state.kind === "live", ctx);
+			return ws.info.value.kind;
+		}, context);
+		assert.equal(kind, SessionWorkspace.name);
+		h.respond([scripted("return await tools.p4_test_harness_probe__counter__list({});"), answer("ok")]);
+		assert.equal((await h.ask("list", context)).status, "done");
+		// The runner the server's route uses started no worker: the fixture's own linked worker answered everything.
+		const runner = await (await t.host.registry(ServerRuntime, context)).value.runner(context);
+		assert.deepEqual(runner?.pids() ?? [], []);
 	});
 
 	it("runs a script's calls of the part's tools as the agent, writing through the server's object", async () => {
