@@ -3,10 +3,10 @@
 // succeeded and what it made is opening); an override kind's offer waits for the one in effect above (Coding tools with
 // bash off above start with bash off, a slow list never makes them look plain); the last override kind leaving `makes`
 // keeps the form, its draft and the make's refusal, and makes emptying keeps the open sheet and its draft (only "+ New"
-// goes; Make waits for the make tick); a form started from the nearest defaults stays, with its draft,
-// while another page's Defaults made there become the nearest, and Make shows the refusal; a narrowed What is here's "+ New" offers only its kind; the open
-// list reads the plugins' titles once; a direct start's default name is the kind's title; the menu's More… waits with
-// the picks. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// goes; Make waits for the make tick); a form started from the nearest defaults stays, with its draft, while another
+// page's Defaults made there become the nearest, and Make shows the refusal; a narrowed What is here's "+ New" offers
+// only its kind; the open list reads the plugins' titles once; a direct start's default name is the kind's title; the
+// menu's More… waits with the picks. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

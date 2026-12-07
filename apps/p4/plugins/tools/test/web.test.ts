@@ -3,8 +3,8 @@
 // switches the tool at once; shown read-only (`readOnly`, a level's screen showing a thing from above) even the owner
 // can't switch. The make form (Override here at Team, of Pi's with bash off): it starts from Pi's switches, bash off,
 // the rest on; write switched off too, Make: the thing made has both off, also when the place went quiet while the
-// sheet was open (the form keeps what it read); all on when the source can't be read from the start; made from "+ New",
-// bash switched off in its form. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// sheet was open (the form keeps what it read); all on when the source can't be read from the start; made from "+ New"'s
+// list, starting from Pi's (bash off), write switched off in its form. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -54,18 +54,25 @@ describe("the coding tools' page side", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 
-		it(`"+ New" makes coding tools with what its form switched off (${look})`, async () => {
+		it(`"+ New" starts coding tools from Pi's (bash off) and makes them with what its form switched off (${look})`, async () => {
 			const w = await pageWorld({ viewport });
 			try {
+				const store = await w.page.server.host.get(CodingToolsStore, {}, context);
+				await store.set({ codingTools: await seeded(w), disabled: ["bash"] }, context);
+				// The sheet's list, no Override here start: the offer carries Pi's, the one in effect above.
 				await w.probe("add");
 				await w.page.browser.click(`[data-things-make="${CodingToolsKind.name}"]`);
-				await switchesShown(w, true);
-				await w.page.browser.click('[data-tools-switch="bash"]');
-				await w.shows('[data-tools-switch="bash"][data-unchecked]');
+				await switchesShown(w, true, ["bash"]);
+				await w.page.browser.click('[data-tools-switch="write"]');
+				await w.shows('[data-tools-switch="write"][data-unchecked]');
 				await w.page.browser.click("[data-tools-make-next]");
 				await w.page.browser.wait(`document.querySelector("[data-added]").textContent !== ""`);
 				const made = await w.page.browser.text("[data-added]");
-				assert.deepEqual(await stored(w, ids.thing(made, CodingToolsKind)), ["bash"], "made with bash off");
+				assert.deepEqual(
+					await stored(w, ids.thing(made, CodingToolsKind)),
+					["write", "bash"],
+					"made with Pi's bash off and write off",
+				);
 				assert.deepEqual(w.page.browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {

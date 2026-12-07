@@ -34,16 +34,14 @@ import {
 	ModelPicker,
 	type ThingSettingsProps,
 	useAction,
-	useHeldOutcome,
-	useLive,
 	useMachines,
 	useMessages,
 	useNewSessionModels,
-	useRefState,
+	useThing,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useRef, useState } from "react";
-import type { SessionDefaults } from "./contract.ts";
+import type { SessionDefaults, SessionDefaultsId } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { useNearestDefaults } from "./nearest-defaults.ts";
 
@@ -79,14 +77,13 @@ function FromThing({
 	thing,
 	...props
 }: MakeProps<{ readonly defaults: SessionDefaults }> & { readonly thing: ThingId }) {
-	const held = useHeldOutcome(SessionDefaultsKind.contract, { workspace: props.workspace, thing });
-	const ref = held.kind === "held" ? held.ref : undefined;
-	const live = useLive(ref);
-	const state = useRefState(ref);
-	const read = withTicks(live, "read");
+	// `overrides` comes from the sheet's offer of this kind: a session defaults thing.
+	const held = useThing(SessionDefaultsKind, props.workspace, thing as SessionDefaultsId);
+	const read = held.kind === "ready" ? withTicks(held.ref, "read") : undefined;
 	const value = useWatch(read?.defaults);
-	// Not readable (refused, gone, or let in without Read): the form starts from the empty ones, never stays blank.
-	const unreadable = held.kind === "refused" || state?.kind === "failed" || (live !== undefined && read === undefined);
+	// Not readable (denied or gone, or let in without Read): the form starts from the empty ones, never stays blank. A
+	// transient failure still loads.
+	const unreadable = held.kind === "denied" || (held.kind === "ready" && read === undefined);
 	if (unreadable) return <MakeForm {...props} value={NEW_DEFAULTS} />;
 	return value === undefined ? null : <MakeForm {...props} value={value} />;
 }

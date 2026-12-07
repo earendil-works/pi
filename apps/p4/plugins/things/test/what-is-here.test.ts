@@ -287,6 +287,8 @@ describe("What is here's parts", { skip: BROWSER_SKIP }, () => {
 			await w.probe("what");
 			const section = `[data-things-one-per-place="${INSTRUCTIONS}"]`;
 			await w.shows(`${section} [data-things-row="${pis}"]`);
+			// Drawn whole (its parts and Here's "+ New" in, nothing above the section moving), so the click lands where it aims.
+			await w.shows(`[data-things-what-is-here][data-things-held] [data-things-new]`);
 			assert.ok(await w.gone(`[data-things-rows="above"] [data-things-row="${pis}"]`));
 			// Pi's, from above: its part on demand, read-only.
 			await browser.click(`${section} [data-things-disclose="${pis}"]`);

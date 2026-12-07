@@ -9,9 +9,7 @@ import {
 	DescriptionIcon,
 	type ListKind,
 	useHeld,
-	useHeldOutcome,
 	useMessageText,
-	useRefState,
 	useRegistry,
 	useWatch,
 	useWorkspace,
@@ -20,12 +18,12 @@ import type { ComponentType, ReactNode } from "react";
 import { type Above, type Offer, offersFrom } from "./add-offers.ts";
 import { NO_KIND } from "./contract.ts";
 import { ThingKindsView } from "./kinds-view.ts";
-import { ThingPages, WorkspacePages } from "./thing-page.ts";
+import { ThingPages, useThingHold, WorkspacePages } from "./thing-page.ts";
 
 /**
  * Hands `children` the offers at `workspace` narrowed to `kind` (`undefined` while `makes`, the kinds view, the page
  * registries or, with an override kind in `makes`, the place's things list load: an override kind is offered only once
- * its one from above is known, and left out where the list is refused). The list is held only while `makes` offers an
+ * its one from above is known, and left out where the list is refused or denied; a transient failure still loads). The list is held only while `makes` offers an
  * override kind. One component whatever `makes` says: a place whose last override kind left `makes` (another page made
  * the one there) keeps the sheet below it as it was, its chosen kind, draft and refusal included.
  */
@@ -47,12 +45,12 @@ export function OffersHold({
 	const workspaces = useRegistry(WorkspacePages);
 	const titleOf = useKindTitle();
 	const overriding = makes?.some((name) => kinds?.[name]?.override === true) === true;
-	const listed = useHeldOutcome(ThingsList, overriding ? { workspace, kind: NO_KIND, from: "" } : undefined, LIST);
-	const failed = useRefState(listed.kind === "held" ? listed.ref : undefined)?.kind === "failed";
-	const list = useWatch(listed.kind === "held" ? listed.ref.list : undefined);
+	// A transient failure (a link blip) still loads: the list stays as it was, never "unknown" for a moment.
+	const listed = useThingHold(ThingsList, overriding ? { workspace, kind: NO_KIND, from: "" } : undefined, LIST);
+	const list = useWatch(listed.kind === "ready" ? listed.ref.list : undefined);
 	const above: Above | undefined = !overriding
 		? NONE_ABOVE
-		: listed.kind === "refused" || failed
+		: listed.kind === "refused" || listed.kind === "denied"
 			? UNKNOWN_ABOVE
 			: list === undefined
 				? undefined

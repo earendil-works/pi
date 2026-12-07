@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { SessionDefaultsKind, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, Browser, DESKTOP, ids } from "@earendil-works/p4/v1/testing";
+import { eventually } from "../../../test/until.ts";
 import { gatedFrames, gateFrames, recordFrames, releaseFrames } from "../../things/test/page-world.ts";
 import {
 	attribute,
@@ -149,12 +150,11 @@ describe("Applies here", { skip: BROWSER_SKIP }, () => {
 			for (const page of [browser, other]) await page.wait(shown(`${DEFAULTS}[data-coding-applies-from="here"]`));
 			assert.equal((await defaultsHere(w, w.deployFix)).length, 1);
 			// The page that lost is told why, its dialog still open (its refusal may come after the winner's commit shows).
+			// One loop over both pages, ending with the case (a wait per page would poll on after the other page answered).
 			const error = shown("[data-things-add-thing] [data-things-error]");
-			await Promise.any([browser.wait(error), other.wait(error)]);
-			const refused = await Promise.all(
-				[browser, other].map((page) =>
-					page.evaluate<boolean>(shown("[data-things-add-thing] [data-things-error]")),
-				),
+			const refused = await eventually(
+				() => Promise.all([browser, other].map((page) => page.evaluate<boolean>(error))),
+				(seen) => seen.some(Boolean),
 			);
 			assert.deepEqual(refused.toSorted(), [false, true]);
 			assert.deepEqual(w.page.server.errors, []);

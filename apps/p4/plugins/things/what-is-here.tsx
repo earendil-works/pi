@@ -337,26 +337,17 @@ function HideSwitch({ place, row }: { readonly place: Place; readonly row: Manag
 	const action = useAction();
 	return (
 		<>
-			{/* 48 px to hit on a phone, the switch drawn as it is: a tap on the area around it switches it. */}
-			{/* biome-ignore lint/a11y/noStaticElementInteractions: a touch area only; the switch is the control. */}
-			{/* biome-ignore lint/a11y/useKeyWithClickEvents: a keyboard and a screen reader reach the switch itself. */}
-			<span
+			{/* 48 px to hit on a phone, the switch drawn as it is (its own area around it). */}
+			<Switch.Root
+				aria-label={t("shownHere")}
+				checked={!row.hidden}
 				className={styles.reach}
 				data-narrow={place.narrow ? "" : undefined}
-				onClick={(event) => {
-					if (event.target === event.currentTarget)
-						event.currentTarget.querySelector<HTMLElement>("[data-things-hide]")?.click();
-				}}
+				data-things-hide={row.thing}
+				onCheckedChange={(shown) => action.run((ctx) => place.hide(row, shown, ctx))}
 			>
-				<Switch.Root
-					aria-label={t("shownHere")}
-					checked={!row.hidden}
-					data-things-hide={row.thing}
-					onCheckedChange={(shown) => action.run((ctx) => place.hide(row, shown, ctx))}
-				>
-					<Switch.Thumb />
-				</Switch.Root>
-			</span>
+				<Switch.Thumb />
+			</Switch.Root>
 			<ActionError text={action.error} />
 		</>
 	);

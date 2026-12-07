@@ -185,19 +185,9 @@
 	min-block-size: var(--semantic-dimension-size-x-large);
 }
 
-/* A switch's hit area on a phone: 48 px around it, the switch drawn as it is. */
-.reach[data-narrow] {
-	position: relative;
-	display: inline-flex;
-}
-
-/* The switch above the area around it: a tap on it is the switch's own. */
-.reach[data-narrow] > * {
-	position: relative;
-	z-index: 1;
-}
-
-.reach[data-narrow]::before {
+/* A switch's hit area on a phone: 48 px around it, the switch drawn as it is (Elanor's switch root is positioned and
+   draws its track with ::before; ::after is free). */
+.reach[data-narrow]::after {
 	position: absolute;
 	inset-block-start: 50%;
 	inset-inline-start: 50%;
