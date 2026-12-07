@@ -1425,15 +1425,14 @@ export const Coding = codingPlugin.workspace("coding", {
 });
 
 // coding/server.ts: what Coding and a project come with, made in their own make commit: fixed things, and starter
-// things people may change or remove (`fixed: false`): Coding's Base instructions and a project's Project rules, the
-// prompt plugin's instructions, empty. Skills and Coding's defaults are made by people in Settings. A thing whose kind
+// things people may change or remove (`fixed: false`): a project's Project rules, the prompt plugin's instructions,
+// empty. Instructions above a project, skills and Coding's defaults are made by people in Settings. A thing whose kind
 // isn't registered refuses the make, so each entry comes with its kind: the coding tools are the tools plugin's
 // ([ERNDL-1268 Coding Tools](https://linear.app/earendil/issue/ERNDL-1268)), the subagents come with
 // [ERNDL-1266 p4: subagents reimplemented](https://linear.app/earendil/issue/ERNDL-1266) (planned).
 workspaceServer(host, Coding, {           // coding/coding-kind.ts
   making: async () => ({ things: [
     { kind: CodingToolsKind, name: "Coding tools", input: {}, fixed: true },
-    { kind: InstructionsKind, name: "Base instructions", input: {}, fixed: false },
     // { kind: SubagentToolsKind, name: "Subagent tools", input: {}, fixed: true },   with ERNDL-1266
   ] }),
 });
@@ -1582,7 +1581,7 @@ device's). Server code finds it with `OneThing { kind }` (`/v1/server`): its `th
 |---|---|---|---|
 | `p4.things.pi` (the root, never made) | no | none (kinds make their `one` things) | none: by the view order (its Settings), like any workspace; Super Admin is a global app (section 21) |
 | `p4.things.plain` | no | none | none: the all-workspace views, else the generic Settings view |
-| `p4.coding.coding` | no | coding tools (the tools plugin's `p4.tools.coding`, [ERNDL-1268](https://linear.app/earendil/issue/ERNDL-1268)), subagents (with [ERNDL-1266](https://linear.app/earendil/issue/ERNDL-1266), planned), fixed; the prompt plugin's "Base instructions", empty, a starter thing; people make the defaults and skills. A Pi comes with one: the coding plugin makes it in Pi once, as the plugin, when its starter pass finds no record of having decided and no Coding anywhere, live or archived, not removed (`Things.hasWorkspaceOfKind`); the record stays, so a Coding removed or archived once the record is written never comes back (one removed between its make and a record write that failed is made again: that Pi has none) | none of its own; it roots the coding app (`appView`'s `root: Coding`), which draws it and everything below it |
+| `p4.coding.coding` | no | coding tools (the tools plugin's `p4.tools.coding`, [ERNDL-1268](https://linear.app/earendil/issue/ERNDL-1268)), subagents (with [ERNDL-1266](https://linear.app/earendil/issue/ERNDL-1266), planned), fixed; people make the defaults, instructions and skills. A Pi comes with one: the coding plugin makes it in Pi once, as the plugin, when its starter pass finds no record of having decided and no Coding anywhere, live or archived, not removed (`Things.hasWorkspaceOfKind`); the record stays, so a Coding removed or archived once the record is written never comes back (one removed between its make and a record write that failed is made again: that Pi has none) | none of its own; it roots the coding app (`appView`'s `root: Coding`), which draws it and everything below it |
 | `p4.coding.project` | no | its Defaults, from its make input (the start folder), fixed; the prompt plugin's "Project rules", empty, a starter thing | none: below Coding, the coding app draws it |
 | `p4.sessions.session` | yes | the agent thing | the transcript (with `?view=`, or where no app's root is on its path); below Coding, the coding app |
 

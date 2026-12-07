@@ -128,14 +128,6 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "Project rules show their own text, not the draft",
 	},
 	{
-		rule: "a Coding comes with Base instructions",
-		file: `${C}/coding-kind.ts`,
-		find: '\t\t\t\t{ kind: InstructionsKind, name: "Base instructions", input: {}, fixed: false },\n',
-		replace: "",
-		tests: [`${C}/test/server.test.ts`, `${C}/test/starter.test.ts`],
-		fails: "'Base instructions',",
-	},
-	{
 		rule: "a project comes with Project rules",
 		file: `${C}/project.ts`,
 		find: '\t\t\t\t\t{ kind: InstructionsKind, name: "Project rules", input: {}, fixed: false },\n',

@@ -1579,7 +1579,7 @@ builds it.
      answer and `made`.**
      Supersedes 153's seeds and `made`, and `resolved` in 172, 183 and 185. Amended by 205: `fixed` becomes `things`
      (fixed or starter things) and workspace kinds get `made` back. Its open point answered by 215. Amended by 225:
-     Coding's Base instructions and a project's Project rules are starter things, not made by people in Settings.
+     a project's Project rules are a starter thing, not made by people in Settings.
      - **Seeds go from the design** (none were built): the table `things.seeds` and its keys, `makeThing`'s `seed` and
        its answers, waiting seeds, `info.seeds` and `ChildRow.seeds`, and the reserved key `@one` (a kind's `one` thing
        is found as the one thing of its kind its plugin made). Coding's `making` answers its coding tools and subagents
@@ -2510,6 +2510,6 @@ builds it.
        `<instructions id="<thing id>" name="<escaped name>">…</instructions>`, nearest last; no section when no text is
        left. A thing that goes away keeps its last text there until the harness gives the part again without it.
      - **The page:** a Settings part only (the text; a text area with Save for Edit), no views.
-     - **Starter things (205):** Coding comes with an empty "Base instructions" and every project with an empty
-       "Project rules", both `fixed: false`, made in the workspace's own make commit: people rename, move or delete
-       them as any thing.
+     - **Starter things (205):** every project comes with an empty "Project rules", `fixed: false`, made in the
+       project's own make commit: people rename, move or delete it as any thing. Coding comes with none: a fresh Pi
+       has no empty instructions; people make instructions above a project in Settings.
