@@ -714,6 +714,32 @@ describe("a computed list's upkeep", () => {
 		);
 	});
 
+	it("patches a renamed person into the share list showing them, by key: the list is never asked whole", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team);
+		const bob = await person("Bob", team);
+		const key = partyKey(bob.party);
+		await holding<{ partyKey: PartyKey; name: string }>(
+			ann.principal,
+			ShareList,
+			{ workspace: team, thing: "" },
+			async (people) => {
+				const lists = w.count(thingsPlugin.id("world-lists"));
+				const patches = w.count(thingsPlugin.id("world-patches"));
+				await store.renamePerson({ person: bob.id, name: "Robert" }, context);
+				// A name decides nobody's access: only Bob's row is told, in the rename's commit.
+				assert.deepEqual(
+					[
+						people.rows().find((row) => row.partyKey === key)?.name,
+						w.count(thingsPlugin.id("world-lists")) - lists,
+						w.count(thingsPlugin.id("world-patches")) - patches,
+					],
+					["Robert", 0, 1],
+				);
+			},
+		);
+	});
+
 	it("names a session's agent as the caller comes to be present in that session, wherever the list is", async () => {
 		const team = await plain(pi, "Team");
 		const area = await plain(pi, "Area");

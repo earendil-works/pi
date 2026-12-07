@@ -853,17 +853,11 @@ export class World {
 		const asked = new Set<AskedSource>();
 		// A people picker reads presence only, never what a workspace has available (a thing, a switch): it is asked by
 		// a presence change alone, below. The invite groups' one reads the manager check at and above its workspace too.
-		// A role row asks every list at and below its place: whose things, share rows and links people may have
-		// changed (lists are few: open screens).
+		// A role row (also one on a thing) asks every list at and below its place: whose things, share rows and links
+		// people may have changed (lists are few: open screens). It changes presence too, so the pickers come below.
 		const reached = new Set(watched);
-		const onThings = new Set<WorkspaceId>();
-		for (const at of this.#watchedUnder(new Set(pending.roles.filter((r) => !r.onThing).map(({ place }) => place))))
-			reached.add(at);
-		for (const at of this.#watchedUnder(new Set(pending.roles.filter((r) => r.onThing).map(({ place }) => place))))
-			if (!reached.has(at)) onThings.add(at);
+		for (const at of this.#watchedUnder(new Set(pending.roles.map(({ place }) => place)))) reached.add(at);
 		for (const at of reached)
-			for (const list of this.#listsAt.get(at) ?? []) if (this.#pickers.get(list) !== "people") asked.add(list);
-		for (const at of onThings)
 			for (const list of this.#listsAt.get(at) ?? []) if (this.#pickers.get(list) !== "people") asked.add(list);
 		for (const person of pending.persons) for (const list of this.#listsOf.get(person) ?? []) asked.add(list);
 		// A picker offers what is present anywhere the caller is present, or the groups made: any presence change asks

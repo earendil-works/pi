@@ -1098,10 +1098,10 @@ const RESHAPED: Mutation[] = [
 		tests: [`${T}/test/page-view.test.ts`],
 	},
 	{
-		rule: "a people picker is not asked by a role row on a thing at its workspace",
+		rule: "a people picker is not asked by its own workspace's access rows (a thing's switch there)",
 		file: `${T}/world.ts`,
-		find: 'for (const at of onThings)\n\t\t\tfor (const list of this.#listsAt.get(at) ?? []) if (this.#pickers.get(list) !== "people") asked.add(list);',
-		replace: "for (const at of onThings)\n\t\t\tfor (const list of this.#listsAt.get(at) ?? []) asked.add(list);",
+		find: 'for (const list of this.#listsAt.get(at) ?? []) if (this.#pickers.get(list) !== "people") asked.add(list);',
+		replace: "for (const list of this.#listsAt.get(at) ?? []) asked.add(list);",
 		tests: [`${T}/test/picker.test.ts`],
 	},
 	{
