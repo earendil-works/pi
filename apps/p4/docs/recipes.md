@@ -984,8 +984,11 @@ there, its rung, where its row sits, who set it, what it would have without its 
 
 The switches: `rc-team/write-switches.tsx` (a Participant row on the board for each person listed, or none).
 
-- Draw what the row says (`role`, `from`, `inherited`, `by`): the server computes it. `by` is who set the deciding
-  row (`ShareSetter`), or for a row an invite link wrote `{ kind: "link", maker }`.
+- Draw what the row says (`role`, `from`, `set`, `rowHere`, `inherited`, `whenPrivate`, `by`): the server computes it
+  by the World's rules, so a form never works out roles itself. `by` is who set the deciding row (`ShareSetter`), or for
+  a row an invite link wrote `{ kind: "link", maker }`; `set` the rung that row was set to (above `role` where a thing
+  from above caps it); `whenPrivate` what the party keeps were the place Private.
+- Offer a role on a thing only where its row says `shares` (the reader's per-thing Share, as the write checks).
 - `<Share workspace thing? />` is the built-in one: role menus, Why?, Add people, Invite link, the open links,
   Private.
 

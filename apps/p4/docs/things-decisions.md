@@ -2589,7 +2589,10 @@ builds it.
        a guest is an ordinary person with a role (no flag, no cap; they see the people list). Share lists each link with
        the people it brought ([ERNDL-1525](https://linear.app/earendil/issue/ERNDL-1525) moved into the build). The
        people list and Share are one list, `ShareList` (`usePeople`). An invite link may give any rung, Admin too, for
-       any number of uses (Mario, 2026-12-07): whoever opens it becomes an Admin there, so the sheet says so.
+       any number of uses (Mario, 2026-12-07): whoever opens it becomes an Admin there, so the sheet says so. A thing a
+       manager isn't let in on (a bare row) can be deleted, hidden or shared, never moved (main session, 2026-12-07):
+       moving needs the mover let in where it lives, else a None row on it is undone by moving it to a place where
+       they are Admin.
      - **Supersedes:** the default ticks (37, 100), Everyone here and the Agents row (11's parties, 106's routes and
        "no precedence", now who wins), grants as tick rows (110's word, 112's table), the Who may cells and their three
        ✕ meanings (146's and 147's ways of shutting someone out), management ticks to named parties only and the
