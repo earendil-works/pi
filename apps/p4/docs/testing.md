@@ -151,7 +151,7 @@ afterEach(() => n.close());
   { principal })`. Without a Make tick `makeThing` is `undefined`; a kind its `makes` doesn't offer is refused
   `forbidden` with the key `mayNotMake` (`plugins/things/test/make.test.ts:156-182`).
 - **Reload** (rule 5): `n.reload()` while held; end to end, `kindE2E`'s `reload` (a real edit and apply).
-- **The harness part:** `n.giving({ session, workspace }, things, fn)` builds the part once, from real references
+- **A shaping part:** `n.giving({ session, workspace }, things, fn)` builds the part once, from real references
   held as the session's worker; run tools with `runTool`. A regrant doesn't build it again: call `giving` again to
   assert the tools it offers then. For a tool offered and then taken back, wait on `fn`'s third argument (`held[i].ref`)
   until the member is gone, then call. A prompt section: call its
@@ -165,10 +165,10 @@ afterEach(() => n.close());
   the start, a reload and a restart). The agent works in `h.workspace`, a real session made for it right below Pi (its
   workspace, its agent thing, its own agents Editor there, from the session kind's make), so the holding holds the
   session's objects (`here`, `agent`) as in production; the server starts no worker of its own for it (nothing routes to
-  it but the fixture's own linked worker). A thing made there is held through the agents' role a moment after the
-  make: `await
-  h.held(thing, until, ctx)` waits for its held entry (`until` reads it: `(held) => !held.granted.has("write")` after a
-  role change). Then `h.respond([...])` with pi-ai's faux steps (`fauxToolCall("codemode", { code })` runs a script; a
+  it but the fixture's own linked worker). A shaping kind's thing made there is held through the agents' role a moment
+  after the make: `await h.held(thing, until, ctx)` waits for its held entry (`until` reads it: `(held) =>
+  !held.granted.has("write")` after a role change). An acting kind's thing (a notebook, a tally) is never held: use it
+  at once, `h.held` would wait until its deadline. Then `h.respond([...])` with pi-ai's faux steps (`fauxToolCall("codemode", { code })` runs a script; a
   direct tool is the model's own tool call) and `h.ask(text, ctx)` (the settled submission's record). `h.results()` and
   `h.sections()` read the main conversation's latest request as the model received it (after the plugins'
   `beforeRequest` hooks): its tool results, its prompt sections as sent (`<key>…</key>`). A grant changed on the server
@@ -281,7 +281,8 @@ await browser.click("[data-tab-close]");
 ## Reference code
 
 - A kind: `plugins/notes/test/server.test.ts:41-45` (setup), `:196-212` (a live regrant), `:389-409` (holders across
-  a reload), `:489-519` (counted work), `:521-531` (GC); the harness part `plugins/notes/test/worker.test.ts:29-121`;
+  a reload), `:489-519` (counted work), `:521-531` (GC); a shaping part `plugins/environments/test/worker.test.ts` (`giving`); a kind's agent tools
+  `plugins/notes/test/worker.test.ts` (scripts through `testHarness`);
   end to end with an edit and an apply `plugins/notes/test/e2e.test.ts:30-71`.
 - A facet alone: `plugins/runner/test/worker.test.ts:51-77` (`testPlugin`, mocked timers).
 - Pages: a plugin's own view, `plugins/sessions/test/web.test.ts` (`:104-145`: the frame gate holds a save);

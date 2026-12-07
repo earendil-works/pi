@@ -1,6 +1,6 @@
 // The tally kind's tools as its worker facet declares them (`thingTools`, the things plugin's `KindTools`): make, read
-// and add in the namespace "Tallies: ...", and the big-count gate with them, parking a count over 100 until a person
-// answers. The tools themselves, run by an agent: `harness.test.ts`.
+// and add in the namespace "Tallies: ...", the add tool's installed name (`ADD_TOOL`, the gate's and the transcript
+// card's key), and the big-count gate with them, parking a count over 100 until a person answers. The tools themselves, run by an agent: `harness.test.ts`.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -9,7 +9,7 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { KindTools, type SessionObjects } from "@earendil-works/p4/v1/worker";
 import type { HookApi, SignalState, ToolHookCall, ToolHooks } from "@earendil-works/pi-durable";
 import { type KindServer, kindServer } from "../../../../plugins/things/test/kind-server.ts";
-import { TallyKind } from "../contract.ts";
+import { ADD_TOOL, TallyKind } from "../contract.ts";
 import { tallyPlugin } from "../plugin.ts";
 import tallyServer from "../server.ts";
 import { BigCount } from "../worker.ts";
@@ -44,6 +44,8 @@ describe("the tally kind's tools", () => {
 				.sort(),
 			["add", "make", "read"],
 		);
+		// The gate's and the page's card key: the add verb's installed name (the agent's tool inventory pins it too).
+		assert.equal(ADD_TOOL, "acme__tally__tally__add");
 	});
 
 	it("come with the big-count gate: it parks a big count until a person answers", async () => {

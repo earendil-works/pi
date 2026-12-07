@@ -72,8 +72,11 @@ describe("the project make", () => {
 		const agents = { kind: "agent", session: sessionOf(h.workspace) } as const;
 		await store.setRole({ workspace: mine, party: agents, role: "editor", source: by, by }, context);
 		const made = (await script(
-			`return await tools.p4__coding__project__make({ workspace: "${mine}", name: "webshop", folder: ` +
-				`"/tmp/webshop" });`,
+			`return await tools.p4__coding__project__make({
+				workspace: "${mine}",
+				name: "webshop",
+				folder: "/tmp/webshop",
+			});`,
 		)) as { workspace: WorkspaceId };
 		const line = (await store.workspaces.one.page({ workspace: made.workspace }, 1, context)).items[0]!;
 		const rows = await store.roles.at.page({ at: made.workspace }, 10, context);

@@ -27,7 +27,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 
 ### A kind: a thing with a store and ticks
 - **Docs:** core alone for a kind with neither view nor tools; `page.md` for its view, `harness.md` for its tools;
-  about 16k, 26k with both.
+  about 16k, 29k with both.
 - **Recipes:** "I want a kind with a state and a method", "I want to say who may do what: ticks and their rungs", "I
   want to say who may make one, and what a make hands over", "I want to test my kind's server side"; a setting, one
   thing in Pi, events or a later change only when you need them. Its tests: `testing.md` "A kind's tests".
@@ -64,9 +64,9 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Skip:** `things.md`, `base.md`; Durable.
 
 ### The agent: a kind's tools, a harness part, prompt sections, hooks
-- **Docs:** core, `harness.md`; about 21k.
+- **Docs:** core, `harness.md`; about 24k.
 - **Recipes:** "I want an agent tool for my kind", "I want to put text in the agent's prompt", "I want to test an agent
-  tool"; for hooks "I want a hook while my kind is held (a gate)". No kind yet: copy `docs/recipes/rc-tally/`.
+  tool"; for hooks "I want a gate on my kind's tool". No kind yet: copy `docs/recipes/rc-tally/`.
 - **target-api:** §6 with "Code mode", only to look up what `harness.md` leaves open.
 - **Source:** an acting kind's tools: `plugins/notes/worker.ts`, `plugins/sessions/tools.ts`; a shaping part:
   `plugins/tools/worker.ts` (and its acting tools, `agent-tools.ts`); a prompt section alone: `plugins/prompt/worker.ts`;
@@ -77,7 +77,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 
 ### Sessions and the transcript
 - **Docs:** core, `sessions.md` (page work: its "The transcript", "Read marks", "Footguns"); `harness.md` for worker
-  or harness work, `page.md` for page work; about 21k; `harness.md` adds 4.9k, `page.md` 5.2k.
+  or harness work, `page.md` for page work; about 21k; `harness.md` adds 7.7k, `page.md` 5.2k.
 - **Recipes:** "I want to make a session and send it an input", "I want to read a session's transcript", "I want a
   mark that only rises (a read-at)".
 - **target-api:** §9.
@@ -160,7 +160,7 @@ The task's path above, `process.md` "Review", the issue, the diff; the area doc'
 | `performance.md` | 4.7k | benches, profiles, counters, the worker budget, cost rules |
 | `things.md` | 5.7k | the things layer |
 | `base.md` | 4.9k | server, workers, runner, command, apply, the API, the test harness |
-| `harness.md` | 4.9k | the agent's worker side |
+| `harness.md` | 7.7k | the agent's worker side |
 | `sessions.md` | 5.0k | sessions and the transcript |
 | `page.md` | 5.2k | the web facet; Elanor and Max's specs ("The look") |
 | `apps.md` | 4.0k | apps, the frame, settings, the switcher, Super Admin |

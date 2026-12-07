@@ -1,9 +1,8 @@
 // The tally plugin on the page: the kind's title, icon, view with its piece, and Settings part; tallies as mentions
 // (`@` in a composer) and a composer button that asks to count; the add tool's card in transcripts (keyed by its
-// installed name, `acme__tally__tally__add`, as the worker's `agentTool` makes it) and its note entries' renderer; its
-// texts.
+// installed name, `ADD_TOOL`, as nested script calls carry it) and its note entries' renderer; its texts.
 import { IconButton } from "@earendil-works/elanor-react";
-import { agentTool, defineFacet, Translations } from "@earendil-works/p4/v1";
+import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import {
 	BuildIcon,
 	type ComposerButtonProps,
@@ -16,7 +15,7 @@ import {
 	toolCard,
 	useMessages,
 } from "@earendil-works/p4/v1/web";
-import { TallyKind, TallyNote, TallyView } from "./contract.ts";
+import { ADD_TOOL, TallyKind, TallyNote, TallyView } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { tallyPlugin } from "./plugin.ts";
 import { TallyRoute } from "./tally-route.ts";
@@ -43,7 +42,7 @@ export default defineFacet((_host, self) => {
 	thingMention(self, TallyKind, { title: messages.message("kindTitle"), Icon: BuildIcon });
 	// A button in the row below the field: it writes a request into the message, where the caret is.
 	composerPart(self, { slot: "footer", part: tallyPlugin.id("count-it"), Button: CountIt });
-	toolCard(self, agentTool(TallyKind.name, "add"), {
+	toolCard(self, ADD_TOOL, {
 		describe: (call) => ({
 			label: {
 				kind: "edit",

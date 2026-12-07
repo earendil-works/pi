@@ -107,7 +107,7 @@ order, by `PluginPath`.
 | test hook | `data-<what>` on what a browser test finds | `data-pane-layout` (`layout/`) |
 | route | under `/x/<name>/`, made by `notesPlugin.route(path)` (sign-in serves under `/_p4/sign-in/`, a base path) | `/x/p4.notes/export` |
 | a name in a shared space | `<name>.<short>` through `<plugin>Plugin.id(short)`: page-state and localStorage keys, list screen ids, Durable extension and signal names, store owners (the harness's Durable storage), telemetry counters, `PluginError` codes; a key of a name and other parts joined by `:` | `thingsPlugin.id("world-computes")`, `pollsPlugin.id("closed")` |
-| short, never prefixed | ticks, members, events, columns, indexes, message keys, summary fields, piece segments (one plugin's object scopes them); tool names and code-mode namespaces (the model sees them); `ServerCommands` names (people type them) | `write`, `p4__notes__notes__add`, `owner-link` |
+| short, never prefixed | ticks, members, events, columns, indexes, message keys, summary fields, piece segments (one plugin's object scopes them); direct tools' names (a model API's ~64-character limit) and other always-installed tools' `<noun>__<verb>`; `ServerCommands` names (people type them). Not a kind's tools or namespace: those are its declared name in agent form, prefix included, with no length limit behind code mode (row above) | `write`, `read`, `walk__wait`, `owner-link` |
 | log and error text | starts with `<plugin>: ` | `notes: <id> has no note <id>` (`store.ts`) |
 | test | `describe` the mechanism, `it` the rule; never a review round | `notes/test/server.test.ts` |
 

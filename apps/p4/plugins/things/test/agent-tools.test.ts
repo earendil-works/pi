@@ -411,8 +411,10 @@ describe("the extension in a session", () => {
 			assert.ok(places.some(({ workspace }) => workspace === h.workspace));
 			const rows = parsed(
 				await script(
-					`return await tools.p4__things__workspace__things({ workspace: "${p}", kind: "p4__sessions__defaults" ` +
-						`});`,
+					`return await tools.p4__things__workspace__things({
+						workspace: "${p}",
+						kind: "p4__sessions__defaults",
+					});`,
 				),
 			) as { thing: string; from: string; may: string[]; inEffect?: boolean; overrides?: string }[];
 			const [pis, mine] = rows;

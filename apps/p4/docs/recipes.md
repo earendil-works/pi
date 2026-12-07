@@ -1811,11 +1811,19 @@ named by its verb and installed under the kind's agent form (`acme__tally__tally
 
 ```ts
 // rc-tally/worker.ts
+import { agentTool, bool, defineFacet, int, obj, opt, str, Workspace, WorkspaceId } from "@earendil-works/p4/v1";
+import {
+  answered, chord, defineSignal, defineTool, getThingWith, hook, MAKER_NOTE, makeAsAgents, type SessionObjects,
+  ToolTask, thingTools,
+} from "@earendil-works/p4/v1/worker";
+import { ADD_TOOL, TallyId, TallyKind } from "./contract.ts";
+import { tallyPlugin } from "./plugin.ts";
+
 export default defineFacet((_host, self) => {
   thingTools(self, TallyKind, {
     description: "Tallies: numbers people count up, with goals.",
     tools: ({ here }) => [make(here), read(), add()],
-    hooks: BIG_COUNTS, // the big-count gate, installed with the tools
+    hooks: BIG_COUNTS, // the big-count gate, installed with the tools: [a gate](#i-want-a-gate-on-my-kinds-tool)
   });
 });
 
@@ -1850,7 +1858,11 @@ function make(here: SessionObjects["here"]) {
     description:
       `Makes a tally in your session, or in a place (${WORKSPACE_FROM}), starting at \`start\`. ` +
       `Answers \`{ tally }\`. ${MAKER_NOTE}`,
-    parameters: obj({ workspace: opt(WorkspaceId), name: str({ min: 1, max: 200 }), start: opt(int({ min: 0 })) }),
+    parameters: obj({
+      workspace: opt(WorkspaceId),
+      name: str({ min: 1, max: 200 }),
+      start: opt(int({ min: 0, max: 1_000_000 })),
+    }),
     structuredOutputSchema: obj({ tally: TallyId }),
     execute: async ({ workspace, name, ...input }, _api, context) =>
       answered({
@@ -1924,22 +1936,33 @@ thingHarness(self, TallyKind, (things) => ({
 
 See: target [§6](target-api.md#6-a-kind-and-the-agent-thingtools-acting-and-thingharness-shaping-behind-code-mode).
 
-### I want a hook while my kind is held (a gate)
+### I want a gate on my kind's tool
 
-A part's `hooks` are Durable hooks, in the kind's extension while a thing of the kind is held: a part called with none
-installs none. A `beforeTool` hook passes a call (`undefined`), blocks it (`{ block }`) or parks it
-(`{ sleep: { signals } }`) until an answer comes ([`harness.md`](harness.md) "Hooks while held").
+A gate is a Durable `beforeTool` hook: it passes a call (`undefined`), blocks it (`{ block }`) or parks it
+(`{ sleep: { signals } }`) until an answer comes. An acting kind's gate goes on its tools' declaration (`hooks`) and is
+installed with the tools, whether or not a thing of the kind is held; it matches a call by the tool's installed name
+(`agentTool(Kind.name, verb)`), never the bare verb. (A shaping part's `hooks` differ: they apply only while a thing
+of the kind is held, [`harness.md`](harness.md) "Hooks while held".)
 
 ```ts
-// rc-tally/worker.ts
-      tools: [tallyList(things), ...(writable.length > 0 ? [tallyAdd(writable)] : [])],
-      hooks: BIG_COUNTS,
+// rc-tally/contract.ts
+/** The add tool's installed name (`acme__tally__tally__add`): the big-count gate's key and the transcript card's. */
+export const ADD_TOOL = agentTool(TallyKind.name, "add");
 ```
 ```ts
 // rc-tally/worker.ts
-import { bool, obj } from "@earendil-works/p4/v1";
-import { defineSignal, hook, ToolTask } from "@earendil-works/p4/v1/worker";
+import { bool, defineFacet, obj } from "@earendil-works/p4/v1";
+import { defineSignal, hook, thingTools, ToolTask } from "@earendil-works/p4/v1/worker";
+import { ADD_TOOL, TallyKind } from "./contract.ts";
 import { tallyPlugin } from "./plugin.ts";
+
+export default defineFacet((_host, self) => {
+  thingTools(self, TallyKind, {
+    description: "Tallies: numbers people count up, with goals.",
+    tools: ({ here }) => [make(here), read(), add()],
+    hooks: BIG_COUNTS, // installed with the tools, with no tally held
+  });
+});
 
 /**
  * A person's answer to a big count: whatever shows the question signals the parked call's task with it. Signal names
@@ -1955,7 +1978,7 @@ export const BigCount = defineSignal({
 const BIG_COUNTS = [
   hook(ToolTask, {
     beforeTool: async (call, api, context) => {
-      if (call.name !== agentTool(TallyKind.name, "add") || Number(call.arguments.by) <= 100) return undefined;
+      if (call.name !== ADD_TOOL || Number(call.arguments.by) <= 100) return undefined;
       const key = `${call.arguments.tally}:${call.arguments.by}`; // other arguments, another question
       const answer = await api.readSignal(BigCount, key, context);
       if (answer === undefined) return { sleep: { signals: [BigCount.key(key)] } }; // parked
@@ -1968,7 +1991,8 @@ const BIG_COUNTS = [
 
 - Key the question by the arguments, so a yes never applies to another call; whatever shows the question hands the
   answer to the parked call with Durable's `harness.signal()` and the slot's task id. Who may answer is your plugin's.
-- Order, a gate let go, a throwing hook: [`harness.md`](harness.md) "Hooks while held".
+- Wakes, order and a throwing hook: [`harness.md`](harness.md) "Hooks while held"; this gate stays installed when
+  the last tally goes (it is the tools', not a part's).
 
 Test it: a hook is a function. Take it from the kind's declaration as the worker facet registers it (`KindTools`:
 `entry.hooks[0].handlers`) and call its `beforeTool` with each answer it may read (`rc-tally/test/worker.test.ts`,
@@ -2265,9 +2289,10 @@ with `toolCard`, one per tool name; the card's words come from `describe`, the a
 ```tsx
 // rc-tally/web.tsx
 import { toolCard } from "@earendil-works/p4/v1/web";
+import { ADD_TOOL } from "./contract.ts"; // the add tool's installed name, as nested script calls carry it
 import { messages } from "./messages.ts";
 
-  toolCard(self, agentTool(TallyKind.name, "add"), { // its installed name, as nested script calls carry it
+  toolCard(self, ADD_TOOL, {
     describe: (call) => ({
       label: {
         kind: "edit",
@@ -2482,7 +2507,8 @@ them).
 
 With an agent on a faux model, from any plugin's tests (`/v1/testing` only): `testHarness(t, { plugins }, ctx)` runs
 the session's worker in the test's process, linked to a `testServer` that loads your plugin and `TEST_MODEL_PROVIDER`.
-The agent works in `h.workspace`; what it is given there it holds (`h.held` waits for it). `h.respond` sets the
+The agent works in `h.workspace`, a real session made for it; a shaping kind's things given there are held
+(`h.held` waits for one), an acting kind's never are (a tally or a notebook made there is used at once). `h.respond` sets the
 model's next answers (a `codemode` call runs a script), `h.ask` sends an input and waits for the run, `h.results` and
 `h.sections` read what the model received.
 
@@ -2545,9 +2571,9 @@ it("makes, counts and reads a tally from a script", async () => {
   `beforeRequest` hooks. `ask` waits on the current worker: for work under way across `h.restart`, submit with
   `(await h.harness(ctx)).submit(...)` and wait in the next worker by the submission's id.
 - Close the harness, then the server in a `finally`: a failing close still closes the server.
-- `h.workspace` is a plain workspace made for the agent, not a session workspace (its id is the session's): the
-  server starts no worker of its own for it. A grant changed there reruns the part, as in a session.
-- A script catches a tool that drops `structuredOutput`; a direct tool (`direct: true`) is the model's own tool call
+- `h.workspace` is a real session made for the agent below Pi (its workspace, agent thing and own agents' row, from
+  the session kind's make); the server starts no worker of its own for it. A grant changed there reruns a part.
+- A script's call rejects when a tool with a schema answers without `structuredOutput`; a direct tool (`direct: true`) is the model's own tool call
   (`fauxToolCall(name, args)`).
 - `h.restart(ctx)` stops the worker and starts the next on its store (the conversation resumes; a restart asked while
   one runs joins it); after an edit of your worker facet, `t.apply(ctx)` then `h.reload(ctx)`; `h.close(ctx)` is for

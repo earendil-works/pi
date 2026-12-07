@@ -17,7 +17,7 @@ import {
 	ToolTask,
 	thingTools,
 } from "@earendil-works/p4/v1/worker";
-import { TallyId, TallyKind } from "./contract.ts";
+import { ADD_TOOL, TallyId, TallyKind } from "./contract.ts";
 import { tallyPlugin } from "./plugin.ts";
 
 /** Where a workspace's id comes from, as the make's description says it. */
@@ -106,7 +106,7 @@ export const BigCount = defineSignal({
 const BIG_COUNTS = [
 	hook(ToolTask, {
 		beforeTool: async (call, api, context) => {
-			if (call.name !== agentTool(TallyKind.name, "add") || Number(call.arguments.by) <= 100) return undefined;
+			if (call.name !== ADD_TOOL || Number(call.arguments.by) <= 100) return undefined;
 			const key = `${call.arguments.tally}:${call.arguments.by}`; // other arguments, another question
 			const answer = await api.readSignal(BigCount, key, context);
 			if (answer === undefined) return { sleep: { signals: [BigCount.key(key)] } }; // parked

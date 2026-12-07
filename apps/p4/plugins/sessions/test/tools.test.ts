@@ -174,8 +174,11 @@ describe("the session make", () => {
 		);
 		const project = await place("Project", "editor");
 		const { session } = (await script(
-			`return await tools.p4__sessions__session__make({ workspace: "${project}", name: "Login work", shared: ` +
-				`false });`,
+			`return await tools.p4__sessions__session__make({
+				workspace: "${project}",
+				name: "Login work",
+				shared: false,
+			});`,
 		)) as { session: WorkspaceId };
 		assert.deepEqual(
 			[

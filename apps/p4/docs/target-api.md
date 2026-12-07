@@ -272,9 +272,12 @@ and the things layer's helpers (`thingServer`, `thingPage`, `thingHarness`), whi
   with `:`, which no name holds: `${pollsPlugin.id("grid")}:${workspace}`, never a `.`, which would read as another
   name. **Stays short** what one plugin's own object scopes, or the model sees: ticks, members and events (their
   contract's), table columns and index names (their table's), message keys (their namespace's), summary fields, the
-  segments of a view's piece; and tool names and code-mode namespaces, which model APIs limit to about
-  `[a-zA-Z0-9_-]{1,64}` (`p4__notes__notes__add`, `p4__notes__notes`: a kind's agent form, section 6): the harness reports their clashes; and `ServerCommands` names, which
-  people type (`p4 owner-link`): the registry reports a duplicate.
+  segments of a view's piece; direct tools' names, which model APIs limit to about `[a-zA-Z0-9_-]{1,64}` (`read`,
+  `bash`), and other always-installed tools' `<noun>__<verb>` (`walk__wait`): the harness reports their clashes; and
+  `ServerCommands` names, which people type (`p4 owner-link`): the registry reports a duplicate. A kind's tools and
+  its code-mode namespace are not short: they are the kind's declared name, plugin prefix included, in agent form
+  (`acme__tally__tally__add`, `p4__notes__notes`, section 6). They are behind code mode, never declared to a model
+  API, so no length limit applies.
 - **No registration check.** Nothing checks that a plugin declares only its own plugin name's names: authors make their
   names unique, and a clash surfaces where it does harm, through Chord's "served twice" (a kind, an object, a
   Selection) and the registries' duplicate reports (a view, an app, a mark, a component: the first in plugin order
@@ -766,11 +769,19 @@ A shaping kind's part (`thingHarness`):
 
 ```ts
 // providers/worker.ts (section 7): an interface-wide part, given the model providers the agent holds
-thingHarness(self, ModelProviderV1, (things, { here }) => ({
-  description: "The models this session's agents may use, with each one's provider and id.",
-  providers: things.map(({ thing, ref }) => providerOf(thing, ref)),
-  tools: [models(things)],                         // named `p4__providers__model_provider__models`
-}));
+const tools = [modelsTool(inUse)];                 // built once: an unchanged give installs nothing again
+thingHarness(object, ModelProviderV1, (things, objects) => {
+  const usable = things.filter((held) => held.granted.has("use") && code.value.has(held.kind));
+  inUse.keep(usable);
+  return {
+    description: "The models this session's agents may use, with each one's provider and id.",
+    tools,                                         // `p4__providers__model_provider__models`
+    providers: usable.map((held) => inUse.provider(held)),
+    again: (refresh) => inUse.listen(refresh),
+    effect: async (_h, context) => inUse.attach(objects, context),   // the session's objects, for its effect
+    ready: (context) => inUse.ready(usable, context),
+  };
+});
 ```
 
 - **A kind with no tools of its own** registers with `thingHarness(self, Kind)`, no part (a kind implementing an
@@ -785,8 +796,14 @@ thingHarness(self, ModelProviderV1, (things, { here }) => ({
   session's `Workspace` held as its worker (`here.info`, `here.makes`); `agent`, its agent thing (a session's own
   agents are Editor of their session, so they have `configure` on it, section 9); `given(Kind, thing, ctx)`, which
   resolves once the harness installed a give of `Kind` holding `thing`: `"last"` (in effect), `"not-last"` (a nearer
-  one after it) or `"not-given"` (the bound passed, the holding withdrawn, `ctx` ended). Parts and kind tools are given
-  them only while both references are live.
+  one after it) or `"not-given"` (the bound passed, the holding withdrawn, `ctx` ended).
+- **The pair's transitions** (`plugins/harness/pair.ts`): parts and kind tools are given the objects only while both
+  references are live. One only `loading` (a reload on the server, a link coming back) keeps what is installed for up
+  to `LOADING_MS` (5 s), calling no part, starting no effect and building no tools until it is live; one denied,
+  failed or ended, or loading past the bound, withdraws every part and kind tool at once. A new pair (a hand-over to a
+  new holding) builds the kinds' tools again and ends each effect, which runs again with the new objects, also when
+  the part function and its held list are unchanged. A part that throws gives its kind no part; a kind with tools of
+  its own keeps its declaration's tools.
 - **No tick, not held:** a thing whose kind gives the agents' rung no tick for agents is not in the list (a session made
   private with nothing living there for agents; coding tools hidden in the session).
 - **A grant is checked twice:** `HeldThing.granted` (as published) decides which tools to install; the reference
@@ -934,8 +951,10 @@ session's logins. No `tool_search` is installed.
   nearest coding tools thing doesn't switch off (its `disabled`, read through the agents' Use), marks them `direct:
   true`, and refuses a call once that thing's reference no longer grants Use or switches the tool off (a call already
   running finishes).
-- **Values for scripts:** a tool behind code mode must declare `structuredOutputSchema` and return `structuredOutput`
-  (the type of `HarnessTool` enforces it), so a script gets the tool's answer as a value (`p4__notes__notes__add`: `{ note }`);
+- **Values for scripts:** a tool behind code mode must declare `structuredOutputSchema` (the type of `HarnessTool`
+  requires the schema, not the returned value) and return `structuredOutput` (`answered(value)` gives both); a
+  successful answer without it makes the script's call reject ("Tool … returned no structuredOutput"). So a script
+  gets the tool's answer as a value (`p4__notes__notes__add`: `{ note }`);
   `output` stays the model's text. A tool with no real output schema (an MCP server's tool, a skill's text) declares
   `str()` and returns its text as `structuredOutput` on success; an error result leaves `structuredOutput` out, so the
   script's call rejects with the result's text (with a value, a schema tool's error result resolves, as `bash`'s `{
@@ -1200,7 +1219,8 @@ contract, checked in the types and again at runtime, in the declaration and in e
 ### Interface-wide consumers
 
 - **Worker:** `thingHarness(self, MachineV1, part)` gives one part over the held things of every kind implementing the
-  interface, as `InterfaceHeld<I>[]`: one tool set over all machines, one `models` namespace over every model provider.
+  interface, as `InterfaceHeld<I>[]`: one tool set over all machines, one `p4__providers__model_provider` namespace (its
+  tool `models`) over every model provider.
   Any plugin may register one: one entry per plugin per interface (`p4.things.interface-harness-parts`),
   all applied, a plugin's second for one interface reported. A kind keeps one part per kind. When a kind goes away its
   things leave every part's list.
@@ -1891,7 +1911,7 @@ export const StartLocation = union([
 export const SessionWorkspace = sessionsPlugin.workspace("session", {
   leaf: true,
   agent: true,                                       // its own agent is present in it
-  make: { atLeast: editor },                         // people, and agents with Editor at the parent (ERNDL-1547)
+  make: { atLeast: editor },                         // people, and agents with Editor at the parent
   // What the form may set; a field left out comes from the nearest defaults. location null: a folder of its own.
   input: obj({ shared: opt(bool()), model: opt(ModelChoiceOrNull), location: opt(union([Location, nul()])), opensWith: opt(ViewOrNull) }),
   summary: SessionSummary,                           // what every list shows of a session (below)
@@ -2510,7 +2530,9 @@ tick's reach names roles by name only), so the page names it without loading the
 
 ### A setup agent
 
-`(P, agent:Setup, Admin)` lets Setup's agents see the sessions in P, send to them, make sessions there and manage roles.
+`(P, agent:Setup, Admin)` lets Setup's agents see the sessions in P, make sessions there and manage roles (sending to
+those sessions comes with [ERNDL-726 Agent-to-agent](https://linear.app/earendil/issue/ERNDL-726): Send and Stop are
+people's ticks today).
 Whoever may send to Setup could act through that role, so a row giving `agent:S` a role outside S (at another place,
 or on a thing living elsewhere; a make's maker row too) makes S Private in the same commit, as do moving a thing
 `agent:S` has a row on out of S and a restore bringing such a row back. S stays Private while such a row stands:
@@ -2562,9 +2584,11 @@ keeps the tool for every other call. Example: Leo wants to see each risky `bash`
 and say yes or no from his phone, even an hour later. **Rule:** the base has no approvals machinery. A plugin that wants
 approvals, or a policy, gives the harness Durable hooks: `beforeTool` sees each call and passes it, blocks it, or parks
 it (`sleep`) until an answer comes, and the plugin brings its own way of asking a person and handing the answer back,
-for example a Durable signal the parked call sleeps on. The hooks come from a kind's part (`hooks`, section 6), applied
-only while a thing of the kind is held, or from an always-installed extension (`HarnessPlugins`), in every conversation
-of every session.
+for example a Durable signal the parked call sleeps on. The hooks come from three places: an acting kind's tools'
+declaration (`KindToolsDeclaration.hooks`, section 6), installed with its tools whether or not a thing is held; a
+shaping kind's part (`hooks`, section 6), applied only while a thing of the kind is held; or an always-installed
+extension (`HarnessPlugins`), in every conversation of every session. A gate matches a kind's tool by its installed
+name, `agentTool(Kind.name, verb)` (`acme__tally__tally__add`), never the bare verb.
 
 ```ts
 // approvals/worker.ts: a plugin's gate on risky bash calls (Durable's README, "Gates before a tool runs")
@@ -2715,7 +2739,8 @@ code asks only the few questions it has (a caller's things of a kind or interfac
   Found from the caller's own role rows, never by a walk from Pi: the root is `under` when the caller has a role there,
   else the topmost of their places strictly below it; each root's subtree from the cached lines. Its cost is counted
   in three parts (grants read, subtree lines, path elements); rebuilding only a changed subtree inside a kept root is
-  [ERNDL-1563](https://linear.app/earendil/issue/ERNDL-1563) (planned).
+  [ERNDL-1563 RolePlaces: rebuild only the changed subtree, reach only the views a change touches](https://linear.app/earendil/issue/ERNDL-1563)
+  (planned).
 - **Children and things are separate questions.** A child workspace is listed where it sits, for whoever is present
   in it or on their way to where they are (inert, section 8); a thing where it lives or comes down, for whoever is
   let in on it (and as a bare row for managers).
@@ -3328,12 +3353,13 @@ would get no arguments), and counts in the activity row's generic words, until a
 its tools cards from its page facet:
 
 ```tsx
-// notes/web.tsx
-toolCard(self, agentTool(NotesKind.name, "add"), {   // its installed name, as calls (nested ones too) carry it
-  describe: (call) => ({ label: { kind: "edit", verb: messages.message("cardWrote"),
-    object: call.args.kind === "object" ? String(call.args.value.notebook) : undefined } }),
-  summary: (count) => ({ message: messages.message("cardWroteNotes"), count }),
-  Detail: ({ call }) => <NoteChange call={call} />,
+// rc-tally/web.tsx (the tally recipe): ADD_TOOL = agentTool(TallyKind.name, "add"), the installed name calls carry
+toolCard(self, ADD_TOOL, {
+  describe: (call) => ({ label: { kind: "edit", verb: messages.message("cardCounted"),
+    object: call.args.kind === "object" ? String(call.args.value.tally) : undefined } }),
+  summary: (count) => ({ message: messages.message("cardCountedTimes", count), count }),   // "Counted 3 times"
+  hasResult: (call) => (call.status === "done" ? "after" : false),
+  Result: ({ call }) => <p>{call.output}</p>,
 });
 ```
 

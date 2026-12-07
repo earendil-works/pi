@@ -121,8 +121,11 @@ describe("the coding tools' tools", () => {
 		assert.deepEqual(
 			[
 				await script(
-					`return await tools.p4__tools__coding__switch({ codingTools: "${pis.thing}", tool: "bash", on: false ` +
-						`});`,
+					`return await tools.p4__tools__coding__switch({
+						codingTools: "${pis.thing}",
+						tool: "bash",
+						on: false,
+					});`,
 				),
 				await script('return await tools.p4__tools__coding__make({ disabled: ["bash"] });'),
 			],
@@ -148,8 +151,11 @@ describe("the coding tools' tools", () => {
 		assert.deepEqual(await offered(), ["edit", "read", "write"]);
 		assert.deepEqual(
 			await script(
-				`return await tools.p4__tools__coding__switch({ codingTools: "${made.codingTools}", tool: "bash", on: ` +
-					`true });`,
+				`return await tools.p4__tools__coding__switch({
+					codingTools: "${made.codingTools}",
+					tool: "bash",
+					on: true,
+				});`,
 			),
 			{ disabled: [] },
 		);
@@ -383,10 +389,14 @@ describe("the coding tools make's faults mid-call", () => {
 		}
 	});
 
-	// The harness's wait ends with its context (`not-given`): harness/test/agent-parts.test.ts "answers not-given at
-	// the bound, on a withdrawal and at its context's end". A call aborted with its generation ends aborted, whatever
-	// its tool answers then: Durable's harness-view-run.test.ts "ends a call that never runs through its own task, and
-	// a tool aborted with its generation". The tool's own part: the wait gets the call's signal, after its one make.
+	// This case pins the tool's own part: it waits on the call's signal, after its one make, and answers the committed
+	// id when the wait ends. Around it:
+	// - the harness's `given` answers `not-given` when its context ends: harness/test/agent-parts.test.ts "answers
+	//   not-given at the bound, on a withdrawal and at its context's end";
+	// - Durable ends a generation's run aborted with a tool that rejects on its signal (`aborted(signal)`):
+	//   harness-view-run.test.ts "ends a call that never runs through its own task, and a tool aborted with its
+	//   generation". That a tool resolving after the abort (this make's `not-yet`) ends the run aborted too is not
+	//   pinned there.
 	it("waits for the give on the call's own signal after its one make; a Stop ends that wait", async () => {
 		const stop = new AbortController();
 		const entered: { thing: string; made: string[]; signal: AbortSignal | undefined }[] = [];

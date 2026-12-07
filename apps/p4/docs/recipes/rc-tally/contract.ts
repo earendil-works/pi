@@ -3,7 +3,7 @@
 // adds and includes Read; Edit (people) sets the goal and includes Read. A new link starts with Count for everyone and
 // the agents; a share's guests read. Also the last count a person saw (a rising mark) and a note entry kind for
 // transcripts. Data only: every facet imports it.
-import { editor, type IdOf, int, method, obj, opt, participant, str, viewer } from "@earendil-works/p4/v1";
+import { agentTool, editor, type IdOf, int, method, obj, opt, participant, str, viewer } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 import { tallyPlugin } from "./plugin.ts";
 
@@ -33,6 +33,9 @@ export const TallyKind = tallyPlugin.thing("tally", {
 	},
 	input: obj({ start: opt(int({ min: 0, max: 1_000_000 })) }),
 });
+
+/** The add tool's installed name (`acme__tally__tally__add`): the big-count gate's key and the transcript card's. */
+export const ADD_TOOL = agentTool(TallyKind.name, "add");
 
 /** A tally's id. */
 export type TallyId = IdOf<typeof TallyKind>;
