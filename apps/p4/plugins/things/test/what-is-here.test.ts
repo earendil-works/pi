@@ -389,16 +389,24 @@ describe("What is here's parts under the round-1 review's traces", { skip: BROWS
 			}
 		});
 
-		it(`a Defaults here the reader only manages applies, unreadable: no part to open, no prefill (${width})`, async () => {
+		it(`a Defaults here the reader only manages is not the one in effect; its Use the one above again stays (${width})`, async () => {
 			const w = await pageWorld({ viewport });
 			try {
 				const local = await makeDefaults(w, "local");
 				await w.role(w.party, "none", { thing: local });
 				await w.probe("what");
-				await w.shows(`[data-things-applies="${DEFAULTS}"] [data-things-applies-thing="${local}"]`);
-				// It applies here (its management stays: Use the one above again), but there is nothing to read.
-				assert.ok(await w.gone(`[data-things-applies="${DEFAULTS}"] [data-things-disclose]`));
+				// The one in effect is the readable one from above (Pi's), named, its part on demand; the bare one isn't named.
+				await w.shows(`${defaultsFrom("above")} [data-things-disclose]`);
+				assert.ok(await w.gone(`[data-things-applies-thing="${local}"]`));
+				// The one here keeps its management: Use the one above again removes it.
 				await w.shows(`[data-things-use-above="${DEFAULTS}"]`);
+				assert.ok(await w.gone(`[data-things-override="${DEFAULTS}"]`), "one is here already");
+				await w.page.browser.click(`[data-things-use-above="${DEFAULTS}"]`);
+				await confirm(w);
+				await eventually(
+					() => w.store(async (store, ctx) => (await store.things.one.page({ thing: local }, 1, ctx)).items),
+					(items) => items.length === 0,
+				);
 			} finally {
 				await w.close();
 			}

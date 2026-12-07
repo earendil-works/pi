@@ -548,6 +548,20 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: APP,
 		fails: "the coding app fills the main area",
 	},
+	{
+		rule: "the project's make form sends the model it shows, never leaves it to the server's nearest defaults",
+		file: `${C}/project-make.tsx`,
+		find: "\t\t\t\t\tmodel: shownModel,\n",
+		replace: "\t\t\t\t\t...(model === undefined ? {} : { model }),\n",
+		tests: [`${C}/test/project-make.test.ts`],
+	},
+	{
+		rule: "the project's make form holds Make until the nearest readable defaults are known",
+		file: `${C}/project-make.tsx`,
+		find: 'const ready = folder.startsWith("/") && known && !blocked;',
+		replace: 'const ready = folder.startsWith("/") && !blocked;',
+		tests: [`${C}/test/project-make.test.ts`],
+	},
 ];
 
 await mutate(MUTATIONS);

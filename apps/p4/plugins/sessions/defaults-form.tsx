@@ -59,10 +59,16 @@ export function DefaultsMake({ overrides, ...props }: MakeProps<{ readonly defau
 	return overrides === undefined ? <FromNearest {...props} /> : <FromThing {...props} thing={overrides} />;
 }
 
-/** The make form starting from the nearest defaults (else the empty ones). */
+/**
+ * The make form starting from the nearest defaults (else the empty ones): their first value known is the form's start
+ * and stays, also while the nearest change under the open sheet (another page's Defaults made here, which refuses this
+ * make), so the form never leaves under the person's pointer and Make shows the refusal.
+ */
 function FromNearest(props: MakeProps<{ readonly defaults: SessionDefaults }>) {
 	const { defaults, known } = useNearestDefaults(props.workspace);
-	return known ? <MakeForm {...props} value={defaults ?? NEW_DEFAULTS} /> : null;
+	const [start, setStart] = useState<SessionDefaults>();
+	if (start === undefined && known) setStart(defaults ?? NEW_DEFAULTS);
+	return start === undefined ? null : <MakeForm {...props} value={start} />;
 }
 
 /**

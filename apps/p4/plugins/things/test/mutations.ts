@@ -1371,8 +1371,8 @@ const MAKING_4A: readonly Mutation[] = [
 	{
 		rule: "4a overrideStateOf: the one in effect is the last row not hidden here",
 		file: `${T}/override-state.ts`,
-		find: "const inEffect = own.findLast((row) => !row.hidden);",
-		replace: "const inEffect = own.at(-1);",
+		find: "const applies = (row: ThingListRow) => row.letIn && !row.hidden;",
+		replace: "const applies = (row: ThingListRow) => row.letIn;",
 		tests: [`${T}/test/override-state.test.ts`],
 	},
 	{
@@ -1481,6 +1481,13 @@ const MAKING_4A: readonly Mutation[] = [
 		tests: ["plugins/sessions/test/defaults-form.test.ts"],
 	},
 	{
+		rule: "4a DefaultsMake keeps its first start from the nearest defaults while new nearest ones come",
+		file: "plugins/sessions/defaults-form.tsx",
+		find: "return start === undefined ? null : <MakeForm {...props} value={start} />;",
+		replace: "return known ? <MakeForm {...props} value={defaults ?? NEW_DEFAULTS} /> : null;",
+		tests: [`${T}/test/make-sheet.test.ts`],
+	},
+	{
 		rule: "one make at a time from a sheet",
 		file: `${T}/add-thing.tsx`,
 		find: 'const blocked = make === undefined || name.trim() === "" || action.pending || madeAlready;',
@@ -1523,10 +1530,10 @@ const MAKING_4A: readonly Mutation[] = [
 		tests: [`${T}/test/what-is-here.test.ts`],
 	},
 	{
-		rule: "4a overrideStateOf: a managed row the reader can't read prefills nothing",
+		rule: "4a overrideStateOf: a row the reader only manages is never the one in effect (it prefills nothing)",
 		file: `${T}/override-state.ts`,
-		find: "inEffect.from === null || !inEffect.letIn ? undefined",
-		replace: "inEffect.from === null ? undefined",
+		find: "const applies = (row: ThingListRow) => row.letIn && !row.hidden;",
+		replace: "const applies = (row: ThingListRow) => !row.hidden;",
 		tests: [`${T}/test/override-state.test.ts`],
 	},
 	{

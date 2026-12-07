@@ -1,7 +1,8 @@
-// An override kind at a place (`override-state.ts`): in effect here, from above, or none; the one in effect from above
-// as what a make here starts from (never a hidden one: a quiet place starts from the kind's defaults); the hidden ones with Show for a Hide holder; Override here
-// by `makes`; Use the one above again only for one here that isn't fixed, with Move; what applies once the one here
-// goes.
+// An override kind at a place (`override-state.ts`): in effect here, from above, or none, only ever a row the reader is
+// let in on (one they only manage keeps its management: Use the one above again on the one here); the one in effect
+// from above as what a make here starts from (never a hidden one: a quiet place starts from the kind's defaults); the
+// hidden ones with Show for a Hide holder; Override here by `makes`; Use the one above again only for one here that
+// isn't fixed, with Move; what applies once the one here goes.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -89,6 +90,28 @@ describe("an override kind at a place", () => {
 		const state = overrideStateOf([{ ...pi, hidden: true }, here], DEFAULTS, [], ALL);
 		assert.equal(state.after, undefined);
 		assert.equal(state.hiddenAbove.length, 1);
+	});
+
+	it("one here the reader only manages: the readable one from above applies; the one here keeps Use the one above again", () => {
+		const bare = row("d-bare", null, { letIn: false });
+		const state = overrideStateOf([pi, webshop, bare], DEFAULTS, [], ALL);
+		assert.equal(state.inEffect, webshop, "a managed row is never the one in effect");
+		assert.equal(state.here, false);
+		assert.equal(state.mine, bare);
+		assert.equal(state.useAbove, true);
+		assert.equal(state.changeHere, false, "one is here already");
+		assert.equal(state.after, webshop);
+	});
+
+	it("one from above the reader only manages: the nearest readable one applies, prefills and follows", () => {
+		const bare = row("d-bare", "webshop", { letIn: false });
+		const state = overrideStateOf([pi, bare], DEFAULTS, [DEFAULTS], ALL);
+		assert.equal(state.inEffect, pi);
+		assert.equal(state.overrides, pi.thing);
+		assert.equal(state.after, pi);
+		const alone = overrideStateOf([bare], DEFAULTS, [DEFAULTS], ALL);
+		assert.equal(alone.inEffect, undefined);
+		assert.equal(alone.overrides, undefined, "nothing readable: the kind's defaults");
 	});
 
 	it("none anywhere: none in effect, nothing to start from; Override here only with the kind in makes", () => {

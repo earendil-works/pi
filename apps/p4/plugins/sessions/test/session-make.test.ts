@@ -1,13 +1,17 @@
 // The session kind's make form (`session-make.tsx`) through the add sheet, in a browser, on the real store, at both
 // widths: the first-login sign-in's own submit sends only its answer (its sheet sits outside the session's form); the
-// first-login ask while no model reaches a new session there; the model left out untouched; Private prefilled from the
-// nearest defaults' `shared` (Pi's: shared, so unticked) and, ticked, the session made Private in its one commit (the
-// making table's row 26), left out untouched. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// first-login ask while no model reaches a new session there; Private prefilled from the nearest readable defaults'
+// `shared` (Pi's: shared, so unticked) and, ticked, the session made Private in its one commit (the making table's row
+// 26); untouched, what it shows is sent, also where the server's nearest defaults are unreadable to the person, and Make
+// waits while the nearest readable defaults are listed but not read yet. Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
+import { type ModelChoice, SessionDefaultsKind, type WorkspaceId } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
+import { BY } from "../../things/test/kind-server.ts";
 import {
 	gatedFrames,
 	gateFrames,
@@ -33,9 +37,71 @@ async function sessions(w: PageWorld): Promise<readonly (boolean | undefined)[]>
 	);
 }
 
+/** A model no new session's agents are offered anywhere: a make that starts with it is refused. */
+const NOT_OFFERED = { provider: "no-such-provider", model: "no-such-model", thinking: "off" } as ModelChoice;
+
+/** Session defaults made in `workspace` as the store, sharing new sessions or not, with `model` (none unless given). */
+function makeDefaults(
+	w: PageWorld,
+	workspace: WorkspaceId,
+	name: string,
+	shared: boolean,
+	model: ModelChoice | null = null,
+) {
+	const defaults = { model, shared, location: null, opensWith: null };
+	return w.store((store, ctx) =>
+		store.make({ kind: SessionDefaultsKind.name, workspace, name, by: BY, input: { defaults } }, ctx),
+	);
+}
+
 describe("the session's make form", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		const width = viewport.phone ? "phone" : "desktop";
+		it(`sends the privacy it shows, also where the nearest defaults are ones the person can't read (${width})`, async () => {
+			const w = await pageWorld({ viewport });
+			try {
+				const { browser } = w.page;
+				// Nested's own defaults share new sessions with a model nobody is offered, but this Editor can't read them (a
+				// None row on them): a make leaving either to the server would be shared, or refused for the model.
+				const nested = await w.workspace("Nested", w.team);
+				const unreadable = await makeDefaults(w, nested, "Managed only", true, NOT_OFFERED);
+				await w.role(w.party, "none", { workspace: nested, thing: unreadable });
+				await w.recordFrames();
+				await w.probe("add-start", { w: nested, start: SESSION });
+				// The nearest the person reads are Pi's: shared, so Private unticked.
+				await w.shows('[data-things-private-choice][aria-checked="false"]');
+				await w.shows("[data-sessions-make-go]:not([disabled])");
+				// Team's readable defaults, keeping sessions Private, come while the page's read of them is held back.
+				await gateFrames(w.page, "");
+				const readable = await makeDefaults(w, w.team, "Readable", false);
+				try {
+					await eventually(
+						() => heldFrames(w.page),
+						(frames) => frames.some((frame) => frame.kind === "hold" && frame.params.includes(readable)),
+					);
+					// Listed, not read yet: Make waits for what the form will show.
+					await w.shows("[data-sessions-make-go][disabled]");
+				} finally {
+					await releaseFrames(w.page);
+				}
+				await w.shows('[data-things-private-choice][aria-checked="true"]');
+				await w.shows("[data-sessions-make-go]:not([disabled])");
+				await browser.click("[data-sessions-make-go]");
+				await browser.wait(
+					`document.querySelector("[data-added]").textContent !== "" || document.querySelector("[data-things-error]") !== null`,
+				);
+				assert.ok(await w.gone("[data-things-error]"), "made with the model shown (none), not refused for another");
+				const made = await browser.text("[data-added]");
+				const [line] = await w.store(
+					async (store, ctx) =>
+						(await store.workspaces.one.page({ workspace: ids.workspace(made) }, 1, ctx)).items,
+				);
+				assert.equal(line?.private, true, "Private as shown");
+			} finally {
+				await w.close();
+			}
+		});
+
 		it(`the first-login sign-in's submit sends only its answer, never the session's make (${width})`, async () => {
 			const w = await pageWorld({ viewport });
 			try {
@@ -82,7 +148,7 @@ describe("the session's make form", { skip: BROWSER_SKIP }, () => {
 				await browser.click("[data-sessions-make-go]");
 				await browser.wait(`document.querySelector("[data-added]").textContent !== ""`);
 				assert.deepEqual(await sessions(w), [true]);
-				// Untouched, Private is left out: the nearest defaults' (shared).
+				// Untouched, Private shows the nearest readable defaults' (shared), and that is what is sent.
 				await browser.click("[data-open-dialog]");
 				await w.shows("[data-sessions-make-go]:not([disabled])");
 				await browser.click("[data-sessions-make-go]");

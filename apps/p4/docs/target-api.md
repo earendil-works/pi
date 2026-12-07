@@ -3165,10 +3165,11 @@ one it overrides (`MakeProps.overrides`), so a place turning one more tool off k
 
 Each built-in kind or workspace kind with an input to ask has its own make form (`Make`, given `MakeProps`, section 5),
 drawn by the add sheet: the session's (`SessionMake`, the sessions plugin: name, model prefilled from the nearest
-defaults, Private prefilled from their `shared`, the first-login ask), a project's (`ProjectMake`: name, folder, model,
-machine, Private), a plain workspace's (`PlainMake`: name, Private, Start with), the session defaults'
-(`DefaultsMake`: from the thing it overrides, else the nearest defaults, else empty), a model provider's (its
-sign-in), coding tools' (its switches).
+defaults the person reads, Private prefilled from their `shared`, both sent as shown, never left to the server's
+nearest defaults, which may be ones the person can't read; Make waits until those defaults are known; the first-login
+ask), a project's (`ProjectMake`: name, folder, model as the session's, machine, Private), a plain workspace's
+(`PlainMake`: name, Private, Start with), the session defaults' (`DefaultsMake`: from the thing it overrides, else the
+nearest defaults, else empty), a model provider's (its sign-in), coding tools' (its switches).
 
 ### Tool cards
 

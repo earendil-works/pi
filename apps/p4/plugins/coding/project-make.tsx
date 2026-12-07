@@ -1,9 +1,10 @@
 // The project's make form (`ProjectMake`, ERNDL-1275; `MakeProps`): its folder (a full path, required), the model its
-// sessions start with (prefilled from the nearest defaults; left untouched it is left out and the server copies it)
-// and the machine (this device's unless the reader picks another they may use; the pick is kept as made, also when its
-// row goes from the live list: it shows as no longer available and the make, checking the machine rule, refuses it,
-// never a silent switch to this device), and Private (people from above never see it: one commit). The sheet's name
-// field comes first and its Make submits; the sheet makes the project with the input.
+// sessions start with (prefilled from the nearest defaults the person reads and sent as shown, never left to the
+// server's nearest defaults, which may be ones the person can't read; Make waits until those are known), the machine
+// (this device's unless the reader picks another they may use; the pick is kept as made, also when its row goes from
+// the live list: it shows as no longer available and the make, checking the machine rule, refuses it, never a silent
+// switch to this device), and Private (people from above never see it: one commit). The sheet's name field comes first
+// and its Make submits; the sheet makes the project with the input.
 
 import { Button, Dropdown, Field, Fieldset, Input, Stack } from "@earendil-works/elanor-react";
 import type { FolderPath, MachineId, ModelChoice } from "@earendil-works/p4/v1";
@@ -31,9 +32,11 @@ export function ProjectMake({ workspace, name, submit, blocked, onReady }: MakeP
 	const { t } = useMessages(messages);
 	const models = useNewSessionModels(workspace);
 	const machines = useMachines(workspace);
-	const { defaults } = useNearestDefaults(workspace);
+	const { defaults, known } = useNearestDefaults(workspace);
 	const [folder, setFolder] = useState("");
-	const [model, setModel] = useState<ModelChoice | undefined>(undefined);
+	// Untouched, it shows the nearest readable defaults' model, and that is what is sent.
+	const [model, setModel] = useState<ModelChoice | null | undefined>(undefined);
+	const shownModel = model === undefined ? (defaults?.model ?? null) : model;
 	// None: this device.
 	const [picked, setPicked] = useState<Picked | undefined>(undefined);
 	const [priv, setPrivate] = useState(false);
@@ -50,7 +53,7 @@ export function ProjectMake({ workspace, name, submit, blocked, onReady }: MakeP
 		const row = usable.find((each) => each.machine === value);
 		if (row !== undefined) setPicked({ machine: row.machine, name: row.name });
 	};
-	const ready = folder.startsWith("/") && !blocked;
+	const ready = folder.startsWith("/") && known && !blocked;
 	return (
 		<form
 			data-coding-project-make=""
@@ -60,7 +63,7 @@ export function ProjectMake({ workspace, name, submit, blocked, onReady }: MakeP
 				onReady({
 					// The person's text, a full path: `ProjectInput`'s schema checks it again at the make.
 					folder: folder as FolderPath,
-					...(model === undefined ? {} : { model }),
+					model: shownModel,
 					...(picked === undefined ? {} : { machine: picked.machine }),
 					...(priv ? { private: true } : {}),
 				});
@@ -80,7 +83,7 @@ export function ProjectMake({ workspace, name, submit, blocked, onReady }: MakeP
 				</Field.Root>
 				<Fieldset.Root>
 					<Fieldset.Legend>{t("model")}</Fieldset.Legend>
-					<ModelPicker models={models} onChange={setModel} value={model ?? defaults?.model ?? null} />
+					<ModelPicker models={models} onChange={setModel} value={shownModel} />
 				</Fieldset.Root>
 				<Dropdown.Root items={items} onValueChange={pick} value={picked?.machine ?? THIS_DEVICE}>
 					<Dropdown.Label>{t("machine")}</Dropdown.Label>

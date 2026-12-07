@@ -6,11 +6,12 @@
 //   (a bare row its Settings face, `ThingRow`), and its disclosure shows its Rename (with Rename), Remove (with Move,
 //   not on a fixed thing; a confirm: removing deletes) and its kind's Settings part, held only while open; "+ New".
 // - Applies here: one entry per `override` kind with a thing reaching the place or offered by `makes` here
-//   (`overrideStateOf`, the rule set the coding app's sheet shares): the one in effect (here: editable; from above:
-//   read-only; its part on demand, and none for a row the reader only manages) with Override here (the kind's make form
-//   starting from it), or Use the one above again (a confirm naming whose apply after; it deletes the one the person
-//   confirmed, or nothing if that one went meanwhile), or with none in effect "None applies here" and Make one here, the
-//   hidden ones from above each with Show for a Hide holder (a shown one has no Hide: Override here instead).
+//   (`overrideStateOf`, the rule set the coding app's sheet and "+ New" share): the one in effect, one the reader is let
+//   in on (here: editable; from above: read-only; its part on demand) with Override here (the kind's make form starting
+//   from it), or, for one here (also one the reader only manages, which is never the one in effect), Use the one above
+//   again (a confirm naming whose apply after; it deletes the one the person confirmed, or nothing if that one went
+//   meanwhile), or with none in effect "None applies here" and Make one here, the hidden ones from above each with Show
+//   for a Hide holder (a shown one has no Hide: Override here instead).
 // - "<Kind> here" per one-per-place kind (`onePerPlace`, they add up: every one on the path applies): the one here
 //   (editable) or Add one here, then the ones from above, read-only, each with Hide (the hidden ones folded, with Show).
 // - From above: the additive things coming down, each with Hide for a Hide holder, the hidden ones folded; the
@@ -392,17 +393,15 @@ function OverrideEntry({
 						<Stack align="center" direction="row" gap="small" wrap="wrap">
 							<Text data-things-applies-thing={inEffect.thing}>{place.nameOf(inEffect)}</Text>
 							<FromLabel from={inEffect.from} />
-							{inEffect.letIn ? (
-								<DiscloseButton
-									name={place.nameOf(inEffect)}
-									narrow={place.narrow}
-									onToggle={setShown}
-									open={shown}
-									thing={inEffect.thing}
-								/>
-							) : null}
+							<DiscloseButton
+								name={place.nameOf(inEffect)}
+								narrow={place.narrow}
+								onToggle={setShown}
+								open={shown}
+								thing={inEffect.thing}
+							/>
 						</Stack>
-						{shown && inEffect.letIn ? (
+						{shown ? (
 							// Held only while open: a workspace's Settings opens without the things' parts.
 							<div data-things-disclosed={inEffect.thing}>
 								<ThingPart

@@ -515,9 +515,30 @@ const MUTATIONS: readonly Mutation[] = [
 		rule: "the first-login ask's sheet is outside the session's form: its submit makes no session",
 		file: `${S}/session-make.tsx`,
 		// The ask moved inside the form: its sign-in's submit reaches the session's form.
-		find: '\t\t\t<FirstLogin workspace={workspace} />\n\t\t\t<form\n\t\t\t\tonSubmit={(event) => {\n\t\t\t\t\tevent.preventDefault();\n\t\t\t\t\tif (blocked) return;\n\t\t\t\t\tonReady({\n\t\t\t\t\t\t...(model === undefined ? {} : { model }),\n\t\t\t\t\t\t...(priv === undefined ? {} : { shared: !priv }),\n\t\t\t\t\t});\n\t\t\t\t}}\n\t\t\t>\n\t\t\t\t<Stack gap="small">\n',
+		find: '\t\t\t<FirstLogin workspace={workspace} />\n\t\t\t<form\n\t\t\t\tonSubmit={(event) => {\n\t\t\t\t\tevent.preventDefault();\n\t\t\t\t\tif (held) return;\n\t\t\t\t\tonReady({ model: shownModel, shared: !shownPrivate });\n\t\t\t\t}}\n\t\t\t>\n\t\t\t\t<Stack gap="small">\n',
 		replace:
-			'\t\t\t<form\n\t\t\t\tonSubmit={(event) => {\n\t\t\t\t\tevent.preventDefault();\n\t\t\t\t\tif (blocked) return;\n\t\t\t\t\tonReady({\n\t\t\t\t\t\t...(model === undefined ? {} : { model }),\n\t\t\t\t\t\t...(priv === undefined ? {} : { shared: !priv }),\n\t\t\t\t\t});\n\t\t\t\t}}\n\t\t\t>\n\t\t\t\t<Stack gap="small">\n\t\t\t\t\t<FirstLogin workspace={workspace} />\n',
+			'\t\t\t<form\n\t\t\t\tonSubmit={(event) => {\n\t\t\t\t\tevent.preventDefault();\n\t\t\t\t\tif (held) return;\n\t\t\t\t\tonReady({ model: shownModel, shared: !shownPrivate });\n\t\t\t\t}}\n\t\t\t>\n\t\t\t\t<Stack gap="small">\n\t\t\t\t\t<FirstLogin workspace={workspace} />\n',
+		tests: MAKE_FORMS,
+	},
+	{
+		rule: "the session's make form sends the privacy it shows, never leaves it to the server's nearest defaults",
+		file: `${S}/session-make.tsx`,
+		find: "onReady({ model: shownModel, shared: !shownPrivate });",
+		replace: "onReady({ model: shownModel, ...(priv === undefined ? {} : { shared: !priv }) });",
+		tests: MAKE_FORMS,
+	},
+	{
+		rule: "the session's make form sends the model it shows, never leaves it to the server's nearest defaults",
+		file: `${S}/session-make.tsx`,
+		find: "onReady({ model: shownModel, shared: !shownPrivate });",
+		replace: "onReady({ ...(model === undefined ? {} : { model }), shared: !shownPrivate });",
+		tests: MAKE_FORMS,
+	},
+	{
+		rule: "the session's make form holds Make until the nearest readable defaults are known",
+		file: `${S}/session-make.tsx`,
+		find: "const held = blocked || !known;",
+		replace: "const held = blocked;",
 		tests: MAKE_FORMS,
 	},
 ];
