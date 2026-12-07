@@ -67,7 +67,7 @@ import { sessionCodemode, workerSandbox } from "./codemode.ts";
 import { effectsOf } from "./effects.ts";
 import { follow } from "./follow.ts";
 import { messages } from "./messages.ts";
-import { AppliedHolding } from "./pair.ts";
+import { AppliedHolding, LOADING_MS } from "./pair.ts";
 import { harnessPlugin } from "./plugin.ts";
 import { SENDERS } from "./senders.ts";
 import { ConversationSettings } from "./settings.ts";
@@ -452,7 +452,7 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 			},
 			context,
 		);
-		const applied = new AppliedHolding(sources.paired, context);
+		const applied = new AppliedHolding(sources.paired, context, LOADING_MS);
 		// The root conversation exists from the first open on: the transcript and the reporter follow it.
 		await durable.root(context);
 		return { durable, parts, applied, settings, cancel };

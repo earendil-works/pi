@@ -78,7 +78,7 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import { collected, eventually, within } from "../../../test/until.ts";
 import runnerWorker from "../../runner/worker.ts";
-import { AppliedHolding } from "../pair.ts";
+import { AppliedHolding, LOADING_MS } from "../pair.ts";
 import { READY_MS } from "../runtime.ts";
 import { ConversationSettings } from "../settings.ts";
 import {
@@ -3097,7 +3097,7 @@ describe("the pair across a hand-over (Unit A review r1547a)", () => {
 	it("stops following a pair whose watches still attach when it closes: no rejection, nothing told (Astra 2)", async () => {
 		world = await harnessWorld(context, { holding: holdingOf({}), settings: SETTINGS });
 		let told = 0;
-		const applied = new AppliedHolding(() => void told++, context);
+		const applied = new AppliedHolding(() => void told++, context, LOADING_MS);
 		assert.ok(applied.choose({ ...world.pair!, things: new Map() }) !== undefined);
 		applied.close();
 		await new Promise((resolve) => setImmediate(resolve));
@@ -3164,5 +3164,92 @@ describe("the pair across a hand-over (Unit A review r1547a)", () => {
 		const own = { kind: "system", as: "own-agents" } as const;
 		await things.setRole({ workspace: world.session, party, role: "editor", source: own, by: own }, context);
 		assert.equal(await settled(harness, await submitting), "done");
+	});
+});
+
+describe("a pair only loading keeps its give, for a bounded time (D909)", () => {
+	const Waits = testNames.thing("waits", { version: 1, ticks: {}, input: obj({}) });
+
+	/**
+	 * A world whose `wait_loading` tool returns once `here` is `loading`, with the extensions installed at that moment
+	 * (what the run's next request is built from).
+	 */
+	const loadingWorld = async () => {
+		const whileLoading: string[][] = [];
+		let entered = Promise.withResolvers<void>();
+		const tool = defineTool({
+			name: "wait_loading",
+			direct: true,
+			description: "Waits until the session's workspace is loading.",
+			parameters: obj({}),
+			execute: async (_args, _api, ctx) => {
+				entered.resolve();
+				await until(world!.pair!.here.state, (state) => state.kind === "loading", ctx);
+				whileLoading.push((await extensions(await world!.harness(ctx))).map(({ name }) => name));
+				return { output: [{ type: "text", text: "loading" }] };
+			},
+		});
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Waits.name]: [] }),
+			settings: SETTINGS,
+			facets: [partFacet("test.waits", Waits, () => ({ tools: [tool] }))],
+		});
+		return {
+			harness: await world.harness(context),
+			whileLoading,
+			entered: () => entered.promise,
+			run: async (requestId: string) => {
+				entered = Promise.withResolvers<void>();
+				FAUX.setResponses([
+					fauxAssistantMessage([fauxToolCall("wait_loading", {})], { stopReason: "toolUse" }),
+					fauxAssistantMessage([fauxText("done")]),
+				]);
+				return world!
+					.harness(context)
+					.then((harness) => harness.submit(undefined, { text: "go", requestId, author: SENDER }, context));
+			},
+		};
+	};
+
+	it("keeps a running request's model and tools while the things plugin's reload has the pair loading", async () => {
+		const w = await loadingWorld();
+		const id = await w.run("r-reload");
+		await w.entered();
+		// The things plugin reloads on the server: `here` goes `loading`, the tool returns, the next request follows.
+		const reloading = world!.sessions!.n.world.reload("p4.things", context);
+		assert.equal(await settled(w.harness, id), "done", "the run's next request had its model");
+		await reloading;
+		assert.ok(
+			[Waits.name, ModelProviderKind.name].every((name) => w.whileLoading[0]!.includes(name)),
+			"its tools and its model provider stayed while the pair was loading",
+		);
+	});
+
+	it("withdraws once the pair stays loading past the bound", async () => {
+		const w = await loadingWorld();
+		const installed = async () => (await extensions(w.harness)).some(({ name }) => name === Waits.name);
+		await eventually(installed, (has) => has);
+		world!.disconnect();
+		await until(world!.pair!.here.state, (state) => state.kind === "loading", within("the pair loading", context));
+		assert.equal(await installed(), true, "kept while only loading");
+		const since = performance.now();
+		await eventually(installed, (has) => !has);
+		assert.ok(performance.now() - since >= LOADING_MS - 100, "withdrawn at the bound, not before");
+	});
+
+	it("withdraws at once when a reference of the pair is denied, the bound not waited for", async () => {
+		const w = await loadingWorld();
+		const installed = async () => (await extensions(w.harness)).some(({ name }) => name === Waits.name);
+		await eventually(installed, (has) => has);
+		const party = { kind: "agent", session: world!.session } as const;
+		await world!.sessions!.n.things.unsetRole({ workspace: world!.session, party }, context);
+		await until(
+			world!.pair!.here.state,
+			(state) => state.kind !== "live" && state.kind !== "loading",
+			within("the workspace denied", context),
+		);
+		const since = performance.now();
+		await eventually(installed, (has) => !has);
+		assert.ok(performance.now() - since < LOADING_MS, "not held for the loading bound");
 	});
 });

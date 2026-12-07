@@ -50,7 +50,7 @@ import {
 import { GivenWaits } from "./given-waits.ts";
 import { installedTool } from "./installed-tool.ts";
 import { Installs, type Own } from "./installs.ts";
-import { pairLive } from "./pair.ts";
+import { pairState } from "./pair.ts";
 import { type ToolNaming, toolNameRefusal, verbRefusal } from "./tool-names.ts";
 import { Completion } from "./waits.ts";
 
@@ -134,6 +134,8 @@ type Built = {
 	readonly hooks: Extension["hooks"];
 	readonly tasks: HarnessPart["tasks"];
 	readonly result: HarnessPart;
+	/** Whether a tool of it is behind code mode (its namespace groups them): found once, when the tools are built. */
+	readonly codeMode: boolean;
 };
 
 /**
@@ -371,13 +373,13 @@ export class AgentParts {
 	}
 
 	/**
-	 * Applies until the parts were given what they are to be given and no slot asks again. A holding whose pair is no
-	 * longer live (the harness hears of it a moment later) is withdrawn first: no part is called through `again`, and no
-	 * effect started, with a pair that isn't live.
+	 * Applies until the parts were given what they are to be given and no slot asks again. A holding whose pair is gone
+	 * (denied, failed or ended: the harness hears of it a moment later) is withdrawn first: no part is called through
+	 * `again`, and no effect started, with such a pair. A pair only loading is the harness's to bound (`pair.ts`).
 	 */
 	#settle(): void {
 		if (this.#applying || this.#closed) return;
-		if (this.#inputs !== undefined && !pairLive(this.#inputs.holding)) this.#inputs = undefined;
+		if (this.#inputs !== undefined && pairState(this.#inputs.holding) === "gone") this.#inputs = undefined;
 		this.#applying = true;
 		try {
 			while (this.#inputs !== this.#applied || this.#stale.size > 0) this.#applyOnce();
@@ -541,7 +543,11 @@ export class AgentParts {
 		const built: Built =
 			!fresh && !declared && given.built !== undefined
 				? { ...given.built, namespace }
-				: this.#built(kind, given, entry, namespace, wanted);
+				: this.#built(kind, given, entry, namespace);
+		// Reported once the namespace's source is known (a kind's slot, or an interface slot whose owner is).
+		const settled = wanted.slot.kind === "kind" || wanted.slot.owner !== undefined;
+		if (settled && namespace === undefined && built.codeMode)
+			this.#report(kind, "namespace", new Error("tools behind code mode with no namespace (no description)"));
 		const kept = given.extension !== undefined && given.built !== undefined && sameBuilt(given.built, built);
 		if (!kept) {
 			given.built = built;
@@ -555,25 +561,16 @@ export class AgentParts {
 
 	/**
 	 * What `given`'s extension is built from: `namespace`, its part's checked tools then its kind's (`entry`'s, built once
-	 * per declaration and objects), its hooks; a slot with tools behind code mode and no namespace is reported, once its
-	 * namespace's source is known (a kind's slot, or an interface slot whose owner is).
+	 * per declaration and objects), its hooks.
 	 */
-	#built(
-		kind: string,
-		given: Given,
-		entry: KindToolsEntry | undefined,
-		namespace: Extension["namespace"],
-		wanted: Wanted,
-	): Built {
+	#built(kind: string, given: Given, entry: KindToolsEntry | undefined, namespace: Extension["namespace"]): Built {
 		const { result, things, partTools } = given;
 		const kindTools = entry === undefined ? NO_TOOLS : this.#kindToolsOf(kind, entry, given.objects);
 		const tools = kindTools.length === 0 ? partTools : [...partTools, ...kindTools];
 		const partHooks = things.length > 0 ? result.hooks : undefined;
 		const hooks = entry?.hooks === undefined ? partHooks : [...(partHooks ?? []), ...entry.hooks];
-		const settled = wanted.slot.kind === "kind" || wanted.slot.owner !== undefined;
-		if (settled && namespace === undefined && tools.some((tool) => tool.direct !== true))
-			this.#report(kind, "namespace", new Error("tools behind code mode with no namespace (no description)"));
-		return { namespace, tools, hooks, tasks: given.tasks, result };
+		const codeMode = tools.some((tool) => tool.direct !== true);
+		return { namespace, tools, hooks, tasks: given.tasks, result, codeMode };
 	}
 
 	/**
@@ -629,8 +626,8 @@ export class AgentParts {
 		for (const given of this.#starting) {
 			const kind = given.extension?.name;
 			if (kind === undefined || this.#installs.installed("kind", kind) !== given.extension) continue;
-			// No effect starts with a pair that isn't live: the give is withdrawn at the next settle.
-			if (!pairLive(given.objects)) continue;
+			// No effect starts with a pair that is gone: the give is withdrawn at the next settle.
+			if (pairState(given.objects) === "gone") continue;
 			this.#starting.delete(given);
 			// `#give` only marks a give whose part has an effect.
 			this.#run(kind, given, given.result.effect!);
@@ -895,6 +892,8 @@ function isList(prompt: NonNullable<HarnessPart["prompt"]>): prompt is readonly 
 
 /** Whether two lists hold the same objects in the same order (absent and empty are the same). */
 function sameList<T>(a: readonly T[] | undefined, b: readonly T[] | undefined): boolean {
+	// One list (a kept give's): nothing to walk.
+	if (a === b) return true;
 	const x = a ?? NOTHING;
 	const y = b ?? NOTHING;
 	return x.length === y.length && x.every((item, i) => item === y[i]);

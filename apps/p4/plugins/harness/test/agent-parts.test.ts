@@ -1813,3 +1813,69 @@ describe("Unit A review (r1547a): given, tool owners, cost", () => {
 		assert.equal(signal?.aborted, true);
 	});
 });
+
+describe("Unit A recheck (r1547a, Astra): claims across a reload, cost, late namespaces", () => {
+	const owns = (name: string) => defineExtension({ name, tools: [directTool("run")] });
+
+	it("gives a freed tool name to the first claimant though it is replaced in place in the same reload", () => {
+		const parts = agentParts({}, pluginsOf(owns("original"), owns("middle")));
+		assert.deepEqual([toolsOf("original"), toolsOf("middle")], [["run"], []]);
+		// One facet reload: `original` renamed `newcomer`; `middle` a new extension object under its name.
+		parts.plugins(pluginsOf(owns("newcomer"), owns("middle")));
+		assert.deepEqual([toolsOf("middle"), toolsOf("newcomer")], [["run"], []]);
+	});
+
+	it("gives a freed tool name to an earlier claimant replaced in place before a later one left unchanged", () => {
+		const youngest = owns("youngest");
+		const parts = agentParts({}, pluginsOf(owns("original"), owns("middle"), youngest));
+		assert.deepEqual([toolsOf("original"), toolsOf("middle"), toolsOf("youngest")], [["run"], [], []]);
+		parts.plugins(pluginsOf(owns("middle"), youngest));
+		assert.deepEqual([toolsOf("middle"), toolsOf("youngest")], [["run"], []]);
+	});
+
+	it("reads no element of a kept interface slot's tools when another slot asks to be given again", () => {
+		let reads = 0;
+		let refresh!: () => void;
+		const tools = new Proxy(
+			Array.from({ length: 128 }, (_, i) => tool(agentTool("test.provider", `read-${i}`))),
+			{
+				get(array, key, receiver) {
+					if (typeof key === "string" && /^\d+$/.test(key)) reads++;
+					return Reflect.get(array, key, receiver);
+				},
+			},
+		);
+		const parts = agentParts();
+		const table = partsOf({
+			"test.other": () => ({
+				again: (asked) => {
+					refresh = asked;
+					return () => {};
+				},
+			}),
+		});
+		const interfaces = interfacesOf({ "test.provider": { p: () => ({ description: "Provider.", tools }) } });
+		parts.apply(
+			holdingOf({}),
+			tablesWith({ parts: table, interfaces, owners: { "test.provider": { plugin: "p" } } }),
+		);
+		reads = 0;
+		publications = 0;
+		refresh();
+		assert.deepEqual({ publications, reads }, { publications: 0, reads: 0 });
+	});
+
+	it("reports an interface slot's tools with no namespace once its owner is known, not before", () => {
+		const parts = agentParts();
+		const interfaces = interfacesOf({
+			"test.provider": { p: () => ({ tools: [tool(agentTool("test.provider", "models"))] }) },
+		});
+		const holding = holdingOf({});
+		const reported = () =>
+			errors.filter((line) => String(line).includes("tools behind code mode with no namespace")).length;
+		parts.apply(holding, tablesWith({ interfaces }));
+		assert.equal(reported(), 0, "the owner unknown: nothing to say yet");
+		parts.apply(holding, tablesWith({ interfaces, owners: { "test.provider": { plugin: "p" } } }));
+		assert.equal(reported(), 1);
+	});
+});

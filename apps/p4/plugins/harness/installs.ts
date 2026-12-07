@@ -120,15 +120,15 @@ export class Installs {
 				arrivals.push(entry);
 			}
 		}
-		// Tool names freed by this change go to the extensions already waiting for them first, in their order.
-		changed = this.#claim(new Set(arrivals)) || changed;
-		for (const entry of arrivals) changed = this.#arrive(entry) || changed;
+		// The arrivals, and the extensions short of a tool name this change freed, in the order they were first wanted: an
+		// extension already installed (also one replaced in place now) gets a freed name before a new one.
+		changed = this.#claim(arrivals) || changed;
 		// A refusal is another extension's task, name or tool name, which may have left in this change: retried while one
 		// gets in.
 		while (changed && (this.#waiting.size > 0 || this.#short.size > 0)) {
 			changed = false;
 			for (const entry of [...this.#waiting]) changed = this.#arrive(entry) || changed;
-			changed = this.#claim(new Set()) || changed;
+			changed = this.#claim([]) || changed;
 		}
 		this.#trail();
 		for (const entry of this.#waiting) {
@@ -163,14 +163,15 @@ export class Installs {
 	}
 
 	/**
-	 * Installs again, in their order, the extensions short of a tool name that is free now (but those in `skip`, which
-	 * arrive anyway): each gets the names still free when its turn comes. Whether the registry changed.
+	 * Installs `arrivals`, and again the extensions short of a tool name that is free now, all in the order they were
+	 * first wanted: each gets the names still free when its turn comes. Whether the registry changed.
 	 */
-	#claim(skip: ReadonlySet<Entry>): boolean {
+	#claim(arrivals: readonly Entry[]): boolean {
 		let changed = false;
-		const claimants = [...this.#short].filter((entry) => !skip.has(entry)).sort((a, b) => a.seq - b.seq);
-		for (const entry of claimants)
-			if ([...entry.withheld].some((tool) => !this.#tools.has(tool))) changed = this.#arrive(entry) || changed;
+		const arriving = new Set(arrivals);
+		for (const entry of [...new Set([...arrivals, ...this.#short])].sort((a, b) => a.seq - b.seq))
+			if (arriving.has(entry) || [...entry.withheld].some((tool) => !this.#tools.has(tool)))
+				changed = this.#arrive(entry) || changed;
 		return changed;
 	}
 

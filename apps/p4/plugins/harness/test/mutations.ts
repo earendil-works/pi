@@ -997,8 +997,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: an extension installed without a tool gets it once its owner lets it go",
 		file: `${H}/installs.ts`,
-		find: "if ([...entry.withheld].some((tool) => !this.#tools.has(tool))) changed = this.#arrive(entry) || changed;",
-		replace: "if (false) changed = true;",
+		find: "if (arriving.has(entry) || [...entry.withheld].some((tool) => !this.#tools.has(tool)))",
+		replace: "if (arriving.has(entry))",
 		tests: PARTS,
 	},
 	{
@@ -1040,15 +1040,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547 r1: the harness keeps the holding it applied last while its pair is live (a hand-over)",
 		file: `${H}/pair.ts`,
-		find: "? candidate\n\t\t\t\t: applied !== undefined && pairLive(applied)",
-		replace: "? candidate\n\t\t\t\t: false && applied !== undefined",
+		find: ": applied !== undefined && this.#usable(applied)",
+		replace: ": false && applied !== undefined",
 		tests: ["plugins/sessions/test/worker.test.ts"],
 		fails: "no withdrawal across the reload",
 	},
 	{
 		rule: "ERNDL-1547 r1: no part is called and no effect started with a pair that isn't live",
 		file: `${H}/agent-parts.ts`,
-		find: "if (this.#inputs !== undefined && !pairLive(this.#inputs.holding)) this.#inputs = undefined;",
+		find: 'if (this.#inputs !== undefined && pairState(this.#inputs.holding) === "gone") this.#inputs = undefined;',
 		replace: "",
 		tests: PARTS,
 		fails: "the part is not called with an ended pair",
@@ -1092,8 +1092,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547 r1: a freed tool name goes to the extensions already waiting for it first",
 		file: `${H}/installs.ts`,
-		find: "changed = this.#claim(new Set(arrivals)) || changed;",
-		replace: "",
+		find: "[...new Set([...arrivals, ...this.#short])].sort((a, b) => a.seq - b.seq)",
+		replace: "[...new Set([...arrivals, ...this.#short])]",
 		tests: PARTS,
 	},
 	{
@@ -1102,6 +1102,42 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (stopped()) return void handle.stop();",
 		replace: "",
 		tests: RUNTIME,
+	},
+	{
+		rule: "D909: a pair only loading keeps its give (a run's next request has its model and tools)",
+		file: `${H}/pair.ts`,
+		find: 'if (state !== "loading") return state === "live";',
+		replace: 'return state === "live";',
+		tests: RUNTIME,
+	},
+	{
+		rule: "D909: a pair loading past the bound is withdrawn",
+		file: `${H}/pair.ts`,
+		find: "loading.expired = true;",
+		replace: "",
+		tests: RUNTIME,
+	},
+	{
+		rule: "D909: the parts withdraw only a gone pair themselves, never one only loading",
+		file: `${H}/agent-parts.ts`,
+		find: 'if (this.#inputs !== undefined && pairState(this.#inputs.holding) === "gone") this.#inputs = undefined;',
+		replace:
+			'if (this.#inputs !== undefined && pairState(this.#inputs.holding) !== "live") this.#inputs = undefined;',
+		tests: RUNTIME,
+	},
+	{
+		rule: "ERNDL-1547 r2: a kept slot's unchanged lists are not walked",
+		file: `${H}/agent-parts.ts`,
+		find: "\t// One list (a kept give's): nothing to walk.\n\tif (a === b) return true;\n",
+		replace: "",
+		tests: PARTS,
+	},
+	{
+		rule: "ERNDL-1547 r2: a slot's tools with no namespace are reported once its source is known, also for a kept slot",
+		file: `${H}/agent-parts.ts`,
+		find: "if (settled && namespace === undefined && built.codeMode)",
+		replace: "if (false)",
+		tests: PARTS,
 	},
 ];
 

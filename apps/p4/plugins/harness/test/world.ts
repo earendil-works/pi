@@ -112,6 +112,8 @@ export type HarnessWorld = {
 	readonly errors: readonly HostError[];
 	/** How often the worker asked to stop (`WorkerRuntime.close`: the runner's idle stop). */
 	readonly closes: () => number;
+	/** Closes the worker's link to its server (its references go `loading` until a link comes back: none does). */
+	disconnect(): void;
 	/** Publishes `held` with the session's objects as the holding's value (`undefined`: not ready). */
 	hold(held: Held | undefined): void;
 	/** Publishes the session's settings (`undefined`: not known yet). */
@@ -295,6 +297,7 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 		path,
 		errors,
 		closes: () => closes,
+		disconnect: () => up.close(),
 		hold: (held) => {
 			latest = held;
 			writables.holding?.set(holdingFor(held));
