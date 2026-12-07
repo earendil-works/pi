@@ -72,7 +72,7 @@
 		"@types/react": "19.2.14",
 		"@types/react-dom": "19.2.3",
 		"esbuild": "0.28.2",
-		"marked": "18.0.11",
+		"marked": "18.3.0",
 		"quickjs-wasi": "3.6.2",
 		"react": "19.3.0",
 		"react-dom": "19.3.0",
