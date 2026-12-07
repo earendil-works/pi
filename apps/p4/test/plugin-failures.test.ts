@@ -11,6 +11,7 @@ import { describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	type HostFailures,
+	type LoadedScript,
 	type ReloadReport,
 	type RunningHost,
 } from "@earendil-works/p4/v1";
@@ -230,7 +231,7 @@ describe("a worker's skip", () => {
 				built: q === "script" ? { kind: "script", digest: "1" } : { kind: "failed", errors: ["x"] },
 			},
 		] as unknown as PluginScript[];
-	const p = { digest: "1", dir: "/plugins/p" };
+	const p: LoadedScript = { digest: "1", dir: "/plugins/p" };
 
 	it("happens only when it runs every plugin of the set at its digest from its directory: never while a build of the set failed", () => {
 		const runs = new Map([

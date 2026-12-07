@@ -242,6 +242,7 @@ export {
 	type ListOptions,
 	type LiteralsSchema,
 	LoadedFacets,
+	type LoadedScript,
 	type LoadReport,
 	LocaleChoice,
 	type LoopEnvironment,

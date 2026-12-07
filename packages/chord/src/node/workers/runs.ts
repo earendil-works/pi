@@ -32,11 +32,11 @@ export function startSetOf(scripts: readonly PluginScript[]): StartSet {
  * digest from its plugin directory, each failed build the same build (an unchanged plugin keeps its build in the
  * plugins component's set; a new failing build is a change).
  */
-export function sameStart({ scripts: started, failed }: StartSet, scripts: readonly PluginScript[]): boolean {
+export function sameStart(start: StartSet, scripts: readonly PluginScript[]): boolean {
 	return (
-		started.size + failed.size === scripts.length &&
+		start.scripts.size + start.failed.size === scripts.length &&
 		scripts.every((script) =>
-			script.built.kind === "script" ? runsScript(started, script) : failed.has(script.built),
+			script.built.kind === "script" ? runsScript(start.scripts, script) : start.failed.has(script.built),
 		)
 	);
 }

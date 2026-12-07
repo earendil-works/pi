@@ -252,14 +252,27 @@ describe("applying a new set in place", () => {
 		await server.close(context);
 	});
 
+	// ERNDL-1548 round 1 (Astra 2): a registered script binds no directory, so an unchanged one is never evaluated again.
 	it("fetches only changed scripts, reloads the host, keeps an unchanged plugin's facet", async () => {
+		let evaluations = 0;
+		const stable: RegisteredScript = {
+			plugin: "@test/stable",
+			digest: "same",
+			run: (require, module) => {
+				evaluations++;
+				const chord = require("@test/chord") as typeof chordNext;
+				Object.assign(module, { exports: { default: chord.defineFacet(() => {}) } });
+			},
+		};
 		const a1 = script("@test/a", "d1", "hello");
 		const a2 = script("@test/a", "d2", "hello again");
-		const { client, fetched, server } = await setup([a1], [a2]);
+		const { client, fetched, server } = await setup([stable, a1], [a2]);
 		const greeting = await client.host.get(Greeting, {}, context);
-		await show(server, setOf("B1", [a2]));
+		expect(evaluations).toBe(1);
+		await show(server, setOf("B1", [stable, a2]));
 		await until(() => greeting.text.value === "hello again");
 		expect(fetched).toEqual(["/@test/a.d2.js"]);
+		expect(evaluations).toBe(1);
 		await client.stop(context);
 		await server.close(context);
 	});

@@ -40,6 +40,9 @@ export type SetEntry = {
 	prepare(): Prepared;
 };
 
+/** A prepared facet: its script evaluated. */
+type PreparedFacet = Extract<Prepared, { readonly kind: "facet" }>;
+
 /** A plugin's facet as the host loaded it, with the script it came from. */
 type LoadedFacet = LoadedScript & { readonly facet: Facet<Principal> };
 
@@ -75,10 +78,8 @@ export class LoadedFacets {
 		const report = await host.load(facets, context);
 		const left = new Set(report.failed.map(({ plugin }) => plugin));
 		const loaded = new Map<string, LoadedFacet>();
-		for (const [{ name, dir }, each] of prepared) {
-			if (each.kind === "facet" && !left.has(name)) {
-				loaded.set(name, { facet: each.facet, digest: each.digest, dir });
-			}
+		for (const [entry, each] of prepared) {
+			if (each.kind === "facet" && !left.has(entry.name)) loaded.set(entry.name, loadedOf(entry, each));
 		}
 		// The host's own facets, for its later reloads.
 		const kept = new LoadedFacets(core as unknown as readonly PluginFacet<Principal>[], loaded);
@@ -130,7 +131,7 @@ export class LoadedFacets {
 			}
 			const prepared = entry.prepare();
 			if (prepared.kind === "facet") {
-				next.set(entry.name, { facet: prepared.facet, digest: prepared.digest, dir: entry.dir });
+				next.set(entry.name, loadedOf(entry, prepared));
 				continue;
 			}
 			failed.push({ plugin: entry.name, error: prepared.error });
@@ -167,6 +168,11 @@ export class LoadedFacets {
 		this.#loaded.clear();
 		for (const [name, each] of next) this.#loaded.set(name, each);
 	}
+}
+
+/** `entry`'s facet as the host loads it: `prepared`'s facet and digest, with the directory its evaluation bound. */
+function loadedOf(entry: SetEntry, prepared: PreparedFacet): LoadedFacet {
+	return { facet: prepared.facet, digest: prepared.digest, dir: entry.dir };
 }
 
 /** What the commit of a reload that rejected applied: an `aborted` error after its commit says (`details.committed`). */

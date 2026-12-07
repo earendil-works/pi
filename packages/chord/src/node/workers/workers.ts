@@ -287,9 +287,10 @@ type Starting = {
 
 /**
  * What a child runs: `reading` from its fork until its start read its set (the read may hold an older set than a
- * rollout's in flight); then `starting`, its start message's set as a decision reads it: each script's digest by plugin
- * and each failed build (by identity), never the builds' sources (D144: a rollout decides a starting worker from it,
- * never waiting for `ready`); from `ready` on `said`, what it last said (`ready`, `reloaded`, `reload_failed`).
+ * rollout's in flight); then `starting`, its start message's set as a decision reads it: each script's digest and
+ * plugin directory by plugin and each failed build (by identity), never the builds' sources (D144: a rollout decides a
+ * starting worker from it, never waiting for `ready`); from `ready` on `said`, what it last said (`ready`, `reloaded`,
+ * `reload_failed`).
  */
 type ChildRuns =
 	| { readonly kind: "reading" }
@@ -1043,12 +1044,12 @@ class WorkersComponent implements Workers<HostKind> {
 
 	/**
 	 * At its turn: nothing when the child runs `scripts` already, else ships them and settles on `reloaded`, its link's
-	 * loss or its exit. A recovered start is waited for until it started (its child then decides), a child that has
-	 * not recorded its start's set until `started` (the read may hold an older set), both within the start timer (D151).
+	 * loss or its exit. A recovered start is waited for until it started (its child then decides), a child that has not
+	 * recorded its start's set until `started` (the read may hold an older set), both within the start timer (D151).
 	 * Decided from what the child runs (`ChildRuns`): from `ready` on what it said, so a set it runs only in part (a
 	 * plugin that failed at a reload, or at its start) ships again, and a failed build ships every time; before `ready`
-	 * its start message's set (digests, failed builds), never waiting for `ready` (D144), so an unchanged set ships
-	 * nothing, a failed build of it too.
+	 * its start message's set (digests with their directories, failed builds), never waiting for `ready` (D144), so an
+	 * unchanged set ships nothing, a failed build of it too.
 	 */
 	async #decide(host: string, target: Target, scripts: readonly PluginScript[]): Promise<RolloutHost | undefined> {
 		let child: Child;
