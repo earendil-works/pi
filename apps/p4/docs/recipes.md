@@ -932,9 +932,11 @@ anything.
 
 The button, nothing without Share: `rc-team/invite-button.tsx`.
 
-- An invite gives a rung (Viewer, Participant, Editor); a guest is a person with a role, nothing more.
-- `Invite { workspace, onClose }` is the built-in dialog; `useInviteLinks(workspace)` lists the open links (for
-  Admins there).
+- An invite gives a rung (Viewer, Participant, Editor or Admin; an Admin link of more than one use makes everyone who
+  opens it an Admin here: share it with care); a guest is a person with a role, nothing more.
+- `Invite { workspace, thing?, onClose }` is the built-in sheet (rung, target, uses, expiry, group, note, a preview
+  per thing of what the newcomer would see); `useInviteLinks(workspace)` lists the open links (for Admins there), as
+  the built-in `Share` does with Revoke.
 
 See: target [§10](target-api.md#10-people-persons-groups-invites).
 
@@ -982,8 +984,10 @@ there, its rung, where its row sits, who set it, what it would have without its 
 
 The switches: `rc-team/write-switches.tsx` (a Participant row on the board for each person listed, or none).
 
-- Draw what the row says (`role`, `from`, `inherited`): the server computes it.
-- `<ShareAndTicks workspace thing />` is the built-in list.
+- Draw what the row says (`role`, `from`, `inherited`, `by`): the server computes it. `by` is who set the deciding
+  row (`ShareSetter`), or for a row an invite link wrote `{ kind: "link", maker }`.
+- `<Share workspace thing? />` is the built-in one: role menus, Why?, Add people, Invite link, the open links,
+  Private.
 
 See: target [§11](target-api.md#11-ticks-who-may), [§14](target-api.md#14-lists-and-locate).
 
@@ -1357,11 +1361,11 @@ import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import {
   type AppProps,
   compareNames,
+  Share,
   useMessages,
   useViewHost,
   useWatch,
   useWorkspace,
-  WhoIsHere,
   type WorkspaceViewProps,
 } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
@@ -1370,7 +1374,7 @@ export function Overview({ workspace }: WorkspaceViewProps<undefined>) {
   return (
     <Stack gap="medium">
       <Workspaces workspace={workspace} />
-      <WhoIsHere workspace={workspace} />
+      <Share workspace={workspace} />
     </Stack>
   );
 }
@@ -2149,13 +2153,15 @@ page](#i-want-to-make-a-thing-from-the-page)) opens its sheet with `sheet.open("
 
 See: target [§21 "Back, reload, links"](target-api.md#back-reload-links).
 
-### I want the built-in Settings, Who is here and What is here
+### I want the built-in Settings, Share and What is here
 
 The things layer's components render as written, through their tokens: `<Settings target={...} />`, `<WhatIsHere
-workspace />`, `<WhoIsHere workspace />`, `<ShareAndTicks workspace thing />`, `<ThingPart workspace thing part />`,
-`<SettingsButton workspace />`, `<PersonDetails person />`. Each opens its sheets through `useSheet` and works at both
-widths. The overview ([the workspaces below](#i-want-the-workspaces-below-or-the-readers-topmost-ones)) places
-`<WhoIsHere workspace />` under its list; the board places `<WhatIsHere>` and `<SettingsButton>`.
+workspace />`, `<Share workspace thing? />`, `<Invite workspace thing? onClose />`, `<ManageDialog workspace part
+thing? onClose />`, `<ThingPart workspace thing part />`, `<SettingsButton workspace />`, `<PersonDetails person />`.
+Each opens its sheets through `useSheet` and works at both widths (Share a table on a desktop, a card per party on a
+phone, its role menus sheets there). The overview ([the workspaces
+below](#i-want-the-workspaces-below-or-the-readers-topmost-ones)) places `<Share workspace />` under its list; the board
+places `<WhatIsHere>` and `<SettingsButton>`.
 
 - A plugin replaces one everywhere by declaring it, wherever its name sorts:
   `self.contribute(Components, [componentOf(Settings, MySettings, { replaces: true })])`. A second declared

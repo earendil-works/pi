@@ -1,5 +1,6 @@
 // The overview on every workspace (an all-workspace view) and the teams' home app: the workspaces right below, or the
-// reader's topmost ones, each opening in its own view; the overview adds the built-in Share (its people, and a Share holder's role menus, invites and links).
+// reader's topmost ones, each opening in its own view; the overview adds the built-in Share (its people; a Share
+// holder's role menus, invites and links).
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import {

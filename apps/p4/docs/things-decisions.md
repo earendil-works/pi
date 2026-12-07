@@ -2583,11 +2583,13 @@ builds it.
        `againWhen`.
      - **Sources stay as 182 has them:** a role set by hand is `manual` (no one's to take back: removing a person keeps
        the roles they set for others); a row also records `by`, who set it, read only by Share's "Why?" and by no
-       cleanup.
+       cleanup ("Participant, set at Webshop by Badlogic"; a row an invite link wrote reads "through an invite link
+       from Ann": `by` is the link's maker, the row's source the link).
      - **Sharing:** `setRole`, `unsetRole`, `setPrivate`, `invite` (target, role, uses, expiry, group), `revokeInvite`;
        a guest is an ordinary person with a role (no flag, no cap; they see the people list). Share lists each link with
        the people it brought ([ERNDL-1525](https://linear.app/earendil/issue/ERNDL-1525) moved into the build). The
-       people list and Share are one list, `ShareList` (`usePeople`).
+       people list and Share are one list, `ShareList` (`usePeople`). An invite link may give any rung, Admin too, for
+       any number of uses (Mario, 2026-12-07): whoever opens it becomes an Admin there, so the sheet says so.
      - **Supersedes:** the default ticks (37, 100), Everyone here and the Agents row (11's parties, 106's routes and
        "no precedence", now who wins), grants as tick rows (110's word, 112's table), the Who may cells and their three
        ✕ meanings (146's and 147's ways of shutting someone out), management ticks to named parties only and the
