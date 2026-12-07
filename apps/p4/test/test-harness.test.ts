@@ -186,13 +186,13 @@ describe("a part with its plugin's server", () => {
 		const counter = await counterIn(t, owner.person, h.workspace);
 		await h.held(counter, () => true, within("the counter held", context));
 		h.respond([
-			fauxAssistantMessage([fauxToolCall("counter_peek", { counter })], { stopReason: "toolUse" }),
-			scripted(`return (await tools.counter_peek({ counter: "${counter}" })).count + 10;`),
+			fauxAssistantMessage([fauxToolCall("counter__peek", { counter })], { stopReason: "toolUse" }),
+			scripted(`return (await tools.counter__peek({ counter: "${counter}" })).count + 10;`),
 			answer("ok"),
 		]);
 		assert.equal((await h.ask("peek", context)).status, "done");
 		const [peeked, script] = h.results();
-		assert.deepEqual([peeked?.tool, peeked?.text], ["counter_peek", "count: 0"]);
+		assert.deepEqual([peeked?.tool, peeked?.text], ["counter__peek", "count: 0"]);
 		assert.equal(script?.tool, "codemode");
 		assert.match(script!.text, /\b10\b/);
 		assert.deepEqual([h.errors, t.errors], [[], []]);
@@ -224,7 +224,7 @@ describe("a part with its plugin's server", () => {
 		const [add, list] = h.results().filter(({ tool }) => tool === "codemode");
 		assert.match(
 			add?.text ?? "",
-			/tools\.p4_test_harness_probe__counter__add does not exist\. Available: p4_test_harness_probe__counter__list, counter_peek\./,
+			/tools\.p4_test_harness_probe__counter__add does not exist\. Available: p4_test_harness_probe__counter__list, counter__peek\./,
 			"the tool is gone once Count is withheld",
 		);
 		assert.equal(add?.isError, true);

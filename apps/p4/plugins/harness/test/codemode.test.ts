@@ -255,7 +255,7 @@ describe("kind tools behind code mode", () => {
 		assert.match((await scriptResult(harness.durable)).text, /refused: .*boards are guarded/);
 	});
 
-	it("lets a script call a kind's tool by its dotted name: tools.test.board.read() is test__board__read (D907)", async () => {
+	it("lets a script call a kind's tool by its dotted name: tools.test.board.read() is test__board__read", async () => {
 		const Board = testNames.thing("board", { version: 1, ticks: {}, input: obj({}) });
 		const read = defineTool({
 			name: "read",

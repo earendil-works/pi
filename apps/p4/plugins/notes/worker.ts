@@ -70,7 +70,7 @@ async function notebookText(held: Notebook, budget: Budget, context: Context) {
 
 const ENCODER = new TextEncoder();
 
-/** notes_list: the notebooks the agent holds, with what it may do in each. */
+/** p4__notes__notes__list: the notebooks the agent holds, with what it may do in each. */
 function notesList(things: readonly Notebook[]) {
 	return defineTool({
 		name: agentTool(NotesKind.name, "list"),
@@ -91,7 +91,7 @@ function notesList(things: readonly Notebook[]) {
 	});
 }
 
-/** notes_read: a page of a notebook's notes, in its order. */
+/** p4__notes__notes__read: a page of a notebook's notes, in its order. */
 function notesRead(things: readonly Notebook[]) {
 	return defineTool({
 		name: agentTool(NotesKind.name, "read"),
@@ -110,7 +110,7 @@ function notesRead(things: readonly Notebook[]) {
 	});
 }
 
-/** What notes_write does: add, edit or remove a note, or set the order. */
+/** What p4__notes__notes__write does: add, edit or remove a note, or set the order. */
 const Change = union([
 	obj({ kind: lit("add"), text: NoteText }),
 	obj({ kind: lit("edit"), note: NoteId, text: NoteText }),
@@ -118,13 +118,13 @@ const Change = union([
 	obj({ kind: lit("order"), order: NotesOrder }),
 ]);
 
-/** notes_write: one change to a notebook the agent may write. */
+/** p4__notes__notes__write: one change to a notebook the agent may write. */
 function notesWrite(things: readonly Notebook[]) {
 	return defineTool({
 		name: agentTool(NotesKind.name, "write"),
 		description:
 			'Changes a notebook you may write (`notebook` from p4__notes__notes__list): `change` is `{ kind: "add", text }`, ' +
-			'`{ kind: "edit", note, text }` (`note` from notes_read), `{ kind: "remove", note }` or ' +
+			'`{ kind: "edit", note, text }` (`note` from p4__notes__notes__read), `{ kind: "remove", note }` or ' +
 			'`{ kind: "order", order }` (`newest` or `oldest`). Answers `{ note }` for an added note, else `{}`.',
 		parameters: obj({ notebook: NotebookId, change: Change }),
 		structuredOutputSchema: obj({ note: opt(NoteId) }),
@@ -159,7 +159,10 @@ function notesWrite(things: readonly Notebook[]) {
 function find(things: readonly Notebook[], notebook: NotebookId, may: "read" | "write"): Notebook {
 	const found = things.find(({ thing }) => thing === notebook);
 	if (found === undefined) {
-		throw invalid("args", `notes: you have no notebook ${JSON.stringify(notebook)} you may ${may} (see notes_list)`);
+		throw invalid(
+			"args",
+			`notes: you have no notebook ${JSON.stringify(notebook)} you may ${may} (see p4__notes__notes__list)`,
+		);
 	}
 	return found;
 }

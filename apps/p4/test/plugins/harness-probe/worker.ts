@@ -1,6 +1,6 @@
 // The harness probe on a session's worker: in its kind's code-mode namespace `p4_test_harness_probe__counter`, its
 // `list` while the agent holds a counter and its `add` while one gives Count (each named under the kind's agent form,
-// `agentTool`), `counter_peek` (direct: offered to the model too, keeping its name) answering one count, and a prompt
+// `agentTool`), `counter__peek` (direct: offered to the model too, keeping its name) answering one count, and a prompt
 // section naming each held counter's count.
 
 import { agentTool, arr, bool, defineFacet, forbidden, int, invalid, obj, withTicks } from "@earendil-works/p4/v1";
@@ -45,10 +45,10 @@ function counterList(things: readonly Counter[]) {
 	});
 }
 
-/** counter_peek: one counter's count, offered to the model directly. */
+/** counter__peek: one counter's count, offered to the model directly. */
 function counterPeek(things: readonly Counter[]) {
 	return defineTool({
-		name: "counter_peek",
+		name: "counter__peek",
 		description: "Answers a counter's count (`counter` from p4_test_harness_probe__counter__list).",
 		parameters: obj({ counter: CounterId }),
 		structuredOutputSchema: obj({ count: int() }),

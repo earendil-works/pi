@@ -3167,7 +3167,7 @@ describe("the pair across a hand-over (Unit A review r1547a)", () => {
 	});
 });
 
-describe("a pair only loading keeps its give, for a bounded time (D909)", () => {
+describe("a pair only loading keeps its give, for a bounded time", () => {
 	const Waits = testNames.thing("waits", { version: 1, ticks: {}, input: obj({}) });
 
 	/**
