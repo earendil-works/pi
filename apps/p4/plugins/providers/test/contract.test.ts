@@ -35,10 +35,14 @@ describe("the built-in kinds", () => {
 			assert.equal(Kind.info.interface?.name, ModelProviderV1.name);
 			assert.deepEqual(Kind.info.make, { atLeast: { people: "editor", agents: "editor" }, for: "people" });
 			assert.deepEqual(memberNames(Kind.contract), memberNames(ModelProviderV1.contract));
-			assert.deepEqual(Kind.info.for, { use: "agents", manage: "people" });
+			assert.deepEqual(Kind.info.for, { read: "people", use: "agents", manage: "people" });
 			assert.deepEqual(
-				[Kind.info.atLeast.use?.agents.rung, Kind.info.atLeast.manage?.people.rung],
-				["viewer", "admin"],
+				[
+					Kind.info.atLeast.read?.people.rung,
+					Kind.info.atLeast.use?.agents.rung,
+					Kind.info.atLeast.manage?.people.rung,
+				],
+				["viewer", "viewer", "admin"],
 			);
 		}
 	});

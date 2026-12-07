@@ -8,6 +8,7 @@ import { providersPlugin } from "./plugin.ts";
 export const messages = providersPlugin.messages({
 	en: {
 		modelProviders: "Model providers",
+		tickRead: "See",
 		tickUse: "Use",
 		tickManage: "Manage",
 		/** A text the provider gives as it is (a sign-in method's name: "Anthropic API key"). */

@@ -391,7 +391,7 @@ export const NotesKind = notesPlugin.thing("notes", {                // "p4.note
 | `state`, `methods`, `events` | the members a reference has. `name` is on every reference and may not be declared | none |
 | `ticks` | each: `label` (a message), `for` (`"people"`, `"agents"`, `"all"`), `gives` (members and other ticks of the kind), `atLeast` (the lowest rung that has it: `viewer`, `participant`, `editor`, `admin`; or a list whose entries each mean "that role and above", a plugin role among them: `[admin, Moderator]`; or one each for people and a session's agents, `{ people: editor, agents: admin }`: a tick that changes what agents may do (configuring their tools, Defaults, instructions) puts agents at Admin, so a setup agent configures and a session's own agents, Editor of their session, don't; only on a tick `for: "all"`). Without `gives`, a tick that gives no member, granted by its own name. Without `atLeast`, Admin's | `for: "all"`, Admin's |
 | `make` | who may make one: `{ atLeast, for? }`, the lowest rung at the place (one, or one each: `{ people: editor, agents: admin }`) and whom it may go to (`"people"`: a person makes it, an agent asks with `thing_request`). Without it only its plugin's server code makes one | none |
-| `override` | a nearer one overrides those above, one per place (a second make or move here is refused); a thing of it can't be hidden (hiding would bring back the one above: "different here" is Override here, a make) | `false` |
+| `override` | a nearer one overrides those above, one per place (a second make or move here is refused); one of it can't be hidden by itself (`hideThing` `shown: false`: it would bring back the one above; "different here" is Override here, a make), a quiet place (`showsThings: false`) hides it with everything from above, and `shown: true` brings a chosen one back (the nearest shown applies) | `false` |
 | `input` | schema of what the make step hands over; an object, `{}` when nothing is asked. Never a secret: that comes as a one-time attempt handle (section 15) | `obj({})` |
 | `seed` | `{ name, input }`: the plugin seeds one in Pi when the kind registers and none exists, a fixed thing of Pi (no Delete or Move, for every caller; section 8); with no `make`, the only one | none |
 
@@ -442,12 +442,14 @@ Rules:
 - **Each kind gives people the tick that means something to them, at the rung that expects it** (the table per kind:
   [ERNDL-1534 Audit every tick against the roles model](https://linear.app/earendil/issue/ERNDL-1534)): reading at
   Viewer, using and changing content at Participant, configuring at Editor, people and roles at Admin:
-  - a machine: Use ("may start sessions here", Participant) and the agents' Work (Viewer);
-  - a login: Manage (sign in again, see its account), Admin's: its maker is Admin of what they made; removing a login
-    is removing it (Move);
+  - a machine: Read (Viewer: people see it, its status), Use ("may start sessions here", Participant) and the agents'
+    Work (Viewer);
+  - a login: Read (Viewer: people see it, its account line and models), Manage (sign in again), Admin's: its maker is
+    Admin of what they made; removing a login is removing it (Move);
   - session defaults: Read (Viewer, people and agents) and Edit (`{ people: editor, agents: admin }`);
-  - a kind with little for people (coding tools): its people tick is Edit (its switches, `{ people: editor, agents:
-    admin }`). A kind with no people tick lets no person in, the owner included (no reference, Settings or state); Hide
+  - a kind with little for people (coding tools): Read (Viewer: which tools are on) and Edit (its switches, `{ people:
+    editor, agents: admin }`). Settings sections and lists show what applies to someone who can't edit it, so every
+    built-in kind people meet has a people tick at Viewer. A kind with no people tick lets no person in, the owner included (no reference, Settings or state); Hide
     and Move holders see its rows in the management listing (section 14).
 - **No Open tick.** A kind that wants a read-only level declares Read, as notes does.
 - **No settings.** A setting is state plus a method behind a tick (`setOrder`); the Settings part (section 5) and tools
@@ -961,7 +963,8 @@ export const MachineV1 = environmentsPlugin.interface("machine", {   // "p4.envi
   version: 1,
   state:   { status: oneOf("ready", "unavailable") },                // plain: everyone let in sees it
   ticks: {
-    use:  { label: messages.message("tickUse"),  for: "people", atLeast: participant },   // may start sessions here
+    read: { label: messages.message("tickRead"), for: "people", atLeast: viewer },        // sees it (no member: lets people in)
+    use:  { label: messages.message("tickUse"),  for: "people", gives: ["read"], atLeast: participant },   // may start sessions here
     work: { label: messages.message("tickWork"), for: "agents", atLeast: viewer },        // the agents run commands there
   },
 });
@@ -2306,8 +2309,9 @@ Rows below a thing's place let a party use and change it (Participant's ticks: w
 machine), never configure it (Editor's: project rules, Defaults, switches), which stays with whoever has a role where it
 lives; without presence at X (X Private, or removed there) nothing comes through X, whatever the role at L. The same
 for persons, guests and agents. "Different here" is Override here: make a nearer one of an `override` kind (section
-20); a thing of an `override` kind can't be hidden (that would bring back the one above), other things from above are
-hidden at the place (Hide). Instructions and skills add up (`override: false`): a session's own rules come beside the
+20); one thing of an `override` kind can't be hidden by itself (that would bring back the one above), but a quiet place
+(`showsThings: false`) hides it with everything from above, and showing a chosen one brings it back (the nearest shown
+applies); other things from above are hidden at the place one by one (Hide). Instructions and skills add up (`override: false`): a session's own rules come beside the
 project's. An agent may `request` at a place above its session (section 13). The rule lives in one function of the
 things layer.
 
@@ -3075,7 +3079,7 @@ Imported from `/v1` (section 2), made with `makeThing` (server) or `makeIn` (pag
 | `InstructionsKind` | `prompt.instructions` | Editor, people | `{ text?: str({ max: 20_000 }), language?: "en" \| "de" \| "fr" }` (default `""`, `"en"`) | Read (people: `text`, `language`), Use (agents: `text`, `language`, so its prompt section), Edit (people: `text`, `language`, `set({ text, language })`); Read and Use Viewer, Edit Editor | adds up |
 | `SkillsKind` | `prompt.skills` | Editor, people | `{ folder?: str() }` (none: no skills) | Read (people: `skills`, `folder`), Use (agents: `skills`, `folder` and the method `readSkill`, a skill's text, behind the tool `skills_read`), Edit (people: `skills`, `folder`, `setFolder`); Read and Use Viewer, Edit Editor | adds up |
 | `SubagentToolsKind` | `subagents.tools` | none (its plugin) | `{}` | Use (agents: the `subagent` tool), Viewer | `override`, fixed in Coding |
-| `CodingToolsKind` | `p4.tools.coding` | none (its plugin) | `{}` | Use (agents: the tools not in `disabled`), Viewer; Edit (people: `disabled`, `setDisabled`), Editor | `override`, fixed in Coding |
+| `CodingToolsKind` | `p4.tools.coding` | `{ people: editor, agents: admin }` (Override here) | `{ disabled }` | Read (all: `disabled`), Viewer; Use (agents: the tools not in `disabled`), Viewer; Edit (all: Read and `setDisabled`), `{ people: editor, agents: admin }` (ERNDL-1503, planned: step 5) | `override`, seeded in Pi |
 | `SessionDefaultsKind` | `p4.sessions.defaults` | Editor, people | `{ defaults }` | section 20 | `override`, seeded in Pi |
 
 Instructions' `text`, `language` and skills' `skills`, `folder` are given by each of the three ticks, so people present
@@ -3704,14 +3708,13 @@ the app's height is the viewport's minus the bar's.
 export const SessionDefaults = obj({ model: ModelChoiceOrNull, location: LocationOrNull, shared: bool(), opensWith: ViewOrNull });
 export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
   version: 1,
-  make: { atLeast: editor, for: "people" },
+  make: { atLeast: { people: editor, agents: admin } },          // Override here: a setup agent too, not a session's own
   override: true,
   state: { defaults: SessionDefaults },
   methods: { set: method(obj({ defaults: SessionDefaults })) },
   ticks: {
-    read: { label: m("tickRead"), for: "people", gives: ["defaults"], atLeast: viewer },
-    use: { label: m("tickUse"), for: "agents", gives: ["defaults"], atLeast: viewer },    // the agent reads them
-    edit: { label: m("tickEdit"), for: "people", gives: ["read", "set"], atLeast: editor },   // Edit includes Read
+    read: { label: m("tickRead"), gives: ["defaults"], atLeast: viewer },                 // people and the agents read them
+    edit: { label: m("tickEdit"), gives: ["read", "set"], atLeast: { people: editor, agents: admin } },   // Edit includes Read
   },
   // A new session's start values are read as the server, whatever the agents' rung.
   input: obj({ defaults: SessionDefaults }),
@@ -4757,7 +4760,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | `@open`, the Access column, `noAccessForAll` | gone: a role lets in (section 11); each kind gives people the tick that means something (machines Use, logins Manage) at the rung that expects it |
 | Configure, Manage access | Rename (Editor), Share (Admin: `setRole`, `unsetRole`, `setPrivate`, `invite`); agents with Share use it directly (ERNDL-1503, planned) |
 | `MachineTypes`, `LoginProviders`, `LoginCatalogs` registries | kinds implementing an interface, with the owner's domain registries keyed by kind and interface-wide worker parts |
-| machines: `everyone: []` with `@open` | people's Use at Participant; Work (agents, Viewer) stays a tick that gives no member |
+| machines: `everyone: []` with `@open` | people's Read at Viewer (sees it) and Use at Participant (gives Read); Work (agents, Viewer) stays a tick that gives no member |
 | session kind with Read/Send/Stop/Manage | session workspace kind; the agent thing `p4.sessions.agent`, served on the server, owning the session's data in its kind's own store ([ERNDL-1250](https://linear.app/earendil/issue/ERNDL-1250)); the transcript stays on the worker; `Session({ session })` (was `Session({ id })`) |
 | `SessionFacts` reports, `SessionConfig`, the sessions store | `OwnAgent.report`, fenced by the worker's incarnation and `seq`, into the agent thing's store; the session's row facts published after its commits; no waker: a worker stays up while it runs or sleeps, and one start pass reads the agent thing's rows ([ERNDL-1250](https://linear.app/earendil/issue/ERNDL-1250)) |
 | worker-local `local("harness.agent")` | renamed `p4.harness.runtime` |

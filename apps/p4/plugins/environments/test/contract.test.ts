@@ -22,17 +22,19 @@ const rungsOf = (
 	Object.fromEntries(Object.entries(atLeast).map(([tick, { people, agents }]) => [tick, [people.rung, agents.rung]]));
 
 describe("the machine interface", () => {
-	it("declares a plain status, Use for people and Work for agents, neither giving a member", () => {
+	it("declares a plain status, Read and Use for people (Use gives Read) and Work for agents, none giving a member", () => {
 		assert.equal(MachineV1.name, "p4.environments.machine");
 		assert.deepEqual(ticks(ThisDevice), [
-			["use", "tickUse", "people", []],
+			["read", "tickRead", "people", []],
+			["use", "tickUse", "people", ["read"]],
 			["work", "tickWork", "agents", []],
 		]);
 		assert.deepEqual([...memberNames(ThisDevice.contract).state].sort(), ["name", "status"]);
 	});
 
-	it("gives Use to people from Participant and Work to agents from Viewer (ERNDL-1534)", () => {
+	it("gives Read to people from Viewer, Use from Participant and Work to agents from Viewer (ERNDL-1534)", () => {
 		assert.deepEqual(rungsOf(ThisDevice.info.atLeast), {
+			read: ["viewer", "viewer"],
 			use: ["participant", "participant"],
 			work: ["viewer", "viewer"],
 		});
@@ -55,7 +57,8 @@ describe("another plugin's machine kind", () => {
 	it("has the interface's ticks and their rungs beside its own", () => {
 		assert.deepEqual(ticks(TestBox), [
 			["edit", "edit", "people", ["label"]],
-			["use", "tickUse", "people", []],
+			["read", "tickRead", "people", []],
+			["use", "tickUse", "people", ["read"]],
 			["work", "tickWork", "agents", []],
 		]);
 		assert.deepEqual(rungsOf(TestBox.info.atLeast).use, ["participant", "participant"]);

@@ -111,10 +111,10 @@ export const RequestAuth = obj({
 export type RequestAuth = Static<typeof RequestAuth>;
 
 /**
- * A model provider (`p4.providers.model-provider`): `info` for everyone let in on it; Use, for agents,
- * gives `authorize` (one request's auth, refreshed on the server when it expired); Manage, for people, gives
- * `signInAgain` (the caller's finished sign-in replaces the credential). A new link gives the agents Use; its maker and
- * the owner hold every tick, nobody else anything.
+ * A model provider (`p4.providers.model-provider`): `info` for everyone let in on it; Read, for people (Viewer), lets
+ * them in (no member: a settings section shows the login that applies to them); Use, for agents (Viewer), gives
+ * `authorize` (one request's auth, refreshed on the server when it expired); Manage, for people (Admin's: its maker),
+ * gives Read and `signInAgain` (the caller's finished sign-in replaces the credential).
  */
 export const ModelProviderV1 = providersPlugin.interface("model-provider", {
 	version: 1,
@@ -127,9 +127,11 @@ export const ModelProviderV1 = providersPlugin.interface("model-provider", {
 		signInAgain: method(obj({ attempt: AttemptId })),
 	},
 	ticks: {
+		// People see a login that applies to them (its plain `info`: the account line, the models): Viewer.
+		read: { label: messages.message("tickRead"), for: "people", atLeast: viewer },
 		// Agents use a login that comes down at any rung; signing in again is its Admin's (its maker is).
 		use: { label: messages.message("tickUse"), for: "agents", gives: ["authorize"], atLeast: viewer },
-		manage: { label: messages.message("tickManage"), for: "people", gives: ["signInAgain"] },
+		manage: { label: messages.message("tickManage"), for: "people", gives: ["read", "signInAgain"] },
 	},
 });
 

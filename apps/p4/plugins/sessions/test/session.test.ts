@@ -179,7 +179,7 @@ describe("where a session starts (R41)", () => {
 					context,
 				),
 			);
-		/** Ann's Use on `machine`: her own None row on it (not let in: Use is a machine's lowest people tick), or none. */
+		/** Ann's Use on `machine`: her own None row on it (not let in on it at all), or none. */
 		const use = (machine: MachineId, gives: boolean) => s.n.role(s.n.pi, machine, person, gives ? undefined : "none");
 		return { box, device, byAnn, use };
 	}

@@ -7,6 +7,7 @@ import { environmentsPlugin } from "./plugin.ts";
 /** The environments plugin's texts, by key. */
 export const messages = environmentsPlugin.messages({
 	en: {
+		tickRead: "See",
 		tickUse: "Use",
 		tickWork: "Work here",
 		machines: "Machines",

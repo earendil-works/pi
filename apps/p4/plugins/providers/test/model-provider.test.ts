@@ -214,12 +214,11 @@ describe("ticks", () => {
 		const bob = await s.person("Bob");
 		const ws = await s.workspace("s1");
 		const thing = await s.make(ann, ws, Anthropic);
-		// Bob gets nothing on it: no tick of his (the default ticks give the agents Use, the maker every tick).
-		await refused(
-			holding(bob, ws, thing, async (ref) => ref.info.value),
-			"forbidden",
-			"notGiven",
-		);
+		// Bob, present but not its Admin, reads it (Read, Viewer) and may not sign it in again (Manage: its maker's).
+		await holding(bob, ws, thing, async (ref) => {
+			assert.ok(ref.info.value !== undefined);
+			assert.equal(ref.signInAgain, undefined);
+		});
 		const before = storedProvider(s.w, thing);
 		const secretBefore = s.w.rows("secrets").find((secret) => secret.thing === thing);
 		assert.ok(before !== undefined && secretBefore !== undefined);

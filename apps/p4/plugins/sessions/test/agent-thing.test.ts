@@ -276,8 +276,8 @@ describe("choosing", () => {
 		await s.n.things.setSwitch({ workspace: session, item, shown: false }, context);
 		await refused(move(where), "forbidden", "notHere");
 		await s.n.things.setSwitch({ workspace: session, item }, context);
-		// Ann without Use there: a Viewer of it, so not let in on it at all (Use is a machine's lowest people tick).
-		await refused(move(where), "forbidden", "notHere");
+		// Ann without Use there: a Viewer of it sees it (Read) and may not use it.
+		await refused(move(where), "forbidden", "noUse");
 		await s.n.role(s.n.pi, box, person, "participant");
 		await move(where);
 		assert.deepEqual(await moved(), where);

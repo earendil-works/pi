@@ -144,20 +144,21 @@ describe("This device", () => {
 });
 
 describe("who gets what", () => {
-	it("a person present gets Use, the owner Use without being put in, the agents Work", async () => {
+	it("a person present gets Read and Use, the owner too without being put in, the agents Work", async () => {
 		const device = await thisDevice(n.host);
 		const leo = await n.person("Leo");
 		const owner = await n.things.machineOwner({}, context);
 		const deployFix = await n.workspace(ids.session("s1"));
 		const agent: P4Principal = { kind: "worker", session: ids.session("s1") };
-		assert.deepEqual(await n.granted(leo, n.pi, device), ["use"]);
+		assert.deepEqual(await n.granted(leo, n.pi, device), ["read", "use"]);
 		assert.deepEqual(await n.granted({ kind: "person", person: owner.person, name: owner.name }, n.pi, device), [
+			"read",
 			"use",
 		]);
 		assert.deepEqual(await n.granted(agent, deployFix, device), ["work"]);
 	});
 
-	it("a Viewer by invite gets nothing on a machine (Use from Participant)", async () => {
+	it("a Viewer by invite sees a machine (Read) but may not use it (Use from Participant)", async () => {
 		const device = await thisDevice(n.host);
 		const anna = await n.person("Anna");
 		const manager: Party = { kind: "person", person: anna.person };
@@ -176,10 +177,10 @@ describe("who gets what", () => {
 		const kim = redeemed.kind === "made" ? redeemed.person : ids.person("");
 		const things = await n.host.get(Things, {}, context);
 		const kimKey = callerKey({ kind: "person", person: kim, name: "Kim" });
-		assert.equal(
-			await things.answerOf({ workspace: n.pi, thing: device, callerKey: kimKey }, context),
-			null,
-			"no answer for a Viewer",
+		assert.deepEqual(
+			(await things.answerOf({ workspace: n.pi, thing: device, callerKey: kimKey }, context))?.ticks,
+			["read"],
+			"Read only for a Viewer",
 		);
 		assert.notEqual(await things.answerOf({ workspace: n.pi, thing: n.pi, callerKey: kimKey }, context), null);
 	});

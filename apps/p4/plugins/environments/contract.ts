@@ -14,16 +14,22 @@ import { environmentsPlugin } from "./plugin.ts";
 /** Whether a machine can be used now. */
 export const MachineStatus = oneOf("ready", "unavailable");
 
-/** What every machine is: its status, and the people's and the agents' ticks on it. */
+/**
+ * What every machine is: its status (plain: everyone let in sees it), and the people's and the agents' ticks on it.
+ * People's Read (Viewer) gives no member: it lets people in, so a settings section shows a machine that applies to them
+ * without their using it.
+ */
 export const MachineV1 = environmentsPlugin.interface("machine", {
 	version: 1,
 	// Plain: everyone let in sees it.
 	state: { status: MachineStatus },
 	ticks: {
-		// May start sessions and work here (gives no member).
+		// People see the machine (its plain status): Viewer.
+		read: { label: messages.message("tickRead"), for: "people", atLeast: viewer },
+		// May start sessions and work here; gives Read.
 		// Participant: a thing from above is at most Participant through a place below it, so a project's Editor
 		// without a role at Pi still starts sessions on Pi's This device.
-		use: { label: messages.message("tickUse"), for: "people", atLeast: participant },
+		use: { label: messages.message("tickUse"), for: "people", gives: ["read"], atLeast: participant },
 		// The agents run commands here (gives no member).
 		work: { label: messages.message("tickWork"), for: "agents", atLeast: viewer },
 	},

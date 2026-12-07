@@ -225,12 +225,12 @@ const MATRIX: readonly {
 	},
 	{
 		kind: ThisDevice,
-		people: [[], ["use"], ["use"], ["use"]],
+		people: [["read"], ["read", "use"], ["read", "use"], ["read", "use"]],
 		agents: [["work"], ["work"], ["work"], ["work"]],
 	},
 	...[BUILT_IN_MODEL_PROVIDERS[0]!, FauxModelProvider].map((kind) => ({
 		kind,
-		people: [[], [], [], ["manage"]],
+		people: [["read"], ["read"], ["read"], ["manage", "read"]],
 		agents: [["use"], ["use"], ["use"], ["use"]],
 	})),
 	{
