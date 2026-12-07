@@ -1,10 +1,11 @@
-// `NewButton` (target §18): "+ New" at a place, offered while its `makes` offers the reader anything. On a desktop
-// (from 48rem of the viewport) a menu of what is recommended there (a pick opens the add sheet on that kind's make
-// form) and More… (the sheet on its list); with nothing recommended, the sheet at once (no one-item menu). On a phone
-// the sheet at once, a full-screen drawer. Closed, it holds only the place and its `makes`: the offers (and with an
-// override kind in `makes`, the place's things list) are held by the open menu and the sheet. The menu closes on Back and Forward (`usePopup`); the sheet is one history
-// entry. `look` "button" (labelled New) or "icon" (a "+" for a row: the rail's levels); with `opens` what was made opens
-// through the view host while the sheet is open.
+// `NewButton` (target §18): "+ New" at a place, offered while its `makes` offers the reader anything (a sheet open when
+// it empties stays, with its draft; its Make waits for the make tick). On a desktop (from 48rem of the viewport) a menu
+// of what is recommended there (a pick opens the add sheet on that kind's make form) and More… (the sheet on its list);
+// with nothing recommended, the sheet at once (no one-item menu). On a phone the sheet at once, a full-screen drawer.
+// Closed, it holds only the place and its `makes`: the offers (and with an override kind in `makes`, the place's things
+// list) are held by the open menu and the sheet. The menu closes on Back and Forward (`usePopup`); the sheet is one
+// history entry. `look` "button" (labelled New) or "icon" (a "+" for a row: the rail's levels); with `opens` what was
+// made opens through the view host while the sheet is open.
 
 import { Button, IconButton, Menu } from "@earendil-works/elanor-react";
 import type { KindName, WorkspaceId } from "@earendil-works/p4/v1";
@@ -45,10 +46,12 @@ export function NewButton({ workspace, kind, look = "button", opens, onAdded }: 
 	const ws = held.kind === "ready" ? held.ref : undefined;
 	const makes = useWatch(ws?.makes);
 	const [adding, setAdding] = useState<Adding | undefined>(undefined);
-	if (makes === undefined || makes.length === 0) return null;
+	// `makes` gates the button only: an open sheet stays with its draft if it empties (Make waits for the make tick).
 	return (
 		<>
-			<Opener kind={kind} look={look} onAdd={setAdding} workspace={workspace} />
+			{makes === undefined || makes.length === 0 ? null : (
+				<Opener kind={kind} look={look} onAdd={setAdding} workspace={workspace} />
+			)}
 			{adding === undefined ? null : (
 				<AddThing
 					kind={kind}

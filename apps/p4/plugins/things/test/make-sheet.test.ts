@@ -2,7 +2,8 @@
 // real store, at both widths: one make per sheet whatever step shows (a second after All kinds waits; none once one
 // succeeded and what it made is opening); an override kind's offer waits for the one in effect above (Coding tools with
 // bash off above start with bash off, a slow list never makes them look plain); the last override kind leaving `makes`
-// keeps the form, its draft and the make's refusal; a form started from the nearest defaults stays, with its draft,
+// keeps the form, its draft and the make's refusal, and makes emptying keeps the open sheet and its draft (only "+ New"
+// goes; Make waits for the make tick); a form started from the nearest defaults stays, with its draft,
 // while another page's Defaults made there become the nearest, and Make shows the refusal; a narrowed What is here's "+ New" offers only its kind; the open
 // list reads the plugins' titles once; a direct start's default name is the kind's title; the menu's More… waits with
 // the picks. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
@@ -10,7 +11,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { CodingToolsKind, SessionDefaultsKind, type WorkspaceId } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { BY } from "./kind-server.ts";
 import { gatedFrames, gateFrames, heldFrames, type PageWorld, pageWorld, releaseFrames } from "./page-world.ts";
@@ -161,6 +162,38 @@ describe("an override kind's offer", { skip: BROWSER_SKIP }, () => {
 				await w.shows(`[data-things-make-step="${SessionDefaultsKind.name}"] [data-things-error]`);
 				assert.equal(await browser.evaluate(`document.querySelector("[data-things-make-name]").value`), draft);
 				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it(`an open sheet stays with its draft when makes empties: only the button goes; Make waits for the tick (${width})`, async () => {
+			const w = await pageWorld({ viewport });
+			try {
+				const { browser } = w.page;
+				await w.probe("new");
+				await browser.click("[data-things-new]");
+				await browser.click(
+					viewport.phone
+						? `[data-things-recommended] [data-things-make="${NOTES}"]`
+						: `[data-things-new-pick="${NOTES}"]`,
+				);
+				await w.shows("[data-things-make-go]:not([disabled])");
+				await browser.type("[data-things-make-name]", " draft");
+				const draft = await browser.evaluate<string>(`document.querySelector("[data-things-make-name]").value`);
+				// A Participant of Team is offered nothing there: + New goes, the open sheet stays.
+				await w.role(w.party, "participant");
+				await browser.wait(`document.querySelector("[data-things-new]") === null`);
+				assert.equal(await browser.evaluate(`document.querySelector("[data-things-make-name]")?.value`), draft);
+				// Without the make tick Make waits; Editor again, the same sheet makes the notebook with the draft's name.
+				await w.shows("[data-things-make-go][disabled]");
+				await w.role(w.party, "editor");
+				await w.shows("[data-things-new]");
+				await browser.click("[data-things-make-go]");
+				await browser.wait(`document.querySelector("[data-added]").textContent !== ""`);
+				const thing = ids.thing(await browser.text("[data-added]"));
+				const [made] = await w.store(async (store, ctx) => (await store.things.one.page({ thing }, 1, ctx)).items);
+				assert.equal(made?.name, draft.trim());
 			} finally {
 				await w.close();
 			}

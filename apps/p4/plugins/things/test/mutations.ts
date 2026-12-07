@@ -1481,6 +1481,21 @@ const MAKING_4A: readonly Mutation[] = [
 		tests: ["plugins/sessions/test/defaults-form.test.ts"],
 	},
 	{
+		rule: "4a + New's pick starts from the one its offer overrides (the one in effect above)",
+		file: `${T}/add-thing.tsx`,
+		find: "overrides={start?.overrides ?? chosen.overrides}",
+		replace: "overrides={start?.overrides}",
+		tests: [`${T}/test/make-sheet.test.ts`],
+	},
+	{
+		rule: "4a NewButton's makes gates only the button, never an open sheet",
+		file: `${T}/new-button.tsx`,
+		find: "\tconst [adding, setAdding] = useState<Adding | undefined>(undefined);\n",
+		replace:
+			"\tconst [adding, setAdding] = useState<Adding | undefined>(undefined);\n\tif (makes === undefined || makes.length === 0) return null;\n",
+		tests: [`${T}/test/make-sheet.test.ts`],
+	},
+	{
 		rule: "4a DefaultsMake keeps its first start from the nearest defaults while new nearest ones come",
 		file: "plugins/sessions/defaults-form.tsx",
 		find: "return start === undefined ? null : <MakeForm {...props} value={start} />;",
