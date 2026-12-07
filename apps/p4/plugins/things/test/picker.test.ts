@@ -579,6 +579,9 @@ describe("the groups an invite may join", () => {
 		for (let i = 1; i < 32; i++) places.push(await plain(places.at(-1)!, `w${i}`));
 		const reads = engine.listReads();
 		engine.rules.accessOf(places.at(-1)!);
+		// The owner holding something (as the picker's list holds them while it is open): their roles are memoized.
+		const held = (await engine.attach(pi, owner, { advance() {}, end() {} }))!;
+		t.after(() => held.detach());
 		const get = engine.c.workspaces.get.bind(engine.c.workspaces);
 		let read = 0;
 		t.mock.method(engine.c.workspaces, "get", (key: { readonly workspace: WorkspaceId }) => {

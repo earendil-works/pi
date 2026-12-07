@@ -43,7 +43,7 @@ import {
 	THINGS_PLUGIN,
 } from "./contract.ts";
 import { foldName } from "./fold.ts";
-import type { KindInfo } from "./kind.ts";
+import { type KindInfo, onePerPlace } from "./kind.ts";
 import { messages } from "./messages.ts";
 import type { MovedUses } from "./moves.ts";
 import { type InviteId, Invites } from "./people.ts";
@@ -589,11 +589,12 @@ export function mustBeLive(c: Pick<Reads, "workspaces">, workspace: WorkspaceId)
 }
 
 /**
- * Refuses a second thing of `override` kind `info` living in `workspace` (target §14, "One here"; decision 75):
- * one keyed read of its things of that kind there (index `ofKind`).
+ * Refuses a second thing of kind `info` living in `workspace` when a place holds at most one of it (`onePerPlace`: an
+ * `override` kind, or one declared so; target §3, §14 "One here"; decision 75): one keyed read of its things of that
+ * kind there (index `ofKind`).
  */
 function oneHere(c: Pick<Reads, "places">, workspace: WorkspaceId, info: KindInfo): void {
-	if (!info.override || c.places.index("ofKind").get(workspace, info.name).size === 0) return;
+	if (!onePerPlace(info) || c.places.index("ofKind").get(workspace, info.name).size === 0) return;
 	throw invalid("args", `things: one ${info.name} here already`, { message: messages.message("oneHere") });
 }
 

@@ -47,13 +47,14 @@ type PartyReach = { readonly rung: string; readonly roles: readonly string[] };
 /**
  * The kinds as `makes` reads them, written out by the test (no code of the plugin): each kind's (thing kind's or
  * workspace kind's) make (the rung per party kind and whom it is for; none: only its plugin makes one), whether it gives
- * agents a tick, whether it overrides, and a workspace kind's `leaf`.
+ * agents a tick, whether it overrides or is one per place, and a workspace kind's `leaf`.
  */
 export type MakeKinds = readonly {
 	readonly name: string;
 	readonly make?: { readonly people: string; readonly agents: string; readonly for: For };
 	readonly agents: boolean;
 	readonly override?: boolean;
+	readonly onePerPlace?: boolean;
 	readonly workspace?: { readonly leaf: boolean };
 }[];
 
@@ -426,7 +427,10 @@ function makesFrom(
 		.filter((kind) => kind.workspace === undefined || holds)
 		.filter(
 			(kind) =>
-				!(kind.override === true && all.places.some((l) => l.workspace === workspace && l.kind === kind.name)),
+				!(
+					(kind.override === true || kind.onePerPlace === true) &&
+					all.places.some((l) => l.workspace === workspace && l.kind === kind.name)
+				),
 		)
 		.map((kind) => kind.name);
 }

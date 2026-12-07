@@ -89,6 +89,10 @@ export type ViewsWorld = Omit<
 	holdPaths(viewer: PathAsker): PathsHold;
 	/** The party keys of person `person` now (their person, their groups). */
 	partiesOf(person: PersonId): readonly PartyKey[];
+	/** A viewer's first view opened: the World keeps its memoized roles while it holds one (`viewerReleased`). */
+	viewerHeld(viewer: ViewSpec["viewer"]): void;
+	/** A viewer's last view closed. */
+	viewerReleased(viewer: ViewSpec["viewer"]): void;
 };
 
 /** One adopted commit's changes to the tables the views read (each a cache's `commit.changes`). */
@@ -268,6 +272,7 @@ export class Views implements WorldReads {
 			this.#viewers.delete(state.key);
 			for (const party of state.parties) removeFrom(this.#viewersOf, party, state);
 			this.#forgetFor(state, EVERY_PATH);
+			this.#w.viewerReleased(state.viewer);
 		} else this.#keepMarksRead(state);
 	}
 
@@ -557,6 +562,7 @@ export class Views implements WorldReads {
 		let state = this.#viewers.get(key);
 		if (state === undefined) {
 			state = { key, viewer, owner: false, parties: [], marks: new Map(), paths: new Map() };
+			this.#w.viewerHeld(viewer);
 			this.#fill(state);
 			this.#viewers.set(key, state);
 		}

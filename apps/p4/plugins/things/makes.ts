@@ -8,7 +8,7 @@
 
 import { arr, KindName, type Static, type TableItem } from "@earendil-works/p4/v1";
 import { covers } from "./declaration.ts";
-import type { KindInfo, Make } from "./kind.ts";
+import { type KindInfo, type Make, onePerPlace } from "./kind.ts";
 import type { Audience } from "./rung-table.ts";
 import { type Role, type Rung, reaches } from "./rungs.ts";
 import type { WorkspaceKindInfo } from "./workspace.ts";
@@ -39,7 +39,8 @@ export type CatalogKind = {
 	readonly name: KindName;
 	readonly make: Make | undefined;
 	readonly agents: boolean;
-	readonly override: boolean;
+	/** Whether a place holds at most one of it (`onePerPlace`: one declared so, or an `override` kind). */
+	readonly onePerPlace: boolean;
 } & ({ readonly kind: "thing" } | { readonly kind: "workspace"; readonly workspace: CatalogWorkspaceKind });
 
 /** The registered kinds as `makes` reads them, one per registries' generation (kinds by name). */
@@ -60,13 +61,20 @@ export function catalogOf(
 	const byWorkspaceKind = new Map<KindName, CatalogWorkspaceKind>();
 	for (const { value } of kinds.values()) {
 		const agents = Object.values(value.for).some((of) => of !== "people");
-		listed.push({ kind: "thing", name: value.name, make: value.make, agents, override: value.override });
+		listed.push({ kind: "thing", name: value.name, make: value.make, agents, onePerPlace: onePerPlace(value) });
 	}
 	for (const { value } of workspaceKinds.values()) {
 		const workspace = { leaf: value.leaf, agent: value.agent === true };
 		byWorkspaceKind.set(value.name, workspace);
 		// A workspace's ticks are for all (a setup agent may hold them): every workspace kind gives agents a tick.
-		listed.push({ kind: "workspace", name: value.name, make: value.make, agents: true, override: false, workspace });
+		listed.push({
+			kind: "workspace",
+			name: value.name,
+			make: value.make,
+			agents: true,
+			onePerPlace: false,
+			workspace,
+		});
 	}
 	listed.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 	const byName = new Map(listed.map((kind) => [kind.name, kind]));
@@ -79,7 +87,7 @@ export function catalogOf(
 
 /**
  * What a caller of `audience` with role `role` in a workspace of workspace kind `here` may make there (see the file's
- * head); `livesHere` says whether a thing of an `override` kind lives there already.
+ * head); `livesHere` says whether a thing of a kind one per place lives there already.
  */
 export function makesOf(
 	catalog: MakeCatalog,
@@ -93,7 +101,7 @@ export function makesOf(
 	const holdsWorkspaces = catalog.workspaceKind(here)?.leaf === false;
 	const makes: KindName[] = [];
 	for (const kind of catalog.kinds) {
-		if (mayMakeKind(kind, role, audience, holdsWorkspaces) && !(kind.override && livesHere(kind.name)))
+		if (makeRefusalOf(kind, role, audience, holdsWorkspaces, livesHere(kind.name)) === undefined)
 			makes.push(kind.name);
 	}
 	return makes;
@@ -121,7 +129,8 @@ export type MakeRefusal =
 
 /**
  * Why a caller of `audience` with role `role` may not make `kind` (`undefined`: none, or a kind no plugin registers)
- * in a workspace that holds workspaces or not, `overrideHere` whether one of an `override` kind lives there: no `make`
+ * in a workspace that holds workspaces or not, `oneHere` whether one of it lives there (refused for a kind one per
+ * place, `onePerPlace`): no `make`
  * (only its plugin makes it) or no role there; people only; agents and a kind giving agents no tick; a workspace kind
  * in a leaf; a rung below `make.atLeast`; one here already. The order is the order of the rules' reasons: the first
  * that holds names the refusal.
@@ -131,7 +140,7 @@ export function makeRefusalOf(
 	role: Role,
 	audience: Audience,
 	holdsWorkspaces: boolean,
-	overrideHere: boolean,
+	oneHere: boolean,
 ): MakeRefusal | undefined {
 	const make = kind?.make;
 	if (kind === undefined || make === undefined || role === "none") return { key: "mayNotMake" };
@@ -139,7 +148,7 @@ export function makeRefusalOf(
 	if (audience === "agents" && !kind.agents) return { key: "makeAgentsNoUse" };
 	if (kind.kind === "workspace" && !holdsWorkspaces) return { key: "leafHoldsNoWorkspaces" };
 	if (!reaches(role, make.atLeast[audience])) return { key: "makeNeedsRung", rung: make.atLeast[audience] };
-	if (kind.override && overrideHere) return { key: "makeOneHere" };
+	if (kind.onePerPlace && oneHere) return { key: "makeOneHere" };
 	return undefined;
 }
 
@@ -149,7 +158,7 @@ export function sameCatalog(a: MakeCatalog, b: MakeCatalog): boolean {
 	for (let i = 0; i < a.kinds.length; i++) {
 		const x = a.kinds[i]!;
 		const y = b.kinds[i]!;
-		if (x.name !== y.name || x.agents !== y.agents || x.override !== y.override || !sameMake(x.make, y.make))
+		if (x.name !== y.name || x.agents !== y.agents || x.onePerPlace !== y.onePerPlace || !sameMake(x.make, y.make))
 			return false;
 		if (x.kind === "thing") {
 			if (y.kind !== "thing") return false;

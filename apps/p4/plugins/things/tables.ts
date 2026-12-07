@@ -247,13 +247,16 @@ export const Roles = thingsPlugin.table("roles", {
 		source: json(SourceSchema, { version: 1 }),
 		sourceKey: SourceKey,
 		by: json(SourceSchema, { version: 1 }),
+		byKey: SourceKey,
 		...ARCHIVED_AT,
 	},
 	key: ["at", "partyKey"],
-	// A party's rows by archive (an archive's agents' rows: index `live` would walk every live row).
+	// A party's rows by archive (an archive's agents' rows: index `live` would walk every live row). Who set a row
+	// (`by_setter`): an automated source's cleanup takes the rows its links wrote, the links spent or gone too.
 	indexes: {
 		by_party: ["partyKey"],
 		by_source: ["sourceKey"],
+		by_setter: ["byKey", "sourceKey"],
 		by_at: ["at"],
 		live: ["archivedAt", "at", "partyKey"],
 		archived_party: ["partyKey", "archivedAt"],

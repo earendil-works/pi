@@ -5,6 +5,7 @@
 // with everything the write retires (`Retiring`: sources, things, groups, workspaces) counted as gone.
 
 import {
+	and,
 	type ColumnRefs,
 	type Columns,
 	eq,
@@ -13,6 +14,7 @@ import {
 	type ManagedByKey,
 	type PartyKey,
 	type PersonId,
+	prefix,
 	query,
 	type SourceKey,
 	type StringSchema,
@@ -23,8 +25,11 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { type CleanupSource, managedByKey, partyKey, sourceKey } from "./contract.ts";
-import { GroupMembers, Groups, Invites, Persons } from "./people.ts";
+import { GroupMembers, Groups, Persons } from "./people.ts";
 import { type Changes, type Retiring, Roles, type Tables } from "./tables.ts";
+
+/** The key prefix of every invite link's source (`sourceKey`'s). */
+const INVITE_KEY = "invite/";
 
 /** The cleanup's writes inside a store transaction; none checks a caller. */
 export class Cleanup {
@@ -45,17 +50,20 @@ export class Cleanup {
 		const key = sourceKey(source);
 		tx.deleteWhere(t.roles, (r) => eq(r.sourceKey, key));
 		tx.deleteWhere(t.groupMembers, (r) => eq(r.sourceKey, key));
-		// The invite links it made (index `by_maker`), and the rows they wrote (theirs, as the source's own).
-		const links: SourceKey[] = [];
-		for await (const { invite } of tx.rows(
-			t.invites,
-			query(Invites).where((r) => eq(r.byKey, key)),
+		// The rows its links wrote, set by it (index `by_setter`: its links spent, expired or revoked too), as its own.
+		const links = new Set<SourceKey>();
+		for await (const { sourceKey: link } of tx.rows(
+			t.roles,
+			query(Roles)
+				.where((r) => and(eq(r.byKey, key), prefix(r.sourceKey, INVITE_KEY)))
+				.orderBy((r) => r.sourceKey, "asc"),
 		)) {
-			links.push(sourceKey({ kind: "invite", invite }));
+			links.add(link);
 		}
-		if (links.length > 0) tx.deleteWhere(t.roles, (r) => inArray(r.sourceKey, links));
+		if (links.size > 0) tx.deleteWhere(t.roles, (r) => and(eq(r.byKey, key), prefix(r.sourceKey, INVITE_KEY)));
 		// Gone with the source for its persons' settling: a row its link wrote keeps no one.
 		for (const link of links) changes.retiring.sources.add(link);
+		// The invite links it made (index `by_maker`).
 		tx.deleteWhere(t.invites, (r) => eq(r.byKey, key));
 		// A thing manages no group (a source's groups are a provider's or a plugin's).
 		if (source.kind !== "thing") await this.#removeManaged(tx, changes, managedByKey(source));

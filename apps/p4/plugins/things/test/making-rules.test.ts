@@ -32,7 +32,7 @@ import { mayMake } from "../makes.ts";
 import type { Role } from "../rungs.ts";
 import { NO_PARENT } from "../tables.ts";
 import { Workspace } from "../workspace.ts";
-import { Board, Defaults, FIXED_FACET, Login, TestArea, TestCrew, TestSession, Tools } from "./kinds.ts";
+import { Board, Defaults, FIXED_FACET, Guide, Login, TestArea, TestCrew, TestSession, Tools } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
 
 const testNames = plugin("test");
@@ -346,5 +346,60 @@ describe("a group a workspace manages, named on a thing (decision 162)", () => {
 			context,
 		);
 		assert.equal(await refusal(store.move({ workspace: p, from: s, thing: mine }, context)), "groupOutsideSubtree");
+	});
+});
+
+// Mario, 2026-12-07: a kind one per place that stacks (instructions: Pi's, a project's, a session's all apply).
+describe("a kind one per place (`onePerPlace`)", () => {
+	const refusal = (promise: Promise<unknown>) =>
+		promise.then(
+			() => "done",
+			(error: { readonly details?: { readonly message?: { readonly key?: string } } }) =>
+				error.details?.message?.key,
+		);
+	const guide = (workspace: WorkspaceId) =>
+		store.make({ kind: Guide.name, workspace, name: "g", input: {}, by: BY }, context);
+
+	it("refuses a second one in a place, offering none there, and a move into a place that has one", async () => {
+		await role(p, kim.party, "editor");
+		assert.deepEqual(await attempt(kim.principal, p, Guide.name), { offered: true, made: "made" });
+		assert.deepEqual(await attempt(kim.principal, p, Guide.name), {
+			offered: false,
+			made: "forbidden makeOneHere",
+		});
+		const below = await guide(s);
+		assert.equal(await refusal(store.move({ workspace: p, from: s, thing: below }, context)), "oneHere");
+	});
+
+	it("lists every one on the path, Pi's first and the nearest last; each hideable, all hidden by a quiet place", async () => {
+		const q = await store.makeWorkspace(
+			{ kind: ids.kind("p4.things.plain"), workspace: p, name: "Q", input: {}, by: BY },
+			context,
+		);
+		const ones = [await guide(pi), await guide(p), await guide(q)];
+		const listed = async () => {
+			let things: readonly string[] = [];
+			await w.host.root(
+				async (ctx: Ctx<P4Principal>) => {
+					const ref = await ctx.get(
+						ThingsList,
+						{ workspace: q, kind: Guide.name, from: "" },
+						{ readyTimeout: 500 },
+					);
+					(await ref.list.watch(ctx)).start(async () => {});
+					await until(ref.list, (list) => list !== undefined, within("the list", ctx));
+					things = ref.list.value.rows.filter(({ hidden }) => !hidden).map(({ thing }) => thing);
+				},
+				context,
+				{ principal: kim.principal },
+			);
+			return things;
+		};
+		await role(pi, kim.party, "editor");
+		assert.deepEqual(await listed(), ones, "every one, nearest last");
+		await store.setSwitch({ workspace: q, item: { kind: "thing", thing: ones[1]! }, shown: false }, context);
+		assert.deepEqual(await listed(), [ones[0], ones[2]], "one hidden");
+		await store.setDefaults({ workspace: q, showsThings: false }, context);
+		assert.deepEqual(await listed(), [ones[2]], "a quiet place: only its own");
 	});
 });

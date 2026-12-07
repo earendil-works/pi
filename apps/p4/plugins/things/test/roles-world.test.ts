@@ -106,6 +106,57 @@ describe("a role row's reach", () => {
 		world.rules.roleAt(world.rules.who(ADA), ids.workspace("p"));
 		assert.equal(count(WORLD_ROLE_WALKS) - before, 0);
 	});
+
+	// Astra 10, step 2 round 1: a row for Bob asked every list under its place, walking Ada's roles for each.
+	it("asks only its party's lists of things below its place: another's walks nothing", async (t) => {
+		const { world, write, put, count } = await probe(t);
+		const p = ids.workspace("p");
+		const leaves = Array.from({ length: 8 }, (_, i) => ids.workspace(`s${i}`));
+		await write((tx) => {
+			put.line(tx, p);
+			put.role(tx, p, ADA, "editor");
+			for (const leaf of leaves) {
+				put.line(tx, leaf, p);
+				const board = ids.thing(`b${leaf}`);
+				put.board(tx, board, leaf);
+				put.role(tx, board, ADA, "admin");
+			}
+		});
+		const lists = leaves.map(() => counting());
+		for (const [i, leaf] of leaves.entries())
+			await world.attachList(
+				{ list: "things", workspace: leaf, asker: ADA, kind: NO_KIND, from: "" },
+				lists[i]!.observer,
+			);
+		let before = count(WORLD_ROLE_WALKS);
+		await write((tx) => put.role(tx, p, BOB, "viewer"));
+		assert.equal(count(WORLD_ROLE_WALKS) - before, 0, "Bob's row");
+		// Ada's own row there asks hers: each told she is no longer present.
+		before = count(WORLD_ROLE_WALKS);
+		await write((tx) => put.role(tx, p, ADA, "none"));
+		assert.ok(count(WORLD_ROLE_WALKS) - before > 0);
+		assert.ok(lists.every((list) => list.told > 0));
+	});
+
+	// Astra 11, step 2 round 1: the role memos outlived the holds that kept them.
+	it("keeps a role memo only while its workspace is kept: the last hold of a leaf takes it, a caller with none goes", async (t) => {
+		const { world, write, put, count } = await probe(t);
+		const [pi, s] = [ids.workspace("pi"), ids.workspace("s")];
+		await write((tx) => {
+			put.line(tx, pi);
+			put.line(tx, s, pi);
+			put.role(tx, s, ADA, "editor");
+		});
+		const view = (await world.attach(s, ADA, counting().observer))!;
+		assert.ok(world.held().roles > 0);
+		view.detach();
+		// Pi holds workspaces: its memo may stay; the leaf's went with its hold.
+		const before = count(WORLD_ROLE_WALKS);
+		world.rules.roleAt(world.rules.who(ADA), s);
+		assert.equal(count(WORLD_ROLE_WALKS) - before, 1, "a leaf held by nobody is walked again");
+		await write((tx) => put.role(tx, pi, ADA, "viewer"));
+		assert.equal(world.held().roles, 0, "every memo gone once nothing keeps it");
+	});
 });
 
 describe("Private", () => {

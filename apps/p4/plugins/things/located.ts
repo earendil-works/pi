@@ -60,15 +60,16 @@ export function locatedOf(r: ListReads, source: LocateSource): LocateAnswer {
 const DENIED: LocateAnswer = { kind: "denied" };
 
 /**
- * Thing `source.thing` for an asker not present in `source.workspace`: located there only when it is the thing's home
- * and the asker is let in on it there (their row on it, target §11's rule (c)), its path's names theirs to see (the
- * path to a thing they have a row on, target §8), each inert unless present there; else `denied`. No other thing,
- * list or workspace opens for them through it.
+ * Thing `source.thing` for an asker not present in `source.workspace`: located when they are let in on it there, which
+ * for a reader with no role there is only at the thing's home, by their row on it (target §11's rule (c): through a
+ * place below, the thing's rows only add to a role there), its path's names theirs to see (the path to a thing they
+ * have a row on, target §8), each inert unless present there; else `denied`. No other thing, list or workspace opens
+ * for them through it.
  */
 function letInAtHome(r: ListReads, source: LocateSource): LocateAnswer {
 	const { workspace, thing } = source;
 	const row = r.c.things.get({ thing });
-	if (row === undefined || r.c.places.get({ thing })?.workspace !== workspace) return DENIED;
+	if (row === undefined) return DENIED;
 	if ((r.rules.answer(workspace, thing, source.asker)?.ticks.length ?? 0) === 0) return DENIED;
 	const path = pathOf(r, workspace, r.rules.who(source.asker), false, source.under);
 	if (path === undefined) return DENIED;

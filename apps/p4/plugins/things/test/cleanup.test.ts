@@ -37,6 +37,31 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 describe("the cleanup of a source", () => {
+	// Astra 9, step 2 round 1: the rows a link wrote were found only through the link's own row, gone once it was spent.
+	it("takes the rows its links wrote, the links spent or expired too, and the persons they made", async () => {
+		const redeemed = async (uses: number, name: string) => {
+			const { link } = await store.createInvite({ workspace: pi, role: "viewer", uses, by: directory }, context);
+			const made = await store.redeemInvite({ link, name }, context);
+			assert.ok(made.kind === "made");
+			return { link, person: made.person };
+		};
+		// A one-use link spent by its newcomer: the link's row is gone, the row it wrote stands.
+		const first = await redeemed(1, "Spent");
+		const spent = first.person;
+		assert.equal((await store.spendInvite(first, context)).kind, "spent");
+		const { person: open } = await redeemed(3, "Open");
+		assert.equal(w.rows("invites").length, 1, "the spent link is gone");
+		const rowsOf = () =>
+			w
+				.rows("roles")
+				.filter(({ partyKey }) => [`person/${spent}`, `person/${open}`].includes(String(partyKey)))
+				.map(({ partyKey }) => String(partyKey));
+		assert.equal(rowsOf().length, 2);
+		await store.deleteEverythingFrom({ source: directory }, context);
+		assert.deepEqual(rowsOf(), []);
+		assert.ok(!w.rows("persons").some(({ person }) => person === spent || person === open), "the persons they made");
+	});
+
 	it("takes its rows and memberships, and the groups it manages with all naming them", async () => {
 		const thing = await store.make({ kind: Board.name, name: "x", workspace: pi, input: {}, by: BY }, context);
 		const kim = await store.createPerson({ name: "Kim", madeBy: BY }, context);

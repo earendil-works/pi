@@ -81,6 +81,7 @@ export class RoleWrites {
 			source,
 			sourceKey: sourceKey(source),
 			by,
+			byKey: sourceKey(by),
 		});
 		if (party.kind === "agent" && role !== "none")
 			await this.#privateOutside(tx, party.session, await this.#placeOf(tx, at));

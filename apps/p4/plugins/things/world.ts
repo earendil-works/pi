@@ -51,6 +51,7 @@ import {
 	type ThingId,
 	type ThingOrWorkspaceId,
 	type WorkspaceId,
+	type WorkspacePath,
 } from "@earendil-works/p4/v1";
 import {
 	AccessRules,
@@ -64,7 +65,7 @@ import {
 import type { ArchivedSource } from "./archived-lists.ts";
 import type { Caches, PlaceLine, RoleLine, ThingLine, WorkspaceLine } from "./caches.ts";
 import type { Asker } from "./callers.ts";
-import { asThing, asWorkspace, type Caller, partyKey, partyOf, sessionOf } from "./contract.ts";
+import { asThing, asWorkspace, type Caller, callerKeyOf, partyKey, partyOf, sessionOf } from "./contract.ts";
 import { personOf } from "./entries.ts";
 import { Expiries, type WorldClock } from "./expiries.ts";
 import { FiledBelow } from "./filed-below.ts";
@@ -134,8 +135,28 @@ type View = {
 	parties: readonly PartyKey[];
 };
 
-/** One caller's memoized roles: the parties they counted as when memoized, and their role per workspace. */
-type RoleMemos = { readonly parties: readonly PartyKey[]; readonly at: Map<WorkspaceId, RoleAnswer> };
+/** A viewer the rules are read for: anyone but the server (who sees every line). */
+type ListViewer = Exclude<Viewer, { readonly kind: "server" }>;
+
+/**
+ * The key a list viewer's memoized roles are kept under: a person's and a session's agents' their caller key (`callerKeyOf`,
+ * the same memos as their own questions'), a group alone its own.
+ */
+function viewerMemoKey(viewer: ListViewer): string {
+	return viewer.kind === "group" ? `group:${viewer.group}` : callerKeyOf(viewer);
+}
+
+/** No lists. */
+const NO_LISTS: ReadonlySet<AskedSource> = new Set();
+
+/**
+ * One caller's memoized roles: the parties they counted as when memoized, and their role per workspace with that
+ * workspace's path text (what a role row's drop compares, with no read: a move drops every memo).
+ */
+type RoleMemos = {
+	readonly parties: readonly PartyKey[];
+	readonly at: Map<WorkspaceId, { readonly role: RoleAnswer; readonly path: WorkspacePath }>;
+};
 
 /**
  * A role row changed: its party, the workspace it holds at and below (its own, or its thing's place), and whether it
@@ -279,6 +300,13 @@ export class World {
 	readonly #roles = new Map<string, RoleMemos>();
 	/** The callers whose memoized roles count a party, by its key: what a role row of it drops. */
 	readonly #rolesOf = new Map<PartyKey, Set<string>>();
+	/** The callers with a memoized role at each workspace: what goes when it is no longer kept (`#forget`). */
+	readonly #rolesAt = new Map<WorkspaceId, Set<string>>();
+	/**
+	 * How many holds each caller (by its memo key) has open: views, lists, group views, paths, Selection viewers. Only a
+	 * caller holding something is asked again, so only theirs are memoized; the last hold takes their memos.
+	 */
+	readonly #holds = new Map<string, number>();
 	/** Each list viewer as the rules read it, kept while its parties stand (`#viewerWho`). */
 	readonly #viewers = new WeakMap<ViewerState, { readonly parties: readonly PartyKey[]; readonly who: Who }>();
 	readonly #views = new Set<View>();
@@ -316,7 +344,8 @@ export class World {
 	readonly #linkExpiries: Expiries<RowsSource, null>;
 	/** The World's clock (an invite link's expiry). */
 	readonly #clock: WorldClock;
-	readonly #listsOf = new Map<string, Set<AskedSource>>();
+	/** The computed lists by their asker's party key (a person's, a session's agents'): what a role row of theirs asks. */
+	readonly #listsOf = new Map<PartyKey, Set<AskedSource>>();
 	/** The computed lists showing each party (by its key), and the keys each shows: a label routed by key. */
 	readonly #showing = new Map<RowKey, Set<AskedSource>>();
 	readonly #shown = new Map<AskedSource, Set<RowKey>>();
@@ -384,6 +413,12 @@ export class World {
 				isOwner: (person) => this.c.persons.get({ person })?.owner === 1,
 				holdPaths: (viewer) => this.#paths.hold(viewer),
 				partiesOf: (person) => [partyKey({ kind: "person", person }), ...personOf(this.c, person).groups],
+				viewerHeld: (viewer) => {
+					if (viewer.kind !== "server") this.#hold(viewerMemoKey(viewer));
+				},
+				viewerReleased: (viewer) => {
+					if (viewer.kind !== "server") this.#release(viewerMemoKey(viewer));
+				},
 			},
 			context,
 		);
@@ -406,6 +441,7 @@ export class World {
 		const workspace = this.#resolved(at);
 		const view: View = { workspace, caller, observer, last: NO_ANSWERS, makes: undefined, parties: [] };
 		this.#views.add(view);
+		if (caller.kind !== "new-agents") this.#hold(callerKeyOf(caller));
 		if (!this.#watched(workspace)) this.#fileWatched(workspace);
 		addTo(this.#viewsAt, workspace, view);
 		if (caller.kind === "person") addTo(this.#viewsOf, caller.person, view);
@@ -498,7 +534,16 @@ export class World {
 		observer: FollowObserver<unknown>,
 	): Promise<FollowAttachment<boolean> | undefined> {
 		if (!this.open) return undefined;
-		return this.#paths.attach(this.#resolved(workspace), asker, observer);
+		const key = callerKeyOf(asker);
+		this.#hold(key);
+		const held = this.#paths.attach(this.#resolved(workspace), asker, observer);
+		return {
+			value: held.value,
+			detach: () => {
+				held.detach();
+				this.#release(key);
+			},
+		};
 	}
 
 	/**
@@ -642,6 +687,7 @@ export class World {
 			meetings: NO_WORKSPACES,
 			last: "none",
 		};
+		this.#hold(callerKeyOf(caller));
 		this.#groupAccess(view, this.rules.who(caller));
 		this.#groupViews.add(view);
 		this.#indexGroupView(view);
@@ -653,9 +699,18 @@ export class World {
 	 * What is held: the memoized workspaces, the views of both kinds and the computed lists attached, the watched
 	 * workspaces, the askers whose paths to presence are kept.
 	 */
-	held(): { readonly memos: number; readonly views: number; readonly watched: number; readonly paths: number } {
+	held(): {
+		readonly memos: number;
+		readonly roles: number;
+		readonly views: number;
+		readonly watched: number;
+		readonly paths: number;
+	} {
+		let roles = 0;
+		for (const { at } of this.#roles.values()) roles += at.size;
 		return {
 			memos: this.#memos.size,
+			roles,
 			views: this.#views.size + this.#groupViews.size + this.#lists.size,
 			watched: this.#watchedBelow.size,
 			paths: this.#paths.size,
@@ -690,8 +745,7 @@ export class World {
 		this.#watchedBelow.clear();
 		this.#memos.clear();
 		this.#memoKids.clear();
-		this.#roles.clear();
-		this.#rolesOf.clear();
+		this.#dropAllRoles();
 		for (const observer of observers) observer.end({ kind: "failed", error });
 		for (const list of lists) list.end(error);
 		this.#paths.close(error);
@@ -859,13 +913,23 @@ export class World {
 		const asked = new Set<AskedSource>();
 		// A people picker reads presence only, never what a workspace has available (a thing, a switch): it is asked by
 		// a presence change alone, below. The invite groups' one reads the manager check at and above its workspace too.
-		// A role row (also one on a thing) asks every list at and below its place: whose things, share rows and links
-		// people may have changed (lists are few: open screens). It changes presence too, so the pickers come below.
-		const reached = new Set(watched);
-		for (const at of this.#watchedUnder(new Set(pending.roles.map(({ place }) => place)))) reached.add(at);
-		for (const at of reached)
+		// A role row (also one on a thing) changes its party's role at and below its place: it asks the lists there whose
+		// reader counts as that party (what they see of things, `#readersOf`) and those showing parties or links (whose
+		// rows it may be); no other reader's list. It changes presence too, so the pickers come below.
+		for (const at of watched)
 			for (const list of this.#listsAt.get(at) ?? []) if (this.#pickers.get(list) !== "people") asked.add(list);
-		for (const person of pending.persons) for (const list of this.#listsOf.get(person) ?? []) asked.add(list);
+		for (const { party, place } of pending.roles) {
+			const readers = this.#readersOf(party);
+			for (const at of this.#watchedUnder(new Set([place]))) {
+				for (const list of this.#listsAt.get(at) ?? []) {
+					if (this.#pickers.has(list)) continue;
+					if (list.shows === "parties" || this.#links.has(list as RowsSource) || readers.has(list))
+						asked.add(list);
+				}
+			}
+		}
+		for (const person of pending.persons)
+			for (const list of this.#listsOf.get(partyKey({ kind: "person", person })) ?? []) asked.add(list);
 		// A picker offers what is present anywhere the caller is present, or the groups made: any presence change asks
 		// it again (a few hundred person and group lines, keyed checks; pickers are open only while someone picks).
 		if (pending.presence) for (const list of this.#pickers.keys()) asked.add(list);
@@ -904,6 +968,20 @@ export class World {
 		// An owner made, gone, or a person's owner flag turned: an owner's row is in every people list.
 		for (const key of pending.owners) for (const list of this.#lists) patch(list, "parties", key);
 		for (const [list, keys] of patches) this.#patchList(list, keys);
+	}
+
+	/**
+	 * The lists whose reader counts as party `party`: that person's or session's agents' own, or, for a group, each
+	 * member's (index `byGroup`).
+	 */
+	#readersOf(party: PartyKey): ReadonlySet<AskedSource> {
+		const of = partyOf(party);
+		if (of.kind !== "group") return this.#listsOf.get(party) ?? NO_LISTS;
+		const readers = new Set<AskedSource>();
+		for (const { person } of this.c.groupMembers.index("byGroup").get(of.group).values()) {
+			for (const list of this.#listsOf.get(partyKey({ kind: "person", person })) ?? []) readers.add(list);
+		}
+		return readers;
 	}
 
 	/** Asks `list` again (counted: `WORLD_LISTS`), filing the parties it shows anew. */
@@ -1013,8 +1091,9 @@ export class World {
 		const { workspace, asker } = source.spec;
 		if (!this.#watched(workspace)) this.#fileWatched(workspace);
 		this.#lists.add(source);
+		this.#hold(callerKeyOf(asker));
 		addTo(this.#listsAt, workspace, source);
-		if (asker.kind === "person") addTo(this.#listsOf, asker.person, source);
+		if (asker.kind !== "server") addTo(this.#listsOf, partyKey(asker), source);
 		this.#context.telemetry.metrics?.counter(WORLD_ATTACHES).add(1);
 		return source;
 	}
@@ -1022,6 +1101,7 @@ export class World {
 	/** Stops `list`; its workspace's memo goes with the last watcher unless workspaces below keep it. */
 	#detachList(list: AskedSource): void {
 		if (!this.#lists.delete(list)) return;
+		this.#release(callerKeyOf(list.spec.asker));
 		this.#pickers.delete(list);
 		if (list instanceof RowsSource && this.#links.delete(list)) this.#linkExpiries.dropOwner(list);
 		for (const key of this.#shown.get(list) ?? []) removeFrom(this.#showing, key, list);
@@ -1029,7 +1109,7 @@ export class World {
 		this.#agentsShown.delete(list);
 		const { workspace, asker } = list.spec;
 		removeFrom(this.#listsAt, workspace, list);
-		if (asker.kind === "person") removeFrom(this.#listsOf, asker.person, list);
+		if (asker.kind !== "server") removeFrom(this.#listsOf, partyKey(asker), list);
 		if (!this.#watched(workspace)) this.#unfileWatched(workspace);
 		if (!this.#keeps(workspace)) this.#forget(workspace);
 	}
@@ -1089,7 +1169,7 @@ export class World {
 	#personChanged(pending: Pending, person: PersonId): void {
 		pending.persons.add(person);
 		pending.presence = true;
-		this.#dropCallerRoles(`person:${person}`);
+		this.#dropCallerRoles(callerKeyOf({ kind: "person", person }));
 	}
 
 	/**
@@ -1097,28 +1177,39 @@ export class World {
 	 * workspace with workspaces below it, or a watched one), so memory follows the containers and the views.
 	 */
 	readonly #roleMemo: RoleMemo = {
-		get: (key, workspace) => this.#roles.get(key)?.at.get(workspace),
-		set: (who, workspace, role) => {
-			if (!this.#keeps(workspace)) return;
+		get: (key, workspace) => this.#roles.get(key)?.at.get(workspace)?.role,
+		set: (who, line, role) => {
+			const { workspace } = line;
+			if (!this.#holds.has(who.key) || !this.#keeps(workspace)) return;
 			let memos = this.#roles.get(who.key);
 			if (memos === undefined) {
 				memos = { parties: partyKeysOf(who), at: new Map() };
 				this.#roles.set(who.key, memos);
 				for (const party of memos.parties) addTo(this.#rolesOf, party, who.key);
 			}
-			memos.at.set(workspace, role);
+			memos.at.set(workspace, { role, path: line.pathText });
+			addTo(this.#rolesAt, workspace, who.key);
 		},
 	};
 
-	/** The memoized roles of callers counting as `party` at and below `line` go. */
+	/**
+	 * The memoized roles of callers counting as `party` at and below `line` go: each such caller's memos compared by
+	 * their path text (no read), a caller left with none forgotten.
+	 */
 	#dropRoles(party: PartyKey, line: WorkspaceLine): void {
-		for (const key of this.#rolesOf.get(party) ?? []) {
+		for (const key of [...(this.#rolesOf.get(party) ?? [])]) {
 			const memos = this.#roles.get(key)!;
-			for (const workspace of [...memos.at.keys()]) {
-				const at = this.c.workspaces.get({ workspace })?.pathText;
-				if (at === undefined || at.startsWith(line.pathText)) memos.at.delete(workspace);
+			for (const [workspace, { path }] of memos.at) {
+				if (path.startsWith(line.pathText)) this.#dropRoleAt(key, memos, workspace);
 			}
 		}
+	}
+
+	/** Caller `key`'s memoized role at `workspace` goes; a caller left with none, wholly. */
+	#dropRoleAt(key: string, memos: RoleMemos, workspace: WorkspaceId): void {
+		memos.at.delete(workspace);
+		removeFrom(this.#rolesAt, workspace, key);
+		if (memos.at.size === 0) this.#dropCallerRoles(key);
 	}
 
 	/** Caller `key`'s memoized roles go (whom they count as may have changed). */
@@ -1127,12 +1218,35 @@ export class World {
 		if (memos === undefined) return;
 		this.#roles.delete(key);
 		for (const party of memos.parties) removeFrom(this.#rolesOf, party, key);
+		for (const workspace of memos.at.keys()) removeFrom(this.#rolesAt, workspace, key);
 	}
 
 	/** Every caller's memoized roles go. */
 	#dropAllRoles(): void {
 		this.#roles.clear();
 		this.#rolesOf.clear();
+		this.#rolesAt.clear();
+	}
+
+	/** Caller `key` holds one more thing. */
+	#hold(key: string): void {
+		this.#holds.set(key, (this.#holds.get(key) ?? 0) + 1);
+	}
+
+	/** Caller `key` let go of one hold; with its last, its memoized roles go. */
+	#release(key: string): void {
+		const left = this.#holds.get(key)! - 1;
+		if (left > 0) this.#holds.set(key, left);
+		else {
+			this.#holds.delete(key);
+			this.#dropCallerRoles(key);
+		}
+	}
+
+	/** The memoized roles at `workspace`, no longer kept, go (each caller's; one left with none, wholly). */
+	#forgetRoles(workspace: WorkspaceId): void {
+		for (const key of [...(this.#rolesAt.get(workspace) ?? [])])
+			this.#dropRoleAt(key, this.#roles.get(key)!, workspace);
 	}
 
 	/** Something that decides access changed at `workspace`: its memo and the memos below it dropped (the memo tree). */
@@ -1157,6 +1271,7 @@ export class World {
 	/** Forgets `workspace`'s memo (it no longer meets `#keeps`). */
 	#forget(workspace: WorkspaceId): void {
 		this.#dropMemo(workspace);
+		this.#forgetRoles(workspace);
 	}
 
 	/** Whether `workspace` is watched: a view at it, or a group view looking at it. */
@@ -1249,6 +1364,7 @@ export class World {
 	/** Stops `view`; its workspace's memo goes with its last view unless workspaces below keep it. */
 	#detach(view: View): void {
 		if (!this.#views.delete(view)) return;
+		if (view.caller.kind !== "new-agents") this.#release(callerKeyOf(view.caller));
 		removeFrom(this.#viewsAt, view.workspace, view);
 		if (view.caller.kind === "person") removeFrom(this.#viewsOf, view.caller.person, view);
 		for (const party of view.parties) removeFrom(this.#viewsByParty, party, view);
@@ -1467,26 +1583,21 @@ export class World {
 	 */
 	#seesLine(state: ViewerState, line: WorkspaceLine): boolean {
 		if (line.parent !== NO_PARENT && this.#accessOf(line.parent) === GONE) return false;
-		if (state.viewer.kind === "server") return true;
-		return this.rules.presentAt(line.workspace, this.#viewerWho(state));
+		const { viewer } = state;
+		if (viewer.kind === "server") return true;
+		return this.rules.presentAt(line.workspace, this.#viewerWho(state, viewer));
 	}
 
 	/**
 	 * List viewer `state` (a person, a group alone, or a session's agents) as the rules read it: their parties as the
 	 * view keeps them, made again only when those change; a person's and an agent's memoized roles are their callers'.
 	 */
-	#viewerWho(state: ViewerState): Who {
+	#viewerWho(state: ViewerState, viewer: ListViewer): Who {
 		const kept = this.#viewers.get(state);
 		if (kept !== undefined && kept.parties === state.parties) return kept.who;
-		const { viewer, parties } = state;
-		const key =
-			viewer.kind === "person"
-				? `person:${viewer.person}`
-				: viewer.kind === "agent"
-					? `worker:${viewer.session}`
-					: `group:${parties[0]}`;
+		const { parties } = state;
 		const who: Who = {
-			key,
+			key: viewerMemoKey(viewer),
 			entries: undefined,
 			server: false,
 			parties: { own: parties[0]!, groups: parties.slice(1) },

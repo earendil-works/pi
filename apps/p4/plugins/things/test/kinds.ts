@@ -195,6 +195,17 @@ export const Defaults = testNames.thing("defaults", {
 	ticks: { use: { label: label("use"), atLeast: viewer } },
 });
 
+/**
+ * A kind one per place, stacking (instructions' shape): every one on the path applies, a place holds at most one; made
+ * as Defaults is.
+ */
+export const Guide = testNames.thing("guide", {
+	version: 1,
+	make: { atLeast: { people: editor, agents: admin } },
+	onePerPlace: true,
+	ticks: { use: { label: label("use"), atLeast: viewer } },
+});
+
 /** A kind with no people tick (coding tools): nobody is let in on it as a person, the owner included. */
 export const Tools = testNames.thing("tools", {
 	version: 1,
@@ -281,6 +292,7 @@ export function spacesFacetOf({ session }: { readonly session: boolean }) {
 		});
 		thingServer(host, Login, { implement: () => ({}) });
 		thingServer(host, Defaults, { implement: () => ({}) });
+		thingServer(host, Guide, { implement: () => ({}) });
 		thingServer(host, Tools, { implement: () => ({}) });
 		thingServer(host, Kit, { implement: () => ({}) });
 		thingServer(host, Sealed, { implement: () => ({}) });

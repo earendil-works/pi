@@ -118,6 +118,11 @@ export type KindInfo = {
 	readonly make: Make | undefined;
 	/** Whether a nearer one overrides those above, one per place. */
 	readonly override: boolean;
+	/**
+	 * Whether a place holds at most one of it, all of them on the path applying (an additive kind otherwise: hideable,
+	 * hidden by a quiet place); `override` implies one per place (`onePerPlace`).
+	 */
+	readonly onePerPlace: boolean;
 	/** The schema of what the make step hands over (an object; `obj({})` when nothing is asked). */
 	readonly input: Schema;
 	readonly seed: SeedDeclaration | undefined;
@@ -136,6 +141,11 @@ export type KindInfo = {
 	 */
 	readonly versions: readonly KindVersion[];
 };
+
+/** Whether a place holds at most one thing of `kind`: one declared so, or an `override` kind. */
+export function onePerPlace(kind: Pick<KindInfo, "override" | "onePerPlace">): boolean {
+	return kind.override || kind.onePerPlace;
+}
 
 /**
  * One version of a kind: its contract handle, the interface version it implemented, and what it changed from the
@@ -157,6 +167,7 @@ export type KindData<T extends string = string, I extends Schema = Schema> = {
 	readonly atLeast?: { readonly [K in T]?: AtLeast };
 	readonly make?: MakeDeclaration;
 	readonly override?: boolean;
+	readonly onePerPlace?: boolean;
 	readonly input?: I;
 	readonly seed?: SeedDeclaration;
 	/** A new summary: a higher version with `migrate` (`summary.ts`), or the one before. */
@@ -501,6 +512,12 @@ export type Declaration<
 	readonly make?: MakeDeclaration;
 	/** Whether a nearer one overrides those above, one per place (`false` when left out). */
 	readonly override?: boolean;
+	/**
+	 * Whether a place holds at most one of it (`false` when left out): every one on the path applies, Pi's first, the
+	 * nearest last (instructions: Pi's, a project's, a session's); a second make or a move into a place with one is
+	 * refused. An `override` kind is one per place whatever this says.
+	 */
+	readonly onePerPlace?: boolean;
 	readonly input?: I;
 	readonly seed?: SeedDeclaration<Static<I>>;
 	/** Its rows' summary (`defineSummary`, target §14), shown to anyone who sees a row of it. */
@@ -588,6 +605,7 @@ export function defineThing<
 		},
 		make: makeOf(declaration.make, name),
 		override: declaration.override ?? false,
+		onePerPlace: declaration.onePerPlace ?? false,
 		input: declaration.input ?? obj({}),
 		seed: declaration.seed,
 		views: declaration.views ?? NO_VIEWS,

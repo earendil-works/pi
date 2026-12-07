@@ -298,6 +298,7 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds(), no
 				source: by,
 				sourceKey: sourceKey(by),
 				by,
+				byKey: sourceKey(by),
 			}),
 		board: (tx: Tx, thing: ThingId, workspace: WorkspaceId) => {
 			tx.put(tables.things, {

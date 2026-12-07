@@ -261,8 +261,9 @@ describe("the coding tools' harness part", () => {
 	it("refuses every call once the agent is no longer let in on the thing, whose last grant it keeps", async () => {
 		const tools = await seeded();
 		await giving([tools], async (part, ctx, [held]) => {
-			// Hidden in the session: the grant the denied reference keeps (its last state) still has Use.
-			await n.things.setSwitch({ workspace: s1, item: { kind: "thing", thing: tools }, shown: false }, context);
+			// Hidden in the session by a quiet place (an override thing is never hidden by itself): the grant the denied
+			// reference keeps (its last state) still has Use.
+			await n.things.setDefaults({ workspace: s1, showsThings: false }, context);
 			await until(held!.ref.state, (state) => state.kind === "failed", within("the agent denied", ctx));
 			assert.ok(held!.ref.granted.has("use"));
 			await assert.rejects(run(part, "write", { path: "a.txt", content: "x" }), /write is no longer given here/);
@@ -273,7 +274,7 @@ describe("the coding tools' harness part", () => {
 	it("waits out a reload of a denied thing (loading) and refuses the call: its last grant never runs a tool", async () => {
 		const tools = await seeded();
 		await giving([tools], async (part, ctx, [held]) => {
-			await n.things.setSwitch({ workspace: s1, item: { kind: "thing", thing: tools }, shown: false }, context);
+			await n.things.setDefaults({ workspace: s1, showsThings: false }, context);
 			await until(held!.ref.state, (state) => state.kind === "failed", within("the agent denied", ctx));
 			const loading = until(held!.ref.state, (state) => state.kind === "loading", within("the reload", ctx));
 			const reloaded = n.reload();
