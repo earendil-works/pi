@@ -75,6 +75,7 @@ export {
 export { type MoveDrop, type MoveDropArgs, useMoveDrop } from "./move-drop.ts";
 export { type MoveOffer, type MoveOfferArgs, type MoveOption, MoveOptions, moveOption } from "./move-options.ts";
 export { type Names, useAgentName, useNames } from "./names.ts";
+export { type OverridesAt, useOverridesAt } from "./overrides-at.ts";
 export { type PageHoldEntry, PageHolds, pageHold } from "./page-holds.ts";
 export { type PageContent, PageHostBinding, type PageShown, usePageView } from "./page-view.ts";
 export { type PathRows, usePathRows } from "./path-rows.ts";
@@ -114,7 +115,7 @@ export {
 } from "./thing-page.ts";
 export { KindMake, type KindMakeProps, ThingPart, type ThingPartProps } from "./thing-part.ts";
 export { type Shown, useViewChoices, useViewOrder, type ViewChoice, type ViewPick } from "./use-view-order.ts";
-export { useOpenWorkspace, useViewHost, type ViewHost, ViewHostProvider } from "./view-host.ts";
+export { useDrawingApp, useOpenWorkspace, useViewHost, type ViewHost, ViewHostProvider } from "./view-host.ts";
 export {
 	type GroupViewProps,
 	groupView,
@@ -191,6 +192,16 @@ export const AddThing = thingsWeb.component<{
 	readonly onAdded: (added: Added) => void;
 	readonly onClose: () => void;
 }>("add-thing");
+
+/** "+ New" at `workspace`: a menu of what is recommended there, then More (desktop); the add sheet (phone). */
+export const NewButton = thingsWeb.component<{
+	readonly workspace: WorkspaceId;
+	/** `"button"` (labelled "New") or `"icon"` (a "+" for a row: the rail's levels). */
+	readonly look?: "button" | "icon";
+	/** What it made opens (through the view host) while its sheet is open. */
+	readonly opens?: boolean;
+	readonly onAdded?: (added: Added) => void;
+}>("new-button");
 
 /** What `MoveDialog` moves and where it starts. */
 export type MoveDialogProps = {

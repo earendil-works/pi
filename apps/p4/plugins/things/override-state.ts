@@ -1,0 +1,59 @@
+// An `override` kind at a place, as Settings' Applies here, the coding app's settings sheet and "+ New" show it
+// (target §8, §18): which one applies (the last row of the kind in the place's things list, nearest last, not hidden
+// here: the one here, else the nearest shown from above), which one from above a make here starts from (the one in
+// effect, else the nearest hidden here: hiding is not access), the ones from above hidden here (Show brings one back; hiding a shown one
+// stays refused), and what the reader may do: Override here (none here and the kind in `makes`), Use the one above
+// again (one here, not fixed, with Move: it deletes it), Show (with Hide); and what applies once the one here goes. One
+// pure function, so the generic Settings and the coding app's sheet never drift. Data only.
+
+import type { KindName, ThingId } from "@earendil-works/p4/v1";
+import type { ThingListRow } from "./lists.ts";
+
+/** An override kind at a place (see the file's head). */
+export type OverrideState = {
+	/** The one that applies: the last row of the kind not hidden here. */
+	readonly inEffect: ThingListRow | undefined;
+	/** Whether `inEffect` lives here (drawn editable; its part checks its tick). */
+	readonly here: boolean;
+	/**
+	 * What a make here starts from: the one from above in effect, else the nearest hidden here (a quiet place); with one
+	 * here (no make here then), the nearest from above.
+	 */
+	readonly overrides: ThingId | undefined;
+	/** The ones from above hidden here, nearest last. */
+	readonly hiddenAbove: readonly ThingListRow[];
+	/** None here and the kind in `makes`: Override here (or, with none in effect, Make one here). */
+	readonly changeHere: boolean;
+	/** One here, not fixed, and Move held: Use the one above again (it deletes the one here). */
+	readonly useAbove: boolean;
+	/** Hide held: Show on a hidden one from above (never Hide on a shown one). */
+	readonly show: boolean;
+	/** What applies once the one here goes: the nearest shown from above, if any. */
+	readonly after: ThingListRow | undefined;
+};
+
+/**
+ * The state of override kind `kind` at the place `rows` list (nearest last), for a reader offered `makes` there and
+ * with the actions `may`.
+ */
+export function overrideStateOf(
+	rows: readonly ThingListRow[],
+	kind: KindName,
+	makes: readonly KindName[],
+	may: { readonly move: boolean; readonly hide: boolean },
+): OverrideState {
+	const own = rows.filter((row) => row.kind === kind);
+	const inEffect = own.findLast((row) => !row.hidden);
+	const mine = own.find((row) => row.from === null);
+	const above = own.filter((row) => row.from !== null);
+	return {
+		inEffect,
+		here: inEffect !== undefined && inEffect.from === null,
+		overrides: (inEffect?.from === null ? undefined : inEffect?.thing) ?? above.at(-1)?.thing,
+		hiddenAbove: above.filter((row) => row.hidden),
+		changeHere: mine === undefined && makes.includes(kind),
+		useAbove: mine !== undefined && !mine.fixed && may.move,
+		show: may.hide,
+		after: above.findLast((row) => !row.hidden),
+	};
+}

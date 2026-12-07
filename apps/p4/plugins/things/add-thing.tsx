@@ -1,18 +1,18 @@
-// `AddThing` (target §18): the add sheet (Back closes it first, whatever step it shows): what `makes` offers here
-// (thing kinds and workspace kinds in one list, grouped by interface under its owner's heading, then by plugin under
-// its title, a plugin with one entry a plain row), then the chosen kind's make step: its make form (`MakeProps`: the
-// sheet's name field inside it, one Make) or, for a kind without one, the name and Make; its back control returns to
-// the list ("All kinds"), or with `start` (opened on one kind's form, Override here passing the thing it overrides)
-// closes the sheet. One search field, bounded by the query's wire bound, filtering the offers on the page. Done, with
-// `opens` what was made opens through the view host while the sheet is open (the page takes the sheet's entry, so Back
-// lands where the person was; a make answered after Back opens nothing), then `onAdded` gets it; without, the sheet
-// closes and `onAdded` gets it. The maker is Admin of what they made.
+// `AddThing` (target §18): the add sheet, one history entry (Back closes it, whatever step it shows): Recommended here
+// (what `Recommended` names for the place's workspace kind and the app drawing the page, `recommended.ts`), then More,
+// everything `makes` offers, Places (workspace kinds) and Things (by interface, then the rest) apart, each row naming
+// its plugin and an override kind with one from above reading "Override here" (`add-offers.ts`, `offers-hold.tsx`);
+// one search field, bounded by the query's wire bound, filtering both. A pick shows the kind's make step in the same
+// sheet: its make form (`MakeProps`: the sheet's name field inside it, one Make; an override kind's form gets the thing
+// it overrides) or, for a kind without one, the name and Make; its back control returns to the list ("All kinds"), or
+// with `start` (opened on one kind's form: "+ New"'s menu, Override here) closes the sheet. Done, with `opens` what was
+// made opens through the view host while the sheet is open (the page takes the sheet's entry, so Back lands where the
+// person was; a make answered after Back opens nothing), then `onAdded` gets it; without, the sheet closes and
+// `onAdded` gets it. The maker is Admin of what they made.
 
 import { Button, Field, Heading, Input, Stack } from "@earendil-works/elanor-react";
 import {
 	type KindName,
-	type MessageData,
-	type PluginName,
 	QUERY_MAX,
 	type StarterThing,
 	type ThingId,
@@ -21,29 +21,34 @@ import {
 } from "@earendil-works/p4/v1";
 import {
 	ArrowBackIcon,
-	DescriptionIcon,
 	KindMake,
 	type ListKind,
 	SheetFrame,
 	useAction,
+	useDrawingApp,
 	useHeld,
 	useMessages,
 	useMessageText,
+	useNarrowViewport,
 	useRegistry,
 	useViewHost,
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { ActionError } from "./action-error.tsx";
-import { groupOffers, type Offer } from "./add-offers.ts";
-import { NO_KIND } from "./contract.ts";
+import { type Offer, offersOf } from "./add-offers.ts";
 import type { Added } from "./contract.web.ts";
 import { useDialog } from "./dialog.ts";
 import { ThingKindsView } from "./kinds-view.ts";
+import { OffersHold, useKindIcon } from "./offers-hold.tsx";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
+import { Recommended, recommendedAt } from "./recommended.ts";
 import { headingOf, InterfaceHeadings, PluginTitles, ThingPages, WorkspacePages } from "./thing-page.ts";
+
+/** What the sheet starts on: one kind's make form, and the thing it overrides (Override here). */
+export type AddStart = { readonly kind: KindName; readonly overrides?: ThingId };
 
 /** The add sheet of `workspace` (see the file's head). */
 export function AddThing({
@@ -56,7 +61,7 @@ export function AddThing({
 }: {
 	readonly workspace: WorkspaceId;
 	readonly kind?: ListKind;
-	readonly start?: { readonly kind: KindName; readonly overrides?: ThingId };
+	readonly start?: AddStart;
 	readonly opens?: boolean;
 	readonly onAdded: (added: Added) => void;
 	readonly onClose: () => void;
@@ -73,21 +78,8 @@ export function AddThing({
 	});
 	const host = useViewHost();
 	const held = useWorkspace(workspace);
-	const ws = held.kind === "ready" ? held.ref : undefined;
-	const info = useWatch(ws?.info);
-	const makes = useWatch(ws?.makes);
-	const offers = useOffers(workspace, kind);
-	const [query, setQuery] = useState("");
-	// The kind being made, kept as it was chosen: a `makes` that drops it meanwhile (another page made the one override
-	// thing here first) leaves the form and the make's refusal in place.
-	const [chosen, setChosen] = useState<Offer | undefined>(undefined);
-	const offered = start === undefined ? undefined : offers.find((each) => each.kind === start.kind);
-	// `start`'s kind is chosen once it is offered (the kinds view and `makes` come in a moment after the sheet).
-	const [started, setStarted] = useState(false);
-	if (!started && offered !== undefined) {
-		setStarted(true);
-		setChosen(offered);
-	}
+	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const makes = useWatch(held.kind === "ready" ? held.ref.makes : undefined);
 	if (!open) return null;
 	// With `opens`, what was made opens while the sheet is open: the page's navigation takes the sheet's entry, so Back
 	// from it lands where the person was, and the sheet's end hands it to `onAdded`. Without, the sheet closes first.
@@ -102,158 +94,186 @@ export function AddThing({
 		);
 	};
 	return (
-		<SheetFrame onClose={sheet.close} title={t("addTo", info?.name ?? "")}>
+		<SheetFrame onClose={sheet.close} title={t("newIn", info?.name ?? "")}>
 			<div
 				className={styles.fields}
 				data-things-add-thing={workspace}
 				// Set once the workspace's reference and its `makes` are in: what Make is offered from.
 				data-things-held={info === undefined || makes === undefined ? undefined : ""}
 			>
-				{chosen !== undefined ? (
-					<MakeStep
-						back={
-							start === undefined
-								? { label: t("allKinds"), go: () => setChosen(undefined) }
-								: { label: t("cancel"), go: sheet.close }
-						}
-						key={chosen.kind}
-						offer={chosen}
-						onAdded={added}
-						overrides={chosen.kind === start?.kind ? start.overrides : undefined}
-						workspace={workspace}
-					/>
-				) : start !== undefined ? (
-					// Not offered yet (`makes` and the kinds view come a moment after the sheet), or not to this reader here.
-					<p className={styles.faded}>{makes?.includes(start.kind) === false ? t("notOffered") : null}</p>
-				) : (
-					<>
-						<Field.Root>
-							<Field.Label>{t("search")}</Field.Label>
-							<Input
-								data-things-add-query=""
-								maxLength={QUERY_MAX}
-								onValueChange={(value: string) => setQuery(value)}
-								value={query}
-							/>
-						</Field.Root>
-						<MakeChoices offers={offers} onChoose={setChosen} query={query} />
-					</>
-				)}
+				<OffersHold kind={kind} workspace={workspace}>
+					{(offers) => (
+						<Steps close={sheet.close} offers={offers} onAdded={added} start={start} workspace={workspace} />
+					)}
+				</OffersHold>
 			</div>
 		</SheetFrame>
 	);
 }
 
-/** The kinds `makes` offers here, grouped, filtered by `query`. */
-function MakeChoices({
+/** The sheet's steps over `offers` (`undefined` while they load): the list, or a kind's make step. */
+function Steps({
+	workspace,
 	offers,
-	query,
+	start,
+	close,
+	onAdded,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly offers: readonly Offer[] | undefined;
+	readonly start: AddStart | undefined;
+	readonly close: () => void;
+	readonly onAdded: (added: Added) => void;
+}) {
+	const { t } = useMessages(page);
+	// The kind being made, kept as it was chosen: a `makes` that drops it meanwhile (another page made the one override
+	// thing here first) leaves the form and the make's refusal in place.
+	const [chosen, setChosen] = useState<Offer | undefined>(undefined);
+	const offered = start === undefined ? undefined : offers?.find((each) => each.kind === start.kind);
+	// `start`'s kind is chosen once it is offered (`makes` and the kinds view come in a moment after the sheet).
+	const [started, setStarted] = useState(false);
+	if (!started && offered !== undefined) {
+		setStarted(true);
+		setChosen(offered);
+	}
+	if (chosen !== undefined)
+		return (
+			<MakeStep
+				back={
+					start === undefined
+						? { label: t("allKinds"), go: () => setChosen(undefined) }
+						: { label: t("cancel"), go: close }
+				}
+				key={chosen.kind}
+				offer={chosen}
+				onAdded={onAdded}
+				// `start` names the one it overrides (Override here); a pick takes the nearest from above.
+				overrides={chosen.kind === start?.kind ? (start.overrides ?? chosen.overrides) : chosen.overrides}
+				workspace={workspace}
+			/>
+		);
+	// Not offered yet (`makes` and the kinds view come a moment after the sheet), or not to this reader here.
+	if (start !== undefined) return offers === undefined ? null : <p className={styles.faded}>{t("notOffered")}</p>;
+	return <Choices offers={offers} onChoose={setChosen} workspace={workspace} />;
+}
+
+/** The list: the search, Recommended here, then More (Places, Things), filtered by the search's words. */
+function Choices({
+	workspace,
+	offers,
 	onChoose,
 }: {
-	readonly offers: readonly Offer[];
-	readonly query: string;
+	readonly workspace: WorkspaceId;
+	readonly offers: readonly Offer[] | undefined;
 	readonly onChoose: (offer: Offer) => void;
 }) {
 	const { t } = useMessages(page);
 	const text = useMessageText();
-	const titles = useRegistry(PluginTitles);
+	const [query, setQuery] = useState("");
+	const recommended = useRecommended(workspace);
 	const headings = useRegistry(InterfaceHeadings);
-	const kindsView = useWatch(useHeld(ThingKindsView, {})?.interfaces);
-	const icon = useKindIcon();
-	const groups = groupOffers(offers, query);
-	if (groups.length === 0) return <p className={styles.faded}>{t("nothingToAdd")}</p>;
-	const row = (offer: Offer) => {
-		const Icon = icon(offer.kind);
-		return (
-			<li className={styles.row} key={offer.kind}>
-				<Button
-					data-things-make={offer.kind}
-					hierarchy="tertiary"
-					iconStart={<Icon />}
-					onClick={() => onChoose(offer)}
-				>
-					{offer.title}
-				</Button>
-			</li>
-		);
-	};
-	const plugin = ({
-		plugin: name,
-		heading,
-		offers: own,
-	}: {
-		plugin: PluginName;
-		heading: boolean;
-		offers: readonly Offer[];
-	}) => {
-		const title = titles?.get(name)?.title;
-		return (
-			<Stack data-things-plugin={name} gap="xSmall" key={name}>
-				{heading && title !== undefined ? <Heading level={5}>{text(title)}</Heading> : null}
-				<ul className={styles.rows}>{own.map(row)}</ul>
-			</Stack>
-		);
-	};
+	const interfaces = useWatch(useHeld(ThingKindsView, {})?.interfaces);
+	// Shown once both are known: Recommended appearing later would move the rows under a pointer.
+	const known = offers !== undefined && recommended !== undefined;
+	const shown = offersOf(offers ?? [], recommended ?? [], query);
+	const row = (offer: Offer) => <OfferRow key={offer.kind} offer={offer} onChoose={onChoose} />;
+	const empty = shown.recommended.length === 0 && shown.places.length === 0 && shown.things.length === 0;
 	return (
-		<Stack data-things-make-choices="" gap="small">
-			{groups.map((group) => {
-				if (group.kind === "plugin") return plugin(group.plugins);
-				const heading =
-					headings === undefined ? undefined : headingOf(headings, group.name, kindsView?.[group.name]?.plugin);
-				return (
-					<Stack data-things-interface={group.name} gap="xSmall" key={group.name}>
-						<Heading level={4}>{heading === undefined ? group.name : text(heading.title)}</Heading>
-						{group.plugins.map(plugin)}
-					</Stack>
-				);
-			})}
-		</Stack>
+		<>
+			<Field.Root>
+				<Field.Label>{t("search")}</Field.Label>
+				<Input
+					autoFocus
+					data-things-add-query=""
+					maxLength={QUERY_MAX}
+					onValueChange={(value: string) => setQuery(value)}
+					value={query}
+				/>
+			</Field.Root>
+			{!known ? null : empty ? (
+				<p className={styles.faded}>{t("nothingToAdd")}</p>
+			) : (
+				<Stack data-things-make-choices="" gap="medium">
+					{shown.recommended.length === 0 ? null : (
+						<Stack data-things-recommended="" gap="xSmall">
+							<Heading level={4}>{t("recommendedHere")}</Heading>
+							<ul className={styles.rows}>{shown.recommended.map(row)}</ul>
+						</Stack>
+					)}
+					{shown.places.length === 0 ? null : (
+						<Stack data-things-places="" gap="xSmall">
+							<Heading level={4}>{t("places")}</Heading>
+							<ul className={styles.rows}>{shown.places.map(row)}</ul>
+						</Stack>
+					)}
+					{shown.things.length === 0 ? null : (
+						<Stack data-things-things="" gap="xSmall">
+							<Heading level={4}>{t("things")}</Heading>
+							{shown.things.map((group) => {
+								if (group.kind === "none")
+									return (
+										<ul className={styles.rows} key="">
+											{group.offers.map(row)}
+										</ul>
+									);
+								const heading =
+									headings === undefined
+										? undefined
+										: headingOf(headings, group.name, interfaces?.[group.name]?.plugin);
+								return (
+									<Stack data-things-interface={group.name} gap="xSmall" key={group.name}>
+										<Heading level={5}>{heading === undefined ? group.name : text(heading.title)}</Heading>
+										<ul className={styles.rows}>{group.offers.map(row)}</ul>
+									</Stack>
+								);
+							})}
+						</Stack>
+					)}
+				</Stack>
+			)}
+		</>
 	);
 }
 
 /**
- * The kinds `makes` offers here (thing kinds and workspace kinds), narrowed to `wanted` (a kind, a workspace kind, or
- * the kinds implementing an interface), each with its plugin, interface and title as the page registered it.
+ * The kinds recommended at `workspace` for the app drawing the page, as `makes` offers them to the reader; `undefined`
+ * while the place, its `makes` or the registry load.
  */
-function useOffers(workspace: WorkspaceId, wanted: ListKind | undefined): readonly Offer[] {
+export function useRecommended(workspace: WorkspaceId): readonly KindName[] | undefined {
 	const held = useWorkspace(workspace);
-	const makes = useWatch(held.kind === "ready" ? held.ref.makes : undefined);
-	const view = useHeld(ThingKindsView, {});
-	const kinds = useWatch(view?.kinds);
-	const workspaceKinds = useWatch(view?.workspaceKinds);
-	const titleOf = useKindTitle();
-	return (makes ?? []).flatMap((name): Offer[] => {
-		const kind = kinds?.[name];
-		const workspaceKind = workspaceKinds?.[name];
-		const face = kind?.implements ?? NO_KIND;
-		if (wanted !== undefined && wanted.name !== name && wanted.name !== face) return [];
-		if (kind !== undefined)
-			return [{ makes: "thing", kind: name, plugin: kind.plugin, implements: face, title: titleOf(name) }];
-		if (workspaceKind !== undefined)
-			return [
-				{ makes: "workspace", kind: name, plugin: workspaceKind.plugin, implements: NO_KIND, title: titleOf(name) },
-			];
-		// Not in the kinds view yet (it is a moment behind `makes`): offered once it is.
-		return [];
-	});
+	const ws = held.kind === "ready" ? held.ref : undefined;
+	const info = useWatch(ws?.info);
+	const makes = useWatch(ws?.makes);
+	const places = useRegistry(Recommended);
+	const app = useDrawingApp();
+	if (info === undefined || makes === undefined || places === undefined) return undefined;
+	return recommendedAt(places, info.kind, app, makes);
 }
 
-/** A kind's title (a thing kind's or a workspace kind's) in the reader's language; its name while none is registered. */
-function useKindTitle(): (kind: KindName) => string {
-	const things = useRegistry(ThingPages);
-	const workspaces = useRegistry(WorkspacePages);
+/** One kind offered: its icon, its title (with "Override here" where one from above applies), its plugin. */
+function OfferRow({ offer, onChoose }: { readonly offer: Offer; readonly onChoose: (offer: Offer) => void }) {
+	const { t } = useMessages(page);
 	const text = useMessageText();
-	return (kind) => {
-		const title: MessageData | undefined = things?.get(kind)?.value.title ?? workspaces?.get(kind)?.value.title;
-		return title === undefined ? kind : text(title);
-	};
-}
-
-/** A kind's icon (a thing kind's or a workspace kind's), a page's default while none is registered. */
-function useKindIcon(): (kind: KindName) => ComponentType {
-	const things = useRegistry(ThingPages);
-	const workspaces = useRegistry(WorkspacePages);
-	return (kind) => things?.get(kind)?.value.Icon ?? workspaces?.get(kind)?.value.Icon ?? DescriptionIcon;
+	const narrow = useNarrowViewport();
+	const titles = useRegistry(PluginTitles);
+	const Icon = useKindIcon()(offer.kind);
+	const plugin = titles?.get(offer.plugin)?.title;
+	return (
+		<li className={styles.row}>
+			<Button
+				className={styles.offer}
+				data-narrow={narrow ? "" : undefined}
+				data-things-make={offer.kind}
+				data-things-overriding={offer.overriding ? "" : undefined}
+				hierarchy="tertiary"
+				iconStart={<Icon />}
+				onClick={() => onChoose(offer)}
+			>
+				<span className={styles.name}>{offer.overriding ? t("overrideOffer", offer.title) : offer.title}</span>
+				{plugin === undefined ? null : <span className={styles.from}>{text(plugin)}</span>}
+			</Button>
+		</li>
+	);
 }
 
 /**

@@ -34,11 +34,12 @@ import {
 	ModelPicker,
 	type ThingSettingsProps,
 	useAction,
-	useHeld,
+	useHeldOutcome,
 	useLive,
 	useMachines,
 	useMessages,
 	useNewSessionModels,
+	useOverridesAt,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useRef, useState } from "react";
@@ -64,13 +65,20 @@ function FromNearest(props: MakeProps<{ readonly defaults: SessionDefaults }>) {
 	return known ? <MakeForm {...props} value={defaults ?? NEW_DEFAULTS} /> : null;
 }
 
-/** The make form starting from `thing`'s values (the defaults it overrides, shown or hidden here). */
+/**
+ * The make form starting from `thing`'s values (the defaults it overrides, shown here or hidden here: then read where
+ * they live); from the empty ones where the person can't read them.
+ */
 function FromThing({
 	thing,
 	...props
 }: MakeProps<{ readonly defaults: SessionDefaults }> & { readonly thing: ThingId }) {
-	const ref = useLive(useHeld(SessionDefaultsKind.contract, { workspace: props.workspace, thing }));
+	const at = useOverridesAt(props.workspace, thing);
+	const params = at.kind === "at" ? { workspace: at.workspace, thing } : undefined;
+	const held = useHeldOutcome(SessionDefaultsKind.contract, params);
+	const ref = useLive(held.kind === "held" ? held.ref : undefined);
 	const value = useWatch(ref === undefined ? undefined : withTicks(ref, "read")?.defaults);
+	if (at.kind === "none" || held.kind === "refused") return <MakeForm {...props} value={NEW_DEFAULTS} />;
 	return value === undefined ? null : <MakeForm {...props} value={value} />;
 }
 

@@ -151,3 +151,13 @@
 	min-inline-size: var(--semantic-dimension-size-large);
 	min-block-size: var(--semantic-dimension-size-large);
 }
+
+/* An offer in the add sheet: a full-width row button, its title then its plugin; 48 px tall on a phone. */
+.offer {
+	inline-size: 100%;
+	justify-content: flex-start;
+}
+
+.offer[data-narrow] {
+	min-block-size: var(--semantic-dimension-size-x-large);
+}

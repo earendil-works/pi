@@ -27,6 +27,7 @@ import {
 	ManageDialog,
 	MoveDialog,
 	MovedNotice,
+	NewButton,
 	PageView,
 	PersonDetails,
 	Settings,
@@ -43,6 +44,7 @@ import { Invite as InviteView } from "./invite-dialog.tsx";
 import { ManageDialog as ManageDialogView } from "./manage-dialog.tsx";
 import { MoveDialog as MoveDialogView } from "./move-dialog.tsx";
 import { MovedNotice as MovedNoticeView } from "./moved-notice.tsx";
+import { NewButton as NewButtonView } from "./new-button.tsx";
 import { page } from "./page-messages.ts";
 import { servePageRegistries } from "./page-registries.ts";
 import { PageViewPart } from "./page-view.tsx";
@@ -63,6 +65,7 @@ export default defineFacet((host, self) => {
 		componentOf(WhatIsHere, WhatIsHereView),
 		componentOf(WhoIsHere, WhoIsHereView),
 		componentOf(AddThing, AddThingView),
+		componentOf(NewButton, NewButtonView),
 		componentOf(ManageDialog, ManageDialogView),
 		componentOf(FromLabel, FromLabelView),
 		componentOf(SettingsButton, SettingsButtonView),

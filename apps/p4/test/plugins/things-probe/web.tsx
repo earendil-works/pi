@@ -1,8 +1,10 @@
 // The things components' probe page (`plugins/things/test/*-view tests`): the page's one slot showing one component as
 // written, chosen by the address's `?probe=` (`settings`, `settings-thing`, `settings-part-read-only` (thing `t`'s
 // Settings part shown read-only, as a level's screen shows a thing from above), `what`, `who`, `add`, `add-override`
-// (AddThing opened on the make form of `?kind=`, overriding thing `t`: Override here), `add-and-open` (its
-// `onAdded` navigating to the thing made), `manage-what`, `manage-share`, `two-dialogs` (What is here's Manage and Add,
+// (AddThing opened on the make form of `?kind=`, overriding thing `t`: Override here), `add-and-open` (its `onAdded`
+// navigating to the thing made), `add-start` (on the make form of `?start=`, overriding `?overrides=`), `new`,
+// `new-icon` and `new-opens` ("+ New" as a button, as a row's "+", and opening what it made), `manage-what`,
+// `manage-share`, `two-dialogs` (What is here's Manage and Add,
 // each behind its own button), `who-may-cards` (Who may of `t` with `layout="cards"`, in a slot 300 px wide), `from`
 // (of `?from=`, a workspace's id, none for here), `button`, `person` and `group` (the person or group views of `p` or
 // `g` hosted, by the view order as a host's tab shows them; `openTarget` from inside shows that target there instead,
@@ -27,6 +29,7 @@ import {
 	FromLabel,
 	HostedView,
 	ManageDialog,
+	NewButton,
 	navigate,
 	PageRoot,
 	PersonDetails,
@@ -61,6 +64,14 @@ function ThingsProbe() {
 	const of = query.get("of") === "notes" ? NotesKind : undefined;
 	const party = { p: (query.get("p") ?? "") as PersonId, g: (query.get("g") ?? "") as GroupId };
 	const from = query.get("from");
+	const kind = query.get("start");
+	const overrides = query.get("overrides");
+	const start =
+		kind === null
+			? undefined
+			: overrides === null
+				? { kind: kind as KindName }
+				: { kind: kind as KindName, overrides: overrides as ThingId };
 	return (
 		<main data-things-probe={route.kind}>
 			<Probe
@@ -70,6 +81,7 @@ function ThingsProbe() {
 				t={t}
 				w={w}
 				from={from === null ? null : (from as WorkspaceId)}
+				start={start}
 			/>
 		</main>
 	);
@@ -94,6 +106,7 @@ function Probe({
 	t,
 	of,
 	from,
+	start,
 	party,
 }: {
 	readonly probe: string;
@@ -102,6 +115,7 @@ function Probe({
 	readonly party: { readonly p: PersonId; readonly g: GroupId };
 	readonly of: typeof NotesKind | undefined;
 	readonly from: WorkspaceId | null;
+	readonly start: { readonly kind: KindName; readonly overrides?: ThingId } | undefined;
 }) {
 	switch (probe) {
 		case "settings":
@@ -157,6 +171,23 @@ function Probe({
 					)}
 				/>
 			);
+		case "add-start":
+			return (
+				<Dialog
+					render={(close, added) => (
+						<AddThing
+							onAdded={(made) => added(made.kind === "thing" ? made.thing : made.workspace)}
+							onClose={close}
+							start={start}
+							workspace={w}
+						/>
+					)}
+				/>
+			);
+		case "new":
+		case "new-icon":
+		case "new-opens":
+			return <New look={probe === "new-icon" ? "icon" : "button"} opens={probe === "new-opens"} w={w} />;
 		case "manage-what":
 			return <Dialog render={(close) => <ManageDialog onClose={close} part="what" workspace={w} />} />;
 		case "two-dialogs":
@@ -201,6 +232,30 @@ function Probe({
 		default:
 			return null;
 	}
+}
+
+/** "+ New" at `w` in `look`, what it made shown (`[data-added]`). */
+function New({
+	w,
+	look,
+	opens,
+}: {
+	readonly w: WorkspaceId;
+	readonly look: "button" | "icon";
+	readonly opens: boolean;
+}) {
+	const [added, setAdded] = useState("");
+	return (
+		<>
+			<NewButton
+				look={look}
+				onAdded={(made) => setAdded(made.kind === "thing" ? made.thing : made.workspace)}
+				opens={opens}
+				workspace={w}
+			/>
+			<p data-added="">{added}</p>
+		</>
+	);
 }
 
 /** A person's or group's view hosted as a host's tab: a target opened inside replaces it (`[data-tab]`: its kind). */

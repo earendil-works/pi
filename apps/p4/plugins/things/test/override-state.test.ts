@@ -1,0 +1,102 @@
+// An override kind at a place (`override-state.ts`): in effect here, from above, or none; the one in effect from above,
+// else the nearest hidden, as what a make here starts from; the hidden ones with Show for a Hide holder; Override here
+// by `makes`; Use the one above again only for one here that isn't fixed, with Move; what applies once the one here
+// goes.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type { KindName } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
+import type { ThingListRow } from "../lists.ts";
+import { overrideStateOf } from "../override-state.ts";
+
+const DEFAULTS = ids.kind("p4.sessions.defaults");
+const NOTES = ids.kind("p4.notes.notes");
+
+/** A row of the place's things list: `from` null lives here. */
+function row(thing: string, from: string | null, extra: Partial<ThingListRow> = {}, kind: KindName = DEFAULTS) {
+	return {
+		thing: ids.thing(thing),
+		kind,
+		implements: ids.kind(""),
+		name: thing,
+		view: null,
+		from: from === null ? null : ids.workspace(from),
+		level: 0,
+		hidden: false,
+		available: true,
+		letIn: true,
+		fixed: false,
+		...extra,
+	} satisfies ThingListRow;
+}
+
+const ALL = { move: true, hide: true };
+const NONE = { move: false, hide: false };
+
+describe("an override kind at a place", () => {
+	const pi = row("d-pi", "pi", { fixed: true });
+	const webshop = row("d-webshop", "webshop");
+	const here = row("d-here", null);
+
+	it("from above: the nearest shown applies, read only; Override here prefilled from it", () => {
+		const state = overrideStateOf([pi, row("n", "pi", {}, NOTES), webshop], DEFAULTS, [DEFAULTS], ALL);
+		assert.equal(state.inEffect, webshop);
+		assert.equal(state.here, false);
+		assert.equal(state.overrides, webshop.thing);
+		assert.equal(state.changeHere, true);
+		assert.equal(state.useAbove, false);
+		assert.equal(state.after, webshop);
+	});
+
+	it("here: it applies, editable; Use the one above again names what applies after", () => {
+		const state = overrideStateOf([pi, webshop, here], DEFAULTS, [], ALL);
+		assert.equal(state.inEffect, here);
+		assert.equal(state.here, true);
+		assert.equal(state.changeHere, false);
+		assert.equal(state.useAbove, true);
+		assert.equal(state.after, webshop);
+		assert.equal(state.overrides, webshop.thing);
+	});
+
+	it("Use the one above again: not on a fixed one, not without Move", () => {
+		assert.equal(overrideStateOf([pi, { ...here, fixed: true }], DEFAULTS, [], ALL).useAbove, false);
+		assert.equal(overrideStateOf([pi, here], DEFAULTS, [], NONE).useAbove, false);
+	});
+
+	it("a quiet place: none in effect, the hidden ones from above with Show, the nearest hidden prefills", () => {
+		const hidden = [
+			{ ...pi, hidden: true },
+			{ ...webshop, hidden: true },
+		];
+		const state = overrideStateOf(hidden, DEFAULTS, [DEFAULTS], ALL);
+		assert.equal(state.inEffect, undefined);
+		assert.deepEqual(state.hiddenAbove, hidden);
+		assert.equal(state.overrides, webshop.thing);
+		assert.equal(state.changeHere, true);
+		assert.equal(state.show, true);
+		assert.equal(state.after, undefined);
+	});
+
+	it("one brought back (Show): the nearest shown applies and prefills; a hidden nearer one stays hidden", () => {
+		const state = overrideStateOf([pi, { ...webshop, hidden: true }], DEFAULTS, [DEFAULTS], ALL);
+		assert.equal(state.inEffect, pi);
+		assert.deepEqual(state.hiddenAbove, [{ ...webshop, hidden: true }]);
+		assert.equal(state.overrides, pi.thing);
+	});
+
+	it("one here over hidden ones: after it goes none applies", () => {
+		const state = overrideStateOf([{ ...pi, hidden: true }, here], DEFAULTS, [], ALL);
+		assert.equal(state.after, undefined);
+		assert.equal(state.hiddenAbove.length, 1);
+	});
+
+	it("none anywhere: none in effect, nothing to start from; Override here only with the kind in makes", () => {
+		const state = overrideStateOf([], DEFAULTS, [DEFAULTS], NONE);
+		assert.equal(state.inEffect, undefined);
+		assert.equal(state.overrides, undefined);
+		assert.equal(state.changeHere, true);
+		assert.equal(state.show, false);
+		assert.equal(overrideStateOf([], DEFAULTS, [], NONE).changeHere, false);
+	});
+});
