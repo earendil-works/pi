@@ -1,16 +1,19 @@
 // The prompt plugin's page side (`web.tsx`, `instructions-settings.tsx`) in a browser on the real store, at the phone's
 // and the desktop's widths, light and dark: instructions in their Settings part, where Anna with Edit writes a text
-// across the part and saves it; and where Anna with Read only sees the text, with no field and no Save. Skipped
-// without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// across the part and saves it; and where Anna with Read only sees the text, with no field and no Save. AGENTS.md files
+// made in Team through the add dialog: the make step starts from Pi's switches, and the thing made has the switches it
+// showed with Anna's turn. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
+import { OneThing } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, ids, SHOTS } from "@earendil-works/p4/v1/testing";
-import { eventually } from "../../../test/until.ts";
+import { eventually, within } from "../../../test/until.ts";
 import { LOOKS, type PageWorld, pageWorld } from "../../things/test/page-world.ts";
-import { InstructionsKind } from "../contract.ts";
+import { AgentsFilesStore } from "../agents-files-store.ts";
+import { AgentsFilesKind, InstructionsKind } from "../contract.ts";
 import { PromptStore } from "../store.ts";
 
 /** Instructions `thing`'s stored value in `w`'s store now. */
@@ -104,6 +107,46 @@ describe("the prompt plugin's page side", { skip: BROWSER_SKIP }, () => {
 			assert.ok(await w.gone("textarea[data-instructions-text]"));
 			assert.ok(await w.gone("[data-instructions-save]"));
 			assert.deepEqual(w.page.browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("starts a new AGENTS.md files thing from the switches above: Override here keeps Pi's values", async () => {
+		const w = await pageWorld({ ...LOOKS[0]!, ticks: [`@make:${AgentsFilesKind.name}`] });
+		try {
+			const files = await w.page.server.host.get(AgentsFilesStore, {}, context);
+			const one = await w.page.server.host.get(OneThing, { kind: AgentsFilesKind.name }, context);
+			const pi = await until(one.thing, (id) => id !== "", within("Pi's AGENTS.md files", context));
+			await files.set({ thing: ids.thing(pi, AgentsFilesKind), switches: { workingFolder: false } }, context);
+			await w.probe("add");
+			await w.page.browser.click(`[data-things-make="${AgentsFilesKind.name}"]`);
+			const on = (name: string) =>
+				`document.querySelector('[data-agents-files-switch="${name}"]')?.getAttribute("aria-checked")`;
+			// The step draws its switches once it knows the values above.
+			await w.page.browser.wait(`document.querySelector("[data-agents-files-next]") !== null`);
+			assert.deepEqual(
+				[
+					await w.page.browser.evaluate(on("serverGlobal")),
+					await w.page.browser.evaluate(on("machineGlobal")),
+					await w.page.browser.evaluate(on("workingFolder")),
+				],
+				["true", "true", "false"],
+				"an Override here starts from the switches above",
+			);
+			await w.page.browser.click(`[data-agents-files-switch="machineGlobal"]`);
+			await w.page.browser.wait(`${on("machineGlobal")} === "false"`);
+			await w.page.browser.click("[data-agents-files-next]");
+			await w.page.browser.click("[data-things-make-go]");
+			await w.page.browser.wait(`document.querySelector("[data-added]")?.textContent !== ""`);
+			const made = ids.thing(await w.page.browser.text("[data-added]"), AgentsFilesKind);
+			assert.deepEqual(
+				await files.switches.get(made, context),
+				{ serverGlobal: true, machineGlobal: false, workingFolder: false },
+				"the new thing starts from the values above, with the person's turn",
+			);
+			assert.deepEqual(w.page.browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
 		} finally {
 			await w.close();
 		}

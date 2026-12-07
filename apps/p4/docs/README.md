@@ -69,7 +69,8 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
   tool"; for hooks "I want a hook while my kind is held (a gate)". No kind yet: copy `docs/recipes/rc-tally/`.
 - **target-api:** §6 with "Code mode", only to look up what `harness.md` leaves open.
 - **Source:** `plugins/notes/worker.ts`, `plugins/tools/worker.ts`; a prompt section alone: `plugins/prompt/worker.ts`;
-  `plugins/harness/compose.ts`, `again-when.ts`, `installed-tool.ts` (`harness.md` "Reference code").
+  files read through the request's environment: `plugins/prompt/project-context.ts`; `plugins/harness/compose.ts`,
+  `again-when.ts`, `installed-tool.ts` (`harness.md` "Reference code").
 - **Durable:** only past what `harness.md` covers: README "Tools", "Hooks", "System Prompt", "Code Mode"; spec §7, §12.
 - **Skip:** `testing.md` "UI tests"; `page.md`, `apps.md`, `things.md`, `base.md`.
 

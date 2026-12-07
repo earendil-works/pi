@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API ([`target-api.md`](target-api.md)), items 1 to 225, newest last, with who decided
+The decisions behind the target API ([`target-api.md`](target-api.md)), items 1 to 227, newest last, with who decided
 and why. Later items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items marked
 RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. References to
 review notes and scratch files of the time are kept as names only; those files are not in the repo.
@@ -2522,3 +2522,39 @@ builds it.
      (`mcp__github__get_me`), so `tools.notes.list()` reaches `notes__list`; with `_` only `api("notes.list")` found it.
      The noun stays the plugin's name or what the tool works on, and the tool's code-mode namespace. The coding tools
      keep Durable's names (`read`, `write`, `edit`, `bash`).
+
+## The prompt plugin's AGENTS.md files built (ERNDL-1529, 2026-12-07)
+
+227. DECIDED (David, 2026-12-07; Mario's and Armin's input on Discord for the switches and the two global files; Mario
+     reviews it on main; built with [ERNDL-1529 Prompt: AGENTS.md](https://linear.app/earendil/issue/ERNDL-1529)):
+     **the `AGENTS.md` files at the session's location reach the agent's prompt through a thing from above with three
+     switches.** Builds 14's "AGENTS.md from the location".
+     - **A thing, not always on (14):** `p4.prompt.agents-files` ("AGENTS.md files", `AgentsFilesKind`), the prompt
+       plugin's (`plugins/prompt`). The plugin's `one`, fixed in Pi (Mario: hidden or overridden in nested workspaces);
+       not removable: off is a switch, or the agents' Read unticked, in Pi or below.
+     - **Three switches, one thing** (Mario: "use global agents.md on the server machine, use global agents.md on
+       remote machine, use cwd agents.md"; Armin preferred separate pieces; David chose the switches): `serverGlobal`,
+       `machineGlobal`, `workingFolder`, all on by default. A turn is saved at once (`set` of some switches, the others
+       staying).
+     - **Overriding:** stacking `nearest`, as the coding tools: a nearer thing replaces Pi's for its subtree; `makers:
+       "people"` for those. "Override here" opens the make step prefilled from the nearest one above (all on where none
+       applies).
+     - **Ticks:** Read for people and agents (people see the switches, agents get the files), Edit for people (Read and
+       `set`). Defaults: Everyone here Read, agents Read.
+     - **Two global files** (Armin and Mario): the server's, read by the worker on its own machine; the hands', read
+       through the request's environment (`absolutePath("~…")` resolves on that machine). The hands' file is read only
+       when the hands are another machine: on This device it is the server's file, and `serverGlobal` alone decides.
+     - **Global files at `~/.pi/p4/AGENTS.md`, temporary:** no tool shares a global location (`~/.codex`,
+       `~/.config/opencode`, `~/.pi/agent`, ...), so p4 has its own. To move when p4 moves to XDG
+       ([ERNDL-1538](https://linear.app/earendil/issue/ERNDL-1538)), to what that issue decides.
+     - **The walk and the names:** from `/` down to the working folder, as pi; in each folder `AGENTS.override.md`, else
+       `AGENTS.md` (the override is Codex's and pi's, not the AGENTS.md spec's); no `CLAUDE.md`. A name that can't be
+       read gives way to the next; an empty file gives its folder nothing; a byte-order mark is dropped; a folder
+       reached twice on one machine is read once.
+     - **Format:** pi's `project_context` exactly: the line "Project-specific instructions and guidelines:", then each
+       file as `<project_instructions path="…">…</project_instructions>` (`path` not escaped, as pi), globals first,
+       nearest last; nothing said about precedence. No size limits, as pi.
+     - **Subagents:** the same rule from their own folder, once subagents exist
+       ([ERNDL-1266](https://linear.app/earendil/issue/ERNDL-1266)).
+     - **Read at every request, to revisit:** an edited file reaches the next request, but over remote hands every
+       request reads one file per folder level up to `/`; pi loads once per session (and on `/reload`).

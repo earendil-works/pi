@@ -2992,6 +2992,7 @@ Imported from `/v1` (section 2), made with `makeThing` (server) or `makeIn` (pag
 | Export | Kind | `makers` | `input` | Ticks | Default ticks |
 |---|---|---|---|---|---|
 | `InstructionsKind` (ids `InstructionsId`) | `p4.prompt.instructions` | people | `{ text?: str() }` (default `""`; no limit) | Read (people and agents: `text`, so an agent's prompt section), Edit (people: Read and `set({ text })`) | Everyone here Read, agents Read |
+| `AgentsFilesKind` (the prompt plugin's; not in `/v1`) | `p4.prompt.agents-files` | people; the plugin's `one` ("AGENTS.md files"), fixed in Pi | `{ serverGlobal?: bool(), machineGlobal?: bool(), workingFolder?: bool() }` (each left out: on) | Read (people and agents: the three switches, so an agent's prompt section), Edit (people: Read and `set` of some switches, the others staying) | Everyone here Read, agents Read |
 | `SkillsKind` | `p4.prompt.skills` | people | `{ folder?: str() }` (none: no skills) | Read (people: `skills`, `folder`), Use (agents: `skills`, `folder` and the method `readSkill`, a skill's text, behind the tool `skills__read`), Edit (people: `skills`, `folder`, `setFolder`) | Everyone here Read, agents Use |
 | `SubagentToolsKind` | `subagents.tools` | plugin | `{}` | Use (agents: the `subagent` tool) | agents Use |
 | `CodingToolsKind` | `p4.tools.coding` | plugin | `{}` | Read, Write, Edit, Bash (agents' ticks that give no member: Durable's tools) | agents all four |
@@ -3002,10 +3003,19 @@ part (its only page part: no views) and an agent holding Read gets it in its pro
 one section, key `workspace_instructions` (Durable reserves `instructions`): the line "Project specific instructions:",
 then each non-empty text as `<instructions id="<thing id>" name="<name, escaped>">…</instructions>`, nearest last; no
 section when no text is left. A thing that goes away keeps its last text there until the harness gives the part again
-without it. Skills' `skills`, `folder` are given by each of their three ticks, so people present see them through Read
-and agents through Use. A skill's text is the method `readSkill`, which only Use gives; it isn't named `read`, so that
-name means only the people tick, in `withTicks` and in the Who may column alike. Coding tools and subagents stack
-`nearest`; instructions and skills `all`.
+without it. AGENTS.md files' switches are given by their Read tick too: people see them in the kind's Settings part (a
+short note and the switches, each turn saved at once with Edit; no views), and the nearest one an agent holds gives
+the section `project_context`, its files read at each request in this order, by its switches: `serverGlobal`, the
+server's machine's `~/.pi/p4/AGENTS.override.md`, else `~/.pi/p4/AGENTS.md` (the worker reads it directly);
+`machineGlobal`, the same path on the hands' machine through the request's environment, only when the hands are
+another machine (on This device it is the server's file, which `serverGlobal` alone decides); `workingFolder`, from
+`/` down to the working folder, in each folder `AGENTS.override.md`, else `AGENTS.md`. The text is pi's own: the line
+"Project-specific instructions and guidelines:", then each file as
+`<project_instructions path="…">…</project_instructions>`, globals first, nearest last, no size limit; a folder
+reached twice is read once; no file, no section. Skills' `skills`, `folder` are given by each of their three ticks, so
+people present see them through Read and agents through Use. A skill's text is the method `readSkill`, which only Use
+gives; it isn't named `read`, so that name means only the people tick, in `withTicks` and in the Who may column alike.
+Coding tools, subagents and AGENTS.md files stack `nearest`; instructions and skills `all`.
 
 ### Tool cards
 
@@ -3602,9 +3612,10 @@ generic in full; it imports no kind:
   a kind in `makes` with none applying (none made yet, or the one above hidden here) is listed too, saying none applies;
   "Override here" (none here, the kind in `makes`, whether or not anything applies) is
   `<AddThing workspace={level} kind={kind} />`, the kind's own make step, which for session defaults starts from the
-  nearest defaults above (`DefaultsMake`; the empty ones where none applies), so the made thing carries every value from
-  above; "Use inherited" (here, not fixed, Link) is `unlinkThing({ thing })`. A fixed thing here (a project's Defaults)
-  offers no "Use inherited".
+  nearest defaults above (`DefaultsMake`; the empty ones where none applies) and for AGENTS.md files from the nearest
+  switches above (`AgentsFilesMake`; all on where none applies), so the made thing carries every value from above;
+  "Use inherited" (here, not fixed, Link) is `unlinkThing({ thing })`. A fixed thing here (a project's Defaults) offers
+  no "Use inherited".
 - **Here:** the other things linked at the level, each with its Settings part.
 - **Model providers:** the rows implementing `ModelProviderV1` that reach the level (not hidden there) with
   `FromLabel`, and Add, `AddThing` over the interface.
