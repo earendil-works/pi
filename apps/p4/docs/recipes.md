@@ -2497,7 +2497,8 @@ afterEach(async () => {
 });
 
 it("counts a tally from a script, and the prompt shows the new count", async () => {
-  // A tally where the agent works: its agents get Count by default, so the worker holds it, a moment after the make.
+  // A tally where the agent works: its agents are Editors there, so they have Count (Participant) and the worker
+  // holds it, a moment after the make.
   const { person } = await owner(t, context);
   const tally = await t.host.root(async (ctx) => {
     const by = { kind: "person", person } as const;
