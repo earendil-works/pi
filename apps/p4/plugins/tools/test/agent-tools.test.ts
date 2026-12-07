@@ -3,21 +3,29 @@
 // coding tools in effect (Pi's seeded ones) but may neither switch them nor make their own (both need Admin for
 // agents), each refused with its fix. Agents Admin of their session make their own there: `in-effect`, and the
 // agent's tools lack the one switched off at once; `switch` turns it back on; a make at a place off the session's path
-// is `elsewhere`.
+// is `elsewhere`; at an ancestor below the session's own, `overridden`; in a quiet session, `not-yet`; across a reload
+// of the tools plugin, from the successor's give, made once. On stubbed session objects, the faults mid-call: a path
+// that can't be read fails the call before anything is written; after the write the call answers the committed id
+// (a lost link: `not-yet`); a cancelled call leaves no waiter and makes once.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+	type Context,
 	type Contract,
 	BACKGROUND_CONTEXT as context,
+	type Host,
+	Locate,
 	type P4Principal,
 	type Party,
 	Plain,
 	type Presence,
 	type Reference,
 	sessionOf,
+	ThingsList,
 	type WorkspaceId,
+	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import {
@@ -28,9 +36,16 @@ import {
 	testHarness,
 	testServer,
 } from "@earendil-works/p4/v1/testing";
-import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
+import {
+	fauxAssistantMessage,
+	fauxText,
+	fauxToolCall,
+	type SessionObjects,
+	withChordHost,
+} from "@earendil-works/p4/v1/worker";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
+import { CODING_TOOLS_TOOLS } from "../agent-tools.ts";
 import { CodingToolsKind } from "../contract.ts";
 
 /** The tools plugin's folder: its worker facet is the session's. */
@@ -218,3 +233,73 @@ async function holdsOf(Type: Contract, thing: string, during: () => Promise<unkn
 	await watch.stop();
 	return { max, after: count(refs.value) };
 }
+
+/**
+ * The make on stubbed session objects (no server): a call scope whose `get` answers the things list (none in effect),
+ * the session's path (`path`: its ids, or a failure) and refuses anything else; `here` offering the kind and counting
+ * its makes; `given` as each case answers it.
+ */
+function stubbed(path: readonly string[] | Error, given: SessionObjects["given"]) {
+	const made: string[] = [];
+	const session = "s1" as WorkspaceId;
+	const ctx = {
+		principal: { kind: "worker", session },
+		get: async (Type: Contract) => {
+			if (Type.name === ThingsList.name)
+				return { list: { watch: async () => ({ value: { rows: [] }, stop: async () => {} }) } };
+			if (Type.name === Locate.name) {
+				if (path instanceof Error) throw path;
+				return { located: { value: { kind: "ready", path: path.map((workspace) => ({ workspace })) } } };
+			}
+			throw new Error(`no ${Type.name} here`);
+		},
+	};
+	const here = {
+		info: { value: { workspace: session } },
+		makes: { value: [CodingToolsKind.name] },
+		makeThing: async () => {
+			made.push("c1");
+			return { thing: "c1" };
+		},
+	};
+	// The stand-ins answer only what the make reads of them.
+	const objects = { here, agent: undefined, given } as unknown as SessionObjects;
+	const make = CODING_TOOLS_TOOLS.tools(objects).find(({ name }) => name === "make")!;
+	const host = { root: (fn: (scope: unknown) => Promise<unknown>) => fn(ctx) } as unknown as Host<P4Principal>;
+	const run = (scope: Context) =>
+		make.execute({ disabled: ["bash"] } as never, {} as never, withChordHost(host, scope));
+	return { made, run };
+}
+
+describe("the coding tools make's faults mid-call", () => {
+	it("fails a call whose session's path can't be read before anything is written", async () => {
+		const { made, run } = stubbed(new Error("the link is down"), async () => "last");
+		await assert.rejects(run(context), /the link is down/);
+		assert.deepEqual(made, []);
+	});
+
+	it("answers the committed id after the write, never a failure: a link lost before the give is `not-yet`", async () => {
+		// The harness's `given` never rejects: a lost link (the holding withdrawn) answers `not-given` at its bound.
+		const { made, run } = stubbed(["pi", "s1"], async () => "not-given");
+		const { structuredOutput } = (await run(context)) as { structuredOutput: unknown };
+		assert.deepEqual([structuredOutput, made], [{ codingTools: "c1", applies: "not-yet" }, ["c1"]]);
+	});
+
+	it("leaves no waiter behind a cancelled call, and makes once", async () => {
+		const stop = new AbortController();
+		let waiting = 0;
+		const given: SessionObjects["given"] = (_kind, _thing, scope) =>
+			new Promise((resolve) => {
+				waiting++;
+				// The harness's wait ends with its context: `not-given`.
+				scope.abortSignal!.addEventListener("abort", () => {
+					waiting--;
+					resolve("not-given");
+				});
+				stop.abort();
+			});
+		const { made, run } = stubbed(["pi", "s1"], given);
+		await run(withAbortSignal(stop.signal, context)).catch(() => undefined);
+		assert.deepEqual([waiting, made], [0, ["c1"]]);
+	});
+});

@@ -25,6 +25,7 @@ import {
 	type GivenAnswer,
 	getThing,
 	inEffectAt,
+	type KindToolsDeclaration,
 	MAKER_NOTE,
 	makeAsAgents,
 	mayNot,
@@ -43,12 +44,15 @@ const APPLIES: Readonly<Record<GivenAnswer, "in-effect" | "overridden" | "not-ye
 	"not-given": "not-yet",
 };
 
+/** The coding tools kind's tools for the agents, as `thingTools` takes them. */
+export const CODING_TOOLS_TOOLS: KindToolsDeclaration = {
+	description: "Coding tools: which of read, write, edit and bash the agents at and below their place get.",
+	tools: (objects) => [make(objects), read(), switchTool()],
+};
+
 /** Gives the session's agents the coding tools kind's tools (`self`: the tools plugin's object's). */
 export function codingToolsTools(self: Parameters<typeof thingTools>[0]): void {
-	thingTools(self, CodingToolsKind, {
-		description: "Coding tools: which of read, write, edit and bash the agents at and below their place get.",
-		tools: (objects) => [make(objects), read(), switchTool()],
-	});
+	thingTools(self, CodingToolsKind, CODING_TOOLS_TOOLS);
 }
 
 /** `make`: coding tools at a place, from those in effect there, and where they apply for this agent. */
