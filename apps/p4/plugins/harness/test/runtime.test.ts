@@ -1414,10 +1414,11 @@ describe("a kind's hooks", () => {
 		const hooks = [hook(ToolTask, { afterTool: (_call, result) => ({ ...result, output: image }) })];
 		world = await hookWorld(Shots, [held("s1")], [partFacet("test.shots", Shots, () => ({ tools: [plain], hooks }))]);
 		const harness = await world.harness(context);
+		const names = (await extensions(harness)).map(({ name }) => name);
 		assert.deepEqual(
-			(await extensions(harness)).map(({ name }) => name).slice(-2),
-			["test.shots", "fit-images"],
-			"image fitting after the kind",
+			[names.includes("test.shots"), names.at(-1)],
+			[true, "fit-images"],
+			"image fitting after the kind (and after every kind's)",
 		);
 		assert.equal(await settled(harness, await submitCall(harness, "shots_plain", {}, "r-shot")), "done");
 		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;

@@ -150,9 +150,10 @@ function isMakeRefusal(error: unknown): boolean {
 }
 
 /**
- * The refusal of a make of `Kind` in `place`, told from the kind's own `make` (`ThingKindsView`, held by the session's
- * worker already): only its plugin makes it, people only, or the rung agents need; for a kind one per place, that one
- * there is to be edited instead. Never the caller's role or anyone's rows.
+ * The refusal of a make of `Kind` in `place`, told from the kinds' own data (`ThingKindsView`, held by the session's
+ * worker already): a workspace in a place that holds none (a session), only its plugin makes it, people only, or the
+ * rung agents need; for a kind one per place, that one there is to be edited instead. Never the caller's role or
+ * anyone's rows.
  */
 async function mayNotMake(
 	place: Reference<typeof Workspace>,
@@ -161,9 +162,12 @@ async function mayNotMake(
 ) {
 	const kinds = await ctx.get(ThingKindsView, {});
 	const kind = kinds.kinds.value[Kind.name];
-	const make = kind?.make ?? kinds.workspaceKinds.value[Kind.name]?.make ?? null;
-	const why =
-		make === null
+	const workspaceKind = kinds.workspaceKinds.value[Kind.name];
+	const make = kind?.make ?? workspaceKind?.make ?? null;
+	const leaf = workspaceKind !== undefined && kinds.workspaceKinds.value[place.info.value.kind]?.leaf === true;
+	const why = leaf
+		? "it holds no workspaces"
+		: make === null
 			? "only its plugin makes it"
 			: make.for === "people"
 				? "people only: ask a person"

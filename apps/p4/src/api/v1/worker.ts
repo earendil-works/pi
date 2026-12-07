@@ -128,6 +128,7 @@ export { type ThingMentionWorker, thingMention } from "../../../plugins/mentions
 // The providers plugin's request code by kind: a model provider kind's requests on the worker (target §7, §19).
 export { ModelProviderCode, type ModelProviderRequests } from "../../../plugins/providers/contract.worker.ts";
 export {
+	answered,
 	type CodeModeTool,
 	type DirectTool,
 	defineTool,
@@ -155,6 +156,7 @@ export {
 	MAKER_NOTE,
 	makeAsAgents,
 	makeWorkspaceAsAgents,
+	mayNot,
 	type SessionObjects,
 	type ThingHarness,
 	ThingHarnessParts,

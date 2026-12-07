@@ -38,7 +38,7 @@ import {
 import { chord, defineExtension, HarnessPlugins, section, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { noPlace } from "./agent-make.ts";
 import { NO_KIND, workspaceOfSession } from "./contract.ts";
-import { defineTool } from "./contract.worker.ts";
+import { answered, defineTool } from "./contract.worker.ts";
 import { unlessNotGiven } from "./get-thing.ts";
 import { ThingKindsView } from "./kinds-view.ts";
 import { type LocateAnswer, NOT_ASKED } from "./locate.ts";
@@ -121,8 +121,7 @@ function things(session: WorkspaceId) {
 		structuredOutputSchema: arr(ThingRow),
 		replay: "safe",
 		execute: async ({ workspace, kind }, _api, context) => {
-			const rows = await chord(async (ctx) => thingsAt(workspace ?? session, kind, ctx), context);
-			return { output: [{ type: "text", text: JSON.stringify(rows) }], structuredOutput: rows };
+			return answered(await chord(async (ctx) => thingsAt(workspace ?? session, kind, ctx), context));
 		},
 	});
 }
@@ -138,8 +137,7 @@ function workspaces() {
 		structuredOutputSchema: arr(PlaceRow),
 		replay: "safe",
 		execute: async ({ under, kind }, _api, context) => {
-			const rows = await chord(async (ctx) => placesBelow(under, kind, ctx), context);
-			return { output: [{ type: "text", text: JSON.stringify(rows) }], structuredOutput: rows };
+			return answered(await chord(async (ctx) => placesBelow(under, kind, ctx), context));
 		},
 	});
 }

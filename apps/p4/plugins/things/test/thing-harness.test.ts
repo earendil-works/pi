@@ -22,6 +22,7 @@ import { InterfaceHarnessParts, ThingHarnessParts, thingHarness } from "../thing
 import thingsWorker from "../worker.ts";
 import { Device, Remote } from "./devices.ts";
 import { Board, Defaults } from "./kinds.ts";
+import { workerBase } from "./worker-base.ts";
 
 /** The session's objects for the parts here, which read none: the harness gives the real ones (`runtime.test.ts`). */
 const NO_OBJECTS = {} as SessionObjects;
@@ -38,7 +39,10 @@ afterEach(async () => {
 /** A worker host with the things plugin's worker facet and `more`. */
 async function workerHost(more: readonly PluginFacet<P4Principal>[]): Promise<Host<P4Principal>> {
 	host = createHost<P4Principal>({ readyTimeout: 2000, onError: (error) => errors.push(error) });
-	const loaded = await host.load([{ name: "p4.things", facet: thingsWorker }, ...more], context);
+	const loaded = await host.load(
+		[...workerBase(() => host!), { name: "p4.things", facet: thingsWorker }, ...more],
+		context,
+	);
 	assert.deepEqual(loaded.failed, []);
 	return host;
 }

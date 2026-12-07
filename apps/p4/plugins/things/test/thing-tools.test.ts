@@ -21,7 +21,8 @@ import {
 import { defineTool, type KindTool, type SessionObjects } from "../contract.worker.ts";
 import { KindTools, thingTools, workspaceTools } from "../thing-tools.ts";
 import thingsWorker from "../worker.ts";
-import { Board } from "./kinds.ts";
+import { Board, TestArea } from "./kinds.ts";
+import { workerBase } from "./worker-base.ts";
 
 let host: Host<P4Principal> | undefined;
 let errors: HostError[] = [];
@@ -35,7 +36,10 @@ afterEach(async () => {
 /** A worker host with the things plugin's worker facet and `more`. */
 async function workerHost(more: readonly PluginFacet<P4Principal>[]): Promise<Host<P4Principal>> {
 	host = createHost<P4Principal>({ readyTimeout: 2000, onError: (error) => errors.push(error) });
-	const loaded = await host.load([{ name: "p4.things", facet: thingsWorker }, ...more], context);
+	const loaded = await host.load(
+		[...workerBase(() => host!), { name: "p4.things", facet: thingsWorker }, ...more],
+		context,
+	);
 	assert.deepEqual(loaded.failed, []);
 	return host;
 }
@@ -64,11 +68,12 @@ describe("an acting kind's tools", () => {
 	it("goes into one registry by kind name, from `thingTools` and `workspaceTools`", async () => {
 		const facet = defineFacet((_host, self) => {
 			thingTools(self, Board, { description: "Boards.", tools: () => [read] });
-			workspaceTools(self, Plain, { description: "Plain workspaces.", tools: (objects) => [make(objects)] });
+			workspaceTools(self, TestArea, { description: "Areas.", tools: (objects) => [make(objects)] });
 		});
 		const worker = await workerHost([{ name: "test-board", facet }]);
 		const tools = (await worker.registry(KindTools, context)).value;
-		assert.deepEqual([...tools.keys()].sort(), [Board.name, Plain.name].sort());
+		// The things plugin's own (Plain's) beside the test's.
+		assert.deepEqual([...tools.keys()].sort(), [Board.name, Plain.name, TestArea.name].sort());
 		assert.equal(tools.get(Board.name)?.plugin, "test-board");
 		assert.deepEqual(
 			tools
@@ -77,7 +82,7 @@ describe("an acting kind's tools", () => {
 				.map(({ name }) => name),
 			["read"],
 		);
-		assert.equal(tools.get(Plain.name)?.value.description, "Plain workspaces.");
+		assert.equal(tools.get(TestArea.name)?.value.description, "Areas.");
 		assert.deepEqual(errors, []);
 	});
 

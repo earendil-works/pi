@@ -59,6 +59,7 @@ import { ProviderDoc } from "@earendil-works/pi-durable";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import harnessWorker from "../../../plugins/harness/worker.ts";
 import { serveHolding } from "../../../plugins/sessions/holding.ts";
+import { sessionTools } from "../../../plugins/sessions/tools.ts";
 import thingsWorker from "../../../plugins/things/worker.ts";
 import { callerKey, type P4Principal, SERVER, workerPrincipal } from "../../app.ts";
 import { openPrivateStore, privateDirectory } from "../../files.ts";
@@ -391,6 +392,8 @@ function fixtureFacet(model: RecordingModel, settings: SessionSettings): Facet<P
 	const providers = [model.provider];
 	return defineFacet<P4Principal>((host, self) => {
 		serveHolding(host);
+		// The sessions plugin's kinds' tools, as its worker facet gives them (the fixture stands in for that facet).
+		sessionTools(self);
 		self.contribute(SessionSettings, settings);
 		thingHarness(self, FauxModelProvider, (things) =>
 			things.some(({ thing }) => thing === model.thing) ? { providers } : {},

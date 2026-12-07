@@ -577,6 +577,20 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${S}/test/worker.test.ts`],
 		fails: "nothing published while the session's objects are down",
 	},
+	{
+		rule: "ERNDL-1547: a Defaults make starts from those in effect there, the given fields replacing theirs",
+		file: "plugins/sessions/tools.ts",
+		find: "input: { defaults: merged(from, given) }",
+		replace: "input: { defaults: from }",
+		tests: ["plugins/sessions/test/tools.test.ts"],
+	},
+	{
+		rule: "ERNDL-1547: a Defaults edit without Edit is refused with what the agents may do and the fix",
+		file: "plugins/sessions/tools.ts",
+		find: '\t\t\t\t\tif (editing === undefined) throw mayNot(defaults, "edit", ref.granted);\n',
+		replace: "",
+		tests: ["plugins/sessions/test/tools.test.ts"],
+	},
 ];
 
 await mutate(MUTATIONS);

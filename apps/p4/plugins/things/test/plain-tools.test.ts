@@ -1,0 +1,96 @@
+// Plain's tools for the agents (`plain-tools.ts`), run by a real session's agents on a faux model (`testHarness`): a
+// workspace made right below a place where the agents may make one, the maker Admin of it; refused where they have no
+// role, and in their session (a session holds no workspaces).
+
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+import {
+	BACKGROUND_CONTEXT as context,
+	type Party,
+	Plain,
+	type Reference,
+	sessionOf,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
+import {
+	owner as machineOwner,
+	TEST_MODEL_PROVIDER,
+	type TestHarness,
+	type TestServer,
+	testHarness,
+	testServer,
+} from "@earendil-works/p4/v1/testing";
+import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
+import { ThingsStore } from "../contract.server.ts";
+
+let t: TestServer;
+let h: TestHarness;
+let store: Reference<typeof ThingsStore>;
+let pi: WorkspaceId;
+let by: { readonly kind: "person"; readonly person: Awaited<ReturnType<typeof machineOwner>>["person"] };
+
+before(async () => {
+	t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
+	by = { kind: "person", person: (await machineOwner(t, context)).person };
+	h = await testHarness(t, { plugins: [] }, context);
+	store = await t.host.get(ThingsStore, {}, context);
+	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
+});
+
+after(async () => {
+	try {
+		await h?.close(context);
+	} finally {
+		await t?.close(context);
+	}
+});
+
+/** Runs `code` as a script of the agents' next turn: its value parsed, or its error's line. */
+async function script(code: string): Promise<unknown> {
+	h.respond([
+		fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" }),
+		fauxAssistantMessage([fauxText("ok")]),
+	]);
+	assert.equal((await h.ask("go", context)).status, "done");
+	const { isError, text } = h
+		.results()
+		.filter(({ tool }) => tool === "codemode")
+		.at(-1)!;
+	if (isError) return { error: text.slice(text.indexOf("Error:"), text.indexOf("\n", text.indexOf("Error:"))) };
+	return JSON.parse(text.slice(text.indexOf("{")));
+}
+
+describe("Plain's make", () => {
+	it("makes a workspace below a place with a role; refuses one without and the session itself", async () => {
+		const agents: Party = { kind: "agent", session: sessionOf(h.workspace) };
+		const place = async (name: string) =>
+			t.host.root(
+				async (ctx) =>
+					(await makeWorkspace(await ctx.get(Things, {}), Plain, { workspace: pi, name, input: {}, by }, ctx))
+						.workspace,
+				context,
+			);
+		const [team, none] = [await place("Team"), await place("None")];
+		await store.setRole({ workspace: team, party: agents, role: "editor", source: by, by }, context);
+		const { workspace } = (await script(
+			`return await tools.p4__things__plain__make({ workspace: "${team}", name: "Docs" });`,
+		)) as { workspace: WorkspaceId };
+		const line = (await store.workspaces.one.page({ workspace }, 1, context)).items[0]!;
+		const rows = await store.roles.at.page({ at: workspace }, 10, context);
+		assert.deepEqual(
+			[line.parent, line.name, rows.items.find((row) => row.party.kind === "agent")?.role],
+			[team, "Docs", "admin"],
+		);
+		assert.deepEqual(
+			[
+				await script(`return await tools.p4__things__plain__make({ workspace: "${none}", name: "x" });`),
+				await script(`return await tools.p4__things__plain__make({ workspace: "${h.workspace}", name: "x" });`),
+			],
+			[
+				{ error: `Error: ${none} is no place you have a role in (p4__things__workspace__workspaces lists them)` },
+				{ error: `Error: you may not make p4__things__plain in ${h.workspace}: it holds no workspaces` },
+			],
+		);
+	});
+});

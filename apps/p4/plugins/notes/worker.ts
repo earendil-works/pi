@@ -9,7 +9,6 @@ import {
 	agentTool,
 	type Ctx,
 	defineFacet,
-	forbidden,
 	obj,
 	opt,
 	type P4Principal,
@@ -18,11 +17,13 @@ import {
 	withTicks,
 } from "@earendil-works/p4/v1";
 import {
+	answered,
 	chord,
 	defineTool,
 	getThing,
 	MAKER_NOTE,
 	makeAsAgents,
+	mayNot,
 	type SessionObjects,
 	thingTools,
 } from "@earendil-works/p4/v1/worker";
@@ -137,22 +138,16 @@ function order() {
 /** Notebook `notebook` opened for this call with Read; else refused with what the agents may do. */
 async function reading(notebook: NotebookId, ctx: Ctx<P4Principal>) {
 	const ref = await getThing(NotesKind, notebook, ctx);
-	return withTicks(ref, "read") ?? refuse(notebook, "read", ref.granted);
+	return withTicks(ref, "read") ?? throwing(mayNot(notebook, "read", ref.granted));
 }
 
 /** Notebook `notebook` opened for this call with Write; else refused with what the agents may do. */
 async function writing(notebook: NotebookId, ctx: Ctx<P4Principal>) {
 	const ref = await getThing(NotesKind, notebook, ctx);
-	return withTicks(ref, "write") ?? refuse(notebook, "write", ref.granted);
+	return withTicks(ref, "write") ?? throwing(mayNot(notebook, "write", ref.granted));
 }
 
-/** The refusal of `tick` on `notebook`, saying what the agents may do there now and the fix. */
-function refuse(notebook: NotebookId, tick: "read" | "write", granted: ReadonlySet<string>): never {
-	const may = granted.has("read") ? `you may read ${notebook} but not ${tick} it` : `you may not ${tick} ${notebook}`;
-	throw forbidden(`${may} (ask a person for a role there)`);
-}
-
-/** A tool's answer: `value`, as its text and its structured output. */
-function answered<T extends object>(value: T) {
-	return { output: [{ type: "text" as const, text: JSON.stringify(value) }], structuredOutput: value };
+/** Throws `error` (where an expression is needed). */
+function throwing(error: Error): never {
+	throw error;
 }

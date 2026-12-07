@@ -2360,6 +2360,13 @@ const AGENT_MAKE: readonly Mutation[] = [
 		tests: [`${T}/test/agent-make.test.ts`],
 	},
 	{
+		rule: "ERNDL-1547: a workspace make in a place that holds none is refused as such",
+		file: `${T}/agent-make.ts`,
+		find: "const leaf = workspaceKind !== undefined && kinds.workspaceKinds.value[place.info.value.kind]?.leaf === true;",
+		replace: "const leaf = false;",
+		tests: [`${T}/test/plain-tools.test.ts`],
+	},
+	{
 		rule: "ERNDL-1547: the thing in effect at a place is the last row not hidden there",
 		file: `${T}/agent-make.ts`,
 		find: "listed.value.rows.findLast((row) => !row.hidden)",
@@ -2889,7 +2896,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "notes: a write is refused without Write at the call, with what the agents may do and the fix",
 		file: "plugins/notes/worker.ts",
-		find: 'return withTicks(ref, "write") ?? refuse(notebook, "write", ref.granted);',
+		find: 'return withTicks(ref, "write") ?? throwing(mayNot(notebook, "write", ref.granted));',
 		replace: 'return withTicks(ref, "write") ?? (ref as never);',
 		tests: ["plugins/notes/test/worker.test.ts"],
 	},

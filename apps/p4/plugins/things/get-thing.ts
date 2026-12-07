@@ -56,6 +56,15 @@ export async function getThing<K extends AnyKind>(
 	);
 }
 
+/**
+ * The refusal of a tool that needs tick `tick` on `thing`, opened with `granted`: what the agents may do with it there
+ * now (read it, or nothing), and the fix.
+ */
+export function mayNot(thing: string, tick: string, granted: ReadonlySet<string>): Error {
+	const may = granted.has("read") ? `you may read ${thing} but not ${tick} it` : `you may not ${tick} ${thing}`;
+	return forbidden(`${may} (ask a person for a role there)`);
+}
+
 /** What `held` answers, or `undefined` for the things layer's no-access denial; every other failure thrown. */
 export async function unlessNotGiven<T>(held: Promise<T>): Promise<T | undefined> {
 	try {

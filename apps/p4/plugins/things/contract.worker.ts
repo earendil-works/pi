@@ -33,7 +33,7 @@ import type { InterfaceRef } from "./interface-ref.ts";
 import type { AnyKind, IdOf, IdOfEither } from "./kind.ts";
 
 export { inEffectAt, MAKER_NOTE, makeAsAgents, makeWorkspaceAsAgents } from "./agent-make.ts";
-export { getThing } from "./get-thing.ts";
+export { getThing, mayNot } from "./get-thing.ts";
 export {
 	type ExactPart,
 	type HeldKind,
@@ -153,6 +153,13 @@ export function defineTool<P extends object, D extends JsonValue = JsonValue, C 
 ): CodeModeTool<P, D, C>;
 export function defineTool(tool: HarnessTool): HarnessTool {
 	return tool;
+}
+
+/** A tool's answer of `value`: its text (the JSON, what the model reads) and its structured output (what scripts get). */
+export function answered<T extends JsonValue>(
+	value: T,
+): { output: { type: "text"; text: string }[]; structuredOutput: T } {
+	return { output: [{ type: "text", text: JSON.stringify(value) }], structuredOutput: value };
 }
 
 /**

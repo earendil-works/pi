@@ -224,7 +224,7 @@ describe("a part with its plugin's server", () => {
 		const [add, list] = h.results().filter(({ tool }) => tool === "codemode");
 		assert.match(
 			add?.text ?? "",
-			/tools\.p4_test_harness_probe__counter__add does not exist\. Available: p4__things__workspace__things, p4__things__workspace__workspaces, p4_test_harness_probe__counter__list, counter__peek\./,
+			/tools\.p4_test_harness_probe__counter__add does not exist\. Available: [^.]*\bp4_test_harness_probe__counter__list, counter__peek\b/,
 			"the tool is gone once Count is withheld",
 		);
 		assert.equal(add?.isError, true);

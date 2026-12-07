@@ -7,9 +7,8 @@
 // harness by replay (finished calls not run again, a safe one cut off run again, an unsafe one `interrupted`), also
 // while it waits on a parked nested call, which holds its invocation; a computing script blocks no other conversation,
 // Stop ends it at once, `timeout_ms` at its deadline, the heap cap with an out-of-memory error; a changed heap cap ends
-// an interrupted script ("the sandbox changed"); the sandbox and the harness are collected after close. The notes tools
-// run through code mode on the notes plugin's real part (`kindServer`: real references, held as the session's worker)
-// installed as the harness installs it.
+// an interrupted script ("the sandbox changed"); the sandbox and the harness are collected after close. (The notes
+// kind's tools through code mode, on a real session: the notes plugin's worker test and the end-to-end walk.)
 
 import assert from "node:assert/strict";
 import diagnostics from "node:diagnostics_channel";
@@ -17,10 +16,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import type { Worker } from "node:worker_threads";
 import {
-	agentKind,
 	agentTool,
 	type Context,
 	BACKGROUND_CONTEXT as context,
@@ -31,7 +28,6 @@ import {
 	str,
 	untilAborted,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	CodemodeSandbox,
 	type CodemodeSandboxBase,
@@ -45,7 +41,6 @@ import {
 	fauxText,
 	fauxToolCall,
 	Harness,
-	type HarnessPart,
 	type HarnessTool,
 	type HeldThing,
 	hook,
@@ -58,11 +53,7 @@ import {
 import { defineSignal, MemoryStorage, type Storage } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { collected, eventually } from "../../../test/until.ts";
-import { NotesKind } from "../../notes/contract.ts";
-import notesServer from "../../notes/server.ts";
-import { kindServer } from "../../things/test/kind-server.ts";
 import { CODEMODE_HEAP_BYTES, sessionCodemode, workerSandbox } from "../codemode.ts";
-import { installedTool } from "../installed-tool.ts";
 import {
 	FAUX,
 	HARNESS,
@@ -306,10 +297,11 @@ describe("kind tools behind code mode", () => {
 		const harness = await world.harness(context);
 		FAUX.setResponses([answer("ok")]);
 		assert.equal(await ask(harness, "hi", "r-bare"), "done");
-		// Deferred: scripts find it with api(), the section does not name it (only the things plugin's own namespace).
+		// Deferred: scripts find it with api(), the section does not name it (only the things plugin's own namespaces).
 		assert.equal(
 			await codemodeSection(harness.durable),
 			'<codemode>\nNamespaces of tools scripts can call; a namespace is not a tool, api("<namespace>") shows its tools:\n' +
+				"- p4__things__plain: Workspaces: places that hold things and other workspaces.\n" +
 				"- p4__things__workspace: What you can reach: things here and from above, and the workspaces you have a role in.\n" +
 				"</codemode>",
 		);
@@ -750,81 +742,6 @@ describe("closing", () => {
 			return new WeakRef(opened.durable);
 		})();
 		assert.ok(await collected([sandbox!, durable]));
-	});
-});
-
-describe("the notes tools through code mode", () => {
-	// The notes plugin's real part, given the agent's real references (held as the session's worker), installed as the
-	// harness installs a kind's part, in Durable with code mode; the end-to-end walk on a test server is ERNDL-1250's.
-	const ROOT = fileURLToPath(new URL("../../notes/", import.meta.url));
-	const AGENT = { kind: "agent", session: ids.session("s1") } as const;
-	const SCRIPT = (titles: readonly string[]) =>
-		[
-			"const books = await tools.p4__notes__notes__list({});",
-			'const groceries = books.find((book) => book.name === "Groceries");',
-			"const page = await tools.p4__notes__notes__read({ notebook: groceries.notebook });",
-			`for (const text of ${JSON.stringify(titles)}) {`,
-			"  if (!page.rows.some((note) => note.text === text)) {",
-			'    try { await tools.p4__notes__notes__write({ notebook: groceries.notebook, change: { kind: "add", text } }); }',
-			'    catch (error) { return "refused " + text + ": " + error.message; }',
-			"    await tools.pause({});",
-			"  }",
-			"}",
-			'return "added";',
-		].join("\n");
-
-	it("adds Eggs and Coffee as the agent; Write taken back between them refuses Coffee and keeps Eggs", async () => {
-		const n = await kindServer({ name: "p4.notes", root: ROOT, server: notesServer }, NotesKind, context);
-		try {
-			const s1 = await n.workspace(ids.session("s1"));
-			const groceries = await n.thingIn(s1, "Groceries");
-			const ann = await n.person("Ann", s1);
-			const notes = async () => n.holding(ann, s1, groceries, async (ref, ctx) => (await ref.page!({}, ctx)).rows);
-			for (const takeBack of [false, true]) {
-				await n.giving({ session: ids.session("s1"), workspace: s1 }, [groceries], async (part: HarnessPart) => {
-					let pauses = 0;
-					const pause = defineExtension({
-						name: "test.pause",
-						tools: [
-							defineTool({
-								name: "pause",
-								description: "Between two notes.",
-								parameters: obj({}),
-								structuredOutputSchema: str(),
-								direct: true,
-								execute: async () => {
-									// After the first note of the second run, the agents are only Viewers of it: no Write.
-									if (takeBack && pauses++ === 0) await n.role(s1, groceries, AGENT, "viewer");
-									return said("ok");
-								},
-							}),
-						],
-					});
-					// As the harness installs a kind's part: named after the kind, its tools behind code mode.
-					const kind = defineExtension({
-						name: NotesKind.name,
-						namespace: { name: agentKind(NotesKind.name), description: part.description! },
-						tools: (part.tools ?? []).map(installedTool),
-					});
-					const opened = await durableWith(new MemoryStorage(), fromSource, [kind, pause]);
-					try {
-						const titles = takeBack ? ["Milk", "Bread"] : ["Eggs", "Coffee"];
-						FAUX.setResponses([scripted(SCRIPT(titles)), answer("ok")]);
-						assert.equal(await askDurable(opened.durable, "groceries"), "done");
-						const result = await scriptResult(opened.durable);
-						if (takeBack) assert.match(result.text, /refused Bread: notes: you may not write/);
-						else assert.match(result.text, /\badded\b/);
-					} finally {
-						await opened.close();
-					}
-				});
-			}
-			const rows = await notes();
-			assert.deepEqual(rows.map(({ text }) => text).sort(), ["Coffee", "Eggs", "Milk"]);
-			for (const { author } of rows) assert.deepEqual(author, { kind: "agent", session: "s1" });
-		} finally {
-			await n.close();
-		}
 	});
 });
 
