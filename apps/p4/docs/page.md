@@ -85,16 +85,28 @@ linger 0.
   `useRefState(ref)` says why (`ended`, `failed`); show that, and never read a member to find out
   ([plugins.md](plugins.md) §7, "References go away"). The page's store drops an ended reference at once; a component
   keeps its object until it unmounts.
-- **Optimistic UI:** state is read-only and changes come back from the server. To show a guess while a call runs,
-  React's `useOptimistic` over the call (in a transition): Chord applies the answering host's commits before the answer
-  arrives, so the real value replaces the guess, never the old one; a failed call drops the guess.
+- **Optimistic UI:** page code never changes state. Changes come back from the server. To show a guess while a call
+  runs, use React's `useOptimistic` over the watched value. Set the guess in `startTransition` before its first
+  `await`, then await the call itself, not `action.run`. `action.run` returns nothing, so the transition ends at once
+  and React drops the guess. Chord applies the answering host's commits before the call settles, so the real value
+  replaces the guess, never the old one. A refused call rejects. Catch the refusal inside the transition, and React
+  drops the guess.
+- **Guess only changes that match the real state once it arrives**, such as a field set, a rename or a removal. React
+  keeps every guess until the last of overlapping transitions ends. The real row arrives earlier, so a guessed add
+  shows twice until the last call ends. For an add, show `action.pending` instead. Where the page makes the id and
+  sends it with the call, a reducer that skips a guess already in the rows avoids the double.
 
 ```tsx
-const [shown, guess] = useOptimistic(list.rows, (rows, row: Note) => [...rows, row]);
-const add = (text: string) =>
+// rows: list?.rows ?? NO_ROWS; errorText: useErrorText()
+const [shown, hide] = useOptimistic(rows, (rows, note: NoteId) => rows.filter((row) => row.note !== note));
+const remove = (note: NoteId) =>
 	startTransition(async () => {
-		guess({ note: PENDING, text, writtenAt: epochNow(), author }); // PENDING: a stand-in NoteId, made once
-		await action.run((ctx) => write.add({ text }, ctx));
+		hide(note); // before the first await
+		try {
+			await write.remove({ note }, BACKGROUND_CONTEXT); // the call itself, not action.run
+		} catch (failure) {
+			setError(errorText(failure)); // the row shows again
+		}
 	});
 ```
 
