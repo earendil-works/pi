@@ -179,8 +179,8 @@ describe("the project kind", () => {
 		const p3 = await make(Project.name, coding, "p3", { folder: "/p3" });
 		const rules = thingsOf(p3).filter((row) => row?.kind === InstructionsKind.name);
 		assert.deepEqual(
-			rules.map((row) => [row?.name, row?.fixed, row?.linkCount]),
-			[["Project rules", 0, 1]],
+			rules.map((row) => [row?.name, row?.fixed]),
+			[["Project rules", 0]],
 		);
 		const thing = ids.thing(String(rules[0]?.thing), InstructionsKind);
 		const owner = await s.n.things.machineOwner({}, context);
@@ -189,8 +189,8 @@ describe("the project kind", () => {
 				const ref = await ctx.get(InstructionsKind.contract, { workspace: p3, thing });
 				assert.equal(withTicks(ref, "read")?.text.value, "", "empty");
 				const here = await ctx.get(Workspace, { workspace: p3 });
-				await until(here.state, () => here.unlinkThing !== undefined, within("Link in p3", ctx));
-				await here.unlinkThing!({ thing, expect: "delete" }, ctx);
+				await until(here.state, () => here.removeThing !== undefined, within("Move in p3", ctx));
+				await here.removeThing!({ thing }, ctx);
 			},
 			context,
 			{ principal: { kind: "person", person: owner.person, name: owner.name } },
