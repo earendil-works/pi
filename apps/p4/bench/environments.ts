@@ -1,17 +1,29 @@
-// The machines' numbers (ERNDL-1261; target §7, §14 "Machine picker"): a team below Pi where the person gets answers
-// for 200 things (boards linked in the team) beside This device (in Pi) and 3 boxes (another machine kind's, in the
-// team). Measured: `Machines { workspace }`'s first value as the person; one tick change (the Agents' Work on This
-// device withheld, then given back) until an open picker shows it; the heap an open picker holds (100 of them, one per
-// person, after full collections, per picker); the work a tick change costs (Chord's query runs, counted on a host with
-// the recorder: none, the picker is a derive over the World's answers); and on the worker the machine part's `env` per
-// call (the held machine found, its kind's entry asked) beside a direct `new NodeExecutionEnv`. Run from apps/p4 with
-// Node 26, through heavy.sh bench: node --conditions=source --disable-warning=ExperimentalWarning bench/environments.ts
+// The machines' numbers (target §7, §14 "Machine picker"): a team below Pi where the person gets answers for 200 things
+// (boards linked in the team) beside This device (in Pi) and 3 boxes (another machine kind's, in the team). Measured:
+// `Machines { workspace }`'s first value as the person; one tick change (the Agents' Work on This device withheld, then
+// given back) until an open picker shows it; the heap an open picker holds (100 of them, one per person, after full
+// collections, per picker); the work a tick change costs (Chord's query runs, counted on a host with the recorder: none,
+// the picker is a derive over the World's answers); and on the worker the machine part's `env` per call (the held
+// machine found, its kind's entry asked) beside a direct `new NodeExecutionEnv`. The keeper of machine connections: a
+// reach of This device on its kept connection, and the heap one kept connection holds (boxes on a stand-in connector,
+// each reached once through `reachMachine`: the keeper's entry, the stand-in's host and what the reach leaves). This
+// device through pi-env's daemon (`P4_LOCAL_PI_ENV=1`): its cold start to `hello`, the heap a started connection holds,
+// a command's round trip and a 1 MiB read on Node and through the daemon, and a walk of apps/p4 (`node_modules`
+// skipped, `.gitignore` not read): `listFiles` through the daemon beside a walk on Node with `openDirReader`. It needs
+// this machine's daemon: `npm run build:daemon` in packages/env, or `P4_PI_ENV_DAEMONS`. Run from apps/p4 with Node
+// 26, through heavy.sh bench:
+//   node --conditions=source --disable-warning=ExperimentalWarning bench/environments.ts
 
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	type MachineId,
 	Machines,
 	MachineV1,
 	type P4Principal,
@@ -22,11 +34,21 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { OneThing } from "@earendil-works/p4/v1/server";
+import {
+	Connection,
+	LocalExecutionEnv,
+	MachineConnections,
+	makeThing,
+	OneThing,
+	piEnvDaemons,
+	RemoteExecutionEnv,
+	reachMachine,
+	Things,
+} from "@earendil-works/p4/v1/server";
 import { ids, testPlugin } from "@earendil-works/p4/v1/testing";
 import { type HarnessSession, type InterfaceHeld, NodeExecutionEnv } from "@earendil-works/p4/v1/worker";
 import environmentsServer from "../plugins/environments/server.ts";
-import { BOXES, TestBox } from "../plugins/environments/test/test-machine.ts";
+import { BOXES, BoxConnects, connectedBoxes, TestBox } from "../plugins/environments/test/test-machine.ts";
 import { ThingsStore } from "../plugins/things/contract.server.ts";
 import type { Party, Source } from "../plugins/things/contract.ts";
 import { NO_PARENT } from "../plugins/things/tables.ts";
@@ -40,6 +62,11 @@ const results = benchResults("environments");
 const ROUNDS = results.runs(20, 3);
 const PICKERS = results.runs(100, 10);
 const ENV_CALLS = results.runs(10_000, 1_000);
+const REACHES = results.runs(10_000, 1_000);
+const CONNECTIONS = results.runs(20, 4);
+const KEPT = results.runs(1_000, 100);
+/** The entries a walk reads per `next`. */
+const WALK_PAGE = 256;
 const BOARDS = 200;
 const BY: Source = { kind: "plugin", plugin: ids.plugin("bench") };
 const AGENTS: Party = { kind: "agents" };
@@ -243,4 +270,134 @@ for (let round = 0; round < ROUNDS; round++) {
 results.time("the machine part's env, per call", viaPart);
 results.time("a direct NodeExecutionEnv, per call", direct);
 await worker.close(context);
+
+// The keeper: a reach of This device on its kept connection (`reachMachine`: the server's answer, then the keeper's
+// map), on a host without the recorder.
+const kept = await seeded("none", 0);
+const things = await kept.w.host.get(Things, {}, context);
+const pi = await things.pi({}, context);
+const keep = (await kept.w.host.registry(MachineConnections, context)).value;
+await reachMachine(things, keep, pi, kept.device, context);
+const reaches: number[] = [];
+for (let round = 0; round < ROUNDS; round++) {
+	const started = performance.now();
+	for (let i = 0; i < REACHES; i++) await reachMachine(things, keep, pi, kept.device, context);
+	reaches.push((performance.now() - started) / REACHES);
+}
+results.time("a reach of This device on its kept connection, per call", reaches);
+await kept.w.close(context);
+
+// The heap one kept connection holds in the keeper: boxes in Pi on the stand-in connector (a host of two small objects),
+// each reached once, against the heap before.
+const boxed = await world(context, [ENVIRONMENTS, connectedBoxes(new BoxConnects())]);
+const boxThings = await boxed.host.get(Things, {}, context);
+const boxPi = await boxThings.pi({}, context);
+const boxKeep = (await boxed.host.registry(MachineConnections, context)).value;
+const keptBoxes: MachineId[] = [];
+for (let i = 0; i < KEPT; i++) {
+	const made = await makeThing(boxThings, TestBox, { workspace: boxPi, name: `box ${i}`, input: {}, by: BY }, context);
+	keptBoxes.push(ids.thing(made.thing, MachineV1));
+}
+const keptBefore = await heap();
+for (const machine of keptBoxes) await reachMachine(boxThings, boxKeep, boxPi, machine, context);
+results.perOperation("the keeper: the heap one kept connection holds", [((await heap()) - keptBefore) / KEPT]);
+await boxed.close(context);
+
+// This device through pi-env's daemon (`P4_LOCAL_PI_ENV=1`), against Node: the daemon's cold start to its `hello` (what
+// a connect under the flag waits for), the heap a started connection holds on the server, and the agent's tools' and
+// Files' common operations either way.
+const daemon = piEnvDaemons().local;
+if (daemon === undefined)
+	throw new Error("bench: no pi-env daemon: set P4_PI_ENV_DAEMONS, or run npm run build:daemon");
+const colds: number[] = [];
+for (let round = 0; round < ROUNDS; round++) {
+	const connection = new Connection({ command: [daemon] });
+	const started = performance.now();
+	await connection.info();
+	colds.push(performance.now() - started);
+	connection.close();
+}
+results.time("This device's daemon: a cold start to its hello", colds);
+const connectionsBefore = await heap();
+const connections = Array.from({ length: CONNECTIONS }, () => new Connection({ command: [daemon] }));
+await Promise.all(connections.map((connection) => connection.info()));
+results.perOperation("This device's daemon: the heap one started connection holds", [
+	((await heap()) - connectionsBefore) / CONNECTIONS,
+]);
+for (const connection of connections) connection.close();
+const folder = await mkdtemp(join(tmpdir(), "p4-bench-environments-"));
+await writeFile(join(folder, "one-mib"), Buffer.alloc(1024 * 1024, 7));
+const connection = new Connection({ command: [daemon] });
+const node = new NodeExecutionEnv({ cwd: folder });
+const remote = new RemoteExecutionEnv({ connection, id: "node:local", cwd: folder });
+const listingEnv = new LocalExecutionEnv({ cwd: folder, connection });
+await remote.exec("true", {}, context);
+for (const [name, env] of [
+	["Node", node],
+	["the daemon", remote],
+] as const) {
+	const commands: number[] = [];
+	const reads: number[] = [];
+	for (let round = 0; round < ROUNDS; round++) {
+		let started = performance.now();
+		const ran = await env.exec("true", {}, context);
+		if (!ran.ok) throw ran.error;
+		commands.push(performance.now() - started);
+		started = performance.now();
+		const read = await env.readBinaryFile("one-mib", context);
+		if (!read.ok) throw read.error;
+		reads.push(performance.now() - started);
+	}
+	results.time(`This device on ${name}: a command's round trip (bash's true)`, commands);
+	results.time(`This device on ${name}: a 1 MiB file read`, reads);
+}
+// A walk of apps/p4 both ways, over the same entries: `node_modules` skipped, `.gitignore` not read.
+const tree = fileURLToPath(new URL("../", import.meta.url));
+const lists: number[] = [];
+const walks: number[] = [];
+let listed = 0;
+let walked = 0;
+for (let round = 0; round < ROUNDS; round++) {
+	let started = performance.now();
+	const listing = await listingEnv.listFiles(tree, { exclude: ["node_modules"], gitignore: false }, context);
+	if (!listing.ok) throw listing.error;
+	lists.push(performance.now() - started);
+	listed = listing.value.entries.length;
+	started = performance.now();
+	walked = await walk(node, tree);
+	walks.push(performance.now() - started);
+}
+results.time("This device's walk of apps/p4: listFiles through the daemon", lists);
+results.time("This device's walk of apps/p4: openDirReader on Node", walks);
+console.log(`apps/p4's walk: ${listed} entries listed, ${walked} walked`);
+connection.close();
+await rm(folder, { recursive: true, force: true });
 await results.write();
+
+/**
+ * The entries below `directory` on `env`, walked with `openDirReader` as a client without `listFiles` would:
+ * `node_modules` and `.git` skipped, links not followed.
+ */
+async function walk(env: NodeExecutionEnv, directory: string): Promise<number> {
+	const opened = await env.openDirReader(directory, context);
+	if (!opened.ok) throw opened.error;
+	const reader = opened.value;
+	let count = 0;
+	const below: string[] = [];
+	try {
+		for (;;) {
+			const page = await reader.next(WALK_PAGE, context);
+			if (!page.ok) throw page.error;
+			for (const entry of page.value.entries) {
+				if (entry.name === "node_modules" || entry.name === ".git") continue;
+				count++;
+				if (entry.kind === "directory") below.push(entry.path);
+			}
+			if (page.value.done) break;
+		}
+	} finally {
+		await reader.close(context);
+	}
+	for (const path of below) count += await walk(env, path);
+	return count;
+}

@@ -1,6 +1,8 @@
 // The environments plugin on a session's worker: the machine kinds' environments (`MachineEnvs`, composed here by
-// kind), This device's registration and its entry (a Node environment in the location's folder: the worker runs on
-// the device the server runs on), and the owner's interface-wide harness part over the held machines of every kind.
+// kind), This device's registration and its entry (an environment in the location's folder: the worker runs on the
+// device the server runs on; in the mode the setup decided, `local-mode.ts`, on one daemon connection per worker where
+// the mode has one, closed with the entry's object), and the owner's interface-wide harness part over the held machines
+// of every kind.
 // The part gives the execution environment at a location on a machine the agent holds with Work, from that machine's
 // kind's entry (its published grant offers it, its reference decides at the call), and a prompt section saying where
 // tools run: the machine and folder of the request's own environment. It never names a kind: a held machine whose kind
@@ -18,27 +20,40 @@ import {
 	type ThingId,
 } from "@earendil-works/p4/v1";
 import {
+	Connection,
 	type ExecutionEnv,
 	type HarnessLocation,
 	type HarnessPart,
 	type InterfaceHeld,
+	LocalExecutionEnv,
 	NodeExecutionEnv,
 	type PromptSection,
+	piEnvDaemons,
+	RemoteExecutionEnv,
 	thingHarness,
 } from "@earendil-works/p4/v1/worker";
 import { MachineV1, ThisDevice } from "./contract.ts";
 import { type MachineEnvironment, MachineEnvs } from "./contract.worker.ts";
+import { localMode, thisDeviceEnvs } from "./local-mode.ts";
 import { environmentsPlugin } from "./plugin.ts";
 
 /** A machine the agent holds, of any kind. */
 type Machine = InterfaceHeld<typeof MachineV1>;
 
 export default defineFacet((host, self) => {
+	const mode = localMode(piEnvDaemons().local);
 	host.serve(MachineEnvs, { compose: envsByKind });
 	thingHarness(self, ThisDevice);
-	self.contribute(MachineEnvs, [
-		{ kind: ThisDevice.name, env: async (_thing, { folder }) => new NodeExecutionEnv({ cwd: folder }) },
-	]);
+	// This device's entry comes from an object of its own, which owns the worker's daemon connection.
+	contribute(host, environmentsPlugin.id("this-device-env"), (part) => {
+		const envs = part.open(
+			async () => thisDeviceEnvs(mode, { Connection, NodeExecutionEnv, LocalExecutionEnv, RemoteExecutionEnv }),
+			(opened) => opened.close(),
+		);
+		part.contribute(MachineEnvs, [
+			{ kind: ThisDevice.name, env: async (_thing, { folder }) => envs.value.at(folder) },
+		]);
+	});
 	// The part reads `MachineEnvs`: a registry is read from an object's `self` (a facet's setup only contributes), so the
 	// part comes from a host-lifetime object of its own.
 	contribute(host, environmentsPlugin.id("machine-part"), (part) => {

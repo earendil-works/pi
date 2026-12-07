@@ -4,27 +4,36 @@
 // (things-decisions 193), so a person let in only by a kind's own tick (an SSH host's Edit) sees the machine but may
 // not use it (`machineAnswer` reads that answer as the rule does: none for a thing that is no machine). A session's
 // start location and `requires`, a move, the machine picker (`Machines`) and later Files and Terminals ask it. And a
-// machine's host on the server (target §7, §19): the interface's owner keeps a registry keyed by kind (`MachineHosts`,
-// `p4.environments.hosts`, served in `hosts.ts`): each machine kind's server facet contributes its
-// connector. `reachMachine` finds a machine's host as the server reaches it in a workspace: its kind from the server's
-// answer there, then that kind's connector. A connection never enters the machine interface: a remote reference carries
-// data, not handles. Built for the backup's folder target; Files and Terminals add their parts (names, staged uploads,
-// terminals) with ERNDL-1262.
+// machine's connection on the server (target §7, §19): each machine kind's server facet contributes its connector to
+// `MachineHosts` (keyed by kind, `hosts.ts`); the keeper (`keeper.ts`) keeps one connection per machine, made through
+// its kind's connector, shared by every caller and closed only by the keeper: on `machineGone` (every machine kind's
+// `deleted` calls it), on `reconnectMachine` (a kind's data changed: an SSH host's new address), when its kind's
+// connector changes, and at the keeper's end. Server code reaches a machine's host through the keeper's registry
+// (`MachineConnections`, `reachMachine`), and a machine kind's `status` is the keeper's (`machineStatus`). A connection
+// never enters the machine interface: a remote reference carries data, not handles.
 
 import {
 	type Caller,
 	type Context,
+	type Ctx,
 	forbidden,
 	idOf,
 	type KindName,
+	method,
+	obj,
+	type P4Principal,
 	type Reference,
+	type Self,
+	type Static,
+	str,
 	type ThingId,
+	type Watchable,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { ExecutionEnv } from "@earendil-works/p4/v1/server";
 import type { Things } from "../things/contract.server.ts";
 import { callerKeyOf } from "../things/contract.ts";
-import { type MachineId, MachineV1 } from "./contract.ts";
+import { type MachineId, type MachineStatus, MachineV1 } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { environmentsPlugin } from "./plugin.ts";
 
@@ -78,18 +87,32 @@ export function checkMachine(machine: ThingId, caller: Caller, answer: MachineAn
 	});
 }
 
-/** A machine's host: its files and commands, and the folders it never shows (Pi's own data). */
+/**
+ * A machine's host: its files and commands, and the folders it never shows (Pi's own data). Valid until the keeper
+ * drops its connection (a closed pi-env connection never works again): reach the machine again for each use, never
+ * keep a host.
+ */
 export type MachineHost = {
 	readonly env: ExecutionEnv;
 	/** Full paths, resolved: a path at or below one of them is the machine's own, never another plugin's to use. */
 	readonly hidden: readonly string[];
 };
 
-/** A machine kind's connector: its kind, and how to reach the host of one machine thing of it. */
+/** A machine's open connection as its kind's connector made it: the host callers use, and its end. */
+export type MachineConnection = {
+	readonly host: MachineHost;
+	/** Ends the connection (its daemon, its `ssh` process); called once, by the keeper only. */
+	close(): void;
+};
+
+/** A machine kind's connector: its kind, and how to connect one machine thing of it. */
 export type MachineConnector = {
 	readonly kind: KindName;
-	/** The host of machine `machine`; rejects when it can't be reached now. */
-	connect(machine: MachineId, context: Context): Promise<MachineHost>;
+	/**
+	 * Connects machine `machine`, ready to use (a pi-env connection has answered `hello`); rejects when it can't be
+	 * reached now. The keeper calls it, under a context no caller cancels.
+	 */
+	connect(machine: MachineId, context: Context): Promise<MachineConnection>;
 };
 
 /** The machine kinds' connectors, by kind: each machine kind's server facet contributes its own. */
@@ -98,13 +121,32 @@ export const MachineHosts = environmentsPlugin.registry<MachineConnector, Readon
 	{ version: 1 },
 );
 
+/** The keeper's side for server code: a machine's kept host, and its status as the keeper last saw it. */
+export type MachineKeep = {
+	/**
+	 * Machine `machine`'s host, kept for every caller (connected at the first reach, through the connector of `kind`):
+	 * none when `kind` has no connector. Rejects when the connect fails, or when the connection was dropped while this
+	 * call waited (`machineGone`, `reconnectMachine`, its kind's connector changed); a caller's abort ends only its wait.
+	 * The host is valid until its connection is dropped: reach again for each use, never keep it.
+	 */
+	reach(machine: MachineId, kind: KindName, context: Context): Promise<MachineHost | undefined>;
+	/** Machine `machine`'s status: `unavailable` after a failed connect until one succeeds, else `ready`. */
+	status(machine: MachineId): Static<typeof MachineStatus>;
+};
+
+/** The keeper's one contribution (`keeper.ts`): a new value at each change of a machine's status. */
+export const MachineConnections = environmentsPlugin.registry<MachineKeep, MachineKeep>("connections", {
+	version: 1,
+});
+
 /**
- * The host of machine `machine` as the server reaches it in `workspace`: none when it isn't there, is no machine, or
- * its kind has no connector; a connector's rejection (not reachable now) passes on.
+ * The host of machine `machine` as the server reaches it in `workspace`, through the keeper (`keep`, the value of
+ * `MachineConnections`): none when it isn't there, is no machine, or its kind has no connector; a failed connect
+ * rejects. The kind comes from the server's answer there, never from a caller.
  */
 export async function reachMachine(
 	things: Reference<typeof Things>,
-	hosts: ReadonlyMap<KindName, MachineConnector>,
+	keep: MachineKeep,
 	workspace: WorkspaceId,
 	machine: ThingId,
 	context: Context,
@@ -115,5 +157,47 @@ export async function reachMachine(
 	);
 	if (answer === null) return undefined;
 	const id = idOf(MachineV1, { thing: machine, kind: answer.kind, implements: answer.implements });
-	return id === undefined ? undefined : hosts.get(answer.kind)?.connect(id, context);
+	return id === undefined ? undefined : keep.reach(id, answer.kind, context);
+}
+
+/**
+ * Machine `machine`'s status as the keeper last saw it, live: what a machine kind's `implement` answers as `status`.
+ * `self` is the kind's object's.
+ */
+export function machineStatus(
+	self: Pick<Self, "registry" | "derive">,
+	machine: MachineId,
+): Watchable<Static<typeof MachineStatus>> {
+	return self.derive([self.registry(MachineConnections)], ([keep]) => keep.status(machine));
+}
+
+/**
+ * The keeper, a server-only object of the environments plugin (`keeper.ts`): what `machineGone` and
+ * `reconnectMachine` call.
+ */
+export const MachineKeeper = environmentsPlugin.local("keeper", {
+	version: 1,
+	params: {},
+	members: {
+		/** Closes machine `machine`'s kept connection and forgets its status (the machine was deleted). */
+		forget: method(obj({ machine: str<MachineId>() })),
+		/** Closes machine `machine`'s kept connection: the next reach connects anew. */
+		reconnect: method(obj({ machine: str<MachineId>() })),
+	},
+});
+
+/**
+ * What every machine kind's `deleted` calls (an author rule: nothing checks a kind that forgets it): closes the
+ * machine's kept connection and forgets its status. Nothing happens for a machine with none.
+ */
+export async function machineGone(machine: MachineId, ctx: Ctx<P4Principal>): Promise<void> {
+	await (await ctx.get(MachineKeeper, {})).forget({ machine }, ctx);
+}
+
+/**
+ * What a machine kind calls after a change of its data that needs a new connection (an SSH host's new address): the
+ * kept connection closes, and the next reach connects anew. Nothing happens for a machine with none.
+ */
+export async function reconnectMachine(machine: MachineId, ctx: Ctx<P4Principal>): Promise<void> {
+	await (await ctx.get(MachineKeeper, {})).reconnect({ machine }, ctx);
 }

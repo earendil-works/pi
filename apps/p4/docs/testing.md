@@ -7,12 +7,20 @@ after `npm ci --ignore-scripts`, run `npm run hydrate:model-data` once at the ro
 gitignored, and the checks and tests need it. Some tests need `npm run build`. On slayer, suites,
 builds and mutation runs go through `/home/badlogic/rework-notes/heavy.sh test -- <command>`.
 
+Tests of This device and Files need this machine's pi-env daemon (`piEnvDaemons().local`, `base.md`): on your own
+machine `npm run build:daemon` in `packages/env` (cargo); elsewhere, and in the gates, prebuilt only, never cargo:
+`P4_PI_ENV_DAEMONS` set to a directory laid out as pi-env's `bin/` (the gates: the published pi-env's `bin/` at the
+version p4 pins); set, it is the only place looked at. A test that needs one and finds none fails, saying so; no test
+builds one. The gates run the environments and Files suites a second time with `P4_LOCAL_PI_ENV=1`: This device then
+goes wholly through the daemon, the path remote machines take. A test that pins a mode sets the variable around its server's start itself.
+
 | Command (in `apps/p4`) | What |
 | --- | --- |
 | `npm run check` | Biome and TypeScript, `bench/**` included (the root check skips `apps/`) |
 | `node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 <file>` | one test file |
 | `npm test` | the whole suite: the gates and the daily run only |
 | `P4_BROWSER_TESTS=1 CHROMIUM_BIN=/home/badlogic/.local/bin/chromium-docker node … --test <file>` | a browser test (skipped without them) |
+| `P4_LOCAL_PI_ENV=1 node … --test plugins/environments/test/*.test.ts` | a suite with This device wholly through pi-env's daemon |
 | `node --conditions=source --disable-warning=ExperimentalWarning plugins/<p>/test/mutations.ts --rule=<rule>` | the mutation check |
 
 ## What runs where: the tiers

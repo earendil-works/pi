@@ -6,7 +6,8 @@
 // their hooks' types, the things a workspace kind is made with and its requirements among them, `Things`, `People`,
 // `SecretRecords`, `ThingSecrets`, `OneThing`, `makeThing`, `callerOf`, `callerOfPrincipal`, `givesTo`,
 // `abortWhenLost`, the owner check `OwnerAccess` and `admitOwner`), the environments plugin's machine rule
-// (`machineTick`, `machineAvailable`, `checkMachine`) and its machine kinds' hosts (`MachineHosts`, `reachMachine`),
+// (`machineTick`, `machineAvailable`, `checkMachine`), its machine kinds' connectors (`MachineHosts`) and the keeper of
+// their connections (`MachineConnections`, `reachMachine`, `machineGone`, `reconnectMachine`, `machineStatus`),
 // and the sessions plugin's `SessionStart`; later items add theirs.
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
@@ -83,18 +84,28 @@ export { createModels, ModelsError } from "@earendil-works/pi-ai";
 // target and its data directory).
 export { type ExecutionEnv, FileError, type Result } from "@earendil-works/pi-durable/env";
 export { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
-// The machine rule, and the machine kinds' hosts for server code that works with a machine's files (the backup's folder
-// target).
+// pi-env's client, for machine kinds' connections (This device through its daemon, remote machines); the daemons it
+// starts are found by `piEnvDaemons` (exported below).
+export { Connection, LocalExecutionEnv, RemoteExecutionEnv } from "@earendil-works/pi-env";
+// The machine rule, the machine kinds' connectors, and the keeper of their connections, for server code that works with
+// a machine's files (the backup's folder target, Files) and for machine kinds (`machineGone`, `reconnectMachine`,
+// `machineStatus`).
 export {
 	checkMachine,
 	type MachineAnswer,
+	type MachineConnection,
+	MachineConnections,
 	type MachineConnector,
 	type MachineHost,
 	MachineHosts,
+	type MachineKeep,
 	machineAnswer,
 	machineAvailable,
+	machineGone,
+	machineStatus,
 	machineTick,
 	reachMachine,
+	reconnectMachine,
 } from "../../../plugins/environments/contract.server.ts";
 // The providers plugin's model definitions by kind: where a model provider kind defines its models (target §7).
 export { type ModelDefinitionSource, ModelDefinitions } from "../../../plugins/providers/contract.server.ts";
@@ -150,6 +161,7 @@ export {
 } from "../../../plugins/things/thing-server.ts";
 export { makeThing, makeWorkspace, setRowFacts } from "../../../plugins/things/things-object.ts";
 export { callerKey } from "../../app.ts";
+export { type PiEnvDaemons, piEnvDaemons } from "../../daemons.ts";
 // Data staged to replace this Pi's, taken at the next start (`ServerRuntime.restart`): a restore's.
 export { completeStaged, stagedDir } from "../../files.ts";
 // `/v1`'s, here too: a server facet checks its own trust boundaries with it, as every host does.

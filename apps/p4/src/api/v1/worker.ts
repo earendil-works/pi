@@ -3,7 +3,8 @@
 // on (one instance per worker, the versions p4 ships: a plugin inlines neither). The built-in plugins' worker contracts
 // (target-api.md §2): the things layer's (`thingHarness`, `HeldThing`, `HarnessSession`, `HarnessPart`, ...) and the
 // harness's (`HarnessPlugins`, `HarnessSettings`, `againWhen`, `chord`, ...) and the environments plugin's machine
-// kinds' environments (`MachineEnvs`); later items add theirs. Durable's
+// kinds' environments (`MachineEnvs`), with pi-env's client (`Connection`, `LocalExecutionEnv`, `RemoteExecutionEnv`)
+// and the daemons the base finds (`piEnvDaemons`) to make them; later items add theirs. Durable's
 // harness, its store storage and registry, pi-ai's `createModels` and the image fitting are here for the harness
 // plugin, which must share the worker's one Durable; its task tokens (`ToolTask`, ...) for an always-installed
 // extension's hooks; its agent document (`AgentDoc`) for reading a conversation's agent in a commit; code mode
@@ -94,6 +95,9 @@ export { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 export { createFitImagesExtension } from "@earendil-works/pi-durable/images/fit";
 export { StoreStorage } from "@earendil-works/pi-durable/storage/store";
 export { createCodingTools, type ImageProcessor } from "@earendil-works/pi-durable/tools";
+// pi-env's client, for machine kinds' environments (This device through its daemon, remote machines); the daemons it
+// starts are found by `piEnvDaemons` (exported below).
+export { Connection, LocalExecutionEnv, RemoteExecutionEnv } from "@earendil-works/pi-env";
 export { type MachineEnvironment, MachineEnvs } from "../../../plugins/environments/contract.worker.ts";
 export { againWhen } from "../../../plugins/harness/again-when.ts";
 export {
@@ -129,6 +133,7 @@ export {
 	ThingHarnessParts,
 	thingHarness,
 } from "../../../plugins/things/contract.worker.ts";
+export { type PiEnvDaemons, piEnvDaemons } from "../../daemons.ts";
 export { admitBySessionAccess } from "./admit-by-session-access.ts";
 export { chord, withChordHost } from "./chord-scope.ts";
 export { loadProvider } from "./providers.ts";

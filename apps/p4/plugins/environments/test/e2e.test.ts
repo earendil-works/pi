@@ -2,7 +2,9 @@
 // facets, a fixture holding, a faux model): a session holding This device with Work, its main conversation working in a
 // folder there, runs `bash` there and gets its output, and the prompt says where tools run; Work withheld (This device
 // has no other agents' tick, so the holding drops it: no tick, not held), the next `bash` has no environment (an error
-// result) and the prompt says no machine is available; the environments plugin reloaded while the session holds This device, the next `bash` still runs there.
+// result) and the prompt says no machine is available; the environments plugin reloaded while the session holds This
+// device, the next `bash` still runs there, and under `P4_LOCAL_PI_ENV=1` an environment of the worker's daemon
+// connection from before the reload is refused (the reload closed it).
 // The holding's held things are the fixture's (ERNDL-1250 brings the holding of real references).
 
 import assert from "node:assert/strict";
@@ -10,7 +12,7 @@ import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, MachineV1, obj, plugin, ThisDevice } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, MachineV1, obj, plugin, ThisDevice, until } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	createCodingTools,
@@ -19,10 +21,13 @@ import {
 	fauxToolCall,
 	type HeldThing,
 	interfaceSlot,
+	MachineEnvs,
 	type OpenHarness,
+	piEnvDaemons,
 	ROOT_CONVERSATION_ID,
 	type SubmissionId,
 } from "@earendil-works/p4/v1/worker";
+import { eventually, within } from "../../../test/until.ts";
 import {
 	FAUX,
 	type HarnessWorld,
@@ -153,5 +158,39 @@ describe("the machine part in the harness", () => {
 		const after = await bashTurn(harness, "pwd", "r-after");
 		assert.ok(!after.result.isError && after.text.includes(folder), after.text);
 		assert.deepEqual(world.errors, []);
+	});
+
+	it("refuses the worker's old daemon connection after a reload of the environments plugin", async () => {
+		assert.ok(piEnvDaemons().local !== undefined, "no pi-env daemon: run `npm run build:daemon` in packages/env");
+		const flag = process.env.P4_LOCAL_PI_ENV;
+		process.env.P4_LOCAL_PI_ENV = "1";
+		try {
+			world = await harnessWorld(context, {
+				holding: holding(true),
+				facets: [{ name: "p4.environments", facet: environmentsWorker }],
+			});
+		} finally {
+			if (flag === undefined) delete process.env.P4_LOCAL_PI_ENV;
+			else process.env.P4_LOCAL_PI_ENV = flag;
+		}
+		const envs = await world.host.registry(MachineEnvs, context);
+		const byKind = await until(
+			envs,
+			(entries) => entries.has(ThisDevice.name),
+			within("This device's entry", context),
+		);
+		const env = await byKind
+			.get(ThisDevice.name)!
+			.env(DEVICE, { machine: DEVICE, folder: ids.folder("/tmp") }, context);
+		assert.ok((await env.exec("true", {}, context)).ok, "the connection works before the reload");
+		await world.reload("p4.environments", context);
+		await eventually(
+			() =>
+				env.exec("true", {}, context).then(
+					(result) => result.ok,
+					() => false,
+				),
+			(ran) => !ran,
+		);
 	});
 });

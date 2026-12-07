@@ -250,7 +250,7 @@ it, never naming a kind (`thingAs` on the server, `useThingAs` on the page, `thi
 
 Interface names are reserved in the kind; a plain interface member stays plain; a kind adds no members to an
 interface tick. Native code goes through the owner's registries keyed by kind
-(`environments/contract.server.ts:96-99`).
+(`environments/contract.server.ts:114-118`).
 
 ## 5. Messages, refusals, routes
 
@@ -424,8 +424,9 @@ Under `apps/p4/plugins/`.
 - **notes**: `contract.ts:68-105`, `store.ts:36-150`, `server.ts:32-64` (`thingServer`), `server.ts:88-109` (a list
   per caller with joined names), `server.ts:115-143` (a page read now), `messages.ts:12-37`, `web.tsx:12-29`.
 - **tools**: `contract.ts:16-27` (agents-only flag ticks, `nearest`), `server.ts:9-11` (the minimal `thingServer`).
-- **environments**: `contract.ts:18-43` (an interface, a kind implementing it), `contract.server.ts:38-79` (a
-  cross-plugin rule), `machines.ts:27-76` (constant admissions over `givesTo`).
+- **environments**: `contract.ts:18-43` (an interface, a kind implementing it), `contract.server.ts:43-88` (a
+  cross-plugin rule), `machines.ts:27-76` (constant admissions over `givesTo`), `keeper.ts:117-270` (native connections
+  shared by every caller, kept and dropped by entry identity, callers waiting as removable waiters).
 - **secrets**: `contract.server.ts:26-63` (plaintext zeroed in `finally`), `server.ts:133-246` (pending write and
   startup recovery), `server.ts:255-305` (persisted-value and key-custodian trust boundaries).
 - **sign-in**: `mine.ts:11-41` (a person's own list), `sign-ins.ts:161-183` (a timed job off a live query).
@@ -434,7 +435,7 @@ Under `apps/p4/plugins/`.
 
 ## 11. Don't copy
 
-- `environments/worker.ts:100-118`, `environments/hosts.ts:13-17`, `providers/registries.ts:11-29`,
+- `environments/worker.ts:137-155`, `environments/hosts.ts:13-17`, `providers/registries.ts:11-29`,
   `backup/targets.ts:71-79`: hand-made keyed compose (footgun above).
 - `providers/session-models.ts:303-315`: a caller built by hand (use `callerOfPrincipal`) and `now[ws] === undefined`
   (a prototype key passes; use `Object.hasOwn`).

@@ -8,10 +8,13 @@
 // its prompt names the machine and folder of the request's own environment (a move between resolving it and rendering
 // the prompt mixes nothing), says when no machine is available (also with none held, when the part gives only the
 // prompt), and nothing for another part's environment. `MachineEnvs` keeps the first entry of a kind by plugin name and
-// reports the second.
+// reports the second. This device's modes on the worker: Node without a daemon (no `listFiles`), Node with the daemon's
+// `listFiles`, and wholly the daemon under `P4_LOCAL_PI_ENV=1`, every folder on one connection, closed with the worker.
 
 import assert from "node:assert/strict";
-import { realpath } from "node:fs/promises";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
@@ -35,8 +38,12 @@ import {
 	type HarnessPart,
 	type HarnessSession,
 	type InterfaceHeld,
+	LocalExecutionEnv,
 	MachineEnvs,
+	NodeExecutionEnv,
 	type PromptSection,
+	piEnvDaemons,
+	RemoteExecutionEnv,
 } from "@earendil-works/p4/v1/worker";
 import { within } from "../../../test/until.ts";
 import { BY, type KindServer, kindServer } from "../../things/test/kind-server.ts";
@@ -195,7 +202,7 @@ describe("the worker facet", () => {
 });
 
 describe("the environment", () => {
-	it("is a Node environment in the folder on This device held with Work: a command runs there", async () => {
+	it("is This device's environment in the folder on This device held with Work: a command runs there", async () => {
 		const built = await worker();
 		await giving(built, [{ thing: device, Kind: ThisDevice }], NOWHERE, async (part, ctx) => {
 			const env = await part.env!(at(device, "/tmp"), ctx);
@@ -333,6 +340,86 @@ describe("where tools run", () => {
 		await giving(await worker(), [{ thing: device, Kind: ThisDevice }], NOWHERE, async (part) => {
 			assert.equal(await rendered(part, 1, undefined), "No machine is available here: commands cannot run.");
 			assert.equal(await rendered(part, 1, { cwd: "/x" } as ExecutionEnv), undefined);
+		});
+	});
+});
+
+describe("This device's modes on the worker", () => {
+	/** The parent process of a shell `env` runs a command in: this process (Node), or the worker's daemon. */
+	async function parentOf(env: ExecutionEnv, ctx: Ctx<P4Principal>): Promise<number> {
+		const output: string[] = [];
+		const ran = await env.exec("echo $PPID", { onOutput: (text) => output.push(text) }, ctx);
+		assert.ok(ran.ok && ran.value.exitCode === 0);
+		return Number(output.join("").trim());
+	}
+
+	/** The variables a case sets, put back after it. */
+	const variables = { P4_LOCAL_PI_ENV: process.env.P4_LOCAL_PI_ENV, P4_PI_ENV_DAEMONS: process.env.P4_PI_ENV_DAEMONS };
+	let empty: string | undefined;
+
+	afterEach(async () => {
+		for (const [name, value] of Object.entries(variables)) {
+			if (value === undefined) delete process.env[name];
+			else process.env[name] = value;
+		}
+		if (empty !== undefined) await rm(empty, { recursive: true, force: true });
+		empty = undefined;
+	});
+
+	it("is Node without a daemon (P4_PI_ENV_DAEMONS on a directory without one): no listFiles", async () => {
+		empty = await realpath(await mkdtemp(join(tmpdir(), "p4-no-daemons-")));
+		process.env.P4_PI_ENV_DAEMONS = empty;
+		delete process.env.P4_LOCAL_PI_ENV;
+		const built = await worker();
+		await giving(built, [{ thing: device, Kind: ThisDevice }], NOWHERE, async (part, ctx) => {
+			const env = await part.env!(at(device, "/tmp"), ctx);
+			assert.equal(env?.listFiles, undefined, "no listFiles on the worker without a daemon");
+			assert.ok(env instanceof NodeExecutionEnv && !(env instanceof LocalExecutionEnv), "Node on the worker");
+			assert.equal(await parentOf(env, ctx), process.pid);
+		});
+	});
+
+	it("is Node with the daemon's listFiles without the flag: commands run in the worker's own process", async () => {
+		assert.ok(piEnvDaemons().local !== undefined, "no pi-env daemon: run `npm run build:daemon` in packages/env");
+		delete process.env.P4_LOCAL_PI_ENV;
+		const built = await worker();
+		await giving(built, [{ thing: device, Kind: ThisDevice }], NOWHERE, async (part, ctx) => {
+			const env = await part.env!(at(device, "/tmp"), ctx);
+			assert.ok(env instanceof LocalExecutionEnv, "Node with the daemon's listing on the worker");
+			assert.equal(await parentOf(env, ctx), process.pid);
+			assert.ok((await env.listFiles!("/tmp", { maxEntries: 1 }, ctx)).ok, "listed through the daemon");
+		});
+	});
+
+	it("is wholly the daemon under P4_LOCAL_PI_ENV=1, in the folder; its connection closes with the worker", async () => {
+		assert.ok(piEnvDaemons().local !== undefined, "no pi-env daemon: run `npm run build:daemon` in packages/env");
+		process.env.P4_LOCAL_PI_ENV = "1";
+		const built = await worker();
+		const env = await giving(built, [{ thing: device, Kind: ThisDevice }], NOWHERE, async (part, ctx) => {
+			const given = await part.env!(at(device, "/tmp"), ctx);
+			assert.ok(given instanceof RemoteExecutionEnv, "the remote path");
+			assert.equal(given.cwd, "/tmp");
+			assert.notEqual(await parentOf(given, ctx), process.pid, "a command runs under the daemon");
+			return given;
+		});
+		workers.splice(workers.indexOf(built), 1);
+		await built.close(context);
+		const ran = await env.exec("true", {}, context).then(
+			(result) => result.ok,
+			() => false,
+		);
+		assert.equal(ran, false, "the worker's daemon connection is closed");
+	});
+
+	it("serves every folder from one daemon connection under P4_LOCAL_PI_ENV=1", async () => {
+		assert.ok(piEnvDaemons().local !== undefined, "no pi-env daemon: run `npm run build:daemon` in packages/env");
+		process.env.P4_LOCAL_PI_ENV = "1";
+		const built = await worker();
+		await giving(built, [{ thing: device, Kind: ThisDevice }], NOWHERE, async (part, ctx) => {
+			const first = await part.env!(at(device, "/tmp"), ctx);
+			const second = await part.env!(at(device, "/"), ctx);
+			assert.ok(first !== undefined && second !== undefined && first !== second);
+			assert.equal(await parentOf(first, ctx), await parentOf(second, ctx), "one daemon for both folders");
 		});
 	});
 });

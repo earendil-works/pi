@@ -1,9 +1,10 @@
 // The installed release: p4 as `npm run release:p4:local` built, packed and installed it outside the repository.
 // `P4_RELEASE` names the install directory; the release script sets it. Not part of `npm test`: it needs that install.
-// It checks what the package holds (the test model provider `/v1/testing` names among it), the command, a session's
-// worker forked from the release's own bundle (fitting an image with the installed pi-images and collecting after it,
-// and running a code-mode script in a thread of the shipped `codemode-worker.js` on the installed quickjs-wasi; both
-// also under a nested install, where npm hoists nothing), the page's base bundle built in the install by an apply (a
+// It checks what the package holds (the test model provider `/v1/testing` names among it), the command, this machine's
+// pi-env daemon found in the installed pi-env's `bin/` (a start under `P4_LOCAL_PI_ENV=1` needs it), a session's worker
+// forked from the release's own bundle (fitting an image with the installed pi-images and collecting after it, and
+// running a code-mode script in a thread of the shipped `codemode-worker.js` on the installed quickjs-wasi; both also
+// under a nested install, where npm hoists nothing), the page's base bundle built in the install by an apply (a
 // launched server has no sign-in to fetch the page with; one copy of the history's and the sheets' modules in it) and
 // the fonts it links served from the installed packages, an apply that compares no base (a release's shipped files are
 // not scanned: one broken after the start stays unnoticed), and a third-party plugin written against nothing but the
@@ -49,6 +50,16 @@ const TSC = fileURLToPath(new URL("../../../../node_modules/typescript/bin/tsc",
 const root = await realpath(await mkdtemp(join(tmpdir(), "p4-release-test-")));
 after(() => rm(root, { recursive: true, force: true }));
 
+/** Prints this machine's daemon as the installed p4 finds it, then the version it answers with when started. */
+const DAEMON_PROBE = `import { Connection, piEnvDaemons } from "@earendil-works/p4/v1/server";
+const { local } = piEnvDaemons();
+const connection = new Connection({ command: [local] });
+try {
+	console.log(local + "\\n" + (await connection.info()).version);
+} finally {
+	connection.close();
+}`;
+
 describe("the installed release", () => {
 	it("holds the bundles, the API's types and the built-in plugins as source, and nothing else", async () => {
 		const dist = await readdir(join(PACKAGE, "dist"));
@@ -91,6 +102,26 @@ describe("the installed release", () => {
 		// The start line ends with a fresh owner link: the release ships the sign-in plugin, which offers it.
 		assert.match(started.stdout, /^p4 on .*, port \d+\. Open http:\/\/127\.0\.0\.1:\d+\/_p4\/sign-in\/owner\/#\S+$/m);
 		assert.match((await p4("status")).stdout, /running/);
+		assert.equal((await p4("stop")).stdout.trim(), "stopped");
+	});
+
+	it("finds this machine's pi-env daemon in the installed pi-env's bin/, which answers, and starts wholly through it on request", async () => {
+		const env = { ...process.env, NODE_TEST_CONTEXT: undefined, P4_PI_ENV_DAEMONS: undefined };
+		// The installed daemon runs: it answers `hello` (`Connection.info`) with the installed pi-env's version.
+		const found = await run(process.execPath, ["--input-type=module", "-e", DAEMON_PROBE], { cwd: P4_RELEASE, env });
+		const [daemon, version] = found.stdout.trim().split("\n");
+		const system = `${process.platform === "win32" ? "windows" : process.platform}-${process.arch}`;
+		const installed = join(await realpath(MODULES), "@earendil-works", "pi-env");
+		assert.equal(daemon, join(installed, "bin", `pi-env-${system}`, "pi-env"));
+		const manifest = JSON.parse(await readFile(join(installed, "package.json"), "utf8")) as { version: string };
+		assert.equal(version, manifest.version, "the installed daemon answered");
+		// The bundled server's environments plugin decides This device's mode in its setup: without a daemon the start
+		// would fail.
+		const home = join(root, "home-pi-env");
+		await mkdir(home);
+		const p4 = (...args: string[]) =>
+			run(process.execPath, [...P4, ...args], { env: { ...env, HOME: home, P4_LOCAL_PI_ENV: "1" } });
+		assert.match((await p4("--port", "0")).stdout, /^p4 on /m);
 		assert.equal((await p4("stop")).stdout.trim(), "stopped");
 	});
 

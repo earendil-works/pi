@@ -79,9 +79,9 @@ first apply; a release records none, its code changes by an upgrade).
   transcript and the composer); `notes` (the model kind); `tools` (the coding tools: read, write, edit, bash);
   `prompt` (instructions: a text people write that reaches the agents' prompt; AGENTS.md files: `AGENTS.md` files from
   the server's and the session's machine in the agents' prompt, by three switches, one fixed in Pi);
-  `environments` (the machine interface, This device, the machine rule); `providers` (the model provider interface and
-  its kinds); `secrets` (encrypted values, startup recovery and the fixed file key custodian); `backup` (backup targets,
-  uploads, restore);
+  `environments` (the machine interface, This device, the machine rule, the keeper of machine connections); `providers`
+  (the model provider interface and its kinds); `secrets` (encrypted values, startup recovery and the fixed file key
+  custodian); `backup` (backup targets, uploads, restore);
   `layout` (the pane grid); `chrome` (the page's frame, the app switcher and the app tiles); `home` (the home app: a
   fresh Pi's home, the app tiles and the first-start cards); `host-bridge` (the page's side of the channel to the desktop
   apps and the Radius shell, the script a page with no sign-in runs to tell its host, `signed-out.ts`, and the fixture
