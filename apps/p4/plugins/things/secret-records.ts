@@ -80,8 +80,8 @@ export class SecretRecordWrites {
 		const thingPhase = await this.#thingPhase(tx, write.thing);
 		if (thingPhase === "none") return CHANGED;
 		if (
-			(await tx.get(this.#tables.secrets, { tokenHash: write.tokenHash })) !== undefined ||
-			(await tx.get(this.#tables.pendingSecrets, { tokenHash: write.tokenHash })) !== undefined
+			(await tx.get(this.#tables.secrets, { token: write.token })) !== undefined ||
+			(await tx.get(this.#tables.pendingSecrets, { token: write.token })) !== undefined
 		) {
 			return COLLISION;
 		}
@@ -93,18 +93,17 @@ export class SecretRecordWrites {
 	/** Atomically promotes one exact pending write to its final record while its owner remains eligible. */
 	async commit(tx: Tx, write: SecretWrite): Promise<CommitResult> {
 		if (!(await this.#isCurrent(tx, write.writer))) return CHANGED;
-		const pending = await tx.get(this.#tables.pendingSecrets, { tokenHash: write.tokenHash });
+		const pending = await tx.get(this.#tables.pendingSecrets, { token: write.token });
 		if (pending === undefined || !sameWrite(pending, write)) return CHANGED;
 		const thingPhase = await this.#thingPhase(tx, write.thing);
 		if (thingPhase === "none") return CHANGED;
-		if ((await tx.get(this.#tables.secrets, { tokenHash: write.tokenHash })) !== undefined) return COLLISION;
+		if ((await tx.get(this.#tables.secrets, { token: write.token })) !== undefined) return COLLISION;
 		this.#checkMaking(tx, write.thing, thingPhase);
-		tx.delete(this.#tables.pendingSecrets, { tokenHash: write.tokenHash });
+		tx.delete(this.#tables.pendingSecrets, { token: write.token });
 		tx.put(this.#tables.secrets, {
-			tokenHash: write.tokenHash,
+			token: write.token,
 			thing: write.thing,
 			vault: write.vault,
-			reference: write.reference,
 		});
 		return { kind: "committed" };
 	}
@@ -114,9 +113,9 @@ export class SecretRecordWrites {
 		if (!(await this.#isCurrent(tx, writer))) return null;
 		const older = query(PendingSecrets)
 			.where((row) => ne(row.writer, writer))
-			.orderBy((row) => row.tokenHash, "asc");
+			.orderBy((row) => row.token, "asc");
 		for await (const pending of tx.rows(this.#tables.pendingSecrets, older)) {
-			tx.update(this.#tables.pendingSecrets, { tokenHash: pending.tokenHash }, { writer });
+			tx.update(this.#tables.pendingSecrets, { token: pending.token }, { writer });
 			return { ...pending, writer };
 		}
 		return null;
@@ -125,35 +124,32 @@ export class SecretRecordWrites {
 	/** Releases one claimed pending write after its encrypted value is absent. */
 	async settlePending(tx: Tx, write: SecretWrite): Promise<null> {
 		if (!(await this.#isCurrent(tx, write.writer))) return null;
-		const pending = await tx.get(this.#tables.pendingSecrets, { tokenHash: write.tokenHash });
+		const pending = await tx.get(this.#tables.pendingSecrets, { token: write.token });
 		if (pending !== undefined && sameWrite(pending, write)) {
-			tx.delete(this.#tables.pendingSecrets, { tokenHash: write.tokenHash });
+			tx.delete(this.#tables.pendingSecrets, { token: write.token });
 		}
 		return null;
 	}
 
 	/** Cancels one exact reservation still owned by its writer. */
 	async cancelPending(tx: Tx, write: SecretWrite): Promise<null> {
-		const pending = await tx.get(this.#tables.pendingSecrets, { tokenHash: write.tokenHash });
+		const pending = await tx.get(this.#tables.pendingSecrets, { token: write.token });
 		if (pending !== undefined && sameWrite(pending, write)) {
-			tx.delete(this.#tables.pendingSecrets, { tokenHash: write.tokenHash });
+			tx.delete(this.#tables.pendingSecrets, { token: write.token });
 		}
 		return null;
 	}
 
 	/** Whether this Thing and encrypted-value row exactly match the bound secret. */
-	async isBound(
-		tx: Tx,
-		{ thing, tokenHash, reference, vault }: Pick<SecretWrite, "thing" | "tokenHash" | "reference" | "vault">,
-	): Promise<boolean> {
-		const row = await tx.get(this.#tables.secrets, { tokenHash });
-		return row?.thing === thing && row.reference === reference && row.vault === vault;
+	async isBound(tx: Tx, { thing, token, vault }: Pick<SecretWrite, "thing" | "token" | "vault">): Promise<boolean> {
+		const row = await tx.get(this.#tables.secrets, { token });
+		return row?.thing === thing && row.vault === vault;
 	}
 
 	/** Removes one Thing's secret; another Thing cannot remove it, and repetition is safe. */
-	async remove(tx: Tx, tokenHash: string, thing: ThingId): Promise<null> {
-		const row = await tx.get(this.#tables.secrets, { tokenHash });
-		if (row?.thing === thing) tx.delete(this.#tables.secrets, { tokenHash });
+	async remove(tx: Tx, token: string, thing: ThingId): Promise<null> {
+		const row = await tx.get(this.#tables.secrets, { token });
+		if (row?.thing === thing) tx.delete(this.#tables.secrets, { token });
 		return null;
 	}
 
@@ -195,11 +191,5 @@ export function refusedSecretWrite(error: unknown): typeof CHANGED {
 }
 
 function sameWrite(a: PendingSecret, b: SecretWrite): boolean {
-	return (
-		a.writer === b.writer &&
-		a.tokenHash === b.tokenHash &&
-		a.thing === b.thing &&
-		a.vault === b.vault &&
-		a.reference === b.reference
-	);
+	return a.writer === b.writer && a.token === b.token && a.thing === b.thing && a.vault === b.vault;
 }

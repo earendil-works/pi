@@ -196,14 +196,14 @@ export const Places = thingsPlugin.table("places", {
 });
 
 /**
- * Each secret associated with an ordinary Thing, including Pi's fixed vault and encrypted-value reference. Things
+ * Each secret associated with an ordinary Thing, keyed by its token and naming Pi's fixed vault. Things
  * holds neither encrypted values nor keys.
  */
 export const Secrets = thingsPlugin.table("secrets", {
 	version: 1,
-	columns: { tokenHash: str(), thing: ThingId, vault: ThingId, reference: str() },
-	key: ["tokenHash"],
-	indexes: { by_thing: ["thing", "tokenHash"], by_vault: ["vault", "tokenHash"] },
+	columns: { token: str(), thing: ThingId, vault: ThingId },
+	key: ["token"],
+	indexes: { by_thing: ["thing", "token"], by_vault: ["vault", "token"] },
 });
 
 /** One secret write not yet committed to `p4.things.secrets`, fenced by the current Secrets object. */
@@ -211,13 +211,12 @@ export const PendingSecrets = thingsPlugin.table("pending-secrets", {
 	version: 1,
 	columns: {
 		writer: str(),
-		tokenHash: str(),
+		token: str(),
 		thing: ThingId,
 		vault: ThingId,
-		reference: str(),
 	},
-	key: ["tokenHash"],
-	indexes: { by_writer: ["writer", "tokenHash"] },
+	key: ["token"],
+	indexes: { by_writer: ["writer", "token"] },
 });
 
 /** The Secrets object currently allowed to reserve and commit secret writes. */

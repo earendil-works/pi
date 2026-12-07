@@ -804,7 +804,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			settlePendingSecret: (args, ctx) => self.tx((tx) => secretRecords.settlePending(tx, args), ctx),
 			cancelPendingSecret: (args, ctx) => self.tx((tx) => secretRecords.cancelPending(tx, args), ctx),
 			secretIsBound: (args, ctx) => self.tx((tx) => secretRecords.isBound(tx, args), ctx),
-			removeSecret: ({ tokenHash, thing }, ctx) => self.tx((tx) => secretRecords.remove(tx, tokenHash, thing), ctx),
+			removeSecret: ({ token, thing }, ctx) => self.tx((tx) => secretRecords.remove(tx, token, thing), ctx),
 		};
 	});
 }
@@ -1022,14 +1022,14 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 		),
 		secrets: self.queries(
 			t.secrets,
-			{ map: ({ tokenHash, thing, vault, reference }) => ({ tokenHash, thing, vault, reference }) },
+			{ map: (row) => row },
 			{
-				one: ({ tokenHash, thing }: { tokenHash: string; thing: ThingId }) =>
-					query(Secrets).where((row) => and(eq(row.tokenHash, tokenHash), eq(row.thing, thing))),
+				one: ({ token, thing }: { token: string; thing: ThingId }) =>
+					query(Secrets).where((row) => and(eq(row.token, token), eq(row.thing, thing))),
 				ofThing: ({ thing }: { thing: ThingId }) =>
 					query(Secrets)
 						.where((row) => eq(row.thing, thing))
-						.orderBy((row) => row.tokenHash, "asc"),
+						.orderBy((row) => row.token, "asc"),
 			},
 		),
 		roles: self.queries(

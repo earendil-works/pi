@@ -12,8 +12,7 @@ import { decrypt, encrypt, type ValueBinding } from "../secret-encryption.ts";
 import { SECRET_KEY_BYTES } from "../vault-backends.ts";
 
 const BINDING: ValueBinding = {
-	tokenHash: "token-hash",
-	reference: "value-reference",
+	token: "token",
 	thing: ids.thing("thing"),
 	vault: ids.thing("vault"),
 	keyReference: "key-reference",
@@ -81,8 +80,7 @@ describe("authenticated secret values", () => {
 		try {
 			const first = encrypted(BINDING, firstValue, key);
 			for (const changed of [
-				{ ...first, tokenHash: "another-token-hash" },
-				{ ...first, reference: "another-value-reference" },
+				{ ...first, token: "another-token" },
 				{ ...first, thing: ids.thing("another-thing") },
 				{ ...first, vault: ids.thing("another-vault") },
 				{ ...first, keyReference: "another-key-reference" },
@@ -92,8 +90,7 @@ describe("authenticated secret values", () => {
 
 			const secondBinding = {
 				...BINDING,
-				tokenHash: "second-token-hash",
-				reference: "second-value-reference",
+				token: "second-token",
 			};
 			const second = encrypted(secondBinding, secondValue, key);
 			refused(() => decrypt({ ...first, nonce: second.nonce, ciphertext: second.ciphertext, tag: second.tag }, key));

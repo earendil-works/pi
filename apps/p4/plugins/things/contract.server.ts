@@ -248,16 +248,15 @@ export const MadePending = obj({ thing: ThingOrWorkspaceId, attempts: int(), err
 /** The install's default app, its one row (`DefaultApp`). */
 export const HomeRow = obj({ app: str<ViewId>() });
 
-/** A secret associated with the ordinary Thing controlling its lifecycle, Pi's fixed vault and one encrypted row. */
-export const ThingSecretRow = obj({ tokenHash: str(), thing: ThingId, vault: ThingId, reference: str() });
+/** A secret associated with the ordinary Thing controlling its lifecycle, Pi's fixed vault. */
+export const ThingSecretRow = obj({ token: str(), thing: ThingId, vault: ThingId });
 
 const SECRET_OWNER_ARGS = obj({ thing: ThingId });
 const SECRET_WRITER_ARGS = obj({ writer: str() });
 const SECRET_WRITE_FIELDS = {
 	writer: str(),
 	thing: ThingId,
-	tokenHash: str(),
-	reference: str(),
+	token: str(),
 	vault: ThingId,
 };
 
@@ -267,14 +266,14 @@ export const PendingSecretRow = obj(SECRET_WRITE_FIELDS);
 /** A candidate secret write, fenced to one Secrets object. */
 export const SecretWriteArgs = obj(SECRET_WRITE_FIELDS);
 
-/** Secret write reserved, the token hash already exists, or its writer or owning Thing changed. */
+/** Secret write reserved, the token already exists, or its writer or owning Thing changed. */
 export const SecretReserveResult = union([
 	obj({ kind: lit("reserved") }),
 	obj({ kind: lit("collision") }),
 	obj({ kind: lit("changed") }),
 ]);
 
-/** Secret committed, the token hash already exists, or its reservation or owning Thing changed. */
+/** Secret committed, the token already exists, or its reservation or owning Thing changed. */
 export const SecretCommitResult = union([
 	obj({ kind: lit("committed") }),
 	obj({ kind: lit("collision") }),
@@ -283,14 +282,13 @@ export const SecretCommitResult = union([
 
 /** Named reads exposed through the private store and the Secrets integration facade. */
 const SECRET_QUERIES = {
-	one: obj({ tokenHash: str(), thing: ThingId }),
+	one: obj({ token: str(), thing: ThingId }),
 	ofThing: obj({ thing: ThingId }),
 };
 
 const SECRET_IDENTITY_ARGS = obj({
 	thing: ThingId,
-	tokenHash: str(),
-	reference: str(),
+	token: str(),
 	vault: ThingId,
 });
 
@@ -325,7 +323,7 @@ export type WorldFacts = Static<typeof WorldFacts>;
 
 /** The things plugin's store: every table's rows as named queries (each a key or index search), and every write. */
 export const ThingsStore = thingsPlugin.local("store", {
-	version: 2,
+	version: 3,
 	params: {},
 	members: {
 		things: queries(ThingRow, {
@@ -626,7 +624,7 @@ export const ThingsStore = thingsPlugin.local("store", {
 		/** Reads whether the exact secret is bound on the Things transaction line, behind any write already in flight. */
 		secretIsBound: method(SECRET_IDENTITY_ARGS, bool()),
 		/** Removes one Thing's secret after its encrypted value is gone. Safe to repeat and Thing-scoped. */
-		removeSecret: method(obj({ tokenHash: str(), thing: ThingId })),
+		removeSecret: method(obj({ token: str(), thing: ThingId })),
 	},
 });
 
@@ -649,19 +647,19 @@ const SECRET_RECORD_MEMBERS = {
 	/** Checks whether this exact secret is bound after an ambiguous commit delivery. */
 	isBound: method(SECRET_IDENTITY_ARGS, bool()),
 	/** Removes one Thing's secret after its encrypted value is gone. */
-	remove: method(obj({ tokenHash: str(), thing: ThingId })),
+	remove: method(obj({ token: str(), thing: ThingId })),
 };
 
 /** The lifecycle and routing records Things owns. Secret values never pass through this server-only facade. */
 export const SecretRecords = thingsPlugin.local("secret-records", {
-	version: 5,
+	version: 6,
 	params: {},
 	members: SECRET_RECORD_MEMBERS,
 });
 
 /** Secrets' integration over Things-owned records, including retirement after a Thing's `deleted` hook. */
 export const ThingSecrets = thingsPlugin.local("secrets", {
-	version: 5,
+	version: 6,
 	params: {},
 	members: {
 		...SECRET_RECORD_MEMBERS,

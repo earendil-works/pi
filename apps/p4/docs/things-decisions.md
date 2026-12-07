@@ -2128,8 +2128,7 @@ builds it.
        fixed file vault and its custodian directly. There is no backend registry, and another implementing kind is not
        eligible for writes.
      - The file vault keeps versioned encryption keys only. Secrets owns authenticated ciphertext, key references,
-       nonces and tags in its private Chord store; Things owns only the ordinary Thing, fixed vault,
-       token hash and encrypted-value reference.
+       nonces and tags in its private Chord store; Things owns only the ordinary Thing, fixed vault and token.
      - `put` persists writer-fenced pending Things metadata, writes provisional ciphertext, then promotes the exact
        reservation while its ordinary Thing remains eligible. Startup fences stale writers, settles pending writes and
        removes encrypted rows with no committed Things record.

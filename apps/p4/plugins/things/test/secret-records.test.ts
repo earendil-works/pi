@@ -44,7 +44,7 @@ const TEST_SECRETS: PluginFacet<P4Principal> = {
 					for (;;) {
 						const page = await records.secrets.ofThing.page({ thing }, 50, ctx);
 						if (page.items.length === 0) return null;
-						for (const row of page.items) await records.remove({ thing, tokenHash: row.tokenHash }, ctx);
+						for (const row of page.items) await records.remove({ thing, token: row.token }, ctx);
 					}
 				},
 			};
@@ -72,13 +72,12 @@ function candidate(thing: ThingId, vault = ids.thing("file-vault")) {
 		writer: WRITER,
 		thing,
 		vault,
-		reference: "encrypted-value",
-		tokenHash: "token-hash",
+		token: "token",
 	};
 }
 
-function binding({ thing, vault, reference, tokenHash }: ReturnType<typeof candidate>) {
-	return { thing, vault, reference, tokenHash };
+function binding({ thing, vault, token }: ReturnType<typeof candidate>) {
+	return { thing, vault, token };
 }
 
 describe("Secret records", () => {
@@ -93,24 +92,23 @@ describe("Secret records", () => {
 			await secretRecords.isBound({ ...binding(secret), vault: ids.thing("other-vault") }, context),
 			false,
 		);
-		assert.deepEqual(await secretRecords.reserve({ ...secret, reference: "other-value" }, context), {
+		assert.deepEqual(await secretRecords.reserve(secret, context), {
 			kind: "collision",
 		});
 		assert.deepEqual((await secretRecords.secrets.ofThing.page({ thing }, 1, context)).items, [
 			{
-				tokenHash: secret.tokenHash,
+				token: secret.token,
 				thing,
 				vault: secret.vault,
-				reference: secret.reference,
 			},
 		]);
 		assert.equal(running.rows("secrets").length, 1);
 
 		// A workspace's id where a thing's belongs: what the store refuses at run time.
-		await secretRecords.remove({ tokenHash: secret.tokenHash, thing: ids.thing(pi) }, context);
+		await secretRecords.remove({ token: secret.token, thing: ids.thing(pi) }, context);
 		assert.equal(await secretRecords.isBound(binding(secret), context), true);
-		await secretRecords.remove({ tokenHash: secret.tokenHash, thing }, context);
-		await secretRecords.remove({ tokenHash: secret.tokenHash, thing }, context);
+		await secretRecords.remove({ token: secret.token, thing }, context);
+		await secretRecords.remove({ token: secret.token, thing }, context);
 		assert.deepEqual((await secretRecords.secrets.ofThing.page({ thing }, 1, context)).items, []);
 	});
 
@@ -119,7 +117,7 @@ describe("Secret records", () => {
 		const pending = candidate(thing);
 		assert.deepEqual(await secretRecords.reserve(pending, context), { kind: "reserved" });
 		await secretRecords.beginWrites({ writer: "next-writer" }, context);
-		assert.deepEqual(await secretRecords.reserve({ ...pending, tokenHash: "another-token" }, context), {
+		assert.deepEqual(await secretRecords.reserve({ ...pending, token: "another-token" }, context), {
 			kind: "changed",
 		});
 		assert.deepEqual(await secretRecords.commit(pending, context), { kind: "changed" });

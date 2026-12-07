@@ -16,8 +16,7 @@ import {
 import { secretsPlugin } from "./plugin.ts";
 import { secretError } from "./vault-backends.ts";
 
-// The token hash also prevents key-independent removal through another token's row reference.
-const ASSOCIATION = { reference: str(), tokenHash: str(), thing: ThingId, vault: ThingId };
+const ASSOCIATION = { token: str(), thing: ThingId, vault: ThingId };
 const ENCRYPTED = {
 	keyReference: str({ min: 1, max: 200 }),
 	nonce: str(),
@@ -35,7 +34,7 @@ const EncryptedValues = secretsPlugin.table("encrypted-values", {
 		ciphertext: str(),
 		tag: str(),
 	},
-	key: ["reference"],
+	key: ["token"],
 });
 
 const SecretWriter = secretsPlugin.table("writer", {
@@ -52,7 +51,7 @@ const InsertResult = union([
 
 /** Local encrypted-value storage. Neither plaintext nor encryption keys are accepted by this contract. */
 export const EncryptedValueStore = secretsPlugin.local("encrypted-value-store", {
-	version: 3,
+	version: 4,
 	params: {},
 	members: {
 		rows: queries(EncryptedValue, { all: obj({}) }),
@@ -65,7 +64,7 @@ export const EncryptedValueStore = secretsPlugin.local("encrypted-value-store", 
 	},
 });
 
-/** Serves one current encrypted-value row per reference, without tracing stored metadata or ciphertext. */
+/** Serves one current encrypted-value row per token, without tracing stored metadata or ciphertext. */
 export function serveEncryptedValueStore(host: FacetHost<P4Principal>): void {
 	host.serve(
 		EncryptedValueStore,
@@ -77,11 +76,10 @@ export function serveEncryptedValueStore(host: FacetHost<P4Principal>): void {
 					values,
 					{
 						map: (row) => row,
-						reads: ["reference", "tokenHash", "thing", "vault", "keyReference", "nonce", "ciphertext", "tag"],
+						reads: ["token", "thing", "vault", "keyReference", "nonce", "ciphertext", "tag"],
 					},
 					{
-						all: (_params: Record<string, never>) =>
-							query(EncryptedValues).orderBy((row) => row.reference, "asc"),
+						all: (_params: Record<string, never>) => query(EncryptedValues).orderBy((row) => row.token, "asc"),
 					},
 				),
 				beginWrites: ({ writer }, context) =>
@@ -96,41 +94,41 @@ export function serveEncryptedValueStore(host: FacetHost<P4Principal>): void {
 				insert: ({ writer, row }, context) =>
 					self.tx(async (tx) => {
 						if ((await tx.get(writers, { row: "current" }))?.writer !== writer) return { kind: "changed" };
-						if ((await tx.get(values, { reference: row.reference })) !== undefined) return { kind: "collision" };
+						if ((await tx.get(values, { token: row.token })) !== undefined) return { kind: "collision" };
 						tx.put(values, row);
 						return { kind: "inserted" };
 					}, context),
 				read: (binding, context) =>
 					self.tx(async (tx) => {
-						const row = await tx.get(values, { reference: binding.reference });
+						const row = await tx.get(values, { token: binding.token });
 						if (row === undefined) return null;
 						checkBinding(row, binding);
 						return row;
 					}, context),
 				replace: ({ row }, context) =>
 					self.tx(async (tx) => {
-						const { reference, keyReference, nonce, ciphertext, tag } = row;
-						const current = await tx.get(values, { reference });
+						const { token, keyReference, nonce, ciphertext, tag } = row;
+						const current = await tx.get(values, { token });
 						if (current === undefined) throw secretError("item-missing");
 						checkBinding(current, row);
-						tx.update(values, { reference }, { keyReference, nonce, ciphertext, tag });
+						tx.update(values, { token }, { keyReference, nonce, ciphertext, tag });
 						return null;
 					}, context),
 				discard: (binding, context) =>
 					self.tx(async (tx) => {
-						const { reference } = binding;
-						const row = await tx.get(values, { reference });
+						const { token } = binding;
+						const row = await tx.get(values, { token });
 						// A provisional insert may have collided with another association.
-						if (row !== undefined && sameBinding(row, binding)) tx.delete(values, { reference });
+						if (row !== undefined && sameBinding(row, binding)) tx.delete(values, { token });
 						return null;
 					}, context),
 				remove: (binding, context) =>
 					self.tx(async (tx) => {
-						const { reference } = binding;
-						const row = await tx.get(values, { reference });
+						const { token } = binding;
+						const row = await tx.get(values, { token });
 						if (row !== undefined) {
 							checkBinding(row, binding);
-							tx.delete(values, { reference });
+							tx.delete(values, { token });
 						}
 						return null;
 					}, context),
@@ -140,10 +138,10 @@ export function serveEncryptedValueStore(host: FacetHost<P4Principal>): void {
 	);
 }
 
-/** Rejects a persisted row belonging to another token, thing or vault. */
+/** Rejects a persisted row belonging to another thing or vault. */
 function checkBinding(
-	row: { readonly tokenHash: string; readonly thing: ThingId; readonly vault: ThingId },
-	binding: { readonly tokenHash: string; readonly thing: ThingId; readonly vault: ThingId },
+	row: { readonly thing: ThingId; readonly vault: ThingId },
+	binding: { readonly thing: ThingId; readonly vault: ThingId },
 ): void {
 	if (!sameBinding(row, binding)) {
 		throw secretError("access-denied");
@@ -151,8 +149,8 @@ function checkBinding(
 }
 
 function sameBinding(
-	row: { readonly tokenHash: string; readonly thing: ThingId; readonly vault: ThingId },
-	binding: { readonly tokenHash: string; readonly thing: ThingId; readonly vault: ThingId },
+	row: { readonly thing: ThingId; readonly vault: ThingId },
+	binding: { readonly thing: ThingId; readonly vault: ThingId },
 ): boolean {
-	return row.tokenHash === binding.tokenHash && row.thing === binding.thing && row.vault === binding.vault;
+	return row.thing === binding.thing && row.vault === binding.vault;
 }

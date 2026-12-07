@@ -12,7 +12,7 @@ import {
 	type WorkspaceId,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { hashToken, MAX_SECRET_VALUE_BYTES, Secrets, withSecret } from "@earendil-works/p4/v1/server";
+import { MAX_SECRET_VALUE_BYTES, Secrets, withSecret } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { eventually } from "../../../test/until.ts";
@@ -488,7 +488,7 @@ describe("a new credential", () => {
 			assert.equal((await store.authorize({ provider: thing }, context)).auth.apiKey, WINNER);
 			const bindings = s.w.rows("secrets").filter((row) => row.thing === thing);
 			assert.equal(bindings.length, 1, "concurrent sign-ins retained a displaced secret");
-			assert.equal(bindings[0]?.tokenHash, hashToken(tokenOf(thing)));
+			assert.equal(bindings[0]?.token, tokenOf(thing));
 		} finally {
 			release.resolve();
 			await first;

@@ -17,7 +17,7 @@ import {
 	type ThingId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { hashToken, Secrets, thingServer, withSecret } from "@earendil-works/p4/v1/server";
+import { Secrets, thingServer, withSecret } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { refused } from "../../things/test/kind-server.ts";
@@ -86,7 +86,7 @@ describe("making a model provider", () => {
 			),
 			true,
 		);
-		assert.ok(s.w.rows("secrets").some((secret) => secret.thing === thing && secret.tokenHash === hashToken(token)));
+		assert.ok(s.w.rows("secrets").some((secret) => secret.thing === thing && secret.token === token));
 
 		const info = await holding(ann, s.pi, thing, async (ref) => ref.info.value);
 		assert.equal(info.providerType, "anthropic");
@@ -232,7 +232,7 @@ describe("ticks", () => {
 		const secrets = await s.host.get(Secrets, {}, context);
 		await assert.rejects(secrets.get({ thing, token: before.token }, context), { code: "p4.secrets.access-denied" });
 		assert.equal(bindings[0]?.vault, secretBefore.vault);
-		assert.equal(bindings[0]?.tokenHash, hashToken(after.token));
+		assert.equal(bindings[0]?.token, after.token);
 		const auth = await holding({ kind: "worker", session: ws }, ws, thing, async (ref) =>
 			ref.authorize!({}, context),
 		);

@@ -3142,10 +3142,10 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   `p4.secrets.key-missing` and `p4.secrets.vault-failed`. Each carries translated
   person-facing `MessageData`; filesystem, custodian, Provider, key-reference, ciphertext, path, payload and
   internal-storage diagnostics do not cross the public Secrets API.
-- **Split storage:** `p4.things.secrets` keeps only `tokenHash`, the ordinary `thing`, the fixed `vault`
-  and the encrypted value's `reference`. Secrets' private `p4.secrets.encrypted-values` table keeps the
-  association plus `keyReference`, nonce, ciphertext and tag. AES-256-GCM authenticates the token hash
-  and every association, so rows cannot be exchanged between tokens, things, vaults, references or keys.
+- **Split storage:** `p4.things.secrets` keeps only the server-only `token`, the ordinary `thing` and the fixed
+  `vault`. Secrets' private `p4.secrets.encrypted-values` table keeps the same association plus
+  `keyReference`, nonce, ciphertext and tag. AES-256-GCM authenticates the association and key reference, so rows
+  cannot be exchanged between tokens, things, vaults or keys.
 - **A recoverable write:** `put` first reserves exact pending Things metadata for the current Secrets writer, then
   encrypts and inserts the provisional value, then atomically promotes that reservation to
   `p4.things.secrets` while the ordinary thing is still live or still making (a thing's `making` is always written
@@ -4861,14 +4861,14 @@ named):
 | `p4.things.places` (replaces `p4.things.links`) | `thing` | a thing's one place (linking is dropped: one row per thing): `workspace`, `kind`; by workspace (the things living there), by `workspace` and `kind` (`by_kind`: one thing per workspace of a kind one per place, an `override` or a `onePerPlace` kind, checked by key at make and move); `archivedAt` |
 | `p4.things.requests` | `request` | workspace, kind (or interface), `why`, the asker, the derived reply address, a server request's plugin and key (unique while open), the `RequestOutcome` and whether it was delivered (section 13) |
 | `p4.things.invites` | `invite` | an invite link (section 10): its secret's hash, workspace, `target` (a thing, or none: the workspace), `role` (a rung), `note`, expiry, `uses` and `used` (a count, or unlimited), the group it joins, its maker (`by`, a person's or an agent's kept for the recheck, or an automated source's), and the new person a one-use link made whose sign-in isn't issued yet (`redeemedBy`); by expiry (the sweep), by maker, by workspace, by group (each a cleanup) |
-| `p4.things.secrets` | `tokenHash` | the owning ordinary thing, Pi's fixed file vault and the encrypted-value reference; no ciphertext or key reference, section 15 |
-| `p4.things.pending-secrets` | `tokenHash` | one provisional write's current writer, thing, fixed vault, encrypted-value reference; promoted exactly to `p4.things.secrets` or recovered at Secrets startup |
+| `p4.things.secrets` | `token` | the owning ordinary thing, Pi's fixed file vault; no ciphertext or key reference, section 15 |
+| `p4.things.pending-secrets` | `token` | one provisional write's current writer, thing and fixed vault; promoted exactly to `p4.things.secrets` or recovered at Secrets startup |
 | `p4.things.secret-writer` | `row` | the current Secrets writer id, fencing reservations and commits from an older plugin object during reload or restart |
 | `p4.things.preferences` | `person`, `key` | the value (JSON) and the preference version it was written at (section 16) |
 | `p4.things.home` | `mark` | the install's default app, one row (`home`): `app`, its id (section 21, "Home"; `DefaultApp`) |
 
 Ciphertext is not a Things datum. The Secrets plugin's private `p4.secrets.encrypted-values` table
-stores one current row per reference: the Things association, immutable key reference, nonce, ciphertext, authentication
+stores one current row per token: the Things association, immutable key reference, nonce, ciphertext, authentication
 tag. Its `p4.secrets.writer` row fences provisional inserts. None of these tables stores plaintext,
 a key or Provider response diagnostics.
 

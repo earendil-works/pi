@@ -30,8 +30,7 @@ const STORE_PLUGIN: PluginFacet<P4Principal> = {
 };
 
 type ValueRow = {
-	readonly reference: string;
-	readonly tokenHash: string;
+	readonly token: string;
 	readonly thing: ThingId;
 	readonly vault: ThingId;
 	readonly keyReference: string;
@@ -41,8 +40,7 @@ type ValueRow = {
 };
 
 const FIRST: ValueRow = {
-	reference: "reference",
-	tokenHash: "token-hash",
+	token: "token",
 	thing: ids.thing("thing"),
 	vault: ids.thing("vault"),
 	keyReference: "key-1",
@@ -60,14 +58,13 @@ const SECOND: ValueRow = {
 };
 
 function association(row: ValueRow) {
-	return { reference: row.reference, tokenHash: row.tokenHash, thing: row.thing, vault: row.vault };
+	return { token: row.token, thing: row.thing, vault: row.vault };
 }
 
 function sameRow(row: ValueRow | null, expected: ValueRow): boolean {
 	return (
 		row !== null &&
-		row.reference === expected.reference &&
-		row.tokenHash === expected.tokenHash &&
+		row.token === expected.token &&
 		row.thing === expected.thing &&
 		row.vault === expected.vault &&
 		row.keyReference === expected.keyReference &&
@@ -136,7 +133,6 @@ describe("the encrypted value store", () => {
 			await current(world.values, FIRST);
 
 			for (const changed of [
-				{ ...association(FIRST), tokenHash: "another-token-hash" },
 				{ ...association(FIRST), thing: ids.thing("another-thing") },
 				{ ...association(FIRST), vault: ids.thing("another-vault") },
 			]) {
@@ -144,16 +140,18 @@ describe("the encrypted value store", () => {
 			}
 
 			await refused(
-				world.values.remove({ ...association(FIRST), tokenHash: "another-token-hash" }, context),
+				world.values.remove({ ...association(FIRST), thing: ids.thing("another-thing") }, context),
 				"access-denied",
 			);
+			await current(world.values, FIRST);
+			await world.values.remove({ ...association(FIRST), token: "another-token" }, context);
 			await current(world.values, FIRST);
 			await world.values.remove(association(FIRST), context);
 			await world.values.remove(association(FIRST), context);
 			assert.equal(await world.values.read(association(FIRST), context), null);
 
 			await world.values.beginWrites({ writer: "next-writer" }, context);
-			const next = { ...FIRST, reference: "next-reference" };
+			const next = { ...FIRST, token: "next-token" };
 			assert.deepEqual(await world.values.insert({ writer: "writer", row: next }, context), { kind: "changed" });
 			assert.equal(await world.values.read(association(next), context), null);
 			assert.deepEqual(await world.values.insert({ writer: "next-writer", row: next }, context), {
@@ -175,7 +173,6 @@ describe("the encrypted value store", () => {
 				"access-denied",
 			);
 			for (const changed of [
-				{ ...association(SECOND), tokenHash: "another-token-hash" },
 				{ ...association(SECOND), thing: ids.thing("another-thing") },
 				{ ...association(SECOND), vault: ids.thing("another-vault") },
 			]) {

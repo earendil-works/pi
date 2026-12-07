@@ -11,7 +11,6 @@ import {
 	ThingId,
 } from "@earendil-works/p4/v1";
 import {
-	hashToken,
 	newToken,
 	OneThing,
 	SecretRecords,
@@ -36,10 +35,9 @@ type ThingSecretStore = Reference<typeof ThingSecrets>;
 type SecretRecordStore = Pick<Reference<typeof SecretRecords>, "secrets" | "remove">;
 type ValueStore = Reference<typeof EncryptedValueStore>;
 type BoundValue = {
-	readonly tokenHash: string;
+	readonly token: string;
 	readonly thing: ThingId;
 	readonly vault: ThingId;
-	readonly reference: string;
 };
 
 const FileVaultProvisioner = secretsPlugin.local("file-provisioner", {
@@ -120,7 +118,7 @@ export default defineFacet((host) => {
 					return values.replace({ row }, context);
 				},
 				remove: async ({ thing, token }, context) => {
-					const binding = await bindingByHash(things, thing, hashToken(token), context);
+					const binding = await bindingFor(things, thing, token, context);
 					if (binding !== undefined) await removeValue(things, values, binding, context);
 					return null;
 				},
@@ -146,23 +144,14 @@ async function put(
 		const vault = fileVault();
 		if (vault === "") throw secretError("vault-failed");
 		const token = newToken();
-		const tokenHash = hashToken(token);
-		const reference = randomUUID();
-		const pending = { writer, reference, tokenHash, thing, vault };
-		const cancel = () => things.cancelPending(pending, BACKGROUND_CONTEXT);
-		let reserved: Awaited<ReturnType<typeof things.reserve>>;
-		try {
-			reserved = await things.reserve(pending, context);
-		} catch (error) {
-			// Cancellation may hide a committed reservation; exact cancellation cannot remove another writer's row.
-			await cancel().catch(() => {});
-			throw error;
-		}
+		const pending = { writer, token, thing, vault };
+		// If reserve's reply is lost, leave any reservation for startup rather than cancel a colliding put.
+		const reserved = await things.reserve(pending, context);
 		if (reserved.kind !== "reserved") {
-			await cancel().catch(() => {});
 			if (reserved.kind === "collision") continue;
 			throw secretError("vault-failed");
 		}
+		const cancel = () => things.cancelPending(pending, BACKGROUND_CONTEXT);
 		const discard = () => values.discard(valueBinding(pending), BACKGROUND_CONTEXT);
 		const abandon = async () => {
 			await discard().catch(() => {});
@@ -172,20 +161,21 @@ async function put(
 		try {
 			row = await encryptForVault(custodian, valueBinding(pending), value, context);
 		} catch (error) {
-			await abandon();
+			await cancel().catch(() => {});
 			throw error;
 		}
+		let inserted: Awaited<ReturnType<typeof values.insert>>;
 		try {
-			const inserted = await values.insert({ writer, row }, context);
-			if (inserted.kind !== "inserted") {
-				await cancel().catch(() => {});
-				if (inserted.kind === "collision") continue;
-				throw secretError("vault-failed");
-			}
+			inserted = await values.insert({ writer, row }, context);
 		} catch (error) {
 			// Cancellation may hide a committed insert. The association guard cannot delete a different secret.
 			await abandon();
 			throw error;
+		}
+		if (inserted.kind !== "inserted") {
+			await cancel().catch(() => {});
+			if (inserted.kind === "collision") continue;
+			throw secretError("vault-failed");
 		}
 		try {
 			const result = await things.commit(pending, context);
@@ -193,7 +183,7 @@ async function put(
 		} catch (error) {
 			// A cancelled delivery may hide a commit. Keep ciphertext if the read-behind itself is inconclusive.
 			try {
-				if (!(await things.isBound({ thing, tokenHash, reference, vault }, BACKGROUND_CONTEXT))) await abandon();
+				if (!(await things.isBound(valueBinding(pending), BACKGROUND_CONTEXT))) await abandon();
 			} catch {
 				// Startup recovery resolves the ambiguous pending or unreferenced row without risking committed ciphertext.
 			}
@@ -240,7 +230,7 @@ async function requiredBinding(
 	token: string,
 	context: Context,
 ): Promise<BoundValue> {
-	const binding = await bindingByHash(things, thing, hashToken(token), context);
+	const binding = await bindingFor(things, thing, token, context);
 	if (binding === undefined) throw secretError("access-denied");
 	return binding;
 }
@@ -297,14 +287,14 @@ function validOpaqueId(value: unknown): value is string {
 	return typeof value === "string" && value.length > 0 && value.length <= 200;
 }
 
-/** One Thing's secret row by the hash of its opaque token. */
-async function bindingByHash(things: ThingSecretStore, thing: ThingId, tokenHash: string, context: Context) {
-	return (await things.secrets.one.page({ tokenHash, thing }, 1, context)).items[0];
+/** One Thing's secret row by its opaque token. */
+async function bindingFor(things: ThingSecretStore, thing: ThingId, token: string, context: Context) {
+	return (await things.secrets.one.page({ token, thing }, 1, context)).items[0];
 }
 
 /** The encrypted-value store and Things record share these exact association fields. */
-function valueBinding({ tokenHash, thing, vault, reference }: BoundValue) {
-	return { tokenHash, thing, vault, reference };
+function valueBinding({ token, thing, vault }: BoundValue) {
+	return { token, thing, vault };
 }
 
 /** Retires all values controlled by a Thing after its kind's `deleted` hook, without using the key custodian. */
@@ -329,5 +319,5 @@ async function removeValue(
 	context: Context,
 ): Promise<void> {
 	await values.remove(valueBinding(binding), context);
-	await things.remove({ tokenHash: binding.tokenHash, thing: binding.thing }, context);
+	await things.remove({ token: binding.token, thing: binding.thing }, context);
 }
