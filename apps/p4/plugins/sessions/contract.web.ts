@@ -8,6 +8,9 @@ import type { WorkspaceId } from "@earendil-works/p4/v1";
 import { plugin } from "@earendil-works/p4/v1/web";
 import type { RowStatus } from "./status.ts";
 
+/** The nearest session defaults at or above a workspace on the page (`nearest-defaults.ts`). */
+export { useNearestDefaults } from "./nearest-defaults.ts";
+
 /** The plugin's names on the page: its component tokens. */
 const sessionsWeb = plugin("p4.sessions");
 

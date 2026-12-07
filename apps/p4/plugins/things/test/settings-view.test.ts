@@ -5,10 +5,12 @@
 // only its Hide switch and where it comes from, a bare row with Who may only; sections collapsible, by the viewport:
 // all open on a desktop, only General on a phone, from the first render (every section ever opened recorded), a closed
 // one holding nothing (counted from the frames the page sends: no list held, and one object per section shown),
-// following the viewport across 48rem; every role at both widths, light and dark; a fixed thing (made in its
-// workspace's own commit) with Rename and no Remove or Delete though linked only there, the line under its name worded
-// by its workspace kind (or the things layer's), the lock on its row, at both widths, light and dark. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// following the viewport across 48rem; General's Opens with listing views and apps, its Default reading the app the
+// page host would pick ("As above: Nested" under a nearer root kind), read-only without Rename; an app an inert row's
+// Opens with names drawing for a guest below it, at both widths; every role at both widths, light and dark; a fixed
+// thing (made in its workspace's own commit) with Rename and no Remove or Delete though linked only there, the line
+// under its name worded by its workspace kind (or the things layer's), the lock on its row, at both widths, light and
+// dark. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -111,6 +113,41 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 			);
 		});
 	});
+
+	it("Default reads the app the page host would pick: a nearer root kind beats an app named higher up", async () => {
+		await paging("anna", async (page, { pi, A, N, M }, writes) => {
+			await writes.store((store, ctx) =>
+				store.setOpensWith({ workspace: A, opensWith: { kind: "app", app: ids.view("p4-test-app.global") } }, ctx),
+			);
+			await page.open(`/w/${pi}/${A}/${N}/${M}/settings`);
+			await page.browser.wait(
+				`document.querySelector("[data-things-opens-with]")?.textContent.includes("As above: Nested") === true`,
+			);
+		});
+	});
+
+	for (const viewport of [DESKTOP, PHONE]) {
+		it(`an app named in an inert row's Opens with draws for a guest below it, rooted there (${viewport.phone ? "phone" : "desktop"})`, async () => {
+			await paging(
+				"kim",
+				async (page, { pi, A, C }, writes) => {
+					await writes.store((store, ctx) =>
+						store.setOpensWith(
+							{ workspace: A, opensWith: { kind: "app", app: ids.view("p4-test-app.global") } },
+							ctx,
+						),
+					);
+					await page.open(`/w/${pi}/${A}/${C}`);
+					await page.browser.wait(`document.querySelector("[data-app]")?.dataset.app === "p4-test-app.global"`);
+					assert.equal(await page.browser.evaluate(`document.querySelector("[data-app]").dataset.root`), A);
+					// Kim is inert at A: A itself is not available to her.
+					await page.open(`/w/${pi}/${A}`);
+					await page.browser.wait(`document.querySelector("[data-things-not-available]") !== null`);
+				},
+				{ viewport },
+			);
+		});
+	}
 
 	it("without the workspace's Rename (a Participant) its name is text and Opens with is disabled", async () => {
 		const w = await pageWorld({ as: "participant" });

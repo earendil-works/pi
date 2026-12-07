@@ -1,4 +1,4 @@
-// The project's make step (`ProjectMake`, ERNDL-1275; `MakeProps`): its folder (a full path, required), the model its
+// The project's make form (`ProjectMake`, ERNDL-1275; `MakeProps`): its folder (a full path, required), the model its
 // sessions start with (prefilled from the nearest defaults; left untouched it is left out and the server copies it)
 // and the machine (this device's unless the reader picks another they may use; the pick is kept as made, also when its
 // row goes from the live list: it shows as no longer available and the make, checking the machine rule, refuses it,
@@ -6,17 +6,17 @@
 // field comes first and its Make submits; the sheet makes the project with the input.
 
 import { Button, Dropdown, Field, Fieldset, Input, Stack } from "@earendil-works/elanor-react";
-import type { FolderPath, MachineId, ModelChoice, WorkspaceId } from "@earendil-works/p4/v1";
+import type { FolderPath, MachineId, ModelChoice } from "@earendil-works/p4/v1";
 import {
 	type MakeProps,
 	ModelPicker,
 	PrivateChoice,
 	useMachines,
 	useMessages,
+	useNearestDefaults,
 	useNewSessionModels,
 } from "@earendil-works/p4/v1/web";
-import { type ReactNode, useState } from "react";
-import { useNearestDefaults } from "../sessions/nearest-defaults.ts";
+import { useState } from "react";
 import type { ProjectInput } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -26,28 +26,8 @@ const THIS_DEVICE = "";
 /** A machine the reader picked, as its row was when they picked it. */
 type Picked = { readonly machine: MachineId; readonly name: string };
 
-/** The make step (see the file's head). */
+/** The make form (see the file's head). */
 export function ProjectMake({ workspace, name, submit, blocked, onReady }: MakeProps<ProjectInput>) {
-	return <ProjectForm before={name} blocked={blocked} onSubmit={onReady} submit={submit} workspace={workspace} />;
-}
-
-/**
- * The project's fields in `workspace` (`before`: the caller's own fields first), submitted as its make input once the
- * folder is a full path and the caller doesn't hold it back (`blocked`).
- */
-export function ProjectForm({
-	workspace,
-	before,
-	submit,
-	blocked = false,
-	onSubmit,
-}: {
-	readonly workspace: WorkspaceId;
-	readonly before?: ReactNode;
-	readonly submit: string;
-	readonly blocked?: boolean;
-	readonly onSubmit: (input: ProjectInput) => void;
-}) {
 	const { t } = useMessages(messages);
 	const models = useNewSessionModels(workspace);
 	const machines = useMachines(workspace);
@@ -77,7 +57,7 @@ export function ProjectForm({
 			onSubmit={(event) => {
 				event.preventDefault();
 				if (!ready) return;
-				onSubmit({
+				onReady({
 					// The person's text, a full path: `ProjectInput`'s schema checks it again at the make.
 					folder: folder as FolderPath,
 					...(model === undefined ? {} : { model }),
@@ -87,7 +67,7 @@ export function ProjectForm({
 			}}
 		>
 			<Stack gap="small">
-				{before}
+				{name}
 				<Field.Root>
 					<Field.Label>{t("folder")}</Field.Label>
 					<Input

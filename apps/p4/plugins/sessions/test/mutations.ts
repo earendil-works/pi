@@ -18,6 +18,7 @@ const PASS = [`${S}/test/start-pass.test.ts`];
 const SESSION = [`${S}/test/session.test.ts`];
 const THING = [`${S}/test/agent-thing.test.ts`];
 const HOLDING = [`${S}/test/holding.test.ts`];
+const MAKE_FORMS = [`${S}/test/session-make.test.ts`];
 const ACCESS = [`${S}/test/session-access.test.ts`];
 const THINGS = "plugins/things";
 
@@ -502,6 +503,22 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: 'gives: ["read"], atLeast: "editor" },',
 		tests: SESSION,
 		fails: "Kim uses This device through P",
+	},
+	{
+		rule: "the first-login ask shows only while no model reaches a new session",
+		file: `${S}/first-login.tsx`,
+		find: "rows.length > 0",
+		replace: "rows.length >= 0",
+		tests: ["plugins/coding/test/coding-app.test.ts"],
+	},
+	{
+		rule: "the first-login ask's sheet is outside the session's form: its submit makes no session",
+		file: `${S}/session-make.tsx`,
+		// The ask moved inside the form: its sign-in's submit reaches the session's form.
+		find: '\t\t\t<FirstLogin workspace={workspace} />\n\t\t\t<form\n\t\t\t\tonSubmit={(event) => {\n\t\t\t\t\tevent.preventDefault();\n\t\t\t\t\tif (blocked) return;\n\t\t\t\t\tonReady({\n\t\t\t\t\t\t...(model === undefined ? {} : { model }),\n\t\t\t\t\t\t...(priv === undefined ? {} : { shared: !priv }),\n\t\t\t\t\t});\n\t\t\t\t}}\n\t\t\t>\n\t\t\t\t<Stack gap="small">\n',
+		replace:
+			'\t\t\t<form\n\t\t\t\tonSubmit={(event) => {\n\t\t\t\t\tevent.preventDefault();\n\t\t\t\t\tif (blocked) return;\n\t\t\t\t\tonReady({\n\t\t\t\t\t\t...(model === undefined ? {} : { model }),\n\t\t\t\t\t\t...(priv === undefined ? {} : { shared: !priv }),\n\t\t\t\t\t});\n\t\t\t\t}}\n\t\t\t>\n\t\t\t\t<Stack gap="small">\n\t\t\t\t\t<FirstLogin workspace={workspace} />\n',
+		tests: MAKE_FORMS,
 	},
 ];
 

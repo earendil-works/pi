@@ -9,11 +9,11 @@ import {
 	FirstLogin,
 	NewButton,
 	useMessages,
+	useNearestDefaults,
 	useWatch,
 	useWorkspace,
 	type WorkspaceViewProps,
 } from "@earendil-works/p4/v1/web";
-import { useNearestDefaults } from "../sessions/nearest-defaults.ts";
 import styles from "./coding.module.css";
 import { Empty } from "./empty.tsx";
 import { messages } from "./messages.ts";

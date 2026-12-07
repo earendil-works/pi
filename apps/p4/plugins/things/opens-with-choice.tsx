@@ -1,5 +1,5 @@
 // General's Opens with (target §18 `Settings`, §21): a dropdown of what `target` opens with: Default (its view by the
-// order, or the app an Opens with on a row above names: "As above: Coding"), its views (the page's view choices,
+// order, or the app that draws it then, as the page host picks it: "As above: Coding"), its views (the page's view choices,
 // Settings aside), and for a workspace the registered apps (an app Opens with holds below: the app draws the workspace
 // and everything below it). Disabled without the writer (the reader holds no Rename there). A thing's Opens with names
 // views only.
@@ -14,6 +14,7 @@ import {
 	useRegistry,
 	useViewChoices,
 } from "@earendil-works/p4/v1/web";
+import { pickApp } from "./app-order.ts";
 import { Apps } from "./apps.ts";
 import { page } from "./page-messages.ts";
 
@@ -103,8 +104,9 @@ function sameChoice(a: OpensWith, b: OpensWith): boolean {
 }
 
 /**
- * The title of the app an Opens with on a row above a workspace `target` names (the nearest such row: it draws the
- * workspace while its own Opens with is Default), registered; none for a thing, or with none above.
+ * The title of the app that draws a workspace `target` while its own Opens with is Default, by the page host's rule
+ * (`pickApp` over its path with its own Opens with cleared: an app named above, or a kind rooting one, the deepest
+ * winning); none for a thing, or where no app would draw it.
  */
 function useAboveApp(target: SettingsTarget): string | undefined {
 	const text = useMessageText();
@@ -112,16 +114,15 @@ function useAboveApp(target: SettingsTarget): string | undefined {
 		target.kind === "workspace" ? { kind: "workspace", workspace: target.workspace } : undefined,
 	);
 	const registered = useRegistry(Apps);
-	if (target.kind !== "workspace" || rows.kind !== "ready" || registered === undefined) return undefined;
-	// The rows end at the workspace itself: its own Opens with is the dropdown's value.
-	for (let at = rows.rows.length - 2; at >= 0; at--) {
-		const opensWith = rows.rows[at]!.opensWith;
-		if (opensWith?.kind !== "app") continue;
-		const app = registered.byId.get(opensWith.app)?.value;
-		if (app !== undefined) return text(app.title);
-	}
-	return undefined;
+	if (target.kind !== "workspace" || rows.kind !== "ready") return undefined;
+	const own = rows.rows.at(-1);
+	if (own === undefined) return undefined;
+	const pick = pickApp(DEFAULT_FACE, [...rows.rows.slice(0, -1), { ...own, opensWith: null }], registered);
+	return pick.kind === "app" ? text(pick.app.title) : undefined;
 }
+
+/** An address naming no app or view. */
+const DEFAULT_FACE = { kind: "none" } as const;
 
 /** A view id as an Opens with value (`null`: the default). */
 export function viewOpensWith(view: ViewId | null): OpensWith {

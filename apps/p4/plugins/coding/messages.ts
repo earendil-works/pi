@@ -17,7 +17,6 @@ export const messages = codingPlugin.messages({
 		pick: "Pick a project or a session",
 		notAvailable: "Not available",
 		name: "Name",
-		nameNeeded: "A name is needed.",
 		folder: "Folder",
 		folderPlaceholder: "/home/you/project",
 		fullPath: "A full path, starting with /.",

@@ -43,6 +43,7 @@
 
 .row[data-narrow] {
 	flex-wrap: wrap;
+	min-block-size: var(--semantic-dimension-size-x-large);
 	padding-block: var(--semantic-dimension-space-padding-x-small);
 }
 
@@ -173,4 +174,35 @@
 .wide[data-narrow] {
 	inline-size: 100%;
 	min-block-size: var(--semantic-dimension-size-x-large);
+}
+
+/* A small control's hit area on a phone: 48 px, the graphic unchanged (+ New, a row's disclosure and switch). */
+.hit[data-narrow] {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-inline-size: var(--semantic-dimension-size-x-large);
+	min-block-size: var(--semantic-dimension-size-x-large);
+}
+
+/* A switch's hit area on a phone: 48 px around it, the switch drawn as it is. */
+.reach[data-narrow] {
+	position: relative;
+	display: inline-flex;
+}
+
+/* The switch above the area around it: a tap on it is the switch's own. */
+.reach[data-narrow] > * {
+	position: relative;
+	z-index: 1;
+}
+
+.reach[data-narrow]::before {
+	position: absolute;
+	inset-block-start: 50%;
+	inset-inline-start: 50%;
+	inline-size: var(--semantic-dimension-size-x-large);
+	block-size: var(--semantic-dimension-size-x-large);
+	transform: translate(-50%, -50%);
+	content: "";
 }

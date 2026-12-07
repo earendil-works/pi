@@ -4,19 +4,19 @@
 // (AddThing opened on the make form of `?kind=`, overriding thing `t`: Override here), `add-and-open` (its `onAdded`
 // navigating to the thing made), `add-start` (on the make form of `?start=`, overriding `?overrides=`), `new`,
 // `new-icon` and `new-opens` ("+ New" as a button, as a row's "+", and opening what it made), `manage-what`,
-// `manage-share`, `two-dialogs` (What is here's Manage and Add,
-// each behind its own button), `who-may-cards` (Who may of `t` with `layout="cards"`, in a slot 300 px wide), `from`
-// (of `?from=`, a workspace's id, none for here), `button`, `person` and `group` (the person or group views of `p` or
-// `g` hosted, by the view order as a host's tab shows them; `openTarget` from inside shows that target there instead,
-// as a host's tabs do), `person-details` (of `p`)) on workspace `w` (thing `t`, `of=notes` where it narrows); a
-// dialog's close and add are shown (`[data-closed]`, `[data-added]`); `window.titleReads` counts the host's reads of
-// the plugins' titles registry (one per subscriber: what a list of people reads it with). Test code: plain elements
-// around the components.
+// `manage-share`, `two-dialogs` (What is here's Manage and Add, each behind its own button), `who-may-cards` (Who may
+// of `t` with `layout="cards"`, in a slot 300 px wide), `from` (of `?from=`, a workspace's id, none for here),
+// `button`, `person` and `group` (the person or group views of `p` or `g` hosted, by the view order as a host's tab
+// shows them; `openTarget` from inside shows that target there instead, as a host's tabs do), `person-details` (of
+// `p`)) on workspace `w` (thing `t`, `of=notes` or `of=providers` where it narrows); a dialog's close and add are shown
+// (`[data-closed]`, `[data-added]`); `window.titleReads` counts the host's reads of the plugins' titles registry (one
+// per subscriber: what a list of people reads it with). Test code: plain elements around the components.
 
 import {
 	defineFacet,
 	type GroupId,
 	type KindName,
+	ModelProviderV1,
 	NotesKind,
 	type PersonId,
 	type ThingId,
@@ -50,6 +50,12 @@ export default defineFacet((_host, self) => {
 	self.contribute(PageRoot, ThingsProbe);
 });
 
+/** What `?of=` narrows a component to: notes, or the model providers' interface. */
+const OF: Readonly<Record<string, typeof NotesKind | typeof ModelProviderV1>> = {
+	notes: NotesKind,
+	providers: ModelProviderV1,
+};
+
 /** The page's window with the probe's counter of reads of the plugins' titles. */
 type Counted = Window & { titleReads?: number };
 
@@ -61,7 +67,7 @@ function ThingsProbe() {
 	// The address is where the probe's ids come from: made here, once.
 	const w = (query.get("w") ?? "") as WorkspaceId;
 	const t = (query.get("t") ?? "") as ThingId;
-	const of = query.get("of") === "notes" ? NotesKind : undefined;
+	const of = OF[query.get("of") ?? ""];
 	const party = { p: (query.get("p") ?? "") as PersonId, g: (query.get("g") ?? "") as GroupId };
 	const from = query.get("from");
 	const kind = query.get("start");
@@ -73,7 +79,8 @@ function ThingsProbe() {
 				? { kind: kind as KindName }
 				: { kind: kind as KindName, overrides: overrides as ThingId };
 	return (
-		<main data-things-probe={route.kind}>
+		// Scrolls within the viewport (the page's root doesn't): a long component's last rows reachable, as in a pane.
+		<main data-things-probe={route.kind} style={{ blockSize: "100dvh", overflow: "auto" }}>
 			<Probe
 				of={of}
 				party={party}
@@ -113,7 +120,7 @@ function Probe({
 	readonly w: WorkspaceId;
 	readonly t: ThingId;
 	readonly party: { readonly p: PersonId; readonly g: GroupId };
-	readonly of: typeof NotesKind | undefined;
+	readonly of: typeof NotesKind | typeof ModelProviderV1 | undefined;
 	readonly from: WorkspaceId | null;
 	readonly start: { readonly kind: KindName; readonly overrides?: ThingId } | undefined;
 }) {

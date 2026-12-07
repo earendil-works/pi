@@ -120,14 +120,15 @@ list the roots the reader reaches, walk as the switcher does (`chrome/app-reach.
 ### Settings screens
 
 An app's settings screen applies the generic Settings' rules (`WhatIsHere`'s Applies here, target §18) through the
-things layer's one rule set, `overrideStateOf` (`/v1/web`), so the two never drift:
+things layer's one rule set, `overrideStateOf` (`/v1/web`), so the two never drift (the coding app's settings sheet
+does with ERNDL-1503 step 4b, planned; until then `coding/applies-here.tsx` keeps its own rule and "Use inherited"):
 1. **Read the effective value:** one whole list of the level's things (nearest last); per `override` kind
    (`ThingKindsView`), the last row not hidden applies, labelled with `FromLabel`.
 2. **Write only at the level.** A thing from above shows its Settings part read-only (`ThingPart`'s `readOnly`).
    Override here is `<AddThing workspace={level} start={{ kind, overrides }} />`: the kind's make form starts from
    the one in effect it overrides (`MakeProps.overrides`; never a hidden one: Make one here starts from the kind's
-   defaults). Use the one
-   above again (here, not fixed, Move) confirms what applies after, then `removeThing({ thing })` deletes it.
+   defaults). Use the one above again (here, not fixed, Move) confirms whose apply after, then `removeThing({ thing })`
+   deletes the one confirmed.
 3. **A kind in `makes` with none applying is still listed,** so Make one here stays offered; the hidden ones from above
    get Show (never Hide on a shown override thing).
 4. **Things from above get Hide switches:** `useManagedThings(level, { from: "above" })` (bare rows too), `hideThing`.
@@ -205,8 +206,9 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
   (paged Selection, `openTarget` where the path is unknown).
 - `coding/session-frame.tsx:28-52` (composer only with `send`); `things/add-thing.tsx` (`AddThing`'s `added`: a late
   make opens nothing).
-- Settings screens: `coding/settings-screen.tsx:51-132` (only `LevelName` reads `info`),
-  `coding/applies-here.tsx:41-139`, `coding/context-list.tsx:15-63`.
+- Settings screens: `things/what-is-here.tsx` (the generic Settings' parts over `overrideStateOf`),
+  `coding/settings-screen.tsx:51-132` (only `LevelName` reads `info`; its `applies-here.tsx` is the pre-4b rule),
+  `coding/context-list.tsx:15-63`.
 - Once-per-Pi workspace: `coding/starter.ts:33-84`, `coding/test/starter.test.ts`.
 - Super Admin: `admin/admin-context.ts:40-104` (an external store: a tab focus re-renders only rows whose mark changed);
   `admin/admin-tree.tsx:67-112`, `:207-303`, `:483-516` (holds per open node); `admin/admin-actions.tsx:267-363`,
@@ -215,8 +217,7 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
 ## Don't copy
 
 - Internals imported by path, the `useDialog` copy:
-  [page.md "Don't copy"](page.md#dont-copy). More by-path imports in the coding app: `coding/project.ts:27`,
-  `project-screen.tsx:16`, `project-make.tsx:19`.
+  [page.md "Don't copy"](page.md#dont-copy). One more in the coding app: `coding/project.ts:29`.
 - `admin/admin-tabs.tsx:374-388` rebuilds a narrowed target.
 - `admin/admin-tree.tsx:597`: wraps each row to copy a field it has.
 - `coding/rail-row.tsx:25-31`: a bare `href={address}`, wrong under a framing host's link base; links take

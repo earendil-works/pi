@@ -32,31 +32,34 @@ export function SessionMake({ workspace, name, submit, blocked, onReady }: MakeP
 	const [priv, setPrivate] = useState<boolean | undefined>(undefined);
 	const shownPrivate = priv ?? defaults?.shared === false;
 	return (
-		<form
-			data-sessions-make=""
-			onSubmit={(event) => {
-				event.preventDefault();
-				if (blocked) return;
-				onReady({
-					...(model === undefined ? {} : { model }),
-					...(priv === undefined ? {} : { shared: !priv }),
-				});
-			}}
-		>
-			<Stack gap="small">
-				<FirstLogin workspace={workspace} />
-				{name}
-				<Fieldset.Root>
-					<Fieldset.Legend>{t("model")}</Fieldset.Legend>
-					<ModelPicker models={models} onChange={setModel} value={model ?? defaults?.model ?? null} />
-				</Fieldset.Root>
-				<PrivateChoice checked={shownPrivate} onChange={setPrivate} />
-				<div>
-					<Button data-sessions-make-go="" disabled={blocked} type="submit">
-						{submit}
-					</Button>
-				</div>
-			</Stack>
-		</form>
+		<Stack data-sessions-make="" gap="small">
+			{/* Outside the form: the sign-in's own sheet submits its own form, which must never reach this one (a submit
+			    bubbles through the sheet's portal along the React tree). */}
+			<FirstLogin workspace={workspace} />
+			<form
+				onSubmit={(event) => {
+					event.preventDefault();
+					if (blocked) return;
+					onReady({
+						...(model === undefined ? {} : { model }),
+						...(priv === undefined ? {} : { shared: !priv }),
+					});
+				}}
+			>
+				<Stack gap="small">
+					{name}
+					<Fieldset.Root>
+						<Fieldset.Legend>{t("model")}</Fieldset.Legend>
+						<ModelPicker models={models} onChange={setModel} value={model ?? defaults?.model ?? null} />
+					</Fieldset.Root>
+					<PrivateChoice checked={shownPrivate} onChange={setPrivate} />
+					<div>
+						<Button data-sessions-make-go="" disabled={blocked} type="submit">
+							{submit}
+						</Button>
+					</div>
+				</Stack>
+			</form>
+		</Stack>
 	);
 }

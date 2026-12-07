@@ -13,9 +13,10 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { ThingId } from "@earendil-works/p4/v1";
+import type { KindName, ThingId } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
+import { BY } from "./kind-server.ts";
 import { onEveryPage, type PageWorld, pageWorld } from "./page-world.ts";
 import { paging, pathTo } from "./test-app-page.ts";
 
@@ -193,9 +194,11 @@ describe("What is here's parts", { skip: BROWSER_SKIP }, () => {
 				// The add sheet's close went back first: the confirm's sheet opens on the entry it left.
 				await browser.wait(`document.querySelector("[data-sheet-frame]") === null`);
 				await browser.click(`[data-things-use-above="${DEFAULTS}"]`);
-				// The confirm names what applies after: Pi's.
+				// The confirm names whose apply after: Pi's.
 				await w.shows("[data-things-confirm]");
-				assert.match(await browser.text("[data-things-confirm]"), /uses Defaults again/);
+				await browser.wait(
+					`document.querySelector("[data-things-confirm]").textContent.includes("uses those of Pi again")`,
+				);
 				await confirm(w);
 				await w.shows(defaultsFrom("above"));
 				assert.deepEqual(browser.errors, []);
@@ -320,6 +323,129 @@ describe("What is here's parts", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`document.querySelector('[data-things-row="${plan}"]') === null`);
 			const left = await w.store(async (store, ctx) => (await store.things.one.page({ thing: plan }, 1, ctx)).items);
 			assert.deepEqual(left, [], "removing is deleting");
+		} finally {
+			await w.close();
+		}
+	});
+});
+
+/**
+ * A script for a page's new documents: the kinds view's hold is never sent, each answer the page reads is counted
+ * (`window.received`), and the count when the management listing was asked is kept (`window.listingAsked`).
+ */
+const NO_KINDS = `{
+	window.received = 0;
+	const Socket = WebSocket;
+	window.WebSocket = class extends Socket {
+		constructor(...args) {
+			super(...args);
+			this.addEventListener("message", () => { window.received += 1; });
+		}
+	};
+	const send = Socket.prototype.send;
+	Socket.prototype.send = function (data) {
+		const bytes = ArrayBuffer.isView(data) ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data);
+		const text = typeof data === "string" ? data : new TextDecoder().decode(bytes);
+		if (text.includes("p4.things.kinds")) return;
+		if (text.includes("p4.things.managed-things-list") && window.listingAsked === undefined) window.listingAsked = window.received;
+		return send.call(this, data);
+	};
+}`;
+
+/** Session defaults made in Team as the store (`name`). */
+function makeDefaults(w: PageWorld, name: string) {
+	const defaults = { model: null, shared: true, location: null, opensWith: null };
+	return w.store((store, ctx) =>
+		store.make({ kind: DEFAULTS as KindName, name, workspace: w.team, by: BY, input: { defaults } }, ctx),
+	);
+}
+
+describe("What is here's parts under the round-1 review's traces", { skip: BROWSER_SKIP }, () => {
+	for (const viewport of [DESKTOP, PHONE]) {
+		const width = viewport.phone ? "phone" : "desktop";
+
+		it(`Use the one above again removes the one confirmed, never its replacement (${width})`, async () => {
+			const w = await pageWorld({ viewport });
+			try {
+				const { browser } = w.page;
+				const first = await makeDefaults(w, "original");
+				await w.probe("what");
+				await browser.click(`[data-things-use-above="${DEFAULTS}"]`);
+				await w.shows("[data-things-confirm-yes]");
+				// Meanwhile another page replaces it.
+				await w.store((store, ctx) => store.remove({ workspace: w.team, thing: first }, ctx));
+				const next = await makeDefaults(w, "replacement");
+				await w.shows(`[data-things-applies-thing="${next}"]`);
+				await browser.click("[data-things-confirm-yes]");
+				await browser.wait(
+					`document.querySelector("[data-things-confirm-yes]") === null || document.querySelector("[data-things-confirm] [data-things-error]") !== null`,
+				);
+				const left = await w.store(
+					async (store, ctx) => (await store.things.one.page({ thing: next }, 1, ctx)).items,
+				);
+				assert.equal(left.length, 1, "the replacement stays");
+			} finally {
+				await w.close();
+			}
+		});
+
+		it(`a Defaults here the reader only manages applies, unreadable: no part to open, no prefill (${width})`, async () => {
+			const w = await pageWorld({ viewport });
+			try {
+				const local = await makeDefaults(w, "local");
+				await w.role(w.party, "none", { thing: local });
+				await w.probe("what");
+				await w.shows(`[data-things-applies="${DEFAULTS}"] [data-things-applies-thing="${local}"]`);
+				// It applies here (its management stays: Use the one above again), but there is nothing to read.
+				assert.ok(await w.gone(`[data-things-applies="${DEFAULTS}"] [data-things-disclose]`));
+				await w.shows(`[data-things-use-above="${DEFAULTS}"]`);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it(`the kinds coming late never put a thing from above under Here (${width})`, async () => {
+			const w = await pageWorld({ viewport });
+			try {
+				const { browser } = w.page;
+				const above = await w.thing("Above", { workspace: w.pi });
+				// The kinds' hold never leaves the page; every answer the page reads is counted, the listing's request marked.
+				await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: NO_KINDS });
+				await w.probe("what");
+				await browser.wait("window.listingAsked !== undefined && window.received > window.listingAsked");
+				// The listing's answer is in (the next answer read after its request); two frames for React to draw it.
+				await browser.evaluate("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))");
+				assert.ok(await w.gone(`[data-things-row="${above}"]`), "nothing split before the kinds are in");
+			} finally {
+				await w.close();
+			}
+		});
+	}
+
+	it("a phone's small controls are 48 px to hit: + New, a row's disclosure and its Hide switch", async () => {
+		const w = await pageWorld({ viewport: PHONE });
+		try {
+			await w.thing("Plan");
+			await w.thing("Above", { workspace: w.pi });
+			await w.probe("what");
+			await w.shows("[data-things-rows='above'] [data-things-hide]");
+			await w.shows("[data-things-rows='here'] [data-things-disclose]");
+			// A tap 20 px off the control's center, any side, still lands on it (the switch's area reaches past its graphic).
+			const reach = await w.page.browser.evaluate<
+				boolean[]
+			>(`["[data-things-new]", "[data-things-rows='here'] [data-things-disclose]", "[data-things-rows='above'] [data-things-hide]"].map((selector) => {
+				const control = document.querySelector(selector);
+				control.scrollIntoView({ block: "center" });
+				const r = control.getBoundingClientRect();
+				const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
+				// The control, or the area around it that is its (a switch's span reaching past it).
+				const area = control.closest("[data-narrow]") ?? control;
+				// Points past the viewport's edge (a switch at a phone's right edge) are no tap anyone makes.
+				const inside = ([dx, dy]) => x + dx < innerWidth && x + dx >= 0 && y + dy < innerHeight && y + dy >= 0;
+				const taps = [[0, 20], [0, -20], [20, 0], [-20, 0]].filter(inside);
+				return taps.every(([dx, dy]) => area.contains(document.elementFromPoint(x + dx, y + dy)));
+			})`);
+			assert.deepEqual(reach, [true, true, true]);
 		} finally {
 			await w.close();
 		}

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { KindName, ThingListRow } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { type KindsRead, type Offer, offersFrom, offersOf } from "../add-offers.ts";
+import { type Above, type KindsRead, type Offer, offersFrom, offersOf } from "../add-offers.ts";
 import type { KindView, WorkspaceKindView } from "../kinds-view.ts";
 
 const offer = (kind: KindName, plugin: string, title: string, face = "", makes: Offer["makes"] = "thing"): Offer => ({
@@ -26,6 +26,7 @@ const DEFAULTS = ids.kind("p4.sessions.defaults");
 const MACHINE = ids.kind("p4.environments.machine");
 const PLAIN = ids.kind("p4.things.plain");
 const SESSION = ids.kind("p4.sessions.session");
+const RULES = ids.kind("p4.prompt.instructions");
 
 describe("the sheet's parts", () => {
 	const offers = [
@@ -99,6 +100,7 @@ const READ: KindsRead = {
 	kinds: {
 		[NOTES]: kindView(NOTES, "notes"),
 		[DEFAULTS]: kindView(DEFAULTS, "sessions", { override: true }),
+		[RULES]: kindView(RULES, "prompt"),
 		[ids.kind("env.cloud")]: kindView(ids.kind("env.cloud"), "env", { implements: MACHINE }),
 	},
 	workspaceKinds: { [PLAIN]: { name: PLAIN, plugin: ids.plugin("things") } as unknown as WorkspaceKindView },
@@ -123,11 +125,16 @@ function defaults(thing: string, from: string | null, hidden = false): ThingList
 
 const title = (kind: KindName) => `title of ${kind}`;
 
+/** The place's things list as the offers read it. */
+const rowsOf = (...rows: readonly ThingListRow[]): Above => ({ kind: "rows", rows });
+
+const NONE = rowsOf();
+
 describe("makes as offers", () => {
 	const piDefaults = defaults("d-pi", "pi");
 
 	it("a thing kind and a workspace kind, each with its plugin; a kind not in the kinds view yet left out", () => {
-		const made = offersFrom([NOTES, PLAIN, ids.kind("not.yet")], READ, undefined, [], title);
+		const made = offersFrom([NOTES, PLAIN, ids.kind("not.yet")], READ, undefined, NONE, title);
 		assert.deepEqual(made, [
 			{ ...offer(NOTES, "notes", title(NOTES)) },
 			{ ...offer(PLAIN, "things", title(PLAIN), "", "workspace") },
@@ -137,41 +144,60 @@ describe("makes as offers", () => {
 	it("narrows to a kind or an interface", () => {
 		const all = [NOTES, PLAIN, ids.kind("env.cloud")];
 		assert.deepEqual(
-			offersFrom(all, READ, MACHINE, [], title).map(({ kind }) => kind),
+			offersFrom(all, READ, MACHINE, NONE, title).map(({ kind }) => kind),
 			[ids.kind("env.cloud")],
 		);
 		assert.deepEqual(
-			offersFrom(all, READ, PLAIN, [], title).map(({ kind }) => kind),
+			offersFrom(all, READ, PLAIN, NONE, title).map(({ kind }) => kind),
 			[PLAIN],
 		);
 	});
 
 	it("row 6: Defaults with Pi's above reads Override here and carries Pi's for the form", () => {
-		const [made] = offersFrom([DEFAULTS], READ, undefined, [piDefaults], title);
+		const [made] = offersFrom([DEFAULTS], READ, undefined, rowsOf(piDefaults), title);
 		assert.equal(made?.overriding, true);
 		assert.equal(made?.overrides, piDefaults.thing);
 	});
 
 	it("row 7: one here, Defaults isn't in makes: not offered", () => {
-		assert.deepEqual(offersFrom([NOTES], READ, undefined, [piDefaults, defaults("d-p", null)], title).length, 1);
+		assert.deepEqual(
+			offersFrom([NOTES], READ, undefined, rowsOf(piDefaults, defaults("d-p", null)), title).length,
+			1,
+		);
 	});
 
 	it("row 21: every one above hidden here: plain Defaults, starting from the kind's defaults", () => {
 		const rows = [defaults("d-pi", "pi", true), defaults("d-w", "webshop", true)];
-		const [made] = offersFrom([DEFAULTS], READ, undefined, rows, title);
+		const [made] = offersFrom([DEFAULTS], READ, undefined, rowsOf(...rows), title);
 		assert.equal(made?.overriding, false);
 		assert.equal(made?.overrides, undefined);
 	});
 
 	it("row 22: Pi's shown again in a quiet place: Override here, starting from Pi's, which applies", () => {
 		const rows = [piDefaults, defaults("d-w", "webshop", true)];
-		const [made] = offersFrom([DEFAULTS], READ, undefined, rows, title);
+		const [made] = offersFrom([DEFAULTS], READ, undefined, rowsOf(...rows), title);
 		assert.equal(made?.overriding, true);
 		assert.equal(made?.overrides, piDefaults.thing);
 	});
 
+	it("the place's list refused: an override kind is not offered, never as if nothing applied above", () => {
+		assert.deepEqual(
+			offersFrom([DEFAULTS, NOTES], READ, undefined, { kind: "unknown" }, title).map(({ kind }) => kind),
+			[NOTES],
+		);
+	});
+
+	it("rows 27, 28: a one-per-place kind is a plain row where none lives here, none where one does (not in makes)", () => {
+		const [made] = offersFrom([RULES], READ, undefined, NONE, title);
+		assert.deepEqual([made?.kind, made?.overriding, made?.overrides], [RULES, false, undefined]);
+		assert.deepEqual(
+			offersFrom([NOTES], READ, undefined, NONE, title).map(({ kind }) => kind),
+			[NOTES],
+		);
+	});
+
 	it("none above: plain Defaults, nothing to start from", () => {
-		const [made] = offersFrom([DEFAULTS], READ, undefined, [], title);
+		const [made] = offersFrom([DEFAULTS], READ, undefined, NONE, title);
 		assert.equal(made?.overriding, false);
 		assert.equal(made?.overrides, undefined);
 	});

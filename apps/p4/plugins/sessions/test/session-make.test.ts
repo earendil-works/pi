@@ -1,13 +1,21 @@
 // The session kind's make form (`session-make.tsx`) through the add sheet, in a browser, on the real store, at both
-// widths: the first-login ask while no model reaches a new session there; the model left out untouched; Private
-// prefilled from the nearest defaults' `shared` (Pi's: shared, so unticked) and, ticked, the session made Private in its
-// one commit (the making table's row 26), left out untouched. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// widths: the first-login sign-in's own submit sends only its answer (its sheet sits outside the session's form); the
+// first-login ask while no model reaches a new session there; the model left out untouched; Private prefilled from the
+// nearest defaults' `shared` (Pi's: shared, so unticked) and, ticked, the session made Private in its one commit (the
+// making table's row 26), left out untouched. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import { type PageWorld, pageWorld } from "../../things/test/page-world.ts";
+import {
+	gatedFrames,
+	gateFrames,
+	heldFrames,
+	type PageWorld,
+	pageWorld,
+	releaseFrames,
+} from "../../things/test/page-world.ts";
 
 const SESSION = "p4.sessions.session";
 
@@ -28,6 +36,32 @@ async function sessions(w: PageWorld): Promise<readonly (boolean | undefined)[]>
 describe("the session's make form", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		const width = viewport.phone ? "phone" : "desktop";
+		it(`the first-login sign-in's submit sends only its answer, never the session's make (${width})`, async () => {
+			const w = await pageWorld({ viewport });
+			try {
+				const { browser } = w.page;
+				await w.recordFrames();
+				await w.probe("add-start", { start: SESSION });
+				await browser.click("[data-sessions-sign-in]");
+				await browser.click('[data-things-make="p4.providers.anthropic"]');
+				await browser.click('[data-providers-method-item="api_key"]');
+				await w.shows('[data-providers-prompt="secret"]');
+				await browser.type("[data-providers-prompt]", "sk-test-no-network");
+				await gateFrames(w.page, "");
+				try {
+					await browser.click("[data-providers-submit]");
+					await gatedFrames(w.page);
+					const calls = (await heldFrames(w.page)).filter((frame) => frame.kind === "call");
+					assert.equal(calls.length, 1, "the sign-in's answer alone");
+				} finally {
+					await releaseFrames(w.page);
+				}
+				assert.deepEqual(await sessions(w), [], "no session made");
+			} finally {
+				await w.close();
+			}
+		});
+
 		it(`asks for a first login, prefills Private from the nearest defaults, makes it Private when ticked (${width})`, async () => {
 			const w = await pageWorld({ viewport });
 			try {

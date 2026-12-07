@@ -40,6 +40,15 @@ export function byPlace(entries: readonly RecommendedEntry[]): RecommendedByPlac
 	return places;
 }
 
+/** The entries for a place of kind `place` drawn by `app`: those naming no app, and those naming it. */
+export function entriesAt(
+	places: RecommendedByPlace,
+	place: KindName,
+	app: ViewId | undefined,
+): readonly RecommendedEntry[] {
+	return (places.get(place) ?? []).filter((entry) => entry.app === undefined || entry.app === app);
+}
+
 /**
  * The kinds recommended at a place of kind `place` drawn by `app` (`undefined`: no app), in plugin order and each
  * entry's order, each once (its first place), only those `makes` offers the reader there: an entry naming an app counts
@@ -52,8 +61,7 @@ export function recommendedAt(
 	makes: Makes,
 ): readonly KindName[] {
 	const kinds: KindName[] = [];
-	for (const entry of places.get(place) ?? []) {
-		if (entry.app !== undefined && entry.app !== app) continue;
+	for (const entry of entriesAt(places, place, app)) {
 		// A handful of kinds against a short `makes`: a scan, no index to build per call.
 		for (const { name } of entry.kinds) if (makes.includes(name) && !kinds.includes(name)) kinds.push(name);
 	}

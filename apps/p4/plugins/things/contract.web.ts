@@ -164,7 +164,10 @@ export type SettingsTarget =
 /** The generic Settings view of a workspace or a thing (target §18). */
 export const Settings = thingsWeb.component<{ readonly target: SettingsTarget }>("settings");
 
-/** Things here and from above, with their switches and the workspace's default; `of` narrows them to a kind. */
+/**
+ * What is at a workspace: Here, Applies here, one "<Kind> here" per one-per-place kind, From above; `kind` narrows them
+ * (and their "+ New") to a kind or an interface.
+ */
 export const WhatIsHere = thingsWeb.component<{ readonly workspace: WorkspaceId; readonly kind?: ListKind }>(
 	"what-is-here",
 );
@@ -195,6 +198,8 @@ export const AddThing = thingsWeb.component<{
 /** "+ New" at `workspace`: a menu of what is recommended there, then More (desktop); the add sheet (phone). */
 export const NewButton = thingsWeb.component<{
 	readonly workspace: WorkspaceId;
+	/** Narrows what it offers to a kind or an interface. */
+	readonly kind?: ListKind;
 	/** `"button"` (labelled "New") or `"icon"` (a "+" for a row: the rail's levels). */
 	readonly look?: "button" | "icon";
 	/** What it made opens (through the view host) while its sheet is open. */

@@ -12,9 +12,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { QUERY_MAX } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../test/held-traversals.ts";
 import { eventually } from "../../../test/until.ts";
+import { BY } from "./kind-server.ts";
 import { gatedFrames, gateFrames, onEveryPage, type PageWorld, pageWorld, releaseFrames } from "./page-world.ts";
 
 describe("the add dialog", { skip: BROWSER_SKIP }, () => {
@@ -118,6 +119,7 @@ describe("the add dialog on every page", { skip: BROWSER_SKIP }, () => {
 const NOTES = "p4.notes.notes";
 const SESSION = "p4.sessions.session";
 const PLAIN = "p4.things.plain";
+const DEFAULTS = "p4.sessions.defaults";
 
 /** The kinds a part of the open sheet or menu lists, in order (`part`: its selector). */
 function listed(w: PageWorld, part: string, attribute: string): Promise<readonly string[]> {
@@ -247,6 +249,41 @@ describe("+ New", { skip: BROWSER_SKIP }, () => {
 				typed + 201,
 			);
 			assert.equal(await notesInTeam(w), 0);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("keeps its form and shows the refusal when its kind leaves makes meanwhile (the last override kind made elsewhere)", async () => {
+		const w = await pageWorld();
+		try {
+			const { browser } = w.page;
+			// Coding tools made here: Defaults is the one override kind left in Team's `makes`.
+			await w.store((store, ctx) =>
+				store.make(
+					{ kind: ids.kind("p4.tools.coding"), workspace: w.team, name: "Tools", input: { disabled: [] }, by: BY },
+					ctx,
+				),
+			);
+			await w.probe("add-start", { start: DEFAULTS });
+			await w.shows("[data-things-add-thing] [data-sessions-defaults-done]:not([disabled])");
+			// Another page makes Team's Defaults first: Defaults leaves `makes`, so no override kind is left there.
+			await w.store((store, ctx) =>
+				store.make(
+					{
+						kind: ids.kind(DEFAULTS),
+						workspace: w.team,
+						name: "Defaults",
+						input: { defaults: { model: null, location: null, shared: true, opensWith: null } },
+						by: BY,
+					},
+					ctx,
+				),
+			);
+			await browser.wait(`document.querySelector("[data-things-add-thing] [data-sessions-defaults-done]") !== null`);
+			await browser.click("[data-things-add-thing] [data-sessions-defaults-done]");
+			await w.shows(`[data-things-make-step="${DEFAULTS}"] [data-things-error]`);
+			assert.deepEqual(browser.errors, []);
 		} finally {
 			await w.close();
 		}

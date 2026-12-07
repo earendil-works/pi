@@ -2622,9 +2622,10 @@ builds it.
        `workspaces`) went with linking (Mario, 2026-12-06); `fixed` and `leaf` stay; `madeIn` goes (a kind
        can't know every place it fits); no `needs` (a kind looks for what it needs and fails gracefully without it).
      - **Recipes stay:** an app's workspace kind is a make form in the app's terms plus `making`. No Coding workspace
-       kind (Mario, 2026-12-07, replacing "Coding stays"): coding tools are seeded in Pi (`seed`, `override`), so bash
-       is opt-out by place (a quiet place, or Override here with bash off); the coding app is a global app and Pi opens
-       with it (its starter pass; that part lands with the coding app's rework). A kind owns its view (the project
+       kind (Mario, 2026-12-07, replacing "Coding stays"; ERNDL-1503 step 4b, planned: until it lands Coding stays the
+       coding app's root kind): coding tools are seeded in Pi (`seed`, `override`), so bash is opt-out by place (a quiet
+       place, or Override here with bash off); the coding app is a global app and Pi opens with it (its starter
+       pass). A kind owns its view (the project
        screen is the project kind's view, `ProjectView`); apps read things, not kinds.
      - **`makes` is names only:** the server's list of the kinds the caller may make here; Override here's prefill is
        the kind's make form's (`MakeProps.overrides`: the one in effect from above; a quiet place's Make one here starts

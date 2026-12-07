@@ -23,7 +23,6 @@ export const messages = sessionsPlugin.messages({
 		modelNotOffered: "This model is not offered to this session.",
 		notFullPath: "The folder must be a full path.",
 		workEnded: "This session's work ended: it was archived or removed.",
-		next: "Next",
 		// The first-login ask (`first-login.tsx`).
 		noModelYet: "No model yet: sign in to a model provider to start a session.",
 		signIn: "Sign in",

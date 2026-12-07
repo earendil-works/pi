@@ -36,7 +36,6 @@ export const page = thingsPlugin.messages(
 			fixedLine: "Part of this workspace: it can't be removed or moved.",
 			notAvailable: "Not available",
 			more: "More",
-			add: "Add",
 			newIn: (name: string) => `New in ${name}`,
 			// "+ New" (target §18): its button, the add sheet's parts, an override kind's row.
 			newThing: "New",
@@ -69,7 +68,8 @@ export const page = thingsPlugin.messages(
 			overrideHere: "Override here",
 			makeOneHere: "Make one here",
 			useAboveAgain: "Use the one above again",
-			confirmUseAbove: (kind: string, after: string) => `Remove the ${kind} here? This place uses ${after} again.`,
+			confirmUseAbove: (kind: string, place: string) =>
+				`Remove the ${kind} here? This place uses those of ${place} again.`,
 			confirmUseAboveHidden: (kind: string) =>
 				`Remove the ${kind} here? None applies here then (things from above are hidden here).`,
 			confirmUseAboveNone: (kind: string) => `Remove the ${kind} here? None applies then.`,

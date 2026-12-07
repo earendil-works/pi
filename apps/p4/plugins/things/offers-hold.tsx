@@ -4,25 +4,30 @@
 // the list is held only while `makes` holds an override kind, so a place without one pays nothing more). Shared by the
 // add sheet and `NewButton`'s menu; a kind's title and icon as the page names them.
 
-import type { KindName, ThingListRow, WorkspaceId } from "@earendil-works/p4/v1";
+import { type KindName, ThingsList, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	DescriptionIcon,
 	type ListKind,
 	useHeld,
+	useHeldOutcome,
 	useMessageText,
+	useRefState,
 	useRegistry,
-	useThings,
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import type { ComponentType, ReactNode } from "react";
-import { type Offer, offersFrom } from "./add-offers.ts";
+import { type Above, type Offer, offersFrom } from "./add-offers.ts";
+import { NO_KIND } from "./contract.ts";
 import { ThingKindsView } from "./kinds-view.ts";
 import { ThingPages, WorkspacePages } from "./thing-page.ts";
 
 /**
- * Hands `children` the offers at `workspace` narrowed to `kind` (`undefined` while `makes` or the kinds view loads),
- * holding the place's things list only while `makes` offers an override kind.
+ * Hands `children` the offers at `workspace` narrowed to `kind` (`undefined` while `makes`, the kinds view, the page
+ * registries or, with an override kind in `makes`, the place's things list load: an override kind is offered only once
+ * its one from above is known, and left out where the list is refused). The list is held only while `makes` offers an
+ * override kind. One component whatever `makes` says: a place whose last override kind left `makes` (another page made
+ * the one there) keeps the sheet below it as it was, its chosen kind, draft and refusal included.
  */
 export function OffersHold({
 	workspace,
@@ -35,55 +40,40 @@ export function OffersHold({
 }): ReactNode {
 	const held = useWorkspace(workspace);
 	const makes = useWatch(held.kind === "ready" ? held.ref.makes : undefined);
-	const kinds = useWatch(useHeld(ThingKindsView, {})?.kinds);
-	const overriding = makes?.some((name) => kinds?.[name]?.override === true) === true;
-	return overriding ? (
-		<WithRows workspace={workspace}>
-			{(rows) => (
-				<Offers kind={kind} makes={makes} rows={rows}>
-					{children}
-				</Offers>
-			)}
-		</WithRows>
-	) : (
-		<Offers kind={kind} makes={makes} rows={NO_ROWS}>
-			{children}
-		</Offers>
-	);
-}
-
-const NO_ROWS: readonly ThingListRow[] = [];
-
-/** The place's things list (none while it loads) for `children`. */
-function WithRows({
-	workspace,
-	children,
-}: {
-	readonly workspace: WorkspaceId;
-	readonly children: (rows: readonly ThingListRow[]) => ReactNode;
-}): ReactNode {
-	const listed = useThings(workspace);
-	return children(listed.kind === "ready" ? listed.rows : NO_ROWS);
-}
-
-/** `makes` (`undefined` while it loads) as offers narrowed to `kind`, at the place `rows` list (`offersFrom`). */
-function Offers({
-	makes,
-	kind,
-	rows,
-	children,
-}: {
-	readonly makes: readonly KindName[] | undefined;
-	readonly kind: ListKind | undefined;
-	readonly rows: readonly ThingListRow[];
-	readonly children: (offers: readonly Offer[] | undefined) => ReactNode;
-}): ReactNode {
 	const view = useHeld(ThingKindsView, {});
 	const kinds = useWatch(view?.kinds);
 	const workspaceKinds = useWatch(view?.workspaceKinds);
+	const things = useRegistry(ThingPages);
+	const workspaces = useRegistry(WorkspacePages);
 	const titleOf = useKindTitle();
-	if (makes === undefined || kinds === undefined || workspaceKinds === undefined) return children(undefined);
-	return children(offersFrom(makes, { kinds, workspaceKinds }, kind?.name, rows, titleOf));
+	const overriding = makes?.some((name) => kinds?.[name]?.override === true) === true;
+	const listed = useHeldOutcome(ThingsList, overriding ? { workspace, kind: NO_KIND, from: "" } : undefined, LIST);
+	const failed = useRefState(listed.kind === "held" ? listed.ref : undefined)?.kind === "failed";
+	const list = useWatch(listed.kind === "held" ? listed.ref.list : undefined);
+	const above: Above | undefined = !overriding
+		? NONE_ABOVE
+		: listed.kind === "refused" || failed
+			? UNKNOWN_ABOVE
+			: list === undefined
+				? undefined
+				: { kind: "rows", rows: list.rows };
+	// The titles wait for the page registries: a make's default name is the kind's title, never its id.
+	if (makes === undefined || kinds === undefined || workspaceKinds === undefined || above === undefined)
+		return children(undefined);
+	if (things === undefined || workspaces === undefined) return children(undefined);
+	return children(offersFrom(makes, { kinds, workspaceKinds }, kind?.name, above, titleOf));
+}
+
+/** The things list, named in the hold so its first answer carries it. */
+const LIST = { follow: ["list"] } as const;
+
+const NONE_ABOVE: Above = { kind: "rows", rows: [] };
+
+const UNKNOWN_ABOVE: Above = { kind: "unknown" };
+
+/** An offer's label: its title, "<Kind> · Override here" where one from above applies here. */
+export function offerLabel(offer: Offer, t: (key: "overrideOffer", title: string) => string): string {
+	return offer.overriding ? t("overrideOffer", offer.title) : offer.title;
 }
 
 /** A kind's title (a thing kind's or a workspace kind's) in the reader's language; its name while none is registered. */

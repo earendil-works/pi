@@ -1,20 +1,23 @@
-// `WhatIsHere` (target §18): what is at a workspace, in three parts, from one whole management listing
+// `WhatIsHere` (target §18): what is at a workspace, in parts, from one whole management listing
 // (`useManagedThings`: the rows the reader is let in on, and a bare row for each they may Move, Hide or Share there,
-// nearest last), narrowed to a kind or interface when asked:
+// nearest last; nothing drawn until the kinds that split it are in), narrowed to a kind or interface when asked (its
+// "+ New" too):
 // - Here: the things living here but those of `override` and one-per-place kinds, by name; each row opens its view
 //   (a bare row its Settings face, `ThingRow`), and its disclosure shows its Rename (with Rename), Remove (with Move,
 //   not on a fixed thing; a confirm: removing deletes) and its kind's Settings part, held only while open; "+ New".
 // - Applies here: one entry per `override` kind with a thing reaching the place or offered by `makes` here
 //   (`overrideStateOf`, the rule set the coding app's sheet shares): the one in effect (here: editable; from above:
-//   read-only) with Override here (the kind's make form starting from it), or Use the one above again (a confirm naming
-//   what applies after: it deletes the one here), or with none in effect "None applies here" and Make one here, the
+//   read-only; its part on demand, and none for a row the reader only manages) with Override here (the kind's make form
+//   starting from it), or Use the one above again (a confirm naming whose apply after; it deletes the one the person
+//   confirmed, or nothing if that one went meanwhile), or with none in effect "None applies here" and Make one here, the
 //   hidden ones from above each with Show for a Hide holder (a shown one has no Hide: Override here instead).
 // - "<Kind> here" per one-per-place kind (`onePerPlace`, they add up: every one on the path applies): the one here
 //   (editable) or Add one here, then the ones from above, read-only, each with Hide (the hidden ones folded, with Show).
 // - From above: the additive things coming down, each with Hide for a Hide holder, the hidden ones folded; the
 //   workspace's "Show things from above" (it hides and shows every thing from above, override kinds included).
 // Desktop: the parts one after another, Applies here's entries as cards in one column; phone: the same column, its
-// buttons full width and 48 px tall, the confirms and the add sheet drawers. Back closes a confirm or sheet first.
+// buttons full width and 48 px tall, its rows 48 px tall, a row's disclosure and switch 48 px to hit, the confirms and
+// the add sheet drawers. Back closes a confirm or sheet first.
 
 import {
 	Button,
@@ -136,7 +139,7 @@ export function WhatIsHere({ workspace, kind }: { readonly workspace: WorkspaceI
 		),
 	};
 	// The override and one-per-place kinds shown: those with a thing reaching the place, then those `makes` offers.
-	const shaped = (shape: Shape) =>
+	const shapedAs = (shape: Shape) =>
 		rows === undefined || kinds === undefined || makes === undefined
 			? []
 			: unique([
@@ -145,6 +148,7 @@ export function WhatIsHere({ workspace, kind }: { readonly workspace: WorkspaceI
 						(name) => kind === undefined || name === kind.name || kinds[name]?.implements === kind.name,
 					),
 				]).filter((name) => shapeOf(kinds, name) === shape);
+	const overrides = shapedAs("override");
 	return (
 		<section
 			className={styles.part}
@@ -155,7 +159,7 @@ export function WhatIsHere({ workspace, kind }: { readonly workspace: WorkspaceI
 		>
 			<div className={styles.head}>
 				<Heading level={4}>{t("hereTitle")}</Heading>
-				<NewButton workspace={workspace} />
+				<NewButton kind={kind} workspace={workspace} />
 			</div>
 			<FoldedRows
 				empty={t("nothingHere")}
@@ -165,11 +169,12 @@ export function WhatIsHere({ workspace, kind }: { readonly workspace: WorkspaceI
 				order={compareNames}
 				render={(row) => <HereRow key={row.thing} place={place} row={row} />}
 			/>
-			{shaped("override").length === 0 ? null : <Heading level={4}>{t("appliesHereTitle")}</Heading>}
-			{shaped("override").map((name) => (
+			{overrides.length === 0 ? null : <Heading level={4}>{t("appliesHereTitle")}</Heading>}
+			{overrides.map((name) => (
 				<OverrideEntry key={name} kind={name} place={place} rows={rows ?? []} />
 			))}
-			{shaped("one-per-place").map((name) => (
+			{/* Each one-per-place kind its own part (they add up: not Applies here). */}
+			{shapedAs("one-per-place").map((name) => (
 				<OnePerPlaceEntry key={name} kind={name} place={place} rows={rows ?? []} />
 			))}
 			<div className={styles.head}>
@@ -212,10 +217,16 @@ function shapeOf(kinds: Readonly<Record<string, KindView>>, name: KindName): Sha
 /** Whether a row is hidden here (folded under "Hidden"). */
 const isHidden = (row: ManagedRow) => row.hidden;
 
-/** `listed` with `rows` in place of its own once both are in; else as it is (loading, failed). */
+/**
+ * `listed` with `rows` in place of its own once both are in; loading while the kinds that split it aren't (never the
+ * whole listing in one part); else as it is (loading, failed).
+ */
 function readyOr(listed: WholeHold<ManagedRow>, rows: readonly ManagedRow[] | undefined): WholeHold<ManagedRow> {
-	return listed.kind === "ready" && rows !== undefined ? { kind: "ready", rows } : listed;
+	if (listed.kind !== "ready") return listed;
+	return rows === undefined ? LOADING : { kind: "ready", rows };
 }
+
+const LOADING = { kind: "loading" } as const;
 
 /** `names` each once, in their first order. */
 function unique(names: readonly KindName[]): readonly KindName[] {
@@ -227,7 +238,16 @@ function HereRow({ place, row }: { readonly place: Place; readonly row: ManagedR
 	const [open, setOpen] = useState(false);
 	return (
 		<>
-			{place.row(row, <DiscloseButton name={place.nameOf(row)} onToggle={setOpen} open={open} thing={row.thing} />)}
+			{place.row(
+				row,
+				<DiscloseButton
+					name={place.nameOf(row)}
+					narrow={place.narrow}
+					onToggle={setOpen}
+					open={open}
+					thing={row.thing}
+				/>,
+			)}
 			{open ? (
 				<li className={styles.disclosed} data-things-disclosed={row.thing}>
 					<ThingDetails place={place} row={row} />
@@ -241,11 +261,14 @@ function HereRow({ place, row }: { readonly place: Place; readonly row: ManagedR
 function DiscloseButton({
 	name,
 	thing,
+	narrow,
 	open,
 	onToggle,
 }: {
 	readonly name: string;
 	readonly thing: ThingId;
+	/** A phone's: 48 px to hit. */
+	readonly narrow: boolean;
 	readonly open: boolean;
 	readonly onToggle: (open: boolean) => void;
 }) {
@@ -254,6 +277,8 @@ function DiscloseButton({
 		<IconButton
 			aria-expanded={open}
 			aria-label={t("thingSettings", name)}
+			className={styles.hit}
+			data-narrow={narrow ? "" : undefined}
 			data-things-disclose={thing}
 			hierarchy="tertiary"
 			onClick={() => onToggle(!open)}
@@ -311,14 +336,26 @@ function HideSwitch({ place, row }: { readonly place: Place; readonly row: Manag
 	const action = useAction();
 	return (
 		<>
-			<Switch.Root
-				aria-label={t("shownHere")}
-				checked={!row.hidden}
-				data-things-hide={row.thing}
-				onCheckedChange={(shown) => action.run((ctx) => place.hide(row, shown, ctx))}
+			{/* 48 px to hit on a phone, the switch drawn as it is: a tap on the area around it switches it. */}
+			{/* biome-ignore lint/a11y/noStaticElementInteractions: a touch area only; the switch is the control. */}
+			{/* biome-ignore lint/a11y/useKeyWithClickEvents: a keyboard and a screen reader reach the switch itself. */}
+			<span
+				className={styles.reach}
+				data-narrow={place.narrow ? "" : undefined}
+				onClick={(event) => {
+					if (event.target === event.currentTarget)
+						event.currentTarget.querySelector<HTMLElement>("[data-things-hide]")?.click();
+				}}
 			>
-				<Switch.Thumb />
-			</Switch.Root>
+				<Switch.Root
+					aria-label={t("shownHere")}
+					checked={!row.hidden}
+					data-things-hide={row.thing}
+					onCheckedChange={(shown) => action.run((ctx) => place.hide(row, shown, ctx))}
+				>
+					<Switch.Thumb />
+				</Switch.Root>
+			</span>
 			<ActionError text={action.error} />
 		</>
 	);
@@ -338,7 +375,8 @@ function OverrideEntry({
 	const names = useNames();
 	const state = overrideStateOf(rows, kind, place.makes, place.may);
 	const [overriding, setOverriding] = useState(false);
-	const [using, setUsing] = useState(false);
+	// The one here the person asked to remove: the confirm removes that one, or nothing (gone meanwhile: refused).
+	const [using, setUsing] = useState<ManagedRow | undefined>(undefined);
 	const [shown, setShown] = useState(false);
 	const { inEffect } = state;
 	return (
@@ -354,14 +392,17 @@ function OverrideEntry({
 						<Stack align="center" direction="row" gap="small" wrap="wrap">
 							<Text data-things-applies-thing={inEffect.thing}>{place.nameOf(inEffect)}</Text>
 							<FromLabel from={inEffect.from} />
-							<DiscloseButton
-								name={place.nameOf(inEffect)}
-								onToggle={setShown}
-								open={shown}
-								thing={inEffect.thing}
-							/>
+							{inEffect.letIn ? (
+								<DiscloseButton
+									name={place.nameOf(inEffect)}
+									narrow={place.narrow}
+									onToggle={setShown}
+									open={shown}
+									thing={inEffect.thing}
+								/>
+							) : null}
 						</Stack>
-						{shown ? (
+						{shown && inEffect.letIn ? (
 							// Held only while open: a workspace's Settings opens without the things' parts.
 							<div data-things-disclosed={inEffect.thing}>
 								<ThingPart
@@ -392,7 +433,7 @@ function OverrideEntry({
 							data-narrow={place.narrow ? "" : undefined}
 							data-things-use-above={kind}
 							hierarchy="secondary"
-							onClick={() => setUsing(true)}
+							onClick={() => setUsing(state.mine)}
 						>
 							{t("useAboveAgain")}
 						</Button>
@@ -414,22 +455,32 @@ function OverrideEntry({
 					workspace={place.workspace}
 				/>
 			) : null}
-			{using && inEffect !== undefined ? (
+			{using === undefined ? null : (
 				<Confirm
 					label={t("useAboveAgain")}
-					onClose={() => setUsing(false)}
-					onConfirm={(ctx) => place.remove(inEffect, ctx)}
+					onClose={() => setUsing(undefined)}
+					onConfirm={(ctx) => place.remove(using, ctx)}
 					text={
-						state.after !== undefined
-							? t("confirmUseAbove", names.kind(kind), state.after.name)
-							: state.hiddenAbove.length > 0
-								? t("confirmUseAboveHidden", names.kind(kind))
-								: t("confirmUseAboveNone", names.kind(kind))
+						state.after !== undefined && state.after.from !== null ? (
+							<UseAboveText from={state.after.from} kind={names.kind(kind)} />
+						) : state.hiddenAbove.length > 0 ? (
+							t("confirmUseAboveHidden", names.kind(kind))
+						) : (
+							t("confirmUseAboveNone", names.kind(kind))
+						)
 					}
 				/>
-			) : null}
+			)}
 		</Card>
 	);
+}
+
+/** Use the one above again's confirm where one from above applies after: whose (the place it lives in) by name. */
+function UseAboveText({ kind, from }: { readonly kind: string; readonly from: WorkspaceId }) {
+	const { t } = useMessages(page);
+	const held = useWorkspace(from);
+	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	return t("confirmUseAbove", kind, info?.name ?? t("fromAbove"));
 }
 
 /** Where the override in effect comes from, for the tests: here, above, or none. */
@@ -453,47 +504,50 @@ function OnePerPlaceEntry({
 	const [adding, setAdding] = useState(false);
 	const above: WholeHold<ManagedRow> = { kind: "ready", rows: state.above };
 	return (
-		<Card data-things-one-per-place={kind} padded>
-			<Stack gap="small">
-				<Heading level={5}>{t("kindHere", names.kind(kind))}</Heading>
-				{state.here === undefined ? (
-					state.add ? (
-						<div>
-							<Button
-								className={styles.wide}
-								data-narrow={place.narrow ? "" : undefined}
-								data-things-add-one={kind}
-								hierarchy="secondary"
-								onClick={() => setAdding(true)}
-							>
-								{t("addOneHere")}
-							</Button>
-						</div>
+		// Its own part, under its own heading as Here and From above are: the kind adds up, it applies with the rest.
+		<Stack data-things-one-per-place={kind} gap="small">
+			<Heading level={4}>{t("kindHere", names.kind(kind))}</Heading>
+			<Card padded>
+				<Stack gap="small">
+					{state.here === undefined ? (
+						state.add ? (
+							<div>
+								<Button
+									className={styles.wide}
+									data-narrow={place.narrow ? "" : undefined}
+									data-things-add-one={kind}
+									hierarchy="secondary"
+									onClick={() => setAdding(true)}
+								>
+									{t("addOneHere")}
+								</Button>
+							</div>
+						) : (
+							<Text data-things-none-here={kind}>{t("noneHere")}</Text>
+						)
 					) : (
-						<Text data-things-none-here={kind}>{t("noneHere")}</Text>
-					)
-				) : (
-					<ul className={styles.rows} data-things-one-here={state.here.thing}>
-						<HereRow place={place} row={state.here} />
-					</ul>
-				)}
-				<FoldedRows
-					empty={undefined}
-					hidden={isHidden}
-					hold={above}
-					marker={`above-${kind}`}
-					render={(row) => <AboveOne key={row.thing} place={place} row={row} />}
-				/>
-			</Stack>
-			{adding ? (
-				<AddThing
-					onAdded={() => setAdding(false)}
-					onClose={() => setAdding(false)}
-					start={{ kind }}
-					workspace={place.workspace}
-				/>
-			) : null}
-		</Card>
+						<ul className={styles.rows} data-things-one-here={state.here.thing}>
+							<HereRow place={place} row={state.here} />
+						</ul>
+					)}
+					<FoldedRows
+						empty={undefined}
+						hidden={isHidden}
+						hold={above}
+						marker={`above-${kind}`}
+						render={(row) => <AboveOne key={row.thing} place={place} row={row} />}
+					/>
+				</Stack>
+				{adding ? (
+					<AddThing
+						onAdded={() => setAdding(false)}
+						onClose={() => setAdding(false)}
+						start={{ kind }}
+						workspace={place.workspace}
+					/>
+				) : null}
+			</Card>
+		</Stack>
 	);
 }
 
@@ -507,7 +561,13 @@ function AboveOne({ place, row }: { readonly place: Place; readonly row: Managed
 				<>
 					{place.may.hide ? <HideSwitch place={place} row={row} /> : null}
 					{row.letIn ? (
-						<DiscloseButton name={place.nameOf(row)} onToggle={setOpen} open={open} thing={row.thing} />
+						<DiscloseButton
+							name={place.nameOf(row)}
+							narrow={place.narrow}
+							onToggle={setOpen}
+							open={open}
+							thing={row.thing}
+						/>
 					) : null}
 				</>,
 			)}
@@ -527,7 +587,7 @@ function Confirm({
 	onConfirm,
 	onClose,
 }: {
-	readonly text: string;
+	readonly text: ReactNode;
 	readonly label: string;
 	readonly onConfirm: (ctx: Context) => Promise<unknown>;
 	readonly onClose: () => void;

@@ -1,21 +1,20 @@
 // The rail's data, held by the app's frame for the app's whole life: the active sessions, Coding's `children` and,
-// below it, every level row's workspace (its `makes`, for "+"), with that level's `children` followed while it is
+// below it, every level row's workspace, with that level's `children` followed while it is
 // expanded; and which levels are expanded (page state: a level on the address's path opens when the path first reaches
 // it, then only the person's folds and expansions decide). The rail, on the desktop's sidebar or in the phone's
 // drawer, only renders from it (`useRailTree`), so closing and reopening the drawer sends nothing. Holders are
 // components that render nothing but nested holders, one per level row, each publishing what it holds into the
 // frame's map.
 
-import type { ChildRow, Makes, PathRow, SelectionRow, WorkspaceId } from "@earendil-works/p4/v1";
+import type { ChildRow, PathRow, SelectionRow, WorkspaceId } from "@earendil-works/p4/v1";
 import { SessionWorkspace } from "@earendil-works/p4/v1";
 import { type PagedHold, type Target, useSelection, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import { createContext, memo, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { codingPlugin } from "./plugin.ts";
 import { ActiveSessions } from "./views.ts";
 
-/** One held level: its `makes`, and its `children` while expanded. */
+/** One held level: its `children` while expanded (each row's "+ New" reads its own place). */
 export type Level = {
-	readonly makes: Makes | undefined;
 	readonly children: readonly ChildRow[] | undefined;
 };
 
@@ -100,7 +99,7 @@ export function RailTreeProvider({
 /** What an open level's hold follows: its children, whole and live. */
 const CHILDREN = { follow: ["children"] } as const;
 
-/** What a folded level's hold follows: nothing (its `info` and `makes` always come). */
+/** What a folded level's hold follows: nothing (its plain members always come). */
 const NO_FOLLOW = {} as const;
 
 /**
@@ -122,10 +121,9 @@ const LevelHolder = memo(function LevelHolder({
 	// level once opened keeps following them while the frame holds it, so it reopens at once.
 	const hold = useWorkspace(workspace, open ? CHILDREN : NO_FOLLOW);
 	const ref = hold.kind === "ready" ? hold.ref : undefined;
-	const makes = useWatch(ref?.makes);
 	const listed = useWatch(open ? ref?.children : undefined);
 	const children = listed?.rows;
-	useEffect(() => publish(workspace, { makes, children }), [workspace, makes, children, publish]);
+	useEffect(() => publish(workspace, { children }), [workspace, children, publish]);
 	useEffect(() => () => publish(workspace, undefined), [workspace, publish]);
 	return children
 		?.filter((row) => row.kind !== SessionWorkspace.name)

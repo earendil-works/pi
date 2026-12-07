@@ -16,14 +16,16 @@ export type OverrideState = {
 	/** Whether `inEffect` lives here (drawn editable; its part checks its tick). */
 	readonly here: boolean;
 	/**
-	 * What a make here starts from: the one from above in effect; none with one here, or with every one above hidden here
-	 * (a quiet place's Make one here starts from the kind's defaults).
+	 * What a make here starts from: the one from above in effect, if the reader is let in on it; none with one here, or
+	 * with every one above hidden here (a quiet place's Make one here starts from the kind's defaults).
 	 */
 	readonly overrides: ThingId | undefined;
 	/** The ones from above hidden here, nearest last. */
 	readonly hiddenAbove: readonly ThingListRow[];
 	/** None here and the kind in `makes`: Override here (or, with none in effect, Make one here). */
 	readonly changeHere: boolean;
+	/** The one living here, if any (let in or managed): what Use the one above again removes. */
+	readonly mine: ThingListRow | undefined;
 	/** One here, not fixed, and Move held: Use the one above again (it deletes the one here). */
 	readonly useAbove: boolean;
 	/** Hide held: Show on a hidden one from above (never Hide on a shown one). */
@@ -49,9 +51,11 @@ export function overrideStateOf(
 	return {
 		inEffect,
 		here: inEffect !== undefined && inEffect.from === null,
-		overrides: inEffect === undefined || inEffect.from === null ? undefined : inEffect.thing,
+		// Read for the prefill: only one the reader is let in on (a managed row they can't read prefills nothing).
+		overrides: inEffect === undefined || inEffect.from === null || !inEffect.letIn ? undefined : inEffect.thing,
 		hiddenAbove: above.filter((row) => row.hidden),
 		changeHere: mine === undefined && makes.includes(kind),
+		mine,
 		useAbove: mine !== undefined && !mine.fixed && may.move,
 		show: may.hide,
 		after: above.findLast((row) => !row.hidden),

@@ -48,16 +48,22 @@ export type KindsRead = {
 };
 
 /**
+ * What the place's things list says of the override kinds: its rows (nearest last; none held while `makes` holds no
+ * override kind), or unknown (the list refused): an override kind is then not offered, never offered as if nothing
+ * applied above.
+ */
+export type Above = { readonly kind: "rows"; readonly rows: readonly ThingListRow[] } | { readonly kind: "unknown" };
+
+/**
  * `makes` as offers, narrowed to `wanted` (a kind's or an interface's name; `undefined`: all), each titled by `titleOf`,
- * an override kind with what it overrides at the place `rows` list (nearest last; none when the list isn't held: the
- * place's `makes` holds no override kind). A kind not in the kinds view yet (it is a moment behind `makes`) is left
- * out until it is.
+ * an override kind with what it overrides as `above` says. A kind not in the kinds view yet (it is a moment behind
+ * `makes`) is left out until it is.
  */
 export function offersFrom(
 	makes: readonly KindName[],
 	read: KindsRead,
 	wanted: KindName | undefined,
-	rows: readonly ThingListRow[],
+	above: Above,
 	titleOf: (kind: KindName) => string,
 ): readonly Offer[] {
 	return makes.flatMap((name): Offer[] => {
@@ -69,7 +75,8 @@ export function offersFrom(
 		if (workspaceKind !== undefined) return [{ ...offer, makes: "workspace", plugin: workspaceKind.plugin }];
 		if (kind === undefined) return [];
 		if (!kind.override) return [{ ...offer, makes: "thing", plugin: kind.plugin }];
-		const state = overrideStateOf(rows, name, makes, NO_ACTIONS);
+		if (above.kind === "unknown") return [];
+		const state = overrideStateOf(above.rows, name, makes, NO_ACTIONS);
 		return [
 			{
 				...offer,

@@ -6,7 +6,7 @@
 
 import type { KindName, ViewId } from "@earendil-works/p4/v1";
 import type { KindView } from "./kinds-view.ts";
-import type { RecommendedByPlace } from "./recommended.ts";
+import { entriesAt, type RecommendedByPlace } from "./recommended.ts";
 
 /** The starter kinds offered for a new workspace of kind `place` drawn by `app` (see the file's head). */
 export function starterKinds(
@@ -17,8 +17,7 @@ export function starterKinds(
 	hasForm: (kind: KindName) => boolean,
 ): readonly KindName[] {
 	const offered: KindName[] = [];
-	for (const entry of places.get(place) ?? []) {
-		if (entry.app !== undefined && entry.app !== app) continue;
+	for (const entry of entriesAt(places, place, app)) {
 		for (const { name } of entry.kinds) {
 			const make = kinds[name]?.make;
 			if (make === undefined || make === null || make.for === "agents") continue;
