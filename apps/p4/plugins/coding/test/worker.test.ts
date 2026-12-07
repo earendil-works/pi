@@ -104,7 +104,7 @@ describe("the project make", () => {
 				(
 					await makeWorkspace(
 						await ctx.get(Things, {}),
-						Coding,
+						Plain,
 						{ workspace: pi, name: "Mine2", input: {}, by },
 						ctx,
 					)
