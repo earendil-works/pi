@@ -528,7 +528,7 @@ describe("a new credential", () => {
 			assert.equal((await rowOf(provider))?.method, selected ? "oauth" : "api_key");
 			assert.equal((await store.authorize({ provider }, context)).auth.apiKey, selected ? EXPIRED.access : WINNER);
 			assert.equal(s.w.rows("secrets").filter((row) => row.thing === provider).length, 2);
-			await s.things.unlink({ workspace: s.pi, thing: provider }, context);
+			await s.things.remove({ workspace: s.pi, thing: provider }, context);
 			await eventually(
 				() => ({
 					provider: storedProvider(s.w, provider) !== undefined,

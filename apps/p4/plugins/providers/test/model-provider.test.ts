@@ -2,8 +2,8 @@
 // finished sign-in of the kind's flow, adopted once (another flow's refused, another person's finds nothing); its
 // `info` for everyone let in (provider, its name, how it signed in, status, the account's models), never the
 // credential; `authorize` only for agents with Use (a person and an agent without Use lack it); `signInAgain` only with
-// Manage (maker and owner by default). Providers persists the Secrets token instead of the credential;
-// the last unlink clears provider metadata before Things runs generic Secrets cleanup.
+// Manage (at Admin: its maker and the owner). Providers persists the Secrets token instead of the credential;
+// deleting the thing clears provider metadata before Things runs generic Secrets cleanup.
 
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -241,7 +241,7 @@ describe("ticks", () => {
 });
 
 describe("deletion", () => {
-	it("removes provider metadata and its secret after the last unlink", async () => {
+	it("removes provider metadata and its secret once the thing is deleted", async () => {
 		const ann = await s.person("Ann");
 		const thing = await s.make(ann, s.pi, Anthropic);
 		const store = await s.host.get(ModelProviderStore, {}, context);
