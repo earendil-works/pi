@@ -16,7 +16,9 @@ export const messages = loginImportPlugin.messages({
 		unreachable: (count: number) => `${count} ${count === 1 ? "machine" : "machines"} could not be reached.`,
 		apiKey: "API key",
 		subscription: "Subscription",
-		subscriptionWarning: "pi 1.0 will need to sign in again: both would share one refresh token.",
+		subscriptionWarning:
+			"Importing moves this subscription to p4: pi 1.0 will be signed out of it the next time either refreshes. " +
+			"To keep both, sign in to p4 separately instead.",
 		hasLogin: "Pi has a login for it",
 		fromEnv: (variable: string, machine: string) => `${variable} · ${machine}`,
 		fromPi: (machine: string) => `pi 1.0 · ${machine}`,
