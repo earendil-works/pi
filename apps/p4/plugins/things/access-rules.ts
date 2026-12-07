@@ -257,9 +257,9 @@ export class AccessRules implements Asks {
 	 */
 	roleOn(who: Who, workspace: WorkspaceId, thing: ThingId, given: ThingHere): RoleAnswer {
 		if (who.parties === undefined) return SERVER_ROLE;
-		const home = this.#homeRole(who, who.parties, thing, given.at);
-		if (given.at === workspace) return thingRole(home, { kind: "home" });
-		return thingRole(home, { kind: "below", through: this.roleAt(who, workspace) });
+		const { home, noneOnThing } = this.#homeRole(who, who.parties, thing, given.at);
+		if (given.at === workspace) return thingRole(home, { kind: "home" }, noneOnThing);
+		return thingRole(home, { kind: "below", through: this.roleAt(who, workspace) }, noneOnThing);
 	}
 
 	/** Whether `who` is present at `workspace`: a role there other than none (target §11: presence is a role). */
@@ -499,7 +499,9 @@ export class AccessRules implements Asks {
 		const place = on.given.at === workspace ? walk : this.walkOf(on.given.at);
 		if (place === undefined) return NO_ROLE;
 		const home = roleAt(parties, homeWalkOf(on.thing, place), rowOf);
-		return thingRole(home, on.given.at === workspace ? { kind: "home" } : { kind: "below", through });
+		const noneOnThing = [parties.own, ...parties.groups].some((party) => rowOf(on.thing, party)?.role === "none");
+		const opened = on.given.at === workspace ? ({ kind: "home" } as const) : ({ kind: "below", through } as const);
+		return thingRole(home, opened, noneOnThing);
 	}
 
 	/** Whom party `key` counts as: a person with their groups, a group or a session's agents alone. */
@@ -531,12 +533,20 @@ export class AccessRules implements Asks {
 
 	/**
 	 * `who`'s role on thing `thing`'s own side (living at `place`): their role at its place, or, when a row on the thing
-	 * names one of their parties, the walk with the thing as its first step (`homeWalkOf`).
+	 * names one of their parties, the walk with the thing as its first step (`homeWalkOf`); and whether those rows hold
+	 * a None of theirs (rule (c)'s `thingNone`).
 	 */
-	#homeRole(who: Who, parties: CallerParties, thing: ThingId, place: WorkspaceId): RoleAnswer {
-		if (!this.#rowsAt(thing, parties)) return this.roleAt(who, place);
+	#homeRole(
+		who: Who,
+		parties: CallerParties,
+		thing: ThingId,
+		place: WorkspaceId,
+	): { readonly home: RoleAnswer; readonly noneOnThing: boolean } {
+		const rows = this.#partyRowsAt(thing, parties);
+		if (rows.size === 0) return { home: this.roleAt(who, place), noneOnThing: false };
 		const walk = this.walkOf(place);
-		return walk === undefined ? NO_ROLE : this.#walk(parties, homeWalkOf(thing, walk));
+		const home = walk === undefined ? NO_ROLE : this.#walk(parties, homeWalkOf(thing, walk));
+		return { home, noneOnThing: [...rows.values()].some(({ role }) => role === "none") };
 	}
 
 	/**

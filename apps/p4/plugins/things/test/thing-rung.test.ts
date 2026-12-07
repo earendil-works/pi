@@ -1,7 +1,8 @@
 // A thing from above (`thing-rung.ts`, target §11, rule (c)): notebook N living at P (Pi › P › S), opened through P or
 // through S, for Kim (a member of group G), each case `{ rows, private?, through, expected }`: rows below a thing's
-// place give at most Participant on it, nothing comes through a place without presence there, and a row on the thing
-// counts on the side of its place.
+// place give at most Participant on it, nothing comes through a place without presence there, a row on the thing
+// counts on the side of its place, and a None the thing's own rows decide takes the party out from every side (an
+// Admin row from above still passes it).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -107,13 +108,49 @@ const CASES: readonly Case[] = [
 		expected: "none",
 	},
 	{
-		name: "a None on the thing, S Editor: Participant",
+		name: "Kim's None on the thing, S Editor: none through S too",
 		rows: [
 			["N", "Kim", "none"],
 			["S", "Kim", editor],
 		],
 		through: "S",
-		expected: participant,
+		expected: "none",
+	},
+	{
+		name: "Kim's None on the thing, P Editor: none through S too",
+		rows: [
+			["P", "Kim", editor],
+			["N", "Kim", "none"],
+		],
+		through: "S",
+		expected: "none",
+	},
+	{
+		name: "a group's None on the thing, Kim present below by it: none at its place and through S",
+		rows: [
+			["P", "G", editor],
+			["N", "G", "none"],
+		],
+		through: "S",
+		expected: "none",
+	},
+	{
+		name: "a group's None on the thing, Kim's own row at P: her own row decides (Editor)",
+		rows: [
+			["P", "Kim", editor],
+			["N", "G", "none"],
+		],
+		through: "S",
+		expected: editor,
+	},
+	{
+		name: "Kim's None on the thing, an Admin row from above: Admin",
+		rows: [
+			["Pi", "Kim", admin],
+			["N", "Kim", "none"],
+		],
+		through: "S",
+		expected: admin,
 	},
 ];
 
@@ -139,8 +176,9 @@ function readerOf(rows: readonly Row[]): (at: string, partyKey: string) => RoleR
 function roleOnN(rows: readonly Row[], through: "P" | "S", privates?: readonly string[]) {
 	const read = readerOf(rows);
 	const home = roleAt(KIM, homeWalkOf("N", walkOf("P", privates)), read);
-	if (through === "P") return thingRole(home, { kind: "home" });
-	return thingRole(home, { kind: "below", through: roleAt(KIM, walkOf("S", privates), read) });
+	const noneOnThing = [KIM.own, ...KIM.groups].some((party) => read("N", party)?.role === "none");
+	if (through === "P") return thingRole(home, { kind: "home" }, noneOnThing);
+	return thingRole(home, { kind: "below", through: roleAt(KIM, walkOf("S", privates), read) }, noneOnThing);
 }
 
 describe("a thing from above (rule (c))", () => {

@@ -2301,9 +2301,13 @@ opened through X below L, has for a party:
 
 ```
 X = L:        roleAt(L)
-X below L:    roleAt(X) = none ? none : max(min(roleAt(X), Participant), roleAt(L))
+X below L:    thingNone ? none : roleAt(X) = none ? none : max(min(roleAt(X), Participant), roleAt(L))
 a row on the thing itself counts on the roleAt(L) side (an invite to one thing isn't capped by where it is opened)
 ```
+
+`thingNone`: the thing's own rows decide None for the party (its own None row on the thing, or a group's None there
+with nothing else of theirs deciding): a None row on a thing takes the party out from every side, through a place below
+too, as `(X, Kim, None)` does at X and below; an Admin row from above still passes it, as at places.
 
 Rows below a thing's place let a party use and change it (Participant's ticks: write notes, send to agents, use a
 machine), never configure it (Editor's: project rules, Defaults, switches), which stays with whoever has a role where it

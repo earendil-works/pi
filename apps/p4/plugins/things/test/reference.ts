@@ -320,8 +320,9 @@ function placeOf(all: Everything, workspace: string, thing: string): { at: strin
 
 /**
  * The rules for one thing (target §11, "A thing from above"): opened at its place L, the caller's role there with the
- * thing's own rows as the first step; opened through X below L, None where the caller has no role at X, else the higher
- * of Participant capped role at X and the role on L's side (plugin roles from the thing's side only). An answer only
+ * thing's own rows as the first step; opened through X below L, None where the thing's own rows hold a None of the
+ * caller's parties and nothing passes it on L's side, or where the caller has no role at X, else the higher of
+ * Participant capped role at X and the role on L's side (plugin roles from the thing's side only). An answer only
  * with at least one tick (decision 146).
  */
 export function answerFrom(
@@ -337,7 +338,11 @@ export function answerFrom(
 	let held = home;
 	if (place.at !== workspace) {
 		const there = roleAtPlace(all, caller, workspace);
-		if (there.role === "none") held = NONE;
+		const { own, groups } = partiesOf(all, caller);
+		const noneOnThing = all.roles.some(
+			(r) => r.at === thing && r.role === "none" && [own, ...groups].includes(r.party),
+		);
+		if ((noneOnThing && home.role === "none") || there.role === "none") held = NONE;
 		else {
 			const capped = rank(there.role) > rank("participant") ? "participant" : there.role;
 			held = { role: rank(home.role) > rank(capped) ? home.role : capped, extras: home.extras };

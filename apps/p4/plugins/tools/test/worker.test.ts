@@ -126,7 +126,7 @@ describe("the coding tools' harness part", () => {
 	it("refuses every call once the agent is no longer let in on the thing, whose last grant it keeps", async () => {
 		const tools = await n.thingIn(n.pi);
 		await giving([tools], async (part, ctx, [held]) => {
-			// Hidden in the session (a row on a thing from above can't take a party present here out of it, rule (c)):
+			// Hidden in the session (the agents' None row on it would take them out too):
 			// the grant the denied reference keeps (its last state) still has Write.
 			await n.things.setSwitch({ workspace: s1, item: { kind: "thing", thing: tools }, shown: false }, context);
 			await until(held!.ref.state, (state) => state.kind === "failed", within("the agent denied", ctx));

@@ -2,7 +2,8 @@
 // role row at P walks again only the holders of its party at and below P, each told only when its rung changed (the
 // cost counted: `WORLD_ROLE_WALKS`); Private stops rows from above but an Admin's; a row for a session's agents
 // outside their session makes the session Private in the same commit (the setup agent's case); a session's agents
-// hold a workspace's things list by their own rung, as a person does; a quiet place (nothing from above shown) hides
+// hold a workspace's things list by their own rung, as a person does; a None row on a thing takes its party out from
+// every side, through a place below too (an Admin row from above still passes it); a quiet place (nothing from above shown) hides
 // every thing from above, override kinds' too, and a hidden override thing may be shown again, the nearest shown one in
 // effect (D898 addenda 7, 9). Who wins' own table: `role-at.test.ts`; rule (c): `thing-rung.test.ts`; the share list
 // and the management listing: `list-objects.test.ts`; inert paths: `presence-paths.test.ts`.
@@ -196,6 +197,34 @@ describe("through the store", () => {
 			(await listed(worker, session)).map(({ thing }) => thing),
 			[above, here],
 		);
+	});
+
+	it("takes a party out of a thing by a None row on it, at its place and through a place below; an Admin passes", async () => {
+		await open();
+		const p = await plain(pi, "P");
+		const s = await plain(p, "S");
+		const person = await store.createPerson({ name: "Kim", madeBy: BY }, context);
+		const kim: Party = { kind: "person", person };
+		const asKim: P4Principal = { kind: "person", person, name: "Kim" };
+		const group = await store.makeGroup({ name: "G", managedBy: { kind: "people" } }, context);
+		await store.addToGroup({ group, person, source: BY }, context);
+		const notebook = await make(p, "N");
+		const other = await make(p, "Other");
+		const things = async (at: WorkspaceId) => (await listed(asKim, at)).map(({ thing }) => thing).sort();
+		await role(p, kim, "editor");
+		assert.deepEqual([await things(p), await things(s)], [[notebook, other].sort(), [notebook, other].sort()]);
+		// Her None row on N: out at P, and through S too (where her Editor gives Participant on things from above).
+		await role(p, kim, "none", notebook);
+		assert.deepEqual([await things(p), await things(s)], [[other], [other]]);
+		// An Admin row from above passes it.
+		await role(pi, kim, "admin");
+		assert.ok((await things(s)).includes(notebook));
+		// A group's None on N, Kim present only through that group: out from every side too.
+		for (const at of [pi, p]) await store.unsetRole({ workspace: at, party: kim }, context);
+		await store.unsetRole({ workspace: p, party: kim, thing: notebook }, context);
+		await role(p, { kind: "group", group }, "editor");
+		await role(p, { kind: "group", group }, "none", notebook);
+		assert.deepEqual([await things(p), await things(s)], [[other], [other]]);
 	});
 
 	it("hides every thing from above in a quiet place, override kinds' too; a shown one applies, the nearest shown", async () => {

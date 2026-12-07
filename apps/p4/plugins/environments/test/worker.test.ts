@@ -255,7 +255,7 @@ describe("the environment", () => {
 			NOWHERE,
 			async (part, ctx, held) => {
 				assert.equal((await part.env!(at(device, "/tmp"), ctx))?.cwd, "/tmp");
-				// Hidden in the session: no longer available there (a row on it from above can't take the agents out).
+				// Hidden in the session: no longer available there (the agents' None row on it would do it too).
 				await n.things.setSwitch({ workspace: s1, item: { kind: "thing", thing: device }, shown: false }, context);
 				await until(held[0]!.ref.state, (state) => state.kind !== "live", within("Work taken back", ctx));
 				assert.equal(await part.env!(at(device, "/tmp"), ctx), undefined, "no environment once Work is taken back");

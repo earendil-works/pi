@@ -168,7 +168,7 @@ describe("the project kind", () => {
 		const ann = await s.n.person("Ann");
 		const person = { kind: "person", person: ann.person } as const;
 		const machine = await device();
-		// Hidden in Coding: the machine isn't there for her (a row on it from above couldn't take her Use: rule (c)).
+		// Hidden in Coding: the machine isn't there for her (her None row on it would do it too).
 		await s.n.things.setSwitch({ workspace: coding, item: { kind: "thing", thing: machine }, shown: false }, context);
 		// Refused at once by the machine rule (not only by the commit's requirement).
 		await refused(make(Project.name, coding, "p3", { folder: "/p3" }, person), "forbidden", "notHere");
