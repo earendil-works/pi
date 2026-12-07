@@ -320,7 +320,7 @@ describe("removing, hiding, renaming", () => {
 		assert.deepEqual([line?.name, line?.showsThings], ["Team B", false]);
 	});
 
-	// Hiding (things-decisions 227): an override thing from above is never hidden by itself (that would bring back the
+	// Hiding (things-decisions 228): an override thing from above is never hidden by itself (that would bring back the
 	// one above), but in a quiet place one may be shown again (among the shown ones the nearest applies).
 	it("refuses hiding an override thing from above, and allows showing one", async () => {
 		const team = await plain(pi, "Team");

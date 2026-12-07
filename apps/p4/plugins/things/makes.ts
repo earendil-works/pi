@@ -1,4 +1,4 @@
-// What a caller may make in a workspace (target §8, `makes`; things-decisions 168, 228): every registered thing kind
+// What a caller may make in a workspace (target §8, `makes`; things-decisions 168, 229): every registered thing kind
 // and workspace kind whose `make` the caller's rung there reaches (`make.atLeast`, for people or for agents) and whose
 // `make.for` covers the caller; never a kind without `make` (only its plugin makes it: a seeded kind, Pi, Coding), a
 // workspace kind in a workspace that holds none (a leaf, or one whose kind no plugin registers), an `override` kind

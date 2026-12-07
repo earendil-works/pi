@@ -80,7 +80,7 @@ first apply; a release records none, its code changes by an upgrade).
   mentions stored in an input and expanded for the agent at send, people and agents as the first type); `notes` (the
   model kind); `tools` (the coding tools: read, write, edit, bash);
   `prompt` (instructions: a text people write that reaches the agents' prompt; AGENTS.md files: `AGENTS.md` files from
-  the server's and the session's machine in the agents' prompt, by three switches, one fixed in Pi);
+  the server's and the session's machine in the agents' prompt, by three switches, one seeded in Pi);
   `environments` (the machine interface, This device, the machine rule, the keeper of machine connections); `providers`
   (the model provider interface and its kinds); `secrets` (encrypted values, startup recovery and the fixed file key
   custodian); `backup` (backup targets, uploads, restore);

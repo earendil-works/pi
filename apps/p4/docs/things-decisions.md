@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API ([`target-api.md`](target-api.md)), items 1 to 228, newest last, with who decided
+The decisions behind the target API ([`target-api.md`](target-api.md)), items 1 to 229, newest last, with who decided
 and why. Later items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items marked
 RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. References to
 review notes and scratch files of the time are kept as names only; those files are not in the repo.
@@ -2522,9 +2522,45 @@ builds it.
      The noun stays the plugin's name or what the tool works on, and the tool's code-mode namespace. The coding tools
      keep Durable's names (`read`, `write`, `edit`, `bash`).
 
+## The prompt plugin's AGENTS.md files built (ERNDL-1529, 2026-12-07)
+
+227. DECIDED (David, 2026-12-07; Mario's and Armin's input on Discord for the switches and the two global files; Mario
+     reviews it on main; built with [ERNDL-1529 Prompt: AGENTS.md](https://linear.app/earendil/issue/ERNDL-1529)):
+     **the `AGENTS.md` files at the session's location reach the agent's prompt through a thing from above with three
+     switches.** Builds 14's "AGENTS.md from the location".
+     - **A thing, not always on (14):** `p4.prompt.agents-files` ("AGENTS.md files", `AgentsFilesKind`), the prompt
+       plugin's (`plugins/prompt`). The plugin's `one`, fixed in Pi (Mario: hidden or overridden in nested workspaces);
+       not removable: off is a switch, or the agents' Read unticked, in Pi or below.
+     - **Three switches, one thing** (Mario: "use global agents.md on the server machine, use global agents.md on
+       remote machine, use cwd agents.md"; Armin preferred separate pieces; David chose the switches): `serverGlobal`,
+       `machineGlobal`, `workingFolder`, all on by default. A turn is saved at once (`set` of some switches, the others
+       staying).
+     - **Overriding:** stacking `nearest`, as the coding tools: a nearer thing replaces Pi's for its subtree; `makers:
+       "people"` for those. "Override here" opens the make step prefilled from the nearest one above (all on where none
+       applies).
+     - **Ticks:** Read for people and agents (people see the switches, agents get the files), Edit for people (Read and
+       `set`). Defaults: Everyone here Read, agents Read.
+     - **Two global files** (Armin and Mario): the server's, read by the worker on its own machine; the hands', read
+       through the request's environment (`absolutePath("~…")` resolves on that machine). The hands' file is read only
+       when the hands are another machine: on This device it is the server's file, and `serverGlobal` alone decides.
+     - **Global files at `~/.pi/p4/AGENTS.md`, temporary:** no tool shares a global location (`~/.codex`,
+       `~/.config/opencode`, `~/.pi/agent`, ...), so p4 has its own. To move when p4 moves to XDG
+       ([ERNDL-1538](https://linear.app/earendil/issue/ERNDL-1538)), to what that issue decides.
+     - **The walk and the names:** from `/` down to the working folder, as pi; in each folder `AGENTS.override.md`, else
+       `AGENTS.md` (the override is Codex's and pi's, not the AGENTS.md spec's); no `CLAUDE.md`. A name that can't be
+       read gives way to the next; an empty file gives its folder nothing; a byte-order mark is dropped; a folder
+       reached twice on one machine is read once.
+     - **Format:** pi's `project_context` exactly: the line "Project-specific instructions and guidelines:", then each
+       file as `<project_instructions path="…">…</project_instructions>` (`path` not escaped, as pi), globals first,
+       nearest last; nothing said about precedence. No size limits, as pi.
+     - **Subagents:** the same rule from their own folder, once subagents exist
+       ([ERNDL-1266](https://linear.app/earendil/issue/ERNDL-1266)).
+     - **Read at every request, to revisit:** an edited file reaches the next request, but over remote hands every
+       request reads one file per folder level up to `/`; pi loads once per session (and on `/reload`).
+
 ## Roles and making (ERNDL-1503, 2026-12-06, planned)
 
-227. DECIDED (Mario, 2026-12-03 to 06, in the roles play-through; [ERNDL-1503 Everything in a project isn't everything
+228. DECIDED (Mario, 2026-12-03 to 06, in the roles play-through; [ERNDL-1503 Everything in a project isn't everything
      in its sessions](https://linear.app/earendil/issue/ERNDL-1503); target §1, §8, §10, §11, §14, §18; planned until
      the roles and making build lands): **roles replace per-thing tick rows as what people set.**
      - **Problem:** giving group G every workspace tick at project P gave G nothing in P's sessions: workspace ticks
@@ -2551,7 +2587,7 @@ builds it.
        `override` kind can't be hidden by itself ("different here" is Override here, a make), while a quiet place
        hides it with everything from above and showing a chosen one brings it back, the nearest shown applying (Mario,
        2026-12-06 late); instructions and skills add up (`override: false`), instructions at most one per place
-       (`onePerPlace`, item 228); an agent's lists mark which override applies (`inEffect`, `overrides`); an agent may
+       (`onePerPlace`, item 229); an agent's lists mark which override applies (`inEffect`, `overrides`); an agent may
        `request` at places above its session. One function of the things layer. "Fixed below" (a place fixing a thing for everything below it) is postponed.
      - **Linking is dropped** (Mario, 2026-12-06): every thing lives in one place; it is here or from above, never both.
        Gone: link and unlink, `linkable`, the linkable list, per-link answers, presence through several links, "the last
@@ -2602,7 +2638,9 @@ builds it.
        with linking dropped, every item about linking a thing into several places (unlinking and its last link, 104;
        `linkThing`'s checks, 178; Link as a workspace tick, 148: now Move) and 18's export of a thing linked in several
        workspaces; 225's default ticks for instructions and its people-only Edit (instructions now: Read for all at
-       Viewer, Edit and make at `{ people: editor, agents: admin }`, one per place: `onePerPlace`, item 228).
+       Viewer, Edit and make at `{ people: editor, agents: admin }`, one per place: `onePerPlace`, item 229); 227's
+       makers, default ticks and people-only Edit for AGENTS.md files (now: Read for all at Viewer, Edit and Override
+       here at `{ people: editor, agents: admin }`, the plugin's one seeded in Pi, `override`).
      - **Left standing, read with roles:** 146's "a member no tick gives is there for everyone let in" (let in: a rung
        that gives at least one tick on the thing); 162's workspace-managed group usable only in its subtree, its
        members changed by Share holders of the managing workspace; 173's internal ticks; 182's sources; 186's and
@@ -2612,7 +2650,7 @@ builds it.
      - **No migrations** (Mario, 2026-12-06: "too big of a change"): the access tables change in place; the landing
        deploys with fresh data.
 
-228. DECIDED (Mario, 2026-12-05 to 07; ERNDL-1503; target §3, §8, §18, §19, §21): **making.**
+229. DECIDED (Mario, 2026-12-05 to 07; ERNDL-1503; target §3, §8, §18, §19, §21): **making.**
      - **Who may make:** `make: { atLeast, for? }` on the kind (people and agents with that rung at the place, or one
        rung each, `{ people, agents }`; `for:
        "people"`: a person signs in, an agent asks with `thing__request`); no `make`: only its plugin makes it. Replaces

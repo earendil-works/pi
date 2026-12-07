@@ -223,7 +223,7 @@ describe("hidden things and the management listing", () => {
 		return seen;
 	};
 
-	// Every listed thing opens (things-decisions 227): a row only for a thing its reader opens: let in, or managed
+	// Every listed thing opens (things-decisions 228): a row only for a thing its reader opens: let in, or managed
 	// there (Move, Hide, Share).
 	it("lists a thing let in; a bare row for a Move holder of one living here; neither: no row", async () => {
 		const team = await plain(pi, "Team");
