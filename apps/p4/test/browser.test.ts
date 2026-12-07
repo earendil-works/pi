@@ -2,15 +2,32 @@
 // probe (`test/plugins/page-probe/`): `openPage` signs the page in (the page shows its root, not "Signed out"); size
 // and colour scheme reach the page; a wheel turn scrolls at each corner of the viewport (the window holds it); click
 // and type are real input; Back, Forward and reload step through the history as the browser's buttons do; a screenshot
-// is written; the page's errors are kept; the close ends browser and server.
+// is written; the page's errors are kept; the close ends browser and server. The process's Chromium (ERNDL-1587): two
+// pages at once share no cookies or storage and both have focus; a closed page's context is gone and the next page
+// works; one Chromium serves a process's pages, a new one starts once it died, and each one's profile is removed by the
+// file's end (`test/process-chromium/`, run as a test file of its own).
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
-import { stat } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, openPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import {
+	BROWSER_SKIP,
+	Browser,
+	DESKTOP,
+	ids,
+	type OpenedPage,
+	openPage,
+	PHONE,
+	SHOTS,
+} from "@earendil-works/p4/v1/testing";
 import { eventually } from "./until.ts";
 
 const PROBE = "test/plugins/page-probe";
@@ -111,5 +128,119 @@ describe("the browser driver", { skip: BROWSER_SKIP }, () => {
 			);
 			assert.deepEqual(server.errors, [], "the server reported nothing");
 		});
+	});
+});
+
+/** `env` without the variable that makes a process a test file of this one's runner. */
+function withoutRunner(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+	const { NODE_TEST_CONTEXT: _, ...rest } = env;
+	return rest;
+}
+
+/** What `Target.getTargetInfo` says of a page: its browser context. */
+type TargetInfo = { readonly targetInfo: { readonly targetId: string; readonly browserContextId: string } };
+
+describe("the process's Chromium", { skip: BROWSER_SKIP }, () => {
+	/** A page with an input, served on the loopback: one origin for both pages. */
+	async function served<T>(fn: (origin: string) => Promise<T>): Promise<T> {
+		const server = createServer((_request, response) => {
+			response.setHeader("content-type", "text/html");
+			response.end("<!doctype html><input id=field>");
+		});
+		server.listen(0, "127.0.0.1");
+		await once(server, "listening");
+		try {
+			return await fn(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+		} finally {
+			server.close();
+		}
+	}
+
+	it("gives two pages at once no cookie or storage of the other's, and both the focus", async () => {
+		await served(async (origin) => {
+			const [a, b] = await Promise.all([Browser.start(), Browser.start()]);
+			try {
+				await Promise.all([a.open(`${origin}/`), b.open(`${origin}/`)]);
+				await a.evaluate(
+					`localStorage.setItem("who", "a"); sessionStorage.setItem("who", "a"); document.cookie = "who=a"`,
+				);
+				assert.deepEqual(
+					await b.evaluate(`[localStorage.getItem("who"), sessionStorage.getItem("who"), document.cookie]`),
+					[null, null, ""],
+				);
+				for (const page of [a, b]) {
+					await page.click("#field");
+					assert.equal(await page.evaluate("document.hasFocus() && document.activeElement.id === 'field'"), true);
+				}
+				const contexts = await Promise.all(
+					[a, b].map(async (page) => ((await page.call("Target.getTargetInfo")) as TargetInfo).targetInfo),
+				);
+				assert.notEqual(contexts[0]!.browserContextId, contexts[1]!.browserContextId);
+			} finally {
+				await a.close();
+				await b.close();
+			}
+		});
+	});
+
+	it("disposes a closed page's context; the next page works", async () => {
+		const a = await Browser.start();
+		const { browserContextId } = ((await a.call("Target.getTargetInfo")) as TargetInfo).targetInfo;
+		await a.close();
+		const b = await Browser.start();
+		try {
+			const { targetInfos } = (await b.call("Target.getTargets")) as {
+				readonly targetInfos: readonly { readonly browserContextId: string }[];
+			};
+			assert.equal(targetInfos.filter((info) => info.browserContextId === browserContextId).length, 0);
+			assert.equal(await b.evaluate("1 + 1"), 2);
+		} finally {
+			await b.close();
+		}
+	});
+
+	it("is one per test process, started again once it died, each one's profile removed by the file's end", async () => {
+		const dir = await mkdtemp(join(tmpdir(), "p4-process-chromium-"));
+		try {
+			const launches = join(dir, "launches");
+			const run = spawn(
+				process.execPath,
+				[
+					"--conditions=source",
+					"--disable-warning=ExperimentalWarning",
+					"--test",
+					"--test-timeout=120000",
+					"--test-force-exit",
+					"test/process-chromium/pages.ts",
+				],
+				{
+					// A test run of its own: not a child reporting to this file's runner (`NODE_TEST_CONTEXT` left out).
+					env: {
+						...withoutRunner(process.env),
+						CHROMIUM_BIN: join(import.meta.dirname, "process-chromium", "chromium.sh"),
+						P4_REAL_CHROMIUM: process.env.CHROMIUM_BIN,
+						P4_CHROMIUM_LAUNCHES: launches,
+					},
+					stdio: ["ignore", "pipe", "pipe"],
+				},
+			);
+			let output = "";
+			const keep = (chunk: Buffer) => {
+				output += chunk;
+			};
+			run.stdout.on("data", keep);
+			run.stderr.on("data", keep);
+			const [code] = await once(run, "exit");
+			assert.equal(code, 0, output);
+			const lines = (await readFile(launches, "utf8")).trim().split("\n");
+			assert.equal(lines.length, 2, "one Chromium, and one after it died");
+			for (const line of lines) {
+				const profile = /--user-data-dir=(\S+)/.exec(line)?.[1];
+				assert.ok(profile !== undefined, line);
+				await assert.rejects(stat(profile), { code: "ENOENT" }, `the profile ${profile} is removed`);
+			}
+		} finally {
+			await rm(dir, { recursive: true, force: true });
+		}
 	});
 });

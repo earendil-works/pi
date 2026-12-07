@@ -405,7 +405,12 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				const copy = '[data-transcript-answer="final"] [aria-label="Copy answer"]';
 				await w.shows(copy);
 				await w.shows("[data-composer] [data-message]");
+				// The page's browser context's: without one, the grant goes to Chromium's default context.
+				const { targetInfo } = (await b.call("Target.getTargetInfo")) as {
+					readonly targetInfo: { readonly browserContextId: string };
+				};
 				await b.call("Browser.grantPermissions", {
+					browserContextId: targetInfo.browserContextId,
 					origin: new URL(await b.evaluate<string>("location.href")).origin,
 					permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"],
 				});

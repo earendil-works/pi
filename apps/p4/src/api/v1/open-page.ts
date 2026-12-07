@@ -1,7 +1,8 @@
 // A page test's start (`/v1/testing`): a test server with the plugins under test, a browser signed in there as one
-// person, sized to a viewport. Each page test stands alone: its own server, its own browser, closed together however
-// the test ends. The page signs in as p4's page does, by a sign-in token in its `localStorage` (no cookie), so the
-// token is a real sign-in of the sign-in plugin: the page's own check (`/_p4/signed-in`) and its link accept it.
+// person, sized to a viewport. Each page test stands alone: its own server, its own browser context (in the test
+// process's Chromium), closed together however the test ends. The page signs in as p4's page does, by a sign-in token
+// in its `localStorage` (no cookie), so the token is a real sign-in of the sign-in plugin: the page's own check
+// (`/_p4/signed-in`) and its link accept it.
 
 import type { Context } from "@earendil-works/chord/context";
 import { type P4Principal, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";

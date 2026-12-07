@@ -208,6 +208,13 @@ afterEach(() => n.close());
   visible and on top), `type(selector, text)` (inserts text, no key events), `settled`, `evaluate`, `back`/`history()`;
   it keeps `console`, `errors`. `back` returns before the navigation lands: wait with `at`. A `wait` expression
   that throws counts as "not yet".
+- **One Chromium per test process** (ERNDL-1587): each `Browser` (an `openPage`'s too) is a page in a browser context
+  and window of its own in the process's Chromium, so cookies, storage, cache and permissions are the page's alone, and
+  each page emulates focus. The Chromium starts at the first page, again once it died, and closes when the file's tests
+  end. A DevTools call that acts on the whole browser names the page's context: `Browser.grantPermissions` takes its
+  `browserContextId` (`Target.getTargetInfo` on the page answers it; without one the grant goes to Chromium's default
+  context), and `Target.getTargets` lists every page of the process (filter by `browserContextId`,
+  `plugins/chrome/test/chrome-page.ts` `openPages`).
 - **Every look:** `PHONE`, `DESKTOP`, light and dark; each case ends with `page.browser.errors` and
   `page.server.errors` empty. `onEveryPage` runs a component on its probe without the chrome;
   an app loops over `LOOKS` (`page-world.ts:387`) with `openPage`.
