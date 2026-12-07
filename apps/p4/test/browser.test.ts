@@ -1,7 +1,8 @@
 // The browser driver (`src/api/v1/browser.ts`) and a page test's start (`src/api/v1/open-page.ts`), on the test page
 // probe (`test/plugins/page-probe/`): `openPage` signs the page in (the page shows its root, not "Signed out"); size
-// and colour scheme reach the page; click and type are real input; Back, Forward and reload step through the history
-// as the browser's buttons do; a screenshot is written; the page's errors are kept; the close ends browser and server.
+// and colour scheme reach the page; a wheel turn scrolls at each corner of the viewport (the window holds it); click
+// and type are real input; Back, Forward and reload step through the history as the browser's buttons do; a screenshot
+// is written; the page's errors are kept; the close ends browser and server.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -39,6 +40,40 @@ describe("the browser driver", { skip: BROWSER_SKIP }, () => {
 			assert.equal(await browser.evaluate("matchMedia('(prefers-color-scheme: dark)').matches"), true);
 		});
 	});
+
+	// A window smaller than the emulated viewport drops the scrolling of input outside its real page area: a wheel turn
+	// low on a desktop page did nothing (Super Admin's session tab test).
+	for (const viewport of [DESKTOP, PHONE]) {
+		it(`scrolls with a wheel turn at each corner of the viewport (${viewport.phone ? "phone" : "desktop"})`, async () => {
+			await probing({ viewport }, async ({ browser, open }) => {
+				await open("/w/pi");
+				await browser.wait(`document.querySelector("[data-probe]") !== null`);
+				await browser.evaluate(`(() => {
+					const scroller = document.createElement("div");
+					scroller.id = "corners";
+					scroller.style.cssText = "position: fixed; inset: 0; overflow: auto; z-index: 1; background: white";
+					const content = document.createElement("div");
+					content.style.blockSize = "400vh";
+					scroller.append(content);
+					document.body.append(scroller);
+					// Drawn before the first turn: a wheel turn scrolls what the last frame drew.
+					return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))));
+				})()`);
+				const inset = 4;
+				const corners = [
+					[inset, inset],
+					[viewport.width - inset, inset],
+					[inset, viewport.height - inset],
+					[viewport.width - inset, viewport.height - inset],
+				];
+				for (const [x, y] of corners) {
+					const before = await browser.evaluate<number>(`document.getElementById("corners").scrollTop`);
+					await browser.call("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: 0, deltaY: 100 });
+					await browser.wait(`document.getElementById("corners").scrollTop > ${before}`);
+				}
+			});
+		});
+	}
 
 	it("clicks and types as input events; Back, Forward and reload step through the history", async () => {
 		await probing({}, async ({ browser, open, origin }) => {

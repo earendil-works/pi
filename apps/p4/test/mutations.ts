@@ -298,6 +298,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/signed-out-page-scripts.test.ts"],
 		fails: "b ran after a removed itself and threw",
 	},
+	{
+		rule: "ERNDL-1186: a page test's window holds the emulated viewport, so input reaches all of it",
+		file: "src/api/v1/browser.ts",
+		find: "bounds: { width: viewport.width + this.#bars.width, height: viewport.height + this.#bars.height },",
+		replace: "bounds: { width: 780, height: 580 },",
+		tests: ["test/browser.test.ts"],
+		fails: 'document.getElementById("corners").scrollTop >',
+	},
 ];
 
 await mutate(MUTATIONS);
