@@ -2,7 +2,7 @@ import { once } from "node:events";
 import { createServer, type RequestListener, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { AuthContext, AuthPrompt, ModelsPublication, ModelsStoreEntry } from "@earendil-works/pi-ai";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createEventBus } from "../src/core/event-bus.ts";
 import { createExtensionRuntime, loadExtensionFromFactory } from "../src/core/extensions/loader.ts";
 import { LlamaClient, type LlamaProgress, normalizeLlamaServerUrl } from "../src/extensions/llama/client.ts";
@@ -27,6 +27,7 @@ function json(response: ServerResponse, value: unknown): void {
 }
 
 afterEach(async () => {
+	vi.unstubAllEnvs();
 	await Promise.all(
 		servers.splice(0).map(
 			(server) =>
@@ -683,6 +684,43 @@ describe("llama.cpp extension", () => {
 		});
 
 		expect(controller.provider.getModels()).toEqual([]);
+	});
+
+	// #12096: with only LLAMA_BASE_URL set, the catalog stayed empty until /llama ran
+	it("refreshes the catalog from LLAMA_BASE_URL and LLAMA_API_KEY without a stored credential", async () => {
+		const { url } = await listen((request, response) => {
+			expect(request.headers.authorization).toBe("Bearer env-secret");
+			if (request.url === "/models") {
+				json(response, { data: [{ id: "loaded", status: { value: "loaded" }, meta: { n_ctx: 32768 } }] });
+				return;
+			}
+			if (request.url === "/props?model=loaded&autoload=false") {
+				json(response, {});
+				return;
+			}
+			response.writeHead(404).end();
+		});
+		vi.stubEnv("LLAMA_BASE_URL", `${url}/v1`);
+		vi.stubEnv("LLAMA_API_KEY", "env-secret");
+
+		let persisted: ModelsStoreEntry | null | undefined;
+		const controller = createLlamaProvider();
+		await controller.provider.refreshModels?.({
+			credential: undefined,
+			stored: undefined,
+			publish: async (publication) => {
+				persisted = publication.persist;
+				publication.update?.();
+				return true;
+			},
+			allowNetwork: true,
+			signal: new AbortController().signal,
+		});
+
+		expect(controller.provider.getModels()).toEqual([
+			expect.objectContaining({ id: "loaded", baseUrl: `${url}/v1`, contextWindow: 32768 }),
+		]);
+		expect(persisted?.models.map((model) => model.id)).toEqual(["loaded", "loaded"]);
 	});
 
 	it("stays dormant until configured and stores URL plus optional key", async () => {
