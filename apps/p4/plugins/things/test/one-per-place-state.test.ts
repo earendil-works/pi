@@ -24,6 +24,7 @@ function row(thing: string, from: string | null, hidden = false, kind: KindName 
 		available: true,
 		letIn: true,
 		fixed: false,
+		shares: false,
 	};
 }
 

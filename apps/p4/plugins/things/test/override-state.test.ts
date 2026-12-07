@@ -28,6 +28,7 @@ function row(thing: string, from: string | null, extra: Partial<ThingListRow> = 
 		available: true,
 		letIn: true,
 		fixed: false,
+		shares: false,
 		...extra,
 	} satisfies ThingListRow;
 }

@@ -120,6 +120,7 @@ function defaults(thing: string, from: string | null, hidden = false): ThingList
 		available: true,
 		letIn: true,
 		fixed: from === "pi",
+		shares: false,
 	};
 }
 

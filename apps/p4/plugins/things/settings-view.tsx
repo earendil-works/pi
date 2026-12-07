@@ -21,8 +21,8 @@ import {
 import {
 	type Context,
 	type KindName,
-	type OpensWith,
 	type ManagedRow,
+	type OpensWith,
 	type ThingId,
 	type WithTicks,
 	type Workspace,
@@ -54,8 +54,8 @@ import {
 import { type ReactNode, useState } from "react";
 import { ActionError } from "./action-error.tsx";
 import { useDialog } from "./dialog.ts";
-import { OpensWithChoice, viewOpensWith } from "./opens-with-choice.tsx";
 import { ThingKindsView } from "./kinds-view.ts";
+import { OpensWithChoice, viewOpensWith } from "./opens-with-choice.tsx";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { RenameField } from "./rename-field.tsx";
