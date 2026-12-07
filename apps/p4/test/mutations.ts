@@ -338,6 +338,15 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/command.test.ts"],
 		fails: "the supervisor says the server restarts",
 	},
+	{
+		rule: "a mounted token follows `Components` live: an override applied, then removed",
+		file: "src/api/v1/web.ts",
+		find: "return components?.get(token.name)?.value.component as ComponentType<Props> | undefined;",
+		replace:
+			"const kept = ((globalThis as { kept?: Map<string, unknown> }).kept ??= new Map());\n\tif (!kept.has(token.name) && components?.has(token.name)) kept.set(token.name, components.get(token.name)!.value.component);\n\treturn kept.get(token.name) as ComponentType<Props> | undefined;",
+		tests: ["test/web.test.ts"],
+		fails: `document.querySelector("[data-placed]")?.textContent === "placed z"`,
+	},
 ];
 
 await mutate(MUTATIONS);

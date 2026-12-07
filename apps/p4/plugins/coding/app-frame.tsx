@@ -3,7 +3,8 @@
 // first, and a pick inside it navigates while it is open, which takes the sheet's history entry. At the app's start on
 // a phone the rail is the main area itself (no history entry), so the person starts with the sessions in view, under
 // a header with the start's own actions (Coding's gear). Every main-area header starts with `RailButton`, the ☰
-// (nothing on a desktop). Widening the viewport with the drawer open closes it.
+// (nothing on a desktop). Widening the viewport with the drawer open closes it. The main area keeps its place in the
+// tree across both forms, so what it shows (a session's frame, its side pane) stays mounted when the viewport crosses.
 
 import { Drawer, IconButton } from "@earendil-works/elanor-react";
 import { MenuIcon, useMessages, useNarrowViewport, useSheet } from "@earendil-works/p4/v1/web";
@@ -38,16 +39,7 @@ export function AppFrame({
 	useEffect(() => {
 		if (!narrow && drawerOpen) sheet.close();
 	}, [narrow, drawerOpen, sheet]);
-	if (!narrow)
-		return (
-			<div className={styles.app} data-coding-app="desktop">
-				<aside aria-label={t("rail")} className={styles.sidebar} data-coding-sidebar="">
-					{rail}
-				</aside>
-				<main className={styles.main}>{children}</main>
-			</div>
-		);
-	if (start)
+	if (narrow && start)
 		return (
 			<div className={styles.app} data-coding-app="phone">
 				<main className={styles.main} data-coding-rail-main="">
@@ -59,12 +51,19 @@ export function AppFrame({
 				</main>
 			</div>
 		);
+	// One tree for both forms, the main area at the same place in it: a viewport crossing the phone's width keeps what
+	// the main area shows mounted (a session's frame and its side pane's sheet, which moves to the desktop's pane).
 	return (
-		<div className={styles.app} data-coding-app="phone">
-			<RailOpener.Provider value={() => sheet.open("rail")}>
+		<div className={styles.app} data-coding-app={narrow ? "phone" : "desktop"}>
+			{narrow ? null : (
+				<aside aria-label={t("rail")} className={styles.sidebar} data-coding-sidebar="">
+					{rail}
+				</aside>
+			)}
+			<RailOpener.Provider value={narrow ? () => sheet.open("rail") : undefined}>
 				<main className={styles.main}>{children}</main>
 			</RailOpener.Provider>
-			{drawerOpen ? (
+			{narrow && drawerOpen ? (
 				<Drawer.Root onOpenChange={(open) => (open ? undefined : sheet.close())} open swipeDirection="left">
 					<Drawer.Portal>
 						<Drawer.Backdrop />

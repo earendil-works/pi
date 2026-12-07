@@ -1,10 +1,13 @@
 // The transcript plugin's contract for web facets (target §18, §19; `/v1/web` re-exports it): the page components'
 // tokens (`Transcript`, the rows only; `SessionComposer`, the composer wired to send and stop; `Composer`, the field),
-// so an app swaps each alone; and the transcript's two extension points: entry renderers (`entryRenderer`, another
+// so an app swaps each alone; the transcript's two extension points: entry renderers (`entryRenderer`, another
 // plugin's entry kind drawn by its own component, its data typed by Durable's `defineEntry`, never checked) and tool
-// cards (`toolCard`, a tool's card, with the call's types the card reads). One entry per entry kind and per tool name:
-// the first by plugin name wins, a second is reported. Tokens, types and registrations only: the base bundle carries
-// this file; the components behind the tokens are the transcript plugin's web facet's (`web.tsx`).
+// cards (`toolCard`, a tool's card, with the call's types the card reads), one entry per entry kind and per tool name:
+// the first by plugin name wins, a second is reported; and what any plugin adds to a session view (`SessionParts`:
+// header items and side entries, each side entry with its own piece of the address, made by `sidePart`), with the side
+// pane's opener a session frame provides to what it shows (`useSessionSide`, a tool card's "open beside"). Tokens,
+// types and registrations only (and the few lines by which `sidePart` hosts an entry over its piece): the base bundle
+// carries this file; the components behind the tokens are the transcript plugin's web facet's (`web.tsx`).
 
 import type {
 	Context,
@@ -20,8 +23,15 @@ import type {
 	TableItem,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { type EntryRecord, plugin } from "@earendil-works/p4/v1/web";
-import type { ComponentType, ReactNode, Ref } from "react";
+import {
+	type EntryRecord,
+	type OnPiece,
+	plugin,
+	type RouteShape,
+	useHostedRoute,
+	type ViewRoute,
+} from "@earendil-works/p4/v1/web";
+import { type ComponentType, createContext, createElement, type ReactNode, type Ref, useContext } from "react";
 import { collect } from "../things/collect.ts";
 import { transcriptPlugin } from "./plugin.ts";
 
@@ -280,4 +290,78 @@ export const ToolCards = transcriptPlugin.registry<
 /** Gives tool `tool`'s calls the card `card` in every transcript. */
 export function toolCard(self: FacetSelf, tool: string, card: ToolCard): void {
 	collect(self, ToolCards, [{ tool, card }]);
+}
+
+/** What a header item of `SessionParts` gets: the session it shows in. */
+export type SessionPartProps = { readonly session: SessionId };
+
+/** What a side entry's component gets: the session, and its own piece of the address (after `~side/<part>`). */
+export type SidePartProps<R> = { readonly session: SessionId; readonly route: ViewRoute<R> };
+
+/** What a host renders a side entry with: the session, the entry's piece as segments, and where its moves go. */
+type SideHostProps = { readonly session: SessionId; readonly piece: readonly string[]; readonly onPiece: OnPiece };
+
+/**
+ * One part a plugin adds to a session view, by its preferred placement: an item in its header, or an entry of its side
+ * pane (`title` and `Icon` name it on its toggle and tab). `part` is a name the plugin makes
+ * (`<plugin>Plugin.id(short)`), unique across plugins: the address carries a side entry's. A side entry is made by
+ * `sidePart`: its `component` parses the piece with the entry's own shape and hands the entry the route, so a host
+ * passes segments and never a value.
+ */
+export type SessionPart =
+	| { readonly slot: "header"; readonly part: string; readonly component: ComponentType<SessionPartProps> }
+	| {
+			readonly slot: "side";
+			readonly part: string;
+			readonly title: MessageData;
+			readonly Icon: ComponentType;
+			readonly component: ComponentType<SideHostProps>;
+	  };
+
+/** A side entry as a plugin gives it, its component of route type `R`. */
+type SideEntry<R> = {
+	readonly part: string;
+	readonly title: MessageData;
+	readonly Icon: ComponentType;
+	readonly component: ComponentType<SidePartProps<R>>;
+};
+
+/**
+ * A side entry of `SessionParts`: a component with the shape of its piece, of one route type `R`; with no shape (no
+ * segments of its own), a component whose route's value is `undefined`.
+ */
+export function sidePart<R>(entry: SideEntry<R> & { readonly route: RouteShape<R> }): SessionPart;
+export function sidePart(entry: SideEntry<undefined> & { readonly route?: undefined }): SessionPart;
+export function sidePart<R>(entry: SideEntry<R> & { readonly route?: RouteShape<R> }): SessionPart {
+	const { component: Entry, route: shape } = entry;
+	// The entry's route is parsed here, with its own shape, so its one `R` never leaves this function.
+	const Hosted = ({ session, piece, onPiece }: SideHostProps) =>
+		createElement(Entry, { session, route: useHostedRoute(shape, piece, onPiece) });
+	return { slot: "side", part: entry.part, title: entry.title, Icon: entry.Icon, component: Hosted };
+}
+
+/**
+ * Every plugin's session parts, in plugin order (by plugin name); a `part` contributed twice keeps the first, the
+ * second reported. Each app that shows a session picks from it as it decides: the coding app's session frame shows
+ * every header item after its gear and every side entry in its side pane (one a pane, several tabs).
+ */
+export const SessionParts = transcriptPlugin.registry<readonly SessionPart[], readonly SessionPart[]>("session-parts", {
+	version: 1,
+});
+
+/** What a session frame with a side pane offers what it shows: open side entry `part` at `piece` (its start: none). */
+export type SessionSide = { readonly open: (part: string, piece?: readonly string[]) => void };
+
+/** The side pane's opener of the session frame around a component; none outside one. */
+const SessionSideContext = createContext<SessionSide | undefined>(undefined);
+
+/** Provides a session frame's side pane to what it shows (the frame that draws the pane). */
+export const SessionSideProvider = SessionSideContext.Provider;
+
+/**
+ * The side pane of the session frame around the caller (a tool card's "open beside"): `undefined` outside one, where a
+ * session shows without a side pane (its own view, a Super Admin tab), so the caller offers no opening.
+ */
+export function useSessionSide(): SessionSide | undefined {
+	return useContext(SessionSideContext);
 }

@@ -1,7 +1,9 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the transcript's rules (ERNDL-1267): the rows' identity
 // cache, the live slices notified per key once per frame, the open block's lex, the DOM bound, anchoring by hand, the
 // kept heights' bound, a row leaving the DOM unobserved, following only the reader's input, the end holding only
-// measured room, and rows memoized; who sent a message (ERNDL-1485). `AgentConversation`'s rules (images as references, who sends) are the sessions plugin's.
+// measured room, and rows memoized; who sent a message (ERNDL-1485); the session view's composer only with Send; a
+// side entry's route of one type from the entry to its host, parsed by its own shape. `AgentConversation`'s rules
+// (images as references, who sends) are the sessions plugin's.
 // Run by hand (through `heavy.sh test`; the page rules with `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`), not by `npm
 // test`:   node --conditions=source --disable-warning=ExperimentalWarning plugins/transcript/test/mutations.ts
 
@@ -488,6 +490,37 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: PAGE,
 		fails: "each by a person the transcript does not know",
+	},
+	{
+		rule: "the session's own view mounts a composer only for a reader who may write",
+		file: `${T}/session-view.tsx`,
+		find: "{writes ? <SessionComposer",
+		replace: "{true ? <SessionComposer",
+		tests: [`${T}/test/session-view.test.ts`],
+		fails: `document.querySelector("[data-test-composer]") === null`,
+	},
+	{
+		rule: "a side entry's component reading a route value needs the shape that parses it",
+		file: `${T}/contract.web.ts`,
+		find: "export function sidePart(entry: SideEntry<undefined> & { readonly route?: undefined }): SessionPart;",
+		replace: "export function sidePart(entry: SideEntry<never> & { readonly route?: undefined }): SessionPart;",
+		tests: [`${T}/test/session-parts.test.ts`],
+		types: true,
+	},
+	{
+		rule: "a host gives a side entry its piece's segments, never a route value",
+		file: `${T}/contract.web.ts`,
+		find: "readonly component: ComponentType<SideHostProps>;",
+		replace: "readonly component: ComponentType<SideHostProps & { readonly route?: ViewRoute<unknown> }>;",
+		tests: [`${T}/test/session-parts.test.ts`],
+		types: true,
+	},
+	{
+		rule: "a side entry is hosted over its piece with its own shape",
+		file: `${T}/contract.web.ts`,
+		find: "route: useHostedRoute(shape, piece, onPiece)",
+		replace: "route: useHostedRoute(shape, [], onPiece)",
+		tests: [`${T}/test/session-parts.test.ts`],
 	},
 ];
 

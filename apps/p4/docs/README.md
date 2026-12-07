@@ -100,7 +100,8 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 ### An app
 - **Docs:** core, `page.md`, `apps.md`; about 25k.
 - **Recipes:** "I want an app" (the template), "I want my app's sidebar to stay loaded"; "I want a settings screen per
-  level in my app", "I want a global app (home)" or the coding app's header only when you build that.
+  level in my app", "I want a global app (home)" or "I want a header item or a side pane in a session" only when you
+  build that.
 - **target-api:** §20 up to "Sessions in lists", and "The view"; §21 "Views and apps", "Which app or view draws", "The
   address", "Back, reload, links".
 - **Source:** `plugins/admin/web.tsx` (global) and `admin-route.ts`; `plugins/coding/web.tsx` (anchored),

@@ -4,11 +4,11 @@
 import { defineFacet, Plain, Translations } from "@earendil-works/p4/v1";
 import {
 	appView,
-	CodingSessionParts,
 	GroupIcon,
 	moveOption,
 	personView,
 	pluginTitle,
+	SessionParts,
 	thingPage,
 	workspacePage,
 	workspaceView,
@@ -50,7 +50,7 @@ export default defineFacet((_host, self) => {
 		kinds: [Plain],
 	});
 	appView(self, { app: teamPlugin.app("home"), title: messages.message("home"), Icon: GroupIcon, View: TeamsHome });
-	self.contribute(CodingSessionParts, [{ slot: "header", part: teamPlugin.id("chip"), Item: SessionChip }]);
+	self.contribute(SessionParts, [{ slot: "header", part: teamPlugin.id("chip"), component: SessionChip }]);
 	moveOption(self, opensOnBoard);
 	thingPage(self, MotdKind); // known to the page; the generic Settings shows it
 	self.contribute(Translations, messages.translations);

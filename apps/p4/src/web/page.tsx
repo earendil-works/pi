@@ -26,7 +26,7 @@ import * as BaseUiUseRender from "@base-ui/react/use-render";
 import { startPage } from "@earendil-works/chord/web";
 import * as Elanor from "@earendil-works/elanor-react";
 import * as v1 from "@earendil-works/p4/v1";
-import { type ConnectionState, contribute, defineFacet, keyedEntries, type P4Principal } from "@earendil-works/p4/v1";
+import { type ConnectionState, contribute, defineFacet, type P4Principal } from "@earendil-works/p4/v1";
 import * as v1web from "@earendil-works/p4/v1/web";
 import {
 	Components,
@@ -51,6 +51,7 @@ import {
 	SIGNED_IN_PATH,
 	TOKEN_PROTOCOL,
 } from "../app.ts";
+import { composedComponents } from "./components.ts";
 import { SignedOut } from "./signed-out.tsx";
 import { TooOld } from "./too-old.tsx";
 
@@ -60,7 +61,8 @@ let setConnection: ((state: ConnectionState) => void) | undefined;
 
 /**
  * The base's page facet: `PageRoot` (the first by plugin name; a second is reported), `Components` (each
- * component's first contribution by plugin name) and `PageConnection`, which it contributes itself.
+ * component's declared override, else its first contribution by plugin name: `components.ts`) and `PageConnection`,
+ * which it contributes itself.
  */
 const pageFacet = defineFacet((host) => {
 	host.serve(PageRoot, {
@@ -71,14 +73,7 @@ const pageFacet = defineFacet((host) => {
 			return first?.value;
 		},
 	});
-	host.serve(Components, {
-		compose: (table, { report }) =>
-			keyedEntries(
-				table,
-				(entries) => Object.fromEntries(entries.map((entry) => [entry.token.name, entry])),
-				report,
-			),
-	});
+	host.serve(Components, { compose: (table, { report }) => composedComponents(table, report) });
 	host.serve(PageConnection, { compose: ([first]) => first?.value ?? "connecting" });
 	contribute(host, "p4.page-connection", (self) => {
 		const state = self.writable(connection);

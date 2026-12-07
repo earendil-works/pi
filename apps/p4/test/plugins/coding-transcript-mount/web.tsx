@@ -1,8 +1,8 @@
-// A transcript contributed to the coding app's session parts that reports an answer shown (at 4000) once, as it
-// mounts, so a page test sees the frame mark a session read from a report made in a mount effect.
+// A transcript replacing the transcript plugin's (`Components`, `replaces`) that reports an answer shown (at 4000) once,
+// as it mounts, so a page test sees the frame mark a session read from a report made in a mount effect.
 
 import { defineFacet, epochPlus, NO_TIME } from "@earendil-works/p4/v1";
-import { CodingSessionParts, type TranscriptProps } from "@earendil-works/p4/v1/web";
+import { Components, componentOf, Transcript, type TranscriptProps } from "@earendil-works/p4/v1/web";
 import { useEffect } from "react";
 
 /** The answer time it reports: a test plugin makes its own. */
@@ -16,7 +16,5 @@ function ReportingTranscript({ session, onShown }: TranscriptProps) {
 }
 
 export default defineFacet((_host, self) => {
-	self.contribute(CodingSessionParts, [
-		{ slot: "transcript", part: "test.mount-transcript", Transcript: ReportingTranscript },
-	]);
+	self.contribute(Components, [componentOf(Transcript, ReportingTranscript, { replaces: true })]);
 });

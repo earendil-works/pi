@@ -78,12 +78,15 @@ drawing the page.
 - **Navigate by path, keep the app** ([page.md "The address and openTarget"](page.md#the-address-and-opentarget)).
   A link names the app: `targetPath(ids, target, { kind: "app", app })`. `openTarget` keeps `?app=` while `keepsApp`
   holds (the path still has the root kind; a global app always).
-- **Gears open the app's settings screen.** A workspace's gear is `route.go("settings")`; the screen's "All settings"
+- **Gears open the app's settings screen.** A workspace's gear is `route.go(SETTINGS)` (`SETTINGS`: `{ kind: "settings" }`, the app's tagged piece); the screen's "All settings"
   and a hosted thing's gear open the Settings face with `openTarget(target, { kind: "settings" })`, leaving the app.
 - **Workspaces an app needs come from a starter pass:** `coding/starter.ts` makes a Pi's Coding once and records it,
   so a removed Coding never returns.
 - **Desktop and phone.** From 48rem the rail is a sidebar; below, a left drawer that is a sheet
   ([page.md "Back and history"](page.md#back-and-history)), closed through the sheet when the viewport widens.
+- **A session's side pane** (the coding app's): the side entries of `SessionParts`, their open tab and piece in the
+  app's piece (`~side/<part>/…`); on a phone a sheet whose own entry alone names `~side`, every move inside it a
+  replace (target §20, "The session frame").
 - **No app inside a tab.** A Super Admin tab shows the target's own view. Where an app would draw the target's full
   page (`pickApp` with no face over its path rows), the tab header offers **Open in {app}**, a push, so Back returns to
   the tab (`admin/admin-tabs.tsx`, `useAppOf`).
@@ -149,7 +152,7 @@ function Rail({ root }: { readonly root: WorkspaceId }) {
 </RailTreeProvider>
 ```
 
-**A focus with no view left empty.** The behaviour to match: `coding/coding-app.tsx:89-129` (not its nested
+**A focus with no view left empty.** The behaviour to match: `coding/coding-app.tsx:112-158` (not its nested
 ternaries).
 
 ```tsx
@@ -170,27 +173,29 @@ return <HostedView target={focus} view={pick.shown.entry.view} piece={route.inne
 // wrong: the gear opens the full-page Settings face
 host.openTarget({ kind: "workspace", workspace: level }, { kind: "settings" });
 // right: the level's screen in the app's piece ("All settings" leads to the face)
-route.go("settings");
+route.go(SETTINGS); // { kind: "settings" }
 ```
 
 **A segment that names nothing here.** `~settings` on a thing's address falls back in place:
-`useEffect(() => { if (route.value === "settings") route.replace("main"); }, [route]);`
+`useEffect(() => { if (route.value.kind === "settings") route.replace(MAIN); }, [route]);`
 
 Addresses built from an id and frames not keyed by their target: [page.md "Footguns"](page.md#footguns).
 
 ## Reference code
 
 - Registration: `admin/web.tsx:12-21` (global), `coding/web.tsx:16-30` (anchored, its own registry served by `compose`).
-- `AppProps` dispatch: `coding/coding-app.tsx:36-81` (`root === null` empty state, one provider keyed by root, the
-  main area by focus and path row kind; the fallback for other targets follows at `:89-129`).
-- Route shapes: `coding/app-route.ts:8-20`; `admin/admin-route.ts:21-96` (tagged piece, `parse` as trust boundary),
+- `AppProps` dispatch: `coding/coding-app.tsx:37-110` (`root === null` empty state, one provider keyed by root, the
+  main area by focus and path row kind; the fallback for other targets follows at `:112-158`).
+- Route shapes: `coding/app-route.ts:9-45`; `admin/admin-route.ts:21-96` (tagged piece, `parse` as trust boundary),
   tested in `admin/test/admin-route.test.ts`.
-- The frame: `coding/app-frame.tsx:21-94`; `coding/rail-tree.tsx:48-139` (each `publish` copies the map and
-  re-renders the rail: fine for a rail, not for a big tree).
+- The frame: `coding/app-frame.tsx:18-93` (the main area at one place in the tree across both forms);
+  `coding/rail-tree.tsx:48-139` (each `publish` copies the map and re-renders the rail: fine for a rail, not for a big
+  tree).
 - Lists: `coding/rail-level.tsx:26-85`, `coding/rail-active.tsx:24-85`
   (paged Selection, `openTarget` where the path is unknown).
-- `coding/session-frame.tsx:28-52` (composer only with `send`); `coding/sheet-make.ts:22-44` (a late make moves
-  nothing).
+- `coding/session-frame.tsx` (composer only with `send`; `SessionParts` picked by `session-parts.ts`); its side pane's
+  moves `coding/side-moves.ts` (a piece of the address on a desktop, the sheet's own entry on a phone, crossing
+  widths); `coding/sheet-make.ts:22-44` (a late make moves nothing).
 - Settings screens: `coding/settings-screen.tsx:51-132` (only `LevelName` reads `info`),
   `coding/applies-here.tsx:41-139`, `coding/context-list.tsx:15-63`.
 - Once-per-Pi workspace: `coding/starter.ts:33-84`, `coding/test/starter.test.ts`.
@@ -207,7 +212,7 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
 - `admin/admin-tree.tsx:597`: wraps each row to copy a field it has.
 - `coding/rail-row.tsx:25-31`: a bare `href={address}`, wrong under a framing host's link base; links take
   `useLinkHref()` once per list ([page.md "Back and history"](page.md#back-and-history), `chrome/workspace-switcher.tsx:130-146`).
-- Not models: `admin/admin-tabs.tsx:94-197` (a mutable ref the actions write through); `coding/coding-app.tsx:109-126`
+- Not models: `admin/admin-tabs.tsx:94-197` (a mutable ref the actions write through); `coding/coding-app.tsx:138-155`
   (nested ternaries).
 
 ## Planned

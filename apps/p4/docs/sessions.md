@@ -126,7 +126,11 @@ card with `toolCard(self, name, card)`.
 - `Composer`: the field alone. Its `draft` key (`<session>/<conversation>`) keeps the draft per person and device across
   page loads.
 
-`Transcript` and `SessionComposer` hold the feed through `useHeld`: one reference between them.
+`Transcript` and `SessionComposer` hold the feed through `useHeld`: one reference between them. A plugin swaps one for
+every session view with `componentOf(Transcript, Terse, { replaces: true })` (`Components`: the declared replacement
+wins whatever its place in plugin order, a second one is reported). What a plugin adds around the conversation, header
+items and side entries with their own piece of the address, is `SessionParts` (target §18, §20 "The session frame"):
+the coding app's session frame shows it; the session's own view shows none of it.
 
 **Sending an input** is a person's, over their own hold of the feed (a page's `useHeld`, a test's person client):
 

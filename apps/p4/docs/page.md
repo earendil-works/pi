@@ -359,7 +359,7 @@ const mine = useLive(useHeld(MySignIns, {}, LIST)); // right
 | Ticks decide what is offered | `plugins/things/what-is-here.tsx:37-128` |
 | An action's failure in the plugin's words | `plugins/chrome/sign-out.ts:12-19`, `plugins/chrome/account-menu.tsx:65-84` |
 | The viewport's form; a persisted layout with quota handling | `plugins/layout/pane-layout.tsx:15-24`, `plugins/layout/tree.ts`, `plugins/layout/grid-store.ts` |
-| An app's frame holding its chrome; a sheet closed on widening | `plugins/coding/app-frame.tsx:21-94`, `plugins/coding/rail-tree.tsx:48-139` |
+| An app's frame holding its chrome; a sheet closed on widening | `plugins/coding/app-frame.tsx:18-93`, `plugins/coding/rail-tree.tsx:48-139` |
 | A list sorted once per change, the mark taken once per list | `plugins/coding/rail-level.tsx:26-85` |
 | A mark written once the marks are held | `plugins/transcript/session-view.tsx:61-87` |
 | A dropdown on Elanor's parts with a check on the chosen item (not its radio `ItemIndicator`); one list as a popover on a desktop and an inline list in a sheet on a phone; the focus handed back after it. The parts are the providers plugin's own: use the `ModelPicker` token, don't copy them (a second user moves them to one exported place) | `plugins/providers/dropdown.tsx`, `plugins/providers/searchable-dropdown.tsx`, `plugins/providers/model-picker.tsx:163-316`, `plugins/providers/return-focus.ts` |

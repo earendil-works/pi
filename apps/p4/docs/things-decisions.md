@@ -2196,6 +2196,7 @@ builds it.
        composer a coding session uses, the first entry by plugin name, else the transcript plugin's; every header item
        in plugin order. The base's `Components` is not involved; no per-person choice (a plugin's preference contributes
        its entry only while on).
+       Superseded by ERNDL-1556.
      - **The frame writes the read mark** from the transcript's `onShown`, whichever transcript the registry picked; a
        value below the stored one (another device read further, `markBelow`) is done.
      - **Coding's fixed coding tools and subagents come with their kinds**: a fixed thing whose kind isn't registered

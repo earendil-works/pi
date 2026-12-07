@@ -1,9 +1,10 @@
-// The session frame (ERNDL-1278 tests 1-4): the header (status mark, name, gear; no model chip: the composer's pickers
-// are the one source) above the transcript and composer; the registry's rule drawn: a contributed transcript replaces
-// the default, a second plugin's is unused, header items from both in plugin order; marking read: the frame writes the
-// reader's ReadAt with the answer time the transcript reports, the rail's row turning read, a lower one refused by the
-// mark's rise rule taken as done (no error); an answer's Quote goes into the frame's composer for a reader who may
-// write, and a reader who may not gets no Quote and no composer of any kind (a contributed one included).
+// The session frame: the header (status mark, name, gear; no model chip: the composer's pickers are the one source)
+// above the transcript and composer; a transcript a plugin swaps in through `Components` (`replaces`) is used with
+// nothing reported, and header items of `SessionParts` from two plugins show in plugin order after the gear; marking
+// read: the frame writes the reader's ReadAt with the answer time the transcript reports, the rail's row turning read,
+// a lower one refused by the mark's rise rule taken as done (no error); an answer's Quote goes into the frame's
+// composer for a reader who may write, and a reader who may not gets no Quote and no composer of any kind (a swapped
+// one included).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -52,19 +53,21 @@ const ANSWER = "test/plugins/transcript-answer";
 const COMPOSER = "test/plugins/coding-composer";
 
 describe("the session frame", { skip: BROWSER_SKIP }, () => {
-	it("draws the header, and the registry's parts by its rule (desktop)", async () => {
+	it("draws the header with every plugin's header items, and a swapped transcript with no report (desktop)", async () => {
 		const w = await codingWorld(DESKTOP, "light", "owner", PARTS);
 		try {
 			const { browser } = w.page;
 			await w.page.open(w.at([w.pi, w.coding, w.p3, w.deployFix]));
 			await browser.wait(`document.querySelector("[data-test-transcript='${w.deployFix}']") !== null`);
-			assert.equal(await browser.evaluate(`document.querySelector("[data-test-transcript-second]") === null`), true);
-			const items = `document.querySelectorAll("[data-coding-session-header] [data-test-header]")`;
-			assert.deepEqual(await browser.evaluate(`[...${items}].map((e) => e.dataset.testHeader)`), [
-				"first",
-				"second",
-			]);
-			// The default composer: the registry has none.
+			// The gear, then every plugin's items in plugin order.
+			const items = `document.querySelectorAll("[data-coding-session-header] :is([data-coding-settings-gear], [data-test-header])")`;
+			assert.deepEqual(
+				await browser.evaluate(
+					`[...${items}].map((e) => e.dataset.testHeader ?? (e.dataset.codingSettingsGear === undefined ? "?" : "gear"))`,
+				),
+				["gear", "first", "second"],
+			);
+			// The default composer: no plugin swaps it.
 			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
 			// The model is the composer's: its pickers, no chip in the header.
 			await browser.wait(

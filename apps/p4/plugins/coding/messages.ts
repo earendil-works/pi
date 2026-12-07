@@ -56,5 +56,7 @@ export const messages = codingPlugin.messages({
 		people: "People",
 		overrideHere: "Override here",
 		useInherited: "Use inherited",
+		closeSide: "Close the side pane",
+		resizeSide: "Resize the side pane",
 	},
 });

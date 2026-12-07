@@ -115,9 +115,9 @@ describe("the bases", () => {
 			ownFiles(base.inputs),
 			[
 				...PROMISED,
+				// The page's own marked (apps/p4 pins its version apart from the workspace's): installed under apps/p4.
+				"node_modules/marked/lib/marked.esm.js",
 				"plugins/chrome/contract.web.ts",
-				"plugins/coding/contract.web.ts",
-				"plugins/coding/plugin.ts",
 				"plugins/environments/contract.web.ts",
 				"plugins/host-bridge/contract.web.ts",
 				"plugins/host-bridge/plugin.ts",
@@ -177,6 +177,7 @@ describe("the bases", () => {
 				"src/app.ts",
 				"src/web/messages.ts",
 				"src/web/page.css",
+				"src/web/components.ts",
 				"src/web/page.tsx",
 				"src/web/reset.css",
 				"src/web/signed-out.tsx",

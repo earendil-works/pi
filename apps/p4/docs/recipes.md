@@ -674,7 +674,7 @@ apps"](target-api.md#views-and-apps).
 
 What an app shows on every screen (a sidebar, a phone's drawer) is held by the app's frame, at its root, for the app's
 whole life, and passed down by context: a drawer reopened, or a navigation inside the app, sends nothing. The example
-is the coding app's rail: `plugins/coding/rail-tree.tsx:48-141` and `plugins/coding/coding-app.tsx:36-81`.
+is the coding app's rail: `plugins/coding/rail-tree.tsx:48-141` and `plugins/coding/coding-app.tsx:37-110`.
 
 - Expansion state lives in the frame too; no cache of your own (the frame's holds are the page's, `useHeld`).
 - A paged list without `screen` belongs to the history entry: right for a view's own list, wrong for an app's chrome.
@@ -682,22 +682,52 @@ is the coding app's rail: `plugins/coding/rail-tree.tsx:48-141` and `plugins/cod
 See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("An app holds what its persistent chrome
 shows").
 
-### I want another transcript, or a header item, in the coding app
+### I want a header item or a side pane in a session
 
-The coding app reads which transcript and composer a coding session uses, and the items its header adds, from its own
-registry `CodingSessionParts` (`/v1/web`). Contribute an entry from your web facet:
-`self.contribute(CodingSessionParts, [{ slot: "header", part: teamPlugin.id("chip"), Item: SessionChip }])` (`rc-team/web.tsx`,
-`rc-team/session-chip.tsx`).
+What any plugin adds to a session view is `SessionParts` (`/v1/web`): header items, and side entries with their own
+piece of the address. The coding app's session frame shows them; the session's own view shows none of them yet.
+Contribute from your web facet (`rc-team/web.tsx`, `rc-team/session-chip.tsx` for a header item):
 
+```tsx
+self.contribute(SessionParts, [
+	{ slot: "header", part: teamPlugin.id("chip"), component: SessionChip }, // gets { session }
+	sidePart({ part: filesPlugin.id("pane"), title: messages.message("files"), Icon: FolderIcon,
+		component: FilesPane, route: filesRoute }), // FilesPane gets { session, route: ViewRoute<FilesRoute> }
+]);
+```
 
-- `transcript` and `composer` take the first entry in plugin order, else the transcript plugin's; `header` takes every
-  entry in plugin order, after the gear.
+- `header` items show after the gear, every plugin's, in plugin order. `side` entries show in the side pane, one as a
+  pane, several as tabs in plugin order, opened from their toggle in the header.
+- `part` is a name of yours (`<plugin>Plugin.id(short)`): the address carries a side entry's, `~side/<part>/<piece…>`.
+- A side entry's piece is its own: declare its `RouteShape` (as a view's), read `route.value`, move with `route.go`
+  (opening a file: a Back step on a desktop) or `route.replace` (another folder). On a phone the pane is a sheet and
+  every move inside it is a replace: don't rely on Back inside the pane.
+- `sidePart` keeps your component and your route shape of one route type, and parses the piece itself: a component
+  that reads `route.value` needs the shape (without one, `route.value` is `undefined`).
+- To open the pane from inside the session (a tool card's "open beside"): `useSessionSide()?.open(part, piece)`. It
+  is `undefined` where a session shows without a side pane (its own view, a Super Admin tab): offer nothing there.
+
+See: target [§18](target-api.md#18-reusing-built-ins) (`SessionParts`), [§20](target-api.md#20-writing-an-app-the-coding-app)
+("The session frame", "The side pane").
+
+### I want another transcript or composer for every session
+
+The transcript and the composer are the tokens `Transcript` and `SessionComposer`. Replace one everywhere (the coding
+app, the session's own view, Super Admin's tabs) from your web facet:
+
+```tsx
+self.contribute(Components, [componentOf(Transcript, TerseTranscript, { replaces: true })]);
+```
+
+- `replaces` wins over the transcript plugin's own whatever your plugin's place in plugin order; a second plugin
+  replacing it too is reported, the first kept.
 - A transcript gets `TranscriptProps` with `onShown`: call it with the newest answer's time shown, and the frame marks
   the session read.
+- A preference of your own: contribute a watchable that holds the entry only while it is on.
 - What renders inside any transcript is `toolCard` and `entryRenderer` ([a card for a
   tool](#i-want-a-card-for-my-tool)).
 
-See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The session frame").
+See: target [§18](target-api.md#18-reusing-built-ins) ("A component's token is a component").
 
 ### I want a settings screen per level in my app
 
@@ -2148,7 +2178,9 @@ workspace />`, `<WhoIsHere workspace />`, `<ShareAndTicks workspace thing />`, `
 widths. The overview ([the workspaces below](#i-want-the-workspaces-below-or-the-readers-topmost-ones)) places
 `<WhoIsHere workspace />` under its list; the board places `<WhatIsHere>` and `<SettingsButton>`.
 
-- An app may replace one by contributing to `Components` before the things plugin (the first in plugin order wins).
+- A plugin replaces one everywhere by declaring it, wherever its name sorts:
+  `self.contribute(Components, [componentOf(Settings, MySettings, { replaces: true })])`. A second declared
+  replacement of the same token is reported, the first in plugin order kept.
 - `ThingPart` finds the thing's kind where it sits, never from the caller; nothing for a bare row. With `readOnly`
   its Settings part shows the values and offers no write.
 

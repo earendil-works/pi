@@ -1,6 +1,7 @@
-/* The coding app (coding-app.tsx, app-frame.tsx, the screens): the rail beside the main area on a desktop, the main
- * area alone on a phone (the rail behind ☰, or the main area itself at the app's start). The app fills the page's main
- * area below the bar, so a session's transcript scrolls inside it. Elanor's tokens only. */
+/* The coding app (coding-app.tsx, app-frame.tsx, the screens, the session frame and its side pane): the rail beside
+ * the main area on a desktop, the main area alone on a phone (the rail behind ☰, or the main area itself at the app's
+ * start). The app fills the page's main area below the bar, so a session's transcript scrolls inside it. Elanor's
+ * tokens only. */
 
 .app {
 	display: flex;
@@ -123,4 +124,89 @@
 	flex: 1;
 	min-inline-size: 0;
 	justify-content: flex-start;
+}
+
+/* A session's frame below its header: the conversation, and on a desktop the side pane right of it. */
+.sessionBody {
+	flex: 1;
+	display: flex;
+	min-block-size: 0;
+	min-inline-size: 0;
+}
+
+.conversation {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+	min-block-size: 0;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* The desktop's side pane: its share of the body is its flex basis (`side-width.ts`). */
+.side {
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+	min-block-size: 0;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-inline-start: var(--semantic-dimension-space-padding-medium);
+}
+
+.sideDivider {
+	flex: none;
+	inline-size: var(--semantic-dimension-border-width-medium);
+	margin-inline-start: var(--semantic-dimension-space-padding-medium);
+	background: var(--semantic-color-border-secondary);
+	cursor: col-resize;
+	outline: none;
+	touch-action: none;
+}
+
+.sideDivider:hover,
+.sideDivider:focus-visible {
+	background: var(--semantic-color-focus-ring);
+}
+
+.sideBar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* Several entries: the tabs' root holds the bar and the active tab's panel, as the pane does one entry's. */
+.sideTabs {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	min-block-size: 0;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+/* The shown entry: it scrolls inside the pane; the pane's look follows its own width. */
+.sideBody {
+	flex: 1;
+	min-block-size: 0;
+	overflow: auto;
+	container-type: inline-size;
+	padding-block-start: 0;
+}
+
+/* The phone's side pane: a full-screen drawer from the right, clear of an app's top inset and titlebar area (the
+ * host bridge's, as the sheet frame's drawer). */
+.sideSheet {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	inline-size: 100vw;
+	block-size: 100dvh;
+	padding-block-start: max(
+		var(--safe-area-inset-top, 0px),
+		calc(var(--titlebar-area-y, 0px) + var(--titlebar-area-height, 0px))
+	);
+	box-sizing: border-box;
+	overflow: hidden;
+	border-radius: 0;
 }
