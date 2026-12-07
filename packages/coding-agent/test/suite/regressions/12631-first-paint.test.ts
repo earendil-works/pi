@@ -254,7 +254,7 @@ describe("extension editor and footer before first paint", () => {
 		await state.handleReloadCommand();
 		expect(disposed).toHaveBeenCalledOnce();
 		expect(frameAtSessionStart).toContain("NEW_FOOTER");
-		expect(frameAtSessionStart).toContain("REGISTERED_EDITOR");
+		expect(frameAtSessionStart).not.toContain("REGISTERED_EDITOR");
 		expect((await terminal.flushAndGetViewport()).join("\n")).toContain("REGISTERED_EDITOR");
 	});
 

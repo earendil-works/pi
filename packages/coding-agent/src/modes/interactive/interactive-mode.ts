@@ -2957,7 +2957,7 @@ export class InteractiveMode {
 
 	private showTopExtensionDialog(): void {
 		const top = this.extensionDialogs.at(-1);
-		const component = top?.component ?? this.editor;
+		const component = top?.component ?? (this.reloadInProgress ? this.reloadBox : this.editor);
 		this.editorContainer.clear();
 		this.editorContainer.addChild(component);
 		this.ui.setFocus(component);
@@ -6812,6 +6812,8 @@ export class InteractiveMode {
 		reloadBox.addChild(new DynamicBorder(borderColor));
 
 		const previousEditor = this.editor;
+		this.reloadInProgress = true;
+		this.reloadBox = reloadBox;
 		this.editorContainer.clear();
 		this.editorContainer.addChild(reloadBox);
 		this.ui.setFocus(reloadBox);
@@ -6869,6 +6871,7 @@ export class InteractiveMode {
 					? "Reloaded keybindings, extensions, skills, prompts, themes, and context files; saved project trust"
 					: "Reloaded keybindings, extensions, skills, prompts, themes, and context files",
 			);
+			this.reloadInProgress = false;
 			dismissReloadBox(this.editor as Component);
 			reloadBoxDismissed = true;
 		} catch (error) {
