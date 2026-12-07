@@ -530,7 +530,7 @@ thingServer(host, NotesKind, {
 | Field | Gets | Does |
 |---|---|---|
 | `implement` | `{ thing, workspace, caller, granted, self }` | one thing's members for one caller, those of its interface included (section 7). `workspace`: where the caller holds it; `granted`: the ticks granted and the members they give (section 3). The kind's own data is in its own store, keyed by thing |
-| `making` | `{ thing, workspace, input, by }`, `ctx` | before the commit that makes the thing: prepares its contents. `workspace`: where it is made (a workspace kind gets `{ workspace: the new id, parent }`, section 8). A throw makes nothing. May answer `{ view }` (its own default view). Written down first (a `p4.things.making` job, section 23), so a make that doesn't stand runs `deleted` and retires the secrets it wrote; a workspace kind's `making` without a `deleted` is not (its make is one commit) |
+| `making` | `{ thing, workspace, input, by }`, `ctx` | before the commit that makes the thing: prepares its contents. `workspace`: where it is made (a workspace kind gets `{ workspace: the new id, parent }`, section 8). A throw makes nothing. May answer `{ view }` (its own default view). Written down first (a `p4.things.making` job, section 23), so a make that doesn't stand runs `deleted` and retires the secrets it wrote; a workspace kind's `making` without a `deleted` is not (the things the workspace is made with still are, each by its own kind) |
 | `made` | the same, `ctx` (a workspace kind's gets `{ workspace /* the new one */, parent, by }` and no input, section 8) | after the commit; waits while no plugin serves the kind, or while the code registered can't read the stored input; a throw is tried again with backoff (1 s doubling to 60 s) until it succeeds; ends when the thing is removed |
 | `deleted` | `thing`, `ctx` | after the thing went (section 22), also when a make was refused after `making` wrote; retried, safe to repeat |
 | `workspaceGone` *(reference)* | `workspace`, `ctx` | clears what the kind kept per workspace; retried |
@@ -557,8 +557,9 @@ thingServer(host, NotesKind, {
 - **Hooks are idempotent; a failed make cleans up.** A make is two persisted jobs of the things store, each only when a
   part has the hook (section 23): `p4.things.making`, one per part with a `making` hook and something to clear if the
   make doesn't stand (its kind has a `deleted`, or it is a thing, whose `making` may write secrets that its retirement
-  clears; a workspace kind's `making` without a `deleted` only computes its answer, so its make is one commit), from a
-  commit of its own before that part's `making` until the make commits, and
+  clears; a workspace kind's `making` without a `deleted` only computes its answer, so the workspace part has none, while
+  the things it is made with keep theirs), from a commit of its own before that part's `making` until the make commits,
+  and
   `p4.things.made`, one per part with a `made` hook, started in the make's commit with the new id,
   workspace and kind, a thing's non-secret input (a workspace's make stores none) and the source, its attempts and last
   error in the run's state. When `making` throws, or the commit is refused afterwards (the caller lost Make while
@@ -1612,7 +1613,7 @@ main's `defineWorkspace` takes `views`.
 | `input` | the make step's input, its one schema: `making` resolves what it needs inside itself and the make stores no pending input |
 | `showsThings` | whether things from above show at first (`false`: every thing from above hidden, override kinds' too, so the place has only what it makes (its fixed things, Override here) until a switch shows one again) |
 | `summary` | its rows' summary (`defineSummary`), what every list shows of its workspaces (`SessionSummary`, section 9; section 14) |
-| `making` (server) | before the commit; gets `{ workspace /* the new id */, parent, input, by }`; may answer `{ requires, private, showsThings, opensWith, things }` (below). Without a `deleted` it has nothing to clear when the make doesn't stand, so the make is one commit with no `p4.things.making` job (Plain's, answering `private` from its input); with one, the make is written down first (section 4) |
+| `making` (server) | before the commit; gets `{ workspace /* the new id */, parent, input, by }`; may answer `{ requires, private, showsThings, opensWith, things }` (below). Without a `deleted` it has nothing to clear when the make doesn't stand, so the workspace part has no `p4.things.making` job (Plain's, answering `private` from its input, makes in one commit); with one, it is written down first (section 4). The things it is made with keep their own jobs by their kinds (a session's agent thing, a project's Defaults), and the workspace and its things show together in the make's one commit |
 | `made` (server) | after the commit: work that must come after it; gets `{ workspace /* the new id */, parent, by }`, no input (the make stores none: it reads what it needs from the kind's own store); retried with backoff until it succeeds, rerun after a crash, waits while the kind's plugin is away; the workspace's removal ends it at its cut (a running hook's abort signal fires before the removal answers, which never waits for the hook to settle, and none starts for a workspace no longer on a live path): a hook heeds its signal before any side effect, since no abort takes back a call already sent; safe to repeat. An archive of its subtree waits for it ("still being set up") |
 | `views` (page) | its views in order, the one list of them (no ids declared in `<plugin>Plugin.workspace`), `{ view, title, View, route?, area?, nests? }`, each `View` given `WorkspaceViewProps<R>` (`{ workspace, route }`, section 21). The first is its own view (the default); all-workspace views (`workspaceView`) are offered after them, on every workspace of every workspace kind (kinds installed later included) or, with `kinds`, on those workspace kinds only (section 21). An entry `{ view: "<plugin>.<view>" }` without `View` names an all-workspace view as this workspace kind's own. `route` declares the view's piece of the address. `area`: `"main"` (default) or `"page"`, as for thing views (section 5). Built with [ERNDL-1254 p4: Workspace views, the View menu, routes and the pane grid](https://linear.app/earendil/issue/ERNDL-1254) |
 
@@ -4666,7 +4667,8 @@ by parent, deepest first, and keeps no path), the telling of a cleared workspace
 tables `things.pending`, `things.removing`, `things.gone` and `things.sign-outs` go. A make is two jobs of the store
 (section 4), each only when a part has the hook: `p4.things.making`, one per part with a `making` hook and something
 to clear if the make doesn't stand (its kind has a `deleted`, or it is a thing, whose `making` may write secrets; a
-workspace kind's `making` without a `deleted` makes in one commit), started in a commit of its own before that part's
+workspace part whose kind's `making` has no `deleted` has none, the things it is made with keep theirs), started in a
+commit of its own before that part's
 `making` and settled when the make commits or is undone (cut off by a
 crash or a stop, its finish starts `p4.things.retire` for its part, in its own transaction, unless the
 thing committed); and `p4.things.made`, one per part with a `made` hook, started in the make's commit

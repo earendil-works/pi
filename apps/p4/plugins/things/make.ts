@@ -5,7 +5,7 @@
 // checked against its `makes` (each kind's `make` against their rung there, `makes.ts`) before anything is written; a
 // new id; the make is written down (`pending-makes.ts`, phase `making`) when the kind has a `making` hook and the part
 // has something to clear if the make doesn't stand (its kind has a `deleted`, or it is a thing, whose `making` may
-// write secrets: a workspace kind's `making` without a `deleted` commits in one step); `making` runs
+// write secrets: a workspace part whose kind's `making` has no `deleted` has none); `making` runs
 // if the registration is still the one the input was checked by (a throw makes nothing). A thing kind's `making` may
 // answer its view. A workspace kind's gets the new workspace and its parent and resolves its one input inside itself;
 // it may answer whether it is Private, whether things from above show, what it opens with, the things it is made with
@@ -324,8 +324,9 @@ function startersOf(store: MakeStore, request: MakeRequest, wire: Caller | undef
  * anything was prepared: no `deleted`). It is written down first (its `p4.things.making` job, a commit of its own)
  * where a make that does not stand (a crash, a throw, a refused commit) has something to clear: its kind has a
  * `deleted`, or it is a thing (its `making` may write secrets, which its retirement clears). A workspace kind's `making`
- * without a `deleted` only computes its answer (a plain workspace's Private, from its input): nothing to clear, and its
- * make is one commit. Answers what it answered (none: its kind has no `making`).
+ * without a `deleted` only computes its answer (a plain workspace's Private, from its input): the workspace part has
+ * nothing to clear and no job (the things it is made with have theirs, each by its kind). Answers what it answered
+ * (none: its kind has no `making`).
  */
 async function prepare<A>(
 	store: MakeStore,
