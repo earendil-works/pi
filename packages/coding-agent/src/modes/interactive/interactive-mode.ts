@@ -3096,9 +3096,10 @@ export class InteractiveMode {
 		// Save text from current editor before switching
 		const currentText = this.editor.getExpandedText?.() ?? this.editor.getText();
 
-		// An open extension dialog keeps the editor slot; skipMount holds slot for reload blocker.
+		// An open extension dialog keeps the editor slot; skipMount/reloadBox holds slot for reload blocker.
 		const dialogOpen = this.extensionDialogs.length > 0;
-		if (!dialogOpen && !skipMount) {
+		const reloadPending = this.reloadBox !== undefined;
+		if (!dialogOpen && !skipMount && !reloadPending) {
 			this.disposeActiveSelector();
 			this.editorContainer.clear();
 		}
@@ -3143,7 +3144,7 @@ export class InteractiveMode {
 			}
 		}
 		if (!dialogOpen && !skipMount && !skipFocus) this.ui.setFocus(this.editor as Component);
-		if (!skipMount) this.ui.requestRender();
+		if (!skipMount && !reloadPending) this.ui.requestRender();
 	}
 
 	/** Install load-time declarations, returning any extension errors for later display. */
@@ -6879,6 +6880,8 @@ export class InteractiveMode {
 			reloadBoxDismissed = true;
 		} catch (error) {
 			this.reloadBox = undefined;
+			this.editor = previousEditor as ActiveEditor;
+			this.editorComponentFactory = undefined;
 			if (!reloadBoxDismissed) {
 				dismissReloadBox(previousEditor as Component);
 			}

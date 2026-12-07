@@ -252,6 +252,7 @@ describe("extension editor and footer before first paint", () => {
 		);
 		vi.spyOn(harness.session.resourceLoader, "getExtensions").mockReturnValue(newExtensions);
 		await state.handleReloadCommand();
+		state.ui.renderNow();
 		expect(disposed).toHaveBeenCalledOnce();
 		expect(frameAtSessionStart).toContain("NEW_FOOTER");
 		expect(frameAtSessionStart).not.toContain("REGISTERED_EDITOR");
