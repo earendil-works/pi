@@ -3333,7 +3333,7 @@ A mention type's page side (`mentionType(self, Type, page)`, `MentionTypes`, the
   (`ChipProps.WithTooltip`). A mention of a type the page doesn't have, or whose subject its schema refuses, shows as
   its words and opens nothing; the composer checks a draft's subject the same way before a type's `describe`.
 - **People and agents** (`PartyMention`): the session's own agent first as `pi` (the same handle in every language),
-  then the people present, not hidden, with a name, from the session's people list (`usePeople`, held once per page);
+  then the people with a role there, with a name, from the session's people list (`usePeople`, held once per page);
   the chip Elanor's `Mention` (`@name`, its tooltip the name and "person" or "agent"); a person's chip opens their page.
   Backspace turns a person's or an agent's chip back into its words; any other chip is selected first.
 - **`sentValue(entry)`:** an input entry's said text back as a composer value, each mention a chip again, by the stored
@@ -3779,10 +3779,18 @@ sheet (`useSheet`) opens what it made while it is open, whose entry takes the en
 so Back from the new session lands where the person was.
 
 ```tsx
-// coding/coding-app.tsx: the main area by the focus; the focus's own path row (the path ends at it) tells its kind
+// coding/coding-app.tsx: the main area by the focus; the focus's own path row (the path ends at it) tells its kind;
+// the app's piece is tagged (`{ kind: "main" | "settings" }`, or `{ kind: "side", part }` for a session's side pane)
+const sessionFocus = focus?.kind === "workspace" && path.at(-1)!.kind === SessionWorkspace.name;
+useEffect(() => {                                   // `~side` names a session's pane: anything else falls back in place
+  if (route.value.kind === "side" && !sessionFocus) route.replace(MAIN);
+}, [route, sessionFocus]);
+const sideWidth = useSideWidth();                   // the app's for its life, so it holds across sessions
+if (route.value.kind === "settings" && (focus === null || focus.kind === "workspace"))
+  return <SettingsScreen key={level} level={level} />;                // level: the focus, the root at the start
 if (focus === null) return <Start root={root} />;
-if (focus.kind === "workspace" && path.at(-1)!.kind === SessionWorkspace.name)
-  return <SessionFrame key={focus.workspace} session={sessionOf(focus.workspace)} />;
+if (focus.kind === "workspace" && sessionFocus)     // the frame reads its side pane's piece from the app's route
+  return <SessionFrame key={focus.workspace} session={sessionOf(focus.workspace)} route={route} sideWidth={sideWidth} />;
 return <HostedFocus target={focus} route={route} />;            // its view by the order (HostedView), else <Settings>
 
 // coding/rail-level.tsx: "+" on a level, "+ New" there; what it made opens in the app while its sheet is open
@@ -4921,7 +4929,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | no requests, vault, preferences | sections 13, 15, 16 |
 | names by hand (`notes.notes`, `coding.pinned`) through the raw definers in `/v1`; routes under `/_p4/<plugin>/` | `<plugin>.<name>` through `plugin("<name>")` only (built-ins `p4.<plugin>`); full ids in addresses, also in a path segment (section 2, "Names"); routes under `/x/<plugin>/`; no registration check |
 | a `package.json` per built-in plugin, its npm name the plugin's name | the built-ins one repository (`plugins/package.json` with `"chord": { "plugins": ["*"] }`), no `package.json` per plugin; Chord names a plugin by its folder's path, `plugin("<name>")` names what it declares (section 2) |
-| per-thing tick rows: kinds' default ticks (Everyone here, Agents, guests), maker rows, the owner route, Who may's ✓/✕ cells, Make ticks (`@make:*`), `makers`, `madeIn`, a workspace's Guests group, people switches | roles (section 11): rows of a rung per party at a place or on a thing, holding below; Private; `atLeast` on ticks; `make: { atLeast, for? }` on kinds; `seed`, `override`, `linkable`; `ShareList` and `Share`; guests are persons with a role |
+| per-thing tick rows: kinds' default ticks (Everyone here, Agents, guests), maker rows, the owner route, Who may's ✓/✕ cells, Make ticks (`@make:*`), `makers`, `madeIn`, a workspace's Guests group, people switches | roles (section 11): rows of a rung per party at a place or on a thing, holding below; Private; `atLeast` on ticks; `make: { atLeast, for? }` on kinds; `seed`, `override`, `onePerPlace`; `ShareList` and `Share`; guests are persons with a role |
 
 ---
 

@@ -209,8 +209,9 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
   tree).
 - Lists: `coding/rail-level.tsx:26-85`, `coding/rail-active.tsx:24-85`
   (paged Selection, `openTarget` where the path is unknown).
-- `coding/session-frame.tsx:28-52` (composer only with `send`); `things/add-thing.tsx` (`AddThing`'s `added`: a late
-  make opens nothing).
+- `coding/session-frame.tsx` (composer only with `send`; `SessionParts` picked by `session-parts.ts`); its side pane's
+  moves `coding/side-moves.ts` (a piece of the address on a desktop, the sheet's own entry on a phone, crossing
+  widths); `things/add-thing.tsx` (`AddThing`'s `added`: a late make opens nothing).
 - Settings screens: `things/what-is-here.tsx` (the generic Settings' parts over `overrideStateOf`),
   `coding/settings-screen.tsx:51-132` (only `LevelName` reads `info`; its `applies-here.tsx` is the pre-4b rule),
   `coding/context-list.tsx:15-63`.

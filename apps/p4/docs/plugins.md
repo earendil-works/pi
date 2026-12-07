@@ -425,8 +425,9 @@ Under `apps/p4/plugins/`.
   per caller with joined names), `server.ts:115-143` (a page read now), `messages.ts:12-37`, `web.tsx:12-29`.
 - **tools**: `contract.ts:16-54` (a switch as state: `disabled`, Read for all, Use for agents, Edit per party, `seed`,
   `override`), `server.ts:16-85` (a store keyed by the thing, `making` and `deleted`).
-- **environments**: `contract.ts:18-43` (an interface, a kind implementing it), `contract.server.ts:38-79` (a
-  cross-plugin rule), `machines.ts:27-76` (constant admissions over `givesTo`).
+- **environments**: `contract.ts:18-43` (an interface, a kind implementing it), `contract.server.ts:43-88` (a
+  cross-plugin rule), `machines.ts:27-76` (constant admissions over `givesTo`), `keeper.ts:117-270` (native connections
+  shared by every caller, kept and dropped by entry identity, callers waiting as removable waiters).
 - **secrets**: `contract.server.ts:26-63` (plaintext zeroed in `finally`), `server.ts:133-246` (pending write and
   startup recovery), `server.ts:255-305` (persisted-value and key-custodian trust boundaries).
 - **sign-in**: `mine.ts:11-41` (a person's own list), `sign-ins.ts:161-183` (a timed job off a live query).
