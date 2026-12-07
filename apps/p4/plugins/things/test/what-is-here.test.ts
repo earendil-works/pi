@@ -210,6 +210,8 @@ describe("What is here's parts", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { browser } = w.page;
 			await w.probe("what");
+			// Drawn whole (its parts all in), so the click lands where it aims.
+			await w.shows(`[data-things-what-is-here][data-things-held] [data-things-rows="above"]`);
 			await w.shows(defaultsFrom("above"));
 			assert.ok(await w.gone(`[data-things-applies="${DEFAULTS}"] [data-sessions-defaults]`), "closed: no part");
 			await browser.click(`${defaultsFrom("above")} [data-things-disclose]`);
