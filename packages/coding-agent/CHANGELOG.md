@@ -18,8 +18,8 @@
 
 - Fixed codemode's `searchTools(query, { namespace })` ranking by the namespace's own description and instructions, which every tool in it shares, so a word of the namespace matched all its tools
 - Fixed every request failing when an MCP tool with `direct` exposure has a parameter name providers reject (`$vectorSearch`); such a tool is reached from codemode instead, and `/mcp` problems say so
-
 - Fixed the bash and PowerShell tools on Windows leaving processes running after an abort or timeout. `taskkill /T` finds a command's processes through their parent, so it missed background processes whose shell had already exited (for example a loop that kept writing until the timeout) and processes started by intermediate processes that had exited. Commands now run in a Windows job object through a small bundled helper (`pi-job.exe`, x64 and arm64), which every process the command starts joins and cannot leave, and abort and timeout terminate the whole job. Background processes still keep running after a command finishes, as on Unix ([#11613](https://github.com/earendil-works/pi/issues/11613))
+
 ## [1.8.0] - 2026-12-03
 
 ### New Features

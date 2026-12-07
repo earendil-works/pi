@@ -8,9 +8,9 @@
 // `run` exits when the command's root process exits, like spawning the command directly. Background processes it
 // started stay in the job and keep running; a `hold` process keeps the job (and its name) alive for them, so a
 // later `terminate` still reaches them. The job kills its processes when its last handle closes, so killing
-// `run` before the command exits also kills the tree. The command starts in the job, or suspended until it is in it
-// where Windows refuses a job at creation. The holder runs from a copy in the temp directory, so it does not keep
-// pi's installation in use. When no job can be created or assigned, the command runs without one.
+// `run` before the command exits also kills the tree. The command starts suspended until it is in the job. The holder
+// runs from a copy in the temp directory, so it does not keep pi's installation in use. When no job can be created or
+// assigned, the command runs without one.
 //
 // pi generates <name> (letters, digits, '-') and the mode words, so the arguments before the command line are
 // split on spaces; the command line after them is passed to CreateProcessW exactly as pi's spawn quoted it.
@@ -19,10 +19,8 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
-// Older SDK headers (MinGW) may lack these; the values are Windows' own.
-#ifndef PROC_THREAD_ATTRIBUTE_JOB_LIST
-#define PROC_THREAD_ATTRIBUTE_JOB_LIST 0x0002000D
-#endif
+// Older SDK headers (MinGW) may lack these; the values are Windows' own. Part of the Store workaround in
+// create_command; they go with it.
 #ifndef PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY
 #define PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY 0x00020012
 #endif
@@ -274,12 +272,13 @@ static HANDLE create_job(const WCHAR* name) {
     return job;
 }
 
+// Part of the Store workaround in create_command; goes with it.
 static WCHAR lower(WCHAR c) {
     return c >= L'A' && c <= L'Z' ? (WCHAR)(c + (L'a' - L'A')) : c;
 }
 
 // Store (MSIX) apps such as the Microsoft Store's pwsh live under a WindowsApps directory, as do their execution
-// aliases in %LOCALAPPDATA%\Microsoft\WindowsApps. Only used for the Store workaround in create_command.
+// aliases in %LOCALAPPDATA%\Microsoft\WindowsApps. Part of the Store workaround in create_command; goes with it.
 static int is_store_app(const WCHAR* command_line) {
     const WCHAR* end = skip_program(command_line);
     const WCHAR* needle = L"\\windowsapps\\";
@@ -295,30 +294,27 @@ static int is_store_app(const WCHAR* command_line) {
     return 0;
 }
 
-// Starts the command with only `handles` (its standard handles) inherited, in `job` from its first instruction when
-// `job` is not NULL, with `flags` added to the creation flags. Inheriting every inheritable handle would hand
-// background processes copies of pi's output pipes, which they keep open after redirecting their own output, so pi
-// would wait for them (Node's direct spawn passes the standard handles only).
+// Starts the command suspended, with only `handles` (its standard handles) inherited. Inheriting every inheritable
+// handle would hand background processes copies of pi's output pipes, which they keep open after redirecting their
+// own output, so pi would wait for them (Node's direct spawn passes the standard handles only).
 //
 // Workaround for Store (MSIX) PowerShell (PowerShell/PowerShell#27565): Windows starts the children of a packaged
 // desktop app outside the app's package environment and outside every job of its caller, so pi could not kill them.
 // DISABLE_PROCESS_TREE keeps them in the package environment, and so in the job. They then run with PowerShell's
 // package identity; Store PowerShell does not virtualize writes, so they see the same files and registry. The
-// policy is inherited by their descendants, so it is only set for a Store app shell. Remove it, with is_store_app,
-// once MSIX PowerShell keeps its children in the caller's jobs (or Windows offers a way to ask for that).
-static BOOL create_command(WCHAR* command_line, HANDLE* handles, int handle_count, HANDLE job, DWORD flags,
-    STARTUPINFOEXW* startup, PROCESS_INFORMATION* process) {
+// policy is inherited by their descendants, so it is only set for a Store app shell. Remove it (with is_store_app,
+// lower, the policy defines and the second attribute slot) once MSIX PowerShell keeps its children in the caller's
+// jobs, or Windows offers a way to ask for that.
+static BOOL create_command(WCHAR* command_line, HANDLE* handles, int handle_count, STARTUPINFOEXW* startup,
+    PROCESS_INFORMATION* process) {
     SIZE_T attribute_size = 0;
-    InitializeProcThreadAttributeList(NULL, 3, 0, &attribute_size);
+    InitializeProcThreadAttributeList(NULL, 2, 0, &attribute_size);
     LPPROC_THREAD_ATTRIBUTE_LIST attributes = HeapAlloc(GetProcessHeap(), 0, attribute_size);
     if (!attributes) return FALSE;
-    BOOL ready = InitializeProcThreadAttributeList(attributes, 3, 0, &attribute_size);
+    BOOL ready = InitializeProcThreadAttributeList(attributes, 2, 0, &attribute_size);
     if (ready && handle_count) {
         ready = UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles,
             (SIZE_T)handle_count * sizeof(HANDLE), NULL, NULL);
-    }
-    if (ready && job) {
-        ready = UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST, &job, sizeof(job), NULL, NULL);
     }
     DWORD policy = PROCESS_CREATION_DESKTOP_APP_BREAKAWAY_DISABLE_PROCESS_TREE;
     // Best effort: Windows versions without the attribute start the shell as before.
@@ -330,7 +326,8 @@ static BOOL create_command(WCHAR* command_line, HANDLE* handles, int handle_coun
     if (ready) {
         startup->lpAttributeList = attributes;
         created = CreateProcessW(NULL, command_line, NULL, NULL, handle_count > 0,
-            CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT | flags, NULL, NULL, &startup->StartupInfo, process);
+            CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT, NULL, NULL,
+            &startup->StartupInfo, process);
         startup->lpAttributeList = NULL;
     }
     DWORD error = GetLastError();
@@ -364,17 +361,7 @@ static DWORD run(const WCHAR* name, const WCHAR* command_line_text) {
     if (startup.StartupInfo.hStdOutput) handles[handle_count++] = startup.StartupInfo.hStdOutput;
     if (startup.StartupInfo.hStdError) handles[handle_count++] = startup.StartupInfo.hStdError;
     PROCESS_INFORMATION process = {0};
-    BOOL created = job && create_command(command_line, handles, handle_count, job, 0, &startup, &process);
-    // Windows refuses a job at creation for some images, such as the execution aliases of Store apps: start the
-    // command suspended and assign it before it runs. The refused job cannot take that process anymore (access
-    // denied), so a new one replaces it. Without any job (the job cannot be joined, for example inside a job that
-    // forbids it), the command runs as before.
-    BOOL suspended = !created;
-    if (!created && job) {
-        CloseHandle(job);
-        job = create_job(name);
-    }
-    if (!created) created = create_command(command_line, handles, handle_count, NULL, CREATE_SUSPENDED, &startup, &process);
+    BOOL created = create_command(command_line, handles, handle_count, &startup, &process);
     DWORD create_error = GetLastError();
     for (int i = 0; i < handle_count; i++) CloseHandle(handles[i]);
     if (!created) {
@@ -382,16 +369,21 @@ static DWORD run(const WCHAR* name, const WCHAR* command_line_text) {
         return create_error == ERROR_FILE_NOT_FOUND || create_error == ERROR_PATH_NOT_FOUND ? EXIT_NOT_FOUND
                                                                                             : EXIT_SETUP_FAILED;
     }
-    if (suspended) {
-        if (job && !AssignProcessToJobObject(job, process.hProcess)) {
-            CloseHandle(job);
-            job = NULL;
-        }
-        if (ResumeThread(process.hThread) == (DWORD)-1) {
-            DWORD code = fail("ResumeThread");
-            TerminateProcess(process.hProcess, code);
-            return code;
-        }
+    // Suspended until it is in the job: a process it starts before the assignment would escape the job. Not
+    // PROC_THREAD_ATTRIBUTE_JOB_LIST: a Store app joins its package's container job (shared by all its processes of
+    // this user) while it is created, and with JOB_LIST that container either nests inside this job, which would then
+    // kill the user's other windows of that app, or, when the container already has processes, fails with access
+    // denied (dotnet/runtime#137325). Assigned afterwards, this job nests inside the container and holds only this
+    // command. The suspended window is harmless: this process is in pi's (libuv's) job, so a suspended command dies
+    // with it.
+    if (job && !AssignProcessToJobObject(job, process.hProcess)) {
+        CloseHandle(job);
+        job = NULL;
+    }
+    if (ResumeThread(process.hThread) == (DWORD)-1) {
+        DWORD code = fail("ResumeThread");
+        TerminateProcess(process.hProcess, code);
+        return code;
     }
     CloseHandle(process.hThread);
 
