@@ -231,7 +231,7 @@ describe("a secret", () => {
 			const vault = (await ctx.get(OneThing, { kind: FileVaultKind.name })).thing;
 			await until(vault, (id) => id !== "", within("the file vault", ctx));
 			const secrets = await ctx.get(Secrets, {});
-			const { token } = await secrets.put({ thing: notebook, value: new TextEncoder().encode("sk-123") }, ctx);
+			const token = await secrets.put({ thing: notebook, value: new TextEncoder().encode("sk-123") }, ctx);
 			// Keep `token` in your plugin's store, never the value; read it back only for as long as the callback runs.
 			const value = await withSecret(
 				secrets,

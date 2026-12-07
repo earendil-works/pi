@@ -174,7 +174,7 @@ describe("the lists' contracts", () => {
 			["p4.things.share-list", 1, "a281b3ed9aaf5b46"],
 			["p4.things.locate", 2, "164876e45567700f"],
 			["p4.things.workspace", 1, "7994d43f8ea2918e"],
-			["p4.things.store", 1, "9251968f10d765d2"],
+			["p4.things.store", 2, "50130b7a9c4f5617"],
 		]);
 	});
 });

@@ -215,7 +215,6 @@ export const PendingSecrets = thingsPlugin.table("pending-secrets", {
 		thing: ThingId,
 		vault: ThingId,
 		reference: str(),
-		revision: str(),
 	},
 	key: ["tokenHash"],
 	indexes: { by_writer: ["writer", "tokenHash"] },

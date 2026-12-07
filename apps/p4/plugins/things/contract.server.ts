@@ -259,7 +259,6 @@ const SECRET_WRITE_FIELDS = {
 	tokenHash: str(),
 	reference: str(),
 	vault: ThingId,
-	revision: str(),
 };
 
 /** A secret write reserved before ciphertext is persisted. */
@@ -326,7 +325,7 @@ export type WorldFacts = Static<typeof WorldFacts>;
 
 /** The things plugin's store: every table's rows as named queries (each a key or index search), and every write. */
 export const ThingsStore = thingsPlugin.local("store", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		things: queries(ThingRow, {
@@ -655,14 +654,14 @@ const SECRET_RECORD_MEMBERS = {
 
 /** The lifecycle and routing records Things owns. Secret values never pass through this server-only facade. */
 export const SecretRecords = thingsPlugin.local("secret-records", {
-	version: 4,
+	version: 5,
 	params: {},
 	members: SECRET_RECORD_MEMBERS,
 });
 
 /** Secrets' integration over Things-owned records, including retirement after a Thing's `deleted` hook. */
 export const ThingSecrets = thingsPlugin.local("secrets", {
-	version: 4,
+	version: 5,
 	params: {},
 	members: {
 		...SECRET_RECORD_MEMBERS,

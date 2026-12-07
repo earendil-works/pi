@@ -74,7 +74,6 @@ function candidate(thing: ThingId, vault = ids.thing("file-vault")) {
 		vault,
 		reference: "encrypted-value",
 		tokenHash: "token-hash",
-		revision: "revision",
 	};
 }
 

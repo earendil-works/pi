@@ -1691,8 +1691,8 @@ See: target [§9 "Reaching the worker"](target-api.md#reaching-the-worker),
 ### I want to keep a secret for a thing
 
 `Secrets` (`/v1/server`, server code only) keeps bytes for an ordinary thing in Pi's file vault: `put` answers an opaque
-`token` (and a revision) that your plugin keeps in its store; `withSecret` hands the value to a callback and zeroes it
-after; `replace` (with the revision read) and `remove` change it. The secret goes with its thing.
+`token` that your plugin keeps in its store; `withSecret` hands the value to a callback and zeroes it
+after; `replace` and `remove` change it. The secret goes with its thing.
 
 ```ts
 // rc-ops/test/ops.test.ts
@@ -1709,7 +1709,7 @@ describe("a secret", () => {
       const vault = (await ctx.get(OneThing, { kind: FileVaultKind.name })).thing;
       await until(vault, (id) => id !== "", within("the file vault", ctx));
       const secrets = await ctx.get(Secrets, {});
-      const { token } = await secrets.put({ thing: notebook, value: new TextEncoder().encode("sk-123") }, ctx);
+      const token = await secrets.put({ thing: notebook, value: new TextEncoder().encode("sk-123") }, ctx);
       // Keep `token` in your plugin's store, never the value; read it back only for as long as the callback runs.
       const value = await withSecret(
         secrets,
@@ -1735,8 +1735,8 @@ describe("a secret", () => {
 - A successful write promotes pending Things metadata only after its ciphertext exists. At startup Secrets fences old
   writers, removes abandoned provisional ciphertext and sweeps encrypted rows with no committed `things.secrets`
   record.
-- Model Providers keep only the token, revision and safe account metadata. Their persisted pending replacement
-  metadata lets startup reconcile a refresh or sign-in when `Secrets.replace` committed but its result was lost.
+- Model Providers keep only the token and safe account metadata. Sign-in selects a new secret; refresh replaces the
+  leased secret.
 - Workers and pages can't hold `Secrets`: Provider server code answers a worker with one request's authorization, never
   the stored credential, token, ciphertext or key.
 

@@ -3121,9 +3121,9 @@ data directory. `p4.secrets.file` implements the marker interface `p4.secrets.va
 ```ts
 // Server only, including during the thing's `making`: every secret uses Pi's fixed file vault.
 const secrets = await ctx.get(Secrets, {});
-const { token, revision: initialRevision } = await secrets.put({ value: credential, thing }, ctx);
-const { value, revision } = await secrets.get({ token, thing }, ctx); // Refused when it is not this thing's.
-const nextRevision = await secrets.replace({ token, thing, value: refreshed, expectedRevision: revision }, ctx);
+const token = await secrets.put({ value: credential, thing }, ctx);
+const value = await secrets.get({ token, thing }, ctx); // Refused when it is not this thing's.
+await secrets.replace({ token, thing, value: refreshed }, ctx);
 await secrets.remove({ token, thing }, ctx);
 ```
 
@@ -3138,28 +3138,27 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   returns a fresh 32-byte key copy, which Secrets clears. It never receives a token, thing-controlled text, plaintext,
   nonce, tag or ciphertext. Missing, unsafe or wrong key material fails closed with a finite `secrets.*` error.
 - **Safe public errors:** the stable codes are `p4.secrets.access-denied`,
-  `p4.secrets.item-missing`, `p4.secrets.changed`,
+  `p4.secrets.item-missing`,
   `p4.secrets.key-missing` and `p4.secrets.vault-failed`. Each carries translated
   person-facing `MessageData`; filesystem, custodian, Provider, key-reference, ciphertext, path, payload and
   internal-storage diagnostics do not cross the public Secrets API.
 - **Split storage:** `p4.things.secrets` keeps only `tokenHash`, the ordinary `thing`, the fixed `vault`
   and the encrypted value's `reference`. Secrets' private `p4.secrets.encrypted-values` table keeps the
-  association plus `keyReference`, nonce, ciphertext, tag and opaque revision. AES-256-GCM authenticates the token hash
-  and every association, so rows cannot be exchanged between tokens, things, vaults, references, keys or revisions.
+  association plus `keyReference`, nonce, ciphertext and tag. AES-256-GCM authenticates the token hash
+  and every association, so rows cannot be exchanged between tokens, things, vaults, references or keys.
 - **A recoverable write:** `put` first reserves exact pending Things metadata for the current Secrets writer, then
   encrypts and inserts the provisional value, then atomically promotes that reservation to
   `p4.things.secrets` while the ordinary thing is still live or still making (a thing's `making` is always written
   down as a `p4.things.making` job, so a make that doesn't stand retires what it wrote). The promotion is the
   successful write's linearization point. On startup a new Secrets object fences older record and ciphertext writers,
-  claims stale pending writes, discards their exact provisional revision, and pages through encrypted values to remove
+  claims stale pending writes, discards their exact provisional association, and pages through encrypted values to remove
   rows with no committed Things record.
 - **Gone with the thing:** `p4.things.retire` runs the kind's idempotent `deleted` hook and
   `ThingSecrets.retire` in one retrying attempt. Cleanup deletes ciphertext before its Things record and needs no key or
   working custodian. A make refused or abandoned after `put` follows the same retirement path; owner retirement wins
   over an in-flight pending secret write.
-- **Stable token, opaque revisions:** replacement uses the same token, thing and fixed vault, but a fresh nonce and
-  revision. `expectedRevision` makes a stale write fail with `p4.secrets.changed`. Revisions are equality-only
-  values, not counters.
+- **Stable token:** replacement uses the same token, thing and fixed vault, with a fresh nonce. The calling plugin
+  coordinates concurrent replacements.
 - **Providers cross the boundary safely:** a model provider serializes its adopted credential into a temporary byte
   buffer, puts it in Secrets, clears the buffer, and stores only the opaque token and safe account metadata.
   Signing in again commits a new token and its metadata together, then removes the displaced secret. Interrupted
@@ -3167,7 +3166,7 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   metadata and lease updates apply only while that token is selected. An interruption between rotation and metadata
   can leave the previous model list until a successful rotation or sign-in. The public provider row exposes no token.
 - **Agents never get the stored value:** a worker cannot hold `Secrets`. Provider server code resolves the credential
-  only to construct request-scoped authorization; no stored credential, token, revision, ciphertext or key reaches a
+  only to construct request-scoped authorization; no stored credential, token, ciphertext or key reaches a
   page, worker store, tool result, prompt, transcript or model context.
 - **Backup separation:** ordinary Chord backup carries `p4.things.secrets`, pending recovery metadata,
   authenticated ciphertext and key references, but never the file key. Restoring only Chord data leaves the value
@@ -4862,15 +4861,15 @@ named):
 | `p4.things.places` (replaces `p4.things.links`) | `thing` | a thing's one place (linking is dropped: one row per thing): `workspace`, `kind`; by workspace (the things living there), by `workspace` and `kind` (`by_kind`: one thing per workspace of a kind one per place, an `override` or a `onePerPlace` kind, checked by key at make and move); `archivedAt` |
 | `p4.things.requests` | `request` | workspace, kind (or interface), `why`, the asker, the derived reply address, a server request's plugin and key (unique while open), the `RequestOutcome` and whether it was delivered (section 13) |
 | `p4.things.invites` | `invite` | an invite link (section 10): its secret's hash, workspace, `target` (a thing, or none: the workspace), `role` (a rung), `note`, expiry, `uses` and `used` (a count, or unlimited), the group it joins, its maker (`by`, a person's or an agent's kept for the recheck, or an automated source's), and the new person a one-use link made whose sign-in isn't issued yet (`redeemedBy`); by expiry (the sweep), by maker, by workspace, by group (each a cleanup) |
-| `p4.things.secrets` | `tokenHash` | the owning ordinary thing, Pi's fixed file vault and the encrypted-value reference; no ciphertext, key reference or revision, section 15 |
-| `p4.things.pending-secrets` | `tokenHash` | one provisional write's current writer, thing, fixed vault, encrypted-value reference and provisional revision; promoted exactly to `p4.things.secrets` or recovered at Secrets startup |
+| `p4.things.secrets` | `tokenHash` | the owning ordinary thing, Pi's fixed file vault and the encrypted-value reference; no ciphertext or key reference, section 15 |
+| `p4.things.pending-secrets` | `tokenHash` | one provisional write's current writer, thing, fixed vault, encrypted-value reference; promoted exactly to `p4.things.secrets` or recovered at Secrets startup |
 | `p4.things.secret-writer` | `row` | the current Secrets writer id, fencing reservations and commits from an older plugin object during reload or restart |
 | `p4.things.preferences` | `person`, `key` | the value (JSON) and the preference version it was written at (section 16) |
 | `p4.things.home` | `mark` | the install's default app, one row (`home`): `app`, its id (section 21, "Home"; `DefaultApp`) |
 
 Ciphertext is not a Things datum. The Secrets plugin's private `p4.secrets.encrypted-values` table
 stores one current row per reference: the Things association, immutable key reference, nonce, ciphertext, authentication
-tag and opaque revision. Its `p4.secrets.writer` row fences provisional inserts. None of these tables stores plaintext,
+tag. Its `p4.secrets.writer` row fences provisional inserts. None of these tables stores plaintext,
 a key or Provider response diagnostics.
 
 What is due after a commit is a persisted job of the things store, never a table of its own: a removed thing's delete

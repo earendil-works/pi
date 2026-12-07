@@ -200,7 +200,6 @@ function sameWrite(a: PendingSecret, b: SecretWrite): boolean {
 		a.tokenHash === b.tokenHash &&
 		a.thing === b.thing &&
 		a.vault === b.vault &&
-		a.reference === b.reference &&
-		a.revision === b.revision
+		a.reference === b.reference
 	);
 }

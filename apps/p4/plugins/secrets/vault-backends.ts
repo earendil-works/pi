@@ -12,7 +12,6 @@ const ERRORS = {
 	"key-missing": { text: "Secret vault key is missing", message: messages.message("keyMissing") },
 	"access-denied": { text: "Secret access denied", message: messages.message("accessDenied") },
 	"vault-failed": { text: "Secret vault failed", message: messages.message("vaultFailed") },
-	changed: { text: "Secret value changed", message: messages.message("changed") },
 } as const;
 
 type SecretErrorCode = keyof typeof ERRORS;

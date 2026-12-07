@@ -105,25 +105,19 @@ export default defineFacet((host) => {
 				get: async ({ thing, token }, context) => {
 					const binding = await requiredBinding(things, thing, token, context);
 					const row = await requiredRow(values, binding, context);
-					const value = await vaultCall(async () => {
+					return vaultCall(async () => {
 						const key = await custodian.keyByReference(binding.vault, row.keyReference, context);
 						return withKey(key, (bytes) => {
 							context.abortSignal?.throwIfAborted();
 							return decrypt(row, bytes);
 						});
 					});
-					return { value, revision: row.revision };
 				},
-				replace: async ({ thing, token, value, expectedRevision }, context) => {
+				replace: async ({ thing, token, value }, context) => {
 					const binding = await requiredBinding(things, thing, token, context);
-					const before = await requiredRow(values, binding, context);
-					if (expectedRevision !== undefined && before.revision !== expectedRevision) {
-						throw secretError("changed");
-					}
-					const revision = randomUUID();
-					const row = await encryptForVault(custodian, { ...valueBinding(binding), revision }, value, context);
-					await values.replace({ row, expectedRevision }, context);
-					return revision;
+					await requiredRow(values, binding, context);
+					const row = await encryptForVault(custodian, valueBinding(binding), value, context);
+					return values.replace({ row }, context);
 				},
 				remove: async ({ thing, token }, context) => {
 					const binding = await bindingByHash(things, thing, hashToken(token), context);
@@ -146,7 +140,7 @@ async function put(
 	thing: ThingId,
 	value: Uint8Array,
 	context: Context,
-): Promise<{ token: string; revision: string }> {
+): Promise<string> {
 	for (let attempt = 0; attempt < PUT_ATTEMPTS; attempt++) {
 		await things.checkOwner({ thing }, context);
 		const vault = fileVault();
@@ -154,8 +148,7 @@ async function put(
 		const token = newToken();
 		const tokenHash = hashToken(token);
 		const reference = randomUUID();
-		const revision = randomUUID();
-		const pending = { writer, reference, tokenHash, thing, vault, revision };
+		const pending = { writer, reference, tokenHash, thing, vault };
 		const cancel = () => things.cancelPending(pending, BACKGROUND_CONTEXT);
 		let reserved: Awaited<ReturnType<typeof things.reserve>>;
 		try {
@@ -170,14 +163,14 @@ async function put(
 			if (reserved.kind === "collision") continue;
 			throw secretError("vault-failed");
 		}
-		const discard = () => values.discard({ reference, revision }, BACKGROUND_CONTEXT);
+		const discard = () => values.discard(valueBinding(pending), BACKGROUND_CONTEXT);
 		const abandon = async () => {
 			await discard().catch(() => {});
 			await cancel().catch(() => {});
 		};
 		let row: Awaited<ReturnType<typeof encryptForVault>>;
 		try {
-			row = await encryptForVault(custodian, { reference, tokenHash, thing, vault, revision }, value, context);
+			row = await encryptForVault(custodian, valueBinding(pending), value, context);
 		} catch (error) {
 			await abandon();
 			throw error;
@@ -190,13 +183,13 @@ async function put(
 				throw secretError("vault-failed");
 			}
 		} catch (error) {
-			// Cancellation may hide a committed insert. The revision guard cannot delete a colliding winner.
+			// Cancellation may hide a committed insert. The association guard cannot delete a different secret.
 			await abandon();
 			throw error;
 		}
 		try {
 			const result = await things.commit(pending, context);
-			if (result.kind === "committed") return { token, revision };
+			if (result.kind === "committed") return token;
 		} catch (error) {
 			// A cancelled delivery may hide a commit. Keep ciphertext if the read-behind itself is inconclusive.
 			try {
@@ -224,7 +217,7 @@ async function activateWrites(
 	for (;;) {
 		const pending = await things.claimPending({ writer }, context);
 		if (pending === null) break;
-		await values.discard({ reference: pending.reference, revision: pending.revision }, context);
+		await values.discard(valueBinding(pending), context);
 		await things.settlePending(pending, context);
 	}
 	let after: string | undefined;
@@ -232,7 +225,7 @@ async function activateWrites(
 		const page = await values.rows.all.page({}, RECOVERY_PAGE, context, after === undefined ? {} : { after });
 		for (const row of page.items) {
 			if (!(await things.isBound(valueBinding(row), context))) {
-				await values.discard({ reference: row.reference, revision: row.revision }, context);
+				await values.discard(valueBinding(row), context);
 			}
 		}
 		if (page.next === undefined) return;
@@ -259,7 +252,7 @@ async function requiredRow(values: ValueStore, binding: BoundValue, context: Con
 	});
 	if (row === null) throw secretError("item-missing");
 	// Persisted encrypted values are a storage trust boundary; same-host result schemas are not validated.
-	if (!validOpaqueId(row.keyReference) || !validOpaqueId(row.revision)) throw secretError("access-denied");
+	if (!validOpaqueId(row.keyReference)) throw secretError("access-denied");
 	return row;
 }
 

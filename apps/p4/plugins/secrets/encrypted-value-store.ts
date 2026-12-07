@@ -1,4 +1,4 @@
-// Secrets' private ciphertext table: exact binding checks and atomic revision replacement, with no plaintext or keys.
+// Secrets' private ciphertext table: exact binding checks and atomic replacement, with no plaintext or keys.
 
 import {
 	type FacetHost,
@@ -6,7 +6,6 @@ import {
 	method,
 	nul,
 	obj,
-	opt,
 	type P4Principal,
 	queries,
 	query,
@@ -24,7 +23,6 @@ const ENCRYPTED = {
 	nonce: str(),
 	ciphertext: str(),
 	tag: str(),
-	revision: str({ min: 1, max: 200 }),
 };
 const EncryptedValue = obj({ ...ASSOCIATION, ...ENCRYPTED });
 
@@ -36,7 +34,6 @@ const EncryptedValues = secretsPlugin.table("encrypted-values", {
 		nonce: str(),
 		ciphertext: str(),
 		tag: str(),
-		revision: str(),
 	},
 	key: ["reference"],
 });
@@ -55,15 +52,15 @@ const InsertResult = union([
 
 /** Local encrypted-value storage. Neither plaintext nor encryption keys are accepted by this contract. */
 export const EncryptedValueStore = secretsPlugin.local("encrypted-value-store", {
-	version: 2,
+	version: 3,
 	params: {},
 	members: {
 		rows: queries(EncryptedValue, { all: obj({}) }),
 		beginWrites: method(obj({ writer: str() })),
 		insert: method(obj({ writer: str(), row: EncryptedValue }), InsertResult),
 		read: method(obj(ASSOCIATION), union([EncryptedValue, nul()])),
-		replace: method(obj({ row: EncryptedValue, expectedRevision: opt(str()) })),
-		discard: method(obj({ reference: str(), revision: str() })),
+		replace: method(obj({ row: EncryptedValue })),
+		discard: method(obj(ASSOCIATION)),
 		remove: method(obj(ASSOCIATION)),
 	},
 });
@@ -80,17 +77,7 @@ export function serveEncryptedValueStore(host: FacetHost<P4Principal>): void {
 					values,
 					{
 						map: (row) => row,
-						reads: [
-							"reference",
-							"tokenHash",
-							"thing",
-							"vault",
-							"keyReference",
-							"nonce",
-							"ciphertext",
-							"tag",
-							"revision",
-						],
+						reads: ["reference", "tokenHash", "thing", "vault", "keyReference", "nonce", "ciphertext", "tag"],
 					},
 					{
 						all: (_params: Record<string, never>) =>
@@ -120,22 +107,21 @@ export function serveEncryptedValueStore(host: FacetHost<P4Principal>): void {
 						checkBinding(row, binding);
 						return row;
 					}, context),
-				replace: ({ row, expectedRevision }, context) =>
+				replace: ({ row }, context) =>
 					self.tx(async (tx) => {
-						const { reference, keyReference, nonce, ciphertext, tag, revision } = row;
+						const { reference, keyReference, nonce, ciphertext, tag } = row;
 						const current = await tx.get(values, { reference });
 						if (current === undefined) throw secretError("item-missing");
 						checkBinding(current, row);
-						if (expectedRevision !== undefined && current.revision !== expectedRevision) {
-							throw secretError("changed");
-						}
-						tx.update(values, { reference }, { keyReference, nonce, ciphertext, tag, revision });
+						tx.update(values, { reference }, { keyReference, nonce, ciphertext, tag });
 						return null;
 					}, context),
-				discard: ({ reference, revision }, context) =>
+				discard: (binding, context) =>
 					self.tx(async (tx) => {
-						// A provisional insert may have collided; never delete a newer winner.
-						if ((await tx.get(values, { reference }))?.revision === revision) tx.delete(values, { reference });
+						const { reference } = binding;
+						const row = await tx.get(values, { reference });
+						// A provisional insert may have collided with another association.
+						if (row !== undefined && sameBinding(row, binding)) tx.delete(values, { reference });
 						return null;
 					}, context),
 				remove: (binding, context) =>
@@ -159,7 +145,14 @@ function checkBinding(
 	row: { readonly tokenHash: string; readonly thing: ThingId; readonly vault: ThingId },
 	binding: { readonly tokenHash: string; readonly thing: ThingId; readonly vault: ThingId },
 ): void {
-	if (row.tokenHash !== binding.tokenHash || row.thing !== binding.thing || row.vault !== binding.vault) {
+	if (!sameBinding(row, binding)) {
 		throw secretError("access-denied");
 	}
+}
+
+function sameBinding(
+	row: { readonly tokenHash: string; readonly thing: ThingId; readonly vault: ThingId },
+	binding: { readonly tokenHash: string; readonly thing: ThingId; readonly vault: ThingId },
+): boolean {
+	return row.tokenHash === binding.tokenHash && row.thing === binding.thing && row.vault === binding.vault;
 }
