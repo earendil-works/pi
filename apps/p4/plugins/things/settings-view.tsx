@@ -56,6 +56,7 @@ import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { RenameField } from "./rename-field.tsx";
 import { WorkspacePages } from "./thing-page.ts";
+import { openedView } from "./view-order.ts";
 
 /** The Settings view of `target`. */
 export function Settings({ target }: { readonly target: SettingsTarget }) {
@@ -87,7 +88,7 @@ function WorkspaceSettings({ workspace, narrow }: { readonly workspace: Workspac
 					name={info.name}
 					parent={parent}
 					target={{ kind: "workspace", workspace }}
-					view={info.opensWith?.kind === "view" ? info.opensWith.view : null}
+					view={openedView(info.opensWith)}
 				/>
 				{parent === undefined ? null : <ArchiveButton parent={parent} workspace={workspace} />}
 			</Section>

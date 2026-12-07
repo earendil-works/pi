@@ -152,8 +152,8 @@ export type Plugin<P extends string> = {
 	/** An app's id (target §21). */
 	app<const S extends string>(short: S): Brand<`${P}.${S}`, "view">;
 	/**
-	 * A kind's name (a `KindName`) where its token can't be named yet: a workspace kind's `madeIn` naming a sibling that
-	 * names it back.
+	 * A kind's name (a `KindName`) where no token names it: the name the things layer keeps the `Workspace` contract's
+	 * own rows under (`p4.things.workspace`).
 	 */
 	kindName<const S extends string>(short: S): Brand<`${P}.${S}`, "kind">;
 	/**

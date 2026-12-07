@@ -24,6 +24,7 @@ import {
 	WorkspacePages,
 } from "./thing-page.ts";
 import {
+	openedView,
 	orderParty,
 	orderThing,
 	orderWorkspace,
@@ -176,7 +177,7 @@ function useFacts(owner: Target | undefined, asked: string | undefined): Facts {
 				facts: {
 					asked,
 					// An app Opens with draws the page (the app order's), not one of the workspace's views.
-					opensWith: info.opensWith?.kind === "view" ? info.opensWith.view : null,
+					opensWith: openedView(info.opensWith),
 					kind: info.kind,
 					wide,
 					own,

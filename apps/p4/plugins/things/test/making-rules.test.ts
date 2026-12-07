@@ -5,7 +5,7 @@
 // written, `forbidden`, its message naming why; a fixed thing stays (`fixedStays`). Each row: kind, caller and rung,
 // in `makes`, and what a make (or a removal) answers. Rows 12, 13, 16, 17, 25 and 26 are step 4's; a kind installed
 // later (row 14) is `workspace-object.test.ts`'s ("follows a workspace kind registered and removed"); hiding (rows
-// 20-24) is `roles-world.test.ts`'s and `workspace-object.test.ts`'s.
+// 21-23) here, as in `roles-world.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -18,6 +18,7 @@ import {
 	type PluginFacet,
 	plugin,
 	type Reference,
+	ThingsList,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
@@ -25,7 +26,7 @@ import { thingServer } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
 import { ThingsStore, WorkspaceKinds } from "../contract.server.ts";
-import { type Party, partyKey, type Source, sessionOf } from "../contract.ts";
+import { NO_KIND, type Party, partyKey, type Source, sessionOf } from "../contract.ts";
 import { mayMake } from "../makes.ts";
 import type { Role } from "../rungs.ts";
 import { NO_PARENT } from "../tables.ts";
@@ -203,5 +204,71 @@ describe("the making table (step 2's rows)", () => {
 				},
 			);
 		}
+	});
+
+	it("21-23: a quiet place hides every thing from above, override kinds' too; its own stay; a shown override applies", async () => {
+		const owner = await store.machineOwner({}, context);
+		const asOwner: P4Principal = { kind: "person", person: owner.person, name: owner.name };
+		const notes = await store.make({ kind: Board.name, workspace: p, name: "Notes", input: {}, by: BY }, context);
+		const pisDefaults = await store.make(
+			{ kind: Defaults.name, workspace: pi, name: "Pi's", input: {}, by: BY },
+			context,
+		);
+		await store.make({ kind: Tools.name, workspace: pi, name: "Coding tools", input: {}, by: BY }, context);
+		const quiet = await store.makeWorkspace(
+			{ kind: TestCrew.name, workspace: p, name: "Quiet", input: {}, by: BY },
+			context,
+		);
+		const [fixture] = (await store.places.here.page({ workspace: quiet }, 1, context)).items;
+		await store.setDefaults({ workspace: quiet, showsThings: false }, context);
+		/** The owner's things at the quiet place: shown ones in the list's order (nearest last), and hidden ones. */
+		const things = () =>
+			w.host.root(
+				async (ctx: Ctx<P4Principal>) => {
+					const ref = await ctx.get(
+						ThingsList,
+						{ workspace: quiet, kind: NO_KIND, from: "" },
+						{ readyTimeout: 500 },
+					);
+					(await ref.list.watch(ctx)).start(async () => {});
+					await until(ref.list, (list) => list !== undefined, within("the list", ctx));
+					const rows = ref.list.value.rows;
+					return {
+						shown: rows.filter(({ hidden }) => !hidden).map(({ thing }) => thing),
+						hidden: rows
+							.filter(({ hidden }) => hidden)
+							.map(({ thing }) => thing)
+							.sort(),
+						defaults: rows
+							.filter(({ kind, hidden }) => kind === Defaults.name && !hidden)
+							.map(({ thing }) => thing),
+					};
+				},
+				context,
+				{ principal: asOwner },
+			);
+		assert.deepEqual(await things(), { shown: [fixture!.thing], hidden: [notes, pisDefaults].sort(), defaults: [] });
+		const hide = (workspace: WorkspaceId, shown: boolean) =>
+			w.host.root(
+				async (ctx: Ctx<P4Principal>) => {
+					const ref = await ctx.get(Workspace, { workspace }, { readyTimeout: 500 });
+					await until(ref.state, () => ref.hideThing !== undefined, within("Hide", ctx));
+					return ref.hideThing!({ thing: pisDefaults, shown }, ctx).then(
+						() => "done",
+						(error: { readonly details?: { readonly message?: { readonly key?: string } } }) =>
+							error.details?.message?.key,
+					);
+				},
+				context,
+				{ principal: asOwner },
+			);
+		// Shown again at the quiet place: allowed, and Pi's Defaults apply there.
+		assert.equal(await hide(quiet, true), "done");
+		assert.deepEqual((await things()).defaults, [pisDefaults]);
+		// Its own (Override here): the nearest shown, last.
+		const own = await store.make({ kind: Defaults.name, workspace: quiet, name: "Own", input: {}, by: BY }, context);
+		assert.deepEqual((await things()).defaults, [pisDefaults, own], "the nearest shown, last");
+		// Hiding Pi's Defaults at a place that shows things from above: refused (it would bring back the one above).
+		assert.equal(await hide(p, false), "overrideNotHidden");
 	});
 });

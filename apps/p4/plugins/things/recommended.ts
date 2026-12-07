@@ -1,5 +1,6 @@
 // The `Recommended` registry (target §18, §19): what "+ New" puts first at a place. Anyone contributes (the place's
-// workspace kind's plugin, an app, a third party): an entry names a workspace kind (`place`), optionally the app
+// workspace kind's plugin, an app, a third party), contributions each a list of entries: an entry names a workspace
+// kind (`place`), optionally the app
 // drawing it (`app`; none: in every app), and the kinds it recommends there, in order. The page reads, for a place and
 // the app drawing it, the entries of its workspace kind in plugin order, filtered by what `makes` offers the reader.
 // Page-only in use; data only (tokens, no components).
@@ -23,4 +24,6 @@ export type RecommendedEntry = {
 export type RecommendedByPlace = ReadonlyMap<KindName, readonly RecommendedEntry[]>;
 
 /** What "+ New" recommends per place kind and app (see the file's head). */
-export const Recommended = thingsPlugin.registry<RecommendedEntry, RecommendedByPlace>("recommended", { version: 1 });
+export const Recommended = thingsPlugin.registry<readonly RecommendedEntry[], RecommendedByPlace>("recommended", {
+	version: 1,
+});

@@ -7,7 +7,7 @@
 // its first view (no Settings face). The asked view counts only where it is offered to this reader: an id not
 // installed, not offered here or, inside a host, one that never nests is resolved by the order. Data only.
 
-import type { KindName } from "@earendil-works/p4/v1";
+import type { KindName, OpensWith, ViewId } from "@earendil-works/p4/v1";
 import type { HostedThingProps } from "./thing-page.ts";
 import type { GroupEntry, HostedEntry, PersonEntry, RegisteredWorkspaceViews, WorkspaceEntry } from "./views.ts";
 
@@ -44,6 +44,14 @@ export type Ordered<E> =
 	| { readonly kind: "view"; readonly entry: E }
 	| { readonly kind: "settings" }
 	| { readonly kind: "none" };
+
+/**
+ * The view a workspace's Opens with names for the view order: its view, or none for an app (an app draws the page,
+ * the app order's; here the order falls back as with none chosen) or nothing chosen.
+ */
+export function openedView(opensWith: OpensWith): ViewId | null {
+	return opensWith?.kind === "view" ? opensWith.view : null;
+}
 
 /** The view a workspace opens in, `where` (see the file's head). */
 export function orderWorkspace(facts: WorkspaceFacts, where: Where): Ordered<WorkspaceEntry> {
