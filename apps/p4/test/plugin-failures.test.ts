@@ -224,20 +224,23 @@ describe("a worker's skip", () => {
 	/** A set of plugin `p` at digest 1, with plugin `q` either at digest 1 or a failed build. */
 	const set = (q: "script" | "failed") =>
 		[
-			{ plugin: { name: "p" }, built: { kind: "script", digest: "1" } },
+			{ plugin: { name: "p", dir: "/plugins/p" }, built: { kind: "script", digest: "1" } },
 			{
-				plugin: { name: "q" },
+				plugin: { name: "q", dir: "/plugins/q" },
 				built: q === "script" ? { kind: "script", digest: "1" } : { kind: "failed", errors: ["x"] },
 			},
 		] as unknown as PluginScript[];
+	const p = { digest: "1", dir: "/plugins/p" };
 
-	it("happens only when it runs every plugin of the set at its digest: never while a build of the set failed", () => {
+	it("happens only when it runs every plugin of the set at its digest from its directory: never while a build of the set failed", () => {
 		const runs = new Map([
-			["p", "1"],
-			["q", "1"],
+			["p", p],
+			["q", { digest: "1", dir: "/plugins/q" }],
 		]);
 		assert.equal(runsAll(runs, set("script")), true);
 		assert.equal(runsAll(runs, set("failed")), false);
-		assert.equal(runsAll(new Map([["p", "1"]]), set("failed")), false);
+		assert.equal(runsAll(new Map([["p", p]]), set("failed")), false);
+		// The same digest from another directory binds another `pluginFile` (ERNDL-1548).
+		assert.equal(runsAll(new Map([...runs, ["q", { digest: "1", dir: "/other/q" }]]), set("script")), false);
 	});
 });

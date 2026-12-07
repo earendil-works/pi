@@ -13,6 +13,8 @@
 
 - Stricter store types with brands ([ERNDL-1537 Chord: typed ids in the schema language](https://linear.app/earendil/issue/ERNDL-1537)): a table's key (`tx.get`, `update`, `delete`, a cache lookup) takes each key column's own type, and `eq`, `ne`, `lt`, `lte`, `gt`, `gte`, `inArray` infer from the column alone, so a value of another or a wider type there no longer compiles (name the wider type to compare as it: `inArray<ThingId>(r.machine, things)`); `ReturnType<typeof str>` (`int`, `num`) names the branded overload: write `StringSchema` (`IntegerSchema`, `NumberSchema`). Details under Added.
 
+- What a worker runs names each plugin's script by its digest and the plugin directory its evaluation bound: `PluginRuntime.runs(host)` and the workers' `Runs` (`@earendil-works/chord/workers/child`) map a plugin's name to `{ digest, dir }` (`LoadedScript`), and `StartSet` keeps them as `scripts`; `sameStart` and `runsAll` compare both. An app's own runner passing `runs` through needs no change; one building `Runs` itself gives `dir: plugin.dir` ([ERNDL-1548 Chord: a facet re-evaluated only by source digest keeps the removed root's pluginFile directory](https://linear.app/earendil/issue/ERNDL-1548)).
+
 ### Added
 
 - A built facet's `tops` name the install tops its packages were bundled from (an install there rebuilds it) and its `links` the links its relative imports went through (one pointing elsewhere rebuilds it) ([ERNDL-1542 Plain plugin names and Chord's plugin layout (several plugins per repo, shared package.json)](https://linear.app/earendil/issue/ERNDL-1542)).
@@ -30,6 +32,7 @@
 - A hold bound to a restart's old instance, still draining, sends what its version reads there (the instance's mapping for an older version), not that instance's own member: a consumer of an older version read the draining provider's raw value ([ERNDL-1476 Open latency](https://linear.app/earendil/issue/ERNDL-1476)).
 - A `follow` reaching a hold bound to a restart's old instance, still draining, reads its member indexes off that instance's contract, not its replacement's (which could name another member, or lack the hold's version) ([ERNDL-1476 Open latency](https://linear.app/earendil/issue/ERNDL-1476)).
 - A pending hold no longer sends a failure it told already again when its object tells its holders a second time (at the seal, then when it stopped changing) ([ERNDL-1476 Open latency](https://linear.app/earendil/issue/ERNDL-1476)).
+- The same plugin script shipped from another plugin directory (the root that won the plugin's path lost its copy, the next root's identical copy took over) is evaluated again on every host instead of keeping the loaded facet, whose `pluginFile` named the removed directory: a loaded facet is kept only for the same digest from the same directory, and a worker running the script from the old directory gets the set shipped ([ERNDL-1548 Chord: a facet re-evaluated only by source digest keeps the removed root's pluginFile directory](https://linear.app/earendil/issue/ERNDL-1548)).
 
 ## [1.8.0] - 2026-12-03
 

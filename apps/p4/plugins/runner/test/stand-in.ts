@@ -9,24 +9,30 @@
 // applies its first plugin, then answers `reload_failed`), `unclosed` (says `closed`, then exits 1, as a worker whose
 // close failed); `stubborn`, `drop`, `failing` and `throwing` are reported once taken (the word and a reload travel
 // apart). As the real worker, it drops a reload that comes before it is ready (and reports it `dropped`), and says what
-// it runs with `ready` and each reload's answer: each plugin at the digest it loaded, a failed one at what it ran
-// before (none when it never loaded). It speaks the control messages through the base's `control.ts`, imported by path:
+// it runs with `ready` and each reload's answer: each plugin at the digest and directory it loaded, a failed one at
+// what it ran before (none when it never loaded). It speaks the control messages through the base's `control.ts`, imported by path:
 // `/v1/server` costs 350 to 500 ms per start, and the suite forks dozens of stand-ins.
 
 import { spawn } from "node:child_process";
 import { connect, type Socket } from "node:net";
 import { join } from "node:path";
 import type { PluginScript } from "@earendil-works/p4/v1/server";
-import { type FromWorker, type ToWorker, workerControl, workerMessage } from "../../../src/api/v1/control.ts";
+import {
+	type FromWorker,
+	type Runs,
+	type ToWorker,
+	workerControl,
+	workerMessage,
+} from "../../../src/api/v1/control.ts";
 
-/** A set of worker scripts: the stand-in reads only each plugin's name and its script's digest. */
+/** A set of worker scripts: the stand-in reads only each plugin's name and directory and its script's digest. */
 type Scripts = readonly PluginScript[];
 
 let gate: Socket | undefined;
 /** The set it was started with, loaded at `ready`. */
 let started: Scripts = [];
-/** What it runs: each plugin's digest, as it says with `ready` and each reload's answer. */
-let runs = new Map<string, string>();
+/** What it runs: each plugin's digest and directory, as it says with `ready` and each reload's answer. */
+let runs: Runs = new Map();
 let mute = false;
 let ready = false;
 let deaf = false;
@@ -40,13 +46,16 @@ const failed = (): string[] => {
 };
 /** The digest of a script (`failed` for a failed build, which the rollout cases never ship). */
 const digestOf = ({ built }: PluginScript): string => (built.kind === "script" ? built.digest : "failed");
+/** What a worker that loaded `script` runs: its digest and its plugin's directory. */
+const ranOf = (script: PluginScript) => ({ digest: digestOf(script), dir: script.plugin.dir });
 /** Loads `scripts` with `failing` failing: what it runs after, and its report as Chord's workers cross one. */
 const load = (scripts: Scripts, failing: readonly string[]) => {
-	const after = new Map<string, string>();
-	for (const script of scripts) {
-		const kept = failing.includes(script.plugin.name) ? runs.get(script.plugin.name) : digestOf(script);
-		if (kept !== undefined) after.set(script.plugin.name, kept);
-	}
+	const after: Runs = new Map(
+		scripts.flatMap((script) => {
+			const kept = failing.includes(script.plugin.name) ? runs.get(script.plugin.name) : ranOf(script);
+			return kept === undefined ? [] : [[script.plugin.name, kept] as const];
+		}),
+	);
 	runs = after;
 	const report = {
 		plugins: { added: [], changed: [], removed: [] },
@@ -131,7 +140,7 @@ process.on("message", (message: unknown) => {
 			next = undefined;
 			// It threw after it applied its first plugin, as a reload may: what it runs says so.
 			const [first] = control.scripts;
-			if (first !== undefined) runs = new Map([...runs, [first.plugin.name, digestOf(first)]]);
+			if (first !== undefined) runs = new Map([...runs, [first.plugin.name, ranOf(first)]]);
 			send({ kind: "reload_failed", error: { message: "the reload threw" }, runs });
 		} else send({ kind: "reloaded", ...load(control.scripts, failed()) });
 	} else if (control?.kind === "shutdown" && !deaf) process.exit(0);

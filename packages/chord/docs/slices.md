@@ -364,6 +364,13 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   same rules (`testing.ts`). Tests in `test/node/plugins/discover.test.ts`, `install.test.ts`, `build.test.ts`,
   `watcher.test.ts`, `plugins.test.ts`, `testing.test.ts`; example 102; decisions "A plugin is a folder of a
   repository".
+- **A facet is bound to its plugin's directory** (built 2026-12-07, no slice of its own; ERNDL-1548): a loaded facet is
+  kept at a reload only when its script has the same digest and comes from the same plugin directory (`pluginFile`'s):
+  `SetEntry.dir`, `LoadedScript` (`surfaces/loaded.ts`; a client's scripts bind none), the runtime's entries and
+  `runs(host)` (`node/plugins/runtime.ts`), and the workers' rollout decision (`Runs`, `StartSet`, `sameStart`,
+  `runsAll` in `node/workers/control.ts` and `runs.ts`), so the same script shipped from another root is evaluated
+  again and shipped to workers. Tests in `test/node/plugins/runtime.test.ts`, `plugins.test.ts` (the describe "plugins
+  whose files move, and removed plugins") and `test/node/workers/runs.test.ts`.
 
 ## The slices
 

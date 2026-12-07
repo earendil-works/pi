@@ -4970,3 +4970,25 @@ where the plugin's code came from" hold.
   plugins needed one per plugin); a root option or prefix to tell repositories apart (the root's own `package.json`
   says it); keeping the host-kind check (file-name conventions a library need not follow, `pdf.worker.mjs`, and a
   check per import chain for what the API modules already separate).
+
+## A facet is bound to its plugin's directory (ERNDL-1548, 2026-12-07; the owner: "1548 fix it now, seems easy to fix no?")
+
+A plugin's facet script is evaluated with `pluginFile` bound to the plugin's directory, so the same script from
+another directory is another facet. Two roots each hold `reader` with identical source calling
+`pluginFile("notes.txt")`; the first root's wins; it is deleted and an apply runs: the next root's copy is built (the
+same digest) and the host kept the loaded facet, whose `pluginFile` still named the removed directory, and a worker
+saying it runs that digest got nothing shipped.
+
+- **A loaded facet is kept at a reload only for the same digest from the same plugin directory** (`plugin.dir`): the
+  runtime's entries carry the directory beside the digest (a client's registered scripts bind none), and anything else
+  is evaluated again, a changed plugin (its objects restart).
+- **What a worker runs names both** (`runs(host)`, `Runs`: `{ digest, dir }` per plugin), and the rollout's decision
+  compares both (`sameStart` before `ready`, `runsAll` after), so the switched script ships to every worker.
+- **The content digest stays the script's own:** no checkout path goes into it (it is compared across hosts and
+  checkouts; the directory is a property of where a host evaluated it, not of the script).
+- **Only the directory, not every evaluation input:** evaluation also resolves `chord.external` packages from the
+  plugin's package directory, which for one plugin at one directory changes only when a `package.json` appears or goes
+  between the plugin and its repository top, with the script's digest unchanged; not covered, a case no plugin hits.
+- **Stack labels are left as they are:** the stack registry keys a script by `/chord-plugins/<name>/<file>?<digest>`,
+  keeping the first directory registered while any facet of that key lives, so a facet evaluated again for the new
+  directory maps its frames with the old one's folder name, the same name unless a link renamed it.

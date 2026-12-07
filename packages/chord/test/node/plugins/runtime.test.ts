@@ -1,9 +1,11 @@
 // Tests of the plugin runtime (slice 10 §3, D11): loading and reloading hosts with complete sets of shipped scripts
-// (unchanged digests kept as the same facet, removed = loaded minus shipped, failed builds and evaluations kept old),
+// (unchanged digests from the same plugin directory kept as the same facet, the same digest from another directory
+// evaluated anew, removed = loaded minus shipped, failed builds and evaluations kept old),
 // what a loaded host runs (`runs`), a required root's failed plugin rejecting `load`, and that importing it loads no
 // esbuild.
 
 import { execFileSync } from "node:child_process";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../../src/context/index.ts";
@@ -18,6 +20,7 @@ import {
 	type PluginScript,
 } from "../../../src/node/plugins/index.ts";
 import { defineRegistry } from "../../../src/registries/index.ts";
+import type { LoadedScript } from "../../../src/surfaces/index.ts";
 import { rejection } from "../../support.ts";
 import { HOST_PACKAGES, tempRoot, writePlugin } from "./support.ts";
 
@@ -105,18 +108,48 @@ describe("loading and reloading with complete sets", () => {
 		expect(await label(host, "a")).toBe("a1");
 		await host.close(context);
 	});
+
+	// ERNDL-1548 (ERNDL-1542 round 1, Astra 6): the same script shipped from another root binds another `pluginFile`.
+	it("evaluates the same script anew when shipped from another plugin directory, so pluginFile names the new one; the same directory keeps the facet", async () => {
+		const source = [
+			'import { constant, defineFacet, local, str } from "@earendil-works/chord";',
+			'import { pluginFile } from "@earendil-works/chord/plugins";',
+			'const Item = local("test.reader", { version: 1, params: {}, members: { label: str() } });',
+			'export default defineFacet((host) => host.serve(Item, () => ({ label: constant(pluginFile("notes.txt")) })));',
+		].join("\n");
+		const [first, second] = [await tempRoot(), await tempRoot()];
+		await plugin(first, "reader", "", source);
+		await plugin(second, "reader", "", source);
+		const [fromFirst, fromSecond] = [await shipped(first), await shipped(second)];
+		// One content digest: only the directory tells them apart.
+		expect(runsOf(fromSecond).get("reader")?.digest).toBe(runsOf(fromFirst).get("reader")?.digest);
+		const runtime = createPluginRuntime();
+		const host = createHost({ onError: () => {} });
+		await runtime.load(host, { kind: "worker", core: [], scripts: fromFirst, modules: HOST_PACKAGES }, context);
+		expect(await label(host, "reader")).toBe(join(fromFirst[0]!.plugin.dir, "notes.txt"));
+		const again = await runtime.reload(host, await shipped(first), context);
+		expect(again.plugins).toEqual({ added: [], changed: [], removed: [] });
+		const moved = await runtime.reload(host, fromSecond, context);
+		expect(moved.plugins).toEqual({ added: [], changed: ["reader"], removed: [] });
+		expect(await label(host, "reader")).toBe(join(fromSecond[0]!.plugin.dir, "notes.txt"));
+		expect(runtime.runs(host)).toEqual(runsOf(fromSecond));
+		await host.close(context);
+	});
 });
 
-/** Each plugin of `scripts` by name with its script's digest (a failed build has none). */
-function digestsOf(scripts: readonly PluginScript[]): Map<string, string | undefined> {
+/** What a host running `scripts` runs, by plugin: each script's digest and directory (none for a failed build). */
+function runsOf(scripts: readonly PluginScript[]): Map<string, LoadedScript | undefined> {
 	return new Map(
-		scripts.map(({ plugin, built }) => [plugin.name, built.kind === "script" ? built.digest : undefined]),
+		scripts.map(({ plugin, built }) => [
+			plugin.name,
+			built.kind === "script" ? { digest: built.digest, dir: plugin.dir } : undefined,
+		]),
 	);
 }
 
 // ERNDL-1296 (ERNDL-1196): what a loaded host runs, which a worker sends with `ready`, `reloaded` and `reload_failed`.
 describe("runs", () => {
-	it("is each loaded plugin's script digest: none for one left out at load, the new one after a reload, the loaded one kept when the new code fails", async () => {
+	it("is each loaded plugin's script digest and directory: none for one left out at load, the new one after a reload, the loaded one kept when the new code fails", async () => {
 		const root = await tempRoot();
 		await plugin(root, "a", "a1");
 		await plugin(root, "b", "b1");
@@ -125,7 +158,7 @@ describe("runs", () => {
 		const host = createHost({ onError: () => {} });
 		const first = await shipped(root);
 		await runtime.load(host, { kind: "worker", core: [], scripts: first, modules: HOST_PACKAGES }, context);
-		const at = digestsOf(first);
+		const at = runsOf(first);
 		expect(runtime.runs(host)).toEqual(
 			new Map([
 				["a", at.get("a")],
@@ -138,7 +171,7 @@ describe("runs", () => {
 		await runtime.reload(host, second, context);
 		expect(runtime.runs(host)).toEqual(
 			new Map([
-				["a", digestsOf(second).get("a")],
+				["a", runsOf(second).get("a")],
 				["b", at.get("b")],
 			]),
 		);
@@ -165,19 +198,19 @@ describe("runs", () => {
 		});
 		expect(await rejection(runtime.reload(host, second, aborting))).toMatchObject({ code: "aborted" });
 		hook.mockRestore();
-		expect(runtime.runs(host)).toEqual(new Map([["a", digestsOf(second).get("a")]]));
+		expect(runtime.runs(host)).toEqual(new Map([["a", runsOf(second).get("a")]]));
 		await plugin(root, "a", "a3");
 		const reload = vi.spyOn(host, "reload").mockRejectedValueOnce(new Error("reload rejected"));
 		expect(await rejection(runtime.reload(host, await shipped(root), context))).toMatchObject({
 			message: "reload rejected",
 		});
 		reload.mockRestore();
-		expect(runtime.runs(host)).toEqual(new Map([["a", digestsOf(second).get("a")]]));
+		expect(runtime.runs(host)).toEqual(new Map([["a", runsOf(second).get("a")]]));
 		await host.close(context);
 	});
 
 	// ERNDL-1296 round 1 (Astra 4; D145): `runs` describes the last settled load or reload, which is when a worker reads it.
-	it("is the last settled set: a registry listener of a reload's published value still reads the earlier digest, the settled reload the new one", async () => {
+	it("is the last settled set: a registry listener of a reload's published value still reads the earlier script, the settled reload the new one", async () => {
 		const root = await tempRoot();
 		const Revision = defineRegistry<string, string>("test.revision", { version: 1 });
 		const core = [
@@ -199,7 +232,7 @@ describe("runs", () => {
 		await runtime.load(host, { kind: "worker", core, scripts: first, modules: HOST_PACKAGES }, context);
 		const revision = await host.registry(Revision, context);
 		const watch = await revision.watch(context);
-		let seen: string | undefined;
+		let seen: LoadedScript | undefined;
 		watch.start(async (call) => {
 			if (call.kind === "value" && call.value === "new") seen = runtime.runs(host).get("a");
 		});
@@ -208,8 +241,8 @@ describe("runs", () => {
 		await runtime.reload(host, second, context);
 		expect(revision.value).toBe("new");
 		expect({ seen, settled: runtime.runs(host).get("a") }).toEqual({
-			seen: digestsOf(first).get("a"),
-			settled: digestsOf(second).get("a"),
+			seen: runsOf(first).get("a"),
+			settled: runsOf(second).get("a"),
 		});
 		await host.close(context);
 	});

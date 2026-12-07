@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { hostKind, str } from "../../../src/contracts/index.ts";
 import { createPlugins, type PluginScript } from "../../../src/node/plugins/index.ts";
-import type { FromWorker } from "../../../src/node/workers/control.ts";
+import type { FromWorker, Runs } from "../../../src/node/workers/control.ts";
 import { type Exit, WorkerProcess } from "../../../src/node/workers/process.ts";
 import type { WorkerBehaviour } from "../fixtures/workers/control.ts";
 import { tempRoot, writePlugin } from "../plugins/support.ts";
@@ -39,10 +39,12 @@ async function scriptsOf(
 	return scripts;
 }
 
-/** Each built script's digest by plugin name: what a worker that loaded every one of `scripts` runs. */
-function runsOf(scripts: readonly PluginScript[]): Map<string, string> {
+/** Each built script's digest and directory by plugin name: what a worker that loaded every one of `scripts` runs. */
+function runsOf(scripts: readonly PluginScript[]): Runs {
 	return new Map(
-		scripts.flatMap(({ plugin, built }) => (built.kind === "script" ? [[plugin.name, built.digest] as const] : [])),
+		scripts.flatMap(({ plugin, built }) =>
+			built.kind === "script" ? [[plugin.name, { digest: built.digest, dir: plugin.dir }] as const] : [],
+		),
 	);
 }
 

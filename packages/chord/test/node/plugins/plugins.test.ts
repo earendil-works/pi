@@ -2073,6 +2073,33 @@ describe("plugins whose files move, and removed plugins (slice 12 fix round 2, S
 		expect(plugins.state.value.dirty).toEqual([]);
 		plugins.close();
 	});
+
+	// ERNDL-1548 (ERNDL-1542 round 1, Astra 6): one content digest, another directory for `pluginFile`.
+	it("moves a plugin whose winning root's copy is removed to the next root's, its identical script evaluated for the new directory", async () => {
+		const [first, second] = [await tempRoot(), await tempRoot()];
+		const source = [
+			'import { constant, defineFacet, local, str } from "@earendil-works/chord";',
+			'import { pluginFile } from "@earendil-works/chord/plugins";',
+			'const Notes = local("test.notes", { version: 1, params: {}, members: { file: str() } });',
+			'export default defineFacet((host) => host.serve(Notes, () => ({ file: constant(pluginFile("notes.txt")) })));',
+		].join("\n");
+		for (const root of [first, second]) await writePlugin(root, "reader", { "worker.ts": source });
+		await settleFileEvents();
+		const plugins = createPlugins(
+			{ roots: [first, second], kinds: kindsOf(HOST_PACKAGES), onError: () => {} },
+			context,
+		);
+		const host = createHost({ onError: () => {} });
+		const Notes = local("test.notes", { version: 1, params: {}, members: { file: str() } });
+		await plugins.load(host, { kind: "worker", core: [], modules: HOST_PACKAGES }, context);
+		expect((await host.get(Notes, {}, context)).file.value).toBe(join(await realpath(first), "reader", "notes.txt"));
+		await rm(join(first, "reader"), { recursive: true });
+		await plugins.apply([plugins.step("worker", host)], context);
+		expect((await plugins.scripts("worker", context))[0]!.plugin.root).toBe(await realpath(second));
+		expect((await host.get(Notes, {}, context)).file.value).toBe(join(await realpath(second), "reader", "notes.txt"));
+		await host.close(context);
+		plugins.close();
+	});
 });
 
 describe("copied contracts and removed plugins (ERNDL-1292, D98 Q3, D60 Q-13)", () => {

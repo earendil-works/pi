@@ -134,16 +134,16 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
   process's instances, kept for the host's reloads) and calls `host.load([...core, ...facets])`; a plugin whose build
   or evaluation fails is left out, reported in the report's `failed` beside the host's own; when one of a required
   root is among them, `load` rejects with a `PluginError` (`required`, `failed`) after the host's load settled.
-  `reload(host, scripts,
-  ctx)`, one after another per host, passes the complete set: core facets and unchanged plugins (same digest) as the
-  same objects, new scripts evaluated, loaded plugins not in `scripts` left out; a plugin whose build or evaluation
-  failed is passed as its loaded facet (an added one left out) and named to `host.reload`'s `failed` option, so the
-  host's closure rule sees it and its report lists it. What the host committed becomes the loaded set, also when the
-  reload rejects `aborted` after its commit (`details.committed`). `runs(host)` is each loaded plugin's name and its
-  script's digest as of the runtime's last settled load or reload (a failed plugin keeps its loaded digest, one never
-  loaded has none, a reload aborted past its commit gives what it applied; while a reload is pending, also after its
-  commit published, the earlier settled set), a new map per call; a host the runtime did not load throws (ERNDL-1296).
-  Turns V8's compilation cache off (once per process).
+  `reload(host, scripts, ctx)`, one after another per host, passes the complete set: core facets and unchanged plugins
+  (same digest from the same plugin directory: `pluginFile` binds it; ERNDL-1548) as the same objects, new scripts
+  evaluated, loaded plugins not in `scripts` left out; a plugin whose build or evaluation failed is passed as its loaded
+  facet (an added one left out) and named to `host.reload`'s `failed` option, so the host's closure rule sees it and its
+  report lists it. What the host committed becomes the loaded set, also when the reload rejects `aborted` after its
+  commit (`details.committed`). `runs(host)` is each loaded plugin's name and its script's digest and directory as of
+  the runtime's last settled load or reload (a failed plugin keeps its loaded one, one never loaded has none, a reload
+  aborted past its commit gives what it applied; while a reload is pending, also after its commit published, the earlier
+  settled set), a new map per call; a host the runtime did not load throws (ERNDL-1296). Turns V8's compilation cache
+  off (once per process).
 - `createPlugins(options, ctx)`: `kinds` defines each facet kind: its builds' `platform` (`node`, `browser`) and the
   host packages they keep external (by specifier; the modules are given where scripts are evaluated). `roots` lists the
   roots in order, each a path or `{ path, required?, installed? }`: a root marked `installed` (the app ships it; it
