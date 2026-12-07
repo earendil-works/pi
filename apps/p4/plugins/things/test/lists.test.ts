@@ -166,8 +166,8 @@ describe("the people rows' contracts", () => {
 		assert.deepEqual(pinned, [
 			["p4.things.share-list", 1, "daa220afa1aeafda"],
 			["p4.things.locate", 1, "1429947abbb7cb79"],
-			["p4.things.workspace", 1, "9b790a91872363ea"],
-			["p4.things.store", 1, "df3a7a6b78f146e8"],
+			["p4.things.workspace", 1, "b04a1f39538210c4"],
+			["p4.things.store", 1, "90ab6879a31b1e4c"],
 		]);
 	});
 });

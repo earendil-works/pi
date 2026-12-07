@@ -85,7 +85,7 @@ async function shows(page: OpenedPage, done: string): Promise<void> {
 }
 
 /** A notes row of the things lists, as a reader let in on it sees it, from a workspace at `level` (Pi 0). */
-const noteRow = (thing: string, name: string, level: number, from: string | null = null) => ({
+const noteRow = (thing: string, name: string, level: number, from: string | null = null, shares = false) => ({
 	thing,
 	kind: NotesKind.name,
 	implements: "",
@@ -97,6 +97,7 @@ const noteRow = (thing: string, name: string, level: number, from: string | null
 	available: true,
 	letIn: true,
 	fixed: false,
+	shares,
 });
 
 /** A party's row in the people list and the picker. */
@@ -203,7 +204,8 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 				alone: boolean;
 				row: Shown & Readonly<Record<string, unknown>>;
 			}[] = [
-				{ probe: "managed", params: {}, alone: false, row: noteRow(m, "M", 1) },
+				// Admin in Team: M is hers to share there.
+				{ probe: "managed", params: {}, alone: false, row: noteRow(m, "M", 1, null, true) },
 				{
 					probe: "archived",
 					params: {},
@@ -220,7 +222,10 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 						extras: [],
 						from: null,
 						by: { kind: "plugin", plugin: "test.maker" },
+						set: "editor",
+						rowHere: true,
 						inherited: null,
+						whenPrivate: "editor",
 						owner: false,
 					},
 				},
