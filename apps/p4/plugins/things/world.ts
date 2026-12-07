@@ -72,7 +72,7 @@ import { addTo, removeFrom } from "./keyed-sets.ts";
 import { type LineInfo, LineInfos } from "./line-infos.ts";
 import { type ComputedSource, type KeyedSource, type ListReads, rowsSpecOf } from "./list-rows.ts";
 import { ListWatches, placed } from "./list-watches.ts";
-import { type ArchivedRow, ArchivedRowOrder, type LinkRow } from "./lists.ts";
+import { type ArchivedRow, ArchivedRowOrder, type LinkRow, type RolePlaceRow } from "./lists.ts";
 import { locatedOf, type PlaceSource, placedOf } from "./located.ts";
 import type { Kinds } from "./lookup.ts";
 import { type MakeCatalog, type MakeRefusal, sameCatalog } from "./makes.ts";
@@ -81,11 +81,12 @@ import { type AgentsSource, agentsPage, type PickCursor, type Picked, type Picke
 import { thingsPlugin } from "./plugin.ts";
 import { type PathAsker, PresencePaths } from "./presence-paths.ts";
 import type { RoleAnswer } from "./role-at.ts";
+import { type RolePlacesChange, type RolePlacesSource, RolePlacesView } from "./role-places.ts";
 import { type Answer, GONE, sameAnswer, thingAnswerOf, type WorkspaceAccess } from "./rules.ts";
 import { admin } from "./rungs.ts";
 import type { Selection, Viewer, ViewShape, ViewSpec } from "./selection-spec.ts";
 import type { SummaryReads } from "./summaries.ts";
-import { NO_PARENT } from "./tables.ts";
+import { NO_PARENT, pathOf as pathOfText } from "./tables.ts";
 import { type AskedSource, type RowKey, RowsSource, type Shows, sorted, ValueSource } from "./world-rows.ts";
 import type { Ref, ViewerState } from "./world-view.ts";
 import { type ViewHold, Views } from "./world-views.ts";
@@ -350,6 +351,16 @@ export class World {
 	 * place row made or moved files it at the new one (`#movePlaced`).
 	 */
 	readonly #placed = new Map<ThingId, Set<ValueSource>>();
+	/**
+	 * The held `RolePlaces` views (`role-places.ts`): by their asker's party key (what a role row of theirs reaches), by
+	 * the workspaces each is filed at (its `under` and its roots; what a line's change at or below them reaches), those
+	 * filed below their ancestors (what a change above them reaches), and where each is filed.
+	 */
+	readonly #rolePlaces = new Set<RolePlacesView>();
+	readonly #rolePlacesOf = new Map<PartyKey, Set<RolePlacesView>>();
+	readonly #rolePlacesAt = new Map<WorkspaceId, Set<RolePlacesView>>();
+	readonly #rolePlacesBelow = new FiledBelow();
+	readonly #rolePlacesFiled = new Map<RolePlacesView, readonly WorkspaceId[]>();
 	/** The computed lists showing each party (by its key), and the keys each shows: a label routed by key. */
 	readonly #showing = new Map<PartyKey, Set<AskedSource>>();
 	readonly #shown = new Map<AskedSource, Set<PartyKey>>();
@@ -723,8 +734,8 @@ export class World {
 		return {
 			memos: this.#memos.size,
 			roles,
-			views: this.#views.size + this.#groupViews.size + this.#lists.size,
-			watched: this.#watchedBelow.size,
+			views: this.#views.size + this.#groupViews.size + this.#lists.size + this.#rolePlaces.size,
+			watched: this.#watchedBelow.size + this.#rolePlacesBelow.size,
 			paths: this.#paths.size,
 			placed: this.#placed.size,
 		};
@@ -746,6 +757,12 @@ export class World {
 		this.#listsAt.clear();
 		this.#listsOf.clear();
 		this.#placed.clear();
+		const rolePlaces = [...this.#rolePlaces];
+		this.#rolePlaces.clear();
+		this.#rolePlacesOf.clear();
+		this.#rolePlacesAt.clear();
+		this.#rolePlacesBelow.clear();
+		this.#rolePlacesFiled.clear();
 		this.#showing.clear();
 		this.#shown.clear();
 		this.#agentsShown.clear();
@@ -762,6 +779,7 @@ export class World {
 		this.#dropAllRoles();
 		for (const observer of observers) observer.end({ kind: "failed", error });
 		for (const list of lists) list.end(error);
+		for (const view of rolePlaces) view.rows.end(error);
 		this.#paths.close(error);
 		this.#infos.close(error);
 		for (const list of [...this.#archived]) list.observer.end({ kind: "failed", error });
@@ -830,6 +848,7 @@ export class World {
 			pending.labels.add(partyKey({ kind: "person", person }));
 		}
 		this.#askGives(pending);
+		this.#askRolePlaces(lines, pending);
 		if (!this.#watches.empty) this.#askWatched(lines, roles, places, pending);
 		const marks = commit.changes(c.marks);
 		this.views.apply({ lines, things, places, roles, marks, groups, persons: pending.persons });
@@ -1157,6 +1176,123 @@ export class World {
 		value.spec = { ...value.spec, workspace };
 		if (!this.#watched(workspace)) this.#fileWatched(workspace);
 		addTo(this.#listsAt, workspace, value);
+	}
+
+	/**
+	 * Attaches a `RolePlaces` view for `source` (`under` `""`: Pi) told through `observer` (`role-places.ts`): answers
+	 * its rows now, and tells their changes from then on until `detach`; `undefined` once closed.
+	 */
+	async attachRolePlaces(
+		source: RolePlacesSource,
+		observer: FollowObserver<unknown>,
+	): Promise<FollowAttachment<readonly RolePlaceRow[]> | undefined> {
+		if (!this.open) return undefined;
+		const view = new RolePlacesView(
+			this.listReads(),
+			{ ...source, under: this.#resolved(source.under) },
+			observer,
+			(name, n) => this.#context.telemetry.metrics?.counter(name).add(n),
+		);
+		this.#hold(callerKeyOf(source.asker));
+		this.#rolePlaces.add(view);
+		addTo(this.#rolePlacesOf, partyKey(source.asker), view);
+		const rows = view.start();
+		this.#fileRolePlaces(view);
+		this.#context.telemetry.metrics?.counter(WORLD_ATTACHES).add(1);
+		return { value: rows, detach: () => this.#detachRolePlaces(view) };
+	}
+
+	/** Stops `RolePlaces` view `view`. */
+	#detachRolePlaces(view: RolePlacesView): void {
+		if (!this.#rolePlaces.delete(view)) return;
+		this.#unfileRolePlaces(view);
+		removeFrom(this.#rolePlacesOf, partyKey(view.source.asker), view);
+		this.#release(callerKeyOf(view.source.asker));
+	}
+
+	/** Files `view` at its `under` and its roots, each filed below its ancestors (again: they may have moved). */
+	#fileRolePlaces(view: RolePlacesView): void {
+		const at = [...new Set([view.source.under, ...view.roots.map(({ workspace }) => workspace)])];
+		for (const workspace of at) {
+			addTo(this.#rolePlacesAt, workspace, view);
+			this.#rolePlacesBelow.file(workspace, this.c);
+		}
+		this.#rolePlacesFiled.set(view, at);
+	}
+
+	/** Takes `view` out of where it is filed. */
+	#unfileRolePlaces(view: RolePlacesView): void {
+		for (const workspace of this.#rolePlacesFiled.get(view) ?? []) {
+			removeFrom(this.#rolePlacesAt, workspace, view);
+			if (!this.#rolePlacesAt.has(workspace)) this.#rolePlacesBelow.unfile(workspace);
+		}
+		this.#rolePlacesFiled.delete(view);
+	}
+
+	/**
+	 * `apply`'s part for the `RolePlaces` views: each one the commit reaches, by key, takes what changed for it (a role
+	 * row of its caller's parties on a workspace, its caller's groups, a line at, above or below where it is filed
+	 * changed in where it sits, its Private flag or kind, or renamed) and is filed again.
+	 */
+	#askRolePlaces(lines: readonly CachedChange<WorkspaceLine>[], pending: Pending): void {
+		if (this.#rolePlaces.size === 0) return;
+		const changes = new Map<RolePlacesView, RolePlacesChange>();
+		const change = (view: RolePlacesView) => {
+			let found = changes.get(view);
+			if (found === undefined) {
+				found = { groups: false, at: new Set(), renamed: new Set() };
+				changes.set(view, found);
+			}
+			return found;
+		};
+		// A thing's row makes nobody present at a place: no root, no row of a place.
+		for (const { party, place, onThing } of pending.roles) {
+			if (onThing) continue;
+			const { pathText } = this.c.workspaces.get({ workspace: place })!;
+			for (const view of this.#rolePlacesReaders(party)) change(view).at.add(pathText);
+		}
+		for (const person of pending.persons)
+			for (const view of this.#rolePlacesOf.get(partyKey({ kind: "person", person })) ?? [])
+				change(view).groups = true;
+		for (const { before, after } of lines) {
+			const changed = placesChange(before, after);
+			if (changed === undefined) continue;
+			for (const line of [before, after]) {
+				if (line === undefined) continue;
+				for (const view of this.#rolePlacesNear(line)) {
+					if (changed === "name") change(view).renamed.add(line.workspace);
+					else change(view).at.add(line.pathText);
+				}
+			}
+		}
+		for (const [view, changed] of changes) {
+			view.apply(changed, this.#context);
+			this.#unfileRolePlaces(view);
+			this.#fileRolePlaces(view);
+		}
+	}
+
+	/** The `RolePlaces` views whose caller counts as party `party`: theirs, or a group's members'. */
+	#rolePlacesReaders(party: PartyKey): ReadonlySet<RolePlacesView> {
+		const of = partyOf(party);
+		if (of.kind !== "group") return this.#rolePlacesOf.get(party) ?? NO_ROLE_PLACES;
+		const readers = new Set<RolePlacesView>();
+		for (const { person } of this.c.groupMembers.index("byGroup").get(of.group).values()) {
+			for (const view of this.#rolePlacesOf.get(partyKey({ kind: "person", person })) ?? []) readers.add(view);
+		}
+		return readers;
+	}
+
+	/**
+	 * The `RolePlaces` views a change of line `line` can reach: those filed at it or above it (it is in their `under`'s
+	 * or a root's subtree), and those filed below it (it is on their rows' paths, or decides their roles), by key.
+	 */
+	#rolePlacesNear(line: WorkspaceLine): ReadonlySet<RolePlacesView> {
+		const near = new Set<RolePlacesView>();
+		for (const at of pathOfText(line.pathText)) for (const view of this.#rolePlacesAt.get(at) ?? []) near.add(view);
+		for (const below of this.#rolePlacesBelow.under(line.workspace))
+			for (const view of this.#rolePlacesAt.get(below) ?? []) near.add(view);
+		return near;
 	}
 
 	/**
@@ -1707,6 +1843,28 @@ export class World {
 		}
 		return { lines, things };
 	}
+}
+
+/** No `RolePlaces` views. */
+const NO_ROLE_PLACES: ReadonlySet<RolePlacesView> = new Set();
+
+/**
+ * What a line's change is for a `RolePlaces` view: in where it sits (made, gone, moved), its Private flag or its kind
+ * (`structure`: roles and rows change), only its name (`name`: paths change), or nothing it shows.
+ */
+function placesChange(
+	before: WorkspaceLine | undefined,
+	after: WorkspaceLine | undefined,
+): "structure" | "name" | undefined {
+	if (
+		before === undefined ||
+		after === undefined ||
+		before.pathText !== after.pathText ||
+		before.private !== after.private ||
+		before.kind !== after.kind
+	)
+		return "structure";
+	return before.name === after.name ? undefined : "name";
 }
 
 /** A computed value never patched by key, only asked (`ThingPlace`'s: what a row shows changes nothing of it). */

@@ -133,6 +133,22 @@ export const DescendantRow = obj({ workspace: WorkspaceId, kind: KindName, name:
 export type DescendantRow = Static<typeof DescendantRow>;
 
 /**
+ * A workspace where the caller has a role (present), as `RolePlaces` shows it: its id, workspace kind and name, the
+ * caller's rung there (`roleAt`), and its path from Pi down to it, each workspace on it with its name (the reader's own
+ * path: its names theirs to see, target §8).
+ */
+export const RolePlaceRow = obj({
+	workspace: WorkspaceId,
+	kind: KindName,
+	name: str(),
+	role: Rung,
+	path: arr(obj({ workspace: WorkspaceId, name: str() })),
+});
+
+/** A workspace where the caller has a role (see `RolePlaceRow`). */
+export type RolePlaceRow = Static<typeof RolePlaceRow>;
+
+/**
  * Who did something Share names (set a role row, made a link), under the hidden-names rule: a person (their name now),
  * a session's agents (`""` and `unnamed` for an agent the reader may not name), the system (`as`: the owner flag's row,
  * a maker's, a session's own agents'), an automated source (a plugin), or someone since removed ("someone removed").
@@ -264,6 +280,7 @@ export const ShareRowOrder = ordered(ShareRow, { key: ["partyKey"] });
 export const LinkRowOrder = ordered(LinkRow, { key: ["invite"] });
 export const PickerRowOrder = ordered(PickerRow, { key: ["partyKey"] });
 export const DescendantRowOrder = ordered(DescendantRow, { key: ["workspace"] });
+export const RolePlaceRowOrder = ordered(RolePlaceRow, { key: ["workspace"] });
 
 /** The archived fold's order, paged: by the folded name, the id breaking ties. */
 export const ArchivedRowOrder = ordered(ArchivedRow, { key: ["workspace"], order: ["sort", "workspace"] });
@@ -309,6 +326,21 @@ export const DescendantsList = thingsPlugin.remote("descendants-list", {
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { list: listOf(DescendantRow) },
+});
+
+/**
+ * Every live workspace at or below `under` (`PI_WORKSPACE`: Pi) where the caller is present (a rung other than none),
+ * of `kinds` (`,`-joined names: no kind's name holds a `,`; `""`: every kind), whole and live, by key (a reader orders
+ * them by their paths); for a caller present or inert at `under` (target §14). Found from the caller's own role rows
+ * (the places they give a role at, the topmost of those below `under`), never by a walk from Pi or from above
+ * `under`: what a session's agents and a person may reach, each with their role and path.
+ */
+export const RolePlaces = thingsPlugin.remote("role-places", {
+	version: 1,
+	params: { under: WorkspaceId, kinds: str() },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { list: listOf(RolePlaceRow) },
 });
 
 /**

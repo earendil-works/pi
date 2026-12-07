@@ -7,8 +7,8 @@
 // World says: the rung there (`roleAt`), the answer on every thing and the workspace (rule (c)), whether each workspace
 // is on their paths to presence, and every list's rows read afresh (`ThingsList`, the management listing, each row
 // with the caller's ticks, `ShareList` on the workspace and on each thing, `Locate` of each thing, `InviteLinks`); and
-// the holds opened at the start (lists, `Locate`, `ThingPlace`, `Gives`, descendants, paths) must hold what a fresh
-// read says (`ThingPlace`'s the reference's). A mismatch fails with its seed and the
+// the holds opened at the start (lists, `Locate`, `ThingPlace`, `RolePlaces`, `Gives`, descendants, paths) must hold
+// what a fresh read says (`ThingPlace`'s and `RolePlaces`' the reference's). A mismatch fails with its seed and the
 // shortest sequence of writes found that still fails. Once every hold is let go, the World holds nothing for them: no
 // role memo, view, watch or path (the workspace memos of containers are kept by design, `world.ts`).
 //
@@ -34,6 +34,7 @@ import { ThingsStore } from "../contract.server.ts";
 import { type Caller, NO_KIND, type Party, type Source, sessionOf } from "../contract.ts";
 import { inviteLinks } from "../invite-links.ts";
 import { managedList, shareList, thingsList } from "../list-rows.ts";
+import type { RolePlaceRow } from "../lists.ts";
 import { type LocateAnswer, NOT_ASKED } from "../locate.ts";
 import { locatedOf } from "../located.ts";
 import type { Role } from "../rungs.ts";
@@ -55,6 +56,7 @@ import {
 	type Caller as RefCaller,
 	readEverything,
 	roleAtFrom,
+	rolePlacesFrom,
 	type ShareRowSeen,
 	shareListFrom,
 	thingsListFrom,
@@ -747,6 +749,25 @@ async function holdsOf(sequence: Sequence): Promise<Hold[]> {
 				now: () => placed.value() ?? firstPlaced,
 				fresh: () => placedFrom(readEverything(w.path), KINDS, thing, caller as RefCaller),
 				detach: value.detach,
+			});
+		}
+		for (const under of made.workspaces.slice(0, 2)) {
+			const told = latest(undefined);
+			const asker = caller as Caller & { kind: "person" | "agent" };
+			const attached = (await engine.attachRolePlaces({ under, asker, kinds: [] }, told.observer))!;
+			const first = attached.value;
+			const shownNow = () =>
+				((told.value() ?? first) as readonly RolePlaceRow[])
+					.map(
+						({ workspace, role, path }) =>
+							`${workspace}:${role} ${path.map((step) => `${step.workspace}=${step.name}`).join("/")}`,
+					)
+					.sort();
+			holds.push({
+				what: `RolePlaces under ${under}: ${JSON.stringify(caller)}`,
+				now: shownNow,
+				fresh: () => rolePlacesFrom(readEverything(w.path), under, caller as RefCaller),
+				detach: attached.detach,
 			});
 		}
 		const descendants = (await engine.attachDescendants(

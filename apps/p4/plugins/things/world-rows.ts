@@ -27,11 +27,17 @@ import { addTo, removeFrom } from "./keyed-sets.ts";
 /** What a computed source is about: where and for whom. */
 export type SourceSpec = { readonly workspace: WorkspaceId; readonly asker: Caller };
 
-/** What a source's rows are keyed by, when a patch names them: things (by id), or parties (by party key). */
-export type Shows = "things" | "parties";
+/**
+ * What a source's rows are keyed by, when a patch names them: things (by id), parties (by party key), or workspaces (by
+ * id: `RolePlaces`, patched by its own view, `role-places.ts`).
+ */
+export type Shows = "things" | "parties" | "workspaces";
 
-/** A row's key, as a patch names it: a thing's id (a things list) or a party's key (the people lists). */
-export type RowKey = ThingId | PartyKey;
+/**
+ * A row's key, as a patch names it: a thing's id (a things list), a party's key (the people lists) or a workspace's id
+ * (`RolePlaces`).
+ */
+export type RowKey = ThingId | PartyKey | WorkspaceId;
 
 /**
  * A computed list's source: what it is about, its order, how its rows are computed now, and, for one patched by key,

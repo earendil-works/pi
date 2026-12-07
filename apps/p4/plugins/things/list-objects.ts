@@ -42,6 +42,9 @@ import {
 	PersonId,
 	PickerList,
 	PickerRowOrder,
+	type RolePlaceRow,
+	RolePlaceRowOrder,
+	RolePlaces,
 	type Self,
 	ShareList,
 	ShareRowOrder,
@@ -61,6 +64,7 @@ import { AccessHandles, attachToWorld, Gives, OnPath } from "./contract.server.t
 import type { ComputedSource } from "./list-rows.ts";
 import { messages } from "./messages.ts";
 import { thingsPlugin } from "./plugin.ts";
+import type { PathAsker } from "./presence-paths.ts";
 import { pathOf } from "./tables.ts";
 import { PlacedAnswer, ThingPlace } from "./thing-place.ts";
 import type { DescendantsSource } from "./world.ts";
@@ -121,12 +125,20 @@ const DescendantRows = thingsPlugin.local("descendant-rows", {
 	members: { rows: DescendantRowOrder },
 });
 
+/** The workspaces at or below one where one caller has a role, of some kinds (`RolePlaces`). */
+const RolePlaceRows = thingsPlugin.local("role-place-rows", {
+	version: 1,
+	params: { under: WorkspaceId, callerKey: CallerKey, kinds: str() },
+	members: { rows: RolePlaceRowOrder },
+});
+
 /** Serves the computed lists' sources and list objects, and `Locate`, on `host`. */
 export function serveLists(host: FacetHost<P4Principal>): void {
 	serveLocate(host);
 	servePlace(host);
 	serveArchived(host);
 	serveDescendants(host);
+	serveRolePlaces(host);
 	host.serve(ThingRows, ({ workspace, callerKey: caller, kind, from }, self) => ({
 		rows: rowsOf(self, { list: "things", workspace, asker: callerOfKey(caller), kind, from }),
 	}));
@@ -269,6 +281,46 @@ function serveDescendants(host: FacetHost<P4Principal>): void {
 		{
 			admit: (params, principal, self) =>
 				principal.kind === "server" ? constant(NOT_A_PARTY) : admitPresent(params, principal, self),
+		},
+	);
+}
+
+/**
+ * Serves `RolePlaces` over its source object: the World's view of the workspaces at or below its `under` where the
+ * caller has a role (`World.attachRolePlaces`, `role-places.ts`), read whole, for a caller present or inert at `under`
+ * (a person or a session's agents).
+ */
+function serveRolePlaces(host: FacetHost<P4Principal>): void {
+	host.serve(RolePlaceRows, ({ under, callerKey: caller, kinds }, self) => {
+		const handles = self.registry(AccessHandles);
+		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
+		self.retryOn(handles);
+		// The admission lets in persons and agents only; the `,`-joined kind names the caller sent.
+		const source = {
+			under,
+			asker: callerOfKey(caller) as PathAsker,
+			kinds: kinds === "" ? [] : (kinds.split(",") as KindName[]),
+		};
+		return {
+			rows: self.ordered<RolePlaceRow>((observer, ctx) =>
+				attachToWorld(
+					handles,
+					// Told arrays are never changed (each change tells a new one).
+					async (handle) =>
+						(await handle.rolePlaces(source, observer, ctx)) as FollowAttachment<RolePlaceRow[]> | undefined,
+					ctx,
+				),
+			),
+		};
+	});
+	host.serve(
+		RolePlaces,
+		({ under, kinds }, principal, _admitted, self) => ({
+			list: self.list("rows", self.get(RolePlaceRows, { under, callerKey: callerKey(principal), kinds }).rows).value,
+		}),
+		{
+			admit: ({ under }, principal, self) =>
+				principal.kind === "server" ? constant(NOT_A_PARTY) : admitStanding({ workspace: under }, principal, self),
 		},
 	);
 }

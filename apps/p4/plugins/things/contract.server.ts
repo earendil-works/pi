@@ -72,7 +72,7 @@ import type { InterfaceIdentity } from "./interface.ts";
 import type { KindInfo } from "./kind.ts";
 import type { LineInfo } from "./line-infos.ts";
 import type { ComputedSource, KeyedSource } from "./list-rows.ts";
-import type { ArchivedRow } from "./lists.ts";
+import type { ArchivedRow, RolePlaceRow } from "./lists.ts";
 import { InviteUses } from "./lists.ts";
 import { Makes } from "./makes.ts";
 import type { Mark } from "./marks.ts";
@@ -81,6 +81,7 @@ import { PersonGroup } from "./person.ts";
 import type { AgentsSource, PickCursor, Picked } from "./picker.ts";
 import { thingsPlugin } from "./plugin.ts";
 import type { PathAsker } from "./presence-paths.ts";
+import type { RolePlacesSource } from "./role-places.ts";
 import { Role, Rung } from "./rungs.ts";
 import type { Selection } from "./selection-spec.ts";
 import { StarterThing, type WorkspaceKindInfo } from "./workspace.ts";
@@ -895,6 +896,15 @@ export type AccessHandle = {
 		observer: OrderedValueObserver<Ref>,
 		context: Context,
 	): Promise<ViewHold | undefined>;
+	/**
+	 * Attaches to the workspaces at or below `source`'s `under` where its asker has a role (`RolePlaces`, the World's
+	 * view of them, `role-places.ts`), their rows by key; `undefined` once ended.
+	 */
+	rolePlaces(
+		source: RolePlacesSource,
+		observer: FollowObserver<unknown>,
+		context: Context,
+	): Promise<FollowAttachment<readonly RolePlaceRow[]> | undefined>;
 	/**
 	 * Attaches to whether `workspace` is on a path to where `asker` is present (`Workspace`'s inert admission);
 	 * `undefined` once ended.

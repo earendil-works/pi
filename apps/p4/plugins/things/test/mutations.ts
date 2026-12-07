@@ -2226,6 +2226,66 @@ const THING_PLACE: readonly Mutation[] = [
 	},
 ];
 
+/** ERNDL-1547: the places a caller has a role in (`RolePlaces`), its roots, deltas and cost. */
+const ROLE_PLACES: readonly Mutation[] = [
+	{
+		rule: "ERNDL-1547: RolePlaces' roots come from the caller's places, not offering's pruned roots",
+		file: `${T}/role-places.ts`,
+		find: "const { places } = rules.offering(this.#who);",
+		replace: "const { roots: places } = rules.offering(this.#who);",
+		tests: [`${T}/test/role-places.test.ts`],
+	},
+	{
+		rule: "ERNDL-1547: RolePlaces keeps only the places below `under`",
+		file: `${T}/role-places.ts`,
+		find: "if (line.workspace === under.workspace || !line.pathText.startsWith(under.pathText)) continue;",
+		replace: "if (line.workspace === under.workspace) continue;",
+		tests: [`${T}/test/role-places.test.ts`],
+	},
+	{
+		rule: "ERNDL-1547: RolePlaces' one root is `under` only for a caller with a role there",
+		file: `${T}/role-places.ts`,
+		find: 'if (rules.roleAt(this.#who, under.workspace).role !== "none") return [under];',
+		replace: "return [under];",
+		tests: [`${T}/test/role-places.test.ts`],
+	},
+	{
+		rule: "ERNDL-1547: RolePlaces builds again a kept root a change reaches",
+		file: `${T}/role-places.ts`,
+		find: "(root) => change.groups || !before.has(root.workspace) || touches(root, change.at),",
+		replace: "(root) => change.groups || !before.has(root.workspace),",
+		tests: [`${T}/test/role-places.test.ts`],
+	},
+	{
+		rule: "ERNDL-1547: RolePlaces patches the names on its rows' paths",
+		file: `${T}/role-places.ts`,
+		find: "\t\tfor (const workspace of change.renamed) this.#rename(workspace, keys);\n",
+		replace: "",
+		tests: [`${T}/test/role-places.test.ts`],
+	},
+	{
+		rule: "ERNDL-1547: a change above where RolePlaces is filed reaches it",
+		file: `${T}/world.ts`,
+		find: "for (const below of this.#rolePlacesBelow.under(line.workspace))",
+		replace: "for (const below of new Set<WorkspaceId>())",
+		tests: [`${T}/test/role-places.test.ts`],
+	},
+	{
+		rule: "ERNDL-1547: RolePlaces drops every row it builds again before building any",
+		file: `${T}/role-places.ts`,
+		find: "\t\t\tfor (const root of built) this.#drop(root.workspace, keys);\n\t\t\tfor (const root of built) this.#build(root, keys);\n",
+		replace: "\t\t\tfor (const root of built) {\n\t\t\t\tthis.#drop(root.workspace, keys);\n\t\t\t\tthis.#build(root, keys);\n\t\t\t}\n",
+		tests: [`${T}/test/role-places.test.ts`],
+	},
+	{
+		rule: "ERNDL-1547: a detached RolePlaces is filed nowhere",
+		file: `${T}/world.ts`,
+		find: "\t\tif (!this.#rolePlaces.delete(view)) return;\n\t\tthis.#unfileRolePlaces(view);\n",
+		replace: "\t\tif (!this.#rolePlaces.delete(view)) return;\n",
+		tests: [`${T}/test/role-places.test.ts`],
+	},
+];
+
 const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the World's views: a pass tells the first touched row held, its record the same or not",
@@ -4792,6 +4852,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	...ROW_TICKS,
 	...THING_PLACE,
+	...ROLE_PLACES,
 ];
 
 await mutate(MUTATIONS);
