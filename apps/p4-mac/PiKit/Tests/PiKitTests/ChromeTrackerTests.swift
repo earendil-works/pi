@@ -87,27 +87,32 @@ import Testing
 		buttons.wantsLayer = true
 		let layer = try #require(buttons.layer)
 		let fade = CABasicAnimation(keyPath: "opacity")
-		// From nearly opaque (Astra, review round 7: a threshold on how opaque they are stopped one frame early).
+		// Nearly opaque (Astra, review round 7: a threshold on how opaque they are stopped one frame early), held there
+		// until the test ends the fade: a later sample of a real fade could round to the settled area (Astra, review
+		// round 51).
 		fade.fromValue = 0.993
-		fade.toValue = 1
-		fade.duration = 2
+		fade.toValue = 0.993
+		fade.duration = 600
 		layer.add(fade, forKey: "fade")
 		CATransaction.flush()
-		try await Task.sleep(for: .milliseconds(100))
+		// Read once the fade is in the layer's presentation (at once after the flush), not after a fixed sleep: in a
+		// full run beside other suites the sleep resumed after a 2 s fade had ended (ERNDL-1084, sign-off run; Opus,
+		// review round 51).
+		try await until("the fade under way") { (layer.presentation()?.opacity ?? 1) < 1 }
 		tracker.update()
 		#expect(try #require(tracker.current?.titlebarArea.minX) < settled, "mid-fade the area makes room in step")
-		#expect(view.displayLinks == 1, "the frames followed with no event after this one")
+		#expect(view.displayLinks == 1, "following the frames requested with no event after this one")
 		// The fade's end, as the frame after it reads it.
 		layer.removeAnimation(forKey: "fade")
 		CATransaction.flush()
-		try await Task.sleep(for: .milliseconds(50))
+		try await until("the fade ended") { (layer.presentation()?.opacity ?? 1) == 1 }
 		tracker.update()
 		#expect(tracker.current?.titlebarArea.minX == settled)
 		// The following stopped with the fade (Opus, review round 11): the next fade starts it anew.
 		layer.add(fade, forKey: "fade")
 		CATransaction.flush()
-		try await Task.sleep(for: .milliseconds(100))
+		try await until("the fade under way again") { (layer.presentation()?.opacity ?? 1) < 1 }
 		tracker.update()
-		#expect(view.displayLinks == 2)
+		#expect(view.displayLinks == 2, "following requested anew")
 	}
 }

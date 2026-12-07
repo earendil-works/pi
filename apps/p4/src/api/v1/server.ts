@@ -396,6 +396,23 @@ export type LinkOpenedHook = (request: HttpRequest, close: () => void) => (() =>
 export const LinkOpened = defineRegistry<LinkOpenedHook, LinkOpenedHook>("p4.link-opened", { version: 1 });
 
 /**
+ * Plain script a page runs while it holds no sign-in, where no plugin runs (the host bridge's, so the page's host
+ * learns it is signed out): the base puts each into every page, in its head before the base's own scripts, each as a
+ * script element of its own, its source verbatim, run only when the head read no sign-in (the page then shows itself
+ * signed out). Each is a classic script sharing the page's globals: wrap it (an IIFE), so its names meet no other's. It
+ * runs for whoever reaches the page, with no principal and no link: no data or secret goes there.
+ */
+export type SignedOutPageScript = { readonly source: string };
+
+/**
+ * The scripts of a page with no sign-in, in plugin order, composed into the body of the inline script the base puts
+ * into every page's head (`src/server.ts`): once when the contributions change.
+ */
+export const SignedOutPageScripts = defineRegistry<SignedOutPageScript, string>("p4.signed-out-page-scripts", {
+	version: 1,
+});
+
+/**
  * A command the owner's `p4` runs on the server over the data directory's socket (`server.sock`: the control plugin's
  * `stop` and `apply`, the sign-in plugin's `owner-link`). Only the owner's OS user can reach that socket (the directory
  * is private; POSIX only, Windows: ERNDL-1059): a command runs for the owner, without a sign-in, for every process of

@@ -1,49 +1,50 @@
 // The window's model (PiWindowModel.swift) with its real WebPage against a stand-in Pi (TestPi.swift): the app signs
 // the web view in itself in p4's `/_p4/signed-in` and opens the Pi's root, which starts with the sign-in, never the
-// link's page; a sign-in again (a run started again, which loads the page's route, a second window on the Pi) checks
-// the kept sign-in and reuses it, and redeems a fresh link only when the Pi refuses it; an owner link used up before
-// the app redeemed it is replaced by a fresh one at once; a sign-in document that never comes times out and the window
-// waits, spending no link; a page that says `signedOut` (with no sign-in, the signed-out page's real script) signs the
-// window out, its `ready` after it changing nothing, until the person signs in; Back from the first root to the
-// sign-in's document is cancelled, and the document before a sign-in cannot navigate while the window connects; each Pi
-// has a data store of its own, persistent, and its page reads its own sign-in; the page stays covered after its
-// document committed and finished loading, until it said `ready` in the app's version to the latest `hello` the app
-// sent (after its commit, or answering the page's own `hello`), and again for each new document (a reload, a page
-// restored from the back-forward cache, which gets the current values again) and each page `hello`; an older number or
-// another version show nothing; a `bye` covers until a `ready` answers a later `hello`; the app's `hello` reaches the
-// page before the pointer given again after it; the shared stand-in page (p4's real page bridge) is shown by its own
-// bridge with the window's values, and answers the pointer: its control a box, its bar free; the app's messages reach
-// only a document on the Pi's origin; the window and its cover follow the page's light or dark preference; the window
-// takes only the current document's answers about the pointer, in its version; a `hello` in another version covers a
-// shown page; a document that is being navigated away from cannot show itself (also one still loading whose load the
-// navigation replaced), but is shown once that navigation is cancelled if it said `ready` meanwhile, not while another
-// navigation replaced it, and once that one ends without a commit too; the document of a navigation that replaced a
-// stalled load is shown once it said `ready`; a page `hello` or a commit before the window is measured has the app say
-// `hello` once it is; a document cut off mid-load is waited for and its route signed in to again, also once its bridge
-// said `bye`, and cut off again it gets the fallback, whose Show anyway shows it; a page whose process ended is
-// reloaded in place, never signed in to again, its route loaded when its document had not committed yet, and ended
-// again before it was shown it gets the fallback (also when its document said `ready` during a navigation), whose
-// Reload signs in with the kept sign-in; a covered page whose scripts fail is said one fresh `hello`, then gets the
-// fallback; a page that never says `ready` offers Show anyway after 8 s in `loading`, not after 8 s since an entry
-// before; a document of no origin is no document of the Pi; a load the Pi answered but that ended without a document (a
-// redirect loop) ends only that navigation, and one the Pi garbled after its commit does not sign in again; a run given
-// up changes nothing in the next run's window, and a load of its failing while the next run signs in starts no second
-// sign-in; a Pi that went away is waited for a second and signed in to again, one whose page never comes (its channel
-// and its sign-in answering) gets the fallback after the second try, whose Reload shows it, and the document it showed
-// is trusted no more, also once the app signed in again on the same origin: its `ready` does not show it, also after
-// its `hello` was answered; a window that hosts the page anew counts nothing free until the page answers, and a closed
-// window's measurement loads no root of the next run, and its drag, forwarder and keyboard are gone with it, a page
-// dialog open on it is answered with cancel and none comes to it any more, as is one whose document another replaced or
-// whose process ended, and none comes while no document of the signed-in Pi is current (signing in, its Pi gone, its
-// root loading), one of the current document does also before its `ready`; a dialog of a frame from another site says
-// whose it is; a window has no tabs; two windows on one Pi are both shown, sharing its one sign-in, also when they open
-// at once with nothing kept (one link redeemed, also when one closes while it waits for its turn); a link to another
-// site opens outside, a script going there opens nothing, and the window stays; the pointer goes to the page, the
-// latest once the one before came, is taken back while a new document loads covered (the window drags as any then),
-// goes to it once it is shown, and again with a new number, also when away (`nil`), to a document restored from the
-// back-forward cache and to a new bridge in it; a bridge that stops (`bye`) has it given again, its free answer
-// counting no more. The tests name p4's path and key as p4 does (`/_p4/signed-in`, `p4.sign-in`), not by the app's
-// constants.
+// link's page; a sign-in again (the person's, which loads the page's route, a second window on the Pi) checks the kept
+// sign-in and reuses it, and redeems a fresh link only when the Pi refuses it; an owner link used up before the app
+// redeemed it is replaced by a fresh one at once; a sign-in document that never comes times out and the window waits,
+// spending no link; a page that says `signedOut` (with no sign-in, the signed-out page's real script) signs the window
+// out, its `ready` after it changing nothing, until the person signs in; Back from the first root to the sign-in's
+// document is cancelled, and the document before a sign-in cannot navigate while the window connects; each Pi has a
+// data store of its own, persistent, and its page reads its own sign-in; the page stays covered after its document
+// committed and finished loading, until it said `ready` in the app's version to the latest `hello` the app sent (after
+// its commit, or answering the page's own `hello`), and again for each new document (a reload, a page restored from the
+// back-forward cache, which gets the current values again) and each page `hello`; an older number or another version
+// show nothing; a `bye` covers until a `ready` answers a later `hello`; the app's `hello` reaches the page before the
+// pointer given again after it; the shared stand-in page (p4's real page bridge) is shown by its own bridge with the
+// window's values, and answers the pointer: its control a box, its bar free; the app's messages reach only a document
+// on the Pi's origin; the window and its cover follow the page's light or dark preference; the window takes only the
+// current document's answers about the pointer, in its version; a `hello` in another version covers a shown page; a
+// document that is being navigated away from cannot show itself (also one still loading whose load the navigation
+// replaced), but is shown once that navigation is cancelled if it said `ready` meanwhile, not while another navigation
+// replaced it, and once that one ends without a commit too; the document of a navigation that replaced a stalled load
+// is shown once it said `ready`; a page `hello` or a commit before the window is measured has the app say `hello` once
+// it is; a document cut off mid-load is waited for and its route signed in to again, also once its bridge said `bye`,
+// and cut off again it gets the fallback, whose Show anyway shows it; a page whose process ended is reloaded in place,
+// never signed in to again, its route loaded when its document had not committed yet, and ended again before it was
+// shown it gets the fallback (also when its document said `ready` during a navigation), whose Reload signs in with the
+// kept sign-in; a covered page whose scripts fail is said one fresh `hello`, then gets the fallback; a page that never
+// says `ready` offers Show anyway after 8 s in `loading`, not after 8 s since an entry before; a document of no origin
+// is no document of the Pi; a load the Pi answered but that ended without a document (a redirect loop) ends only that
+// navigation, and one the Pi garbled after its commit does not sign in again; a run given up changes nothing in the
+// next run's window; a run started again picks the window up where it is (the page stays, a load under way at the
+// restart is followed, a sign-in step starts over once the window's owner link post ended, a navigation between two
+// runs is seen, the 8 s count on); a Pi that went away is waited for a second and signed in to again, one whose page
+// never comes (its channel and its sign-in answering) gets the fallback after the second try, whose Reload shows it,
+// and the document it showed is trusted no more, also once the app signed in again on the same origin: its `ready` does
+// not show it, also after its `hello` was answered; a window that hosts the page anew counts nothing free until the
+// page answers, and a measurement while no run goes on loads no route, the next run loads it, and its drag, forwarder
+// and keyboard are gone with it, a page dialog open on it is answered with cancel and none comes to it any more, as is
+// one whose document another replaced or whose process ended, and none comes while no document of the signed-in Pi is
+// current (signing in, its Pi gone, its root loading), one of the current document does also before its `ready`; a
+// dialog of a frame from another site says whose it is; a window has no tabs; two windows on one Pi are both shown,
+// sharing its one sign-in, also when they open at once with nothing kept (one link redeemed, also when one closes while
+// it waits for its turn); a link to another site opens outside, a script going there opens nothing, and the window
+// stays; the pointer goes to the page, the latest once the one before came, is taken back while a new document loads
+// covered (the window drags as any then), goes to it once it is shown, and again with a new number, also when away
+// (`nil`), to a document restored from the back-forward cache and to a new bridge in it; a bridge that stops (`bye`)
+// has it given again, its free answer counting no more. The tests name p4's path and key as p4 does (`/_p4/signed-in`,
+// `p4.sign-in`), not by the app's constants.
 import AppKit
 import Foundation
 import SwiftUI
@@ -193,7 +194,7 @@ import WebKit
 		try await model.page.callJavaScript("return localStorage.getItem('p4.sign-in')") as? String
 	}
 
-	/// The sign-in the Pi's empty document read at its start, as p4's page reads it once.
+	/// The sign-in the Pi's empty document read at its start, as p4's page head reads it.
 	private func signInAtStart(of model: PiWindowModel) async throws -> String? {
 		try await model.page.callJavaScript("return window.signInAtStart") as? String
 	}
@@ -243,12 +244,20 @@ import WebKit
 			#expect(pi.pages == ["/_p4/signed-in", "/"])
 			#expect(pi.checks.isEmpty, "nothing kept: nothing to ask about")
 			#expect(try await signInAtStart(of: model) == TestPi.signIn(for: token), "the root read the sign-in at its start")
-			// A run started again (SwiftUI's task) signs in anew: it checks the kept sign-in and reuses it, and loads
-			// the page's route, a move inside the document too (Astra, review round 37).
+			// A run started again (SwiftUI's task) picks the window up as it is: the page stays, nothing is asked
+			// (owner, 2026-12-05).
 			_ = try await model.page.callJavaScript("history.pushState(null, '', '/w/pi?tab=2#end')")
+			try await ready(model)
+			let shown = model.state
+			let asked = pi.channel.requests.count
 			first.cancel()
 			await first.value
 			held.run()
+			try await Task.sleep(for: .milliseconds(300))
+			#expect(model.state == shown && pi.channel.requests.count == asked && pi.pages.count == 2, "\(pi.pages)")
+			// The next sign-in (the person's Reload or Sign in) checks the kept sign-in and reuses it, and loads the
+			// page's route, a move inside the document too (Astra, review round 37).
+			model.signIn()
 			try await until("the route loaded again") { pi.pages.count == 4 && !model.page.isLoading }
 			#expect(pi.pages == ["/_p4/signed-in", "/", "/_p4/signed-in", "/w/pi?tab=2"])
 			#expect(model.page.url?.fragment() == "end")
@@ -396,13 +405,12 @@ import WebKit
 		try await holding(pi) { held in
 			let model = held.model
 			held.attach(testWindow())
-			let first = held.run()
+			held.run()
 			try await loaded(model, pi)
 			let revoked = TestPi.signIn(for: try #require(pi.redeemed.first))
 			pi.revoke(revoked)
-			first.cancel()
-			await first.value
-			held.run()
+			try await ready(model)
+			model.signIn()
 			try await until("signed in again") { pi.redeemed.count == 2 }
 			try await until("the root loaded again") { pi.pages.count == 4 && !model.page.isLoading }
 			let token = TestPi.signIn(for: pi.redeemed[1])
@@ -426,6 +434,29 @@ import WebKit
 			#expect(pi.counts.links == 0)
 			pi.holdSignInDocument(false)
 			try await loaded(model, pi)
+		}
+	}
+
+	@Test func aSignedOutWithTheNumberOfTheDocumentBeforeLeavesTheNextOneShown() async throws {
+		// ERNDL-1474, section 6 (owner, 2026-12-05), through the page's messages (Astra, review round 58): told by
+		// number, the document before's late one counts for nothing; the shown document's own signs the window out.
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await running(pi) { model, _ in
+			try await loaded(model, pi)
+			try await ready(model)
+			let before = try #require(asked(model))
+			_ = model.page.load(pi.origin.appending(path: "w/next"))
+			try await until("the next document committed") { asked(model).map { $0 > before } ?? false }
+			try await ready(model)
+			#expect(model.state.isShown)
+			// An appearance right after it: once that is taken, so is the signedOut before it (Astra, review round 59).
+			try await post(
+				model, "{ kind: 'signedOut', version: 1, sequence: \(before) }", "{ kind: 'appearance', version: 1, preference: 'dark' }")
+			try await until("the message after it taken") { model.appearance == .dark }
+			#expect(model.state.isShown, "the document before's: \(model.state)")
+			try await post(model, "{ kind: 'signedOut', version: 1, sequence: \(try #require(asked(model))) }")
+			try await until("signed out") { model.state == .signedOut(origin: pi.origin) }
 		}
 	}
 
@@ -980,7 +1011,7 @@ import WebKit
 		await #expect(throws: Failed.self) {
 			try await runGivenUp(pi, window: testWindow()) { _, _ in throw Failed() }
 		}
-		#expect(pi.pages.isEmpty)
+		#expect(pi.pages.isEmpty, "\(pi.pages), the channel asked \(pi.channel.requests.count) times")
 	}
 
 	@Test func theDocumentBeforeASignInCannotNavigateWhileTheWindowConnectsOrOpensTheSignIn() async throws {
@@ -1055,8 +1086,11 @@ import WebKit
 			}
 			try await ready(model)
 			#expect(!model.state.isShown, "the outgoing document's ready shows nothing")
+			let outgoing = try #require(asked(model))
 			pi.hold(false)
 			try await next.value
+			// The model's commit of the next document, not the load's own end (Astra, review round 54).
+			try await until("the next document committed") { asked(model).map { $0 > outgoing } ?? false }
 			try await ready(model)
 			#expect(model.state.isShown)
 		}
@@ -1110,6 +1144,7 @@ import WebKit
 			let before = try #require(asked(model))
 			let stalled = Task { for try await _ in model.page.load(pi.origin.appending(path: "stall")) {} }
 			try await until("the stalled document committed") { asked(model).map { $0 > before } ?? false }
+			let stalledAsked = try #require(asked(model))
 			pi.hold(true)
 			defer { pi.hold(false) }
 			let away = Task { for try await _ in model.page.load(pi.origin.appending(path: "away")) {} }
@@ -1117,7 +1152,10 @@ import WebKit
 			_ = try? await stalled.value
 			pi.hold(false)
 			_ = try? await away.value
-			try await until("the document away loaded") { !model.page.isLoading && model.page.url?.path() == "/away" }
+			// The model's commit of the document away, by its newer number, before its hello (Astra, review round 54).
+			try await until("the document away committed") {
+				!model.page.isLoading && model.page.url?.path() == "/away" && asked(model).map { $0 > stalledAsked } ?? false
+			}
 			try await hello(model)
 			try await ready(model)
 			try await until("the document away is shown") { model.state.isShown }
@@ -1159,7 +1197,9 @@ import WebKit
 			try await standIn(model, window, pi) {
 				_ = try await model.page.callJavaScript("addEventListener('pageshow', (event) => { window.restored = event.persisted })")
 				let first = try #require(model.page.backForwardList.currentItem)
+				let shownAsked = try #require(asked(model))
 				for try await _ in model.page.load(pi.origin.appending(path: "w/next")) {}
+				try await until("the next document committed") { asked(model).map { $0 > shownAsked } ?? false }
 				try await ready(model)
 				// While the first page is in the cache, the window changes: its values change with it.
 				_ = try await model.page.callJavaScript("""
@@ -1410,6 +1450,7 @@ import WebKit
 			_ = try? await load.value
 			try await until("signed in again, its route loaded") {
 				signInDocuments(pi) == 2 && !model.page.isLoading && model.page.url?.path() == "/cut-once"
+					&& model.state.page?.document == true
 			}
 			#expect(pi.pages.filter { $0 == "/cut-once" }.count == 2 && roots(pi) == 1, "the route, not the root")
 			try await ready(model)
@@ -1431,6 +1472,7 @@ import WebKit
 			_ = try? await load.value
 			try await until("signed in again, its route loaded") {
 				signInDocuments(pi) == 2 && !model.page.isLoading && model.page.url?.path() == "/cut-once"
+					&& model.state.page?.document == true
 			}
 		}
 	}
@@ -1467,8 +1509,13 @@ import WebKit
 			_ = try? await load.value
 			// The model takes the stopped load before the next navigation's events: a sign-in would cover the next
 			// page.
+			let stalled = try #require(asked(model))
 			_ = model.page.load(pi.origin)
-			try await until("the root loaded") { !model.page.isLoading && model.page.url?.path() == "/" }
+			// The root's own commit, by its newer number: WebKit names the load's address, and may say it loads
+			// nothing, before the load starts (Opus and Astra, review round 53).
+			try await until("the root committed and loaded") {
+				!model.page.isLoading && model.page.url?.path() == "/" && asked(model).map { $0 > stalled } ?? false
+			}
 			try await ready(model)
 			#expect(model.state.isShown)
 			#expect(signInDocuments(pi) == 1)
@@ -1528,8 +1575,9 @@ import WebKit
 		}
 	}
 
-	@Test func aLoadOfARunGivenUpFailingWhileTheNextRunSignsInStartsNoSecondSignIn() async throws {
-		// A second sign-in in one run would load the root again over the page the first showed (astra, review round 1).
+	@Test func aLoadUnderWayAtARestartIsStillFollowed() async throws {
+		// The window picks up where it is (owner, 2026-12-05): a load under way at the restart is still followed (for
+		// the model's life); failing, the Pi is waited for once and signed in to again, as with no restart.
 		let pi = try TestPi()
 		defer { pi.close() }
 		try await holding(pi) { held in
@@ -1539,25 +1587,453 @@ import WebKit
 			defer { pi.hold(false) }
 			try await loaded(model, pi)
 			try await ready(model)
-			// The first run starts a load the Pi holds, which times out once the next run asks for the Pi.
 			pi.hold(true)
 			var timedOut = URLRequest(url: pi.origin.appending(path: "slow"))
 			timedOut.timeoutInterval = 1
 			let load = Task { for try await _ in model.page.load(timedOut) {} }
 			try await until("the load reached the Pi") { pi.pages.contains("/slow") }
+			let asked = pi.channel.requests.count
 			first.cancel()
 			await first.value
-			pi.silenceNextChannelRequest()
 			held.run()
-			try await until("the next run asked for the Pi, unanswered") { pi.channel.isWaitedOn }
 			_ = try? await load.value
+			try await until("the Pi lost: waited for") { model.state == .waitingForPi }
+			// Checked once the new run surely went on (Astra, review round 52): it asked nothing at the restart.
+			#expect(pi.channel.requests.count == asked, "no sign-in at the restart")
 			pi.hold(false)
-			try await until("the next run loaded the root") { pi.pages.filter { $0 == "/" }.count == 2 }
+			try await until("signed in again, its route loaded") { signInDocuments(pi) == 2 && !model.page.isLoading }
+			try await ready(model)
+			#expect(model.state.isShown)
+		}
+	}
+
+	@Test func aNavigationEndingBetweenTwoRunsIsSeen() async throws {
+		// Astra, review round 52: the page's navigations are followed for the model's life, not a run's. A shown page
+		// says signedOut during a navigation away; that navigation is cancelled while no run goes on.
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await holding(pi) { held in
+			let model = held.model
+			held.attach(testWindow())
+			let first = held.run()
+			try await loaded(model, pi)
+			try await ready(model)
+			pi.hold(true)
+			defer { pi.hold(false) }
+			_ = model.page.load(pi.origin.appending(path: "w/next"))
+			try await until("the navigation under way") {
+				if case .shown(let shown) = model.state { return shown.navigating }
+				return false
+			}
+			let latest = try #require(asked(model))
+			try await post(model, "{ kind: 'signedOut', version: 1, sequence: \(latest) }")
+			first.cancel()
+			await first.value
+			model.page.stopLoading()
+			try await until("its end without a commit applied the signedOut, with no run") {
+				model.state == .signedOut(origin: pi.origin)
+			}
+			held.run()
+			try await Task.sleep(for: .milliseconds(300))
+			#expect(model.state == .signedOut(origin: pi.origin), "the run after it leaves the cover")
+		}
+	}
+
+	@Test func aRunStartedAgainKeepsWhatIsLeftOfThe8Seconds() async throws {
+		// Astra, review round 52: the 8 s belong to the entry into `loading`, not to a run: a restart 5 s in offers
+		// Reload and Show anyway about 3 s later, not 8.
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await holding(pi) { held in
+			let model = held.model
+			held.attach(testWindow())
+			let first = held.run()
+			try await loaded(model, pi)
+			let entered = ContinuousClock.now
+			try await Task.sleep(for: .seconds(5))
+			first.cancel()
+			held.run()
+			try await until("slow") { model.state.trouble == .notReady }
+			#expect(ContinuousClock.now - entered < .seconds(11), "not 8 s after the restart")
+		}
+	}
+
+	@Test func aReplacedRunsTimerMarksNothingOnceNoRunGoesOn() async throws {
+		// Astra, review round 54: a run replaced without being cancelled keeps its sleeping timer; once the run that
+		// replaced it ended, the 8 s passing mark nothing, and the next run finds them passed.
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await holding(pi) { held in
+			let model = held.model
+			held.attach(testWindow())
+			held.run()
+			try await loaded(model, pi)
+			let replacing = held.run()
+			try await until("the replacing run started") { model.runs == 2 }
+			replacing.cancel()
+			await replacing.value
+			try await Task.sleep(for: .seconds(9))
+			#expect(model.state.trouble == nil, "slow with no run: \(model.state)")
+			let restarted = ContinuousClock.now
+			held.run()
+			try await until("slow") { model.state.trouble == .notReady }
+			// At once, not after 8 s of a timer of its own (Astra, review round 55).
+			#expect(ContinuousClock.now - restarted < .seconds(2))
+		}
+	}
+
+	@Test func aRunStartedAgainWhileUnmeasuredStaysMeasuring() async throws {
+		// Astra, review round 52: still measuring at the restart, the window signs in no more; once measured, the
+		// route loads.
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await holding(pi) { held in
+			let model = held.model
+			let first = held.run()
+			try await until("signed in, waiting for a window") { model.state == .measuring(origin: pi.origin) }
+			first.cancel()
+			held.run()
+			try await Task.sleep(for: .milliseconds(300))
+			#expect(model.state == .measuring(origin: pi.origin) && signInDocuments(pi) == 1)
+			held.attach(testWindow())
+			try await until("the route loaded") { pi.pages == [TestPi.signedIn, "/"] && !model.page.isLoading }
+		}
+	}
+
+	@Test func aRunGivenUpWhileItWaitsForThePostStartsNothing() async throws {
+		// Astra, review round 53: without a run after it (no third run to mask it), the window stays where the run
+		// before left it.
+		let pi = try TestPi()
+		defer { pi.close() }
+		pi.holdRedeems(true)
+		defer { pi.holdRedeems(false) }
+		try await holding(pi) { held in
+			let model = held.model
+			held.attach(testWindow())
+			let first = held.run()
+			try await until("the link posted, held") { pi.posts == 1 }
+			let asked = pi.channel.requests.count
+			first.cancel()
+			let second = held.run()
+			try await Task.sleep(for: .milliseconds(100))
+			second.cancel()
+			pi.holdRedeems(false)
+			await first.value
+			await second.value
+			#expect(model.state == .redeeming(origin: pi.origin, refusedOnce: false), "\(model.state)")
+			#expect(pi.channel.requests.count == asked, "nothing asked")
+		}
+	}
+
+	@Test func aRunReplacedWithoutBeingCancelledAppliesNothing() async throws {
+		// Astra, review round 53: one current run; a run replaced (not cancelled) keeps doing its effects, but their
+		// results count for the run that replaced it only.
+		let pi = try TestPi()
+		defer { pi.close() }
+		pi.holdRedeems(true)
+		defer { pi.holdRedeems(false) }
+		try await holding(pi) { held in
+			let model = held.model
+			held.attach(testWindow())
+			let replaced = held.run()
+			try await until("the link posted, held") { pi.posts == 1 }
+			let replacing = held.run()
+			try await until("the replacing run started") { model.runs == 2 }
+			replacing.cancel()
+			pi.holdRedeems(false)
+			// The replaced run ends once its post answered and its result was taken, or dropped (Astra, review round
+			// 54: awaited, not slept on).
+			await replaced.value
+			await replacing.value
+			#expect(model.state == .redeeming(origin: pi.origin, refusedOnce: false), "\(model.state)")
+			#expect(!pi.pages.contains("/"), "no route loaded by the run replaced: \(pi.pages)")
+		}
+	}
+
+	@Test func aCrashWhileNoRunGoesOnReloadsAtTheNextRun() async throws {
+		// Astra, review round 53: the window gone, its model still held, a crash starts no load; the next run does.
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await holding(pi) { held in
+			let model = held.model
+			let window = testWindow()
+			held.attach(window)
+			let view = NSHostingView(rootView: WebView(model.page))
+			window.contentView = view
+			defer { window.contentView = nil }
+			let first = held.run()
+			try await loaded(model, pi)
+			try await ready(model)
+			let before = try #require(asked(model))
+			first.cancel()
+			await first.value
+			try endProcess(view)
+			try await until("crashed, a reload asked") {
+				if case .loading(let loading) = model.state { return !loading.document && model.machine.recovered }
+				return false
+			}
+			try await Task.sleep(for: .milliseconds(500))
+			#expect(asked(model) == nil && model.page.url == nil, "no load with no run: \(model.state)")
+			held.run()
+			try await until("reloaded by the next run") { asked(model).map { $0 > before } ?? false && !model.page.isLoading }
+		}
+	}
+
+	@Test func aDeferredReloadIsDroppedByADocumentCommittedBeforeTheNextRun() async throws {
+		// Astra, review round 54: a crash with no run waits to reload; another document of the Pi committing meanwhile
+		// is the page now, and the next run does not reload it.
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await holding(pi) { held in
+			let model = held.model
+			let window = testWindow()
+			held.attach(window)
+			let view = NSHostingView(rootView: WebView(model.page))
+			window.contentView = view
+			defer { window.contentView = nil }
+			let first = held.run()
+			try await loaded(model, pi)
+			try await ready(model)
+			first.cancel()
+			await first.value
+			try endProcess(view)
+			try await until("crashed, a reload asked") {
+				if case .loading(let loading) = model.state { return !loading.document && model.machine.recovered }
+				return false
+			}
+			_ = model.page.load(pi.origin.appending(path: "w/other"))
+			try await until("another document committed") {
+				if case .loading(let loading) = model.state { return loading.document && model.page.url?.path() == "/w/other" }
+				return false
+			}
+			let requests = pi.pages.count
+			held.run()
+			try await Task.sleep(for: .milliseconds(500))
+			#expect(pi.pages.count == requests, "no reload of it: \(pi.pages)")
+			#expect(model.page.url?.path() == "/w/other")
+		}
+	}
+
+	@Test func aNavigationUnderWayAtTheNextRunIsLetFinish() async throws {
+		// Astra, review round 55: a crash with no run waits to reload; another document of the Pi asked for meanwhile
+		// and still loading at the next run is let finish: its commit drops the reload.
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await crashedWithNoRun(pi) { held, model in
+			pi.hold(true)
+			defer { pi.hold(false) }
+			_ = model.page.load(pi.origin.appending(path: "w/other"))
+			try await until("the other document asked for, held") { pi.pages.contains("/w/other") }
+			let requests = pi.pages.count
+			held.run()
+			try await Task.sleep(for: .milliseconds(300))
+			pi.hold(false)
+			try await until("the other document committed") {
+				if case .loading(let loading) = model.state { return loading.document && model.page.url?.path() == "/w/other" }
+				return false
+			}
+			try await Task.sleep(for: .milliseconds(500))
+			#expect(pi.pages.count == requests, "no reload over it: \(pi.pages)")
+		}
+	}
+
+	@Test func aNavigationUnderWayAtTheNextRunIsLetFinishAlsoAfterACrashBeforeTheRoutesCommit() async throws {
+		// Astra, review round 55: a crash before the route's document committed asks for the route's load (the address
+		// is still the sign-in's); waiting, it loads nothing over another document under way.
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await holding(pi) { held in
+			let model = held.model
+			let window = testWindow()
+			held.attach(window)
+			let view = NSHostingView(rootView: WebView(model.page))
+			window.contentView = view
+			defer { window.contentView = nil }
+			pi.hold(true)
+			defer { pi.hold(false) }
+			let first = held.run()
+			try await until("the route asked for, held") { roots(pi) == 1 }
+			first.cancel()
+			await first.value
+			try endProcess(view)
+			try await until("crashed, a load asked") { model.machine.recovered && !model.page.isLoading }
+			_ = model.page.load(pi.origin.appending(path: "w/other"))
+			try await until("the other document asked for, held") { pi.pages.contains("/w/other") }
+			let requests = pi.pages.count
+			held.run()
+			try await Task.sleep(for: .milliseconds(300))
+			pi.hold(false)
+			try await until("the other document committed") {
+				if case .loading(let loading) = model.state { return loading.document && model.page.url?.path() == "/w/other" }
+				return false
+			}
+			try await Task.sleep(for: .milliseconds(500))
+			#expect(pi.pages.count == requests, "no load over it: \(pi.pages)")
+		}
+	}
+
+	@Test func aNavigationUnderWayAtTheNextRunThatFailsLeavesTheReloadToRun() async throws {
+		// Astra, review round 55: the navigation let finish commits nothing; the crashed document's route loads then
+		// (round 56: its own, reached by `pushState`, not the root).
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await crashedWithNoRun(pi) { held, model in
+			pi.hold(true)
+			defer { pi.hold(false) }
+			_ = model.page.load(pi.origin.appending(path: "w/other"))
+			try await until("the other document asked for, held") { pi.pages.contains("/w/other") }
+			let before = pi.pages.count
+			held.run()
+			// Stopped once the run started (Astra, review round 57).
+			try await until("the next run started") { model.runs == 2 }
+			#expect(pi.pages.count == before && model.page.url?.path() == "/w/other", "no reload while it is under way")
+			model.page.stopLoading()
+			pi.hold(false)
+			try await recoveredTheCrashedRoute(model, pi, after: before)
+		}
+	}
+
+	@Test func aNavigationStoppedBeforeTheNextRunLeavesTheCrashedRouteToLoad() async throws {
+		// Astra, review round 56: stopped with no run, the waiting reload is the crashed route's load all the same
+		// (WebKit starts no reload after a stopped navigation); the next run loads it, and its document commits.
+		let pi = try TestPi()
+		defer { pi.close() }
+		try await crashedWithNoRun(pi) { held, model in
+			pi.hold(true)
+			defer { pi.hold(false) }
+			_ = model.page.load(pi.origin.appending(path: "w/other"))
+			try await until("the other document asked for, held") { pi.pages.contains("/w/other") }
+			let before = pi.pages.count
+			model.page.stopLoading()
+			// The model took the stop before the next run (Astra, review round 57).
+			try await until("stopped") {
+				if case .loading(let loading) = model.state { return loading.navigation == nil && !model.page.isLoading }
+				return false
+			}
+			pi.hold(false)
+			held.run()
+			try await recoveredTheCrashedRoute(model, pi, after: before)
+		}
+	}
+
+	/// Waits for the crashed document's route (`crashedWithNoRun`'s) to load once more after `before` requests, and
+	/// its document to commit.
+	private func recoveredTheCrashedRoute(_ model: PiWindowModel, _ pi: TestPi, after before: Int) async throws {
+		try await until("the crashed route loaded, its document committed: \(pi.pages)") {
+			model.state.page?.document == true && !model.page.isLoading && pi.pages.count == before + 1
+				&& pi.pages.last == "/w/pi?tab=2" && model.page.url?.fragment() == "end"
+		}
+	}
+
+	/// Runs `body` on a window shown at a route reached by `pushState` (`/w/pi?tab=2#end`), then its run given up and
+	/// its page's process ended: a reload waits for the next run.
+	private func crashedWithNoRun(_ pi: TestPi, _ body: (Held, PiWindowModel) async throws -> Void) async throws {
+		try await holding(pi) { held in
+			let model = held.model
+			let window = testWindow()
+			held.attach(window)
+			let view = NSHostingView(rootView: WebView(model.page))
+			window.contentView = view
+			defer { window.contentView = nil }
+			let first = held.run()
+			try await loaded(model, pi)
+			try await ready(model)
+			// A route of its own, with a query and a fragment, reached in the document (Astra, review round 56).
+			_ = try await model.page.callJavaScript("history.pushState(null, '', '/w/pi?tab=2#end'); return true")
+			try await until("its route") { model.page.backForwardList.currentItem?.url.path() == "/w/pi" }
+			first.cancel()
+			await first.value
+			try endProcess(view)
+			try await until("crashed, a reload asked") {
+				if case .loading(let loading) = model.state { return !loading.document && model.machine.recovered }
+				return false
+			}
+			try await body(held, model)
+		}
+	}
+
+	@Test func aQueuedWindowStartedAgainAsksAtOnceNotAfterAnotherWindowsPost() async throws {
+		// Astra, review round 53: a run started again waits for its own window's post only.
+		let pi = try TestPi()
+		defer { pi.close() }
+		pi.holdRedeems(true)
+		defer { pi.holdRedeems(false) }
+		try await holding(pi) { held in
+			let other = held.another(pi)
+			held.attach(testWindow())
+			held.run()
+			try await until("the first window's link posted, held") { pi.posts == 1 }
+			other.attach(testWindow())
+			let queued = other.run()
+			try await until("the other window waits for its turn") {
+				if case .redeeming = other.model.state { return true }
+				return false
+			}
+			// The other window's new sign-in held at its document: seen opening while the first window is still in its
+			// original step, its post pending (Astra, review round 55).
+			pi.holdSignInDocument(true)
+			defer { pi.holdSignInDocument(false) }
+			let first = held.model.state
+			queued.cancel()
+			other.run()
+			try await until("the other window opening, the first one's post pending") {
+				if case .opening = other.model.state { return held.model.state == first }
+				return false
+			}
+			#expect(held.model.state == .redeeming(origin: pi.origin, refusedOnce: false), "\(held.model.state)")
+		}
+	}
+
+	@Test func twoRunsStartedAgainDuringOneOwnerLinkPostSignInOnce() async throws {
+		// Astra, review round 52: the run given up while it waited starts nothing after the post; the latest signs in
+		// once, reusing the sign-in the post kept.
+		let pi = try TestPi()
+		defer { pi.close() }
+		pi.holdRedeems(true)
+		defer { pi.holdRedeems(false) }
+		try await holding(pi) { held in
+			let model = held.model
+			held.attach(testWindow())
+			let first = held.run()
+			try await until("the link posted, held") { pi.posts == 1 }
+			let asked = pi.channel.requests.count
+			first.cancel()
+			let second = held.run()
+			try await Task.sleep(for: .milliseconds(100))
+			second.cancel()
+			held.run()
+			pi.holdRedeems(false)
+			try await loaded(model, pi)
+			try await ready(model)
+			#expect(pi.channel.requests.count == asked + 1, "one origin asked, by the latest run: \(pi.channel.requests)")
+			#expect(pi.counts.links == 1 && pi.counts.signIns == 1, "\(pi.counts)")
+		}
+	}
+
+	@Test func aRunStartedAgainDuringItsOwnerLinksPostKeepsThatSignIn() async throws {
+		// Owner, 2026-12-05: the run started again waits for the post under way in its document, so the sign-in the Pi
+		// gave is kept there and reused, not spent (Astra, review round 40: a new sign-in document replaced it).
+		let pi = try TestPi()
+		defer { pi.close() }
+		pi.holdRedeems(true)
+		defer { pi.holdRedeems(false) }
+		try await holding(pi) { held in
+			let model = held.model
+			held.attach(testWindow())
+			let first = held.run()
+			try await until("the link posted, held") { pi.posts == 1 }
+			// As SwiftUI does: the task before cancelled, the next started at once (the post's answer is held here; its
+			// own 5 s would end it).
+			first.cancel()
+			held.run()
+			try await Task.sleep(for: .milliseconds(300))
+			#expect(signInDocuments(pi) == 1, "the new sign-in waits for the post")
+			pi.holdRedeems(false)
 			try await loaded(model, pi)
 			try await ready(model)
 			#expect(model.state.isShown)
-			#expect(!pi.channel.isWaitedOn, "no other sign-in of this run still asks for the Pi")
-			#expect(signInDocuments(pi) == 2, "one sign-in per run")
+			#expect(pi.counts.links == 1 && pi.counts.signIns == 1, "one link: \(pi.counts)")
+			#expect(try await signInAtStart(of: model) == TestPi.signIn(for: try #require(pi.redeemed.first)))
 		}
 	}
 
@@ -1644,12 +2120,27 @@ import WebKit
 			let ended = try endProcess(view)
 			// The reload may come from WebKit's cache: the Pi is not asked again. Its document in a new process,
 			// recovered (Astra, review round 43: a newer hello alone could be a failed script's).
-			try await until("reloaded in place, covered") {
-				process(of: view).map { $0 != ended } == true && model.state.page?.document == true && model.machine.recovered
-					&& !model.page.isLoading
+			do {
+				try await until("reloaded in place, covered") {
+					process(of: view).map { $0 != ended } == true && model.state.page?.document == true && model.machine.recovered
+						&& !model.page.isLoading
+				}
+			} catch {
+				// What stayed behind, at the timeout (Astra, review round 54).
+				Issue.record(
+					"process \(process(of: view).map(String.init) ?? "none") after \(ended), \(model.state), recovered \(model.machine.recovered), loading \(model.page.isLoading)"
+				)
+				throw error
 			}
-			try endProcess(view)
-			try await until("the fallback") { model.state.trouble == .crashed }
+			let second = try endProcess(view)
+			do {
+				try await until("the fallback") { model.state.trouble == .crashed }
+			} catch {
+				Issue.record(
+					"process \(process(of: view).map(String.init) ?? "none") after \(second), \(model.state), recovered \(model.machine.recovered), loading \(model.page.isLoading)"
+				)
+				throw error
+			}
 			guard case .fallback(let fallback) = model.state else {
 				Issue.record("no fallback: \(model.state)")
 				return
@@ -1770,14 +2261,15 @@ import WebKit
 	}
 
 	@Test func aDocumentOfNoOriginCommittedIsNoDocumentOfThePi() async throws {
-		// Its sign-in is not read, and Show anyway is not offered over it (Opus, review round 37).
+		// No document of the Pi committed: Show anyway is not offered over it (Opus, review round 37).
 		let pi = try TestPi()
 		defer { pi.close() }
 		try await running(pi) { model, _ in
 			try await loaded(model, pi)
 			try await ready(model)
 			for try await _ in model.page.load(URL(string: "about:blank")!) {}
-			#expect(model.state.page?.document == false, "\(model.state)")
+			// The model's follower takes the commit on its own (Astra, review round 54).
+			try await until("about:blank committed: no document of the Pi") { model.state.page?.document == false }
 		}
 	}
 
@@ -1852,18 +2344,11 @@ import WebKit
 		defer { pi.close() }
 		try await holding(pi) { held in
 			let model = held.model
-			let first = testWindow()
-			held.attach(first)
-			let run = held.run()
-			try await loaded(model, pi)
-			try await ready(model)
-			run.cancel()
-			await run.value
-			NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: first)
+			// No window yet: signed in, the route waits for the window's first measurement.
 			held.run()
 			try await until("signed in, waiting for a window") { model.state == .measuring(origin: pi.origin) }
-			// The document of the Pi still in the web view says hello (its bridge started again), with no commit since
-			// (Astra, review round 33: a commit alone owed the hello too).
+			// The document of the Pi in the web view (the sign-in's) says hello, with no commit since (Astra, review
+			// round 33: a commit alone owed the hello too).
 			_ = try await model.page.callJavaScript("window.received = []; addEventListener('pi-host', (e) => received.push(e.detail.kind))")
 			try await hello(model)
 			#expect(model.state == .measuring(origin: pi.origin, helloOwed: true))
@@ -1883,20 +2368,16 @@ import WebKit
 		defer { pi.close() }
 		try await holding(pi) { held in
 			let model = held.model
-			let first = testWindow()
-			held.attach(first)
-			let run = held.run()
-			try await loaded(model, pi)
-			try await ready(model)
-			run.cancel()
-			await run.value
-			NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: first)
+			// No window yet: signed in, the route waits for the window's first measurement.
 			held.run()
 			try await until("signed in, waiting for a window") { model.state == .measuring(origin: pi.origin) }
 			// A document of the Pi commits meanwhile (the page went elsewhere on its own), and says no hello.
 			_ = try await model.page.callJavaScript("location.assign('/before-measurement'); return true")
-			try await until("its document loaded") { !model.page.isLoading && model.page.url?.path() == "/before-measurement" }
-			#expect(model.state == .measuring(origin: pi.origin, helloOwed: true))
+			// The model's own record of the commit, not WebKit's address alone (review round 53).
+			try await until("its document committed") {
+				model.state == .measuring(origin: pi.origin, helloOwed: true) && model.page.url?.path() == "/before-measurement"
+					&& !model.page.isLoading
+			}
 			_ = try await model.page.callJavaScript("window.received = []; addEventListener('pi-host', (e) => received.push(e.detail.kind))")
 			pi.hold(true)
 			defer { pi.hold(false) }
@@ -1908,25 +2389,23 @@ import WebKit
 		}
 	}
 
-	@Test func aClosedWindowsMeasurementLoadsNoRootOfTheNextRun() async throws {
-		// The next run waits for its own window's measurement (astra, review round 3).
+	@Test func aMeasurementWhileNoRunGoesOnLoadsNothingTheNextRunLoadsTheRoute() async throws {
+		// A closed window's late measurement loads no route (astra, review round 3); a run started again picks the
+		// window up where it is, measured meanwhile (owner, 2026-12-05).
 		let pi = try TestPi()
 		defer { pi.close() }
 		try await holding(pi) { held in
 			let model = held.model
-			let first = testWindow()
-			held.attach(first)
 			let run = held.run()
-			try await loaded(model, pi)
-			try await ready(model)
+			try await until("signed in, waiting for a window") { model.state == .measuring(origin: pi.origin) }
 			run.cancel()
 			await run.value
-			NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: first)
-			held.run()
-			try await until("the next run signed in, waiting for a window") { model.state == .measuring(origin: pi.origin) }
-			#expect(pi.pages == [TestPi.signedIn, "/", TestPi.signedIn], "the next run's root waits for its window")
 			held.attach(testWindow())
-			try await until("the root loaded") { pi.pages.filter { $0 == "/" }.count == 2 && !model.page.isLoading }
+			try await Task.sleep(for: .milliseconds(300))
+			#expect(pi.pages == [TestPi.signedIn], "measured with no run: no route")
+			held.run()
+			try await until("the route loaded") { pi.pages == [TestPi.signedIn, "/"] && !model.page.isLoading }
+			#expect(signInDocuments(pi) == 1, "no sign-in again")
 		}
 	}
 }

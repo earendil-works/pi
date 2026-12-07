@@ -160,11 +160,11 @@ function keyOf(party: Json): string {
 }
 
 /** Reads every live row of every table of the store in `path` (its tables' owner object `owner`). */
-export function readEverything(path: string, owner = "@earendil-works/p4-things.store"): Everything {
+export function readEverything(path: string, owner = "p4.things.store"): Everything {
 	const db = new DatabaseSync(path, { readOnly: true });
-	const all = (table: string) => db.prepare(`SELECT * FROM "${owner}:@earendil-works/p4-things.${table}"`).all();
+	const all = (table: string) => db.prepare(`SELECT * FROM "${owner}:p4.things.${table}"`).all();
 	const live = (table: string) =>
-		db.prepare(`SELECT * FROM "${owner}:@earendil-works/p4-things.${table}" WHERE "archivedAt" = 0`).all();
+		db.prepare(`SELECT * FROM "${owner}:p4.things.${table}" WHERE "archivedAt" = 0`).all();
 	const parsed = (value: unknown) => JSON.parse(String(value)) as Json;
 	const everything: Everything = {
 		workspaces: live("workspaces").map((r) => ({
@@ -283,7 +283,7 @@ export function ownFrom(
 ): Answer {
 	const way = wayTo(all, workspace);
 	if (way === undefined) return undefined;
-	const kind = "@earendil-works/p4-things.workspace";
+	const kind = "p4.things.workspace";
 	const ticksOf = kinds.get(kind)?.ticks ?? new Map();
 	const ownVersion = kinds.get(kind)?.version ?? 1;
 	// A workspace's own answer: its line's name, and no interface.

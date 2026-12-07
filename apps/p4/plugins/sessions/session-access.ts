@@ -1,6 +1,6 @@
 // `SessionAccess` served (target §9, "Reaching the worker"): a caller's answer on a session's agent thing, the contract
 // the base declares and its route to session workers holds per caller before it starts or reaches a worker. A session
-// S is found once for all its callers (`SessionOf`: S a `@earendil-works/p4-sessions.session`, and its agent thing A by
+// S is found once for all its callers (`SessionOf`: S a `p4.sessions.session`, and its agent thing A by
 // the store's keyed read), and each caller's answer is `Gives { S, caller }`'s on A (linked in S, of the agent kind),
 // with every tick its ticks give (the things layer's answers carry their closure). It reads only the World and the
 // stores: it never wakes a worker. An archived or removed session gives nobody anything, so it answers `null` for

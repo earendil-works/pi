@@ -1,8 +1,7 @@
-// `plugin(name)`, the one way a plugin makes a name (target §2, "Names"): every name a plugin declares is its
-// `package.json` name, a dot and a short name (`@acme/p4-polls.poll`). The short name holds no `.`, `/` or `@`, so a
-// name's package is everything before its last dot, and only that package declares it: the things layer's
-// `foreignName` is that rule, built, which the registrations will call (ERNDL-1542). The base's own names start with
-// `p4.`, reserved: it declares them with the raw definers, which `/v1` doesn't export.
+// `plugin(name)`, the one way a plugin makes a name (target §2, "Names"): every name a plugin declares is its plugin
+// name, a dot and a short name (`acme.polls.poll`). The plugin's name is its author's to make unique (dots namespace it:
+// `acme.polls`); the short name holds no `.`, so a name's plugin is everything before its last dot. The built-ins are
+// `p4.<plugin>`; the base's own names are `p4.<short>`, declared with the raw definers, which `/v1` doesn't export.
 //
 // The things layer's modules call `plugin()` at their top level while `/v1` (which re-exports this module) is still
 // loading, so this module's top level is declarations only: no constant a call reads before the module ran.
@@ -56,13 +55,13 @@ type Params = NonNullable<KindShape["~params"]>;
 type LocalMembers = Parameters<typeof local>[1]["members"];
 
 /**
- * What `plugin(name)` answers: the package's name, and every way to make one of its names, each on `<package>.<short>`.
+ * What `plugin(name)` answers: the plugin's name, and every way to make one of its names, each on `<plugin>.<short>`.
  * The definers whose name is plain text keep Chord's own type (`typeof defineTable`, its first argument then the short
  * name); the others are typed by their definer instantiated with the full name.
  */
 export type Plugin<P extends string> = {
 	readonly name: PluginName;
-	/** `<package>.<short>`: the name every method below declares. */
+	/** `<plugin>.<short>`: the name every method below declares. */
 	id<const S extends string>(short: S): `${P}.${S}`;
 	/** A kind (target §3): the things layer's `defineThing`. */
 	thing<
@@ -130,9 +129,9 @@ export type Plugin<P extends string> = {
 		short: S,
 		params?: Parameters<typeof hostKind<`${P}.${S}`, Pa>>[1],
 	): HostKind<`${P}.${S}`, Pa>;
-	/** The plugin's catalog: Chord's `defineMessages`, its namespace the package's name. */
+	/** The plugin's catalog: Chord's `defineMessages`, its namespace the plugin's name. */
 	messages<M extends Catalog>(catalogs: { readonly [locale: string]: CatalogShape<M> }): Messages<P, CatalogShape<M>>;
-	/** A second catalog of the plugin's own, `<package>.<short>` (one base files need apart from the page's). */
+	/** A second catalog of the plugin's own, `<plugin>.<short>` (one base files need apart from the page's). */
 	messages<M extends Catalog, const S extends string>(
 		catalogs: { readonly [locale: string]: CatalogShape<M> },
 		short: S,
@@ -155,18 +154,19 @@ export type Plugin<P extends string> = {
 	 * names it back.
 	 */
 	kindName<const S extends string>(short: S): Brand<`${P}.${S}`, "kind">;
-	/** An HTTP route's path, `/x/<package>/<path>` (`path` without a leading `/`). */
+	/** An HTTP route's path, `/x/<plugin>/<path>` (`path` without a leading `/`). */
 	route(path: string): string;
 	/** A Durable entry kind: `defineEntry<D>`. */
 	entry<D extends JsonValue = never>(short: string): Entry<D>;
 };
 
 /**
- * The maker of every name package `name` declares (its `package.json` name: `plugin("@acme/p4-polls")`). Throws for
- * a name that is no lowercase npm package name of Chord's name characters, and for `p4` and `p4.…`, the base's.
+ * The maker of every name plugin `name` declares (`plugin("acme.polls")`, the built-ins' `plugin("p4.notes")`). Throws
+ * for a name that is no plugin name (dot-separated segments of lowercase letters, digits, `_` and `-`) and for `p4`,
+ * the base's.
  */
 export function plugin<const P extends string>(name: P): Plugin<P> {
-	checkPackage(name);
+	checkName(name);
 	const id = <const S extends string>(short: S): `${P}.${S}` => {
 		checkShort(name, short);
 		return `${name}.${short}`;
@@ -240,17 +240,29 @@ function viewIdOf(name: string, id: string): string {
 	return id;
 }
 
-/** Throws unless `name` is a lowercase npm package name of Chord's name characters, and not the base's `p4`. */
-function checkPackage(name: string): void {
-	// Declaration policy: JavaScript callers reach this check.
-	if (typeof name !== "string" || !/^(@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/.test(name))
-		throw new Error(`plugin ${JSON.stringify(name)}: expected a lowercase npm package name`);
-	if (name === "p4" || name.startsWith("p4.")) throw new Error(`plugin "${name}": p4's names are the base's`);
+/**
+ * Whether `part` follows the grammar of every part of a plugin's name and of every short name it makes: kebab case, lowercase letters and digits
+ * in words joined by single `-`. An agent sees a kind's name as a JS identifier, `.` written `__` and `-` written `_`
+ * (`p4.environments.this-device` as `p4__environments__this_device`): reversible only when no name holds `_` or `--`.
+ */
+function kebab(part: string): boolean {
+	// A function, not a constant: the things layer calls `plugin()` while this module is still loading.
+	return /^[a-z0-9]+(-[a-z0-9]+)*$/.test(part);
 }
 
-/** Throws unless `short` is a short name: lowercase letters, digits, `_` and `-` (no `.`, `/` or `@`). */
+/** Throws unless `name` is a plugin name (dot-separated kebab-case parts: `acme.polls`), and not the base's `p4`. */
+function checkName(name: string): void {
+	// Declaration policy: JavaScript callers reach this check.
+	if (typeof name !== "string" || !name.split(".").every(kebab))
+		throw new Error(`plugin ${JSON.stringify(name)}: expected dot-separated kebab-case names (acme.polls, my-app)`);
+	if (name === "p4") throw new Error(`plugin "${name}": p4's names are the base's`);
+}
+
+/** Throws unless `short` is a short name: kebab case (no `.`, `_`, `--`, `/` or `@`). */
 function checkShort(name: string, short: string): void {
 	// Declaration policy: JavaScript callers reach this check.
-	if (typeof short !== "string" || !/^[a-z0-9][a-z0-9_-]*$/.test(short))
-		throw new Error(`plugin "${name}": ${JSON.stringify(short)} is no short name (lowercase [a-z0-9_-])`);
+	if (typeof short !== "string" || !kebab(short))
+		throw new Error(
+			`plugin "${name}": ${JSON.stringify(short)} is no short name (kebab case: words of [a-z0-9] joined by -)`,
+		);
 }

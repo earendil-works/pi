@@ -42,7 +42,7 @@ import {
 } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
@@ -60,10 +60,7 @@ afterEach(() => w.close(context));
 
 /** A plain workspace named `name` under `parent`, made by `by`. */
 function plain(parent: WorkspaceId, name: string, by: Source = BY) {
-	return store.makeWorkspace(
-		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by },
-		context,
-	);
+	return store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by }, context);
 }
 
 /** A board named `name` in `workspace`, made by `by`. */
@@ -108,13 +105,13 @@ describe("the tree", () => {
 		const roots = (await store.workspaces.children.page({ parent: NO_PARENT }, 10, context)).items;
 		assert.deepEqual(
 			roots.map(({ workspace, kind, name }) => [workspace, kind, name]),
-			[[pi, "@earendil-works/p4-things.pi", "Pi"]],
+			[[pi, "p4.things.pi", "Pi"]],
 		);
 		const team = await plain(pi, "Team");
 		const [row] = (await store.workspaces.one.page({ workspace: team }, 1, context)).items;
 		assert.deepEqual(row, {
 			workspace: team,
-			kind: ids.kind("@earendil-works/p4-things.plain"),
+			kind: ids.kind("p4.things.plain"),
 			name: "Team",
 			view: "",
 			parent: pi,
@@ -126,7 +123,7 @@ describe("the tree", () => {
 		});
 		await assert.rejects(plain(ids.workspace("nowhere"), "x"), /no workspace nowhere/);
 		// After a reload of the plugin Pi is still the one root.
-		await w.reload("@earendil-works/p4-things", context);
+		await w.reload("p4.things", context);
 		const again = await w.host.get(ThingsStore, {}, context);
 		assert.equal((await again.workspaces.children.page({ parent: NO_PARENT }, 10, context)).items.length, 1);
 	});
@@ -192,10 +189,11 @@ describe("making and deleting a thing", () => {
 			"person person write",
 		]);
 		assert.ok(grants.every(({ version, gives }) => version === 1 && gives));
-		assert.deepEqual(grants.find(({ party }) => party.kind === "everyone")?.source, {
-			kind: "plugin",
-			plugin: BOARD_PLUGIN,
-		});
+		assert.deepEqual(
+			grants.find(({ party }) => party.kind === "everyone")?.source,
+			{ kind: "plugin", plugin: BOARD_PLUGIN },
+			"the default ticks are the declaring plugin's",
+		);
 		assert.deepEqual(HOOKS, [`making ${thing}`]);
 	});
 
@@ -216,7 +214,7 @@ describe("making and deleting a thing", () => {
 			(hooks) => hooks.includes(`deleted ${thing}`),
 		);
 		await eventually(
-			() => w.runs("@earendil-works/p4-things.retire"),
+			() => w.runs("p4.things.retire"),
 			(count) => count === 0,
 		);
 	});
@@ -334,7 +332,7 @@ describe("a fixed thing", () => {
 			context,
 		);
 		const below = await store.makeWorkspace(
-			{ kind: ids.kind("@earendil-works/p4-things.plain"), name: "Below", workspace: crew, input: {}, by },
+			{ kind: ids.kind("p4.things.plain"), name: "Below", workspace: crew, input: {}, by },
 			context,
 		);
 		const board = String(w.rows("links").find((link) => link.workspace === crew)?.thing);

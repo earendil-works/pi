@@ -102,7 +102,7 @@ describe("the observed plugins component", () => {
 		await writeFile(join(root, "alpha.server.ts"), "export const alpha = 2;\n");
 		await eventually(
 			() => observer.values.at(-1)?.dirty ?? [],
-			(dirty) => dirty.includes(ids.plugin("alpha")),
+			(dirty) => dirty.includes(ids.pluginPath("alpha")),
 		);
 		attached?.detach();
 	});

@@ -79,7 +79,7 @@ export default defineFacet((host, self) => {
 					env: { [SCRIPT_ENV]: JSON.stringify(await store.get({ thing }, ctx)) },
 				}),
 				signInAgain: async () => {
-					throw invalid("args", "p4-test-model-provider: nothing to sign in to");
+					throw invalid("args", "p4.test-model-provider: nothing to sign in to");
 				},
 			};
 		},

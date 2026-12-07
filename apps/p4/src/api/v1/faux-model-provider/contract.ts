@@ -5,8 +5,8 @@
 
 import { arr, type ModelId, ModelProviderV1, obj, opt, type ProviderTypeId, plugin, str } from "@earendil-works/p4/v1";
 
-/** The maker of the test model provider's names (its package's, target §2 "Names"). */
-export const fauxPlugin = plugin("p4-test-model-provider");
+/** The maker of the test model provider's names (its plugin name, target §2 "Names"). */
+export const fauxPlugin = plugin("p4.test-model-provider");
 
 /** The test model provider kind. */
 export const FauxModelProvider = fauxPlugin.thing("faux", {

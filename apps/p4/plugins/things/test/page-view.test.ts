@@ -129,11 +129,11 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 						if (/No notes yet|Secret notes/.test(document.body?.textContent ?? "")) window.drawn = true;
 					}).observe(document, { subtree: true, childList: true, characterData: true });`,
 			});
-			await page.open(pathTo([tree.pi, tree.A], `/t/${secret}?view=@earendil-works/p4-notes.notes`));
+			await page.open(pathTo([tree.pi, tree.A], `/t/${secret}?view=p4.notes.notes`));
 			await notAvailable(page);
 			assert.equal(await page.browser.evaluate("window.drawn"), false);
 			// The same link to a notebook she is let in on: the view, its address as it was.
-			const open = pathTo([tree.pi, tree.A], `/t/${mine}?view=@earendil-works/p4-notes.notes`);
+			const open = pathTo([tree.pi, tree.A], `/t/${mine}?view=p4.notes.notes`);
 			await page.open(open);
 			await page.browser.wait(`document.body.textContent.includes("No notes yet")`);
 			await at(page, open);
@@ -148,10 +148,10 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 				const notes = await writes.thing("Accessible notes", { workspace: ids.workspace(A) });
 				await recordFrames(page);
 				const cases = [
-					{ wrong: pathTo([pi, C]), contract: "@earendil-works/p4-things.workspace", id: C },
+					{ wrong: pathTo([pi, C]), contract: "p4.things.workspace", id: C },
 					{
-						wrong: pathTo([A], `/t/${notes}?view=@earendil-works/p4-notes.notes`),
-						contract: "@earendil-works/p4-notes.notes",
+						wrong: pathTo([A], `/t/${notes}?view=p4.notes.notes`),
+						contract: "p4.notes.notes",
 						id: notes,
 					},
 				];
@@ -189,7 +189,7 @@ describe("the page host", { skip: BROWSER_SKIP }, () => {
 					kind: ids.kind("p4-test-chrome-kinds.card"),
 					workspace: ids.workspace(A),
 				});
-				await page.open(pathTo([pi, A], `/t/${card}/-/second?view=@earendil-works/p4-notes.notes`));
+				await page.open(pathTo([pi, A], `/t/${card}/-/second?view=p4.notes.notes`));
 				await page.browser.wait(`document.querySelector('[data-card="front"]') !== null`);
 				await at(page, pathTo([pi, A], `/t/${card}/-/second?view=p4-test-chrome-kinds.front`));
 			},

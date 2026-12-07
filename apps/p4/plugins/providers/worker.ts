@@ -2,7 +2,7 @@
 // (`thingHarness(self, Kind)`) with its request code (`ModelProviderCode`, pi-ai's built-in provider loaded at the
 // first request), and the interface's one part over every held model provider whatever its kind: a provider per held
 // model provider with Use whose kind has request code (`held-provider.ts`), the models in use and their definitions
-// (`models-in-use.ts`), the `models` namespace with `models_list`, and `ready`.
+// (`models-in-use.ts`), the `models` namespace with `models__list`, and `ready`.
 
 import { contribute, defineFacet, type Provider } from "@earendil-works/p4/v1";
 import { loadProvider, SessionSettings, thingHarness } from "@earendil-works/p4/v1/worker";

@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added
+
+- Added `@earendil-works/pi-codemode/discovery`: `discover(catalog, global, args)`, which answers the discovery globals over one catalog of tools and namespaces: `api(...)` (namespaces, tools by name in any spelling (`notes.list` and `list` find `notes__list` in namespace `notes`; a spelling that fits several tools shows them all), and searches, in compact TypeScript; a large namespace as an index of its tool names) and the existing `searchTools()`, `describeTool()` and `describeNamespace()`. A search hit shows a short description whole; a search within namespaces small enough to show whole shows them whole. `CODEMODE_DESCRIPTION` and `codemodeSection(catalog, budget, inline?)` are what hosts tell the model up front: the code mode tool's description and the prompt section that lists namespaces one line each, tool names, and declarations within a token budget. `searchCatalog(catalog, query, limit)` ranks the catalog's tools (BM25) for a host's own tool search
+- `describeToolOutput(name, schema)` from `@earendil-works/pi-codemode/declarations`: what a tool call resolves to in one line (an object's field names, the fields of each union variant, a short type, or a pointer to `api()`), moved from the coding agent. `offeredToolsLine(tools)` from `/discovery`: one line saying what the tools the model is offered resolve to in scripts, for hosts whose declarations do not say it; tools that resolve to their text are left out and tools with the same result share an entry
+- Scripts may write a namespace as a member: `tools.mcp__radius.members_list()` and `tools.mcp.radius.members_list()` call `tools.mcp__radius__members_list()`. Namespaces are not listed in `tools` or `ALL_TOOLS`; a wrong member throws with the namespace's members, and calling a namespace (`tools.mcp__radius({ query })`) throws with what to call instead
+
+### Changed
+
+- A member that differs from exactly one member only in case and punctuation is that member: `tools.Bash` calls `tools.bash`, as models trained on other harnesses write it, instead of failing with "Did you mean". The same holds for a namespace's members and grouped globals (`models.Classify`)
+- A script that reads a tool that does not exist is pointed to `api("<name>")` when the host declares `api`, else to `ALL_TOOLS`; it no longer names `searchTools()`, which the host may not have
+- A script whose own `const` or `let` hides a global (`const api = await api(...)`) fails with an error that says so and to rename the variable, instead of QuickJS's bare `api is not initialized`
+
 ## [1.8.0] - 2026-12-03
 
 ### Fixed

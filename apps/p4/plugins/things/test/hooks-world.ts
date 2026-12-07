@@ -38,7 +38,7 @@ import {
 } from "./page-world.ts";
 
 /** Who writes the world's rows. */
-export const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+export const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 /** One of the page's long timers as the test's scheduler keeps it: its delay, and whether armed, cleared or fired. */
 export type LongTimer = { readonly id: number; readonly ms: number; readonly state: "armed" | "cleared" | "fired" };
@@ -141,7 +141,7 @@ export async function hooksWorld(
 					const make = (name: string) =>
 						store.makeWorkspace(
 							{
-								kind: ids.kind("@earendil-works/p4-things.plain"),
+								kind: ids.kind("p4.things.plain"),
 								workspace: ids.workspace(pi),
 								name,
 								input: {},

@@ -16,7 +16,7 @@ import type { CardCall } from "../contract.web.ts";
 const PROBE = fileURLToPath(new URL("../../../test/plugins/transcript-probe/", import.meta.url));
 
 /** Who makes the session: the test. */
-const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 /** A script's call as the card's words get it. */
 const CALL: CardCall = {

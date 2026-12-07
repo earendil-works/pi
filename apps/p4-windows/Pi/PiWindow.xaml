@@ -3,7 +3,8 @@
      progress ring while it is on its way to the page; signed out, it says so, naming Pi, above Sign in; in the
      fallback, and over a page slow to say it is ready, it says what happened above Reload, and Show anyway where a
      page of the Pi is there (ERNDL-1185). It holds the keyboard while it is up (CoverFocus: a panel cannot take focus),
-     so a covered page gets no key. -->
+     so a covered page gets no key; KeyboardHold, outside the cover, holds it from the cover's going until the page is
+     inert no more (PageInert), then the web view gets it, unless a click gave it the focus meanwhile. -->
 <Window
     x:Class="Pi.PiWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -11,6 +12,8 @@
     xmlns:local="using:Pi"
     Title="Pi">
     <Grid x:Name="Root">
+        <ContentControl x:Name="KeyboardHold" IsTabStop="False" UseSystemFocusVisuals="False" Width="0" Height="0"
+                        AutomationProperties.AccessibilityView="Raw" />
         <local:PageCoverView x:Name="Cover" Canvas.ZIndex="1">
             <ContentControl x:Name="CoverFocus" IsTabStop="True" UseSystemFocusVisuals="False"
                             HorizontalAlignment="Center" VerticalAlignment="Center">

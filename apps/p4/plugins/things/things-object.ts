@@ -1,8 +1,8 @@
 // The things layer's promised server objects (target §2, §4, §10, §21): `Things`, through which server code of any
-// plugin makes a thing or a workspace (`makeThing`, `makeWorkspace`, typed by the kind), asks a caller's answer now,
-// whether workspaces are archived and whether a person or an agent made anything, offers its app as the install's
-// default (`offerDefaultApp`), and `People`, persons' names, a facade over the store's named query (ERNDL-1290: a
-// reader holds `People` only). Both trusted, server code only: the store they forward to checks no caller.
+// plugin makes a thing or a workspace (`makeThing`, `makeWorkspace`, typed by the kind), asks a caller's answer now and
+// whether workspaces are archived, offers its app as the install's default (`offerDefaultApp`), and `People`, persons'
+// names, a facade over the store's named query (ERNDL-1290: a reader holds `People` only). Both trusted, server code
+// only: the store they forward to checks no caller.
 
 import type {
 	Context,
@@ -29,7 +29,6 @@ export function serveThingsObjects(host: FacetHost<P4Principal>): void {
 			answerOf: (args, ctx) => store.answerOf(args, ctx),
 			archivedOf: (args, ctx) => store.archivedOf(args, ctx),
 			hasWorkspaceOfKind: (args, ctx) => store.hasWorkspaceOfKind(args, ctx),
-			madeByPersonOrAgent: (args, ctx) => store.madeByPersonOrAgent(args, ctx),
 			offerDefaultApp: (args, ctx) => store.offerDefaultApp(args, ctx),
 			setFacts: (args, ctx) => store.setFacts(args, ctx),
 			factsOf: (args, ctx) => store.factsOf(args, ctx),

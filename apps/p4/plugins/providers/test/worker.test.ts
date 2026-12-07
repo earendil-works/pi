@@ -1,7 +1,7 @@
 // The providers plugin on a session's worker (`worker.ts`; target §6, §7), built and loaded as a worker loads it: each
 // built-in kind registered (no part of its own) with its request code (`ModelProviderCode`); the interface's one part
 // gives a provider per held model provider with Use whose kind has request code, under its thing's id (none without
-// Use, none for a kind without code), the `models` namespace with `models_list` (the same tool object for every give),
+// Use, none for a kind without code), the `models` namespace with `models__list` (the same tool object for every give),
 // `again`, `effect` and `ready`.
 
 import assert from "node:assert/strict";
@@ -25,9 +25,9 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 /** What the worker's other plugins give: the things plugin's registries, the session's settings (none). */
 const STUBS: readonly PluginFacet<P4Principal>[] = [
-	{ name: "@earendil-works/p4-things", facet: thingsWorker },
+	{ name: "p4.things", facet: thingsWorker },
 	{
-		name: "@earendil-works/p4-harness",
+		name: "p4.harness",
 		facet: defineFacet((host) => host.serve(SessionSettings, { compose: () => null })),
 	},
 ];
@@ -81,8 +81,8 @@ describe("the providers plugin on a worker", () => {
 		assert.equal(parts?.length, 1);
 		const part = parts![0]!.value.part;
 		const things = [
-			held("with-use", "@earendil-works/p4-providers.anthropic", ["use"]),
-			held("without-use", "@earendil-works/p4-providers.anthropic", []),
+			held("with-use", "p4.providers.anthropic", ["use"]),
+			held("without-use", "p4.providers.anthropic", []),
 			held("no-code", "other.kind", ["use"]),
 		];
 		// The interface's part takes the things held as the interface: these stand in for them.
@@ -94,7 +94,7 @@ describe("the providers plugin on a worker", () => {
 		assert.equal(first.namespace?.name, "models");
 		assert.deepEqual(
 			first.tools?.map(({ name }) => name),
-			["models_list"],
+			["models__list"],
 		);
 		assert.ok(first.again !== undefined && first.effect !== undefined && first.ready !== undefined);
 		const second = part(things as never, SESSION);

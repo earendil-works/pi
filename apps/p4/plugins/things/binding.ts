@@ -6,8 +6,16 @@
 // `useThingAs` through `pageBinding`, on what the server advertises (`ThingKindsView`) and this page's version chain
 // of the kind, which adds `NOT_ON_THIS_HOST` (the page lacks the kind's page facet, or has another build of it).
 
-import { type JsonValue, type KindName, PluginError, type PluginName, type TableItem } from "@earendil-works/p4/v1";
+import {
+	type JsonValue,
+	type KindName,
+	PluginError,
+	type PluginName,
+	type PluginPath,
+	type TableItem,
+} from "@earendil-works/p4/v1";
 import type { InterfaceEntry, ServedBinding } from "./contract.server.ts";
+import { pluginOfName } from "./contract.ts";
 import { contradicts, type InterfaceIdentity } from "./interface.ts";
 import type { KindVersion } from "./kind.ts";
 import type { KindView } from "./kinds-view.ts";
@@ -55,13 +63,16 @@ export function selectBinding<B extends Bindable>(
 	if (item === undefined) {
 		return refused(UNINSTALLED, `${kind} is not installed on this server: install its plugin`, { kind });
 	}
-	const { value: registered, plugin } = item;
+	// Refusals name plugins as they declare themselves (from the kind's and the interface's names), on the server and
+	// the page alike: the registry rows' plugins are Chord's names of folders.
+	const registered = item.value;
 	if (owner !== undefined && contradicts(wants, owner.value.versions)) {
+		const declarer = pluginOfName(wants.name);
 		return refused(
 			INTERFACE_MISMATCH,
-			`${wants.name} v${wants.version} of this code differs from its owner's (${owner.plugin}): ` +
+			`${wants.name} v${wants.version} of this code differs from its owner's (${declarer}): ` +
 				"update this code or the owner",
-			{ kind, interface: wants.name, version: wants.version, owner: owner.plugin },
+			{ kind, interface: wants.name, version: wants.version, owner: declarer },
 		);
 	}
 	// Newest first, to the first exact match: a hold of the current version reads one entry.
@@ -72,14 +83,14 @@ export function selectBinding<B extends Bindable>(
 			continue;
 		return { kind: "bound", binding: served[at]! };
 	}
-	return noBinding(wants, kind, plugin, served);
+	return noBinding(wants, kind, pluginOfName(kind), served);
 }
 
 /** What the server advertises for binding (`ThingKindsView`): every kind's data, and every interface's owner. */
 export type Advertised = {
 	readonly kinds: ReadonlyMap<KindName, KindView>;
 	readonly interfaces: Readonly<
-		Record<string, { readonly plugin: PluginName; readonly versions: readonly InterfaceIdentity[] }>
+		Record<string, { readonly plugin: PluginPath; readonly versions: readonly InterfaceIdentity[] }>
 	>;
 };
 

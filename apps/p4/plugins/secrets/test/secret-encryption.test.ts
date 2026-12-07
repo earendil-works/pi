@@ -31,7 +31,7 @@ function encrypted(binding: ValueBinding, value: Uint8Array, key: Uint8Array) {
 function refused(read: () => unknown): void {
 	assert.throws(read, (error: unknown) => {
 		assert.ok(error instanceof PluginError);
-		assert.equal(error.code, secretsPlugin.id("access_denied"));
+		assert.equal(error.code, secretsPlugin.id("access-denied"));
 		assert.equal(error.message, "Secret access denied");
 		assert.deepEqual(error.details, { message: messages.message("accessDenied") });
 		return true;

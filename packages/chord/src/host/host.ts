@@ -331,7 +331,7 @@ export interface Host<P extends Principal = Principal, R extends JsonValue = Jso
 	 * live, failed by its own cause, parked with no blocker here still without its first outcome, or ended (failures go
 	 * to `onError`). A plugin whose setup throws or is refused at declaration (a name given twice, a type or registry
 	 * another plugin serves, a remote type here without principal or address, `checkAccepts`) is left out and reported
-	 * (`failed`); it never closes the host. A name that is no npm name throws before anything changes. Runs once.
+	 * (`failed`); it never closes the host. A name that is no plugin name throws before anything changes. Runs once.
 	 */
 	load(facets: readonly PluginFacet<P>[], context: Context): Promise<LoadReport>;
 	/**
@@ -346,7 +346,7 @@ export interface Host<P extends Principal = Principal, R extends JsonValue = Jso
 	 * object of a changed or removed plugin takes its fate: restarted (its old attempt finishing old work first),
 	 * retried, or ended (its type removed). Resolves with the report once every fate started (retries checked their
 	 * dependencies; a restart reports what its readiness found at once; it does not wait for objects to go live).
-	 * Reloads run one after another. Throws before `load` resolved and for a name that is no npm name (before anything
+	 * Reloads run one after another. Throws before `load` resolved and for a name that is no plugin name (before anything
 	 * changes); rejects `released/closed` after `close`; `context`'s abort before the commit rejects `aborted` and
 	 * changes nothing, after it only ends the wait (`aborted`, its `details.committed` naming what the commit applied:
 	 * `CommittedReload`).

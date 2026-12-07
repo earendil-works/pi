@@ -3,7 +3,7 @@
 // source, and the invite links that bring people in (their writes are `invites.ts`'s). The tables, and the writes on
 // persons and groups the store runs inside its transactions (`PeopleWrites`); what goes with a source when it goes is
 // the cleanup's (`cleanup.ts`). The machine owner's person is made at the store's first start and marked
-// (`@earendil-works/p4-things.owner`): the person the owner link signs in as.
+// (`p4.things.owner`): the person the owner link signs in as.
 
 import {
 	and,
@@ -136,7 +136,7 @@ export const InvitesV1 = thingsPlugin.table("invites", {
 export const Invites = evolveTable(InvitesV1, (t) => t.rename("name", "note"));
 
 /** An invite link's id (`<invite>.<secret>` is the link): made by `InviteWrites.create`. */
-export type InviteId = Brand<string, "@earendil-works/p4-things.invite">;
+export type InviteId = Brand<string, "p4.things.invite">;
 
 /** A new person's id: the one place a person's id is made. */
 function newPerson(): PersonId {

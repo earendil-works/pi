@@ -43,7 +43,7 @@ import {
 const PROBE = fileURLToPath(new URL("../../../test/plugins/transcript-probe/", import.meta.url));
 
 /** Who makes the sessions: the test. */
-const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 /** The looks every case runs at. */
 const LOOKS: readonly { readonly name: string; readonly viewport: Viewport; readonly scheme: "light" | "dark" }[] = [
@@ -717,7 +717,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				// The draft is kept on the device: the next opening starts without it.
 				await read(
 					w,
-					`for (const key of Object.keys(localStorage)) if (key.startsWith("@earendil-works/p4-transcript.composer:")) localStorage.removeItem(key)`,
+					`for (const key of Object.keys(localStorage)) if (key.startsWith("p4.transcript.composer:")) localStorage.removeItem(key)`,
 				);
 				await read(w, "window.paintedGaps = []");
 				// Its own text: the cases after it wait for LONG's last paragraph.

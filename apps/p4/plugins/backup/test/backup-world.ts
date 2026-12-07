@@ -58,9 +58,9 @@ export async function withBackup(
 	more: readonly PluginFacet<P4Principal>[] = [],
 ): Promise<void> {
 	const stubs = [
-		{ name: "@earendil-works/p4-things", facet: thingsServer },
-		{ name: "@earendil-works/p4-sessions", facet: sessionsServer },
-		{ name: "@earendil-works/p4-environments", facet: environmentsServer },
+		{ name: "p4.things", facet: thingsServer },
+		{ name: "p4.sessions", facet: sessionsServer },
+		{ name: "p4.environments", facet: environmentsServer },
 		...more,
 	];
 	const t = await testPlugin(PLUGIN, { kind: "server", stubs }, context);
@@ -155,7 +155,7 @@ export function folderChoice(world: BackupWorld, path = world.folder): TargetCho
 /** Makes session `name` in Pi as server code does (no Make tick checked); its id. */
 export async function newSession({ t, pi }: BackupWorld, name: string): Promise<SessionId> {
 	const store = await t.host.get(ThingsStore, {}, context);
-	const kind = ids.kind("@earendil-works/p4-sessions.session");
+	const kind = ids.kind("p4.sessions.session");
 	return sessionOf(await store.makeWorkspace({ kind, workspace: pi, name, input: {}, by: BY }, context));
 }
 

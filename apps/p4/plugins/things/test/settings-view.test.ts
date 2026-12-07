@@ -20,7 +20,7 @@ import { ThingsStore } from "../contract.server.ts";
 import { attributeValues, LOOKS, onEveryPage, type PageWorld, pageWorld, recordAttribute } from "./page-world.ts";
 import { paging } from "./test-app-page.ts";
 
-const BY = { kind: "plugin", plugin: ids.plugin("test") } as const;
+const BY = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
 
 /** The components probe the page tests load (`pageWorld`'s default). */
 const THINGS_PROBE = ["test/plugins/things-probe"];
@@ -58,7 +58,7 @@ describe("the Settings view", { skip: BROWSER_SKIP }, () => {
 			const inner = await w.store((store, ctx) =>
 				store.makeWorkspace(
 					{
-						kind: ids.kind("@earendil-works/p4-things.plain"),
+						kind: ids.kind("p4.things.plain"),
 						workspace: w.team,
 						name: "Inner",
 						input: {},
@@ -163,18 +163,18 @@ describe("what the Settings view holds (counted from the frames the page sends)"
 			await w.probe("settings");
 			await w.shows(`[data-things-section="who-may"]`);
 			await w.shows("[data-things-what-is-here]");
-			const holds = (await w.holds()).filter(({ contract }) => contract.startsWith("@earendil-works/p4-things."));
+			const holds = (await w.holds()).filter(({ contract }) => contract.startsWith("p4.things."));
 			const named = holds.map(({ contract, params }) => `${contract} ${params}`);
 			assert.equal(new Set(named).size, named.length, `no object held twice: ${named.join(" | ")}`);
 			const contracts = holds.map(({ contract }) => contract).sort();
 			assert.deepEqual(contracts, [
-				"@earendil-works/p4-things.managed-things-list",
-				"@earendil-works/p4-things.managed-things-list",
-				"@earendil-works/p4-things.people-list",
-				"@earendil-works/p4-things.who-may",
+				"p4.things.managed-things-list",
+				"p4.things.managed-things-list",
+				"p4.things.people-list",
+				"p4.things.who-may",
 				// The workspace itself, and its parent (General's rename and archive are its parent's methods).
-				"@earendil-works/p4-things.workspace",
-				"@earendil-works/p4-things.workspace",
+				"p4.things.workspace",
+				"p4.things.workspace",
 			]);
 		} finally {
 			await w.close();
@@ -188,9 +188,7 @@ describe("what the Settings view holds (counted from the frames the page sends)"
 			await w.probe("settings");
 			await w.shows("[data-things-general]");
 			const lists = async () =>
-				(await w.holds()).filter(
-					({ contract }) => contract.endsWith("-list") || contract === "@earendil-works/p4-things.who-may",
-				);
+				(await w.holds()).filter(({ contract }) => contract.endsWith("-list") || contract === "p4.things.who-may");
 			assert.deepEqual(await lists(), [], "closed sections: no list held");
 			await w.page.browser.click(`[data-things-section-toggle="what"]`);
 			await w.shows("[data-things-what-is-here]");
@@ -199,10 +197,7 @@ describe("what the Settings view holds (counted from the frames the page sends)"
 				async () => (await lists()).map(({ contract }) => contract),
 				(contracts) => contracts.length === 2,
 			);
-			assert.deepEqual(opened, [
-				"@earendil-works/p4-things.managed-things-list",
-				"@earendil-works/p4-things.managed-things-list",
-			]);
+			assert.deepEqual(opened, ["p4.things.managed-things-list", "p4.things.managed-things-list"]);
 		} finally {
 			await w.close();
 		}
@@ -277,7 +272,7 @@ describe("the Settings view's sections by the viewport", { skip: BROWSER_SKIP },
 				assert.deepEqual(sections, [...opened].sort(), "every section opened, however briefly");
 				if (viewport.phone) {
 					const lists = (await w.holds()).filter(
-						({ contract }) => contract.endsWith("-list") || contract === "@earendil-works/p4-things.who-may",
+						({ contract }) => contract.endsWith("-list") || contract === "p4.things.who-may",
 					);
 					assert.deepEqual(lists, [], "a phone's closed sections: no list held");
 				}

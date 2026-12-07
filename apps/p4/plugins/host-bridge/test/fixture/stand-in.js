@@ -2346,7 +2346,7 @@
 			title: str2({ max: TITLE_MAX }),
 			entry: RouteEntry,
 		}),
-		obj2({ kind: lit2("signedOut"), version: lit2(VERSION) }),
+		obj2({ kind: lit2("signedOut"), version: lit2(VERSION), sequence: Sequence }),
 	]);
 	function readHostMessage(value) {
 		const reading = read(value, HOST_KINDS, HostMessage);
@@ -2733,7 +2733,7 @@
 	}
 
 	// plugins/host-bridge/plugin.ts
-	var hostBridgePlugin = plugin("@earendil-works/p4-host-bridge");
+	var hostBridgePlugin = plugin("p4.host-bridge");
 
 	// plugins/host-bridge/safe-areas.ts
 	var PROPERTIES = [

@@ -3,10 +3,10 @@
 // reads each of the page's messages as the case expects (taken, ignored quietly, reported, or a `hello` in another
 // version), and the window's model with its state machine and the bridge's numbering and sends (WebViewBridge, its
 // scripts run by the test and read back) follows every trace for any host and for the apps: whether the page is covered
-// after each event, and which `hello` and `values` the app sends, by number (the pointer wired through PageLink, as in
-// PageHost, given again at each hello, its scripts in the same chain; the traces read none of them). The cases' host
-// messages are the page's to read (the app reads none), and its route keys the host's that speaks `route` (the app
-// drops a route once it fits).
+// and taken as signed out (the window in `SignedOut`) after each event, and which `hello` and `values` the app sends,
+// by number (the pointer wired through PageLink, as in PageHost, given again at each hello, its scripts in the same
+// chain; the traces read none of them). The cases' host messages are the page's to read (the app reads none), and its
+// route keys the host's that speaks `route` (the app drops a route once it fits).
 //
 // The traces start as a host does: the page covered with nothing asked, the values measured, the numbers at 0. The
 // model gets there as the app does: measured, it opens the sign-in's document, finds a valid sign-in kept there and
@@ -16,10 +16,11 @@
 //
 // And the window's table follows every window trace of both apps and the Windows app's own (`windowTraces`, the table
 // of `reference-window.ts`: ERNDL-1474's window states with ERNDL-1185's recovery): its state, `recovered`, the
-// fallback's reason and `slow` after each event, and the effects it asks for, in order. The traces leave the bridge's
-// numbers out: each `hello` the table asks for is said at once with the next number, as the reference says it, none
-// while the bridge is silent (shown anyway; the app's model then takes `Delivered`, which no trace's view shows), and a
-// trace's `ready` answers the latest.
+// fallback's reason and `slow` after each event, and the effects it asks for, in order; the macOS app's own traces
+// (SwiftUI's task started again) are not the Windows app's. The traces leave the bridge's numbers out: each `hello` the
+// table asks for is said at once with the next number, as the reference says it, none while the bridge is silent (shown
+// anyway; the app's model then takes `Delivered`, which no trace's view shows), and a trace's `ready` and `signedOut`
+// answer the latest.
 using System.Text.Json;
 using Pi.Core;
 
@@ -87,6 +88,9 @@ public sealed class ConformanceTests
 				CollectionAssert.AreEqual(sends, host.Sent.ToArray(), $"{name}, step {step}: sent");
 				Assert.AreEqual(
 					expected.GetProperty("covered").GetBoolean(), host.Covered, $"{name}, step {step}: {host.State}");
+				Assert.AreEqual(
+					expected.GetProperty("signedOut").GetBoolean(), host.State is WindowState.SignedOut,
+					$"{name}, step {step}: signed out ({host.State})");
 			}
 		}
 	});
@@ -97,10 +101,13 @@ public sealed class ConformanceTests
 		var traces = Cases().GetProperty("windowTraces").EnumerateArray().ToList();
 		Assert.IsTrue(traces.Count > 0);
 		Assert.IsTrue(traces.Any(trace => trace.GetProperty("apps").GetString() == "windows"));
+		int run = 0;
 		foreach (var trace in traces)
 		{
 			string name = trace.GetProperty("name").GetString()!;
-			Assert.IsTrue(trace.GetProperty("apps").GetString() is "both" or "windows", name);
+			string apps = trace.GetProperty("apps").GetString()!;
+			Assert.IsTrue(apps is "both" or "windows" or "mac", name);
+			if (apps == "mac") continue;
 			var machine = WindowMachine.Opened(
 				trace.TryGetProperty("route", out var route) ? route.GetString() : null);
 			long hellos = 0;
@@ -119,10 +126,17 @@ public sealed class ConformanceTests
 					effects.Select(Effect).ToArray(), $"{name}, step {step}: effects");
 				Assert.AreEqual(View(expected.GetProperty("view")), View(machine), $"{name}, step {step}: {machine}");
 			}
+			run++;
 		}
+		// Every trace of both apps and of Windows ran to its end; only the macOS app's own were left out.
+		Assert.AreEqual(
+			traces.Count(trace => trace.GetProperty("apps").GetString() is "both" or "windows"), run, "traces run");
+		Assert.IsTrue(traces.Any(trace => trace.GetProperty("apps").GetString() == "both"));
 	}
 
-	/// <summary>A trace's window event as the model tells it; a <c>ready</c> answers the latest hello.</summary>
+	/// <summary>
+	/// A trace's window event as the model tells it; a <c>ready</c> and a <c>signedOut</c> answer the latest hello.
+	/// </summary>
 	static WindowEvent WindowEvent(JsonElement @event, long latest)
 	{
 		string? route = @event.TryGetProperty("route", out var given) ? given.GetString() : null;
@@ -156,7 +170,7 @@ public sealed class ConformanceTests
 			"measured" => new WindowEvent.Measured(),
 			"ready" => new WindowEvent.Ready(latest),
 			"delivered" => new WindowEvent.Delivered(),
-			"signedOut" => new WindowEvent.SignedOut(),
+			"signedOut" => new WindowEvent.SignedOut(latest),
 			"signInStarted" => new WindowEvent.SignInStarted(route),
 			"crashed" => new WindowEvent.Crashed(),
 			"browserGone" => new WindowEvent.BrowserGone(route),
@@ -283,11 +297,7 @@ public sealed class ConformanceTests
 			switch (@event.GetProperty("kind").GetString())
 			{
 				case "page":
-					string message = @event.GetProperty("message").GetRawText();
-					// The host's core takes `signedOut` and does nothing with it (`reference-host.ts`); the window's table
-					// does (the window traces), as the macOS app's runner has it.
-					if (PageReading.Parse(message) is PageReading.Take { Message: PageMessage.SignedOut }) break;
-					model.Message(Pi.ToString(), message);
+					model.Message(Pi.ToString(), @event.GetProperty("message").GetRawText());
 					break;
 				case "commit":
 					navigation++;

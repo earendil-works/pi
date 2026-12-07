@@ -22,7 +22,7 @@ import { Person } from "../person.ts";
 import { refused } from "./kind-server.ts";
 import { type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 const SHARE: Source = { kind: "thing", thing: ids.thing("a-share") };
 
 let w: World;
@@ -182,7 +182,7 @@ describe("a person's groups", () => {
 			{ kind: "workspace", workspace: ids.workspace("w1") },
 			{ kind: "thing", thing: ids.thing("t1") },
 			{ kind: "provider", name: "radius" },
-			{ kind: "plugin", plugin: ids.plugin("@scope/plugin") },
+			{ kind: "plugin", plugin: ids.plugin("acme.polls") },
 		] as const;
 		for (const managedBy of managers) {
 			const group = await store.makeGroup({ name: managedBy.kind, managedBy, outside: false }, context);

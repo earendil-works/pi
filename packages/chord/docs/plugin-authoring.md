@@ -13,33 +13,53 @@ through object contracts and registries.
 
 ## Layout
 
-A **directory plugin**, in one of the app's plugin roots:
+An app's plugin root holds **repositories**: every folder at its top is one (a folder `@scope` holds repositories, as
+`node_modules` does). A repository is one plugin, or several listed in its `package.json`. A plugin is a folder with
+one facet file per host kind it runs on:
 
 ```text
-plugins/stats/
-  package.json          { "name": "@bob/stats", "dependencies": { ... } }      required; the name is the plugin's
-  server.ts             the server facet           one file per host kind the app has, each optional:
-  worker.ts             the worker facet           <kind>.ts, .tsx, .js or .mjs; default export: a facet
-  web.tsx               the web (page) facet
-  tui.ts                the terminal client facet
-  contract.ts           contracts every kind may import (data only)
-  contract.web.tsx      contracts and tokens for web facets only (`contract.<kind>.ts(x)` per kind)
-  *.ts, *.css, assets/  plain files of the plugin
+plugins/stats/                one repository, one plugin (its facet files at the top)
+  package.json                { "dependencies": { ... } }       optional: only for dependencies
+  server.ts                   the server facet           one file per host kind the app has, each optional:
+  worker.ts                   the worker facet           <kind>.ts, .tsx, .js or .mjs; default export: a facet
+  web.tsx                     the web (page) facet
+  tui.ts                      the terminal client facet
+  contract.ts                 contracts every kind may import (data only)
+  contract.web.tsx            contracts and tokens for web facets only (`contract.<kind>.ts(x)` by convention)
+  *.ts, *.css, assets/        plain files of the plugin
+
+plugins/weather/              one plugin, its facet files in src/ (a top with none of its own)
+  package.json  src/server.ts  src/web.tsx  test/
+
+plugins/acme-suite/           several plugins, one package.json
+  package.json                { "dependencies": { "zod": "3.23.8" }, "chord": { "plugins": ["polls", "stats"] } }
+  polls/server.ts  polls/contract.ts
+  stats/server.ts             imports ../polls/contract.ts and ../shared/vote.ts (copies)
+  shared/vote.ts              no plugin: any plugin of the root may import it
 ```
 
-- `package.json`: `name` (an npm package name, scoped or not) is the plugin's name; `dependencies` are bundled into
-  its scripts; `"chord": { "external": ["better-sqlite3"] }` keeps named packages external in Node facets (native
-  addons).
-- A **package of several plugins** (a repository holding them) lists their folders in its own `package.json`:
-  `"chord": { "plugins": ["./notes", "plugins/*", "!plugins/draft"] }` (paths, globs and `!` exclusions; `.` is the
-  package itself; a listed folder inside another listed one is refused). Without the field, the package is one plugin
-  when its top has facet files, else **every** subfolder with a `package.json` is a plugin: a repository with nested
-  packages that are no plugins (a helper library, examples, fixtures) must list its plugins in `chord.plugins`.
-- A plugin with no facet file holds contracts others import.
-- A **single-file plugin** is a file at a root's top named `<name>.<kind>.ts` (or `.tsx`, `.js`, `.mjs`):
-  `hello.server.ts` and `hello.web.tsx` are the plugin `hello` with two facets. No `package.json`, so no
-  dependencies; it imports only the app's API and defines its contracts inline. When it needs more, make it the
-  directory `hello/` with a `package.json` named `hello`: the app treats it as the same plugin.
+- **Its name** in the app is its folder's path inside the root: `stats`, `weather`, `acme-suite/polls`,
+  `@acme/polls` under a scope folder. Segments of letters, digits, `.`, `_` and `-`; anything else is reported
+  ("rename the folder"). Reloads, marks and errors name it so. A `package.json`'s `name` plays no role; what your plugin
+  declares is named the app's way (its docs say how).
+- **`chord.plugins`** lists a repository's plugin folders: `"chord": { "plugins": ["./notes", "plugins/*",
+  "!plugins/draft"] }` (paths, globs and `!` exclusions; `.` is the repository itself; a listed folder inside another
+  listed one, or one without a facet file, is reported; a glob follows a link inside the repository). Without it the
+  repository is one plugin: its facet files at its top, else in `src/`; neither is reported ("no plugin found: list
+  your plugins in chord.plugins"). A root whose own `package.json` has `chord.plugins` is one repository itself (an
+  app's built-in plugins); one whose `package.json` can't be read is reported and lists nothing.
+- **Dependencies:** a plugin's are those of the nearest `package.json` at or above its facet files inside its
+  repository: the repository's, or its own folder's in npm workspaces (the workspace top lists it in `workspaces`). They
+  are installed once per such `package.json` (at the workspace top for a workspace, `workspaces` matched as npm does),
+  so plugins sharing one share one install; an edit of it (or of the workspace top's) asks for the install. `"chord": {
+  "external": ["better-sqlite3"] }` keeps named packages external in Node facets (native addons). A plugin without a
+  `package.json` above it has no dependencies.
+- **Files of the root outside any plugin** (a repository's `shared/`) are plain files: a plugin that imports one gets a
+  copy, rebuilt when it changes. A repository linked into the root from elsewhere counts as the root's.
+- A **single-file plugin** is a file at the top of a root (one that is no repository itself) named `<name>.<kind>.ts`
+  (or `.tsx`, `.js`, `.mjs`): `hello.server.ts` and `hello.web.tsx` are the plugin `hello` with two facets. No
+  `package.json`, so no dependencies; it imports only the app's API and defines its contracts inline. When it needs
+  more, make it the folder `hello/`: the app treats it as the same plugin.
 
 ## A facet
 
@@ -419,33 +439,36 @@ state (the app's API shows it): another incarnation is another run.
 | --- | --- |
 | its own files (`./label.ts`, `./icon.svg?url` in web facets) | inlined into its script |
 | the app's API, a version in the path: `@acme/app/v3`, its kind's module `@acme/app/v3/worker` | the app's own instance (a host package), never copied |
-| another plugin of the same root (one repository): `../notes/contract.ts` | inlined (a copy, frozen at this build) |
-| a package in `dependencies`: `@bob/notes`, `@bob/notes/web` | inlined from `node_modules` at the installed version, through the package's `exports` |
+| any other file of its root by relative path: another plugin's `../notes/contract.ts`, a repository's `../shared/vote.ts`, another repository's of the same root | inlined (a copy, frozen at this build, rebuilt when the file changes) |
+| a package in the `dependencies` of the importing file's nearest `package.json`: `@bob/notes`, `@bob/notes/web` | inlined from `node_modules` at the installed version, through the package's `exports` |
 | a plugin inside a dependency on a whole repository of several: `@bob/plugins/notes/contract.ts` | inlined, as any package file |
 | a `chord.external` package, a Node builtin (Node facets) | loaded when the script runs |
 | `pluginFile` from `@earendil-works/chord/plugins` | the absolute path of a file of this plugin |
+
+**Everything a plugin imports is its own copy, but the host packages** (the app's API and the packages the app
+provides, such as React): a contract file copied into two plugins is two module instances, so plugins share identity
+only through what the app's API provides (its component tokens and registries), and Chord binds contracts by name,
+version and fingerprint, never by object.
 
 Refused at build, each with the file, line and rule:
 
 - `@acme/app/v1` when the app does not list v1 ("@acme/app/v1 is not available: this app provides v3, v2");
   another kind's module (`@acme/app/v3/web` from a worker facet); two API versions in one facet.
 - Chord itself (`@earendil-works/chord`): the app's API re-exports what plugins may use.
-- A relative path leaving the plugin's root (base code, another root); a file of a directory that is no plugin.
-- A file copied from another plugin importing anything but the API and its own plugin's files.
-- A per-kind file (`contract.web.tsx`, `contract.Web.ts` alike) or another kind's facet file (`web.tsx`) reached from
-  a facet of another kind, directly or through other files (the error names the chain). Files inside npm packages are
-  checked only when the package is plugin code (its `package.json`, or one above it in the package, has a `chord`
-  field); ordinary libraries name files as they like (`pdf.worker.mjs`).
-- A package file whose real path is outside the plugin's own `node_modules` (a `file:` dependency linked elsewhere, a
-  package importing `../src`).
-- A copied file importing a Node builtin or a package.
-- A package not in `dependencies`; `import.meta`, `__dirname`, `__filename`, a literal `import("x")`, top-level
+- A relative path leaving the plugin's root (base code is reached through the app's API, other repositories' plugins
+  through dependencies).
+- A package not in the `dependencies` of the importing file's nearest `package.json`, or whose files lie, by their real
+  paths, outside a `node_modules` at or above that `package.json` (up to its install top): a `file:` dependency linked
+  elsewhere, a package importing `../src`.
+- A Node builtin in a browser build; `import.meta`, `__dirname`, `__filename`, a literal `import("x")`, top-level
   `await` (read files through `pluginFile`).
 - In a single-file plugin, anything but host packages.
 
-Contract files mention native things (React components, functions) only through `import type`; at runtime they import
-only the API and the plugin's own data-only files. A contract file may import its plugin's `messages.ts` (for flag
-labels): it imports only the API, and its catalog functions are pure. This is the rule; the other docs point here.
+File names carry no rule: a `contract.web.tsx` is a convention for what only web facets use, and the API's per-kind
+modules are what keeps one kind's code out of another's facets. Contract files mention native things (React
+components, functions) only through `import type`; at runtime they import only the API and the plugin's own data-only
+files. A contract file may import its plugin's `messages.ts` (for flag labels): it imports only the API, and its
+catalog functions are pure. This is the rule; the other docs point here.
 
 ## An app's API is a package
 
@@ -480,8 +503,8 @@ or a cause.
 
 ## Contracts and versions
 
-A plugin carries the contract it was written against. Plugins changing together (one root, one repository) import each
-other's contract files by relative path. A plugin from another repository takes the contracts as a dependency pinned to
+A plugin carries the contract it was written against. Plugins of one root import each other's contract files by
+relative path. A plugin from another repository takes the contracts as a dependency pinned to
 a version: an npm version, or a git ref (`"@bob/notes": "github:bob/notes#<commit>"`, `"git+https://...#v2"`). The app's
 own contracts for third parties come with its API (`@acme/app/v3` exports `Notes`). An edit of a contract file copied by
 relative path rebuilds every plugin importing it; when its plugin is removed, its importers fail naming the file, keep
@@ -562,11 +585,14 @@ export const messages = defineMessages("bob.stats", {
 
 ## Installing
 
-- `plugins.installPlugin({ kind: "git", git: "https://github.com/bob/stats.git", ref: "v1.2.0" }, root, ctx)`: a shallow clone of
-  the branch, tag or commit into `<root>/stats`; its plugins are the folders its `chord.plugins` lists, else by
-  convention. `{ kind: "npm", npm: "@bob/stats", version: "1.2.0" }`: the package extracted into `<root>/@bob/stats`. Then their
-  dependencies are installed (`npm install --omit=dev --ignore-scripts`; no lifecycle scripts run). Refused: a plugin
-  name the app has already, an existing directory, a ref or name starting with `-`.
+- `plugins.installPlugin({ kind: "git", git: "https://github.com/bob/stats.git", ref: "v1.2.0" }, root, ctx)`: a
+  shallow clone of the branch, tag or commit into `<root>/stats`; its plugins are the folders its `chord.plugins`
+  lists, else the repository itself. `{ kind: "npm", npm: "@bob/stats", version: "1.2.0" }`: the package extracted
+  into `<root>/@bob/stats`. Then their dependencies are installed, once per install top (`npm install --omit=dev
+  --ignore-scripts`; no lifecycle scripts run). The app's component passes its facet kinds; the standalone
+  `installPlugin(source, root, kinds, ctx, options)` takes them. Refused: a root that is one repository (its
+  `package.json` lists its plugins), a repository discovery reports a problem in (plugins overlapping through a link
+  included), a plugin path the app has already, an existing directory, a ref or name starting with `-`.
 - Removing is deleting the directory. To update, install another ref (a new directory) or delete and install again.
 
 ## Testing a plugin alone
@@ -580,9 +606,9 @@ const Notes = apiV3.local("acme.notes", { version: 1, params: { project: apiV3.s
 const Stats = apiV3.local("bob.stats", { version: 1, params: { project: apiV3.str() }, members: { words: apiV3.int() } });
 const notesStub = apiV3.defineFacet((host) => host.serve(Notes, () => ({ text: apiV3.constant("a b c") })));
 
-const t = await testPlugin("./plugins/stats", {
+const t = await testPlugin("./plugins/stats", {             // a plugin folder, or a single-file plugin's file
 	kind: "worker",
-	kinds: ["server", "worker", "web"],                                  // the app's kinds (by default: those its files name)
+	kinds: ["server", "worker", "web"],                                  // the facet kinds to find (by default: [kind])
 	api: { name: "@acme/app", versions: ["v3"] },
 	modules: { "@acme/app/v3": apiV3, "@acme/app/v3/worker": apiV3Worker },   // the real API modules
 	stubs: [{ name: "@acme/notes", facet: notesStub }],                   // facets serving what it uses
@@ -595,7 +621,10 @@ await t.root(async (ctx) => ..., ctx, { principal: { kind: "user", id: "u1" } })
 await t.close(ctx);
 ```
 
-The plugin is built as production builds it and loaded on an in-memory host (a `:memory:` store). Stubs are ordinary
+The plugin is built as production builds it and loaded on an in-memory host (a `:memory:` store). Its root is the
+folder holding its repository: the nearest repository above it that lists it in `chord.plugins`, else its own folder
+(above a scope folder `@scope`), so its relative imports and dependencies resolve as in the app; a root that is one
+repository is taken as a repository of its parent (an app's `notes` tests as `plugins/notes`). Stubs are ordinary
 facets with fake data; `hostStubs(host, store)` makes stubs once the test's host exists, for an app registry that
 hands out the host or its store. A test imports the API by its package name and the plugin's own contracts from its
 `contract.ts` (the build bundles its own copy; contracts are data: the same name, version and schema bind); contracts
@@ -603,17 +632,19 @@ of plugins it has no files of, it declares again, as `Notes` above.
 
 ## Checklist
 
-1. `package.json` with a valid name (or a single file `<name>.<kind>.ts`).
+1. A folder whose path is a plugin name, its facet files at its top or in `src/` (several plugins of one repository
+   listed in `chord.plugins`), or a single file `<name>.<kind>.ts`; a `package.json` above it only for dependencies.
 2. One facet file per kind it runs on; each default-exports `defineFacet(...)`.
-3. Imports: the app's API at one version, own files, same-root contract files by relative path, other repositories'
-   by package name pinned in `dependencies`.
-4. Contracts prefixed with the plugin's name; a version bump for every change of shape.
+3. Imports: the app's API at one version, own files, other files of the root by relative path (copies), other
+   repositories' by package name pinned in `dependencies`.
+4. Contracts named the app's way (prefixed with the plugin's declared name, `bob.stats`, never its folder's path);
+   a version bump for every change of shape.
 5. Live rows of a table through `self.query(table, q, limit)` (your own windows) or a named query read with
    `self.liveQuery` (other objects), never a read in `self.open`; an index named for every named query; touches as
    `update`.
 5a. Access that depends on data in an admission (`admission` in the contract, `admit` in `serve`), never in every
    method; no jobs in an admitted type; admission sources `accept` their previous version.
-6. Files of one kind named `*.<kind>.ts(x)`.
+6. What only one kind uses in a file of its own (`contract.<kind>.ts(x)`), importing that kind's API module.
 7. A test with `testPlugin` and stubs for every name `t.unserved()` lists.
 8. Texts people read in `messages.ts` (`defineMessages`), its catalogs contributed from each facet that renders, state
    holding messages as data.

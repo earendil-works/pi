@@ -459,7 +459,7 @@ export class World {
 		const frame = { viewer: { kind: "person", person } as const, under: workspace };
 		const shape: ViewShape = { rows: { kind: "kinds", kinds: [...kinds] }, depth: "below", sort: [] };
 		// Its name keys the view with its kinds, after a `:` and joined by `,`, which no name holds: no registered
-		// Selection (a `<package>.<short>`) and no other kind set shares it.
+		// Selection (a `<plugin>.<short>`) and no other kind set shares it.
 		return this.views.attachBuilt(`${DESCENDANTS_VIEW}:${kinds.join(",")}`, shape, frame, observer, this.#context);
 	}
 

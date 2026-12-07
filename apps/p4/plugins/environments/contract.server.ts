@@ -5,7 +5,7 @@
 // not use it (`machineAnswer` reads that answer as the rule does: none for a thing that is no machine). A session's
 // start location and `requires`, a move, the machine picker (`Machines`) and later Files and Terminals ask it. And a
 // machine's host on the server (target §7, §19): the interface's owner keeps a registry keyed by kind (`MachineHosts`,
-// `@earendil-works/p4-environments.hosts`, served in `hosts.ts`): each machine kind's server facet contributes its
+// `p4.environments.hosts`, served in `hosts.ts`): each machine kind's server facet contributes its
 // connector. `reachMachine` finds a machine's host as the server reaches it in a workspace: its kind from the server's
 // answer there, then that kind's connector. A connection never enters the machine interface: a remote reference carries
 // data, not handles. Built for the backup's folder target; Files and Terminals add their parts (names, staged uploads,

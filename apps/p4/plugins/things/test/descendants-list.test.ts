@@ -25,7 +25,7 @@ import { refused } from "./kind-server.ts";
 import { TestLeaf } from "./kinds.ts";
 import { type World, world, worldWithEngine } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
@@ -39,7 +39,7 @@ beforeEach(async () => {
 
 afterEach(() => w.close(context));
 
-const workspace = (parent: WorkspaceId, name: string, kind = "@earendil-works/p4-things.plain") =>
+const workspace = (parent: WorkspaceId, name: string, kind = "p4.things.plain") =>
 	store.makeWorkspace({ kind: ids.kind(kind), workspace: parent, name, input: {}, by: BY }, context);
 
 /** A person put into `where` (when given): their principal and party. */
@@ -145,7 +145,7 @@ describe("the descendants list", () => {
 			const observer = { advance() {}, end() {}, fail() {} };
 			const leaves = { workspace: root, person: ann, kinds: [TestLeaf.name] };
 			const holds = [];
-			for (const source of [leaves, leaves, { ...leaves, kinds: [ids.kind("@earendil-works/p4-things.plain")] }]) {
+			for (const source of [leaves, leaves, { ...leaves, kinds: [ids.kind("p4.things.plain")] }]) {
 				holds.push((await engine.attachDescendants(source, observer))!);
 			}
 			const [first, equal, plain] = holds.map(({ view }) => view);

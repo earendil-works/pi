@@ -145,7 +145,7 @@ export class TreeWrites {
 	}
 
 	/**
-	 * Pi, the root workspace, unless it exists: its line (workspace kind `@earendil-works/p4-things.pi`), by the plugin.
+	 * Pi, the root workspace, unless it exists: its line (workspace kind `p4.things.pi`), by the plugin.
 	 */
 	async ensurePi(tx: Tx): Promise<null> {
 		if ((await this.root(tx)) !== undefined) return null;

@@ -124,7 +124,7 @@ export function serveEncryptedValueStore(host: FacetHost<P4Principal>): void {
 					self.tx(async (tx) => {
 						const { reference, keyReference, nonce, ciphertext, tag, revision } = row;
 						const current = await tx.get(values, { reference });
-						if (current === undefined) throw secretError("item_missing");
+						if (current === undefined) throw secretError("item-missing");
 						checkBinding(current, row);
 						if (expectedRevision !== undefined && current.revision !== expectedRevision) {
 							throw secretError("changed");
@@ -160,6 +160,6 @@ function checkBinding(
 	binding: { readonly tokenHash: string; readonly thing: ThingId; readonly vault: ThingId },
 ): void {
 	if (row.tokenHash !== binding.tokenHash || row.thing !== binding.thing || row.vault !== binding.vault) {
-		throw secretError("access_denied");
+		throw secretError("access-denied");
 	}
 }

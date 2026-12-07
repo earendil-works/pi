@@ -20,7 +20,7 @@ const MACHINES_PROBE = "test/plugins/machines-probe";
 
 /** This device's thing in `w`'s store, once the things layer made it. */
 function thisDevice(w: PageWorld): Promise<string> {
-	const maker = sourceKey({ kind: "plugin", plugin: ids.plugin("@earendil-works/p4-environments") });
+	const maker = sourceKey({ kind: "plugin", plugin: ids.plugin("p4.environments") });
 	return eventually(
 		() =>
 			w.store(

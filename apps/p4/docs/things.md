@@ -26,8 +26,8 @@ link: ({ caller, ...args }, ctx) =>
    permission first (none for server code), then the structure. A refused caller learns nothing about the target.
 2. The body only stages rows (`tree.ts`, `ticks.ts`, `people.ts`, `archive.ts`, `invites.ts`).
 3. In the same commit: `cleanup.settle` (the persons a removed source made), then the persisted jobs:
-   `@earendil-works/p4-things.retire` per removed thing (`lifecycle.ts`, runs its `deleted` hook),
-   `@earendil-works/p4-things.remove` per cut workspace (`removal.ts`, which starts `@earendil-works/p4-things.gone` per
+   `p4.things.retire` per removed thing (`lifecycle.ts`, runs its `deleted` hook),
+   `p4.things.remove` per cut workspace (`removal.ts`, which starts `p4.things.gone` per
    cleared one: `workspaceGone` hooks), sign-outs (`sign-outs.ts`).
 4. Chord adopts the commit into the caches; `self.subscribeCommit` runs `World.apply` inside the commit's
    publication, so every frame the commit causes goes out before the write answers.
@@ -35,8 +35,8 @@ link: ({ caller, ...args }, ctx) =>
 
 **Making** (`make.ts`): the kind and its hooks are looked up once (the make keeps that registration); the input is
 checked; a wire caller's kind is checked against `makes` before anything is written; each part with `making` is written
-down first (`@earendil-works/p4-things.making`, `pending-makes.ts`). One commit then writes every part and starts
-`@earendil-works/p4-things.made` per `made` hook, checked for: `makes` still offering the kind, every part's
+down first (`p4.things.making`, `pending-makes.ts`). One commit then writes every part and starts
+`p4.things.made` per `made` hook, checked for: `makes` still offering the kind, every part's
 registration unchanged (a reload of its plugin refuses the make), the tree's rules, and the workspace kind's `requires`
 (`requires.ts`). A refusal or a `making` throw runs `deleted` for every part whose `making` started. `made` waits while
 the kind's plugin is away or its code can't read the stored input, and retries with backoff (`madePending` shows
@@ -46,7 +46,7 @@ through the same path.
 **Archive and removal.** An archive (`archive.ts`) stamps one `archivedAt` on every live row of a subtree in one commit.
 The caches keep only rows with `archivedAt` 0, so the subtree leaves the World in that commit: every hold at or below it
 is denied, and only its parent's archived fold lists it. A restore brings back exactly what that archive took. A removal
-cuts the top line in one commit (the subtree gives nothing from then on), then `@earendil-works/p4-things.remove` clears
+cuts the top line in one commit (the subtree gives nothing from then on), then `p4.things.remove` clears
 it one workspace per background commit, found by parent, deepest first.
 
 **Moving a workspace** (`moveWorkspace` and `moveReport` on the parent's `Workspace`, given by Link there). The
@@ -150,22 +150,23 @@ the rest are [testing.md](testing.md)'s.
 - **Kinds by their registration:** after a plugin reload the World reads the new kinds; holds catch up; a make that
   started under the old registration is refused.
 - **Typed ids:** the layer makes the `ThingId`s, `WorkspaceId`s (a session's as `SessionId` through `sessionOf`),
-  `PersonId`s and `GroupId`s, every key (`partyKey`, `callerKeyOf`, `sourceKey`, `itemKey`, `managedByKey`,
-  `linkKey`) and its constants (`EVERYONE`, `AGENTS`, `AGENTS_CALLER`; `NO_PARENT`, the parent of Pi's line; `NO_KIND`,
-  any kind in a list filter; `NO_VIEW`, `NOT_ARCHIVED` (`/v1`'s `NO_TIME`), `NO_GROUP`, `NO_PERSON`, `NOT_ASKED`; a
-  time ahead is `epochPlus`'s). A plugin's name is a `PluginName`, read from Chord's
-  registry rows by `pluginOf`; `givesTo` takes `AGENTS_CALLER` for the Agents party. A grant
-  row's `thing`, a list row, a mark's or a row fact's `row` is a `ThingOrWorkspaceId` (a workspace's own grants name
-  the workspace); a Selection row's `row` a `SelectionRowKey` (a line's workspace id, a link's `LinkKey`). Its
-  registries of kinds are keyed by `KindName`. `idOf(Kind, row)` narrows a row's thing to the kind's `IdOf`.
-  A `ThingOrWorkspaceId` read in a table keyed by one of them goes through `asThing`/`asWorkspace` (the read decides
-  which it is); keys and conditions are checked by brand, so nothing else passes a union or a plain text there.
+  `PersonId`s and `GroupId`s, every key (`partyKey`, `callerKeyOf`, `sourceKey`, `itemKey`, `managedByKey`, `linkKey`)
+  and its constants (`EVERYONE`, `AGENTS`, `AGENTS_CALLER`; `NO_PARENT`, the parent of Pi's line; `NO_KIND`, any kind in
+  a list filter; `NO_VIEW`, `NOT_ARCHIVED` (`/v1`'s `NO_TIME`), `NO_GROUP`, `NO_PERSON`, `NOT_ASKED`; a time ahead is
+  `epochPlus`'s). A plugin's declared name is a `PluginName` (`plugin().name`, or `pluginOfName(kind)`: a kind's name
+  before its last dot), what stored sources hold; Chord's name of a plugin (registry rows, the Plugins tab) is a
+  `PluginPath`, never stored; `givesTo` takes `AGENTS_CALLER` for the Agents party. A grant row's `thing`, a list row, a
+  mark's or a row fact's `row` is a `ThingOrWorkspaceId` (a workspace's own grants name the workspace); a Selection
+  row's `row` a `SelectionRowKey` (a line's workspace id, a link's `LinkKey`). Its registries of kinds are keyed by
+  `KindName`. `idOf(Kind, row)` narrows a row's thing to the kind's `IdOf`. A `ThingOrWorkspaceId` read in a table keyed
+  by one of them goes through `asThing`/`asWorkspace` (the read decides which it is); keys and conditions are checked by
+  brand, so nothing else passes a union or a plain text there.
 
 ## Latency and cost
 
 The World counts its work through the context's telemetry; a test reads it with `w.count(name)` (the in-memory
 adapter). Use the counters to pin a plugin's own cost and to see whether a cost grows with the tree (each named
-`@earendil-works/p4-things.<short>`, `thingsPlugin.id("world-computes")`; the table gives the short names):
+`p4.things.<short>`, `thingsPlugin.id("world-computes")`; the table gives the short names):
 
 | Counter | Counts |
 | --- | --- |

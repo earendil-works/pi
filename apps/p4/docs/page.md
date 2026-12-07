@@ -85,16 +85,28 @@ linger 0.
   `useRefState(ref)` says why (`ended`, `failed`); show that, and never read a member to find out
   ([plugins.md](plugins.md) §7, "References go away"). The page's store drops an ended reference at once; a component
   keeps its object until it unmounts.
-- **Optimistic UI:** state is read-only and changes come back from the server. To show a guess while a call runs,
-  React's `useOptimistic` over the call (in a transition): Chord applies the answering host's commits before the answer
-  arrives, so the real value replaces the guess, never the old one; a failed call drops the guess.
+- **Optimistic UI:** page code never changes state. Changes come back from the server. To show a guess while a call
+  runs, use React's `useOptimistic` over the watched value. Set the guess in `startTransition` before its first
+  `await`, then await the call itself, not `action.run`. `action.run` returns nothing, so the transition ends at once
+  and React drops the guess. Chord applies the answering host's commits before the call settles, so the real value
+  replaces the guess, never the old one. A refused call rejects. Catch the refusal inside the transition, and React
+  drops the guess.
+- **Guess only changes that match the real state once it arrives**, such as a field set, a rename or a removal. React
+  keeps every guess until the last of overlapping transitions ends. The real row arrives earlier, so a guessed add
+  shows twice until the last call ends. For an add, show `action.pending` instead. Where the page makes the id and
+  sends it with the call, a reducer that skips a guess already in the rows avoids the double.
 
 ```tsx
-const [shown, guess] = useOptimistic(list.rows, (rows, row: Note) => [...rows, row]);
-const add = (text: string) =>
+// rows: list?.rows ?? NO_ROWS; errorText: useErrorText()
+const [shown, hide] = useOptimistic(rows, (rows, note: NoteId) => rows.filter((row) => row.note !== note));
+const remove = (note: NoteId) =>
 	startTransition(async () => {
-		guess({ note: PENDING, text, writtenAt: epochNow(), author }); // PENDING: a stand-in NoteId, made once
-		await action.run((ctx) => write.add({ text }, ctx));
+		hide(note); // before the first await
+		try {
+			await write.remove({ note }, BACKGROUND_CONTEXT); // the call itself, not action.run
+		} catch (failure) {
+			setError(errorText(failure)); // the row shows again
+		}
 	});
 ```
 
@@ -164,6 +176,22 @@ list, call `useComponent(Token)` once, before any early return, and pass the imp
 - **The viewport picks the form**: `useNarrowViewport()`, below 48rem, a media query known before the first render.
   Never measure a container for it: a narrow desktop pane shows the desktop form, and a look that follows the pane
   uses `@container` (each pane's body is a query container).
+- **The main area scrolls, never the document** (`plugins/chrome/frame.module.css`): a view sits in a scroller from the
+  bar's end to the window's, so its sticky elements stick at the main area's top inset (one padding below the bar) and
+  what it positions absolutely scrolls with it. The view's root is a flex item of the main area, a column of the
+  window's height below the bar: `flex: 1; min-block-size: 0` fills it (`plugins/coding/coding.module.css`'s `.app`);
+  never compute a height from the window's (`100dvh` less a bar's guess misses an app's titlebar area). Read a
+  scroller's own position, never `scrollY` or the window's `scroll` event. The chrome keeps the main area's position per
+  history entry, also over a reload (`plugins/chrome/entry-scroll.ts`), and gives it the focus when the page arrives
+  with nothing focused, so the keyboard's scrolling keys scroll it (a screen reader announces the main landmark then); a
+  view that focuses a control of its own keeps that focus. A view that scrolls the main area itself (`scrollIntoView`)
+  ends the chrome's restore of it, and so does content that has not grown for 500 ms (`plugins/chrome/restore.ts`): a
+  view whose content arrives later than that after its last growth lands short of the position on Back. A whole-page
+  view (`area: "page"`) gets the window from the titlebar area's top and no scroller: a view that needs to scroll makes
+  its own pane, clear of the titlebar area and the corner button. The trade-off on iOS Safari, where both follow the
+  document's scrolling: on every page whose document scrolled before (all but a session's transcript, which scrolls in
+  its own scroller), the browser's toolbar no longer shrinks as the page scrolls, and a tap on the status bar no longer
+  scrolls to the top.
 - Sheets draw in `SheetFrame { title: string, onClose, children }` (modal from 48rem, drawer below); every
   dismissal calls `onClose`, which is your `sheet.close()`, and its close button is `[data-sheet-close]`
   (`plugins/things/sheet-frame.tsx`). Phone touch targets: at least
@@ -210,9 +238,9 @@ const sheet = useSheet();
 - Code holding the full path links to `targetPath(path, target, face?, piece?)` or `homePath(piece, app?)`: one push,
   no lookup; its `href` from `useLinkHref()` (see "Back and history").
 - **Ids in the address** ([target-api.md](target-api.md) §2, "Names"): view and app ids are full names
-  (`@earendil-works/p4-transcript.session`), as they are in a query value (`?view=`, `?app=`) and with `/` written `:`
-  inside a path segment (a piece, a tab key: `~v.@earendil-works:p4-transcript.session`), through `pathName(id)` and
-  `idOfPath(segment, ViewId)` (`/v1`, re-exported by `/v1/web`); never written by hand.
+  (`p4.transcript.session`), as they are, in a query value (`?view=`, `?app=`) and inside a path segment (a piece, a
+  tab key: `~v.p4.transcript.session`): no name holds `/` or `~`. A segment read back is checked against its brand's
+  schema (`checkValue(ViewId, segment)`) before it is taken as one.
 - **A view never writes the address.** Its host hands it its piece (after `-`) as `route: ViewRoute<R>`, parsed by
   the `RouteShape<R>` it registers; `go` pushes, `replace` replaces. A view hosting others passes `route.inner` on.
 
@@ -262,22 +290,23 @@ navigate(`/w/${session}`); // wrong: "Not available"
 useViewHost().openTarget({ kind: "workspace", workspace: session }); // right
 ```
 
-**An id packed into a piece:** an id or a name may hold `/` and `.` (Chord's name characters;
-never `~`). An id goes in its own segment through `pathName(id)` / `idOfPath(segment, schema)`; when it must share a
-segment, the separator is one no id holds (`~`, as Super Admin's tab keys), never a character an id may hold.
+**An id packed into a piece:** a view id or a plugin's name holds `.` (`p4.notes.notes`, `acme.polls.results`), so a
+`.` never separates ids. An id goes in its own segment as it is, read back against its brand's schema; when it must
+share a segment, the separator is `~`, which no name or id holds (as Super Admin's tab keys).
 
 ```tsx
-// wrong: a "/" in an id splits the segment, and every package name holds "."
+// wrong: every view id holds ".", so the split cuts it
 format: ({ thing, view }) => [`${thing}.${view}`],
 parse: ([segment, ...inner]) => { const [thing, view] = segment.split("."); /* … */ },
-// right: each id in its own segment, through pathName / idOfPath (/v1), checked against each brand's schema
-format: ({ thing, view }) => [pathName(thing), pathName(view)],
+// right: each id in its own segment, checked against each brand's schema
+format: ({ thing, view }) => [thing, view],
 parse: ([thing, view, ...inner]) => {
-	const [id, viewId] = [idOfPath(thing, ThingId), idOfPath(view, ViewId)];
-	return id === undefined || viewId === undefined ? undefined : { value: { thing: id, view: viewId }, inner };
+	if (thing === undefined || view === undefined) return undefined;
+	if (checkValue(ThingId, thing) !== undefined || checkValue(ViewId, view) !== undefined) return undefined;
+	return { value: { thing: thing as ThingId, view: view as ViewId }, inner };
 },
 // right, one segment: joined with "~", which no id holds
-format: ({ thing, view }) => [`${pathName(thing)}~v.${pathName(view)}`],
+format: ({ thing, view }) => [`${thing}~v.${view}`],
 ```
 
 **A form chosen by measuring.**
@@ -344,7 +373,6 @@ const mine = useLive(useHeld(MySignIns, {}, LIST)); // right
 | A second copy of `useDialog` in the repo | `plugins/admin/admin-actions.tsx:492-503` | A helper two built-ins need belongs in one exported place |
 | A raw `href` on a Pi-route link | `plugins/chrome/plugins-chip.tsx:69`, `plugins/coding/rail-row.tsx:25-31` | Skips `useLinkHref()`: under a framing host, Copy Link goes to the bare path. Copy `plugins/chrome/workspace-switcher.tsx:130-146` |
 | A placeholder contract to keep the hook order | `plugins/things/page-view.ts:159-167` | Split the component, or pass `undefined` params with the real contract |
-| A hard-coded bar height | `plugins/admin/admin.module.css:8` | Compute from tokens, as `plugins/coding/coding.module.css:8-13` does |
 
 ## Where to read next
 

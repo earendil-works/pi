@@ -1,8 +1,9 @@
 // Plugins (slice 7c): plugin directories turned into facets, loaded on their hosts, watched, rebuilt and rolled out.
-// A plugin is a directory with a `package.json` (its name) and one file per facet kind (`server.ts`, `worker.ts`);
+// A plugin is a folder of a repository, named by it, with one file per facet kind (`server.ts`, `worker.ts`);
 // `createPlugins` discovers them, builds each facet into a script with esbuild (host packages external) and evaluates
-// it on Node. Here (`plugins/`): a contracts-only plugin, `@example/notes` with a server and a worker facet showing one
-// label, and `@example/clock`, which the example never edits. A server and a worker load them; the notes' label is
+// it on Node. Here (`plugins/`, one repository whose `package.json` lists its plugin folders): `contracts/` (files the
+// plugins copy, no plugin), `notes` with a server and a worker facet showing one label, and `clock`, which the example
+// never edits. A server and a worker load them; the notes' label is
 // edited on disk, the watcher marks the plugin, the app builds it and rolls it out (server, then worker), a holder sees
 // one frame, and the clock plugin is untouched (not in the reports, its object the same).
 // Run from packages/chord:
@@ -74,7 +75,7 @@ watch.start(async (call) => {
 
 // 3. An edit on disk (the app's editor, a git pull): the watcher marks the plugin dirty; nothing is applied yet.
 await writeFile(join(root, "notes", "label.ts"), 'export const label = "v2";\n');
-await until(() => plugins.state.value.dirty.includes("@example/notes"));
+await until(() => plugins.state.value.dirty.includes("notes"));
 console.log("2. marks after the edit:", JSON.stringify(plugins.state.value));
 
 // 4. The app builds the dirty plugins and rolls the build out: the server first, then the worker. Each step reloads its

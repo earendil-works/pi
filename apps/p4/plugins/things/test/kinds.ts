@@ -70,8 +70,11 @@ export const Board = testNames.thing("board", {
 	defaultTicks: { everyone: ["read"], agents: ["read"], guests: ["read"] },
 });
 
-/** The board's plugin name: the source of its default ticks. */
-export const BOARD_PLUGIN = ids.plugin("p4-test-board");
+/** The board's declared plugin name (its kind `test.board`'s): the source of its default ticks and of what it makes. */
+export const BOARD_PLUGIN = ids.plugin("test");
+
+/** The board's plugin as the test host knows it (Chord's name of a plugin): what a reload names. */
+export const BOARD_PATH = ids.pluginPath("p4-test-board");
 
 /** The board's plugin: `Board` served, its members answering their names. */
 export const boardFacet = defineFacet((host) => {
@@ -115,7 +118,7 @@ export function boardFacetOf(kind: ThingKind) {
 }
 
 /** The board's plugin as a host loads it. */
-export const BOARD_FACET: PluginFacet<P4Principal> = { name: BOARD_PLUGIN, facet: boardFacet };
+export const BOARD_FACET: PluginFacet<P4Principal> = { name: BOARD_PATH, facet: boardFacet };
 
 /** The board's plugin as a host loads it (the name the tests import). */
 export const BOARD = BOARD_FACET;
@@ -134,7 +137,7 @@ export const TestLeaf = testNames.workspace("leaf", {
 export const TestArea = testNames.workspace("area", {
 	leaf: false,
 	makers: "anyone",
-	madeIn: [ids.kind("@earendil-works/p4-things.plain")],
+	madeIn: [ids.kind("p4.things.plain")],
 	input: obj({}),
 });
 

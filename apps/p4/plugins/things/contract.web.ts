@@ -34,7 +34,7 @@ import { useErrorText } from "./texts.ts";
 import { Workspace } from "./workspace.ts";
 
 /** The things plugin's names on the page: its component tokens. */
-const thingsWeb = plugin("@earendil-works/p4-things");
+const thingsWeb = plugin("p4.things");
 
 export { type AppPick, keepsApp, pickApp, pickHomeApp } from "./app-order.ts";
 export {

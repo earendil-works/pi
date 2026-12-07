@@ -1,11 +1,11 @@
 // The bridge's shared conformance cases (`conformance.json`, ERNDL-1474, section 8) against the app: the app reads each
 // of the page's messages as the case expects (taken, ignored quietly, reported, or a `hello` in another version), and
 // the window's state with the bridge's numbers follows every trace for any host and for the apps: whether the page is
-// covered after each event, and which `hello` and `values` the app sends, by number. The traces start as a host does:
-// the page covered, the values measured, the numbers at 0 (`Host`). And the window follows every window trace of both
-// apps (`windowTraces`, the table of `reference-window.ts`: ERNDL-1474's window states with ERNDL-1185's recovery):
-// its state, `recovered`, the fallback's reason and `slow` after each event, and the effects it asks for, in order;
-// the Windows app's own traces (WebView2's browser process) are not the Mac's.
+// covered and taken as signed out after each event, and which `hello` and `values` the app sends, by number. The traces
+// start as a host does: the page covered, the values measured, the numbers at 0 (`Host`). And the window follows every
+// window trace of both apps and of the Mac's own (`windowTraces`, the table of `reference-window.ts`: ERNDL-1474's
+// window states with ERNDL-1185's recovery): its state, `recovered`, the fallback's reason and `slow` after each event,
+// and the effects it asks for, in order; the Windows app's own traces (WebView2's browser process) are not the Mac's.
 import Foundation
 import JavaScriptCore
 import Testing
@@ -78,6 +78,8 @@ import WebKit
 				}
 				#expect(sent == expected, "\(name), step \(index + 1): sent")
 				#expect(host.state.isShown == !(try #require(step["covered"] as? Bool)), "\(name), step \(index + 1): \(host.state)")
+				let signedOut = if case .signedOut = host.state { true } else { false }
+				#expect(signedOut == (try #require(step["signedOut"] as? Bool)), "\(name), step \(index + 1): \(host.state)")
 			}
 			run += 1
 		}
@@ -90,8 +92,8 @@ import WebKit
 		for trace in traces {
 			let name = try #require(trace["name"] as? String)
 			let apps = try #require(trace["apps"] as? String)
-			try #require(apps == "both" || apps == "windows", "\(name): apps \(apps)")
-			guard apps == "both" else { continue }
+			try #require(["both", "mac", "windows"].contains(apps), "\(name): apps \(apps)")
+			guard apps != "windows" else { continue }
 			var machine = WindowMachine(route: trace["route"] as? String)
 			// The bridge's numbers stay out of the traces: each `hello`'s number is said at once, as the model does,
 			// and a `ready` is one with the latest.
@@ -113,7 +115,7 @@ import WebKit
 			}
 			run += 1
 		}
-		#expect(run == traces.count(where: { $0["apps"] as? String == "both" }) && run > 0)
+		#expect(run == traces.count(where: { $0["apps"] as? String != "windows" }) && run > 0)
 	}
 
 	/// The window's origin in the traces, which name none.
@@ -148,7 +150,8 @@ import WebKit
 			}
 		case "ready": return .ready(sequence: latest)
 		case "delivered": return .delivered
-		case "signedOut": return .signedOut
+		case "signedOut": return .signedOut(sequence: latest)
+		case "runStarted": return .runStarted
 		case "signInStarted": return .signInStarted(route: event["route"] as? String)
 		case "crashed": return .crashed
 		case "lost": return .lost(route: event["route"] as? String)
@@ -236,7 +239,9 @@ import WebKit
 			var sequence: Int
 		}
 
-		private(set) var state = WindowState.loading(WindowState.Loading(origin: URL(string: "http://127.0.0.1:8789")!, document: true))
+		private var machine = WindowMachine(
+			WindowState.loading(WindowState.Loading(origin: URL(string: "http://127.0.0.1:8789")!, document: true)), recovered: false)
+		var state: WindowState { machine.state }
 		private let bridge: HostBridge
 		/// The values measured last: each change makes the next.
 		private var values = SafeAreas()
@@ -259,16 +264,16 @@ import WebKit
 				case .foreignHello: apply(.foreignHello)
 				case .bye: apply(.bye)
 				case .ready(let sequence): apply(.ready(sequence: sequence))
-				// The host's core takes `signedOut` and does nothing with it (`reference-host.ts`); the window's table
-				// does (the window traces).
-				case .appearance, .pointer, .route, .signedOut: break
+				case .signedOut(let sequence): apply(.signedOut(sequence: sequence))
+				case .appearance, .pointer, .route: break
 				}
 			case "commit":
 				apply(.committed(document: true, settled: true))
 			case "values-changed":
 				values.insets.top += 1
 				bridge.update(values)
-				sent.append(Sent(kind: "values", sequence: bridge.sequence))
+				// Signed out, the app says nothing to the page (`speaksBridge`), as the reference host.
+				if state.speaksBridge { sent.append(Sent(kind: "values", sequence: bridge.sequence)) }
 			case let kind:
 				Issue.record("an event the app does not know: \(kind)")
 			}
@@ -277,9 +282,7 @@ import WebKit
 
 		/// What the window model does with `event`, as far as the bridge goes.
 		private func apply(_ event: WindowState.Event) {
-			let effects: [WindowState.Effect]
-			(state, effects) = state.after(event)
-			for effect in effects {
+			for effect in machine.take(event) {
 				guard case .hello = effect, let hello = bridge.hello() else { continue }
 				sent.append(Sent(kind: "hello", sequence: hello))
 				apply(.said(hello: hello))

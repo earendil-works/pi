@@ -1,12 +1,12 @@
 // Super Admin's piece of the address (target §21, "Super Admin"): after `-`, the focused tab's key and its face, then
 // the hosted view's own piece; or, on a phone, a tree level. A tab is keyed by its target only (`w.<ws>`,
 // `t.<ws>.<thing>`, `p.<ws>.<person>`, `g.<ws>.<group>`, or `plugins`), so View | Settings or another view keeps the
-// tab; its face (`~v.<viewId>`, the id through `pathName`, or `~settings`) is written once it is resolved. A key
+// tab; its face (`~v.<viewId>`, the id as it is, or `~settings`) is written once it is resolved. A key
 // without a face (typed, or just opened) is the tab with its face to resolve, which Super Admin writes in place. A
 // phone tree level is `w.<ws>~tree`. Anything else is malformed: the host falls back to no tab with a replace.
 
-import { type GroupId, type PersonId, type ThingId, ViewId, type WorkspaceId } from "@earendil-works/p4/v1";
-import { idOfPath, type PaneId, pathName, type RouteShape, type Target } from "@earendil-works/p4/v1/web";
+import { checkValue, type GroupId, type PersonId, type ThingId, ViewId, type WorkspaceId } from "@earendil-works/p4/v1";
+import type { PaneId, RouteShape, Target } from "@earendil-works/p4/v1/web";
 
 /** A tab's key: its target (a workspace, a thing, a person or a group as seen from a workspace), or the Plugins tab. */
 export type TabKey = Target | { readonly kind: "plugins" };
@@ -90,9 +90,11 @@ function pieceOf(segment: string): Exclude<AdminPiece, undefined> | undefined {
 			? undefined
 			: { kind: "tab", tab, face: { kind: "settings" } };
 	if (!face.startsWith("v.")) return undefined;
-	// The view id last, after the first `~` (no view id holds one), as `pathName` wrote it.
-	const view = idOfPath(face.slice(2), ViewId);
-	return view === undefined ? undefined : { kind: "tab", tab, face: { kind: "view", view } };
+	// The view id last, after the first `~` (no view id holds one), checked against its schema: the address is a trust
+	// boundary, and the id is made here, as the page's address parser makes its own.
+	const text = face.slice(2);
+	if (checkValue(ViewId, text) !== undefined) return undefined;
+	return { kind: "tab", tab, face: { kind: "view", view: text as ViewId } };
 }
 
 /** Super Admin's piece as its segment. */
@@ -100,5 +102,5 @@ function segmentOf(piece: Exclude<AdminPiece, undefined>): string {
 	if (piece.kind === "level") return `w.${piece.workspace}~tree`;
 	const pane = paneOf(piece.tab);
 	if (piece.face === undefined) return pane;
-	return piece.face.kind === "settings" ? `${pane}~settings` : `${pane}~v.${pathName(piece.face.view)}`;
+	return piece.face.kind === "settings" ? `${pane}~settings` : `${pane}~v.${piece.face.view}`;
 }

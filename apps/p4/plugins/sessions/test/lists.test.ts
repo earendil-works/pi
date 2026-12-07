@@ -50,7 +50,7 @@ afterEach(() => s.close());
 /** A plain workspace named `name` right below `parent`. */
 function plain(parent: WorkspaceId, name: string): Promise<WorkspaceId> {
 	return s.n.things.makeWorkspace(
-		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
+		{ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY },
 		context,
 	);
 }

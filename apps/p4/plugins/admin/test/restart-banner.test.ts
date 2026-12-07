@@ -56,7 +56,7 @@ describe("the Plugins tab's restart banner", { skip: BROWSER_SKIP }, () => {
 		await browser.size(DESKTOP);
 		await browser.open(`${origin}${url.pathname}${url.search}${url.hash}`);
 		await browser.wait(`document.querySelector("[data-account-menu]") !== null`);
-		await browser.open(`${origin}/-/plugins?app=@earendil-works/p4-admin.app`);
+		await browser.open(`${origin}/-/plugins?app=p4.admin.app`);
 		await browser.wait(`document.querySelector("[data-admin-plugins]") !== null`);
 		assert.equal(await browser.evaluate(`document.querySelector("[data-admin-restart]") === null`), true);
 		await writeFile(edited, `${original}\n// edited\n`);

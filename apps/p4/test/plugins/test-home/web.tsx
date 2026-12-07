@@ -1,6 +1,6 @@
 // A second global app for the home tests (test code, a plain element with a `data-` hook): `p4-test-home.launcher`,
-// after the test app's `p4-test-app.global` by plugin name (`p4-test-app` sorts first), so home's first global app is
-// the test app's and the install's default can name this one.
+// after the test app's `p4-test-app.global` by plugin (its folder `test-app` sorts before `test-home`), so home's first
+// global app is the test app's and the install's default can name this one.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { appView, FolderIcon } from "@earendil-works/p4/v1/web";

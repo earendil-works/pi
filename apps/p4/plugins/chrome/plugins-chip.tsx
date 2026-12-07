@@ -1,6 +1,6 @@
 // The owner's Plugins chip (target §21 "Super Admin", Plugins): a status in the top bar (its text is its accessible
-// name), from the owner's `@earendil-works/p4-control.plugins`, in the state `chipState` says, inside a link to Super
-// Admin's Plugins tab (`/-/plugins?app=@earendil-works/p4-admin.app`, the home form: whatever app home would draw for
+// name), from the owner's `p4.control.plugins`, in the state `chipState` says, inside a link to Super
+// Admin's Plugins tab (`/-/plugins?app=p4.admin.app`, the home form: whatever app home would draw for
 // the reader). The chrome can't import another plugin's files, so it builds the address from the app's id as data. A
 // person who isn't an owner never holds the object (the frame's page hold asks only for an owner).
 
@@ -21,7 +21,7 @@ import { type ChipState, chipState } from "./chip-state.ts";
 import { messages } from "./messages.ts";
 
 /**
- * The owner's `@earendil-works/p4-control.plugins`, the page's one reference; `undefined` for anyone else and while it
+ * The owner's `p4.control.plugins`, the page's one reference; `undefined` for anyone else and while it
  * loads.
  */
 export function useOwnerPlugins(): Reference<typeof ControlPlugins> | undefined {
@@ -42,7 +42,7 @@ export function usePluginsChip(): ChipState {
 }
 
 /** Super Admin's app id: its registration's (the chrome names it here, the admin plugin being no import of its). */
-const ADMIN_APP = "@earendil-works/p4-admin.app" as ViewId;
+const ADMIN_APP = "p4.admin.app" as ViewId;
 
 /** Super Admin's Plugins tab, in the home form (the app's id and the tab's key are Super Admin's, ERNDL-1274). */
 const PLUGINS_TAB = homePath(["plugins"], ADMIN_APP);
@@ -85,7 +85,7 @@ export function PluginsChip(props: {
 }
 
 /**
- * The owner's page hold (`pageHold`): `@earendil-works/p4-control.plugins` held for the page's life, so the chip shows
+ * The owner's page hold (`pageHold`): `p4.control.plugins` held for the page's life, so the chip shows
  * at once.
  */
 export function OwnerPluginsHold() {

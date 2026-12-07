@@ -73,9 +73,9 @@ session-scoped object for as long as a `ready` or `effect` context lasts) and `s
 
 ### Tools
 
-- **Names** follow [names.md](names.md) (`notes_list`, `models_list`). Many actions: one tool with a tagged action
-  (`notes_write`'s `change`), never a flag parameter.
-- **Ids from `_list`.** Every other tool takes the id `_list` answered, so descriptions stay fixed text.
+- **Names** follow [names.md](names.md) (`notes__list`, `models__list`). Many actions: one tool with a tagged action
+  (`notes__write`'s `change`), never a flag parameter.
+- **Ids from `__list`.** Every other tool takes the id `__list` answered, so descriptions stay fixed text.
 - **Values for scripts.** A tool behind code mode declares `structuredOutputSchema` and returns `structuredOutput`
   (`HarnessTool`'s type requires the schema, not the value); `output` is the model's text. A text-only tool declares
   `str()`. A missing `structuredOutput` passes tsc and `giving`, which calls `execute` directly: only a script catches
@@ -138,8 +138,11 @@ run settings (`retry`, `compaction`, ...): each top-level field has one owner, a
 ### Code mode
 
 The harness installs Durable's code mode first, with `models: false` (models come only through the session's model
-providers) and no `tool_search`. Tools behind code mode are deferred: the model finds them with `searchTools`,
-`describeTool`, `describeNamespace` and calls them from scripts (`await tools.notes_list({})`).
+providers) and no `tool_search`. Tools behind code mode are deferred: the `codemode` section lists each namespace in one
+line, the model looks up its tools with `api("notes")` and calls them from scripts (`await tools.notes__list({})`).
+A namespace of a few tools is shown whole, descriptions included; in larger ones and in search results past the top
+two hits (which show a description of up to 600 characters whole) only each description's first sentence shows, so
+write it to stand alone, and word errors so they say the fix (`invalid(...)`).
 
 - Each script runs in its own worker thread with a QuickJS VM capped at 64 MiB (`CODEMODE_HEAP_BYTES`); past it the
   script fails, the worker goes on. No CPU limit beyond the script's `timeout_ms`; Stop ends the thread.
@@ -224,9 +227,9 @@ return { output: [{ type: "text", text: JSON.stringify(rows) }], structuredOutpu
 
 ```ts
 // wrong: a restart runs it again and the note is added twice
-defineTool({ name: "notes_write", replay: "safe", ... });
+defineTool({ name: "notes__write", replay: "safe", ... });
 // right: reads are "safe"; a write keeps the default and is answered `interrupted`
-defineTool({ name: "notes_write", ... });
+defineTool({ name: "notes__write", ... });
 ```
 
 **Unstable prompt text.**
@@ -300,8 +303,8 @@ Paths under `apps/p4/plugins/`.
 
 ## Planned (target-api §6, §13)
 
-- `session.makes`, `session.make`, `notes_create` ([ERNDL-1419 Making as the agent (session.makes, session.make, notes_create)](https://linear.app/earendil/issue/ERNDL-1419)).
-- `thing_request` in namespace `things` (target §13); `location_move`
+- `session.makes`, `session.make`, `notes__create` ([ERNDL-1419 Making as the agent (session.makes, session.make, notes_create)](https://linear.app/earendil/issue/ERNDL-1419)).
+- `thing__request` in namespace `things` (target §13); `location__move`
   ([ERNDL-1417 location_move, the agent's tool to move its conversation](https://linear.app/earendil/issue/ERNDL-1417)).
 - A sleeping worker stops ([ERNDL-1414 The waker: sleeping workers stop, the server wakes them (takes over Durable's sleeps)](https://linear.app/earendil/issue/ERNDL-1414)).
 - Subagents: [sessions.md](sessions.md).

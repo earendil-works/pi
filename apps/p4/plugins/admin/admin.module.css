@@ -1,11 +1,11 @@
 /* Super Admin (admin-app.tsx): the tree beside the pane grid on a desktop, one level or one tab at a time on a phone.
- * Barebones: the app's height under the top bar is a stand-in (the main area gives an app no definite height yet).
+ * Barebones. The app fills the page's main area below the bar, at least 24rem high (the main area scrolls below that).
  * Elanor's tokens only. */
 
 .app {
 	display: flex;
 	gap: var(--semantic-dimension-space-gap-medium);
-	block-size: calc(100dvh - 8rem);
+	flex: 1;
 	min-block-size: 24rem;
 }
 
@@ -35,6 +35,11 @@
 	block-size: 100%;
 	display: flex;
 	flex-direction: column;
+}
+
+/* A tab's view fills the tab's body, so a view sized to its pane (a session's transcript) scrolls inside it. */
+.view {
+	block-size: 100%;
 }
 
 .tree,

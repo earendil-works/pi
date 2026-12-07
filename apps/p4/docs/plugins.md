@@ -5,9 +5,8 @@ Copy notes (`plugins/notes/`).
 ## 1. The shape
 
 ```text
-plugins/<plugin>/
-  package.json        { "name": "@earendil-works/p4-<plugin>", "private": true, "type": "module" }
-  plugin.ts           export const <plugin>Plugin = plugin("<package>"): the maker of every name it declares
+plugins/<plugin>/     a folder of a repository (the built-ins: apps/p4/plugins/, one repository)
+  plugin.ts           export const <plugin>Plugin = plugin("<name>"): the maker of every name it declares
   contract.ts         kinds and shared schemas: data only, imported by every facet (/v1 re-exports a built-in's)
   contract.server.ts  what other plugins' server code reaches: registries, local contracts (also .worker.ts, .web.ts)
   messages.ts         <plugin>Plugin.messages(…): every text a person reads
@@ -16,30 +15,85 @@ plugins/<plugin>/
   worker.ts           worker facet: thingHarness (harness.md)
   web.tsx             page facet: thingPage, views (page.md)
   test/               one test file per source file
+  README.md           what it does, for people choosing plugins; CHANGELOG.md for its releases (optional)
 ```
 
 `server.ts` runs once per Pi as trusted code, `web.tsx` per tab as the person, `worker.ts` per session as its agent.
 
 - Each facet is `export default defineFacet((host, self) => { … })`, found by file name; nothing registers a plugin.
+  `plugin()` makes the names, and the facets register what they serve with `defineFacet` and the things layer's
+  helpers (`thingServer`, `thingPage`, `thingHarness`).
+- **Names** ([target-api.md](target-api.md) §2 "Names"): `plugin.ts`'s `notesPlugin = plugin("p4.notes")` makes every
+  name the plugin declares: `notesPlugin.thing("notes", …)` is `p4.notes.notes`, `notesPlugin.table("rows", …)`,
+  `notesPlugin.messages(catalog)`, `notesPlugin.view("notes")`; and `notesPlugin.id(short)` every other name in a space
+  plugins share (a `contribute` object, a page-state key, a telemetry counter, an error code). The plugin name is plain,
+  dot-separated kebab-case parts (`[a-z0-9]+(-[a-z0-9]+)*`), yours to make unique (`acme.polls`); a built-in's is
+  `p4.<folder>`. A short name is kebab case too (no `_`, no `--`: names.md "Kebab case" says why). `/v1` exports no raw
+  definer, and no registration checks whose name you declare: a clash shows as Chord's "served twice" or a registry's
+  duplicate report. Ticks, members, columns, message keys, tool names and command names stay short.
+
+**Layouts.** A plugin root holds repositories (Chord's `plugin-authoring.md`, "Layout"); Chord names each plugin by
+its folder's path in the root (the Plugins tab shows it) and reads a repository's plugins from its `package.json`:
+
+```text
+A  one plugin, flat                 B  one plugin in src/
+acme-polls/                          acme-polls/
+  package.json   dependencies          package.json   dependencies
+  plugin.ts  server.ts  web.tsx        src/plugin.ts  src/server.ts  src/web.tsx
+  test/                                test/
+  Chord's name: acme-polls             Chord's name: acme-polls
+
+C  several plugins                  D  several plugins in src/
+acme-suite/                          acme-suite/
+  package.json                         package.json
+    { "dependencies": {…},               { "dependencies": {…},
+      "chord": { "plugins":                "chord": { "plugins":
+        ["polls", "stats"] } }               ["src/*", "!src/shared"] } }
+  polls/server.ts  stats/server.ts     src/polls/server.ts  src/stats/server.ts
+  shared/vote.ts                       src/shared/vote.ts   (excluded: no facet file)
+  Chord's names: acme-suite/polls,     Chord's names: acme-suite/src/polls,
+    acme-suite/stats                     acme-suite/src/stats
+
+E  npm workspaces                   F  p4's built-ins
+acme-tools/                          apps/p4/plugins/      (the root is one repository)
+  package.json                         package.json   { "chord": { "plugins": ["*"] } }
+    { "workspaces": ["packages/*"],    notes/  things/  sign-in/  …   no package.json each
+      "chord": { "plugins":            Chord's names: notes, things, sign-in
+        ["packages/*"] } }
+  packages/lint/package.json  packages/lint/server.ts
+  packages/format/server.ts
+  Chord's names: acme-tools/packages/lint, acme-tools/packages/format
+```
+
+- **Dependencies** are those of the nearest `package.json` at or above the plugin's facet files inside its repository:
+  the repository's in A to D (one install for all its plugins), a workspace's own in E (`lint` its own, `format` the
+  top's; installed once at the workspace top). A plugin with no `package.json` above it has none. The Plugins tab says
+  "needs install" for every plugin using a `package.json` that changed; one install of it serves them all.
+- **A plugin repository's `package.json`** lists `@earendil-works/p4` as a peer and a dev dependency (types and tests;
+  the running p4's instance is the one the plugin gets), never in `dependencies`; nor React, React DOM, Elanor or the
+  other host packages (target §2, "Host packages"). Its `name` plays no role in p4.
+- **Everything a plugin imports is its own copy, but the host packages.** A file imported by relative path (another
+  plugin's `contract.ts`, a repository's `shared/`) or a package bundled from the dependencies is a second module
+  instance in each importer, frozen at its build; an edit rebuilds every importer. So plugins share identity only
+  through what the base serves: component tokens (`useComponent`), registries, and contracts Chord binds by name and
+  version, never by object.
 - **Imports:** `@earendil-works/p4/v1`; `/v1/server`, `/v1/worker`, `/v1/web` in their facets; `/v1/testing` in
-  `test/`; your own files; your npm dependencies (bundled). A web facet also gets the host packages (React, React DOM,
-  Elanor, Marked, Elanor's Base UI parts), never as dependencies. No facet imports Chord directly or uses `import()`.
-- **Another plugin's kind or contract comes only through `/v1*`.** A path out of your plugins root is a build error; a
-  path into a sibling builds as a copy, a second module whose contexts and registries are not the shared ones (sign-in,
-  sessions and coding still reach into `things/` this way: don't copy). A third party's kind is a pinned npm dependency.
+  `test/`; your own files; other files of your root by relative path (copies); your npm dependencies (bundled). A web
+  facet also gets the host packages (React, React DOM, Elanor, Marked, Elanor's Base UI parts), never as dependencies.
+  No facet imports Chord directly or uses `import()`. A path out of the root is a build error.
+- **Another plugin's kind or contract comes through `/v1*` for the built-ins**, and from another repository through
+  plain npm: a dependency on that repository pinned to a version (`"@acme/polls": "1.2.0"`, then
+  `import { PollsKind } from "@acme/polls/contract"`): the contract is copied into your plugin, and the polls plugin
+  must be installed in the Pi too for anything to serve it. A path into a sibling of your root builds as a copy, a
+  second module whose contexts and registries are not the shared ones (sign-in, sessions and coding still reach into
+  `things/` this way: don't copy).
 - **Tests** import `/v1*` and `/v1/testing`; built-in plugins' tests may import more: [testing.md](testing.md),
   "What runs where".
 - **Built-in or under test:** a folder in `apps/p4/plugins/` is built-in, loaded by every Pi and test server; a plugin
-  elsewhere is loaded with `testServer({ plugins: [dir] })`. A built-in folder passed there is refused as a duplicate.
+  elsewhere is loaded with `testServer({ plugins: [dir] })` (`dir` a repository: its plugins load from a root of their
+  own). A built-in folder passed there is refused as a duplicate.
 - **Apply** rebuilds changed plugins and restarts their objects; tables stay. Changing what `/v1*` re-exports (a
   built-in kind's `contract.ts` too) answers "restart needed".
-- **Names** ([target-api.md](target-api.md) §2 "Names"): `plugin.ts`'s `notesPlugin =
-  plugin("@earendil-works/p4-notes")` (the `package.json` name) makes every name the plugin declares:
-  `notesPlugin.thing("notes", …)` is `@earendil-works/p4-notes.notes`, `notesPlugin.table("rows", …)`,
-  `notesPlugin.messages(catalog)`, `notesPlugin.view("notes")`; and `notesPlugin.id(short)` every other name in a space
-  plugins share (a `contribute` object, a page-state key, a telemetry counter, an error code). A short name is
-  `[a-z0-9][a-z0-9_-]*`. `/v1` exports no raw definer; a registration refusing a name of another package is ERNDL-1542,
-  planned. Ticks, members, columns, message keys, tool names and command names stay short.
 
 ## 2. A kind: `<plugin>Plugin.thing`
 
@@ -62,7 +116,7 @@ export const NotesKind = notesPlugin.thing("notes", {
 
 | Field | Rule |
 | --- | --- |
-| name | `<package>.<kind>` (its short name the first argument); kinds, workspace kinds and interfaces share one name space; one plugin serves a kind |
+| name | `<name>.<kind>` (`<name>` the plugin name) (its short name the first argument); kinds, workspace kinds and interfaces share one name space; one plugin serves a kind |
 | `ticks` | verbs; `label` a message; `for` `"people"`, `"agents"` or `"all"` (default); `gives` members and ticks. No `gives`: a flag tick, read as `granted.has("bash")` (`tools/contract.ts:16-27`); its grant is a last state too (§7, "References go away"): an action a flag tick gates waits out `loading` and runs only while the reference is `live` and grants the tick (`tools/worker.ts`) |
 | `defaultTicks` | what a new link starts with for `everyone`, `agents`, `guests`; decide `guests` on purpose |
 | `makers` | always stated: `"anyone"`, `"people"` (credentials, money, code), `"plugin"` (default: server code only) |
@@ -88,14 +142,14 @@ export const NotesKind = notesPlugin.thing("notes", {
 **The store** is a `local` with empty params, `<plugin>Plugin.local("store", …)` (`notes/store.ts:36-150`): it owns the
 tables, keys rows by thing id, reads through named queries, writes one transaction each, and checks no caller. An id, a
 key, a time or a kind name is its brand's schema from `/v1` (`ThingId`, `WorkspaceId`, `PartyKey`, `EpochMs`,
-`KindName`; your own `NoteId` from `str<NoteId>()`, its brand named `<package>.<noun>` so no other plugin's id passes
+`KindName`; your own `NoteId` from `str<NoteId>()`, its brand named `<name>.<noun>` so no other plugin's id passes
 for it, names.md "Ids, keys and fields"); the rest are plain `str()`, `int()`, `num()`, `bool()`, `opt(…)` or `json(…)`.
 Columns carry no bounds or patterns (argument schemas check them). Keys and conditions are checked by brand:
 `tx.get(rows, { notebook, note })` with the two swapped, or `eq(n.notebook, workspace)`, doesn't compile (a condition
 takes its column's type; name a wider one to compare as it: `inArray<ThingId>(r.machine, things)`).
 
 ```ts
-export type NoteId = Brand<string, "@earendil-works/p4-notes.note">; // the plugin's own id, named <package>.<noun>
+export type NoteId = Brand<string, "p4.notes.note">; // the plugin's own id, named <name>.<noun>
 export const NoteId = str<NoteId>();
 const Rows = notesPlugin.table("rows", { version: 1,
 	columns: { notebook: NotebookId, note: NoteId, text: str(), writtenAt: EpochMs, author: json(Caller, { version: 1 }) },
@@ -200,7 +254,7 @@ interface tick. Native code goes through the owner's registries keyed by kind
 
 ## 5. Messages, refusals, routes
 
-**Messages** (`notes/messages.ts`). `notesPlugin.messages(catalog)`: the namespace is the package's name; keys are
+**Messages** (`notes/messages.ts`). `notesPlugin.messages(catalog)`: the namespace is the plugin name; keys are
 names (`noNote`), never English.
 A message sent as data is `messages.message("key", …)`; plurals and dates are catalog functions.
 Contribute `messages.translations` to `Translations`. Prompts, tool descriptions, logs and codes stay English. Test:
@@ -220,8 +274,8 @@ reach an error, log or state. Tests assert the code and the key.
 
 **Routes** carry bytes a browser reads or sends directly (downloads, uploads, streams); everything else is a member.
 Contribute `Http`'s `routes` from `contribute(host, <plugin>Plugin.id("<route>"), …)` (`sign-in/providers.ts`); a
-handler answers an `HttpResponse` (`json`, `bytes`, `error`). With ERNDL-1542 (planned) a plugin's routes live under
-`/x/<package>/`, made by `<plugin>Plugin.route(path)`. A route about a
+handler answers an `HttpResponse` (`json`, `bytes`, `error`). A plugin's routes live under `/x/<name>/`
+(`/x/p4.notes/export`), made by `<plugin>Plugin.route(path)`; the base's own stay under `/_p4/`. A route about a
 thing reads `request.query` as the trust boundary it is, holds the thing **as the person**
 (`ctx.get(Kind.contract, { workspace, thing })`: admission applies), answers 403 when the member is absent, and ends a
 body the moment the hold loses it (`abortWhenLost(ref, member, controller, ctx)`, `/v1/server`). Every way out releases what
@@ -296,8 +350,8 @@ no flag parameters, tagged unions, casts with their why). Also:
 - Ids come typed: params, rows and answers carry their brands through their schemas. A cast to a brand happens only
   where the value is made (names.md "Ids, keys and fields"), with its why. Import the owner's constant
   (`ThisDevice.name`), never a kind name written out.
-- Never join or split an id with a separator of your own (an id or a name may hold any of Chord's name characters):
-  the key function, or `pathName(id)` / `idOfPath(segment, schema)` (`/v1`) for an address or a signal's name.
+- Never join or split an id with a separator of your own: the key function. A name or a view id goes into an address
+  or a signal's name as it is (no name holds `/` or `~`); a key of a name and other parts joins them with `:`.
 - Use Chord's primitive (`keyedEntries`, `self.follow`, lists), never a hand-made one.
 
 ## 8. Latency and cost

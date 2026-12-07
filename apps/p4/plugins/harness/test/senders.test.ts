@@ -1,5 +1,5 @@
 // Who sent an input, on a session's worker (`runtime.ts`'s submit, `senders.ts`; target §6): a submit places one input
-// entry (`@earendil-works/p4-harness.input`) with its author, its model the sender block and then the text; queued
+// entry (`p4.harness.input`) with its author, its model the sender block and then the text; queued
 // behind a run, the input keeps its entry until it is placed; the harness's `senders` section follows code mode's and
 // comes before a part's section, and a next request adds no system entry; Durable's own user message (a handoff)
 // carries no block, and the section claims none for it.
@@ -39,15 +39,15 @@ afterEach(async () => {
 	world = undefined;
 });
 
-/** A kind whose part gives a prompt section and one tool, `held_wait`, which waits for the test's gate. */
+/** A kind whose part gives a prompt section and one tool, `held__wait`, which waits for the test's gate. */
 const Held = testNames.thing("held", { version: 1, ticks: {}, input: obj({}) });
 
-/** Lets a running `held_wait` call end; `entered` resolves once one runs. */
+/** Lets a running `held__wait` call end; `entered` resolves once one runs. */
 let gate = Promise.withResolvers<void>();
 let entered = Promise.withResolvers<void>();
 
 const waitTool = defineTool({
-	name: "held_wait",
+	name: "held__wait",
 	direct: true,
 	description: "Waits.",
 	parameters: obj({}),
@@ -58,13 +58,15 @@ const waitTool = defineTool({
 	},
 });
 
-/** A world holding the model provider and a `Held` thing, whose part gives a section and `held_wait`. */
+/** A world holding the model provider and a `Held` thing, whose part gives a section and `held__wait`. */
 const heldWorld = () =>
 	harnessWorld(context, {
 		holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Held.name]: [PROVIDER] }),
 		settings: SETTINGS,
 		facets: [
 			partFacet("test.held", Held, () => ({
+				// A namespace, so code mode has a section to order after.
+				namespace: { name: "held", description: "Held things." },
 				prompt: section("held", () => "A part's section."),
 				tools: [waitTool],
 			})),
@@ -100,7 +102,7 @@ const placed = (text: string) => ({
 });
 
 describe("an input's entry", () => {
-	it("is one @earendil-works/p4-harness.input entry with its author, the model reading the sender block before the text", async () => {
+	it("is one p4.harness.input entry with its author, the model reading the sender block before the text", async () => {
 		world = await heldWorld();
 		const harness = await world.harness(context);
 		FAUX.setResponses([fauxAssistantMessage("hello")]);
@@ -110,7 +112,7 @@ describe("an input's entry", () => {
 		assert.deepEqual(
 			inputs.map(inputOf),
 			[placed("hi")],
-			"placed as @earendil-works/p4-harness.input with its author, the block first",
+			"placed as p4.harness.input with its author, the block first",
 		);
 	});
 
@@ -120,7 +122,7 @@ describe("an input's entry", () => {
 		gate = Promise.withResolvers<void>();
 		entered = Promise.withResolvers<void>();
 		FAUX.setResponses([
-			fauxAssistantMessage([fauxToolCall("held_wait", {})], { stopReason: "toolUse" }),
+			fauxAssistantMessage([fauxToolCall("held__wait", {})], { stopReason: "toolUse" }),
 			fauxAssistantMessage([fauxText("done")]),
 			fauxAssistantMessage([fauxText("and done")]),
 		]);

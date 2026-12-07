@@ -3,7 +3,9 @@
 p4 is one Pi per person: a server on the person's machine, one worker process per session, and everything else as
 plugins, built on Chord (`packages/chord`: objects, admission, tables, lists, reload) and Durable (`packages/durable`:
 the agent's runtime). A plugin runs as facets on three hosts: the server (`server.ts`), a session's worker
-(`worker.ts`) and the page (`web.tsx`), and imports p4 only through its API (`plugins.md` §1). The things layer
+(`worker.ts`) and the page (`web.tsx`), and imports p4 only through its API (`plugins.md` §1). A plugin is a folder of
+a repository, named by its one `plugin("<name>")` call (the built-ins `p4.<plugin>`); a repository is one plugin or the
+folders its `package.json` lists in `chord.plugins` (`plugins.md` §1, "Layouts"). The things layer
 (`plugins/things`) is the shared model: workspaces hold things of kinds; a grant gives a party a tick on a thing; the
 World answers who may do what and serves the lists. Pages are React on Elanor, for desktop and phone.
 
@@ -33,7 +35,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Source:** notes, the model kind: `plugins/notes/contract.ts:68-105`, `store.ts:36-150`, `server.ts:32-64`, a paged
   list per caller `server.ts:88-109`, a page read now `server.ts:115-143`; tested in `test/server.test.ts`, its plans
   in `plugins/things/test/plans.test.ts:130-132`. The smallest kind with data: `plugins/sessions/defaults.ts`. A kind
-  with tools and no view: `plugins/tools/`.
+  with tools and no view: `plugins/tools/`. A kind with a Settings part and no view: `plugins/prompt/`.
 - **Chord:** plugin-authoring "Values you hand to Chord", "Tables shown live", "Queries other objects read".
 - **Skip:** `testing.md` "UI tests" without a view; `things.md`, `base.md`, `sessions.md`, `apps.md`; Durable.
 
@@ -66,8 +68,8 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Recipes:** "I want an agent tool for my kind", "I want to put text in the agent's prompt", "I want to test an agent
   tool"; for hooks "I want a hook while my kind is held (a gate)". No kind yet: copy `docs/recipes/rc-tally/`.
 - **target-api:** §6 with "Code mode", only to look up what `harness.md` leaves open.
-- **Source:** `plugins/notes/worker.ts`, `plugins/tools/worker.ts`; `plugins/harness/compose.ts`, `again-when.ts`,
-  `installed-tool.ts` (`harness.md` "Reference code").
+- **Source:** `plugins/notes/worker.ts`, `plugins/tools/worker.ts`; a prompt section alone: `plugins/prompt/worker.ts`;
+  `plugins/harness/compose.ts`, `again-when.ts`, `installed-tool.ts` (`harness.md` "Reference code").
 - **Durable:** only past what `harness.md` covers: README "Tools", "Hooks", "System Prompt", "Code Mode"; spec §7, §12.
 - **Skip:** `testing.md` "UI tests"; `page.md`, `apps.md`, `things.md`, `base.md`.
 
@@ -169,7 +171,7 @@ The task's path above, `process.md` "Review", the issue, the diff; the area doc'
 | --- | --- |
 | `src/` | the base (a restart changes it): `bin.ts` (the command), `server.ts`, `worker.ts`, `app.ts`, `web/` |
 | `src/api/v1/` | the API plugins import |
-| `plugins/` | the built-in plugins, one line each in `../README.md`; `notes` is the model kind |
+| `plugins/` | the built-in plugins, one repository (`plugins/package.json`: `"chord": { "plugins": ["*"] }`, no `package.json` per plugin), one line each in `../README.md`; `notes` is the model kind |
 | `test/`, `bench/` | the base's tests, its harness, benches; a plugin's tests are in its `test/` |
 
 ### Chord: what to read for which question
@@ -187,6 +189,7 @@ The task's path above, `process.md` "Review", the issue, the diff; the area doc'
 | documents and migrations | design §9; `src/documents/README.md` |
 | derives, natives, routines, jobs | design §12–15 |
 | registries, the facet | design §16–17 |
+| plugin layout: repositories, Chord's names of plugins, dependencies, what a plugin may import | design §21 "Loading plugins and the reload loop", "The plugin model"; authoring "Layout", "What a plugin may import" |
 | reload | design §21; authoring "Reloads" |
 | HTTP, workers | design §23; `docs/http-workers/book.md` |
 | messages | authoring "Messages" |

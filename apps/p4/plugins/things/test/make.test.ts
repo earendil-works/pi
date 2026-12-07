@@ -46,7 +46,7 @@ import { defineWorkspace, Plain, Workspace, type WorkspaceKindInfo } from "../wo
 import { World } from "../world.ts";
 import {
 	Badge,
-	BOARD_PLUGIN,
+	BOARD_PATH,
 	Board,
 	boardFacetOf,
 	Defaults,
@@ -70,7 +70,7 @@ import { type World as TestWorld, world } from "./world.ts";
 
 const testNames = plugin("test");
 
-const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 /** A workspace kind another plugin installs (nothing else), and that plugin. */
 const Other = testNames.workspace("other", { leaf: true, makers: "plugin", input: obj({}) });
@@ -396,7 +396,7 @@ describe("one registration from the input check to the hook and the commit (Astr
 		}
 		await assert.rejects(making, /changed while it was made/);
 		await eventually(
-			() => at.runs("@earendil-works/p4-things.retire"),
+			() => at.runs("p4.things.retire"),
 			(count) => count === 0,
 		);
 		assert.deepEqual({ oldCalls, newDeletes }, { oldCalls: 0, newDeletes: 0 });
@@ -491,7 +491,7 @@ describe("the commit's checks", () => {
 				await until(members!, (table) => table.has(Other.name), context);
 			} else {
 				const board = hooks!.value.get(Board.name)?.value;
-				await w.reload(BOARD_PLUGIN, context, boardFacetOf(Board.evolve((e) => e.renameTick("draw", "sketch"))));
+				await w.reload(BOARD_PATH, context, boardFacetOf(Board.evolve((e) => e.renameTick("draw", "sketch"))));
 				await until(hooks!, (table) => table.get(Board.name)?.value !== board, context);
 			}
 			gate.resolve();
@@ -549,7 +549,7 @@ describe("the commit's checks", () => {
 		const settled = await Promise.allSettled([one(), one()]);
 		assert.deepEqual(settled.map(({ status }) => status).sort(), ["fulfilled", "rejected"]);
 		await eventually(
-			() => at.runs("@earendil-works/p4-things.retire"),
+			() => at.runs("p4.things.retire"),
 			(count) => count === 0,
 		);
 		assert.deepEqual(deleted, []);
@@ -905,7 +905,7 @@ describe("things a workspace is made with", () => {
 		);
 		await store.removeWorkspace({ workspace: made }, context);
 		await eventually(
-			() => w.runs("@earendil-works/p4-things.remove"),
+			() => w.runs("p4.things.remove"),
 			(n) => n === 0,
 		);
 		assert.deepEqual(thingsOf(Badge.name), []);

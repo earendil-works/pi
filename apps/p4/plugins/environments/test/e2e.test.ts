@@ -57,7 +57,7 @@ const DEVICE_HELD = {
 } as unknown as HeldThing;
 
 /** The machine part's slot: where the sessions plugin's holding lists the machines for this plugin's part. */
-const MACHINES_SLOT = interfaceSlot(MachineV1.name, "@earendil-works/p4-environments");
+const MACHINES_SLOT = interfaceSlot(MachineV1.name, "p4.environments");
 
 /** A holding of the fixture's model provider, the tools, and This device while `held` (also at the machine part's slot). */
 const holding = (held: boolean) =>
@@ -120,7 +120,7 @@ describe("the machine part in the harness", () => {
 			holding: holding(true),
 			settings: { ...SETTINGS, location: { machine: DEVICE, folder: ids.folder(folder) } },
 			facets: [
-				{ name: "@earendil-works/p4-environments", facet: environmentsWorker },
+				{ name: "p4.environments", facet: environmentsWorker },
 				partFacet("test.tools", Tools, () => ({ tools: [{ ...bash, direct: true }] })),
 			],
 		});
@@ -143,13 +143,13 @@ describe("the machine part in the harness", () => {
 			holding: holding(true),
 			settings: { ...SETTINGS, location: { machine: DEVICE, folder: ids.folder(folder) } },
 			facets: [
-				{ name: "@earendil-works/p4-environments", facet: environmentsWorker },
+				{ name: "p4.environments", facet: environmentsWorker },
 				partFacet("test.tools", Tools, () => ({ tools: [{ ...bash, direct: true }] })),
 			],
 		});
 		const harness = await world.harness(context);
 		assert.ok((await bashTurn(harness, "pwd", "r-before")).text.includes(folder));
-		await world.reload("@earendil-works/p4-environments", context);
+		await world.reload("p4.environments", context);
 		const after = await bashTurn(harness, "pwd", "r-after");
 		assert.ok(!after.result.isError && after.text.includes(folder), after.text);
 		assert.deepEqual(world.errors, []);

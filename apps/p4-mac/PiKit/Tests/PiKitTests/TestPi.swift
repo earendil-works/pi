@@ -3,16 +3,16 @@
 // sign-in token for the current link's, a 403 for any other), answers `/_p4/signed-in` as p4 does (200 to a sign-in it
 // gave and did not revoke, as `Bearer`; 401 otherwise, a document without one too), and answers every other request
 // with an empty document, as a p4 whose page has not rendered yet would look to the app, which records the sign-in it
-// read at its start (`window.signInAtStart`, as p4's page reads it once) and, holding none, runs the signed-out page's
-// script as p4's base will (it says `signedOut` to a host naming `signIn`), (`/stand-in.html`: the bridge's shared
-// stand-in page, with its script `/stand-in.js`, Fixture.swift; `/stand-in-signed-out.html`, the signed-out page's,
-// with `/stand-in-signed-out.js`; `/cut`: the start of one, then the connection reset; `/cut-once`: so the first time,
-// then the empty document; `/stall`: the start of one, never the rest; `/garbled`: the start of one, then what is no
-// HTTP; `/redirect-loop`: a redirect to itself; `/alert`: a document that alerts as it starts; the root is the stand-in
-// page too if asked for), recording each document's path and each sign-in it was asked about. Its answers can be held
-// back (`hold`, all but the sign-in's document, to keep a navigation provisional; `holdSignInDocument`, that one alone;
-// `holdRedeems`, the owner links' posts; `holdChecks`, a sign-in's checks), and its pages made unreachable
-// (`resetPages`, all but the sign-in's document).
+// read at its start (`window.signInAtStart`, as p4's page head reads it) and, holding none, runs the signed-out page's
+// script as p4's base does (`SignedOutPageScripts`; it says `signedOut` to a host naming `signIn`); and
+// (`/stand-in.html`: the bridge's shared stand-in page, with its script `/stand-in.js`, Fixture.swift;
+// `/stand-in-signed-out.js`, the signed-out page's script; `/cut`: the start of one, then the connection reset;
+// `/cut-once`: so the first time, then the empty document; `/stall`: the start of one, never the rest; `/garbled`: the
+// start of one, then what is no HTTP; `/redirect-loop`: a redirect to itself; `/alert`: a document that alerts as it
+// starts; the root is the stand-in page too if asked for), recording each document's path and each sign-in it was asked
+// about. Its answers can be held back (`hold`, all but the sign-in's document, to keep a navigation provisional;
+// `holdSignInDocument`, that one alone; `holdRedeems`, the owner links' posts; `holdChecks`, a sign-in's checks), and
+// its pages made unreachable (`resetPages`, all but the sign-in's document).
 import Darwin
 import AppKit
 import Foundation
@@ -217,8 +217,8 @@ final class TestPi: @unchecked Sendable {
 		setsockopt(client, SOL_SOCKET, SO_LINGER, &linger, socklen_t(MemoryLayout<linger>.size))
 	}
 
-	/// The empty document: it records the sign-in it read at its start, as p4's page reads it once, and with none runs
-	/// the signed-out page's script in its head, as p4's base will (ERNDL-1474, section 6). It records the kinds of the
+	/// The empty document: it records the sign-in it read at its start, as p4's page head reads it, and with none runs
+	/// the signed-out page's script in its head, as p4's base does (ERNDL-1474, section 6). It records the kinds of the
 	/// messages its page posts to the app (`window.posted`).
 	private static let emptyDocument = #"""
 		<!doctype html><title>Pi</title><script>
@@ -250,7 +250,6 @@ final class TestPi: @unchecked Sendable {
 	/// The shared stand-in's files by path, each with its type: p4's real page bridge in a small page.
 	private static let standIn: [String: (name: String, type: String)] = [
 		"/stand-in.html": ("stand-in.html", "text/html"), "/stand-in.js": ("stand-in.js", "text/javascript"),
-		"/stand-in-signed-out.html": ("stand-in-signed-out.html", "text/html"),
 		"/stand-in-signed-out.js": ("stand-in-signed-out.js", "text/javascript"),
 	]
 

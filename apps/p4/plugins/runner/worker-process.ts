@@ -8,7 +8,7 @@
 // and keeps no plugin code for it. What its plugins did goes to the base (`ServerRuntime.workerReported`), each report
 // naming this process by its number (the server's clock at its fork): its `ready` report, each reload's, a reload it
 // skips once ready because it runs the set (nothing fails there), and its exit, so the owner's
-// `@earendil-works/p4-control.plugins` shows each running worker's failures.
+// `p4.control.plugins` shows each running worker's failures.
 
 import { type ChildProcess, type ForkOptions, fork, type SpawnOptions } from "node:child_process";
 import { join } from "node:path";
@@ -58,9 +58,9 @@ export type RunnerRuntime = Pick<
 export type Exit = { readonly kind: "clean" } | { readonly kind: "crash"; readonly reason: string };
 
 /**
- * What it runs as a rollout decides from it: until `ready` the set it was started with (its digests and failed builds,
- * never the builds' sources: a starting worker is decided without waiting for its `ready`), then what it said it runs
- * with `ready` and each reload's answer.
+ * What it runs as a rollout decides from it: until `ready` the set it was started with (its digests with their
+ * directories and failed builds, never the builds' sources: a starting worker is decided without waiting for its
+ * `ready`), then what it said it runs with `ready` and each reload's answer.
  */
 type WorkerRuns =
 	| { readonly kind: "starting"; readonly start: StartSet }
@@ -269,7 +269,8 @@ export class WorkerProcess {
 
 	/**
 	 * A reload it ships nothing for: once ready, it runs the set (`runsAll` holds only when every script runs at its
-	 * digest and no build failed), so its report is that nothing fails there; while it starts its `ready` reports.
+	 * digest from its directory and no build failed), so its report is that nothing fails there; while it starts its
+	 * `ready` reports.
 	 */
 	#skipped(): void {
 		if (this.#runs.kind === "said") this.#reported(this.#session, { kind: "runs", incarnation: this.#incarnation });

@@ -66,11 +66,20 @@ export type KindName = Brand<string, "kind">;
 export const KindName = str<KindName>();
 
 /**
- * A plugin's name (its package's: `@earendil-works/p4-notes`), a registry name as a kind's is. Made where Chord's
- * plugins component hands the base its plugins: the discovery's rows, a report's failures, the marks.
+ * A plugin's name as it declares it (`plugin("p4.notes")`), the part of every name it declares before the short name:
+ * what stored rows name a plugin by (a source, a manager) and what kinds, offers and plugin titles are grouped by. Made
+ * by `plugin(...)` and, from a declared name, by the things layer's `pluginOfName`.
  */
 export type PluginName = Brand<string, "plugin">;
 export const PluginName = str<PluginName>();
+
+/**
+ * Chord's name of a plugin: its folder's path inside its root (`notes`, `acme-suite/polls`), never stored. Made where
+ * Chord's plugins component hands the base its plugins: the discovery's rows, the marks, a report's failures, a worker's
+ * report, a registry row's contributor.
+ */
+export type PluginPath = Brand<string, "pluginPath">;
+export const PluginPath = str<PluginPath>();
 
 /** A time: milliseconds since the epoch. Made by `epochNow()`, `epochPlus` (time + span), `epochOf`, `NO_TIME`. */
 export type EpochMs = Brand<number, "epochMs">;
@@ -110,12 +119,12 @@ export type WorkspacePath = Brand<string, "workspacePath">;
 export const WorkspacePath = str<WorkspacePath>();
 
 /**
- * A view's or an app's id's characters, as a pattern: Chord's name characters, never `~` (`<package>.<short>`, made by
- * `plugin(...).view` and `.app`; an npm package name is at most 214 characters). They appear in addresses: as they are
- * in `?view=` and `?app=`, with `/` written `:` inside a path segment (`pathName`). The one rule the page's `VIEW_ID`
- * and `DefaultApp.setApp` check.
+ * A view's or an app's id, as a pattern: a plugin name and a short name (`<plugin>.<short>`, made by `plugin(...).view`
+ * and `.app`), dot-separated kebab-case parts, at most 256 characters. They appear in addresses as they are: in
+ * `?view=` and `?app=`, and inside a path segment (they hold no `/` or `~`). The one rule the page's `VIEW_ID` and
+ * `DefaultApp.setApp` check.
  */
-export const VIEW_ID_PATTERN = "^[a-z0-9@][a-z0-9@/._-]{0,255}$";
+export const VIEW_ID_PATTERN = "^(?=.{1,256}$)[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)*$";
 
 /** A view's or an app's id. Made where views and apps register and by the page's address parser. */
 export type ViewId = Brand<string, "view">;

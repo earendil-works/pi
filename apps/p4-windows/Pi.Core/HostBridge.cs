@@ -6,7 +6,8 @@
 //   (`Hello`): the values, numbered, and the capabilities it speaks (`pointer`, `signIn`). A change of the values is
 //   `values` (`Values`), which the page does not answer. The pointer in the titlebar area goes to the page as
 //   `pointer` (`Pointer`), numbered on its own (`ask`); the page answers with the control at that point, or none. A
-//   page with no sign-in says `signedOut` to a host naming `signIn` (section 6), before its `ready`.
+//   page with no sign-in says `signedOut` to a host naming `signIn` (section 6), before its `ready`, numbered as the
+//   app's `hello` it answers.
 // - Each script dispatches `pi-host` on `window` with the message, in the top-level document (where WebView2 runs it)
 //   and only on the Pi's origin: it runs in whatever document the web view holds then. Nothing is put in the page
 //   before its own scripts run: it renders under the cover until the app's `hello` comes.
@@ -60,8 +61,11 @@ public abstract record PageMessage
 	/// </summary>
 	public sealed record Pointer(long Sequence, long Ask, CssRect? Control) : PageMessage;
 
-	/// <summary>The page holds no sign-in (the capability <c>signIn</c>): the window offers Sign in.</summary>
-	public sealed record SignedOut : PageMessage;
+	/// <summary>
+	/// The page holds no sign-in (the capability <c>signIn</c>), in answer to the app's <c>hello</c> numbered
+	/// <paramref name="Sequence"/>: the window offers Sign in.
+	/// </summary>
+	public sealed record SignedOut(long Sequence) : PageMessage;
 
 	/// <summary>
 	/// The page's route (the capability <c>route</c>, which the app does not speak): read, then dropped.
@@ -162,7 +166,9 @@ public abstract record PageReading
 				: null,
 			"bye" => Closed(fields) ? new PageMessage.Bye() : null,
 			"pointer" => ReadPointer(fields),
-			"signedOut" => Closed(fields) ? new PageMessage.SignedOut() : null,
+			"signedOut" => Closed(fields, "sequence") && Sequence(fields["sequence"]) is { } answered
+				? new PageMessage.SignedOut(answered)
+				: null,
 			// The last of `Kinds`: route.
 			_ => IsRoute(fields) ? new PageMessage.Route() : null,
 		};

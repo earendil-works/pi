@@ -11,11 +11,12 @@ import { CodingApp } from "./coding-app.tsx";
 import { Coding, Project } from "./contract.ts";
 import { CodingSessionParts } from "./contract.web.ts";
 import { messages } from "./messages.ts";
+import { codingPlugin } from "./plugin.ts";
 import { ProjectMake } from "./project-make.tsx";
 
 export default defineFacet((host, self) => {
 	host.serve(CodingSessionParts, { compose: (table) => table.flatMap((item) => item.value) });
-	pluginTitle(self, { title: messages.message("plugin"), Icon: CodeIcon });
+	pluginTitle(self, { plugin: codingPlugin.name, title: messages.message("plugin"), Icon: CodeIcon });
 	workspacePage(self, Coding, { title: messages.message("coding"), Icon: CodeIcon });
 	workspacePage(self, Project, { title: messages.message("project"), Icon: FolderIcon, Make: ProjectMake });
 	appView(self, {

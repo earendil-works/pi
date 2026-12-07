@@ -74,7 +74,7 @@ import type { TestServer } from "./testing.ts";
 export type TestHarnessOptions = {
 	/**
 	 * The plugins under test whose worker facets the worker loads: their directories (a relative one from the working
-	 * directory), each also among the test server's `plugins`.
+	 * directory), each a plugin's folder or a repository (every plugin of it), among the test server's `plugins`.
 	 */
 	readonly plugins: readonly string[];
 };
@@ -284,9 +284,9 @@ function agentPlace(
 }
 
 /**
- * The scripts `runtime` ships now of the plugins in `dirs`, and whether it ships the plugin at `provided` (the test
- * model provider), from one read of the set; a directory none of them is (a plugin the server does not load) is
- * refused.
+ * The scripts `runtime` ships now of the plugins in `dirs` (a plugin's folder, or a repository: every plugin of it the
+ * server loads), and whether it ships the plugin at `provided` (the test model provider), from one read of the set; a
+ * directory that is none of them (no plugin or repository the server loads) is refused.
  */
 async function shippedScripts(
 	runtime: ServerRuntime,
@@ -299,9 +299,10 @@ async function shippedScripts(
 	let found = false;
 	for (const script of await runtime.workerScripts(context)) {
 		if (script.plugin.dir === provided) found = true;
-		if (!dirs.has(script.plugin.dir)) continue;
+		const named = [script.plugin.dir, script.plugin.repo].filter((dir) => dirs.has(dir));
+		if (named.length === 0) continue;
 		scripts.push(script);
-		missing.delete(script.plugin.dir);
+		for (const dir of named) missing.delete(dir);
 	}
 	if (missing.size > 0) throw new Error(`testHarness: the test server loads no plugin at ${[...missing].join(", ")}`);
 	return { scripts, provided: found };
@@ -473,8 +474,8 @@ async function startWorker(
 				kind: "worker",
 				core: [
 					{ name: "p4.worker", facet: workerCoreFacet(runtime) },
-					{ name: "@earendil-works/p4-things", facet: thingsWorker },
-					{ name: "@earendil-works/p4-harness", facet: harnessWorker },
+					{ name: "p4.things", facet: thingsWorker },
+					{ name: "p4.harness", facet: harnessWorker },
 					{ name: "p4.test-harness", facet: fixture },
 				],
 				scripts,

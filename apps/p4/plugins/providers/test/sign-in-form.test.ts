@@ -1,6 +1,6 @@
 // The sign-in form inside the add dialog, and the made model provider's Settings part, in a browser
 // (`sign-in-form.tsx`, `model-provider-settings.tsx`; target §7), at both widths, light and dark, on the real server:
-// the "Model providers" kinds offered with `@make:@earendil-works/p4-providers.model-provider`; Anthropic's make step
+// the "Model providers" kinds offered with `@make:p4.providers.model-provider`; Anthropic's make step
 // preselects its first method (OAuth: its question as option buttons, then the provider's address as a link opening a
 // new tab, never navigating the page); switching to the API key replaces the attempt; the key is masked with a show
 // toggle; the finished attempt makes the thing; its Settings part shows its provider, "Signed in", its models and, for
@@ -11,12 +11,12 @@ import { describe, it } from "node:test";
 import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
 import { LOOKS, pageWorld } from "../../things/test/page-world.ts";
 
-const KIND = "@earendil-works/p4-providers.anthropic";
+const KIND = "p4.providers.anthropic";
 
 describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 	for (const look of LOOKS) {
 		it(`makes an Anthropic model provider with an API key; its Settings part (${look.viewport.width}px, ${look.colorScheme})`, async () => {
-			const w = await pageWorld({ ticks: ["@make:@earendil-works/p4-providers.model-provider"], ...look });
+			const w = await pageWorld({ ticks: ["@make:p4.providers.model-provider"], ...look });
 			try {
 				await w.probe("add");
 				await w.shows("[data-things-add-thing]");
@@ -67,13 +67,13 @@ describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 	}
 
 	it("lets a text question be answered blank when the flow allows it (Copilot's github.com; Astra)", async () => {
-		const w = await pageWorld({ ticks: ["@make:@earendil-works/p4-providers.model-provider"], ...LOOKS[0]! });
+		const w = await pageWorld({ ticks: ["@make:p4.providers.model-provider"], ...LOOKS[0]! });
 		try {
 			await w.probe("add");
 			await w.shows("[data-things-add-thing]");
 			await w.page.browser.type("[data-things-add-query]", "copilot");
-			await w.shows(`[data-things-make="@earendil-works/p4-providers.github-copilot"]`);
-			await w.page.browser.click(`[data-things-make="@earendil-works/p4-providers.github-copilot"]`);
+			await w.shows(`[data-things-make="p4.providers.github-copilot"]`);
+			await w.page.browser.click(`[data-things-make="p4.providers.github-copilot"]`);
 			// Its first question, before any call to GitHub: the enterprise address, blank for github.com.
 			await w.shows(`[data-providers-prompt="text"]`);
 			assert.deepEqual(

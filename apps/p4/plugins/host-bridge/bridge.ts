@@ -12,10 +12,10 @@
 //   page → host  bye         {}                                    this document's bridge ends
 //
 // Capabilities, which the host names in its `hello` and the page uses only then: `pointer` (the apps: the page answers
-// the host's pointer in the titlebar area with the control there, `controls.ts`), `route` (Radius: the page reports
-// its route, the host moves it with `navigate`, `route.ts`) and `signIn` (the host can sign the person in: a page with
-// no sign-in says `signedOut` before its `ready`, `signed-out.ts`). The values may carry `linkBase` (Radius: where
-// links opened outside the page go, `links.ts`).
+// the host's pointer in the titlebar area with the control there, `controls.ts`), `route` (Radius: the page reports its
+// route, the host moves it with `navigate`, `route.ts`) and `signIn` (the host can sign the person in: a page with no
+// sign-in says `signedOut { sequence }`, numbered as the `hello` it answers, before its `ready`, `signed-out.ts`). The
+// values may carry `linkBase` (Radius: where links opened outside the page go, `links.ts`).
 //
 // Every message says `version`. A message in another version is ignored quietly, a kind this side does not know too
 // (a capability's message reaching a side that does not speak it); a known kind that does not fit is ignored and
@@ -130,7 +130,8 @@ export type HostMessage = Static<typeof HostMessage>;
  * applied and a frame with them on screen; `appearance`, the preference changed; `bye`, this document's bridge ends
  * (the document is hidden, or the plugin stops); `pointer`, the control at the point of the host's pointer numbered
  * `ask` or none (capability `pointer`); `route`, where the page is, its title, and whether its move added a history
- * entry (capability `route`); `signedOut`, the page has no sign-in (capability `signIn`).
+ * entry (capability `route`); `signedOut`, the page has no sign-in, numbered as the host `hello` it answers, which a
+ * host takes as it takes `ready` (capability `signIn`).
  */
 export const PageMessage = union([
 	obj({ kind: lit("hello"), version: lit(VERSION), appearance: Appearance }),
@@ -145,7 +146,7 @@ export const PageMessage = union([
 		control: union([Rect, nul()]),
 	}),
 	obj({ kind: lit("route"), version: lit(VERSION), key: Key, title: str({ max: TITLE_MAX }), entry: RouteEntry }),
-	obj({ kind: lit("signedOut"), version: lit(VERSION) }),
+	obj({ kind: lit("signedOut"), version: lit(VERSION), sequence: Sequence }),
 ]);
 
 /** The page's message to the host. */

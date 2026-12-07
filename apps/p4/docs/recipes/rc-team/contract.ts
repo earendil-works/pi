@@ -1,13 +1,13 @@
-// The team plugin's kinds: the workspace kind `@earendil-works/p4-team.team` (a place for a group's notebooks: people
+// The team plugin's kinds: the workspace kind `acme.team.team` (a place for a group's notebooks: people
 // may make one anywhere but in a leaf; a new team gives everyone present Make for notebooks, Link, Hide and Rename, and
 // its agents Make for notebooks; a quiet team starts without the things from above), and the plugin's one message of
-// the day in Pi (`@earendil-works/p4-team.motd`: everyone reads it, people with Edit change it), the app's root kind
-// `@earendil-works/p4-team.hub`, and the Selection of a workspace's sessions.
+// the day in Pi (`acme.team.motd`: everyone reads it, people with Edit change it), the app's root kind
+// `acme.team.hub`, and the Selection of a workspace's sessions.
 import { bool, type IdOf, makeTick, method, NotesKind, obj, opt, SessionWorkspace, str } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
 import { teamPlugin } from "./plugin.ts";
 
-/** A team: a workspace kind with a view of its own, `@earendil-works/p4-team.board`. */
+/** A team: a workspace kind with a view of its own, `acme.team.board`. */
 export const Team = teamPlugin.workspace("team", {
 	leaf: false,
 	makers: "people",

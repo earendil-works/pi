@@ -43,7 +43,7 @@ const ENV_CALLS = results.runs(10_000, 1_000);
 const BOARDS = 200;
 const BY: Source = { kind: "plugin", plugin: ids.plugin("bench") };
 const AGENTS: Party = { kind: "agents" };
-const ENVIRONMENTS: PluginFacet<P4Principal> = { name: "@earendil-works/p4-environments", facet: environmentsServer };
+const ENVIRONMENTS: PluginFacet<P4Principal> = { name: "p4.environments", facet: environmentsServer };
 
 // The pickers' heap is read after full collections, as `bench:compare` runs the bench without flags.
 setFlagsFromString("--expose-gc");
@@ -72,7 +72,7 @@ async function seeded(recording: Recording, persons: number): Promise<Seeded> {
 	const store = await w.host.get(ThingsStore, {}, context);
 	const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 	const team = await store.makeWorkspace(
-		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
+		{ kind: ids.kind("p4.things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
 		context,
 	);
 	for (let i = 0; i < BOARDS; i++)
@@ -199,7 +199,7 @@ await counted.w.close(context);
 // The machine part's `env` per call on a worker, beside a direct `new NodeExecutionEnv`.
 const worker = await testPlugin(
 	new URL("../plugins/environments/", import.meta.url).pathname,
-	{ kind: "worker", session: ids.session("s1"), stubs: [{ name: "@earendil-works/p4-things", facet: thingsWorker }] },
+	{ kind: "worker", session: ids.session("s1"), stubs: [{ name: "p4.things", facet: thingsWorker }] },
 	context,
 );
 const parts = await until(

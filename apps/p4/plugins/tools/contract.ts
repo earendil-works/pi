@@ -1,4 +1,4 @@
-// The coding tools kind (`@earendil-works/p4-tools.coding`, target §3, §6, §18): the agent's read, write, edit and bash
+// The coding tools kind (`p4.tools.coding`, target §3, §6, §18): the agent's read, write, edit and bash
 // on the machine its conversation works on. Made by plugins' server code only (the coding app's Coding makes one as a
 // fixed thing, ERNDL-1275); nothing is made by this plugin. It stacks `nearest`: a nearer coding tools thing replaces a
 // farther one whole, one per workspace. Its four ticks are for the agents only and give no member: each is named as

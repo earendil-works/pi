@@ -39,6 +39,7 @@ function OwnerRow() {
 	const { sessions, listApart } = useContext(DrawerRowsContext);
 	const row = sessions.find((each) => each.id === session);
 	const route = useRoute();
+	const nav = useNavigation();
 	const { fail, focusWhenOpen } = useComposerState();
 	const [opening, setOpening] = useState(false);
 	useEffect(() => listApart("familiar", session === null ? [] : [session]), [listApart, session]);
@@ -54,9 +55,13 @@ function OwnerRow() {
 		// Not while one open runs, and not without the server (offline, there is nothing to make it).
 		if (opening || !familiar) return;
 		setOpening(true);
+		// Opens only if the reader stayed where they were: a late answer must not pull them out of another session.
+		const from = nav.route;
 		void familiar
 			.open(BACKGROUND_CONTEXT)
-			.then(({ id }) => navigate({ session: id }))
+			.then(({ id }) => {
+				if (nav.route === from) navigate({ session: id });
+			})
 			.catch(fail)
 			.finally(() => setOpening(false));
 	};

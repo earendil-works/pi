@@ -95,7 +95,7 @@ describe("useThingAs on the page", { skip: BROWSER_SKIP }, () => {
 				});
 				const crate = await make(page, ids.kind(CRATE), ids.workspace(A));
 				await page.open(`/w/${pi}/${A}/-/${crate}/1?view=p4-test-thing-as-probe.answer`);
-				await answers(page, "unavailable", "@earendil-works/p4-things.not-on-this-host");
+				await answers(page, "unavailable", "p4.things.not-on-this-host");
 				/** Marks the answer's element: a remount would drop the mark. */
 				const mark = () => page.browser.evaluate(`document.querySelector("[data-answer]").dataset.mark = "kept"`);
 				const marked = () => page.browser.evaluate<string>(`document.querySelector("[data-answer]").dataset.mark`);
@@ -105,7 +105,7 @@ describe("useThingAs on the page", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await marked(), "kept");
 				// The crate implements the gauge's version 1 only: told apart, and reported once.
 				await page.open(`/w/${pi}/${A}/-/${crate}/2?view=p4-test-thing-as-probe.answer`);
-				await answers(page, "unavailable", "@earendil-works/p4-things.interface-version");
+				await answers(page, "unavailable", "p4.things.interface-version");
 				const reported = await eventually(
 					() => page.browser.errors.slice(),
 					(errors) => errors.length > 0,
@@ -121,7 +121,7 @@ describe("useThingAs on the page", { skip: BROWSER_SKIP }, () => {
 				await answers(page, "ready", "", `crate ${crate}`);
 				await mark();
 				await applied(page, () => rm(join(dir, "server.ts")));
-				await answers(page, "unavailable", "@earendil-works/p4-things.uninstalled");
+				await answers(page, "unavailable", "p4.things.uninstalled");
 				await applied(page, () => copy("server.ts"));
 				await answers(page, "ready", "", `crate ${crate}`);
 				assert.equal(await marked(), "kept");

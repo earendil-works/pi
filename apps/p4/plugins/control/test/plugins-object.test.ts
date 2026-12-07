@@ -1,4 +1,4 @@
-// `@earendil-works/p4-control.plugins` (`plugins-object.ts`, target §21) on a server host with the things plugin (its
+// `p4.control.plugins` (`plugins-object.ts`, target §21) on a server host with the things plugin (its
 // owner check) and a base view the test drives: the owner holds it and every other caller is refused; each member
 // follows the base's value live; a held object attaches to each value once and its release detaches every observer, so
 // nothing runs while nobody holds it; its activation starts the bases' recording; `apply()` is the base's apply path
@@ -39,7 +39,7 @@ function base() {
 	const values = {
 		marks: new FollowedValue<PluginMarks>({ dirty: [], install: [], set: false, base: [] }),
 		discovery: new FollowedValue<DiscoveryRows>({
-			plugins: [{ plugin: ids.plugin("a"), root: "/r", facets: ["web"] }],
+			plugins: [{ plugin: ids.pluginPath("a"), root: "/r", facets: ["web"] }],
 			problems: [],
 		}),
 		failures: new FollowedValue<HostFailures[]>([{ host: { kind: "server" }, failed: [] }]),
@@ -63,7 +63,7 @@ function base() {
 		},
 	};
 	const facet = defineFacet((host) =>
-		// The parts of the base's runtime the things plugin and `@earendil-works/p4-control.plugins` read.
+		// The parts of the base's runtime the things plugin and `p4.control.plugins` read.
 		host.serve(ServerRuntime, { compose: () => runtime as unknown as ServerRuntime }),
 	);
 	return { values, asked, facet };
@@ -77,7 +77,7 @@ beforeEach(async () => {
 	b = base();
 	w = await world(context, [
 		{ name: "p4.server", facet: b.facet },
-		{ name: "@earendil-works/p4-control", facet: controlServer },
+		{ name: "p4.control", facet: controlServer },
 	]);
 	owner = await machineOwner(w, context);
 });
@@ -89,7 +89,7 @@ function observers(): Record<string, number> {
 	return Object.fromEntries(Object.entries(b.values).map(([name, value]) => [name, value.observers]));
 }
 
-describe("@earendil-works/p4-control.plugins", () => {
+describe("p4.control.plugins", () => {
 	it("is the owner's: every other person, an agent and the server are refused", async () => {
 		const leo = await person(w, { name: "Leo" }, context);
 		const refused = async (principal: P4Principal) => {
@@ -119,11 +119,11 @@ describe("@earendil-works/p4-control.plugins", () => {
 				assert.equal(b.asked.recordBases, 1);
 				(await ref.plugins.watch(ctx)).start(async () => {});
 				assert.deepEqual(ref.plugins.value, [{ plugin: "a", root: "/r", facets: ["web"] }]);
-				b.values.marks.set({ dirty: [ids.plugin("a")], install: [], set: false, base: ["/p4/src/app.ts"] });
-				await until(ref.marks, (marks) => marks.dirty.includes(ids.plugin("a")), within("the marks", ctx));
+				b.values.marks.set({ dirty: [ids.pluginPath("a")], install: [], set: false, base: ["/p4/src/app.ts"] });
+				await until(ref.marks, (marks) => marks.dirty.includes(ids.pluginPath("a")), within("the marks", ctx));
 				assert.deepEqual(ref.marks.value.base, ["/p4/src/app.ts"]);
 				b.values.failures.set([
-					{ host: { kind: "server" }, failed: [{ plugin: ids.plugin("a"), lines: ["a: broken"] }] },
+					{ host: { kind: "server" }, failed: [{ plugin: ids.pluginPath("a"), lines: ["a: broken"] }] },
 				]);
 				await until(ref.failures, (hosts) => hosts[0]?.failed.length === 1, within("the failures", ctx));
 				ref.release();

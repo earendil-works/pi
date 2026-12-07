@@ -59,7 +59,7 @@ const DEVICE_HELD = {
 } as unknown as HeldThing;
 
 /** The machine part's slot: where the sessions plugin's holding lists the machines for the environments plugin's part. */
-const MACHINES_SLOT = interfaceSlot(MachineV1.name, "@earendil-works/p4-environments");
+const MACHINES_SLOT = interfaceSlot(MachineV1.name, "p4.environments");
 
 /**
  * Coding tools thing `thing` as the holding gives it, granting `ticks`: its stand-in reference is live with the same
@@ -110,8 +110,8 @@ async function codingWorld(): Promise<{ world: HarnessWorld; harness: OpenHarnes
 	world = await harnessWorld(context, {
 		settings: { ...SETTINGS, location: { machine: DEVICE, folder: ids.folder(folder) } },
 		facets: [
-			{ name: "@earendil-works/p4-environments", facet: environmentsWorker },
-			{ name: "@earendil-works/p4-tools", facet: toolsWorker },
+			{ name: "p4.environments", facet: environmentsWorker },
+			{ name: "p4.tools", facet: toolsWorker },
 		],
 	});
 	holdTools(world, [toolsHeld(CODING, ALL)]);

@@ -25,7 +25,7 @@ import { messages } from "../messages.ts";
 import { secretsPlugin } from "../plugin.ts";
 
 const STORE_PLUGIN: PluginFacet<P4Principal> = {
-	name: "@earendil-works/p4-secrets",
+	name: "p4.secrets",
 	facet: defineFacet((host) => serveEncryptedValueStore(host)),
 };
 
@@ -91,9 +91,9 @@ function sameRow(row: ValueRow | null, expected: ValueRow): boolean {
 }
 
 const ERROR_MESSAGES = {
-	access_denied: { text: "Secret access denied", message: messages.message("accessDenied") },
+	"access-denied": { text: "Secret access denied", message: messages.message("accessDenied") },
 	changed: { text: "Secret value changed", message: messages.message("changed") },
-	item_missing: { text: "Secret value is missing", message: messages.message("itemMissing") },
+	"item-missing": { text: "Secret value is missing", message: messages.message("itemMissing") },
 } as const;
 
 async function refused(promise: Promise<unknown>, code: keyof typeof ERROR_MESSAGES) {
@@ -157,12 +157,12 @@ describe("the encrypted value store", () => {
 				{ ...association(FIRST), thing: ids.thing("another-thing") },
 				{ ...association(FIRST), vault: ids.thing("another-vault") },
 			]) {
-				await refused(world.values.read(changed, context), "access_denied");
+				await refused(world.values.read(changed, context), "access-denied");
 			}
 
 			await refused(
 				world.values.remove({ ...association(FIRST), tokenHash: "another-token-hash" }, context),
-				"access_denied",
+				"access-denied",
 			);
 			await current(world.values, FIRST);
 			await world.values.remove(association(FIRST), context);
@@ -206,7 +206,7 @@ describe("the encrypted value store", () => {
 			);
 			await refused(
 				world.values.replace({ row: { ...FIRST, thing: ids.thing("another-thing") } }, context),
-				"access_denied",
+				"access-denied",
 			);
 			await world.values.replace({ row: FIRST }, context);
 			await current(world.values, FIRST);
@@ -217,7 +217,7 @@ describe("the encrypted value store", () => {
 			assert.equal(await world.values.read(association(FIRST), context), null);
 			await refused(
 				world.values.replace({ row: { ...FIRST, reference: "missing-reference" } }, context),
-				"item_missing",
+				"item-missing",
 			);
 		} finally {
 			await world.close();

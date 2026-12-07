@@ -42,7 +42,7 @@ describe("the collector", () => {
 		try {
 			const loaded = await host.load(
 				[
-					{ name: "@earendil-works/p4-things", facet: thingsWorker },
+					{ name: "p4.things", facet: thingsWorker },
 					{ name: "test-parts", facet },
 				],
 				context,

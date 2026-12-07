@@ -1,4 +1,4 @@
-// The owner's live view of plugins and Apply (`@earendil-works/p4-control.plugins`, target §21): what every plugin is,
+// The owner's live view of plugins and Apply (`p4.control.plugins`, target §21): what every plugin is,
 // what is changed, what fails now on each host that runs, the last apply as the base recorded it (history), and
 // `apply()`. Data only, promised through `/v1`: the chrome's Plugins chip and Super Admin's Plugins tab hold it, and
 // read a plugin's state with `failingPlugins` and `pluginState`, so the one rule (failed wins over changed; a failure
@@ -14,7 +14,7 @@ import {
 	nul,
 	obj,
 	oneOf,
-	PluginName,
+	PluginPath,
 	Server,
 	SessionId,
 	type Static,
@@ -28,7 +28,7 @@ import { controlPlugin } from "./plugin.ts";
  * One plugin's failure on one host: Chord's message as Chord formats it (`file:line:column: text` where located), a
  * line each.
  */
-export const FailedPlugin = obj({ plugin: PluginName, lines: arr(str()) });
+export const FailedPlugin = obj({ plugin: PluginPath, lines: arr(str()) });
 
 /** One plugin's failure on one host (see `FailedPlugin`). */
 export type FailedPlugin = Static<typeof FailedPlugin>;
@@ -102,7 +102,7 @@ export const HostFailures = obj({ host: RunningHost, failed: arr(FailedPlugin) }
 export type HostFailures = Static<typeof HostFailures>;
 
 /** A plugin the last discovery found: its name, the real path of its root, its facet kinds (sorted). */
-export const PluginRow = obj({ plugin: PluginName, root: str(), facets: arr(str()) });
+export const PluginRow = obj({ plugin: PluginPath, root: str(), facets: arr(str()) });
 
 /** A plugin the last discovery found (see `PluginRow`). */
 export type PluginRow = Static<typeof PluginRow>;
@@ -114,7 +114,7 @@ export const ProblemRow = obj({ path: str(), root: str(), error: str() });
 export type ProblemRow = Static<typeof ProblemRow>;
 
 /** The plugins' marks: to rebuild, to install, whether to discover again, the base files that differ from what runs. */
-export const PluginMarks = obj({ dirty: arr(PluginName), install: arr(PluginName), set: bool(), base: arr(str()) });
+export const PluginMarks = obj({ dirty: arr(PluginPath), install: arr(PluginPath), set: bool(), base: arr(str()) });
 
 /** The plugins' marks (see `PluginMarks`). */
 export type PluginMarks = Static<typeof PluginMarks>;
@@ -145,11 +145,11 @@ export const ControlPlugins = controlPlugin.remote("plugins", {
 });
 
 /**
- * The plugins failing now on some host that runs (`@earendil-works/p4-control.plugins`' `failures`); the last apply is
+ * The plugins failing now on some host that runs (`p4.control.plugins`' `failures`); the last apply is
  * not read.
  */
-export function failingPlugins(failures: readonly HostFailures[]): ReadonlySet<PluginName> {
-	const failing = new Set<PluginName>();
+export function failingPlugins(failures: readonly HostFailures[]): ReadonlySet<PluginPath> {
+	const failing = new Set<PluginPath>();
 	for (const { failed } of failures) for (const { plugin } of failed) failing.add(plugin);
 	return failing;
 }
@@ -166,7 +166,7 @@ export type PluginState =
  * `failingPlugins`), `changedSince` when it is also dirty (a failed build Chord keeps dirty is never shown as merely
  * changed); changed (`marks.dirty`); loaded.
  */
-export function pluginState(plugin: PluginName, marks: PluginMarks, failing: ReadonlySet<PluginName>): PluginState {
+export function pluginState(plugin: PluginPath, marks: PluginMarks, failing: ReadonlySet<PluginPath>): PluginState {
 	if (marks.install.includes(plugin)) return { kind: "needs_install" };
 	const dirty = marks.dirty.includes(plugin);
 	if (failing.has(plugin)) return { kind: "failed", changedSince: dirty };

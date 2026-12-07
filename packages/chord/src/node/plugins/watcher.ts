@@ -2,8 +2,9 @@
 // base code, `node_modules` and `.git` never watched (a directory appearing later gets its watch), marks what changed
 // and never applies it. A changed file dirties every plugin whose facets used it (read or copied; changes during a
 // build are matched against what it then says it used; a directory removed or replaced dirties what was used beneath
-// it), whose directory contains it or which is a single-file plugin of it; a plugin's changed `package.json` asks for
-// an install (a discovery that finds its bytes changed asks for it too); a plugin directory, a facet file or a
+// it), whose directory contains it or which is a single-file plugin of it; a changed `package.json` a plugin's
+// dependencies come from (or its install top's) asks for that plugin's install (a discovery that finds its bytes
+// changed asks for it too); a plugin directory, a facet file or a
 // single-file plugin's file added or removed asks for discovery again, after which the builds that copied a file of a
 // plugin directory gone are marked (`markReaders`); every build discovers again in full anyway (D191: whatever
 // discovery would find, a build finds). Base code is compared, not latched: `base` (the app restarts its hosts) names
@@ -50,6 +51,7 @@ import {
 	installedRoot,
 	type Plugin,
 	type PluginRoot,
+	SOURCE_FOLDER,
 	samePlugin,
 } from "./discover.ts";
 import { type DirectoryState, Fingerprints, type Listed, type Look, listedWithout, UNLISTED } from "./fingerprints.ts";
@@ -65,11 +67,20 @@ export type PluginsState = {
 	readonly base: readonly string[];
 };
 
+/**
+ * Why a plugin asks for an install: an event at a `package.json` it installs from (at `generation`), or a discovery
+ * that found other bytes than are installed.
+ */
+type InstallMark = { readonly kind: "event"; readonly generation: number } | { readonly kind: "bytes" };
+
 /** The generation of each dirty plugin's latest change when a build started: what its rollout may clear. */
 export type MarkSnapshot = { readonly plugins: ReadonlyMap<string, number> };
 
-/** The generation of the latest change of the plugin set when a discovery started. */
-export type DiscoverySnapshot = { readonly set: number };
+/**
+ * When a discovery started: the latest change of the plugin set, and the generation the next change gets (a mark older
+ * than it was seen by that discovery's reads).
+ */
+export type DiscoverySnapshot = { readonly set: number; readonly generation: number };
 
 /** What the watcher watches and how it reports: the roots, the base code, the facet kinds, a failure to watch. */
 export type WatcherOptions = {
@@ -170,14 +181,27 @@ export class PluginWatcher extends Source {
 	#generation = 1;
 	/** Each dirty plugin's latest change, by generation. */
 	readonly #dirty = new Map<string, number>();
-	readonly #install = new Set<string>();
+	/** Each plugin asking for an install, with the generation of its latest reason. */
+	readonly #install = new Map<string, InstallMark>();
+	/**
+	 * What is installed for each plugin with a package: its package's hash (`PluginPackage.hash`) as found when first
+	 * discovered, or as the last install of its top read it.
+	 */
+	readonly #installed = new Map<string, string>();
+	/** The start of the latest discovery that read every root: an install event older than it was seen by it. */
+	#covered = 0;
+	/** The plugins each `package.json` a plugin's install reads gives dependencies to, by path (its own and its top's). */
+	#packageFiles = new Map<string, string[]>();
 	/** The latest change of the plugin set since the last discovery (0: none). */
 	#set = 0;
 	#discovery: Discovery = { plugins: [], problems: [] };
 	/** The last discovery's plugins by name. */
 	#plugins = new Map<string, Plugin>();
 	/** The files each built facet's last successful build used (its inputs and copies), by `facetKey`. */
-	readonly #used = new Map<string, { readonly plugin: string; readonly files: ReadonlySet<string> }>();
+	readonly #used = new Map<
+		string,
+		{ readonly plugin: string; readonly files: ReadonlySet<string>; readonly tops: ReadonlySet<string> }
+	>();
 	/** The start of each build under way (`building` to `built`), oldest first: changes since the oldest are kept. */
 	readonly #starts: number[] = [];
 	/** The plugin files changed since the oldest build under way started, oldest first, with each change's generation. */
@@ -203,7 +227,7 @@ export class PluginWatcher extends Source {
 	get value(): JsonValue {
 		this.#value ??= {
 			dirty: [...this.#dirty.keys()].sort(),
-			install: [...this.#install].sort(),
+			install: [...this.#install.keys()].sort(),
 			set: this.#set > 0,
 			base: this.#changedFiles(),
 		};
@@ -222,7 +246,7 @@ export class PluginWatcher extends Source {
 
 	/** What a discovery that starts now has seen. */
 	discoverySnapshot(): DiscoverySnapshot {
-		return { set: this.#set };
+		return { set: this.#set, generation: this.#generation };
 	}
 
 	/**
@@ -234,42 +258,72 @@ export class PluginWatcher extends Source {
 	know(discovery: Discovery, seen: DiscoverySnapshot | undefined): void {
 		// A discovery ending after the close (its apply abandoned) leaves nothing: no marks, nothing held.
 		if (this.#closed) return;
-		// A plugin that builds otherwise now (its files moved, another root wins it: `samePlugin`) is dirty; a directory
-		// plugin whose `package.json` has other bytes asks for an install (its dependencies may have changed). A single-file
-		// plugin has no manifest to install from: one that was a directory plugin loses its install mark.
+		// A plugin that builds otherwise now (its files moved, another root wins it: `samePlugin`) is dirty.
 		const generation = this.#generation++;
 		const previous = this.#plugins;
 		const plugins = new Map(discovery.plugins.map((plugin) => [plugin.name, plugin]));
+		if (seen !== undefined) this.#covered = seen.generation;
 		for (const plugin of discovery.plugins) {
 			const before = previous.get(plugin.name);
-			if (before === undefined) continue;
-			if (!samePlugin(before, plugin)) this.#dirty.set(plugin.name, generation);
-			if (plugin.layout !== "directory") this.#install.delete(plugin.name);
-			else if (before.layout === "directory" && before.manifest !== plugin.manifest) this.#install.add(plugin.name);
+			if (before !== undefined && !samePlugin(before, plugin)) this.#dirty.set(plugin.name, generation);
+			this.#compareInstalled(plugin, before);
 		}
+		for (const name of this.#installed.keys()) if (!plugins.has(name)) this.#installed.delete(name);
+		this.#packageFiles = packageFilesOf(discovery.plugins);
 		// A facet no longer discovered (its plugin gone, or only its file): what its builds used no longer dirties anything.
 		const facets = facetKeys(discovery);
 		for (const key of this.#used.keys()) if (!facets.has(key)) this.#forget(key);
 		this.#discovery = discovery;
 		this.#plugins = plugins;
 		if (seen !== undefined && this.#set === seen.set) this.#set = 0;
-		// A removed plugin has nothing to install (its directory went, its package.json with it).
-		for (const name of this.#install) if (!plugins.has(name)) this.#install.delete(name);
-		// A plugin directory linked from outside the roots: a tree of its own (a symlink is not followed).
-		const linked = discovery.plugins.filter(
-			({ dir, root, layout }) =>
-				layout === "directory" &&
-				!ignored(dir) &&
-				!this.#installedRoots.has(root) &&
-				!this.#roots.some((each) => inside(each, dir)),
+		// A removed plugin has nothing to install.
+		for (const name of this.#install.keys()) if (!plugins.has(name)) this.#install.delete(name);
+		// A plugin's repository linked from outside the roots: a tree of its own (a symlink is not followed).
+		const linked = new Set(
+			discovery.plugins
+				.filter(
+					({ repo, root, layout }) =>
+						layout === "directory" &&
+						!ignored(repo) &&
+						!this.#installedRoots.has(root) &&
+						!this.#roots.some((each) => each === repo || inside(each, repo)),
+				)
+				.map(({ repo }) => repo),
 		);
-		for (const { dir } of linked) this.#watchTree(dir);
+		for (const repo of linked) this.#watchTree(repo);
 		for (const tree of this.#trees) {
-			const kept =
-				this.#roots.includes(tree) || this.#baseDirs.includes(tree) || linked.some((each) => each.dir === tree);
+			const kept = this.#roots.includes(tree) || this.#baseDirs.includes(tree) || linked.has(tree);
 			if (!kept) this.#unwatchTree(tree);
 		}
 		this.#changed();
+	}
+
+	/**
+	 * Compares what plugin `plugin` (as a discovery found it; `before`: as the last one did, none when it is new to the
+	 * watcher) installs from with what is installed for it (`#settleInstall`). A plugin first found counts as installed
+	 * as it is; one without a package has nothing to install.
+	 */
+	#compareInstalled(plugin: Plugin, before: Plugin | undefined): void {
+		const now = plugin.package?.hash;
+		if (now === undefined) {
+			this.#installed.delete(plugin.name);
+			this.#install.delete(plugin.name);
+			return;
+		}
+		if (before === undefined && !this.#installed.has(plugin.name)) this.#installed.set(plugin.name, now);
+		this.#settleInstall(plugin.name, now);
+	}
+
+	/**
+	 * Plugin `name`'s install mark from what is installed for it and `latest`, the bytes the latest discovery found:
+	 * other bytes ask for an install; the same bytes clear the mark, but for an event no discovery has seen yet (one at
+	 * or after `#covered`): its edit may not be read.
+	 */
+	#settleInstall(name: string, latest: string): void {
+		const marked = this.#install.get(name);
+		if (marked?.kind === "event" && marked.generation >= this.#covered) return;
+		if (this.#installed.get(name) !== latest) this.#install.set(name, { kind: "bytes" });
+		else this.#install.delete(name);
 	}
 
 	/** Whether plugin `name`'s files are fingerprinted: all but an installed root's (D26: never watched). */
@@ -329,6 +383,9 @@ export class PluginWatcher extends Source {
 		const key = facetKey(built.plugin, built.facet);
 		const hashes = new Map(built.inputs.map(({ file, hash }) => [file, hash]));
 		const files = new Set([...hashes.keys(), ...built.copied]);
+		// The links its imports went through: not read (a sweep sees one retargeted in its directory's listing), but a
+		// change at one dirties the facet.
+		const resolved = new Set([...files, ...built.links]);
 		const before = this.#used.get(key)?.files;
 		// The facet is the reader of its files, each with the hash its build read: a file the last build read too takes
 		// the new hash; one only the last read is let go. An installed root's plugin is never fingerprinted (D26): a file
@@ -337,7 +394,7 @@ export class PluginWatcher extends Source {
 		const held = this.#fingerprinted(built.plugin) ? files : NOTHING_HELD;
 		for (const file of held) if (!ignored(file)) this.#pluginSeen.holdFile(file, key, hashes.get(file));
 		for (const file of before ?? []) if (!held.has(file)) this.#pluginSeen.releaseFile(file, key);
-		this.#used.set(key, { plugin: built.plugin, files });
+		this.#used.set(key, { plugin: built.plugin, files: resolved, tops: new Set(built.tops) });
 		return files;
 	}
 
@@ -395,10 +452,23 @@ export class PluginWatcher extends Source {
 		this.#changed();
 	}
 
-	/** Plugin `name`'s dependencies were installed: its install mark clears and it is dirty (its packages changed). */
-	installed(name: string): void {
-		this.#install.delete(name);
-		this.#dirty.set(name, this.#generation++);
+	/**
+	 * The dependencies at install top `top` were installed, reading the `package.json` files of `plugins` (those sharing
+	 * that top, as the discovery the install started from found them): each counts as installed as found, and its mark
+	 * follows the latest bytes known for it (`#settleInstall`: an edit a later discovery found, or an event none has seen
+	 * yet, keeps it). Each is dirty, as is every facet whose last build bundled a package from that top (a file it
+	 * copied from another plugin imports one).
+	 */
+	installed(top: string, plugins: readonly Plugin[]): void {
+		const generation = this.#generation++;
+		for (const plugin of plugins) {
+			const hash = plugin.package?.hash;
+			if (hash !== undefined) this.#installed.set(plugin.name, hash);
+			const latest = this.#plugins.get(plugin.name)?.package?.hash;
+			if (latest !== undefined) this.#settleInstall(plugin.name, latest);
+			this.#dirty.set(plugin.name, generation);
+		}
+		for (const { plugin, tops } of this.#used.values()) if (tops.has(top)) this.#dirty.set(plugin, generation);
 		this.#changed();
 	}
 
@@ -815,27 +885,30 @@ export class PluginWatcher extends Source {
 	}
 
 	/**
-	 * A change under a root, at `generation`: in a plugin's directory, it dirties that plugin (and asks for an install
-	 * for its `package.json`, for discovery for a facet file at its top); a single-file
-	 * plugin's file dirties it (and asks for discovery when it is gone); elsewhere under a root (a directory or a
-	 * single-file plugin's file added or removed, a directory that is no plugin yet), discovery; every plugin whose
-	 * facets read the file is dirty too. Whether it marked anything.
+	 * A change under a root, at `generation`: a `package.json` plugins' dependencies come from (or their install top's)
+	 * asks for their install; in a plugin's directory, it dirties that plugin (and asks for discovery for a facet file
+	 * at its top or in its `src/`); a single-file plugin's file dirties it (and asks for discovery when it is gone);
+	 * elsewhere under a root (a directory or a single-file plugin's file added or removed, a directory that is no plugin
+	 * yet, a repository's `package.json`), discovery; every plugin whose facets read the file is dirty too. Whether it
+	 * marked anything.
 	 */
 	#markPlugin(path: string, generation: number): boolean {
 		let marked = true;
+		// Their metadata: every build discovers again.
+		const installs = basename(path) === "package.json" ? (this.#packageFiles.get(path) ?? []) : [];
+		for (const name of installs) this.#install.set(name, { kind: "event", generation });
 		const plugin = this.#discovery.plugins.find((each) => owns(each, path));
 		if (plugin === undefined) {
 			// A root itself (made again) or anything under one.
 			if (this.#roots.some((root) => root === path || inside(root, path))) this.#set = generation;
-			else marked = false;
+			else marked = installs.length > 0;
 		} else if (plugin.layout === "file") {
 			if (!existsSync(path)) this.#set = generation;
 			this.#dirty.set(plugin.name, generation);
-		} else if (path === join(plugin.dir, "package.json")) {
-			// Its metadata: every build discovers again (D191).
-			this.#install.add(plugin.name);
-		} else {
-			if (path === plugin.dir || (dirname(path) === plugin.dir && this.#isFacetFile(basename(path)))) {
+		} else if (!installs.includes(plugin.name)) {
+			const source = join(plugin.dir, SOURCE_FOLDER);
+			const top = dirname(path) === plugin.dir || dirname(path) === source;
+			if (path === plugin.dir || path === source || (top && this.#isFacetFile(basename(path)))) {
 				this.#set = generation;
 			}
 			this.#dirty.set(plugin.name, generation);
@@ -1141,6 +1214,24 @@ function directoryOf(plugin: Plugin): string | undefined {
 function toggle(set: Set<string>, path: string, present: boolean): void {
 	if (present) set.add(path);
 	else set.delete(path);
+}
+
+/**
+ * The plugins each `package.json` an install reads gives dependencies to, by path: every plugin's own and its install
+ * top's (the same file once when they are one).
+ */
+function packageFilesOf(plugins: readonly Plugin[]): Map<string, string[]> {
+	const files = new Map<string, string[]>();
+	for (const { name, package: own } of plugins) {
+		if (own === undefined) continue;
+		for (const dir of new Set([own.dir, own.top])) {
+			const file = join(dir, "package.json");
+			const users = files.get(file);
+			if (users === undefined) files.set(file, [name]);
+			else users.push(name);
+		}
+	}
+	return files;
 }
 
 /** Whether `path` is `plugin`'s: in its directory, or one of a single-file plugin's files. */

@@ -25,6 +25,7 @@ import {
 	type PartyKey,
 	PersonId,
 	PluginName,
+	type PluginPath,
 	type Schema,
 	SessionId,
 	type SourceKey,
@@ -38,7 +39,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { thingsPlugin } from "./plugin.ts";
 
-/** The things plugin's package name: the source of what it writes itself (Pi, the owner's person). */
+/** The things plugin's name: the source of what it writes itself (Pi, the owner's person). */
 export const THINGS_PLUGIN: PluginName = thingsPlugin.name;
 
 /** The `Workspace` contract's name: the kind a workspace's own tick rows are of (a workspace is no thing). */
@@ -57,25 +58,21 @@ export const TickFor = oneOf("agents", "people", "all");
 export type TickFor = Static<typeof TickFor>;
 
 /**
- * The plugin that contributed registry row `item`: Chord's registry rows name it as text (a package name), so this is
- * where the things layer reads one as a `PluginName`.
+ * Chord's name of the plugin that contributed registry row `item`: its folder's path in its root (Chord's registry rows
+ * name it as text), what tells one contributor of a registry from another.
  */
-export function pluginOf(item: { readonly plugin: string }): PluginName {
-	return item.plugin as PluginName;
+export function pluginPathOf(item: { readonly plugin: string }): PluginPath {
+	return item.plugin as PluginPath;
 }
 
 /**
- * The refusal of a registration by plugin `plugin` declaring `name` (target §2, "Names": only package P declares
- * `P.<short>`, its catalog's namespace `P`, its routes under `/x/P/`): what the registration throws or reports, or
- * `undefined` when `name` is `plugin`'s. A declared name's package is everything before its last dot (a short name
- * holds none); a route is a path (`/…`), checked by its prefix.
+ * The plugin that declared `name` (a kind's, a workspace kind's or an interface's): everything before its last dot,
+ * as `plugin(...)` made it (a short name holds no dot). What stored rows name a plugin by (a source, a manager): the
+ * declared name, never Chord's name of the plugin's folder.
  */
-export function foreignName(plugin: string, name: string): string | undefined {
-	const dot = name.lastIndexOf(".");
-	const own = name.startsWith("/")
-		? name.startsWith(`/x/${plugin}/`)
-		: name === plugin || (dot > 0 && name.slice(0, dot) === plugin);
-	return own ? undefined : `${plugin} registers ${name}: not its package`;
+export function pluginOfName(name: KindName): PluginName {
+	// A declared name's plugin part, as `plugin(...)` made the name from it.
+	return name.slice(0, name.lastIndexOf(".")) as PluginName;
 }
 
 /**

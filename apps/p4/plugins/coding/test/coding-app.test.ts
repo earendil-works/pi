@@ -1,15 +1,16 @@
 // The coding app (ERNDL-1275 tests 4-7): chosen by the address (written in place as
-// `?app=@earendil-works/p4-coding.app` at a session's address with no choice), the main area by focus (the start at
+// `?app=p4.coding.app` at a session's address with no choice), the main area by focus (the start at
 // Coding, a project's screen, a session's frame, a thing's own view hosted, a thing with no view its own Settings face,
 // the empty state where no Coding is on the path, an archived session Not available in place and back live after
 // Restore), the first-login ask gone live once a model reaches Coding, and a project made from the start opened in the
-// app.
+// app. The app fills the page's main area below the bar, in a browser and in an app's titlebar area (ERNDL-1186).
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, NotesKind } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS, testModelProvider } from "@earendil-works/p4/v1/testing";
+import { fills, setTitlebarArea, titlebarAreas } from "../../chrome/test/titlebar-area.ts";
 import { pathTo } from "../../things/test/test-app-page.ts";
 import { BY, codingWorld } from "./world.ts";
 
@@ -25,7 +26,7 @@ describe("the coding app", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(
 					`document.querySelector("[data-coding-session] [data-transcript-edge='start']") !== null`,
 				);
-				assert.equal(await browser.evaluate("location.search"), "?app=@earendil-works/p4-coding.app");
+				assert.equal(await browser.evaluate("location.search"), "?app=p4.coding.app");
 				await browser.screenshot(join(SHOTS, `coding-session-${form}.png`));
 				await w.page.open(w.at([w.pi, w.coding, w.p3]));
 				await browser.wait(
@@ -52,16 +53,38 @@ describe("the coding app", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
+	// ERNDL-1186: a height computed from the window's ran past the main area in an app's titlebar area.
+	for (const viewport of [DESKTOP, PHONE]) {
+		it(`fills the page's main area below the bar, in a browser and in an app's window (${viewport.phone ? "phone" : "desktop"})`, async () => {
+			const w = await codingWorld(viewport);
+			try {
+				const { browser } = w.page;
+				await w.page.open(pathTo([w.pi, w.coding, w.p3, w.deployFix]));
+				await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
+				for (const area of [undefined, ...titlebarAreas(viewport.width)]) {
+					await setTitlebarArea(browser, area);
+					assert.deepEqual(
+						await browser.evaluate(fills("[data-coding-app]")),
+						{ scrolls: 0, gap: 0 },
+						`the coding app fills the main area: ${JSON.stringify(area)}`,
+					);
+				}
+			} finally {
+				await w.close();
+			}
+		});
+	}
+
 	it("shows its empty state where no Coding is on the path, and a thing's own view hosted (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
-			await w.page.open(pathTo([w.pi], "?app=@earendil-works/p4-coding.app"));
+			await w.page.open(pathTo([w.pi], "?app=p4.coding.app"));
 			await browser.wait(`document.querySelector("[data-coding-empty='no-coding']") !== null`);
 			const note = await w.store((store, ctx) =>
 				store.make({ kind: NotesKind.name, workspace: w.p3, name: "Plan", input: {}, by: BY }, ctx),
 			);
-			await w.page.open(pathTo([w.pi, w.coding, w.p3], `/t/${note}?app=@earendil-works/p4-coding.app`));
+			await w.page.open(pathTo([w.pi, w.coding, w.p3], `/t/${note}?app=p4.coding.app`));
 			await browser.wait(`document.querySelector("[data-coding-hosted] [data-coding-hosted-view]") !== null`);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
@@ -103,11 +126,11 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 				const defaults = await w.store(
 					async (store, ctx) => (await store.links.here.page({ workspace: w.p3 }, 1, ctx)).items[0]!.thing,
 				);
-				await w.page.open(pathTo([w.pi, w.coding, w.p3], `/t/${defaults}?app=@earendil-works/p4-coding.app`));
+				await w.page.open(pathTo([w.pi, w.coding, w.p3], `/t/${defaults}?app=p4.coding.app`));
 				await browser.wait(
 					`document.querySelector("[data-coding-hosted] [data-coding-hosted-settings] [data-things-settings='thing']") !== null`,
 				);
-				assert.equal(await browser.evaluate("location.search"), "?app=@earendil-works/p4-coding.app");
+				assert.equal(await browser.evaluate("location.search"), "?app=p4.coding.app");
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {
@@ -124,7 +147,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			const defaults = await w.store(
 				async (store, ctx) => (await store.links.here.page({ workspace: w.p3 }, 1, ctx)).items[0]!.thing,
 			);
-			await w.page.open(pathTo([w.pi, w.coding, w.p3], `/t/${defaults}?app=@earendil-works/p4-coding.app`));
+			await w.page.open(pathTo([w.pi, w.coding, w.p3], `/t/${defaults}?app=p4.coding.app`));
 			await browser.wait(`document.querySelector("[data-coding-thing-settings]") !== null`);
 			await browser.click("[data-coding-thing-settings]");
 			await browser.wait(
@@ -167,7 +190,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(
 				`document.querySelector("[data-coding-project-folder]")?.textContent.includes("/home/anna/pi-mono")`,
 			);
-			assert.ok((await browser.evaluate<string>("location.search")) === "?app=@earendil-works/p4-coding.app");
+			assert.ok((await browser.evaluate<string>("location.search")) === "?app=p4.coding.app");
 			await browser.back();
 			await browser.wait(`location.pathname + location.search === ${JSON.stringify(start)}`);
 			assert.deepEqual(browser.errors, []);

@@ -38,7 +38,7 @@ import { type World, world } from "./world.ts";
 const testNames = plugin("test");
 
 const label = (key: string) => ({ namespace: "test", key, params: [] });
-const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 const Args1 = obj({ command: str() });
 const Args2 = obj({ command: str(), folder: str() });

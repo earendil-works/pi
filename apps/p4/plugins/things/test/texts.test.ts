@@ -30,7 +30,7 @@ import { messageOf, messageText } from "../texts.ts";
 import { closeChecked, type HooksWorld, hooksWorld, takeMessageReports } from "./hooks-world.ts";
 
 const message = (key: string, ...params: MessageData["params"]): MessageData => ({
-	namespace: "@earendil-works/p4-notes",
+	namespace: "p4.notes",
 	key,
 	params,
 });
@@ -42,10 +42,10 @@ let index: TranslationIndex;
 before(async () => {
 	const translator = defineFacet((_host, self) =>
 		self.contribute(Translations, [
-			{ namespace: "@earendil-works/p4-notes", locale: "pt", messages: { tickRead: "Ler", tickWrite: "Escrever" } },
-			{ namespace: "@earendil-works/p4-notes", locale: "pt-BR", messages: { tickRead: "Leitura" } },
+			{ namespace: "p4.notes", locale: "pt", messages: { tickRead: "Ler", tickWrite: "Escrever" } },
+			{ namespace: "p4.notes", locale: "pt-BR", messages: { tickRead: "Leitura" } },
 			{
-				namespace: "@earendil-works/p4-notes",
+				namespace: "p4.notes",
 				locale: "de",
 				messages: {
 					tickRead: "Lesen",
@@ -130,10 +130,7 @@ describe("the message an error carries (messageOf)", () => {
 		assert.equal(messageOf(undefined), undefined);
 		assert.equal(messageOf({ details: "text" }), undefined);
 		assert.equal(messageOf({ details: { message: "text" } }), undefined);
-		assert.equal(
-			messageOf({ details: { message: { namespace: "@earendil-works/p4-notes", key: "noNote" } } }),
-			undefined,
-		);
+		assert.equal(messageOf({ details: { message: { namespace: "p4.notes", key: "noNote" } } }), undefined);
 		assert.equal(messageOf({ details: { message: { namespace: 1, key: "noNote", params: [] } } }), undefined);
 	});
 });

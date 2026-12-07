@@ -16,7 +16,7 @@ import { NO_PARENT } from "../tables.ts";
 import { Board } from "./kinds.ts";
 import { signOutsStub, type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 const share: CleanupSource = { kind: "thing", thing: ids.thing("share") };
 
 let w: World;
@@ -90,7 +90,7 @@ describe("the cleanup of a source", () => {
 		);
 		assert.ok(!ended.includes(held));
 		await eventually(
-			() => w.runs("@earendil-works/p4-things.sign-out"),
+			() => w.runs("p4.things.sign-out"),
 			(count) => count === 0,
 		);
 	});
@@ -120,7 +120,7 @@ describe("the cleanup of a source", () => {
 
 	it("keeps a person someone else gave something: put in, a member of another group, or a tick", async () => {
 		const team = await store.makeWorkspace(
-			{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
+			{ kind: ids.kind("p4.things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
 			context,
 		);
 		const thing = await store.make({ kind: Board.name, name: "x", workspace: pi, input: {}, by: BY }, context);
@@ -161,10 +161,7 @@ describe("the cleanup of a source", () => {
 
 	it("never takes the machine owner's person", async () => {
 		const owner = await store.machineOwner({}, context);
-		await store.deleteEverythingFrom(
-			{ source: { kind: "plugin", plugin: ids.plugin("@earendil-works/p4-things") } },
-			context,
-		);
+		await store.deleteEverythingFrom({ source: { kind: "plugin", plugin: ids.plugin("p4.things") } }, context);
 		assert.deepEqual(await store.machineOwner({}, context), owner);
 	});
 });

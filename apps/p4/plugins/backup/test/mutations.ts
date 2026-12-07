@@ -9,10 +9,10 @@ const B = "plugins/backup";
 /** The mutations, one per rule the design names. */
 const MUTATIONS: readonly Mutation[] = [
 	{
-		rule: "ERNDL-1537: backup's device id is named @earendil-works/p4-backup.device, never another plugin's brand",
+		rule: "ERNDL-1537: backup's device id is named p4.backup.device, never another plugin's brand",
 		file: `${B}/contract.ts`,
-		find: 'export type DeviceId = Brand<string, "@earendil-works/p4-backup.device">;',
-		replace: 'export type DeviceId = Brand<string, "@earendil-works/p4-providers.device">;',
+		find: 'export type DeviceId = Brand<string, "p4.backup.device">;',
+		replace: 'export type DeviceId = Brand<string, "p4.providers.device">;',
 		tests: [`${B}/test/ids.test.ts`],
 		types: true,
 	},
@@ -57,17 +57,25 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "refused: noSession",
 	},
 	{
-		rule: "ERNDL-1160: a Pi is new while nobody but plugins made anything in it",
+		rule: "ERNDL-1160: a Pi is new until it has a session or a plain workspace",
 		file: `${B}/onboarding.ts`,
-		find: "isNew: async (_args, ctx) => !(await things.madeByPersonOrAgent({}, ctx)),",
-		replace: "isNew: async (_args, ctx) => await things.madeByPersonOrAgent({}, ctx),",
+		find: "isNew: async (_args, ctx) => !(await used(things, ctx)),",
+		replace: "isNew: async (_args, ctx) => await used(things, ctx),",
 		tests: [`${B}/test/onboarding.test.ts`],
 		fails: "a fresh Pi is new",
 	},
 	{
+		rule: "ERNDL-1160: a plain workspace makes a Pi used",
+		file: `${B}/onboarding.ts`,
+		find: "const USED_BY = [SessionWorkspace, Plain] as const;",
+		replace: "const USED_BY = [SessionWorkspace] as const;",
+		tests: [`${B}/test/onboarding.test.ts`],
+		fails: "a plain workspace makes it used",
+	},
+	{
 		rule: "ERNDL-1160: a restore is refused on a Pi that is not new",
 		file: `${B}/onboarding.ts`,
-		find: "if (await things.madeByPersonOrAgent({}, ctx)) {",
+		find: "if (await used(things, ctx)) {",
 		replace: "if (false) {",
 		tests: [`${B}/test/onboarding.test.ts`],
 		fails: "Missing expected rejection",

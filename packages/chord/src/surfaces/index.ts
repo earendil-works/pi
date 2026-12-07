@@ -23,7 +23,7 @@ export {
 } from "./connection.ts";
 export { formatNumber, formatTime } from "./format.ts";
 export { createLanguage, type Language, type MessagesReport } from "./language.ts";
-export { LoadedFacets, type Prepared, type SetEntry } from "./loaded.ts";
+export { LoadedFacets, type LoadedScript, type Prepared, type SetEntry } from "./loaded.ts";
 export { LocaleChoice, localeChoiceFacet } from "./locale-choice.ts";
 export {
 	type Catalog,

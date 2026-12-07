@@ -235,7 +235,7 @@ export const GroupMemberRow = obj({ group: GroupId, person: PersonId, source: So
 /**
  * What a caller gets for one thing they are let in on: its kind, its ticks (sorted), the version of the kind's contract
  * they were read at, how far above it is linked, its name, the interface its kind implements (`""`: none; a workspace's
- * own: none, its kind is `@earendil-works/p4-things.workspace`'s contract, target §7, §8); on a workspace's own thing
+ * own: none, its kind is `p4.things.workspace`'s contract, target §7, §8); on a workspace's own thing
  * also the workspaces above it the caller is present in (item 96) and what they may make there (`makes`, target §8). An
  * archived workspace gives nobody anything: it is no workspace of the World's until restored.
  */
@@ -347,24 +347,20 @@ export type WorldFacts = Static<typeof WorldFacts>;
 
 /** The things plugin's store: every table's rows as named queries (each a key or index search), and every write. */
 export const ThingsStore = thingsPlugin.local("store", {
-	// Version 5: `putGuestsBack`, and a refused redemption names its reason. Version 6: `madeByPersonOrAgent` and the
-	// makers' queries (`ofMakers`).
-	version: 6,
+	// Version 5: `putGuestsBack`, and a refused redemption names its reason.
+	version: 5,
 	params: {},
 	members: {
 		things: queries(ThingRow, {
 			one: obj({ thing: ThingId }),
 			ofIds: obj({ things: arr(ThingId) }),
 			ofMaker: obj({ sourceKey: SourceKey, kind: KindName }),
-			// A beginning of source keys (`person/`), not a whole key.
-			ofMakers: obj({ start: str() }),
 		}),
 		workspaces: queries(WorkspaceRow, {
 			one: obj({ workspace: WorkspaceId }),
 			ofIds: obj({ workspaces: arr(WorkspaceId) }),
 			children: obj({ parent: WorkspaceId }),
 			ofKind: obj({ kind: KindName }),
-			ofMakers: obj({ start: str() }),
 		}),
 		links: queries(LinkRow, {
 			one: obj({ workspace: WorkspaceId, thing: ThingId }),
@@ -475,8 +471,6 @@ export const ThingsStore = thingsPlugin.local("store", {
 		archivedOf: method(obj({ workspaces: arr(WorkspaceId) }), arr(ArchivedOf)),
 		/** Whether a workspace of workspace kind `kind` exists, not removed (see `Things.hasWorkspaceOfKind`). */
 		hasWorkspaceOfKind: method(obj({ kind: KindName }), bool()),
-		/** Whether a person or a session's agent made a thing or a workspace here (see `Things.madeByPersonOrAgent`). */
-		madeByPersonOrAgent: method(obj({}), bool()),
 		/**
 		 * The committed makes whose `made` has not succeeded yet (target §4): per thing, how often its hooks failed and
 		 * the last error.
@@ -700,8 +694,7 @@ export const ThingSecrets = thingsPlugin.local("secrets", {
  * a local contract takes data, not tokens) and the answer a caller gets for a thing now. Trusted: server code only.
  */
 export const Things = thingsPlugin.local("things", {
-	// Version 2: `madeByPersonOrAgent`.
-	version: 2,
+	version: 1,
 	params: {},
 	members: {
 		/** Makes a thing (see `ThingsStore.make`); answers its id. */
@@ -731,15 +724,8 @@ export const Things = thingsPlugin.local("things", {
 		 */
 		hasWorkspaceOfKind: method(obj({ kind: KindName }), bool()),
 		/**
-		 * Whether a person or a session's agent made a thing or a workspace in this Pi that is still there: what tells a
-		 * Pi in use from a fresh one, whose things and workspaces plugins made (a restore replaces only a fresh Pi). Reads
-		 * one row of each maker index per kind of maker; a removal's rows count until its job cleared them. Server code
-		 * only.
-		 */
-		madeByPersonOrAgent: method(obj({}), bool()),
-		/**
 		 * Makes `app` the install's default app (target §21, "Home") only while none is set, in one write: a plugin's
-		 * first start offering its app as home (the home plugin's `@earendil-works/p4-home.app`). An owner's choice is
+		 * first start offering its app as home (the home plugin's `p4.home.app`). An owner's choice is
 		 * never replaced: a default once set never goes back to none. Server code only.
 		 */
 		offerDefaultApp: method(obj({ app: ViewId })),
@@ -962,8 +948,8 @@ export type AccessHandle = {
 
 /**
  * How admissions reach the index: the store's object contributes its handle while it lives (decision 84), so a
- * reloaded store's index replaces the old one and nothing is module state. Composed: the things plugin's one
- * contribution.
+ * reloaded store's index replaces the old one and nothing is module state. Composed: the one contribution, the things
+ * store's (server code is trusted: no other plugin contributes a handle).
  */
 export const AccessHandles = thingsPlugin.registry<AccessHandle, AccessHandle | undefined>("access", { version: 1 });
 
@@ -1055,7 +1041,7 @@ export const Selections = thingsPlugin.registry<Selection, ReadonlyMap<string, T
 
 /**
  * Ends every sign-in of the persons a commit removed (the cleanup of a source): the sign-in plugin contributes it; the
- * commit starts the store's `@earendil-works/p4-things.sign-out` job, whose run calls it (and tries again until it
+ * commit starts the store's `p4.things.sign-out` job, whose run calls it (and tries again until it
  * succeeds).
  */
 export type SignOut = (persons: readonly PersonId[], context: Context) => Promise<void>;

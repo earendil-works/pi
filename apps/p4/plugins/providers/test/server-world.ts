@@ -67,7 +67,7 @@ const providersTestPlugin = plugin("providers-test");
 export type Person = Extract<P4Principal, { kind: "person" }>;
 
 /** Who sets things up in the tests. */
-const BY = { kind: "plugin", plugin: ids.plugin("test") } as const;
+const BY = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
 
 /** The test's `SessionAccess` answers: who is let in on a session's agent thing, with which ticks. */
 const TestAgents = providersTestPlugin.local("agents", {
@@ -159,8 +159,8 @@ async function startProvidersServer(
 				}),
 			),
 		},
-		{ name: "@earendil-works/p4-providers", facet: providersFacet },
-		{ name: "@earendil-works/p4-secrets", facet: secretsFacet },
+		{ name: "p4.providers", facet: providersFacet },
+		{ name: "p4.secrets", facet: secretsFacet },
 		{ name: "providers-test", facet: testFacet(providers) },
 		...more,
 	];
@@ -254,9 +254,7 @@ async function startProvidersServer(
 export function storedProvider(w: Pick<World, "path">, provider: ProviderId) {
 	using db = new DatabaseSync(w.path, { readOnly: true });
 	return db
-		.prepare(
-			`SELECT * FROM "@earendil-works/p4-providers.model-providers:@earendil-works/p4-providers.model-providers" WHERE provider = ?`,
-		)
+		.prepare(`SELECT * FROM "p4.providers.model-providers:p4.providers.model-providers" WHERE provider = ?`)
 		.get(provider);
 }
 
@@ -265,7 +263,7 @@ export function storedPendingCredentialCount(w: Pick<World, "path">, provider: P
 	using db = new DatabaseSync(w.path, { readOnly: true });
 	const row = db
 		.prepare(
-			`SELECT COUNT(*) AS count FROM "@earendil-works/p4-providers.model-providers:@earendil-works/p4-providers.pending-credentials" WHERE provider = ?`,
+			`SELECT COUNT(*) AS count FROM "p4.providers.model-providers:p4.providers.pending-credentials" WHERE provider = ?`,
 		)
 		.get(provider) as { count: number };
 	return row.count;

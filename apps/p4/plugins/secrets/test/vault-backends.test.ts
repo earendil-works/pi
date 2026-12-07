@@ -9,25 +9,25 @@ import { sanitizeVaultError, secretError } from "../vault-backends.ts";
 
 const CASES = [
 	{
-		code: "item_missing",
+		code: "item-missing",
 		text: "Secret value is missing",
 		message: messages.message("itemMissing"),
 		personText: "The saved value is no longer available.",
 	},
 	{
-		code: "key_missing",
+		code: "key-missing",
 		text: "Secret vault key is missing",
 		message: messages.message("keyMissing"),
 		personText: "The saved value can no longer be unlocked.",
 	},
 	{
-		code: "access_denied",
+		code: "access-denied",
 		text: "Secret access denied",
 		message: messages.message("accessDenied"),
 		personText: "You do not have access to this saved value.",
 	},
 	{
-		code: "vault_failed",
+		code: "vault-failed",
 		text: "Secret vault failed",
 		message: messages.message("vaultFailed"),
 		personText: "The saved value could not be accessed. Try again.",
@@ -57,7 +57,7 @@ describe("Secrets boundary errors", () => {
 		const failures: unknown[] = [
 			new Error(diagnostic),
 			new PluginError("provider.failed", diagnostic, { diagnostic }),
-			new Proxy(new PluginError(secretsPlugin.id("key_missing"), diagnostic), {
+			new Proxy(new PluginError(secretsPlugin.id("key-missing"), diagnostic), {
 				get() {
 					throw new Error(diagnostic);
 				},
@@ -65,7 +65,7 @@ describe("Secrets boundary errors", () => {
 		];
 		for (const failure of failures) {
 			const error = sanitizeVaultError(failure);
-			assert.equal(error.code, secretsPlugin.id("vault_failed"));
+			assert.equal(error.code, secretsPlugin.id("vault-failed"));
 			assert.equal(error.message, "Secret vault failed");
 			assert.deepEqual(error.details, { message: messages.message("vaultFailed") });
 			assert.ok(!JSON.stringify({ message: error.message, details: error.details }).includes(diagnostic));
@@ -74,8 +74,8 @@ describe("Secrets boundary errors", () => {
 
 	it("preserves allowed custody codes without preserving their diagnostics", () => {
 		for (const expected of [
-			{ code: secretsPlugin.id("key_missing"), result: "key_missing", message: "keyMissing" },
-			{ code: secretsPlugin.id("access_denied"), result: "access_denied", message: "accessDenied" },
+			{ code: secretsPlugin.id("key-missing"), result: "key-missing", message: "keyMissing" },
+			{ code: secretsPlugin.id("access-denied"), result: "access-denied", message: "accessDenied" },
 		] as const) {
 			const diagnostic = `untrusted custodian diagnostic for ${expected.code}`;
 			const error = sanitizeVaultError(new PluginError(expected.code, diagnostic, { diagnostic }));

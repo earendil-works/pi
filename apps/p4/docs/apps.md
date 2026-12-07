@@ -11,8 +11,8 @@ Apps are page data: the server never reads which workspace kind roots which app.
 | `things/default-app.ts` | `DefaultApp`: the install's home app, set by an owner |
 | `things/page-view.ts` | the page host: resolves the address, writes what draws into it |
 | `chrome/switcher.ts`, `chrome/app-reach.tsx` | the app switcher, and the page hold finding the roots it lists |
-| `coding/` | the anchored app `@earendil-works/p4-coding.app` |
-| `admin/` | the global app `@earendil-works/p4-admin.app` (Super Admin), built only on `/v1` and `/v1/web` |
+| `coding/` | the anchored app `p4.coding.app` |
+| `admin/` | the global app `p4.admin.app` (Super Admin), built only on `/v1` and `/v1/web` |
 
 With `root` an app is **anchored** to a workspace kind; without, it is **global**:
 
@@ -31,9 +31,10 @@ type AppProps<R = undefined> = {
 ```
 
 The root kind is an ordinary workspace kind: `<plugin>Plugin.workspace`, served with `workspaceServer` even without
-hooks (else it can't be made). An app id is made by `<plugin>Plugin.app(name)` (`@earendil-works/p4-coding.app`); a
-duplicate id is reported and stays with the first plugin by name (`things/apps.ts`; ERNDL-1542, planned: only its
-package registers it), and the address carries it as page.md "The address and openTarget" says.
+hooks (else it can't be made). An app id is made by `<plugin>Plugin.app(name)` (`p4.coding.app`); a
+duplicate id is reported and stays with the first plugin by name (`things/apps.ts`; no registration checks whose
+name an id is: make yours unique with your plugin name), and the address carries it as page.md "The address and
+openTarget" says.
 
 ## Which app draws
 
@@ -44,9 +45,9 @@ First match (`pickApp`):
 4. No app: the target's view by the order, ending at Settings.
 
 ```text
-/w/<pi>/<coding>/<project>/<deploy-fix>?app=@earendil-works/p4-coding.app             the coding app on Deploy fix
-/w/<pi>/<coding>/<project>/<deploy-fix>/-/~settings?app=@earendil-works/p4-coding.app  the app's piece: Deploy fix's settings screen
-/w/<pi>/<coding>/<project>/<deploy-fix>?view=@earendil-works/p4-transcript.session     the session's own view, no app
+/w/<pi>/<coding>/<project>/<deploy-fix>?app=p4.coding.app             the coding app on Deploy fix
+/w/<pi>/<coding>/<project>/<deploy-fix>/-/~settings?app=p4.coding.app  the app's piece: Deploy fix's settings screen
+/w/<pi>/<coding>/<project>/<deploy-fix>?view=p4.transcript.session     the session's own view, no app
 /w/<pi>/<coding>/<project>/<deploy-fix>/settings                                       the base's Settings face: never an app
 ```
 
@@ -55,11 +56,12 @@ fix only, gets the coding app rooted at Coding. While the next address loads, th
 frame survives every move inside it.
 
 **Home** (`/`) is drawn by an app with no path and no focus: `?app=`, else `DefaultApp` where registered, else the first
-global app by plugin name (`pickHomeApp`). A fresh Pi's default is the home plugin's global app
-`@earendil-works/p4-home.app`: its server calls `Things.offerDefaultApp({ app })` at start, which sets the default only
-while none is set, so an owner's choice ("Use as home for everyone" in the switcher) is never replaced. It draws every
-app the reader reaches as tiles (`AppTiles`, `/v1/web`: the switcher's entries). At home the switcher leaves out the app
-home resolves to without `?app=` (`chrome/switcher.ts:106-136`); the tiles also leave out the app drawing the page.
+global app in plugin order (`pickHomeApp`; Chord's plugin order, by `PluginPath`, the folder path). A fresh Pi's default
+is the home plugin's global app `p4.home.app`: its server calls `Things.offerDefaultApp({ app })` at start, which sets
+the default only while none is set, so an owner's choice ("Use as home for everyone" in the switcher) is never replaced.
+It draws every app the reader reaches as tiles (`AppTiles`, `/v1/web`: the switcher's entries). At home the switcher
+leaves out the app home resolves to without `?app=` (`chrome/switcher.ts:106-136`); the tiles also leave out the app
+drawing the page.
 
 ## Rules
 
@@ -100,7 +102,7 @@ Its test hooks: [testing.md "UI tests"](testing.md#ui-tests); groups are `[data-
 
 ### An anchored app with no root
 
-Named where no workspace of its root kind is on the path (`/?app=@acme/p4-reading.app`), the app gets `root: null`. To
+Named where no workspace of its root kind is on the path (`/?app=acme.reading.app`), the app gets `root: null`. To
 list the roots the reader reaches, walk as the switcher does (`chrome/app-reach.tsx:35-110`):
 1. Pi's `children` (`useWorkspace(undefined, { follow: ["children"] })`); an inert row is a level on the way, walked
    the same way; a row the reader is present in is a place.
@@ -152,7 +154,7 @@ ternaries).
 
 ```tsx
 // wrong: always hosts one view
-return <HostedView target={focus} view="@earendil-works/p4-team.board" piece={route.inner} onPiece={onPiece} />;
+return <HostedView target={focus} view="acme.team.board" piece={route.inner} onPiece={onPiece} />;
 // right: follow the order; Settings where it ends there (a person or a group has no Settings face)
 const pick = useViewOrder(focus, { where: "tab" });
 if (pick.kind === "settings" && (focus.kind === "workspace" || focus.kind === "thing"))
@@ -198,7 +200,7 @@ Addresses built from an id and frames not keyed by their target: [page.md "Footg
 
 ## Don't copy
 
-- Internals imported by path, the `useDialog` copy, the hard-coded bar height:
+- Internals imported by path, the `useDialog` copy:
   [page.md "Don't copy"](page.md#dont-copy). More by-path imports in the coding app: `coding/project.ts:27`,
   `project-screen.tsx:10`, `project-make.tsx:11`, `new-session.tsx:18-19`.
 - `admin/admin-tabs.tsx:374-388` rebuilds a narrowed target.

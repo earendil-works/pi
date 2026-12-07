@@ -1,7 +1,7 @@
-// The maker of the sign-in plugin's names (target §2, "Names"): each is `@earendil-works/p4-sign-in.<short>`.
+// The maker of the sign-in plugin's names (target §2, "Names"): each is `p4.sign-in.<short>`.
 // A module of its own that imports nothing of the plugin's, so every file declaring a name imports it without a cycle.
 
 import { plugin } from "@earendil-works/p4/v1";
 
 /** The maker of the plugin's names. */
-export const signInPlugin = plugin("@earendil-works/p4-sign-in");
+export const signInPlugin = plugin("p4.sign-in");

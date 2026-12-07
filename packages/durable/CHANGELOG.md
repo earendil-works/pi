@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Added
+
+- Code mode scripts can call `api(...)`: a namespace's signatures (an index of its tools when large), tools by name in any spelling (`github`, `mcp__github__get_me`, `github.get_me`), or a search (`{ query, namespace? }`), as compact TypeScript. Discovery globals are answered by pi-codemode's `discover()`, and the copy of the coding agent's ranker is gone
+- `discoveryCatalog(agent)` from `@earendil-works/pi-durable/codemode`: what `api()` answers from for an agent, so a subagent tool can start a child with the APIs its task needs (`discover(discoveryCatalog(parent), "api", namespaces)`, example 21)
+
+### Changed
+
+- The `codemode` section starts with what the tools the model is offered resolve to in scripts when that is not their text (`` `tools.bash()` to `{ output, exitCode, ... }` ``), which their declarations do not say; without it, models guessed the shape and spent a script finding out
+- Code mode scripts that write a tool's name in another case or punctuation (`tools.Bash`) call the one tool it names
+- The `codemode` section lists each namespace in one line and names the other tools scripts can call, leaving out the tools the model is offered; `inlineBudget` defaults to 0, so tool declarations come from `api()` instead of the prompt. The `codemode` tool's description is about a third as long and tells the model to look up APIs with `api()` before first use. Description and section are pi-codemode's, shared with the coding agent
+
+### Fixed
+
+- Fixed `searchTools(query, { namespace })` in code mode scripts ranking by the namespace's own description and instructions, which every tool in it shares, so a word of the namespace matched all its tools
+
 ## [1.8.0] - 2026-12-03
 
 ### Breaking Changes

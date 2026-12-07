@@ -1,4 +1,4 @@
-// The search plugin's web facet: imports the notes plugin's web contract file, which web facets may.
+// The search plugin's web facet: imports the notes plugin's web contract file (a copy).
 
 import { defineFacet } from "@acme/app/v3";
 import { Panels } from "@acme/app/v3/web";

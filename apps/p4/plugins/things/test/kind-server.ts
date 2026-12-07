@@ -39,7 +39,7 @@ import { type Recording, type World, world } from "./world.ts";
 export type Person = Extract<P4Principal, { kind: "person" }>;
 
 /** Who sets things up in a kind's tests. */
-export const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+export const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 /** The kind's plugin: its name, its root (for its worker facet), and its server facet. */
 export type KindPlugin = { readonly name: string; readonly root: string; readonly server: Facet<P4Principal> };

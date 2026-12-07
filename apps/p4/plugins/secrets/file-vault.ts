@@ -1,4 +1,4 @@
-// The native filesystem implementation of the built-in `@earendil-works/p4-secrets.file` kind: key generation, storage,
+// The native filesystem implementation of the built-in `p4.secrets.file` kind: key generation, storage,
 // validation and retrieval. Secret values and ciphertext never enter the file vault. This implementation relies on
 // POSIX filesystem protections; Windows needs equivalent ACL or native key protection.
 
@@ -27,7 +27,7 @@ export class FileVaultCustodian {
 		const key = await this.#loadKey(vault);
 		if (key.keyReference === keyReference) return key.value;
 		key.value.fill(0);
-		throw secretError("key_missing");
+		throw secretError("key-missing");
 	}
 
 	async #loadKey(vault: ThingId) {
@@ -64,13 +64,13 @@ const KEY_FILE_BYTES = KEY_FILE_HEADER.length + SECRET_KEY_BYTES;
 
 async function readKey(path: string) {
 	const directory = await openVaultPath(dirname(path), constants.O_DIRECTORY);
-	if (directory === undefined) throw secretError("key_missing");
+	if (directory === undefined) throw secretError("key-missing");
 	const keyFile = Buffer.alloc(KEY_FILE_BYTES + 1);
 	try {
 		try {
 			const directoryInfo = await directory.stat();
 			if (directoryInfo.uid !== process.getuid?.() || (directoryInfo.mode & 0o7777) !== 0o700) {
-				throw secretError("access_denied");
+				throw secretError("access-denied");
 			}
 			await readKeyFile(path, directoryInfo, keyFile);
 		} finally {
@@ -89,18 +89,18 @@ async function readKey(path: string) {
 async function readKeyFile(path: string, openedDirectory: Stats, keyFile: Buffer): Promise<void> {
 	// O_NONBLOCK lets the type check reject a FIFO without waiting for a writer.
 	const file = await openVaultPath(path, constants.O_NONBLOCK);
-	if (file === undefined) throw secretError("key_missing");
+	if (file === undefined) throw secretError("key-missing");
 	try {
 		// Node has no descriptor-relative open. Check that the path still names the private directory we opened.
 		const currentDirectory = await vaultPathInfo(dirname(path));
-		if (currentDirectory === undefined) throw secretError("key_missing");
+		if (currentDirectory === undefined) throw secretError("key-missing");
 		if (
 			currentDirectory.dev !== openedDirectory.dev ||
 			currentDirectory.ino !== openedDirectory.ino ||
 			currentDirectory.uid !== openedDirectory.uid ||
 			currentDirectory.mode !== openedDirectory.mode
 		) {
-			throw secretError("access_denied");
+			throw secretError("access-denied");
 		}
 		const keyFileInfo = await file.stat();
 		const keyFileMode = keyFileInfo.mode & 0o7777;
@@ -110,7 +110,7 @@ async function readKeyFile(path: string, openedDirectory: Stats, keyFile: Buffer
 			(keyFileMode !== 0o400 && keyFileMode !== 0o600) ||
 			keyFileInfo.size !== KEY_FILE_BYTES
 		) {
-			throw secretError("access_denied");
+			throw secretError("access-denied");
 		}
 		// The extra byte detects growth between stat and read without allocating for an untrusted file size.
 		let totalBytesRead = 0;
@@ -125,7 +125,7 @@ async function readKeyFile(path: string, openedDirectory: Stats, keyFile: Buffer
 			totalBytesRead += bytesRead;
 		}
 		if (totalBytesRead !== KEY_FILE_BYTES || !keyFile.subarray(0, KEY_FILE_HEADER.length).equals(KEY_FILE_HEADER)) {
-			throw secretError("access_denied");
+			throw secretError("access-denied");
 		}
 	} finally {
 		await file.close();
@@ -142,7 +142,7 @@ async function openVaultPath(path: string, flags: number) {
 			case "EACCES":
 			case "EPERM":
 			case "ENXIO":
-				throw secretError("access_denied");
+				throw secretError("access-denied");
 			default:
 				throw error;
 		}

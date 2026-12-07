@@ -19,7 +19,7 @@ import {
 } from "./contract.ts";
 
 /** The plugin's names on the page: its component tokens. */
-const providersWeb = plugin("@earendil-works/p4-providers");
+const providersWeb = plugin("p4.providers");
 
 /** The model picker's triggers: Elanor's field triggers for a form, compact ghost ones for a toolbar. */
 export type ModelPickerVariant = "field" | "ghost";

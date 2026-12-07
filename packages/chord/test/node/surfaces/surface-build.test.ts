@@ -133,23 +133,23 @@ describe("rollouts during the first build", () => {
 			const { plugins, building, close, root } = await surface(entry);
 			try {
 				const write = (version: number) =>
-					writePlugin(root, "p", "@test/p", { "web.ts": `export default { v: ${version} };` });
+					writePlugin(root, "p", { "web.ts": `export default { v: ${version} };` });
 				await write(1);
 				const first = building.build();
 				await untilHeld(join(dir, "held.ts"));
 				// The first set (made beside the held base build) is v1 before the edits: its build reads the file first.
 				await plugins.scripts("web", context);
 				await write(2);
-				const older = plugins.rollout([building.step("web")], await plugins.build(["@test/p"], context), context);
+				const older = plugins.rollout([building.step("web")], await plugins.build(["p"], context), context);
 				await write(3);
-				const newer = plugins.rollout([building.step("web")], await plugins.build(["@test/p"], context), context);
+				const newer = plugins.rollout([building.step("web")], await plugins.build(["p"], context), context);
 				held.release("export {};");
 				await first;
 				const [a, b] = await Promise.all([older, newer]);
 				const changed = (result: typeof a) =>
 					result.steps[0]?.hosts[0]?.kind === "reloaded" ? result.steps[0].hosts[0].report.plugins.changed : [];
 				// The older rollout's step publishes its own build (v2), then the newer one's (v3): each a change.
-				expect([changed(a), changed(b)]).toEqual([["@test/p"], ["@test/p"]]);
+				expect([changed(a), changed(b)]).toEqual([["p"], ["p"]]);
 			} finally {
 				held.close();
 				await close();

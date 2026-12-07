@@ -42,16 +42,16 @@ import { Board, FIXED_FACET, TestCrew, TestRoom } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
 import { probe } from "./world-probe.ts";
 
-const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 /** A person's row as a probe writes it straight into the table (its name and owner flag set per row). */
-const PROBE_BY = { kind: "plugin", plugin: ids.plugin("test") } as const;
+const PROBE_BY = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
 const PROBE_PERSON = {
 	person: ids.person(""),
 	name: "",
 	owner: 0,
 	madeBy: PROBE_BY,
-	madeByKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test") }),
+	madeByKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test.maker") }),
 } as const;
 
 let w: World;
@@ -68,10 +68,7 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 const plain = (parent: WorkspaceId, name: string) =>
-	store.makeWorkspace(
-		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
-		context,
-	);
+	store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 
 const board = (workspace: WorkspaceId, name: string) =>
 	store.make({ kind: Board.name, workspace, name, input: {}, by: BY }, context);
@@ -555,7 +552,7 @@ describe("the owners' rows", () => {
 				group: ids.group("guests"),
 				person: ids.person("kim"),
 				source: PROBE_BY,
-				sourceKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test") }),
+				sourceKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test.maker") }),
 			});
 			put.member(tx, ids.workspace("w"), { kind: "group", group: ids.group("guests") });
 			tx.put(tables.persons, { ...PROBE_PERSON, person: ids.person("kim"), name: "Kim" });
@@ -576,13 +573,13 @@ describe("the owners' rows", () => {
 
 	it("patches an owner made, turned or gone into every people list as a fresh World lists", async (t: TestContext) => {
 		const { world, fresh, write, tables, put, count } = await probe(t);
-		const by = { kind: "plugin", plugin: ids.plugin("test") } as const;
+		const by = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
 		const olga = {
 			person: ids.person("olga"),
 			name: "Olga",
 			owner: 0,
 			madeBy: by,
-			madeByKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test") }),
+			madeByKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test.maker") }),
 		} as const;
 		const ada = { kind: "person", person: ids.person("ada") } as const;
 		await write((tx) => {
@@ -1041,7 +1038,7 @@ describe("a fixed thing's rows", () => {
 		);
 		const below = await store.makeWorkspace(
 			{
-				kind: ids.kind("@earendil-works/p4-things.plain"),
+				kind: ids.kind("p4.things.plain"),
 				name: "Below",
 				workspace: crew,
 				input: {},

@@ -17,7 +17,7 @@ import { BUILT_IN_MODEL_PROVIDERS, CredentialSignIn, flowOf, type ProviderId } f
 import { own } from "./own-ids.ts";
 import { storedPendingCredentialCount, storedProvider } from "./server-world.ts";
 
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "@earendil-works/p4-providers.anthropic")!;
+const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "p4.providers.anthropic")!;
 
 // ERNDL-1282: An unreadable pending credential must not block key-independent retirement.
 it("opens the Provider store and retires an unreadable pending credential after restart", async () => {
@@ -65,7 +65,7 @@ it("opens the Provider store and retires an unreadable pending credential after 
 				},
 				context,
 			),
-			{ code: "@earendil-works/p4-secrets.key_missing" },
+			{ code: "p4.secrets.key-missing" },
 			"signing in again did not report the missing vault key",
 		);
 		assert.equal(storedPendingCredentialCount({ path }, thing), 1);
@@ -78,7 +78,7 @@ it("opens the Provider store and retires an unreadable pending credential after 
 
 		using db = new DatabaseSync(path, { readOnly: true });
 		const ciphertext = db.prepare(
-			'SELECT 1 FROM "@earendil-works/p4-secrets.encrypted-value-store:@earendil-works/p4-secrets.encrypted-values" WHERE thing = ?',
+			'SELECT 1 FROM "p4.secrets.encrypted-value-store:p4.secrets.encrypted-values" WHERE thing = ?',
 		);
 		assert.ok(ciphertext.get(thing));
 		await (await server.host.get(ThingsStore, {}, context)).unlink({ workspace, thing }, context);

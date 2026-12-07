@@ -37,12 +37,12 @@ import { thingsPlugin } from "../plugin.ts";
 import { NO_PARENT } from "../tables.ts";
 import { thingServer } from "../thing-server.ts";
 import { DEVICE_BUILDS, DEVICES, Local, NO_REMOTE, REMOTE, Remote } from "./devices.ts";
-import { BOARD, BOARD_PLUGIN, Board, BUILDS, boardFacet, GATE } from "./kinds.ts";
+import { BOARD, BOARD_PATH, BOARD_PLUGIN, Board, BUILDS, boardFacet, GATE } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
 const testNames = plugin("test");
 
-const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
@@ -66,10 +66,7 @@ const board = (workspace: WorkspaceId, name = "b") =>
 
 /** A plain workspace under `parent`. */
 const plain = (parent: WorkspaceId, name: string) =>
-	store.makeWorkspace(
-		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
-		context,
-	);
+	store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 
 /** Runs `fn` as `principal`. */
 function as<T>(principal: P4Principal, fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
@@ -141,7 +138,7 @@ describe("a thing held by a person or an agent", () => {
 				ctx.get(Board.contract, { workspace: pi, thing }, { readyTimeout: 200 }),
 				(error: Error & { details?: { message?: { namespace: string; key: string } } }) => {
 					assert.deepEqual(error.details?.message, {
-						namespace: "@earendil-works/p4-things",
+						namespace: "p4.things",
 						key: "notGiven",
 						params: [],
 					});
@@ -304,7 +301,7 @@ describe("counted work", () => {
 		for (let i = 0; i < 4; i++) at = await plain(at, `w${i}`);
 		const ada = await person("Ada");
 		// The store's next object starts with nothing computed.
-		await w.reload("@earendil-works/p4-things", context);
+		await w.reload("p4.things", context);
 		const runs = w.count("chord.query.runs");
 		const computes = w.count(thingsPlugin.id("world-computes"));
 		const gives = await w.host.get(
@@ -352,7 +349,7 @@ describe("the kinds registry", () => {
 		);
 		const before = await until(gives.answers, (answers) => answers[thing] !== undefined, within("held", context));
 		await w.reload(
-			BOARD_PLUGIN,
+			BOARD_PATH,
 			context,
 			defineFacet(() => {}),
 		);
@@ -363,7 +360,7 @@ describe("the kinds registry", () => {
 		);
 		assert.deepEqual(gone[thing]?.ticks, before[thing]?.ticks);
 		assert.equal(gone[thing]?.implements, "");
-		await w.reload(BOARD_PLUGIN, context, BOARD.facet);
+		await w.reload(BOARD_PATH, context, BOARD.facet);
 		await until(
 			gives.answers,
 			(answers) => answers[thing]?.version === Board.contract.version,
@@ -382,7 +379,7 @@ describe("the kinds registry", () => {
 			context,
 		);
 		await w.reload(
-			BOARD_PLUGIN,
+			BOARD_PATH,
 			context,
 			defineFacet(() => {}),
 		);
@@ -420,7 +417,7 @@ describe("the kinds registry", () => {
 			{ workspace: pi, callerKey: callerKeyOf({ kind: "person", person: ada.person }) },
 			context,
 		);
-		await w.reload(BOARD_PLUGIN, context, v2);
+		await w.reload(BOARD_PATH, context, v2);
 		await until(gives.answers, (answers) => answers[thing]?.version === 2, within("version 2", context));
 		assert.deepEqual(gives.answers.value[thing]?.ticks, ["read", "sketch"]);
 		await as(ada, async (ctx) => {
@@ -428,7 +425,7 @@ describe("the kinds registry", () => {
 			assert.ok(ref.granted.has("sketch") && ref.doDraw !== undefined);
 		});
 		gives.release();
-		await w.reload(BOARD_PLUGIN, context, boardFacet);
+		await w.reload(BOARD_PATH, context, boardFacet);
 	});
 });
 
@@ -442,8 +439,8 @@ describe("reloads while things are held", () => {
 			const states: string[] = [];
 			const watching = await ref.state.watch(context);
 			watching.start(async (call) => void (call.kind === "value" && states.push(call.value.kind)));
-			await w.reload("@earendil-works/p4-things", context);
-			await w.reload(BOARD_PLUGIN, context);
+			await w.reload("p4.things", context);
+			await w.reload(BOARD_PATH, context);
 			await until(ref.state, (state) => state.kind === "live", within("live again", context));
 			assert.deepEqual(members(ref), ["read"]);
 			const again = await w.host.get(ThingsStore, {}, context);
@@ -529,7 +526,7 @@ describe("caches and handles", () => {
 		const openAfter = (after: number) => () => seen.length > after && seen.at(-1)!.deref()?.open === true;
 		await eventually(openAfter(0), (open) => open);
 		const first = seen.length;
-		await w.reload("@earendil-works/p4-things", context);
+		await w.reload("p4.things", context);
 		await w.host.get(ThingsStore, {}, context);
 		await eventually(openAfter(first), (open) => open);
 		assert.ok(seen.at(-1)!.deref()?.open);

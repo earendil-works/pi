@@ -37,7 +37,7 @@ import { BOXES, TestBox } from "./test-machine.ts";
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 /** The environments plugin's name. */
-const ENVIRONMENTS = "@earendil-works/p4-environments";
+const ENVIRONMENTS = "p4.environments";
 
 /** A machine row. */
 type Row = Static<typeof MachineRow>;

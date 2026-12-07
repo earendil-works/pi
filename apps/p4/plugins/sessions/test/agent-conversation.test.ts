@@ -52,7 +52,7 @@ import { type SessionsServer, sessionsServer } from "./sessions.ts";
 
 /** The sessions plugin's worker facet as far as this file tests it: `AgentConversation` alone. */
 const CONVERSATIONS = {
-	name: "@earendil-works/p4-sessions",
+	name: "p4.sessions",
 	facet: defineFacet((host) => serveAgentConversation(host)),
 };
 

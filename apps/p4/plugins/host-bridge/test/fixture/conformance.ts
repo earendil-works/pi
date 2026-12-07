@@ -1,8 +1,9 @@
 // The bridge's conformance cases (ERNDL-1474, section 8), written once here and given to every host as
 // `conformance.json` (`build.ts`): how a side takes each message the other sends (`take`, `ignore` quietly, `report`,
 // or `foreign`: a page `hello` in another version), which route keys are the page's own, and traces of the core's host
-// rules: what a host covers and sends for each event. The page side's test checks the page's readers and the reference
-// host (`reference-host.ts`) against them (`../fixture.test.ts`); each host's own tests check its implementation.
+// rules: what a host covers, sends and takes as signed out for each event. The page side's test checks the page's
+// readers and the reference host (`reference-host.ts`) against them (`../fixture.test.ts`); each host's own tests check
+// its implementation.
 
 import type { HostEvent, HostSend } from "./reference-host.ts";
 import type { WindowEffect, WindowEvent, WindowView } from "./reference-window.ts";
@@ -13,10 +14,14 @@ export type Expect = "take" | "ignore" | "report" | "foreign";
 /** A message one side sends and how the other takes it. */
 export type MessageCase = { readonly name: string; readonly message: unknown; readonly expect: Expect };
 
-/** One step of a trace: an event, then whether the page is covered and what the host sent for it. */
+/**
+ * One step of a trace: an event, then whether the page is covered, whether the host takes it as signed out
+ * (`signedOut`, capability `signIn`), and what the host sent for it.
+ */
 export type TraceStep = {
 	readonly event: HostEvent;
 	readonly covered: boolean;
+	readonly signedOut: boolean;
 	readonly sends: readonly HostSend[];
 };
 
@@ -35,11 +40,12 @@ export type WindowTraceStep = {
 
 /**
  * A trace of an app's window (`reference-window.ts`) from its opening: `connecting`, its `ask` under way, `route` a
- * restored window's. `apps`: both, or the Windows app only (WebView2's browser process).
+ * restored window's. `apps`: both, the Windows app only (WebView2's browser process), or the macOS app only (its
+ * window task started again, `runStarted`).
  */
 export type WindowTrace = {
 	readonly name: string;
-	readonly apps: "both" | "windows";
+	readonly apps: "both" | "windows" | "mac";
 	readonly route?: string;
 	readonly steps: readonly WindowTraceStep[];
 };
@@ -215,9 +221,16 @@ export const PAGE_MESSAGES: readonly MessageCase[] = [
 		expect: "take",
 	},
 	{ name: "route without its entry", message: { kind: "route", version: 1, key: "/", title: "" }, expect: "report" },
-	{ name: "signed out", message: { kind: "signedOut", version: 1 }, expect: "take" },
-	{ name: "signed out with a field more", message: { kind: "signedOut", version: 1, why: "x" }, expect: "report" },
-	{ name: "signed out in another version", message: { kind: "signedOut", version: 2 }, expect: "ignore" },
+	{ name: "signed out", message: { kind: "signedOut", version: 1, sequence: 3 }, expect: "take" },
+	{
+		name: "signed out with a field more",
+		message: { kind: "signedOut", version: 1, sequence: 3, why: "x" },
+		expect: "report",
+	},
+	{ name: "signed out in another version", message: { kind: "signedOut", version: 2, sequence: 3 }, expect: "ignore" },
+	{ name: "signed out without a number", message: { kind: "signedOut", version: 1 }, expect: "report" },
+	{ name: "signed out numbered -1", message: { kind: "signedOut", version: 1, sequence: -1 }, expect: "report" },
+	{ name: "signed out numbered 2^53", message: { kind: "signedOut", version: 1, sequence: PAST }, expect: "report" },
 	{ name: "hello in another version", message: { kind: "hello", version: 2 }, expect: "foreign" },
 	{
 		name: "hello in another version, whatever it holds",
@@ -304,11 +317,20 @@ export const ROUTE_KEYS: readonly { readonly key: string; readonly own: boolean 
 /** A page message in this version. */
 const page = (message: object): HostEvent => ({ kind: "page", message: { version: 1, ...message } });
 
-/** A step that leaves the page covered or shown, sending `sends`. */
-const step = (event: HostEvent, covered: boolean, ...sends: HostSend[]): TraceStep => ({ event, covered, sends });
+/** A step that leaves the page covered or shown, not signed out, sending `sends`. */
+const step = (event: HostEvent, covered: boolean, ...sends: HostSend[]): TraceStep => ({
+	event,
+	covered,
+	signedOut: false,
+	sends,
+});
+
+/** A step after which the host takes the page as signed out (so covered), sending `sends`. */
+const out = (event: HostEvent, ...sends: HostSend[]): TraceStep => ({ event, covered: true, signedOut: true, sends });
 
 const HELLO = page({ kind: "hello", appearance: "system" });
 const ready = (sequence: number) => page({ kind: "ready", sequence });
+const signedOut = (sequence: number) => page({ kind: "signedOut", sequence });
 const hello = (sequence: number): HostSend => ({ kind: "hello", sequence });
 const COMMIT: HostEvent = { kind: "commit" };
 const CHANGED: HostEvent = { kind: "values-changed" };
@@ -410,6 +432,79 @@ export const TRACES: readonly Trace[] = [
 		name: "a commit before the page's hello: both are asked, the latest ready uncovers",
 		hosts: "app",
 		steps: [step(COMMIT, true, hello(1)), step(HELLO, true, hello(2)), step(ready(1), true), step(ready(2), false)],
+	},
+	{
+		name: "a page with no sign-in: its signedOut counts, and its ready keeps the cover",
+		hosts: "any",
+		steps: [step(HELLO, true, hello(1)), out(signedOut(1)), out(ready(1))],
+	},
+	{
+		name: "a signedOut older than the latest hello counts for nothing, before or after that hello's ready",
+		hosts: "any",
+		steps: [
+			step(HELLO, true, hello(1)),
+			step(HELLO, true, hello(2)),
+			step(signedOut(1), true),
+			step(ready(2), false),
+			step(signedOut(1), false),
+			out(signedOut(2)),
+		],
+	},
+	{
+		name: "a signedOut after its hello's ready still counts: the page is covered again",
+		hosts: "any",
+		steps: [step(HELLO, true, hello(1)), step(ready(1), false), out(signedOut(1))],
+	},
+	{
+		name: "a signedOut counts by its hello's number, whatever values came since",
+		hosts: "any",
+		steps: [
+			step(HELLO, true, hello(1)),
+			step(CHANGED, true, { kind: "values", sequence: 2 }),
+			step(ready(2), false),
+			out(signedOut(1)),
+		],
+	},
+	{
+		name: "a signedOut numbered above the latest hello counts",
+		hosts: "any",
+		steps: [step(HELLO, true, hello(1)), out(signedOut(2))],
+	},
+	{
+		name: "a bye drops the ask: the leaving document's late signedOut counts for nothing",
+		hosts: "any",
+		steps: [
+			step(HELLO, true, hello(1)),
+			step(page({ kind: "bye" }), true),
+			step(signedOut(1), true),
+			step(HELLO, true, hello(2)),
+			step(ready(2), false),
+		],
+	},
+	{
+		name: "a page in another version drops the ask: a late signedOut of the page before counts for nothing",
+		hosts: "any",
+		steps: [
+			step(HELLO, true, hello(1)),
+			step({ kind: "page", message: { kind: "hello", version: 2 } }, true),
+			step(signedOut(1), true),
+		],
+	},
+	{
+		name: "a commit's hello numbers the new document: its signedOut counts, and the page's next hello is not answered",
+		hosts: "app",
+		steps: [step(signedOut(1), true), step(COMMIT, true, hello(1)), out(signedOut(1)), out(HELLO)],
+	},
+	{
+		name: "a commit asks the new document; the document before's late signedOut counts for nothing",
+		hosts: "app",
+		steps: [
+			step(HELLO, true, hello(1)),
+			step(COMMIT, true, hello(2)),
+			step(signedOut(1), true),
+			step(ready(1), true),
+			step(ready(2), false),
+		],
 	},
 ];
 
@@ -1012,6 +1107,81 @@ export const WINDOW_TRACES: readonly WindowTrace[] = [
 			at({ kind: "browserGone" }, { state: "fallback", recovered: true, reason: "crashed" }, giveAgain),
 			at({ kind: "signInStarted", route: "/w/pi" }, state("connecting"), giveAgain, { kind: "recreate" }, ask),
 			...signIn("/w/pi"),
+		],
+	},
+	{
+		name: "a run started again during a sign-in starts it over, the restored route kept",
+		apps: "mac",
+		route: "/w/pi",
+		steps: [
+			at({ kind: "runStarted" }, state("connecting"), giveAgain, ask),
+			at({ kind: "noPi" }, state("waitingForPi"), wait),
+			at({ kind: "runStarted" }, state("connecting"), giveAgain, ask),
+			...signIn("/w/pi").slice(0, 3),
+			at({ kind: "runStarted" }, state("connecting"), giveAgain, ask),
+			...signIn("/w/pi"),
+			...show(),
+		],
+	},
+	{
+		name: "a run started again during a sign-in keeps the recovery: the next failure is the fallback",
+		apps: "mac",
+		steps: [
+			...signIn("/").slice(0, 3),
+			at({ kind: "checked", result: "failed", measured: true }, state("waitingForPi", true), wait),
+			at({ kind: "runStarted" }, state("connecting", true), giveAgain, ask),
+			...signIn("/", true).slice(0, 3),
+			at(
+				{ kind: "checked", result: "failed", measured: true },
+				{ state: "fallback", recovered: true, reason: "unreachable" },
+			),
+			at({ kind: "runStarted" }, { state: "fallback", recovered: true, reason: "unreachable" }),
+		],
+	},
+	{
+		name: "a run started again in opening keeps no document of the sign-in before",
+		apps: "mac",
+		steps: [
+			at({ kind: "connected" }, state("opening"), { kind: "open" }),
+			at(COMMITTED, state("opening")),
+			at({ kind: "runStarted" }, state("connecting"), giveAgain, ask),
+			at({ kind: "connected" }, state("opening"), { kind: "open" }),
+			at({ kind: "navigationEnded", settled: true }, state("waitingForPi", true), wait),
+		],
+	},
+	{
+		name: "a run started again while redeeming starts over: a refused link is redeemed once more before the fallback",
+		apps: "mac",
+		steps: [
+			...signIn("/").slice(0, 3),
+			at({ kind: "checked", result: "refused", measured: true }, state("redeeming"), { kind: "redeem" }),
+			at({ kind: "redeemed", result: "refused", measured: true }, state("redeeming"), { kind: "redeem" }),
+			at({ kind: "runStarted" }, state("connecting"), giveAgain, ask),
+			...signIn("/").slice(0, 3),
+			at({ kind: "checked", result: "refused", measured: true }, state("redeeming"), { kind: "redeem" }),
+			at({ kind: "redeemed", result: "refused", measured: true }, state("redeeming"), { kind: "redeem" }),
+			at(
+				{ kind: "redeemed", result: "refused", measured: true },
+				{ state: "fallback", recovered: false, reason: "signInRefused" },
+			),
+		],
+	},
+	{
+		name: "a run started again outside a sign-in leaves the window as it is, a hello owed included",
+		apps: "mac",
+		route: "/w/pi",
+		steps: [
+			...signIn("/w/pi").slice(0, 3),
+			at({ kind: "checked", result: "valid", measured: false }, state("measuring")),
+			at(COMMITTED, state("measuring")),
+			at({ kind: "runStarted" }, state("measuring")),
+			at({ kind: "measured" }, state("loading"), load("/w/pi"), sayHello),
+			at(COMMITTED, state("loading"), ...COMMIT_EFFECTS),
+			at({ kind: "runStarted" }, state("loading")),
+			at({ kind: "ready" }, state("shown")),
+			at({ kind: "runStarted" }, state("shown")),
+			at({ kind: "signedOut" }, state("signedOut")),
+			at({ kind: "runStarted" }, state("signedOut")),
 		],
 	},
 ];

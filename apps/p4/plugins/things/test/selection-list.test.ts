@@ -46,7 +46,7 @@ import { type World, worldWithEngine } from "./world.ts";
 
 const testNames = plugin("test");
 
-const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 const VIEWS_PLUGIN = ids.plugin("p4-test-world-views");
 const Pinned = testNames.mark("pinned", bool(), false);
 
@@ -130,10 +130,7 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 const plain = (parent: WorkspaceId, name: string) =>
-	store.makeWorkspace(
-		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
-		context,
-	);
+	store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 
 /** A session named `name` in `parent`, touched at `at`. */
 async function session(parent: WorkspaceId, name: string, at: number) {
@@ -388,7 +385,7 @@ describe("the order a row carries", () => {
 			await store.rename({ thing: idList[3]!, name: "Zz" }, context);
 			await until(held.ref.list, (list) => list.rows[0]?.row === idList[70], within("the pin", ctx));
 			// The things plugin reloaded: the list's objects restart and open through the end they kept.
-			await w.reload("@earendil-works/p4-things", ctx);
+			await w.reload("p4.things", ctx);
 			await until(held.ref.state, (state) => state.kind === "live", within("live again", ctx));
 			const all = await held.all();
 			// The pinned one first, then by name: the renamed one last.
@@ -416,7 +413,7 @@ describe("a screen across its objects' restart", () => {
 			// The 60 inside the window, by activity, every page loaded.
 			assert.equal((await held.all()).length, 60);
 			// The things plugin reloaded: its objects start again with their params.
-			await w.reload("@earendil-works/p4-things", ctx);
+			await w.reload("p4.things", ctx);
 			await until(held.ref.state, (state) => state.kind === "live", within("live again", ctx));
 			await until(held.ref.list, (list) => list.rows.length === 60, within("the rows inside the window", ctx));
 			assert.equal(held.ref.list.value.moreAfter, false);

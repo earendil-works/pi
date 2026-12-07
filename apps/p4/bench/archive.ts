@@ -64,10 +64,7 @@ const w = await world(context, [], { recording: "none" });
 const store = await w.host.get(ThingsStore, {}, context);
 const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 const plain = (parent: WorkspaceId, name: string) =>
-	store.makeWorkspace(
-		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
-		context,
-	);
+	store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 const org = await plain(pi, "Org");
 const project = await plain(org, "Project");
 const elsewhere = await plain(org, "Elsewhere");

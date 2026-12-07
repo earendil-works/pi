@@ -422,6 +422,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: 'if (false) route.replace("main");',
 		tests: SCREEN,
 	},
+	{
+		rule: "ERNDL-1186 the coding app fills the page's main area",
+		file: `${C}/coding.module.css`,
+		find: "\tflex: 1;\n\tmin-block-size: 0;\n}\n\n.sidebar",
+		replace: "\tmin-block-size: 0;\n}\n\n.sidebar",
+		tests: APP,
+		fails: "the coding app fills the main area",
+	},
 ];
 
 await mutate(MUTATIONS);

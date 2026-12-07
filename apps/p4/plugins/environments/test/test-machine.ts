@@ -1,4 +1,4 @@
-// The environments tests' second machine kind: `test.box`, implementing `@earendil-works/p4-environments.machine` from
+// The environments tests' second machine kind: `test.box`, implementing `p4.environments.machine` from
 // a plugin of its own, made by people, with an Edit tick of its own (giving its `label`, no member of the interface),
 // as an SSH host would; its server facet (`BOXES`), and a worker facet contributing a stand-in environment for it to
 // `MachineEnvs` (`BOX_ENVS`), what the machine part hands on unchanged.

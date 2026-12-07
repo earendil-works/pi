@@ -28,7 +28,7 @@ async function sources(dir: string): Promise<{ path: string; text: string }[]> {
 
 describe("the harness core", () => {
 	it("names no kind and imports no other plugin", async () => {
-		// A kind is `<package>.<short>`: its plugin's maker (`plugin("<package>")` in its plugin.ts) and the short name
+		// A kind is `<plugin>.<short>`: its plugin's maker (`plugin("<name>")` in its plugin.ts) and the short name
 		// its `thing`, `interface` or `workspace` call gives.
 		const files = await sources(PLUGINS);
 		const packages = new Map<string, string>();
@@ -43,7 +43,7 @@ describe("the harness core", () => {
 			for (const [, short] of text.matchAll(/\b\w+Plugin\.(?:thing|interface|workspace)(?:<[^>]*>)?\(\s*"([^"]+)"/g))
 				kinds.add(`${pkg}.${short}`);
 		}
-		assert.ok(kinds.has("@earendil-works/p4-notes.notes"), "the scan finds the plugins' kinds");
+		assert.ok(kinds.has("p4.notes.notes"), "the scan finds the plugins' kinds");
 		for (const { path, text } of await sources(HARNESS)) {
 			for (const kind of kinds) assert.ok(!text.includes(`"${kind}"`), `${path} names the kind ${kind}`);
 			for (const [, from] of text.matchAll(/^import[^;]*?from "([^"]+)";/gms)) {

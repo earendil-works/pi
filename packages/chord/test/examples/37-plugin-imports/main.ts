@@ -1,9 +1,10 @@
-// What a facet may import (slice 7c §2, slice 12 §2). The build inlines a plugin's own files, files of other plugins of
-// its root by relative path (a copied contract) and its npm `dependencies`; it leaves host packages (the app's
+// What a facet may import (slice 7c §2, slice 12 §2). The build inlines a plugin's own files, other files of its root
+// by relative path (a copied contract) and the npm `dependencies` of each file's `package.json`; it leaves host
+// packages (the app's
 // instances: an ES module's default and named exports, a CommonJS module), `chord.external` packages and Node builtins
 // external, answered when the script runs; a plugin's own files are read through `pluginFile`. Here (`plugins/`): the report plugin uses each of these; its
 // dependencies are installed first (`installDependencies`; `fake-npm.mjs` stands in for npm: no network). The ruler
-// plugin copies a file that imports a package, the refused plugin imports what a script may not, and the paths plugin
+// plugin copies a file that imports a package its own `package.json` does not list, the refused plugin imports what a script may not, and the paths plugin
 // uses `__dirname` and `__filename`: they are left out with their build errors.
 // Run from packages/chord:
 //   node --conditions=source --experimental-strip-types test/examples/37-plugin-imports/main.ts
@@ -59,9 +60,9 @@ for (const { plugin, error } of loaded.failed) {
 }
 
 // 3. The report plugin's dependencies, installed into its own node_modules; then it builds, and a reload adds it.
-await plugins.installDependencies("@example/report", context);
+await plugins.installDependencies("report", context);
 console.log("2. installed:", (await readdir(join(root, "report", "node_modules"))).join(", "));
-const built = await plugins.build(["@example/report"], context);
+const built = await plugins.build(["report"], context);
 for (const facet of built.facets) {
 	if (facet.kind !== "script") continue;
 	const files = facet.inputs.map(({ file }) => file.slice(root.length + 1));

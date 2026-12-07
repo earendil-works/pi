@@ -34,10 +34,10 @@ describe("the apply's answer", () => {
 							host: "s1",
 							failed: [
 								{
-									plugin: ids.plugin("probe"),
+									plugin: ids.pluginPath("probe"),
 									lines: ['plugin "probe": its worker facet failed to build:', 'worker.ts:3:7: Expected ";"'],
 								},
-								{ plugin: ids.plugin("other"), lines: ["other: broken"] },
+								{ plugin: ids.pluginPath("other"), lines: ["other: broken"] },
 							],
 						},
 						{ kind: "stopped", host: "s2" },

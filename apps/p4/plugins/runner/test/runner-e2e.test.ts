@@ -42,7 +42,7 @@ import { GRACE_MS } from "../worker-process.ts";
 const BUILDS = { timeout: 600_000 };
 
 /** The runner plugin's name, as its dirty mark names it. */
-const RUNNER = "@earendil-works/p4-runner";
+const RUNNER = ids.pluginPath("runner");
 
 /** The worker plugin a test writes (`constantPlugin`) and its contract. */
 const MARKED = "marked";

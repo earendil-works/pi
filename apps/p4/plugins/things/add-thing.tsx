@@ -21,6 +21,7 @@ import {
 import {
 	type KindName,
 	type MessageData,
+	type PluginName,
 	QUERY_MAX,
 	type ThingListRow,
 	ticksOf,
@@ -211,11 +212,11 @@ function MakeChoices({
 		heading,
 		offers: own,
 	}: {
-		plugin: string;
+		plugin: PluginName;
 		heading: boolean;
 		offers: readonly Offer[];
 	}) => {
-		const title = titles?.get(name)?.value.title;
+		const title = titles?.get(name)?.title;
 		return (
 			<Stack data-things-plugin={name} gap="xSmall" key={name}>
 				{heading && title !== undefined ? <Heading level={5}>{text(title)}</Heading> : null}

@@ -513,7 +513,9 @@ function buildChatPayload(
 	// Strict tools are opt-in: Mistral Large 4 can go silent for minutes before a strict tool call (#12148).
 	if (currentTools.length > 0)
 		payload.tools = toFunctionTools(currentTools, model.compat?.supportsStrictMode ?? false);
-	if (options?.temperature !== undefined) payload.temperature = options.temperature;
+	if (options?.temperature !== undefined && model.compat?.supportsTemperature !== false) {
+		payload.temperature = options.temperature;
+	}
 	if (options?.maxTokens !== undefined) payload.maxTokens = options.maxTokens;
 	if (options?.toolChoice) payload.toolChoice = mapToolChoice(options.toolChoice);
 	if (options?.promptMode) payload.promptMode = options.promptMode;

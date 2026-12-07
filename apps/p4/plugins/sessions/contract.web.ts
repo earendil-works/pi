@@ -7,7 +7,7 @@ import { plugin } from "@earendil-works/p4/v1/web";
 import type { RowStatus } from "./status.ts";
 
 /** The plugin's names on the page: its component tokens. */
-const sessionsWeb = plugin("@earendil-works/p4-sessions");
+const sessionsWeb = plugin("p4.sessions");
 
 /** What `SessionMark` takes: the row (see `RowStatus`). */
 export type SessionMarkProps = { readonly row: RowStatus };

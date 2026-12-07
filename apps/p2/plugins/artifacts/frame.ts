@@ -1,7 +1,7 @@
 // An html artifact's page as its frame loads it: the stored version with two scripts in front, the diagnostics (sizes,
 // errors, CSP violations: the channel `p2-artifact-diagnostic`) and the bridge (`bridge.ts`, `window.p2view`), served
 // by the server's `/artifact-frame` route under a CSP that sandboxes it: scripts (eval too: the agent's
-// `artifact_html_eval`) and https CDN resources, no app origin, frames, forms or plugins.
+// `artifact__html_eval`) and https CDN resources, no app origin, frames, forms or plugins.
 import { VIEW_BRIDGE_SCRIPT } from "./bridge.ts";
 
 // The preview's diagnostics bridge: console errors and warnings, uncaught errors, CSP violations and lost WebGL

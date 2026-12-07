@@ -1,7 +1,6 @@
 // Restoring a new Pi from a backup through the backup thing (`onboarding.ts`):
-// - plugin tier, a folder on this device: a Pi is new while plugins alone made what is in it (its first start's
-//   things), not once a person made a session; the backups in a folder are listed by device; a restore on a Pi that is
-//   not new is refused, nothing staged; one of a device the folder holds none of is refused, nothing staged, and a
+// - plugin tier, a folder on this device: a Pi is new until it has a session (anywhere, archived too) or a plain
+//   workspace; the backups in a folder are listed by device; a restore on a Pi that is not new is refused, nothing staged; one of a device the folder holds none of is refused, nothing staged, and a
 //   restore after it goes through; a restore writes the restored Pi into the staging folder, marked complete, the
 //   running Pi's own data untouched, then asks for the restart; a second restore is refused once one is staged;
 // - end to end on p4's real server: a Pi backs up a session to a folder; a fresh Pi restores it through its backup
@@ -18,6 +17,7 @@ import {
 	BackupKind,
 	BACKGROUND_CONTEXT as context,
 	type P4Principal,
+	Plain,
 	SessionWorkspace,
 	sessionOf,
 	ThisDevice,
@@ -37,10 +37,11 @@ import { ids, type TestServer, testServer } from "@earendil-works/p4/v1/testing"
 import { BackupProbe } from "../../../test/plugins/backup-probe/contract.ts";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
-import { refused } from "../../things/test/kind-server.ts";
+import { BY, refused } from "../../things/test/kind-server.ts";
 import type { TargetChoice } from "../contract.ts";
 import { BackupDevice } from "../device.ts";
 import {
+	archive,
 	asOwner,
 	type BackupWorld,
 	folderChoice,
@@ -83,33 +84,33 @@ const restore = (world: BackupWorld, device: string) =>
 const staged = (world: BackupWorld) => existsSync(stagedDir(world.dataDir));
 
 describe("whether a Pi is new", () => {
-	it("is new with what plugins made at its first start, a session of theirs too", async () => {
+	it("is new with what its first start made", async () => {
 		await withBackup(async (world) => {
-			assert.equal(await asOwner(world, (backup, ctx) => backup.isNew({}, ctx)), true, "a fresh Pi is new");
-			await newSession(world, "a plugin's");
-			assert.equal(
-				await asOwner(world, (backup, ctx) => backup.isNew({}, ctx)),
-				true,
-				"a plugin's make keeps it new",
-			);
+			assert.equal(await isNew(world), true, "a fresh Pi is new");
 		});
 	});
 
-	it("is not new once a person made a session", async () => {
+	it("is not new with a session, archived too", async () => {
 		await withBackup(async (world) => {
-			await personsSession(world);
-			assert.equal(await asOwner(world, (backup, ctx) => backup.isNew({}, ctx)), false, "a person's session counts");
+			const session = await newSession(world, "one");
+			assert.equal(await isNew(world), false, "a session makes it used");
+			await archive(world, session);
+			assert.equal(await isNew(world), false, "an archived session still makes it used");
+		});
+	});
+
+	it("is not new with a plain workspace", async () => {
+		await withBackup(async (world) => {
+			const store = await world.t.host.get(ThingsStore, {}, context);
+			const args = { kind: Plain.name, workspace: world.pi, name: "Family", input: {}, by: BY };
+			await store.makeWorkspace(args, context);
+			assert.equal(await isNew(world), false, "a plain workspace makes it used");
 		});
 	});
 });
 
-/** Makes a session in Pi as its owner made it. */
-async function personsSession(world: BackupWorld): Promise<void> {
-	const store = await world.t.host.get(ThingsStore, {}, context);
-	const { person } = await store.machineOwner({}, context);
-	const args = { kind: SessionWorkspace.name, workspace: world.pi, name: "mine", input: {} };
-	await store.makeWorkspace({ ...args, by: { kind: "person", person } }, context);
-}
+/** Whether the world's Pi is new, as its owner asks. */
+const isNew = (world: BackupWorld) => asOwner(world, (backup, ctx) => backup.isNew({}, ctx));
 
 describe("the backups in a folder", () => {
 	it("are listed by device", async () => {
@@ -126,7 +127,7 @@ describe("a restore", () => {
 	it("is refused on a Pi that is not new, nothing staged", async () => {
 		await withBackup(async (world) => {
 			await backedUp(world, "a");
-			await personsSession(world);
+			await newSession(world, "one");
 			await refused(restore(world, "a"), "invalid", "notNewPi");
 			assert.equal(staged(world), false, "a refused restore stages nothing");
 		});

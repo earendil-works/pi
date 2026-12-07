@@ -10,12 +10,13 @@
 // `/_p4/sign-in/owner/` gives a sign-in (`stand-in-<run>-<n>`, which the UI tests read from the page's storage), and
 // `/_p4/signed-in` accepts the sign-ins it gave that did not end (200 with `null`) and answers anything else 401 with a
 // text (GET only; any other method 404). Its sign-ins live in memory: one an earlier run kept is refused, and the
-// window redeems a fresh link. Sign out is its own route, `POST /stand-in/sign-out` (p4's goes through its API), which
-// ends the sign-in its request names as `Bearer`. Whenever no sign-in it gave is on (before the first, which the window
-// redeems before it loads any page, and once a sign out ended the last) it serves the page with no sign-in in the
-// page's place, as p4's page runs its signed-out script in a page that holds none (p4 decides that in the page, by the
-// token kept; the stand-in by whether any sign-in it gave is still on). Its key is the folder's real path in upper
-// case, as a Pi on this PC's would be its data directory's. It is not a test mode: it is the only Pi the skeleton has.
+// window redeems a fresh link. Sign out is p4's `POST /_p4/sign-out`, which ends the sign-in its request names as
+// `Bearer` (204; anything else 401). Whenever no sign-in it gave is on (before the first, which the window redeems
+// before it loads any page, and once a sign out ended the last) it serves the page with no sign-in in the page's place,
+// as p4's page runs its signed-out script in a page that holds none (p4 decides that in the page's head, by the token
+// kept, and its entry follows that read; the stand-in by whether any sign-in it gave is still on). Its key is the
+// folder's real path in upper case, as a Pi on this PC's would be its data directory's. It is not a test mode: it is
+// the only Pi the skeleton has.
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -110,8 +111,8 @@ sealed partial class StandInChannel : IPiChannel
 		return Answer(environment, 200, "OK", "text/html", files[signIns.Count == 0 ? SignedOutPage : Page]);
 	}
 
-	/// <summary>The stand-in's own sign out (p4's goes through its API).</summary>
-	const string SignOutPath = "/stand-in/sign-out";
+	/// <summary>p4's sign out (its <c>SIGN_OUT_PATH</c>).</summary>
+	const string SignOutPath = "/_p4/sign-out";
 
 	/// <summary>
 	/// Sign out with <paramref name="authorization"/>: the sign-in it names as <c>Bearer</c> ends (204), anything else

@@ -1050,6 +1050,19 @@
           "type": "boolean",
           "description": "Whether the provider supports long prompt cache retention. Defaults are API-specific or auto-detected."
         },
+        "supportsTemperature": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "const": "effort-none"
+            }
+          ],
+          "description": "Whether the model accepts the temperature request field. When false, temperature is omitted. \"effort-none\" sends it only when the request sends reasoning effort none on the openai-completions, openai-responses, and azure-openai-responses APIs, and acts as false on other APIs.",
+          "default": true
+        },
         "vllmPriority": {
           "type": "number",
           "description": "vLLM scheduler priority sent as the top-level priority request field. Lower values are handled earlier and the server default is 0. Only meaningful with --scheduling-policy priority. Off by default and not set on the generated catalog."
@@ -1087,11 +1100,6 @@
         "supportsCacheControlOnTools": {
           "type": "boolean",
           "description": "Whether the provider supports Anthropic-style cache_control markers on tool definitions. When false, cache_control is omitted from tool parameters. Some Anthropic-compatible providers, such as Fireworks, do not support this field on tools and may reject or ignore it.",
-          "default": true
-        },
-        "supportsTemperature": {
-          "type": "boolean",
-          "description": "Whether the model accepts the Anthropic temperature request field. Claude Opus 4.7+ rejects non-default values.",
           "default": true
         },
         "forceAdaptiveThinking": {

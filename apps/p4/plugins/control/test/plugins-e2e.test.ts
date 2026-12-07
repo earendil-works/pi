@@ -1,4 +1,4 @@
-// `@earendil-works/p4-control.plugins` end to end (p4's real server, its built-in plugins a copy a case may edit, the
+// `p4.control.plugins` end to end (p4's real server, its built-in plugins a copy a case may edit, the
 // probe, the owner's client over `/chord`): what the owner sees from a cold boot (every plugin with its root, a
 // web-only one included, discovery's problems, no apply yet, the running hosts), a plugin file saved turning it
 // changed, a failing build recorded with Chord's located lines and kept failing and changed until a good apply, the
@@ -19,7 +19,7 @@ import {
 	ControlPlugins,
 	BACKGROUND_CONTEXT as context,
 	failingPlugins,
-	type PluginName,
+	type PluginPath,
 	pluginState,
 	type Reference,
 	type RunningHost,
@@ -73,7 +73,7 @@ async function serverWith(files: Readonly<Record<string, string>>) {
 	return { t: running, builtIn, userRoot: await realpath(userRoot) };
 }
 
-/** The owner's `@earendil-works/p4-control.plugins` on `t`, its lists followed as the Plugins tab follows them. */
+/** The owner's `p4.control.plugins` on `t`, its lists followed as the Plugins tab follows them. */
 async function ownersView(t: TestServer): Promise<Reference<typeof ControlPlugins>> {
 	const client = await t.client(await machineOwner(t, context), context);
 	const view = await client.get(ControlPlugins, {}, context);
@@ -98,7 +98,7 @@ async function saveAndApply(
 	userRoot: string,
 	file: string,
 	text: string,
-	plugin: PluginName,
+	plugin: PluginPath,
 ): Promise<{ readonly seq: number }> {
 	await writeFile(join(userRoot, file), text);
 	await until(view.marks, ({ dirty }) => dirty.includes(plugin), within(`${plugin} changed`, context));
@@ -114,14 +114,14 @@ const failingNow = (view: Reference<typeof ControlPlugins>) => failingPlugins(vi
 const isSession = (host: RunningHost, session: string) => host.kind === "session" && host.session === session;
 
 /** The sessions whose workers fail `plugin` now, sorted. */
-const failingIn = (view: Reference<typeof ControlPlugins>, plugin: PluginName) =>
+const failingIn = (view: Reference<typeof ControlPlugins>, plugin: PluginPath) =>
 	view.failures.value
 		.flatMap(({ host, failed }) =>
 			host.kind === "session" && failed.some((each) => each.plugin === plugin) ? [host.session] : [],
 		)
 		.sort();
 
-describe("@earendil-works/p4-control.plugins end to end", () => {
+describe("p4.control.plugins end to end", () => {
 	it(
 		"shows a cold boot, a saved plugin as changed, a failing build with its lines until a good apply, and the command's same record",
 		BUILDS,
@@ -141,7 +141,7 @@ describe("@earendil-works/p4-control.plugins end to end", () => {
 				view.plugins.value.find(({ plugin }) => plugin === "webonly"),
 				{ plugin: "webonly", root: userRoot, facets: ["web"] },
 			);
-			assert.ok(view.plugins.value.some(({ plugin }) => plugin === "@earendil-works/p4-control"));
+			assert.ok(view.plugins.value.some(({ plugin }) => plugin === "control"));
 			assert.ok(view.problems.value.some(({ path }) => path === join(userRoot, "junk")));
 			const before = view.lastApply.value;
 			assert.equal(before, null, "no apply yet");
@@ -150,7 +150,7 @@ describe("@earendil-works/p4-control.plugins end to end", () => {
 			await writeFile(join(userRoot, "broken.web.tsx"), "export const broken = ;\n");
 			await until(
 				view.marks,
-				({ dirty }) => dirty.includes(ids.plugin("broken")),
+				({ dirty }) => dirty.includes(ids.pluginPath("broken")),
 				within("broken changed", context),
 			);
 			const { seq } = await view.apply({}, context);
@@ -160,8 +160,12 @@ describe("@earendil-works/p4-control.plugins end to end", () => {
 			const lines = web?.kind === "reloaded" ? web.failed.find(({ plugin }) => plugin === "broken")?.lines : [];
 			assert.match(lines?.[0] ?? "", /^broken\.web\.tsx:1:\d+: /);
 			// A failed build stays dirty: failed, changed since.
-			await until(view.marks, ({ dirty }) => dirty.includes(ids.plugin("broken")), within("still dirty", context));
-			assert.deepEqual(pluginState(ids.plugin("broken"), view.marks.value, failingNow(view)), {
+			await until(
+				view.marks,
+				({ dirty }) => dirty.includes(ids.pluginPath("broken")),
+				within("still dirty", context),
+			);
+			assert.deepEqual(pluginState(ids.pluginPath("broken"), view.marks.value, failingNow(view)), {
 				kind: "failed",
 				changedSince: true,
 			});
@@ -175,12 +179,22 @@ describe("@earendil-works/p4-control.plugins end to end", () => {
 			assert.deepEqual(view.lastApply.value, record);
 
 			await writeFile(join(userRoot, "broken.web.tsx"), WEB_OK);
-			await until(view.marks, ({ dirty }) => dirty.includes(ids.plugin("broken")), within("fixed changed", context));
+			await until(
+				view.marks,
+				({ dirty }) => dirty.includes(ids.pluginPath("broken")),
+				within("fixed changed", context),
+			);
 			const fixed = await view.apply({}, context);
 			await until(view.lastApply, (last) => last?.seq === fixed.seq, within("the good record", context));
-			await until(view.marks, ({ dirty }) => !dirty.includes(ids.plugin("broken")), within("broken clean", context));
-			assert.equal(failingNow(view).has(ids.plugin("broken")), false);
-			assert.deepEqual(pluginState(ids.plugin("broken"), view.marks.value, failingNow(view)), { kind: "loaded" });
+			await until(
+				view.marks,
+				({ dirty }) => !dirty.includes(ids.pluginPath("broken")),
+				within("broken clean", context),
+			);
+			assert.equal(failingNow(view).has(ids.pluginPath("broken")), false);
+			assert.deepEqual(pluginState(ids.pluginPath("broken"), view.marks.value, failingNow(view)), {
+				kind: "loaded",
+			});
 		},
 	);
 
@@ -202,11 +216,11 @@ describe("@earendil-works/p4-control.plugins end to end", () => {
 			running = next;
 			const again = await ownersView(next);
 			assert.equal(again.lastApply.value?.seq, first.seq);
-			assert.ok(failingNow(again).has(ids.plugin("failing")));
+			assert.ok(failingNow(again).has(ids.pluginPath("failing")));
 			await writeFile(join(userRoot, "failing.server.ts"), WEB_OK);
 			await until(
 				again.marks,
-				({ dirty }) => dirty.includes(ids.plugin("failing")),
+				({ dirty }) => dirty.includes(ids.pluginPath("failing")),
 				within("failing changed", context),
 			);
 			const repaired = await again.apply({}, context);
@@ -217,7 +231,7 @@ describe("@earendil-works/p4-control.plugins end to end", () => {
 				(hosts) => hosts.find(({ host }) => host.kind === "server")?.failed.length === 0,
 				within("no start failure", context),
 			);
-			assert.equal(failingNow(again).has(ids.plugin("failing")), false);
+			assert.equal(failingNow(again).has(ids.pluginPath("failing")), false);
 		},
 	);
 
@@ -248,7 +262,7 @@ describe("@earendil-works/p4-control.plugins end to end", () => {
 		async () => {
 			const { t, userRoot } = await serverWith({ "sample.server.ts": WEB_OK });
 			const view = await ownersView(t);
-			const { seq } = await saveAndApply(view, userRoot, "sample.server.ts", SETUP_THROWS, ids.plugin("sample"));
+			const { seq } = await saveAndApply(view, userRoot, "sample.server.ts", SETUP_THROWS, ids.pluginPath("sample"));
 			assert.deepEqual([...failingNow(view)], ["sample"]);
 			await writeFile(join(userRoot, "sample.server.ts"), WEB_OK);
 			running = await t.restart(context);
@@ -268,11 +282,17 @@ describe("@earendil-works/p4-control.plugins end to end", () => {
 	it("keeps a facet that is still broken failing across an apply of another plugin", BUILDS, async () => {
 		const { t, userRoot } = await serverWith({ "sample.server.ts": WEB_OK, "other.server.ts": WEB_OK });
 		const view = await ownersView(t);
-		await saveAndApply(view, userRoot, "sample.server.ts", SETUP_THROWS, ids.plugin("sample"));
-		assert.equal(failingNow(view).has(ids.plugin("sample")), true);
-		await saveAndApply(view, userRoot, "other.server.ts", `${WEB_OK}export const edited = 1;\n`, ids.plugin("other"));
-		assert.equal(failingNow(view).has(ids.plugin("sample")), true, JSON.stringify(view.failures.value));
-		assert.equal(failingNow(view).has(ids.plugin("other")), false);
+		await saveAndApply(view, userRoot, "sample.server.ts", SETUP_THROWS, ids.pluginPath("sample"));
+		assert.equal(failingNow(view).has(ids.pluginPath("sample")), true);
+		await saveAndApply(
+			view,
+			userRoot,
+			"other.server.ts",
+			`${WEB_OK}export const edited = 1;\n`,
+			ids.pluginPath("other"),
+		);
+		assert.equal(failingNow(view).has(ids.pluginPath("sample")), true, JSON.stringify(view.failures.value));
+		assert.equal(failingNow(view).has(ids.pluginPath("other")), false);
 	});
 
 	it("counts a worker's failure no more once the session's next worker started with the repair", BUILDS, async () => {
@@ -283,12 +303,12 @@ describe("@earendil-works/p4-control.plugins end to end", () => {
 		const probe = await (await t.client(owner, context)).get(Probe, { session: ids.session("s1") }, context);
 		await until(
 			view.failures,
-			() => failingNow(view).has(ids.plugin("wfail")),
+			() => failingNow(view).has(ids.pluginPath("wfail")),
 			within("the worker's failure", context),
 		);
 		// The repair, the worker gone; the apply clears the crash, so the held session starts its next worker.
 		await writeFile(join(userRoot, "wfail.worker.ts"), WEB_OK);
-		await until(view.marks, ({ dirty }) => dirty.includes(ids.plugin("wfail")), within("wfail changed", context));
+		await until(view.marks, ({ dirty }) => dirty.includes(ids.pluginPath("wfail")), within("wfail changed", context));
 		await probe.crash(context).catch(() => {});
 		await until(view.failures, (hosts) => !hosts.some(({ host }) => isSession(host, "s1")), within("gone", context));
 		await view.apply({}, context);
@@ -308,12 +328,12 @@ describe("@earendil-works/p4-control.plugins end to end", () => {
 		});
 		const view = await ownersView(t);
 		const owner = await machineOwner(t, context);
-		assert.ok(failingNow(view).has(ids.plugin("base-broken")));
+		assert.ok(failingNow(view).has(ids.pluginPath("base-broken")));
 		await letIn(t.host, ids.session("server"), owner, context);
 		await (await t.client(owner, context)).get(Probe, { session: ids.session("server") }, context);
 		await until(
 			view.failures,
-			() => failingIn(view, ids.plugin("worker-broken")).includes(ids.session("server")),
+			() => failingIn(view, ids.pluginPath("worker-broken")).includes(ids.session("server")),
 			within("the worker's start", context),
 		);
 		const base = view.failures.value.find(({ host }) => host.kind === "server");
@@ -343,20 +363,20 @@ describe("@earendil-works/p4-control.plugins end to end", () => {
 				await resume.promise;
 				return actual;
 			};
-			const applying = saveAndApply(view, userRoot, "fresh.worker.ts", SETUP_THROWS, ids.plugin("fresh"));
+			const applying = saveAndApply(view, userRoot, "fresh.worker.ts", SETUP_THROWS, ids.pluginPath("fresh"));
 			try {
 				await enumerated.promise;
 				await (await t.client(owner, context)).get(Probe, { session: ids.session("s1") }, context);
 				await until(
 					view.failures,
-					() => failingIn(view, ids.plugin("fresh")).includes(ids.session("s1")),
+					() => failingIn(view, ids.pluginPath("fresh")).includes(ids.session("s1")),
 					within("its start", context),
 				);
 			} finally {
 				resume.resolve();
 			}
 			await applying;
-			assert.equal(view.marks.value.dirty.includes(ids.plugin("fresh")), false);
+			assert.equal(view.marks.value.dirty.includes(ids.pluginPath("fresh")), false);
 			assert.deepEqual([...failingNow(view)], ["fresh"]);
 		},
 	);
@@ -380,19 +400,19 @@ export default defineFacet(() => {
 	if (process.pid !== ${first!.pid.value}) throw new Error("resource unavailable");
 });
 `;
-			await saveAndApply(view, userRoot, "conditional.worker.ts", revisionA, ids.plugin("conditional"));
-			assert.deepEqual(failingIn(view, ids.plugin("conditional")), ["s2"]);
+			await saveAndApply(view, userRoot, "conditional.worker.ts", revisionA, ids.pluginPath("conditional"));
+			assert.deepEqual(failingIn(view, ids.pluginPath("conditional")), ["s2"]);
 			// Revision B fails on both (each keeps A); restoring A ships to s2 only: s1 runs A already.
-			await saveAndApply(view, userRoot, "conditional.worker.ts", SETUP_THROWS, ids.plugin("conditional"));
-			assert.deepEqual(failingIn(view, ids.plugin("conditional")), ["s1", "s2"]);
-			await saveAndApply(view, userRoot, "conditional.worker.ts", revisionA, ids.plugin("conditional"));
+			await saveAndApply(view, userRoot, "conditional.worker.ts", SETUP_THROWS, ids.pluginPath("conditional"));
+			assert.deepEqual(failingIn(view, ids.pluginPath("conditional")), ["s1", "s2"]);
+			await saveAndApply(view, userRoot, "conditional.worker.ts", revisionA, ids.pluginPath("conditional"));
 			const workers = view.lastApply.value?.steps.find(({ name }) => name === "workers")?.hosts;
 			assert.deepEqual(
 				workers?.map(({ host }) => host),
 				["s2"],
 			);
-			assert.ok(view.marks.value.dirty.includes(ids.plugin("conditional")));
-			assert.deepEqual(failingIn(view, ids.plugin("conditional")), ["s2"]);
+			assert.ok(view.marks.value.dirty.includes(ids.pluginPath("conditional")));
+			assert.deepEqual(failingIn(view, ids.pluginPath("conditional")), ["s2"]);
 		},
 	);
 
@@ -409,7 +429,7 @@ export default defineFacet(() => {
 			const before = probe.pid.value;
 			await until(
 				view.failures,
-				() => failingIn(view, ids.plugin("gone")).includes(ids.session("s1")),
+				() => failingIn(view, ids.pluginPath("gone")).includes(ids.session("s1")),
 				within("its start", context),
 			);
 			const runner = (await t.host.registry(WorkerRunners, context)).value!;
@@ -438,7 +458,7 @@ export default defineFacet(() => {
 				// It started on the current set, `gone` still in it.
 				await until(
 					view.failures,
-					() => failingIn(view, ids.plugin("gone")).includes(ids.session("s1")),
+					() => failingIn(view, ids.pluginPath("gone")).includes(ids.session("s1")),
 					within("its start", context),
 				);
 			} finally {
@@ -451,7 +471,7 @@ export default defineFacet(() => {
 				[],
 				"the workers step skipped it",
 			);
-			assert.deepEqual(failingIn(view, ids.plugin("gone")), []);
+			assert.deepEqual(failingIn(view, ids.pluginPath("gone")), []);
 		},
 	);
 
@@ -484,7 +504,7 @@ export default defineFacet(() => {
 	if (!${JSON.stringify(pids)}.includes(process.pid)) throw new Error("new process declines");
 });
 `;
-			const applying = saveAndApply(view, userRoot, "fresh.worker.ts", declines, ids.plugin("fresh"));
+			const applying = saveAndApply(view, userRoot, "fresh.worker.ts", declines, ids.pluginPath("fresh"));
 			try {
 				await enumerated.promise;
 				await web!.crash(context).catch(() => {});
@@ -503,7 +523,7 @@ export default defineFacet(() => {
 				await until(server!.pid, (pid) => pid !== pids[0], within("its next worker", context));
 				await until(
 					view.failures,
-					() => failingIn(view, ids.plugin("fresh")).includes(ids.session("server")),
+					() => failingIn(view, ids.pluginPath("fresh")).includes(ids.session("server")),
 					within("its start", context),
 				);
 			} finally {
@@ -531,23 +551,23 @@ export default defineFacet(() => {
 		const [first, second] = await Promise.all(
 			[ids.session("s1"), ids.session("s2")].map((session) => client.get(Probe, { session }, context)),
 		);
-		await saveAndApply(view, userRoot, "mixed.worker.ts", SETUP_THROWS, ids.plugin("mixed"));
-		assert.deepEqual(failingIn(view, ids.plugin("mixed")), ["s1", "s2"]);
+		await saveAndApply(view, userRoot, "mixed.worker.ts", SETUP_THROWS, ids.pluginPath("mixed"));
+		assert.deepEqual(failingIn(view, ids.pluginPath("mixed")), ["s1", "s2"]);
 		await first!.crash(context).catch(() => {});
 		await until(
 			view.failures,
 			(hosts) => !hosts.some(({ host }) => isSession(host, "s1")),
 			within("s1 gone", context),
 		);
-		assert.deepEqual(failingIn(view, ids.plugin("mixed")), ["s2"]);
-		await saveAndApply(view, userRoot, "mixed.worker.ts", WEB_OK, ids.plugin("mixed"));
+		assert.deepEqual(failingIn(view, ids.pluginPath("mixed")), ["s2"]);
+		await saveAndApply(view, userRoot, "mixed.worker.ts", WEB_OK, ids.pluginPath("mixed"));
 		await until(
 			view.failures,
 			(hosts) =>
 				["s1", "s2"].every((s) => hosts.some(({ host, failed }) => isSession(host, s) && failed.length === 0)),
 			within("both workers clean", context),
 		);
-		assert.deepEqual(failingIn(view, ids.plugin("mixed")), []);
+		assert.deepEqual(failingIn(view, ids.pluginPath("mixed")), []);
 		assert.ok(second!.pid.value > 0);
 	});
 
@@ -561,7 +581,7 @@ export default defineFacet(() => {
 			await writeFile(file, `${await readFile(file, "utf8")}\nexport const EDITED = 1;\n`);
 			await until(
 				view.marks,
-				({ dirty }) => dirty.includes(ids.plugin("@earendil-works/p4-control")),
+				({ dirty }) => dirty.includes(ids.pluginPath("control")),
 				within("control changed", context),
 			);
 			// The call runs on the object the apply restarts: its answer may be lost; the record is the base's.
@@ -577,7 +597,7 @@ export default defineFacet(() => {
 			const cut = (error: (typeof t.errors)[number]) =>
 				error.kind === "host" &&
 				error.error.kind === "drain_timeout" &&
-				error.error.object === "@earendil-works/p4-control.plugins";
+				error.error.object === "p4.control.plugins";
 			assert.deepEqual(
 				t.errors.filter((error) => !cut(error)),
 				[],
@@ -608,7 +628,7 @@ describe("each host's reports are complete", () => {
 				userRoot,
 				"other.server.ts",
 				`${WEB_OK}export const edited = 1;\n`,
-				ids.plugin("other"),
+				ids.pluginPath("other"),
 			);
 			assert.deepEqual(failedIn(view, "server", "server"), ["sbroken"]);
 		},
@@ -620,7 +640,7 @@ describe("each host's reports are complete", () => {
 		async () => {
 			const { t, userRoot } = await serverWith({ "sbroken.server.ts": WEB_OK });
 			const view = await ownersView(t);
-			await saveAndApply(view, userRoot, "sbroken.server.ts", SETUP_THROWS, ids.plugin("sbroken"));
+			await saveAndApply(view, userRoot, "sbroken.server.ts", SETUP_THROWS, ids.pluginPath("sbroken"));
 			assert.deepEqual(failedIn(view, "server", "server"), ["sbroken"]);
 			const { seq } = await view.apply({}, context);
 			await until(view.lastApply, (last) => last?.seq === seq, within("the second record", context));
@@ -639,7 +659,7 @@ describe("each host's reports are complete", () => {
 			userRoot,
 			"wother.worker.ts",
 			`${WEB_OK}export const edited = 1;\n`,
-			ids.plugin("wother"),
+			ids.pluginPath("wother"),
 		);
 		assert.deepEqual(failedIn(view, "workers", "s1"), ["wbroken"]);
 	});
@@ -647,7 +667,7 @@ describe("each host's reports are complete", () => {
 	it("lists every failed web build in each publication, also when nothing changed", BUILDS, async () => {
 		const { t, userRoot } = await serverWith({ "wb.web.tsx": WEB_OK });
 		const view = await ownersView(t);
-		await saveAndApply(view, userRoot, "wb.web.tsx", "export const broken = ;\n", ids.plugin("wb"));
+		await saveAndApply(view, userRoot, "wb.web.tsx", "export const broken = ;\n", ids.pluginPath("wb"));
 		assert.deepEqual(failedIn(view, "web", "web"), ["wb"]);
 		const { seq } = await view.apply({}, context);
 		await until(view.lastApply, (last) => last?.seq === seq, within("the second record", context));

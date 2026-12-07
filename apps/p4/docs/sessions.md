@@ -9,19 +9,19 @@ server and worker side.
 | --- | --- | --- |
 | server | `session.ts` the workspace kind; `agent-thing.ts` the agent thing over `store.ts`/`tables.ts`; `session-access.ts` (`SessionAccess`); `own-agent.ts` (the worker's object); `facts.ts` (row facts); `start-pass.ts`, `sweep.ts`; `defaults.ts` | – |
 | worker | `holding.ts` (what the agent holds), `settings.ts` (what it follows), `reporter.ts` (what it reports), `start.ts`; `agent-conversation.ts`: `AgentConversation`, one follow per conversation | – |
-| page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `toolCard`, `entryRenderer`; the view `@earendil-works/p4-transcript.session` |
+| page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `toolCard`, `entryRenderer`; the view `p4.transcript.session` |
 
 The shared names come through `/v1`: `SessionWorkspace`, `AgentKind`, `ReadAt`, `SessionSummary`, `AgentConversation`,
 `MAIN_CONVERSATION`, `conversationKey`; server code gets `SessionStart` from `/v1/server`.
 
 ### The session workspace
 
-`@earendil-works/p4-sessions.session` is a leaf workspace with `agent: true`: the things layer puts the party "this
+`p4.sessions.session` is a leaf workspace with `agent: true`: the things layer puts the party "this
 session's agent" into it in its make commit, so the agent holds the session's providers, tools and machines from the
 start. Its `making` resolves the input and names the agent thing as its **fixed thing**, made in the same commit
 (`sessions/session.ts:15-42`).
 
-- **A field the form leaves out** comes from the nearest session defaults (`@earendil-works/p4-sessions.defaults`),
+- **A field the form leaves out** comes from the nearest session defaults (`p4.sessions.defaults`),
   read as the server. An explicit `null` stays `null`: `location: null` means a folder of its own, never "inherit".
 - **`requires`** is checked again just before the commit: a model the new session's agents are offered there, and the
   maker's Use (an agent's Work) on the start machine.
@@ -31,7 +31,7 @@ start. Its `making` resolves the input and names the agent thing as its **fixed 
 
 ### The agent thing
 
-`@earendil-works/p4-sessions.agent` (`AgentKind`), one per session, `makers: "plugin"`, `workspaces: "one"`. Its
+`p4.sessions.agent` (`AgentKind`), one per session, `makers: "plugin"`, `workspaces: "one"`. Its
 ticks are the per-session rights over the agents:
 
 | Tick | For | Gives |
@@ -105,7 +105,7 @@ starts a worker.
 
 ### The transcript
 
-**`AgentConversation { session, conversation }`** (`@earendil-works/p4-sessions.agent-conversation`) on the worker,
+**`AgentConversation { session, conversation }`** (`p4.sessions.agent-conversation`) on the worker,
 served by the sessions plugin and drawn by the transcript plugin: `view` (Durable's conversation view, images as
 references), `entries(query)` (earlier pages, at most 100), `image(ref)` (bytes), `submit({ text, requestId })`,
 `abort()`. One local object per conversation follows Durable's view once, however many people read it.
@@ -139,15 +139,15 @@ A request id is its sender's own: a retry with the same id sends once. The serve
 hold worker objects (the route and `admitBySessionAccess` admit them; the start pass holds `SessionStart`), but an input has an
 author, so `submit` refuses them; agents' inputs go through `SessionHarness.submit` with an author of their own.
 
-**Who sent an input:** the feed records the admitted person as the input's author: Durable's entry
-`@earendil-works/p4-harness.input` (`INPUT_ENTRY`) with `{ author }` (`InputAuthor`: a person, another session's agent, a subagent), and the model's user message starts
-with a sender block the harness writes. Read the author with `inputAuthor(entry)` and the words with `saidParts`
-(`/v1`), never by parsing text. The transcript places `SenderLine` on anyone else's message and names the reader's
-own "You".
+**Who sent an input:** the feed records the admitted person as the input's author: Durable's entry `p4.harness.input`
+(`INPUT_ENTRY`) with `{ author }` (`InputAuthor`: a person, another session's agent, a subagent), and the model's user
+message starts with a sender block the harness writes. Read the author with `inputAuthor(entry)` and the words with
+`saidParts` (`/v1`), never by parsing text. The transcript places `SenderLine` on anyone else's message and names the
+reader's own "You".
 
 ### Read marks
 
-`ReadAt` (`@earendil-works/p4-sessions.read-at`) is a mark per person and session: the newest answer's time they
+`ReadAt` (`p4.sessions.read-at`) is a mark per person and session: the newest answer's time they
 have seen, an answer's time being its assistant message's `timestamp` (`entry.model[0].timestamp`), the clock of the
 summary's `answeredAt`. It only rises. The session is unread while `answeredAt` is above the mark (`unread(ReadAt, ...)` in a Selection,
 `markOf(row)` on the page); a row with no stored mark is never unread.

@@ -36,18 +36,18 @@ import { AgentStore } from "../store.ts";
 
 /** The environments plugin and a second machine kind (`test.box`): This device in Pi, boxes people make. */
 export const WITH_MACHINES: readonly PluginFacet<P4Principal>[] = [
-	{ name: "@earendil-works/p4-environments", facet: environmentsServer },
+	{ name: "p4.environments", facet: environmentsServer },
 	BOXES,
 ];
 
 /** The providers plugin and the test model provider (`testModelProvider`): models a session's agents are offered. */
 export const WITH_MODELS: readonly PluginFacet<P4Principal>[] = [
-	{ name: "@earendil-works/p4-providers", facet: providersServer },
-	{ name: "p4-test-model-provider", facet: fauxServer },
+	{ name: "p4.providers", facet: providersServer },
+	{ name: "p4.test-model-provider", facet: fauxServer },
 ];
 
 /** The sessions plugin's name. */
-export const SESSIONS = "@earendil-works/p4-sessions";
+export const SESSIONS = "p4.sessions";
 
 /** The sessions plugin's root. */
 const ROOT = fileURLToPath(new URL("../", import.meta.url));

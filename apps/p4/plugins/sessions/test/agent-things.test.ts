@@ -32,16 +32,16 @@ describe("AgentThings", () => {
 					within("the device", ctx),
 				);
 				const device = local.find(({ kind }) => kind === Local.name)!;
-				const defaults = local.find(({ kind }) => kind === "@earendil-works/p4-sessions.defaults")!;
+				const defaults = local.find(({ kind }) => kind === "p4.sessions.defaults")!;
 				// Pi's (depth 1, by id), then the session's own agent thing (depth 0).
 				assert.deepEqual(
 					local.map(({ thing, kind, implements: face, depth }) => [thing, kind, face, depth]),
 					[
 						...[
 							[device.thing, Local.name, Device.name, 1],
-							[defaults.thing, "@earendil-works/p4-sessions.defaults", "", 1],
+							[defaults.thing, "p4.sessions.defaults", "", 1],
 						].sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
-						[agent, "@earendil-works/p4-sessions.agent", "", 0],
+						[agent, "p4.sessions.agent", "", 0],
 					],
 				);
 				await s.n.tick(s.n.pi, device.thing, { kind: "agent", session }, "work", false);

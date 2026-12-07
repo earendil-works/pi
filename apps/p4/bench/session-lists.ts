@@ -43,10 +43,7 @@ const PASSES = 10_000;
 
 const s = await sessionsServer(context, [LISTS], "none");
 const plain = (parent: WorkspaceId, name: string) =>
-	s.n.things.makeWorkspace(
-		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
-		context,
-	);
+	s.n.things.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 const team = await plain(s.n.pi, "Team");
 const persons: P4Principal[] = [];
 for (let i = 0; i < PERSONS; i++) persons.push(await s.n.person(`p${i}`, team));

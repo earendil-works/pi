@@ -32,12 +32,19 @@ in [base.md](base.md). What a test may import:
 | a kind on the server | `kindServer(plugin, Kind, ctx)` (`plugins/things/test/kind-server.ts`) | the kind's server facet beside the things plugin's, counted, on SQLite | built-in |
 | the things layer | `world(ctx, facets)` (`plugins/things/test/world.ts`) | the things store and the World | built-in |
 | a harness part in a conversation | `testHarness(server, { plugins }, ctx)` on a `testServer` | the session's worker in the test's process, linked to the server: the plugins' worker facets as the server ships them, the sessions plugin's holding (`held`), Durable with code mode; a fixture's settings and a faux model the test drives (`respond`) and reads (`results`, `sections`: what the model received); `reload`, `restart`, `close` | `/v1/testing` |
-| the harness runtime | `harnessWorld(ctx)` (`plugins/harness/test/world.ts`) | a worker host with stand-in `HeldThing`s and settings the test sets | built-in plugins' tests (harness, sessions, environments, tools) |
+| the harness runtime | `harnessWorld(ctx)` (`plugins/harness/test/world.ts`) | a worker host with stand-in `HeldThing`s and settings the test sets | built-in plugins' tests (harness, sessions, environments, tools, prompt) |
 | end to end | `testServer({ plugins }, ctx)`; for a kind, `kindE2E(ctx)` (`plugins/things/test/kind-e2e.ts`) | the real server in-process, real workers, `apply`, `restart`, `client`, `token` | `/v1/testing`; `kindE2E` built-in |
 | the page | `openPage({ plugins, as, viewport, colorScheme }, ctx)` | a `testServer` plus headless Chromium, signed in through the real sign-in | `/v1/testing` |
 
 Never pass a built-in's folder in `plugins` too: discovery refuses it as a duplicate
-(`packages/chord/src/node/plugins/discover.ts:296-298`).
+(`packages/chord/src/node/plugins/discover.ts:348-350`).
+
+**Plugins under test** are repositories: each directory in `plugins` is linked into a root of their own, so one with
+`chord.plugins` loads every plugin it lists, one without loads as one plugin (its facets at its top or in `src/`), and
+the Plugins tab and `server.plugins` name each by its folder's path there (`polls`, `acme-suite/stats`;
+`ids.pluginPath("polls")` in a test). `leaveOut` names built-in folders (`["notes"]`); with it the built-in root is
+replaced by a root of links, one per kept folder, each a repository of its own (the built-ins' `package.json` stays
+behind: they have no dependencies), and relative imports between them resolve as in `apps/p4/plugins/`.
 
 **People in a test.** On `testServer` or `openPage`, `person(server, { name, in? }, ctx)` (`/v1/testing`) makes a
 person, put into each workspace of `in` as the owner would by hand, and `owner(server, ctx)` names the machine's owner;
@@ -51,7 +58,7 @@ removals).
 | --- | --- | --- |
 | `until(member, done, ctx)` | `/v1` | waits until a watchable passes `done` (not after a call on the same reference) |
 | `person(server, { name, in? }, ctx)`, `owner(server, ctx)` | `/v1/testing` | a new person put into `in`'s workspaces; the machine's owner (`test/test-people.test.ts`) |
-| `ids.workspace("w1")`, `ids.session`, `ids.thing("t1")`, `ids.thing("n1", NotesKind)`, `ids.person`, `ids.group`, `ids.kind`, `ids.epochMs`, `ids.view`, `ids.folder`, `ids.conversation`, `ids.model`, `ids.entry`, `ids.plugin`, `ids.signIn` | `/v1/testing` | a test's ids, typed as the code's (types only: each answers its text; `test/ids.test.ts`) |
+| `ids.workspace("w1")`, `ids.session`, `ids.thing("t1")`, `ids.thing("n1", NotesKind)`, `ids.person`, `ids.group`, `ids.kind`, `ids.epochMs`, `ids.view`, `ids.folder`, `ids.conversation`, `ids.model`, `ids.entry`, `ids.plugin` (a declared plugin name), `ids.pluginPath` (Chord's name of a plugin), `ids.signIn` | `/v1/testing` | a test's ids, typed as the code's (types only: each answers its text; `test/ids.test.ts`) |
 | `within("what", ctx)`, `eventually(probe, done)`, `collected(refs)` | `test/until.ts` | names a wait; polls what no watchable shows; GC check |
 | `person`, `workspace`, `thingIn`, `tick`, `holding`, `granted`, `holders`, `count`, `reload`, `giving` | `plugins/things/test/kind-server.ts:46-87` | a kind's setup, each with its doc comment |
 | `runTool`, `toolNames`, `refused(promise, code?, key?)` | `kind-server.ts:261-284` | a part's tools; a refusal's code and message key |
@@ -94,7 +101,7 @@ plugin makes its ids where they come in (the page's address, a command's text), 
 5. **Reload** every facet you touch while in use (a list open, a worker held): nothing lost, no error.
 6. **Query plans.** Every named query has a plan test ("A kind's tests").
 7. **Counted work.** Pin `count("chord.query.runs")` per common action: a shared live query runs once however many hold
-   it, nothing runs for what did not change. The World's counters (`@earendil-works/p4-things.world-*`) show a cost that
+   it, nothing runs for what did not change. The World's counters (`p4.things.world-*`) show a cost that
    grows with the tree, not the change.
 8. **GC.** Every cache is a `WeakMap` keyed by its owner, with no module-level strong caches (they keep old code alive
    after a reload). Drop the owner and assert `await collected([ref])`.
@@ -145,22 +152,23 @@ afterEach(() => n.close());
   the runtime (the part called again as the holding changes, a reload, a restart) with stand-in `HeldThing`s only,
   so a section that reads a reference's values can't render there.
 - **The part with an agent** (any plugin): `testHarness(t, { plugins: [ROOT] }, ctx)` on `testServer({ plugins: [ROOT,
-  TEST_MODEL_PROVIDER] })`. The agent works in `h.workspace`, a plain workspace below Pi made for it: not a session
-  workspace, so no session row exists and the server starts no worker of its own. Its session id is that workspace's, as
-  a session's is, because the sessions plugin's holding holds the agent's things where the session's id names its
-  workspace; `src/api/v1/test-harness.ts` is the one place a plain workspace's id becomes a session's (`sessionOf`). A
-  thing made there is held by its kind's `defaultTicks.agents` a moment after the make: `await h.held(thing, until,
-  ctx)` waits for its held entry (`until` reads it: `(held) => !held.granted.has("write")` after a withhold). Then
-  `h.respond([...])` with pi-ai's faux steps (`fauxToolCall("codemode", { code })` runs a script; a direct tool is the
-  model's own tool call) and `h.ask(text, ctx)` (the settled submission's record). `h.results()` and `h.sections()` read
-  the main conversation's latest request as the model received it (after the plugins' `beforeRequest` hooks): its tool
-  results, its prompt sections as sent (`<key>…</key>`). A grant changed on the server reruns the part. `h.restart`
-  stops the worker and starts the next on its store (Durable resumes; a restart asked while one runs joins it); `ask`
-  sends under a fresh request id and waits on the current worker, so for work under way across a restart submit with
-  `(await h.harness(ctx)).submit(...)` and wait in the next worker (`durable.submission(id, ctx)`). After an edit,
-  `t.apply`, then `h.reload` ships the new worker facet. `close` is for good: a restart after it is refused, and it
-  waits for a restart under way. A failed or cancelled `testHarness` leaves no worker and no directory. Teardown closes
-  the harness, then the server in a `finally` (`docs/recipes/rc-tally/test/harness.test.ts`,
+  TEST_MODEL_PROVIDER] })`; `ROOT` a plugin's folder or a repository of several (every plugin of it the server loads, at
+  the start, a reload and a restart). The agent works in `h.workspace`, a plain workspace below Pi made for it: not a
+  session workspace, so no session row exists and the server starts no worker of its own. Its session id is that
+  workspace's, as a session's is, because the sessions plugin's holding holds the agent's things where the session's id
+  names its workspace; `src/api/v1/test-harness.ts` is the one place a plain workspace's id becomes a session's
+  (`sessionOf`). A thing made there is held by its kind's `defaultTicks.agents` a moment after the make: `await
+  h.held(thing, until, ctx)` waits for its held entry (`until` reads it: `(held) => !held.granted.has("write")` after a
+  withhold). Then `h.respond([...])` with pi-ai's faux steps (`fauxToolCall("codemode", { code })` runs a script; a
+  direct tool is the model's own tool call) and `h.ask(text, ctx)` (the settled submission's record). `h.results()` and
+  `h.sections()` read the main conversation's latest request as the model received it (after the plugins'
+  `beforeRequest` hooks): its tool results, its prompt sections as sent (`<key>…</key>`). A grant changed on the server
+  reruns the part. `h.restart` stops the worker and starts the next on its store (Durable resumes; a restart asked while
+  one runs joins it); `ask` sends under a fresh request id and waits on the current worker, so for work under way across
+  a restart submit with `(await h.harness(ctx)).submit(...)` and wait in the next worker (`durable.submission(id,
+  ctx)`). After an edit, `t.apply`, then `h.reload` ships the new worker facet. `close` is for good: a restart after it
+  is refused, and it waits for a restart under way. A failed or cancelled `testHarness` leaves no worker and no
+  directory. Teardown closes the harness, then the server in a `finally` (`docs/recipes/rc-tally/test/harness.test.ts`,
   `test/test-harness.test.ts`). The settings are a fixture with no location: a part needing an environment (`env`) isn't
   covered.
 - **Plans:** `assertPlans` checks that every statement reads its own table by the named index (a search, or an
@@ -206,7 +214,7 @@ afterEach(() => n.close());
 - **The first wave:** open the workspace's
   `/settings` (on a phone, click `[data-things-section-toggle="what"]`), `gateFrames(page, "")` to hold back every
   frame, click the row (`[data-things-open="<id>"]`), then `eventually(() => heldFrames(page), …)` until it holds
-  `@earendil-works/p4-things.locate` and the thing's hold, sent before any answer (`gatedFrames` returns too early);
+  `p4.things.locate` and the thing's hold, sent before any answer (`gatedFrames` returns too early);
   release; assert `sentFrames` has no `follow` for those hold ids.
 - **An app from the switcher:** `openPage` with `plugins: []` for a built-in app, its rows made in `as(server, ctx)`;
   open `/me`; click `[data-switcher]` (desktop) or `[data-place]` (phone), then `[data-switcher-root="<id>"]` (also
@@ -217,10 +225,11 @@ afterEach(() => n.close());
   chosen times come from `test/plugins/transcript-answer`. Test A → B → A: going to a session the page doesn't hold
   remounts anyway, so a missing key shows only on the way back to a still-held one (`:249-262`).
 - **An apply while open:** a new plugin goes into `server.userRoot`; the next `apply` loads it (no dirty mark comes:
-  `plugins/chrome/test/plugins-chip.test.ts:46-49`). A built-in: copy it into one root with every built-in it imports
-  by path (transcript imports `things/`: alone it fails to build), `leaveOut` the originals and pass the copies in
-  `plugins` (`plugins/notes/test/notes-view.test.ts:95-114`), or `testServer({ builtIn })` on a copy of `plugins/`
-  (`kindE2E`). Edit, wait for its dirty mark in `server.plugins`, `apply(ctx)`, check each step's `failed`
+  `plugins/chrome/test/plugins-chip.test.ts:46-49`). A built-in: copy it into one root with every built-in it imports by
+  path (transcript imports `things/`: alone it fails to build), `leaveOut` the originals and pass the copies in
+  `plugins` (`plugins/notes/test/notes-view.test.ts:95-114`; each copy passed is a repository of its own in the tested
+  root, and a relative import between them resolves as between the built-ins), or `testServer({ builtIn })` on a copy of
+  `plugins/` (`kindE2E`). Edit, wait for its dirty mark in `server.plugins`, `apply(ctx)`, check each step's `failed`
   (`plugins/control/test/plugins-e2e.test.ts:144`).
 
 ## Footguns

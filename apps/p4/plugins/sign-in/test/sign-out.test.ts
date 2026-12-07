@@ -329,7 +329,7 @@ describe("signing out on p4's server", () => {
 					return route === undefined || route === "bad_path" ? undefined : route.handler;
 				};
 				const before = handlerOf((await e.t.host.registry(Http, context)).value);
-				await e.reload("sign-in", SIGN_IN.name);
+				await e.reload("sign-in");
 				// The rebuilt plugin's route is contributed once its old object closed, after the apply.
 				const router = await until(
 					await e.t.host.registry(Http, context),

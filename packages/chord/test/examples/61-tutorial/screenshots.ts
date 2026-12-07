@@ -92,7 +92,7 @@ try {
 	const typed = await browser.evaluate<string>("document.querySelector('.lists-panel input').value");
 	const file = join(root, "lists", "web.ts");
 	await writeFile(file, (await readFile(file, "utf8")).replace(BEFORE, AFTER));
-	while (!app.plugins.state.value.dirty.includes("@todo/lists")) await new Promise((done) => setTimeout(done, 10));
+	while (!app.plugins.state.value.dirty.includes("lists")) await new Promise((done) => setTimeout(done, 10));
 	await app.applyChanges(context);
 	await browser.wait("document.querySelector('.lists-open') !== null");
 	await browser.evaluate("document.querySelector('.lists-panel input').focus()");

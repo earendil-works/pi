@@ -4,7 +4,7 @@
 // on that socket (the control plugin's `apply`, an unknown command, a command while it starts), a failed plugin of the
 // user's root reported, the runner it uses (the one runner, a second reported and not used, the wraps composed over it
 // once) and the route's start of a worker (while no runner is contributed; a refused start told on the runner's own
-// object).
+// object). A page with no sign-in's scripts follow an apply (the rest: `test/signed-out-page-scripts.test.ts`).
 
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -27,19 +27,19 @@ import {
 	WorkerRunnerWraps,
 } from "@earendil-works/p4/v1/server";
 import { ids, testServer } from "@earendil-works/p4/v1/testing";
-import { PLUGINS, WORKER } from "../src/install.ts";
+import { PLUGINS } from "../src/install.ts";
 import { exchange, serverSocket } from "../src/local-socket.ts";
+import { type RunningServer, serverCoreFacet, startWorker, usedRunner } from "../src/server.ts";
 import {
-	type RunningServer,
-	SERVER_MODULE,
-	type ServerEnd,
-	type ServerError,
-	serverCoreFacet,
-	startServer,
-	startWorker,
-	usedRunner,
-} from "../src/server.ts";
-import { ANN, constantContract, constantPlugin } from "./support.ts";
+	ANN,
+	constantContract,
+	constantPlugin,
+	type Facets,
+	held,
+	pageHtml,
+	scriptPlugin,
+	starting,
+} from "./support.ts";
 import { collected, eventually, within } from "./until.ts";
 
 /** A host with the base's facet and one plugin per entry of `plugins`, each contributing what its facet does. */
@@ -131,50 +131,6 @@ async function answerOf(path: string, request: unknown, ms?: number): Promise<un
 	return reply.kind === "answered" ? reply.answer : undefined;
 }
 
-/** Facets of the server's own, loaded with its plugins. */
-type Facets = readonly { name: string; facet: ReturnType<typeof defineFacet> }[];
-
-/**
- * A server starting on a new data directory with the built-in plugins (`builtIn`: p4's own, or a copy a case edits),
- * `facets`, and the data directory's user root (`plugins`, not required) holding `plugins`' files; what its `onStop`
- * and `onError` heard.
- */
-async function starting(
-	t: TestContext,
-	facets: Facets = [],
-	plugins: Readonly<Record<string, string>> = {},
-	builtIn = PLUGINS,
-) {
-	const dataDir = await mkdtemp(join(tmpdir(), "p4-server-"));
-	const root = join(dataDir, "plugins");
-	await mkdir(root, { recursive: true });
-	for (const [file, source] of Object.entries(plugins)) await writeFile(join(root, file), source);
-	const ends: ServerEnd[] = [];
-	const errors: ServerError[] = [];
-	const started = startServer(
-		{
-			dataDir,
-			roots: [
-				{ path: builtIn, required: true },
-				{ path: root, required: false },
-			],
-			bases: { kind: "recorded", bootstrap: SERVER_MODULE },
-			port: 0,
-			version: "test",
-			worker: WORKER,
-			facets,
-			onStop: (end) => void ends.push(end),
-			onError: (error) => void errors.push(error),
-		},
-		context,
-	);
-	t.after(async () => {
-		await (await started.catch(() => undefined))?.close(context);
-		await rm(dataDir, { recursive: true, force: true });
-	});
-	return { started, dataDir, ends, errors };
-}
-
 /** `starting`, once the server runs. */
 async function server(
 	t: TestContext,
@@ -206,7 +162,7 @@ async function replaceRunner(running: RunningServer, builtIn: string, old: Worke
 	await writeFile(file, (await readFile(file, "utf8")).replace("runner: closed", "runner: closed now"));
 	await until(
 		running.plugins,
-		(marks) => marks.dirty.includes("@earendil-works/p4-runner"),
+		(marks) => marks.dirty.includes(ids.pluginPath("runner")),
 		within("the runner's edit marked", context),
 	);
 	assert.equal((await running.runtime.apply(context)).stopped, undefined);
@@ -340,19 +296,7 @@ describe("the server", () => {
 	it("answers a command while its plugins load with `starting`, and runs it once they did", async (t) => {
 		const entered = Promise.withResolvers<void>();
 		const gate = Promise.withResolvers<void>();
-		const gated = defineFacet((host) =>
-			contribute(host, "test.gated", (self) => {
-				self.open(
-					async () => {
-						entered.resolve();
-						await gate.promise;
-						return null;
-					},
-					() => {},
-				);
-			}),
-		);
-		const { started, dataDir, ends } = await starting(t, [{ name: "test.gated", facet: gated }]);
+		const { started, dataDir, ends } = await starting(t, [{ name: "test.gated", facet: held(entered, gate) }]);
 		const stop = { kind: "command", name: "stop" };
 		try {
 			await entered.promise;
@@ -881,7 +825,7 @@ describe("the runner the server uses", () => {
 		);
 		assert.equal(conflicts.length, 1);
 		assert.equal(conflicts[0]?.registry, WorkerRunners.name);
-		assert.deepEqual(conflicts[0]?.plugins, ["@earendil-works/p4-runner", "test.runner"]);
+		assert.deepEqual(conflicts[0]?.plugins, ["runner", "test.runner"]);
 	});
 });
 
@@ -994,3 +938,23 @@ function combinedOf(
 	if (state.kind !== "built") throw new Error("the page surface shows no set yet");
 	return state.set.combined;
 }
+
+describe("the scripts of a page with no sign-in", () => {
+	// Astra, base review round 2 (should 3): serving the old and the new body, or an error page, passed.
+	it("follow an apply: the next page has an added script, an edited one only as edited, no removed one", async (t) => {
+		const running = await testServer({}, context);
+		t.after(() => running.close(context));
+		await mkdir(running.userRoot, { recursive: true });
+		await writeFile(join(running.userRoot, "a-script.server.ts"), scriptPlugin("a-script", "window.__a = 1;"));
+		await running.apply(context);
+		assert.ok((await pageHtml(running.port)).includes("window.__a = 1;"), "the added script");
+		await writeFile(join(running.userRoot, "a-script.server.ts"), scriptPlugin("a-script", "window.__a = 2;"));
+		await running.apply(context);
+		const edited = await pageHtml(running.port);
+		assert.ok(edited.includes("window.__a = 2;") && !edited.includes("window.__a = 1;"), "the script as edited");
+		await rm(join(running.userRoot, "a-script.server.ts"));
+		await running.apply(context);
+		const removed = await pageHtml(running.port);
+		assert.ok(!removed.includes("window.__a") && removed.includes('<div id="root">'), "a page, no removed script");
+	});
+});

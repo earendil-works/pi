@@ -46,7 +46,7 @@ describe("a kind's parts on the page", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(writes);
 			await w.probe("part", { t: plans, part: "Settings", readOnly: "" });
 			await browser.wait(`${shown} && !(${writes})`);
-			await part(plans, "@earendil-works/p4-notes.notes");
+			await part(plans, "p4.notes.notes");
 			await browser.wait(shown);
 			await part(plans, "notes.other");
 			assert.equal(await browser.evaluate(shown), false, "a part the kind doesn't have");
@@ -60,7 +60,7 @@ describe("a kind's parts on the page", { skip: BROWSER_SKIP }, () => {
 			await w.probe("make", { kind: ids.kind("p4-test-lists-probe.poster") });
 			await browser.click("[data-poster-make]");
 			await browser.wait(`document.querySelector("[data-ready]").textContent === '{"title":"made"}'`);
-			await w.probe("make", { kind: ids.kind("@earendil-works/p4-notes.notes") });
+			await w.probe("make", { kind: ids.kind("p4.notes.notes") });
 			await browser.wait(`document.querySelector("[data-make]") !== null`);
 			assert.equal(await browser.evaluate(`document.querySelector("[data-make]").children.length`), 1, "no step");
 			assert.deepEqual(browser.errors, []);

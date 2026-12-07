@@ -80,7 +80,7 @@ describe("a guest", () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		const things = s.n.things;
-		const by = { kind: "plugin", plugin: ids.plugin("test") } as const;
+		const by = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
 		const group = await things.makeGroup(
 			{ name: "Guests", managedBy: { kind: "workspace", workspace: session }, outside: true },
 			context,

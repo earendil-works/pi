@@ -413,7 +413,7 @@ function TargetBody({
 	if (face?.kind === "settings" || pick.kind === "settings") return <SettingsFace target={target} />;
 	if (pick.kind === "none") return <Empty text={t("noView")} />;
 	return (
-		<div data-admin-tab-view={pick.shown.entry.view}>
+		<div className={styles.view} data-admin-tab-view={pick.shown.entry.view}>
 			<HostedView target={target} view={pick.shown.entry.view} piece={piece} onPiece={onPiece} />
 		</div>
 	);

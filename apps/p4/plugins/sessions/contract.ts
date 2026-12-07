@@ -1,5 +1,5 @@
 // The sessions plugin's shared names (target §9, §20; `/v1` promises the kind and the data shapes): the agent thing
-// (`@earendil-works/p4-sessions.agent`: the session's agents, the rights over them, and the session's data, served from
+// (`p4.sessions.agent`: the session's agents, the rights over them, and the session's data, served from
 // its own store), the session workspace kind with its rows' summary and its readers' read mark (`ReadAt`), a
 // conversation's run as the worker reports it, where a session starts, and the objects between a session's worker and
 // the server: `OwnAgent` (what the worker follows and reports), `AgentThings` (what the session's agent party is given)
@@ -205,7 +205,7 @@ export const AgentThingId = str<AgentThingId>();
  * may quote the transcript); `busy`: the conversations with work in the foreground; `answeredAt`: the time of the
  * newest answer (`pi.assistant` entry) over the session's top-level conversations, 0 before the first, which only
  * moves forward and moves with each new answer the worker reports: a person's read mark
- * (`@earendil-works/p4-sessions.read-at`, the newest answer's time they saw) below it makes the session unread.
+ * (`p4.sessions.read-at`, the newest answer's time they saw) below it makes the session unread.
  */
 export const SessionSummary = defineSummary({
 	version: 1,

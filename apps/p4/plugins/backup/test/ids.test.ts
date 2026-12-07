@@ -10,7 +10,7 @@ import type { BackupTargetId, CopyId, DeviceId, UploadId } from "../contract.ts"
 import type { MachineReach } from "../folder.ts";
 
 /** Another plugin's device id, named as that plugin names its own brands. */
-type OtherDevice = Brand<string, "@earendil-works/p4-providers.device">;
+type OtherDevice = Brand<string, "p4.providers.device">;
 
 /** Takes one of backup's device ids. */
 const backupDevice = (device: DeviceId) => device;

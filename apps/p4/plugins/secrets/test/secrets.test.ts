@@ -47,16 +47,16 @@ import secretsServer from "../server.ts";
 
 const testNames = plugin("test");
 
-const SECRETS: PluginFacet<P4Principal> = { name: "@earendil-works/p4-secrets", facet: secretsServer };
-const BY = { kind: "plugin", plugin: ids.plugin("test") } as const;
+const SECRETS: PluginFacet<P4Principal> = { name: "p4.secrets", facet: secretsServer };
+const BY = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
 const FIRST = Uint8Array.from({ length: 113 }, (_, index) => (97 * index + 71) & 255);
 const SECOND = Uint8Array.from({ length: 127 }, (_, index) => (59 * index + 19) & 255);
 
 const ERROR_MESSAGES = {
-	access_denied: { text: "Secret access denied", message: messages.message("accessDenied") },
+	"access-denied": { text: "Secret access denied", message: messages.message("accessDenied") },
 	changed: { text: "Secret value changed", message: messages.message("changed") },
-	key_missing: { text: "Secret vault key is missing", message: messages.message("keyMissing") },
-	vault_failed: { text: "Secret vault failed", message: messages.message("vaultFailed") },
+	"key-missing": { text: "Secret vault key is missing", message: messages.message("keyMissing") },
+	"vault-failed": { text: "Secret vault failed", message: messages.message("vaultFailed") },
 } as const;
 
 function runtime(dataDir: string): PluginFacet<P4Principal> {
@@ -85,7 +85,7 @@ function custodian(t: TestContext) {
 
 	const key = (reference: string, length = 32) => {
 		const fill = versions.get(reference);
-		if (fill === undefined) throw new PluginError(secretsPlugin.id("key_missing"), "untrusted custodian diagnostic");
+		if (fill === undefined) throw new PluginError(secretsPlugin.id("key-missing"), "untrusted custodian diagnostic");
 		const value = new Uint8Array(length).fill(fill);
 		issued.push(value);
 		return value;
@@ -163,11 +163,11 @@ async function setup(t: TestContext, more: readonly PluginFacet<P4Principal>[] =
 	const values = await running.host.get(EncryptedValueStore, {}, context);
 	const pi = (await things.workspaces.children.page({ parent: ids.workspace("") }, 1, context)).items[0]!.workspace;
 	const parent = await things.makeWorkspace(
-		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: pi, name: "Parent", input: {}, by: BY },
+		{ kind: ids.kind("p4.things.plain"), workspace: pi, name: "Parent", input: {}, by: BY },
 		context,
 	);
 	const workspace = await things.makeWorkspace(
-		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name: "Workspace", input: {}, by: BY },
+		{ kind: ids.kind("p4.things.plain"), workspace: parent, name: "Workspace", input: {}, by: BY },
 		context,
 	);
 	const thing = await things.make({ kind: Board.name, workspace, name: "Thing", input: {}, by: BY }, context);
@@ -227,9 +227,7 @@ function encryptedValueCount(running: World): number {
 	const database = new DatabaseSync(running.path, { readOnly: true });
 	try {
 		const row = database
-			.prepare(
-				'SELECT COUNT(*) AS count FROM "@earendil-works/p4-secrets.encrypted-value-store:@earendil-works/p4-secrets.encrypted-values"',
-			)
+			.prepare('SELECT COUNT(*) AS count FROM "p4.secrets.encrypted-value-store:p4.secrets.encrypted-values"')
 			.get() as { count: number };
 		return row.count;
 	} finally {
@@ -346,7 +344,7 @@ describe("Secrets operations", () => {
 			/test making failed/,
 		);
 		await eventually(
-			() => running.runs("@earendil-works/p4-things.retire"),
+			() => running.runs("p4.things.retire"),
 			(count) => count === 0,
 		);
 		assert.ok(pendingThing !== undefined);
@@ -394,7 +392,7 @@ describe("Secrets operations", () => {
 			await Promise.allSettled([making]);
 		}
 		await eventually(
-			() => running.runs("@earendil-works/p4-things.retire"),
+			() => running.runs("p4.things.retire"),
 			(count) => count === 0,
 		);
 		assert.deepEqual(events, ["put", "deleted", "cleanup"]);
@@ -426,7 +424,7 @@ describe("Secrets operations", () => {
 			/no secret Thing/,
 		);
 		await eventually(
-			() => running.runs("@earendil-works/p4-things.retire"),
+			() => running.runs("p4.things.retire"),
 			(count) => count === 0,
 		);
 		assert.equal(encryptedValueCount(running), 0);
@@ -471,7 +469,7 @@ describe("Secrets operations", () => {
 			(page) => page.items.length === 0,
 		);
 		await eventually(
-			() => next.runs("@earendil-works/p4-things.retire"),
+			() => next.runs("p4.things.retire"),
 			(count) => count === 0,
 		);
 		assert.ok(deleted.includes(thing));
@@ -559,22 +557,20 @@ describe("Secrets operations", () => {
 			const database = new DatabaseSync(crashed);
 			try {
 				database.exec(`
-					DELETE FROM "@earendil-works/p4-things.store:@earendil-works/p4-things.pending-secrets";
+					DELETE FROM "p4.things.store:p4.things.pending-secrets";
 					WITH RECURSIVE sequence(n) AS (
 						SELECT 1
 						UNION ALL SELECT n + 1 FROM sequence WHERE n < 51
 					), source AS (
-						SELECT * FROM "@earendil-works/p4-secrets.encrypted-value-store:@earendil-works/p4-secrets.encrypted-values" LIMIT 1
+						SELECT * FROM "p4.secrets.encrypted-value-store:p4.secrets.encrypted-values" LIMIT 1
 					)
-					INSERT INTO "@earendil-works/p4-secrets.encrypted-value-store:@earendil-works/p4-secrets.encrypted-values"
+					INSERT INTO "p4.secrets.encrypted-value-store:p4.secrets.encrypted-values"
 						("$v", reference, tokenHash, thing, vault, keyReference, nonce, ciphertext, tag, revision)
 					SELECT "$v", printf('orphan-%03d', n), tokenHash, thing, vault, keyReference, nonce, ciphertext, tag, revision
 					FROM source CROSS JOIN sequence;
 				`);
 				const count = database
-					.prepare(
-						'SELECT COUNT(*) AS count FROM "@earendil-works/p4-secrets.encrypted-value-store:@earendil-works/p4-secrets.encrypted-values"',
-					)
+					.prepare('SELECT COUNT(*) AS count FROM "p4.secrets.encrypted-value-store:p4.secrets.encrypted-values"')
 					.get() as { count: number };
 				assert.equal(count.count, 52);
 			} finally {
@@ -630,8 +626,8 @@ describe("Secrets operations", () => {
 
 		const beforeDenied = probe.calls.length;
 		// Thing ownership is decided before custody, so another Thing cannot use the token as a key-lookup oracle.
-		await refused(secrets.get({ thing: other, token }, context), "access_denied");
-		await refused(secrets.replace({ thing: other, token, value: SECOND }, context), "access_denied");
+		await refused(secrets.get({ thing: other, token }, context), "access-denied");
+		await refused(secrets.replace({ thing: other, token, value: SECOND }, context), "access-denied");
 		await secrets.remove({ thing: other, token }, context);
 		assert.equal(probe.calls.length, beforeDenied);
 
@@ -717,17 +713,17 @@ describe("Secrets operations", () => {
 				for (const invalid of ["", "x".repeat(201)]) {
 					database
 						.prepare(
-							`UPDATE "@earendil-works/p4-secrets.encrypted-value-store:@earendil-works/p4-secrets.encrypted-values" SET "${field}" = ? WHERE reference = ?`,
+							`UPDATE "p4.secrets.encrypted-value-store:p4.secrets.encrypted-values" SET "${field}" = ? WHERE reference = ?`,
 						)
 						.run(invalid, binding.reference);
 					const before = probe.calls.length;
-					await refused(secrets.get({ thing, token }, context), "access_denied");
-					await refused(secrets.replace({ thing, token, value: SECOND }, context), "access_denied");
+					await refused(secrets.get({ thing, token }, context), "access-denied");
+					await refused(secrets.replace({ thing, token, value: SECOND }, context), "access-denied");
 					assert.equal(probe.calls.length, before, "malformed persisted metadata requested a key");
 				}
 				database
 					.prepare(
-						`UPDATE "@earendil-works/p4-secrets.encrypted-value-store:@earendil-works/p4-secrets.encrypted-values" SET "${field}" = ? WHERE reference = ?`,
+						`UPDATE "p4.secrets.encrypted-value-store:p4.secrets.encrypted-values" SET "${field}" = ? WHERE reference = ?`,
 					)
 					.run(original, binding.reference);
 			}
@@ -809,7 +805,7 @@ describe("Secrets operations", () => {
 		const { token } = await secrets.put({ thing, value: FIRST }, context);
 		const tokenHash = hashToken(token);
 		probe.forget("key-1");
-		await refused(secrets.get({ thing, token }, context), "key_missing");
+		await refused(secrets.get({ thing, token }, context), "key-missing");
 		await secrets.remove({ thing, token }, context);
 		assert.equal((await thingSecrets.secrets.one.page({ tokenHash, thing }, 1, context)).items.length, 0);
 		assert.equal(encryptedValueCount(running), 0);
@@ -818,14 +814,14 @@ describe("Secrets operations", () => {
 	it("clears invalid key copies, sanitizes custodian diagnostics and commits no rows", async (t) => {
 		const { running, probe, secrets, thingSecrets, thing } = await setup(t);
 		probe.shortActiveKey();
-		await refused(secrets.put({ thing, value: FIRST }, context), "vault_failed");
+		await refused(secrets.put({ thing, value: FIRST }, context), "vault-failed");
 		assert.equal((await thingSecrets.secrets.ofThing.page({ thing }, 1, context)).items.length, 0);
 		assert.equal(encryptedValueCount(running), 0);
 		assert.ok(probe.issued.every(cleared), "an invalid key copy was retained");
 
 		probe.restoreActiveKey();
 		probe.failActiveKey(new Error("untrusted custodian diagnostic"));
-		await refused(secrets.put({ thing, value: FIRST }, context), "vault_failed");
+		await refused(secrets.put({ thing, value: FIRST }, context), "vault-failed");
 		assert.equal((await thingSecrets.secrets.ofThing.page({ thing }, 1, context)).items.length, 0);
 		assert.equal(encryptedValueCount(running), 0);
 	});
@@ -842,7 +838,7 @@ describe("Secrets operations", () => {
 
 			await things.unlink({ workspace, thing }, context);
 			await eventually(
-				() => running.runs("@earendil-works/p4-things.retire"),
+				() => running.runs("p4.things.retire"),
 				(count) => count === 0,
 			);
 			assert.equal(HOOKS.filter((hook) => hook === `deleted ${thing}`).length, 1);
@@ -877,7 +873,7 @@ describe("Secrets operations", () => {
 
 		await things.unlink({ workspace, thing }, context);
 		await eventually(
-			() => running.runs("@earendil-works/p4-things.retire"),
+			() => running.runs("p4.things.retire"),
 			(count) => count === 0,
 		);
 
@@ -908,7 +904,7 @@ describe("Secrets operations", () => {
 
 		await things.unlink({ workspace, thing }, context);
 		await eventually(
-			() => running.runs("@earendil-works/p4-things.retire"),
+			() => running.runs("p4.things.retire"),
 			(count) => count === 0,
 		);
 
@@ -966,7 +962,7 @@ describe("Secrets operations", () => {
 			async () => ({
 				deleted: HOOKS.includes(`deleted ${thing}`),
 				rows: (await things.secrets.ofThing.page({ thing }, 1, context)).items.length,
-				runs: running.runs("@earendil-works/p4-things.retire"),
+				runs: running.runs("p4.things.retire"),
 			}),
 			(state) => state.deleted && state.rows === 1 && state.runs > 0,
 		);
@@ -975,7 +971,7 @@ describe("Secrets operations", () => {
 		await running.stop(context);
 		const next = await reopen();
 		await eventually(
-			() => next.runs("@earendil-works/p4-things.retire"),
+			() => next.runs("p4.things.retire"),
 			(count) => count === 0,
 		);
 		const nextThings = await next.host.get(ThingsStore, {}, context);

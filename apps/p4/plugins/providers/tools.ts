@@ -1,4 +1,4 @@
-// The models tool on a session's worker (`models_list`, namespace `models`, behind code mode): the models the
+// The models tool on a session's worker (`models__list`, namespace `models`, behind code mode): the models the
 // session's agent may use, as `SessionModels.list` answers them (merged and filtered on the server). One tool whatever
 // the number of model provider kinds.
 
@@ -8,10 +8,10 @@ import { ProviderRows } from "./contract.ts";
 import type { ModelsInUse } from "./models-in-use.ts";
 import { providersPlugin } from "./plugin.ts";
 
-/** models_list: the session's model providers with their models, filtered by `query`. */
+/** models__list: the session's model providers with their models, filtered by `query`. */
 export function modelsList(inUse: ModelsInUse) {
 	return defineTool({
-		name: "models_list",
+		name: "models__list",
 		description:
 			"Lists the models you may use, grouped by model provider: each provider's id (`provider`) and `providerName` and " +
 			"its models (`model`, `name`, `reasoning`, `contextWindow`, `cost` per million tokens). `query` filters by provider " +

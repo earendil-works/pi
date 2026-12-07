@@ -17,7 +17,7 @@ export {
 	type McpStdioServerConfig,
 	validateMcpServerConfig,
 } from "./config.ts";
-export { normalizeMcpInputSchema } from "./input-schema.ts";
+export { isMcpInputSchemaDeclarable, normalizeMcpInputSchema } from "./input-schema.ts";
 export { type McpModelContentOptions, toMcpModelContent } from "./model-content.ts";
 export { createMcpToolName, mcpNamespace, mcpServerSummary } from "./naming.ts";
 export {

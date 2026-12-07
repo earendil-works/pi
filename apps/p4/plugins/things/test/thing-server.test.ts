@@ -34,12 +34,12 @@ import { thingServer, workspaceServer } from "../thing-server.ts";
 import { makeThing, makeWorkspace } from "../things-object.ts";
 import { Plain } from "../workspace.ts";
 import { DEVICES, Device, REMOTE, Remote } from "./devices.ts";
-import { BOARD_PLUGIN, Board, FAIL, HOOKS, TestLeaf } from "./kinds.ts";
+import { BOARD_PATH, Board, FAIL, HOOKS, TestLeaf } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
 const testNames = plugin("test");
 
-const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
 /**
@@ -102,7 +102,7 @@ afterEach(() => w.close(context));
 describe("a kind's registration", () => {
 	it("registers the kind's data and hooks by its plugin; a second plugin serving the kind fails to load", async () => {
 		const kinds = (await w.host.registry(ThingKinds, context)).value;
-		assert.deepEqual([kinds.get(Diary.name)?.plugin, kinds.get(Board.name)?.plugin], ["test-diary", BOARD_PLUGIN]);
+		assert.deepEqual([kinds.get(Diary.name)?.plugin, kinds.get(Board.name)?.plugin], ["test-diary", BOARD_PATH]);
 		assert.equal((await w.host.registry(KindHooks, context)).value.get(Diary.name)?.value.kind, Diary.name);
 		// A kind's object is served by one plugin: a second plugin serving it fails to load, loudly.
 		await assert.rejects(
@@ -172,7 +172,7 @@ describe("the make path", () => {
 		);
 		// Its `deleted` runs after the refusal, in its job.
 		await eventually(
-			() => w.runs("@earendil-works/p4-things.retire"),
+			() => w.runs("p4.things.retire"),
 			(count) => count === 0,
 		);
 		FAIL.making = false;
@@ -187,7 +187,7 @@ describe("the make path", () => {
 			(hooks) => hooks.join() === [`making ${thing}`, `deleted ${thing}`].join(),
 		);
 		await eventually(
-			() => w.runs("@earendil-works/p4-things.retire"),
+			() => w.runs("p4.things.retire"),
 			(count) => count === 0,
 		);
 	});
@@ -203,11 +203,8 @@ describe("the make path", () => {
 		assert.deepEqual(HOOKS, [`making ${thing} first`]);
 		const made = await makeWorkspace(things, Plain, { workspace: pi, name: "Team", input: {}, by: BY }, context);
 		const [line] = (await store.workspaces.one.page({ workspace: made.workspace }, 1, context)).items;
-		assert.deepEqual(
-			[line?.kind, line?.parent, line?.path],
-			["@earendil-works/p4-things.plain", pi, [pi, made.workspace]],
-		);
-		// A workspace is no thing: it has its line, no row of `@earendil-works/p4-things.things`.
+		assert.deepEqual([line?.kind, line?.parent, line?.path], ["p4.things.plain", pi, [pi, made.workspace]]);
+		// A workspace is no thing: it has its line, no row of `p4.things.things`.
 		assert.deepEqual((await store.things.one.page({ thing: ids.thing(made.workspace) }, 1, context)).items, []);
 		const leaf = await makeWorkspace(
 			things,

@@ -1,4 +1,4 @@
-// The session workspace kind on the server (`@earendil-works/p4-sessions.session`, target §9): its `making` resolves
+// The session workspace kind on the server (`p4.sessions.session`, target §9): its `making` resolves
 // what the form left out from the nearest session defaults (read as the server; an explicit `null` stays), where the
 // session starts (R41, `start-location.ts`), what must still hold at its commit (the maker's tick on the start machine,
 // a model the new session's agents are offered there), whether it is private, and names the session's agent thing as

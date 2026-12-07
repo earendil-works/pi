@@ -27,12 +27,12 @@ import { MAKE_ANY, makeTick } from "../makes.ts";
 import { NO_PARENT } from "../tables.ts";
 import { thingServer } from "../thing-server.ts";
 import { Pi, Plain } from "../workspace.ts";
-import { BOARD_PLUGIN, Board, boardFacetOf, Login, TestSession, Tools } from "./kinds.ts";
+import { BOARD_PATH, Board, boardFacetOf, Login, TestSession, Tools } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
 const testNames = plugin("test");
 
-const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
 let w: World;
@@ -53,10 +53,7 @@ const board = (workspace: WorkspaceId) =>
 
 /** A plain workspace under Pi. */
 const plain = (name: string) =>
-	store.makeWorkspace(
-		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: pi, name, input: {}, by: BY },
-		context,
-	);
+	store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: pi, name, input: {}, by: BY }, context);
 
 /** Writes `party`'s rows of `ticks` on `thing` in `at` as `source` (`gives` left out: removed). */
 const write = (
@@ -168,7 +165,7 @@ describe("linking", () => {
 		const things = await at.host.get(ThingsStore, {}, context);
 		const root = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 		const team = await things.makeWorkspace(
-			{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: root, name: "T", input: {}, by: BY },
+			{ kind: ids.kind("p4.things.plain"), workspace: root, name: "T", input: {}, by: BY },
 			context,
 		);
 		const thing = await things.make({ kind: Single.name, name: "s", workspace: root, input: {}, by: BY }, context);
@@ -192,11 +189,11 @@ describe("a cell (`setTick`, target §11)", () => {
 		await write(pi, thing, ada, ["draw"], true, { kind: "plugin", plugin: ids.plugin("other") });
 		await store.setTick({ workspace: pi, thing, party: ada, tick: "draw", gives: false }, context);
 		assert.deepEqual(rowsOf(thing, ada), ["!draw/1", "draw/1", "draw/1"]);
-		assert.deepEqual(sourcesOf(thing, ada, "draw"), ["manual", "plugin/other", "plugin/test"]);
+		assert.deepEqual(sourcesOf(thing, ada, "draw"), ["manual", "plugin/other", "plugin/test.maker"]);
 		await store.setTick({ workspace: pi, thing, party: ada, tick: "draw", gives: true }, context);
 		assert.deepEqual(rowsOf(thing, ada), ["draw/1", "draw/1", "draw/1"]);
 		await store.setTick({ workspace: pi, thing, party: ada, tick: "draw" }, context);
-		assert.deepEqual(sourcesOf(thing, ada, "draw"), ["plugin/other", "plugin/test"]);
+		assert.deepEqual(sourcesOf(thing, ada, "draw"), ["plugin/other", "plugin/test.maker"]);
 	});
 
 	it("a manual ✕ beside a given row of another source withholds; clearing it gives again (the routes add up)", async () => {
@@ -228,7 +225,7 @@ describe("a cell (`setTick`, target §11)", () => {
 			{ workspace: pi, callerKey: callerKeyOf({ kind: "person", person: ids.person("ada") }) },
 			context,
 		);
-		await w.reload(BOARD_PLUGIN, context, boardFacetOf(Board.evolve((e) => e.renameTick("draw", "paint"))));
+		await w.reload(BOARD_PATH, context, boardFacetOf(Board.evolve((e) => e.renameTick("draw", "paint"))));
 		await until(gives.answers, (answers) => answers[thing]?.ticks.includes("paint") === true, within("v2", context));
 		await store.setTick({ workspace: pi, thing, party: ada, tick: "paint" }, context);
 		const answer = await store.answerOf(
@@ -253,7 +250,7 @@ describe("writing stored ticks back", () => {
 			{ workspace: pi, callerKey: callerKeyOf({ kind: "person", person: ids.person("ada") }) },
 			context,
 		);
-		await w.reload(BOARD_PLUGIN, context, boardFacetOf(Board.evolve((e) => e.renameTick("draw", "paint"))));
+		await w.reload(BOARD_PATH, context, boardFacetOf(Board.evolve((e) => e.renameTick("draw", "paint"))));
 		await until(gives.answers, (answers) => answers[thing]?.version === 2, within("version 2", context));
 		assert.deepEqual(rowsOf(thing, ada), ["!write/1", "draw/1", "read/1"]);
 		// Paint given again under its name now: her rows are written back first, so it is one row, not two.
@@ -283,10 +280,7 @@ describe("Make ticks (`setTicks` on a workspace's own thing)", () => {
 		await assert.rejects(write(team, team, ada, [makeTick(Pi)], true), /has no tick/);
 		// Not registered: a name nobody registers, and the old form naming a family member.
 		await assert.rejects(write(team, team, ada, ["@make:test.nothing"], true), /test\.nothing/);
-		await assert.rejects(
-			write(team, team, ada, ["@make:@earendil-works/p4-things.workspace/test.nothing"], true),
-			/has no tick/,
-		);
+		await assert.rejects(write(team, team, ada, ["@make:p4.things.workspace/test.nothing"], true), /has no tick/);
 		// The internal tick `make` is never stored; a Make tick on a thing that is no workspace's own is no tick of it.
 		await assert.rejects(write(team, team, ada, ["make"], true), /has no tick make/);
 		const thing = await board(team);

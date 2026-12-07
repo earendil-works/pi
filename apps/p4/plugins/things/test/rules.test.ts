@@ -45,7 +45,7 @@ import {
 	type WorkspaceEntries,
 } from "../rules.ts";
 import { NO_PARENT } from "../tables.ts";
-import { BOARD_PLUGIN, Board, boardFacetOf, Tools } from "./kinds.ts";
+import { BOARD_PATH, BOARD_PLUGIN, Board, boardFacetOf, Tools } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
 const testNames = plugin("test");
@@ -56,7 +56,7 @@ const accessOf = (above: WorkspaceAccess, own: WorkspaceEntries, kinds: KindsLoo
 
 const MARIO: Source = { kind: "person", person: ids.person("mario") };
 const KIND_PLUGIN: Source = { kind: "plugin", plugin: BOARD_PLUGIN };
-const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 const everyone: Party = { kind: "everyone" };
 const tickLabel = (key: string) => ({ namespace: "test", key, params: [] });
 const agents: Party = { kind: "agents" };
@@ -119,10 +119,7 @@ async function ticks(workspace: WorkspaceId, thing: ThingId, caller: CallerKey):
 
 /** A plain workspace `name` under `parent`. */
 const space = (name: string, parent: WorkspaceId) =>
-	store.makeWorkspace(
-		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
-		context,
-	);
+	store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 
 /** Makes a board `name` in `workspace`, by a plugin (no maker's grant), its default ticks replaced by `ticks`. */
 async function board(workspace: WorkspaceId, name: string, ticksOf: { everyone: string[]; agents: string[] }) {
@@ -473,7 +470,7 @@ describe("a tick's audience", () => {
 			},
 			defaultTicks: { everyone: ["read"], agents: ["read"] },
 		});
-		await w.reload(BOARD_PLUGIN, context, boardFacetOf(narrowed));
+		await w.reload(BOARD_PATH, context, boardFacetOf(narrowed));
 		await eventually(
 			() => ticks(c.team, c.sketch, callerKeyOf({ kind: "agent", session: ids.session("setup") })),
 			(got) => got === undefined,
@@ -489,7 +486,7 @@ describe("the rules alone", () => {
 	/** A workspace's entries: nothing, then `own`. */
 	const entries = (own: Partial<WorkspaceEntries>): WorkspaceEntries => ({
 		workspace: ids.workspace("w"),
-		kind: ids.kind("@earendil-works/p4-things.plain"),
+		kind: ids.kind("p4.things.plain"),
 		name: "w",
 		ownTicks: [],
 		parent: NO_PARENT,
@@ -516,7 +513,7 @@ describe("the rules alone", () => {
 		thing: ids.thing("sketch"),
 		partyKey: EVERYONE,
 		who: { kind: "everyone" } as const,
-		source: { kind: "plugin", plugin: ids.plugin("test") } as const,
+		source: { kind: "plugin", plugin: ids.plugin("test.maker") } as const,
 		audience: "people",
 		tick: "read",
 		gives: true,
@@ -709,10 +706,9 @@ describe("the rules alone", () => {
 		);
 		const workspaceTicks = kindsOf(() => "all", ["manageTicks", "rename"]);
 		const own = new Set(["manageTicks", "rename"]);
-		assert.deepEqual(
-			ownerOwnAnswer(ids.kind("@earendil-works/p4-things.workspace"), workspaceTicks, { name: "w" }, own).ticks,
-			["manageTicks"],
-		);
+		assert.deepEqual(ownerOwnAnswer(ids.kind("p4.things.workspace"), workspaceTicks, { name: "w" }, own).ticks, [
+			"manageTicks",
+		]);
 	});
 
 	it("a Guests group counts as itself only, never Everyone; its ticks the guests defaults Everyone has here", () => {

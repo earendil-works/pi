@@ -43,11 +43,11 @@ import { Board, FIXED_FACET, Fixture, TestRoom } from "./kinds.ts";
 import { type World, world, worldWithEngine } from "./world.ts";
 import { probe } from "./world-probe.ts";
 
-const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 const managed = {
 	thing: ids.thing("t"),
-	kind: ids.kind("@earendil-works/p4-notes.notes"),
+	kind: ids.kind("p4.notes.notes"),
 	implements: "",
 	name: "T",
 	view: null,
@@ -61,7 +61,7 @@ const managed = {
 };
 const step = {
 	workspace: ids.workspace("w"),
-	kind: ids.kind("@earendil-works/p4-things.plain"),
+	kind: ids.kind("p4.things.plain"),
 	name: "W",
 	present: true,
 };
@@ -108,10 +108,7 @@ describe("Locate, served by the World", () => {
 	afterEach(() => w.close(context));
 
 	const plain = (parent: WorkspaceId, name: string) =>
-		store.makeWorkspace(
-			{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
-			context,
-		);
+		store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 	const board = (workspace: WorkspaceId, name: string) =>
 		store.make({ kind: Board.name, workspace, name, input: {}, by: BY }, context);
 
@@ -324,13 +321,13 @@ describe("Locate, served by the World", () => {
 	// showing them by key, as a rename does).
 	it("follows an owner flag live: made, gone, made again, the person gone; others denied", async (t: TestContext) => {
 		const { world: probed, tables, put, write } = await probe(t);
-		const by = { kind: "plugin", plugin: ids.plugin("test") } as const;
+		const by = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
 		const row = (id: string, owner: number) => ({
 			person: ids.person(id),
 			name: id,
 			owner,
 			madeBy: by,
-			madeByKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test") }),
+			madeByKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test.maker") }),
 		});
 		const asker = (person: PersonId): Asker => ({ kind: "person", person });
 		await write((tx) => {
@@ -615,7 +612,7 @@ describe("Locate, served by the World", () => {
 			store.makeWorkspaceGroup({ workspace: ids.workspace(at), name, source: BY }, context),
 		);
 		const lab = await s.makeWorkspace(
-			{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: root, name: "Lab", input: {}, by: BY },
+			{ kind: ids.kind("p4.things.plain"), workspace: root, name: "Lab", input: {}, by: BY },
 			context,
 		);
 		const agent: Party = { kind: "agent", session: sessionOf(lab) };
@@ -663,7 +660,7 @@ describe("Locate, served by the World", () => {
 		let leaf = root;
 		for (const name of ["Org", "Team", "Subteam", "Project"])
 			leaf = await s.makeWorkspace(
-				{ workspace: leaf, kind: ids.kind("@earendil-works/p4-things.plain"), name, input: {}, by: BY },
+				{ workspace: leaf, kind: ids.kind("p4.things.plain"), name, input: {}, by: BY },
 				context,
 			);
 		const reader = (await s.machineOwner({}, context)).person;

@@ -13,16 +13,20 @@
 // gets none of the app's messages, and what it posts changes nothing. A reloaded document stays covered until it said
 // ready to its own hello (its own answers held back through DevTools: covered with none, with the document before's
 // number and with 0, shown with its own). A covered page gets no key (a hello in another version covers it), and gets
-// the keyboard back once shown after a new handshake. The window and its cover follow the page's appearance, the
-// preference not the scheme. Recovery (ERNDL-1185): after the page's process ended the window reloads the document
-// there (no sign-in, the route kept) and shows it, its numbers going on (the web view stays); after WebView2's browser
-// process ended it makes a new web view, which loads the route and shows it, no sign-in; a page whose process ends
-// again before it was shown is the fallback, whose Reload signs in and loads the route, and a page that does not say
-// ready for 8 s offers Show anyway, which shows it with the bridge silent until the page's next hello. A launch keeps
-// the sign-in it redeemed, and Back from the root to the sign-in's document is cancelled, the page still shown. A
-// sign-in the Pi refuses is forgotten at the next sign-in and a fresh one redeemed. A page with no sign-in (signed out:
-// the stand-in's page with no sign-in) is covered, signed out, before it renders and after its ready, with Sign in,
-// which redeems a new one and shows the page again.
+// the keyboard back once shown after a new handshake, the element it had focused focused again. A covered page is out
+// of UI Automation's reach, inert, and a new document under the cover from its start; shown, it is back, and the bar
+// drags under the resting pointer. A covered page's modal dialogs, open before and opened under the cover, are out of
+// reach, back once shown; the focus comes back inside a shadow root, a focus the page gives once shown is kept, and an
+// element that went gets nothing. The window and its cover follow the page's appearance, the preference not the scheme.
+// Recovery (ERNDL-1185): after the page's process ended the window reloads the document there (no sign-in, the route
+// kept) and shows it, its numbers going on (the web view stays); after WebView2's browser process ended it makes a new
+// web view, which loads the route and shows it, no sign-in; a page whose process ends again before it was shown is the
+// fallback, whose Reload signs in and loads the route, and a page that does not say ready for 8 s offers Show anyway,
+// which shows it with the bridge silent until the page's next hello. A launch keeps the sign-in it redeemed, and Back
+// from the root to the sign-in's document is cancelled, the page still shown. A sign-in the Pi refuses is forgotten at
+// the next sign-in and a fresh one redeemed. A page with no sign-in (signed out: the stand-in's page with no sign-in)
+// is covered, signed out, before it renders and after its ready, with Sign in, which redeems a new one and shows the
+// page again.
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using FlaUI.Core.WindowsAPI;
@@ -287,6 +291,121 @@ public sealed class WindowTests
 	}
 
 	[TestMethod]
+	public void ACoveredPageIsOutOfUIAutomationsReachANewDocumentFromItsStartAndShownItIsBack()
+	{
+		Assert.IsTrue(App.FindsControl(), "the page shown");
+		// A hello in another version covers the page: inert, out of UI Automation's reach.
+		Page.Post($"{{ kind: 'hello', version: {HostBridge.Version + 1} }}");
+		App.WaitForCover();
+		PiApp.Until(() => "the covered document inert", () => Page.DevTools.Evaluate(Inert) == "true");
+		// The app's uncover takes nothing from a document of another origin (WebView2's error page as the page's
+		// process ends).
+		Assert.AreEqual(
+			"false", Page.DevTools.Evaluate($"({PageInert.Uncover}).call(document, 'https://other.example')"));
+		Assert.AreEqual("true", Page.DevTools.Evaluate(Inert), "uncovered by another origin's uncover");
+		// Chromium tells UI Automation of the change on a later frame.
+		PiApp.Until(() => "the covered page's control out of reach", () => !App.FindsControl());
+		// A new document under the cover, its ready held back: inert from its start (the window stayed covered, so no
+		// change between covered and shown made it so; read as it was parsed), its control rendered and out of reach.
+		long before = Page.Asked;
+		Page.DevTools.OnEveryDocument(HoldBackReady);
+		Page.DevTools.OnEveryDocument(
+			"addEventListener('DOMContentLoaded', () => { window.piTest.inertParsed = document.documentElement.inert; })");
+		Page.DevTools.Evaluate("setTimeout(() => location.reload(), 0)");
+		PiApp.Until(
+			() => "the new document's ready to its latest hello held back",
+			() => Page.Asked > before &&
+				Number(Page.DevTools.Evaluate("Math.max(0, ...(window.piTest?.held ?? []))")) >= Page.Asked);
+		Assert.AreEqual("true", Page.DevTools.Evaluate("window.piTest.inertParsed"), "the new document inert as parsed");
+		Assert.AreEqual("true", Page.DevTools.Evaluate("document.querySelector('[data-stand-in-control]') !== null"));
+		App.AssertCoveredFor(1, "no ready of the new document came");
+		Assert.AreEqual("true", Page.DevTools.Evaluate(Inert), "the new document inert");
+		Assert.IsFalse(App.FindsControl(), "the new document's control found under the cover");
+		// The pointer rests on the empty bar (all caption under the cover). Its ready: shown, inert no more, found, and
+		// the bar drags under the resting pointer (PageInertTests pin that the pointer is given again once the page is
+		// inert no more: here the page answers on a later frame, after it was).
+		var (x, y) = EmptyBar();
+		App.Hover(x, y);
+		Page.Post(Ready(Page.Asked));
+		App.WaitForPage();
+		Assert.AreEqual("false", Page.DevTools.Evaluate(Inert), "the page shown inert");
+		PiApp.Until(() => "caption under the resting pointer", () => App.HitTest(x, y) == "caption");
+		AssertControlIsClient();
+	}
+
+	[TestMethod]
+	public void ACoveredPagesModalDialogsAreOutOfReachAndShownTheFocusComesBackAlsoInsideAShadowRoot()
+	{
+		// A modal dialog, which escapes its root's inert (the top layer), and one opened under the cover.
+		Page.DevTools.Evaluate(OpenDialog("Before the cover"));
+		PiApp.Until(() => "the dialog's button", () => App.FindsButton("Before the cover"));
+		Page.Post($"{{ kind: 'hello', version: {HostBridge.Version + 1} }}");
+		App.WaitForCover();
+		PiApp.Until(() => "the covered dialog out of reach", () => !App.FindsButton("Before the cover"));
+		Page.DevTools.Evaluate(OpenDialog("Under the cover"));
+		Assert.AreEqual("true", Page.DevTools.Evaluate("document.querySelectorAll('dialog:modal').length === 2"));
+		App.AssertCoveredFor(1, "a new handshake shows the page");
+		Assert.IsFalse(App.FindsButton("Under the cover"), "the dialog opened under the cover found");
+		// Shown: the topmost dialog is reachable again, and both are the page's as before (none inert).
+		Page.Handshake();
+		PiApp.Until(() => "the cover down", () => App.CoverUp == false);
+		PiApp.Until(() => "the dialog opened under the cover back", () => App.FindsButton("Under the cover"));
+		Assert.AreEqual(
+			"0", Page.DevTools.Evaluate("[...document.querySelectorAll('dialog')].filter((d) => d.inert).length"));
+		Page.DevTools.Evaluate("for (const dialog of document.querySelectorAll('dialog')) dialog.remove()");
+		App.WaitForPage();
+		// A button in a shadow root has the focus as the cover rises: it goes (an inert document has none) and comes back
+		// once shown.
+		Page.DevTools.Evaluate("""
+			(() => {
+				const host = document.createElement("div");
+				host.id = "shadow";
+				host.attachShadow({ mode: "open" }).innerHTML = "<button>Shadowed</button>";
+				document.body.append(host);
+				host.shadowRoot.querySelector("button").focus();
+			})()
+			""");
+		const string ShadowFocused = "document.getElementById('shadow').shadowRoot.activeElement?.textContent ?? 'none'";
+		Assert.AreEqual("\"Shadowed\"", Page.DevTools.Evaluate(ShadowFocused));
+		Page.Post($"{{ kind: 'hello', version: {HostBridge.Version + 1} }}");
+		App.WaitForCover();
+		PiApp.Until(() => "the focus gone under the cover", () => Page.DevTools.Evaluate(ShadowFocused) == "\"none\"");
+		Page.Handshake();
+		App.WaitForPage();
+		PiApp.Until(
+			() => "the focus back in the shadow root", () => Page.DevTools.Evaluate(ShadowFocused) == "\"Shadowed\"");
+		// The page focuses another element as soon as it is inert no more: it keeps the focus.
+		Page.DevTools.Evaluate("""
+			new MutationObserver((_, watch) => {
+				if (document.documentElement.inert) return;
+				watch.disconnect();
+				document.querySelector("[data-stand-in-control]").focus();
+			}).observe(document.documentElement, { attributes: true, attributeFilter: ["inert"] })
+			""");
+		Page.Post($"{{ kind: 'hello', version: {HostBridge.Version + 1} }}");
+		App.WaitForCover();
+		PiApp.Until(() => "the focus gone under the cover", () => Page.DevTools.Evaluate(ShadowFocused) == "\"none\"");
+		Page.Handshake();
+		App.WaitForPage();
+		const string ControlFocused = "document.activeElement === document.querySelector('[data-stand-in-control]')";
+		PiApp.Until(() => "the page's own focus", () => Page.DevTools.Evaluate(ControlFocused) == "true");
+		// The focus would come back after the uncover, which the cover's going does not wait for: a second for it.
+		App.AssertUncoveredFor(1, "the page shown");
+		Assert.AreEqual("true", Page.DevTools.Evaluate(ControlFocused), "the page's own focus taken over");
+		Assert.AreEqual("\"none\"", Page.DevTools.Evaluate(ShadowFocused), "the shadow root's button focused over it");
+		// The element that had the focus goes while covered: nothing gets it back, and nothing fails.
+		Page.DevTools.Evaluate("document.getElementById('shadow').shadowRoot.querySelector('button').focus()");
+		Page.Post($"{{ kind: 'hello', version: {HostBridge.Version + 1} }}");
+		App.WaitForCover();
+		PiApp.Until(() => "the covered document inert", () => Page.DevTools.Evaluate(Inert) == "true");
+		Page.DevTools.Evaluate("document.getElementById('shadow').remove()");
+		Page.Handshake();
+		App.WaitForPage();
+		App.AssertUncoveredFor(1, "the page shown");
+		Assert.AreEqual("true", Page.DevTools.Evaluate("document.activeElement === document.body"));
+	}
+
+	[TestMethod]
 	public void AReloadOnARouteOfThePagesOwnShowsThePageAgain()
 	{
 		// Astra, review of the migration, round 11: the stand-in's link moves to `/stand-in/next` without a load; a
@@ -330,7 +449,8 @@ public sealed class WindowTests
 	{
 		App.Click(App.Control());
 		Page.ClicksUntil(1);
-		// A hello in another version (an apply of the bridge plugin) covers the page; its focused control stays focused.
+		// A hello in another version (an apply of the bridge plugin) covers the page; its focused control loses the focus
+		// (the covered page is inert) and gets it back once shown.
 		Page.Post($"{{ kind: 'hello', version: {HostBridge.Version + 1} }}");
 		App.WaitForCover();
 		// The mechanism: the covered page has no keyboard (Opus, review round 4).
@@ -347,6 +467,9 @@ public sealed class WindowTests
 		// A hello in the app's version: the app answers, the page's bridge says ready, and the page is shown.
 		Page.Handshake();
 		App.WaitForPage();
+		// The focus comes back after the cover went.
+		PiApp.Until(() => "the control focused again", () => Page.DevTools.Evaluate(
+			"document.activeElement === document.querySelector('[data-stand-in-control]')") == "true");
 		App.Press(VirtualKeyShort.SPACE);
 		Page.ClicksUntil(2);
 	}
@@ -468,6 +591,8 @@ public sealed class WindowTests
 		Assert.IsTrue(App.HasKeyboard("show-anyway"), "Tab reaches Show anyway");
 		App.Press(VirtualKeyShort.SPACE);
 		PiApp.Until(() => "shown anyway", () => App.CoverUp == false);
+		// Inert no more: its control found.
+		App.WaitForPage();
 		PiApp.Until(() => "the page has the keyboard", () => held.Evaluate("document.hasFocus()") == "true");
 		App.Resize(App.Bounds.Width - 100, App.Bounds.Height);
 		PiApp.Until(() => "the page laid out anew", () => held.Evaluate("innerWidth") != width);
@@ -504,7 +629,9 @@ public sealed class WindowTests
 		string signIn = Page.SignIn;
 		int signIns = Page.SignIns;
 		Page.DevTools.Evaluate("localStorage.setItem('p4.sign-in', 'never-given')");
-		Page.Post($"{{ kind: 'signedOut', version: {HostBridge.Version} }}");
+		// Numbered as the app's latest hello, which a new handshake gives the test.
+		long asked = Page.Handshake();
+		Page.Post($"{{ kind: 'signedOut', version: {HostBridge.Version}, sequence: {asked} }}");
 		App.SignIn();
 		PiApp.Until(() => "a new sign-in", () => SignedInAgain(signIns));
 		App.WaitForPage();
@@ -528,10 +655,10 @@ public sealed class WindowTests
 		string Status(string path, string method, string? token) => again.DevTools.Evaluate(
 			$"fetch('{path}', {{ method: '{method}', headers: " +
 			(token is null ? "{}" : $"{{ authorization: 'Bearer {token}' }}") + " }).then((response) => response.status)");
-		Assert.AreEqual("401", Status("/stand-in/sign-out", "POST", null));
-		Assert.AreEqual("401", Status("/stand-in/sign-out", "POST", "never-given"));
+		Assert.AreEqual("401", Status("/_p4/sign-out", "POST", null));
+		Assert.AreEqual("401", Status("/_p4/sign-out", "POST", "never-given"));
 		Assert.AreEqual("200", Status("/_p4/signed-in", "GET", first));
-		Assert.AreEqual("204", Status("/stand-in/sign-out", "POST", first));
+		Assert.AreEqual("204", Status("/_p4/sign-out", "POST", first));
 		Assert.AreEqual("401", Status("/_p4/signed-in", "GET", first), "ended");
 		Assert.AreEqual("200", Status("/_p4/signed-in", "GET", kept), "the other stays");
 		Assert.AreEqual("\"Pi stand-in\"", again.DevTools.Evaluate(
@@ -636,14 +763,14 @@ public sealed class WindowTests
 	}
 
 	/// <summary>
-	/// Signs the page in <paramref name="devTools"/> out as p4's Sign out does: its sign-in ends (the stand-in's own
-	/// route, which must end it), the page drops its token and goes to a page with no sign-in through
-	/// <paramref name="move"/>, a reload by default.
+	/// Signs the page in <paramref name="devTools"/> out as p4's Sign out does: its sign-in ends (`POST /_p4/sign-out`,
+	/// which must end it), the page drops its token and goes to a page with no sign-in through <paramref name="move"/>,
+	/// a reload by default.
 	/// </summary>
 	static void SignOut(DevTools devTools, string move = "location.reload()")
 	{
 		string status = devTools.Evaluate(
-			"fetch('/stand-in/sign-out', { method: 'POST', headers: { authorization: 'Bearer ' + " +
+			"fetch('/_p4/sign-out', { method: 'POST', headers: { authorization: 'Bearer ' + " +
 			"localStorage.getItem('p4.sign-in') } }).then((response) => { if (response.status === 204) { " +
 			$"localStorage.removeItem('p4.sign-in'); setTimeout(() => {move}, 0); }} return response.status; }})");
 		Assert.AreEqual("204", status, "signed out");
@@ -836,6 +963,14 @@ public sealed class WindowTests
 			};
 		})();
 		""";
+
+	/// <summary>A script that opens a modal dialog with a button named <paramref name="button"/>.</summary>
+	static string OpenDialog(string button) =>
+		"(() => { const dialog = document.createElement('dialog'); dialog.innerHTML = " +
+		$"'<button>{button}</button>'; document.body.append(dialog); dialog.showModal(); }})()";
+
+	/// <summary>Whether the document there is inert (the host makes it so while the cover is up: PageInert).</summary>
+	const string Inert = "document.documentElement.inert";
 
 	/// <summary>A <c>ready</c> numbered <paramref name="sequence"/>, as the page would post it.</summary>
 	static string Ready(long sequence) => $"{{ kind: 'ready', version: {HostBridge.Version}, sequence: {sequence} }}";

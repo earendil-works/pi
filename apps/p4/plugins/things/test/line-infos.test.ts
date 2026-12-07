@@ -54,7 +54,7 @@ describe("a followed line", () => {
 		infos.attach(ids.workspace("a"), seen);
 		infos.resummarized([ids.kind("test.other")]);
 		assert.equal(seen.seen.told, 0);
-		infos.resummarized([ids.kind("@earendil-works/p4-things.plain")]);
+		infos.resummarized([ids.kind("p4.things.plain")]);
 		assert.equal(seen.seen.told, 1);
 	});
 

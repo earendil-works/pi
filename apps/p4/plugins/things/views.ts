@@ -44,10 +44,10 @@ export type GroupViewProps<R = undefined> = {
 };
 
 /**
- * One view as a plugin registers it, of props `P` and piece `R`: its id (`^[a-z0-9][a-z0-9._-]{0,63}$`, the plugin's
- * short name first, unique among one target's views), its title in the View menu, its component, the shape of its
- * piece (none: no segments), where it sits (`main`, the default, or `page`, the whole page) and whether it may run
- * inside another view (`nests: false`: never, as Super Admin).
+ * One view as a plugin registers it, of props `P` and piece `R`: its id (`<plugin>.<short>`, dot-separated kebab-case
+ * parts, at most 256 characters: `VIEW_ID_PATTERN`; unique among one target's views), its title in the View menu, its
+ * component, the shape of its piece (none: no segments), where it sits (`main`, the default, or `page`, the whole
+ * page) and whether it may run inside another view (`nests: false`: never, as Super Admin).
  */
 export type ViewOf<P, R> = {
 	readonly view: string;

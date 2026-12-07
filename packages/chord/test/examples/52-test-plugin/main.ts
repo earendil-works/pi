@@ -36,7 +36,7 @@ const t = await testPlugin<Principal>(
 		kinds: ["server", "worker", "web"],
 		api: { name: "@acme/app", versions: ["v3"] },
 		modules: { "@acme/app/v3": v3, "@acme/app/v3/worker": v3worker },
-		stubs: [{ name: "@acme/notes", facet: notesStub }],
+		stubs: [{ name: "notes", facet: notesStub }],
 		principal: { kind: "worker", project: "p1" },
 	},
 	context,

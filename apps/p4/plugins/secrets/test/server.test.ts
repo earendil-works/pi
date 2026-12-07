@@ -29,8 +29,8 @@ import { secretsPlugin } from "../plugin.ts";
 import secretsServer from "../server.ts";
 import { SECRET_KEY_BYTES } from "../vault-backends.ts";
 
-const SECRETS: PluginFacet<P4Principal> = { name: "@earendil-works/p4-secrets", facet: secretsServer };
-const BY = { kind: "plugin", plugin: ids.plugin("test") } as const;
+const SECRETS: PluginFacet<P4Principal> = { name: "p4.secrets", facet: secretsServer };
+const BY = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
 
 function runtime(dataDir: () => string): PluginFacet<P4Principal> {
 	return {
@@ -142,7 +142,7 @@ describe("the secrets server facet", () => {
 		const secrets = await running.host.get(Secrets, {}, context);
 		await assert.rejects(secrets.put({ thing, value: Uint8Array.of(1) }, context), (error: unknown) => {
 			assert.ok(error instanceof PluginError);
-			assert.equal(error.code, secretsPlugin.id("vault_failed"));
+			assert.equal(error.code, secretsPlugin.id("vault-failed"));
 			assert.deepEqual(error.details, { message: messages.message("vaultFailed") });
 			assert.ok(!JSON.stringify({ message: error.message, details: error.details }).includes(unavailable));
 			return true;

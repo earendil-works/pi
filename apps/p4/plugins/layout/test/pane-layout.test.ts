@@ -21,7 +21,7 @@ import { attributeValues, LOOKS, recordAttribute } from "../../things/test/page-
 import { at, historyMoves, paging, recordHistory } from "../../things/test/test-app-page.ts";
 import { gridRecord } from "../grid-store.ts";
 
-const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 /** A page as Anna, present in an app workspace A with two children C and D, the tabs host open on A with C's tab. */
 async function nested(

@@ -11,14 +11,14 @@ import type { KindInfo } from "../kind.ts";
 import { FormRecorder, type KindFormRow, recordedTicksOf } from "../kind-forms.ts";
 import { lookupOf } from "../lookup.ts";
 import type { RecordedTicks } from "../tables.ts";
-import { BOARD_PLUGIN, Board, Chained, Defaults } from "./kinds.ts";
+import { BOARD_PATH, Board, Chained, Defaults } from "./kinds.ts";
 import { probe } from "./world-probe.ts";
 
 const testNames = plugin("test");
 
 /** The registry's value with kinds `infos` (by name). */
 const registered = (...kinds: readonly { readonly name: KindName; readonly info: KindInfo }[]) =>
-	new Map<KindName, TableItem<KindInfo>>(kinds.map(({ name, info }) => [name, { plugin: BOARD_PLUGIN, value: info }]));
+	new Map<KindName, TableItem<KindInfo>>(kinds.map(({ name, info }) => [name, { plugin: BOARD_PATH, value: info }]));
 
 /** The board's ticks as recorded, by name: whom each is for, the ticks each gives directly (none: it gives members). */
 const BOARD_TICKS: RecordedTicks = {

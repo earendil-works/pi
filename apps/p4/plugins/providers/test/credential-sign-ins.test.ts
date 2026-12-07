@@ -22,7 +22,7 @@ import { type Attempt, type AttemptId, BUILT_IN_MODEL_PROVIDERS, flowOf } from "
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "@earendil-works/p4-providers.anthropic")!;
+const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "p4.providers.anthropic")!;
 
 /** An OAuth provider whose login shows the provider's address and a device code, then asks for a pasted code. */
 const OAUTH: Provider = {

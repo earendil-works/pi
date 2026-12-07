@@ -21,6 +21,8 @@ import { type ChangeKind, DraftHistory } from "./draft-history.ts";
 
 /** What the composer gives its editor: the draft, its files and the composer's key and focus handlers. */
 export type DraftEditorProps = {
+	/** Whose draft it is (a conversation's key): another one starts its own undo history. */
+	readonly scope: string;
 	readonly draft: string;
 	readonly setDraft: (text: string) => void;
 	readonly files: readonly PickedFile[];
@@ -44,12 +46,13 @@ type PillMenu = { readonly key: string; readonly left: number; readonly bottom: 
 
 /** The draft's editor with pills; see the file comment. */
 export function DraftEditor(props: DraftEditorProps) {
-	const { draft, setDraft, files, register, inputRef } = props;
+	const { scope, draft, setDraft, files, register, inputRef } = props;
 	const ref = useRef<HTMLDivElement>(null);
 	const box = useRef<HTMLDivElement>(null);
 	const byKey = useMemo(() => new Map(files.map((file) => [file.key, file])), [files]);
 	const history = useRef<DraftHistory>(undefined);
 	history.current ??= new DraftHistory({ text: draft, caret: draft.length });
+	const shownScope = useRef(scope);
 	// The caret a rewrite of the draft puts in place, and the caret before it (where its undo returns).
 	const pending = useRef<{ caret: number; before: number } | undefined>(undefined);
 	// A draft set by undo or redo is not a new step.
@@ -120,6 +123,10 @@ export function DraftEditor(props: DraftEditorProps) {
 	useLayoutEffect(() => {
 		const editor = ref.current;
 		if (!editor) return;
+		// Another conversation's draft: undo must never bring back the previous one's text.
+		const switched = shownScope.current !== scope;
+		shownScope.current = scope;
+		if (switched) history.current = new DraftHistory({ text: draft, caret: draft.length });
 		const shown = serialize(editor);
 		if (shown === draft && !pillsStale(editor, byKey)) return;
 		const set = pending.current;
@@ -130,12 +137,13 @@ export function DraftEditor(props: DraftEditorProps) {
 		const caret = set?.caret ?? keep?.start ?? draft.length;
 		if (set || document.activeElement === editor) select(editor, caret, keep?.end ?? caret);
 		if (shown === draft) return;
-		if (restoring.current) restoring.current = false;
+		// Switched (its history starts at this draft) or set by undo/redo: not a new step.
+		if (switched || restoring.current) restoring.current = false;
 		// Emptied from outside: sent (its files went with it) or cleared; nothing before it can come back.
 		else if (draft === "") history.current = new DraftHistory({ text: "", caret: 0 });
 		else history.current?.record({ text: draft, caret }, "edit", before);
 		lastCaret.current = caret;
-	}, [draft, byKey]);
+	}, [scope, draft, byKey]);
 
 	// The pill menu follows its pill through re-renders, and goes with it.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: placed again after every render of the draft.

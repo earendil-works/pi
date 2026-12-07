@@ -67,7 +67,7 @@ import {
 import { Plain, WORKSPACE_ITEM, type WorkspaceKind } from "../workspace.ts";
 import { World, type WorldSources } from "../world.ts";
 import { FakeClock } from "./fake-clock.ts";
-import { BOARD_PLUGIN, Board } from "./kinds.ts";
+import { BOARD_PATH, Board } from "./kinds.ts";
 
 const testNames = plugin("test");
 
@@ -119,7 +119,7 @@ function readArchived(self: StoreSelf<P4Principal>, t: Tables, world: () => Worl
 
 /** The probe's kinds: the board, plain workspaces and `more` workspace kinds; `marks` declared. */
 export function probeKinds(more: readonly WorkspaceKind[] = [], marks: readonly Mark[] = []): ProbeKinds {
-	const board = { plugin: BOARD_PLUGIN, value: Board.info };
+	const board = { plugin: BOARD_PATH, value: Board.info };
 	return {
 		lookup: lookupOf(
 			new Map([
@@ -255,7 +255,7 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds(), no
 	await (await host.get(Probe, {}, context)).ready(context);
 	const { self, t: tables, caches, world, summaries, forms } = probed!;
 	const write = (fn: (tx: Tx) => void) => self.tx(async (tx) => fn(tx), context);
-	const by = { kind: "plugin", plugin: ids.plugin("test") } as const;
+	const by = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
 	const paths = new Map<WorkspaceId, readonly WorkspaceId[]>();
 	const put = {
 		line: (
@@ -276,7 +276,7 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds(), no
 				sort: foldName(workspace),
 				view: ids.view(""),
 				madeBy: by,
-				madeByKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test") }),
+				madeByKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test.maker") }),
 				madeAt: ids.epochMs(0),
 				parent,
 				showsThings: true,
@@ -293,7 +293,7 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds(), no
 				partyKey: partyKey(party),
 				party,
 				source: by,
-				sourceKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test") }),
+				sourceKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test.maker") }),
 			}),
 		board: (tx: Tx, thing: ThingId, workspace: WorkspaceId) => {
 			tx.put(tables.things, {
@@ -302,7 +302,7 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds(), no
 				name: thing,
 				view: ids.view(""),
 				madeBy: by,
-				madeByKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test") }),
+				madeByKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test.maker") }),
 				madeAt: ids.epochMs(0),
 				linkCount: 1,
 				fixed: false,
@@ -319,7 +319,7 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds(), no
 				gives: true,
 				version: Board.contract.version,
 				source: by,
-				sourceKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test") }),
+				sourceKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test.maker") }),
 			});
 		},
 		/** Moves `workspace` to right below `to` as the store's move writes it: its parent, and every path text below. */

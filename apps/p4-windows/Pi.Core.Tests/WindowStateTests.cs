@@ -231,7 +231,7 @@ public sealed class WindowStateTests
 		WindowEvent[] others =
 		[
 			Started, new WindowEvent.Hello(), new WindowEvent.Bye(), new WindowEvent.ForeignHello(), Ready(9),
-			new WindowEvent.Said(3), new WindowEvent.Measured(), new WindowEvent.CutOff(), new WindowEvent.SignedOut(),
+			new WindowEvent.Said(3), new WindowEvent.Measured(), new WindowEvent.CutOff(), new WindowEvent.SignedOut(9),
 			new WindowEvent.Crashed(), new WindowEvent.Lost("/w/pi"), new WindowEvent.ScriptFailed(),
 			new WindowEvent.Delivered(), new WindowEvent.Slow(), new WindowEvent.ShowAnyway(),
 		];
@@ -288,7 +288,7 @@ public sealed class WindowStateTests
 		AssertNext(Owed, new WindowEvent.Bye(), Measuring, Nothing);
 		AssertNext(Owed, new WindowEvent.ForeignHello(), Measuring, Nothing);
 		AssertNext(Owed, Ready(9), Owed, Nothing);
-		AssertNext(Owed, new WindowEvent.SignedOut(), Owed, Nothing);
+		AssertNext(Owed, new WindowEvent.SignedOut(9), Owed, Nothing);
 		// A measurement anywhere else loads nothing.
 		foreach (var (state, _, _) in Table.Where(row => row.State is not WindowState.Measuring))
 			AssertNext(state, new WindowEvent.Measured(), state, Nothing);
@@ -302,7 +302,7 @@ public sealed class WindowStateTests
 			new WindowEvent.Connected(Pi), new WindowEvent.NoPi(), new WindowEvent.Waited(), Checked(SignInCheck.Valid),
 			Redeemed(Redemption.Kept), new WindowEvent.Measured(), new WindowEvent.LoadRefused(), Started,
 			DocumentSettled, Ended, new WindowEvent.CutOff(), new WindowEvent.Hello(), new WindowEvent.ForeignHello(),
-			new WindowEvent.Bye(), Ready(9), new WindowEvent.Said(3), new WindowEvent.SignedOut(),
+			new WindowEvent.Bye(), Ready(9), new WindowEvent.Said(3), new WindowEvent.SignedOut(9),
 			// A crash signs nothing in: the person's Sign in does (ERNDL-1185).
 			new WindowEvent.Crashed(), new WindowEvent.Lost("/w/pi"), new WindowEvent.ScriptFailed(),
 			new WindowEvent.Delivered(), new WindowEvent.Slow(), new WindowEvent.ShowAnyway(),
@@ -315,8 +315,8 @@ public sealed class WindowStateTests
 	[TestMethod]
 	public void APageThatSaysSignedOutFromADocumentOfThePiThereIsSignedOut()
 	{
-		var signedOut = new WindowEvent.SignedOut();
-		WindowState[] there = [Loading(4), Loading(null), Loading(2, cutOff: true), Shown()];
+		var signedOut = new WindowEvent.SignedOut(9);
+		WindowState[] there = [Loading(4), Loading(2, cutOff: true), Shown()];
 		foreach (var state in there) AssertNext(state, signedOut, SignedOut, Nothing);
 		// During a navigation away it waits for its end, as a ready meanwhile does: an end without a commit applies it,
 		// a commit drops it (the next document speaks for itself; the macOS session, against round 11's dropping).
@@ -352,6 +352,56 @@ public sealed class WindowStateTests
 		foreach (var state in new[] { Loads, Loading(4, document: false) }) AssertNext(state, signedOut, state, Nothing);
 		// While signing in, measuring or signed out already: nothing.
 		foreach (var state in BeforeADocument) AssertNext(state, signedOut, state, Nothing);
+	}
+
+	[TestMethod]
+	public void ASignedOutCountsByTheNumberOfTheLatestHelloSaidToTheDocumentThere()
+	{
+		// At or above the latest hello, also after its ready; below it, or with none said since the page left, nothing.
+		AssertNext(Loading(4), new WindowEvent.SignedOut(4), SignedOut, Nothing);
+		AssertNext(Loading(4), new WindowEvent.SignedOut(5), SignedOut, Nothing);
+		AssertNext(Loading(4), new WindowEvent.SignedOut(3), Loading(4), Nothing);
+		AssertNext(Shown(5), new WindowEvent.SignedOut(5), SignedOut, Nothing);
+		AssertNext(Shown(5), new WindowEvent.SignedOut(4), Shown(5), Nothing);
+		AssertNext(Loading(null), new WindowEvent.SignedOut(9), Loading(null), Nothing);
+		// The latest hello said: set by a hello to the page (a retry's under the fallback too), kept through its ready
+		// and Show anyway, cleared when the page leaves (a bye, one in another version, a commit, a crash, the browser's
+		// end) or the window signs in.
+		var machine = new WindowMachine(Loading(null), false, null);
+		Assert.IsNull(machine.LatestHello);
+		(machine, _) = machine.Take(new WindowEvent.Said(6));
+		Assert.AreEqual(6, machine.LatestHello);
+		(machine, _) = machine.Take(Ready(6));
+		Assert.IsTrue(machine.State is WindowState.Shown);
+		Assert.AreEqual(6, machine.LatestHello, "kept through its ready");
+		foreach (var leaves in new WindowEvent[]
+		{
+			new WindowEvent.Bye(), new WindowEvent.ForeignHello(), DocumentSettled, new WindowEvent.Crashed(),
+			new WindowEvent.BrowserGone("/w/pi"), new WindowEvent.SignInStarted(null),
+		})
+		{
+			var (left, _) = machine.Take(leaves);
+			Assert.IsNull(left.LatestHello, $"{leaves}");
+		}
+		var fallback = new WindowMachine(Fallback(FallbackReason.NotReady, document: true), false, null);
+		Assert.IsNull(fallback.LatestHello);
+		(fallback, _) = fallback.Take(new WindowEvent.Said(7));
+		Assert.AreEqual(7, fallback.LatestHello, "a retry's hello under the fallback");
+		(fallback, _) = fallback.Take(new WindowEvent.ShowAnyway());
+		Assert.IsTrue(fallback.State is WindowState.Shown { Asked: null });
+		Assert.AreEqual(7, fallback.LatestHello, "kept over the page shown anyway");
+		Assert.IsTrue(fallback.Take(new WindowEvent.SignedOut(7)).Next.State is WindowState.SignedOut);
+		Assert.IsNull(new WindowMachine(SignedOut, false, null).LatestHello);
+		// Kept under the fallback, where a signedOut changes nothing, and counted over the page shown anyway: a shown
+		// page, recovered once, loses the Pi with its document there.
+		var lost = new WindowMachine(Shown(5), true, null).Take(new WindowEvent.Lost("/w/pi")).Next;
+		Assert.IsTrue(lost.State is WindowState.Fallback { Document: true }, $"{lost.State}");
+		Assert.AreEqual(5, lost.LatestHello);
+		var (under, _) = lost.Take(new WindowEvent.SignedOut(5));
+		Assert.AreEqual(lost.State, under.State, "a signedOut under the fallback");
+		Assert.AreEqual(5, under.LatestHello);
+		(under, _) = under.Take(new WindowEvent.ShowAnyway());
+		Assert.IsTrue(under.Take(new WindowEvent.SignedOut(5)).Next.State is WindowState.SignedOut);
 	}
 
 	[TestMethod]
@@ -722,7 +772,7 @@ public sealed class WindowStateTests
 		[
 			new WindowEvent.Lost("/w/pi"), new WindowEvent.CutOff(), new WindowEvent.Hello(),
 			new WindowEvent.ForeignHello(), new WindowEvent.Bye(), Ready(9), new WindowEvent.Said(9),
-			new WindowEvent.Slow(), new WindowEvent.SignedOut(),
+			new WindowEvent.Slow(), new WindowEvent.SignedOut(9),
 		];
 		var fallbacks = new[] { Fallback(FallbackReason.Unreachable, document: true), Fallback(FallbackReason.NotReady) };
 		foreach (var fallback in fallbacks)

@@ -24,11 +24,11 @@ import {
 import { ids } from "@earendil-works/p4/v1/testing";
 import { thingHarness } from "@earendil-works/p4/v1/worker";
 
-const codingPlugin = plugin("@earendil-works/p4-coding");
+const codingPlugin = plugin("p4.coding");
 
-const environmentsPlugin = plugin("@earendil-works/p4-environments");
+const environmentsPlugin = plugin("p4.environments");
 
-const providersPlugin = plugin("@earendil-works/p4-providers");
+const providersPlugin = plugin("p4.providers");
 
 const label = (key: string) => ({ namespace: "t", key, params: [] });
 const MachineV1 = environmentsPlugin.interface("machine", {
@@ -50,7 +50,7 @@ const MachineEnvs = environmentsPlugin.registry<readonly Env[], ReadonlyMap<stri
 export const worker = defineFacet((host, self) => {
 	thingHarness(self, ThisDevice);
 	self.contribute(MachineEnvs, [{ kind: ThisDevice.name, env: async () => "" }]);
-	contribute(host, "@earendil-works/p4-environments.machine-part", (part) => {
+	contribute(host, "p4.environments.machine-part", (part) => {
 		const envs = part.registry(MachineEnvs);
 		thingHarness(part, MachineV1, (things) => ({
 			namespace: { name: "m", description: String(things.filter((h) => envs.value.has(h.kind)).length) },
@@ -71,7 +71,7 @@ export const OpenAI = providersPlugin.thing("openai", {
 export const Project = codingPlugin.workspace("project", {
 	leaf: false,
 	makers: "people",
-	madeIn: [ids.kind("@earendil-works/p4-coding.coding")],
+	madeIn: [ids.kind("p4.coding.coding")],
 	input: obj({ folder: str(), machine: opt(str()) }),
 	defaultTicks: { everyone: [makeTick(ThisDevice), "link", "hide", "rename"] },
 	showsPeople: true,
@@ -94,12 +94,6 @@ export async function start(ws: Reference<typeof Workspace>, ctx: Context) {
 it("declares the docs' kinds, interfaces and workspace kinds as written", () => {
 	assert.deepEqual(
 		[ThisDevice.name, OpenAI.name, Project.name, Coding.name, typeof start],
-		[
-			"@earendil-works/p4-environments.this-device",
-			"@earendil-works/p4-providers.openai",
-			"@earendil-works/p4-coding.project",
-			"@earendil-works/p4-coding.coding",
-			"function",
-		],
+		["p4.environments.this-device", "p4.providers.openai", "p4.coding.project", "p4.coding.coding", "function"],
 	);
 });

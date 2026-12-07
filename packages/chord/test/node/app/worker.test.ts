@@ -12,7 +12,7 @@ describe("a worker's directory", () => {
 	it("keeps its store and files in workers/<kind>/<key>/ across its process's restarts", async () => {
 		const base = await tempDir();
 		const root = join(base, "plugins");
-		await writePlugin(root, "notes", "@test/notes", NOTES_PLUGIN);
+		await writePlugin(root, "notes", NOTES_PLUGIN);
 		const { app, dataDir } = await testApp({ root, withWorkers: true });
 		const notes = await app.host.get(Notes, { id: "p1" }, context);
 		await notes.write("kept", context);

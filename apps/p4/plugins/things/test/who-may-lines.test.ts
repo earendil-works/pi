@@ -49,12 +49,12 @@ import { thingServer } from "../thing-server.ts";
 import { toggled } from "../who-may.ts";
 import { whoMayList } from "../who-may-lines.ts";
 import type { World as Engine } from "../world.ts";
-import { BOARD_PLUGIN, Board, CHAINED_FACET, Chained } from "./kinds.ts";
+import { BOARD_PATH, Board, CHAINED_FACET, Chained } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
 
 const testNames = plugin("test");
 
-const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 let w: World;
 let engine: Engine;
@@ -79,16 +79,13 @@ async function withChained(): Promise<void> {
 /** The case's world again, with the notes plugin loaded (`NotesKind`: Write gives Read, the guests' default Read). */
 async function withNotes(): Promise<void> {
 	await w.close(context);
-	await open([{ name: "@earendil-works/p4-notes", facet: notesServer }]);
+	await open([{ name: "p4.notes", facet: notesServer }]);
 }
 
 afterEach(() => w.close(context));
 
 const plain = (parent: WorkspaceId, name: string) =>
-	store.makeWorkspace(
-		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
-		context,
-	);
+	store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 const board = (workspace: WorkspaceId, name: string) =>
 	store.make({ kind: Board.name, workspace, name, input: {}, by: BY }, context);
 
@@ -670,7 +667,7 @@ describe("a retired Make grant", () => {
 		const tick = `@make:${Board.name}`;
 		await cell(team, team, bob.party, tick, true);
 		await w.reload(
-			BOARD_PLUGIN,
+			BOARD_PATH,
 			context,
 			defineFacet(() => {}),
 		);
@@ -769,7 +766,7 @@ describe("what a table costs", () => {
 				),
 			});
 			await w.reload(
-				BOARD_PLUGIN,
+				BOARD_PATH,
 				context,
 				defineFacet((host) => thingServer(host, Wide, { implement: () => ({}) })),
 			);

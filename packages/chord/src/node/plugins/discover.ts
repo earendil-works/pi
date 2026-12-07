@@ -1,11 +1,14 @@
-// Discovery (slice 7c §1, slice 12 §2, §4): the plugins under the app's roots, found by listing each root and reading
-// only `package.json` files. Each directory at a root's top is a package: the plugins its `chord.plugins` manifest
-// lists (decision "`chord.plugins` is a package's manifest of plugins"), else by convention itself when its top has
-// facet files, else its subfolders with a `package.json` (a checkout of several), else itself (contracts only). Files
-// named `<name>.<kind>.<ext>` at a root's top are single-file plugins grouped by name. Facet files are the ones named
-// after the app's facet kinds. Plugins never overlap (a root inside another root's plugin): the earlier root's plugin
-// is kept. Nothing parses or runs plugin code. A call that finds no descriptor (EMFILE, ENFILE) observed nothing: it is
-// never taken for a missing entry or an invalid manifest, and the root it was listing has no answer (D207).
+// Discovery (slice 7c §1, slice 12 §2, §4; decision "A plugin is a folder of a repository"): the plugins under the
+// app's roots, found by listing each root and reading only `package.json` files. A root whose own `package.json` has
+// `chord.plugins` is one repository; else every folder at its top is one (a top folder `@scope` holds repositories, as
+// `node_modules` does). A repository's plugins are the folders its `chord.plugins` lists (paths, globs, `!`), each with
+// its facet files at its top; without a list it is one plugin, its facet files at its top or in `src/`. Files named
+// `<name>.<kind>.<ext>` at the top of a root that is no repository are single-file plugins grouped by name. A plugin is
+// known by its folder's path inside its root (`acme-suite/polls`): its name, the first root's winning. Its dependencies
+// are those of the nearest `package.json` at or above its facet files inside its repository, installed at that file's
+// install top. Plugins never overlap (a root inside another root's plugin): the earlier root's plugin is kept. Nothing
+// parses or runs plugin code. A call that finds no descriptor (EMFILE, ENFILE) observed nothing: it is never taken for
+// a missing entry or an invalid manifest, and the root it was listing has no answer.
 
 import type { Dirent, Stats } from "node:fs";
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
@@ -27,28 +30,39 @@ export function installedRoot(root: PluginRoot): boolean {
 	return typeof root !== "string" && root.installed === true;
 }
 
-/** A plugin on disk: its name, its real directory, its root, its facet files and npm packages. Plain data. */
+/**
+ * The `package.json` a plugin's dependencies come from: its real directory, the install top (where `npm install` runs:
+ * the workspace top inside the repository that lists it, else its own directory), its `dependencies` and
+ * `chord.external` packages, and the hash of what an install reads: its bytes as discovery parsed them, with its
+ * install top's when that is another `package.json` (a workspace's `overrides`); what the watcher compares a later
+ * discovery with: a change asks for an install. Plain data.
+ */
+export type PluginPackage = {
+	readonly dir: string;
+	readonly top: string;
+	readonly dependencies: readonly string[];
+	readonly external: readonly string[];
+	readonly hash: string;
+};
+
+/** A plugin on disk: its name, its real directory, its root and repository, its facet files and its package. */
 export type Plugin = {
+	/** Its folder's path inside its root (`notes`, `acme-suite/polls`, `@acme/polls`); a single-file plugin's stem. */
 	readonly name: string;
-	/** Its directory's real path (symlinks followed); a single-file plugin's is its root's. */
+	/** Its folder's real path (symlinks followed); a single-file plugin's is its root's. */
 	readonly dir: string;
 	/** The real path of the root it was found in: relative imports between plugins stay within it. */
 	readonly root: string;
+	/** The real path of its repository (the root itself when the root is one); a single-file plugin's is its root's. */
+	readonly repo: string;
 	/** Whether its root is required: its build, evaluation or setup failing at `load` rejects the load. */
 	readonly required: boolean;
-	/** A directory with a `package.json`, or files at a root's top (`hello.server.ts`): host packages only, no files. */
+	/** A folder of a repository, or files at a root's top (`hello.server.ts`): host packages only, no files. */
 	readonly layout: "directory" | "file";
-	/** Its facet files by kind, absolute paths; none for a contracts-only plugin. */
+	/** Its facet files by kind, absolute paths: at its folder's top or in its `src/`. */
 	readonly facets: Readonly<Record<string, string>>;
-	/** The packages in its `dependencies`: bundled into the facets that import them. */
-	readonly dependencies: readonly string[];
-	/** The packages in its `chord.external`: kept external in Node builds, loaded from its `node_modules`. */
-	readonly external: readonly string[];
-	/**
-	 * The hash of the bytes of its `package.json` as this discovery parsed them (a directory plugin's): what the watcher
-	 * compares a later read with (a change asks for an install).
-	 */
-	readonly manifest?: string;
+	/** The `package.json` its dependencies come from; none for a single-file plugin or a repository without one. */
+	readonly package: PluginPackage | undefined;
 };
 
 /**
@@ -72,10 +86,10 @@ export type DiscoveryOptions = { readonly kinds: readonly string[] };
 const NODE_IO = discoveryIo((call) => call());
 
 /**
- * Lists every root: its packages' plugins (by their manifests or by convention) and its single-file plugins. Reported,
- * not plugins: a directory without any `package.json`, an invalid one, name or manifest, two files of one facet kind,
- * a name an earlier root (or an earlier entry of the same root) has already, a plugin inside or around an earlier
- * one's directory (or files); a single-file plugin named like a directory plugin of its root loses to it; a required
+ * Lists every root: its repositories' plugins and its single-file plugins. Reported, not plugins: a repository with
+ * no plugin found, an invalid `package.json` or `chord.plugins`, a listed folder without a facet file, a folder whose
+ * path is no plugin name, two files of one facet kind, a name an earlier root has already, a plugin inside or around an
+ * earlier one's directory (or files); a single-file plugin named like a plugin of its root loses to it; a required
  * root that does not exist. A missing root that is not required is empty. Plugins sorted by name. Rejects with Node's
  * error when a call found no descriptor (EMFILE, ENFILE): what it could not read is no answer.
  */
@@ -187,22 +201,31 @@ export function mergeRootListings(listings: readonly Discovery[]): Discovery {
 }
 
 /**
- * The plugins of the package in `dir` (its manifest's folders, or by convention) and its problems, recorded as of
- * `at.root`: what `installPlugin` checks a package with before it moves it into a root.
+ * The plugins of the repository in `dir`, a folder of root `at.root` named `name` there (`acme-suite`, `@acme/polls`),
+ * and its problems: what `installPlugin` checks a repository with before it moves it into a root.
  */
-export async function discoverPackage(dir: string, at: RootContext, context: Context): Promise<Discovery> {
+export async function discoverRepository(
+	dir: string,
+	name: string,
+	at: RootContext,
+	context: Context,
+): Promise<Discovery> {
 	context.abortSignal?.throwIfAborted();
 	let found: readonly Found[];
 	try {
-		found = await packageAt(await NODE_IO.realpath(dir), at, NODE_IO);
+		found = await repositoryAt(await NODE_IO.realpath(dir), name, at, new Manifests(NODE_IO));
 	} catch (error) {
 		// No descriptor: Node's error, as `discoverPlugins` rejects with it.
 		throw error instanceof UnknownRead ? error.cause : error;
 	}
-	return { plugins: pluginsOf(found), problems: problemsOf(found, at) };
+	// The rules a root's listing applies between its plugins (one owner per path, one plugin per name), so an install
+	// refuses what discovery would leave out.
+	return mergeRootListings([{ plugins: pluginsOf(found), problems: problemsOf(found, at) }]);
 }
 
-/** Where a root's plugins are listed from, and what each records: its root's real path, requiredness, the kinds. */
+/**
+ * Where a root's plugins are listed from, and what each records: its root's real path, requiredness, the kinds.
+ */
 export type RootContext = { readonly root: string; readonly required: boolean; readonly kinds: readonly string[] };
 
 /** The key of `plugin`'s facet of `kind`, `plugin\u0000kind`: how builds and their records of a facet are keyed. */
@@ -221,12 +244,13 @@ export function facetKeys(discovery: Discovery): Set<string> {
 
 /**
  * Whether two records of one plugin build the same: the same root and requiredness (the import rules and `load`'s
- * depend on them: a plugin another root wins now is built again, D207), directory, layout and facet files (else its
- * code moved).
+ * depend on them: a plugin another root wins now is built again), directory, repository, layout, facet files
+ * (else its code moved) and the folder of its `package.json` (else its imports resolve elsewhere).
  */
 export function samePlugin(before: Plugin, after: Plugin): boolean {
 	if (before.root !== after.root || before.required !== after.required) return false;
-	if (before.dir !== after.dir || before.layout !== after.layout) return false;
+	if (before.dir !== after.dir || before.repo !== after.repo || before.layout !== after.layout) return false;
+	if (before.package?.dir !== after.package?.dir || before.package?.top !== after.package?.top) return false;
 	const kinds = Object.keys(before.facets);
 	if (kinds.length !== Object.keys(after.facets).length) return false;
 	return kinds.every((kind) => before.facets[kind] === after.facets[kind]);
@@ -235,7 +259,10 @@ export function samePlugin(before: Plugin, after: Plugin): boolean {
 /** The facet files' extensions, in no order of preference: two files of one kind are reported. */
 export const FACET_EXTENSIONS: readonly string[] = [".ts", ".tsx", ".js", ".mjs"];
 
-/** The plugins of one root, directory plugins first, and its problems, read through `io`. */
+/** The folder a repository without `chord.plugins` keeps its facet files in when its top has none. */
+export const SOURCE_FOLDER = "src";
+
+/** The plugins of one root, repositories' first, and its problems, read through `io`. */
 async function listRoot(
 	path: string,
 	required: boolean,
@@ -250,25 +277,55 @@ async function listRoot(
 	}
 	const root = await io.realpath(path);
 	const at = { root, required, kinds };
+	const manifests = new Manifests(io);
+	const own = listingOf(await manifests.of(root));
+	// A root's package.json that can't be read says nothing of its folders: none is taken under another rule.
+	if (own.kind === "invalid") return { plugins: [], problems: [{ path: root, error: own.error, root, required }] };
+	if (own.kind === "listed") {
+		const found = await manifestPlugins(root, "", own.listed, at, manifests);
+		return { plugins: pluginsOf(found), problems: problemsOf(found, at) };
+	}
 	const plugins: Plugin[] = [];
 	const problems: DiscoveryProblem[] = [];
-	for (const dir of entries.dirs) {
-		context.abortSignal?.throwIfAborted();
-		const found = await packageAt(dir, at, io);
+	for (const repository of await repositoriesOf(entries.dirs, io, context)) {
+		const found = await repositoryAt(repository.real, repository.name, at, manifests);
 		plugins.push(...pluginsOf(found));
 		problems.push(...problemsOf(found, at));
 	}
 	const files = singleFilePlugins(entries.files, at);
 	problems.push(...files.problems);
 	for (const plugin of files.plugins) {
-		const directory = plugins.find((each) => each.name === plugin.name);
-		if (directory === undefined) plugins.push(plugin);
+		const other = plugins.find((each) => each.name === plugin.name);
+		if (other === undefined) plugins.push(plugin);
 		else {
-			const error = `plugin "${plugin.name}" is in ${directory.dir} already`;
+			const error = `plugin "${plugin.name}" is in ${other.dir} already`;
 			problems.push({ path: pathOf(plugin), error, root, required });
 		}
 	}
 	return { plugins, problems };
+}
+
+/**
+ * The repositories among a root's top folders `dirs` (each by its name and real path): a folder, or the folders inside
+ * a scope folder `@scope` (named `@scope/name`, as `node_modules` holds scoped packages).
+ */
+async function repositoriesOf(
+	dirs: readonly ListedDir[],
+	io: DiscoveryIo,
+	context: Context,
+): Promise<readonly ListedDir[]> {
+	const repositories: ListedDir[] = [];
+	for (const dir of dirs) {
+		context.abortSignal?.throwIfAborted();
+		if (!dir.name.startsWith("@")) {
+			repositories.push(dir);
+			continue;
+		}
+		for (const inner of (await entriesOf(dir.real, io))?.dirs ?? []) {
+			repositories.push({ name: `${dir.name}/${inner.name}`, real: inner.real });
+		}
+	}
+	return repositories;
 }
 
 /** A plugin found, or why a directory is none. */
@@ -348,11 +405,14 @@ function pathOf(plugin: Plugin): string {
 	return plugin.layout === "directory" ? plugin.dir : Object.values(plugin.facets)[0]!;
 }
 
+/** A directory listed: its name where it was listed, and its real path. */
+type ListedDir = { readonly name: string; readonly real: string };
+
 /**
- * The directories (by real path) and plain files directly under `path`, in name order; `undefined` when it does not
- * exist. Hidden entries and `node_modules` are not plugins.
+ * The directories (by name and real path) and plain files directly under `path`, in name order; `undefined` when it
+ * does not exist. Hidden entries and `node_modules` are not plugins.
  */
-async function entriesOf(path: string, io: DiscoveryIo): Promise<{ dirs: string[]; files: string[] } | undefined> {
+async function entriesOf(path: string, io: DiscoveryIo): Promise<{ dirs: ListedDir[]; files: string[] } | undefined> {
 	let names: string[];
 	try {
 		names = (await io.readdir(path)).sort();
@@ -360,14 +420,14 @@ async function entriesOf(path: string, io: DiscoveryIo): Promise<{ dirs: string[
 		if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
 		throw error;
 	}
-	const dirs: string[] = [];
+	const dirs: ListedDir[] = [];
 	const files: string[] = [];
 	for (const name of names) {
 		if (name.startsWith(".") || name === "node_modules") continue;
 		const entry = join(path, name);
 		// `stat` follows a symlink: a linked plugin directory is listed by its real path.
 		const info = await io.stat(entry).catch(unlessUnknown);
-		if (info?.isDirectory() === true) dirs.push(await io.realpath(entry));
+		if (info?.isDirectory() === true) dirs.push({ name, real: await io.realpath(entry) });
 		else if (info?.isFile() === true) files.push(name);
 	}
 	return { dirs, files };
@@ -379,63 +439,135 @@ function unlessUnknown(error: unknown): undefined {
 	return undefined;
 }
 
-/** A package's `package.json`: missing, unreadable (why), or its value (a trust boundary, checked where it is read). */
+/** A `package.json`: missing, unreadable (why), or its value (a trust boundary, checked where it is read). */
 type Manifest =
 	| { readonly kind: "missing" }
 	| { readonly kind: "invalid"; readonly error: string }
 	| { readonly kind: "read"; readonly value: unknown; readonly hash: string };
 
 /**
- * The `package.json` of `dir`, with the hash of the bytes parsed; a read that found no descriptor rejects (it observed
- * nothing: no missing or invalid manifest).
+ * What one listing reads through `io`, each `package.json` once: a repository's is every one of its plugins'.
  */
+class Manifests {
+	readonly io: DiscoveryIo;
+	readonly #read = new Map<string, Promise<Manifest>>();
+
+	constructor(io: DiscoveryIo) {
+		this.io = io;
+	}
+
+	/**
+	 * The `package.json` of `dir`, with the hash of the bytes parsed; a read that found no descriptor rejects (it
+	 * observed nothing: no missing or invalid manifest).
+	 */
+	of(dir: string): Promise<Manifest> {
+		let read = this.#read.get(dir);
+		if (read === undefined) {
+			read = manifestOf(dir, this.io);
+			this.#read.set(dir, read);
+		}
+		return read;
+	}
+}
+
+/** `dir`'s `package.json` (see `Manifests.of`). */
 async function manifestOf(dir: string, io: DiscoveryIo): Promise<Manifest> {
 	try {
 		const bytes = await io.readFile(join(dir, "package.json"));
 		return { kind: "read", value: JSON.parse(bytes.toString("utf8")), hash: contentHash(bytes) };
 	} catch (error) {
 		if (error instanceof UnknownRead) throw error;
-		if ((error as NodeJS.ErrnoException).code === "ENOENT") return { kind: "missing" };
+		const code = (error as NodeJS.ErrnoException).code;
+		if (code === "ENOENT" || code === "ENOTDIR") return { kind: "missing" };
 		return { kind: "invalid", error: `package.json: ${(error as Error).message}` };
 	}
 }
 
 /**
- * The plugins of the package in `dir` (a real path): its manifest's folders; without a manifest itself when its top
- * has facet files, else its subfolders with a `package.json`, else itself; without a `package.json` its subfolders
- * with one (a checkout of several), else a problem.
+ * What a directory's own `package.json` says of plugins: it lists them (`chord.plugins`, the value as written), it is
+ * missing or lists none, or it can't be read (why).
  */
-async function packageAt(dir: string, at: RootContext, io: DiscoveryIo): Promise<Found[]> {
-	const manifest = await manifestOf(dir, io);
-	if (manifest.kind === "invalid") return [{ kind: "problem", path: dir, error: manifest.error }];
-	const value = manifest.kind === "read" ? (manifest.value as { chord?: { plugins?: unknown } } | null) : null;
-	const listed = value?.chord?.plugins;
-	if (listed !== undefined) return manifestPlugins(dir, listed, at, io);
-	if (manifest.kind === "read" && (await hasFacetFile(dir, at.kinds, io)))
-		return [await pluginAt(dir, manifest, at, io)];
-	const inner: Found[] = [];
-	for (const sub of (await entriesOf(dir, io))?.dirs ?? []) {
-		const found = await manifestOf(sub, io);
-		if (found.kind !== "missing") inner.push(await pluginAt(sub, found, at, io));
+export type PluginListing =
+	| { readonly kind: "listed"; readonly listed: unknown }
+	| { readonly kind: "unlisted" }
+	| { readonly kind: "invalid"; readonly error: string };
+
+/**
+ * Whether `dir`'s own `package.json` lists plugins: the one rule discovery, `installPlugin` and `testPlugin` read a
+ * repository or a root by. Rejects with Node's error when the read found no descriptor.
+ */
+export async function pluginListing(dir: string): Promise<PluginListing> {
+	try {
+		return listingOf(await manifestOf(dir, NODE_IO));
+	} catch (error) {
+		throw error instanceof UnknownRead ? error.cause : error;
 	}
-	if (inner.length > 0) return inner;
-	if (manifest.kind === "read") return [await pluginAt(dir, manifest, at, io)];
-	return [{ kind: "problem", path: dir, error: "no package.json" }];
 }
 
-/** Whether `dir`'s top has a facet file of one of `kinds`. */
-async function hasFacetFile(dir: string, kinds: readonly string[], io: DiscoveryIo): Promise<boolean> {
-	const files = new Set(await io.readdir(dir));
-	return kinds.some((kind) => FACET_EXTENSIONS.some((extension) => files.has(`${kind}${extension}`)));
+/** A manifest's `chord.plugins` (a trust boundary: the value is checked by `manifestPlugins`). */
+function listingOf(manifest: Manifest): PluginListing {
+	if (manifest.kind === "invalid") return { kind: "invalid", error: manifest.error };
+	if (manifest.kind === "missing") return { kind: "unlisted" };
+	const listed = (manifest.value as { chord?: { plugins?: unknown } } | null)?.chord?.plugins;
+	return listed === undefined ? { kind: "unlisted" } : { kind: "listed", listed };
 }
 
 /**
- * The plugins `chord.plugins` (`listed`: folders of the package, as paths, globs and `!` exclusions, as pi's
- * `pi.extensions`) of the package in `dir` names: each a folder with a `package.json` (the package itself when listed
- * as `.`). A manifest that is no list of strings, an entry or a link leaving the package, a listed path that is no
- * directory, and a listing of nothing are problems.
+ * The plugins of the repository in `dir` (a real path), named `name` in its root: its `chord.plugins` folders; without
+ * a list itself, its facet files at its top or in `src/`; else a problem.
  */
-async function manifestPlugins(dir: string, listed: unknown, at: RootContext, io: DiscoveryIo): Promise<Found[]> {
+async function repositoryAt(dir: string, name: string, at: RootContext, manifests: Manifests): Promise<Found[]> {
+	const own = listingOf(await manifests.of(dir));
+	if (own.kind === "invalid") return [{ kind: "problem", path: dir, error: own.error }];
+	if (own.kind === "listed") return manifestPlugins(dir, name, own.listed, at, manifests);
+	const top = await facetsIn(dir, at.kinds, manifests.io);
+	const facets = top.kind === "none" ? await facetsIn(join(dir, SOURCE_FOLDER), at.kinds, manifests.io) : top;
+	if (facets.kind === "none") {
+		return [{ kind: "problem", path: dir, error: "no plugin found: list your plugins in chord.plugins" }];
+	}
+	return [await pluginAt(dir, name, facets, dir, at, manifests)];
+}
+
+/** The facet files at a folder's top: none (or no folder), them by kind, or two of one kind (why it is no plugin). */
+type Facets =
+	| { readonly kind: "none" }
+	| { readonly kind: "facets"; readonly facets: Readonly<Record<string, string>> }
+	| { readonly kind: "twice"; readonly error: string };
+
+/** The facet files of `kinds` at `dir`'s top. */
+async function facetsIn(dir: string, kinds: readonly string[], io: DiscoveryIo): Promise<Facets> {
+	let names: string[];
+	try {
+		names = await io.readdir(dir);
+	} catch (error) {
+		if (error instanceof UnknownRead) throw error;
+		return { kind: "none" };
+	}
+	const files = new Set(names);
+	const facets: Record<string, string> = {};
+	for (const kind of kinds) {
+		const named = FACET_EXTENSIONS.map((extension) => `${kind}${extension}`).filter((file) => files.has(file));
+		if (named.length > 1) return { kind: "twice", error: `two ${kind} facets: ${named.join(", ")}` };
+		if (named.length === 1) facets[kind] = join(dir, named[0]!);
+	}
+	return Object.keys(facets).length === 0 ? { kind: "none" } : { kind: "facets", facets };
+}
+
+/**
+ * The plugins `chord.plugins` (`listed`: folders of the repository, as paths, globs and `!` exclusions, as pi's
+ * `pi.extensions`) of the repository in `dir`, named `name` in its root (`""`: the root itself), names: each a folder
+ * with its facet files at its top (the repository itself when listed as `.`). A manifest that is no list of strings, an
+ * entry or a link leaving the repository, a listed path that is no directory or has no facet file, and a listing of
+ * nothing are problems.
+ */
+async function manifestPlugins(
+	dir: string,
+	name: string,
+	listed: unknown,
+	at: RootContext,
+	manifests: Manifests,
+): Promise<Found[]> {
+	const io = manifests.io;
 	const problem = (error: string): Found[] => [
 		{ kind: "problem", path: dir, error: `package.json: chord.plugins ${error}` },
 	];
@@ -449,7 +581,7 @@ async function manifestPlugins(dir: string, listed: unknown, at: RootContext, io
 		const matched = /[*?]/.test(entry) ? await globFolders(dir, posix(entry), io) : [resolve(dir, entry)];
 		for (const folder of matched) {
 			const rest = relative(dir, folder);
-			if (rest.startsWith("..") || isAbsolute(rest)) return problem(`"${entry}" leaves the package`);
+			if (rest.startsWith("..") || isAbsolute(rest)) return problem(`"${entry}" leaves the repository`);
 			if (!excludes.some((exclude) => matchesGlob(posix(rest) || ".", exclude))) folders.add(folder);
 		}
 	}
@@ -458,8 +590,8 @@ async function manifestPlugins(dir: string, listed: unknown, at: RootContext, io
 	for (const inner of sorted) {
 		const outer = sorted.find((folder) => insideDir(folder, inner));
 		if (outer !== undefined) {
-			const listed = (folder: string) => posix(relative(dir, folder)) || ".";
-			return problem(`lists "${listed(inner)}" inside the listed "${listed(outer)}"`);
+			const shown = (folder: string) => posix(relative(dir, folder)) || ".";
+			return problem(`lists "${shown(inner)}" inside the listed "${shown(outer)}"`);
 		}
 	}
 	if (folders.size === 0) return problem("lists no plugin folder");
@@ -473,10 +605,17 @@ async function manifestPlugins(dir: string, listed: unknown, at: RootContext, io
 		const real = await io.realpath(folder);
 		const rest = relative(dir, real);
 		if (rest.startsWith("..") || isAbsolute(rest)) {
-			found.push({ kind: "problem", path: folder, error: "listed in chord.plugins, links out of the package" });
+			found.push({ kind: "problem", path: folder, error: "listed in chord.plugins, links out of the repository" });
 			continue;
 		}
-		found.push(await pluginAt(real, await manifestOf(real, io), at, io));
+		const facets = await facetsIn(real, at.kinds, io);
+		if (facets.kind === "none") {
+			found.push({ kind: "problem", path: real, error: "listed in chord.plugins, has no facet file" });
+			continue;
+		}
+		const inner = posix(relative(dir, folder));
+		const named = [name, inner].filter((part) => part !== "").join("/");
+		found.push(await pluginAt(real, named, facets, dir, at, manifests));
 	}
 	return found;
 }
@@ -493,13 +632,43 @@ function insideDir(dir: string, path: string): boolean {
 }
 
 /**
- * Whether the `/`-separated `path` matches the glob `pattern`: `*` and `?` within one segment, `**` across segments
+ * Whether the `/`-separated `path` matches the glob `pattern` as npm's workspaces and pi's manifests read one: `*` and
+ * `?` within one segment, `**` across segments, `[...]` classes (`[!...]` negated) and `{a,b}` alternatives, nested
  * (`node:path`'s `matchesGlob` is experimental in Node 22, Chord's floor); anything else literal.
  */
-function matchesGlob(path: string, pattern: string): boolean {
+export function matchesGlob(path: string, pattern: string): boolean {
+	return alternativesOf(pattern).some((each) => globExpression(each).test(path));
+}
+
+/** `pattern` with its first `{a,b}` group (and those in its parts) expanded; a group without a `,` stays as written. */
+function alternativesOf(pattern: string): string[] {
+	for (let open = pattern.indexOf("{"); open !== -1; open = pattern.indexOf("{", open + 1)) {
+		const parts: string[] = [];
+		let depth = 0;
+		let from = open + 1;
+		for (let at = open; at < pattern.length; at++) {
+			const char = pattern[at];
+			if (char === "{") depth++;
+			else if (char === "}" && --depth === 0) {
+				parts.push(pattern.slice(from, at));
+				if (parts.length === 1) break;
+				const [before, after] = [pattern.slice(0, open), pattern.slice(at + 1)];
+				return parts.flatMap((part) => alternativesOf(`${before}${part}${after}`));
+			} else if (char === "," && depth === 1) {
+				parts.push(pattern.slice(from, at));
+				from = at + 1;
+			}
+		}
+	}
+	return [pattern];
+}
+
+/** The regular expression of a glob without `{}` groups (see `matchesGlob`). */
+function globExpression(pattern: string): RegExp {
 	let source = "";
 	for (let at = 0; at < pattern.length; at++) {
 		const char = pattern[at]!;
+		const close = char === "[" ? pattern.indexOf("]", at + 2) : -1;
 		if (pattern.startsWith("**/", at)) {
 			source += "(?:.*/)?";
 			at += 2;
@@ -508,19 +677,31 @@ function matchesGlob(path: string, pattern: string): boolean {
 			at += 1;
 		} else if (char === "*") source += "[^/]*";
 		else if (char === "?") source += "[^/]";
-		else source += char.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+		else if (close !== -1) {
+			const body = pattern
+				.slice(at + 1, close)
+				.replace(/^!/, "^")
+				.replace(/[\\\]]/g, "\\$&");
+			source += `[${body}]`;
+			at = close;
+		} else source += char.replace(/[.+^${}()|[\]\\]/g, "\\$&");
 	}
-	return new RegExp(`^${source}$`).test(path);
+	return new RegExp(`^${source}$`);
 }
 
-/** How deep a glob of `chord.plugins` looks for folders. */
+/** How deep a glob of `chord.plugins` looks for folders (links followed included). */
 const GLOB_DEPTH = 6;
 
-/** The folders under `dir` (hidden ones and `node_modules` skipped, `GLOB_DEPTH` deep) whose path matches `pattern`. */
+/**
+ * The folders under repository `dir` (a real path; hidden ones and `node_modules` skipped, `GLOB_DEPTH` deep) whose
+ * path matches `pattern`, each by the path it was matched at. A folder is read only while a segment left in `pattern`
+ * may match below it (a plain `*` reads the top alone); a link to a directory inside the repository is followed like
+ * one, never into a directory on its own path (a cycle), a link out of it only matched (`manifestPlugins` reports it).
+ */
 async function globFolders(dir: string, pattern: string, io: DiscoveryIo): Promise<string[]> {
 	const found: string[] = [];
-	const walk = async (at: string, depth: number): Promise<void> => {
-		if (depth > GLOB_DEPTH) return;
+	const segments = pattern.split("/");
+	const walk = async (at: string, chain: ReadonlySet<string>, depth: number): Promise<void> => {
 		let entries: Dirent[];
 		try {
 			entries = await io.readdirTyped(at);
@@ -530,59 +711,169 @@ async function globFolders(dir: string, pattern: string, io: DiscoveryIo): Promi
 			return;
 		}
 		for (const entry of entries) {
-			if (!entry.isDirectory() || entry.name.startsWith(".") || entry.name === "node_modules") continue;
+			if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
 			const path = join(at, entry.name);
-			if (matchesGlob(posix(relative(dir, path)), pattern)) found.push(path);
-			await walk(path, depth + 1);
+			const linked = entry.isSymbolicLink() && (await io.stat(path).catch(unlessUnknown))?.isDirectory() === true;
+			if (!entry.isDirectory() && !linked) continue;
+			const rest = posix(relative(dir, path));
+			if (matchesGlob(rest, pattern)) found.push(path);
+			if (depth >= GLOB_DEPTH || !mayMatchBelow(rest, segments)) continue;
+			const real = linked ? await io.realpath(path) : path;
+			if (chain.has(real) || (real !== dir && !insideDir(dir, real))) continue;
+			await walk(path, new Set([...chain, real]), depth + 1);
 		}
 	};
-	await walk(dir, 1);
+	await walk(dir, new Set([dir]), 1);
 	return found;
 }
 
-/** The plugin in `dir` (its real path) with its `package.json` read as `manifest`, or why it is none. */
-async function pluginAt(dir: string, manifest: Manifest, at: RootContext, io: DiscoveryIo): Promise<Found> {
+/** Whether a path below `path` (`/`-separated) may match the glob of `segments`: its segments match them so far. */
+function mayMatchBelow(path: string, segments: readonly string[]): boolean {
+	const parts = path.split("/");
+	for (let at = 0; at < parts.length; at++) {
+		const segment = segments[at];
+		if (segment === undefined) return false;
+		if (segment.includes("**")) return true;
+		if (!matchesGlob(parts[at]!, segment)) return false;
+	}
+	return segments.length > parts.length;
+}
+
+/**
+ * The plugin in `dir` (its folder's real path) named `name`, with `facets` (or why it is none) and `repository`'s
+ * real path, its package read from the nearest `package.json` at or above its facet files inside the repository.
+ */
+async function pluginAt(
+	dir: string,
+	name: string,
+	facets: Facets & { readonly kind: "facets" | "twice" },
+	repository: string,
+	at: RootContext,
+	manifests: Manifests,
+): Promise<Found> {
 	const problem = (error: string): Found => ({ kind: "problem", path: dir, error });
-	if (manifest.kind === "missing") return problem("no package.json");
-	if (manifest.kind === "invalid") return problem(manifest.error);
-	// A trust boundary: a plugin's own `package.json`.
-	const { name, dependencies, chord } = (manifest.value ?? {}) as {
-		readonly name?: unknown;
-		readonly dependencies?: unknown;
-		readonly chord?: { readonly external?: unknown };
-	};
-	if (typeof name !== "string" || !isPluginName(name)) {
-		return problem(`package.json: ${JSON.stringify(name)} is not a valid plugin name`);
+	if (!isPluginName(name)) {
+		return problem(`"${name}" is no plugin name: rename the folder (letters, digits, ".", "_", "-")`);
 	}
-	const external = chord?.external ?? [];
-	if (!Array.isArray(external) || !external.every((each) => typeof each === "string")) {
-		return problem("package.json: chord.external is not a list of package names");
-	}
-	const files = new Set(await io.readdir(dir));
-	const facets: Record<string, string> = {};
-	for (const kind of at.kinds) {
-		const named = FACET_EXTENSIONS.map((extension) => `${kind}${extension}`).filter((file) => files.has(file));
-		if (named.length > 1) return problem(`two ${kind} facets: ${named.join(", ")}`);
-		if (named.length === 1) facets[kind] = join(dir, named[0]!);
-	}
-	const packages = typeof dependencies === "object" && dependencies !== null ? Object.keys(dependencies) : [];
+	if (facets.kind === "twice") return problem(facets.error);
+	const from = dirname(Object.values(facets.facets)[0]!);
+	const read = await packageOf(from, repository, manifests);
+	if (read.kind === "problem") return problem(read.error);
 	const plugin: Plugin = {
 		name,
 		dir,
 		root: at.root,
+		repo: repository,
 		required: at.required,
 		layout: "directory",
-		facets,
-		dependencies: packages,
-		external,
-		manifest: manifest.hash,
+		facets: facets.facets,
+		package: read.package,
 	};
 	return { kind: "plugin", plugin };
 }
 
 /**
+ * The package of the nearest `package.json` at or above `from` inside `repository` (none: `undefined`), with its
+ * install top: the nearest `package.json` above it inside the repository whose `workspaces` lists it, else its own
+ * directory. An invalid `package.json`, `dependencies` or `chord.external` is a problem.
+ */
+async function packageOf(
+	from: string,
+	repository: string,
+	manifests: Manifests,
+): Promise<{ readonly kind: "package"; readonly package: PluginPackage | undefined } | ProblemOf> {
+	for (let dir = from; ; dir = dirname(dir)) {
+		const manifest = await manifests.of(dir);
+		if (manifest.kind === "invalid") return { kind: "problem", error: manifest.error };
+		if (manifest.kind === "read") {
+			// A trust boundary: a repository's own `package.json`.
+			const { dependencies, chord } = (manifest.value ?? {}) as {
+				readonly dependencies?: unknown;
+				readonly chord?: { readonly external?: unknown };
+			};
+			const external = chord?.external ?? [];
+			if (!Array.isArray(external) || !external.every((each) => typeof each === "string")) {
+				return { kind: "problem", error: "package.json: chord.external is not a list of package names" };
+			}
+			const packages = typeof dependencies === "object" && dependencies !== null ? Object.keys(dependencies) : [];
+			const top = await installTop(dir, repository, manifests);
+			const above = top === dir ? undefined : await manifests.of(top);
+			// An install at a workspace top reads its package.json too: its bytes are part of what was installed.
+			const hash =
+				above?.kind === "read" ? contentHash(Buffer.from(`${manifest.hash}:${above.hash}`)) : manifest.hash;
+			return { kind: "package", package: { dir, top, dependencies: packages, external, hash } };
+		}
+		if (dir === repository || !insideDir(repository, dir)) return { kind: "package", package: undefined };
+	}
+}
+
+/** Why a plugin is none. */
+type ProblemOf = { readonly kind: "problem"; readonly error: string };
+
+/**
+ * The package of the nearest `package.json` at or above directory `from` inside `repository` (`undefined`: none), as
+ * discovery reads a plugin's: what a build checks a bare import from a file of `from` against.
+ */
+export async function packageAbove(
+	from: string,
+	repository: string,
+): Promise<{ readonly kind: "package"; readonly package: PluginPackage | undefined } | ProblemOf> {
+	try {
+		return await packageOf(from, repository, new Manifests(NODE_IO));
+	} catch (error) {
+		// No descriptor: Node's error, as `discoverPlugins` rejects with it.
+		throw error instanceof UnknownRead ? error.cause : error;
+	}
+}
+
+/**
+ * Where the package in `dir` is installed: the nearest directory above it inside `repository` whose `package.json`
+ * lists it in `workspaces` (a list of globs, or `{ packages }`, matched as npm does: `workspaceMember`), else
+ * `dir` itself.
+ */
+async function installTop(dir: string, repository: string, manifests: Manifests): Promise<string> {
+	for (let above = dir; above !== repository && insideDir(repository, above); ) {
+		above = dirname(above);
+		const manifest = await manifests.of(above);
+		if (manifest.kind !== "read") continue;
+		// A trust boundary: a workspace top's own `package.json`, read only for its `workspaces`.
+		const workspaces = (manifest.value as { workspaces?: unknown } | null)?.workspaces;
+		const globs = Array.isArray(workspaces) ? workspaces : (workspaces as { packages?: unknown })?.packages;
+		if (!Array.isArray(globs)) continue;
+		if (workspaceMember(posix(relative(above, dir)), globs)) return above;
+	}
+	return dir;
+}
+
+/**
+ * Whether the package at `path` (relative to a workspace top, `/`-separated) is a member by the top's `workspaces`
+ * `globs`, by npm's own rule, ported from `@npmcli/map-workspaces` (`appendNegatedPatterns`): each pattern loses a
+ * leading `./` or `/` (and here a trailing `/`); an odd number of `!` negates it; a pattern undoes the earlier
+ * negations its text matches (a later `plugins/reader` re-includes what `!plugins/reader` took, a broader `plugins/*`
+ * does not); the negations left drop the patterns whose text they match and exclude every path they match.
+ */
+function workspaceMember(path: string, globs: readonly unknown[]): boolean {
+	const patterns: string[] = [];
+	let negated: string[] = [];
+	for (const glob of globs) {
+		if (typeof glob !== "string") continue;
+		const bangs = /^!*/.exec(glob)![0].length;
+		const pattern = posix(glob.slice(bangs))
+			.replace(/^\.?\/+/, "")
+			.replace(/\/+$/, "");
+		if (bangs % 2 === 1) negated.push(pattern);
+		else {
+			negated = negated.filter((each) => !matchesGlob(pattern, each));
+			patterns.push(pattern);
+		}
+	}
+	const kept = patterns.filter((pattern) => !negated.some((each) => matchesGlob(pattern, each)));
+	return kept.some((pattern) => matchesGlob(path, pattern)) && !negated.some((each) => matchesGlob(path, each));
+}
+
+/**
  * The single-file plugins among a root's top files: `<name>.<kind>.<ext>` with `<kind>` one of the app's kinds and
- * `<ext>` a facet extension, grouped by `<name>` (an unscoped plugin name, else reported; two files of one kind
+ * `<ext>` a facet extension, grouped by `<name>` (a plugin name of one segment, else reported; two files of one kind
  * reported). Other files are not plugins.
  */
 function singleFilePlugins(
@@ -602,7 +893,7 @@ function singleFilePlugins(
 	for (const [name, kinds] of groups) {
 		const first = join(at.root, [...kinds.values()][0]![0]!);
 		if (!isPluginName(name) || name.startsWith("@")) {
-			problems.push({ path: first, error: `"${name}" is not a valid unscoped plugin name`, ...rootOf(at) });
+			problems.push({ path: first, error: `"${name}" is no plugin name`, ...rootOf(at) });
 			continue;
 		}
 		const twice = [...kinds].find(([, named]) => named.length > 1);
@@ -611,7 +902,7 @@ function singleFilePlugins(
 			continue;
 		}
 		const facets = Object.fromEntries([...kinds].map(([kind, [file]]) => [kind, join(at.root, file!)]));
-		const record = { root: at.root, required: at.required, dependencies: [], external: [] };
+		const record = { root: at.root, repo: at.root, required: at.required, package: undefined };
 		plugins.push({ name, dir: at.root, layout: "file", facets, ...record });
 	}
 	return { plugins, problems };

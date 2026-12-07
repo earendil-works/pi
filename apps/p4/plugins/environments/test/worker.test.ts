@@ -1,7 +1,7 @@
 // The environments plugin on a session's worker (target §6, §7), its facet built as a worker builds
 // it, its part given real references held as the session's worker (on a server with the things plugin, `kindServer`):
 // it registers This device and its `MachineEnvs` entry, and gives one interface-wide part for
-// `@earendil-works/p4-environments.machine`. The part's `env` answers a Node environment in the location's folder on
+// `p4.environments.machine`. The part's `env` answers a Node environment in the location's folder on
 // This device held with Work (a command runs there), the entry of another machine kind's for its things, and none for a
 // machine whose published grant lacks Work, one whose reference lost Work since (the reference decides at the call), a
 // machine not held (This device's old id after it was made again among them), or a kind with no entry on this worker;
@@ -49,7 +49,7 @@ import { BOX_ENVS, BOXES, type BoxEnv, TestBox } from "./test-machine.ts";
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 /** The things plugin's worker facet: it serves the harness parts' registries, which the worker facet contributes to. */
-const THINGS: PluginFacet<P4Principal> = { name: "@earendil-works/p4-things", facet: thingsWorker };
+const THINGS: PluginFacet<P4Principal> = { name: "p4.things", facet: thingsWorker };
 
 /** The session. */
 const S1 = ids.session("s1");
@@ -70,12 +70,9 @@ let device: ThingId;
 const workers: TestedPlugin<P4Principal>[] = [];
 
 beforeEach(async () => {
-	n = await kindServer(
-		{ name: "@earendil-works/p4-environments", root: ROOT, server: environmentsServer },
-		ThisDevice,
-		context,
-		[BOXES],
-	);
+	n = await kindServer({ name: "p4.environments", root: ROOT, server: environmentsServer }, ThisDevice, context, [
+		BOXES,
+	]);
 	s1 = await n.workspace(S1);
 	device = await oneThing();
 });
@@ -100,7 +97,7 @@ async function worker(stubs: readonly PluginFacet<P4Principal>[] = []): Promise<
 	return built;
 }
 
-/** The interface-wide part for `@earendil-works/p4-environments.machine` the worker contributes. */
+/** The interface-wide part for `p4.environments.machine` the worker contributes. */
 async function machinePartOf(built: TestedPlugin<P4Principal>) {
 	const parts = await until(
 		await built.host.registry(InterfaceHarnessParts, context),

@@ -1,4 +1,4 @@
-// The meter interface (`@earendil-works/p4-gauge.meter`: a level from 0 to 100 everyone let in reads, Read for its
+// The meter interface (`acme.gauge.meter`: a level from 0 to 100 everyone let in reads, Read for its
 // readers) and the gauge plugin's own kind implementing it: a manual meter people set by hand (its Set tick, its own
 // store).
 import { type IdOf, int, method, obj, str } from "@earendil-works/p4/v1";
@@ -13,7 +13,7 @@ export const MeterV1 = gaugePlugin.interface("meter", {
 	defaultTicks: { everyone: ["read"], agents: ["read"] },
 });
 
-/** A meter's id, whatever its kind: a thing implementing `@earendil-works/p4-gauge.meter`. */
+/** A meter's id, whatever its kind: a thing implementing `acme.gauge.meter`. */
 export type MeterId = IdOf<typeof MeterV1>;
 export const MeterId = str<MeterId>();
 

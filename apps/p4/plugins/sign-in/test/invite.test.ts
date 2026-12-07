@@ -22,7 +22,7 @@ import type { Party, Source } from "../../things/contract.ts";
 import { SignIns } from "../contract.server.ts";
 import { request, SIGN_IN, type SignInWorld, signInWorld } from "./support.ts";
 
-const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 let w: SignInWorld;
 let store: Reference<typeof ThingsStore>;
@@ -35,7 +35,7 @@ beforeEach(async () => {
 	store = await w.host.get(ThingsStore, {}, context);
 	pi = (await store.workspaces.children.page({ parent: ids.workspace("") }, 1, context)).items[0]!.workspace;
 	family = await store.makeWorkspace(
-		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: pi, name: "Family", input: {}, by: BY },
+		{ kind: ids.kind("p4.things.plain"), workspace: pi, name: "Family", input: {}, by: BY },
 		context,
 	);
 	anna = await store.createPerson({ name: "Anna", madeBy: BY }, context);
@@ -50,7 +50,7 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 /** A trigger failing every new sign-in's row: a sign-in that can't be issued (a full disk, say). */
-const FAIL_SIGN_INS = `CREATE TRIGGER fail_sign_ins BEFORE INSERT ON "@earendil-works/p4-sign-in.sign-ins:@earendil-works/p4-sign-in.sign-ins"
+const FAIL_SIGN_INS = `CREATE TRIGGER fail_sign_ins BEFORE INSERT ON "p4.sign-in.sign-ins:p4.sign-in.sign-ins"
 	BEGIN SELECT RAISE(ABORT, 'no sign-in'); END`;
 
 /** A one-use member link into Family, made by Anna with the note "for Leo". */
@@ -131,7 +131,12 @@ describe("a refused link names its reason", () => {
 		assert.deepEqual(await refusal(member), { status: 403, body: { refused: "inviter" } }, "the inviter");
 		// Expired: said so, and still said so after.
 		const short = await store.createInvite(
-			{ workspace: family, role: "member", expires: 60_000, by: { kind: "plugin", plugin: ids.plugin("test") } },
+			{
+				workspace: family,
+				role: "member",
+				expires: 60_000,
+				by: { kind: "plugin", plugin: ids.plugin("test.maker") },
+			},
 			context,
 		);
 		const later = Date.now() + 60_001;
@@ -287,7 +292,7 @@ describe("redeeming through the provider", () => {
 		const database = new DatabaseSync(w.path);
 		try {
 			database.exec(
-				`CREATE TRIGGER fail_spend BEFORE DELETE ON "@earendil-works/p4-things.store:@earendil-works/p4-things.invites"
+				`CREATE TRIGGER fail_spend BEFORE DELETE ON "p4.things.store:p4.things.invites"
 				BEGIN SELECT RAISE(ABORT, 'no spend'); END`,
 			);
 			assert.equal(

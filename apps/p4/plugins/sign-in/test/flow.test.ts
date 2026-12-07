@@ -87,7 +87,7 @@ describe("a completion", () => {
 	it("refuses an unknown subject with `makes: none`; `identify` maps one to a known person", async () => {
 		assert.deepEqual(await complete("leo@idp", { makes: "none" }), { kind: "refused", reason: "unknown" });
 		const leo = await store.createPerson(
-			{ name: "Leo", madeBy: { kind: "plugin", plugin: ids.plugin("test") } },
+			{ name: "Leo", madeBy: { kind: "plugin", plugin: ids.plugin("test.maker") } },
 			context,
 		);
 		await flow.identify({ provider: "idp", subject: "leo@idp", person: leo }, context);

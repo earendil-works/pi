@@ -490,7 +490,7 @@ describe("the always-installed extensions", () => {
 		// image fitting moving back behind it.
 		assert.deepEqual(
 			(await extensions(harness)).map(({ name }) => name),
-			["codemode", "@earendil-works/p4-harness.inputs", "test.first", "test.later", "fit-images"],
+			["codemode", "p4.harness.inputs", "test.first", "test.later", "fit-images"],
 		);
 		given!.set([]);
 		await eventually(
@@ -1554,7 +1554,7 @@ describe("reloads while in use", () => {
 		world = await toolsWorld({ waits: false });
 		const harness = await world.harness(context);
 		const before = (await extensions(harness)).map(({ name }) => name);
-		await world.reload("@earendil-works/p4-things", context);
+		await world.reload("p4.things", context);
 		const id = await submitRun(harness, "r-things");
 		assert.equal(await settled(harness, id), "done");
 		assert.deepEqual(
@@ -1847,7 +1847,7 @@ describe("the ready bound", () => {
 });
 
 /** The runner plugin on the worker: it stops the worker once idle for its idle time. */
-const RUNNER = { name: "@earendil-works/p4-runner", facet: runnerWorker };
+const RUNNER = { name: "p4.runner", facet: runnerWorker };
 
 /** A task that sleeps until its input (an epoch time), then ends. */
 const SleepUntil = defineTask<number, { phase: "sleep" } | { phase: "end" }, null>({

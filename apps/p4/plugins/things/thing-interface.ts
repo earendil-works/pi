@@ -18,6 +18,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { INTERFACE_MISMATCH, INTERFACE_VERSION } from "./binding.ts";
 import { type InterfaceEntry, type RegisteredKind, ThingInterfaces, ThingKinds } from "./contract.server.ts";
+import { pluginOfName } from "./contract.ts";
 import { contradicts, historyOf, type ThingInterface } from "./interface.ts";
 import { thingsPlugin } from "./plugin.ts";
 
@@ -68,7 +69,7 @@ export function interfaceReports(
 		} else if (face.version < newest.version) {
 			const message =
 				`things: ${name} (${plugin}) implements ${face.name} v${face.version}; ` +
-				`v${newest.version} consumers can't use it: update the ${plugin} plugin`;
+				`v${newest.version} consumers can't use it: update the ${pluginOfName(name)} plugin`;
 			reports.push({
 				kind,
 				owner: owner.value,

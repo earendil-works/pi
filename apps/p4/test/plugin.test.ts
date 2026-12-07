@@ -1,18 +1,18 @@
-// `plugin(name)` (`src/api/v1/plugin.ts`, target §2 "Names"): every method declares `<package>.<short>` (a catalog
-// its package's name, or `<package>.<short>` for a second one; a route under `/x/<package>/`), the names keep their
-// literal types, and it refuses a package name that is no lowercase npm name of Chord's name characters, the base's
-// `p4`, and a short name holding `.`, `/`, `@` or other characters.
+// `plugin(name)` (`src/api/v1/plugin.ts`, target §2 "Names"): every method declares `<plugin>.<short>` (a catalog
+// the plugin's name, or `<plugin>.<short>` for a second one; a route under `/x/<plugin>/`), the names keep their
+// literal types, and it refuses a plugin name that is no dot-separated kebab-case name, the base's `p4`, and a short
+// name that is no kebab case (`.`, `/`, `@`, `_`, `--`, a leading or trailing `-`).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { bool, int, type KindName, marked, obj, plugin, Server, str, type ViewId } from "@earendil-works/p4/v1";
 import { plugin as webPlugin } from "@earendil-works/p4/v1/web";
 
-const polls = plugin("@acme/p4-polls");
+const polls = plugin("acme.polls");
 
 describe("plugin's names", () => {
-	it("declares every name as <package>.<short>", () => {
-		const label = { namespace: "@acme/p4-polls", key: "vote", params: [] };
+	it("declares every name as <plugin>.<short>", () => {
+		const label = { namespace: "acme.polls", key: "vote", params: [] };
 		const Face = polls.interface("ballot", { version: 1, ticks: {} });
 		const names = [
 			polls.thing("poll", { version: 1, ticks: { vote: { label } } }).name,
@@ -36,50 +36,50 @@ describe("plugin's names", () => {
 			polls.id("x"),
 		];
 		assert.deepEqual(names, [
-			"@acme/p4-polls.poll",
-			"@acme/p4-polls.room",
-			"@acme/p4-polls.ballot",
-			"@acme/p4-polls.store",
-			"@acme/p4-polls.tally",
-			"@acme/p4-polls.votes",
-			"@acme/p4-polls.close",
-			"@acme/p4-polls.settings",
-			"@acme/p4-polls.parts",
-			"@acme/p4-polls.refs",
-			"@acme/p4-polls.booth",
-			"@acme/p4-polls.voted",
-			"@acme/p4-polls.open",
-			"@acme/p4-polls.results",
-			"@acme/p4-polls.app",
-			"@acme/p4-polls.ballot-cast",
-			"@acme/p4-polls.room",
-			"@acme/p4-polls.x",
+			"acme.polls.poll",
+			"acme.polls.room",
+			"acme.polls.ballot",
+			"acme.polls.store",
+			"acme.polls.tally",
+			"acme.polls.votes",
+			"acme.polls.close",
+			"acme.polls.settings",
+			"acme.polls.parts",
+			"acme.polls.refs",
+			"acme.polls.booth",
+			"acme.polls.voted",
+			"acme.polls.open",
+			"acme.polls.results",
+			"acme.polls.app",
+			"acme.polls.ballot-cast",
+			"acme.polls.room",
+			"acme.polls.x",
 		]);
-		assert.equal(polls.name, "@acme/p4-polls");
-		assert.equal(webPlugin("@acme/p4-polls").component<{ readonly id: string }>("chip").name, "@acme/p4-polls.chip");
+		assert.equal(polls.name, "acme.polls");
+		assert.equal(webPlugin("acme.polls").component<{ readonly id: string }>("chip").name, "acme.polls.chip");
 	});
 
-	it("names its catalog by the package, a second one by <package>.<short>", () => {
-		assert.equal(polls.messages({ en: { vote: "Vote" } }).namespace, "@acme/p4-polls");
-		assert.equal(polls.messages({ en: { title: "Results" } }, "page").namespace, "@acme/p4-polls.page");
+	it("names its catalog by the plugin, a second one by <plugin>.<short>", () => {
+		assert.equal(polls.messages({ en: { vote: "Vote" } }).namespace, "acme.polls");
+		assert.equal(polls.messages({ en: { title: "Results" } }, "page").namespace, "acme.polls.page");
 	});
 
-	it("puts a route under /x/<package>/", () => {
-		assert.equal(polls.route("export"), "/x/@acme/p4-polls/export");
+	it("puts a route under /x/<plugin>/", () => {
+		assert.equal(polls.route("export"), "/x/acme.polls/export");
 	});
 
 	it("keeps each name's literal type", () => {
 		// Type tests: never run, only checked.
 		const _typed = () => {
-			const id: "@acme/p4-polls.poll" = polls.id("poll");
-			const kind: "@acme/p4-polls.poll" = polls.thing("poll", { version: 1, ticks: {} }).contract.name;
+			const id: "acme.polls.poll" = polls.id("poll");
+			const kind: "acme.polls.poll" = polls.thing("poll", { version: 1, ticks: {} }).contract.name;
 			const view: ViewId = polls.view("results");
 			const kindName: KindName = polls.kindName("room");
-			const named: "@acme/p4-polls.results" = polls.view("results");
+			const named: "acme.polls.results" = polls.view("results");
 			// @ts-expect-error another short name's type
-			const other: "@acme/p4-polls.other" = polls.view("results");
+			const other: "acme.polls.other" = polls.view("results");
 			// @ts-expect-error a view id is a brand: plain text is none
-			const plain: ViewId = "@acme/p4-polls.results";
+			const plain: ViewId = "acme.polls.results";
 			return [id, kind, view, kindName, named, other, plain];
 		};
 		assert.equal(typeof _typed, "function");
@@ -87,27 +87,43 @@ describe("plugin's names", () => {
 });
 
 describe("what plugin refuses", () => {
-	it("refuses a package name that is no lowercase npm name of Chord's name characters", () => {
-		for (const name of ["", "Polls", "@acme", "@acme/", "@Acme/polls", "polls~x", "a:b", ".polls", "_polls", "a b"])
-			assert.throws(() => plugin(name), /expected a lowercase npm package name/, name);
-		assert.equal(plugin("p4-polls").id("x"), "p4-polls.x");
-		assert.equal(plugin("@acme/p4.polls").id("x"), "@acme/p4.polls.x");
+	it("refuses a plugin name that is no dot-separated kebab case: `_`, `--`, a leading or trailing `-`", () => {
+		const refused = [
+			"",
+			"Polls",
+			"@acme/polls",
+			"acme/polls",
+			"polls~x",
+			"a:b",
+			".polls",
+			"polls.",
+			"a..b",
+			"_polls",
+		];
+		for (const name of [...refused, "-polls", "acme.-polls", "polls-", "acme.polls_x", "acme.my--polls", "a b"])
+			assert.throws(() => plugin(name), /expected dot-separated kebab-case names/, name);
+		assert.equal(plugin("polls").id("x"), "polls.x");
+		assert.equal(plugin("acme.polls-2x").id("x"), "acme.polls-2x.x");
+		assert.equal(plugin("p4.notes").id("x"), "p4.notes.x");
 	});
 
-	it("refuses the base's p4 and p4.…", () => {
-		for (const name of ["p4", "p4.server"]) assert.throws(() => plugin(name), /p4's names are the base's/, name);
+	it("refuses the base's p4", () => {
+		assert.throws(() => plugin("p4"), /p4's names are the base's/, "no plugin is named p4");
 	});
 
-	it("refuses a short name holding ., / or @, or other than lowercase letters, digits, _ and -", () => {
-		for (const short of ["", "a.b", "a/b", "@a", "A", "a b", "-a", "a~b"])
+	it("refuses a short name that is no kebab case: `.`, `/`, `@`, `_`, `--`, a leading or trailing `-`", () => {
+		for (const short of ["a_b", "a--b", "a-", "-a"])
+			assert.throws(() => polls.id(short), /is no short name/, `${short} is refused (kebab)`);
+		for (const short of ["", "a.b", "a/b", "@a", "A", "a b", "a~b"])
 			assert.throws(() => polls.id(short), /is no short name/, short);
-		assert.throws(() => polls.thing("a.b", { version: 1, ticks: {} }), /is no short name/);
-		assert.equal(polls.id("a_b-9"), "@acme/p4-polls.a_b-9");
+		assert.throws(() => polls.thing("a_b", { version: 1, ticks: {} }), /is no short name/, "a kind's short name");
+		assert.throws(() => polls.view("my_view"), /is no short name/, "a view's short name");
+		assert.equal(polls.id("ab-9"), "acme.polls.ab-9");
 	});
 
 	// Astra should 2, round 1: a name past its wire bound is refused at declaration, never minted unusable.
 	it("refuses a view, app or mark name past its wire bound (256), and takes one at it", () => {
-		const long = plugin(`@acme/${"a".repeat(208)}`);
+		const long = plugin(`acme.${"a".repeat(209)}`);
 		assert.throws(() => long.view(`v${"x".repeat(46)}`), /longer than a view id may be/, "a long view id is refused");
 		assert.throws(() => long.app(`v${"x".repeat(46)}`), /longer than a view id may be/);
 		assert.equal(long.view(`v${"x".repeat(40)}`).length, 256);
@@ -116,7 +132,7 @@ describe("what plugin refuses", () => {
 			/longer than a mark's name may be/,
 			"a long mark name is refused",
 		);
-		const widest = plugin(`@acme/${"a".repeat(194)}`);
+		const widest = plugin(`acme.${"a".repeat(195)}`);
 		const read = widest.mark("read", bool(), false);
 		assert.doesNotThrow(() =>
 			widest.selection("unread", { kinds: "all", where: marked(read, false), depth: "here", sort: [] }),

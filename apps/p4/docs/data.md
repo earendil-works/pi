@@ -24,11 +24,15 @@ A brand changes nothing stored: `str<ThingId>()` is `str()` in the fingerprint, 
 doesn't compile. Renaming a column changes the fingerprint: an `evolveTable` step.
 
 A name is stored data too: a table's or a document's name is its SQL table's, a kind's name is in its things' rows and
-its Make ticks, a mark's and a Selection's in theirs. Renaming one (a new short name, or a package rename) is a new
-table, document or kind: its data does not follow. The one exception was [ERNDL-1539 Names: every declared name is
-`<package>.<name>`, checked at registration](https://linear.app/earendil/issue/ERNDL-1539), which moved every built-in
-name to `<package>.<name>` in place, its deploy starting from fresh data ([target-api.md](target-api.md) §2 "Names",
-§23).
+its Make ticks, a mark's and a Selection's in theirs, and a plugin's declared name in the rows it made or manages
+(`madeBy`, `managedBy`). Renaming one (a new short name, or another `plugin("<name>")`) is a new table, document or
+kind: its data does not follow. Chord's name of a plugin (its folder's path) is never stored: moving a plugin's folder
+moves no data. The exceptions were two renames of every built-in name in place, each deploy starting from fresh data
+(no migrations for names): [ERNDL-1539 Names: every declared name is `<package>.<name>`, checked at
+registration](https://linear.app/earendil/issue/ERNDL-1539) (`notes.notes` to `@earendil-works/p4-notes.notes`) and
+[ERNDL-1542 Plain plugin names and Chord's plugin layout (several plugins per repo, shared
+package.json)](https://linear.app/earendil/issue/ERNDL-1542) (to `p4.notes.notes`; [target-api.md](target-api.md) §2
+"Names", §23). Since then every stored change bumps its version again.
 
 ## A table: `evolveTable`
 
@@ -123,7 +127,7 @@ migrates no note, and a table changed beside it still needs `evolveTable`.
 
 Write rows with the old definition, close the store, open it with the new code, and read them back. Here notes'
 version 2 adds `pinned` (`evolveTable(RowsV1, (t) => t.add("pinned", bool({ default: false })))`); this one
-type-checks and passes (on main, the things store's `@earendil-works/p4-things.invites` version 2 has one:
+type-checks and passes (on main, the things store's `p4.things.invites` version 2 has one:
 `plugins/things/test/people.test.ts`, "an old store's invite links"):
 
 ```ts

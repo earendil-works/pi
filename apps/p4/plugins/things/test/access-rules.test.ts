@@ -17,10 +17,10 @@ import { ThingKinds, ThingsStore } from "../contract.server.ts";
 import type { Caller, Party, Source } from "../contract.ts";
 import { NO_PARENT } from "../tables.ts";
 import type { World as TheWorld } from "../world.ts";
-import { BOARD_PLUGIN, Board } from "./kinds.ts";
+import { BOARD_PATH, Board } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: ids.plugin("test") };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
@@ -37,10 +37,7 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 const plain = (parent: WorkspaceId, name: string) =>
-	store.makeWorkspace(
-		{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
-		context,
-	);
+	store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 
 const board = (workspace: WorkspaceId, name: string) =>
 	store.make({ kind: Board.name, workspace, name, input: {}, by: BY }, context);
@@ -118,7 +115,7 @@ describe("a checked write decides the caller's permission before its target", ()
 				() =>
 					store.makeWorkspace(
 						{
-							kind: ids.kind("@earendil-works/p4-things.plain"),
+							kind: ids.kind("p4.things.plain"),
 							workspace: ids.workspace("missing"),
 							name: "x",
 							input: {},
@@ -162,7 +159,7 @@ describe("a checked write decides the caller's permission before its target", ()
 		const { caller } = await person("Ada", team);
 		const thing = await board(pi, "b");
 		await w.reload(
-			BOARD_PLUGIN,
+			BOARD_PATH,
 			context,
 			defineFacet(() => {}),
 		);

@@ -348,6 +348,29 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   tables, documents, jobs, registries, messages namespaces, store owners) is `[a-z0-9@/._-]` (`contracts/names.ts`
   `NAME`), so an app may delimit names with `~`; the tests' refusal of `~` in `test/contracts/host-kind.test.ts`,
   `test/documents/definition.test.ts` and `test/jobs/definition.test.ts`; decisions "Names lose `~`".
+- **A plugin is a folder of a repository** (built 2026-12-06, no slice of its own; ERNDL-1542): discovery by
+  repositories (`node/plugins/discover.ts`: a root with `chord.plugins` is one repository, else its top folders and
+  `@scope` folders; a repository is its listed folders or one plugin with facets at its top or in `src/`; a root whose
+  own `package.json` can't be read is reported and lists nothing; globs follow links inside the repository and read
+  only folders a remaining segment may match), a plugin named by its folder's path in its root (`host/staging.ts`
+  `isPluginName`; published files write `/` as `~`), its package the nearest `package.json` above its facets and its
+  install top (workspace membership by npm's own rule, ported from `@npmcli/map-workspaces`; `install.ts`: one install
+  per top; `installPlugin(source, root, kinds, ctx)`, refused into a root that is one repository), install marks from
+  what is installed (`watcher.ts`: a package's hash with its install top's, compared at every discovery; an event no
+  discovery has seen keeps its mark; an install counts the bytes its discovery read), builds copying any file of the
+  root and checking a bare import against the importing file's own `package.json` (a package's imports against every
+  one admitting it), recording `BuiltFacet.tops` (an install there rebuilds the facet) and `BuiltFacet.links` (a link
+  pointing elsewhere rebuilds it) (`build.ts`; the host-kind import check removed), `testPlugin` discovering by the
+  same rules (`testing.ts`). Tests in `test/node/plugins/discover.test.ts`, `install.test.ts`, `build.test.ts`,
+  `watcher.test.ts`, `plugins.test.ts`, `testing.test.ts`; example 102; decisions "A plugin is a folder of a
+  repository".
+- **A facet is bound to its plugin's directory** (built 2026-12-07, no slice of its own; ERNDL-1548): a loaded facet is
+  kept at a reload only when its script has the same digest and comes from the same plugin directory (`pluginFile`'s):
+  `SetEntry.dir`, `LoadedScript` (`surfaces/loaded.ts`; a client's scripts bind none), the runtime's entries and
+  `runs(host)` (`node/plugins/runtime.ts`), and the workers' rollout decision (`Runs`, `StartSet`, `sameStart`,
+  `runsAll` in `node/workers/control.ts` and `runs.ts`), so the same script shipped from another root is evaluated
+  again and shipped to workers. Tests in `test/node/plugins/runtime.test.ts`, `plugins.test.ts` (the describe "plugins
+  whose files move, and removed plugins") and `test/node/workers/runs.test.ts`.
 
 ## The slices
 
@@ -490,7 +513,7 @@ pattern, no code. Decided cuts are noted where they apply.
 | 20 | flows kept by their owner, the `steps` helper, the Questions service | doc (5); deferred decisions #9, #11 |
 | 21 | `host.reload`: staging, atomic commit, restarts with old work on old code, removal and re-serving | 7b, restart-only 2026-11-05 |
 | 21 | loading plugins (loader D), dev loop; the rollout across hosts is the app's (decision "Slice 7b's open points" (3)) | 7c |
-| 21, 23 | `PluginRuntime.runs`; a worker sends what it runs with `ready`, `reloaded`, `reload_failed`; the rollout decides at each worker's turn (a starting worker from its start message) and ships only a set it does not run; a start a rollout recovers loads that rollout's set, later rollouts ship to it once it started; the start timer covers the app's start hook; the crossing of reports and errors exported from `workers/child`; `test/bench/workers-rollout.ts` | after 15 (ERNDL-1296) |
+| 21, 23 | `PluginRuntime.runs` (each script's digest and directory); a worker sends what it runs with `ready`, `reloaded`, `reload_failed`; the rollout decides at each worker's turn (a starting worker from its start message) and ships only a set it does not run; a start a rollout recovers loads that rollout's set, later rollouts ship to it once it started; the start timer covers the app's start hook; the crossing of reports and errors exported from `workers/child`; `test/bench/workers-rollout.ts` | after 15 (ERNDL-1296) |
 | 22 | message format, header schema, unknown ids, one message per commit per link, consumers apply ops, plugin errors | 3a |
 | 22 | relays, size limits per part, compression at the origin, adapted bindings get diffs | 4a (relays), 4b (limits, compression), 7b |
 | 22 | trace carriers (R5) | 9 |
@@ -505,6 +528,7 @@ pattern, no code. Decided cuts are noted where they apply.
 | 23 | web and TUI: base bundles, registered plugin scripts and the combined file, `WebScripts`/`TuiScripts`, `startPage` with the connection loop and in-place reloads, React bindings, the sandboxed terminal (launcher, sandbox, `TuiScope`), themes (`Themes`, `ThemeChoice`, CSS variables, terminal colours), CSS modules | 11 |
 | 21, 23 | a base change answers restart needed: `Plugins.changedBase` naming the files, an apply's sweep reading every tracked file so every save before it counts (D136, D172, D179; per reader, reads bounded, `compare_failed`: D154), the kit's `applyChanges` answering `restartNeeded`, a base that did not build recorded as never built, the start's inventory owning new base files, a base file a plugin uses marking both, roots marked `installed` and their links unwatched (D210), base builds and scans in the base child killed at close, the surfaces' context ended by the kit before the HTTP drain, `WebScripts`/`TuiScripts` v2 with a tagged building state followed by `self.follow`, a plugin's published files encoded once (no live rebuild: decision "A base change answers restart needed") | base changes (ERNDL-1294, 2026-11-29) |
 | 21, 23 | the marks' `base` names the changed base files (in order, empty when none), kept from the comparisons events and sweeps start, never a sweep of its own; the same array `changedBase` answers | the changed base files in the marks (ERNDL-1315, 2026-11-30) |
+| 21 | a plugin is a folder of a repository: roots of repositories, `chord.plugins` folders or one plugin (top or `src/`), names by folder path, dependencies from the nearest `package.json` installed per install top (npm's workspace rule), install marks from what is installed, builds copying root files with per-file dependency checks, `tops` and `links` (decision "A plugin is a folder of a repository") | ERNDL-1542 |
 | 24 | Durable integration: `chord(fn, context)` (Q6), a `RegistryReader` over composed registries; the harness object and its model and env registries are p3's (base code, owner, 2026-10-27) | 8 (Chord parts), p3 |
 | 24 | `StoreStorage` | 6b |
 | 27 | versions table: contracts (L1 done), registries 8, documents 6, jobs 5, link protocol 3a | as listed |

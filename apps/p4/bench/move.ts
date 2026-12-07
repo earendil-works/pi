@@ -113,7 +113,7 @@ const BASE: PluginFacet<P4Principal> = {
 		facet.serve(WorkerRunners, { compose: () => undefined });
 	}),
 };
-const SESSIONS_PLUGIN: PluginFacet<P4Principal> = { name: "@earendil-works/p4-sessions", facet: sessionsFacet };
+const SESSIONS_PLUGIN: PluginFacet<P4Principal> = { name: "p4.sessions", facet: sessionsFacet };
 
 // The World's part of each commit, timed around `World.apply`; the World itself kept for the report.
 const applies: number[] = [];
@@ -150,10 +150,7 @@ async function plant(w: TestWorld, count: number, archived: number): Promise<Tre
 	const store = await w.host.get(ThingsStore, {}, context);
 	const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 	const plain = (parent: WorkspaceId, name: string) =>
-		store.makeWorkspace(
-			{ kind: ids.kind("@earendil-works/p4-things.plain"), workspace: parent, name, input: {}, by: BY },
-			context,
-		);
+		store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
 	const person = (name: string) => store.createPerson({ name, madeBy: BY }, context);
 	const putIn = (workspace: WorkspaceId, id: PersonId) =>
 		store.putParty({ workspace, party: { kind: "person", person: id }, source: BY }, context);

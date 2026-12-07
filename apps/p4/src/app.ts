@@ -92,11 +92,26 @@ export function callerKey(principal: P4Principal): CallerKey {
 export const SIGN_IN_STORAGE = "p4.sign-in";
 
 /**
+ * The attribute the page's head sets on `<html>` when it read no sign-in in `SIGN_IN_STORAGE` and so ran the plugins'
+ * scripts for a page with no sign-in (`src/server.ts`): the page's entry follows that one read, so the two agree.
+ */
+export const HEAD_SIGNED_OUT = "data-p4-signed-out";
+
+/**
  * Where a page keeps the token it started with (`sessionStorage`, this tab's): the sign-in its link uses and its Sign
  * out ends, whatever another tab keeps in `SIGN_IN_STORAGE` later. Storage, not a module's variable: the page's entry
  * and `/v1/web` may be two copies of the base's modules (a release's `/v1/web` is built, its entry is source).
  */
 export const PAGE_SIGN_IN_STORAGE = "p4.page-sign-in";
+
+/**
+ * Forgets `token`, a page's sign-in, while the origin still keeps it: another tab may have kept a new one meanwhile
+ * (storage is the origin's), which stays. Browser only: Sign out's and a refused sign-in's step before the page loads
+ * again.
+ */
+export function forgetSignIn(token: string): void {
+	if (localStorage.getItem(SIGN_IN_STORAGE) === token) localStorage.removeItem(SIGN_IN_STORAGE);
+}
 
 /** The subprotocol a page offers first, which the server answers (so the token's own subprotocol is never echoed). */
 export const LINK_PROTOCOL = "p4";

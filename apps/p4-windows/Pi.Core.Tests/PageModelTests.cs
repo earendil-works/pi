@@ -370,6 +370,11 @@ public sealed class PageModelTests
 	static string Message(string kind, string fields = "") =>
 		$$"""{"kind":"{{kind}}","version":{{HostBridge.Version}}{{fields}}}""";
 
+	/// <summary>
+	/// The page's <c>signedOut</c> in answer to the app's <c>hello</c> numbered <paramref name="sequence"/>.
+	/// </summary>
+	static string SignedOut(long sequence) => Message("signedOut", $",\"sequence\":{sequence}");
+
 	/// <summary>A page's hello in the app's version.</summary>
 	static readonly string PageHello = Message("hello", ",\"appearance\":\"system\"");
 
@@ -445,25 +450,25 @@ public sealed class PageModelTests
 	{
 		// The root's load under way, nothing committed: a late signedOut is the document before's.
 		SignInAndLoad();
-		model.Message(Pi.ToString(), Message("signedOut"));
+		model.Message(Pi.ToString(), SignedOut(view.Sequence));
 		Assert.AreEqual(Loading(null, navigating: true, document: false), model.State);
 		// An error page there: none either.
 		model.ContentLoading(1, errorPage: true, Root);
-		model.Message(Pi.ToString(), Message("signedOut"));
+		model.Message(Pi.ToString(), SignedOut(view.Sequence));
 		Assert.AreEqual(Loading(view.Sequence, navigating: false, document: false), model.State);
 		// The document of the Pi loading, asked: signed out, before its ready.
 		model.NavigationStarting(2, Root, ByPage);
 		model.ContentLoading(2, errorPage: false, Root);
-		model.Message(Pi.ToString(), Message("signedOut"));
+		model.Message(Pi.ToString(), SignedOut(view.Sequence));
 		Assert.AreEqual(new WindowState.SignedOut(Pi), model.State);
 		// From another origin, or in another version: nothing.
 		Make();
 		SignInAndShow();
-		model.Message("https://elsewhere.example/", Message("signedOut"));
-		model.Message(Pi.ToString(), """{"kind":"signedOut","version":2}""");
+		model.Message("https://elsewhere.example/", SignedOut(view.Sequence));
+		model.Message(Pi.ToString(), $$"""{"kind":"signedOut","version":2,"sequence":{{view.Sequence}}}""");
 		Assert.IsInstanceOfType<WindowState.Shown>(model.State);
 		// With a field more: reported, nothing more.
-		model.Message(Pi.ToString(), Message("signedOut", ",\"why\":\"x\""));
+		model.Message(Pi.ToString(), Message("signedOut", $",\"sequence\":{view.Sequence},\"why\":\"x\""));
 		Assert.IsInstanceOfType<WindowState.Shown>(model.State);
 		Assert.AreEqual(1, view.Reports.Count);
 	}
@@ -642,18 +647,45 @@ public sealed class PageModelTests
 	}
 
 	[TestMethod]
-	public void AShownPageSaysSignedOutAlsoAfterItsByeOrAForeignHello()
+	public void ASignedOutAfterTheLatestHellosByeOrAForeignHelloCountsOnlyWithTheAppsNextHello()
 	{
-		// Astra, signed-out review round 4: a bye or a foreign hello drops what the window asked, not the document there,
-		// and a guard on the handshake in the model would have passed the table's tests.
+		// Told by number, as ready (ERNDL-1474, section 6): a bye or a hello in another version drops the latest hello,
+		// so a signedOut answering it is the leaving page's; the page's next hello asks anew, and one answering that
+		// counts.
 		foreach (string? before in new[] { null, Message("bye"), "{\"kind\":\"hello\",\"version\":2}" })
 		{
 			Make();
 			SignInAndShow();
-			if (before is not null) model.Message(Pi.ToString(), before);
-			model.Message(Pi.ToString(), Message("signedOut"));
+			long latest = view.Sequence;
+			if (before is not null)
+			{
+				model.Message(Pi.ToString(), before);
+				model.Message(Pi.ToString(), SignedOut(latest));
+				Assert.IsInstanceOfType<WindowState.Loading>(model.State, before);
+				model.Message(Pi.ToString(), PageHello);
+				Assert.IsTrue(view.Sequence > latest, before);
+			}
+			model.Message(Pi.ToString(), SignedOut(view.Sequence));
 			Assert.AreEqual(new WindowState.SignedOut(Pi), model.State, before ?? "shown");
 		}
+	}
+
+	[TestMethod]
+	public void ALateSignedOutOfTheDocumentBeforeCountsForNothingAfterTheNextDocumentsCommit()
+	{
+		// The document before answers the hello before the commit; heard after the next document's commit, which the
+		// app asked with a newer hello, it counts for nothing (the earlier known limit), and the new document's own
+		// does.
+		SignInAndShow();
+		long before = view.Sequence;
+		model.NavigationStarting(2, Root, ByPage);
+		model.ContentLoading(2, errorPage: false, Root);
+		model.NavigationCompleted(2, unreachable: false);
+		Assert.IsTrue(view.Sequence > before);
+		model.Message(Pi.ToString(), SignedOut(before));
+		Assert.AreEqual(Loading(view.Sequence), model.State);
+		model.Message(Pi.ToString(), SignedOut(view.Sequence));
+		Assert.AreEqual(new WindowState.SignedOut(Pi), model.State);
 	}
 
 	[TestMethod]
@@ -667,7 +699,7 @@ public sealed class PageModelTests
 		model.NavigationCompleted(2, unreachable: false);
 		model.Message(Pi.ToString(), Message("hello", ",\"appearance\":\"system\""));
 		int scripts = view.Scripts.Count;
-		model.Message(Pi.ToString(), Message("signedOut"));
+		model.Message(Pi.ToString(), SignedOut(view.Sequence));
 		Assert.AreEqual(new WindowState.SignedOut(Pi), model.State);
 		Assert.AreEqual(scripts, view.Scripts.Count, "no script for it");
 		Assert.IsNull(view.Trusted, "the bridge speaks with no signed-out page");
@@ -1508,11 +1540,11 @@ public sealed class PageModelTests
 			model.NavigationStarting(2, PiPage, ByPage);
 			view.Address = PiPage;
 			model.SourceChanged(newDocument: true);
-			model.Message(Pi.ToString(), Message("signedOut"));
+			model.Message(Pi.ToString(), SignedOut(view.Sequence));
 			Assert.IsTrue(model.State is WindowState.Shown { SignedOutMeanwhile: true }, "kept until the end");
 			model.ContentLoading(2, errorPage: false, PiPage);
 			model.NavigationCompleted(2, unreachable: false);
-			if (nextSignedOut) model.Message(Pi.ToString(), Message("signedOut"));
+			if (nextSignedOut) model.Message(Pi.ToString(), SignedOut(view.Sequence));
 			model.Message(Pi.ToString(), Ready(view.Sequence));
 			Assert.AreEqual(
 				nextSignedOut, model.State is WindowState.SignedOut, $"the next signed out: {nextSignedOut}");
@@ -1521,7 +1553,7 @@ public sealed class PageModelTests
 		Make();
 		SignInAndShow();
 		model.NavigationStarting(2, PiPage, ByPage);
-		model.Message(Pi.ToString(), Message("signedOut"));
+		model.Message(Pi.ToString(), SignedOut(view.Sequence));
 		Assert.IsInstanceOfType<WindowState.Shown>(model.State, "kept");
 		model.NavigationCompleted(2, unreachable: false);
 		Assert.AreEqual(new WindowState.SignedOut(Pi), model.State, "no commit: applied");
@@ -1539,7 +1571,7 @@ public sealed class PageModelTests
 		clock.Fire(PageTimes.App.AskAgain);
 		thread.Drain();
 		model.Message(Pi.ToString(), Ready(9));
-		model.Message(Pi.ToString(), Message("signedOut"));
+		model.Message(Pi.ToString(), SignedOut(view.Sequence));
 		model.ContentLoading(7, errorPage: false, PiPage);
 		model.NavigationCompleted(7, unreachable: true);
 		model.RendererExited();
@@ -1688,7 +1720,7 @@ public sealed class PageModelTests
 		// the web view gone, and its end took the signing-in row: the next web view started recovered.
 		var presses = new PressHold<PageModel>();
 		SignInAndShow();
-		model.Message(Pi.ToString(), Message("signedOut"));
+		model.Message(Pi.ToString(), SignedOut(view.Sequence));
 		view.BrowserGone = true;
 		presses.Press(model, pressed => pressed.SignIn());
 		// The press found the browser gone: its end first (signed out: the web view noted gone), then the sign-in,
@@ -1800,7 +1832,7 @@ public sealed class PageModelTests
 			Assert.IsTrue(model.State.OffersShowAnyway);
 			view.BrowserGone = true;
 			if (showAnyway) Assert.IsTrue(model.ShowAnyway(), "taken after the end, showing nothing");
-			else model.Message(Pi.ToString(), Message("signedOut"));
+			else model.Message(Pi.ToString(), SignedOut(view.Sequence));
 			Assert.IsTrue(model.Machine.WebViewGone, "the end taken before WebView2's word");
 			model.BrowserExited();
 			Assert.IsTrue(
@@ -1924,7 +1956,7 @@ public sealed class PageModelTests
 	public void AnEndOfThePagesProcessSignedOutOrSigningInReloadsNothing()
 	{
 		SignInAndShow();
-		model.Message(Pi.ToString(), Message("signedOut"));
+		model.Message(Pi.ToString(), SignedOut(view.Sequence));
 		model.RendererExited();
 		Assert.AreEqual(new WindowState.SignedOut(Pi), model.State);
 		Assert.AreEqual(0, view.Reloaded);

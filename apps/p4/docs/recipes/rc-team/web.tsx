@@ -26,7 +26,7 @@ import { Sessions } from "./sessions.tsx";
 import { TeamBoard } from "./team-board.tsx";
 
 export default defineFacet((_host, self) => {
-	pluginTitle(self, { title: messages.message("plugin"), Icon: GroupIcon });
+	pluginTitle(self, { plugin: teamPlugin.name, title: messages.message("plugin"), Icon: GroupIcon });
 	workspacePage(self, Team, {
 		title: messages.message("team"),
 		Icon: GroupIcon,

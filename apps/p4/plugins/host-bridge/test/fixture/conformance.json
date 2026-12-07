@@ -359,13 +359,28 @@
 			"message": { "kind": "route", "version": 1, "key": "/", "title": "" },
 			"expect": "report"
 		},
-		{ "name": "signed out", "message": { "kind": "signedOut", "version": 1 }, "expect": "take" },
+		{ "name": "signed out", "message": { "kind": "signedOut", "version": 1, "sequence": 3 }, "expect": "take" },
 		{
 			"name": "signed out with a field more",
-			"message": { "kind": "signedOut", "version": 1, "why": "x" },
+			"message": { "kind": "signedOut", "version": 1, "sequence": 3, "why": "x" },
 			"expect": "report"
 		},
-		{ "name": "signed out in another version", "message": { "kind": "signedOut", "version": 2 }, "expect": "ignore" },
+		{
+			"name": "signed out in another version",
+			"message": { "kind": "signedOut", "version": 2, "sequence": 3 },
+			"expect": "ignore"
+		},
+		{ "name": "signed out without a number", "message": { "kind": "signedOut", "version": 1 }, "expect": "report" },
+		{
+			"name": "signed out numbered -1",
+			"message": { "kind": "signedOut", "version": 1, "sequence": -1 },
+			"expect": "report"
+		},
+		{
+			"name": "signed out numbered 2^53",
+			"message": { "kind": "signedOut", "version": 1, "sequence": 9007199254740992 },
+			"expect": "report"
+		},
 		{ "name": "hello in another version", "message": { "kind": "hello", "version": 2 }, "expect": "foreign" },
 		{
 			"name": "hello in another version, whatever it holds",
@@ -498,11 +513,13 @@
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
 					"covered": true,
+					"signedOut": false,
 					"sends": [{ "kind": "hello", "sequence": 1 }]
 				},
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 1 } },
 					"covered": false,
+					"signedOut": false,
 					"sends": []
 				}
 			]
@@ -514,21 +531,25 @@
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
 					"covered": true,
+					"signedOut": false,
 					"sends": [{ "kind": "hello", "sequence": 1 }]
 				},
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
 					"covered": true,
+					"signedOut": false,
 					"sends": [{ "kind": "hello", "sequence": 2 }]
 				},
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 1 } },
 					"covered": true,
+					"signedOut": false,
 					"sends": []
 				},
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 2 } },
 					"covered": false,
+					"signedOut": false,
 					"sends": []
 				}
 			]
@@ -540,12 +561,19 @@
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
 					"covered": true,
+					"signedOut": false,
 					"sends": [{ "kind": "hello", "sequence": 1 }]
 				},
-				{ "event": { "kind": "values-changed" }, "covered": true, "sends": [{ "kind": "values", "sequence": 2 }] },
+				{
+					"event": { "kind": "values-changed" },
+					"covered": true,
+					"signedOut": false,
+					"sends": [{ "kind": "values", "sequence": 2 }]
+				},
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 2 } },
 					"covered": false,
+					"signedOut": false,
 					"sends": []
 				}
 			]
@@ -557,14 +585,21 @@
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
 					"covered": true,
+					"signedOut": false,
 					"sends": [{ "kind": "hello", "sequence": 1 }]
 				},
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 1 } },
 					"covered": false,
+					"signedOut": false,
 					"sends": []
 				},
-				{ "event": { "kind": "values-changed" }, "covered": false, "sends": [{ "kind": "values", "sequence": 2 }] }
+				{
+					"event": { "kind": "values-changed" },
+					"covered": false,
+					"signedOut": false,
+					"sends": [{ "kind": "values", "sequence": 2 }]
+				}
 			]
 		},
 		{
@@ -574,21 +609,25 @@
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
 					"covered": true,
+					"signedOut": false,
 					"sends": [{ "kind": "hello", "sequence": 1 }]
 				},
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 1 } },
 					"covered": false,
+					"signedOut": false,
 					"sends": []
 				},
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
 					"covered": true,
+					"signedOut": false,
 					"sends": [{ "kind": "hello", "sequence": 2 }]
 				},
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 2 } },
 					"covered": false,
+					"signedOut": false,
 					"sends": []
 				}
 			]
@@ -600,27 +639,37 @@
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
 					"covered": true,
+					"signedOut": false,
 					"sends": [{ "kind": "hello", "sequence": 1 }]
 				},
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 1 } },
 					"covered": false,
+					"signedOut": false,
 					"sends": []
 				},
-				{ "event": { "kind": "page", "message": { "version": 1, "kind": "bye" } }, "covered": true, "sends": [] },
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "bye" } },
+					"covered": true,
+					"signedOut": false,
+					"sends": []
+				},
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 1 } },
 					"covered": true,
+					"signedOut": false,
 					"sends": []
 				},
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
 					"covered": true,
+					"signedOut": false,
 					"sends": [{ "kind": "hello", "sequence": 2 }]
 				},
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 2 } },
 					"covered": false,
+					"signedOut": false,
 					"sends": []
 				}
 			]
@@ -632,22 +681,31 @@
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
 					"covered": true,
+					"signedOut": false,
 					"sends": [{ "kind": "hello", "sequence": 1 }]
 				},
-				{ "event": { "kind": "page", "message": { "version": 1, "kind": "bye" } }, "covered": true, "sends": [] },
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "bye" } },
+					"covered": true,
+					"signedOut": false,
+					"sends": []
+				},
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 1 } },
 					"covered": true,
+					"signedOut": false,
 					"sends": []
 				},
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
 					"covered": true,
+					"signedOut": false,
 					"sends": [{ "kind": "hello", "sequence": 2 }]
 				},
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 2 } },
 					"covered": false,
+					"signedOut": false,
 					"sends": []
 				}
 			]
@@ -656,10 +714,16 @@
 			"name": "a hello in another version stays covered and asks nothing",
 			"hosts": "any",
 			"steps": [
-				{ "event": { "kind": "page", "message": { "kind": "hello", "version": 2 } }, "covered": true, "sends": [] },
+				{
+					"event": { "kind": "page", "message": { "kind": "hello", "version": 2 } },
+					"covered": true,
+					"signedOut": false,
+					"sends": []
+				},
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 1 } },
 					"covered": true,
+					"signedOut": false,
 					"sends": []
 				}
 			]
@@ -671,6 +735,7 @@
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
 					"covered": true,
+					"signedOut": false,
 					"sends": [{ "kind": "hello", "sequence": 1 }]
 				},
 				{
@@ -679,21 +744,25 @@
 						"message": { "version": 1, "kind": "controls", "sequence": 1, "controls": [] }
 					},
 					"covered": true,
+					"signedOut": false,
 					"sends": []
 				},
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": -1 } },
 					"covered": true,
+					"signedOut": false,
 					"sends": []
 				},
 				{
 					"event": { "kind": "page", "message": { "version": 2, "kind": "ready", "sequence": 1 } },
 					"covered": true,
+					"signedOut": false,
 					"sends": []
 				},
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 1 } },
 					"covered": false,
+					"signedOut": false,
 					"sends": []
 				}
 			]
@@ -705,22 +774,31 @@
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
 					"covered": true,
+					"signedOut": false,
 					"sends": [{ "kind": "hello", "sequence": 1 }]
 				},
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 1 } },
 					"covered": false,
+					"signedOut": false,
 					"sends": []
 				},
-				{ "event": { "kind": "commit" }, "covered": true, "sends": [{ "kind": "hello", "sequence": 2 }] },
+				{
+					"event": { "kind": "commit" },
+					"covered": true,
+					"signedOut": false,
+					"sends": [{ "kind": "hello", "sequence": 2 }]
+				},
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 1 } },
 					"covered": true,
+					"signedOut": false,
 					"sends": []
 				},
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 2 } },
 					"covered": false,
+					"signedOut": false,
 					"sends": []
 				}
 			]
@@ -732,27 +810,37 @@
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
 					"covered": true,
+					"signedOut": false,
 					"sends": [{ "kind": "hello", "sequence": 1 }]
 				},
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 1 } },
 					"covered": false,
+					"signedOut": false,
 					"sends": []
 				},
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
 					"covered": true,
+					"signedOut": false,
 					"sends": [{ "kind": "hello", "sequence": 2 }]
 				},
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 2 } },
 					"covered": false,
+					"signedOut": false,
 					"sends": []
 				},
-				{ "event": { "kind": "commit" }, "covered": true, "sends": [{ "kind": "hello", "sequence": 3 }] },
+				{
+					"event": { "kind": "commit" },
+					"covered": true,
+					"signedOut": false,
+					"sends": [{ "kind": "hello", "sequence": 3 }]
+				},
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 3 } },
 					"covered": false,
+					"signedOut": false,
 					"sends": []
 				}
 			]
@@ -761,20 +849,292 @@
 			"name": "a commit before the page's hello: both are asked, the latest ready uncovers",
 			"hosts": "app",
 			"steps": [
-				{ "event": { "kind": "commit" }, "covered": true, "sends": [{ "kind": "hello", "sequence": 1 }] },
+				{
+					"event": { "kind": "commit" },
+					"covered": true,
+					"signedOut": false,
+					"sends": [{ "kind": "hello", "sequence": 1 }]
+				},
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
 					"covered": true,
+					"signedOut": false,
 					"sends": [{ "kind": "hello", "sequence": 2 }]
 				},
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 1 } },
 					"covered": true,
+					"signedOut": false,
 					"sends": []
 				},
 				{
 					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 2 } },
 					"covered": false,
+					"signedOut": false,
+					"sends": []
+				}
+			]
+		},
+		{
+			"name": "a page with no sign-in: its signedOut counts, and its ready keeps the cover",
+			"hosts": "any",
+			"steps": [
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
+					"covered": true,
+					"signedOut": false,
+					"sends": [{ "kind": "hello", "sequence": 1 }]
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "signedOut", "sequence": 1 } },
+					"covered": true,
+					"signedOut": true,
+					"sends": []
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 1 } },
+					"covered": true,
+					"signedOut": true,
+					"sends": []
+				}
+			]
+		},
+		{
+			"name": "a signedOut older than the latest hello counts for nothing, before or after that hello's ready",
+			"hosts": "any",
+			"steps": [
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
+					"covered": true,
+					"signedOut": false,
+					"sends": [{ "kind": "hello", "sequence": 1 }]
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
+					"covered": true,
+					"signedOut": false,
+					"sends": [{ "kind": "hello", "sequence": 2 }]
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "signedOut", "sequence": 1 } },
+					"covered": true,
+					"signedOut": false,
+					"sends": []
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 2 } },
+					"covered": false,
+					"signedOut": false,
+					"sends": []
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "signedOut", "sequence": 1 } },
+					"covered": false,
+					"signedOut": false,
+					"sends": []
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "signedOut", "sequence": 2 } },
+					"covered": true,
+					"signedOut": true,
+					"sends": []
+				}
+			]
+		},
+		{
+			"name": "a signedOut after its hello's ready still counts: the page is covered again",
+			"hosts": "any",
+			"steps": [
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
+					"covered": true,
+					"signedOut": false,
+					"sends": [{ "kind": "hello", "sequence": 1 }]
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 1 } },
+					"covered": false,
+					"signedOut": false,
+					"sends": []
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "signedOut", "sequence": 1 } },
+					"covered": true,
+					"signedOut": true,
+					"sends": []
+				}
+			]
+		},
+		{
+			"name": "a signedOut counts by its hello's number, whatever values came since",
+			"hosts": "any",
+			"steps": [
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
+					"covered": true,
+					"signedOut": false,
+					"sends": [{ "kind": "hello", "sequence": 1 }]
+				},
+				{
+					"event": { "kind": "values-changed" },
+					"covered": true,
+					"signedOut": false,
+					"sends": [{ "kind": "values", "sequence": 2 }]
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 2 } },
+					"covered": false,
+					"signedOut": false,
+					"sends": []
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "signedOut", "sequence": 1 } },
+					"covered": true,
+					"signedOut": true,
+					"sends": []
+				}
+			]
+		},
+		{
+			"name": "a signedOut numbered above the latest hello counts",
+			"hosts": "any",
+			"steps": [
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
+					"covered": true,
+					"signedOut": false,
+					"sends": [{ "kind": "hello", "sequence": 1 }]
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "signedOut", "sequence": 2 } },
+					"covered": true,
+					"signedOut": true,
+					"sends": []
+				}
+			]
+		},
+		{
+			"name": "a bye drops the ask: the leaving document's late signedOut counts for nothing",
+			"hosts": "any",
+			"steps": [
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
+					"covered": true,
+					"signedOut": false,
+					"sends": [{ "kind": "hello", "sequence": 1 }]
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "bye" } },
+					"covered": true,
+					"signedOut": false,
+					"sends": []
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "signedOut", "sequence": 1 } },
+					"covered": true,
+					"signedOut": false,
+					"sends": []
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
+					"covered": true,
+					"signedOut": false,
+					"sends": [{ "kind": "hello", "sequence": 2 }]
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 2 } },
+					"covered": false,
+					"signedOut": false,
+					"sends": []
+				}
+			]
+		},
+		{
+			"name": "a page in another version drops the ask: a late signedOut of the page before counts for nothing",
+			"hosts": "any",
+			"steps": [
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
+					"covered": true,
+					"signedOut": false,
+					"sends": [{ "kind": "hello", "sequence": 1 }]
+				},
+				{
+					"event": { "kind": "page", "message": { "kind": "hello", "version": 2 } },
+					"covered": true,
+					"signedOut": false,
+					"sends": []
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "signedOut", "sequence": 1 } },
+					"covered": true,
+					"signedOut": false,
+					"sends": []
+				}
+			]
+		},
+		{
+			"name": "a commit's hello numbers the new document: its signedOut counts, and the page's next hello is not answered",
+			"hosts": "app",
+			"steps": [
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "signedOut", "sequence": 1 } },
+					"covered": true,
+					"signedOut": false,
+					"sends": []
+				},
+				{
+					"event": { "kind": "commit" },
+					"covered": true,
+					"signedOut": false,
+					"sends": [{ "kind": "hello", "sequence": 1 }]
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "signedOut", "sequence": 1 } },
+					"covered": true,
+					"signedOut": true,
+					"sends": []
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
+					"covered": true,
+					"signedOut": true,
+					"sends": []
+				}
+			]
+		},
+		{
+			"name": "a commit asks the new document; the document before's late signedOut counts for nothing",
+			"hosts": "app",
+			"steps": [
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "hello", "appearance": "system" } },
+					"covered": true,
+					"signedOut": false,
+					"sends": [{ "kind": "hello", "sequence": 1 }]
+				},
+				{
+					"event": { "kind": "commit" },
+					"covered": true,
+					"signedOut": false,
+					"sends": [{ "kind": "hello", "sequence": 2 }]
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "signedOut", "sequence": 1 } },
+					"covered": true,
+					"signedOut": false,
+					"sends": []
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 1 } },
+					"covered": true,
+					"signedOut": false,
+					"sends": []
+				},
+				{
+					"event": { "kind": "page", "message": { "version": 1, "kind": "ready", "sequence": 2 } },
+					"covered": false,
+					"signedOut": false,
 					"sends": []
 				}
 			]
@@ -3005,6 +3365,275 @@
 					"view": { "state": "loading", "recovered": false },
 					"effects": [{ "kind": "load", "route": "/w/pi" }]
 				}
+			]
+		},
+		{
+			"name": "a run started again during a sign-in starts it over, the restored route kept",
+			"apps": "mac",
+			"route": "/w/pi",
+			"steps": [
+				{
+					"event": { "kind": "runStarted" },
+					"view": { "state": "connecting", "recovered": false },
+					"effects": [{ "kind": "giveAgain" }, { "kind": "ask" }]
+				},
+				{
+					"event": { "kind": "noPi" },
+					"view": { "state": "waitingForPi", "recovered": false },
+					"effects": [{ "kind": "wait" }]
+				},
+				{
+					"event": { "kind": "runStarted" },
+					"view": { "state": "connecting", "recovered": false },
+					"effects": [{ "kind": "giveAgain" }, { "kind": "ask" }]
+				},
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "checking", "recovered": false },
+					"effects": [{ "kind": "check" }]
+				},
+				{
+					"event": { "kind": "runStarted" },
+					"view": { "state": "connecting", "recovered": false },
+					"effects": [{ "kind": "giveAgain" }, { "kind": "ask" }]
+				},
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "checking", "recovered": false },
+					"effects": [{ "kind": "check" }]
+				},
+				{
+					"event": { "kind": "checked", "result": "valid", "measured": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "load", "route": "/w/pi" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "hello" }]
+				},
+				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] }
+			]
+		},
+		{
+			"name": "a run started again during a sign-in keeps the recovery: the next failure is the fallback",
+			"apps": "mac",
+			"steps": [
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "checking", "recovered": false },
+					"effects": [{ "kind": "check" }]
+				},
+				{
+					"event": { "kind": "checked", "result": "failed", "measured": true },
+					"view": { "state": "waitingForPi", "recovered": true },
+					"effects": [{ "kind": "wait" }]
+				},
+				{
+					"event": { "kind": "runStarted" },
+					"view": { "state": "connecting", "recovered": true },
+					"effects": [{ "kind": "giveAgain" }, { "kind": "ask" }]
+				},
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": true },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": true },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "checking", "recovered": true },
+					"effects": [{ "kind": "check" }]
+				},
+				{
+					"event": { "kind": "checked", "result": "failed", "measured": true },
+					"view": { "state": "fallback", "recovered": true, "reason": "unreachable" },
+					"effects": []
+				},
+				{
+					"event": { "kind": "runStarted" },
+					"view": { "state": "fallback", "recovered": true, "reason": "unreachable" },
+					"effects": []
+				}
+			]
+		},
+		{
+			"name": "a run started again in opening keeps no document of the sign-in before",
+			"apps": "mac",
+			"steps": [
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "runStarted" },
+					"view": { "state": "connecting", "recovered": false },
+					"effects": [{ "kind": "giveAgain" }, { "kind": "ask" }]
+				},
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "waitingForPi", "recovered": true },
+					"effects": [{ "kind": "wait" }]
+				}
+			]
+		},
+		{
+			"name": "a run started again while redeeming starts over: a refused link is redeemed once more before the fallback",
+			"apps": "mac",
+			"steps": [
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "checking", "recovered": false },
+					"effects": [{ "kind": "check" }]
+				},
+				{
+					"event": { "kind": "checked", "result": "refused", "measured": true },
+					"view": { "state": "redeeming", "recovered": false },
+					"effects": [{ "kind": "redeem" }]
+				},
+				{
+					"event": { "kind": "redeemed", "result": "refused", "measured": true },
+					"view": { "state": "redeeming", "recovered": false },
+					"effects": [{ "kind": "redeem" }]
+				},
+				{
+					"event": { "kind": "runStarted" },
+					"view": { "state": "connecting", "recovered": false },
+					"effects": [{ "kind": "giveAgain" }, { "kind": "ask" }]
+				},
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "checking", "recovered": false },
+					"effects": [{ "kind": "check" }]
+				},
+				{
+					"event": { "kind": "checked", "result": "refused", "measured": true },
+					"view": { "state": "redeeming", "recovered": false },
+					"effects": [{ "kind": "redeem" }]
+				},
+				{
+					"event": { "kind": "redeemed", "result": "refused", "measured": true },
+					"view": { "state": "redeeming", "recovered": false },
+					"effects": [{ "kind": "redeem" }]
+				},
+				{
+					"event": { "kind": "redeemed", "result": "refused", "measured": true },
+					"view": { "state": "fallback", "recovered": false, "reason": "signInRefused" },
+					"effects": []
+				}
+			]
+		},
+		{
+			"name": "a run started again outside a sign-in leaves the window as it is, a hello owed included",
+			"apps": "mac",
+			"route": "/w/pi",
+			"steps": [
+				{
+					"event": { "kind": "connected" },
+					"view": { "state": "opening", "recovered": false },
+					"effects": [{ "kind": "open" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "opening", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "navigationEnded", "settled": true },
+					"view": { "state": "checking", "recovered": false },
+					"effects": [{ "kind": "check" }]
+				},
+				{
+					"event": { "kind": "checked", "result": "valid", "measured": false },
+					"view": { "state": "measuring", "recovered": false },
+					"effects": []
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "measuring", "recovered": false },
+					"effects": []
+				},
+				{ "event": { "kind": "runStarted" }, "view": { "state": "measuring", "recovered": false }, "effects": [] },
+				{
+					"event": { "kind": "measured" },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "load", "route": "/w/pi" }, { "kind": "hello" }]
+				},
+				{
+					"event": { "kind": "committed", "document": true, "settled": true },
+					"view": { "state": "loading", "recovered": false },
+					"effects": [{ "kind": "hello" }]
+				},
+				{ "event": { "kind": "runStarted" }, "view": { "state": "loading", "recovered": false }, "effects": [] },
+				{ "event": { "kind": "ready" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
+				{ "event": { "kind": "runStarted" }, "view": { "state": "shown", "recovered": false }, "effects": [] },
+				{ "event": { "kind": "signedOut" }, "view": { "state": "signedOut", "recovered": false }, "effects": [] },
+				{ "event": { "kind": "runStarted" }, "view": { "state": "signedOut", "recovered": false }, "effects": [] }
 			]
 		}
 	]

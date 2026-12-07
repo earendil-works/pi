@@ -1,9 +1,9 @@
 // Removing a workspace and telling the kinds a workspace is gone, as persisted jobs of the things store. A removal cuts
 // the workspace's line in one commit (its whole subtree gives nothing from then on: the index finds no way up) and
-// starts `@earendil-works/p4-things.remove` in it: its run clears the subtree in background commits of one workspace
+// starts `p4.things.remove` in it: its run clears the subtree in background commits of one workspace
 // each, deepest first (found by parent, so a move of a workspace above it changes nothing for the sweep: no path is
 // kept in the job), links, grants, switches, members, the things linked nowhere else with their delete hooks, then the
-// workspace itself (its kind's delete hook). Each clear starts `@earendil-works/p4-things.gone` in its commit: every
+// workspace itself (its kind's delete hook). Each clear starts `p4.things.gone` in its commit: every
 // kind's `workspaceGone` hook runs for the workspace. One run per workspace (the key); a crash or a reload resumes it
 // (`rerun`: clearing and telling are safe to repeat); what throws is tried again with backoff (`retrying`). A run cut
 // off by crashes waits for new code before it runs again (`jobs.ts`): the telling for another registration of the
@@ -39,7 +39,7 @@ import { thingsPlugin } from "./plugin.ts";
  */
 export const RemoveArgs = obj({ workspace: WorkspaceId, kind: KindName, ...CHAINED });
 
-/** What a `@earendil-works/p4-things.remove` run clears (see `RemoveArgs`). */
+/** What a `p4.things.remove` run clears (see `RemoveArgs`). */
 export type RemoveArgs = Static<typeof RemoveArgs>;
 
 /** A workspace's removal: its subtree cleared, then itself (see the file's head). */
@@ -54,7 +54,7 @@ export const Remove = thingsPlugin.job("remove", {
 /** A workspace gone (cleared) whose kinds are told. */
 export const GoneArgs = obj({ workspace: WorkspaceId, ...CHAINED });
 
-/** What a `@earendil-works/p4-things.gone` run tells (see `GoneArgs`). */
+/** What a `p4.things.gone` run tells (see `GoneArgs`). */
 export type GoneArgs = Static<typeof GoneArgs>;
 
 /** Every kind's `workspaceGone` for one gone workspace (see the file's head). */
@@ -99,7 +99,7 @@ export type Removal = {
 };
 
 /**
- * Declares the things store's `@earendil-works/p4-things.remove` and `@earendil-works/p4-things.gone` jobs on `self`
+ * Declares the things store's `p4.things.remove` and `p4.things.gone` jobs on `self`
  * (see the file's head).
  */
 export function serveRemoval(self: StoreSelf<P4Principal>, store: RemovalStore): Removal {

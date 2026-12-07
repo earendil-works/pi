@@ -517,7 +517,7 @@ export type MergedContract<
 >;
 
 /**
- * Declares kind `name` (`<package>.<kind>`, made by `plugin(...).thing` with Chord's `remote`, which `/v1` doesn't
+ * Declares kind `name` (`<plugin>.<kind>`, made by `plugin(...).thing` with Chord's `remote`, which `/v1` doesn't
  * export): the interface it implements (none by default: then never), its members (`state`, `methods`, `events`; `name`
  * is on every reference and may not be declared), its `ticks` (each a label, whom it is for, and what it gives: members
  * and other ticks, the interface's too), its default ticks (of its own ticks: the interface's come with it), who makes

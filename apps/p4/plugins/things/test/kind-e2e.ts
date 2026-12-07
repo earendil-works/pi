@@ -17,7 +17,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { ApplyResult, RolloutResult } from "@earendil-works/p4/v1/server";
-import { type TestServer, testServer } from "@earendil-works/p4/v1/testing";
+import { ids, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
 import type { Party } from "../contract.ts";
@@ -38,11 +38,11 @@ export type KindE2E = {
 	/** A client signed in as `principal`. */
 	client(principal: P4Principal): Promise<Host<P4Principal>>;
 	/**
-	 * Edits a facet of the plugin in folder `folder` (named `plugin`), its server facet unless `facet` names another
-	 * (`web.tsx`), so its built script changes, and applies it: what the apply did. A comment alone would build the
-	 * same script, which reloads nothing.
+	 * Edits a facet of the built-in plugin in folder `folder` (Chord's name of it too), its server facet unless `facet`
+	 * names another (`web.tsx`), so its built script changes, and applies it: what the apply did. A comment alone would
+	 * build the same script, which reloads nothing.
 	 */
-	reload(folder: string, plugin: string, facet?: string): Promise<ApplyResult>;
+	reload(folder: string, facet?: string): Promise<ApplyResult>;
 	close(): Promise<void>;
 };
 
@@ -76,12 +76,16 @@ export async function kindE2E(context: Context): Promise<KindE2E> {
 				context,
 			),
 		client: (principal) => t.client(principal, context),
-		reload: async (folder, plugin, facet = "server.ts") => {
+		reload: async (folder, facet = "server.ts") => {
 			const file = join(root, folder, facet);
 			// A new export each time: a second one of the same name would not build.
 			edits += 1;
 			await writeFile(file, `${await readFile(file, "utf8")}\nexport const RELOADED_${edits} = ${edits};\n`);
-			await until(t.plugins, (marks) => marks.dirty.includes(plugin), within("the watcher's marks", context));
+			await until(
+				t.plugins,
+				(marks) => marks.dirty.includes(ids.pluginPath(folder)),
+				within("the watcher's marks", context),
+			);
 			return t.apply(context);
 		},
 		close: async () => {

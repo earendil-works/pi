@@ -1,6 +1,6 @@
 // The install's default app (target §21, "Home"): which app home draws when the address names none (and, with
 // preferences, the person has no choice of their own), set by an owner for everyone on this Pi. One row in the things
-// store (`@earendil-works/p4-things.home`); every person holds `DefaultApp` to read it, and only an owner's reference
+// store (`p4.things.home`); every person holds `DefaultApp` to read it, and only an owner's reference
 // has `setApp`. A stored id no app has now is skipped by the page host. Data only: every host imports it.
 
 import { method, nul, obj, Server, union, ViewId } from "@earendil-works/p4/v1";
