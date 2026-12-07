@@ -2,8 +2,8 @@
 // the root (what it made opening in the app), the tree switch ("Hide places" / "Show places", pressed while the tree
 // shows) and, while the tree shows, the things switch ("Places" / "Places and things"); then the sections the model
 // gives, in order, each under its title. With the tree hidden and no plugin's section to take its place (`blank`), an
-// empty state with "Show places", so the rail is never a blank column. The same on a desktop's sidebar and in a phone's drawer;
-// on a phone every control is a 48 px target.
+// empty state with "Show places" below them (Active, often empty, still shows what runs), so the rail is never a blank
+// column. The same on a desktop's sidebar and in a phone's drawer; on a phone every control is a 48 px target.
 
 import { Button, EmptyState, Heading, IconButton, SegmentedControl } from "@earendil-works/elanor-react";
 import { DockToRightIcon, NewButton, useMessages, useMessageText, useNarrowViewport } from "@earendil-works/p4/v1/web";
@@ -59,6 +59,16 @@ export function RailViewImpl({ model }: { readonly model: RailModel }) {
 					</SegmentedControl.Root>
 				) : null}
 			</div>
+			{model.sections.map(({ id, title, Section }) => (
+				<section className={styles.section} data-coding-section={id} key={id}>
+					{title === undefined ? null : (
+						<Heading className={styles.sectionTitle} level={3} size={6}>
+							{text(title)}
+						</Heading>
+					)}
+					<Section model={model} root={model.root} />
+				</section>
+			))}
 			{model.blank ? (
 				<EmptyState.Root data-coding-rail-empty="">
 					<EmptyState.Body>
@@ -72,18 +82,7 @@ export function RailViewImpl({ model }: { readonly model: RailModel }) {
 						</EmptyState.Actions>
 					</EmptyState.Body>
 				</EmptyState.Root>
-			) : (
-				model.sections.map(({ id, title, Section }) => (
-					<section className={styles.section} data-coding-section={id} key={id}>
-						{title === undefined ? null : (
-							<Heading className={styles.sectionTitle} level={3} size={6}>
-								{text(title)}
-							</Heading>
-						)}
-						<Section model={model} root={model.root} />
-					</section>
-				))
-			)}
+			) : null}
 		</nav>
 	);
 }

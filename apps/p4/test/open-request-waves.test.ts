@@ -13,11 +13,11 @@
 // reload of its address 1, a typed link to a notebook naming no view 2 (`Locate`, then the view's hold with its list),
 // a thing's Share 1, a section a phone expands 1, Back within the linger 0 (also to a notebook after its Settings
 // face), "+ New"'s menu 1 (the place's things list, read only once it opens and only with an override kind in `makes`)
-// and its sheet then 0. The coding plugin is left out: it registers the one anchored app among the built-ins, whose
-// presence starts the chrome's app reach (`AppReach`, a page hold walking the reader's places for the switcher) on
-// every page, and its waves are the switcher's, not an open's; so the switcher lists no plain workspace since apps are
-// chosen by the address (ERNDL-1409): a workspace opens here by its link and by a crumb. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// and its sheet then 0; Pi opens with nothing there, so its places draw their own views. The coding app's settings
+// sheet from the gear (Pi opening with the coding app, as on a fresh Pi): the level's `ManagedThingsList` and
+// `ThingKindsView` in one wave (its `Workspace` the rail's; on a desktop the place's view behind the modal holds them
+// already), then what its first section's part (desktop) or the list's summaries (phone) read: 3. A workspace opens
+// here by its link and by a crumb. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -31,6 +31,7 @@ import {
 	PHONE,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
+import { starterOpensWith } from "../plugins/coding/test/starter-coding.ts";
 import { ThingsStore } from "../plugins/things/contract.server.ts";
 import { NO_PARENT } from "../plugins/things/tables.ts";
 
@@ -61,7 +62,11 @@ const kindOf = (data) => KINDS[bytesOf(data)[0] & 0x1f] ?? "?";
 const send = WebSocket.prototype.send;
 WebSocket.prototype.send = function (data) {
 	const kind = kindOf(data);
-	if (kind !== "ping" && kind !== "pong") { log.push({ dir: "out", kind }); act(); }
+	if (kind !== "ping" && kind !== "pong") {
+		// A hold's frame names its contract in plain text: kept, so a test can say which holds made a wave.
+		log.push({ dir: "out", kind, text: kind === "hold" ? new TextDecoder().decode(bytesOf(data)) : "" });
+		act();
+	}
 	const socket = this;
 	setTimeout(() => { if (socket.readyState === 1) send.call(socket, data); }, D);
 };
@@ -92,14 +97,14 @@ type Tree = {
 
 /**
  * A page as Anna at `viewport` over the link above: Team and Team 2 below Pi (Team with a child Project), five
- * notebooks and ten persons in each, Anna in both with the management ticks.
+ * notebooks and ten persons in each, Anna in both with the management ticks; Pi opening with the coding app, as the
+ * coding plugin's starter pass sets it on a fresh Pi.
  */
 async function annasPage(viewport: Viewport): Promise<{ page: OpenedPage; tree: Tree }> {
 	let tree: Tree = { pi: "", team: "", project: "", team2: "", notes: [] };
 	const page = await openPage(
 		{
 			plugins: [],
-			leaveOut: ["coding"],
 			viewport,
 			as: (server, ctx) =>
 				server.host.root(async (r) => {
@@ -159,6 +164,7 @@ async function annasPage(viewport: Viewport): Promise<{ page: OpenedPage; tree: 
 						// An Admin: every workspace tick (Move, Hide, Rename, Share).
 						await store.setRole({ workspace: w, party, role: "admin", source: BY, by: BY }, r);
 					}
+					await starterOpensWith(store, pi, r);
 					tree = { pi, team, project, team2, notes };
 					return { kind: "person", person: anna, name: "Anna" } as const;
 				}, ctx),
@@ -167,6 +173,18 @@ async function annasPage(viewport: Viewport): Promise<{ page: OpenedPage; tree: 
 	);
 	await page.browser.call("Page.addScriptToEvaluateOnNewDocument", { source: INSTRUMENT });
 	return { page, tree };
+}
+
+/**
+ * Pi opening with nothing, as its owner may set it in Pi's Settings: its places draw their own views by the view order
+ * (the generic pages these pins measure), not the coding app.
+ */
+async function viewOrderAtPi(page: OpenedPage, tree: Tree): Promise<void> {
+	await page.server.host.root(
+		async (ctx) =>
+			(await ctx.get(ThingsStore, {})).setOpensWith({ workspace: ids.workspace(tree.pi), opensWith: null }, ctx),
+		context,
+	);
 }
 
 /** The page is quiet: no frame and no DOM change for a while longer than a round trip. */
@@ -216,6 +234,24 @@ function counted(frames: readonly { readonly dir: string; readonly kind: string 
 	return count;
 }
 
+/** The contracts `frames` held, wave by wave (see `counted`), as `p4.<plugin>.<name>` names. */
+function heldPerWave(
+	frames: readonly { readonly dir: string; readonly kind: string; readonly text?: string }[],
+): string[][] {
+	const result: string[][] = [];
+	let arrived = false;
+	for (const frame of frames) {
+		if (frame.dir === "in") arrived ||= ANSWERS.has(frame.kind);
+		else if (frame.kind === "hold" || frame.kind === "follow" || frame.kind === "call") {
+			if (result.length === 0 || arrived) result.push([]);
+			arrived = false;
+			const contract = frame.kind === "hold" ? /p4\.[a-z-]+\.[a-z.-]+/.exec(frame.text ?? "")?.[0] : undefined;
+			result.at(-1)!.push(contract ?? frame.kind);
+		}
+	}
+	return result;
+}
+
 const click = (selector: string) => `document.querySelector(${JSON.stringify(selector)}).click()`;
 const present = (selector: string) => `document.querySelector(${JSON.stringify(selector)}) !== null`;
 
@@ -226,6 +262,7 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 	it("desktop: a workspace 2, a notebook 1 (its reload too), a thing's Share 1, Back 0", async () => {
 		const { page, tree } = await annasPage(DESKTOP);
 		try {
+			await viewOrderAtPi(page, tree);
 			const workspace = (w: string) =>
 				[
 					`location.pathname.endsWith("${w}/settings")`,
@@ -292,6 +329,7 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 	it("phone: a workspace 2, a section 1, a notebook 1, Back 0", async () => {
 		const { page, tree } = await annasPage(PHONE);
 		try {
+			await viewOrderAtPi(page, tree);
 			const fields = `'[data-things-settings="workspace"] [data-things-section-fields="general"]'`;
 			// The name: in Rename's field (Anna, an Admin, renames the workspace itself), else as text.
 			const general = (w: string, name: string) =>
@@ -340,4 +378,47 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 			await page.close(context);
 		}
 	});
+});
+
+describe("request waves of the coding app's settings sheet", { skip: BROWSER_SKIP }, () => {
+	for (const [form, viewport] of [
+		["desktop", DESKTOP],
+		["phone", PHONE],
+	] as const) {
+		it(`the gear's sheet holds the level's ManagedThingsList and ThingKindsView in one wave, then its parts: 3 (${form})`, async () => {
+			// The coding plugin kept: its starter pass makes Pi open with the coding app, so Team draws in it.
+			const { page, tree } = await annasPage(viewport);
+			try {
+				await page.open(pathTo([tree.pi, tree.team]));
+				await page.browser.wait(present("[data-coding-settings-gear]"));
+				const b = page.browser;
+				await b.wait(QUIET);
+				const mark = await b.evaluate<number>(
+					`(() => { const at = window.__frames.length; ${click("[data-coding-settings-gear]")}; return at; })()`,
+				);
+				await b.wait(
+					`${present(`[data-coding-settings="${tree.team}"][data-coding-settings-form="${form}"]`)} && ${present("[data-coding-settings-entry]")}`,
+				);
+				await b.wait(QUIET);
+				const held = heldPerWave(await b.evaluate(`window.__frames.slice(${mark})`));
+				const level = (wave: readonly string[]) =>
+					wave.filter(
+						(contract) => contract === "p4.things.managed-things-list" || contract === "p4.things.kinds",
+					);
+				if (form === "desktop") {
+					// The place's view behind the modal holds its list and the kinds view already: the sheet adds none.
+					assert.deepEqual(held.flatMap(level), []);
+				} else {
+					// The level's list and the kinds view together, in the first wave (its Workspace is the rail's).
+					assert.deepEqual([...level(held[0] ?? [])].sort(), ["p4.things.kinds", "p4.things.managed-things-list"]);
+				}
+				// Then what the shown part or the list's summaries read: the Defaults' row, the thing, its models and
+				// machines (desktop); a summary's lists, then the Defaults (phone).
+				assert.equal(held.length, 3, JSON.stringify(held));
+				assert.deepEqual(page.browser.errors, []);
+			} finally {
+				await page.close(context);
+			}
+		});
+	}
 });

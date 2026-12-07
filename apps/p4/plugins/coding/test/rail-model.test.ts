@@ -5,11 +5,13 @@
 // below it too, a nested place opening with the coding app again links back, a view Opens with and an unregistered app
 // give the coding app, the walk stops at the rail's root), the menu table row by row (each item offered and not by its
 // tick, Hide never on a shown override thing, Show on a hidden one, nothing on an inert row, the root's own items, the
-// plugins' items by order and `appliesTo`), and `newIn` and `settingsOf`.
+// plugins' items by order and `appliesTo`), `newIn` and `settingsOf`, the blank rail, and its caches letting go of what the
+// frame lets go of (GC).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { WorkspaceId } from "@earendil-works/p4/v1";
+import { collected } from "../../../test/until.ts";
 import type { RailRow } from "../contract.web.ts";
 import { APPS, BOARD_ROWS, KINDS, level, PINNED, RAIL, railFixtures, SEND_TO_BOARD } from "../fixtures/rail.ts";
 import { type RailInputs, type RailModel, railModelOf } from "../rail-model.ts";
@@ -119,6 +121,13 @@ describe("the rail model's sections and switches", () => {
 			["p4.coding.active"],
 		);
 		assert.deepEqual(modelOf("noSections").sections, []);
+	});
+
+	it("is blank only with the tree hidden and no plugin's section to take the rail", () => {
+		assert.equal(modelOf("treeHiddenAlone").blank, true);
+		assert.equal(modelOf("treeHidden").blank, false);
+		assert.equal(modelOf("tree").blank, false);
+		assert.equal(modelOf("noSections").blank, false);
 	});
 
 	it("turns the switches through its call", () => {
@@ -396,5 +405,25 @@ describe("the rail model's + New and ⚙", () => {
 			`/w/${RAIL.pi}/${RAIL.project}/-/~settings?app=p4.coding.app`,
 		);
 		assert.equal(model.settingsOf(rowAt(model, RAIL.project, RAIL.fixDeploy)), undefined);
+	});
+});
+
+describe("the rail model's caches", () => {
+	it("keeps no held level, child or listed thing alive once the frame lets go of them", async () => {
+		const refs = (() => {
+			const { inputs } = railFixtures.things();
+			const model = railModelOf(inputs);
+			for (const workspace of inputs.levels.keys()) model.level(workspace);
+			const project = inputs.levels.get(RAIL.project)!;
+			const things = project.things;
+			assert.equal(things?.kind, "ready");
+			return [
+				new WeakRef(project),
+				new WeakRef(project.children![0]!),
+				...(things?.kind === "ready" ? [new WeakRef(things.rows[0]!)] : []),
+			];
+		})();
+		assert.equal(refs.length, 3);
+		assert.ok(await collected(refs));
 	});
 });

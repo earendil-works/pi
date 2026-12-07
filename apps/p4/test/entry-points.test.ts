@@ -458,8 +458,10 @@ describe("the entry points", () => {
 		// Chord's names target §2 promises by name: a reference's events while a component is mounted.
 		assert.equal(typeof web.useEvents, "function");
 		const names = own(web, react);
+		// The icons: components named `<Name>Icon` (a hook such as `useKindIcon` is not one).
+		const isIcon = (name: string) => name.endsWith("Icon") && !name.startsWith("use");
 		assert.deepEqual(
-			names.filter((name) => !name.endsWith("Icon")),
+			names.filter((name) => !isIcon(name)),
 			[
 				"AddThing",
 				"AppTiles",
@@ -656,7 +658,7 @@ describe("the entry points", () => {
 			assert.ok(names.includes(icon), icon);
 		// ERNDL-1274's: Super Admin's icon.
 		assert.ok(names.includes("AccountTreeIcon"));
-		assert.equal(names.filter((name) => name.endsWith("Icon")).length, 68);
+		assert.equal(names.filter(isIcon).length, 68);
 	});
 
 	it("`/v1/testing`: plugin tier, test server, worker scripts, harness, browser driver, people, ids", () => {

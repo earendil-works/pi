@@ -895,8 +895,8 @@ const PEOPLE_PAGES: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1273: a page holds Person only for the person themself or an owner (in a browser)",
 		file: `${T}/person-details.tsx`,
-		find: 'const admitted = me?.kind === "person" && (me.person === person || me.owner);',
-		replace: "const admitted = true;",
+		find: 'return me?.kind === "person" && (me.person === person || me.owner) ? person : undefined;',
+		replace: "return person;",
 		tests: [`${T}/test/person-view.test.ts`],
 	},
 	{
@@ -4794,8 +4794,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1476: a person's details hold Person naming their groups (in a browser)",
 		file: `${T}/person-details.tsx`,
-		find: "usePerson(admitted ? person : undefined, GROUPS);",
-		replace: "usePerson(admitted ? person : undefined);",
+		find: "const ref = usePerson(useAdmitted(person), GROUPS);",
+		replace: "const ref = usePerson(useAdmitted(person));",
 		tests: [`${T}/test/person-view.test.ts`],
 	},
 	{

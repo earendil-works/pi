@@ -122,7 +122,7 @@ export type RailModel = {
 	setShowTree(on: boolean): void;
 	/**
 	 * The tree hidden and no plugin's section to take its place (Active alone, often empty): the rail offers "Show
-	 * places" rather than a blank column.
+	 * places" below Active rather than a blank column.
 	 */
 	readonly blank: boolean;
 	/** Read only while `showTree`: the things switch acts on the tree. */

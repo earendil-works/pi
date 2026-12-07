@@ -431,6 +431,13 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: MODEL,
 	},
 	{
+		rule: "4b the rail is blank only with no plugin's section to take it",
+		file: `${C}/rail-model.ts`,
+		find: "blank: !switches.showTree && inputs.sections.every((s) => s.id === ACTIVE_SECTION || s.id === PLACES_SECTION),",
+		replace: "blank: !switches.showTree,",
+		tests: MODEL,
+	},
+	{
 		rule: "4b things only while the tree shows",
 		file: `${C}/rail-model.ts`,
 		find: "const showThings = switches.showTree && switches.showThings;",
