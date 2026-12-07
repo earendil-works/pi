@@ -36,7 +36,11 @@ describe("the rungs", () => {
 });
 
 describe("a tick's reach (`reachOf`)", () => {
-	const one = (rung: Rung, roles: readonly string[] = []): PartyReach => ({ rung, roles: [...roles] });
+	// Both roles share one label.
+	const one = (rung: Rung, roles: readonly string[] = []): PartyReach => ({
+		rung,
+		roles: roles.map((name) => ({ name, label })),
+	});
 	const both = (reach: PartyReach): Reach => ({ people: reach, agents: reach });
 	const CASES: readonly { readonly atLeast: AtLeast | undefined; readonly reach: Reach }[] = [
 		{ atLeast: undefined, reach: both(one(admin)) },

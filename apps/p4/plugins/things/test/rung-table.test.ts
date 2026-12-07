@@ -31,6 +31,9 @@ import { ADMIN_REACH, type Reach, RUNGS, type Rung } from "../rungs.ts";
 import { isInternalTick, WorkspaceContractKind } from "../workspace.ts";
 
 const forums = plugin("acme.forums");
+
+/** The label every plugin role a reach of these tables names carries (a label is no part of what a tick gives). */
+const ROLE_LABEL = { namespace: "acme.forums", key: "role", params: [] };
 const label = (key: string) => ({ namespace: "acme.forums", key, params: [] });
 const Moderator = forums.role("moderator", { label: label("moderator") });
 
@@ -99,8 +102,8 @@ describe("a rung table", () => {
 
 	describe("refuses a tick giving one at a higher rung: a rung's ticks are closed", () => {
 		const reach = (rung: Rung, roles: readonly string[] = []): Reach => ({
-			people: { rung, roles: [...roles] },
-			agents: { rung, roles: [...roles] },
+			people: { rung, roles: roles.map((name) => ({ name, label: ROLE_LABEL })) },
+			agents: { rung, roles: roles.map((name) => ({ name, label: ROLE_LABEL })) },
 		});
 		const each = (people: Rung, agents: Rung): Reach => ({
 			people: { rung: people, roles: [] },

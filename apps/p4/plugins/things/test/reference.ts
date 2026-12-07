@@ -42,7 +42,7 @@ function rank(role: string): number {
 type For = "people" | "agents" | "all";
 
 /** A party kind's reach of a tick: the lowest rung that has it, and the plugin roles that add it. */
-type PartyReach = { readonly rung: string; readonly roles: readonly string[] };
+type PartyReach = { readonly rung: string; readonly roles: readonly { readonly name: string }[] };
 
 /**
  * The kinds as `makes` reads them, written out by the test (no code of the plugin): each kind's (thing kind's or
@@ -114,7 +114,7 @@ export function ticksFor(
 	for (const [tick, forWhom] of of.ticks) {
 		if (forWhom !== "all" && forWhom !== audience) continue;
 		const reach = of.reach.get(tick)![audience];
-		if (rank(role) >= rank(reach.rung) || reach.roles.some((name) => extras.includes(name))) has.add(tick);
+		if (rank(role) >= rank(reach.rung) || reach.roles.some(({ name }) => extras.includes(name))) has.add(tick);
 	}
 	// Chord's closure: a tick given brings every tick it gives, directly or through another.
 	let grown = true;

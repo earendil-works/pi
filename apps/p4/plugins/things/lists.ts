@@ -127,18 +127,32 @@ export const DescendantRow = obj({ workspace: WorkspaceId, kind: KindName, name:
 export type DescendantRow = Static<typeof DescendantRow>;
 
 /**
- * Who set a role row, as Share's "Why?" names them (target §11, under the hidden-names rule): a person (their name now),
- * a session's agents (`""` and `unnamed` for an agent the reader may not name), the system (`as`: the owner flag's
- * row, a maker's, a session's own agents'), an automated source (a plugin), or a person since removed ("someone
- * removed"). A row an invite link wrote names the link's maker. Display only: no cleanup reads it.
+ * Who did something Share names (set a role row, made a link), under the hidden-names rule: a person (their name now),
+ * a session's agents (`""` and `unnamed` for an agent the reader may not name), the system (`as`: the owner flag's row,
+ * a maker's, a session's own agents'), an automated source (a plugin), or someone since removed ("someone removed").
  */
-export const ShareBy = union([
-	obj({ kind: lit("person"), person: PersonId, name: str() }),
-	obj({ kind: lit("agent"), session: SessionId, name: str(), unnamed: bool() }),
-	obj({ kind: lit("system"), as: oneOf("owner", "maker", "own-agents") }),
-	obj({ kind: lit("plugin"), plugin: PluginName }),
-	obj({ kind: lit("removed") }),
-]);
+export const ShareSetter = union(setterSchemas());
+
+/** Who did something Share names (see `ShareSetter`). */
+export type ShareSetter = Static<typeof ShareSetter>;
+
+/**
+ * Who set a role row, as Share's "Why?" names them (target §11, §14): its setter (`ShareSetter`), or, for a row an
+ * invite link wrote, the link and who made it (`link`: "through an invite link from Badlogic"). Display only: no cleanup
+ * reads it.
+ */
+export const ShareBy = union([...setterSchemas(), obj({ kind: lit("link"), maker: ShareSetter })]);
+
+/** `ShareSetter`'s cases, which `ShareBy` has too (one list, two unions). */
+function setterSchemas() {
+	return [
+		obj({ kind: lit("person"), person: PersonId, name: str() }),
+		obj({ kind: lit("agent"), session: SessionId, name: str(), unnamed: bool() }),
+		obj({ kind: lit("system"), as: oneOf("owner", "maker", "own-agents") }),
+		obj({ kind: lit("plugin"), plugin: PluginName }),
+		obj({ kind: lit("removed") }),
+	] as const;
+}
 
 /** Who set a role row (see `ShareBy`). */
 export type ShareBy = Static<typeof ShareBy>;
@@ -182,7 +196,7 @@ export type InviteUses = Static<typeof InviteUses>;
 /**
  * An open invite link of a workspace, as Share lists it for its Admins (target §10, §18): its id (`revokeInvite`'s),
  * the inviter's note, the rung it gives and its target (`null`: the workspace; else one thing there, named), how often
- * it may be used and has been, the group it joins (`null`: none), when it expires, who made it (`ShareBy`), and the
+ * it may be used and has been, the group it joins (`null`: none), when it expires, who made it (`ShareSetter`), and the
  * people who came through it (each with a role row or a group membership whose source is the link: what
  * `removePeople` takes).
  */
@@ -195,7 +209,7 @@ export const LinkRow = obj({
 	used: int({ min: 0 }),
 	group: union([obj({ group: GroupId, name: str() }), nul()]),
 	expiresAt: EpochMs,
-	by: ShareBy,
+	by: ShareSetter,
 	people: arr(obj({ person: PersonId, name: str() })),
 });
 

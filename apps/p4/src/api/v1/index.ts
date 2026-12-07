@@ -586,6 +586,7 @@ export {
 	ShareList,
 	ShareRow,
 	ShareRowOrder,
+	ShareSetter,
 	ThingListRow,
 	ThingRowOrder,
 	ThingsList,

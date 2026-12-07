@@ -20,6 +20,9 @@ import {
 import { rungTableOf } from "../rung-table.ts";
 import type { Reach } from "../rungs.ts";
 
+/** A plugin role as a reach names it. */
+const MOD = { name: "acme.mod", label: { namespace: "acme", key: "roleMod", params: [] } };
+
 const P = ids.workspace("p");
 const S = ids.workspace("s");
 const NOTE = ids.kind("test.note");
@@ -91,7 +94,7 @@ describe("ticksOfRole", () => {
 			{
 				name: "moderate",
 				for: "people",
-				atLeast: { people: { rung: "admin", roles: ["acme.mod"] }, agents: { rung: "admin", roles: ["acme.mod"] } },
+				atLeast: { people: { rung: "admin", roles: [MOD] }, agents: { rung: "admin", roles: [MOD] } },
 				gives: [],
 			},
 		],

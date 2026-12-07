@@ -122,11 +122,11 @@ function rolesFor(
 ): ReadonlyMap<string, ReadonlySet<string>> {
 	const roles = new Map<string, ReadonlySet<string>>();
 	const own = ticks.filter((tick) => covers(tick.for, audience));
-	for (const role of new Set(own.flatMap((tick) => tick.atLeast[audience].roles))) {
+	for (const role of new Set(own.flatMap((tick) => tick.atLeast[audience].roles.map(({ name }) => name)))) {
 		roles.set(
 			role,
 			closure(
-				own.filter((tick) => tick.atLeast[audience].roles.includes(role)),
+				own.filter((tick) => tick.atLeast[audience].roles.some(({ name }) => name === role)),
 				byName,
 			),
 		);

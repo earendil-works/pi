@@ -460,6 +460,30 @@ describe("a workspace's people (the share list)", () => {
 		assert.deepEqual(await people(ann.principal, team, places), ["Ann (here) editor", "Olga (Pi) admin owner"]);
 	});
 
+	// ERNDL-1503 step 3: Share's "Why?" says a row came through an invite link and names the link's maker.
+	it("says a row an invite link wrote came through the link, naming its maker", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team, "admin");
+		const link = await store.createInvite({ workspace: team, role: "participant", by: ann.party }, context);
+		const kim = await store.createPerson({ name: "Kim", madeBy: BY }, context);
+		assert.equal((await store.redeemInvite({ link: link.link, person: kim }, context)).kind, "joined");
+		await holding<{ partyKey: string; by: unknown }>(
+			ann.principal,
+			ShareList,
+			{ workspace: team, thing: "" },
+			async (held) => {
+				const by = (party: Party) => held.rows().find((row) => row.partyKey === partyKey(party))?.by;
+				const kims = by({ kind: "person", person: kim });
+				assert.deepEqual(kims, { kind: "link", maker: { kind: "person", person: ann.id, name: "Ann" } });
+				assert.deepEqual(
+					by(ann.party),
+					{ kind: "plugin", plugin: "test.maker" },
+					"a row set otherwise names its setter",
+				);
+			},
+		);
+	});
+
 	it("names a session's agent only for a caller present in that session", async () => {
 		const team = await plain(pi, "Team");
 		const session = await plain(team, "Fix the login");

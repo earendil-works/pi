@@ -24,7 +24,7 @@ import type {
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { AccessRules, GroupMeeting, Who } from "./access-rules.ts";
-import type { Caches, PersonLine, ThingLine } from "./caches.ts";
+import type { Caches, PersonLine, RoleLine, ThingLine } from "./caches.ts";
 import { type Caller, NO_KIND, type Party, partyKey, partyOf, type Source } from "./contract.ts";
 import { type InviteLinksSource, inviteLinks } from "./invite-links.ts";
 import { labelled, labelOf } from "./labels.ts";
@@ -36,6 +36,7 @@ import {
 	type ShareBy,
 	type ShareRow,
 	ShareRowOrder,
+	type ShareSetter,
 	type ThingListRow,
 	ThingRowOrder,
 } from "./lists.ts";
@@ -391,7 +392,7 @@ export function shareEntry(
 		role: role.role,
 		extras: [...role.extras],
 		from: role.decided.at === target ? null : (role.decided.at as WorkspaceId),
-		by: shareByOf(r, decided?.by, here.who),
+		by: whyOf(r, decided, here.who),
 		inherited:
 			inherited.role === "none" || inherited.decided === null
 				? null
@@ -409,12 +410,18 @@ export function setterOf(by: Source | undefined): readonly PartyKey[] {
 	return by?.kind === "person" || by?.kind === "agent" ? [partyKey(by)] : [];
 }
 
+/** Who set role row `row` (`ShareBy`): its setter, or the link that wrote it and that link's maker. */
+function whyOf(r: ListReads, row: RoleLine | undefined, who: Who): ShareBy {
+	const setter = shareByOf(r, row?.by, who);
+	return row?.source.kind === "invite" ? { kind: "link", maker: setter } : setter;
+}
+
 /**
- * Who set a role row or made a link (`by`), as Share names them (`ShareBy`): a person (their name now; "someone removed"
+ * Who set a role row or made a link (`by`), as Share names them (`ShareSetter`): a person (their name now; "someone removed"
  * once they are gone), a session's agents under the hidden-names rule, the system, a plugin. A row or link is always
  * set by one of these; any other source reads as removed.
  */
-export function shareByOf(r: ListReads, by: Source | undefined, who: Who): ShareBy {
+export function shareByOf(r: ListReads, by: Source | undefined, who: Who): ShareSetter {
 	switch (by?.kind) {
 		case "person": {
 			const person = r.c.persons.get({ person: by.person });
@@ -436,7 +443,7 @@ export function shareByOf(r: ListReads, by: Source | undefined, who: Who): Share
 }
 
 /** Who set a row no longer there to name. */
-const REMOVED: ShareBy = { kind: "removed" };
+const REMOVED: ShareSetter = { kind: "removed" };
 
 /** Party `party`'s person row (`undefined`: not a person, or gone). */
 export function personOf(c: Pick<Caches, "persons">, party: Party): PersonLine | undefined {

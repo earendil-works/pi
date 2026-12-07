@@ -5,7 +5,7 @@
 // the lowest rung that has the tick and the plugin roles that also give it. A kind's `make.atLeast` is a rung, or one
 // per party kind. Data only: kinds' contract files import it, on every host.
 
-import { arr, type MessageData, obj, oneOf, type Static, str } from "@earendil-works/p4/v1";
+import { arr, type MessageData, MessageSchema, obj, oneOf, type Static, str } from "@earendil-works/p4/v1";
 
 /** The rungs, lowest first. */
 export const RUNGS = ["viewer", "participant", "editor", "admin"] as const;
@@ -49,8 +49,17 @@ export type PartyAtLeast = Rung | readonly (Rung | PluginRole)[];
  */
 export type AtLeast = PartyAtLeast | { readonly people: PartyAtLeast; readonly agents: PartyAtLeast };
 
-/** One party kind's reach: its lowest rung (Admin's when it names none) and the plugin roles giving the tick. */
-export const PartyReach = obj({ rung: Rung, roles: arr(str()) });
+/** A plugin role as data: its name and its label (what Share's "More roles" shows). */
+export const RoleValue = obj({ name: str(), label: MessageSchema });
+
+/** A plugin role as data (see `RoleValue`). */
+export type RoleValue = Static<typeof RoleValue>;
+
+/**
+ * One party kind's reach: its lowest rung (Admin's when it names none) and the plugin roles giving the tick, each with
+ * its label.
+ */
+export const PartyReach = obj({ rung: Rung, roles: arr(RoleValue) });
 
 /** One party kind's reach (see `PartyReach`). */
 export type PartyReach = Static<typeof PartyReach>;
@@ -107,10 +116,10 @@ function perParty(atLeast: AtLeast): atLeast is { readonly people: PartyAtLeast;
 function partyReachOf(atLeast: PartyAtLeast, what: string): PartyReach {
 	const entries = typeof atLeast === "string" ? [atLeast] : atLeast;
 	let rung: Rung = admin;
-	const roles: string[] = [];
+	const roles: RoleValue[] = [];
 	for (const entry of entries) {
 		if (typeof entry !== "string") {
-			roles.push(entry.name);
+			roles.push({ name: entry.name, label: entry.label });
 			continue;
 		}
 		checkRung(entry, what);
@@ -149,9 +158,13 @@ export function sameReach(a: Reach, b: Reach): boolean {
 	return samePartyReach(a.people, b.people) && samePartyReach(a.agents, b.agents);
 }
 
-/** Whether two party reaches are the same rung and plugin roles. */
+/** Whether two party reaches are the same rung and plugin roles (by name: a label is no part of what a tick gives). */
 export function samePartyReach(a: PartyReach, b: PartyReach): boolean {
-	return a.rung === b.rung && a.roles.length === b.roles.length && a.roles.every((role) => b.roles.includes(role));
+	return (
+		a.rung === b.rung &&
+		a.roles.length === b.roles.length &&
+		a.roles.every((role) => b.roles.some((other) => other.name === role.name))
+	);
 }
 
 /** Whether `rung` reaches `of`: it is `of` or above. */

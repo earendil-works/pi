@@ -149,7 +149,8 @@ describe("the rows", () => {
 
 // The lists' and the store's contracts change their declaration only with their version (ERNDL-1524, 1502, 1537):
 // ERNDL-1503 replaced the people list by `ShareList` and changed `Locate`, `Workspace` and the store in place at their
-// versions (fresh data at its landing, no compatibility kept before the release: every built-in restarts with them).
+// versions (fresh data at its landing, no compatibility kept before the release: every built-in restarts with them);
+// step 3 added the invite link case of `ShareBy` and the plugin roles' labels in a tick's reach.
 describe("the people rows' contracts", () => {
 	it("change their declaration only with their version", () => {
 		const pinned = [ShareList, Locate, Workspace, ThingsStore].map(({ name, version, fingerprint }) => [
@@ -158,10 +159,10 @@ describe("the people rows' contracts", () => {
 			fingerprint,
 		]);
 		assert.deepEqual(pinned, [
-			["p4.things.share-list", 1, "98adcea8a8a0cf4d"],
-			["p4.things.locate", 1, "bea648cd77e0ed0c"],
-			["p4.things.workspace", 1, "f44fb9c21b1e5133"],
-			["p4.things.store", 1, "4e046a137080b774"],
+			["p4.things.share-list", 1, "b5c9bae75df98d52"],
+			["p4.things.locate", 1, "56e7d3dcde62f745"],
+			["p4.things.workspace", 1, "cca1a2d76430c5d6"],
+			["p4.things.store", 1, "9986319e2e820f81"],
 		]);
 	});
 });
