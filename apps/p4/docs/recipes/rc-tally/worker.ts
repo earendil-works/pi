@@ -1,94 +1,94 @@
-// The tally kind on a session's worker: `acme__tally__tally__list` while the agent holds a tally, `acme__tally__tally__add` while one gives Count,
-// in its kind's code-mode namespace `acme__tally__tally`, a prompt section naming the tallies and their counts, a gate
-// (a big count waits for a person's yes), and a mentioned tally's expansion: its count and goal, read as the agent.
-import { agentTool, arr, bool, defineFacet, forbidden, int, invalid, obj, str, withTicks } from "@earendil-works/p4/v1";
+// The tally kind on a session's worker: an acting kind (nothing is held for it), its tools in its kind's code-mode
+// namespace `acme__tally__tally`: `make` a tally in the session or a place with a role, `read` one's count and goal,
+// `add` to one the agents may count; each opens its tally for the call (`getThing`) and checks its tick then. The agent
+// finds tallies with `p4__things__workspace__things`. A gate on `add`, installed with the tools: a big count waits for
+// a person's yes.
+import { agentTool, bool, defineFacet, int, obj, opt, str, WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import {
+	answered,
+	chord,
 	defineSignal,
 	defineTool,
-	type HeldThing,
+	getThing,
 	hook,
+	MAKER_NOTE,
+	makeAsAgents,
+	mayNot,
+	type SessionObjects,
 	ToolTask,
-	thingHarness,
-	thingMention,
+	thingTools,
 } from "@earendil-works/p4/v1/worker";
 import { TallyId, TallyKind } from "./contract.ts";
 import { tallyPlugin } from "./plugin.ts";
 
-/** A tally the agent holds. */
-type Tally = HeldThing<typeof TallyKind>;
-
 export default defineFacet((_host, self) => {
-	// A tally mentioned in an input: what the model reads of it, within the mention's budget (a line here).
-	thingMention(self, TallyKind, {
-		expand: async (held) => {
-			// Read, as it is now: a tick withdrawn since the mention was checked makes it unavailable (no id, no content).
-			const read = withTicks(held.ref, "read");
-			if (read === undefined) return { kind: "unavailable" };
-			return {
-				kind: "expanded",
-				content: [{ type: "text", text: `count ${read.count.value}, goal ${read.goal.value}` }],
-			};
-		},
-	});
-	thingHarness(self, TallyKind, (things) => {
-		if (things.length === 0) return {};
-		const writable = things.filter((tally) => tally.granted.has("write"));
-		return {
-			description: "Tallies: numbers people count up, with goals.",
-			tools: [tallyList(things), ...(writable.length > 0 ? [tallyAdd(writable)] : [])],
-			hooks: BIG_COUNTS,
-			// Reads the held tallies, so it is made with them: the part reruns only when they or a grant change.
-			prompt: {
-				key: "tallies",
-				render: () => things.map(({ ref }) => `${ref.name.value}: ${ref.count?.value ?? "?"}`).join("\n"),
-			},
-		};
+	thingTools(self, TallyKind, {
+		description: "Tallies: numbers people count up, with goals.",
+		tools: ({ here }) => [make(here), read(), add()],
+		hooks: BIG_COUNTS,
 	});
 });
 
-/** acme__tally__tally__list: the tallies the agent holds, with their counts and whether it may count. */
-function tallyList(things: readonly Tally[]) {
+/** acme__tally__tally__make: a tally in the session, or in `workspace`. */
+function make(here: SessionObjects["here"]) {
 	return defineTool({
-		name: agentTool(TallyKind.name, "list"),
-		description:
-			"Lists your tallies: each one's `tally` (its id, what acme__tally__tally__add takes), `name`, `count`, `goal` and whether you may `add`.",
-		parameters: obj({}),
-		structuredOutputSchema: arr(obj({ tally: TallyId, name: str(), count: int(), goal: int(), add: bool() })),
+		name: "make",
+		description: `Makes a tally in your session, or in \`workspace\`, starting at \`start\`. Answers \`{ tally }\`. ${MAKER_NOTE}`,
+		parameters: obj({
+			workspace: opt(WorkspaceId),
+			name: str({ min: 1, max: 200 }),
+			start: opt(int({ min: 0, max: 1_000_000 })),
+		}),
+		structuredOutputSchema: obj({ tally: TallyId }),
+		execute: async ({ workspace, name, start }, _api, context) =>
+			answered({
+				tally: await chord(
+					(ctx) =>
+						makeAsAgents(here, workspace, TallyKind, { name, input: start === undefined ? {} : { start } }, ctx),
+					context,
+				),
+			}),
+	});
+}
+
+/** acme__tally__tally__read: a tally's count and goal. */
+function read() {
+	return defineTool({
+		name: "read",
+		description: "Reads a tally's `count` and `goal` (0: none).",
+		parameters: obj({ tally: TallyId }),
+		structuredOutputSchema: obj({ count: int(), goal: int() }),
 		replay: "safe",
-		execute: async () => {
-			const rows = things.map(({ thing, ref, granted }) => ({
-				tally: thing,
-				name: ref.name.value,
-				count: ref.count?.value ?? 0,
-				goal: ref.goal?.value ?? 0,
-				add: granted.has("write"),
-			}));
-			return { output: [{ type: "text", text: JSON.stringify(rows) }], structuredOutput: rows };
-		},
+		execute: async ({ tally }, _api, context) =>
+			answered(
+				await chord(async (ctx) => {
+					const ref = await getThing(TallyKind, tally, ctx);
+					const reading = withTicks(ref, "read");
+					if (reading === undefined) throw mayNot(tally, "read", ref.granted);
+					return { count: reading.count.value, goal: reading.goal.value };
+				}, context),
+			),
 	});
 }
 
 /** acme__tally__tally__add: counts a tally up. */
-function tallyAdd(things: readonly Tally[]) {
+function add() {
 	return defineTool({
-		name: agentTool(TallyKind.name, "add"),
+		name: "add",
 		description:
-			"Adds `by` (1 to 1000) to a tally you may count (`tally` from acme__tally__tally__list). Answers `{ count }`.",
+			"Adds `by` (1 to 1000) to a tally you may count. More than 100 waits for a person's yes. Answers `{ count }`.",
 		parameters: obj({ tally: TallyId, by: int({ min: 1, max: 1_000 }) }),
 		structuredOutputSchema: obj({ count: int() }),
-		execute: async ({ tally, by }, _api, context) => {
-			const held = things.find(({ thing }) => thing === tally);
-			if (held === undefined) {
-				throw invalid(
-					"args",
-					`tally: you have no tally ${JSON.stringify(tally)} you may count (see acme__tally__tally__list)`,
-				);
-			}
-			const write = withTicks(held.ref, "write"); // Count as it is now, not as offered
-			if (write === undefined) throw forbidden(`tally: you may not count ${tally}`);
-			const result = { count: await write.add({ by }, context) };
-			return { output: [{ type: "text", text: JSON.stringify(result) }], structuredOutput: result };
-		},
+		execute: async ({ tally, by }, _api, context) =>
+			answered({
+				count: await chord(async (ctx) => {
+					const ref = await getThing(TallyKind, tally, ctx);
+					// Count as it is now, at the call.
+					const write = withTicks(ref, "write");
+					if (write === undefined) throw mayNot(tally, "write", ref.granted);
+					return write.add({ by }, ctx);
+				}, context),
+			}),
 	});
 }
 
