@@ -200,7 +200,8 @@ export const CompactionTask = defineTask<CompactionInput, CompactionCheckpoint, 
 				isRetryableAssistantError(message) &&
 				policy.enabled &&
 				attempt <= policy.maxRetries;
-			const until = retry ? runtime.now() + retryDelayMs(policy, attempt) : 0;
+			const from = runtime.now();
+			const until = retry ? from + retryDelayMs(policy, attempt) : 0;
 			await runtime.commit(async (tx, current): Promise<Next> => {
 				await recordUsage(
 					tx,
@@ -213,7 +214,7 @@ export const CompactionTask = defineTask<CompactionInput, CompactionCheckpoint, 
 				if (summary !== undefined) return placeSummary(tx, runtime, current, live, firstKept, summary);
 				if (retry) {
 					const status = compactionStatus(live, runtime.taskId);
-					if (status !== undefined) status.retry = { at: until, error: message.errorMessage ?? "" };
+					if (status !== undefined) status.retry = { from, at: until, error: message.errorMessage ?? "" };
 					const checkpoint = { phase: "retry", ...request, until } as const;
 					return { status: "sleeping", checkpoint, until };
 				}

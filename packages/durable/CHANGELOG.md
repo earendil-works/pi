@@ -9,6 +9,7 @@
 
 ### Changed
 
+- `docs["pi.live"].generation.retry` and a compaction status's `retry` carry `from`, when the backoff was scheduled, beside `at`, when it is due, so a client that joins during a backoff can show how much of it has passed ([ERNDL-1581](https://linear.app/earendil/issue/ERNDL-1581)). `pi.live` is version 4: a backoff stored by an earlier version gets `from` set to its `at`
 - The `codemode` section starts with what the tools the model is offered resolve to in scripts when that is not their text (`` `tools.bash()` to `{ output, exitCode, ... }` ``), which their declarations do not say; without it, models guessed the shape and spent a script finding out
 - Code mode scripts that write a tool's name in another case or punctuation (`tools.Bash`) call the one tool it names
 - The `codemode` section lists each namespace in one line and names the other tools scripts can call, leaving out the tools the model is offered; `inlineBudget` defaults to 0, so tool declarations come from `api()` instead of the prompt. The `codemode` tool's description is about a third as long and tells the model to look up APIs with `api()` before first use. Description and section are pi-codemode's, shared with the coding agent

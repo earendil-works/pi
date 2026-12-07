@@ -577,7 +577,8 @@ async function interrupted(
 	const { attempt, compacted } = checkpoint;
 	const policy = runtime.settings.retry;
 	const retry = policy.enabled && attempt <= policy.maxRetries;
-	const until = retry ? runtime.now() + retryDelayMs(policy, attempt) : 0;
+	const from = runtime.now();
+	const until = retry ? from + retryDelayMs(policy, attempt) : 0;
 	const polled = checkpoint.phase === "poll" ? checkpoint : undefined;
 	const text =
 		polled === undefined
@@ -591,7 +592,7 @@ async function interrupted(
 		const live = await tx.doc(LiveDoc, runtime.conversationId);
 		await convertPartial(tx, live, runtime.conversationId);
 		if (failure === undefined) {
-			live.generation = { attempt, retry: { at: until, error: text } };
+			live.generation = { attempt, retry: { from, at: until, error: text } };
 			const poll =
 				polled === undefined
 					? {}
@@ -898,14 +899,15 @@ async function classify(
 		isRetryableAssistantError(message) &&
 		policy.enabled &&
 		attempt <= policy.maxRetries;
-	const until = retry ? runtime.now() + retryDelayMs(policy, attempt) : 0;
+	const from = runtime.now();
+	const until = retry ? from + retryDelayMs(policy, attempt) : 0;
 	await runtime.commit(async (tx): Promise<Next> => {
 		// Read before the first table write; only a failure uses it.
 		const failure = retry ? undefined : await prepareFailure(tx, runtime);
 		const live = await tx.doc(LiveDoc, conversationId);
 		await appendAssistant(tx, conversationId, message);
 		if (failure === undefined) {
-			live.generation = { attempt, retry: { at: until, error: message.errorMessage ?? "" } };
+			live.generation = { attempt, retry: { from, at: until, error: message.errorMessage ?? "" } };
 			const checkpoint = {
 				phase: "retry",
 				attempt,

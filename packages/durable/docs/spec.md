@@ -5179,8 +5179,11 @@ type LiveState = {
     attempt: number;
     /** Committed throttled partial of the in-flight response. */
     message?: JsonRepresentation<AssistantMessage>;
-    /** Durable backoff before the next attempt. */
-    retry?: { at: number; error: string };
+    /**
+     * Durable backoff before the next attempt: scheduled `from` (the scheduling commit's `now`), due `at`, so a client
+     * that joins during it can show how much of it has passed.
+     */
+    retry?: { from: number; at: number; error: string };
     /** Provider-side deferred response being polled. */
     deferred?: { pollAt: number };
   };
@@ -5285,18 +5288,18 @@ type CompactionStatus = {
   /** Whether a generation waits for it: a compaction the generation owns. */
   blocking: boolean;
   attempt: number;
-  /** Durable backoff before the next summarization attempt. */
-  retry?: { at: number; error: string };
+  /** Durable backoff before the next summarization attempt: scheduled `from`, due `at`, as `generation.retry`. */
+  retry?: { from: number; at: number; error: string };
 };
 ```
 
 | field | value |
 |---|---|
 | kind | `pi.live` |
-| version | `3` |
+| version | `4` |
 | scope/history/fork | conversation, `latest`, `initial` |
 | `initial()` | `{}` |
-| `migrate()` | from version 1: `reason` of each `compactions` status and of `compactionFailure` renamed `trigger`; from versions 1 and 2: `run.turns` set to `0` where it is missing (section 3.6); `run.first`, `run.afterRun`, `run.yield`, `runFailure.first`, and the parked slot statuses are additions and need no step |
+| `migrate()` | from version 1: `reason` of each `compactions` status and of `compactionFailure` renamed `trigger`; from versions 1 and 2: `run.turns` set to `0` where it is missing (section 3.6); from versions 1 to 3: a pending `generation.retry` and each `compactions` status's `retry` get `from` set to their `at` (the start is unknown: a backoff shown as due); `run.first`, `run.afterRun`, `run.yield`, `runFailure.first`, and the parked slot statuses are additions and need no step |
 | checkpoint | complete base whenever nothing runs: `generation` absent and no `running` tool or nested slot |
 | view mount | `docs["pi.live"]` |
 | created | with every Harness conversation (section 2.2) |
@@ -5527,7 +5530,7 @@ The run's inputs live in `pi.live.run`, not in the task input.
   the conversion makes immediate. When the host died
   while this request was in flight (the record's `restarts`, section 5.4), the
   attempt failed: that commit also either sleeps at `retry` until
-  `now + retryDelayMs(policy, attempt)`, with `pi.live.generation.retry` saying
+  `now + retryDelayMs(policy, attempt)`, with `pi.live.generation.retry` from `now` saying
   "The host stopped while the model was answering, on attempt N", when the
   retry policy allows another attempt, or settles the inputs `unanswered` and
   ends the run with `runFailure` reason `interrupted` and that text, failing the
@@ -5601,7 +5604,8 @@ The run's inputs live in `pi.live.run`, not in the task input.
   - `error` that `isRetryableAssistantError()` accepts while the settings'
     retry policy allows another attempt (`enabled` and `attempt <= maxRetries`,
     so `maxRetries` counts retries after the first attempt): append the error entry and sleep
-    (section 5.6) until `until = now + retryDelayMs(policy, attempt)` at `retry`.
+    (section 5.6) until `until = now + retryDelayMs(policy, attempt)` at `retry`, with `pi.live.generation.retry`
+    `{ from: now, at: until, error }`.
   - any other `error`, or `aborted` without an abort mark: append the error
     entry, settle the inputs `unanswered` with `model_error`, remove `run` and
     `generation`, and fail.
@@ -6051,7 +6055,7 @@ Phases:
     as below.
   - `error` that `isRetryableAssistantError()` accepts while the settings'
     retry policy, read at classification, allows another attempt: sleep (section 5.6) until `until = now +
-    retryDelayMs(policy, attempt)` at `retry`, and set the status's `attempt` and `retry`.
+    retryDelayMs(policy, attempt)` at `retry`, and set the status's `attempt` and `retry` (`from: now`, `at: until`).
   - anything else, including a `length` stop, which leaves the summary
     incomplete: fail with `model_error`.
 - `retry` runs once the sleep is due and returns to `summarize` with the next

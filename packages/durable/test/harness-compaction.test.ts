@@ -1587,9 +1587,12 @@ describe("compaction live status", () => {
 				trigger: "manual",
 				blocking: false,
 				attempt: 1,
-				retry: { at: expect.any(Number), error: "overloaded" },
+				retry: { from: expect.any(Number), at: expect.any(Number), error: "overloaded" },
 			},
 		]);
+		// The backoff's length, so a late joiner shows how much of it has passed.
+		const { from, at } = (late.value.docs["pi.live"] as LiveState).compactions![0]!.retry!;
+		expect(at - from).toBe(60_000);
 		await late.stop();
 		await chat.harness.abortTask(id, context);
 		await waitFor(async () => (await live(chat)).compactions === undefined);
@@ -2602,7 +2605,7 @@ describe("pi.live migrations", () => {
 			(await tx.doc(LiveDoc, conversationId)).compactions![0]!.attempt = 3;
 		}, context);
 		expect(await stored()).toMatchObject({
-			version: 3,
+			version: 4,
 			value: { compactions: [{ trigger: "threshold", attempt: 3 }], compactionFailure: { trigger: "manual" } },
 		});
 		await session.close(context);
@@ -2639,6 +2642,53 @@ describe("pi.live migrations", () => {
 			(await tx.doc(LiveV2, conversationId)).run = { taskId: 9, inputs: [4], turns: 3 };
 		}, context);
 		expect((await session.snapshot(LiveDoc, conversationId, context))?.run?.turns).toBe(3);
+		await session.close(context);
+	});
+
+	it("gives a version 3 pending retry its start `from` as its `at`", async () => {
+		const session = createSession(new MemoryStorage());
+		const LiveV3 = defineDoc<JsonObject>({
+			kind: "pi.live",
+			version: 3,
+			scope: "conversation",
+			history: "latest",
+			fork: "initial",
+			initial: () => ({}),
+			checkpointWhen: () => false,
+		});
+		const conversationId = await session.commit(
+			async (tx) => (await tx.createConversation({ ownership: { kind: "ownerless" } })).id,
+			context,
+		);
+		await session.commit(async (tx) => {
+			const live = await tx.doc(LiveV3, conversationId);
+			live.run = { taskId: 9, inputs: [4], turns: 1 };
+			live.generation = { attempt: 2, retry: { at: 61_000, error: "overloaded" } };
+			live.compactions = [
+				{ taskId: 7, trigger: "manual", blocking: false, attempt: 1, retry: { at: 5_000, error: "busy" } },
+				{ taskId: 8, trigger: "threshold", blocking: false, attempt: 1 },
+			];
+		}, context);
+		const read = await session.snapshot(LiveDoc, conversationId, context);
+		expect(read).toEqual({
+			run: { taskId: 9, inputs: [4], turns: 1 },
+			generation: { attempt: 2, retry: { from: 61_000, at: 61_000, error: "overloaded" } },
+			compactions: [
+				{
+					taskId: 7,
+					trigger: "manual",
+					blocking: false,
+					attempt: 1,
+					retry: { from: 5_000, at: 5_000, error: "busy" },
+				},
+				{ taskId: 8, trigger: "threshold", blocking: false, attempt: 1 },
+			],
+		});
+		// A generation without a backoff is left as it was.
+		await session.commit(async (tx) => {
+			(await tx.doc(LiveV3, conversationId)).generation = { attempt: 1 };
+		}, context);
+		expect((await session.snapshot(LiveDoc, conversationId, context))?.generation).toEqual({ attempt: 1 });
 		await session.close(context);
 	});
 });
