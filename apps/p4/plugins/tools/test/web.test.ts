@@ -134,33 +134,33 @@ describe("the coding tools' page side", { skip: BROWSER_SKIP }, () => {
 				await w.close();
 			}
 		});
-	}
 
-	// roles-1503, 4a review: a refused source left the sheet blank.
-	it("the make form starts all on when the thing it overrides can't be read from the start, and Make works", async () => {
-		const w = await pageWorld({ viewport: DESKTOP });
-		try {
-			const pi = await seeded(w);
-			const store = await w.page.server.host.get(CodingToolsStore, {}, context);
-			await store.set({ codingTools: pi, disabled: ["bash"] }, context);
-			// Team quiet before the sheet opens: Pi's coding tools are hidden there, its hold refused.
-			await w.store((s, ctx) => s.setDefaults({ workspace: w.team, showsThings: false }, ctx));
-			await w.probe("add-override", { kind: CodingToolsKind.name, t: pi });
-			await w.page.browser.wait(`document.querySelector('[data-tools-override-source="denied"]') !== null`);
-			assert.equal(
-				await w.page.browser.evaluate(`document.querySelector("[data-tools-make-next]") !== null`),
-				true,
-				"the form shown though its source is refused",
-			);
-			await switchesShown(w, true);
-			await w.page.browser.click("[data-tools-make-next]");
-			await w.page.browser.wait(`document.querySelector("[data-added]").textContent !== ""`);
-			const made = await w.page.browser.text("[data-added]");
-			assert.deepEqual(await stored(w, ids.thing(made, CodingToolsKind)), [], "made all on");
-			assert.deepEqual(w.page.browser.errors, []);
-			assert.deepEqual(w.page.server.errors, []);
-		} finally {
-			await w.close();
-		}
-	});
+		// roles-1503, 4a review: a refused source left the sheet blank.
+		it(`the make form starts all on when the thing it overrides can't be read from the start, and Make works (${look})`, async () => {
+			const w = await pageWorld({ viewport });
+			try {
+				const pi = await seeded(w);
+				const store = await w.page.server.host.get(CodingToolsStore, {}, context);
+				await store.set({ codingTools: pi, disabled: ["bash"] }, context);
+				// Team quiet before the sheet opens: Pi's coding tools are hidden there, its hold refused.
+				await w.store((s, ctx) => s.setDefaults({ workspace: w.team, showsThings: false }, ctx));
+				await w.probe("add-override", { kind: CodingToolsKind.name, t: pi });
+				await w.page.browser.wait(`document.querySelector('[data-tools-override-source="denied"]') !== null`);
+				assert.equal(
+					await w.page.browser.evaluate(`document.querySelector("[data-tools-make-next]") !== null`),
+					true,
+					"the form shown though its source is refused",
+				);
+				await switchesShown(w, true);
+				await w.page.browser.click("[data-tools-make-next]");
+				await w.page.browser.wait(`document.querySelector("[data-added]").textContent !== ""`);
+				const made = await w.page.browser.text("[data-added]");
+				assert.deepEqual(await stored(w, ids.thing(made, CodingToolsKind)), [], "made all on");
+				assert.deepEqual(w.page.browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
 });
