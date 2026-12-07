@@ -1662,6 +1662,9 @@ export const Project = codingPlugin.workspace("project", {          // "p4.codin
   input: obj({ folder: str({ min: 1, max: 4096, pattern: "^/" }), machine: opt(str()), model: opt(ModelChoiceOrNull) }),
   showsThings: true,
 });
+// (ERNDL-1503 step 4b, planned: no Coding; the coding tools are seeded in Pi, the coding app is a global app and
+// Pi opens with it; until then main has Coding, made in Pi by the coding plugin's starter pass, rooting the coding
+// app and keeping its fixed coding tools beside Pi's seeded ones, the nearer applying)
 export const Coding = codingPlugin.workspace("coding", {
   leaf: false, input: obj({}),                                         // no make: the coding plugin makes one in Pi
 });
@@ -1703,6 +1706,8 @@ workspaceServer(host, Project, {
 // coding/web.tsx: each workspace kind's look and make step; the coding app, anchored to Coding (sections 20, 21)
 workspacePage(self, Coding, { title: messages.message("coding"), Icon: CodeIcon });
 workspacePage(self, Project, { title: messages.message("project"), Icon: FolderIcon, Make: ProjectMake });
+// (ERNDL-1503 step 4b and ERNDL-1550, planned: no `root`, every app global, a place picking its app by Opens with;
+// until then the coding app is anchored to Coding)
 appView(self, { app: CodingApp, title: messages.message("app"), Icon: CodeIcon, root: Coding, View: CodingAppView });
 // coding/plugin.ts, beside the maker, re-exported by contract.ts and /v1: export const CodingApp = codingPlugin.app("app") (a token)
 ```
@@ -1803,7 +1808,7 @@ making: async ({ workspace, parent, input, by }, ctx) => ({ ...,   // model, loc
   kind's `making`, the things layer makes a kind's seeded thing fixed in Pi (below). In the target: a
   session's agent thing, a project's Defaults ([ERNDL-1275 The coding and project workspace kinds and the app
   view](https://linear.app/earendil/issue/ERNDL-1275)), and Coding's coding tools and subagents (the subagents with
-  ERNDL-1266, planned).
+  ERNDL-1266, planned; Coding goes with ERNDL-1503 step 4b, planned: the coding tools are then only Pi's seeded thing).
 - **Work after the commit** is the workspace kind's `made` (the table above): it gets the new workspace, its parent and
   its maker, no input, and runs as a thing kind's `made` does (a persisted `p4.things.made` job, retried
   until it succeeds, rerun after a crash, ended at the workspace's removal's cut). What the workspace must have from its
@@ -1824,9 +1829,9 @@ Defaults, `override`) people make more below, each overriding it there. A kind i
 |---|---|---|---|
 | `p4.things.pi` (the root, never made) | no | none (kinds seed their things) | none: by the view order (its Settings), like any workspace; Super Admin is a global app (section 21) |
 | `p4.things.plain` | no | none | none: the all-workspace views, else the generic Settings view |
-| `p4.coding.coding` | no | coding tools (the tools plugin's `p4.tools.coding`, [ERNDL-1268](https://linear.app/earendil/issue/ERNDL-1268)), subagents (with [ERNDL-1266](https://linear.app/earendil/issue/ERNDL-1266), planned), fixed; people make the defaults, instructions and skills. A Pi comes with one: the coding plugin makes it in Pi once, as the plugin, when its starter pass finds no record of having decided and no Coding anywhere, live or archived, not removed (`Things.hasWorkspaceOfKind`); the record stays, so a Coding removed or archived once the record is written never comes back (one removed between its make and a record write that failed is made again: that Pi has none) | none of its own; it roots the coding app (`appView`'s `root: Coding`), which draws it and everything below it |
-| `p4.coding.project` | no | its Defaults, from its make input (the start folder), fixed; the prompt plugin's "Project rules", empty, a starter thing | none: below Coding, the coding app draws it |
-| `p4.sessions.session` | yes | the agent thing | the transcript (with `?view=`, or where no app's root is on its path); below Coding, the coding app |
+| `p4.coding.coding` | no | coding tools (the tools plugin's `p4.tools.coding`, [ERNDL-1268](https://linear.app/earendil/issue/ERNDL-1268)), subagents (with [ERNDL-1266](https://linear.app/earendil/issue/ERNDL-1266), planned), fixed; people make the defaults, instructions and skills. A Pi comes with one: the coding plugin makes it in Pi once, as the plugin, when its starter pass finds no record of having decided and no Coding anywhere, live or archived, not removed (`Things.hasWorkspaceOfKind`); the record stays, so a Coding removed or archived once the record is written never comes back (one removed between its make and a record write that failed is made again: that Pi has none). (ERNDL-1503 step 4b, planned: this kind goes; the coding tools are seeded in Pi and the starter pass sets Pi's Opens with to the coding app once instead; until then as described here) | none of its own; it roots the coding app (`appView`'s `root: Coding`), which draws it and everything below it (after step 4b: a place whose path opens with the coding app, Pi by default) |
+| `p4.coding.project` | no | its Defaults, from its make input (the start folder), fixed; the prompt plugin's "Project rules", empty, a starter thing | none: below Coding, the coding app draws it (after ERNDL-1503 step 4b, planned: wherever its path opens with the coding app, Pi by default) |
+| `p4.sessions.session` | yes | the agent thing | the transcript (with `?view=`, or where no app's root is on its path); below Coding, the coding app (after ERNDL-1503 step 4b, planned: wherever its path opens with the coding app) |
 
 ---
 
@@ -3563,24 +3568,34 @@ and [ERNDL-1278 The session pane and tool cards](https://linear.app/earendil/iss
 apps chosen by the address, section 21) is `apps/p4/plugins/coding/`: two workspace kinds, the app, its rail and its
 session frame. Its parts from several plugins come in Chord's plugin order (by `PluginPath`, section 2).
 
-- **The app is an `appView` anchored to Coding:** `appView(self, { app: CodingApp, title, Icon, View: CodingAppView, root:
-  Coding })`. The page host picks it by `?app=p4.coding.app`, else as the nearest anchored app on the
-  path, so a session's link opens in the coding app for every reader. `CodingAppView` gets `AppProps { root, path, focus,
-  route }` and draws the rail beside the main area. The main area follows the focus: the app's start (no focus: the path
-  ends at Coding), the session frame for a session, and anything else below Coding (a project: its kind's view,
-  `ProjectView`; a plain workspace, a thing, a person) in its own view by the order, hosted (`useViewOrder(focus, { where: "tab" })`,
-  then `HostedView` with the rest of the app's piece; where the order ends at Settings, a thing whose kind has no view,
-  its generic `<Settings target />` in the app's piece, under the header (the base's Settings face stays full page)).
-  Named by `?app=` where no Coding is on the path, it draws its empty state. A focus the reader can't read (archived) is
-  "Not available" in place, the address kept. There is no registry of the workspace kinds the app shows, and the app
-  never shows the Settings face inside itself. A tab never applies an app.
-- **A Pi comes with a Coding:** the coding plugin's server makes one in Pi, once (its starter pass: no record of having
-  decided and no Coding anywhere, live or archived, not removed, `Things.hasWorkspaceOfKind`; then the record written
-  in every case), made by the plugin (the owner, Admin of Pi, has every role in it), so a fresh Pi's owner finds the coding app in the
-  switcher; a Pi that has a Coding gets none, and a Coding removed or archived once the record is written never comes
-  back. A failed record write after the make makes no second while that Coding stands, archived or not (the next pass
-  finds it); one removed before the next pass leaves a Pi with no Coding and no record, which gets a new one. Rejected:
-  a receipt of the make that outlives a removal, for a removal racing the record's write.
+**Planned (ERNDL-1503 step 4b; the decided target, not built yet):** no Coding workspace kind; the coding tools are
+seeded in Pi (`seed`, `override`); the coding app is a global app (`appView` without `root`), always under Apps in the
+switcher, its rail drawn from the target's place (Pi at home); the coding plugin's starter pass sets Pi's Opens with to
+`{ kind: "app", app: CodingApp }` once (a fresh Pi, or one whose Opens with is unset), so Pi and everything below open
+in the coding app unless a place says otherwise; a project is its kind's own view, not the app's root; a rail row whose
+path's nearest app is another one (Opens with) links to that app and shows its icon; the rail's registries and settings
+sheet as the step's spec gives them. Until then main has what this section describes below: Coding, made in Pi by the
+starter pass, roots the app and keeps its fixed coding tools beside Pi's seeded ones (the nearer applies).
+
+- **The app is an `appView` anchored to Coding** (main until ERNDL-1503 step 4b, planned, above): `appView(self, { app:
+  CodingApp, title, Icon, View: CodingAppView, root: Coding })`. The page host picks it by `?app=p4.coding.app`, else as
+  the nearest anchored app on the path, so a session's link opens in the coding app for every reader. `CodingAppView`
+  gets `AppProps { root, path, focus, route }` and draws the rail beside the main area. The main area follows the focus:
+  the app's start (no focus: the path ends at Coding), the session frame for a session, and anything else below Coding
+  (a project: its kind's view, `ProjectView`; a plain workspace, a thing, a person) in its own view by the order, hosted
+  (`useViewOrder(focus, { where: "tab" })`, then `HostedView` with the rest of the app's piece; where the order ends at
+  Settings, a thing whose kind has no view, its generic `<Settings target />` in the app's piece, under the header (the
+  base's Settings face stays full page)). Named by `?app=` where no Coding is on the path, it draws its empty state. A
+  focus the reader can't read (archived) is "Not available" in place, the address kept. There is no registry of the
+  workspace kinds the app shows, and the app never shows the Settings face inside itself. A tab never applies an app.
+- **A Pi comes with a Coding** (main until ERNDL-1503 step 4b, planned: then the starter pass sets Pi's Opens with): the
+  coding plugin's server makes one in Pi, once (its starter pass: no record of having decided and no Coding anywhere,
+  live or archived, not removed, `Things.hasWorkspaceOfKind`; then the record written in every case), made by the plugin
+  (the owner, Admin of Pi, has every role in it), so a fresh Pi's owner finds the coding app in the switcher; a Pi that
+  has a Coding gets none, and a Coding removed or archived once the record is written never comes back. A failed record
+  write after the make makes no second while that Coding stands, archived or not (the next pass finds it); one removed
+  before the next pass leaves a Pi with no Coding and no record, which gets a new one. Rejected: a receipt of the make
+  that outlives a removal, for a removal racing the record's write.
 - **The backup restores only a new Pi** (a restore replaces the Pi whole), offered at the very start of its first use:
   new means no session anywhere, archived ones too, and no plain workspace (`Things.hasWorkspaceOfKind` for each).
 - **An app holds what its persistent chrome shows, at its root, for the app's whole life:** whatever stays on screen
@@ -3596,22 +3611,21 @@ session frame. Its parts from several plugins come in Chord's plugin order (by `
   21), so the frame survives every move inside the app; another root starts a rail afresh. An open level's hold names
   `children` (`useWorkspace(level, { follow: ["children"] })`), so its first answer carries them; a level once opened
   keeps following them while the frame holds it, so it reopens at once.
-- **The rail** shows, at its top, "+ New" at its root (`NewButton` with `opens`, section 18: a project recommends Session
-  and Notes, section 19; in the coding app Pi and a plain workspace recommend Project and Session once the app roots at
-  Pi (ERNDL-1503 step 4b, planned): until then its root is Coding, which recommends nothing, so "+ New" there opens the
-  add sheet at once), then the Active
-  section (the sessions below Coding that are working, failed or unread for the reader; nothing while there are none),
-  then the levels: Coding's `children`, whole and live, workspaces that aren't sessions as level rows by name (each with
-  its fold, a link to its screen and "+" (`NewButton look="icon"` with `opens`) where its `makes` offers anything), then
-  its sessions by `touchedAt`, newest
-  first; an expanded level the same way below it. A level the reader isn't present in (inert) is text, expanded by
-  itself. A row is a link to its full path with `?app=p4.coding.app` (`targetPath` and `followLink`: one
-  push, no `Locate`); an Active row opens through `useViewHost().openTarget` (a Selection's row names only its parent).
-  Each session row shows its `SessionMark` and its name bold while `markOf` says unread. The rail never writes a read
-  mark and never holds an agent thing or a transcript, so it never starts a worker. On a desktop (from 48rem of the
-  viewport) it is an 18rem sidebar; on a phone a left drawer behind ☰ (Elanor's `Drawer`) opened through `useSheet`, so
-  Back closes it first and a pick inside it takes its entry; at the app's start on a phone the rail is the main area
-  itself, with no history entry.
+- **The rail** shows, at its top, "+ New" at its root (`NewButton` with `opens`, section 18: a project recommends
+  Session and Notes, section 19; in the coding app Pi and a plain workspace recommend Project and Session once the app
+  roots at Pi (ERNDL-1503 step 4b, planned): until then its root is Coding, which recommends nothing, so "+ New" there
+  opens the add sheet at once), then the Active section (the sessions below Coding that are working, failed or unread
+  for the reader; nothing while there are none), then the levels: Coding's `children` (after ERNDL-1503 step 4b,
+  planned: the root's, Pi at home), whole and live, workspaces that aren't sessions as level rows by name (each with its
+  fold, a link to its screen and "+" (`NewButton look="icon"` with `opens`) where its `makes` offers anything), then its
+  sessions by `touchedAt`, newest first; an expanded level the same way below it. A level the reader isn't present in
+  (inert) is text, expanded by itself. A row is a link to its full path with `?app=p4.coding.app` (`targetPath` and
+  `followLink`: one push, no `Locate`); an Active row opens through `useViewHost().openTarget` (a Selection's row names
+  only its parent). Each session row shows its `SessionMark` and its name bold while `markOf` says unread. The rail
+  never writes a read mark and never holds an agent thing or a transcript, so it never starts a worker. On a desktop
+  (from 48rem of the viewport) it is an 18rem sidebar; on a phone a left drawer behind ☰ (Elanor's `Drawer`) opened
+  through `useSheet`, so Back closes it first and a pick inside it takes its entry; at the app's start on a phone the
+  rail is the main area itself, with no history entry.
 - **Making in the app** is "+ New" (`NewButton` with `opens`, section 18): a pick opens the kind's own make form in the
   add sheet (the session's `SessionMake`: name, model prefilled from the nearest defaults, Private; the project's
   `ProjectMake`: name, folder, model, machine, Private), and what it made opens inside the app while the sheet is open,
@@ -3721,7 +3735,8 @@ session frame. Its parts from several plugins come in Chord's plugin order (by `
 
 An app draws the whole main area under the chrome for a path and a focus, its own way (section 21). The coding app is an
 app anchored to the workspace kind `p4.coding.coding`, two workspace kinds in one plugin, with sessions
-below:
+below (main until ERNDL-1503 step 4b, planned: then no Coding row, Pi holding the coding tools and the shared things,
+and Pi opening with the coding app):
 
 ```
 Pi
@@ -3737,7 +3752,8 @@ Pi
   A session differs by hiding something from above or adding its own.
 - **Instructions add up** (base, then project rules); **session defaults `override`**: the whole nearest
   defaults thing applies (webshop's folder and model, not a mix with Coding's).
-- **The app is anchored to Coding:** `appView(self, { app: CodingApp, title, Icon, View: CodingAppView, root: Coding
+- **The app is anchored to Coding** (main until ERNDL-1503 step 4b and ERNDL-1550, planned: a global app, reached by
+  Opens with): `appView(self, { app: CodingApp, title, Icon, View: CodingAppView, root: Coding
   })` (the page's data: no workspace kind declares an app). Wherever a Coding workspace is on an address's path, the
   coding app is the path's nearest anchored app, so Coding, a project and a session all draw in it unless the address
   names another app (`?app=`) or a view (`?view=`, which means no app), section 21's "Which app draws".
@@ -4096,7 +4112,9 @@ out. `area` is `"main"` (the default, under the top bar) or `"page"` (the whole 
 
 An **app** draws the whole main area for a path and a focus, its own way: `appView(self, { app, title, Icon, View,
 root?, route? })` (an id made by `<plugin>Plugin.app(name)`; one per id, the first in plugin order keeping it, a
-second reported). With `root` (a workspace kind: `root: Coding`) it is **anchored**:
+second reported). With `root` (a workspace kind: `root: Coding`) it is **anchored** (main until [ERNDL-1550 Anchored
+apps go](https://linear.app/earendil/issue/ERNDL-1550), planned: `root` goes, every app is global, Opens with is the
+one way a place picks its app, and an app drawing a place it can't show says so, with ways on):
 it applies wherever a workspace of that kind is on the address's path. Without, it is **global** (Super Admin,
 `p4.admin.app`; an app switcher), and home is drawn by one. Which kind anchors which app is the page's
 data; the server never reads it. An app gets `AppProps<R>`:
@@ -5058,7 +5076,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | a view reading `useRoute`'s `rest` and calling `navigate` with `targetPath`; one view per target in the address | each view's piece through its host (`ViewRoute`, `RouteShape`, `HostedView`; `navigate` for the base and hosts only); nested views, each address naming its app or view (`?app=`, `?view=`) and its target's full path from Pi; apps chosen by the address (`appView` with a root kind, `AppProps` `{ root, path, focus, route }`), `WorkspaceViewProps` `{ workspace, route }` |
 | groups a workspace manages, used anywhere | given roles only inside that workspace's subtree; its Share holders change the members |
 | the old person page (name, groups, sign-ins), no rename | the things plugin's person and group pages (`p4.things.person`, `p4.things.group`), `Person` for the person themself and the owners, `PersonDetails` on the page and `/me`, a person's own rename (a label patch); a member here through a group opens through it (`Locate`'s `through`) |
-| coding tools seeded in Pi | fixed things of the coding workspace, made in its own commit ([ERNDL-1268](https://linear.app/earendil/issue/ERNDL-1268); the subagents with [ERNDL-1266](https://linear.app/earendil/issue/ERNDL-1266), planned) |
+| coding tools fixed things of the coding workspace, made in its own commit ([ERNDL-1268](https://linear.app/earendil/issue/ERNDL-1268)) | coding tools seeded in Pi (`seed`, `override`, every tool on), a nearer one made by Override here; no Coding (ERNDL-1503 step 4b, planned: until then Coding keeps its fixed ones beside Pi's, the nearer applying); the subagents with [ERNDL-1266](https://linear.app/earendil/issue/ERNDL-1266), planned |
 | relative imports into other plugins, "never through /v1/web" | everything through `/v1`, `/v1/server`, `/v1/web`, `/v1/worker` |
 | a kind's `kind.ts`; another plugin's kind imported by path | `contract.ts`; built-in kinds through `/v1` (every one is promised), a third-party kind as a pinned dependency |
 | `defineThing` generating Chord's `grantable(...)` members and `flags` from its ticks | the ticks are the Chord contract's own (`ticks`, giving members and ticks); `granted` holds ticks and the members they give |
