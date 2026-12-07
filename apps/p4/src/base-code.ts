@@ -1,24 +1,24 @@
-// What p4's bases are, recorded so an apply names the base files that changed (a base change is never applied
-// live: the apply answers "restart needed" with the files, things-decisions 174): the page's base bundle (the
-// inputs its build read), the session workers' base (the static graph of the worker entry, as each fork loads it)
-// and the server's own code (the graph of its start script, `bootstrap`). Nothing is rebuilt or restarted live:
-// an apply answers `restartNeeded` with the files, and `p4 restart` applies them. Recorded at the first apply, or
-// once the owner holds `control.plugins` (`record`: a server nobody applies on or opens as the owner pays nothing),
-// the page's build first (its reads would contend with the scans; the surface builds once, so a page request's
-// build is the one taken, with the hashes of the bytes it read: an edit since is a change, an edit before any page
-// request is in the build), each scan in Chord's base child; a Node base's file edited since the server started
-// counts as changed (`editedSince`: the code loaded may be other bytes than the scan read; workers forked after the
-// edit load the new code, those before it the old), so a scan later than the start misses no edit. A failed scan
-// is reported, kept in every apply's answer (`not_compared`) and tried again at the next apply; a page base that
-// did not build is recorded as never built (restart needed until a restart). An installed release records nothing:
-// its code changes only by an upgrade, which restarts (the app marks its shipped root installed). The supervisor
-// (`src/supervisor.ts`) is a process of its own, in none of the three bases: `p4 restart` starts a new one.
+// What p4's bases are, recorded so an apply names the base files that changed (a base change is never applied live: the
+// apply answers "restart needed" with the files, things-decisions 174): the page's base bundle (the inputs its build
+// read), the session workers' base (the static graph of the worker entry, as each fork loads it) and the server's own
+// code (the graph of its start script, `bootstrap`). Nothing is rebuilt or restarted live: an apply answers
+// `restartNeeded` with the files, and `p4 restart` applies them. Recorded at the first apply, or once the owner holds
+// `ControlPlugins` (`record`: a server nobody applies on or opens as the owner pays nothing), the page's build first
+// (its reads would contend with the scans; the surface builds once, so a page request's build is the one taken, with
+// the hashes of the bytes it read: an edit since is a change, an edit before any page request is in the build), each
+// scan in Chord's base child; a Node base's file edited since the server started counts as changed (`editedSince`: the
+// code loaded may be other bytes than the scan read; workers forked after the edit load the new code, those before it
+// the old), so a scan later than the start misses no edit. A failed scan is reported, kept in every apply's answer
+// (`not_compared`) and tried again at the next apply; a page base that did not build is recorded as never built
+// (restart needed until a restart). An installed release records nothing: its code changes only by an upgrade, which
+// restarts (the app marks its shipped root installed). The supervisor (`src/supervisor.ts`) is a process of its own, in
+// none of the three bases: `p4 restart` starts a new one.
 
 import { resolve } from "node:path";
 import { awaitWithContext, type Context, withAbortSignal } from "@earendil-works/chord/context";
 import type { Plugins } from "@earendil-works/chord/plugins";
 import { editedSince, nodeBaseInputs, processConditions, type SurfaceBuilt } from "@earendil-works/chord/surfaces";
-import type { BaseComparison, ServerBase } from "@earendil-works/p4/v1";
+import type { BaseComparison, EpochMs, ServerBase } from "@earendil-works/p4/v1";
 
 /** What p4 records of its bases. */
 export type BaseRecordsOptions = {
@@ -30,8 +30,8 @@ export type BaseRecordsOptions = {
 	readonly bootstrap: string;
 	/** How a session's worker starts: its entry and Node flags (the conditions its imports resolve with). */
 	readonly worker: { readonly entry: string; readonly execArgv: readonly string[] };
-	/** When this process loaded its code (milliseconds since the epoch): a base file edited after it counts as changed. */
-	readonly since: number;
+	/** When this process loaded its code: a base file edited after it counts as changed. */
+	readonly loadedAt: EpochMs;
 	/** Reports a base that did not build or scan, once per failed attempt. */
 	readonly report: (base: ServerBase, error: unknown) => void;
 };
@@ -44,7 +44,7 @@ type Scan =
 
 /**
  * What an apply asks of the bases' records: whether every base is compared, once it is recorded; and the start of the
- * recording without a wait (the owner's `control.plugins`: base edits are named from then on, before any apply).
+ * recording without a wait (the owner's `ControlPlugins`: base edits are named from then on, before any apply).
  */
 export type Bases = { compared(context: Context): Promise<BaseComparison>; record(): void };
 
@@ -116,7 +116,7 @@ export class BaseRecords implements Bases {
 
 	/** Scans the Node base `base` once `page` is recorded, and adds its record; a failure is kept until the next try. */
 	#scan(base: "server" | "worker", page: Promise<void>): void {
-		const { plugins, bootstrap, worker, since, report } = this.#options;
+		const { plugins, bootstrap, worker, loadedAt, report } = this.#options;
 		const [entry, execArgv] = base === "server" ? [bootstrap, process.execArgv] : [worker.entry, worker.execArgv];
 		const conditions = processConditions(execArgv, process.env.NODE_OPTIONS);
 		const done = (async () => {
@@ -124,7 +124,7 @@ export class BaseRecords implements Bases {
 			try {
 				const inputs = await nodeBaseInputs(entry, conditions, this.#own);
 				this.#scans.set(base, { kind: "recorded" });
-				await plugins.watchBase(editedSince(inputs, since));
+				await plugins.watchBase(editedSince(inputs, loadedAt));
 			} catch (error) {
 				// The server's close ended the scan: nothing to report or keep.
 				if (this.#own.abortSignal?.aborted === true) return;

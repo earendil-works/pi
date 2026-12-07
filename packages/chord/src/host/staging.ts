@@ -50,7 +50,7 @@ import {
 } from "./read-declarations.ts";
 import { retrySource } from "./retry-on.ts";
 
-/** A plugin's facet as `load` and `reload` take it: its name (its `package.json` name) and its facet. */
+/** A plugin's facet as `load` and `reload` take it: its name (its folder's path in its root) and its facet. */
 export type PluginFacet<P extends Principal = Principal> = { readonly name: string; readonly facet: Facet<P> };
 
 /** A registry a staged plugin serves: the defining plugin, the token and its provider. */
@@ -86,16 +86,23 @@ export type StagingHost = {
 	principalKey(principal: Principal, context: Context): string;
 };
 
-/** An npm package name, scoped or not. */
-const PLUGIN_NAME = /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/;
+/** One segment of a plugin's name: a folder's name of letters, digits, `.`, `_` and `-`. */
+const NAME_SEGMENT = /^[A-Za-z0-9._-]+$/;
 
-/** Whether `name` is a valid plugin name: an npm package name, scoped or not (the plugins component checks it too). */
+/**
+ * Whether `name` is a valid plugin name: a plugin folder's path inside its root (`notes`, `acme-suite/polls`), its
+ * segments `/`-separated, each of letters, digits, `.`, `_` and `-` but `.` and `..`, the first one perhaps a scope
+ * (`@acme/polls`, as npm installs it) (the plugins component checks it too).
+ */
 export function isPluginName(name: string): boolean {
-	return PLUGIN_NAME.test(name);
+	return name.split("/").every((segment, index) => {
+		const bare = index === 0 && segment.startsWith("@") ? segment.slice(1) : segment;
+		return NAME_SEGMENT.test(bare) && bare !== "." && bare !== "..";
+	});
 }
 
 /**
- * Throws for the first plugin of `facets` whose name is no npm package name: a programming error, so `load` and
+ * Throws for the first plugin of `facets` whose name is no plugin name: a programming error, so `load` and
  * `reload` throw before they change anything (decision "Mistakes that wait are reported at once" (d)).
  */
 export function checkPluginNames(facets: readonly { readonly name: string }[]): void {

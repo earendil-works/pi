@@ -1,4 +1,5 @@
-// A local release of p4 (as p3's `apps/p3/docs/slices/26-release.md` designed it): builds p4 and the workspace packages
+// A local release of p4 (as p3's release slice designed it, `075bf7226:apps/p3/docs/slices/26-release.md`): builds p4
+// and the workspace packages
 // it depends on, directly or through another of them (Chord, pi-ai, Durable, pi-telemetry and theirs: their published
 // versions do not have what p4 uses yet), packs them and installs p4's tarball, the others as overrides, into a
 // directory outside the repository, as a user installing from npm would (no lifecycle script of a dependency runs), so

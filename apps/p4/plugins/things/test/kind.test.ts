@@ -9,14 +9,16 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { memberNames, method, num, obj, oneOf, str, tickMapping, ticksOf } from "@earendil-works/p4/v1";
-import { defineInterface, evolveInterface } from "../interface.ts";
-import { defineThing, type ThingKind } from "../kind.ts";
+import { memberNames, method, num, obj, oneOf, plugin, str, tickMapping, ticksOf } from "@earendil-works/p4/v1";
+import { evolveInterface } from "../interface.ts";
+import type { ThingKind } from "../kind.ts";
+
+const testNames = plugin("test");
 
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
 /** A kind with a tick for each audience, one giving another, and one that gives no member. */
-const Board = defineThing("test.board", {
+const Board = testNames.thing("board", {
 	version: 1,
 	state: { title: str() },
 	methods: { doRead: method(), doWrite: method(), doBash: method() },
@@ -59,7 +61,7 @@ describe("a kind", () => {
 	it("refuses a tick giving one of a narrower audience, a default tick not for its party, a missing label", () => {
 		const declare = (ticks: object, defaultTicks: object = {}) =>
 			// A JavaScript caller past the types: the policy holds at runtime too.
-			defineThing("test.x", { version: 1, methods: { doIt: method() }, ticks, defaultTicks } as never);
+			testNames.thing("x", { version: 1, methods: { doIt: method() }, ticks, defaultTicks } as never);
 		assert.throws(
 			() =>
 				declare({ run: { label: label("run"), gives: ["bash"] }, bash: { label: label("bash"), for: "agents" } }),
@@ -88,17 +90,15 @@ describe("a kind", () => {
 		assert.throws(() => declare({ run: { gives: ["doIt"] } }), /a tick needs a label/);
 	});
 
-	it("refuses a `/` or `@` in a kind's or a tick's name, and a declared `name`", () => {
+	it("refuses a `/` or `@` in a tick's name, and a declared `name`", () => {
 		const ticks = { run: { label: label("run") } };
-		assert.throws(() => defineThing("test/x", { version: 1, ticks }), /may hold no "\/" or "@"/);
-		assert.throws(() => defineThing("test.@x", { version: 1, ticks }), /may hold no "\/" or "@"/);
 		assert.throws(
-			() => defineThing("test.x", { version: 1, ticks: { "@make": { label: label("make") } } }),
+			() => testNames.thing("x", { version: 1, ticks: { "@make": { label: label("make") } } }),
 			/may hold no "\/" or "@"/,
 		);
 		assert.throws(
 			// A JavaScript caller past the types (`name` is `never` in a declaration's state).
-			() => defineThing("test.x", { version: 1, state: { name: str() }, ticks } as never),
+			() => testNames.thing("x", { version: 1, state: { name: str() }, ticks } as never),
 			/"name" is on every reference, not declared/,
 		);
 	});
@@ -107,32 +107,32 @@ describe("a kind", () => {
 		// Type tests only: never called.
 		const typed = () => {
 			const gives: readonly ("doRead" | "doWrite")[] = ["doRead"];
-			defineThing("test.typed", {
+			testNames.thing("typed", {
 				version: 1,
 				methods: { doRead: method(), doWrite: method() },
 				// @ts-expect-error a widened array: the types cannot say which members it gives
 				ticks: { read: { label: label("read"), gives } },
 			});
-			defineThing("test.typed", {
+			testNames.thing("typed", {
 				version: 1,
 				methods: { doRead: method() },
 				// @ts-expect-error a tick giving a member the kind lacks
 				ticks: { read: { label: label("read"), gives: ["doNothing"] } },
 			});
-			defineThing("test.typed", {
+			testNames.thing("typed", {
 				version: 1,
 				methods: { doRead: method() },
 				ticks: { read: { label: label("read"), gives: ["doRead"] } },
 				// @ts-expect-error a default tick the kind lacks
 				defaultTicks: { everyone: ["write"] },
 			});
-			defineThing("test.typed", {
+			testNames.thing("typed", {
 				version: 1,
 				methods: { doRead: method() },
 				// @ts-expect-error a tick without a label
 				ticks: { read: { gives: ["doRead"] } },
 			});
-			defineThing("test.typed", {
+			testNames.thing("typed", {
 				version: 1,
 				// @ts-expect-error a tick giving `name`, which is on every reference
 				ticks: { read: { label: label("read"), gives: ["name"] } },
@@ -183,7 +183,7 @@ describe("a kind's next version (`Kind.evolve`)", () => {
 		assert.throws(
 			// A JavaScript caller past the types.
 			() =>
-				defineThing("test.x", { version: 1, ticks: { read: { label: label("read"), gives: ["name"] } } } as never),
+				testNames.thing("x", { version: 1, ticks: { read: { label: label("read"), gives: ["name"] } } } as never),
 			/test.x.ticks.read: "name" is on every reference, no tick gives it/,
 		);
 		// A retype is the types' to refuse (type tests only: never called).
@@ -231,7 +231,7 @@ describe("a kind's next version (`Kind.evolve`)", () => {
 });
 
 /** The device interface's first version: a plain status, Use for people, Work for agents giving `exec`. */
-const DeviceV1 = defineInterface("test.device", {
+const DeviceV1 = testNames.interface("device", {
 	version: 1,
 	state: { status: oneOf("ready", "unavailable") },
 	methods: { exec: method(obj({ command: str() }), obj({ output: str() })) },
@@ -259,7 +259,7 @@ const DeviceV3 = evolveInterface(DeviceV2, (e) => e.args("exec", obj({ command: 
 });
 
 /** A kind implementing the device interface: its address, Edit giving `setAddress`, and the interface's Use. */
-const Box = defineThing("test.box", {
+const Box = testNames.thing("box", {
 	implements: DeviceV1,
 	version: 1,
 	makers: "people",
@@ -298,21 +298,21 @@ describe("a kind implementing an interface", () => {
 	it("reuses no inherited name, in the types and at declaration", () => {
 		const declare = (more: object) =>
 			// A JavaScript caller past the types.
-			defineThing("test.x", { implements: DeviceV1, version: 1, ticks: {}, ...more } as never);
+			testNames.thing("x", { implements: DeviceV1, version: 1, ticks: {}, ...more } as never);
 		assert.throws(() => declare({ state: { status: str() } }), /"status" is its interface's, not declared again/);
 		assert.throws(() => declare({ methods: { exec: method() } }), /"exec" is its interface's/);
 		assert.throws(() => declare({ ticks: { use: { label: label("use") } } }), /"use" is its interface's/);
 		assert.throws(() => declare({ state: { work: str() } }), /"work" is its interface's/);
 		// Type tests only: never called.
 		const typed = () => {
-			defineThing("test.typed", {
+			testNames.thing("typed", {
 				implements: DeviceV1,
 				version: 1,
 				// @ts-expect-error the interface's state member
 				state: { status: str() },
 				ticks: {},
 			});
-			defineThing("test.typed", {
+			testNames.thing("typed", {
 				implements: DeviceV1,
 				version: 1,
 				// @ts-expect-error the interface's tick
@@ -325,7 +325,7 @@ describe("a kind implementing an interface", () => {
 	it("keeps a plain interface member plain: no tick of its own gives it, in the types and at declaration", () => {
 		assert.throws(
 			() =>
-				defineThing("test.x", {
+				testNames.thing("x", {
 					implements: DeviceV1,
 					version: 1,
 					// @ts-expect-error a kind tick giving the plain `status`
@@ -334,7 +334,7 @@ describe("a kind implementing an interface", () => {
 			/test.x.ticks.see: gives "status", a plain member of its interface: it stays plain/,
 		);
 		// A given member, and an interface tick ("Edit includes Use"), are the kind's own choice.
-		const Edits = defineThing("test.y", {
+		const Edits = testNames.thing("y", {
 			implements: DeviceV1,
 			version: 1,
 			ticks: { admin: { label: label("admin"), for: "agents", gives: ["exec", "work"] } },
@@ -343,7 +343,7 @@ describe("a kind implementing an interface", () => {
 		// The audience over the closure applies as for every kind: an `all` tick gives no agents-only one.
 		assert.throws(
 			() =>
-				defineThing("test.z", {
+				testNames.thing("z", {
 					implements: DeviceV1,
 					version: 1,
 					ticks: { admin: { label: label("admin"), gives: ["work"] } },
@@ -355,7 +355,7 @@ describe("a kind implementing an interface", () => {
 	it("declares default ticks only for its own ticks: the interface's come with it", () => {
 		assert.throws(
 			() =>
-				defineThing("test.x", {
+				testNames.thing("x", {
 					implements: DeviceV1,
 					version: 1,
 					ticks: { edit: { label: label("edit"), for: "people" } },
@@ -391,8 +391,8 @@ describe("a kind implementing an interface, its next version (`Kind.evolve`)", (
 			() => Box.evolve((e) => e.changeTick("work", { gives: [] })),
 			/"work" is its interface's/,
 		);
-		const Pinged = defineInterface("test.pinged", { version: 1, events: { ping: num() }, ticks: {} });
-		const Listener = defineThing("test.listener", { implements: Pinged, version: 1, ticks: {} });
+		const Pinged = testNames.interface("pinged", { version: 1, events: { ping: num() }, ticks: {} });
+		const Listener = testNames.thing("listener", { implements: Pinged, version: 1, ticks: {} });
 		assert.throws(
 			// @ts-expect-error removing an inherited event
 			() => Listener.evolve((e) => e.removeEvent("ping")),
@@ -438,12 +438,12 @@ describe("a kind implementing an interface, its next version (`Kind.evolve`)", (
 	});
 
 	it("rewrites its own tick giving an interface tick the step renames, as Chord does (Astra)", () => {
-		const Reader = defineInterface("test.reader", {
+		const Reader = testNames.interface("reader", {
 			version: 1,
 			state: { book: str() },
 			ticks: { read: { label: label("read"), gives: ["book"] } },
 		});
-		const Author = defineThing("test.author", {
+		const Author = testNames.thing("author", {
 			implements: Reader,
 			version: 1,
 			ticks: { edit: { label: label("edit"), gives: ["read"] } },
@@ -513,7 +513,7 @@ describe("a kind implementing an interface, its next version (`Kind.evolve`)", (
 	});
 
 	it("refuses another interface, an earlier version, and adopting one at all", () => {
-		const Other = defineInterface("test.other", { version: 1, ticks: { use: { label: label("use") } } });
+		const Other = testNames.interface("other", { version: 1, ticks: { use: { label: label("use") } } });
 		assert.throws(
 			// @ts-expect-error another interface
 			() => Box.evolve((e) => e, { implements: Other }),
@@ -533,7 +533,7 @@ describe("a kind implementing an interface, its next version (`Kind.evolve`)", (
 	});
 
 	it("refuses an interface step adding a name of the kind's own: the kind renames its own first", () => {
-		const Info = defineThing("test.info", {
+		const Info = testNames.thing("info", {
 			implements: DeviceV1,
 			version: 1,
 			state: { info: str() },
@@ -548,17 +548,17 @@ describe("a kind implementing an interface, its next version (`Kind.evolve`)", (
 	});
 
 	it("refuses an interface version of another history: a copy whose earlier versions differ (Astra)", () => {
-		const Aged = defineInterface("test.aged", { version: 1, state: { age: num() }, ticks: {} });
-		const Kept = defineThing("test.kept", { implements: Aged, version: 1, ticks: {} });
+		const Aged = testNames.interface("aged", { version: 1, state: { age: num() }, ticks: {} });
+		const Kept = testNames.thing("kept", { implements: Aged, version: 1, ticks: {} });
 		// A copy whose version 1 declares `age` otherwise: its next version is of another history.
-		const Fork = defineInterface("test.aged", { version: 1, state: { age: str() }, ticks: {} });
+		const Fork = testNames.interface("aged", { version: 1, state: { age: str() }, ticks: {} });
 		assert.throws(
 			() => Kept.evolve((e) => e, { implements: evolveInterface(Fork, (e) => e.addState("extra", num())) }),
 			/test.kept: its version 1 implemented test.aged v1, which test.aged v2's history declares otherwise/,
 		);
 		// Two histories meeting at an identical version 2: version 1's mappings would be the other history's.
 		const Real2 = evolveInterface(Aged, (e) => e.state("age", str()), { 1: { state: { age: Number } } });
-		const Other = defineInterface("test.aged", { version: 1, state: { age: oneOf("yes", "no") }, ticks: {} });
+		const Other = testNames.interface("aged", { version: 1, state: { age: oneOf("yes", "no") }, ticks: {} });
 		const Other2 = evolveInterface(Other, (e) => e.state("age", str()), {
 			1: { state: { age: (now: string) => (now === "yes" ? "yes" : "no") } },
 		});

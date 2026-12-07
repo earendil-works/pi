@@ -5,7 +5,12 @@ import {
 } from "../../src/api/cloudflare.ts";
 import type { Model } from "../../src/types.ts";
 import { type ChatModel, defineProvider, mergeCompat, modelsDevModels } from "../define.ts";
-import { enableOpenAiGrammarTools, OPENAI_STANDARD_COSTS, withOpenAiLongContextPricing } from "../families/openai.ts";
+import {
+	enableOpenAiGrammarTools,
+	enableOpenAiNoneEffort,
+	OPENAI_STANDARD_COSTS,
+	withOpenAiLongContextPricing,
+} from "../families/openai.ts";
 
 /** models.dev lists gateway models as `<upstream>/<id>`; route each upstream to its passthrough. */
 function routeGatewayModel(model: ChatModel): ChatModel | undefined {
@@ -77,6 +82,8 @@ export default defineProvider({
 	finalize: (model) => {
 		if (model.api === "openai-responses") {
 			mergeCompat(model as Model<"openai-responses">, { supportsStrictMode: true });
+			// The /openai passthrough forwards requests to OpenAI unchanged.
+			enableOpenAiNoneEffort(model);
 		}
 		enableOpenAiGrammarTools(model);
 	},

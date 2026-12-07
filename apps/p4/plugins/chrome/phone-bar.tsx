@@ -5,8 +5,8 @@
 // connection only while not connected, with its word; the account button, which opens the account sheet (the person's
 // own page, Sign out). The place and the buttons are touch targets of 48 px (Elanor's x-large size). Phone Back is the
 // browser's history: the sheets are entries of it (`useSheet`), nothing is kept besides. A View sheet asked for closes
-// through `useSheet` when the page's view changes in place (an app uninstalled while it drew), open or still
-// opening, so no empty sheet or stranded entry stays.
+// through `useSheet` when the page's view changes in place (an app uninstalled while it drew) or nothing is left to
+// offer in it (no "This tab", no View menu), open or still opening, so no empty sheet or stranded entry stays.
 
 import { Button, IconButton, Layout, TopNavigation } from "@earendil-works/elanor-react";
 import { AppsIcon, KeyboardArrowDownIcon, PersonIcon, useMe, useMessages, useSheet } from "@earendil-works/p4/v1/web";
@@ -27,7 +27,8 @@ export function PhoneBar(
 	props: BarProps & {
 		readonly slot: boolean;
 		readonly onSlot: (element: HTMLElement | null) => void;
-		readonly view: string | undefined;
+		/** What the page shows, as one text to compare: a view's id, or `app:` and an app's id (not a view id itself). */
+		readonly shown: string | undefined;
 	},
 ) {
 	const { t } = useMessages(messages);
@@ -38,13 +39,15 @@ export function PhoneBar(
 	// The View sheet is the view's it was asked for on: another shown in its place (an app uninstalled) closes it,
 	// still opening (its entry pushed, the sheet not shown yet: `close` cancels that too) or open, so neither an empty
 	// sheet nor its entry stays. Asked for until its sheet ends; a navigation ends it anyway.
-	const askedOn = useRef<{ readonly view: string | undefined } | undefined>(undefined);
+	const askedOn = useRef<{ readonly shown: string | undefined } | undefined>(undefined);
 	const { close } = sheet;
+	// It closes too once it has nothing left to offer in place (the tab's last choice gone: its app uninstalled).
+	const offers = props.slot || menu !== undefined;
 	useEffect(() => {
-		if (askedOn.current !== undefined && askedOn.current.view !== props.view) close();
-	}, [props.view, close]);
+		if (askedOn.current !== undefined && (askedOn.current.shown !== props.shown || !offers)) close();
+	}, [props.shown, offers, close]);
 	const openView = () => {
-		askedOn.current = { view: props.view };
+		askedOn.current = { shown: props.shown };
 		sheet.open("view", {
 			ended: () => {
 				askedOn.current = undefined;

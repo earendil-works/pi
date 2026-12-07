@@ -6,6 +6,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { workerEnding } from "../src/worker.ts";
 import { eventually } from "./until.ts";
 
@@ -13,7 +14,7 @@ describe("a worker's end", () => {
 	it("latches at once, runs each step once, then stops once", async () => {
 		let stops = 0;
 		const ran: string[] = [];
-		const ending = workerEnding("s1", () => void stops++);
+		const ending = workerEnding(ids.session("s1"), () => void stops++);
 		const release = Promise.withResolvers<void>();
 		ending.atEnd(async () => {
 			ran.push("first");
@@ -36,7 +37,7 @@ describe("a worker's end", () => {
 	for (const failure of ["throws at once", "rejects"] as const) {
 		it(`stops once when a step ${failure}, the failure reported`, async () => {
 			let stops = 0;
-			const ending = workerEnding("s1", () => void stops++);
+			const ending = workerEnding(ids.session("s1"), () => void stops++);
 			const error = new Error("the step failed");
 			ending.atEnd(
 				failure === "throws at once"
@@ -59,7 +60,7 @@ describe("a worker's end", () => {
 		let calls = 0;
 		let stops = 0;
 		const join = Promise.withResolvers<void>();
-		const ending = workerEnding("s1", () => void stops++);
+		const ending = workerEnding(ids.session("s1"), () => void stops++);
 		const shared = async () => {
 			calls++;
 			await join.promise;
@@ -79,7 +80,7 @@ describe("a worker's end", () => {
 	it("runs no step registered once ending, nor one taken back", async () => {
 		let stops = 0;
 		const ran: string[] = [];
-		const ending = workerEnding("s1", () => void stops++);
+		const ending = workerEnding(ids.session("s1"), () => void stops++);
 		const takeBack = ending.atEnd(async () => void ran.push("taken back"));
 		takeBack();
 		ending.end();

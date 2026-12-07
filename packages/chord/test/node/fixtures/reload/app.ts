@@ -31,7 +31,7 @@ export type ReloadApp = Awaited<ReturnType<typeof testApp>>;
 export const TIMEOUTS = { closeTimeout: 2000, readyTimeout: 5000, reloadDrainTimeout: 1000 } as const;
 
 /**
- * Starts the suite's app with `plugins` (directory name to files; each plugin is `@test/<dir>`) and project workers;
+ * Starts the suite's app with `plugins` (directory name to files; each plugin is `<dir>`) and project workers;
  * `entry` is the base bundle's entry (the suite's by default), `port` and `dataDir` fixed for a restart, `timeouts` the
  * hosts' (`TIMEOUTS` by default).
  */
@@ -91,16 +91,16 @@ export async function editAndApply(
  * discovered yet, the plugin set changed).
  */
 export async function edit(app: ReloadApp, dir: string, files: Readonly<Record<string, string>>): Promise<void> {
-	await writePlugin(app.root, dir, `@test/${dir}`, files);
-	const name = `@test/${dir}`;
+	await writePlugin(app.root, dir, files);
+	const name = `${dir}`;
 	const marked = (): boolean => app.app.plugins.state.value.dirty.includes(name) || app.app.plugins.state.value.set;
-	await poll(marked, 30_000, `${name} marked`);
+	await poll(marked, `${name} marked`);
 }
 
 /** Removes plugin `dir` from the app's root, waits until the watcher saw the plugin set change, and applies it. */
 export async function removeAndApply(app: ReloadApp, dir: string): Promise<RolloutResult> {
 	await rm(join(app.root, dir), { recursive: true, force: true });
-	await poll(() => app.app.plugins.state.value.set, 30_000, "the plugin set marked changed");
+	await poll(() => app.app.plugins.state.value.set, "the plugin set marked changed");
 	return app.app.applyChanges(context);
 }
 
@@ -253,9 +253,9 @@ export class ReloadPage {
 	}
 
 	/** Waits until `selector` within view `view` shows `text`. */
-	waitText(view: string, selector: string, text: string, timeoutMs = 30_000): Promise<void> {
+	waitText(view: string, selector: string, text: string): Promise<void> {
 		const expression = `document.querySelector('[data-view="${view}"] ${selector}')?.textContent === ${JSON.stringify(text)}`;
-		return this.browser.wait(expression, timeoutMs);
+		return this.browser.wait(expression);
 	}
 
 	/** Types `text` into input `selector` of view `view`. */
@@ -275,15 +275,11 @@ export class ReloadPage {
 	}
 
 	/** Waits until the reference tracked as `name` is in state `state` (as the probe writes it). */
-	async waitState(name: string, state: string, timeoutMs = 30_000): Promise<void> {
-		try {
-			await this.browser.wait(
-				`globalThis.reload.states[${JSON.stringify(name)}]?.at(-1) === ${JSON.stringify(state)}`,
-				timeoutMs,
-			);
-		} catch {
-			throw new Error(`${name} never reached ${state}: ${JSON.stringify(await this.states(name))}`);
-		}
+	waitState(name: string, state: string): Promise<void> {
+		// A case that times out names this wait by its expression; the states it went through are in the page.
+		return this.browser.wait(
+			`globalThis.reload.states[${JSON.stringify(name)}]?.at(-1) === ${JSON.stringify(state)}`,
+		);
 	}
 
 	/**
@@ -308,8 +304,8 @@ export class ReloadPage {
 	}
 
 	/** Call `index`'s answer, once it has one. */
-	async result(index: number, timeoutMs = 30_000): Promise<CallResult> {
-		await this.browser.wait(`globalThis.reload.results[${index}].status !== "pending"`, timeoutMs);
+	async result(index: number): Promise<CallResult> {
+		await this.browser.wait(`globalThis.reload.results[${index}].status !== "pending"`);
 		return this.peek(index);
 	}
 

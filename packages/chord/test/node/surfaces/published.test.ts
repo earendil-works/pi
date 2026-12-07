@@ -15,11 +15,11 @@ function script(name: string, text: string, css?: string): PluginScript {
 		name,
 		dir: `/plugins/${name}`,
 		root: "/plugins",
+		repo: `/plugins/${name}`,
 		required: false,
 		layout: "directory",
 		facets: { web: `/plugins/${name}/web.ts` },
-		dependencies: [],
-		external: [],
+		package: undefined,
 	};
 	const built: BuiltFacet = {
 		kind: "script",
@@ -29,6 +29,8 @@ function script(name: string, text: string, css?: string): PluginScript {
 		digest: text,
 		inputs: [],
 		copied: [],
+		tops: [],
+		links: [],
 		...(css === undefined ? {} : { css: { name: "web.css", text: css } }),
 		assets: [],
 	};

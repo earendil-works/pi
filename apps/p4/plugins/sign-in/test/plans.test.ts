@@ -1,4 +1,4 @@
-// The plans of the sign-in plugin's reads (testing.md rule 5), as SQLite runs them: the start reads the earliest
+// The plans of the sign-in plugin's reads (testing.md rule 6), as SQLite runs them: the start reads the earliest
 // sign-in by `by_last_used` (the idle routine's live query) and nothing whole; a request's token is one read, a search
 // of the key; `rows.ofPersonByLastUse` searches `by_person_last_used` (backwards: the latest used first),
 // `rows.ofIdentity` `by_identity`, `rows.all` walks the key in its order, none sorts in a temporary B-tree; the writes
@@ -12,26 +12,27 @@ import {
 	createHost,
 	openStore,
 	type P4Principal,
+	type PersonId,
 	Server,
 	sqliteBackend,
 } from "@earendil-works/p4/v1";
 import { callerKey, createHttp } from "@earendil-works/p4/v1/server";
+import { person } from "@earendil-works/p4/v1/testing";
 import { serverCoreFacet } from "../../../src/server.ts";
 import { eventually } from "../../../test/until.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
 import { assertPlans, pages, recorded } from "../../things/test/plans.ts";
 import { THINGS } from "../../things/test/world.ts";
 import { SignInFlow, SignIns } from "../contract.server.ts";
 import { runtime, SIGN_IN } from "./support.ts";
 
-const S = "sign-in.sign-ins:sign-in.sign-ins";
+const S = "p4.sign-in.sign-ins:p4.sign-in.sign-ins";
 
 /** Whether plan step `step` reads the sign-ins whole: a walk of the table not in an index's order. */
 const whole = (step: string) => /^SCAN t( |$)/.test(step) && !step.startsWith(`SCAN t USING INDEX ${S}:by_last_used`);
 
 describe("the plans of the sign-in plugin's reads", () => {
 	it("search their index or the key, and never sort", async () => {
-		const recording = recorded(/sign-in\.(sign-ins|flow):/);
+		const recording = recorded(/p4\.sign-in\.(sign-ins|flow):/);
 		const { ever, reads, runs, plan, plansOf } = recording;
 		const store = await openStore(sqliteBackend(new NodeSqliteDatabase(recording.database)), context);
 		const host = createHost<P4Principal>({
@@ -53,7 +54,6 @@ describe("the plans of the sign-in plugin's reads", () => {
 				],
 				context,
 			);
-			const things = await host.get(ThingsStore, {}, context);
 			const signIns = await host.get(SignIns, {}, context);
 			const flow = await host.get(SignInFlow, {}, context);
 			// The start, through the idle routine's first read (the earliest sign-in by `by_last_used`, then it waits):
@@ -70,13 +70,13 @@ describe("the plans of the sign-in plugin's reads", () => {
 					`the start: ${steps.join(" | ")}`,
 				);
 			}
-			const by = { kind: "plugin", plugin: "test" } as const;
-			const ann = await things.createPerson({ name: "Ann", madeBy: by }, context);
-			const ben = await things.createPerson({ name: "Ben", madeBy: by }, context);
-			const issue = (person: string, name: string) =>
+			const ann = (await person({ host }, { name: "Ann" }, context)).person;
+			const ben = (await person({ host }, { name: "Ben" }, context)).person;
+			const issue = (person: PersonId, name: string) =>
 				signIns.issue(
 					{
-						person: { id: person, name },
+						person: person,
+						name,
 						provider: "test",
 						subject: person,
 						label: "a browser",
@@ -124,7 +124,7 @@ describe("the plans of the sign-in plugin's reads", () => {
 			// The writes that look rows up (a completion reads its identity by key).
 			await flow.identify({ provider: "test", subject: "ben", person: ben }, context);
 			for (const write of [
-				() => signIns.revoke({ person: ann, id: first.id }, context),
+				() => signIns.revoke({ person: ann, signIn: first.signIn }, context),
 				() => signIns.revokeOf({ persons: [ann] }, context),
 				() =>
 					flow.complete(

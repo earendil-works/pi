@@ -39,7 +39,7 @@ describe("the page's holds", () => {
 		const loaded = await host.load(
 			[
 				{ name: "chord.kit", facet: translationsFacet<P4Principal>() },
-				{ name: "@earendil-works/p4-things", facet: things },
+				{ name: "p4.things", facet: things },
 				{ name: "b-plugin", facet: two },
 				{ name: "a-plugin", facet: one },
 			],

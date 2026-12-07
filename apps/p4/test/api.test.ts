@@ -14,10 +14,9 @@ import {
 	constant,
 	contribute,
 	defineFacet,
-	defineRegistry,
-	local,
 	type P4Principal,
 	PluginError,
+	plugin,
 	reportError,
 	str,
 	until,
@@ -27,10 +26,12 @@ import {
 } from "@earendil-works/p4/v1";
 import { build, type Metafile } from "esbuild";
 
-/** A registry of greetings, composed into one list. */
-const Greetings = defineRegistry<string, readonly string[]>("test.greetings", { version: 1 });
+const testNames = plugin("test");
 
-const Names = local("test.names", { version: 1, params: {}, members: { name: str() } });
+/** A registry of greetings, composed into one list. */
+const Greetings = testNames.registry<string, readonly string[]>("greetings", { version: 1 });
+
+const Names = testNames.local("names", { version: 1, params: {}, members: { name: str() } });
 
 const facet = defineFacet((host) => {
 	host.serve(Greetings, { compose: (table) => table.map(({ value }) => value) });
@@ -56,7 +57,7 @@ describe("contribute", () => {
 });
 
 /** A registry summing its contributions: one writable count, set by the test. */
-const Counts = defineRegistry<number, number>("test.counts", { version: 1 });
+const Counts = testNames.registry<number, number>("counts", { version: 1 });
 
 /** A host serving `Counts` with one contributed count, and that count. */
 async function counted() {

@@ -5,7 +5,7 @@
 // keeps an unchanged note's object, so a note added renders one row.
 
 import { Button, Form, IconButton, Text, TextArea } from "@earendil-works/elanor-react";
-import { withTicks } from "@earendil-works/p4/v1";
+import { type EpochMs, type SessionId, withTicks } from "@earendil-works/p4/v1";
 import {
 	DeleteIcon,
 	EditIcon,
@@ -16,7 +16,7 @@ import {
 	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { memo, useMemo, useState } from "react";
-import type { Author, Note, NotesKind } from "./contract.ts";
+import type { Author, Note, NoteId, NotesKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./notes.module.css";
 
@@ -33,10 +33,10 @@ export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
 	const { t } = useMessages(messages);
 	// One function each while the writer and `run` stay: rows keep their props.
 	const onEdit = useMemo(
-		() => write && ((id: string, text: string) => run((ctx) => write.edit({ id, text }, ctx))),
+		() => write && ((note: NoteId, text: string) => run((ctx) => write.edit({ note, text }, ctx))),
 		[write, run],
 	);
-	const onRemove = useMemo(() => write && ((id: string) => run((ctx) => write.remove({ id }, ctx))), [write, run]);
+	const onRemove = useMemo(() => write && ((note: NoteId) => run((ctx) => write.remove({ note }, ctx))), [write, run]);
 	return (
 		<section className={styles.part}>
 			{write && <AddNote onAdd={(text) => action.run((ctx) => write.add({ text }, ctx))} />}
@@ -47,7 +47,7 @@ export function NotesView({ ref }: ThingViewProps<typeof NotesKind>) {
 			) : (
 				<ul className={styles.rows}>
 					{list.rows.map((note) => (
-						<NoteRow key={note.id} note={note} onEdit={onEdit} onRemove={onRemove} />
+						<NoteRow key={note.note} note={note} onEdit={onEdit} onRemove={onRemove} />
 					))}
 				</ul>
 			)}
@@ -77,8 +77,8 @@ const NoteRow = memo(function NoteRow({
 	onRemove,
 }: {
 	readonly note: Note;
-	readonly onEdit: ((id: string, text: string) => void) | undefined;
-	readonly onRemove: ((id: string) => void) | undefined;
+	readonly onEdit: ((note: NoteId, text: string) => void) | undefined;
+	readonly onRemove: ((note: NoteId) => void) | undefined;
 }) {
 	const [editing, setEditing] = useState<string | undefined>(undefined);
 	const { t } = useMessages(messages);
@@ -89,7 +89,7 @@ const NoteRow = memo(function NoteRow({
 				<Button
 					density="compact"
 					onClick={() => {
-						onEdit(note.id, editing);
+						onEdit(note.note, editing);
 						setEditing(undefined);
 					}}
 				>
@@ -105,7 +105,7 @@ const NoteRow = memo(function NoteRow({
 		<li className={styles.row}>
 			<div className={styles.body}>
 				<Text className={styles.text}>{note.text}</Text>
-				<Written author={note.author} at={note.at} />
+				<Written author={note.author} writtenAt={note.writtenAt} />
 			</div>
 			{onEdit === undefined && onRemove === undefined ? null : (
 				<div className={styles.controls}>
@@ -124,7 +124,7 @@ const NoteRow = memo(function NoteRow({
 							aria-label={t("remove")}
 							density="default"
 							hierarchy="tertiary"
-							onClick={() => onRemove(note.id)}
+							onClick={() => onRemove(note.note)}
 						>
 							<DeleteIcon />
 						</IconButton>
@@ -136,18 +136,20 @@ const NoteRow = memo(function NoteRow({
 });
 
 /** Who wrote a note and when: a person by name, Pi's server code as Pi, an agent by its session's name. */
-function Written({ author, at }: { readonly author: Author; readonly at: number }) {
+function Written({ author, writtenAt }: { readonly author: Author; readonly writtenAt: EpochMs }) {
 	const { t } = useMessages(messages);
-	if (author.kind === "agent") return <AgentWritten session={author.session} at={at} />;
+	if (author.kind === "agent") return <AgentWritten session={author.session} writtenAt={writtenAt} />;
 	return (
-		<span className={styles.written}>{t("written", author.kind === "person" ? author.name : t("byPi"), at)}</span>
+		<span className={styles.written}>
+			{t("written", author.kind === "person" ? author.name : t("byPi"), writtenAt)}
+		</span>
 	);
 }
 
 /** A note an agent wrote: its session's name for a reader present in that session, else "an agent". */
-function AgentWritten({ session, at }: { readonly session: string; readonly at: number }) {
+function AgentWritten({ session, writtenAt }: { readonly session: SessionId; readonly writtenAt: EpochMs }) {
 	const { t } = useMessages(messages);
-	return <span className={styles.written}>{t("written", useAgentName(session), at)}</span>;
+	return <span className={styles.written}>{t("written", useAgentName(session), writtenAt)}</span>;
 }
 
 /** The box a writer adds a note with: Add stays off while it holds only blanks. */

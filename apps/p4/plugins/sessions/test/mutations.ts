@@ -1,6 +1,8 @@
-// The mutation check (testing.md rule 9; `test/mutate.ts`) for the sessions plugin's core rules (ERNDL-1250: the agent
+// The mutation check (testing.md rule 12; `test/mutate.ts`) for the sessions plugin's core rules (ERNDL-1250: the agent
 // thing's store, the reports and their fence, the facts and their start pass, the start pass and the sweep), and the
-// rules the machine rule and the models added (where a session starts, its model requirement, the choices' checks).
+// rules the machine rule and the models added (where a session starts, its model requirement, the choices' checks),
+// the read mark and the status mark (ERNDL-1276), and `AgentConversation`'s: images as references, an image's size
+// from its header (ERNDL-1267), and who sends (ERNDL-1485).
 // Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/sessions/test/mutations.ts
 
@@ -17,6 +19,15 @@ const HOLDING = [`${S}/test/holding.test.ts`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
+	// Moved here from the providers plugin's mutations (the order is the holding's, from `AgentThings`, since the
+	// harness takes each slot's list as the holding gives it).
+	{
+		rule: "an interface part's things farthest first",
+		file: `${S}/agent-things.ts`,
+		find: "return b.depth - a.depth ||",
+		replace: "return a.depth - b.depth ||",
+		tests: [`${S}/test/agent-things.test.ts`],
+	},
 	{
 		rule: "the fence: decided again in the commit's step against the base's current worker",
 		file: `${S}/store.ts`,
@@ -140,7 +151,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a refused make runs the agent thing's deleted",
 		file: `${S}/agent-thing.ts`,
-		find: "await (await ctx.get(AgentStore, {})).remove({ agent: thing }, ctx);",
+		find: "await (await ctx.get(AgentStore, {})).remove({ agentThing }, ctx);",
 		replace: "",
 		tests: SESSION,
 	},
@@ -161,7 +172,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a chosen model is one the session's providers offer",
 		file: `${S}/agent-thing.ts`,
-		find: "if (args.model !== null) await checkModel(runtime.value.host, workspace, args.model, ctx);",
+		find: "if (args.model !== null) await checkModel(runtime.value.host, session, args.model, ctx);",
 		replace: "",
 		tests: THING,
 	},
@@ -220,15 +231,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the agent thing gives its conversations' choices",
 		file: `${S}/agent-thing.ts`,
-		find: 'self.list("settings", [[store.settings.of, { agent: thing }]])',
-		replace: 'self.list("settings", [[store.settings.of, { agent: "" }]])',
+		find: 'self.list("settings", [[store.settings.ofAgentThing, { agentThing }]])',
+		replace: 'self.list("settings", [[store.settings.ofAgentThing, { agentThing: "" }]])',
 		tests: THING,
 	},
 	{
 		rule: "OwnAgent gives the session's choices",
 		file: `${S}/own-agent.ts`,
-		find: 'self.list("choices", [[store.settings.of, agent]])',
-		replace: 'self.list("choices", [[store.settings.of, { agent: "" }]])',
+		find: 'self.list("choices", [[store.settings.ofAgentThing, agentThing]])',
+		replace: 'self.list("choices", [[store.settings.ofAgentThing, { agentThing: "" }]])',
 		tests: OWN,
 	},
 	{
@@ -261,7 +272,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "the nearest defaults leave out a thing hidden where the session is made",
-		file: `${S}/session.ts`,
+		file: `${S}/defaults.ts`,
 		find: "findLast((row) => !row.hidden)",
 		replace: "findLast(() => true)",
 		tests: SESSION,
@@ -279,6 +290,166 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\t\t\t\truntime.value.end();\n",
 		replace: "",
 		tests: [`${S}/test/worker.test.ts`],
+	},
+	{
+		rule: "target §20: failed comes before unread (ERNDL-1276)",
+		file: `${S}/status.ts`,
+		find: 'if (row.attention === "failed") return "failed";',
+		replace: "",
+		tests: [`${S}/test/status.test.ts`],
+	},
+	{
+		rule: "target §20: unread is the read mark before the newest answer (ERNDL-1276)",
+		file: `${S}/status.ts`,
+		find: "read < answered",
+		replace: "read <= answered",
+		tests: [`${S}/test/status.test.ts`],
+	},
+	{
+		rule: "target §20: a row without the read mark is never unread (ERNDL-1276)",
+		file: `${S}/status.ts`,
+		find: 'typeof read === "number" && typeof answered === "number" && read < answered',
+		replace: 'typeof answered === "number" && (read ?? 0) < answered',
+		tests: [`${S}/test/status.test.ts`],
+	},
+	{
+		rule: "target §20: unread comes before working (ERNDL-1276)",
+		file: `${S}/status.ts`,
+		find: "const read = row.marks[ReadAt.name];",
+		replace: 'if (row.attention === "working") return "working";\n\tconst read = row.marks[ReadAt.name];',
+		tests: [`${S}/test/status.test.ts`],
+	},
+	{
+		rule: "target §20: the sessions plugin serves its read mark (ERNDL-1276)",
+		file: `${S}/server.ts`,
+		find: "serveMarks(host, [ReadAt]);",
+		replace: "",
+		tests: [`${S}/test/lists.test.ts`],
+	},
+	{
+		rule: "target §20: the read mark only rises (ERNDL-1276)",
+		file: `${S}/contract.ts`,
+		find: "{ rises: true }",
+		replace: "{}",
+		tests: [`${S}/test/lists.test.ts`],
+	},
+	{
+		rule: "ERNDL-1343: A's defaults keep the provider a model names",
+		file: `${S}/store.ts`,
+		find: "tx.update(agents, { agentThing }, { model, provider: providerOf(model) })",
+		replace: "tx.update(agents, { agentThing }, { model })",
+		tests: [`${S}/test/store.test.ts`],
+		fails: "A's defaults no longer name what they named before",
+	},
+	{
+		rule: "ERNDL-1343: a conversation's own choices keep the machine their location names",
+		file: `${S}/store.ts`,
+		find: 'const machine = location.kind === "set" ? machineOf(location.value) : NO_MACHINE;',
+		replace: "const machine = NO_MACHINE;",
+		tests: [`${S}/test/store.test.ts`],
+		fails: "a conversation's own choices name their machine and provider",
+	},
+	{
+		rule: "ERNDL-1343: choosing the cheaper read visits no more matches than the subtree holds",
+		file: `${S}/references.ts`,
+		find: "const { items } = await page(left + 1);",
+		replace: "const { items } = await page(Number.MAX_SAFE_INTEGER);",
+		tests: [`${S}/test/plans.test.ts`],
+		fails: "more remote uses of the machine cost",
+	},
+	{
+		rule: "ERNDL-1343: more matches than the subtree holds read the subtree by key",
+		file: `${S}/references.ts`,
+		find: "if (items.length > left) return undefined;",
+		replace: "if (items.length > left) return found;",
+		tests: [`${S}/test/references.test.ts`],
+		fails: "read by key (more name the things): the same counts",
+	},
+	{
+		rule: "ERNDL-1343: the folder option needs Configure on the session's agents",
+		file: `${S}/follow-folder.ts`,
+		find: 'if (withTicks(ref, "configure") === undefined) return undefined;',
+		replace: "",
+		tests: [`${S}/test/follow-folder.test.ts`],
+		fails: "no folder offered without Configure",
+	},
+	{
+		rule: "ERNDL-1343: the folder option needs the machine usable to the mover there",
+		file: `${S}/follow-folder.ts`,
+		find: "!machine.usable || ",
+		replace: "",
+		tests: [`${S}/test/follow-folder.test.ts`],
+		fails: "no folder offered on a machine the mover may not use there",
+	},
+	{
+		rule: "ERNDL-1343: the folder option needs the agents' Work on the machine there",
+		file: `${S}/follow-folder.ts`,
+		find: " || !machine.agentsWork",
+		replace: "",
+		tests: [`${S}/test/follow-folder.test.ts`],
+		fails: "no folder offered where the agents may not work on the machine",
+	},
+	{
+		rule: "ERNDL-1343: the folder option looks at the main conversation's own location too",
+		file: `${S}/follow-folder.ts`,
+		find: "return [own, main?.location ?? own];",
+		replace: "return [own, own];",
+		tests: [`${S}/test/follow-folder.test.ts`],
+		fails: "the folder is offered when the main conversation works elsewhere",
+	},
+	{
+		rule: "an entry with images is sent with references, never its bytes",
+		file: `${S}/image-references.ts`,
+		find: "if (!images && entry.edits === undefined) return entry as unknown as JsonValue;",
+		replace: "return entry as unknown as JsonValue;",
+		tests: [`${S}/test/image-references.test.ts`],
+	},
+	{
+		rule: "a queued write goes out as its id and mode",
+		file: `${S}/image-references.ts`,
+		find: '(item.mode === "write" ? { id: item.id, mode: item.mode } : shownQueued(item))',
+		replace: "shownQueued(item)",
+		tests: [`${S}/test/image-references.test.ts`],
+	},
+	{
+		rule: "a view with the same entries reuses their mapping",
+		file: `${S}/image-references.ts`,
+		find: "if (view.entries !== lastEntries) {",
+		replace: "if (true) {",
+		tests: [`${S}/test/image-references.test.ts`],
+	},
+	{
+		rule: "fill bytes before a JPEG marker are skipped",
+		file: `${S}/image-size.ts`,
+		find: "\t\twhile (bytes.at(offset + 1) === 0xff) offset++;\n",
+		replace: "",
+		tests: [`${S}/test/image-size.test.ts`],
+	},
+	{
+		rule: "ERNDL-1485: a send's author is its admitted person; a request id each sender's own",
+		file: `${S}/agent-conversation.ts`,
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text searched for, a template literal there.
+		find: "requestId: `sessions:${author.person}:${requestId}`",
+		// biome-ignore lint/suspicious/noTemplateCurlyInString: the source text put in place, a template literal there.
+		replace: "requestId: `sessions:${requestId}`",
+		tests: [`${S}/test/agent-conversation.test.ts`],
+		fails: "one input per sender",
+	},
+	{
+		rule: "ERNDL-1485: the session's own worker and the server send nothing through the feed",
+		file: `${S}/agent-conversation.ts`,
+		find: 'if (principal?.kind !== "person") throw forbidden(',
+		replace: "if (false) throw forbidden(",
+		tests: [`${S}/test/agent-conversation.test.ts`],
+		fails: "a worker refused",
+	},
+	{
+		rule: "ERNDL-1485: a send's author is the call's own caller, not the person the shared feed was made for",
+		file: `${S}/agent-conversation.ts`,
+		find: "const author = authorOf(ctx.principal);",
+		replace: "const author = authorOf(_principal);",
+		tests: [`${S}/test/agent-conversation.test.ts`],
+		fails: "the desktop sign-in's name",
 	},
 ];
 

@@ -1321,9 +1321,13 @@ describe("cost: op visits", () => {
 describe("memory", () => {
 	it("lets go of a released screen's window and list; its source lets go of its runtime", async () => {
 		const w = await world("abcd", 2);
-		const screen = await w.screen("v");
-		const list = new WeakRef(screen.list.value as object);
-		screen.release();
+		// The released reference is not kept here: the last value it keeps goes with it.
+		const list = await (async () => {
+			const screen = await w.screen("v");
+			const value = new WeakRef(screen.list.value as object);
+			screen.release();
+			return value;
+		})();
 		await flushed();
 		await flushed();
 		expect(w.runtime.attached).toEqual([]);

@@ -194,8 +194,8 @@ function opens(path: string): number {
 async function watched() {
 	const root = await realpath(await tempRoot(["contracts"]));
 	const base = await realpath(await tempRoot());
-	await writePlugin(root, "a", "@test/a", { "worker.ts": "", "own.ts": "" });
-	await writePlugin(root, "b", "@test/b", { "server.ts": "" });
+	await writePlugin(root, "a", { "worker.ts": "", "own.ts": "" });
+	await writePlugin(root, "b", { "server.ts": "" });
 	await settleFileEvents();
 	const failures: unknown[] = [];
 	const watcher = new PluginWatcher(
@@ -213,10 +213,12 @@ async function watched() {
 		digest: "",
 		inputs: files.map((file) => ({ file, hash: "" })),
 		copied: [contract],
+		tops: [],
+		links: [],
 		assets: [],
 	});
-	watcher.built(used("@test/a", "worker", [join(root, "a", "worker.ts"), contract]), watcher.building());
-	watcher.built(used("@test/b", "server", [join(root, "b", "server.ts"), contract]), watcher.building());
+	watcher.built(used("a", "worker", [join(root, "a", "worker.ts"), contract]), watcher.building());
+	watcher.built(used("b", "server", [join(root, "b", "server.ts"), contract]), watcher.building());
 	await settleFileEvents();
 	return { root, base, watcher, failures };
 }
@@ -226,7 +228,7 @@ describe("the watcher's marks", () => {
 		const { root, watcher } = await watched();
 		watcher.mark(join(root, "contracts", "contract.ts"));
 		expect(watcher.value).toEqual({
-			dirty: ["@test/a", "@test/b", "@test/contracts"],
+			dirty: ["a", "b", "contracts"],
 			install: [],
 			set: false,
 			base: [],
@@ -238,10 +240,15 @@ describe("the watcher's marks", () => {
 		const { root, watcher } = await watched();
 		watcher.mark(join(root, "a", "new.ts"));
 		watcher.mark(join(root, "b", "package.json"));
-		expect(watcher.value).toEqual({ dirty: ["@test/a"], install: ["@test/b"], set: false, base: [] });
-		// Installed: the mark clears, and the plugin is dirty (its packages changed).
-		watcher.installed("@test/b");
-		expect(watcher.value).toEqual({ dirty: ["@test/a", "@test/b"], install: [], set: false, base: [] });
+		expect(watcher.value).toEqual({ dirty: ["a"], install: ["b"], set: false, base: [] });
+		// Installed after its discovery (as the component installs): the mark clears, the plugin is dirty (its packages
+		// changed).
+		const seen = watcher.discoverySnapshot();
+		const discovery = await discoverPlugins([root], { kinds: KINDS }, context);
+		watcher.know(discovery, seen);
+		const b = discovery.plugins.find(({ name }) => name === "b")!;
+		watcher.installed(b.package!.top, [b]);
+		expect(watcher.value).toEqual({ dirty: ["a", "b"], install: [], set: false, base: [] });
 		watcher.close();
 	});
 
@@ -253,7 +260,7 @@ describe("the watcher's marks", () => {
 		watcher.know(await discoverPlugins([root], { kinds: KINDS }, context), seen);
 		expect(watcher.value).toMatchObject({ set: false });
 		watcher.mark(join(root, "b", "web.tsx"));
-		expect(watcher.value).toMatchObject({ set: true, dirty: ["@test/b"] });
+		expect(watcher.value).toMatchObject({ set: true, dirty: ["b"] });
 		await writeFile(join(base, "core.ts"), "export {};");
 		watcher.mark(join(base, "core.ts"));
 		await waitFor(() => expect(watcher.value).toMatchObject({ base: [join(base, "core.ts")] }));
@@ -283,6 +290,35 @@ describe("the watcher's marks", () => {
 		watcher.close();
 	});
 
+	it("asks for the install of every plugin a repository's package.json gives dependencies to; discovery for a facet file in src/", async () => {
+		const root = await realpath(await tempRoot());
+		await writeFiles(join(root, "suite"), {
+			"package.json": JSON.stringify({ chord: { plugins: ["polls", "stats"] } }),
+			"polls/server.ts": "",
+			"stats/server.ts": "",
+		});
+		await writeFiles(join(root, "nested"), { "src/server.ts": "", "src/own.ts": "" });
+		const watcher = new PluginWatcher(
+			{ roots: [root], base: [], kinds: KINDS, failed: () => {}, compareFailed: () => {} },
+			new Batch(() => {}, undefined),
+		);
+		watcher.know(await discoverPlugins([root], { kinds: KINDS }, context), watcher.discoverySnapshot());
+		// Its repository's metadata: discovery reads it again too.
+		watcher.mark(join(root, "suite", "package.json"));
+		expect(watcher.value).toMatchObject({ install: ["suite/polls", "suite/stats"], dirty: [], set: true });
+		const seen = watcher.discoverySnapshot();
+		const discovery = await discoverPlugins([root], { kinds: KINDS }, context);
+		watcher.know(discovery, seen);
+		const suite = discovery.plugins.filter(({ name }) => name.startsWith("suite/"));
+		watcher.installed(suite[0]!.package!.top, suite);
+		expect(watcher.value).toMatchObject({ install: [], dirty: ["suite/polls", "suite/stats"] });
+		watcher.mark(join(root, "nested", "src", "own.ts"));
+		expect(watcher.value).toMatchObject({ set: false, dirty: ["nested", "suite/polls", "suite/stats"] });
+		watcher.mark(join(root, "nested", "src", "web.tsx"));
+		expect(watcher.value).toMatchObject({ set: true });
+		watcher.close();
+	});
+
 	it("ignores node_modules and .git", async () => {
 		const { root, watcher } = await watched();
 		watcher.mark(join(root, "a", "node_modules", "x", "index.js"));
@@ -294,12 +330,12 @@ describe("the watcher's marks", () => {
 	it("keeps the mark of a change during a build: only an unchanged mark clears when applied", async () => {
 		const { root, watcher } = await watched();
 		watcher.mark(join(root, "a", "own.ts"));
-		const snapshot = watcher.snapshot(["@test/a"]);
+		const snapshot = watcher.snapshot(["a"]);
 		// Saved again while the build runs.
 		watcher.mark(join(root, "a", "own.ts"));
-		watcher.applied(["@test/a"], snapshot);
-		expect(watcher.value).toMatchObject({ dirty: ["@test/a"] });
-		watcher.applied(["@test/a"], watcher.snapshot(["@test/a"]));
+		watcher.applied(["a"], snapshot);
+		expect(watcher.value).toMatchObject({ dirty: ["a"] });
+		watcher.applied(["a"], watcher.snapshot(["a"]));
 		expect(watcher.value).toMatchObject({ dirty: [] });
 		// A discovery that started before a change of the set keeps `set`.
 		const seen = watcher.discoverySnapshot();
@@ -314,9 +350,79 @@ describe("the watcher's marks", () => {
 		const changes = changesOf(await watcher.watch(context));
 		await writeFile(join(root, "a", "node_modules-free.ts"), "export {};");
 		await writeFiles(join(root, "b", "node_modules", "pkg"), { "index.js": "" });
-		await waitFor(() => expect(watcher.value).toMatchObject({ dirty: ["@test/a"] }));
+		await waitFor(() => expect(watcher.value).toMatchObject({ dirty: ["a"] }));
 		await delivered();
-		expect(changes.at(-1)).toMatchObject({ kind: "value", value: { dirty: ["@test/a"] } });
+		expect(changes.at(-1)).toMatchObject({ kind: "value", value: { dirty: ["a"] } });
+		watcher.close();
+	});
+});
+
+describe("install marks: what is installed, compared (ERNDL-1542)", () => {
+	for (const later of ["another edit", "the edit taken back"]) {
+		it(`keeps the mark when a discovery during the install found ${later}: the install's bytes are no longer the latest`, async () => {
+			const root = await tempRoot();
+			const snapshot = async (description: string) => {
+				await writeFiles(root, { "a/package.json": JSON.stringify({ name: "a", description }), "a/web.ts": "" });
+				return discoverPlugins([root], { kinds: ["web"] }, context);
+			};
+			const [a, b, c] = [
+				await snapshot("A"),
+				await snapshot("B"),
+				await snapshot(later === "another edit" ? "C" : "A"),
+			];
+			const watcher = new PluginWatcher(
+				{ roots: [root], base: [], kinds: ["web"], failed: () => {}, compareFailed: () => {} },
+				new Batch(() => {}, undefined),
+			);
+			watcher.know(a, watcher.discoverySnapshot());
+			watcher.mark(join(root, "a", "package.json"));
+			expect(watcher.value).toMatchObject({ install: ["a"] });
+			// The install's discovery reads B; another discovery reads the later bytes; then the install of B ends.
+			watcher.know(b, watcher.discoverySnapshot());
+			watcher.know(c, watcher.discoverySnapshot());
+			watcher.installed(b.plugins[0]!.package!.top, b.plugins);
+			expect(watcher.value).toMatchObject({ install: ["a"] });
+			watcher.close();
+		});
+	}
+
+	it("asks for an install from discoveries alone: a first package.json, an install top's own edit (no event)", async () => {
+		const root = await tempRoot();
+		const top = { workspaces: ["packages/*"], chord: { plugins: ["packages/*"] } };
+		await writeFiles(root, {
+			"reader/web.ts": "",
+			"suite/package.json": JSON.stringify(top),
+			"suite/packages/member/web.ts": "",
+			"suite/packages/member/package.json": "{}",
+		});
+		// An installed root: never watched, so no event comes; only the discoveries compare.
+		const watcher = new PluginWatcher(
+			{
+				roots: [{ path: root, installed: true }],
+				base: [],
+				kinds: ["web"],
+				failed: () => {},
+				compareFailed: () => {},
+			},
+			new Batch(() => {}, undefined),
+		);
+		const discover = async () => {
+			const seen = watcher.discoverySnapshot();
+			watcher.know(await discoverPlugins([root], { kinds: ["web"] }, context), seen);
+		};
+		await discover();
+		expect(watcher.value).toMatchObject({ install: [] });
+		await writeFiles(root, {
+			"reader/package.json": JSON.stringify({ dependencies: { format: "1" } }),
+			"suite/package.json": JSON.stringify({ ...top, overrides: { format: "1.1.0" } }),
+		});
+		await discover();
+		expect(watcher.value).toMatchObject({ install: ["reader", "suite/packages/member"] });
+		// The edits taken back: the same bytes as installed, nothing to install.
+		await writeFiles(root, { "suite/package.json": JSON.stringify(top) });
+		await rm(join(root, "reader", "package.json"));
+		await discover();
+		expect(watcher.value).toMatchObject({ install: [] });
 		watcher.close();
 	});
 });
@@ -331,6 +437,8 @@ describe("what a build used, and what a discovery makes stale (ERNDL-1292, ERNDL
 		digest: "",
 		inputs: inputs.map((file) => ({ file, hash: "" })),
 		copied: [],
+		tops: [],
+		links: [],
 		assets: [],
 	});
 
@@ -342,9 +450,9 @@ describe("what a build used, and what a discovery makes stale (ERNDL-1292, ERNDL
 		const withoutHello = discovery.plugins.filter(({ name }) => name !== "hello");
 		expect(watcher.markReaders(discovery.plugins, withoutHello)).toEqual([]);
 		expect(watcher.value).toMatchObject({ dirty: [] });
-		const withoutContracts = discovery.plugins.filter(({ name }) => name !== "@test/contracts");
-		expect(watcher.markReaders(discovery.plugins, withoutContracts)).toEqual(["@test/a", "@test/b"]);
-		expect(watcher.value).toMatchObject({ dirty: ["@test/a", "@test/b"] });
+		const withoutContracts = discovery.plugins.filter(({ name }) => name !== "contracts");
+		expect(watcher.markReaders(discovery.plugins, withoutContracts)).toEqual(["a", "b"]);
+		expect(watcher.value).toMatchObject({ dirty: ["a", "b"] });
 		watcher.close();
 	});
 
@@ -354,12 +462,12 @@ describe("what a build used, and what a discovery makes stale (ERNDL-1292, ERNDL
 		const contracts = join(root, "contracts");
 		// a's worker facet copied the contract; its server facet read 1,000 files of its own.
 		const own = Array.from({ length: 1_000 }, (_, i) => join(root, "a", `own-${i}.ts`));
-		watcher.built({ ...script("@test/a", own), facet: "server" } as BuiltFacet, watcher.building());
-		const withoutContracts = discovery.plugins.filter(({ name }) => name !== "@test/contracts");
+		watcher.built({ ...script("a", own), facet: "server" } as BuiltFacet, watcher.building());
+		const withoutContracts = discovery.plugins.filter(({ name }) => name !== "contracts");
 		comparisons.from = contracts;
 		comparisons.count = 0;
 		try {
-			expect(watcher.markReaders(discovery.plugins, withoutContracts)).toEqual(["@test/a", "@test/b"]);
+			expect(watcher.markReaders(discovery.plugins, withoutContracts)).toEqual(["a", "b"]);
 			// The facets that mark their plugins (a's worker, b's server) compare their two files each; a's server facet,
 			// registered after a was marked, is not walked (1,000 comparisons without the skip).
 			expect(comparisons.count).toBe(4);
@@ -372,28 +480,28 @@ describe("what a build used, and what a discovery makes stale (ERNDL-1292, ERNDL
 	it("forgets what a facet used once discovery no longer has it, its plugin's other facets kept", async () => {
 		const { root, watcher } = await watched();
 		const contract = join(root, "contracts", "contract.ts");
-		watcher.built({ ...script("@test/b", [contract]), facet: "server" } as BuiltFacet, watcher.building());
+		watcher.built({ ...script("b", [contract]), facet: "server" } as BuiltFacet, watcher.building());
 		const found = await discoverPlugins([root], { kinds: KINDS }, context);
 		// a's worker facet went (a stays, with no facet), b's server facet stays.
 		const discovery = {
-			plugins: found.plugins.map((plugin) => (plugin.name === "@test/a" ? { ...plugin, facets: {} } : plugin)),
+			plugins: found.plugins.map((plugin) => (plugin.name === "a" ? { ...plugin, facets: {} } : plugin)),
 			problems: [],
 		};
 		watcher.know(discovery, watcher.discoverySnapshot());
-		watcher.applied(["@test/a", "@test/b"], watcher.snapshot(["@test/a", "@test/b"]));
+		watcher.applied(["a", "b"], watcher.snapshot(["a", "b"]));
 		watcher.mark(contract);
-		expect(watcher.value).toMatchObject({ dirty: ["@test/b", "@test/contracts"] });
+		expect(watcher.value).toMatchObject({ dirty: ["b", "contracts"] });
 		watcher.close();
 	});
 
 	it("gives a retry mark to a plugin without one, keeping a newer mark it has", async () => {
 		const { root, watcher } = await watched();
 		watcher.mark(join(root, "b", "server.ts"));
-		const snapshot = watcher.snapshot(["@test/a", "@test/b"]);
-		watcher.retry(["@test/a", "@test/b"]);
-		watcher.applied(["@test/a", "@test/b"], snapshot);
+		const snapshot = watcher.snapshot(["a", "b"]);
+		watcher.retry(["a", "b"]);
+		watcher.applied(["a", "b"], snapshot);
 		// a's new mark outlives the snapshot; b's mark is its own change's, which the snapshot covers.
-		expect(watcher.value).toMatchObject({ dirty: ["@test/a"] });
+		expect(watcher.value).toMatchObject({ dirty: ["a"] });
 		watcher.close();
 	});
 
@@ -402,10 +510,10 @@ describe("what a build used, and what a discovery makes stale (ERNDL-1292, ERNDL
 		const contract = join(root, "contracts", "contract.ts");
 		const running = watcher.building();
 		watcher.mark(contract);
-		const later = watcher.snapshot(["@test/d"]);
-		watcher.built(script("@test/d", [contract]), watcher.building());
-		watcher.applied(["@test/d"], later);
-		expect(watcher.value).not.toMatchObject({ dirty: expect.arrayContaining(["@test/d"]) });
+		const later = watcher.snapshot(["d"]);
+		watcher.built(script("d", [contract]), watcher.building());
+		watcher.applied(["d"], later);
+		expect(watcher.value).not.toMatchObject({ dirty: expect.arrayContaining(["d"]) });
 		watcher.built(undefined, running);
 		watcher.close();
 	});
@@ -413,33 +521,33 @@ describe("what a build used, and what a discovery makes stale (ERNDL-1292, ERNDL
 	it("marks a failed build's plugin dirty, a new one's too, and keeps its last successful record", async () => {
 		const { root, watcher } = await watched();
 		const contract = join(root, "contracts", "contract.ts");
-		watcher.built({ kind: "failed", plugin: "@test/f", facet: "worker", errors: ["x"] }, watcher.building());
-		expect(watcher.value).toMatchObject({ dirty: ["@test/f"] });
-		const snapshot = watcher.snapshot(["@test/f"]);
-		watcher.built(script("@test/f", [contract]), watcher.building());
-		watcher.applied(["@test/f"], snapshot);
-		watcher.built({ kind: "failed", plugin: "@test/f", facet: "worker", errors: ["x"] }, watcher.building());
-		watcher.applied(["@test/f"], watcher.snapshot(["@test/f"]));
+		watcher.built({ kind: "failed", plugin: "f", facet: "worker", errors: ["x"] }, watcher.building());
+		expect(watcher.value).toMatchObject({ dirty: ["f"] });
+		const snapshot = watcher.snapshot(["f"]);
+		watcher.built(script("f", [contract]), watcher.building());
+		watcher.applied(["f"], snapshot);
+		watcher.built({ kind: "failed", plugin: "f", facet: "worker", errors: ["x"] }, watcher.building());
+		watcher.applied(["f"], watcher.snapshot(["f"]));
 		watcher.mark(contract);
-		expect(watcher.value).toMatchObject({ dirty: ["@test/a", "@test/b", "@test/contracts", "@test/f"] });
+		expect(watcher.value).toMatchObject({ dirty: ["a", "b", "contracts", "f"] });
 		watcher.close();
 	});
 
 	it("keeps a change made during a build to a file the build reads first: its mark outlives the build's snapshot", async () => {
 		const { root, watcher } = await watched();
 		const contract = join(root, "contracts", "contract.ts");
-		const snapshot = watcher.snapshot(["@test/c"]);
+		const snapshot = watcher.snapshot(["c"]);
 		const since = watcher.building();
 		// Saved after the build read it, before the build said what it read.
 		watcher.mark(contract);
-		watcher.built(script("@test/c", [contract]), since);
-		watcher.applied(["@test/c"], snapshot);
-		expect(watcher.value).toMatchObject({ dirty: ["@test/a", "@test/b", "@test/c", "@test/contracts"] });
+		watcher.built(script("c", [contract]), since);
+		watcher.applied(["c"], snapshot);
+		expect(watcher.value).toMatchObject({ dirty: ["a", "b", "c", "contracts"] });
 		// Kept only while a build is under way: a later build is not marked by it.
-		const later = watcher.snapshot(["@test/d"]);
-		watcher.built(script("@test/d", [contract]), watcher.building());
-		watcher.applied(["@test/d"], later);
-		expect(watcher.value).not.toMatchObject({ dirty: expect.arrayContaining(["@test/d"]) });
+		const later = watcher.snapshot(["d"]);
+		watcher.built(script("d", [contract]), watcher.building());
+		watcher.applied(["d"], later);
+		expect(watcher.value).not.toMatchObject({ dirty: expect.arrayContaining(["d"]) });
 		watcher.close();
 	});
 });
@@ -475,21 +583,21 @@ describe("the watcher, fix round 1", () => {
 		const { root, watcher } = await watched();
 		const file = join(root, "a", "own.ts");
 		watcher.mark(file);
-		const first = watcher.snapshot(["@test/a"]);
+		const first = watcher.snapshot(["a"]);
 		watcher.mark(file);
-		const second = watcher.snapshot(["@test/a"]);
-		watcher.applied(["@test/a"], second);
+		const second = watcher.snapshot(["a"]);
+		watcher.applied(["a"], second);
 		expect(watcher.value).toMatchObject({ dirty: [] });
 		watcher.mark(file);
-		watcher.applied(["@test/a"], first);
-		expect(watcher.value).toMatchObject({ dirty: ["@test/a"] });
+		watcher.applied(["a"], first);
+		expect(watcher.value).toMatchObject({ dirty: ["a"] });
 		watcher.close();
 	});
 
 	it("drops the install mark of a plugin the next discovery no longer has (example 38)", async () => {
 		const { root, watcher } = await watched();
 		watcher.mark(join(root, "b", "package.json"));
-		expect(watcher.value).toMatchObject({ install: ["@test/b"] });
+		expect(watcher.value).toMatchObject({ install: ["b"] });
 		await rm(join(root, "b"), { recursive: true });
 		const seen = watcher.discoverySnapshot();
 		watcher.know(await discoverPlugins([root], { kinds: KINDS }, context), seen);
@@ -501,7 +609,7 @@ describe("the watcher, fix round 1", () => {
 		"puts no watch on node_modules or .git (Opus N2): 200 packages add no inotify watch",
 		async () => {
 			const root = await realpath(await tempRoot());
-			const dir = await writePlugin(root, "a", "@test/a", { "worker.ts": "" });
+			const dir = await writePlugin(root, "a", { "worker.ts": "" });
 			for (let i = 0; i < 200; i++)
 				await writeFiles(join(dir, "node_modules", `pkg${i}`, "lib"), { "index.js": "" });
 			await writeFiles(join(dir, ".git", "objects"), { x: "" });
@@ -519,10 +627,10 @@ describe("the watcher, fix round 1", () => {
 	it("watches a directory that appears later, and marks the files in it", async () => {
 		const { root, watcher } = await watched();
 		await writeFiles(join(root, "a", "lib"), { "first.ts": "" });
-		await waitFor(() => expect(watcher.value).toMatchObject({ dirty: ["@test/a"] }));
-		watcher.applied(["@test/a"], watcher.snapshot(["@test/a"]));
+		await waitFor(() => expect(watcher.value).toMatchObject({ dirty: ["a"] }));
+		watcher.applied(["a"], watcher.snapshot(["a"]));
 		await writeFile(join(root, "a", "lib", "second.ts"), "export {};");
-		await waitFor(() => expect(watcher.value).toMatchObject({ dirty: ["@test/a"] }));
+		await waitFor(() => expect(watcher.value).toMatchObject({ dirty: ["a"] }));
 		watcher.close();
 	});
 });
@@ -531,7 +639,7 @@ describe("the watcher and links", () => {
 	it("survives a link loop created under a root (its stat never escapes the callback) and still marks it (Sol)", async () => {
 		const { root, watcher } = await watched();
 		await symlink("loop", join(root, "a", "loop"));
-		await waitFor(() => expect(watcher.value).toMatchObject({ dirty: ["@test/a"] }));
+		await waitFor(() => expect(watcher.value).toMatchObject({ dirty: ["a"] }));
 		watcher.close();
 	});
 });
@@ -855,7 +963,7 @@ describe('base changes named for a restart (decision "A base change answers rest
 		await watcher.recordBase(new Map([[file, hashOf("")]]));
 		await writeFile(file, "export const own = 1;");
 		watcher.mark(file);
-		expect(watcher.value).toMatchObject({ dirty: ["@test/a"] });
+		expect(watcher.value).toMatchObject({ dirty: ["a"] });
 		expect(await watcher.changedBase(context)).toEqual([file]);
 		watcher.close();
 	});
@@ -864,13 +972,13 @@ describe('base changes named for a restart (decision "A base change answers rest
 		"never watches a root marked installed (an app's shipped plugins, D210); another root is watched",
 		async () => {
 			const installed = join(await realpath(await tempRoot()), "shipped", "plugins");
-			await writePlugin(installed, "a", "@test/a", { "worker.ts": "" });
+			await writePlugin(installed, "a", { "worker.ts": "" });
 			const before = inotifyWatches();
 			const watcher = bare([{ path: installed, installed: true }]);
 			expect(inotifyWatches()).toBe(before);
 			watcher.close();
 			const own = await realpath(await tempRoot());
-			await writePlugin(own, "a", "@test/a", { "worker.ts": "" });
+			await writePlugin(own, "a", { "worker.ts": "" });
 			const watching = bare([own]);
 			expect(inotifyWatches()).toBeGreaterThan(before);
 			watching.close();
@@ -881,7 +989,7 @@ describe('base changes named for a restart (decision "A base change answers rest
 		const dir = await realpath(await tempRoot());
 		const root = join(dir, "shipped", "plugins");
 		await mkdir(root, { recursive: true });
-		const external = await writePlugin(dir, "dev-note", "@test/note", { "web.ts": "export default {};" });
+		const external = await writePlugin(dir, "dev-note", { "web.ts": "export default {};" });
 		await symlink(external, join(root, "note"), "dir");
 		const plugins = createPlugins(
 			{
@@ -1065,7 +1173,7 @@ describe("the marks name the changed base files, kept from comparisons (ERNDL-13
 				watcher.mark(join(root, "a", "own.ts"));
 				const after = marks(watcher);
 				expect(after).not.toBe(before);
-				expect(after.dirty).toEqual(["@test/a"]);
+				expect(after.dirty).toEqual(["a"]);
 				expect(after.base).toBe(before.base);
 				// The answer is the same array.
 				expect(await watcher.changedBase(context)).toBe(before.base);
@@ -1121,12 +1229,12 @@ describe("the sweep: every save before an apply counts, whatever events came (D1
 			const base = await realpath(await tempRoot());
 			const root = await realpath(await tempRoot());
 			await writeFiles(base, { "core.ts": "v1" });
-			const plugin = await writePlugin(root, "a", "@test/a", { "server.ts": "export default 1;" });
+			const plugin = await writePlugin(root, "a", { "server.ts": "export default 1;" });
 			const { watcher, failures, unlock } = await blind([root], base);
 			try {
 				expect(failures).toHaveLength(1);
 				watcher.know(await discoverPlugins([root], { kinds: KINDS }, context), watcher.discoverySnapshot());
-				await builtFrom(watcher, "@test/a", "server", [join(plugin, "server.ts")]);
+				await builtFrom(watcher, "a", "server", [join(plugin, "server.ts")]);
 				await watcher.sweep(context);
 				expect(await watcher.changedBase(context)).toEqual([]);
 				expect(watcher.value).toMatchObject({ dirty: [], set: false, base: [] });
@@ -1136,7 +1244,7 @@ describe("the sweep: every save before an apply counts, whatever events came (D1
 				await writeFile(join(plugin, "worker.ts"), "export default 3;");
 				await writeFile(
 					join(plugin, "package.json"),
-					JSON.stringify({ name: "@test/a", type: "module", dependencies: { x: "1.0.0" } }),
+					JSON.stringify({ name: "a", type: "module", dependencies: { x: "1.0.0" } }),
 				);
 				await new Promise((resolve) => setTimeout(resolve, 200));
 				// No event came: nothing marked until the sweep.
@@ -1144,7 +1252,7 @@ describe("the sweep: every save before an apply counts, whatever events came (D1
 				await watcher.sweep(context);
 				// The package.json edit is discovery's: every build discovers again (D191; plugins: "asks for an install for a
 				// package.json edited with no event").
-				expect(watcher.value).toMatchObject({ dirty: ["@test/a"], install: [], set: true });
+				expect(watcher.value).toMatchObject({ dirty: ["a"], install: [], set: true });
 				expect(await watcher.changedBase(context)).toEqual([join(base, "added.ts"), join(base, "core.ts")]);
 				expect(watcher.value).toMatchObject({ base: [join(base, "added.ts"), join(base, "core.ts")] });
 			} finally {
@@ -1158,11 +1266,11 @@ describe("the sweep: every save before an apply counts, whatever events came (D1
 		"rebuilds nothing for a plugin file saved with the bytes its build read; other bytes are found at once",
 		async () => {
 			const root = await realpath(await tempRoot());
-			const plugin = await writePlugin(root, "a", "@test/a", { "server.ts": "export default 1;" });
+			const plugin = await writePlugin(root, "a", { "server.ts": "export default 1;" });
 			// Blind: an event would mark the plugin whatever its bytes; this is the sweep's rule alone.
 			const { watcher, unlock } = await blind([root], await realpath(await tempRoot()));
 			watcher.know(await discoverPlugins([root], { kinds: KINDS }, context), watcher.discoverySnapshot());
-			await builtFrom(watcher, "@test/a", "server", [join(plugin, "server.ts")]);
+			await builtFrom(watcher, "a", "server", [join(plugin, "server.ts")]);
 			// Rewritten with the same bytes right after its build: its bytes are compared, not marked.
 			writeFileSync(join(plugin, "server.ts"), "export default 1;");
 			await watcher.sweep(context);
@@ -1170,7 +1278,7 @@ describe("the sweep: every save before an apply counts, whatever events came (D1
 			// The same size, other bytes, right away: found by its bytes, whatever its timestamps say.
 			writeFileSync(join(plugin, "server.ts"), "export default 2;");
 			await watcher.sweep(context);
-			expect(watcher.value).toMatchObject({ dirty: ["@test/a"] });
+			expect(watcher.value).toMatchObject({ dirty: ["a"] });
 			watcher.close();
 			await unlock();
 		},
@@ -1181,7 +1289,7 @@ describe("the sweep: every save before an apply counts, whatever events came (D1
 		const linked = await realpath(await tempRoot());
 		const files: Record<string, string> = { "server.ts": "export default 1;" };
 		for (let index = 0; index < 50; index++) files[`part${index}.ts`] = `export const v = ${index};`;
-		const plugin = await writePlugin(linked, "a", "@test/a", files);
+		const plugin = await writePlugin(linked, "a", files);
 		await mkdir(join(plugin, "nested", "deeper"), { recursive: true });
 		await symlink(plugin, join(root, "a"), "dir");
 		const watcher = new PluginWatcher(
@@ -1192,7 +1300,7 @@ describe("the sweep: every save before an apply counts, whatever events came (D1
 		watcher.know(await discoverPlugins([root], { kinds: KINDS }, context), watcher.discoverySnapshot());
 		await builtFrom(
 			watcher,
-			"@test/a",
+			"a",
 			"server",
 			Object.keys(files).map((name) => join(plugin, name)),
 		);
@@ -1225,23 +1333,23 @@ describe("the sweep's own mechanics (D154, D172; ERNDL-1294 rounds 3 and 4)", ()
 	it("marks the reader whose bytes are older when another reader of the file was built from newer ones (Opus M2, Astra 2)", async () => {
 		await deaf(async () => {
 			const root = await realpath(await tempRoot());
-			const a = await writePlugin(root, "a", "@test/a", { "server.ts": "export default 1;" });
-			await writePlugin(root, "b", "@test/b", { "server.ts": "export default 1;" });
+			const a = await writePlugin(root, "a", { "server.ts": "export default 1;" });
+			await writePlugin(root, "b", { "server.ts": "export default 1;" });
 			const shared = join(a, "shared.ts");
 			await writeFile(shared, "export const v = 1;");
 			const { watcher } = quiet([root], []);
 			try {
 				watcher.know(await discoverPlugins([root], { kinds: KINDS }, context), watcher.discoverySnapshot());
-				await builtFrom(watcher, "@test/a", "server", [join(a, "server.ts"), shared]);
-				await builtFrom(watcher, "@test/b", "server", [join(root, "b", "server.ts"), shared]);
+				await builtFrom(watcher, "a", "server", [join(a, "server.ts"), shared]);
+				await builtFrom(watcher, "b", "server", [join(root, "b", "server.ts"), shared]);
 				await watcher.sweep(context);
-				watcher.applied(["@test/a", "@test/b"], watcher.snapshot(["@test/a", "@test/b"]));
+				watcher.applied(["a", "b"], watcher.snapshot(["a", "b"]));
 				expect(watcher.value).toMatchObject({ dirty: [] });
 				// Saved, then b alone rebuilt from the new bytes: a still runs the old ones.
 				await writeFile(shared, "export const v = 2;");
-				await builtFrom(watcher, "@test/b", "server", [join(root, "b", "server.ts"), shared]);
+				await builtFrom(watcher, "b", "server", [join(root, "b", "server.ts"), shared]);
 				await watcher.sweep(context);
-				expect(watcher.value).toMatchObject({ dirty: expect.arrayContaining(["@test/a"]) });
+				expect(watcher.value).toMatchObject({ dirty: expect.arrayContaining(["a"]) });
 			} finally {
 				watcher.close();
 			}
@@ -1254,11 +1362,11 @@ describe("the sweep's own mechanics (D154, D172; ERNDL-1294 rounds 3 and 4)", ()
 			const base = await realpath(await tempRoot());
 			const api = join(base, "api.ts");
 			await writeFile(api, "export const v = 1;");
-			await writePlugin(root, "a", "@test/a", { "server.ts": "export default 1;" });
+			await writePlugin(root, "a", { "server.ts": "export default 1;" });
 			const { watcher } = quiet([root], [api]);
 			try {
 				watcher.know(await discoverPlugins([root], { kinds: KINDS }, context), watcher.discoverySnapshot());
-				await builtFrom(watcher, "@test/a", "server", [join(root, "a", "server.ts"), api]);
+				await builtFrom(watcher, "a", "server", [join(root, "a", "server.ts"), api]);
 				await watcher.sweep(context);
 				await writeFile(api, "export const v = 1;");
 				await watcher.sweep(context);
@@ -1404,7 +1512,7 @@ describe("the sweep's own mechanics (D154, D172; ERNDL-1294 rounds 3 and 4)", ()
 
 	it("holds nothing from a discovery it learns after its close: a linked plugin's tree is not watched (Astra 5, round 5)", async () => {
 		const root = await realpath(await tempRoot());
-		const dir = await writePlugin(await realpath(await tempRoot()), "p", "@test/p", { "web.ts": "" });
+		const dir = await writePlugin(await realpath(await tempRoot()), "p", { "web.ts": "" });
 		symlinkSync(dir, join(root, "p"), "dir");
 		const discovery = await discoverPlugins([root], { kinds: KINDS }, context);
 		const { watcher } = quiet([root], []);
@@ -1487,7 +1595,7 @@ describe("the sweep's own mechanics (D154, D172; ERNDL-1294 rounds 3 and 4)", ()
 	it("marks a plugin file saved during its build, after the build read it, with no event (Opus, round 4)", async () => {
 		await deaf(async () => {
 			const root = await realpath(await tempRoot());
-			const plugin = await writePlugin(root, "a", "@test/a", { "server.ts": "export default 1;" });
+			const plugin = await writePlugin(root, "a", { "server.ts": "export default 1;" });
 			const file = join(plugin, "server.ts");
 			const { watcher } = quiet([root], []);
 			try {
@@ -1499,20 +1607,22 @@ describe("the sweep's own mechanics (D154, D172; ERNDL-1294 rounds 3 and 4)", ()
 				watcher.built(
 					{
 						kind: "script",
-						plugin: "@test/a",
+						plugin: "a",
 						facet: "server",
 						source: "",
 						digest: "",
 						inputs: [{ file, hash: read }],
 						copied: [],
+						tops: [],
+						links: [],
 						assets: [],
 					},
 					since,
 				);
-				watcher.applied(["@test/a"], watcher.snapshot(["@test/a"]));
+				watcher.applied(["a"], watcher.snapshot(["a"]));
 				expect(watcher.value).toMatchObject({ dirty: [] });
 				await watcher.sweep(context);
-				expect(watcher.value).toMatchObject({ dirty: ["@test/a"] });
+				expect(watcher.value).toMatchObject({ dirty: ["a"] });
 			} finally {
 				watcher.close();
 			}
@@ -1524,11 +1634,11 @@ describe("the sweep's own mechanics (D154, D172; ERNDL-1294 rounds 3 and 4)", ()
 			const root = await realpath(await tempRoot());
 			const api = join(await realpath(await tempRoot()), "api.ts");
 			await writeFile(api, "export const v = 1;");
-			await writePlugin(root, "a", "@test/a", { "server.ts": "export default 1;" });
+			await writePlugin(root, "a", { "server.ts": "export default 1;" });
 			const { watcher, unread } = quiet([root], [api]);
 			try {
 				watcher.know(await discoverPlugins([root], { kinds: KINDS }, context), watcher.discoverySnapshot());
-				await builtFrom(watcher, "@test/a", "server", [join(root, "a", "server.ts"), api]);
+				await builtFrom(watcher, "a", "server", [join(root, "a", "server.ts"), api]);
 				await watcher.sweep(context);
 				expect([watcher.value, await watcher.changedBaseNow()]).toMatchObject([{ dirty: [] }, []]);
 				await writeFile(api, "export const v = 2;");
@@ -1541,7 +1651,7 @@ describe("the sweep's own mechanics (D154, D172; ERNDL-1294 rounds 3 and 4)", ()
 				const before = opens(api);
 				await watcher.sweep(context);
 				expect(opens(api) - before).toBe(1);
-				expect([watcher.value, await watcher.changedBaseNow()]).toMatchObject([{ dirty: ["@test/a"] }, [api]]);
+				expect([watcher.value, await watcher.changedBaseNow()]).toMatchObject([{ dirty: ["a"] }, [api]]);
 			} finally {
 				reads.unavailable.clear();
 				watcher.close();
@@ -1984,12 +2094,12 @@ describe("the sweep's own mechanics (D154, D172; ERNDL-1294 rounds 3 and 4)", ()
 
 	it("takes each package.json's hash from discovery: knowing a discovery reads no file (Astra 2, round 4)", async () => {
 		const root = await realpath(await tempRoot());
-		const plugin = await writePlugin(root, "a", "@test/a", { "server.ts": "export default 1;" });
+		const plugin = await writePlugin(root, "a", { "server.ts": "export default 1;" });
 		const manifest = join(plugin, "package.json");
 		const { watcher } = quiet([root], []);
 		try {
 			const discovery = await discoverPlugins([root], { kinds: KINDS }, context);
-			expect(discovery.plugins[0]!.manifest).toBe(contentHash(readFileSync(manifest)));
+			expect(discovery.plugins[0]!.package?.hash).toBe(contentHash(readFileSync(manifest)));
 			reads.syncOpens.clear();
 			const before = opens(manifest);
 			watcher.know(discovery, watcher.discoverySnapshot());
@@ -2068,6 +2178,8 @@ async function builtFrom(watcher: PluginWatcher, name: string, facet: string, fi
 			digest: "",
 			inputs,
 			copied: [],
+			tops: [],
+			links: [],
 			assets: [],
 		},
 		since,

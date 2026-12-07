@@ -3,15 +3,16 @@
 // row's name) goes to the host the dialog was opened in; its navigation takes the open sheets' entry, so the history
 // ends on the target with no sheet entry under it.
 
+import type { ThingOrWorkspaceId, WorkspaceId } from "@earendil-works/p4/v1";
 import { ShareAndTicks, SheetFrame, useMessages, WhatIsHere } from "@earendil-works/p4/v1/web";
 import { useDialog } from "./dialog.ts";
 import { page } from "./page-messages.ts";
 
 /** What is here in `workspace`, or the Share dialog of `thing` there. */
 export function ManageDialog(
-	props: { readonly workspace: string; readonly onClose: () => void } & (
+	props: { readonly workspace: WorkspaceId; readonly onClose: () => void } & (
 		| { readonly part: "what" }
-		| { readonly part: "share"; readonly thing: string }
+		| { readonly part: "share"; readonly thing: ThingOrWorkspaceId }
 	),
 ) {
 	const { t } = useMessages(page);

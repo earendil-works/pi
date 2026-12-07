@@ -4,6 +4,7 @@
 // read live by admissions. The API's modules ship this file.
 
 import { lit, obj, opt, type Static, str, union } from "@earendil-works/chord";
+import { type CallerKey, PersonId, SessionId, SignInId } from "./api/v1/ids.ts";
 
 /**
  * Who someone is in p4: a person (an owner is one: their row in the things store has the owner flag), a session's
@@ -11,8 +12,8 @@ import { lit, obj, opt, type Static, str, union } from "@earendil-works/chord";
  * link under it, so a revoke closes that sign-in's links; absent for a person server code acts as.
  */
 export const P4Principal = union([
-	obj({ kind: lit("person"), id: str(), name: str(), signIn: opt(str()) }),
-	obj({ kind: lit("worker"), session: str() }),
+	obj({ kind: lit("person"), person: PersonId, name: str(), signIn: opt(SignInId) }),
+	obj({ kind: lit("worker"), session: SessionId }),
 	obj({ kind: lit("server") }),
 ]);
 
@@ -61,25 +62,26 @@ export const KINDS = {
 /** The server's principal. */
 export const SERVER: P4Principal = { kind: "server" };
 
-/** The principal of session `id`'s worker. */
-export function workerPrincipal(id: string): P4Principal {
-	return { kind: "worker", session: id };
+/** The principal of session `session`'s worker. */
+export function workerPrincipal(session: SessionId): P4Principal {
+	return { kind: "worker", session };
 }
 
 /**
  * A caller as a params value (params are flat strings): `server`, `person:<id>`, `worker:<session>`. The route's
- * admission asks `SessionAgent` with it (target-api.md §9). It is every host's principal key too (`principalKey`): one
+ * admission asks `SessionAccess` with it (target-api.md §9). It is every host's principal key too (`principalKey`): one
  * person is one caller on every device, whatever their sign-in (Chord's default key, the whole principal as JSON, would
  * split their objects per sign-in).
  */
-export function callerKey(principal: P4Principal): string {
+export function callerKey(principal: P4Principal): CallerKey {
+	// The one writer of a principal's caller key (the things layer's `callerKeyOf` writes the same texts of a caller).
 	switch (principal.kind) {
 		case "server":
-			return principal.kind;
+			return "server" as CallerKey;
 		case "person":
-			return `person:${principal.id}`;
+			return `person:${principal.person}` as CallerKey;
 		case "worker":
-			return `worker:${principal.session}`;
+			return `worker:${principal.session}` as CallerKey;
 	}
 }
 
@@ -90,11 +92,26 @@ export function callerKey(principal: P4Principal): string {
 export const SIGN_IN_STORAGE = "p4.sign-in";
 
 /**
+ * The attribute the page's head sets on `<html>` when it read no sign-in in `SIGN_IN_STORAGE` and so ran the plugins'
+ * scripts for a page with no sign-in (`src/server.ts`): the page's entry follows that one read, so the two agree.
+ */
+export const HEAD_SIGNED_OUT = "data-p4-signed-out";
+
+/**
  * Where a page keeps the token it started with (`sessionStorage`, this tab's): the sign-in its link uses and its Sign
  * out ends, whatever another tab keeps in `SIGN_IN_STORAGE` later. Storage, not a module's variable: the page's entry
  * and `/v1/web` may be two copies of the base's modules (a release's `/v1/web` is built, its entry is source).
  */
 export const PAGE_SIGN_IN_STORAGE = "p4.page-sign-in";
+
+/**
+ * Forgets `token`, a page's sign-in, while the origin still keeps it: another tab may have kept a new one meanwhile
+ * (storage is the origin's), which stays. Browser only: Sign out's and a refused sign-in's step before the page loads
+ * again.
+ */
+export function forgetSignIn(token: string): void {
+	if (localStorage.getItem(SIGN_IN_STORAGE) === token) localStorage.removeItem(SIGN_IN_STORAGE);
+}
 
 /** The subprotocol a page offers first, which the server answers (so the token's own subprotocol is never echoed). */
 export const LINK_PROTOCOL = "p4";

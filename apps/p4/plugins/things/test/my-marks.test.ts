@@ -2,7 +2,9 @@
 // a row they are let in on (`MyMarks`), checked against the mark's schema, its fallback deleting the stored row;
 // refused alike for a row they aren't let in on and one that doesn't exist, for a mark nobody declares (its plugin
 // gone: the rows stay stored) and a value its schema refuses; nobody but a person holds `MyMarks`; a row's marks go
-// with the row, a person's with the person.
+// with the row, a person's with the person; a rising mark (a number's only, else its declaration throws) refuses a
+// value below the stored one at the write's turn, also from a set racing a higher one, and stages nothing for an equal
+// one.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -10,50 +12,60 @@ import {
 	bool,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	defineMark,
 	int,
 	isChordError,
 	MyMarks,
 	type P4Principal,
+	plugin,
 	type Reference,
+	type ThingOrWorkspaceId,
 	until,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { serveMarks } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { ThingMarks, ThingsStore } from "../contract.server.ts";
 import type { Source } from "../contract.ts";
 import { MarkWrites } from "../my-marks.ts";
+import { NO_PARENT } from "../tables.ts";
 import { Board } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
-const Pinned = defineMark("test.pinned", bool(), false);
-const ReadAt = defineMark("test.read-at", int(), 0);
-const MARKS_PLUGIN = "p4-test-marks";
-const marksFacet = defineFacet((host) => serveMarks(host, [Pinned, ReadAt]));
+const testNames = plugin("test");
+
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
+const Pinned = testNames.mark("pinned", bool(), false);
+const ReadAt = testNames.mark("read-at", int(), 0);
+const Seen = testNames.mark("seen", int({ min: 0 }), 0, { rises: true });
+const MARKS_PLUGIN = ids.plugin("p4-test-marks");
+const marksFacet = defineFacet((host) => serveMarks(host, [Pinned, ReadAt, Seen]));
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
-let pi: string;
+let pi: WorkspaceId;
 
 beforeEach(async () => {
 	w = await world(context, [{ name: MARKS_PLUGIN, facet: marksFacet }]);
 	store = await w.host.get(ThingsStore, {}, context);
-	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 });
 
 afterEach(() => w.close(context));
 
 /** A person put into `workspace`; their principal. */
-async function person(name: string, workspace?: string): Promise<Extract<P4Principal, { kind: "person" }>> {
+async function person(name: string, workspace?: WorkspaceId): Promise<Extract<P4Principal, { kind: "person" }>> {
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	if (workspace !== undefined)
 		await store.putParty({ workspace, party: { kind: "person", person: id }, source: BY }, context);
-	return { kind: "person", id, name };
+	return { kind: "person", person: id, name };
 }
 
 /** Sets a mark as `principal`. */
-function set(principal: P4Principal, args: { workspace: string; row: string; mark: string; value: unknown }) {
+function set(
+	principal: P4Principal,
+	args: { workspace: WorkspaceId; row: ThingOrWorkspaceId; mark: string; value: unknown },
+) {
 	return w.host.root(
 		async (ctx) => {
 			const marks = await ctx.get(MyMarks, {}, { readyTimeout: 500 });
@@ -82,8 +94,8 @@ describe("a person's marks", () => {
 		assert.deepEqual(
 			stored().sort((a, b) => (a.mark < b.mark ? -1 : 1)),
 			[
-				{ person: ada.id, row: board, mark: Pinned.name, value: true },
-				{ person: ada.id, row: pi, mark: ReadAt.name, value: 12 },
+				{ person: ada.person, row: board, mark: Pinned.name, value: true },
+				{ person: ada.person, row: pi, mark: ReadAt.name, value: 12 },
 			],
 		);
 		await set(ada, { workspace: pi, row: board, mark: Pinned.name, value: false });
@@ -96,14 +108,14 @@ describe("a person's marks", () => {
 	it("refuses alike a row they aren't let in on and one that doesn't exist, an undeclared mark, a value its schema refuses", async () => {
 		const ada = await person("Ada", pi);
 		const team = await store.makeWorkspace(
-			{ kind: "things.plain", workspace: pi, name: "Team", input: {}, by: BY },
+			{ kind: ids.kind("p4.things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
 			context,
 		);
 		await store.setDefaults({ workspace: team, showsPeople: false }, context);
 		const notGiven = (error: unknown) => isChordError(error, "forbidden");
 		await assert.rejects(set(ada, { workspace: team, row: team, mark: Pinned.name, value: true }), notGiven);
 		await assert.rejects(
-			set(ada, { workspace: "nowhere", row: "nowhere", mark: Pinned.name, value: true }),
+			set(ada, { workspace: ids.workspace("nowhere"), row: ids.thing("nowhere"), mark: Pinned.name, value: true }),
 			notGiven,
 		);
 		const invalid = (error: unknown) => isChordError(error, "invalid");
@@ -113,7 +125,7 @@ describe("a person's marks", () => {
 	});
 
 	it("refuses, where it is registered, a mark whose fallback is no value of its schema", async () => {
-		const Rank = defineMark("test.rank", int({ min: 1 }), 0);
+		const Rank = testNames.mark("rank", int({ min: 1 }), 0);
 		await assert.rejects(
 			world(context, [{ name: "p4-test-rank", facet: defineFacet((host) => serveMarks(host, [Rank])) }]),
 		);
@@ -138,13 +150,13 @@ describe("a person's marks", () => {
 	});
 
 	it("go with their row, and with their person", async () => {
-		const share: Source = { kind: "thing", thing: "share" };
+		const share: Source = { kind: "thing", thing: ids.thing("share") };
 		const id = await store.createPerson({ name: "Kim", madeBy: share }, context);
 		await store.putParty({ workspace: pi, party: { kind: "person", person: id }, source: share }, context);
-		const kim = { kind: "person", id, name: "Kim" } as const;
+		const kim = { kind: "person", person: id, name: "Kim" } as const;
 		const board = await store.make({ kind: Board.name, name: "b", workspace: pi, input: {}, by: BY }, context);
 		const team = await store.makeWorkspace(
-			{ kind: "things.plain", workspace: pi, name: "Team", input: {}, by: BY },
+			{ kind: ids.kind("p4.things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
 			context,
 		);
 		await set(kim, { workspace: pi, row: board, mark: Pinned.name, value: true });
@@ -165,7 +177,7 @@ describe("a person's marks", () => {
 describe("a mark set at its turn", () => {
 	it("is refused when its mark is declared anew between staging and the commit: never a success that stored nothing", async (t) => {
 		const ada = await person("Ada", pi);
-		const Late = defineMark("test.late", bool(), false);
+		const Late = testNames.mark("late", bool(), false);
 		// Staged while nobody declares the mark (nothing to write); the mark registered before the commit's check runs.
 		const staged = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
@@ -186,7 +198,7 @@ describe("a mark set at its turn", () => {
 			await w.reload(
 				MARKS_PLUGIN,
 				context,
-				defineFacet((host) => serveMarks(host, [Pinned, ReadAt, Late])),
+				defineFacet((host) => serveMarks(host, [Pinned, ReadAt, Seen, Late])),
 			);
 			const registry = await w.host.registry(ThingMarks, context);
 			await until(registry, (table) => table.has(Late.name), context);
@@ -200,7 +212,7 @@ describe("a mark set at its turn", () => {
 
 	// A declaration is immutable: the same one registered again means what it meant when the set was staged.
 	const replacements = [
-		{ by: "another fallback: refused, the stored row kept", next: defineMark(Pinned.name, bool(), true) },
+		{ by: "another fallback: refused, the stored row kept", next: testNames.mark("pinned", bool(), true) },
 		{ by: "the same declaration again: it stands", next: Pinned },
 	];
 	for (const { by, next } of replacements) {
@@ -228,7 +240,7 @@ describe("a mark set at its turn", () => {
 					await w.reload(
 						MARKS_PLUGIN,
 						context,
-						defineFacet((host) => serveMarks(host, [next, ReadAt])),
+						defineFacet((host) => serveMarks(host, [next, ReadAt, Seen])),
 					);
 					await until(registry, (table) => table.get(Pinned.name) !== before && table.has(Pinned.name), context);
 					return staged;
@@ -242,4 +254,78 @@ describe("a mark set at its turn", () => {
 			assert.deepEqual([done!.status, left], next === Pinned ? ["fulfilled", 0] : ["rejected", 1]);
 		});
 	}
+});
+
+describe("a rising mark", () => {
+	const seen = () => stored().find((row) => row.mark === Seen.name)?.value;
+	/** The refusal of a value below the stored one: `invalid`, told apart by its message key, not its text. */
+	const markBelow = (error: unknown) =>
+		isChordError(error, "invalid") &&
+		(error.details as { message?: { key?: string } } | undefined)?.message?.key === "markBelow";
+
+	it("refuses a value below the stored one, the stored kept; stores a higher one", async () => {
+		const ada = await person("Ada", pi);
+		await set(ada, { workspace: pi, row: pi, mark: Seen.name, value: 1200 });
+		await assert.rejects(set(ada, { workspace: pi, row: pi, mark: Seen.name, value: 900 }), markBelow);
+		// Its fallback is below too: a rising mark is never set back to none.
+		await assert.rejects(set(ada, { workspace: pi, row: pi, mark: Seen.name, value: 0 }), markBelow);
+		assert.equal(seen(), 1200);
+		// A value its schema refuses is another refusal: no `markBelow`.
+		await assert.rejects(
+			set(ada, { workspace: pi, row: pi, mark: Seen.name, value: -1 }),
+			(error) => isChordError(error, "invalid") && !markBelow(error),
+		);
+		await set(ada, { workspace: pi, row: pi, mark: Seen.name, value: 1300 });
+		assert.equal(seen(), 1300);
+	});
+
+	it("stages nothing for the value stored", async (t) => {
+		const ada = await person("Ada", pi);
+		await set(ada, { workspace: pi, row: pi, mark: Seen.name, value: 1200 });
+		const staged: string[] = [];
+		const original = MarkWrites.prototype.set;
+		t.mock.method(MarkWrites.prototype, "set", function (this: MarkWrites, ...args: Parameters<typeof original>) {
+			const [tx, ...rest] = args;
+			const recording = new Proxy(tx, {
+				get: (target, name) => {
+					const value = Reflect.get(target, name, target);
+					if (name === "put" || name === "delete") staged.push(name);
+					return typeof value === "function" ? value.bind(target) : value;
+				},
+			});
+			return original.call(this, recording, ...rest);
+		});
+		await set(ada, { workspace: pi, row: pi, mark: Seen.name, value: 1200 });
+		assert.deepEqual(staged, []);
+		// Another mark's equal set stages its write (only a rising one may skip it: its stored value only rises).
+		await set(ada, { workspace: pi, row: pi, mark: ReadAt.name, value: 5 });
+		await set(ada, { workspace: pi, row: pi, mark: ReadAt.name, value: 5 });
+		assert.deepEqual(staged, ["put", "put"]);
+		assert.equal(seen(), 1200);
+	});
+
+	it("is decided at the write's turn: a stale set racing a higher one never lowers it", async () => {
+		const ada = await person("Ada", pi);
+		await set(ada, { workspace: pi, row: pi, mark: Seen.name, value: 900 });
+		for (let round = 0; round < 10; round++) {
+			const high = 1000 + round * 10;
+			// Both staged over the stored 900; the commit step decides each against what the other left.
+			const [up, stale] = await Promise.allSettled([
+				set(ada, { workspace: pi, row: pi, mark: Seen.name, value: high }),
+				set(ada, { workspace: pi, row: pi, mark: Seen.name, value: high - 5 }),
+			]);
+			assert.equal(up!.status, "fulfilled");
+			assert.equal(seen(), high);
+			assert.ok(stale!.status === "fulfilled" || markBelow(stale!.reason));
+		}
+	});
+
+	it("is a number mark's only: rising on another schema throws at its declaration", () => {
+		assert.throws(
+			() => testNames.mark("flag", bool(), false, { rises: true }),
+			/rises, but its schema is no number's/,
+		);
+		assert.equal(Seen.rises, true);
+		assert.equal(ReadAt.rises, false);
+	});
 });

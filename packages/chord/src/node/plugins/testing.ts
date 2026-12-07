@@ -4,8 +4,8 @@
 // collects their entries for the test; the contracts its requests wait for unserved are listed, so a test knows what
 // to stub. No test-only modes: the host, the build and the evaluation are the ones apps run.
 
-import { readdir, realpath, stat } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { realpath } from "node:fs/promises";
+import { basename, dirname } from "node:path";
 import type { Context } from "../../context/index.ts";
 import type { Address } from "../../contracts/index.ts";
 import type { Principal } from "../../data/index.ts";
@@ -30,7 +30,7 @@ import { openNodeSqliteDatabase } from "../../sqlite/node.ts";
 import { openStore, sqliteBackend } from "../../store/index.ts";
 import type { ChordStore } from "../../store/store.ts";
 import { type AppApi, buildFacet } from "./build.ts";
-import { discoverPlugins, type Plugin } from "./discover.ts";
+import { discoverPlugins, type Plugin, pluginListing } from "./discover.ts";
 import { evaluateFacet, type HostPackages } from "./evaluate.ts";
 
 /** What `testPlugin` takes besides the plugin's directory. */
@@ -41,10 +41,7 @@ export type TestPluginOptions<P extends Principal = Principal> = {
 	readonly modules: HostPackages;
 	/** The app's API, checked as production checks it; required when `modules` hold versioned API modules. */
 	readonly api?: AppApi;
-	/**
-	 * The app's facet kinds, for the per-kind file check: by default `kind` and every kind the files of the plugin's root
-	 * name (`contract.web.tsx`: `web`), so the check is active as in production.
-	 */
+	/** The app's facet kinds: the facet files discovery finds (`[kind]` by default). */
 	readonly kinds?: readonly string[];
 	/** Where the kind's builds run (`node` by default). */
 	readonly platform?: "node" | "browser";
@@ -101,16 +98,14 @@ export async function testPlugin<P extends Principal = Principal>(
 		);
 	}
 	const real = await realpath(dir);
-	const root = await rootOf(real);
-	const kinds = options.kinds ?? [kind, ...(await kindsNamedIn(root))];
-	const plugin = await pluginIn(real, root, kinds, context);
+	const kinds = options.kinds ?? [kind];
+	const plugin = await pluginIn(real, kinds, context);
 	const built = await buildFacet(
 		plugin.found,
 		kind,
 		{
 			hostPackages: Object.keys(modules),
 			platform: options.platform ?? "node",
-			kinds,
 			plugins: plugin.plugins,
 			...(options.api === undefined ? {} : { api: options.api }),
 		},
@@ -148,60 +143,46 @@ export async function testPlugin<P extends Principal = Principal>(
 const VERSIONED = /\/v\d+(?:\/|$)/;
 
 /**
- * The root the plugin at `real` (a directory, or a single-file plugin's file) is in, as production lists it: its
- * directory's parent, or, for a plugin in a checkout of several (a parent with its own `package.json` or `.git`), that
- * checkout's parent.
+ * The plugin at `real` (its directory, or a single-file plugin's file), discovered as production lists it: in the
+ * nearest repository above it whose `chord.plugins` lists it (in a root holding that repository, else in the
+ * repository taken as the root, as an app's own root may be one), else as a repository of its parent folder.
  */
-async function rootOf(real: string): Promise<string> {
-	const parent = dirname(real);
-	if ((await stat(real)).isFile()) return parent;
-	const checkout = (await exists(join(parent, "package.json"))) || (await exists(join(parent, ".git")));
-	return checkout ? dirname(parent) : parent;
-}
-
-/**
- * The kinds files under `root` name (`contract.web.tsx`: `web`; not `*.test.*`, `*.spec.*` or `*.d.ts`), `node_modules`
- * and hidden directories skipped; one walk per `testPlugin` call.
- */
-async function kindsNamedIn(root: string): Promise<string[]> {
-	const kinds = new Set<string>();
-	const walk = async (dir: string): Promise<void> => {
-		for (const entry of await readdir(dir, { withFileTypes: true })) {
-			if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
-			if (entry.isDirectory()) await walk(join(dir, entry.name));
-			const parts = entry.name.split(".");
-			const segment = parts[parts.length - 2];
-			// Tests and declaration files name no kind (`stats.test.ts`, `env.d.ts`).
-			const named = parts.length >= 3 && segment !== "test" && segment !== "spec" && segment !== "d";
-			if (entry.isFile() && named) kinds.add(segment!);
-		}
-	};
-	await walk(root);
-	return [...kinds];
-}
-
-/** Whether `path` exists. */
-async function exists(path: string): Promise<boolean> {
-	return stat(path).then(
-		() => true,
-		() => false,
-	);
-}
-
-/** The plugin at `real` (its directory, or a single-file plugin's file), discovered with the others of `root`. */
 async function pluginIn(
 	real: string,
-	root: string,
 	kinds: readonly string[],
 	context: Context,
 ): Promise<{ readonly found: Plugin; readonly plugins: readonly Plugin[] }> {
-	const { plugins, problems } = await discoverPlugins([root], { kinds }, context);
-	const found = plugins.find((each) =>
-		each.layout === "directory" ? each.dir === real : Object.values(each.facets).includes(real),
-	);
-	if (found !== undefined) return { found, plugins };
-	const problem = problems.find(({ path }) => path === real);
-	throw new Error(`testPlugin: ${real} is no plugin${problem === undefined ? "" : `: ${problem.error}`}`);
+	const repository = await listingAbove(real);
+	const roots = repository === undefined ? [rootAbove(real)] : [rootAbove(repository), repository, rootAbove(real)];
+	let problem: string | undefined;
+	for (const root of roots) {
+		const { plugins, problems } = await discoverPlugins([root], { kinds }, context);
+		const found = plugins.find((each) =>
+			each.layout === "directory" ? each.dir === real : Object.values(each.facets).includes(real),
+		);
+		if (found !== undefined) return { found, plugins };
+		problem ??= problems.find(({ path }) => path === real)?.error;
+	}
+	throw new Error(`testPlugin: ${real} is no plugin${problem === undefined ? "" : `: ${problem}`}`);
+}
+
+/**
+ * The nearest directory above `real` whose `package.json` lists plugins, if any; one that can't be read fails the test
+ * (discovery would report it).
+ */
+async function listingAbove(real: string): Promise<string | undefined> {
+	for (let dir = dirname(real); dir !== dirname(dir); dir = dirname(dir)) {
+		const listing = await pluginListing(dir);
+		if (listing.kind === "invalid") throw new Error(`testPlugin: ${dir}: ${listing.error}`);
+		if (listing.kind === "listed") return dir;
+	}
+	return undefined;
+}
+
+/** The root holding repository `dir`: its parent folder, or the one above a scope folder (`<root>/@scope/name`). */
+function rootAbove(dir: string): string {
+	const parent = dirname(dir);
+	return basename(parent).startsWith("@") ? dirname(parent) : parent;
 }
 
 /** Throws the failures of a load: a test of a plugin whose setup (or a stub's) failed has nothing to test. */

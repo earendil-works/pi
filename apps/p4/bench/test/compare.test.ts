@@ -6,14 +6,13 @@
 // metric twice fails; a metric gone from the head and a compare of nothing exit 2; a bench only the head has runs
 // alone; a metric a side left out in some rounds fails as incomplete; a row whose rounds disagree is rerun, then
 // inconclusive (exit 2); a row regressed in the planned rounds is rerun to confirm it through all the reruns: a dip in
-// one rerun does not end the confirmation, not confirmed it passes, left inconclusive it exits 2; `--against p3` runs
-// the base with `--app p3`; a second compare of the same head is refused, whatever its temporary directory; SIGTERM
-// stops the running bench's group, removes its directory with what the bench wrote there, frees the lock and reports
-// nothing; the exit's cleanups remove a run's directory when a process outside the run's group still holds its output;
-// a side directory in another project's git repository is prepared as itself; a result file that is not an object fails
-// its bench while the others run; on a checkout, an explicit `--head <checkout>/apps/p4` and the default head exclude
-// each other (with `--prepare` too, which builds nothing then), and so do an explicit base in the scratch and a ref's
-// base.
+// one rerun does not end the confirmation, not confirmed it passes, left inconclusive it exits 2; a second compare of
+// the same head is refused, whatever its temporary directory; SIGTERM stops the running bench's group, removes its
+// directory with what the bench wrote there, frees the lock and reports nothing; the exit's cleanups remove a run's
+// directory when a process outside the run's group still holds its output; a side directory in another project's git
+// repository is prepared as itself; a result file that is not an object fails its bench while the others run; on a
+// checkout, an explicit `--head <checkout>/apps/p4` and the default head exclude each other (with `--prepare` too,
+// which builds nothing then), and so do an explicit base in the scratch and a ref's base.
 
 import assert from "node:assert/strict";
 import { type ChildProcess, execFile, spawn } from "node:child_process";
@@ -308,30 +307,6 @@ describe("confirming a regression", () => {
 		const { code, out } = await compare("--base", base, "--head", head, "--quick");
 		assert.equal(code, 2, out);
 		assert.match(rowOf(out, "an operation"), /6 of 9 worse \| \*\*INCONCLUSIVE\*\* \|/, out);
-	});
-});
-
-describe("--against p3", () => {
-	it("runs the base side as the head's benches with --app p3", async () => {
-		const bench = recording([100]).replace(
-			'results.time("an operation", [values[count % values.length]]);',
-			'results.time("an operation", [process.argv.includes("p3") ? 100 : 150]);',
-		);
-		const head = await side("head", { recording: bench });
-		const { code, out } = await compare("--head", head, "--against", "p3", "--quick", "recording");
-		assert.equal(code, 1, out);
-		assert.match(out, /^base: p3 of .* \(--app p3\)$/m);
-		assert.match(
-			rowOf(out, "an operation"),
-			/\| 100 ms \(100 to 100\) \| 150 ms \(150 to 150\) \| \+50\.0 %, 9 of 9 worse \| \*\*REGRESSED\*\* \|/,
-		);
-	});
-
-	it("needs bench names", async () => {
-		const head = await side("head", { recording: recording([100]) });
-		const { code, out } = await compare("--head", head, "--against", "p3");
-		assert.equal(code, 1);
-		assert.match(out, /--against p3 names its benches/);
 	});
 });
 

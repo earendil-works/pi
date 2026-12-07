@@ -1,16 +1,18 @@
 // What the app switcher reaches, merged (`app-reach.tsx` fills it, one per Chord host): each place's reached
 // workspaces, in the roots' order, each workspace once, followed with `useSyncExternalStore`. Data only.
 
+import type { KindName, WorkspaceId } from "@earendil-works/p4/v1";
+
 /**
  * A workspace of an anchored app's root kind the reader reaches: its id, workspace kind and name, and where choosing it
  * opens, as workspace ids from Pi down: the root itself where the reader is present in it, else (an inert ancestor of a
  * reader root) that reader root, inside the app: Kim, a guest of one session below Coding, opens her session there.
  */
 export type ReachedRoot = {
-	readonly id: string;
-	readonly kind: string;
+	readonly workspace: WorkspaceId;
+	readonly kind: KindName;
 	readonly name: string;
-	readonly opens: readonly string[];
+	readonly opens: readonly WorkspaceId[];
 };
 
 /**
@@ -19,20 +21,20 @@ export type ReachedRoot = {
  * after the task that made it, and `merged` merges when asked (linear in the rows, not in the roots times the rows).
  */
 export class ReachStore {
-	readonly #byRoot = new Map<string, readonly ReachedRoot[]>();
+	readonly #byRoot = new Map<WorkspaceId, readonly ReachedRoot[]>();
 	readonly #listeners = new Set<() => void>();
 	#merged: readonly ReachedRoot[] = [];
 	#stale = false;
 	#telling = false;
 
 	/** Sets what `root` reaches now. */
-	set(root: string, reached: readonly ReachedRoot[]): void {
+	set(root: WorkspaceId, reached: readonly ReachedRoot[]): void {
 		this.#byRoot.set(root, reached);
 		this.#changed();
 	}
 
 	/** Forgets `root` (its place left the reader's places). */
-	delete(root: string): void {
+	delete(root: WorkspaceId): void {
 		if (this.#byRoot.delete(root)) this.#changed();
 	}
 
@@ -61,10 +63,10 @@ export class ReachStore {
 
 	/** Merges every root's list, each workspace once. */
 	#merge(): void {
-		const byId = new Map<string, ReachedRoot>();
+		const byWorkspace = new Map<WorkspaceId, ReachedRoot>();
 		for (const reached of this.#byRoot.values())
-			for (const row of reached) if (!byId.has(row.id)) byId.set(row.id, row);
-		this.#merged = [...byId.values()];
+			for (const row of reached) if (!byWorkspace.has(row.workspace)) byWorkspace.set(row.workspace, row);
+		this.#merged = [...byWorkspace.values()];
 		this.#stale = false;
 	}
 }

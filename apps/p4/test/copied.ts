@@ -1,17 +1,16 @@
-// A copy of this checkout's p4 (`apps/p4` without `dist`), or of p3 (`apps/p3`, the runner and apply benches' other
-// side), that a test or a bench edits, base files included, and runs as `p4 server` (`p3 server`; testing.md rule 9):
-// `<root>/apps/<app>` with `<root>/node_modules` a directory of links, `@earendil-works/<app>` to the copy and every
-// other entry to the repository's (linking the whole scope would resolve the app to the checkout, and an edit of the
-// copy would change nothing that runs). Removed by `remove`.
+// A copy of this checkout's p4 (`apps/p4` without `dist`) that a test or a bench edits, base files included, and runs
+// as `p4 server` (testing.md rule 12): `<root>/apps/p4` with `<root>/node_modules` a directory of links,
+// `@earendil-works/p4` to the copy and every other entry to the repository's (linking the whole scope would resolve p4
+// to the checkout, and an edit of the copy would change nothing that runs). Removed by `remove`.
 
 import { cp, mkdir, mkdtemp, readdir, realpath, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** A copy of an app: its `apps/<app>`, and Node's arguments that run its command from source. */
+/** A copy of p4: its `apps/p4`, and Node's arguments that run its command from source. */
 export type CopiedApp = {
-	/** The copy's `apps/<app>`. */
+	/** The copy's `apps/p4`. */
 	readonly app: string;
 	/** Node's arguments that run the copy's command (with `launch` of `support.ts`). */
 	readonly command: readonly string[];
@@ -25,12 +24,12 @@ const APPS = fileURLToPath(new URL("../..", import.meta.url));
 /** The repository's `node_modules`. */
 const MODULES = fileURLToPath(new URL("../../../node_modules/", import.meta.url));
 
-/** Copies the app `name` into a new temporary directory, with its package links. */
-export async function copyApp(name: "p4" | "p3"): Promise<CopiedApp> {
-	const root = await realpath(await mkdtemp(join(tmpdir(), `${name}-copy-`)));
+/** Copies p4 into a new temporary directory, with its package links. */
+export async function copyApp(): Promise<CopiedApp> {
+	const root = await realpath(await mkdtemp(join(tmpdir(), "p4-copy-")));
 	try {
-		const app = join(root, "apps", name);
-		const source = join(APPS, name);
+		const app = join(root, "apps", "p4");
+		const source = join(APPS, "p4");
 		// Its release build (`dist`) stays behind: the copy runs from source.
 		const dist = resolve(source, "dist");
 		await cp(source, app, { recursive: true, filter: (path) => resolve(path) !== dist });
@@ -41,7 +40,7 @@ export async function copyApp(name: "p4" | "p3"): Promise<CopiedApp> {
 			if (entry !== "@earendil-works") await symlink(join(MODULES, entry), join(modules, entry));
 		}
 		for (const entry of await readdir(join(MODULES, "@earendil-works"))) {
-			const target = entry === name ? app : await realpath(join(MODULES, "@earendil-works", entry));
+			const target = entry === "p4" ? app : await realpath(join(MODULES, "@earendil-works", entry));
 			await symlink(target, join(scope, entry));
 		}
 		await cp(join(APPS, "..", "package.json"), join(root, "package.json"));

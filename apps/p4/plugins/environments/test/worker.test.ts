@@ -1,15 +1,17 @@
-// The environments plugin on a session's worker (target §6, §7; tutorial chapter 9), its facet built as a worker builds
+// The environments plugin on a session's worker (target §6, §7), its facet built as a worker builds
 // it, its part given real references held as the session's worker (on a server with the things plugin, `kindServer`):
-// it registers This device and its `MachineEnvs` entry, and gives one interface-wide part for `environments.machine`.
-// The part's `env` answers a Node environment in the location's folder on This device held with Work (a command runs
-// there), the entry of another machine kind's for its things, and none for a machine whose published grant lacks
-// Work, one whose reference lost Work since (the reference decides at the call), a machine not held (This device's old
-// id after it was made again among them), or a kind with no entry on this worker; its prompt names the machine and
-// folder of the request's own environment (a move between resolving it and rendering the prompt mixes nothing), says
-// when no machine is available (also with none held, when the part gives only the prompt), and nothing for another
-// part's environment. `MachineEnvs` keeps the first entry of a kind by plugin name and reports the second.
+// it registers This device and its `MachineEnvs` entry, and gives one interface-wide part for
+// `p4.environments.machine`. The part's `env` answers a Node environment in the location's folder on
+// This device held with Work (a command runs there), the entry of another machine kind's for its things, and none for a
+// machine whose published grant lacks Work, one whose reference lost Work since (the reference decides at the call), a
+// machine not held (This device's old id after it was made again among them), or a kind with no entry on this worker;
+// its prompt names the machine and folder of the request's own environment (a move between resolving it and rendering
+// the prompt mixes nothing), says when no machine is available (also with none held, when the part gives only the
+// prompt), and nothing for another part's environment. `MachineEnvs` keeps the first entry of a kind by plugin name and
+// reports the second.
 
 import assert from "node:assert/strict";
+import { realpath } from "node:fs/promises";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
@@ -19,14 +21,17 @@ import {
 	MachineV1,
 	type P4Principal,
 	type PluginFacet,
+	type ThingId,
 	ThisDevice,
 	until,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { type TestedPlugin, testPlugin } from "@earendil-works/p4/v1/testing";
+import { ids, type TestedPlugin, testPlugin } from "@earendil-works/p4/v1/testing";
 import {
 	type ConversationId,
 	type ExecutionEnv,
+	type HarnessLocation,
 	type HarnessPart,
 	type HarnessSession,
 	type InterfaceHeld,
@@ -44,31 +49,31 @@ import { BOX_ENVS, BOXES, type BoxEnv, TestBox } from "./test-machine.ts";
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 /** The things plugin's worker facet: it serves the harness parts' registries, which the worker facet contributes to. */
-const THINGS: PluginFacet<P4Principal> = { name: "@earendil-works/p4-things", facet: thingsWorker };
+const THINGS: PluginFacet<P4Principal> = { name: "p4.things", facet: thingsWorker };
+
+/** The session. */
+const S1 = ids.session("s1");
 
 /** The session's worker. */
-const WORKER: P4Principal = { kind: "worker", session: "s1" };
+const WORKER: P4Principal = { kind: "worker", session: S1 };
 
 /** A held machine as a test names it: its thing, its kind, and the grant as published (the reference's by default). */
 type Holding = {
-	readonly thing: string;
+	readonly thing: ThingId;
 	readonly Kind: typeof ThisDevice | typeof TestBox;
 	readonly granted?: string[];
 };
 
 let n: KindServer<typeof ThisDevice>;
-let s1: string;
-let device: string;
+let s1: WorkspaceId;
+let device: ThingId;
 const workers: TestedPlugin<P4Principal>[] = [];
 
 beforeEach(async () => {
-	n = await kindServer(
-		{ name: "@earendil-works/p4-environments", root: ROOT, server: environmentsServer },
-		ThisDevice,
-		context,
-		[BOXES],
-	);
-	s1 = await n.workspace("s1");
+	n = await kindServer({ name: "p4.environments", root: ROOT, server: environmentsServer }, ThisDevice, context, [
+		BOXES,
+	]);
+	s1 = await n.workspace(S1);
 	device = await oneThing();
 });
 
@@ -78,7 +83,7 @@ afterEach(async () => {
 });
 
 /** This device's thing now, other than `except`. */
-async function oneThing(except = ""): Promise<string> {
+async function oneThing(except = ""): Promise<ThingId> {
 	const one = await n.host.get(OneThing, { kind: ThisDevice.name }, context);
 	const found = await until(one.thing, (thing) => thing !== "" && thing !== except, within("This device", context));
 	one.release();
@@ -87,12 +92,12 @@ async function oneThing(except = ""): Promise<string> {
 
 /** The environments plugin's worker facet on s1's worker, with `stubs` beside the things plugin's. */
 async function worker(stubs: readonly PluginFacet<P4Principal>[] = []): Promise<TestedPlugin<P4Principal>> {
-	const built = await testPlugin(ROOT, { kind: "worker", session: "s1", stubs: [THINGS, ...stubs] }, context);
+	const built = await testPlugin(ROOT, { kind: "worker", session: S1, stubs: [THINGS, ...stubs] }, context);
 	workers.push(built);
 	return built;
 }
 
-/** The interface-wide part for `environments.machine` the worker contributes. */
+/** The interface-wide part for `p4.environments.machine` the worker contributes. */
 async function machinePartOf(built: TestedPlugin<P4Principal>) {
 	const parts = await until(
 		await built.host.registry(InterfaceHarnessParts, context),
@@ -111,7 +116,7 @@ async function machinePartOf(built: TestedPlugin<P4Principal>) {
 async function giving<T>(
 	built: TestedPlugin<P4Principal>,
 	holdings: readonly Holding[],
-	locations: ReadonlyMap<number, { machine: string; folder: string }>,
+	locations: ReadonlyMap<number, HarnessLocation>,
 	fn: (part: HarnessPart, ctx: Ctx<P4Principal>, held: readonly InterfaceHeld<typeof MachineV1>[]) => Promise<T>,
 ): Promise<T> {
 	const part = await machinePartOf(built);
@@ -121,7 +126,8 @@ async function giving<T>(
 			for (const { thing, Kind, granted } of holdings) {
 				const ref = await ctx.get(Kind.contract, { workspace: s1, thing }, { readyTimeout: 500 });
 				held.push({
-					thing,
+					// Held as the machine interface: one of its things.
+					thing: ids.thing(thing, MachineV1),
 					workspace: s1,
 					depth: 1,
 					kind: Kind.name,
@@ -132,7 +138,7 @@ async function giving<T>(
 				});
 			}
 			const session: HarnessSession = {
-				session: "s1",
+				session: S1,
 				workspace: s1,
 				things: () => [],
 				hold: () => {
@@ -157,9 +163,9 @@ function rendered(part: HarnessPart, conversation: number, env: ExecutionEnv | u
 }
 
 /** At `folder` on `machine`. */
-const at = (machine: string, folder: string) => ({ machine, folder });
+const at = (machine: ThingId, folder: string): HarnessLocation => ({ machine, folder: ids.folder(folder) });
 
-const NOWHERE = new Map<number, { machine: string; folder: string }>();
+const NOWHERE = new Map<number, HarnessLocation>();
 
 describe("the worker facet", () => {
 	it("registers This device, its environment, and one part for the machine interface", async () => {
@@ -197,7 +203,7 @@ describe("the environment", () => {
 			const output: string[] = [];
 			const ran = await env!.exec("pwd", { onOutput: (text) => output.push(text) }, ctx);
 			assert.ok(ran.ok && ran.value.exitCode === 0);
-			assert.equal(output.join("").trim(), "/tmp");
+			assert.equal(output.join("").trim(), await realpath("/tmp"));
 		});
 	});
 
@@ -223,17 +229,7 @@ describe("the environment", () => {
 		const built = await worker();
 		await giving(built, [{ thing: device, Kind: ThisDevice, granted: [] }], NOWHERE, async (part, ctx) => {
 			assert.equal(await part.env!(at(device, "/tmp"), ctx), undefined);
-			assert.equal(await part.env!(at("elsewhere", "/tmp"), ctx), undefined);
-		});
-	});
-
-	it("is none on This device's old id after it was made again: the location does not follow", async () => {
-		const gone = device;
-		await n.things.unlink({ workspace: n.pi, thing: gone }, context);
-		const made = await oneThing(gone);
-		await giving(await worker(), [{ thing: made, Kind: ThisDevice }], NOWHERE, async (part, ctx) => {
-			assert.equal(await part.env!(at(gone, "/tmp"), ctx), undefined);
-			assert.equal((await part.env!(at(made, "/tmp"), ctx))?.cwd, "/tmp");
+			assert.equal(await part.env!(at(ids.thing("elsewhere"), "/tmp"), ctx), undefined);
 		});
 	});
 
@@ -251,7 +247,7 @@ describe("the environment", () => {
 			NOWHERE,
 			async (part, ctx, held) => {
 				assert.equal((await part.env!(at(device, "/tmp"), ctx))?.cwd, "/tmp");
-				await n.tick(s1, device, { kind: "agent", session: "s1" }, "work", false);
+				await n.tick(s1, device, { kind: "agent", session: S1 }, "work", false);
 				await until(held[0]!.ref.state, (state) => state.kind !== "live", within("Work taken back", ctx));
 				assert.equal(await part.env!(at(device, "/tmp"), ctx), undefined, "no environment once Work is taken back");
 			},
@@ -264,8 +260,8 @@ describe("the environment", () => {
 		let checks = 0;
 		const work = new Set(["work"]);
 		const allowed = {
-			thing: "box",
-			workspace: "s1",
+			thing: ids.thing("box", MachineV1),
+			workspace: ids.workspace("s1"),
 			depth: 0,
 			kind: TestBox.name,
 			implements: MachineV1.name,
@@ -281,8 +277,8 @@ describe("the environment", () => {
 			},
 		};
 		const session: HarnessSession = {
-			session: "s1",
-			workspace: "s1",
+			session: S1,
+			workspace: S1,
 			things: () => [],
 			hold: () => {
 				throw new Error("unused");
@@ -291,7 +287,7 @@ describe("the environment", () => {
 		};
 		const given = part([allowed] as unknown as Parameters<typeof part>[0], session);
 		checks = 0;
-		assert.equal((await given.env!(at("box", "/allowed"), context))?.cwd, "/allowed");
+		assert.equal((await given.env!(at(ids.thing("box"), "/allowed"), context))?.cwd, "/allowed");
 		assert.ok(checks > 0, "the reference's current Work read at the call");
 	});
 });

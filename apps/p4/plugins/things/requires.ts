@@ -10,7 +10,7 @@
 // the make `forbidden` (`modelNotOffered`) unless its model provider is listed and offers the model; its thinking level
 // is not checked (the harness clamps it at use).
 
-import { type Context, forbidden, type ModelChoice } from "@earendil-works/p4/v1";
+import { type Context, forbidden, type ModelChoice, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { Asks } from "./access-rules.ts";
 import { THE_AGENTS } from "./callers.ts";
 import type { Caller } from "./contract.ts";
@@ -24,18 +24,18 @@ import { messages } from "./messages.ts";
 export type Requirement =
 	| {
 			readonly kind: "answer";
-			readonly workspace: string;
-			readonly thing: string;
+			readonly workspace: WorkspaceId;
+			readonly thing: ThingId;
 			readonly caller: Caller | "agents";
 			readonly tick?: string;
 	  }
-	| { readonly kind: "model"; readonly workspace: string; readonly model: ModelChoice };
+	| { readonly kind: "model"; readonly workspace: WorkspaceId; readonly model: ModelChoice };
 
 /** An `answer` requirement. */
 type AnswerRequirement = Extract<Requirement, { readonly kind: "answer" }>;
 
 /** Whether a new session's agents in `workspace` are offered `model` now (as the server; it waits for the list). */
-export type ModelOffered = (workspace: string, model: ModelChoice, context: Context) => Promise<boolean>;
+export type ModelOffered = (workspace: WorkspaceId, model: ModelChoice, context: Context) => Promise<boolean>;
 
 /**
  * Throws (`forbidden`, `requirementLost`) at the first of `requires` that doesn't hold in `asks` (the commit's

@@ -51,8 +51,8 @@ export function crumbPath(crumbs: Crumbs, at: number): string | undefined {
 	const prefix = crumbs.path.slice(0, at + 1);
 	const { app } = crumbs;
 	return targetPath(
-		prefix.map(({ id }) => id),
-		{ kind: "workspace", workspace: row.id },
+		prefix.map(({ workspace }) => workspace),
+		{ kind: "workspace", workspace: row.workspace },
 		app !== undefined && keepsApp(app, prefix) ? { kind: "app", app: app.app } : NONE,
 	);
 }
@@ -68,13 +68,13 @@ export function Breadcrumb({ crumbs }: { readonly crumbs: Crumbs }) {
 			{crumbs.path.map((row, index) => {
 				const path = crumbPath(crumbs, index);
 				return (
-					<Fragment key={row.id}>
+					<Fragment key={row.workspace}>
 						{index > 0 ? <ChevronRightIcon aria-hidden="true" className={styles.chevron} /> : null}
 						{path === undefined ? (
 							<span
 								aria-current={index === last ? "page" : undefined}
 								className={styles.inert}
-								data-crumb-inert={row.id}
+								data-crumb-inert={row.workspace}
 							>
 								{row.name}
 							</span>
@@ -82,7 +82,7 @@ export function Breadcrumb({ crumbs }: { readonly crumbs: Crumbs }) {
 							<Button
 								aria-current={index === last ? "page" : undefined}
 								className={styles.crumb}
-								data-crumb={row.id}
+								data-crumb={row.workspace}
 								density="compact"
 								hierarchy="tertiary"
 								onClick={() => navigate(path)}

@@ -5,10 +5,14 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { type ReachedRoot, ReachStore } from "../reach-store.ts";
 
-/** One reached workspace `id`, reached from reader root `id`. */
-const row = (id: string): ReachedRoot => ({ id, kind: "app.root", name: id, opens: [id] });
+/** One reached workspace `name`, reached from reader root `name`. */
+const row = (name: string): ReachedRoot => {
+	const workspace = ids.workspace(name);
+	return { workspace, kind: ids.kind("app.root"), name, opens: [workspace] };
+};
 
 /** Waits until the store's listeners have been told. */
 const told = () => new Promise<void>((resolve) => queueMicrotask(resolve));
@@ -33,7 +37,7 @@ describe("the merged reach", () => {
 				tellings++;
 				store.merged();
 			});
-			for (let i = 0; i < roots; i++) store.set(String(i), counted([row(String(i))], visits));
+			for (let i = 0; i < roots; i++) store.set(ids.workspace(String(i)), counted([row(String(i))], visits));
 			await told();
 			assert.equal(store.merged().length, roots);
 			assert.equal(visits.count, roots, `${roots} roots`);
@@ -43,18 +47,18 @@ describe("the merged reach", () => {
 
 	it("keeps each workspace once in the roots' order, the same array until a change, and forgets a root", async () => {
 		const store = new ReachStore();
-		store.set("r1", [row("a"), row("b")]);
-		store.set("r2", [row("b"), row("c")]);
+		store.set(ids.workspace("r1"), [row("a"), row("b")]);
+		store.set(ids.workspace("r2"), [row("b"), row("c")]);
 		const merged = store.merged();
 		assert.deepEqual(
-			merged.map(({ id }) => id),
+			merged.map(({ workspace }) => workspace),
 			["a", "b", "c"],
 		);
 		assert.equal(store.merged(), merged);
-		store.delete("r1");
+		store.delete(ids.workspace("r1"));
 		await told();
 		assert.deepEqual(
-			store.merged().map(({ id }) => id),
+			store.merged().map(({ workspace }) => workspace),
 			["b", "c"],
 		);
 	});

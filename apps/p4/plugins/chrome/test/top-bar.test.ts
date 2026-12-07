@@ -30,7 +30,7 @@ describe("the desktop's bar", { skip: BROWSER_SKIP }, () => {
 		await chromePage("anna", async (page, { pi, A }, writes) => {
 			const name = "Work".repeat(46);
 			await writes.rename(A, name);
-			await page.open(`/w/${pi}/${A}?view=test-app.wide`);
+			await page.open(`/w/${pi}/${A}?view=p4-test-app.wide`);
 			await page.browser.wait(`document.querySelector("[data-switcher]")?.textContent === ${JSON.stringify(name)}`);
 			const sizes = await page.browser.evaluate<{
 				switcherEnd: number;
@@ -67,7 +67,7 @@ describe("the desktop's bar", { skip: BROWSER_SKIP }, () => {
 						await writes.rename(A, name("App"));
 						await writes.rename(N, name("Nested"));
 						await writes.rename(M, name("Inner"));
-						await page.open(`/w/${pi}/${A}/${N}/${M}?view=test-app.wide`);
+						await page.open(`/w/${pi}/${A}/${N}/${M}?view=p4-test-app.wide`);
 						await page.browser.wait(`document.querySelectorAll("[data-crumbs] [data-crumb]").length === 3`);
 						await page.browser.wait(`document.querySelector("[data-view-menu]") !== null`);
 						const parts = await page.browser.evaluate<Record<string, number>>(`(() => {
@@ -121,7 +121,7 @@ describe("the desktop's bar", { skip: BROWSER_SKIP }, () => {
 			await chromePage(
 				"anna",
 				async (page, { pi, A }) => {
-					for (const path of ["/me", `/w/${pi}/${A}?app=test-app.app`]) {
+					for (const path of ["/me", `/w/${pi}/${A}?app=p4-test-app.app`]) {
 						await page.open(path);
 						await page.browser.wait(`document.querySelector("[data-account-menu]") !== null`);
 						const gap = await page.browser.evaluate<number>(`(() => {

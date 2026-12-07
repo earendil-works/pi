@@ -15,26 +15,27 @@ import {
 	type Contract,
 	evolve,
 	type Followed,
+	type KindName,
 	lit,
-	local,
 	type MessageData,
 	type Method,
 	method,
 	obj,
-	remote,
+	type Remote,
 	type Schema,
 	Server,
 	str,
+	type ThingRemoteContract,
+	type ThingRemoteInput,
 	type TickInfo,
 	type TickName,
 	tickMapping,
 	ticksOf,
 } from "@earendil-works/p4/v1";
-import { THING_PARAMS, ThingAdmission, type TickFor } from "./contract.ts";
+import { NO_KIND, THING_PARAMS, ThingAdmission, type TickFor } from "./contract.ts";
 import {
 	type ChordTicks,
 	checkDefaults,
-	checkName,
 	checkTicks,
 	chordTicks,
 	type DefaultTicks,
@@ -50,9 +51,10 @@ import {
 	type States,
 	type VersionOfContract,
 } from "./declaration.ts";
+import { thingsPlugin } from "./plugin.ts";
 
 /** An interface's identity: its name, version and fingerprint (its contract's with whom each tick is for). */
-export type InterfaceIdentity = { readonly name: string; readonly version: number; readonly fingerprint: string };
+export type InterfaceIdentity = { readonly name: KindName; readonly version: number; readonly fingerprint: string };
 
 /** A tick of an interface version as kinds merge it: its label, whom it is for, and what it gives. */
 export type InterfaceTick = { readonly label: MessageData; readonly for: TickFor; readonly gives: readonly string[] };
@@ -140,8 +142,8 @@ export type InterfaceStep = {
  */
 export type ThingInterface<C extends Contract = Contract> = {
 	/** What it is, beside a kind where a helper takes either (`thingHarness`). */
-	readonly of: "interface";
-	readonly name: string;
+	readonly kind: "interface";
+	readonly name: KindName;
 	readonly version: number;
 	readonly identity: InterfaceIdentity;
 	readonly contract: C;
@@ -164,7 +166,7 @@ export type InterfaceContract<
 	M extends Methods,
 	E extends Events,
 	T extends ChordTicks,
-> = ReturnType<typeof remote<N, typeof THING_PARAMS, V, S & NameState, M, E, T, typeof ThingAdmission>>;
+> = ThingRemoteContract<N, V, S & NameState, M, E, T>;
 
 /** `remote`'s checked input for an interface of these members (the types read `gives` exactly). */
 type InterfaceInput<
@@ -174,7 +176,7 @@ type InterfaceInput<
 	M extends Methods,
 	E extends Events,
 	T extends ChordTicks,
-> = Parameters<typeof remote<N, typeof THING_PARAMS, V, S, M, E, T, typeof ThingAdmission>>[1];
+> = ThingRemoteInput<N, V, S, M, E, T>;
 
 /** An interface's declaration: its members, its ticks `T` (each with its label and audience), their default ticks. */
 export type InterfaceDeclaration<
@@ -196,10 +198,11 @@ export type InterfaceDeclaration<
 };
 
 /**
- * Declares interface `name` (`<plugin>.<name>`): its members (`state`, `methods`, `events`; `name` is on every
- * reference and may not be declared), its `ticks` (each a label, whom it is for, what it gives), and the default ticks
- * of its ticks, which every kind implementing it starts with. Keyed, `queries` and ordered members are refused: they
- * exist only in local contracts, and a kind's contract is remote.
+ * Declares interface `name` (`<plugin>.<name>`, made by `plugin(...).interface` with Chord's `remote`, which `/v1`
+ * doesn't export): its members (`state`, `methods`, `events`; `name` is on every reference and may not be declared),
+ * its `ticks` (each a label, whom it is for, what it gives), and the default ticks of its ticks, which every kind
+ * implementing it starts with. Keyed, `queries` and ordered members are refused: they exist only in local contracts,
+ * and a kind's contract is remote.
  */
 export function defineInterface<
 	const N extends string,
@@ -208,8 +211,11 @@ export function defineInterface<
 	const S extends States = Record<never, never>,
 	const M extends Methods = Record<never, never>,
 	const E extends Events = Record<never, never>,
->(name: N, declaration: InterfaceDeclaration<N, V, S, M, E, T>): ThingInterface<InterfaceContract<N, V, S, M, E, T>> {
-	checkName(name, "an interface's name");
+>(
+	name: N,
+	declaration: InterfaceDeclaration<N, V, S, M, E, T>,
+	remote: Remote,
+): ThingInterface<InterfaceContract<N, V, S, M, E, T>> {
 	// Declaration policy JavaScript callers can skip (the types refuse it): `name` is the things layer's.
 	if (Object.hasOwn(declaration.state ?? {}, "name"))
 		throw new Error(`${name}: "name" is on every reference, not declared`);
@@ -358,15 +364,17 @@ function interfaceOf<C extends Contract>(
 	data: InterfaceData,
 	step: InterfaceStep | undefined,
 ): ThingInterface<C> {
-	const what = `${contract.name} v${contract.version}`;
+	// An interface's name is made here, from its contract's.
+	const name = contract.name as KindName;
+	const what = `${name} v${contract.version}`;
 	const tickFor = (tick: string) => (Object.hasOwn(data.ticks, tick) ? data.ticks[tick]!.for : undefined);
 	checkTicks(what, ticksOf(contract), tickFor);
 	checkDefaults(what, data.defaultTicks, tickFor);
 	return {
-		of: "interface",
-		name: contract.name,
+		kind: "interface",
+		name,
 		version: contract.version,
-		identity: { name: contract.name, version: contract.version, fingerprint: identityFingerprint(contract, data) },
+		identity: { name, version: contract.version, fingerprint: identityFingerprint(contract, data) },
 		contract,
 		data,
 		step,
@@ -381,7 +389,7 @@ function interfaceOf<C extends Contract>(
  */
 function identityFingerprint(contract: Contract, data: InterfaceData): string {
 	const audiences = Object.fromEntries(Object.entries(data.ticks).map(([tick, { for: of }]) => [tick, lit(of)]));
-	return local("things.interface-identity", {
+	return thingsPlugin.local("interface-identity", {
 		version: 1,
 		params: {},
 		members: { contract: lit(contract.fingerprint), audiences: obj(audiences) },
@@ -664,7 +672,7 @@ export function contradicts(face: InterfaceIdentity, history: readonly Interface
 
 /** The interfaces' owners as registered, by name, each with its history (the `ThingInterfaces` registry's value). */
 export type OwnerHistories = ReadonlyMap<
-	string,
+	KindName,
 	{ readonly value: { readonly versions: readonly InterfaceIdentity[] } }
 >;
 
@@ -673,9 +681,9 @@ export type OwnerHistories = ReadonlyMap<
  * name, or `""` for none and for a copy its installed owner declares otherwise. The one answer the kinds' view, the
  * answers and the interface's Make offers give.
  */
-export function implementedName(face: ThingInterface | undefined, owners: OwnerHistories): string {
-	if (face === undefined) return "";
-	return contradicts(face.identity, owners.get(face.name)?.value.versions) ? "" : face.name;
+export function implementedName(face: ThingInterface | undefined, owners: OwnerHistories): KindName {
+	if (face === undefined) return NO_KIND;
+	return contradicts(face.identity, owners.get(face.name)?.value.versions) ? NO_KIND : face.name;
 }
 
 /** The names `data` declares: its members and its ticks (a kind implementing it reuses none of them). */

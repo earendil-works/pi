@@ -1,42 +1,33 @@
 /**
- * What the model reads about code mode, copied from the coding agent's code mode: the tool's fixed description (the
- * script environment and its globals), and the `codemode` prompt section, which lists the tools scripts can call as
- * TypeScript declarations, grouped by the namespaces their extensions declare and limited to a token budget. Tools
- * that do not fit, and deferred tools, are found with `searchTools()`. Every selected extension's namespace is listed
- * (with its description) whether or not it has tools yet, so the section stays the same when an extension's deferred
- * tools come and go (an MCP server connecting); the tool's description never changes.
+ * What the model reads about code mode: the tool's fixed description (the script environment and `api()`, which looks
+ * up APIs), and the `codemode` prompt section, which says what the tools the model is offered resolve to in scripts
+ * and lists the namespaces of the other tools scripts can call, one line each, and the names of the other tools, with
+ * declarations only within a token budget (none by default). Every
+ * selected extension's namespace is listed whether or not it has tools yet, so the section stays the same when an
+ * extension's deferred tools come and go (an MCP server connecting); the tool's description never changes.
  */
 import type { CodemodeJsonSchema } from "@earendil-works/pi-codemode";
-import { renderToolSample, toCodemodeIdentifier } from "@earendil-works/pi-codemode/declarations";
-import type { Extension, ToolNamespace, ToolRegistration } from "../harness/types.ts";
-import { MODELS_DESCRIPTION } from "./models.ts";
+import { renderToolSample } from "@earendil-works/pi-codemode/declarations";
+import {
+	CODEMODE_DESCRIPTION,
+	type DiscoveryCatalog,
+	offeredToolsLine,
+	codemodeSection as renderCodemodeSection,
+} from "@earendil-works/pi-codemode/discovery";
+import type { Agent, Extension, ToolNamespace, ToolRegistration } from "../harness/types.ts";
+import { CODEMODE_INTERNAL_PREFIX, MODELS_DESCRIPTION } from "./models.ts";
 
-/** Default token budget of the tool declarations in the `codemode` section, as in the coding agent. */
-export const DEFAULT_CODEMODE_INLINE_BUDGET = 3000;
-/** Characters per token when estimating the cost of a tool section. */
-const CHARS_PER_TOKEN = 4;
+/**
+ * Default token budget of the tool declarations in the `codemode` section: none, so the section lists namespaces and
+ * tool names, and scripts look up APIs with `api()`.
+ */
+export const DEFAULT_CODEMODE_INLINE_BUDGET = 0;
 
 const TEXT_OUTPUT_SCHEMA: CodemodeJsonSchema = { type: "string" };
 
-const DESCRIPTION_INTRO = `Run JavaScript that calls other tools. The input is raw JavaScript (not JSON, no code fence), run as an async function body in a QuickJS sandbox: top-level \`await\` and \`return\` work. No Node, file system, network, or timers.
-- \`await tools.<name>({ ...args })\` resolves to a string, or an object if the tool's declaration says so, and rejects with an Error on failure. A tool whose declaration returns an object resolves on failure too when it returned that object; check its fields. Calls still running when the script ends are cancelled.
-- The script survives a restart: it resumes where it was, without running finished calls again.
-- Optional first line: \`// @options: {"max_output_tokens": 10000, "timeout_ms": 60000}\``;
-
 /** The code mode tool's description: the script environment and its globals, the same for every conversation. */
 export function codemodeDescription(models: boolean): string {
-	const globals = [
-		"Globals:",
-		"- `text(value)`, `image(dataUrlOrImageBlock)`, `console.log(...)`, and top-level `return` add output; `exit()` ends the script. With several text items, each starts with a `==> text N/M <==` line, and `console` lines follow the other output in one `<console_output>` block. `image()` also saves the image to a temp file and the result names its path.",
-		"- `store(key, value)` and `load(key)` keep JSON values across codemode calls.",
-		"- `ALL_TOOLS`, `await searchTools(query, { limit?, namespace? })`, `await describeTool(name)`, `await describeNamespace(name)`: find tools the `codemode` section does not list.",
-	];
-	return [
-		DESCRIPTION_INTRO,
-		globals.join("\n"),
-		...(models ? [MODELS_DESCRIPTION] : []),
-		"The `codemode` section of the system prompt lists the tools scripts can call, by namespace, as far as space allows.",
-	].join("\n\n");
+	return models ? `${CODEMODE_DESCRIPTION}\n\n${MODELS_DESCRIPTION}` : CODEMODE_DESCRIPTION;
 }
 
 /** What a script sees of a tool: its declaration. Tools without an output schema resolve to their text output. */
@@ -57,6 +48,21 @@ export function declarationOf(tool: ToolRegistration): {
 /** `toolSample` of a tool: its description and TypeScript declaration. */
 export function sampleOf(tool: ToolRegistration): string {
 	return renderToolSample(declarationOf(tool));
+}
+
+/**
+ * What `api()` and the other discovery globals answer from for `agent`: the tools its scripts can call, each in its
+ * extension's namespace, and the namespaces its extensions declare. A subagent tool can hand a child
+ * `discover(discoveryCatalog(agent), "api", namespaces)` so it starts with the APIs its task needs.
+ */
+export function discoveryCatalog(agent: Agent): DiscoveryCatalog {
+	const namespaces = namespacesOf(agent.extensions);
+	return {
+		tools: agent.callable
+			.filter((tool) => !tool.name.startsWith(CODEMODE_INTERNAL_PREFIX))
+			.map((tool) => ({ ...declarationOf(tool), namespace: namespaces.get(tool.name)?.name })),
+		namespaces: declaredNamespaces(agent.extensions),
+	};
 }
 
 /**
@@ -83,71 +89,30 @@ export function declaredNamespaces(extensions: readonly Extension[]): readonly T
 	return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** `### \`id\` (\`raw name\`)` followed by the tool's description and declaration. */
-function renderToolSection(tool: ToolRegistration): string {
-	const id = toCodemodeIdentifier(tool.name);
-	const heading = id === tool.name ? `### \`${id}\`` : `### \`${id}\` (\`${tool.name}\`)`;
-	return `${heading}\n${sampleOf(tool).trim()}`;
-}
-
-type CatalogEntry = { name: string; section: string; cost: number };
-type CatalogGroup = { namespace: ToolNamespace | undefined; entries: CatalogEntry[] };
-
 /**
- * Pick the tool sections that fit the budget: in each round every group (tools without a namespace first, then
- * namespaces by name) places its cheapest remaining tool; a group whose next tool does not fit drops out while the
- * others continue. Every namespace is represented before any namespace is complete.
- */
-function selectCatalog(groups: readonly CatalogGroup[], budget: number): Set<string> {
-	const queues = groups.map((group) => [...group.entries].sort((a, b) => a.cost - b.cost));
-	const shown = new Set<string>();
-	let remaining = budget;
-	let active = queues.filter((queue) => queue.length > 0);
-	while (active.length > 0) {
-		active = active.filter((queue) => {
-			const next = queue[0]!;
-			if (next.cost > remaining) return false;
-			remaining -= next.cost;
-			shown.add(next.name);
-			queue.shift();
-			return queue.length > 0;
-		});
-	}
-	return shown;
-}
-
-/**
- * The `codemode` section: the tools scripts can call (ungrouped ones first), then every namespace the selected
- * `extensions` declare, by name, as `## <name>` and its description, each followed by its tools' declarations as far as
- * the budget allows. Headers carry no counts, so the text changes only with the declared tools. `undefined` without
- * callable tools and namespaces.
+ * The `codemode` section: what the `offered` tools (offered to the model, callable by scripts too) resolve to in
+ * scripts when that is not their text, which their declarations do not say (see `offeredToolsLine` of pi-codemode);
+ * then the names of the `tools` scripts can call that have no namespace, then every namespace the selected
+ * `extensions` declare, by name, one line each with its description, and tool declarations as far as `budget` allows
+ * (see `codemodeSection` of pi-codemode). The text changes only with the namespaces and the tools. `undefined`
+ * without any of them.
  */
 export function codemodeSection(
 	tools: readonly ToolRegistration[],
 	extensions: readonly Extension[],
 	budget: number,
+	offered: readonly ToolRegistration[] = [],
 ): string | undefined {
-	const namespaces = declaredNamespaces(extensions);
-	if (tools.length === 0 && namespaces.length === 0) return undefined;
-	const toolNamespaces = namespacesOf(extensions);
-	const ungrouped: CatalogGroup = { namespace: undefined, entries: [] };
-	const groups = new Map<string, CatalogGroup>(
-		namespaces.map((namespace) => [namespace.name, { namespace, entries: [] }]),
-	);
-	for (const tool of tools) {
-		const namespace = toolNamespaces.get(tool.name);
-		const group = namespace === undefined ? ungrouped : groups.get(namespace.name)!;
-		const section = renderToolSection(tool);
-		group.entries.push({ name: tool.name, section, cost: Math.ceil(section.length / CHARS_PER_TOKEN) });
-	}
-	const ordered = [ungrouped, ...groups.values()];
-	const shown = selectCatalog(ordered, budget);
-
-	const toolSections = ["Tools scripts can call (`await tools.<name>(args)`):"];
-	if (shown.size < tools.length) toolSections.push("Some tools are not listed: find them with `searchTools()`.");
-	for (const { namespace, entries } of ordered) {
-		if (namespace !== undefined) toolSections.push(`## ${namespace.name}\n${namespace.description.trim()}`);
-		for (const entry of entries) if (shown.has(entry.name)) toolSections.push(entry.section);
-	}
-	return toolSections.join("\n\n");
+	const namespaces = namespacesOf(extensions);
+	const parts = [
+		offeredToolsLine(offered.map(declarationOf)),
+		renderCodemodeSection(
+			{
+				tools: tools.map((tool) => ({ ...declarationOf(tool), namespace: namespaces.get(tool.name)?.name })),
+				namespaces: declaredNamespaces(extensions),
+			},
+			budget,
+		),
+	].filter((part) => part !== undefined);
+	return parts.length === 0 ? undefined : parts.join("\n");
 }

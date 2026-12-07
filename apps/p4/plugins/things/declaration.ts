@@ -1,5 +1,5 @@
 // The declaration policy kinds, interfaces and workspace kinds share (target §3, §7, §8): what Chord can't know of a
-// tick or a name, checked at declaration (a name without `/` or `@`, every tick labelled, none giving `name`, a tick
+// tick, checked at declaration (a tick's name without `/` or `@`, every tick labelled, none giving `name`, a tick
 // giving only ticks its audience covers, default ticks for their party), the tick map Chord takes, and the types the
 // declarations and their next versions are written in (members, Chord's ticks, `name` on every reference, Chord's
 // `evolve` edits). Data only: kinds' and interfaces' contract files import it, on every host.
@@ -27,8 +27,8 @@ export type DefaultTicks<T extends string = string> = {
 	readonly guests?: readonly T[];
 };
 
-/** Refuses a name with a `/` (Make ticks read `@make:<kind>`) or the reserved `@`. */
-export function checkName(name: string, what: string): void {
+/** Refuses a tick's name with a `/` or the reserved `@` (Make ticks are `@make:<kind>`). */
+function checkTickName(name: string, what: string): void {
 	if (name.includes("/") || name.includes(RESERVED)) throw new Error(`${what} "${name}" may hold no "/" or "@"`);
 }
 
@@ -49,7 +49,7 @@ export function checkTicks(
 	forOf: (tick: string) => TickFor | undefined,
 ): void {
 	for (const { name, label, gives } of ticks) {
-		checkName(name, `${what}: a tick's name`);
+		checkTickName(name, `${what}: a tick's name`);
 		if (label === undefined) throw new Error(`${what}.ticks.${name}: a tick needs a label`);
 		if (gives.includes("name"))
 			throw new Error(`${what}.ticks.${name}: "name" is on every reference, no tick gives it`);

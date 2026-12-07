@@ -1,7 +1,7 @@
 // Single-file plugins (slice 12 §4, decision "Single-file plugins"). A file at a root's top named
 // `<name>.<kind>.ts(x)` is a facet of the plugin `<name>`; files with one first name are one plugin. It has no
 // `package.json`, so no dependencies: it imports the app's API only, defines its contracts inline, serves objects and
-// contributes to registries. When it needs more, it becomes a directory with the same name, which a reload treats as
+// contributes to registries. When it needs more, it becomes a folder of the same name, which a reload treats as
 // the same plugin. Here (`plugins/`): `hello` (a server and a web file), `clock`, and `bad`, which imports another file
 // and is refused; then `hello` becomes a directory with a helper file: the watcher marks the root, a build and a
 // reload change the plugin `hello` in place.
@@ -57,9 +57,9 @@ const Clock = local("example.clock", { version: 1, params: {}, members: { text: 
 const hello = await host.get(Hello, {}, context);
 console.log("2. hello:", hello.text.value, "| clock:", (await host.get(Clock, {}, context)).text.value);
 
-// 2. `hello` needs a second file: it becomes the directory `hello/` (a package.json named `hello`), its files removed.
+// 2. `hello` needs a second file: it becomes the folder `hello/` (a plugin named by its folder; no package.json needed
+//    while it has no dependencies), its files removed.
 await mkdir(join(root, "hello"));
-await writeFile(join(root, "hello", "package.json"), JSON.stringify({ name: "hello", type: "module" }));
 await writeFile(join(root, "hello", "greeting.ts"), 'export const greeting = "hello from a directory";\n');
 await writeFile(
 	join(root, "hello", "server.ts"),

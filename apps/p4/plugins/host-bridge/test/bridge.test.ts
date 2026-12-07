@@ -1,8 +1,7 @@
 // The bridge's wire format (`bridge.ts`, ERNDL-1474), beyond the conformance cases every host runs
 // (`fixture.test.ts`): the values pass as a host sends them, a link base among them or not, and are refused with a
 // version of their own, a length no window has, a wrong type, a field more or missing, an empty region id, too many
-// regions, a link base empty or too long, or as `null`; whether a value says this bridge's version, whatever else it
-// holds; a host's reading of a page `hello` in another version names that version, and a report says why. Region ids
+// regions, a link base empty or too long, or as `null`; a host's reading of a page `hello` in another version names that version, and a report says why. Region ids
 // are unique within one `hello` or `values` (a repeated one reported). A route's key and title count code points where
 // they are used, as the schema counts them: the longest key the schema takes is a route of the page's own, and a title
 // is cut at a code point's boundary, never between a surrogate pair's halves.
@@ -10,16 +9,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { checkValue } from "@earendil-works/p4/v1";
-import {
-	codePointsPrefix,
-	inThisVersion,
-	isRouteKey,
-	readHostMessage,
-	readPageMessage,
-	TITLE_MAX,
-	Values,
-	VERSION,
-} from "../bridge.ts";
+import { codePointsPrefix, isRouteKey, readHostMessage, readPageMessage, TITLE_MAX, Values } from "../bridge.ts";
+import { VERSION } from "../wire.ts";
 
 /** Values as the macOS app sends them for a 1100 px wide window. */
 const VALUES = {
@@ -54,14 +45,6 @@ describe("the values", () => {
 });
 
 describe("the version", () => {
-	it("is this bridge's, or not, whatever else a value holds", () => {
-		assert.equal(inThisVersion({ version: VERSION }), true);
-		assert.equal(inThisVersion({ version: VERSION, anything: [] }), true);
-		for (const value of [{ version: VERSION + 1 }, { version: String(VERSION) }, {}, null, VERSION, "1", undefined]) {
-			assert.equal(inThisVersion(value), false, JSON.stringify(value));
-		}
-	});
-
 	it("of a page hello in another version is what a host reads, and a report says why", () => {
 		assert.deepEqual(readPageMessage({ kind: "hello", version: 3 }), { kind: "foreign", version: 3 });
 		assert.deepEqual(readPageMessage({ kind: "hello", version: 1.5 }), { kind: "ignore" });

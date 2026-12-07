@@ -1,12 +1,19 @@
 // A model provider's Settings part (each built-in kind's, in the generic Settings view): its provider, whether it is
 // signed in, its account's models (with a search field when the list is long), and, with Manage, Sign in again: the
-// sign-in form in a sheet, its finished attempt handed to `signInAgain`. Readers without Manage see the same without
-// the button.
+// sign-in form in a sheet, its finished attempt handed to `signInAgain`. Readers without Manage, and every reader where
+// the part is shown read-only, see the same without the button.
 
 import { Button, KeyValue, List, Search, Stack, Text } from "@earendil-works/elanor-react";
-import { SheetFrame, type ThingViewProps, useAction, useMessages, useSheet, useWatch } from "@earendil-works/p4/v1/web";
+import {
+	SheetFrame,
+	type ThingSettingsProps,
+	useAction,
+	useMessages,
+	useSheet,
+	useWatch,
+} from "@earendil-works/p4/v1/web";
 import { type ComponentType, useState } from "react";
-import type { BuiltInModelProvider, ModelInfo } from "./contract.ts";
+import type { BuiltInModelProvider, FlowName, ModelInfo } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./model-provider-settings.module.css";
 import { filteredModels } from "./search.ts";
@@ -19,9 +26,9 @@ const SEARCH_FROM = 12;
 const SIGN_IN_SHEET = "sign-in-again";
 
 /** The Settings part of the model provider kind whose flow is `flow` (its kind's name). */
-export function modelProviderSettings(flow: string): ComponentType<ThingViewProps<BuiltInModelProvider>> {
-	return function Settings({ ref }) {
-		return <ModelProviderSettings flow={flow} ref={ref} />;
+export function modelProviderSettings(flow: FlowName): ComponentType<ThingSettingsProps<BuiltInModelProvider>> {
+	return function Settings({ ref, readOnly }) {
+		return <ModelProviderSettings flow={flow} readOnly={readOnly} ref={ref} />;
 	};
 }
 
@@ -29,15 +36,17 @@ export function modelProviderSettings(flow: string): ComponentType<ThingViewProp
 function ModelProviderSettings({
 	flow,
 	ref,
+	readOnly,
 }: {
-	readonly flow: string;
-	readonly ref: ThingViewProps<BuiltInModelProvider>["ref"];
+	readonly flow: FlowName;
+	readonly ref: ThingSettingsProps<BuiltInModelProvider>["ref"];
+	readonly readOnly: boolean;
 }) {
 	const { t } = useMessages(messages);
 	const info = useWatch(ref.info);
 	const sheet = useSheet();
 	const action = useAction();
-	const again = ref.signInAgain;
+	const again = readOnly ? undefined : ref.signInAgain;
 	// A reference's plain state has its value once held: `undefined` only before the first frame.
 	if (info === undefined) return null;
 	return (
@@ -100,8 +109,8 @@ function ModelList({ models, providerName }: { readonly models: readonly ModelIn
 			{models.length === 0 ? <Text>{t("noModels")}</Text> : null}
 			{models.length > 0 && shown.length === 0 ? <Text>{t("noneFound")}</Text> : null}
 			<List.Root className={styles.models}>
-				{shown.map(({ id, name }) => (
-					<List.Item data-providers-model={id} key={id}>
+				{shown.map(({ model, name }) => (
+					<List.Item data-providers-model={model} key={model}>
 						{name}
 					</List.Item>
 				))}

@@ -98,7 +98,7 @@ type HoldState =
 			/** The members it follows, in the order they were subscribed. */
 			followed: readonly Followed[];
 			/** The instance it was bound to: it follows it on while it still changes (a restart's open old attempt). */
-			readonly instance: unknown;
+			readonly instance: Attempt;
 	  }
 	/**
 	 * Refused where it arrived, with `cause`: `waiting` (not served here, another version, placed elsewhere by the
@@ -363,9 +363,10 @@ export class Hold implements Holder, UnboundRequest {
 		}
 		const { object } = served;
 		const { set } = this.#follows;
-		// Most holds follow nothing: no version looked up.
+		// Most holds follow nothing: no version looked up. Read off the version it will bind; `serving` checked its version
+		// and fingerprint against its object's provider (one synchronous reload commit sets both), so it binds one.
 		if (set.members.length > 0) {
-			const names = followedNames(versionAt(object.served.contract, request.version), set.members);
+			const names = followedNames(this.#followVersion(object, request)!, set.members);
 			if (names === undefined) {
 				this.#protocolError(`follows ${set.members.join(",")}`);
 				return;
@@ -375,8 +376,8 @@ export class Hold implements Holder, UnboundRequest {
 		// Its params as the text they parsed from (strict UTF-8): the same bytes on the wire when it is relayed or placed
 		// again, and owned, no view of the message they came in (which the link's buffers may hold). A copy of the bytes
 		// kept 232 B per hold for a few bytes of JSON. Its type name and fingerprint are its object's contract's strings
-		// where they are equal (the same text: only who owns the memory changes, 64 B per hold), else its own: an object
-		// may still have its old contract while a reload publishes a new one (serving checked the new one).
+		// where they are equal (the same text: only who owns the memory changes, 64 B per hold), else its own: an older
+		// consumer's version or fingerprint its object's contract binds (`serving` checked it against that contract).
 		const { contract } = object.served;
 		const { type, fingerprint } = request;
 		// Spread as `owned` did: every field of the request it came with, in its order.
@@ -501,15 +502,13 @@ export class Hold implements Holder, UnboundRequest {
 		if (current.kind !== "pending") return;
 		const state = this.#shown(object);
 		if (state.kind === "live") {
-			// A member its version has plain that the instance's has followed is waited for (ERNDL-1242): its `bound`
-			// carries it; the object tells its holders once it has its first outcome.
-			if (!object.hydratedFor(this.contract.version)) return;
-			this.#state = BINDING;
-			if (this.#answered) this.#provider.rebind(this);
-			else this.#provider.answer(this);
+			this.#bindHydrated(object);
 		} else if (state.kind === "failed") {
-			// Each failure and each new cause (a parked object's blocker changed) is a message of its own.
+			// Each failure and each new cause (a parked object's blocker changed) is a message of its own; the one it told
+			// already is not told again (its object tells its holders more than once while it fails: at the seal, when it
+			// stopped changing).
 			const { cause, retryAt } = state;
+			if (current.told === cause.error) return;
 			const retryIn = retryAt === undefined ? {} : { retryIn: Math.max(0, retryAt - Date.now()) };
 			const failed = { kind: cause.kind, error: wireError(cause.error) };
 			this.#provider.send({ kind: "failed", hold: this.id, cause: failed, ...retryIn });
@@ -523,6 +522,38 @@ export class Hold implements Holder, UnboundRequest {
 			this.#provider.send({ kind: "loading", hold: this.id });
 			this.#state = PENDING;
 		}
+	}
+
+	/**
+	 * Binds the pending hold of a live object once its members have values: a member its version has plain that the
+	 * instance's has followed (ERNDL-1242), and, when it binds the live instance at the object's own version and
+	 * fingerprint (`hydratedFor` decides: design §7's common case), each member its consumer follows (ERNDL-1476: its
+	 * declared follow set, or a follow that arrived while it waits); its `bound` carries them, a failure or a member not
+	 * granted being an outcome too. The object tells its holders once each has its first outcome.
+	 */
+	#bindHydrated(object: ChordObject): void {
+		const { version, fingerprint } = this.contract;
+		if (!object.hydratedFor(version, fingerprint, this.#awaited(object))) return;
+		this.#state = BINDING;
+		if (this.#answered) this.#provider.rebind(this);
+		else this.#provider.answer(this);
+	}
+
+	/**
+	 * The members its consumer follows now that its binding will carry (those granted): what its `bound` waits for. Read
+	 * off the instance it would bind, as `#bindTo` does (during a restart its object's contract may be the successor's).
+	 */
+	#awaited(object: ChordObject): readonly string[] {
+		const { names } = this.#follows;
+		if (names.length === 0) return names;
+		const { version, fingerprint } = this.contract;
+		// Shown live: its object has the instance it binds (`instance`), of the served type that binds it.
+		const { contract } = object.bindingServed(version, fingerprint)!;
+		// Its binding's members, as `#bindTo` grants them: plain ones and the granted. The contract is `bindingServed`'s,
+		// the grants `instance`'s: one attempt, the one that runs for this hold while it is shown live.
+		const granted = grantedAt(contract, version, object.instance!.granted);
+		const { state } = grantedMembers(versionAt(contract, version), granted);
+		return names.filter((member) => state.has(member));
 	}
 
 	/** Starts a refused hold again, announced with `loading`. */
@@ -575,7 +606,7 @@ export class Hold implements Holder, UnboundRequest {
 			const followedMember = at.followed.has(member);
 			// A followed member its consumer does not follow is neither subscribed nor sent (ERNDL-1242).
 			if (followedMember && !this.#follows.named.has(member)) continue;
-			const source = this.#sourceOf(object, member);
+			const source = this.#sourceOf(instance, member);
 			// A followed member is subscribed first: it has a value only while followed (a paused list runs again).
 			const followed = followedMember ? this.#follow(state, index, source) : undefined;
 			let value: JsonValue;
@@ -668,24 +699,50 @@ export class Hold implements Holder, UnboundRequest {
 			this.#follows = { set, ...NO_NAMES, fresh };
 			return;
 		}
-		const follows = followedNames(versionAt(object.served.contract, this.contract.version), members);
+		if (!this.#readFollows(object, set)) return;
+		const state = this.#state;
+		if (state.kind === "bound") this.#refollow(state);
+		// A pending hold of a live object waits for what its consumer follows now: a set that lost a member may let it bind.
+		else if (state.kind === "pending" && this.#shown(object).kind === "live") this.#bindHydrated(object);
+	}
+
+	/**
+	 * Takes `set` as its consumer's follow set, read off the version it binds (`#followVersion`), its object counting the
+	 * change; false when an index names no followed member there (a protocol error: reported, the link closes). Where
+	 * what would bind it lacks its version (a successor at another base, which it leaves unfit) the set is kept as
+	 * received, following nothing.
+	 */
+	#readFollows(object: ChordObject, set: FollowSet): boolean {
+		const version = this.#followVersion(object, this.contract);
+		const follows = version === undefined ? NO_NAMES : followedNames(version, set.members);
 		if (follows === undefined) {
-			this.#protocolError(`follows ${members.join(",")}`);
-			return;
+			this.#protocolError(`follows ${set.members.join(",")}`);
+			return false;
 		}
 		const before = this.#follows;
-		this.#follows = { set, ...follows, fresh };
+		this.#follows = { set, ...follows, fresh: before.fresh };
 		for (const member of before.names) if (!follows.named.has(member)) object.memberFollowed(member, false);
 		for (const member of follows.names) if (!before.named.has(member)) object.memberFollowed(member, true);
+		return true;
+	}
+
+	/**
+	 * The version its consumer's follow indexes name: the one it binds (the `binds` rule, version and fingerprint): a
+	 * bound hold's, else that of the served type its object binds `request` with (`bindingServed`: a restart's open old
+	 * attempt's while it serves it, else the object's own); `undefined` when neither binds it (it leaves unfit).
+	 */
+	#followVersion(object: ChordObject, { version, fingerprint }: HoldRequest): VersionData | undefined {
 		const state = this.#state;
-		if (state.kind === "bound") this.#refollow(state, object);
+		if (state.kind === "bound") return state.version;
+		const served = object.bindingServed(version, fingerprint);
+		return served === undefined ? undefined : versionAt(served.contract, version);
 	}
 
 	/**
 	 * A bound hold follows what its consumer follows now: each member no longer followed is unsubscribed, each newly
 	 * followed one starts fresh, in a batch (the fresh values leave in one `state` message at its end).
 	 */
-	#refollow(state: Bound, object: ChordObject): void {
+	#refollow(state: Bound): void {
 		const at = state.version;
 		const names = state.names.state;
 		const { named } = this.#follows;
@@ -714,7 +771,7 @@ export class Hold implements Holder, UnboundRequest {
 			for (let index = 0; index < names.length; index++) {
 				const member = names[index]!;
 				if (!named.has(member) || subscribed.has(index)) continue;
-				this.#startFollowing(state, index, this.#sourceOf(object, member));
+				this.#startFollowing(state, index, this.#sourceOf(state.instance, member));
 			}
 		}, link.context);
 	}
@@ -726,12 +783,12 @@ export class Hold implements Holder, UnboundRequest {
 		link.close();
 	}
 
-	/** The source a hold of its version reads for `member`: an older version's is its instance's mapping (Q10). */
-	#sourceOf(object: ChordObject, member: string): DeriveSource {
-		const { version } = this.contract;
-		return version === object.served.contract.version
-			? object.stateMembers.get(member)!
-			: object.liveMember(member, version);
+	/**
+	 * The source a hold of its version reads for `member` on `instance`, the one it binds: its `memberAt` (its own
+	 * member at its version, else its mapping for an older one, Q10).
+	 */
+	#sourceOf(instance: Attempt, member: string): DeriveSource {
+		return instance.memberAt(member, this.contract.version);
 	}
 
 	/**
@@ -1066,7 +1123,10 @@ class Followed implements Subscriber {
 		this.#hold.advanced(this, call);
 	}
 
-	/** The member's source ended with its object, which ends this hold. */
+	/**
+	 * The member's source ended: with its object, which ends this hold; or, a re-exposed member, its object's dependency
+	 * ended while the object stays live, and its consumer keeps the last value it has (as a same-host holder's reads do).
+	 */
 	end(): void {}
 
 	endAfterDelivery(): void {}

@@ -45,7 +45,7 @@ describe.skipIf(CHROMIUM === undefined)("a page", () => {
 			await browser.evaluate('document.getElementById("draft").focus()');
 			await browser.type("half-typed");
 			await writeFile(join(root, "notes", "web.ts"), panelPlugin("Notes v2", "#654321")["web.ts"]!);
-			while (!app.plugins.state.value.dirty.includes("@test/notes"))
+			while (!app.plugins.state.value.dirty.includes("notes"))
 				await new Promise((resolve) => setTimeout(resolve, 10));
 			const result = await app.applyChanges(context);
 			expect(result.steps.map(({ name }) => name)).toEqual(["server", "web"]);
@@ -86,7 +86,6 @@ describe.skipIf(CHROMIUM === undefined)("a page", () => {
 			// No later change of the pick: the current one is the page's theme once it is followed.
 			await browser.wait(
 				'getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() === "#abcdef"',
-				10_000,
 			);
 		} finally {
 			await app.close(context);
@@ -121,7 +120,7 @@ describe.skipIf(CHROMIUM === undefined)("a page", () => {
 		const second = await webApp(entry, port, { dataDir: first.dataDir, root: first.root });
 		try {
 			expect(second.app.web!.base).not.toBe(first.app.web!.base);
-			await browser.wait('globalThis.version === "2" && globalThis.connection === "connected"', 60_000);
+			await browser.wait('globalThis.version === "2" && globalThis.connection === "connected"');
 			// The panel follows the connection by a frame or two (Opus L6).
 			await browser.wait('document.querySelector(".panel")?.textContent === "Notes"');
 		} finally {
@@ -143,15 +142,11 @@ describe.skipIf(CHROMIUM === undefined)("a page", () => {
 			await browser.wait("globalThis.written === 1");
 			// The page sends every few seconds, the worker every second, the server writes every second.
 			let spans: Awaited<ReturnType<typeof telemetry.findTraces>>["traces"][number]["spans"] = [];
-			await poll(
-				async () => {
-					await telemetry.flush();
-					spans = (await telemetry.findTraces({ name: "page.write" })).traces[0]?.spans ?? [];
-					return spans.some(({ attributes }) => attributes.type === "test.store");
-				},
-				30_000,
-				"the click's trace",
-			);
+			await poll(async () => {
+				await telemetry.flush();
+				spans = (await telemetry.findTraces({ name: "page.write" })).traces[0]?.spans ?? [];
+				return spans.some(({ attributes }) => attributes.type === "test.store");
+			}, "the click's trace");
 			const tree = renderTrace(
 				spans.map((span) => ({ ...span, attributes: { host: span.attributes["chord.host"] ?? "?" } })),
 			).replaceAll(/ \(\+?[\d.]+ms\)/g, "");

@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, openPage, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, openPage, PHONE } from "@earendil-works/p4/v1/testing";
 import { messages } from "../src/web/messages.ts";
 
 /** What the page's notice `view` shows: its Elanor parts, its words, its colours and its width. */
@@ -45,7 +45,7 @@ describe("the page signed out", { skip: BROWSER_SKIP }, () => {
 		for (const colorScheme of ["light", "dark"] as const) {
 			it(`is Elanor's empty state in the page's words, ${at}, ${colorScheme}`, async () => {
 				const page = await openPage(
-					{ plugins: [], as: { kind: "person", id: "anna", name: "Anna" }, viewport, colorScheme },
+					{ plugins: [], as: { kind: "person", person: ids.person("anna"), name: "Anna" }, viewport, colorScheme },
 					context,
 				);
 				try {
@@ -73,7 +73,7 @@ describe("the page signed out", { skip: BROWSER_SKIP }, () => {
 	// Mario, ERNDL-1271 polish: the page's history needs the Navigation API (Chrome 102, Safari 26.2, Firefox 147).
 	it("says the browser is too old where it has no Navigation API, and starts nothing", async () => {
 		const page = await openPage(
-			{ plugins: [], as: { kind: "person", id: "anna", name: "Anna" }, viewport: PHONE },
+			{ plugins: [], as: { kind: "person", person: ids.person("anna"), name: "Anna" }, viewport: PHONE },
 			context,
 		);
 		try {

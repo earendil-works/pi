@@ -1,11 +1,12 @@
 // The sessions plugin's texts people see (decision 65): the agent thing's and the session defaults' titles and ticks'
-// labels, as Who may shows them, and the refusals a person can cause. Imported by the kinds, the store and every facet
-// that renders.
+// labels, as Who may shows them, the refusals a person can cause, a session row's status marks' names, and the lines
+// a move's dialog shows of them (the stored choices it counts, the folder option). Imported by the kinds, the store and
+// every facet that renders.
 
-import { defineMessages } from "@earendil-works/p4/v1";
+import { sessionsPlugin } from "./plugin.ts";
 
 /** The sessions plugin's texts, by key. */
-export const messages = defineMessages("sessions", {
+export const messages = sessionsPlugin.messages({
 	en: {
 		plugin: "Sessions",
 		agentTitle: "Agent",
@@ -32,5 +33,14 @@ export const messages = defineMessages("sessions", {
 		folderPlaceholder: "/home/you/project",
 		fullPath: "A full path, starting with /.",
 		shared: "People from above see new sessions",
+		markFailed: "Failed",
+		markFailedWhy: (reason: string) => `Failed: ${reason}`,
+		markUnread: "Unread",
+		markWorking: "Working",
+		choiceLocation: "Location",
+		choiceModel: "Model",
+		choiceDefaults: "Session defaults",
+		followFolder: (machine: string, folder: string) => `Work in the new place's folder (${machine}:${folder})`,
+		mayNotConfigure: "You may not configure this session's agents.",
 	},
 });

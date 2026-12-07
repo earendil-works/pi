@@ -7,7 +7,19 @@
 
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { type Context, constant, contribute, defineFacet, defineThing, obj, str, until } from "@earendil-works/p4/v1";
+import {
+	type Context,
+	constant,
+	contribute,
+	defineFacet,
+	type ModelId,
+	obj,
+	type ProviderId,
+	str,
+	type ThingId,
+	until,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import {
 	type Conversation,
 	defineTool,
@@ -24,14 +36,21 @@ import {
 	thingHarness,
 } from "@earendil-works/p4/v1/worker";
 import { CmBench } from "./contract.ts";
+import { cmbenchPlugin } from "./plugin.ts";
 import { scriptGave, textOf } from "./result.ts";
 
 /** The bench's model-provider kind and its one thing, under whose id its provider is registered. */
-const ModelProvider = defineThing("cmbench.model-provider", { version: 1, ticks: {}, input: obj({}) });
-const PROVIDER = "provider-1";
+const ModelProvider = cmbenchPlugin.thing("model-provider", { version: 1, ticks: {}, input: obj({}) });
+// A bench plugin mints its fixture ids (it can't use `ids`): this one names the bench's model-provider thing.
+const PROVIDER = "provider-1" as ProviderId;
+/** The same thing as any thing: the bench's kind implements no model provider interface, so its held things compare so. */
+const PROVIDER_THING: ThingId = PROVIDER;
+
+/** The bench provider's one model (a fixture id). */
+const MODEL = "m1" as ModelId;
 
 /** The bench's kind: its part gives the parked tool, in the namespace `cmbench`. */
-const Bench = defineThing("cmbench.bench", { version: 1, ticks: {}, input: obj({}) });
+const Bench = cmbenchPlugin.thing("bench", { version: 1, ticks: {}, input: obj({}) });
 
 /** The prefix of a user message the faux model runs as a script. */
 const SCRIPT = "script:";
@@ -40,7 +59,7 @@ const SCRIPT = "script:";
 type Last = { readonly role: string; readonly content: unknown; readonly isError?: boolean };
 
 /** The scripts `start` runs: one computing until stopped, one waiting on the parked tool until stopped. */
-const STARTED = { spin: "for (;;) {}", wait: "return await tools.cmbench_hold({});" } as const;
+const STARTED = { spin: "for (;;) {}", wait: "return await tools.cmbench__hold({});" } as const;
 
 export default defineFacet((host, facet) => {
 	/** The faux model, answering requests as `answer` says; each request takes one queued step. */
@@ -67,10 +86,10 @@ export default defineFacet((host, facet) => {
 		if (last?.role === "toolResult" && !scriptGave(last, expected)) failures.push(text);
 		return fauxAssistantMessage([fauxText("done")]);
 	};
-	/** Resolved by `cmbench_mark` when a script calls it: the first script's first call. */
+	/** Resolved by `cmbench__mark` when a script calls it: the first script's first call. */
 	let marked: PromiseWithResolvers<number> | undefined;
 	const mark = defineTool({
-		name: "cmbench_mark",
+		name: "cmbench__mark",
 		description: "Marks that a script made its first call.",
 		parameters: obj({}),
 		structuredOutputSchema: str(),
@@ -80,10 +99,10 @@ export default defineFacet((host, facet) => {
 		},
 	});
 	thingHarness(facet, ModelProvider, (things) => ({
-		providers: things.some(({ thing }) => thing === PROVIDER) ? [faux.provider] : [],
+		providers: things.some(({ thing }) => thing === PROVIDER_THING) ? [faux.provider] : [],
 	}));
 	const hold = defineTool({
-		name: "cmbench_hold",
+		name: "cmbench__hold",
 		description: "Waits until it is stopped.",
 		parameters: obj({}),
 		structuredOutputSchema: str(),
@@ -97,7 +116,8 @@ export default defineFacet((host, facet) => {
 		// The parts read only a held thing's id.
 		const held = { thing: PROVIDER } as unknown as HeldThing;
 		self.contribute(HeldThings, {
-			workspace: "cmbench",
+			// The bench's session stand-in names no real workspace (a fixture id).
+			workspace: "cmbench" as WorkspaceId,
 			things: new Map([
 				[ModelProvider.name, [held]],
 				[Bench.name, []],
@@ -105,7 +125,7 @@ export default defineFacet((host, facet) => {
 		});
 		self.contribute(SessionSettings, {
 			ended: false,
-			model: { provider: PROVIDER, model: "m1", thinking: "off" },
+			model: { provider: PROVIDER, model: MODEL, thinking: "off" },
 			location: null,
 			conversations: new Map(),
 		});
@@ -146,7 +166,7 @@ export default defineFacet((host, facet) => {
 			first: async (_args, ctx) => {
 				marked = Promise.withResolvers<number>();
 				const began = performance.now();
-				await run("await tools.cmbench_mark({}); return 'first';", "first", ctx);
+				await run("await tools.cmbench__mark({}); return 'first';", "first", ctx);
 				const settled = performance.now();
 				return { call: (await marked.promise) - began, settled: settled - began };
 			},

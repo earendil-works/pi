@@ -1,10 +1,10 @@
 // The records of p4's bases (`src/base-code.ts`), on Chord's real plugins component and base child, over files of
-// the test's own: nothing is recorded before the first apply or the owner's `control.plugins` (`record`: once, no
-// wait); then the page's base (its build's inputs), the server's code (its start script's graph) and the workers'
-// (their entry's), so an edit of any names the file; a file edited after the code was loaded and before the scan
-// counts; a scan that fails is not compared, reported, and tried again at the next apply, once however many applies
-// ask; a page base that did not build is recorded as never built; the wait ends at its caller's abort and at the
-// server's close; a caller already gone starts nothing, one leaving later ends only its wait; the server's close
+// the test's own: nothing is recorded before the first apply or the owner's `p4.control.plugins`
+// (`record`: once, no wait); then the page's base (its build's inputs), the server's code (its start script's graph)
+// and the workers' (their entry's), so an edit of any names the file; a file edited after the code was loaded and
+// before the scan counts; a scan that fails is not compared, reported, and tried again at the next apply, once however
+// many applies ask; a page base that did not build is recorded as never built; the wait ends at its caller's abort and
+// at the server's close; a caller already gone starts nothing, one leaving later ends only its wait; the server's close
 // during the recording reports nothing; a release records nothing.
 
 import assert from "node:assert/strict";
@@ -15,7 +15,7 @@ import { afterEach, describe, it } from "node:test";
 import { type Context, BACKGROUND_CONTEXT as context, withCancel } from "@earendil-works/chord/context";
 import { createPlugins, type Plugins } from "@earendil-works/chord/plugins";
 import { nodeBaseInputs, type SurfaceBuilt } from "@earendil-works/chord/surfaces";
-import { type ServerBase, until } from "@earendil-works/p4/v1";
+import { type EpochMs, epochNow, type ServerBase, until } from "@earendil-works/p4/v1";
 import { BaseRecords, type BaseRecordsOptions, INSTALLED_BASES } from "../src/base-code.ts";
 import { eventually, within } from "./until.ts";
 
@@ -41,15 +41,19 @@ async function bases() {
 		context,
 	);
 	made.push(() => plugins.close());
+	// Keep the setup files' sub-millisecond timestamps before the millisecond-resolution load times in `records`.
+	await new Promise((resolve) => setTimeout(resolve, 20));
 	return { dir, plugins };
 }
 
-/** Records over `dir`'s bases: the page "built" from its entry's graph (as a build records its inputs), unless `page`. */
+/**
+ * Records over `dir`'s bases: the page "built" from its entry's graph (as a build records its inputs), unless `page`.
+ */
 function records(
 	dir: string,
 	plugins: BaseRecordsOptions["plugins"],
 	own: Context,
-	more: { readonly page?: () => Promise<SurfaceBuilt>; readonly since?: number } = {},
+	more: { readonly page?: () => Promise<SurfaceBuilt>; readonly loadedAt?: EpochMs } = {},
 ) {
 	const reported: { base: ServerBase; error: unknown }[] = [];
 	let builds = 0;
@@ -71,7 +75,7 @@ function records(
 		bootstrap: join(dir, "server", "entry.ts"),
 		worker: { entry: join(dir, "worker", "entry.ts"), execArgv: [] },
 		// Loaded once its files were written: only the edits a case makes after count as made since.
-		since: more.since ?? Date.now(),
+		loadedAt: more.loadedAt ?? epochNow(),
 		report: (base, error) => void reported.push({ base, error }),
 	};
 	return { records: new BaseRecords(options, own), reported, builds: () => builds };
@@ -119,10 +123,10 @@ describe("the bases' records", () => {
 
 	it("counts a file edited after the code was loaded, before the scan", async () => {
 		const { dir, plugins } = await bases();
-		const since = Date.now();
+		const loadedAt = epochNow();
 		await new Promise((resolve) => setTimeout(resolve, 20));
 		await writeFile(join(dir, "worker", "part.ts"), "export const part = 2;\n");
-		const { records: based } = records(dir, plugins, server().context, { since });
+		const { records: based } = records(dir, plugins, server().context, { loadedAt });
 		assert.deepEqual(await based.compared(context), { kind: "compared" });
 		assert.deepEqual(await plugins.changedBase(context), [join(dir, "worker", "part.ts")]);
 	});
@@ -248,7 +252,7 @@ describe("the bases' records", () => {
 		}
 	});
 
-	it("starts recording without a wait when the owner holds control.plugins, once: an edit is named before any apply", async () => {
+	it("starts recording without a wait when the owner holds p4.control.plugins, once: an edit is named before any apply", async () => {
 		const { dir, plugins } = await bases();
 		const counted = counting(plugins);
 		const { records: based, builds } = records(dir, counted.plugins, server().context);

@@ -71,6 +71,7 @@ export function buildOpenRouterCatalog(
 		const thinkingLevelMap = getOpenRouterThinkingLevelMap(model.reasoning);
 		// Includes the `~anthropic/claude-*-latest` aliases, which OpenRouter's Messages endpoint accepts.
 		const useAnthropicMessages = /^~?anthropic\//.test(model.id) && !model.id.endsWith(":batch");
+		const supportsTemperature = model.supported_parameters?.includes("temperature") ?? true;
 		chat.push({
 			type: "chat",
 			id: model.id,
@@ -84,6 +85,7 @@ export function buildOpenRouterCatalog(
 			cost: openRouterCost(model.pricing),
 			contextWindow: model.top_provider?.context_length || model.context_length || 4096,
 			maxTokens: model.top_provider?.max_completion_tokens || 4096,
+			...(!supportsTemperature ? { compat: { supportsTemperature: false } } : {}),
 		});
 	}
 

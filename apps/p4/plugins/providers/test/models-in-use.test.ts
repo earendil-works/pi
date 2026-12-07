@@ -17,9 +17,11 @@ import {
 	type P4Principal,
 	PluginError,
 	type Provider,
+	type SessionId,
 	until,
 	withCancel,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	createModels,
 	fauxAssistantMessage,
@@ -29,11 +31,19 @@ import {
 	type SessionSettings,
 } from "@earendil-works/p4/v1/worker";
 import { within } from "../../../test/until.ts";
-import { BUILT_IN_MODEL_PROVIDERS, type ModelProviderV1, NOT_OFFERED, SessionModels } from "../contract.ts";
+import {
+	BUILT_IN_MODEL_PROVIDERS,
+	type ModelId,
+	ModelProviderV1,
+	NOT_OFFERED,
+	type ProviderId,
+	SessionModels,
+} from "../contract.ts";
 import { ModelsInUse } from "../models-in-use.ts";
+import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "providers.anthropic")!;
+const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "p4.providers.anthropic")!;
 
 let s: ProvidersServer;
 
@@ -45,9 +55,9 @@ afterEach(() => s.close());
 
 /** What one case gets: the session's id, the held model provider, two of its models, and the case's own parts. */
 type Case = {
-	readonly session: string;
+	readonly session: SessionId;
 	readonly held: InterfaceHeld<typeof ModelProviderV1>;
-	readonly models: readonly string[];
+	readonly models: readonly ModelId[];
 	readonly ctx: Ctx<P4Principal>;
 };
 
@@ -58,7 +68,7 @@ type Case = {
 async function withSession<T>(fn: (c: Case) => Promise<T>): Promise<T> {
 	const ann = await s.person("Ann");
 	const session = await s.workspace("s1");
-	const thing = await s.make(ann, session, Anthropic.name);
+	const thing = await s.make(ann, session, Anthropic);
 	return s.host.root(
 		async (ctx) => {
 			const ref = await ctx.get(Anthropic.contract, { workspace: session, thing });
@@ -67,11 +77,11 @@ async function withSession<T>(fn: (c: Case) => Promise<T>): Promise<T> {
 				workspace: session,
 				depth: 0,
 				kind: Anthropic.name,
-				implements: "providers.model-provider",
+				implements: ModelProviderV1.name,
 				ref,
 				granted: ref.granted,
 			};
-			const models = ref.info.value.models.map(({ id }) => id);
+			const models = ref.info.value.models.map(({ model }) => model);
 			return fn({ session, held, models, ctx });
 		},
 		context,
@@ -80,7 +90,7 @@ async function withSession<T>(fn: (c: Case) => Promise<T>): Promise<T> {
 }
 
 /** A harness session for `session` whose holds are the test host's (as the server: the worker's tick is its too). */
-const harnessSession = (session: string): HarnessSession => ({
+const harnessSession = (session: SessionId): HarnessSession => ({
 	session,
 	workspace: session,
 	things: () => [],
@@ -89,7 +99,7 @@ const harnessSession = (session: string): HarnessSession => ({
 });
 
 /** Settings choosing `model` of `provider` for the session. */
-const choosing = (provider: string, model: string): SessionSettings => ({
+const choosing = (provider: ProviderId, model: ModelId): SessionSettings => ({
 	model: { provider, model, thinking: "off" },
 	location: null,
 	conversations: new Map(),
@@ -193,7 +203,7 @@ describe("the models in use", () => {
 			assert.equal((await ask()).stopReason, "stop");
 			await s.things.setTicks(
 				{
-					source: { kind: "plugin", plugin: "test" },
+					source: { kind: "plugin", plugin: ids.plugin("test.maker") },
 					ticks: [
 						{
 							workspace: session,
@@ -206,7 +216,8 @@ describe("the models in use", () => {
 				},
 				context,
 			);
-			await until(held.ref.state, () => held.ref.authorize === undefined, within("Use taken back", context));
+			// Use was the agents' only tick here: no longer let in (its last grant kept, `authorize` rejects).
+			await until(held.ref.state, (state) => state.kind === "failed", within("Use taken back", context));
 			assert.equal((await ask()).stopReason, "error");
 			assert.equal(code.seen.length, 1, "the refused request was never sent");
 			cancel();
@@ -262,7 +273,7 @@ describe("the models in use", () => {
 	it("reports a model the provider doesn't offer and doesn't wait for it", async () => {
 		await withSession(async ({ session, held }) => {
 			const inUse = new ModelsInUse(
-				() => choosing(held.thing, "no-such-model"),
+				() => choosing(held.thing, own.model("no-such-model")),
 				() => recordingCode().entry,
 			);
 			const { context: give, cancel } = withCancel(context);
@@ -310,19 +321,22 @@ function settable<T>(initial: T) {
 	};
 }
 
+/** The stand-in session's model provider. */
+const P = ids.thing("P", ModelProviderV1);
+
 /**
  * The models in use over a stand-in session: `SessionModels` listing provider `P` (complete), its rows offering `rows`,
  * each definition answered by `define` (the model in use: `m`); held by an effect context the case may end.
  */
 function transitions(define: (model: string) => Promise<unknown>, rows: readonly string[] = ["m"]) {
 	const info = (id: string, name = id) => ({
-		id,
+		model: own.model(id),
 		name,
 		reasoning: false,
 		contextWindow: 1,
 		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 	});
-	const providers = settable<readonly string[]>(["P"]);
+	const providers = settable<readonly ProviderId[]>([P]);
 	const complete = settable(true);
 	const offered = settable(rows.map((id) => info(id)));
 	const definition = async ({ model }: { model: string }) => define(model);
@@ -333,7 +347,7 @@ function transitions(define: (model: string) => Promise<unknown>, rows: readonly
 	} as unknown as HarnessSession;
 	const inUse = new ModelsInUse(
 		() => ({
-			model: { provider: "P", model: "m", thinking: "off" },
+			model: { provider: P, model: own.model("m"), thinking: "off" },
 			location: null,
 			conversations: new Map(),
 			ended: false,
@@ -342,7 +356,7 @@ function transitions(define: (model: string) => Promise<unknown>, rows: readonly
 	);
 	const effect = withCancel(context);
 	inUse.attach(session, effect.context);
-	const ids = () => inUse.models("P").map(({ id }) => id);
+	const ids = () => inUse.models(P).map(({ id }) => id);
 	/** New rows offering `next`, each named `<id> <edition>` (another edition: rows that changed though the ids didn't). */
 	const offer = (next: readonly string[], edition = "") =>
 		offered.set(next.map((id) => info(id, `${id} ${edition}`.trim())));
@@ -368,7 +382,7 @@ describe("the models in use across changes (Astra's transitions, Opus's probe)",
 				seen.every((ids) => ids.includes("m")),
 				`the model in use went missing: ${JSON.stringify(seen)}`,
 			);
-			assert.equal((t.inUse.models("P")[0] as unknown as { maxTokens: number }).maxTokens, 2);
+			assert.equal((t.inUse.models(P)[0] as unknown as { maxTokens: number }).maxTokens, 2);
 		} finally {
 			t.effect.cancel();
 		}
@@ -436,7 +450,7 @@ describe("the models in use across changes (Astra's transitions, Opus's probe)",
 			assert.equal(gates.length, 2, "the stale answer started no third fetch");
 			gates[1]!.resolve(defined("m", 2));
 			await turn();
-			assert.equal((t.inUse.models("P")[0] as unknown as { maxTokens: number }).maxTokens, 2);
+			assert.equal((t.inUse.models(P)[0] as unknown as { maxTokens: number }).maxTokens, 2);
 		} finally {
 			for (const gate of gates) gate.resolve(defined("m"));
 			t.effect.cancel();

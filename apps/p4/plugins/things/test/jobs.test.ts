@@ -21,25 +21,32 @@ import {
 	defineFacet,
 	type P4Principal,
 	type PluginFacet,
+	plugin,
+	type ThingId,
 	until,
 	untilAborted,
+	type WorkspaceId,
 	withCancel,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { Gives, KindHooks, SignOuts, ThingsStore } from "../contract.server.ts";
-import type { CleanupSource, Source } from "../contract.ts";
-import { defineThing } from "../kind.ts";
+import { type CleanupSource, callerKeyOf, type Source } from "../contract.ts";
+import { thingsPlugin } from "../plugin.ts";
+import { NO_PARENT } from "../tables.ts";
 import { thingServer } from "../thing-server.ts";
-import { BOARD_PLUGIN } from "./kinds.ts";
+import { BOARD_PATH } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const testNames = plugin("test");
+
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 /** A tick label (no catalog needed here). */
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
 /** A kind whose `deleted` and `workspaceGone` hooks do as `behaviour` says, recording each call. */
-const Fragile = defineThing("test.fragile", { version: 1, ticks: { use: { label: label("use") } } });
+const Fragile = testNames.thing("fragile", { version: 1, ticks: { use: { label: label("use") } } });
 
 /** What the hooks do now: hang until their run is cut off, take a while whatever happens, throw, or clear. */
 let behaviour: "hang" | "slow" | "throw" | "clear" = "clear";
@@ -71,7 +78,7 @@ const facet = () =>
 		}),
 	);
 
-const PLUGIN = "fragile";
+const PLUGIN = ids.plugin("fragile");
 
 /** The sign-in plugin's place: its `SignOut` does as `behaviour` says, recording each call's persons. */
 const SIGN_OUTS: PluginFacet<P4Principal> = {
@@ -97,16 +104,16 @@ afterEach(async () => {
 });
 
 /** A world with the fragile kind and `more`, on `at` if given. */
-async function open(at?: string, more: readonly PluginFacet<P4Principal>[] = []): Promise<World> {
+async function open(at?: WorkspaceId, more: readonly PluginFacet<P4Principal>[] = []): Promise<World> {
 	const w = await world(context, [{ name: PLUGIN, facet: facet() }, ...more], at === undefined ? {} : { at });
 	opened.push(w);
 	return w;
 }
 
 /** Pi's id in `w`. */
-async function piOf(w: World): Promise<string> {
+async function piOf(w: World) {
 	const store = await w.host.get(ThingsStore, {}, context);
-	return (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	return (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 }
 
 /**
@@ -121,7 +128,7 @@ async function crashedFiveTimes(
 ): Promise<World> {
 	for (let crash = 1; crash <= 5; crash++) {
 		await w.crash(context);
-		w = await open(w.path, more);
+		w = await open(ids.workspace(w.path), more);
 		if (crash < 5) await again(w, crash + 1);
 	}
 	return w;
@@ -149,7 +156,7 @@ const settled = (w: World, job: string) =>
 	);
 
 /** A fragile thing made in Pi and removed (its last link): its delete's run started. */
-async function removed(w: World): Promise<string> {
+async function removed(w: World) {
 	const store = await w.host.get(ThingsStore, {}, context);
 	const pi = await piOf(w);
 	const thing = await store.make({ kind: Fragile.name, name: "f", workspace: pi, input: {}, by: BY }, context);
@@ -161,10 +168,10 @@ async function removed(w: World): Promise<string> {
 const called = (count: number) => reached(calls, count);
 
 /** Nothing more is called for a while: the retire run waits. */
-const waits = (w: World, count: number) => waiting(w, "things.retire", calls, count);
+const waits = (w: World, count: number) => waiting(w, "p4.things.retire", calls, count);
 
 /** A removed thing whose `deleted` hangs, cut off by five crashes: the world of the start that chained its run. */
-async function retireCrashedFiveTimes(): Promise<{ w: World; thing: string }> {
+async function retireCrashedFiveTimes(): Promise<{ w: World; thing: ThingId }> {
 	behaviour = "hang";
 	const first = await open();
 	const thing = await removed(first);
@@ -175,7 +182,7 @@ async function retireCrashedFiveTimes(): Promise<{ w: World; thing: string }> {
 	return { w, thing };
 }
 
-describe("a removed thing's delete (`things.retire`)", () => {
+describe("a removed thing's delete (`p4.things.retire`)", () => {
 	it("is resumed after a crash mid-hook, and its run goes once the hook cleared it", async () => {
 		behaviour = "hang";
 		const first = await open();
@@ -183,9 +190,9 @@ describe("a removed thing's delete (`things.retire`)", () => {
 		await called(1);
 		await first.crash(context);
 		behaviour = "clear";
-		const second = await open(first.path);
+		const second = await open(ids.workspace(first.path));
 		await eventually(
-			() => second.runs("things.retire"),
+			() => second.runs("p4.things.retire"),
 			(count) => count === 0,
 		);
 		assert.deepEqual(calls, [thing, thing]);
@@ -199,7 +206,7 @@ describe("a removed thing's delete (`things.retire`)", () => {
 			defineFacet(() => {}),
 		);
 		const store = await w.host.get(ThingsStore, {}, context);
-		const pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 		await w.reload(PLUGIN, context, facet());
 		const thing = await store.make({ kind: Fragile.name, name: "f", workspace: pi, input: {}, by: BY }, context);
 		await w.reload(
@@ -211,7 +218,7 @@ describe("a removed thing's delete (`things.retire`)", () => {
 		await waits(w, 0);
 		await w.reload(PLUGIN, context, facet());
 		await eventually(
-			() => w.runs("things.retire"),
+			() => w.runs("p4.things.retire"),
 			(count) => count === 0,
 		);
 		assert.deepEqual(calls, [thing]);
@@ -224,11 +231,13 @@ describe("a removed thing's delete (`things.retire`)", () => {
 		const thing = await removed(w);
 		await called(2);
 		assert.ok(
-			reported.mock.calls.some((call) => String(call.arguments[0]).includes(`the delete hook of ${Fragile.name}`)),
+			reported.mock.calls.some((call) =>
+				String(call.arguments[0]).includes(`the retirement of ${Fragile.name} ${thing}`),
+			),
 		);
 		behaviour = "clear";
 		await eventually(
-			() => w.runs("things.retire"),
+			() => w.runs("p4.things.retire"),
 			(count) => count === 0,
 		);
 		assert.ok(calls.every((each) => each === thing));
@@ -239,7 +248,7 @@ describe("a removed thing's delete (`things.retire`)", () => {
 		// A reload of the kind's plugin is new code: the run goes on and clears.
 		behaviour = "clear";
 		await w.reload(PLUGIN, context, facet());
-		await settled(w, "things.retire");
+		await settled(w, "p4.things.retire");
 		assert.deepEqual(
 			calls,
 			Array.from({ length: 6 }, () => thing),
@@ -249,7 +258,7 @@ describe("a removed thing's delete (`things.retire`)", () => {
 	it("after five crashes, a reload of another kind's plugin is no new code for it: still no sixth run", async () => {
 		const { w } = await retireCrashedFiveTimes();
 		// The board's plugin composes new registry entries for every kind, Fragile's contribution unchanged.
-		await w.reload(BOARD_PLUGIN, context);
+		await w.reload(BOARD_PATH, context);
 		await waits(w, 5);
 	});
 
@@ -258,8 +267,8 @@ describe("a removed thing's delete (`things.retire`)", () => {
 		// A restart (a clean stop, then a new process): another incarnation, so the run tries at once.
 		await w.stop(context);
 		behaviour = "clear";
-		const next = await open(w.path);
-		await settled(next, "things.retire");
+		const next = await open(ids.workspace(w.path));
+		await settled(next, "p4.things.retire");
 		assert.deepEqual(
 			calls,
 			Array.from({ length: 6 }, () => thing),
@@ -273,8 +282,8 @@ describe("a removed thing's delete (`things.retire`)", () => {
 		await called(6);
 		// A reload of the things store cuts that run off; its rerun was let through once and runs at once.
 		behaviour = "clear";
-		await w.reload("@earendil-works/p4-things", context);
-		await settled(w, "things.retire");
+		await w.reload("p4.things", context);
+		await settled(w, "p4.things.retire");
 		assert.deepEqual(
 			calls,
 			Array.from({ length: 7 }, () => thing),
@@ -282,11 +291,11 @@ describe("a removed thing's delete (`things.retire`)", () => {
 	});
 });
 
-describe("a refused make's undo (`things.retire`)", () => {
+describe("a refused make's undo (`p4.things.retire`)", () => {
 	it("clears what the making hook prepared, also when the make's call was cancelled", async () => {
 		const prepared = new Set<string>();
 		const entered = Promise.withResolvers<void>();
-		const Cancelled = defineThing("test.cancelled", { version: 1, ticks: { use: { label: label("use") } } });
+		const Cancelled = testNames.thing("cancelled", { version: 1, ticks: { use: { label: label("use") } } });
 		const cancelled = defineFacet((host) =>
 			thingServer(host, Cancelled, {
 				implement: () => ({}),
@@ -314,15 +323,15 @@ describe("a refused make's undo (`things.retire`)", () => {
 			() => prepared.size,
 			(left) => left === 0,
 		);
-		await settled(w, "things.retire");
+		await settled(w, "p4.things.retire");
 	});
 });
 
-describe("a workspace's removal (`things.remove`) and its telling (`things.gone`)", () => {
+describe("a workspace's removal (`p4.things.remove`) and its telling (`p4.things.gone`)", () => {
 	/** A plain workspace `name` under `parent` in `w`. */
-	const space = async (w: World, parent: string, name: string) =>
+	const space = async (w: World, parent: WorkspaceId, name: string) =>
 		(await w.host.get(ThingsStore, {}, context)).makeWorkspace(
-			{ kind: "things.plain", workspace: parent, name, input: {}, by: BY },
+			{ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY },
 			context,
 		);
 
@@ -340,11 +349,11 @@ describe("a workspace's removal (`things.remove`) and its telling (`things.gone`
 		await new Promise((resolve) => setTimeout(resolve, 300));
 		assert.equal(w.rows("workspaces").length, left);
 		assert.ok(left > 1);
-		assert.equal(w.runs("things.remove"), 1);
+		assert.equal(w.runs("p4.things.remove"), 1);
 		// A restart: another incarnation (possibly new code), so the run clears the rest at once.
 		await w.stop(context);
-		const next = await open(w.path);
-		await settled(next, "things.remove");
+		const next = await open(ids.workspace(w.path));
+		await settled(next, "p4.things.remove");
 		assert.deepEqual(
 			next.rows("workspaces").map(({ workspace }) => workspace),
 			[pi],
@@ -358,10 +367,10 @@ describe("a workspace's removal (`things.remove`) and its telling (`things.gone`
 		await (await first.host.get(ThingsStore, {}, context)).removeWorkspace({ workspace: team }, context);
 		await reached(told, 1);
 		const w = await crashedFiveTimes(first, (_next, run) => reached(told, run));
-		await waiting(w, "things.gone", told, 5);
+		await waiting(w, "p4.things.gone", told, 5);
 		behaviour = "clear";
 		await w.reload(PLUGIN, context, facet());
-		await settled(w, "things.gone");
+		await settled(w, "p4.things.gone");
 		assert.deepEqual(
 			told,
 			Array.from({ length: 6 }, () => team),
@@ -383,7 +392,7 @@ describe("a workspace's removal (`things.remove`) and its telling (`things.gone`
 		await (await first.host.get(ThingsStore, {}, context)).removeWorkspace({ workspace: team }, context);
 		await reached(told, 1);
 		const w = await crashedFiveTimes(first, (_next, run) => reached(told, run), [extra]);
-		await waiting(w, "things.gone", told, 5);
+		await waiting(w, "p4.things.gone", told, 5);
 		const table = await changed(w);
 		const before = table.value;
 		await w.reload(extra.name, context, next);
@@ -391,20 +400,20 @@ describe("a workspace's removal (`things.remove`) and its telling (`things.gone`
 			() => table.value,
 			(now) => now !== before,
 		);
-		await waiting(w, "things.gone", told, 5);
+		await waiting(w, "p4.things.gone", told, 5);
 		return w;
 	}
 
 	it("a telling's wait for new code ignores a new table of a plugin contributing the same hooks again", async () => {
-		const same = { kind: "test.same" };
+		const same = { kind: ids.kind("test.same") };
 		const extra = { name: "extra", facet: defineFacet((_host, self) => self.contribute(KindHooks, same)) };
 		await noNewCode(extra, { ...extra.facet }, (at) => at.host.registry(KindHooks, context));
 	});
 });
 
-describe("the sign-outs of removed persons (`things.sign-out`)", () => {
+describe("the sign-outs of removed persons (`p4.things.sign-out`)", () => {
 	it("are never given up: five crashes, then no sixth call until another `SignOuts`", async () => {
-		const share: CleanupSource = { kind: "thing", thing: "share" };
+		const share: CleanupSource = { kind: "thing", thing: ids.thing("share") };
 		behaviour = "hang";
 		const first = await open(undefined, [SIGN_OUTS]);
 		const store = await first.host.get(ThingsStore, {}, context);
@@ -416,11 +425,11 @@ describe("the sign-outs of removed persons (`things.sign-out`)", () => {
 		await store.deleteEverythingFrom({ source: share }, context);
 		await reached(signedOut, 1);
 		const w = await crashedFiveTimes(first, (_next, run) => reached(signedOut, run), [SIGN_OUTS]);
-		await waiting(w, "things.sign-out", signedOut, 5);
+		await waiting(w, "p4.things.sign-out", signedOut, 5);
 		// Another `SignOuts`: the sign-in plugin reloaded.
 		behaviour = "clear";
 		await w.reload(SIGN_OUTS.name, context);
-		await settled(w, "things.sign-out");
+		await settled(w, "p4.things.sign-out");
 		assert.deepEqual(
 			signedOut,
 			Array.from({ length: 6 }, () => guest),
@@ -432,16 +441,20 @@ describe("a reload of the things plugin while a store job runs", () => {
 	it("a question asked meanwhile is answered by the next World alone, and a thing held across it stays live", async () => {
 		const w = await open();
 		const store = await w.host.get(ThingsStore, {}, context);
-		const pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+		const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 		let at = pi;
 		for (let i = 0; i < 4; i++) {
 			at = await store.makeWorkspace(
-				{ kind: "things.plain", workspace: at, name: `w${i}`, input: {}, by: BY },
+				{ kind: ids.kind("p4.things.plain"), workspace: at, name: `w${i}`, input: {}, by: BY },
 				context,
 			);
 		}
 		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
-		const held = await w.host.get(Gives, { workspace: pi, caller: `person:${ada}` }, context);
+		const held = await w.host.get(
+			Gives,
+			{ workspace: pi, callerKey: callerKeyOf({ kind: "person", person: ada }) },
+			context,
+		);
 		const states: string[] = [];
 		(await held.state.watch(context)).start(async (call) => {
 			if (call.kind === "value") states.push(call.value.kind);
@@ -449,16 +462,20 @@ describe("a reload of the things plugin while a store job runs", () => {
 		behaviour = "slow";
 		await removed(w);
 		await called(1);
-		await w.reload("@earendil-works/p4-things", context);
+		await w.reload("p4.things", context);
 		// The delete still runs: asked now, the question is the next store's World's alone (5 computes at depth 5).
-		const computes = w.count("things.world.computes");
-		const asked = await w.host.get(Gives, { workspace: at, caller: `person:${ada}` }, context);
+		const computes = w.count(thingsPlugin.id("world-computes"));
+		const asked = await w.host.get(
+			Gives,
+			{ workspace: at, callerKey: callerKeyOf({ kind: "person", person: ada }) },
+			context,
+		);
 		await eventually(
-			() => w.runs("things.retire"),
+			() => w.runs("p4.things.retire"),
 			(count) => count === 0,
 		);
 		await until(held.state, (state) => state.kind === "live", context);
-		assert.equal(w.count("things.world.computes") - computes, 5);
+		assert.equal(w.count(thingsPlugin.id("world-computes")) - computes, 5);
 		assert.ok(!states.includes("failed"), states.join(","));
 		asked.release();
 		held.release();

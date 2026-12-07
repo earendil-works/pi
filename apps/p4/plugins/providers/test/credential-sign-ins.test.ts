@@ -13,14 +13,16 @@ import {
 	type Provider,
 	until,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { within } from "../../../test/until.ts";
 import { refused } from "../../things/test/kind-server.ts";
 import { CredentialFlows } from "../contract.server.ts";
-import { type Attempt, BUILT_IN_MODEL_PROVIDERS } from "../contract.ts";
+import { type Attempt, type AttemptId, BUILT_IN_MODEL_PROVIDERS, flowOf } from "../contract.ts";
+import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "providers.anthropic")!;
+const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "p4.providers.anthropic")!;
 
 /** An OAuth provider whose login shows the provider's address and a device code, then asks for a pasted code. */
 const OAUTH: Provider = {
@@ -48,7 +50,7 @@ const OAUTH: Provider = {
 const OTHER = defineFacet((_host, self) =>
 	self.contribute(CredentialFlows, [
 		{
-			flow: "test.other",
+			flow: own.flow("test.other"),
 			methods: [{ method: "token", label: { namespace: "test", key: "token", params: [] } }],
 			run: async (interaction) =>
 				({ token: await interaction.prompt({ type: "secret", message: "Token" }) }) as JsonValue,
@@ -64,7 +66,7 @@ afterEach(async () => {
 });
 
 /** Whether `value` is attempt `attempt` at `status` (and, working, with a question). */
-const at = (value: Attempt | null, attempt: string, status: Attempt["status"]) =>
+const at = (value: Attempt | null, attempt: AttemptId, status: Attempt["status"]) =>
 	value?.attempt === attempt && value.status === status && (value.status !== "working" || value.prompt !== null);
 
 describe("signing in", () => {
@@ -73,25 +75,28 @@ describe("signing in", () => {
 		const ann = await s.person("Ann");
 		await s.signInAs(ann, async (sign, ctx) => {
 			const flows = sign.flows.value.map(({ flow }) => flow);
-			assert.ok(flows.includes(Anthropic.name));
-			const attempt = await sign.start({ flow: Anthropic.name, method: "api_key" }, ctx);
+			assert.ok(flows.includes(flowOf(Anthropic)));
+			const attempt = await sign.start({ flow: flowOf(Anthropic), method: "api_key" }, ctx);
 			const asked = await until(
 				sign.attempt,
 				(value) => at(value, attempt, "working"),
 				within("the question", context),
 			);
 			assert.equal(asked?.status === "working" ? asked.prompt?.type : undefined, "secret");
-			await sign.answer({ prompt: asked?.status === "working" ? asked.prompt!.id : "", value: "sk-hidden" }, ctx);
+			await sign.answer(
+				{ prompt: asked?.status === "working" ? asked.prompt!.prompt : own.prompt(""), value: "sk-hidden" },
+				ctx,
+			);
 			const done = await until(sign.attempt, (value) => at(value, attempt, "done"), within("the end", context));
 			assert.ok(!JSON.stringify(done).includes("sk-hidden"));
 		});
 	});
 
 	it("tells an OAuth flow's address and device code, then takes the pasted code", async () => {
-		s = await providersServer([{ flow: "test.oauth", provider: OAUTH }]);
+		s = await providersServer([{ flow: own.flow("test.oauth"), provider: OAUTH }]);
 		const ann = await s.person("Ann");
 		await s.signInAs(ann, async (sign, ctx) => {
-			const attempt = await sign.start({ flow: "test.oauth", method: "oauth" }, ctx);
+			const attempt = await sign.start({ flow: own.flow("test.oauth"), method: "oauth" }, ctx);
 			const asked = await until(
 				sign.attempt,
 				(value) => at(value, attempt, "working"),
@@ -103,20 +108,20 @@ describe("signing in", () => {
 			);
 			assert.equal(asked?.status === "working" ? asked.prompt?.type : undefined, "manual_code");
 		});
-		assert.ok(await s.signIn(ann, "test.oauth", "oauth", "the-code"));
+		assert.ok(await s.signIn(ann, own.flow("test.oauth"), "oauth", "the-code"));
 	});
 
 	it("ends an attempt on cancel, and a new start replaces the running one, whose id then adopts nothing", async () => {
 		s = await providersServer();
 		const ann = await s.person("Ann");
 		const first = await s.signInAs(ann, async (sign, ctx) => {
-			const attempt = await sign.start({ flow: Anthropic.name, method: "api_key" }, ctx);
+			const attempt = await sign.start({ flow: flowOf(Anthropic), method: "api_key" }, ctx);
 			await until(sign.attempt, (value) => at(value, attempt, "working"), within("the question", context));
 			await sign.cancel({ attempt }, ctx);
 			assert.equal(sign.attempt.value, null);
-			const replaced = await sign.start({ flow: Anthropic.name, method: "api_key" }, ctx);
+			const replaced = await sign.start({ flow: flowOf(Anthropic), method: "api_key" }, ctx);
 			await until(sign.attempt, (value) => at(value, replaced, "working"), within("the question", context));
-			await sign.start({ flow: Anthropic.name, method: "api_key" }, ctx);
+			await sign.start({ flow: flowOf(Anthropic), method: "api_key" }, ctx);
 			return replaced;
 		});
 		await refused(
@@ -126,7 +131,7 @@ describe("signing in", () => {
 					name: "M",
 					workspace: s.pi,
 					input: { attempt: first },
-					by: { kind: "person", person: ann.id },
+					by: { kind: "person", person: ann.person },
 				},
 				context,
 			),
@@ -138,7 +143,7 @@ describe("signing in", () => {
 	it("runs a flow of no model provider through the same attempts; a model provider refuses its attempt", async () => {
 		s = await providersServer([], [{ name: "test-other", facet: OTHER }]);
 		const ann = await s.person("Ann");
-		const attempt = await s.signIn(ann, "test.other", "token");
+		const attempt = await s.signIn(ann, own.flow("test.other"), "token");
 		await refused(
 			s.things.make(
 				{
@@ -146,7 +151,7 @@ describe("signing in", () => {
 					name: "M",
 					workspace: s.pi,
 					input: { attempt },
-					by: { kind: "person", person: ann.id },
+					by: { kind: "person", person: ann.person },
 				},
 				context,
 			),
@@ -158,7 +163,7 @@ describe("signing in", () => {
 	it("lets only a person sign in", async () => {
 		s = await providersServer();
 		await refused(
-			s.signInAs({ kind: "worker", session: "s1" }, async (sign) => sign.flows.value),
+			s.signInAs({ kind: "worker", session: ids.session("s1") }, async (sign) => sign.flows.value),
 			"forbidden",
 		);
 	});
@@ -169,7 +174,7 @@ describe("signing in", () => {
 		const slow = defineFacet((_host, self) =>
 			self.contribute(CredentialFlows, [
 				{
-					flow: "test.slow",
+					flow: own.flow("test.slow"),
 					methods: [{ method: "m", label: { namespace: "test", key: "m", params: [] } }],
 					run: async () => {
 						running.resolve();
@@ -183,10 +188,10 @@ describe("signing in", () => {
 		const ann = await s.person("Ann");
 		try {
 			await s.signInAs(ann, async (sign, ctx) => {
-				const attempt = await sign.start({ flow: "test.slow", method: "m" }, ctx);
+				const attempt = await sign.start({ flow: own.flow("test.slow"), method: "m" }, ctx);
 				await running.promise;
 				await sign.cancel({ attempt }, ctx);
-				const next = await sign.start({ flow: Anthropic.name, method: "api_key" }, ctx);
+				const next = await sign.start({ flow: flowOf(Anthropic), method: "api_key" }, ctx);
 				await until(sign.attempt, (value) => at(value, next, "working"), within("the next sign-in", context));
 				// The cancelled flow ending late shows nothing and keeps nothing.
 				finish.resolve();

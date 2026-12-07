@@ -5,7 +5,17 @@
 // machine rule (`checkMachine`, `machineAvailable`: a person needs Use, an agent Work), judged in the parent, and the
 // make's commit checks it again (`requires`): a maker who lost it meanwhile makes nothing.
 
-import { type Caller, type Ctx, type Location, type P4Principal, type Source, ThisDevice } from "@earendil-works/p4/v1";
+import {
+	type Caller,
+	type Ctx,
+	type IdOf,
+	type Location,
+	type P4Principal,
+	type Source,
+	type ThingId,
+	ThisDevice,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import {
 	callerOf,
 	checkMachine,
@@ -20,7 +30,7 @@ import type { LocationOrNull, StartLocation } from "./contract.ts";
 
 /** What a session's making asks: its parent, the location the form asked (absent: left out), the preset, its maker. */
 export type StartAsked = {
-	readonly parent: string;
+	readonly parent: WorkspaceId;
 	readonly asked: LocationOrNull | undefined;
 	readonly preset: LocationOrNull;
 	readonly by: Source;
@@ -36,7 +46,7 @@ export async function startLocation(
 ): Promise<Started> {
 	const caller = callerOf(by);
 	const things = await ctx.get(Things, {});
-	const answerOn = (machine: string) => machineAnswer(things, parent, machine, caller, ctx);
+	const answerOn = (machine: ThingId) => machineAnswer(things, parent, machine, caller, ctx);
 	if (asked !== undefined && asked !== null) {
 		// Server code's location is taken as it is; anyone else's must pass the machine rule there.
 		if (caller.kind !== "server") checkMachine(asked.machine, caller, await answerOn(asked.machine));
@@ -47,7 +57,8 @@ export async function startLocation(
 		if (answer !== undefined && machineAvailable(caller, answer))
 			return at(preset, requirementsOn(parent, preset.machine, caller));
 	}
-	const device = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value;
+	// The one thing of This device's kind (`""`: none now), so a machine.
+	const device = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value as IdOf<typeof ThisDevice>;
 	if (device !== "") {
 		const answer = await answerOn(device);
 		if (answer !== undefined && machineAvailable(caller, answer)) {
@@ -63,7 +74,7 @@ function at(location: Location, requires: readonly Requirement[]): Started {
 }
 
 /** The maker's machine tick on `machine` in `parent` at the make's commit: none for server code (it always may). */
-function requirementsOn(parent: string, machine: string, caller: Caller): readonly Requirement[] {
+function requirementsOn(parent: WorkspaceId, machine: ThingId, caller: Caller): readonly Requirement[] {
 	const tick = machineTick(caller);
 	return tick === undefined ? [] : [{ kind: "answer", workspace: parent, thing: machine, caller, tick }];
 }

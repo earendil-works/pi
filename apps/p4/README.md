@@ -1,17 +1,10 @@
 # p4
 
 One Pi per person: a server on your machine with a worker per session, and the command `p4` that runs it, built on
-Chord and Durable. p4 is the target API (`docs/target-api.md`) built clean beside p3; this is its base (the server, the
-session workers, the command, the API plugins import) with the runner and control plugins, the things layer
-(`plugins/things`: kinds, the things store and its access index, the workspace family, people and groups, and on the
-page its components, the page host and the view order), the notes kind (`plugins/notes`), the machines
-(`plugins/environments`: the machine interface, This device, the machine rule and picker), the sign-in plugin
-(`plugins/sign-in`: sign-ins by token, never a cookie, and the owner link), the harness, the pane grid
-(`plugins/layout`), the page's chrome (`plugins/chrome`) and the host bridge (`plugins/host-bridge`: the page's side
-of the channel to the macOS and Windows apps and the Radius shell that show it, [ERNDL-1474 Host bridge protocol v1:
-the spec every host implements](https://linear.app/earendil/issue/ERNDL-1474)). The other built-in kinds and the apps
-come with their own items. Node 26.3.1 or newer; the page needs a browser with the Navigation API (Chrome 102, Safari
-26.2, Firefox 147 or newer), and says so in one without it.
+Chord and Durable, to the target API (`docs/target-api.md`). This is its base (the server, the session workers, the
+command, the API plugins import) and its built-in plugins (`plugins/`, below). Further kinds and apps come with their
+own items. Node 26.3.1 or newer; the page needs a browser with the Navigation API (Chrome 102,
+Safari 26.2, Firefox 147 or newer), and says so in one without it.
 
 ## The command
 
@@ -28,7 +21,7 @@ p4 list            the Pis on this machine and their state
 ```
 
 A Pi is its data directory: `~/.pi/p4/<name>` for `--pi <name>`. Without an option it is the default Pi, named
-`default` (`~/.pi/p4/default`), on port 8799 (p3's default Pi uses 8789: both run side by side). `--dir <path>` is a
+`default` (`~/.pi/p4/default`), on port 8799. `--dir <path>` is a
 Pi in any directory whose path is short enough for its sockets (a socket path holds at most 108 bytes on Linux and
 Android, 103 on macOS; the longest is `<data directory>/supervisor.sock`, so a data directory's path has at most 92
 bytes, 87 on macOS), and whose parent is the owner's or root's and not writable by every user without the sticky bit;
@@ -53,15 +46,15 @@ with an error for that); what it prints is in `<data directory>/logs/server.log`
 ## Session workers
 
 A session's worker starts when someone holds an object on it and the route admits them: the server's own code always,
-anyone else only while the session's agent thing lets them in (`SessionAgent`, declared by the base, served by the
-harness plugin; target-api.md §9). A worker never reaches another session's worker. The runner plugin forks one
+anyone else only while the session's agent thing lets them in (`SessionAccess`, declared by the base, served by the
+sessions plugin; `docs/sessions.md`). A worker never reaches another session's worker. The runner plugin forks one
 process per session, stops it after its idle time, and fails a session whose worker crashed (or lost its link) until a
 retry or an apply; a stopped session stays stopped until a retry, an apply included.
 
 ## Plugins
 
 A plugin imports p4 only through its API: `@earendil-works/p4/v1` (every host kind), `/v1/server`, `/v1/worker`,
-`/v1/web`; a web facet also the page's host packages, at p4's versions (`docs/target-api.md` §2, "Host packages"); its
+`/v1/web`; a web facet also the page's host packages, at p4's versions (`docs/plugins.md`); its
 own tests also `/v1/testing` (`testPlugin`: one facet built as production builds it, on a host of its own; `testServer`:
 the real server with the built-in plugins and the plugins under test, workers as processes, clients signed in as any
 principal the test names; `workerScripts`: a root's worker scripts as a Pi builds them, for a runner's or a wrap's
@@ -78,21 +71,33 @@ first apply; a release records none, its code changes by an upgrade).
   `server.ts`, `worker.ts`, `supervisor.ts`), the Pis and their data directories (`files.ts`), the sockets that are the
   locks and the command's channel (`local-socket.ts`), what p4 is (`app.ts`: its API, kinds and principals), and the
   API (`src/api/v1/`).
-- `plugins/`: everything else, one directory per plugin (`runner`; `control`: the command's `apply` and the owner's
-  `control.plugins`; `things`, `notes`, `environments`: the machines, `sign-in`, `layout`: the pane grid; `chrome`: the
-  page's frame; `host-bridge`: the page's side of the host bridge, with the shared fixture every host's tests load
-  (`test/fixture/`); `harness`: the agent's runtime on a session's worker, Durable with the kinds' parts,
-  `target-api.md` §6).
+- `plugins/`: everything else, one directory per plugin: `runner` (a process per session); `control` (the command's
+  `apply` and the owner's `ControlPlugins`); `things` (the things layer: kinds, workspaces, people and groups, ticks,
+  the World, and on the page its components, the view host and the view order); `sign-in` (sign-ins by token, never a
+  cookie, and the owner link); `harness` (the agent's runtime on a session's worker: Durable with the kinds' parts);
+  `sessions` (the session workspace kind and its agent thing); `transcript` (a conversation, and on the page the
+  transcript and the composer); `notes` (the model kind); `tools` (the coding tools: read, write, edit, bash);
+  `prompt` (instructions: a text people write that reaches the agents' prompt);
+  `environments` (the machine interface, This device, the machine rule); `providers` (the model provider interface and
+  its kinds); `secrets` (encrypted values, startup recovery and the fixed file key custodian); `backup` (backup targets,
+  uploads, restore);
+  `layout` (the pane grid); `chrome` (the page's frame, the app switcher and the app tiles); `home` (the home app: a
+  fresh Pi's home, the app tiles and the first-start cards); `host-bridge` (the page's side of the channel to the desktop
+  apps and the Radius shell, the script a page with no sign-in runs to tell its host, `signed-out.ts`, and the fixture
+  every host's tests load, `test/fixture/`); `admin` (Super Admin, the global app `admin.app`); `coding` (the coding
+  app and its workspace kinds).
 - `test/`: tests of the base and of the whole (the topology of hosts in one process, end to end against real
   processes, the command, the release, an apply after an edit of a copy's base), their harness (`topology.ts`,
   `support.ts`, `until.ts`, `copied.ts`, `mutate.ts`: the mutation check's runner) and the tests' plugins (`test/plugins/`); a plugin's own tests sit in its
   `test/` folder.
-- `bench/`: the benches (`skeleton.ts`, `runner.ts`, `apply.ts`, `things.ts`, `environments.ts`, `harness.ts`), their result format and readings (`bench/support/`),
+- `bench/`: the benches (`skeleton.ts`, `runner.ts`, `route.ts`, `apply.ts`, `things.ts`, `lists.ts`, `archive.ts`,
+  `environments.ts`, `providers.ts`, `harness.ts`, `codemode.ts`, `sessions.ts`, `session-lists.ts`, `transcript.ts`,
+  `backup.ts`, `admin.ts`), their result format and readings (`bench/support/`),
   their plugins (`bench/plugins/`) and `npm run bench:compare`, the A/B of a base ref against this checkout
   (`bench/compare/`); their tests in `bench/test/` (`npm run test:bench`).
 
 From this directory, with Node 26.3.1 or newer: `npm run check`, `npm test`, `npm run bench:compare`
-(`docs/performance.md`, "How to measure"); `node --conditions=source --disable-warning=ExperimentalWarning src/bin.ts
+(`docs/testing.md`); `node --conditions=source --disable-warning=ExperimentalWarning src/bin.ts
 server --dir <path>` runs the server from source. A local release
 (p4 built, packed and installed outside the repository as it would ship, then tested): from the repository root,
 `npm run release:p4:local -- --out /tmp/p4-release --force [--bench]`; the command is then `/tmp/p4-release/p4`.

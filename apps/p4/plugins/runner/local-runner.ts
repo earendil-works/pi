@@ -16,6 +16,7 @@ import {
 	invalid,
 	reportError,
 	Session,
+	type SessionId,
 } from "@earendil-works/p4/v1";
 import {
 	clearStaleLock,
@@ -33,7 +34,7 @@ import { type RunnerRuntime, WorkerProcess } from "./worker-process.ts";
  * it has one of them.
  */
 type WorkerQueue = {
-	readonly id: string;
+	readonly session: SessionId;
 	tail: Promise<void>;
 	pending: number;
 	worker: WorkerProcess | undefined;
@@ -53,7 +54,7 @@ export const START_MS = 60_000;
  */
 export class LocalRunner implements WorkerRunner {
 	readonly #runtime: () => RunnerRuntime;
-	readonly #queues = new Map<string, WorkerQueue>();
+	readonly #queues = new Map<SessionId, WorkerQueue>();
 	/** Set once `close` started: nothing forks after it. */
 	#closing = false;
 
@@ -63,12 +64,15 @@ export class LocalRunner implements WorkerRunner {
 
 	start(address: Address<typeof Session>, context: Context): Promise<StartedWorker> {
 		if (this.#closing) return Promise.reject(closed());
-		const { id } = address.params;
-		const queue = this.#queueOf(id);
+		const { session } = address.params;
+		const queue = this.#queueOf(session);
 		return this.#enqueue(queue, async () => {
 			if (queue.worker !== undefined) await queue.worker.gone;
 			if (queue.failed !== undefined) {
-				throw new ChordError({ code: "unavailable", message: `runner: session ${id}: worker ${queue.failed}` });
+				throw new ChordError({
+					code: "unavailable",
+					message: `runner: session ${session}: worker ${queue.failed}`,
+				});
 			}
 			const forking = this.#fork(queue, context);
 			queue.forking = forking.catch(() => undefined);
@@ -82,31 +86,31 @@ export class LocalRunner implements WorkerRunner {
 		});
 	}
 
-	async stop(id: string): Promise<void> {
+	async stop(session: SessionId): Promise<void> {
 		// A held session's route would start it again once its link drops: suspended until `retry` or its last release.
-		this.#runtime().sessions.suspend(Session({ id }));
-		const queue = this.#queues.get(id);
+		this.#runtime().sessions.suspend(Session({ session }));
+		const queue = this.#queues.get(session);
 		if (queue === undefined) return;
 		// Against the start the route has not settled, if any (the base holds it): should a `retry` (or the last holder's
 		// release and a new hold) lift the suspension while that start runs, the worker the queued stop then kills leaves
 		// the route's holders failed, and this resolves the session again; a suspension still in force keeps it stopped.
-		this.#runtime().sessions.recover(Session({ id }));
+		this.#runtime().sessions.recover(Session({ session }));
 		// The live worker at once: a start queued behind its exit waits for it. Then whatever that start forks.
 		void queue.worker?.stop();
 		await this.#enqueue(queue, async () => void (await queue.worker?.stop()));
 	}
 
-	retry(id: string): void {
-		this.#clearFailure(id);
-		this.#runtime().sessions.retry(Session({ id }));
+	retry(session: SessionId): void {
+		this.#clearFailure(session);
+		this.#runtime().sessions.retry(Session({ session }));
 	}
 
-	async remove(id: string, context: Context): Promise<void> {
+	async remove(session: SessionId, context: Context): Promise<void> {
 		// A trust boundary: the id comes from a plugin's server code, and the directory made of it is deleted. Checked
 		// before anything stops or touches the file system: one directory below `workers/`, never `workers/` itself.
-		const dir = this.#dirOf(id);
-		if (!SESSION_ID.test(id) || dirname(resolve(dir)) !== resolve(this.#workers())) {
-			throw invalid("args", `runner: ${JSON.stringify(id)} is no session id`);
+		const dir = this.#dirOf(session);
+		if (!SESSION_ID.test(session) || dirname(resolve(dir)) !== resolve(this.#workers())) {
+			throw invalid("args", `runner: ${JSON.stringify(session)} is no session id`);
 		}
 		context.abortSignal?.throwIfAborted();
 		// The caller waits until its context aborts; the stop goes on without it (a worker of a session gone exits
@@ -114,9 +118,9 @@ export class LocalRunner implements WorkerRunner {
 		// (it did what was asked).
 		let begun = false;
 		const removal = (async () => {
-			await this.stop(id);
+			await this.stop(session);
 			// In the session's turn, after the stop: whatever a start queued meanwhile forked has stopped too.
-			const queue = this.#queueOf(id);
+			const queue = this.#queueOf(session);
 			await this.#enqueue(queue, async () => {
 				await queue.worker?.stop();
 				context.abortSignal?.throwIfAborted();
@@ -132,14 +136,15 @@ export class LocalRunner implements WorkerRunner {
 		}
 	}
 
-	async stored(context: Context): Promise<readonly string[]> {
+	async stored(context: Context): Promise<readonly SessionId[]> {
 		try {
 			// The caller waits for the read until its context aborts (a busy disk keeps nobody waiting past it).
 			const entries = await awaitWithContext(readdir(this.#workers(), { withFileTypes: true }), context);
-			// Only what a session's workers made: a name no session has is nobody's to delete.
+			// Only what a session's workers made: a name no session has is nobody's to delete. A stored directory's name
+			// is the session's id it was made for (`#dirOf`).
 			return entries
 				.filter((entry) => entry.isDirectory() && SESSION_ID.test(entry.name))
-				.map((entry) => entry.name);
+				.map((entry) => entry.name as SessionId);
 		} catch (error) {
 			// No worker ever started here.
 			if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
@@ -147,12 +152,12 @@ export class LocalRunner implements WorkerRunner {
 		}
 	}
 
-	state(): Readonly<Record<string, WorkerState>> {
-		const state: Record<string, WorkerState> = {};
-		for (const [id, { worker, failed }] of this.#queues) {
-			if (failed !== undefined) state[id] = { status: "failed", reason: failed };
+	state(): Readonly<Record<SessionId, WorkerState>> {
+		const state: Record<SessionId, WorkerState> = {};
+		for (const [session, { worker, failed }] of this.#queues) {
+			if (failed !== undefined) state[session] = { status: "failed", reason: failed };
 			// A fork that failed has no pid: its exit, a turn later, records the failure.
-			else if (worker?.pid !== undefined) state[id] = stateOf(worker, worker.pid);
+			else if (worker?.pid !== undefined) state[session] = stateOf(worker, worker.pid);
 		}
 		return state;
 	}
@@ -166,10 +171,10 @@ export class LocalRunner implements WorkerRunner {
 	async reload(context: Context): Promise<{ readonly hosts: readonly RolloutHost[] }> {
 		// A rollout clears the failures (the new scripts may be the fix) and has the route resolve them again; a session
 		// stopped after it failed stays stopped until `retry`.
-		for (const [id, queue] of this.#queues) {
+		for (const [session, queue] of this.#queues) {
 			if (queue.failed === undefined) continue;
-			this.#clearFailure(id);
-			this.#runtime().sessions.recover(Session({ id }));
+			this.#clearFailure(session);
+			this.#runtime().sessions.recover(Session({ session }));
 		}
 		const scripts = await this.#runtime().workerScripts(context);
 		const entries = await Promise.all([...this.#queues.values()].map((queue) => this.#reloadOf(queue, scripts)));
@@ -186,13 +191,13 @@ export class LocalRunner implements WorkerRunner {
 	}
 
 	/**
-	 * Forks session `queue.id`'s worker with the current scripts. They are read last: nothing waits between that read
-	 * and the fork, and a rollout meanwhile waits for `forking`.
+	 * Forks session `queue.session`'s worker with the current scripts. They are read last: nothing waits between that
+	 * read and the fork, and a rollout meanwhile waits for `forking`.
 	 */
 	async #fork(queue: WorkerQueue, context: Context): Promise<WorkerProcess> {
-		const { id } = queue;
+		const { session } = queue;
 		const runtime = this.#runtime();
-		const dir = this.#dirOf(id);
+		const dir = this.#dirOf(session);
 		const lock = `p4-session:${dir}`;
 		// Where the lock is a file (macOS, the BSDs), one a killed worker left fails closed: the runner, the one starter of
 		// a session's workers, one start at a time, clears it.
@@ -200,14 +205,14 @@ export class LocalRunner implements WorkerRunner {
 		const scripts = await runtime.workerScripts(context);
 		// After the last wait, in the step that forks: a close that started meanwhile found no worker to stop.
 		if (this.#closing) throw closed();
-		const start = { kind: "start", session: id, dir, lock, idleMs: runtime.workerIdleMs, scripts } as const;
+		const start = { kind: "start", session, dir, lock, idleMs: runtime.workerIdleMs, scripts } as const;
 		const worker = new WorkerProcess(runtime, start, START_MS, context);
 		queue.worker = worker;
 		void worker.gone.then((exit) => {
 			if (queue.worker === worker) queue.worker = undefined;
 			if (exit.kind === "crash") {
 				queue.failed = exit.reason;
-				reportError(`p4 runner: ${id}: worker`, exit.reason, context);
+				reportError(`p4 runner: ${session}: worker`, exit.reason, context);
 			}
 			this.#forget(queue);
 		});
@@ -221,13 +226,13 @@ export class LocalRunner implements WorkerRunner {
 	 * stopped session stays stopped: the close is no `retry`.
 	 */
 	async #closeWorker(queue: WorkerQueue): Promise<void> {
-		this.#runtime().sessions.recover(Session({ id: queue.id }));
+		this.#runtime().sessions.recover(Session({ session: queue.session }));
 		await queue.worker?.stop();
 	}
 
-	/** Clears session `id`'s failure: its next start forks. */
-	#clearFailure(id: string): void {
-		const queue = this.#queues.get(id);
+	/** Clears session `session`'s failure: its next start forks. */
+	#clearFailure(session: SessionId): void {
+		const queue = this.#queues.get(session);
 		if (queue === undefined) return;
 		queue.failed = undefined;
 		this.#forget(queue);
@@ -248,17 +253,24 @@ export class LocalRunner implements WorkerRunner {
 		return join(this.#runtime().dataDir, "workers");
 	}
 
-	/** Where session `id`'s workers keep what they keep: their store, their lock. */
-	#dirOf(id: string): string {
-		return join(this.#workers(), id);
+	/** Where session `session`'s workers keep what they keep: their store, their lock. */
+	#dirOf(session: SessionId): string {
+		return join(this.#workers(), session);
 	}
 
-	/** Session `id`'s worker queue, made by its first use. */
-	#queueOf(id: string): WorkerQueue {
-		let queue = this.#queues.get(id);
+	/** Session `session`'s worker queue, made by its first use. */
+	#queueOf(session: SessionId): WorkerQueue {
+		let queue = this.#queues.get(session);
 		if (queue === undefined) {
-			queue = { id, tail: Promise.resolve(), pending: 0, worker: undefined, forking: undefined, failed: undefined };
-			this.#queues.set(id, queue);
+			queue = {
+				session,
+				tail: Promise.resolve(),
+				pending: 0,
+				worker: undefined,
+				forking: undefined,
+				failed: undefined,
+			};
+			this.#queues.set(session, queue);
 		}
 		return queue;
 	}
@@ -278,7 +290,7 @@ export class LocalRunner implements WorkerRunner {
 	/** Forgets `queue` once it has no operation, no worker and no failure. */
 	#forget(queue: WorkerQueue): void {
 		if (queue.pending > 0 || queue.worker !== undefined || queue.failed !== undefined) return;
-		if (this.#queues.get(queue.id) === queue) this.#queues.delete(queue.id);
+		if (this.#queues.get(queue.session) === queue) this.#queues.delete(queue.session);
 	}
 }
 

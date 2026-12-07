@@ -1,27 +1,29 @@
-// The session defaults' form (target §20, "Session defaults"; "Flat settings screens"): one whole thing, every field set
-// (`null` a value of each): the model new sessions start with (the model picker over the models a new session's agents
-// there are offered, or none), where they work (a folder of their own on This device, or a folder on a machine the
-// person may use there), and whether people from above see them; the view they open with is kept as it is (none in a
-// new one). It shows the live value and keeps only what the person changed, so a save writes their changes over the
-// value as it is then (another editor's change to a field they left alone stays). The kind's make step (`DefaultsMake`:
-// Next hands the input on) and its Settings part (`DefaultsSettings`: shown to a reader, saved by an Edit holder). One
-// column, desktop and phone alike.
+// The session defaults' form (target §20, "Session defaults"; "Flat settings screens"): one whole thing, every field
+// set (`null` a value of each): the model new sessions start with (the model picker over the models a new session's
+// agents there are offered, or none), where they work (a folder of their own on This device, or a folder on a machine
+// the person may use there), and whether people from above see them; the view they open with is kept as it is (a new
+// one's from the nearest above). It shows the live value and keeps only what the person changed, so a save writes their
+// changes over the value as it is then (another editor's change to a field they left alone stays). The kind's make step
+// (`DefaultsMake`: prefilled from the nearest defaults above, Next hands the input on) and its Settings part
+// (`DefaultsSettings`: shown to a reader, saved by an Edit holder unless shown read-only). One column, desktop and
+// phone alike.
 
 import {
 	Button,
 	Dropdown,
 	Field,
+	Fieldset,
 	Input,
 	SelectionControlAndLabel,
 	Stack,
 	Switch,
 	Text,
 } from "@earendil-works/elanor-react";
-import { type ModelChoice, withTicks } from "@earendil-works/p4/v1";
+import { type FolderPath, type MachineId, type ModelChoice, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import {
 	type MakeProps,
 	ModelPicker,
-	type ThingViewProps,
+	type ThingSettingsProps,
 	useAction,
 	useMachines,
 	useMessages,
@@ -31,27 +33,36 @@ import {
 import { useRef, useState } from "react";
 import type { SessionDefaults, SessionDefaultsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { useNearestDefaults } from "./nearest-defaults.ts";
 
-/** What a new defaults thing starts with: no model, a folder of its own, shared, the kind's own view. */
+/** What a defaults thing starts with where none is above: no model, a folder of its own, shared, its kind's view. */
 const NEW_DEFAULTS: SessionDefaults = { model: null, location: null, shared: true, opensWith: null };
 
-/** The make step: the form, its Next handing the defaults on. */
+/**
+ * The make step: the form, starting from the nearest defaults the person sees at or above `workspace` (else the empty
+ * ones), so a thing made here ("Override here") carries every value from above; its Next hands the defaults on.
+ */
 export function DefaultsMake({ workspace, onReady }: MakeProps<{ readonly defaults: SessionDefaults }>) {
 	const { t } = useMessages(messages);
+	const { defaults, known } = useNearestDefaults(workspace);
+	if (!known) return null;
 	return (
 		<DefaultsForm
 			done={t("next")}
-			onDone={(defaults) => onReady({ defaults })}
-			value={NEW_DEFAULTS}
+			onDone={(chosen) => onReady({ defaults: chosen })}
+			value={defaults ?? NEW_DEFAULTS}
 			workspace={workspace}
 		/>
 	);
 }
 
-/** The Settings part: the defaults, shown to a reader (Read) and saved by a caller with Edit. */
-export function DefaultsSettings({ workspace, ref }: ThingViewProps<typeof SessionDefaultsKind>) {
+/**
+ * The Settings part: the defaults, shown to a reader (Read) and saved by a caller with Edit, unless the screen showing
+ * them writes elsewhere (`readOnly`: a level's settings screen showing defaults from above).
+ */
+export function DefaultsSettings({ workspace, ref, readOnly }: ThingSettingsProps<typeof SessionDefaultsKind>) {
 	const value = useWatch(withTicks(ref, "read")?.defaults);
-	const edit = withTicks(ref, "edit");
+	const edit = readOnly ? undefined : withTicks(ref, "edit");
 	const action = useAction();
 	const { t } = useMessages(messages);
 	if (value === undefined) return null;
@@ -59,6 +70,9 @@ export function DefaultsSettings({ workspace, ref }: ThingViewProps<typeof Sessi
 		<Stack gap="xSmall">
 			<DefaultsForm
 				done={edit === undefined ? undefined : t("save")}
+				// A form that turns read-only (Edit revoked, the thing now from above) drops the person's unsaved edits:
+				// it shows the stored value. Keyed by the mode only, so edits survive the value's live updates.
+				key={edit === undefined ? "read" : "edit"}
 				onDone={(defaults, saved) =>
 					action.run(async (ctx) => {
 						// `done` is given only with Edit.
@@ -75,7 +89,7 @@ export function DefaultsSettings({ workspace, ref }: ThingViewProps<typeof Sessi
 }
 
 /** The location choice's value for a folder of its own (no machine has this id). */
-const OWN = "";
+const OWN = "" as MachineId;
 
 /** One edit of a field: its value, and its number (each edit of the form gets the next one). */
 type Edit<T> = { readonly value: T; readonly n: number };
@@ -83,7 +97,7 @@ type Edit<T> = { readonly value: T; readonly n: number };
 /** What the person changed: each field absent while untouched (the live value shows); a model `null` is chosen. */
 type Edits = {
 	readonly model?: Edit<ModelChoice | null>;
-	readonly machine?: Edit<string>;
+	readonly machine?: Edit<MachineId>;
 	readonly folder?: Edit<string>;
 	readonly shared?: Edit<boolean>;
 };
@@ -112,7 +126,7 @@ function DefaultsForm({
 	done,
 	onDone,
 }: {
-	readonly workspace: string;
+	readonly workspace: WorkspaceId;
 	readonly value: SessionDefaults;
 	readonly done: string | undefined;
 	readonly onDone: (defaults: SessionDefaults, saved: () => void) => void;
@@ -131,8 +145,11 @@ function DefaultsForm({
 	const shared = edits.shared?.value ?? value.shared;
 	const readOnly = done === undefined;
 	// The machines the person may use here (the one chosen kept, so a saved choice still shows).
-	const usable = (machines ?? []).filter(({ id, usable }) => usable || id === machine);
-	const items = [{ value: OWN, label: t("ownFolder") }, ...usable.map(({ id, name }) => ({ value: id, label: name }))];
+	const usable = (machines ?? []).filter((row) => row.usable || row.machine === machine);
+	const items = [
+		{ value: OWN, label: t("ownFolder") },
+		...usable.map(({ machine, name }) => ({ value: machine, label: name })),
+	];
 	const complete = machine === OWN || folder.startsWith("/");
 	return (
 		<form
@@ -142,15 +159,20 @@ function DefaultsForm({
 				if (readOnly || !complete) return;
 				// The location as the value has it unless the person changed its machine or folder.
 				const moved = edits.machine !== undefined || edits.folder !== undefined;
-				const location = !moved ? value.location : machine === OWN ? null : { machine, folder };
+				// The folder as typed: a full path (`complete`), checked again by `Location`'s schema at the wire.
+				const location = !moved
+					? value.location
+					: machine === OWN
+						? null
+						: { machine, folder: folder as FolderPath };
 				onDone({ model, location, shared, opensWith: value.opensWith }, () =>
 					setEdits((now) => unsent(now, edits)),
 				);
 			}}
 		>
 			<Stack gap="small">
-				<Field.Root>
-					<Field.Label>{t("model")}</Field.Label>
+				<Fieldset.Root>
+					<Fieldset.Legend>{t("model")}</Fieldset.Legend>
 					<Stack align="center" direction="row" gap="xSmall" wrap="wrap">
 						<ModelPicker
 							models={models}
@@ -168,11 +190,12 @@ function DefaultsForm({
 							</Button>
 						)}
 					</Stack>
-				</Field.Root>
+				</Fieldset.Root>
 				<Dropdown.Root
 					disabled={readOnly}
 					items={items}
-					onValueChange={(next: string | null) => edit("machine", next ?? OWN)}
+					// An item's value: a listed machine's id, or `OWN`.
+					onValueChange={(next: string | null) => edit("machine", (next ?? OWN) as MachineId)}
 					value={machine}
 				>
 					<Dropdown.Label>{t("location")}</Dropdown.Label>

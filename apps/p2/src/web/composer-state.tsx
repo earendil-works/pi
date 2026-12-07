@@ -1,4 +1,5 @@
-// Mobile's app-scoped editor state: navigation must not discard an unsent draft, attachments or acknowledgement.
+// Mobile's app-scoped editor state: navigation must not discard an unsent draft, attachments or acknowledgement. Each
+// conversation (and the new-session screen) keeps its own draft and files.
 import {
 	createContext,
 	type Dispatch,
@@ -44,10 +45,17 @@ export function referencedFiles(draft: string, files: readonly PickedFile[]): Pi
 /** The message the next send answers: an entry of the current conversation, and whose it is (for display only). */
 export type ReplyTarget = { entryId: number; name: string };
 type State = {
+	/** The shown conversation's key (`conversationKey`): whose draft `draft` is. */
+	draftKey: string;
+	/** The shown conversation's draft; `setDraft` and `setFiles` are bound to it at render. */
 	draft: string;
 	setDraft: Dispatch<SetStateAction<string>>;
 	files: PickedFile[];
 	setFiles: Dispatch<SetStateAction<PickedFile[]>>;
+	/** Sets the draft of the conversation with `key` (`conversationKey`), shown or not. */
+	setDraftAt: (key: string, action: SetStateAction<string>) => void;
+	/** Moves the draft and files under `from` to `to`, after any draft there (a created session takes the new screen's). */
+	moveDraft: (from: string, to: string) => void;
 	error: string | undefined;
 	setError: Dispatch<SetStateAction<string | undefined>>;
 	/** Shows a failed call's error in the app's toast (an optimistic guess rolled back, an action refused). */
@@ -75,10 +83,79 @@ type State = {
 	screenShown: ComposerFocus["shown"];
 };
 const Context = createContext<State | undefined>(undefined);
+
+/** One conversation's unsent input. */
+type Draft = { readonly text: string; readonly files: PickedFile[] };
+
+const EMPTY: Draft = { text: "", files: [] };
+
+const STORAGE_KEY = "p2-drafts";
+
+/** The tab's saved drafts (text only: their files went with the page, references to them keep only their names). */
+function savedDrafts(): ReadonlyMap<string, Draft> {
+	const drafts = new Map<string, Draft>();
+	try {
+		// Trust boundary: sessionStorage may hold anything.
+		const saved: unknown = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? "null");
+		if (saved && typeof saved === "object")
+			for (const [key, text] of Object.entries(saved))
+				if (typeof text === "string" && text)
+					drafts.set(key, { text: renameReferences(text, () => undefined), files: [] });
+	} catch {}
+	return drafts;
+}
+
 export function ComposerState({ children }: { children: ReactNode }) {
 	const route = useRoute();
-	const [draft, setDraft] = useState("");
-	const [files, setFiles] = useState<PickedFile[]>([]);
+	const [drafts, setDrafts] = useState(savedDrafts);
+	const key = conversationKey(route);
+	const current = drafts.get(key) ?? EMPTY;
+	const draft = current.text;
+	const files = current.files;
+	const update = useCallback((at: string, change: (draft: Draft) => Draft) => {
+		setDrafts((all) => {
+			const before = all.get(at) ?? EMPTY;
+			const after = change(before);
+			if (after.text === before.text && after.files === before.files) return all;
+			const next = new Map(all);
+			if (!after.text && !after.files.length) next.delete(at);
+			else next.set(at, after);
+			return next;
+		});
+	}, []);
+	const setDraftAt = useCallback(
+		(at: string, action: SetStateAction<string>) =>
+			update(at, (before) => ({ ...before, text: typeof action === "function" ? action(before.text) : action })),
+		[update],
+	);
+	// Bound to the conversation shown at render: a late callback (restored text, a failed start) fills its own draft.
+	const setDraft = useCallback((action: SetStateAction<string>) => setDraftAt(key, action), [setDraftAt, key]);
+	const setFiles = useCallback(
+		(action: SetStateAction<PickedFile[]>) =>
+			update(key, (before) => ({ ...before, files: typeof action === "function" ? action(before.files) : action })),
+		[update, key],
+	);
+	const moveDraft = useCallback(
+		(from: string, to: string) =>
+			setDrafts((all) => {
+				const moved = all.get(from);
+				if (!moved || from === to) return all;
+				const there = all.get(to);
+				const next = new Map(all);
+				next.delete(from);
+				next.set(
+					to,
+					there
+						? {
+								text: [there.text, moved.text].filter(Boolean).join("\n\n"),
+								files: [...there.files, ...moved.files],
+							}
+						: moved,
+				);
+				return next;
+			}),
+		[],
+	);
 	const [error, setError] = useState<string>();
 	const fail = useCallback((failure: unknown) => setError(errorText(failure)), []);
 	const [stopped, setStopped] = useState<State["stopped"]>();
@@ -97,30 +174,23 @@ export function ComposerState({ children }: { children: ReactNode }) {
 	);
 	// Whether the person's last press was a touch, for the opens that focus a composer.
 	useEffect(() => composerFocus.listen(), [composerFocus]);
-	const key = conversationKey(route);
 	// A reply target is an entry of one conversation: switching conversations drops it.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs when the conversation changes.
 	useEffect(() => setReplyTo(undefined), [key]);
 	// The Stop notice belongs to the conversation it was given in, as in Pi Mobile: another conversation clears it.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs when the conversation changes.
 	useEffect(() => setStopped(undefined), [key]);
+	// Saved for a reload of the tab; a change of files only (same texts) writes the same again.
 	useEffect(() => {
 		try {
-			const saved: unknown = JSON.parse(sessionStorage.getItem("p2-draft") ?? "null");
-			if (saved && typeof saved === "object" && "key" in saved && "text" in saved && saved.key === key)
-				// Its files went with the page: references to them keep only their names.
-				setDraft((current) => current || renameReferences(String(saved.text), () => undefined));
+			if (drafts.size)
+				sessionStorage.setItem(
+					STORAGE_KEY,
+					JSON.stringify(Object.fromEntries([...drafts].map(([at, entry]) => [at, entry.text]))),
+				);
+			else sessionStorage.removeItem(STORAGE_KEY);
 		} catch {}
-	}, [key]);
-	const saved = useRef("");
-	useEffect(() => {
-		if (draft === saved.current) return;
-		saved.current = draft;
-		try {
-			if (draft) sessionStorage.setItem("p2-draft", JSON.stringify({ key, text: draft }));
-			else sessionStorage.removeItem("p2-draft");
-		} catch {}
-	}, [draft, key]);
+	}, [drafts]);
 	const addFiles = (chosen: File[], at?: { readonly x: number; readonly y: number }) => {
 		const large = chosen.find((file) => file.size > 25 * 1024 * 1024);
 		if (large) setError(`${large.name} is larger than 25 MB`);
@@ -140,10 +210,13 @@ export function ComposerState({ children }: { children: ReactNode }) {
 	return (
 		<Context.Provider
 			value={{
+				draftKey: key,
 				draft,
 				setDraft,
 				files,
 				setFiles,
+				setDraftAt,
+				moveDraft,
 				error,
 				setError,
 				fail,

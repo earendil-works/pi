@@ -22,6 +22,7 @@ export {
 	type CommittedReload,
 	createHost,
 	type GetOptions,
+	type HoldOptions,
 	type Host,
 	type HostDeleteOptions,
 	type HostError,
@@ -48,7 +49,7 @@ export type {
 } from "./ordered-source.ts";
 export type { Presence } from "./presence.ts";
 export type { RefState } from "./ref-state.ts";
-export type { Reference } from "./reference.ts";
+export { followMembers, type Reference } from "./reference.ts";
 export type { RevokedBy } from "./revocation.ts";
 export type { RootOptions } from "./root.ts";
 export type { RouteHandle, RouteOptions } from "./route.ts";

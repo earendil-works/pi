@@ -1,4 +1,4 @@
-// Every source file of p4 starts with a comment that says what it is for (`chord-practices.md`, Code): a file read
+// Every source file of p4 starts with a comment that says what it is for (`plugins.md`, "The shared rules"): a file read
 // alone is understandable from its first line. Package manifests and stylesheets are not source in this sense.
 
 import assert from "node:assert/strict";

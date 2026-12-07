@@ -11,39 +11,43 @@ import {
 	BACKGROUND_CONTEXT as context,
 	DescendantsList,
 	type P4Principal,
+	Plain,
 	type Reference,
 	until,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { collected, within } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
+import { NO_PARENT } from "../tables.ts";
 import { refused } from "./kind-server.ts";
 import { TestLeaf } from "./kinds.ts";
 import { type World, world, worldWithEngine } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
-let pi: string;
+let pi: WorkspaceId;
 
 beforeEach(async () => {
 	w = await world(context);
 	store = await w.host.get(ThingsStore, {}, context);
-	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 });
 
 afterEach(() => w.close(context));
 
-const workspace = (parent: string, name: string, kind = "things.plain") =>
-	store.makeWorkspace({ kind, workspace: parent, name, input: {}, by: BY }, context);
+const workspace = (parent: WorkspaceId, name: string, kind = "p4.things.plain") =>
+	store.makeWorkspace({ kind: ids.kind(kind), workspace: parent, name, input: {}, by: BY }, context);
 
 /** A person put into `where` (when given): their principal and party. */
 async function person(name: string, where?: string) {
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	const party: Party = { kind: "person", person: id };
-	if (where !== undefined) await store.putParty({ workspace: where, party, source: BY }, context);
-	const principal: P4Principal = { kind: "person", id, name };
+	if (where !== undefined) await store.putParty({ workspace: ids.workspace(where), party, source: BY }, context);
+	const principal: P4Principal = { kind: "person", person: id, name };
 	return { principal, party };
 }
 
@@ -53,7 +57,7 @@ type Held = { readonly ref: Reference<typeof DescendantsList>; rows(): readonly 
 /** Runs `fn` as `principal` holding `DescendantsList` with `params`, its list followed. */
 function holding(
 	principal: P4Principal,
-	params: { readonly workspace: string; readonly kinds: string },
+	params: { readonly workspace: WorkspaceId; readonly kinds: string },
 	fn: (held: Held, ctx: Ctx<P4Principal>) => Promise<void>,
 ): Promise<void> {
 	return w.host.root(
@@ -86,12 +90,12 @@ describe("the descendants list", () => {
 		const ann = await person("Ann", team);
 		const mid = await workspace(team, "Mid");
 		const deep = await workspace(mid, "Deep");
-		const apps: string[] = [];
+		const apps: WorkspaceId[] = [];
 		for (const name of ["Zeta", "alpha"]) apps.push(await workspace(team, name, TestLeaf.name));
 		const nested = await workspace(deep, "Nested", TestLeaf.name);
 		await holding(ann.principal, { workspace: team, kinds: TestLeaf.name }, async (held, ctx) => {
 			assert.deepEqual(names(held.rows()), ["alpha", "Nested", "Zeta"]);
-			const row = held.ref.list.value.rows.find(({ id }) => id === nested)!;
+			const row = held.ref.list.value.rows.find(({ workspace }) => workspace === nested)!;
 			assert.deepEqual(row.path, [pi, team, mid, deep, nested]);
 			await store.renameWorkspace({ parent: team, workspace: apps[1]!, name: "Beta" }, context);
 			await shows(held, ["Beta", "Nested", "Zeta"], ctx);
@@ -99,10 +103,25 @@ describe("the descendants list", () => {
 			await shows(held, ["Beta", "Zeta"], ctx);
 			await store.putParty({ workspace: nested, party: ann.party, source: BY }, context);
 			await shows(held, ["Beta", "Nested", "Zeta"], ctx);
-			await store.setArchived({ parent: team, thing: apps[0]!, archived: true }, context);
+			await store.setArchived({ parent: team, workspace: apps[0]!, archived: true }, context);
 			await shows(held, ["Beta", "Nested"], ctx);
 			await workspace(deep, "Gamma", TestLeaf.name);
 			await shows(held, ["Beta", "Gamma", "Nested"], ctx);
+		});
+	});
+
+	// Opus M1 and Astra must 1, round 1: kind names hold `/` (a scoped package's), so the list joins them with `,`.
+	it("lists the workspaces of a scoped package's kind, alone and beside another kind (names joined by `,`)", async () => {
+		const team = await workspace(pi, "Team");
+		const ann = await person("Ann", team);
+		await workspace(team, "Scoped");
+		await workspace(team, "Leaf", TestLeaf.name);
+		await holding(ann.principal, { workspace: team, kinds: Plain.name }, async (held) => {
+			assert.deepEqual(names(held.rows()), ["Scoped"], "a scoped kind's workspace is listed");
+		});
+		const both = [Plain.name, TestLeaf.name].sort().join(",");
+		await holding(ann.principal, { workspace: team, kinds: both }, async (held) => {
+			assert.deepEqual(names(held.rows()).sort(), ["Leaf", "Scoped"]);
 		});
 	});
 
@@ -120,13 +139,13 @@ describe("the descendants list", () => {
 		const { w: other, engine } = await worldWithEngine(context);
 		try {
 			const things = await other.host.get(ThingsStore, {}, context);
-			const root = (await things.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+			const root = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 			const ann = await things.createPerson({ name: "Ann", madeBy: BY }, context);
 			await things.putParty({ workspace: root, party: { kind: "person", person: ann }, source: BY }, context);
 			const observer = { advance() {}, end() {}, fail() {} };
 			const leaves = { workspace: root, person: ann, kinds: [TestLeaf.name] };
 			const holds = [];
-			for (const source of [leaves, leaves, { ...leaves, kinds: ["things.plain"] }]) {
+			for (const source of [leaves, leaves, { ...leaves, kinds: [ids.kind("p4.things.plain")] }]) {
 				holds.push((await engine.attachDescendants(source, observer))!);
 			}
 			const [first, equal, plain] = holds.map(({ view }) => view);
@@ -143,7 +162,7 @@ describe("the descendants list", () => {
 		const { w: other, engine } = await worldWithEngine(context);
 		try {
 			const things = await other.host.get(ThingsStore, {}, context);
-			const root = (await things.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+			const root = (await things.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 			const ann = await things.createPerson({ name: "Ann", madeBy: BY }, context);
 			await things.putParty({ workspace: root, party: { kind: "person", person: ann }, source: BY }, context);
 			const weak = await (async () => {
@@ -169,8 +188,11 @@ describe("the descendants list", () => {
 			holding(dana.principal, { workspace: team, kinds: "" }, async () => {}),
 			"forbidden",
 		);
-		const agent = { kind: "worker", session: "s1" } as const;
-		await store.putParty({ workspace: team, party: { kind: "agent", session: "s1" }, source: BY }, context);
+		const agent = { kind: "worker", session: ids.session("s1") } as const;
+		await store.putParty(
+			{ workspace: team, party: { kind: "agent", session: ids.session("s1") }, source: BY },
+			context,
+		);
 		await refused(
 			holding(agent, { workspace: team, kinds: "" }, async () => {}),
 			"forbidden",

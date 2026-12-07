@@ -33,7 +33,7 @@ import { World as TheWorld } from "../world.ts";
 import { BOARD, SPACES } from "./kinds.ts";
 
 /** The things plugin as a host loads it. */
-export const THINGS: PluginFacet<P4Principal> = { name: "@earendil-works/p4-things", facet: thingsServer };
+export const THINGS: PluginFacet<P4Principal> = { name: "p4.things", facet: thingsServer };
 
 /**
  * The base's `ServerRuntime` as far as the things plugin reads it (the machine's user, "ann": it names the owner's
@@ -60,15 +60,16 @@ export type World = {
 	/** What the host reported. */
 	readonly errors: readonly HostError[];
 	/**
-	 * The sum of metric `name` so far (`things.world.computes`, `chord.query.runs`, ...); a host without the recorder
-	 * throws.
+	 * The sum of metric `name` so far (`thingsPlugin.id("world-computes")`, `chord.query.runs`, ...); a host without the
+	 * recorder throws.
 	 */
 	count(name: string): number;
 	/** Every row of the things store's table `table` (`ticks`, `pending`, ...) as the file has it now. */
 	rows(table: string): Record<string, SQLOutputValue>[];
 	/**
-	 * How many runs of the things store's persisted job `job` (`things.retire`, `things.remove`, ...) are unsettled, as
-	 * the file has them: Chord's run records (`chord.jobs` documents) not retired yet.
+	 * How many runs of the things store's persisted job `job` (`p4.things.retire`,
+	 * `p4.things.remove`, ...) are unsettled, as the file has them: Chord's run records (`chord.jobs`
+	 * documents) not retired yet.
 	 */
 	runs(job: string): number;
 	/**
@@ -192,7 +193,7 @@ export async function world(
 export function storedRows(path: string, table: string): Record<string, SQLOutputValue>[] {
 	const database = new DatabaseSync(path, { readOnly: true });
 	try {
-		return database.prepare(`SELECT * FROM "things.store:things.${table}"`).all();
+		return database.prepare(`SELECT * FROM "p4.things.store:p4.things.${table}"`).all();
 	} finally {
 		database.close();
 	}
@@ -204,7 +205,7 @@ export function storedRuns(path: string, job: string): number {
 	try {
 		const row = database
 			.prepare(
-				`SELECT COUNT(*) AS n FROM chord_documents WHERE owner = 'things.store' AND namespace = 'chord.jobs' AND kind = ? AND retired_at IS NULL`,
+				`SELECT COUNT(*) AS n FROM chord_documents WHERE owner = 'p4.things.store' AND namespace = 'chord.jobs' AND kind = ? AND retired_at IS NULL`,
 			)
 			.get(job) as { n: number };
 		return row.n;

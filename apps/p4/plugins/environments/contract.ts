@@ -1,20 +1,21 @@
-// The machines (target §7, §14): the interface `environments.machine` (`MachineV1`), which every machine kind
-// implements, and this plugin's own kind, This device (`environments.this-device`), the machine p4 runs on. A machine
-// has a plain `status`; people use it with Use (start sessions there, later reach its files and terminals), the agents
-// run commands there with Work, neither giving a member. A new link starts with Use for everyone there and Work for
-// the agents; a share's guests get nothing (things-decisions 126). This device has no data and no tick of its own:
-// the things layer makes its one thing in Pi. `Machines { workspace }` is the machine picker's projection: the
-// machines a caller is let in on there, whole, each with whether the machine rule lets them use it and whether the
-// agents may work there. Data only: every facet imports it, and `/v1` promises it.
+// The machines (target §7, §14): the interface `p4.environments.machine` (`MachineV1`), which every
+// machine kind implements, and this plugin's own kind, This device (`p4.environments.this-device`), the
+// machine p4 runs on. A machine has a plain `status`; people use it with Use (start sessions there, later reach its
+// files and terminals), the agents run commands there with Work, neither giving a member. A new link starts with Use
+// for everyone there and Work for the agents; a share's guests get nothing (things-decisions 126). This device has no
+// data and no tick of its own: the things layer makes its one thing in Pi. `Machines { workspace }` is the machine
+// picker's projection: the machines a caller is let in on there, whole, each with whether the machine rule lets them
+// use it and whether the agents may work there. Data only: every facet imports it, and `/v1` promises it.
 
-import { arr, bool, defineInterface, defineThing, obj, oneOf, remote, Server, str } from "@earendil-works/p4/v1";
+import { arr, bool, type IdOf, obj, oneOf, Server, str, WorkspaceId } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";
+import { environmentsPlugin } from "./plugin.ts";
 
 /** Whether a machine can be used now. */
 export const MachineStatus = oneOf("ready", "unavailable");
 
 /** What every machine is: its status, and the people's and the agents' ticks on it. */
-export const MachineV1 = defineInterface("environments.machine", {
+export const MachineV1 = environmentsPlugin.interface("machine", {
 	version: 1,
 	// Plain: everyone let in sees it.
 	state: { status: MachineStatus },
@@ -27,8 +28,11 @@ export const MachineV1 = defineInterface("environments.machine", {
 	defaultTicks: { everyone: ["use"], agents: ["work"] },
 });
 
+/** A machine's id: a thing of any kind implementing `p4.environments.machine`. */
+export type MachineId = IdOf<typeof MachineV1>;
+
 /** This device: the machine p4 runs on, one per Pi, made by this plugin in Pi (made again if deleted). */
-export const ThisDevice = defineThing("environments.this-device", {
+export const ThisDevice = environmentsPlugin.thing("this-device", {
 	implements: MachineV1,
 	version: 1,
 	makers: "plugin",
@@ -39,18 +43,25 @@ export const ThisDevice = defineThing("environments.this-device", {
 });
 
 /**
- * A machine as the picker shows it: its id and name, whether the machine rule lets the caller use it there (`usable`),
- * and whether the agents may work there (`agentsWork`: the Agents party's answer, as Who may's Agents line shows it).
+ * A machine as the picker shows it: its id (`machine`) and name, whether the machine rule lets the caller use it there
+ * (`usable`), and whether the agents may work there (`agentsWork`: the Agents party's answer, as Who may's Agents line
+ * shows it).
  */
-export const MachineRow = obj({ id: str(), name: str(), usable: bool(), agentsWork: bool() });
+export const MachineRow = obj({
+	machine: str<MachineId>(),
+	name: str(),
+	usable: bool(),
+	agentsWork: bool(),
+});
 
 /**
- * The machines a caller is let in on in `workspace`, of every kind implementing `environments.machine`, whole and live,
- * in id order (`useMachines` sorts them by name). For a person or an agent present in `workspace`.
+ * The machines a caller is let in on in `workspace`, of every kind implementing
+ * `p4.environments.machine`, whole and live, in id order (`useMachines` sorts them by name). For a
+ * person or an agent present in `workspace`.
  */
-export const Machines = remote("environments.machines", {
+export const Machines = environmentsPlugin.remote("machines", {
 	version: 1,
-	params: { workspace: str() },
+	params: { workspace: WorkspaceId },
 	hostAddress: () => Server(),
 	// A present caller's admission carries no data.
 	admission: obj({}),

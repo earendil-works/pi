@@ -1,0 +1,34 @@
+// The home app (target §21, "Home"): a global app, the install's default, drawing home as a launcher. Above the tiles,
+// while it applies, the first-login card (`first-login.tsx`), then the About Radius card; then every app the reader can
+// reach as tiles: the chrome's `AppTiles`, the app switcher's own entries, so new apps show up by themselves and the
+// set and order are the switcher's. Its piece is none (`appView` without `route`); it reads no path or focus: at home
+// both are empty, and named on a workspace (`?app=p4.home.app`) it draws the same launcher, its tiles
+// keeping that path.
+
+import { Container, Heading, Stack } from "@earendil-works/elanor-react";
+import { type AppProps, AppTiles, useComponent, useMessages, usePageView } from "@earendil-works/p4/v1/web";
+import { AboutRadius } from "./about-radius.tsx";
+import { FirstLogin } from "./first-login.tsx";
+import styles from "./home.module.css";
+import { messages } from "./messages.ts";
+
+/** Home: the setup cards while they apply, then the app tiles. */
+export function HomeApp(_props: AppProps) {
+	const { t } = useMessages(messages);
+	const page = usePageView();
+	const Tiles = useComponent(AppTiles);
+	return (
+		<Container className={styles.home} data-home-app="">
+			<Stack align="stretch" direction="column" gap="large">
+				<FirstLogin />
+				<Stack align="stretch" direction="column" gap="small">
+					<Heading level={2} size={4}>
+						{t("apps")}
+					</Heading>
+					{Tiles === undefined ? null : <Tiles page={page} />}
+				</Stack>
+				<AboutRadius />
+			</Stack>
+		</Container>
+	);
+}

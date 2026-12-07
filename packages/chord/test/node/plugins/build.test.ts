@@ -22,10 +22,10 @@ const BROWSER: BuildOptions = {
 	publicPath: "/assets/",
 };
 
-/** The plugins under `root`, and the one named `name`. */
-async function discovered(root: string, name: string): Promise<{ plugins: readonly Plugin[]; plugin: Plugin }> {
+/** The plugin named `name` under `root`. */
+async function discovered(root: string, name: string): Promise<{ plugin: Plugin }> {
 	const { plugins } = await discoverPlugins([root], { kinds: KINDS }, context);
-	return { plugins, plugin: plugins.find((each) => each.name === name)! };
+	return { plugin: plugins.find((each) => each.name === name)! };
 }
 
 /** `built`'s script, failing the test with its errors when it failed. */
@@ -49,10 +49,10 @@ function sourcesOf(built: Extract<BuiltFacet, { kind: "script" }>): string[] {
 describe("building a facet: the import table", () => {
 	it("inlines the plugin's own files and another plugin's file (copied); keeps host packages external", async () => {
 		const root = await tempRoot(["contracts", "notes"]);
-		const { plugins, plugin } = await discovered(root, "@test/notes");
-		const built = script(await buildFacet(plugin, "worker", { ...NODE, plugins }, context));
+		const { plugin } = await discovered(root, "notes");
+		const built = script(await buildFacet(plugin, "worker", NODE, context));
 		const real = await realpath(root);
-		expect(built).toMatchObject({ plugin: "@test/notes", facet: "worker", assets: [] });
+		expect(built).toMatchObject({ plugin: "notes", facet: "worker", assets: [] });
 		expect(built.source.startsWith("(function (require, module, exports) {")).toBe(true);
 		expect(built.source).toContain('require("@earendil-works/chord")');
 		expect(built.copied).toEqual([join(real, "contracts", "contract.ts")]);
@@ -71,8 +71,8 @@ describe("building a facet: the import table", () => {
 
 	it("hashes each input as esbuild read it; the digest is the source's hash", async () => {
 		const root = await tempRoot(["contracts", "notes"]);
-		const { plugins, plugin } = await discovered(root, "@test/notes");
-		const built = script(await buildFacet(plugin, "worker", { ...NODE, plugins }, context));
+		const { plugin } = await discovered(root, "notes");
+		const built = script(await buildFacet(plugin, "worker", NODE, context));
 		for (const { file, hash } of built.inputs) {
 			expect(hash).toBe(
 				createHash("sha256")
@@ -88,8 +88,8 @@ describe("building a facet: the import table", () => {
 		const second = await tempRoot(["contracts", "notes"]);
 		const builds = await Promise.all(
 			[first, second].map(async (root) => {
-				const { plugins, plugin } = await discovered(root, "@test/notes");
-				return script(await buildFacet(plugin, "worker", { ...NODE, plugins }, context));
+				const { plugin } = await discovered(root, "notes");
+				return script(await buildFacet(plugin, "worker", NODE, context));
 			}),
 		);
 		expect(builds[0]!.digest).toBe(builds[1]!.digest);
@@ -101,7 +101,6 @@ describe("building a facet: the import table", () => {
 		const dir = await writePlugin(
 			root,
 			"deps",
-			"@test/deps",
 			{
 				"worker.ts": [
 					'import { pad } from "pad-dep";',
@@ -116,7 +115,7 @@ describe("building a facet: the import table", () => {
 		);
 		await writePackage(dir, "pad-dep", { "index.js": 'exports.pad = (s) => "pad:" + s;' });
 		await writePackage(dir, "native-dep", { "index.js": "module.exports = 1;" });
-		const { plugin } = await discovered(root, "@test/deps");
+		const { plugin } = await discovered(root, "deps");
 		const built = script(await buildFacet(plugin, "worker", NODE, context));
 		expect(built.source).toContain('"pad:"');
 		for (const external of ["native-dep", "node:path", "fs", "@earendil-works/chord/plugins"]) {
@@ -131,7 +130,6 @@ describe("building a facet: the import table", () => {
 		const dir = await writePlugin(
 			root,
 			"web",
-			"@test/web",
 			{
 				"web.ts":
 					'import native from "native-dep";\nimport { join } from "node:path";\nexport default { setup: () => [native, join] };',
@@ -139,7 +137,7 @@ describe("building a facet: the import table", () => {
 			{ chord: { external: ["native-dep"] } },
 		);
 		await writePackage(dir, "native-dep", { "index.js": "module.exports = 1;" });
-		const { plugin } = await discovered(root, "@test/web");
+		const { plugin } = await discovered(root, "web");
 		expect(errors(await buildFacet(plugin, "web", BROWSER, context))).toEqual([
 			'web.ts:1:20: "native-dep": chord.external packages are for Node builds',
 			'web.ts:2:22: "node:path": a Node builtin in a browser build',
@@ -148,7 +146,7 @@ describe("building a facet: the import table", () => {
 
 	it("collects a browser build's CSS into one stylesheet and its assets into content-hashed files", async () => {
 		const root = await tempRoot();
-		await writePlugin(root, "web", "@test/web", {
+		await writePlugin(root, "web", {
 			"web.tsx": [
 				'import "./notes.css";',
 				'import iconUrl from "./assets/icon.svg?url";',
@@ -158,7 +156,7 @@ describe("building a facet: the import table", () => {
 			"notes.css": ".notes { color: red; }",
 			"assets/icon.svg": "<svg></svg>",
 		});
-		const { plugin } = await discovered(root, "@test/web");
+		const { plugin } = await discovered(root, "web");
 		const built = script(await buildFacet(plugin, "web", BROWSER, context));
 		expect(built.css?.name).toMatch(/^web-[A-Z0-9]+\.css$/);
 		expect(built.css?.text).toContain(".notes{color:red}");
@@ -170,28 +168,28 @@ describe("building a facet: the import table", () => {
 
 	it("scopes a CSS module's class names to its file, the import giving the mapping (slice 11 §4b)", async () => {
 		const root = await tempRoot();
-		await writePlugin(root, "web", "@test/web", {
+		await writePlugin(root, "web", {
 			"web.ts": 'import styles from "./notes.module.css";\nexport default { setup: () => styles.card };',
 			"notes.module.css": ".card { color: var(--accent); }",
 		});
-		const { plugin } = await discovered(root, "@test/web");
+		const { plugin } = await discovered(root, "web");
 		const built = script(await buildFacet(plugin, "web", BROWSER, context));
 		const scoped = /\.(chord_[0-9a-f]{8}_notes_card)\{color:var\(--accent\)\}/.exec(built.css?.text ?? "");
 		expect(scoped).not.toBeNull();
 		expect(built.source).toContain(`card:"${scoped![1]}"`);
 		// Another plugin's `notes.module.css` gets other names.
-		await writePlugin(root, "other", "@test/other", {
+		await writePlugin(root, "other", {
 			"web.ts": 'import styles from "./notes.module.css";\nexport default { setup: () => styles.card };',
 			"notes.module.css": ".card { color: red; }",
 		});
-		const other = script(await buildFacet((await discovered(root, "@test/other")).plugin, "web", BROWSER, context));
+		const other = script(await buildFacet((await discovered(root, "other")).plugin, "web", BROWSER, context));
 		expect(other.css?.text).toMatch(/\.chord_[0-9a-f]{8}_notes_card\{/);
 		expect(other.css?.text).not.toContain(scoped![1]);
 	});
 
 	it("gives a CSS module's url() assets, its @import, composes and escaped class names (Opus L1)", async () => {
 		const root = await tempRoot();
-		await writePlugin(root, "web", "@test/web", {
+		await writePlugin(root, "web", {
 			"web.ts": 'import styles from "./notes.module.css";\nexport default { setup: () => styles };',
 			"notes.module.css": [
 				'@import "./plain.css";',
@@ -202,7 +200,7 @@ describe("building a facet: the import table", () => {
 			"plain.css": ".plain { color: green; }",
 			"bg.png": "PNG",
 		});
-		const { plugin } = await discovered(root, "@test/web");
+		const { plugin } = await discovered(root, "web");
 		const built = script(await buildFacet(plugin, "web", BROWSER, context));
 		const css = built.css?.text ?? "";
 		const card = /\.(chord_[0-9a-f]{8}_notes_card)\{/.exec(css)![1]!;
@@ -217,24 +215,24 @@ describe("building a facet: the import table", () => {
 
 	it("gives a plain stylesheet's url() an asset", async () => {
 		const root = await tempRoot();
-		await writePlugin(root, "web", "@test/web", {
+		await writePlugin(root, "web", {
 			"web.ts": 'import "./a.css";\nexport default { setup: () => {} };',
 			"a.css": ".x { background: url(./bg.png); }",
 			"bg.png": "PNG",
 		});
-		const { plugin } = await discovered(root, "@test/web");
+		const { plugin } = await discovered(root, "web");
 		const built = script(await buildFacet(plugin, "web", BROWSER, context));
 		expect(built.css?.text).toContain(`url("/assets/${built.assets[0]!.name}")`);
 	});
 
 	it("refuses CSS and assets in a Node build", async () => {
 		const root = await tempRoot();
-		await writePlugin(root, "n", "@test/n", {
+		await writePlugin(root, "n", {
 			"worker.ts": 'import "./a.css";\nimport url from "./icon.svg?url";\nexport default { setup: () => url };',
 			"a.css": "a{}",
 			"icon.svg": "<svg/>",
 		});
-		const { plugin } = await discovered(root, "@test/n");
+		const { plugin } = await discovered(root, "n");
 		const found = errors(await buildFacet(plugin, "worker", NODE, context));
 		expect(found).toEqual([
 			'worker.ts:1:8: "./a.css": stylesheets and assets are for browser builds',
@@ -244,13 +242,13 @@ describe("building a facet: the import table", () => {
 
 	it("refuses import.meta.url, __dirname, __filename, a dynamic import() and top-level await, pointing to pluginFile", async () => {
 		const root = await tempRoot();
-		await writePlugin(root, "bad", "@test/bad", {
+		await writePlugin(root, "bad", {
 			"worker.ts": "export const a = import.meta.url;\nexport default { setup: () => [__dirname, __filename] };",
 			"server.ts": 'export default { setup: () => import("./other.ts") };',
 			"web.ts": "await Promise.resolve();\nexport default { setup: () => {} };",
 			"other.ts": "export const x = 1;",
 		});
-		const { plugin } = await discovered(root, "@test/bad");
+		const { plugin } = await discovered(root, "bad");
 		const meta = errors(await buildFacet(plugin, "worker", NODE, context));
 		expect(meta.length).toBeGreaterThan(0);
 		for (const error of meta)
@@ -273,11 +271,11 @@ describe("building a facet: the import table", () => {
 		]);
 	});
 
-	it("refuses a path leaving the root, a file in no plugin, a package not in its dependencies, a package in a copied file", async () => {
-		const root = await tempRoot(["contracts"]);
+	it("inlines a file of the root outside any plugin; refuses a path leaving the root and a package not in the importing file's package.json", async () => {
+		const root = await tempRoot();
 		const away = await tempRoot();
 		await writeFiles(away, { "far.ts": "export const far = 1;" });
-		await writePlugin(root, "out", "@test/out", {
+		await writePlugin(root, "out", {
 			"worker.ts": [
 				'import { base } from "../base.ts";',
 				`import { far } from ${JSON.stringify(join(away, "far.ts"))};`,
@@ -286,46 +284,125 @@ describe("building a facet: the import table", () => {
 			].join("\n"),
 		});
 		await writeFiles(root, { "base.ts": "export const base = 1;" });
-		await writePlugin(root, "copier", "@test/copier", {
+		await writePlugin(root, "copier", {
 			"worker.ts": 'import { y } from "../shared/shared.ts";\nexport default { setup: () => y };',
 		});
-		await writePlugin(root, "shared", "@test/shared", {
-			"shared.ts": 'import y from "some-package";\nexport { y };',
+		await writeFiles(join(root, "shared"), { "shared.ts": 'import y from "some-package";\nexport { y };' });
+		await writeFiles(join(root, "bare"), {
+			"worker.ts": 'import z from "no-manifest";\nexport default { setup: () => z };',
 		});
-		const { plugins } = await discoverPlugins([root], { kinds: KINDS }, context);
-		const out = plugins.find(({ name }) => name === "@test/out")!;
-		expect(errors(await buildFacet(out, "worker", { ...NODE, plugins }, context))).toEqual([
-			'worker.ts:1:22: "../base.ts": not a file of a plugin in this root',
+		const build = async (name: string) => buildFacet((await discovered(root, name)).plugin, "worker", NODE, context);
+		expect(errors(await build("out"))).toEqual([
 			expect.stringMatching(
 				/^worker\.ts:2:21: ".*far\.ts": outside the plugin's root \(base code is reached through a host package, other repositories' plugins through dependencies\)$/,
 			),
-			'worker.ts:3:15: "left-out": neither a host package nor in the dependencies of plugin "@test/out"',
+			'worker.ts:3:15: "left-out": neither a host package nor in the dependencies of package.json',
 		]);
-		const copier = plugins.find(({ name }) => name === "@test/copier")!;
-		expect(errors(await buildFacet(copier, "worker", { ...NODE, plugins }, context))).toEqual([
-			'../shared/shared.ts:1:15: "some-package": a file copied from plugin "@test/shared" may import only host packages and files of its own plugin',
+		expect(errors(await build("copier"))).toEqual([
+			'../shared/shared.ts:1:15: "some-package": neither a host package nor in the dependencies of no package.json above ../shared/shared.ts',
+		]);
+		expect(errors(await build("bare"))).toEqual([
+			'worker.ts:1:15: "no-manifest": neither a host package nor in the dependencies of no package.json above worker.ts',
 		]);
 	});
 
-	it("inlines another plugin's files of the same root by relative path; refuses one of another root and names by plugin name", async () => {
+	it("checks a copied file's bare imports against its own repository's package.json, resolved in its node_modules", async () => {
+		const root = await tempRoot();
+		const suite = join(root, "suite");
+		await writeFiles(suite, {
+			"package.json": JSON.stringify({
+				dependencies: { "pad-dep": "1.0.0" },
+				chord: { plugins: ["polls", "stats"] },
+			}),
+			"shared/vote.ts": 'import { pad } from "pad-dep";\nexport const vote = pad("vote");',
+			"polls/server.ts": 'import { vote } from "../shared/vote.ts";\nexport default { setup: () => vote };',
+			"stats/server.ts": [
+				'import { vote } from "../shared/vote.ts";',
+				'import { other } from "../../other/contract.ts";',
+				"export default { setup: () => [vote, other] };",
+			].join("\n"),
+		});
+		await writePackage(suite, "pad-dep", { "index.js": 'exports.pad = (s) => "pad:" + s;' });
+		const other = await writePlugin(
+			root,
+			"other",
+			{ "server.ts": "", "contract.ts": 'import { pad } from "pad-dep";\nexport const other = pad("other");' },
+			{ dependencies: { "pad-dep": "1.0.0" } },
+		);
+		await writePackage(other, "pad-dep", { "index.js": 'exports.pad = (s) => "other-pad:" + s;' });
+		const real = await realpath(root);
+		const polls = script(await buildFacet((await discovered(root, "suite/polls")).plugin, "server", NODE, context));
+		expect(polls.source).toContain('"pad:"');
+		expect(polls.copied).toEqual([join(real, "suite", "shared", "vote.ts")]);
+		const stats = script(await buildFacet((await discovered(root, "suite/stats")).plugin, "server", NODE, context));
+		expect(stats.source).toContain('"other-pad:"');
+		expect(stats.copied).toEqual([join(real, "other", "contract.ts"), join(real, "suite", "shared", "vote.ts")]);
+	});
+
+	it("copies a file of a repository linked into the root as the root's own, given the discovered plugins", async () => {
+		const elsewhere = await realpath(await tempRoot());
+		await writePlugin(elsewhere, "things", { "server.ts": "", "contract.ts": 'export const things = "things";' });
+		await writePlugin(elsewhere, "user", {
+			"server.ts": 'import { things } from "../things/contract.ts";\nexport default { setup: () => things };',
+		});
+		const root = await tempRoot();
+		for (const name of ["things", "user"]) await symlink(join(elsewhere, name), join(root, name), "dir");
+		const { plugins } = await discoverPlugins([root], { kinds: KINDS }, context);
+		const user = plugins.find(({ name }) => name === "user")!;
+		const built = script(await buildFacet(user, "server", { ...NODE, plugins }, context));
+		expect(built.copied).toEqual([join(elsewhere, "things", "contract.ts")]);
+		// Without them, the linked repository's files lie outside the root.
+		expect(errors(await buildFacet(user, "server", NODE, context))).toEqual([
+			expect.stringMatching(/^server\.ts:1:24: "\.\.\/things\/contract\.ts": outside the plugin's root/),
+		]);
+	});
+
+	it("resolves a workspace member's packages up to its install top, never above it", async () => {
+		const root = await tempRoot();
+		const suite = join(root, "suite");
+		await writeFiles(suite, {
+			"package.json": JSON.stringify({ workspaces: ["packages/*"], chord: { plugins: ["packages/*"] } }),
+			"packages/polls/package.json": JSON.stringify({ dependencies: { "pad-dep": "1.0.0" } }),
+			"packages/polls/server.ts": 'import { pad } from "pad-dep";\nexport default { setup: () => pad };',
+		});
+		// Hoisted to the workspace top, as npm installs it.
+		await writePackage(suite, "pad-dep", { "index.js": 'exports.pad = (s) => "hoisted:" + s;' });
+		const { plugin } = await discovered(root, "suite/packages/polls");
+		expect(script(await buildFacet(plugin, "server", NODE, context)).source).toContain('"hoisted:"');
+		// A stray copy above the repository is no install of it.
+		const single = await writePlugin(
+			join(root, "nested-root"),
+			"p",
+			{ "server.ts": 'import { pad } from "pad-dep";\nexport default { setup: () => pad };' },
+			{ dependencies: { "pad-dep": "1.0.0" } },
+		);
+		await writePackage(join(root, "nested-root"), "pad-dep", { "index.js": "exports.pad = 1;" });
+		const stray = (await discoverPlugins([join(root, "nested-root")], { kinds: KINDS }, context)).plugins[0]!;
+		expect(stray.dir).toBe(await realpath(single));
+		expect(errors(await buildFacet(stray, "server", NODE, context))).toEqual([
+			expect.stringMatching(/"pad-dep": resolves outside the node_modules its package.json installs to/),
+		]);
+	});
+
+	it("inlines another repository's files of the same root by relative path; refuses one of another root and names by plugin name", async () => {
 		const first = await tempRoot();
 		const second = await tempRoot();
-		await writePlugin(first, "contracts", "@test/contracts", {
+		await writePlugin(first, "contracts", {
 			"contract.ts": 'export const name = "contract";',
 			"other.ts": 'import { name } from "./contract.ts";\nexport const other = name;',
 		});
-		await writePlugin(second, "elsewhere", "@test/elsewhere", { "contract.ts": 'export const name = "far";' });
-		await writePlugin(first, "user", "@test/user", {
+		await writePlugin(second, "elsewhere", { "contract.ts": 'export const name = "far";' });
+		await writePlugin(first, "user", {
 			"worker.ts": [
 				'import { name } from "../contracts/contract.ts";',
 				'import { other } from "../contracts/other.ts";',
 				"export default { setup: () => [name, other] };",
 			].join("\n"),
 		});
-		await writePlugin(first, "far", "@test/far", {
+		await writePlugin(first, "far", {
 			"worker.ts": `import { name } from ${JSON.stringify(join(second, "elsewhere", "contract.ts"))};\nexport default { setup: () => name };`,
 		});
-		await writePlugin(first, "named", "@test/named", {
+		await writePlugin(first, "named", {
 			"worker.ts": [
 				'import { name } from "@test/contracts/contract";',
 				// A loaded plugin of another root is no package either: a bare import needs it in `dependencies`.
@@ -334,43 +411,42 @@ describe("building a facet: the import table", () => {
 			].join("\n"),
 		});
 		const { plugins } = await discoverPlugins([first, second], { kinds: KINDS }, context);
-		const build = (name: string) =>
-			buildFacet(plugins.find((each) => each.name === name)!, "worker", { ...NODE, plugins }, context);
+		const build = (name: string) => buildFacet(plugins.find((each) => each.name === name)!, "worker", NODE, context);
 		const real = await realpath(first);
-		expect(script(await build("@test/user")).copied).toEqual([
+		expect(script(await build("user")).copied).toEqual([
 			join(real, "contracts", "contract.ts"),
 			join(real, "contracts", "other.ts"),
 		]);
-		expect(errors(await build("@test/far"))).toEqual([
+		expect(errors(await build("far"))).toEqual([
 			expect.stringMatching(
 				/^worker\.ts:1:22: ".*": outside the plugin's root \(base code is reached through a host package/,
 			),
 		]);
-		expect(errors(await build("@test/named"))).toEqual([
-			'worker.ts:1:22: "@test/contracts/contract": neither a host package nor in the dependencies of plugin "@test/named"',
-			'worker.ts:2:21: "@test/elsewhere/contract": neither a host package nor in the dependencies of plugin "@test/named"',
+		expect(errors(await build("named"))).toEqual([
+			'worker.ts:1:22: "@test/contracts/contract": neither a host package nor in the dependencies of package.json',
+			'worker.ts:2:21: "@test/elsewhere/contract": neither a host package nor in the dependencies of package.json',
 		]);
 	});
 
 	it("returns a syntax error and a missing facet as failed results, never a throw", async () => {
 		const root = await tempRoot();
-		await writePlugin(root, "syntax", "@test/syntax", { "worker.ts": "export default {" });
-		const { plugin } = await discovered(root, "@test/syntax");
+		await writePlugin(root, "syntax", { "worker.ts": "export default {" });
+		const { plugin } = await discovered(root, "syntax");
 		expect(errors(await buildFacet(plugin, "worker", NODE, context))).toEqual([
 			expect.stringMatching(/^worker\.ts:1:\d+: Expected /),
 		]);
 		expect(await buildFacet(plugin, "server", NODE, context)).toEqual({
 			kind: "failed",
-			plugin: "@test/syntax",
+			plugin: "syntax",
 			facet: "server",
-			errors: ['plugin "@test/syntax" has no server facet'],
+			errors: ['plugin "syntax" has no server facet'],
 		});
 	});
 
 	it("returns a facet file gone since its discovery as a failed result, never a throw (D207: a root's kept listing)", async () => {
 		const root = await tempRoot();
-		const dir = await writePlugin(root, "gone", "@test/gone", { "worker.ts": "export default {};" });
-		const { plugin } = await discovered(root, "@test/gone");
+		const dir = await writePlugin(root, "gone", { "worker.ts": "export default {};" });
+		const { plugin } = await discovered(root, "gone");
 		await rm(dir, { recursive: true });
 		expect(errors(await buildFacet(plugin, "worker", NODE, context))).toEqual([
 			`${plugin.facets.worker}: the facet file is gone`,
@@ -387,14 +463,13 @@ function apiKind(kind: string): BuildOptions {
 		hostPackages: ["@acme/app/v3", `@acme/app/v3/${kind}`, "@acme/app/v2"],
 		platform: kind === "web" ? "browser" : "node",
 		api: API,
-		kinds: KINDS,
 	};
 }
 
 describe("building a facet: the app's API (slice 12 §1)", () => {
 	it("keeps a listed version and the kind's module external, and the plugins component's pluginFile", async () => {
 		const root = await tempRoot();
-		await writePlugin(root, "good", "@test/good", {
+		await writePlugin(root, "good", {
 			"worker.ts": [
 				'import { defineFacet } from "@acme/app/v3";',
 				'import { Tools } from "@acme/app/v3/worker";',
@@ -402,14 +477,14 @@ describe("building a facet: the app's API (slice 12 §1)", () => {
 				"export default defineFacet(() => [Tools, pluginFile]);",
 			].join("\n"),
 		});
-		const { plugin } = await discovered(root, "@test/good");
+		const { plugin } = await discovered(root, "good");
 		const built = script(await buildFacet(plugin, "worker", apiKind("worker"), context));
 		expect(built.source).toContain('require("@acme/app/v3/worker")');
 	});
 
 	it("refuses an unlisted version, no version, another kind's module and Chord itself", async () => {
 		const root = await tempRoot();
-		await writePlugin(root, "bad", "@test/bad", {
+		await writePlugin(root, "bad", {
 			"worker.ts": [
 				'import { a } from "@acme/app/v1";',
 				'import { b } from "@acme/app";',
@@ -418,7 +493,7 @@ describe("building a facet: the app's API (slice 12 §1)", () => {
 				"export default { setup: () => [a, b, c, d] };",
 			].join("\n"),
 		});
-		const { plugin } = await discovered(root, "@test/bad");
+		const { plugin } = await discovered(root, "bad");
 		// Chord is refused even when the app lists it as a host package.
 		const options = {
 			...apiKind("worker"),
@@ -434,12 +509,12 @@ describe("building a facet: the app's API (slice 12 §1)", () => {
 
 	it("refuses two versions in one facet, naming both with their importers", async () => {
 		const root = await tempRoot();
-		await writePlugin(root, "mixed", "@test/mixed", {
+		await writePlugin(root, "mixed", {
 			"worker.ts":
 				'import { a } from "@acme/app/v3";\nimport { b } from "./old.ts";\nexport default { setup: () => [a, b] };',
 			"old.ts": 'export { b } from "@acme/app/v2";',
 		});
-		const { plugin } = await discovered(root, "@test/mixed");
+		const { plugin } = await discovered(root, "mixed");
 		expect(errors(await buildFacet(plugin, "worker", apiKind("worker"), context))).toEqual([
 			"one facet imports one version of @acme/app: this one imports @acme/app/v2 (old.ts) and @acme/app/v3 (worker.ts)",
 		]);
@@ -449,101 +524,12 @@ describe("building a facet: the app's API (slice 12 §1)", () => {
 		const root = await tempRoot();
 		const away = await tempRoot();
 		await writeFiles(away, { "base.ts": "export const base = 1;" });
-		await writePlugin(root, "out", "@test/out", {
+		await writePlugin(root, "out", {
 			"worker.ts": `import { base } from ${JSON.stringify(join(away, "base.ts"))};\nexport default { setup: () => base };`,
 		});
-		const { plugin } = await discovered(root, "@test/out");
+		const { plugin } = await discovered(root, "out");
 		expect(errors(await buildFacet(plugin, "worker", apiKind("worker"), context))).toEqual([
 			expect.stringMatching(/base code is reached through the app's API \("@acme\/app\/v3"\)/),
-		]);
-	});
-});
-
-describe("building a facet: per-kind files (slice 12 §3)", () => {
-	it("allows a file of the facet's own kind; refuses one of another kind, naming the chain that reached it", async () => {
-		const root = await tempRoot();
-		await writePlugin(root, "notes", "@test/notes", {
-			"contract.ts": 'export const shared = "shared";',
-			"contract.worker.ts": 'export const tools = "tools";',
-			"contract.web.tsx": 'export const panel = "panel";',
-			"view.ts": 'export { panel } from "./contract.web.tsx";',
-			"worker.ts": [
-				'import { shared } from "./contract.ts";',
-				'import { tools } from "./contract.worker.ts";',
-				"export default { setup: () => [shared, tools] };",
-			].join("\n"),
-			"server.ts": 'import { panel } from "./view.ts";\nexport default { setup: () => panel };',
-		});
-		const { plugins, plugin } = await discovered(root, "@test/notes");
-		script(await buildFacet(plugin, "worker", { ...NODE, kinds: KINDS, plugins }, context));
-		expect(errors(await buildFacet(plugin, "server", { ...NODE, kinds: KINDS, plugins }, context))).toEqual([
-			'view.ts:1:23: "./contract.web.tsx": a web file, imported into a server facet (server.ts → view.ts → contract.web.tsx)',
-		]);
-	});
-
-	it("checks another plugin's copied files; never a package's file names (pdfjs's pdf.worker.mjs)", async () => {
-		const root = await tempRoot();
-		await writePlugin(root, "notes", "@test/notes", { "contract.web.tsx": 'export const panel = "panel";' });
-		const user = await writePlugin(
-			root,
-			"user",
-			"@test/user",
-			{
-				"server.ts": 'import { panel } from "../notes/contract.web.tsx";\nexport default { setup: () => panel };',
-				"worker.ts":
-					'import { list } from "@bob/notes/web";\nimport pdf from "pdfjs-like";\nexport default { setup: () => [list, pdf] };',
-			},
-			{ dependencies: { "@bob/notes": "1.0.0", "pdfjs-like": "1.0.0" } },
-		);
-		await writePackage(
-			user,
-			"@bob/notes",
-			{ "contract.ts": "export const list = 1;", "contract.web.tsx": "export const list = 2;" },
-			{ exports: { ".": "./contract.ts", "./web": "./contract.web.tsx" } },
-		);
-		await writePackage(
-			user,
-			"pdfjs-like",
-			{
-				"index.mjs": 'export { default } from "./build/pdf.worker.mjs";',
-				"build/pdf.worker.mjs": "export default 1;",
-			},
-			{ type: "module", main: "index.mjs" },
-		);
-		const { plugins, plugin } = await discovered(root, "@test/user");
-		const options = { ...NODE, kinds: KINDS, plugins };
-		expect(errors(await buildFacet(plugin, "server", options, context))).toEqual([
-			'server.ts:1:23: "../notes/contract.web.tsx": a web file, imported into a server facet (server.ts → ../notes/contract.web.tsx)',
-		]);
-		script(await buildFacet(plugin, "worker", options, context));
-	});
-
-	it("refuses another kind's facet file and a per-kind name of any case (Opus L1, M2)", async () => {
-		const root = await tempRoot();
-		await writePlugin(root, "f", "@test/f", {
-			"worker.ts":
-				'import { a } from "./web.tsx";\nimport { b } from "./contract.Web.ts";\nexport default { setup: () => [a, b] };',
-			"web.tsx": "export const a = 1;",
-			"contract.Web.ts": "export const b = 2;",
-		});
-		const { plugins, plugin } = await discovered(root, "@test/f");
-		expect(errors(await buildFacet(plugin, "worker", { ...NODE, kinds: KINDS, plugins }, context))).toEqual([
-			'worker.ts:1:19: "./web.tsx": a web file, imported into a worker facet (worker.ts → web.tsx)',
-			'worker.ts:2:19: "./contract.Web.ts": a web file, imported into a worker facet (worker.ts → contract.Web.ts)',
-		]);
-	});
-
-	it("names the chain of an import cycle without hanging (Sol)", async () => {
-		const root = await tempRoot();
-		await writePlugin(root, "cycle", "@test/cycle", {
-			"worker.ts": 'import { value } from "./a.ts";\nexport default { setup: () => value };',
-			"a.ts": 'import "./worker.ts";\nexport { value } from "./bridge.ts";',
-			"bridge.ts": 'export { value } from "./bad.web.ts";',
-			"bad.web.ts": "export const value = 1;",
-		});
-		const { plugins, plugin } = await discovered(root, "@test/cycle");
-		expect(errors(await buildFacet(plugin, "worker", { ...NODE, kinds: KINDS, plugins }, context))).toEqual([
-			'bridge.ts:1:23: "./bad.web.ts": a web file, imported into a worker facet (worker.ts → a.ts → bridge.ts → bad.web.ts)',
 		]);
 	});
 });
@@ -552,77 +538,21 @@ describe("building a facet: roots under node_modules and plugin packages (slice 
 	it("builds a plugin of a root that lies under a node_modules (an app installed from npm with its plugins)", async () => {
 		const app = await tempRoot();
 		const root = join(app, "node_modules", "@acme", "app", "plugins");
-		await writePlugin(root, "notes", "@acme/notes", {
+		await writePlugin(root, "notes", {
 			"worker.ts":
 				'import { x } from "./helper.ts";\nimport { c } from "../contracts/contract.ts";\nexport default { setup: () => [x, c] };',
 			"helper.ts": "export const x = 1;",
 		});
-		await writePlugin(root, "contracts", "@acme/contracts", { "contract.ts": "export const c = 1;" });
-		const { plugins, plugin } = await discovered(root, "@acme/notes");
-		expect(script(await buildFacet(plugin, "worker", { ...NODE, plugins }, context)).copied).toEqual([
+		await writePlugin(root, "contracts", { "contract.ts": "export const c = 1;" });
+		const { plugin } = await discovered(root, "notes");
+		expect(script(await buildFacet(plugin, "worker", NODE, context)).copied).toEqual([
 			join(await realpath(root), "contracts", "contract.ts"),
 		]);
-	});
-
-	it("checks per-kind files in a package that is plugin code (a chord field), not in a library", async () => {
-		const root = await tempRoot();
-		const user = await writePlugin(
-			root,
-			"user",
-			"@test/user",
-			{
-				"worker.ts":
-					'import { panel } from "@bob/plugins/notes/contract.web.tsx";\nexport default { setup: () => panel };',
-				"server.ts": 'import { a } from "@bob/plugins/notes/web.tsx";\nexport default { setup: () => a };',
-			},
-			{ dependencies: { "@bob/plugins": "1.0.0" } },
-		);
-		await writeFiles(join(user, "node_modules", "@bob", "plugins"), {
-			"package.json": JSON.stringify({ name: "@bob/plugins", chord: { plugins: ["notes"] } }),
-			"notes/package.json": JSON.stringify({ name: "@bob/notes" }),
-			"notes/contract.web.tsx": 'export const panel = "panel";',
-			"notes/web.tsx": "export const a = 1;",
-		});
-		const { plugins, plugin } = await discovered(root, "@test/user");
-		const options = { ...NODE, kinds: KINDS, plugins };
-		expect(errors(await buildFacet(plugin, "worker", options, context))).toEqual([
-			'worker.ts:1:23: "@bob/plugins/notes/contract.web.tsx": a web file, imported into a worker facet (worker.ts → node_modules/@bob/plugins/notes/contract.web.tsx)',
-		]);
-		expect(errors(await buildFacet(plugin, "server", options, context))).toEqual([
-			'server.ts:1:19: "@bob/plugins/notes/web.tsx": a web file, imported into a server facet (server.ts → node_modules/@bob/plugins/notes/web.tsx)',
-		]);
-	});
-});
-
-describe("building a facet: libraries inside plugin packages (slice 12 fix round 3: Opus R2)", () => {
-	it("leaves a library unchecked by kind, also one nested in a plugin package's own node_modules", async () => {
-		const root = await tempRoot();
-		const user = await writePlugin(
-			root,
-			"p",
-			"@test/p",
-			{ "server.ts": 'import x from "@bob/plugins/notes/contract.ts";\nexport default { setup: () => x };' },
-			{ dependencies: { "@bob/plugins": "1.0.0" } },
-		);
-		await writeFiles(join(user, "node_modules", "@bob", "plugins"), {
-			"package.json": JSON.stringify({ name: "@bob/plugins", chord: { plugins: ["./notes"] } }),
-			"notes/package.json": JSON.stringify({ name: "@bob/notes", dependencies: { "pdfjs-like": "1.0.0" } }),
-			"notes/contract.ts": 'import pdf from "pdfjs-like";\nexport default pdf;',
-			"notes/node_modules/pdfjs-like/package.json": JSON.stringify({
-				name: "pdfjs-like",
-				type: "module",
-				main: "index.mjs",
-			}),
-			"notes/node_modules/pdfjs-like/index.mjs": 'export { default } from "./build/pdf.worker.mjs";',
-			"notes/node_modules/pdfjs-like/build/pdf.worker.mjs": "export default 1;",
-		});
-		const { plugins, plugin } = await discovered(root, "@test/p");
-		script(await buildFacet(plugin, "server", { ...NODE, kinds: KINDS, plugins }, context));
 	});
 });
 
 describe("building a facet: what lies outside the plugin (slice 12 fix round 1: Opus M1, Sol)", () => {
-	it("refuses a package file whose real path is outside the plugin's node_modules", async () => {
+	it("refuses a package file whose real path is outside the node_modules its package.json installs to", async () => {
 		const app = await tempRoot();
 		await writeFiles(app, {
 			"src/core.ts": "export const SECRET = 'base code';",
@@ -632,7 +562,6 @@ describe("building a facet: what lies outside the plugin (slice 12 fix round 1: 
 		const a = await writePlugin(
 			root,
 			"a",
-			"@test/a",
 			{ "worker.ts": 'import { SECRET } from "base";\nexport default { setup: () => SECRET };' },
 			{ dependencies: { base: "file:../../src" } },
 		);
@@ -642,7 +571,6 @@ describe("building a facet: what lies outside the plugin (slice 12 fix round 1: 
 		const b = await writePlugin(
 			root,
 			"b",
-			"@test/b",
 			{ "worker.ts": 'import { S } from "dep";\nexport default { setup: () => S };' },
 			{ dependencies: { dep: "1.0.0" } },
 		);
@@ -650,7 +578,6 @@ describe("building a facet: what lies outside the plugin (slice 12 fix round 1: 
 		const c = await writePlugin(
 			root,
 			"c",
-			"@test/c",
 			{ "worker.ts": 'import { S } from "dep";\nexport default { setup: () => S };' },
 			{ dependencies: { dep: "1.0.0" } },
 		);
@@ -658,55 +585,109 @@ describe("building a facet: what lies outside the plugin (slice 12 fix round 1: 
 		// A link inside the package pointing out of it.
 		await symlink(join(app, "src", "core.ts"), join(c, "node_modules", "dep", "index.js"));
 		const { plugins } = await discoverPlugins([root], { kinds: KINDS }, context);
-		const build = (name: string) =>
-			buildFacet(plugins.find((each) => each.name === name)!, "worker", { ...NODE, plugins }, context);
-		const outside = /: resolves outside the plugin's node_modules \(.*src\/core\.ts\)$/;
-		expect(errors(await build("@test/a"))).toEqual([expect.stringMatching(outside)]);
-		expect(errors(await build("@test/b"))).toEqual([expect.stringMatching(outside)]);
-		expect(errors(await build("@test/c"))).toEqual([expect.stringMatching(outside)]);
+		const build = (name: string) => buildFacet(plugins.find((each) => each.name === name)!, "worker", NODE, context);
+		const outside = /: resolves outside the node_modules its package.json installs to \(.*src\/core\.ts\)$/;
+		expect(errors(await build("a"))).toEqual([expect.stringMatching(outside)]);
+		expect(errors(await build("b"))).toEqual([expect.stringMatching(outside)]);
+		expect(errors(await build("c"))).toEqual([expect.stringMatching(outside)]);
 	});
 
-	it("refuses a facet file linked out of its plugin, or to a file of another kind (Sol)", async () => {
+	it("refuses a facet file linked out of its plugin; one linked to a file of another kind's name builds (Sol)", async () => {
 		const root = await tempRoot();
 		const away = await tempRoot();
 		await writeFiles(away, { "facet.ts": "export default { setup: () => {} };" });
-		const out = await writePlugin(root, "out", "@test/out", {});
+		const out = await writePlugin(root, "out", {});
 		await symlink(join(away, "facet.ts"), join(out, "worker.ts"));
-		const kind = await writePlugin(root, "kind", "@test/kind", { "web.tsx": "export default { setup: () => {} };" });
+		const kind = await writePlugin(root, "kind", { "web.tsx": "export default { setup: () => {} };" });
 		await symlink(join(kind, "web.tsx"), join(kind, "worker.ts"));
 		const { plugins } = await discoverPlugins([root], { kinds: KINDS }, context);
-		const build = (name: string) =>
-			buildFacet(plugins.find((each) => each.name === name)!, "worker", { ...NODE, kinds: KINDS, plugins }, context);
-		expect(errors(await build("@test/out"))).toEqual([
+		const build = (name: string) => buildFacet(plugins.find((each) => each.name === name)!, "worker", NODE, context);
+		expect(errors(await build("out"))).toEqual([
 			expect.stringMatching(/^worker\.ts: the facet file links out of its plugin/),
 		]);
-		expect(errors(await build("@test/kind"))).toEqual([
-			"worker.ts: links to a web file (web.tsx), not a worker facet",
-		]);
+		script(await build("kind"));
 	});
 
-	it("refuses a Node builtin in a copied file (Sol)", async () => {
+	it("keeps a Node builtin in a copied file external, as in the plugin's own files", async () => {
 		const root = await tempRoot();
-		await writePlugin(root, "other", "@test/other", {
+		await writePlugin(root, "other", {
 			"contract.ts": 'import { basename } from "node:path";\nexport const value = basename("x/y");',
 		});
-		await writePlugin(root, "user", "@test/user", {
+		await writePlugin(root, "user", {
 			"worker.ts": 'import { value } from "../other/contract.ts";\nexport default { setup: () => value };',
 		});
-		const { plugins, plugin } = await discovered(root, "@test/user");
-		expect(errors(await buildFacet(plugin, "worker", { ...NODE, plugins }, context))).toEqual([
-			'../other/contract.ts:1:26: "node:path": a file copied from plugin "@test/other" may import only host packages and files of its own plugin',
-		]);
+		const { plugin } = await discovered(root, "user");
+		expect(script(await buildFacet(plugin, "worker", NODE, context)).source).toContain('require("node:path")');
 	});
 });
 
 describe("building a facet: packages through their exports (slice 12 §2)", () => {
+	it("names every install top a package file was admitted from: two package.jsons resolving one file name both", async () => {
+		const root = await tempRoot();
+		const suite = join(await realpath(root), "suite");
+		await writeFiles(suite, {
+			"package.json": JSON.stringify({
+				workspaces: ["m"],
+				chord: { plugins: ["consumer", "m/source", "m/nested/source"] },
+			}),
+			"m/package.json": JSON.stringify({ workspaces: ["nested"], dependencies: { format: "1" } }),
+			"m/nested/package.json": JSON.stringify({ dependencies: { format: "1" } }),
+			"m/source/web.ts": "export default 1;",
+			"m/source/api.ts": 'export { v } from "format";',
+			"m/nested/source/web.ts": "export default 1;",
+			"m/nested/source/api.ts": 'export { v } from "format";',
+			"consumer/web.ts":
+				'export { v as first } from "../m/source/api.ts";\nexport { v as second } from "../m/nested/source/api.ts";',
+		});
+		await writePackage(join(suite, "m"), "format", { "index.js": 'export const v = "value";' });
+		const { plugins } = await discoverPlugins([root], { kinds: ["web"] }, context);
+		const consumer = plugins.find(({ name }) => name === "suite/consumer")!;
+		const built = script(await buildFacet(consumer, "web", { ...BROWSER, plugins }, context));
+		expect(built.tops).toEqual([suite, join(suite, "m")].sort());
+	});
+
+	it("checks a package's own imports against every package.json admitting it, not the first one met", async () => {
+		const root = await tempRoot();
+		await writeFiles(join(root, "suite"), {
+			"package.json": JSON.stringify({ workspaces: ["m/x"], chord: { plugins: ["m/x"] } }),
+			"m/package.json": JSON.stringify({ dependencies: { p: "1" } }),
+			"m/use.ts": 'export { v as again } from "p";',
+			"m/x/package.json": JSON.stringify({ dependencies: { p: "1" } }),
+			"m/x/web.ts": 'export { v } from "p";\nexport { again } from "../use.ts";',
+		});
+		await writePackage(join(root, "suite", "m"), "p", { "index.js": 'export { d as v } from "dep";' });
+		await writePackage(join(root, "suite"), "dep", { "index.js": 'export const d = "d";' });
+		const { plugin } = await discovered(root, "suite/m/x");
+		// `x`'s package.json (its top the suite's) may reach the suite's `dep`; `m`'s (its own top) may not: the one copy
+		// of `p` serves both, so its import of `dep` is refused.
+		expect(errors(await buildFacet(plugin, "web", BROWSER, context))).toEqual([
+			expect.stringMatching(/^"dep": resolves outside the node_modules its package\.json installs to/),
+		]);
+	});
+
+	it("checks each bare import against its own file's package.json: another file's admits no package for it", async () => {
+		const root = await tempRoot();
+		await writeFiles(join(root, "suite"), {
+			"package.json": JSON.stringify({ dependencies: { format: "1" }, chord: { plugins: ["a"] } }),
+			"a/worker.ts":
+				'import { value } from "format";\nimport { again } from "./m/use.ts";\nexport default { setup: () => [value, again] };',
+			"a/m/package.json": JSON.stringify({ dependencies: { format: "1" } }),
+			"a/m/use.ts": 'export { value as again } from "format";',
+		});
+		await writePackage(join(root, "suite"), "format", { "index.js": 'export const value = "v";' });
+		const { plugin } = await discovered(root, "suite/a");
+		// `m`'s package.json installs to its own node_modules: the suite's copy, found by Node's lookup, is not its own.
+		expect(errors(await buildFacet(plugin, "worker", NODE, context))).toEqual([
+			expect.stringMatching(
+				/^m\/use\.ts:1:\d+: "format": resolves outside the node_modules its package\.json installs to/,
+			),
+		]);
+	});
 	it("inlines a dependency's shared and per-kind contract files as its exports map them", async () => {
 		const root = await tempRoot();
 		const dir = await writePlugin(
 			root,
 			"stats",
-			"@test/stats",
 			{
 				"worker.ts": 'import { Notes } from "@bob/notes";\nexport default { setup: () => Notes };',
 				"web.tsx": 'import { Panel } from "@bob/notes/web";\nexport default { setup: () => Panel };',
@@ -722,10 +703,10 @@ describe("building a facet: packages through their exports (slice 12 §2)", () =
 			},
 			{ exports: { ".": "./contract.ts", "./web": "./contract.web.tsx" }, type: "module" },
 		);
-		const { plugin } = await discovered(root, "@test/stats");
-		const worker = script(await buildFacet(plugin, "worker", { ...NODE, kinds: KINDS }, context));
+		const { plugin } = await discovered(root, "stats");
+		const worker = script(await buildFacet(plugin, "worker", NODE, context));
 		expect(worker.source).toContain("notes v1");
-		const web = script(await buildFacet(plugin, "web", { ...BROWSER, kinds: KINDS }, context));
+		const web = script(await buildFacet(plugin, "web", BROWSER, context));
 		expect(web.source).toContain("panel v1");
 		// Packages are not the watcher's inputs.
 		expect(worker.inputs.map(({ file }) => file)).toEqual([join(await realpath(dir), "worker.ts")]);
@@ -746,11 +727,9 @@ describe("building a facet: single-file plugins (slice 12 §4)", () => {
 			].join("\n"),
 		});
 		const { plugins } = await discoverPlugins([root], { kinds: KINDS }, context);
-		const build = (name: string) =>
-			buildFacet(plugins.find((each) => each.name === name)!, "server", { ...NODE, plugins }, context);
+		const build = (name: string) => buildFacet(plugins.find((each) => each.name === name)!, "server", NODE, context);
 		expect(sourcesOf(script(await build("hello")))).toEqual(["hello.server.ts"]);
-		const hint =
-			'a single-file plugin imports only host packages (the app\'s API); make it a directory "bad/" with a package.json';
+		const hint = 'a single-file plugin imports only host packages (the app\'s API); make it a directory "bad/"';
 		expect(errors(await build("bad"))).toEqual([
 			`bad.server.ts:1:19: "./hello.server.ts": ${hint}`,
 			`bad.server.ts:2:15: "some-package": ${hint}`,

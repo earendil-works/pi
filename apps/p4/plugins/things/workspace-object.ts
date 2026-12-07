@@ -2,12 +2,12 @@
 // admitted by the caller's answer on the workspace's own thing (item 88: its own grants, written at itself, count there
 // only): anyone present is let in with zero workspace ticks (and the internal `present`) and sees its info, what they
 // may make there and the workspaces right below (`children`, a whole list followed only while watched); one on a path
-// to where they are present, not present here, is let in inert (no tick: `info` without facts, `children` toward
-// their presence, nothing else; target §8, "Inert ancestors"), anyone else denied (no existence oracle); each
-// workspace tick they hold grants its members (Link: `linkThing`, `unlinkThing`, `moveThing`, `archiveWorkspace`,
-// `removeWorkspace`; Hide: `hideThing`, `setShowsThings`; Rename: `renameThing`, `setView`, `renameWorkspace`,
-// `setWorkspaceView`; Manage people: `putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup`, `invite`; Manage
-// ticks: `setTick`, one cell's manual row), and the internal tick `make` (`makeThing`) is granted while `makes` offers
+// to where they are present, not present here, is let in inert (no tick: `info` without facts, `children` toward their
+// presence, nothing else; target §8, "Inert ancestors"), anyone else denied (no existence oracle); each workspace tick
+// they hold grants its members (Link: `linkThing`, `unlinkThing`, `moveThing`, `archiveWorkspace`, `removeWorkspace`;
+// Hide: `hideThing`, `setShowsThings`; Rename: `renameThing`, `setView`, `renameWorkspace`, `setWorkspaceView`; Manage
+// people: `putIn`, `takeOut`, `hideParty`, `setShowsPeople`, `makeGroup`, `invite`, `putGuestsBack`; Manage ticks:
+// `setTick`, one cell's manual row), and the internal tick `make` (`makeThing`) is granted while `makes` offers
 // anything (decision 173). Every change is one write of the things store; a person's or an agent's is by hand (source
 // `manual`, no one's to take back), the server's the things plugin's; a make keeps who did it (the person, the agent or
 // the plugin) as history. What the design checks at the commit (a make's pair, a move's two ends, an archive's Link) is
@@ -18,41 +18,52 @@ import {
 	type Admission,
 	type AdmitSelf,
 	allow,
+	CallerKey,
 	ChildRowOrder,
 	type Ctx,
-	constant,
 	type FacetHost,
 	invalid,
-	local,
+	NO_TIME,
 	nul,
 	type OrderedValueObserver,
 	type P4Principal,
 	type Reference,
-	str,
+	type ThingId,
 	type TickName,
 	union,
 	type Watchable,
+	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
 import { DENIED } from "./admission.ts";
 import type { WorkspaceLine } from "./caches.ts";
 import { actorOfPrincipal, callerOfKey, callerOfPrincipal, sourceOfPrincipal } from "./callers.ts";
-import { notWorkspaceBelow } from "./checks.ts";
-import { AccessHandles, attachToWorld, Gives, INVITE_PATH, OnPath, ThingsStore } from "./contract.server.ts";
+import {
+	AccessHandles,
+	attachToWorld,
+	Gives,
+	heldIdOf,
+	INVITE_PATH,
+	OnPath,
+	PiWorkspace,
+	ThingsStore,
+} from "./contract.server.ts";
+import { NO_KIND } from "./contract.ts";
 import { LineInfo } from "./line-infos.ts";
 import type { Makes } from "./makes.ts";
 import { messages } from "./messages.ts";
+import { thingsPlugin } from "./plugin.ts";
 import { Workspace, type WorkspaceInfo } from "./workspace.ts";
 import type { Ref } from "./world-view.ts";
 import type { ViewHold } from "./world-views.ts";
 
 /** What a holder of `Workspace` is admitted with: the workspace ticks granted (none: inert), the workspace's id. */
-type WorkspaceAdmitted = { readonly granted: TickName<typeof Workspace>[]; readonly workspace: string };
+type WorkspaceAdmitted = { readonly granted: TickName<typeof Workspace>[]; readonly workspace: WorkspaceId };
 
 /** A workspace's line as `Workspace.info` follows it, from the World's line cache (`line-infos.ts`). */
-const WorkspaceLineInfo = local("things.workspace-line", {
+const WorkspaceLineInfo = thingsPlugin.local("workspace-line", {
 	version: 1,
-	params: { workspace: str() },
+	params: { workspace: WorkspaceId },
 	members: { line: union([LineInfo, nul()]) },
 });
 
@@ -60,9 +71,9 @@ const WorkspaceLineInfo = local("things.workspace-line", {
  * The workspaces right below one as one caller sees them (`Workspace.children`): the World's children view of that
  * workspace and viewer, its rows the cached lines projected for the caller (present or inert).
  */
-const ChildRows = local("things.child-rows", {
+const ChildRows = thingsPlugin.local("child-rows", {
 	version: 1,
-	params: { workspace: str(), caller: str() },
+	params: { workspace: WorkspaceId, callerKey: CallerKey },
 	members: { rows: ChildRowOrder },
 });
 
@@ -74,10 +85,10 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 		({ workspace: named }, principal, { granted, workspace }, self) => {
 			const key = callerKey(principal);
 			const line = self.get(WorkspaceLineInfo, { workspace }).line;
-			const children = self.list("children", self.get(ChildRows, { workspace, caller: key }).rows).value;
+			const children = self.list("children", self.get(ChildRows, { workspace, callerKey: key }).rows).value;
 			const store = self.get(ThingsStore, {});
 			// The admission's own source (`""` for Pi: one source per hold), its answer keyed by the resolved id.
-			const gives = self.get(Gives, { workspace: named, caller: key }).answers;
+			const gives = self.get(Gives, { workspace: named, callerKey: key }).answers;
 			// The caller's own answer here: the index keeps its object while it is unchanged, so the info is not
 			// computed again when another thing's answer changes.
 			const own = self.derive([gives], ([answers]) => answers[workspace] ?? null);
@@ -113,13 +124,16 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 				moveThing: ({ thing, from, without }, ctx) =>
 					store.move({ workspace, from, thing, ...(without === undefined ? {} : { without }), caller }, ctx),
 				archiveWorkspace: ({ workspace: below, archived }, ctx) =>
-					store.setArchived({ parent: workspace, thing: below, archived, caller }, ctx),
+					store.setArchived({ parent: workspace, workspace: below, archived, caller }, ctx),
 				removeWorkspace: async ({ workspace: below }, ctx) => {
-					// Archived or not: its line on disk names this workspace its parent.
-					if (!(await isChild(store, workspace, below, ctx))) throw notWorkspaceBelow(below, workspace);
-					await store.removeWorkspace({ workspace: below }, ctx);
+					// Archived or not: its line on disk names this workspace its parent, checked at the write's turn.
+					await store.removeWorkspace({ parent: workspace, workspace: below }, ctx);
 					return null;
 				},
+				moveWorkspace: ({ workspace: below, to }, ctx) =>
+					store.moveWorkspace({ parent: workspace, workspace: below, to, caller }, ctx),
+				moveReport: ({ workspace: below, to }, ctx) =>
+					store.moveReport({ parent: workspace, workspace: below, to, caller }, ctx),
 				hideThing: async ({ thing, shown }, ctx) => {
 					if (await isLinked(store, workspace, thing, ctx)) {
 						throw invalid("args", `things: ${thing} is linked in ${workspace}, not from above`, {
@@ -147,11 +161,11 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 					store.setSwitch({ workspace, item: { kind: "party", party }, shown }, ctx),
 				setShowsPeople: ({ shown }, ctx) => store.setDefaults({ workspace, showsPeople: shown }, ctx),
 				makeGroup: ({ name }, ctx) => store.makeWorkspaceGroup({ workspace, name, source }, ctx),
-				invite: async ({ name, role, uses, expires, group }, ctx) => {
+				invite: async ({ note, role, uses, expires, group }, ctx) => {
 					const link = await store.createInvite(
 						{
 							workspace,
-							name,
+							...(note === undefined ? {} : { note }),
 							role,
 							...(uses === undefined ? {} : { uses }),
 							...(expires === undefined ? {} : { expires }),
@@ -163,6 +177,7 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 					);
 					return { url: `${INVITE_PATH}#${link}` };
 				},
+				putGuestsBack: (_args, ctx) => store.putGuestsBack({ workspace, source }, ctx),
 				setTick: ({ thing, party, tick, value }, ctx) =>
 					store.setTick(
 						{ workspace, thing, party, tick, ...(value === "none" ? {} : { gives: value === "given" }), caller },
@@ -172,17 +187,6 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 		},
 		{ admit: admitWorkspace },
 	);
-}
-
-/**
- * Pi's id, for a `Workspace` held as `""`: one object for every holder, the World's (Pi is made before the World first
- * opens and never goes, so its id is fixed for the store's life).
- */
-const PiWorkspace = local("things.pi-workspace", { version: 1, params: {}, members: { pi: str() } });
-
-/** The id `Workspace { workspace }` holds: itself, or Pi's for `""` (`useWorkspace()`). */
-function idOf(workspace: string, self: AdmitSelf): Watchable<string> {
-	return workspace === "" ? self.get(PiWorkspace, {}).pi : constant(workspace);
 }
 
 /** Nothing to make: one value, so a caller with no Make keeps the same `makes`. */
@@ -195,15 +199,15 @@ const NOTHING: Makes = [];
  * the refusal of a workspace that doesn't exist. `""` is Pi.
  */
 function admitWorkspace(
-	{ workspace }: { readonly workspace: string },
+	{ workspace }: { readonly workspace: WorkspaceId },
 	principal: P4Principal,
 	self: AdmitSelf,
 ): Watchable<Admission<WorkspaceAdmitted>> {
 	const caller = callerKey(principal);
 	// For `""` (Pi) the sources resolve it themselves (the World); its own answer is keyed by Pi's id.
-	const gives = self.get(Gives, { workspace, caller }).answers;
-	const onPath = self.get(OnPath, { workspace, caller }).onPath;
-	return self.derive([idOf(workspace, self), gives, onPath], ([id, answers, inert]) => {
+	const gives = self.get(Gives, { workspace, callerKey: caller }).answers;
+	const onPath = self.get(OnPath, { workspace, callerKey: caller }).onPath;
+	return self.derive([heldIdOf(workspace, self), gives, onPath], ([id, answers, inert]) => {
 		const mine = answers[id];
 		if (mine === undefined) return inert ? allow({ granted: [], workspace: id }) : DENIED;
 		// The answer on a workspace's own thing holds only the workspace ticks, which are `Workspace`'s.
@@ -213,30 +217,33 @@ function admitWorkspace(
 	});
 }
 
+/** A line's `touchedAt` when there is no line to show. */
+const NEVER_TOUCHED = NO_TIME;
+
 /** No line to show (a workspace gone meanwhile: its holders are denied in the same commit). */
-const NO_LINE = { name: "", kind: "", parent: null } as const;
+const NO_LINE = { name: "", kind: NO_KIND, parent: null } as const;
 
 /** A workspace's info as a present holder sees it: its line (its parent's id, its Opens with, its two defaults, its facts). */
-function presentInfo(workspace: string, line: LineInfo | null): WorkspaceInfo {
+function presentInfo(workspace: WorkspaceId, line: LineInfo | null): WorkspaceInfo {
 	return {
 		present: true,
-		id: workspace,
+		workspace,
 		name: line?.name ?? "",
-		kind: line?.kind ?? "",
+		kind: line?.kind ?? NO_KIND,
 		parent: line?.parent ?? null,
 		view: line?.view ?? null,
 		showsThings: line?.showsThings ?? true,
 		showsPeople: line?.showsPeople ?? true,
-		touchedAt: line?.touchedAt ?? 0,
+		touchedAt: line?.touchedAt ?? NEVER_TOUCHED,
 		attention: line?.attention ?? "none",
 		summary: line?.summary ?? null,
 	};
 }
 
 /** A workspace's info as an inert holder sees it: its id, name, kind and parent's id. */
-function inertInfo(workspace: string, line: LineInfo | null): WorkspaceInfo {
+function inertInfo(workspace: WorkspaceId, line: LineInfo | null): WorkspaceInfo {
 	const { name, kind, parent } = line ?? NO_LINE;
-	return { present: false, id: workspace, name, kind, parent };
+	return { present: false, workspace, name, kind, parent };
 }
 
 /** Serves `Workspace`'s sources: its line and its children, each following the World the store contributes. */
@@ -246,10 +253,10 @@ function serveSources(host: FacetHost<P4Principal>): void {
 		// A store object that ended ends the attachment: the next store's handle attaches again.
 		self.retryOn(handles);
 		return {
-			pi: self.follow<string>((_observer, ctx) =>
+			pi: self.follow<WorkspaceId>((_observer, ctx) =>
 				// Fixed for the store's life: nothing is ever told after.
 				attachToWorld(handles, async (handle) => ({ value: handle.pi(), detach: () => {} }), ctx),
-			) as Watchable<string>,
+			) as Watchable<WorkspaceId>,
 		};
 	});
 	host.serve(WorkspaceLineInfo, ({ workspace }, self) => {
@@ -262,7 +269,7 @@ function serveSources(host: FacetHost<P4Principal>): void {
 			) as Watchable<LineInfo | null>,
 		};
 	});
-	host.serve(ChildRows, ({ workspace, caller }, self) => {
+	host.serve(ChildRows, ({ workspace, callerKey: caller }, self) => {
 		const handles = self.registry(AccessHandles);
 		self.retryOn(handles);
 		// Whose eyes: the person, the session's agent, or the server (`ChildrenViewer`).
@@ -296,25 +303,15 @@ function serveSources(host: FacetHost<P4Principal>): void {
 /** Whether `thing` is linked in `workspace` (the links' key). */
 async function isLinked(
 	store: Reference<typeof ThingsStore>,
-	workspace: string,
-	thing: string,
+	workspace: WorkspaceId,
+	thing: ThingId,
 	ctx: Ctx<P4Principal>,
 ): Promise<boolean> {
 	return (await store.links.one.page({ workspace, thing }, 1, ctx)).items.length > 0;
 }
 
-/** Whether `thing` is a workspace right below `workspace`. */
-async function isChild(
-	store: Reference<typeof ThingsStore>,
-	workspace: string,
-	thing: string,
-	ctx: Ctx<P4Principal>,
-): Promise<boolean> {
-	return (await store.workspaces.one.page({ workspace: thing }, 1, ctx)).items[0]?.parent === workspace;
-}
-
 /** The refusal of a thing that is not linked in `workspace`. */
-function notLinkedHere(thing: string, workspace: string) {
+function notLinkedHere(thing: ThingId, workspace: WorkspaceId) {
 	return invalid("args", `things: ${thing} is not linked in ${workspace}`, {
 		message: messages.message("notLinkedHere"),
 	});

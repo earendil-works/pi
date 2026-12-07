@@ -98,8 +98,7 @@ export async function fleet(
 ): Promise<Fleet> {
 	const root = await mkdtemp(join(tmpdir(), "chord-workers-"));
 	await cp(PLUGINS, root, { recursive: true });
-	for (const [dir, files] of Object.entries(options.plugins ?? {}))
-		await writePlugin(root, dir, `@test/${dir}`, files);
+	for (const [dir, files] of Object.entries(options.plugins ?? {})) await writePlugin(root, dir, files);
 	await settleFileEvents();
 	const errors: WorkersError[] = [];
 	const hostErrors: HostError[] = [];

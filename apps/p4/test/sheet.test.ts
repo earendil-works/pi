@@ -42,7 +42,7 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, type OpenedPage, openPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, openPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { historyOf } from "../src/api/v1/page-history.ts";
 import { startHistoryOf } from "../src/api/v1/route.ts";
 import { SHEET_STATE, SheetCoordinator, sheetsOf } from "../src/api/v1/sheet.ts";
@@ -596,7 +596,7 @@ describe("sheets on the page", { skip: BROWSER_SKIP }, () => {
 				{
 					plugins: ["test/plugins/base-probe"],
 					leaveOut: ["chrome"],
-					as: { kind: "person", id: "anna", name: "Anna" },
+					as: { kind: "person", person: ids.person("anna"), name: "Anna" },
 					viewport,
 				},
 				context,
@@ -693,7 +693,7 @@ describe("sheets on the page", { skip: BROWSER_SKIP }, () => {
 			{
 				plugins: ["test/plugins/base-probe"],
 				leaveOut: ["chrome"],
-				as: { kind: "person", id: "anna", name: "Anna" },
+				as: { kind: "person", person: ids.person("anna"), name: "Anna" },
 				viewport: DESKTOP,
 			},
 			context,
@@ -737,7 +737,7 @@ describe("sheets on the page, inside a close's traversal", { skip: BROWSER_SKIP 
 			{
 				plugins: ["test/plugins/base-probe"],
 				leaveOut: ["chrome"],
-				as: { kind: "person", id: "anna", name: "Anna" },
+				as: { kind: "person", person: ids.person("anna"), name: "Anna" },
 				viewport: PHONE,
 			},
 			context,
@@ -968,7 +968,7 @@ describe("sheets on the page, the person's own moves", { skip: BROWSER_SKIP }, (
 			{
 				plugins: ["test/plugins/base-probe"],
 				leaveOut: ["chrome"],
-				as: { kind: "person", id: "anna", name: "Anna" },
+				as: { kind: "person", person: ids.person("anna"), name: "Anna" },
 				viewport: PHONE,
 			},
 			context,

@@ -15,7 +15,7 @@ import { describe, it } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { buildFacet, discoverPlugins } from "@earendil-works/chord/plugins";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, openPage } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, openPage } from "@earendil-works/p4/v1/testing";
 import { API, KINDS } from "../src/app.ts";
 import { eventually } from "./until.ts";
 
@@ -56,11 +56,11 @@ describe("the page's host packages", () => {
 			{ kinds: Object.keys(KINDS) },
 			context,
 		);
-		const probe = plugins.find((plugin) => plugin.name === "p4-test-packages-probe")!;
+		const probe = plugins.find((plugin) => plugin.name === "packages-probe")!;
 		const built = await buildFacet(
 			probe,
 			"web",
-			{ hostPackages: KINDS.web.hostPackages, platform: "browser", api: API, kinds: Object.keys(KINDS) },
+			{ hostPackages: KINDS.web.hostPackages, platform: "browser", api: API },
 			context,
 		);
 		if (built.kind === "failed") assert.fail(`the probe does not build:\n${built.errors.join("\n")}`);
@@ -76,7 +76,7 @@ describe("the page's host packages", () => {
 				{
 					plugins: ["test/plugins/packages-probe"],
 					leaveOut: ["chrome"],
-					as: { kind: "person", id: "anna", name: "Anna" },
+					as: { kind: "person", person: ids.person("anna"), name: "Anna" },
 					viewport: DESKTOP,
 				},
 				context,

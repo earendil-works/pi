@@ -10,7 +10,8 @@ import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, defineThing, MachineV1, obj, ThisDevice } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, MachineV1, obj, plugin, ThisDevice } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	createCodingTools,
 	fauxAssistantMessage,
@@ -30,20 +31,23 @@ import {
 	ModelProviderKind,
 	PROVIDER,
 	partFacet,
+	SENDER,
 	SETTINGS,
 } from "../../harness/test/world.ts";
 import environmentsWorker from "../worker.ts";
 
+const testNames = plugin("test");
+
 /** This device's thing in the fixture. */
-const DEVICE = "this-device-1";
+const DEVICE = ids.thing("this-device-1", ThisDevice);
 
 /** A kind giving the coding tools' `bash`, direct, to whoever holds it (the coding tools kind comes with its item). */
-const Tools = defineThing("test.tools", { version: 1, ticks: {}, input: obj({}) });
+const Tools = testNames.thing("tools", { version: 1, ticks: {}, input: obj({}) });
 
 /** This device as the holding gives it, held with Work. */
 const DEVICE_HELD = {
 	thing: DEVICE,
-	workspace: "w1",
+	workspace: ids.workspace("w1"),
 	depth: 1,
 	kind: ThisDevice.name,
 	implements: MachineV1.name,
@@ -53,7 +57,7 @@ const DEVICE_HELD = {
 } as unknown as HeldThing;
 
 /** The machine part's slot: where the sessions plugin's holding lists the machines for this plugin's part. */
-const MACHINES_SLOT = interfaceSlot(MachineV1.name, "@earendil-works/p4-environments");
+const MACHINES_SLOT = interfaceSlot(MachineV1.name, "p4.environments");
 
 /** A holding of the fixture's model provider, the tools, and This device while `held` (also at the machine part's slot). */
 const holding = (held: boolean) =>
@@ -99,7 +103,7 @@ async function bashTurn(harness: OpenHarness, command: string, requestId: string
 		},
 		fauxAssistantMessage([fauxText("ok")]),
 	]);
-	const id = await harness.submit(undefined, { text: "run", requestId }, context);
+	const id = await harness.submit(undefined, { text: "run", requestId, author: SENDER }, context);
 	assert.equal(await settled(harness, id), "done");
 	const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
 	const result = (await root.context(context)).messages.filter((message) => message.role === "toolResult").at(-1);
@@ -114,9 +118,9 @@ describe("the machine part in the harness", () => {
 		const bash = createCodingTools().tools!.find(({ name }) => name === "bash")!;
 		world = await harnessWorld(context, {
 			holding: holding(true),
-			settings: { ...SETTINGS, location: { machine: DEVICE, folder } },
+			settings: { ...SETTINGS, location: { machine: DEVICE, folder: ids.folder(folder) } },
 			facets: [
-				{ name: "@earendil-works/p4-environments", facet: environmentsWorker },
+				{ name: "p4.environments", facet: environmentsWorker },
 				partFacet("test.tools", Tools, () => ({ tools: [{ ...bash, direct: true }] })),
 			],
 		});
@@ -137,15 +141,15 @@ describe("the machine part in the harness", () => {
 		const bash = createCodingTools().tools!.find(({ name }) => name === "bash")!;
 		world = await harnessWorld(context, {
 			holding: holding(true),
-			settings: { ...SETTINGS, location: { machine: DEVICE, folder } },
+			settings: { ...SETTINGS, location: { machine: DEVICE, folder: ids.folder(folder) } },
 			facets: [
-				{ name: "@earendil-works/p4-environments", facet: environmentsWorker },
+				{ name: "p4.environments", facet: environmentsWorker },
 				partFacet("test.tools", Tools, () => ({ tools: [{ ...bash, direct: true }] })),
 			],
 		});
 		const harness = await world.harness(context);
 		assert.ok((await bashTurn(harness, "pwd", "r-before")).text.includes(folder));
-		await world.reload("@earendil-works/p4-environments", context);
+		await world.reload("p4.environments", context);
 		const after = await bashTurn(harness, "pwd", "r-after");
 		assert.ok(!after.result.isError && after.text.includes(folder), after.text);
 		assert.deepEqual(world.errors, []);

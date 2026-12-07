@@ -1,60 +1,82 @@
 /*
- * The model picker: its chip, and its body (the search field, the groups of models, the thinking levels) in a popover
- * on a wide viewport or a sheet on a phone. Elanor's tokens only; a model's row keeps its name and context window on
- * one line, the name taking the room.
+ * The model picker's triggers and texts (`model-picker.tsx`; the lists' look is `dropdown.module.css`). The two
+ * triggers sit in one row; where the row is too narrow for both (a phone's composer), the model's name gives way first,
+ * cut short, and the thinking level, one short word, keeps its width. Both looks' triggers are as wide as their values.
  */
 
-.chip {
+/* A `fieldset` (the picker's group) without a fieldset's own border, margin and padding. */
+.picker {
 	display: inline-flex;
+	margin: 0;
+	border: 0;
+	padding: 0;
+	flex: 0 1 auto;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-x-small);
 	min-inline-size: 0;
+	max-inline-size: 100%;
 }
 
-.popup {
-	inline-size: min(28rem, 90vw);
-}
-
-.body {
+.model {
+	flex: 0 1 auto;
 	min-inline-size: 0;
 }
 
-/* The groups scroll under the search field, never the field itself. */
-.groups {
+/* The model's name and its provider in brackets after it; the provider is cut short first. */
+.modelLabel {
 	display: flex;
-	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-small);
-	max-block-size: 50vh;
-	overflow-y: auto;
+	align-items: center;
+	min-inline-size: 0;
+	column-gap: var(--semantic-dimension-space-gap-x-small);
 }
 
-.group {
-	display: flex;
-	flex-direction: column;
+.modelName {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
-.groupName {
-	font: var(--semantic-typography-ui-secondary);
+.modelProvider {
+	flex: 0 1000 auto;
+	min-inline-size: 0;
+	overflow: hidden;
+	color: var(--semantic-color-text-secondary);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A found model's provider, after its name. */
+.provider {
 	color: var(--semantic-color-text-secondary);
 }
 
-.row {
+.thinking {
+	flex: none;
+}
+
+/* Elanor's field trigger fills its container: here, as wide as its value. */
+.picker[data-providers-variant="field"] .model,
+.picker[data-providers-variant="field"] .thinking {
+	inline-size: auto;
+}
+
+/*
+ * A phone's touch targets: each trigger at least the page's minimum tall and wide (page.md, "Phone and desktop"), so a
+ * short level ("off") is no narrower.
+ */
+@media (width < 48rem) {
+	.picker[data-providers-picker="pick"] .model,
+	.picker[data-providers-picker="pick"] .thinking {
+		min-block-size: var(--semantic-dimension-size-x-large);
+		min-inline-size: var(--semantic-dimension-size-x-large);
+	}
+}
+
+/* The phone's sheet: the search stays on top, the list takes the rest of the frame's body and scrolls under it. */
+.sheet {
 	display: flex;
-	justify-content: space-between;
-	gap: var(--semantic-dimension-space-gap-small);
-	padding: var(--semantic-dimension-space-padding-x-small);
-	border: 0;
-	background: none;
-	color: inherit;
-	font: inherit;
-	text-align: start;
-	cursor: pointer;
-}
-
-.row[aria-pressed="true"] {
-	font-weight: bold;
-}
-
-.note {
-	color: var(--semantic-color-text-secondary);
+	flex-direction: column;
+	block-size: 100%;
+	min-block-size: 0;
 }

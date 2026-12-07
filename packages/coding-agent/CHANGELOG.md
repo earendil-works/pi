@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+### Added
+
+- `pi.getAllTools()` reports each tool's `outputSchema`
+- Codemode scripts can call `api(...)`: a namespace's signatures (an index of its tools when large), tools by name in any spelling (`github`, `mcp__github__get_me`, `github.get_me`), or a search (`{ query, namespace? }`), as compact TypeScript
+- `models.json` `compat.supportsTemperature` accepts `"effort-none"`, which sends `temperature` only when the request's reasoning effort is `none` on `openai-completions`, `openai-responses`, and `azure-openai-responses`, and means `false` on other APIs. See [models-configuration.md](docs/models-configuration.md)
+
+### Changed
+
+- The `codemode` description is about a third as long, the same in every session, and tells the model to look up APIs with `api()` before first use. The tools scripts can call move to a `codemode` system prompt section, which names them and lists their namespaces one line each, including the namespaces of deferred tools; connected MCP servers are listed there with their summary instead of in `mcp_servers`. `codemode.inlineBudget` defaults to 0 (was 3000); tools that `"mode": "only"` hides from the model are still listed with their declarations and guidelines. See [Find tools](docs/codemode.md#find-tools)
+- With `codemode.mode` `on`, only declared tools that resolve to a value end their description with what a script call resolves to; tools that resolve to their text (`edit`, `write`, `grep`, ...) no longer say "resolves to a string" (about 13 tokens per tool)
+- Codemode scripts that write a tool's name in another case or punctuation (`tools.Bash`, `tools.MCP__Docs__search`) call the one tool it names, and wait for its MCP server like the exact name, instead of failing with "Did you mean"
+
+### Fixed
+
+- Fixed codemode's `searchTools(query, { namespace })` ranking by the namespace's own description and instructions, which every tool in it shares, so a word of the namespace matched all its tools
+- Fixed every request failing when an MCP tool with `direct` exposure has a parameter name providers reject (`$vectorSearch`); such a tool is reached from codemode instead, and `/mcp` problems say so
+
 ## [1.8.0] - 2026-12-03
 
 ### New Features

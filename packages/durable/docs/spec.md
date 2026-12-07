@@ -377,7 +377,8 @@ type SubmissionDraft = {
       readonly whenIdle?: "reject";
       /** `keep`: a conversation abort or abort cascade leaves the input queued (section 6). */
       readonly onAbort?: "withdraw" | "keep";
-      readonly entry?: never;
+      /** Place the input as this entry (`{ kind, data? }`); default `pi.user` without data; the kind must not start with `pi.`. */
+      readonly entry?: InputEntry;
     }
   | {
       readonly type: "write";

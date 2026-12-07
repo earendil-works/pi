@@ -2,38 +2,50 @@
 // where the asker is present (a person, a session's agent). A workspace on such a path where they aren't present
 // themselves is held inert: `Workspace` admits them with fewer members, and a children list shows it toward their
 // presence. Built from the asker's member rows (`members.byParty` over their party keys) where they are present, and
-// those workspaces' lines up to the root: O(memberships x depth), counted (`things.world.paths`). Kept while held (an
+// those workspaces' lines up to the root: O(memberships x depth), counted (`WORLD_PATHS`). Kept while held (an
 // admission's source, a children view of the asker) and built again whenever a commit can change it
 // (`list-watches.ts`: a member or switch row of their parties, their groups, a line moved, gone or made private),
 // inside the commit, before the views settle: what a view and an admission read of it is the commit's.
 
-import type { Context, FollowAttachment, FollowObserver } from "@earendil-works/p4/v1";
+import type {
+	Context,
+	FollowAttachment,
+	FollowObserver,
+	PersonId,
+	SessionId,
+	WorkspaceId,
+} from "@earendil-works/p4/v1";
 import { type AccessRules, partyKeysOf } from "./access-rules.ts";
 import type { Caches } from "./caches.ts";
 import { partyKey } from "./contract.ts";
 import type { ListWatches } from "./list-watches.ts";
+import { thingsPlugin } from "./plugin.ts";
+import { NO_PARENT } from "./tables.ts";
+
+/** The telemetry names this module counts under, the things plugin's (target §2, "Names"). */
+const WORLD_PATHS = thingsPlugin.id("world-paths");
 
 /** Whose paths: a person, or a session's agent (its party: the session's agent is present where it is put in). */
 export type PathAsker =
-	| { readonly kind: "person"; readonly person: string }
-	| { readonly kind: "agent"; readonly session: string };
+	| { readonly kind: "person"; readonly person: PersonId }
+	| { readonly kind: "agent"; readonly session: SessionId };
 
 /** A hold of one asker's paths: whether a workspace is on one of them now, and its release. */
-export type PathsHold = { has(workspace: string): boolean; release(): void };
+export type PathsHold = { has(workspace: WorkspaceId): boolean; release(): void };
 
 /** One asker's paths while held: the set, its holders, its admissions' observers, its watch's removal. */
 type Entry = {
 	readonly asker: PathAsker;
-	set: ReadonlySet<string>;
+	set: ReadonlySet<WorkspaceId>;
 	holds: number;
 	readonly observers: Set<OnPathObserver>;
 	unwatch: () => void;
 };
 
 /** An admission's source following whether `workspace` is on its asker's paths: what it told last. */
-type OnPathObserver = { readonly workspace: string; readonly observer: FollowObserver<unknown>; last: boolean };
+type OnPathObserver = { readonly workspace: WorkspaceId; readonly observer: FollowObserver<unknown>; last: boolean };
 
-const NONE: ReadonlySet<string> = new Set();
+const NONE: ReadonlySet<WorkspaceId> = new Set();
 
 /** The paths of the askers held, built over the access rules and the caches, asked again through `watches`. */
 export class PresencePaths {
@@ -75,7 +87,7 @@ export class PresencePaths {
 	 * Attaches `observer` to whether `workspace` is on `asker`'s paths: answers it now, and tells each change from then
 	 * on, in the commit that made it, until `detach`.
 	 */
-	attach(workspace: string, asker: PathAsker, observer: FollowObserver<unknown>): FollowAttachment<boolean> {
+	attach(workspace: WorkspaceId, asker: PathAsker, observer: FollowObserver<unknown>): FollowAttachment<boolean> {
 		const entry = this.#entry(asker);
 		const watching: OnPathObserver = { workspace, observer, last: entry.set.has(workspace) };
 		entry.observers.add(watching);
@@ -139,18 +151,22 @@ export class PresencePaths {
 	 * present (presence comes down from there, so these are every path's lowest starts). An owner is present wherever a
 	 * workspace exists: no path is inert for them, nothing is built.
 	 */
-	#build(asker: PathAsker): ReadonlySet<string> {
-		this.#context.telemetry.metrics?.counter("things.world.paths").add(1);
+	#build(asker: PathAsker): ReadonlySet<WorkspaceId> {
+		this.#context.telemetry.metrics?.counter(WORLD_PATHS).add(1);
 		const who = this.#rules.who(asker);
 		if (who.everything) return NONE;
-		const set = new Set<string>();
+		const set = new Set<WorkspaceId>();
 		const c = this.#c;
 		for (const party of partyKeysOf(who)) {
 			for (const { workspace } of c.members.index("byParty").get(party).values()) {
 				// The member row just read is the seed: present there unless cut off or hidden (no search of the parties).
 				if (set.has(workspace) || !this.#rules.presentThroughMember(workspace, who, party)) continue;
 				// Up to the root, or to a workspace another path put in already (everything above it is in too).
-				for (let at = workspace; at !== "" && !set.has(at); at = c.workspaces.get({ workspace: at })?.parent ?? "")
+				for (
+					let at = workspace;
+					at !== NO_PARENT && !set.has(at);
+					at = c.workspaces.get({ workspace: at })?.parent ?? NO_PARENT
+				)
 					set.add(at);
 			}
 		}

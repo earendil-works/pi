@@ -1,0 +1,126 @@
+/* The coding app (coding-app.tsx, app-frame.tsx, the screens): the rail beside the main area on a desktop, the main
+ * area alone on a phone (the rail behind ☰, or the main area itself at the app's start). The app fills the page's main
+ * area below the bar, so a session's transcript scrolls inside it. Elanor's tokens only. */
+
+.app {
+	display: flex;
+	gap: var(--semantic-dimension-space-gap-medium);
+	flex: 1;
+	min-block-size: 0;
+}
+
+.sidebar {
+	flex: none;
+	inline-size: 18rem;
+	overflow: auto;
+	padding-inline-end: var(--semantic-dimension-space-padding-medium);
+	border-inline-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.main {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+	min-block-size: 0;
+	gap: var(--semantic-dimension-space-gap-medium);
+}
+
+.screen {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	min-block-size: 0;
+	overflow: auto;
+}
+
+.header {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.title {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.frame {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	min-block-size: 0;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.drawer {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-medium);
+	inline-size: min(20rem, 85vw);
+	block-size: 100dvh;
+	overflow: auto;
+	border-radius: 0;
+}
+
+.hosted {
+	flex: 1;
+	min-block-size: 0;
+	overflow: auto;
+}
+
+.unread {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+.inert {
+	display: flex;
+	align-items: center;
+	min-block-size: var(--semantic-dimension-size-large);
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+	color: var(--semantic-color-text-secondary);
+}
+
+.rail {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+}
+
+.railActions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.levelRow {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.levelRow > a {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.nested {
+	padding-inline-start: var(--semantic-dimension-space-padding-medium);
+}
+
+/* An Active row's button: the row's width, its text at the start, as the levels' links (a stand-in: Elanor's side
+ * navigation has links only). */
+.rowButton {
+	flex: 1;
+	min-inline-size: 0;
+	justify-content: flex-start;
+}

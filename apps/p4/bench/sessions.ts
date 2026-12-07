@@ -1,11 +1,11 @@
-// The sessions plugin's numbers (ERNDL-1250; target §9, performance.md "A kind's numbers"): on the sessions server's
+// The sessions plugin's numbers (ERNDL-1250; target §9, performance.md): on the sessions server's
 // test host (the things plugin and the sessions plugin's server facet, no recorder), Pi > a team of 50,000 sessions at
 // the team of 50 (300 in a quick run), each made through the session workspace kind with its agent thing, 30 persons
 // present in the team. Measured:
 // - the agent thing held by the 30 persons in each of 50 sessions (10 quick): the first values cold (every hold at
 //   once, after a reload), and the heap per held agent thing, settled;
 // - a choice (`setModel`) reaching the last of 100 holders of one agent thing;
-// - `SessionAgent`: an answer cold (after a reload), and the heap per (session, caller) held;
+// - `SessionAccess`: an answer cold (after a reload), and the heap per (session, caller) held;
 // - reports through the fence with their facts (`OwnAgent.report`: A's commit, then the World's: a session busy and
 //   idle in turn), per second;
 // - the facts' start pass over every session, nothing stale and with 1 % stale (reports committed, their facts not
@@ -17,8 +17,15 @@
 
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
-import { BACKGROUND_CONTEXT as context, type P4Principal, until } from "@earendil-works/p4/v1";
-import { callerKey, SessionAgent, Things } from "@earendil-works/p4/v1/server";
+import {
+	BACKGROUND_CONTEXT as context,
+	ModelProviderV1,
+	type P4Principal,
+	type SessionId,
+	until,
+} from "@earendil-works/p4/v1";
+import { callerKey, SessionAccess, Things } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { OwnAgent, type Report } from "../plugins/sessions/contract.ts";
 import { FactsPublisher, healFacts } from "../plugins/sessions/facts.ts";
 import { SESSIONS as PLUGIN, sessionsServer } from "../plugins/sessions/test/sessions.ts";
@@ -54,17 +61,17 @@ const report = (seq: number, busy: number): Report =>
 				run: { kind: "idle" },
 				busy: 0,
 				conversations: [],
-				lastMessage: 0,
-				answeredAt: 0,
+				lastMessageAt: ids.epochMs(0),
+				answeredAt: ids.epochMs(0),
 				wakeAt: null,
 			}
 		: { kind: "changes", seq, busy, run: busy > 0 ? { kind: "busy" } : { kind: "idle" } };
 
 const s = await sessionsServer(context, [], "none");
-const team = await s.n.workspace("team");
+const team = await s.n.workspace(ids.session("team"));
 const persons: P4Principal[] = [];
 for (let i = 0; i < READERS; i++) persons.push(await s.n.person(`p${i}`, team));
-const sessions: string[] = [];
+const sessions: SessionId[] = [];
 for (let i = 0; i < TEAM; i++) sessions.push(await s.session(`s${String(i).padStart(5, "0")}`, {}, team));
 const held = sessions.slice(0, HELD);
 const agents = await Promise.all(held.map((session) => s.agentOf(session)));
@@ -94,9 +101,13 @@ const reached: number[] = [];
 		agents[0]!,
 	);
 	for (let round = 0; round < ROUNDS; round++) {
-		const model = { provider: "p1", model: `m${round}`, thinking: "off" } as const;
+		const model = {
+			provider: ids.thing("p1", ModelProviderV1),
+			model: ids.model(`m${round}`),
+			thinking: "off",
+		} as const;
 		const started = performance.now();
-		await s.store.setModel({ agent: agents[0]!, model }, context);
+		await s.store.setModel({ agentThing: agents[0]!, model }, context);
 		await Promise.all(
 			hundred.held.map(({ ref, ctx }) => until(ref.model, (value) => value?.model === model.model, ctx)),
 		);
@@ -106,7 +117,7 @@ const reached: number[] = [];
 }
 results.time("a choice reaching the last of 100 holders of the agent thing", reached);
 
-// `SessionAgent`: an answer cold, the heap per (session, caller).
+// `SessionAccess`: an answer cold, the heap per (session, caller).
 const answers: number[] = [];
 const perAnswer: number[] = [];
 for (let round = 0; round < ROUNDS; round++) {
@@ -117,7 +128,7 @@ for (let round = 0; round < ROUNDS; round++) {
 		let count = 0;
 		for (const session of held) {
 			for (const person of persons) {
-				await ctx.get(SessionAgent, { session, caller: callerKey(person) });
+				await ctx.get(SessionAccess, { session, callerKey: callerKey(person) });
 				count++;
 			}
 		}
@@ -125,8 +136,8 @@ for (let round = 0; round < ROUNDS; round++) {
 		perAnswer.push(((await heap()) - before) / count);
 	}, context);
 }
-results.time("SessionAgent: an answer, cold", answers);
-results.size("SessionAgent: the heap per session and caller", perAnswer);
+results.time("SessionAccess: an answer, cold", answers);
+results.size("SessionAccess: the heap per session and caller", perAnswer);
 
 // Reports through the fence with their facts.
 const perSecond: number[] = [];
@@ -156,7 +167,7 @@ results.opsPerSecond("reports through the fence with their facts", perSecond);
 // The facts' start pass over every session: nothing stale, then 1 % stale.
 const things = await s.n.host.get(Things, {}, context);
 const facts = await s.n.host.get(FactsPublisher, {}, context);
-const publish = async (session: string) => void (await facts.publish({ session }, context));
+const publish = async (session: SessionId) => void (await facts.publish({ session }, context));
 await healFacts(s.store, things, publish, context);
 const clean: number[] = [];
 const passHeap: number[] = [];
@@ -202,7 +213,7 @@ for (let round = 0; round < ROUNDS; round++) {
 		(count) => count >= working.length,
 	);
 	passes.push(performance.now() - started);
-	await s.n.world.reload("@earendil-works/p4-things", context);
+	await s.n.world.reload("p4.things", context);
 	let checked = performance.now();
 	await things.archivedOf({ workspaces: working }, context);
 	archivedCold.push(performance.now() - checked);

@@ -14,6 +14,10 @@ import { type ChordStore, defineRegistry, type Host } from "@earendil-works/chor
 import type { Context } from "@earendil-works/chord/context";
 import type { ImageProcessor } from "@earendil-works/pi-durable/tools";
 import type { P4Principal } from "../../app.ts";
+import type { SessionId } from "./ids.ts";
+// `/v1` evaluates first: the plugin files this module re-exports import it and call its `plugin()` at their top level,
+// so a module whose first import is this one finds `/v1` loaded.
+import "./index.ts";
 
 // Chord's sync layer, for the backup plugin's worker facet: uploads from a store's outbox.
 export {
@@ -62,6 +66,7 @@ export {
 	defineSignal,
 	defineTask,
 	type EntryId,
+	type EntryRecord,
 	type Extension,
 	GenerationTask,
 	Harness,
@@ -124,14 +129,14 @@ export {
 	ThingHarnessParts,
 	thingHarness,
 } from "../../../plugins/things/contract.worker.ts";
-export { admitByAgent } from "./admit-by-agent.ts";
+export { admitBySessionAccess } from "./admit-by-session-access.ts";
 export { chord, withChordHost } from "./chord-scope.ts";
 export { loadProvider } from "./providers.ts";
 
 /** A session worker's process values, for plugins: what only the base has. */
 export type WorkerRuntime = {
 	/** The session's id. */
-	readonly session: string;
+	readonly session: SessionId;
 	readonly host: Host<P4Principal>;
 	readonly store: ChordStore;
 	/** The worker's private directory (its store lives in it). */

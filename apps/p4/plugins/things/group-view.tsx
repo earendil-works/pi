@@ -1,16 +1,17 @@
-// The group page (target §10, §21): the things plugin's view of groups, `things.group`, on a group's address
-// (`/w/<path>/g/<group>`) and in a host's tab. Its header is the group's row as Who is here shows it from the workspace
-// (`Locate`'s `people` row, the hold the page host reads too): its name, where it comes from, "Hidden here" for a
-// Manage people holder, and who manages it. Its members come from `Group` (held with `useThingHold`, which tells a
-// denial from loading) for whoever its admission lets see them (its managers, an owner, a member present where it is
-// put in), whole, one row per person (their rows joined by id), each name opening the person's page through the view
-// host; for its manager (the tick `change`) Remove on a person with a row `removeMember` takes and Add member, a sheet
-// with the people picker's persons that takes one pick at a time. A reader the group's row shows to but its admission
-// refuses (a hidden group, for a Manage people holder) reads that they can't see its members. On a phone a member's
-// Remove sits under their name, a long name wraps, and both are 48 px touch targets.
+// The group page (target §10, §21): the things plugin's view of groups, `p4.things.group`, on a group's
+// address (`/w/<path>/g/<group>`) and in a host's tab. Its header is the group's row as Who is here shows it from the
+// workspace (`Locate`'s `people` row, the hold the page host reads too): its name, where it comes from, "Hidden here"
+// for a Manage people holder, and who manages it. Its members come from `Group` (held with `useThingHold` naming them,
+// so its first answer carries them; it tells a denial from loading) for whoever its admission lets see them (its
+// managers, an owner, a member present where it is put in), whole, one row per person (their rows joined by id), each
+// name opening the person's page through the view host; for its manager (the tick `change`) Remove on a person with a
+// row `removeMember` takes and Add member, a sheet with the people picker's persons that takes one pick at a time. A
+// reader the group's row shows to but its admission refuses (a hidden group, for a Manage people holder) reads that
+// they can't see its members. On a phone a member's Remove sits under their name, a long name wraps, and both are 48 px
+// touch targets.
 
 import { Button, Chip, Heading, PageHeader, Table } from "@earendil-works/elanor-react";
-import { type Context, type Reference, withTicks } from "@earendil-works/p4/v1";
+import { type Context, type PersonId, type Reference, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import {
 	FromLabel,
 	type GroupViewProps,
@@ -30,16 +31,19 @@ import { Group, type GroupMember } from "./group.ts";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { PartyPicker } from "./party-picker.tsx";
-import { type Joined, joinedById, type PeopleTexts, useManagingWorkspace, usePeopleTexts } from "./people-lines.ts";
+import { type Joined, joinedBy, type PeopleTexts, useManagingWorkspace, usePeopleTexts } from "./people-lines.ts";
 import pages from "./people-pages.module.css";
 import { useThingHold } from "./thing-page.ts";
+
+/** The group's hold names its members: the first answer carries them. */
+const MEMBERS = { follow: ["members"] } as const;
 
 /** Group `group` as seen from `workspace`. */
 export function GroupView({ workspace, group }: GroupViewProps) {
 	const { t } = useMessages(page);
 	const texts = usePeopleTexts();
 	const located = useLocate({ workspace, group });
-	const held = useThingHold(Group, { group });
+	const held = useThingHold(Group, { group }, MEMBERS);
 	if (located.kind !== "ready" || located.placement !== "people") return null;
 	const { row } = located;
 	const ref = held.kind === "ready" ? held.ref : undefined;
@@ -91,7 +95,7 @@ function Members({
 }: {
 	readonly group: Reference<typeof Group>;
 	readonly texts: PeopleTexts;
-	readonly workspace: string;
+	readonly workspace: WorkspaceId;
 }) {
 	const { t } = useMessages(page);
 	const narrow = useNarrowViewport();
@@ -123,15 +127,15 @@ function Members({
 				<Table.Container>
 					<Table.Root>
 						<Table.Body>
-							{joinedById(members.rows).map((joined) => (
+							{joinedBy(members.rows, (row) => row.person).map((joined) => (
 								<MemberRow
 									joined={joined}
-									key={joined.row.id}
+									key={joined.row.person}
 									narrow={narrow}
 									onRemove={
 										change === undefined || !joined.sources.some(takenByRemoveMember)
 											? undefined
-											: () => action.run((ctx) => change.removeMember({ person: joined.row.id }, ctx))
+											: () => action.run((ctx) => change.removeMember({ person: joined.row.person }, ctx))
 									}
 									sources={texts.sources(joined.sources)}
 									workspace={workspace}
@@ -166,12 +170,12 @@ function MemberRow({
 	readonly joined: Joined<GroupMember>;
 	readonly sources: string;
 	readonly narrow: boolean;
-	readonly workspace: string;
+	readonly workspace: WorkspaceId;
 	readonly onRemove: (() => void) | undefined;
 }) {
 	const { t } = useMessages(page);
 	const host = useViewHost();
-	const person = joined.row.id;
+	const person = joined.row.person;
 	const remove =
 		onRemove === undefined ? null : (
 			<Button
@@ -216,8 +220,8 @@ function AddMember({
 	onAdd,
 	onClose,
 }: {
-	readonly workspace: string;
-	readonly onAdd: (person: string, ctx: Context) => Promise<unknown>;
+	readonly workspace: WorkspaceId;
+	readonly onAdd: (person: PersonId, ctx: Context) => Promise<unknown>;
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(page);

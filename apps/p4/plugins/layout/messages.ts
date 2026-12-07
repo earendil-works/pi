@@ -1,10 +1,10 @@
 // The layout plugin's texts (decision 65): what its controls are called for those who listen to the page, and the
 // close menu's items.
 
-import { defineMessages } from "@earendil-works/p4/v1";
+import { layoutPlugin } from "./plugin.ts";
 
 /** The layout plugin's messages, by key. */
-export const messages = defineMessages("layout", {
+export const messages = layoutPlugin.messages({
 	en: {
 		resize: "Resize",
 		close: (pane: string) => `Close ${pane}`,

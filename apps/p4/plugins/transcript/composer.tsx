@@ -1,0 +1,263 @@
+// The composer (`Composer` of contract.web.ts) on Elanor's Composer (Max's Composer spec), ported from p3's transcript
+// plugin: words and chips (mentions, long pastes, quoted answers) in one field; the placing view quotes into it through
+// its handle (`ComposerHandle`). Enter sends and Shift+Enter adds a line; on a touch screen Enter adds a line and only
+// the send button sends. While the agent works and the field is empty, Stop replaces Send, and Escape stops (only
+// then: something written, even a space, keeps the run going). The draft is per person and draft key (draft.ts); a
+// reload of the plugin or the page keeps it. A send empties the field at once, so one can go on writing; a refused one
+// comes back before what was written since, with the reason above the field (also for a send started elsewhere:
+// `sending`).
+
+import { Composer, type ComposerActions, type ComposerSubmitDetails } from "@earendil-works/elanor-react";
+import { BACKGROUND_CONTEXT, type PersonId } from "@earendil-works/p4/v1";
+import { useErrorText, useMe, useMessages } from "@earendil-works/p4/v1/web";
+import {
+	memo,
+	type ReactNode,
+	type RefObject,
+	useCallback,
+	useEffect,
+	useImperativeHandle,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useSyncExternalStore,
+} from "react";
+import {
+	chipDeletion,
+	chipSelectable,
+	type Message,
+	type MessageChip,
+	pastedValue,
+	quotedValue,
+	renderChip,
+	spokenLabel,
+	toText,
+} from "./chips.tsx";
+import styles from "./composer.module.css";
+import type { ComposerProps } from "./contract.web.ts";
+import { type DraftStore, useDraftStore } from "./draft.ts";
+import { messages } from "./messages.ts";
+import { Notice } from "./stand-ins/notice.tsx";
+import { MessageSuggestions } from "./suggestions.tsx";
+import { useTouch } from "./touch.ts";
+
+/** The composer, rendered once the person is known: the draft is theirs. */
+export function MessageComposer(props: ComposerProps) {
+	const me = useMe();
+	return me?.kind === "person" ? <PersonComposer {...props} person={me.person} /> : null;
+}
+
+/**
+ * `person`'s composer. The placing view renders it again on each change of its own (each piece of a streaming answer)
+ * with new `send` and `stop` functions. Those are read when used, and the field, prompt and suggestions are memoized,
+ * so such a render reaches only the view's footer.
+ */
+function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
+	const { t } = useMessages(messages);
+	const errorText = useErrorText();
+	const touch = useTouch();
+	const store = useDraftStore(props.person, props.draft);
+	const actions = useRef<ComposerActions<MessageChip>>(null);
+	// The latest props for the handlers below, so the handlers keep their identity and the memoized parts do not render.
+	const latest = useRef({ props, errorText });
+	useLayoutEffect(() => {
+		latest.current = { props, errorText };
+	});
+	const stoppable = props.stop !== undefined;
+	const stop = useCallback(() => {
+		const { props, errorText } = latest.current;
+		void props.stop?.(BACKGROUND_CONTEXT).catch((error: unknown) => store.failed(errorText(error)));
+	}, [store]);
+	const onSubmit = useCallback(
+		(message: Message, details: ComposerSubmitDetails) => {
+			// Enter submits even when the send button is disabled: drop an empty message here.
+			const text = toText(message).trim();
+			if (text === "") return;
+			if (details.event?.type === "click") {
+				// A tap on Send closes a phone's keyboard (spec row). Pressed with a keyboard, Send turns disabled as the
+				// field empties, so the focus goes back to the text.
+				if (touch) actions.current?.blur();
+				else actions.current?.focus({ at: "end" });
+			}
+			actions.current?.clearHistory();
+			const sendNumber = store.sent();
+			const { props, errorText } = latest.current;
+			props.notice?.onClose();
+			void props
+				.send(text, BACKGROUND_CONTEXT)
+				.catch((error: unknown) => store.refused(message, errorText(error), sendNumber));
+		},
+		[store, touch],
+	);
+	const { sending } = props;
+	useEffect(() => {
+		if (sending === undefined || !store.take(sending.sent)) return;
+		void sending.sent.catch((error: unknown) => store.refused([sending.text], latest.current.errorText(error)));
+	}, [sending, store]);
+	// Not on a touch screen: the focus would raise the keyboard unasked.
+	const focusText = useCallback(() => {
+		if (!touch) actions.current?.focus({ at: "caret" });
+	}, [touch]);
+	useImperativeHandle(
+		props.ref,
+		() => ({
+			quote: (quote) => {
+				const composer = actions.current;
+				if (composer === null) return;
+				const value = quotedValue(quote, composer.getValue());
+				if (value.length > 0) composer.insert(value, { startLine: true });
+				// Not `focusText`: focus on a touch screen too, as the person asked to reply (spec, "Focus and keyboard").
+				composer.focus({ at: "caret" });
+			},
+		}),
+		[],
+	);
+	const onClose = useCallback(() => {
+		store.dismiss();
+		focusText();
+	}, [store, focusText]);
+	const field = useMemo(
+		() => (
+			<Composer.InputGroup data-composer-field="">
+				<Composer.Prompt aria-label={t("message")} data-message="" placeholder={t("placeholder")} />
+				<Composer.Controls className={styles.controls}>
+					<SendOrStop stop={stoppable ? stop : undefined} />
+				</Composer.Controls>
+			</Composer.InputGroup>
+		),
+		[t, stoppable, stop],
+	);
+	const { footer, workspace, notice } = props;
+	const suggestions = useMemo(() => <MessageSuggestions workspace={workspace} />, [workspace]);
+	const content = useMemo(
+		() => (
+			<>
+				<StoppingPanel stop={stoppable ? stop : undefined}>
+					<Composer.Header>
+						{notice === undefined ? null : (
+							<Notice
+								notice={{
+									kind: "event",
+									text: notice.text,
+									onClose: () => {
+										notice.onClose();
+										focusText();
+									},
+								}}
+							/>
+						)}
+						<DraftNotices onClose={onClose} store={store} />
+					</Composer.Header>
+					{field}
+					{footer === undefined ? null : <Composer.Footer data-composer-footer="">{footer}</Composer.Footer>}
+				</StoppingPanel>
+				{suggestions}
+			</>
+		),
+		[field, footer, notice, suggestions, store, stoppable, stop, onClose, focusText],
+	);
+	return (
+		<DraftRoot actions={actions} draft={props.draft} onSubmit={onSubmit} store={store} touch={touch}>
+			{content}
+		</DraftRoot>
+	);
+}
+
+/** The composer's root over draft `store`, memoized: typing renders only it and the prompt, never `children`. */
+const DraftRoot = memo(function DraftRoot(props: {
+	readonly store: DraftStore;
+	/** The draft's key; each draft has its own undo history. */
+	readonly draft: string;
+	readonly touch: boolean;
+	readonly actions: RefObject<ComposerActions<MessageChip> | null>;
+	readonly onSubmit: (message: Message, details: ComposerSubmitDetails) => void;
+	readonly children: ReactNode;
+}) {
+	const { t } = useMessages(messages);
+	const { store, actions } = props;
+	const value = useSyncExternalStore(store.subscribe, () => store.read().value);
+	const describe = (chip: MessageChip): string => {
+		switch (chip.kind) {
+			case "mention":
+				return t(chip.party);
+			case "paste":
+				return t("pastedText");
+			case "quote":
+				return t("quotedResponse");
+		}
+	};
+	// biome-ignore lint/correctness/useExhaustiveDependencies: focused once, when the composer comes.
+	useEffect(() => {
+		// Not on a touch screen: the focus would raise the keyboard unasked.
+		if (!props.touch) actions.current?.focus({ at: "end" });
+	}, []);
+	return (
+		<Composer.Root<MessageChip>
+			actionsRef={actions}
+			chipDeletion={chipDeletion}
+			chipSelectable={chipSelectable}
+			getChipDescription={describe}
+			getChipRemovedMessage={(chip) => t("chipRemoved", spokenLabel(chip))}
+			getChipSelectedMessage={(chip, key) => t("chipSelected", spokenLabel(chip), describe(chip), key)}
+			getPastedValue={(text) => pastedValue(text, (lines) => t("lines", lines))}
+			historyKey={props.draft}
+			onSubmit={props.onSubmit}
+			onValueChange={store.edit}
+			renderChip={renderChip}
+			// On a touch screen Enter adds a line; only the send button sends.
+			submitShortcut={props.touch ? "mod-enter" : "enter"}
+			toText={toText}
+			value={value}
+		>
+			{props.children}
+		</Composer.Root>
+	);
+});
+
+/**
+ * The composer's panel, where Escape stops the run under Stop's own rule: only when `stop` is given (the agent works,
+ * the holder has Stop) and the field is empty (Elanor's `empty`, the same the button reads: a space is something
+ * written). An open popup (the suggestions) takes Escape first: it is handled on bubbling. An input method's Escape is
+ * its own (it cancels the composition, Astra, round 2): a composing key event is left to it, as Elanor's editor does.
+ */
+function StoppingPanel({ stop, children }: { readonly stop: (() => void) | undefined; readonly children: ReactNode }) {
+	const { empty } = Composer.useStatus();
+	return (
+		<Composer.Panel
+			className={styles.panel}
+			data-composer=""
+			onKeyDown={(event) => {
+				if (event.key !== "Escape" || event.nativeEvent.isComposing || event.defaultPrevented) return;
+				if (stop === undefined || !empty) return;
+				event.preventDefault();
+				stop();
+			}}
+		>
+			{children}
+		</Composer.Panel>
+	);
+}
+
+/** Stop while the agent works and nothing is written (a press meant for Stop never sends), else Send. */
+function SendOrStop({ stop }: { readonly stop: (() => void) | undefined }) {
+	const { t } = useMessages(messages);
+	const { empty } = Composer.useStatus();
+	return stop !== undefined && empty ? (
+		<Composer.Stop aria-label={t("stop")} data-composer-stop="" key="stop" onClick={stop} />
+	) : (
+		<Composer.Submit aria-label={t("send")} data-composer-send="" disabled={empty} key="send" />
+	);
+}
+
+/** The notices above the field for draft `store`: the draft not saved, the last failure. */
+function DraftNotices({ store, onClose }: { readonly store: DraftStore; readonly onClose: () => void }) {
+	const { t } = useMessages(messages);
+	const unsaved = useSyncExternalStore(store.subscribe, () => store.read().unsaved);
+	const failure = useSyncExternalStore(store.subscribe, () => store.read().failure);
+	return (
+		<>
+			{unsaved ? <Notice notice={{ kind: "state", text: t("draftNotSaved") }} /> : null}
+			{failure === undefined ? null : <Notice notice={{ kind: "event", text: failure, onClose }} />}
+		</>
+	);
+}

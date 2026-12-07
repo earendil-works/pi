@@ -6,7 +6,7 @@
 // the install's default where registered, the first global app by plugin name, else none. An unregistered `?app=` is
 // passed over as if absent; the page host then writes what was picked into the address. Data only.
 
-import type { PathRow } from "@earendil-works/p4/v1";
+import type { PathRow, WorkspaceId } from "@earendil-works/p4/v1";
 import type { Face } from "@earendil-works/p4/v1/web";
 import type { RegisteredApp, RegisteredApps } from "./apps.ts";
 
@@ -16,7 +16,7 @@ import type { RegisteredApp, RegisteredApps } from "./apps.ts";
  */
 export type AppPick =
 	| { readonly kind: "loading" }
-	| { readonly kind: "app"; readonly app: RegisteredApp; readonly root: string | null }
+	| { readonly kind: "app"; readonly app: RegisteredApp; readonly root: WorkspaceId | null }
 	| { readonly kind: "none" };
 
 /** What draws a target's main area: `face` (not its Settings face, which no app draws) over `path` (see the head). */
@@ -32,7 +32,7 @@ export function pickApp(
 	for (let at = path.length - 1; at >= 0; at--) {
 		const row = path[at]!;
 		const anchored = apps.byRoot.get(row.kind);
-		if (anchored !== undefined) return { kind: "app", app: anchored, root: row.id };
+		if (anchored !== undefined) return { kind: "app", app: anchored, root: row.workspace };
 	}
 	return NONE;
 }
@@ -71,8 +71,8 @@ const LOADING = { kind: "loading" } as const;
 const NONE = { kind: "none" } as const;
 
 /** The nearest row of `path` of `app`'s root kind (the deepest), `null` for a global app or none on the path. */
-function rootOf(app: RegisteredApp, path: readonly PathRow[]): string | null {
+function rootOf(app: RegisteredApp, path: readonly PathRow[]): WorkspaceId | null {
 	if (app.root === undefined) return null;
-	for (let at = path.length - 1; at >= 0; at--) if (path[at]!.kind === app.root) return path[at]!.id;
+	for (let at = path.length - 1; at >= 0; at--) if (path[at]!.kind === app.root) return path[at]!.workspace;
 	return null;
 }

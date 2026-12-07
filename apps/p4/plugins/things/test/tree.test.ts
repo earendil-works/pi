@@ -14,11 +14,16 @@ import {
 	isChordError,
 	type P4Principal,
 	type Reference,
+	type ThingId,
+	type ThingOrWorkspaceId,
 	until,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
 import { ThingKinds, ThingsStore, WorkspaceKinds } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
+import { NO_PARENT } from "../tables.ts";
 import { Workspace } from "../workspace.ts";
 import {
 	BOARD_PLUGIN,
@@ -37,16 +42,16 @@ import {
 } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
-let pi: string;
+let pi: WorkspaceId;
 
 beforeEach(async () => {
 	w = await world(context);
 	store = await w.host.get(ThingsStore, {}, context);
-	pi = (await store.workspaces.children.page({ parent: "" }, 10, context)).items[0]!.workspace;
+	pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 10, context)).items[0]!.workspace;
 	HOOKS.length = 0;
 	LEAF.made.length = 0;
 });
@@ -54,17 +59,17 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 /** A plain workspace named `name` under `parent`, made by `by`. */
-function plain(parent: string, name: string, by: Source = BY): Promise<string> {
-	return store.makeWorkspace({ kind: "things.plain", workspace: parent, name, input: {}, by }, context);
+function plain(parent: WorkspaceId, name: string, by: Source = BY) {
+	return store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by }, context);
 }
 
 /** A board named `name` in `workspace`, made by `by`. */
-function board(workspace: string, name = "Sketch", by: Source = BY): Promise<string> {
+function board(workspace: WorkspaceId, name = "Sketch", by: Source = BY) {
 	return store.make({ kind: Board.name, workspace, name, input: {}, by }, context);
 }
 
 /** The tick rows on disk of `thing` (in `workspace`, if given): party and source parsed. */
-function grantsOf(thing: string, workspace?: string) {
+function grantsOf(thing: ThingOrWorkspaceId, workspace?: WorkspaceId) {
 	return w
 		.rows("ticks")
 		.filter((row) => row.thing === thing && (workspace === undefined || row.workspace === workspace))
@@ -91,22 +96,22 @@ async function refusal(promise: Promise<unknown>): Promise<string> {
 }
 
 /** Thing `thing`'s link count as its row has it (`undefined`: no row). */
-async function linkCount(thing: string): Promise<number | undefined> {
+async function linkCount(thing: ThingId): Promise<number | undefined> {
 	return (await store.things.one.page({ thing }, 1, context)).items[0]?.linkCount;
 }
 
 describe("the tree", () => {
 	it("starts with Pi, the one root; a plain workspace is made under one that exists", async () => {
-		const roots = (await store.workspaces.children.page({ parent: "" }, 10, context)).items;
+		const roots = (await store.workspaces.children.page({ parent: NO_PARENT }, 10, context)).items;
 		assert.deepEqual(
 			roots.map(({ workspace, kind, name }) => [workspace, kind, name]),
-			[[pi, "things.pi", "Pi"]],
+			[[pi, "p4.things.pi", "Pi"]],
 		);
 		const team = await plain(pi, "Team");
 		const [row] = (await store.workspaces.one.page({ workspace: team }, 1, context)).items;
 		assert.deepEqual(row, {
 			workspace: team,
-			kind: "things.plain",
+			kind: ids.kind("p4.things.plain"),
 			name: "Team",
 			view: "",
 			parent: pi,
@@ -114,13 +119,13 @@ describe("the tree", () => {
 			showsPeople: true,
 			path: [pi, team],
 			pathText: `${pi}/${team}/`,
-			archivedAt: 0,
+			archivedAt: ids.epochMs(0),
 		});
-		await assert.rejects(plain("nowhere", "x"), /no workspace nowhere/);
+		await assert.rejects(plain(ids.workspace("nowhere"), "x"), /no workspace nowhere/);
 		// After a reload of the plugin Pi is still the one root.
-		await w.reload("@earendil-works/p4-things", context);
+		await w.reload("p4.things", context);
 		const again = await w.host.get(ThingsStore, {}, context);
-		assert.equal((await again.workspaces.children.page({ parent: "" }, 10, context)).items.length, 1);
+		assert.equal((await again.workspaces.children.page({ parent: NO_PARENT }, 10, context)).items.length, 1);
 	});
 
 	it("puts a workspace's maker in with every workspace tick that fits them; a leaf holds no workspaces", async () => {
@@ -143,7 +148,7 @@ describe("the tree", () => {
 			context,
 		);
 		assert.deepEqual(LEAF.made, [sessionAt]);
-		const inner = await plain(team, "Inner", { kind: "agent", session: "s1" });
+		const inner = await plain(team, "Inner", { kind: "agent", session: ids.session("s1") });
 		assert.deepEqual(
 			grantsOf(inner, inner)
 				.map(({ tick }) => tick)
@@ -184,10 +189,11 @@ describe("making and deleting a thing", () => {
 			"person person write",
 		]);
 		assert.ok(grants.every(({ version, gives }) => version === 1 && gives));
-		assert.deepEqual(grants.find(({ party }) => party.kind === "everyone")?.source, {
-			kind: "plugin",
-			plugin: BOARD_PLUGIN,
-		});
+		assert.deepEqual(
+			grants.find(({ party }) => party.kind === "everyone")?.source,
+			{ kind: "plugin", plugin: BOARD_PLUGIN },
+			"the default ticks are the declaring plugin's",
+		);
 		assert.deepEqual(HOOKS, [`making ${thing}`]);
 	});
 
@@ -208,7 +214,7 @@ describe("making and deleting a thing", () => {
 			(hooks) => hooks.includes(`deleted ${thing}`),
 		);
 		await eventually(
-			() => w.runs("things.retire"),
+			() => w.runs("p4.things.retire"),
 			(count) => count === 0,
 		);
 	});
@@ -216,7 +222,7 @@ describe("making and deleting a thing", () => {
 
 describe("`linkCount`", () => {
 	/** How many links of `thing` are on disk. */
-	const links = (thing: string) => w.rows("links").filter((row) => row.thing === thing).length;
+	const links = (thing: ThingId) => w.rows("links").filter((row) => row.thing === thing).length;
 
 	it("goes down for each thing linked elsewhere when a workspace is removed; one linked only there goes", async () => {
 		const team = await plain(pi, "Team");
@@ -255,7 +261,7 @@ describe("a fixed thing", () => {
 		w = await world(context, [FIXED_FACET]);
 		store = await w.host.get(ThingsStore, {}, context);
 		await until(await w.host.registry(WorkspaceKinds, context), (kinds) => kinds.has(TestRoom.name), context);
-		pi = (await store.workspaces.children.page({ parent: "" }, 10, context)).items[0]!.workspace;
+		pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 10, context)).items[0]!.workspace;
 		resetFixed();
 		const team = await plain(pi, "Team");
 		const person = await store.createPerson({ name: "Ada", madeBy: BY }, context);
@@ -269,13 +275,13 @@ describe("a fixed thing", () => {
 			{ kind: TestRoom.name, name: "Room", workspace: team, input: {}, by: { kind: "person", person } },
 			context,
 		);
-		const fixture = String(w.rows("things").find((row) => row.kind === Fixture.name)?.thing);
-		const principal: P4Principal = { kind: "person", id: person, name: "Ada" };
-		return { team, room, fixture, principal };
+		const fixture = ids.thing(String(w.rows("things").find((row) => row.kind === Fixture.name)?.thing));
+		const principal: P4Principal = { kind: "person", person: person, name: "Ada" };
+		return { team, room, fixture, principal, person };
 	}
 
 	/** Where `thing` is linked, on disk. */
-	const linkedIn = (thing: string) =>
+	const linkedIn = (thing: ThingId) =>
 		w
 			.rows("links")
 			.filter((row) => row.thing === thing)
@@ -301,7 +307,7 @@ describe("a fixed thing", () => {
 	});
 
 	it("is refused Remove, Delete, Move and Link here over the wire, with every tick for them held", async () => {
-		const { team, room, fixture, principal } = await fixedWorld();
+		const { team, room, fixture, principal, person } = await fixedWorld();
 		await w.host.root(
 			async (ctx) => {
 				const inRoom = await ctx.get(Workspace, { workspace: room }, { readyTimeout: 500 });
@@ -320,13 +326,13 @@ describe("a fixed thing", () => {
 		assert.deepEqual(linkedIn(fixture), [room]);
 		// Link here of a fixed thing coming down from above (a crew's board, in a workspace below the crew): Ada has Link
 		// at both ends and is let in, so only its being fixed refuses it.
-		const by: Source = { kind: "person", person: principal.kind === "person" ? principal.id : "" };
+		const by: Source = { kind: "person", person };
 		const crew = await store.makeWorkspace(
 			{ kind: TestCrew.name, name: "Crew", workspace: team, input: {}, by },
 			context,
 		);
 		const below = await store.makeWorkspace(
-			{ kind: "things.plain", name: "Below", workspace: crew, input: {}, by },
+			{ kind: ids.kind("p4.things.plain"), name: "Below", workspace: crew, input: {}, by },
 			context,
 		);
 		const board = String(w.rows("links").find((link) => link.workspace === crew)?.thing);
@@ -334,12 +340,12 @@ describe("a fixed thing", () => {
 			async (ctx) => {
 				const inBelow = await ctx.get(Workspace, { workspace: below }, { readyTimeout: 500 });
 				await until(inBelow.state, () => inBelow.linkThing !== undefined, within("Link below", ctx));
-				assert.equal(await refusal(inBelow.linkThing!({ thing: board }, ctx)), "invalid fixedHereOnly");
+				assert.equal(await refusal(inBelow.linkThing!({ thing: ids.thing(board) }, ctx)), "invalid fixedHereOnly");
 			},
 			context,
 			{ principal },
 		);
-		assert.deepEqual(linkedIn(board), [crew]);
+		assert.deepEqual(linkedIn(ids.thing(board)), [crew]);
 	});
 
 	it("linking elsewhere gives the fixed refusal even when the kind is not currently served", async () => {
@@ -360,9 +366,12 @@ describe("a fixed thing", () => {
 		);
 		await until(kinds, (table) => !table.has(Seeded.name), context);
 		for (const to of [team, room]) {
-			assert.equal(await refusal(store.link({ workspace: to, thing: fixed }, context)), "invalid fixedHereOnly");
+			assert.equal(
+				await refusal(store.link({ workspace: to, thing: ids.thing(fixed) }, context)),
+				"invalid fixedHereOnly",
+			);
 		}
-		assert.deepEqual(linkedIn(fixed), [seededRoom]);
+		assert.deepEqual(linkedIn(ids.thing(fixed)), [seededRoom]);
 	});
 
 	it("goes with its workspace: the room's removal removes it and runs its `deleted`", async () => {

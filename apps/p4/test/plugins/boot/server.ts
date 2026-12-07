@@ -5,11 +5,11 @@
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { contribute, defineFacet, NotesKind } from "@earendil-works/p4/v1";
+import { contribute, defineFacet, NotesKind, type PluginName, plugin, type WorkspaceId } from "@earendil-works/p4/v1";
 import { makeThing, ServerCommands, ServerRuntime, Things } from "@earendil-works/p4/v1/server";
 
 export default defineFacet((host) => {
-	contribute(host, "boot.notebook", (self) => {
+	contribute(host, plugin("p4-test-boot").id("notebook"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		const things = self.get(Things, {});
 		self.contribute(ServerCommands, {
@@ -19,7 +19,13 @@ export default defineFacet((host) => {
 				const { thing } = await makeThing(
 					things,
 					NotesKind,
-					{ workspace: pi, name: "Boot", input: {}, by: { kind: "plugin", plugin: "p4-test-boot" } },
+					{
+						workspace: pi as WorkspaceId,
+						name: "Boot",
+						input: {},
+						// Its own plugin name: the name the test server loads it by.
+						by: { kind: "plugin", plugin: "p4-test-boot" as PluginName },
+					},
 					ctx,
 				);
 				return { pi, notebook: thing };

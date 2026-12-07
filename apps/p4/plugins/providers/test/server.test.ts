@@ -10,6 +10,8 @@ import { BACKGROUND_CONTEXT as context, type Provider, until } from "@earendil-w
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { eventually, within } from "../../../test/until.ts";
 import { ModelProviderStore } from "../contract.server.ts";
+import { BUILT_IN_MODEL_PROVIDERS } from "../contract.ts";
+import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
 /** What the replaced module's factory answers: the case sets it. */
@@ -22,6 +24,9 @@ registerHooks({
 		return { url: `data:text/javascript,${encodeURIComponent(source)}`, shortCircuit: true };
 	},
 });
+
+/** The Baseten kind. */
+const Baseten = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "p4.providers.baseten")!;
 
 /** A Baseten provider with one model whose API key sign-in answers at once. */
 function baseten(): Provider {
@@ -50,16 +55,16 @@ describe("a built-in kind's provider", () => {
 		factory.providersTestFactory = baseten;
 		s = await providersServer();
 		const ann = await s.person("Ann");
-		const thing = await s.make(ann, s.pi, "providers.baseten");
+		const thing = await s.make(ann, s.pi, Baseten);
 		// Its facet loaded again: the providers' loads start cold.
-		await s.w.reload("@earendil-works/p4-providers", context);
+		await s.w.reload("p4.providers", context);
 		let calls = 0;
 		const failing = Promise.withResolvers<Provider>();
 		factory.providersTestFactory = () => (++calls === 1 ? failing.promise : baseten());
 		const store = await s.host.get(ModelProviderStore, {}, context);
 		const signIn = () =>
 			s!.signInAs(ann, async (sign, ctx) => {
-				const attempt = await sign.start({ flow: "providers.baseten", method: "api_key" }, ctx);
+				const attempt = await sign.start({ flow: own.flow("p4.providers.baseten"), method: "api_key" }, ctx);
 				const ended = await until(
 					sign.attempt,
 					(now) => now?.attempt === attempt && now.status !== "working",
@@ -68,7 +73,7 @@ describe("a built-in kind's provider", () => {
 				return ended?.status;
 			});
 		const authorized = () =>
-			store.authorize({ thing }, context).then(
+			store.authorize({ provider: thing }, context).then(
 				() => true,
 				() => false,
 			);

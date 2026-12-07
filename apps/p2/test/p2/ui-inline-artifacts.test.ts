@@ -1,4 +1,4 @@
-// Inline artifacts (`artifact_show`, called from a code-mode script) in Chromium: the artifact's pane renders in place
+// Inline artifacts (`artifact__show`, called from a code-mode script) in Chromium: the artifact's pane renders in place
 // (right after its script's wheel, before the answer), Markdown as in Markdown views, an html page in its sandboxed
 // frame fitted to the content height it reports (capped at 70vh), for the owner and for a guest alike; a deleted
 // artifact says so. Fake provider (`codemode <script>`), disposable sessions.
@@ -48,7 +48,7 @@ describe("inline artifacts in Chromium", { skip: !browserTests }, () => {
 		const scripts = [
 			...shown.map(
 				(each) =>
-					`await tools.artifact_write(${JSON.stringify(each)});\nawait tools.artifact_show({ id: ${JSON.stringify(each.id)} });`,
+					`await tools.artifact__write(${JSON.stringify(each)});\nawait tools.artifact__show({ id: ${JSON.stringify(each.id)} });`,
 			),
 			...(then ? [then] : []),
 		];
@@ -194,7 +194,7 @@ describe("inline artifacts in Chromium", { skip: !browserTests }, () => {
 		const id = await publish(
 			"Inline counter",
 			[{ id: "counter", title: "Counter", kind: "html", content: COUNTER }],
-			'await tools.artifact_html_set_state({ id: "counter", state: { count: 41 } });',
+			'await tools.artifact__html_set_state({ id: "counter", state: { count: 41 } });',
 		);
 		await browser.metrics(1280, 900);
 		await browser.open(`http://127.0.0.1:${fixture.server.port}/s/${id}`);
@@ -251,7 +251,7 @@ describe("inline artifacts in Chromium", { skip: !browserTests }, () => {
 		const id = await publish(
 			"Inline gone",
 			[{ id: "gone", title: "Gone", kind: "md", content: "# Gone" }],
-			'await tools.artifact_delete({ id: "gone" });',
+			'await tools.artifact__delete({ id: "gone" });',
 		);
 		await browser.metrics(1280, 900);
 		await browser.open(`http://127.0.0.1:${fixture.server.port}/s/${id}`);

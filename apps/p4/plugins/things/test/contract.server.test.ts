@@ -6,72 +6,80 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
+	CallerKey,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	local,
 	map,
 	type P4Principal,
+	plugin,
 	type Reference,
-	str,
+	type ThingId,
 	until,
+	WorkspaceId,
 	withCancel,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
 import { callerOfKey } from "../callers.ts";
 import { Answer, abortWhen, abortWhenLost, givesTo, ThingsStore } from "../contract.server.ts";
-import type { Party, Source } from "../contract.ts";
+import { callerKeyOf, type Party, type Source } from "../contract.ts";
+import { NO_PARENT } from "../tables.ts";
 import { Board } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const testNames = plugin("test");
+
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 /** A test object of a kind's own: what `givesTo` answers for its params. */
-const Given = local("test.given", {
+const Given = testNames.local("given", {
 	version: 1,
-	params: { workspace: str(), caller: str() },
+	params: { workspace: WorkspaceId, callerKey: CallerKey },
 	members: { answers: map(Answer) },
 });
 
 const givenFacet = defineFacet((host) =>
-	host.serve(Given, ({ workspace, caller }, self) => ({ answers: givesTo(self, workspace, callerOfKey(caller)) })),
+	host.serve(Given, ({ workspace, callerKey }, self) => ({
+		answers: givesTo(self, workspace, callerOfKey(callerKey)),
+	})),
 );
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
-let pi: string;
+let pi: WorkspaceId;
 
 beforeEach(async () => {
 	w = await world(context, [{ name: "test-given", facet: givenFacet }]);
 	store = await w.host.get(ThingsStore, {}, context);
-	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 });
 
 afterEach(() => w.close(context));
 
 /** A person put into Pi: their principal and party. */
-async function person(name: string): Promise<{ principal: P4Principal; party: Party; key: string }> {
+async function person(name: string): Promise<{ principal: P4Principal; party: Party; key: CallerKey }> {
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	const party: Party = { kind: "person", person: id };
 	await store.putParty({ workspace: pi, party, source: BY }, context);
-	return { principal: { kind: "person", id, name }, party, key: `person:${id}` };
+	return { principal: { kind: "person", person: id, name }, party, key: callerKeyOf({ kind: "person", person: id }) };
 }
 
 /** Gives (or, with `gives: false`, withholds) `ticks` on `thing` in Pi to `party`. */
-const grant = (thing: string, party: Party, ticks: string[], gives = true) =>
+const grant = (thing: ThingId, party: Party, ticks: string[], gives = true) =>
 	store.setTicks({ source: BY, ticks: ticks.map((tick) => ({ workspace: pi, thing, party, tick, gives })) }, context);
 
 describe("givesTo", () => {
 	it("is what the workspace gives a caller, live; the server gets nothing (no party)", async () => {
 		const ada = await person("Ada");
 		const thing = await store.make({ kind: Board.name, name: "Plan", workspace: pi, input: {}, by: BY }, context);
-		const given = await w.host.get(Given, { workspace: pi, caller: ada.key }, context);
+		const given = await w.host.get(Given, { workspace: pi, callerKey: ada.key }, context);
 		assert.deepEqual(given.answers.value[thing]?.ticks, ["read"]);
 		await grant(thing, ada.party, ["draw"]);
 		await until(given.answers, (answers) => answers[thing]?.ticks.includes("draw") === true, within("Draw", context));
 		await grant(thing, ada.party, ["read", "draw"], false);
 		await until(given.answers, (answers) => answers[thing] === undefined, within("withheld", context));
 		given.release();
-		const server = await w.host.get(Given, { workspace: pi, caller: "server" }, context);
+		const server = await w.host.get(Given, { workspace: pi, callerKey: callerKeyOf({ kind: "server" }) }, context);
 		assert.deepEqual(server.answers.value, {});
 		server.release();
 	});

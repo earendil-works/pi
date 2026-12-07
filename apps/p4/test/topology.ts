@@ -1,9 +1,9 @@
 // The test topology: p4's server and its session workers as hosts in one process, linked in memory, each with its
 // own SQLite store, the plugins' facets imported as modules (no build). The base's pieces are the real ones
 // (`serverCoreFacet`, `admitRoute`, `workerCoreFacet`); the route starts a worker as a host, not a process, and the
-// runner it contributes is asked by the start pass alone. `SessionAgent` comes from the agents probe (the answers a test
-// sets) or from the things and sessions plugins (a real session's agent thing). `reload` renews a plugin's facet object
-// on the server or a worker (its objects restart, as after an edit); `count` reads the server's metrics.
+// runner it contributes is asked by the start pass alone. `SessionAccess` comes from the agents probe (the answers a
+// test sets) or from the things and sessions plugins (a real session's agent thing). `reload` renews a plugin's facet
+// object on the server or a worker (its objects restart, as after an edit); `count` reads the server's metrics.
 
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { hostname, tmpdir, userInfo } from "node:os";
@@ -25,7 +25,7 @@ import { createHttp, type HttpError } from "@earendil-works/chord/http";
 import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
 import { type P4Principal, Server, Session } from "@earendil-works/p4/v1";
 import type { ServerRuntime } from "@earendil-works/p4/v1/server";
-import type { WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import controlServer from "../plugins/control/server.ts";
@@ -38,7 +38,7 @@ import { CurrentWorkers } from "../src/current-workers.ts";
 import { idlePluginsView } from "../src/idle-plugins-view.ts";
 import { PluginFailures } from "../src/plugin-failures.ts";
 import { admitRoute, serverCoreFacet, usedRunner } from "../src/server.ts";
-import { workerCoreFacet, workerEnding } from "../src/worker.ts";
+import { workerCoreFacet, workerRuntime } from "../src/worker.ts";
 import agentsProbeServer from "./plugins/agents-probe/server.ts";
 import probeServer from "./plugins/probe/server.ts";
 import probeWorker from "./plugins/probe/worker.ts";
@@ -51,29 +51,29 @@ type Plugin = { readonly name: string; readonly facet: Facet<P4Principal> };
 
 /** The server's plugins, by name: the base's own and the probe. */
 const SERVER_PLUGINS: readonly Plugin[] = [
-	{ name: "@earendil-works/p4-control", facet: controlServer },
-	{ name: "@earendil-works/p4-runner", facet: runnerServer },
+	{ name: "p4.control", facet: controlServer },
+	{ name: "p4.runner", facet: runnerServer },
 	{ name: "p4-test-probe", facet: probeServer },
 ];
 
 /**
- * Who serves `SessionAgent` on the server: the agents probe, from the answers a test sets (`letIn`, `shut`), or the
+ * Who serves `SessionAccess` on the server: the agents probe, from the answers a test sets (`letIn`, `shut`), or the
  * things and sessions plugins, from a real session's agent thing.
  */
 export type Agents = "probe" | "sessions";
 
-/** The server's plugins serving `SessionAgent` (see `Agents`). */
+/** The server's plugins serving `SessionAccess` (see `Agents`). */
 const AGENTS: Readonly<Record<Agents, readonly Plugin[]>> = {
 	probe: [{ name: "p4-test-agents-probe", facet: agentsProbeServer }],
 	sessions: [
-		{ name: "@earendil-works/p4-things", facet: thingsServer },
-		{ name: "@earendil-works/p4-sessions", facet: sessionsServer },
+		{ name: "p4.things", facet: thingsServer },
+		{ name: "p4.sessions", facet: sessionsServer },
 	],
 };
 
 /** A worker's plugins, by name. */
 const WORKER_PLUGINS: readonly Plugin[] = [
-	{ name: "@earendil-works/p4-runner", facet: runnerWorker },
+	{ name: "p4.runner", facet: runnerWorker },
 	{ name: "p4-test-probe", facet: probeWorker },
 ];
 
@@ -105,7 +105,7 @@ export type Topology = {
 
 /**
  * Starts a topology: the server loaded, with its route to session workers; `idleMs` is each worker's idle time, `agents`
- * who serves `SessionAgent`.
+ * who serves `SessionAccess`.
  */
 export async function topology(context: Context, idleMs = 60_000, agents: Agents = "probe"): Promise<Topology> {
 	// The topology's own root: the data and work roots inside, so its close removes only what it made.
@@ -130,7 +130,7 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 	// Each session's current worker, as the server records it: the sessions plugin's report fence reads it.
 	const current = new CurrentWorkers();
 	const startWorker = async (address: Address<typeof Session>) => {
-		const session = address.params.id;
+		const session = address.params.session;
 		const workerStore = await storeAt(context);
 		const host = createHost<P4Principal>({
 			address,
@@ -141,8 +141,7 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 			onError: (error) => errors.push(error),
 		});
 		const images = await createNodePiImages({ worker: false });
-		const ending = workerEnding(session, () => void closed.push(session));
-		const runtime: WorkerRuntime = {
+		const runtime = workerRuntime({
 			session,
 			host,
 			store: workerStore,
@@ -151,12 +150,7 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 			images,
 			codemode: { worker: undefined },
 			close: () => void closed.push(session),
-			end: ending.end,
-			atEnd: ending.atEnd,
-			get ending() {
-				return ending.ending;
-			},
-		};
+		});
 		const facets = [{ name: "p4.worker", facet: workerCoreFacet(runtime) }, ...WORKER_PLUGINS];
 		workers.set(session, { host, store: workerStore, facets });
 		const [up, down] = memoryLinkPair();
@@ -189,6 +183,7 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 		currentWorker: (session) => current.of(session),
 		runner: (ctx) => used.now(ctx),
 		stop: () => {},
+		restart: () => {},
 		// No listener: no link to close.
 		closeLinks: () => {},
 	};
@@ -206,7 +201,7 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 		workers,
 		errors,
 		closed,
-		currentWorker: (session) => current.of(session),
+		currentWorker: (session) => current.of(ids.session(session)),
 		count: (name) =>
 			telemetry
 				.getMetrics()

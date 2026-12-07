@@ -18,10 +18,19 @@ import { askServer, type ServerStatus } from "../src/local-socket.ts";
 import { type CopiedApp, copyApp } from "./copied.ts";
 import { type Launched, launch, PROBE } from "./support.ts";
 
+/**
+ * The guard of a case whose work is builds, CPU-bound: each case launches a copied p4 and applies: 4-8 s alone, up to
+ * 117 s in the gates (ERNDL-1516; ERNDL-1515 would cut the work). A hang still fails it.
+ */
+const BUILDS = { timeout: 600_000 };
+
+/** How long a socket ask waits: as long as the case may (past its time an ask answers `silent`). */
+const ASK_MS = BUILDS.timeout;
+
 let copy: CopiedApp;
 
 before(async () => {
-	copy = await copyApp("p4");
+	copy = await copyApp();
 });
 
 after(async () => {
@@ -46,7 +55,7 @@ async function launched(t: { after(fn: () => Promise<void>): void }): Promise<La
 
 /** The server's answer to the command `apply`, as `p4 apply` gets it. */
 async function apply(server: Launched): Promise<ApplyAnswer> {
-	const reply = await askServer(server.dataDir, { kind: "command", name: "apply" }, 120_000);
+	const reply = await askServer(server.dataDir, { kind: "command", name: "apply" }, ASK_MS);
 	assert.ok(reply.kind === "answered" && reply.answer.kind === "answer", JSON.stringify(reply));
 	// The control plugin's answer to `apply`, from the copy's server.
 	return reply.answer.value as ApplyAnswer;
@@ -54,16 +63,14 @@ async function apply(server: Launched): Promise<ApplyAnswer> {
 
 /** The pids of the server's session workers (`p4 status`). */
 async function workers(server: Launched): Promise<readonly number[]> {
-	const reply = await askServer(server.dataDir, { kind: "status" }, 10_000);
+	const reply = await askServer(server.dataDir, { kind: "status" }, ASK_MS);
 	assert.ok(reply.kind === "answered", JSON.stringify(reply));
 	return (reply.answer as ServerStatus).workers;
 }
 
 /** Serves the page's base as a page load does (`GET /_chord/web/base`, public): it builds the base unless built. */
 async function pageServed(server: Launched): Promise<void> {
-	const response = await fetch(`http://127.0.0.1:${server.port}/_chord/web/base`, {
-		signal: AbortSignal.timeout(60_000),
-	});
+	const response = await fetch(`http://127.0.0.1:${server.port}/_chord/web/base`);
 	assert.equal(response.status, 200);
 	await response.text();
 }
@@ -92,9 +99,9 @@ async function edit(t: { after(fn: () => Promise<void>): void }, path: string, t
 }
 
 describe("an apply after an edit of p4's own code", () => {
-	it("names a workers' base file and restarts nothing: the held worker keeps its pid", async (t) => {
+	it("names a workers' base file and restarts nothing: the held worker keeps its pid", BUILDS, async (t) => {
 		const server = await launched(t);
-		const started = await askServer(server.dataDir, { kind: "command", name: "probe.start" }, 60_000);
+		const started = await askServer(server.dataDir, { kind: "command", name: "probe.start" }, ASK_MS);
 		assert.ok(started.kind === "answered" && started.answer.kind === "answer", JSON.stringify(started));
 		const pids = await workers(server);
 		assert.equal(pids.length, 1);
@@ -109,25 +116,29 @@ describe("an apply after an edit of p4's own code", () => {
 		assert.deepEqual(await workers(server), pids, "the worker was not restarted");
 	});
 
-	it("names the server's own code edited before the first apply, its start script too, and the page's base after it", async (t) => {
-		const server = await launched(t);
-		await edit(t, "src/bin.ts");
-		await edit(t, "src/server.ts");
-		assert.deepEqual((await apply(server)).restartNeeded, [file("src/bin.ts"), file("src/server.ts")]);
-		// The page's base was built at that apply, from the files as they were then: an edit after it is a change.
-		await edit(t, "src/web/page.tsx");
-		assert.deepEqual((await apply(server)).restartNeeded, [
-			file("src/bin.ts"),
-			file("src/server.ts"),
-			file("src/web/page.tsx"),
-		]);
-	});
+	it(
+		"names the server's own code edited before the first apply, its start script too, and the page's base after it",
+		BUILDS,
+		async (t) => {
+			const server = await launched(t);
+			await edit(t, "src/bin.ts");
+			await edit(t, "src/server.ts");
+			assert.deepEqual((await apply(server)).restartNeeded, [file("src/bin.ts"), file("src/server.ts")]);
+			// The page's base was built at that apply, from the files as they were then: an edit after it is a change.
+			await edit(t, "src/web/page.tsx");
+			assert.deepEqual((await apply(server)).restartNeeded, [
+				file("src/bin.ts"),
+				file("src/server.ts"),
+				file("src/web/page.tsx"),
+			]);
+		},
+	);
 
 	// Review round 6 (all four): the first apply takes the page's base from the surface, built once and shared, so the
 	// build a page request made is the one recorded, with the hashes of the bytes it read; it is not made again.
 	describe("a page-base edit before the first apply", () => {
 		for (const path of ["src/web/page.tsx", "src/api/v1/web.ts"])
-			it(`needs a restart once a page was served: ${path}`, async (t) => {
+			it(`needs a restart once a page was served: ${path}`, BUILDS, async (t) => {
 				const server = await launched(t);
 				await pageServed(server);
 				await edit(t, path);
@@ -136,13 +147,13 @@ describe("an apply after an edit of p4's own code", () => {
 				assert.deepEqual(answer.comparison, { kind: "compared" });
 			});
 
-		it("is no change while no page was served: that apply builds the page's base from it", async (t) => {
+		it("is no change while no page was served: that apply builds the page's base from it", BUILDS, async (t) => {
 			const server = await launched(t);
 			await edit(t, "src/web/page.tsx");
 			assert.deepEqual((await apply(server)).restartNeeded, []);
 		});
 
-		it("is no change when a page was served after it: the page runs the edit", async (t) => {
+		it("is no change when a page was served after it: the page runs the edit", BUILDS, async (t) => {
 			const server = await launched(t);
 			await edit(t, "src/web/page.tsx");
 			await pageServed(server);
@@ -150,13 +161,13 @@ describe("an apply after an edit of p4's own code", () => {
 		});
 	});
 
-	it("names a file every base shares once", async (t) => {
+	it("names a file every base shares once", BUILDS, async (t) => {
 		const server = await launched(t);
 		await edit(t, "src/api/v1/index.ts");
 		assert.deepEqual((await apply(server)).restartNeeded, [file("src/api/v1/index.ts")]);
 	});
 
-	it("names a base file removed as gone", async (t) => {
+	it("names a base file removed as gone", BUILDS, async (t) => {
 		const server = await launched(t);
 		const before = await readFile(file("src/minimum-node.ts"), "utf8");
 		t.after(() => writeFile(file("src/minimum-node.ts"), before));
@@ -164,26 +175,30 @@ describe("an apply after an edit of p4's own code", () => {
 		assert.deepEqual((await apply(server)).restartNeeded, [file("src/minimum-node.ts")]);
 	});
 
-	it("does not compare the server's code while a file of it does not parse, and names it once it does", async (t) => {
-		const server = await launched(t);
-		await edit(t, "src/server.ts", "\nexport const broken = ;\n");
-		const broken = await apply(server);
-		assert.equal(broken.comparison.kind, "not_compared");
-		assert.deepEqual(
-			broken.comparison.kind === "not_compared" ? broken.comparison.failed.map(({ base }) => base) : [],
-			["server"],
-		);
-		assert.ok(
-			broken.lines.some((line) => line.startsWith("base not compared: server: ")),
-			broken.lines.join("\n"),
-		);
-		await edit(t, "src/server.ts");
-		const fixed = await apply(server);
-		assert.deepEqual(fixed.comparison, { kind: "compared" });
-		assert.ok(fixed.restartNeeded.includes(file("src/server.ts")), fixed.restartNeeded.join("\n"));
-	});
+	it(
+		"does not compare the server's code while a file of it does not parse, and names it once it does",
+		BUILDS,
+		async (t) => {
+			const server = await launched(t);
+			await edit(t, "src/server.ts", "\nexport const broken = ;\n");
+			const broken = await apply(server);
+			assert.equal(broken.comparison.kind, "not_compared");
+			assert.deepEqual(
+				broken.comparison.kind === "not_compared" ? broken.comparison.failed.map(({ base }) => base) : [],
+				["server"],
+			);
+			assert.ok(
+				broken.lines.some((line) => line.startsWith("base not compared: server: ")),
+				broken.lines.join("\n"),
+			);
+			await edit(t, "src/server.ts");
+			const fixed = await apply(server);
+			assert.deepEqual(fixed.comparison, { kind: "compared" });
+			assert.ok(fixed.restartNeeded.includes(file("src/server.ts")), fixed.restartNeeded.join("\n"));
+		},
+	);
 
-	it("applies a plugin's edit live, with no restart needed", async (t) => {
+	it("applies a plugin's edit live, with no restart needed", BUILDS, async (t) => {
 		const server = await launched(t);
 		assert.deepEqual((await apply(server)).restartNeeded, []);
 		await edit(t, "plugins/control/answer.ts");
@@ -193,7 +208,7 @@ describe("an apply after an edit of p4's own code", () => {
 		assert.ok(answer.lines.includes("server  server  reloaded"), answer.lines.join("\n"));
 	});
 
-	it("no longer names an edit once a restart took it", async (t) => {
+	it("no longer names an edit once a restart took it", BUILDS, async (t) => {
 		const first = await launched(t);
 		await edit(t, "src/api/v1/worker.ts");
 		assert.deepEqual((await apply(first)).restartNeeded, [file("src/api/v1/worker.ts")]);

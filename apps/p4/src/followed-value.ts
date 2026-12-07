@@ -1,7 +1,7 @@
 // A value the base keeps for the objects that follow it (`self.follow`, Chord design §11): the value now and the
 // observers attached to it. Each new value is given to every observer at once, whole (`[["r", value]]`); an object's
 // attempt detaches its observer when it ends, so an object nobody holds leaves nothing here. The pattern of Chord's
-// surface builds (`surface-build.ts`'s `attach`), for `control.plugins`' members.
+// surface builds (`surface-build.ts`'s `attach`), for `ControlPlugins`' members.
 
 import { BACKGROUND_CONTEXT, type FollowAttach, type FollowObserver, type JsonValue } from "@earendil-works/p4/v1";
 

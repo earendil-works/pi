@@ -1,5 +1,8 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { KEYBINDINGS, useWindowsKeybindings } from "../src/core/keybindings.ts";
+import { KEYBINDINGS, KeybindingsManager, useWindowsKeybindings } from "../src/core/keybindings.ts";
 
 // WSL detection itself is covered by wsl.test.ts; here it is stubbed so the results do not depend on the host.
 const mocks = vi.hoisted(() => ({ isWSL: vi.fn<(platform?: NodeJS.Platform, env?: NodeJS.ProcessEnv) => boolean>() }));
@@ -63,5 +66,29 @@ describe("Windows keybinding defaults", () => {
 			windowsKeybindings ? "ctrl+down" : ["ctrl+shift+down", "ctrl+down"],
 		);
 		expect(KEYBINDINGS["app.message.dequeue"].defaultKeys).toBe(windowsKeybindings ? "alt+q" : "alt+up");
+	});
+});
+
+describe("KeybindingsManager file loading", () => {
+	it("reports a parse error in keybindings.json and falls back to defaults", () => {
+		const dir = mkdtempSync(join(tmpdir(), "pi-keybindings-"));
+		try {
+			const path = join(dir, "keybindings.json");
+			writeFileSync(path, '{"app.exit": ["ctrl+q"],}\n');
+			const manager = KeybindingsManager.create(dir);
+			expect(manager.getLoadError()).toMatch(`Invalid keybindings file ${path}: `);
+			expect(manager.getKeys("app.exit")).toEqual(["ctrl+d"]);
+
+			writeFileSync(path, '{"app.exit": ["ctrl+q"]}\n');
+			manager.reload();
+			expect(manager.getLoadError()).toBeUndefined();
+			expect(manager.getKeys("app.exit")).toEqual(["ctrl+q"]);
+
+			writeFileSync(path, "[]\n");
+			manager.reload();
+			expect(manager.getLoadError()).toBe(`Invalid keybindings file ${path}: expected a JSON object`);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 });

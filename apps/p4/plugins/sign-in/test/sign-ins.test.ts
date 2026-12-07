@@ -10,34 +10,33 @@ import assert from "node:assert/strict";
 import { createHook } from "node:async_hooks";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
-import { BACKGROUND_CONTEXT as context, type Reference } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type Reference, type SignInId } from "@earendil-works/p4/v1";
 import { Authenticators, LinkOpened } from "@earendil-works/p4/v1/server";
+import { ids, person } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import { SignOuts, ThingsStore } from "../../things/contract.server.ts";
+import { SignOuts } from "../../things/contract.server.ts";
 import { SignIns } from "../contract.server.ts";
 import { URL_TOKEN_MS, URL_TOKEN_PARAM } from "../sign-ins.ts";
 import { request, type SignInWorld, signInWorld } from "./support.ts";
 
 let w: SignInWorld;
 let signIns: Reference<typeof SignIns>;
-let store: Reference<typeof ThingsStore>;
 
 beforeEach(async () => {
 	w = await signInWorld(context);
 	signIns = await w.host.get(SignIns, {}, context);
-	store = await w.host.get(ThingsStore, {}, context);
 });
 
 afterEach(() => w.close(context));
 
 /** A person and a sign-in of theirs: its id and token. */
 async function signedIn(name = "Ada") {
-	const person = await store.createPerson({ name, madeBy: { kind: "plugin", plugin: "test" } }, context);
+	const signedInPerson = (await person(w, { name }, context)).person;
 	const issued = await signIns.issue(
-		{ person: { id: person, name }, provider: "test", subject: person, label: "a browser", kind: "browser" },
+		{ person: signedInPerson, name, provider: "test", subject: signedInPerson, label: "a browser", kind: "browser" },
 		context,
 	);
-	return { person, ...issued };
+	return { person: signedInPerson, ...issued };
 }
 
 /** The status `/_p4/signed-in` (a route that needs a principal) answers `request`. */
@@ -45,7 +44,7 @@ const status = async (sent: Request) => (await w.fetch(sent)).status;
 
 describe("a sign-in's token", () => {
 	it("authenticates as a bearer token and as a link's subprotocol, never by a cookie, and sets none", async () => {
-		const { token, id, person } = await signedIn();
+		const { token, signIn, person } = await signedIn();
 		assert.equal(await status(request("/_p4/signed-in", { token })), 200);
 		assert.equal(await status(request("/_p4/signed-in", { token, carried: "subprotocol" })), 200);
 		assert.equal(await status(request("/_p4/signed-in")), 401);
@@ -55,22 +54,22 @@ describe("a sign-in's token", () => {
 		assert.equal(await status(withCookie), 401);
 		assert.deepEqual(await signIns.verify(token, context), {
 			kind: "person",
-			id: person,
+			person,
 			name: "Ada",
-			signIn: id,
+			signIn,
 		});
-		assert.equal(await signIns.verify(`${id}.wrong`, context), null);
+		assert.equal(await signIns.verify(`${signIn}.wrong`, context), null);
 		assert.equal(await signIns.verify("no-token", context), null);
 	});
 
 	it("ends with its revoke, which has the base close the sign-in's links; another person's is never ended", async () => {
 		const ada = await signedIn("Ada");
 		const kim = await signedIn("Kim");
-		assert.equal(await signIns.revoke({ person: kim.person, id: ada.id }, context), false);
-		assert.equal(await signIns.revoke({ person: ada.person, id: ada.id }, context), true);
+		assert.equal(await signIns.revoke({ person: kim.person, signIn: ada.signIn }, context), false);
+		assert.equal(await signIns.revoke({ person: ada.person, signIn: ada.signIn }, context), true);
 		assert.equal(await status(request("/_p4/signed-in", { token: ada.token })), 401);
 		assert.equal(await status(request("/_p4/signed-in", { token: kim.token })), 200);
-		assert.deepEqual(w.closed, [ada.id]);
+		assert.deepEqual(w.closed, [ada.signIn]);
 	});
 
 	it("ends with a cleanup's sign-outs: every sign-in of its persons", async () => {
@@ -80,37 +79,40 @@ describe("a sign-in's token", () => {
 		await end([ada.person], context);
 		assert.equal(await status(request("/_p4/signed-in", { token: ada.token })), 401);
 		assert.equal(await status(request("/_p4/signed-in", { token: kim.token })), 200);
-		assert.deepEqual(w.closed, [ada.id]);
+		assert.deepEqual(w.closed, [ada.signIn]);
 	});
 
 	it("writes its last use at most once a minute: of 32 uses at once past the minute one writes, one within it none", async (t: TestContext) => {
-		const { token, id } = await signedIn();
-		// Every write of `lastUsed`, counted in the store's file.
+		const { token, signIn } = await signedIn();
+		// Every write of `lastUsedAt`, counted in the store's file.
 		const file = new DatabaseSync(w.path);
 		t.after(() => file.close());
 		file.exec(
-			`CREATE TABLE touches (n INTEGER); CREATE TRIGGER touched AFTER UPDATE OF lastUsed ON "sign-in.sign-ins:sign-in.sign-ins" BEGIN INSERT INTO touches VALUES (1); END`,
+			`CREATE TABLE touches (n INTEGER); CREATE TRIGGER touched AFTER UPDATE OF lastUsedAt ON "p4.sign-in.sign-ins:p4.sign-in.sign-ins" BEGIN INSERT INTO touches VALUES (1); END`,
 		);
 		const touches = () => (file.prepare("SELECT COUNT(*) AS n FROM touches").get() as { n: number }).n;
 		const later = Date.now() + 60_001;
 		const now = t.mock.method(Date, "now", () => later);
 		const uses = await Promise.all(Array.from({ length: 32 }, () => signIns.verify(token, context)));
-		assert.ok(uses.every((principal) => principal?.kind === "person" && principal.signIn === id));
+		assert.ok(uses.every((principal) => principal?.kind === "person" && principal.signIn === signIn));
 		assert.equal(touches(), 1);
-		assert.equal((await signIns.rows.all.page({}, 10, context)).items.find((row) => row.id === id)?.lastUsed, later);
+		assert.equal(
+			(await signIns.rows.all.page({}, 10, context)).items.find((row) => row.signIn === signIn)?.lastUsedAt,
+			later,
+		);
 		now.mock.mockImplementation(() => later + 59_000);
 		await signIns.verify(token, context);
 		assert.equal(touches(), 1);
 	});
 
 	it("ends after 400 days unused, its row gone", async (t: TestContext) => {
-		const { token, id } = await signedIn();
+		const { token, signIn } = await signedIn();
 		const later = Date.now() + 401 * 24 * 60 * 60_000;
 		t.mock.method(Date, "now", () => later);
 		assert.equal(await status(request("/_p4/signed-in", { token })), 401);
 		await eventually(
-			async () => (await signIns.rows.all.page({}, 10, context)).items.map((row) => row.id),
-			(ids) => !ids.includes(id),
+			async () => (await signIns.rows.all.page({}, 10, context)).items.map((row) => row.signIn),
+			(left) => !left.includes(signIn),
 		);
 	});
 
@@ -118,9 +120,9 @@ describe("a sign-in's token", () => {
 		// Signed in 401 days ago and never used since.
 		const past = Date.now() - 401 * 24 * 60 * 60_000;
 		t.mock.method(Date, "now", () => past);
-		const { person, id } = await signedIn();
+		const { person, signIn } = await signedIn();
 		t.mock.restoreAll();
-		await w.reload("@earendil-works/p4-sign-in", context);
+		await w.reload("p4.sign-in", context);
 		const reloaded = await w.host.get(SignIns, {}, context);
 		// The token itself is never presented: the idle routine ends it, and a reload keeps the base and its links,
 		// which close as on any end.
@@ -128,7 +130,7 @@ describe("a sign-in's token", () => {
 			async () => (await reloaded.rows.ofPersonByLastUse.page({ person }, 10, context)).items.length,
 			(left) => left === 0,
 		);
-		assert.deepEqual(w.closed, [id]);
+		assert.deepEqual(w.closed, [signIn]);
 	});
 
 	it("ends a device unused for 400 days while the server runs, its links closed", async (t: TestContext) => {
@@ -137,22 +139,22 @@ describe("a sign-in's token", () => {
 		t.mock.method(Date, "now", () => past);
 		const unused = await signedIn();
 		t.mock.restoreAll();
-		await w.reload("@earendil-works/p4-sign-in", context);
+		await w.reload("p4.sign-in", context);
 		const reloaded = await w.host.get(SignIns, {}, context);
 		const fresh = await signedIn("Ben");
-		const ids = async () => (await reloaded.rows.all.page({}, 10, context)).items.map((row) => row.id);
-		assert.ok((await ids()).includes(unused.id), "not ended at the start");
+		const ids = async () => (await reloaded.rows.all.page({}, 10, context)).items.map((row) => row.signIn);
+		assert.ok((await ids()).includes(unused.signIn), "not ended at the start");
 		// The idle routine waits for the earliest end and ends it then, leaving the fresh one.
-		await eventually(ids, (now) => !now.includes(unused.id) && now.includes(fresh.id));
-		assert.deepEqual(w.closed, [unused.id]);
+		await eventually(ids, (now) => !now.includes(unused.signIn) && now.includes(fresh.signIn));
+		assert.deepEqual(w.closed, [unused.signIn]);
 	});
 
 	it("issues leave no timer behind: the idle routine keeps one wait (Opus)", async () => {
 		const timers = () => process.getActiveResourcesInfo().filter((name) => name === "Timeout").length;
-		const ada = await store.createPerson({ name: "Ada", madeBy: { kind: "plugin", plugin: "test" } }, context);
+		const ada = (await person(w, { name: "Ada" }, context)).person;
 		const issue = () =>
 			signIns.issue(
-				{ person: { id: ada, name: "Ada" }, provider: "test", subject: ada, label: "a browser", kind: "browser" },
+				{ person: ada, name: "Ada", provider: "test", subject: ada, label: "a browser", kind: "browser" },
 				context,
 			);
 		await issue();
@@ -175,7 +177,8 @@ describe("a sign-in's token", () => {
 			for (let i = 0; i < 8; i++) {
 				await signIns.issue(
 					{
-						person: { id: "fixture", name: "Test" },
+						person: ids.person("fixture"),
+						name: "Test",
 						provider: "test",
 						subject: "test",
 						kind: "device",
@@ -210,7 +213,7 @@ describe("a sign-in's token", () => {
 		// Its check reads the row after the open, in order: the closes below are the later opens'.
 		// Authenticated, then revoked before its open.
 		const racing = await opened();
-		await signIns.revoke({ person: ada.person, id: ada.id }, context);
+		await signIns.revoke({ person: ada.person, signIn: ada.signIn }, context);
 		hook(racing, () => closed++);
 		await eventually(
 			() => closed,
@@ -226,9 +229,9 @@ describe("a sign-in's token", () => {
 		for (const { authenticate } of (await w.host.registry(Authenticators, context)).value) {
 			await authenticate(asHttp, context);
 		}
-		await w.reload("@earendil-works/p4-sign-in", context);
-		await (await w.host.get(SignIns, {}, context)).revoke({ person: ada.person, id: ada.id }, context);
-		assert.deepEqual(w.closed, [ada.id], "the revoke asked the base to close: nothing was recorded yet");
+		await w.reload("p4.sign-in", context);
+		await (await w.host.get(SignIns, {}, context)).revoke({ person: ada.person, signIn: ada.signIn }, context);
+		assert.deepEqual(w.closed, [ada.signIn], "the revoke asked the base to close: nothing was recorded yet");
 		// The link opens: the base records it, then the new attempt's check closes it.
 		let closed = 0;
 		(await w.host.registry(LinkOpened, context)).value(asHttp, () => closed++);
@@ -249,38 +252,37 @@ describe("a sign-in's token", () => {
 
 describe("a person's sign-ins", () => {
 	it("list by their last use, the latest first, then by id: one order, also for two used in one millisecond", async (t: TestContext) => {
-		const person = await store.createPerson({ name: "Ada", madeBy: { kind: "plugin", plugin: "test" } }, context);
-		const ada = { id: person, name: "Ada" };
+		const ada = (await person(w, { name: "Ada" }, context)).person;
 		const at = Date.now();
 		t.mock.method(Date, "now", () => at);
-		const ids: string[] = [];
+		const issuedIds: SignInId[] = [];
 		for (let i = 0; i < 6; i++) {
 			const issued = await signIns.issue(
-				{ person: ada, provider: "test", subject: person, label: `device ${i}`, kind: "device" },
+				{ person: ada, name: "Ada", provider: "test", subject: ada, label: `device ${i}`, kind: "device" },
 				context,
 			);
-			ids.push(issued.id);
+			issuedIds.push(issued.signIn);
 		}
-		const rows = (await signIns.rows.ofPersonByLastUse.page({ person }, 10, context)).items;
+		const rows = (await signIns.rows.ofPersonByLastUse.page({ person: ada }, 10, context)).items;
 		assert.deepEqual(
-			rows.map(({ id }) => id),
-			ids.toSorted().reverse(),
+			rows.map(({ signIn }) => signIn),
+			issuedIds.toSorted().reverse(),
 		);
-		assert.ok(rows.every(({ lastUsed }) => lastUsed === at));
+		assert.ok(rows.every(({ lastUsedAt }) => lastUsedAt === at));
 	});
 });
 
 describe("a URL token", () => {
 	it("authenticates once, only for its path, and not after 60 s", async (t: TestContext) => {
 		const ada = await signedIn();
-		const { url } = await signIns.urlToken({ signIn: ada.id, path: "/_p4/signed-in" }, context);
+		const { url } = await signIns.urlToken({ signIn: ada.signIn, path: "/_p4/signed-in" }, context);
 		assert.ok(url.startsWith(`/_p4/signed-in?${URL_TOKEN_PARAM}=`));
 		assert.equal(await status(request(url)), 200);
 		assert.equal(await status(request(url)), 401, "used up");
-		const other = await signIns.urlToken({ signIn: ada.id, path: "/elsewhere" }, context);
+		const other = await signIns.urlToken({ signIn: ada.signIn, path: "/elsewhere" }, context);
 		const token = other.url.slice(other.url.indexOf("=") + 1);
 		assert.equal(await status(request(`/_p4/signed-in?${URL_TOKEN_PARAM}=${token}`)), 401, "another path's");
-		const late = await signIns.urlToken({ signIn: ada.id, path: "/_p4/signed-in" }, context);
+		const late = await signIns.urlToken({ signIn: ada.signIn, path: "/_p4/signed-in" }, context);
 		const after = Date.now() + URL_TOKEN_MS;
 		t.mock.method(Date, "now", () => after);
 		assert.equal(await status(request(late.url)), 401, "expired");
@@ -288,8 +290,8 @@ describe("a URL token", () => {
 
 	it("ends with its sign-in", async () => {
 		const ada = await signedIn();
-		const { url } = await signIns.urlToken({ signIn: ada.id, path: "/_p4/signed-in" }, context);
-		await signIns.revoke({ person: ada.person, id: ada.id }, context);
+		const { url } = await signIns.urlToken({ signIn: ada.signIn, path: "/_p4/signed-in" }, context);
+		await signIns.revoke({ person: ada.person, signIn: ada.signIn }, context);
 		assert.equal(await status(request(url)), 401);
 	});
 });

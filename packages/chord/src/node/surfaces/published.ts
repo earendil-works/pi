@@ -122,9 +122,9 @@ export class PublishedScripts {
 		assets: readonly { readonly name: string; readonly bytes: Uint8Array }[],
 	): Published {
 		const text = registeredSource(name, digest, source);
-		// A plugin name (`@scope/name`) as one path segment, its slash a tilde: the set's URLs are looked up as they are,
-		// never parsed back.
-		const stem = `${this.#prefix}plugin/${name.replace("/", "~")}.${digest}`;
+		// A plugin name (a folder's path, `acme-suite/polls`) as one path segment, its slashes tildes, which no name
+		// holds: the set's URLs are looked up as they are, never parsed back.
+		const stem = `${this.#prefix}plugin/${name.replaceAll("/", "~")}.${digest}`;
 		const script = { path: `${stem}.js`, file: { mime: JAVASCRIPT, bytes: new TextEncoder().encode(text) } };
 		// Named by its own content too.
 		const style =

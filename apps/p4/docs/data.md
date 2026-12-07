@@ -1,0 +1,212 @@
+# Changing stored data: versions and migrations
+
+Every change to stored data bumps its version, with a migration and a test that opens the old store; nothing stored is
+edited in place. Chord refuses a store whose recorded version has another definition: the
+owning object fails `broken`, its data unread. For the things store that stops the Pi, as dropping a column from
+`things.secrets` (its name then) at version 1 did.
+
+## What is stored, and what versions it
+
+| Stored | Its version | A change is |
+| --- | --- | --- |
+| a table (`<plugin>Plugin.table`) | `version`; columns, key and indexes are in its fingerprint | `evolveTable(previous, (t) => …)` |
+| a `json(...)` column | its own `version` | `t.json(name, json(schema, { version, migrate }))` in `evolveTable` |
+| a document (`<plugin>Plugin.document`) | `version`; its schema is in the fingerprint | a higher `version` with `migrate(old, from)` |
+| a kind's tick rows, pending makes' input | the kind's `version` | `Prev.evolve(…)`, `accepts` for older holders |
+| a contract (`local`, `remote`) | the wire's `version` | `evolve`: nothing stored migrates with it |
+
+An older store migrates when its object activates, one version at a time (a restored backup too:
+`store/import-migration.ts`); a fresh store gets the newest version. A store newer than the code is refused.
+
+A brand changes nothing stored: `str<ThingId>()` is `str()` in the fingerprint, so typing a column's ids
+(names.md "Ids, keys and fields") bumps no version, and it is checked wherever the column is named (a key in
+`tx.get`, `update`, `delete` or a cache lookup, a condition such as `eq` or `inArray`): a swapped or plain id there
+doesn't compile. Renaming a column changes the fingerprint: an `evolveTable` step.
+
+A name is stored data too: a table's or a document's name is its SQL table's, a kind's name is in its things' rows and
+its Make ticks, a mark's and a Selection's in theirs, and a plugin's declared name in the rows it made or manages
+(`madeBy`, `managedBy`). Renaming one (a new short name, or another `plugin("<name>")`) is a new table, document or
+kind: its data does not follow. Chord's name of a plugin (its folder's path) is never stored: moving a plugin's folder
+moves no data. The exceptions were two renames of every built-in name in place, each deploy starting from fresh data
+(no migrations for names): [ERNDL-1539 Names: every declared name is `<package>.<name>`, checked at
+registration](https://linear.app/earendil/issue/ERNDL-1539) (`notes.notes` to `@earendil-works/p4-notes.notes`) and
+[ERNDL-1542 Plain plugin names and Chord's plugin layout (several plugins per repo, shared
+package.json)](https://linear.app/earendil/issue/ERNDL-1542) (to `p4.notes.notes`; [target-api.md](target-api.md) §2
+"Names", §23). Since then every stored change bumps its version again.
+
+## A table: `evolveTable`
+
+```ts
+// things/tables.ts: the column goes in version 2; version 1 stays, it is the history's base
+const SecretsV1 = thingsPlugin.table("secrets", {
+	version: 1,
+	columns: { tokenHash: str(), thing: ThingId, vault: ThingId, vaultKind: str(), reference: str() },
+	key: ["tokenHash"],
+	indexes: { by_thing: ["thing", "tokenHash"], by_vault: ["vault", "tokenHash"] },
+});
+export const Secrets = evolveTable(SecretsV1, (t) => t.drop("vaultKind"));
+```
+
+The edits, in the order the editor's types enforce (`packages/chord/src/store/table-evolve.ts`):
+
+| Edit | What old rows become |
+| --- | --- |
+| `rename(from, to)` | the same values (key and indexes follow) |
+| `add(name, column)` | `opt(…)`: absent; a scalar with a default (`int({ default: 0 })`): the default |
+| `json(name, json(schema, { version, migrate }))` | cells migrate when read (below) |
+| `rows((row) => patch)` | the data step: new non-key values computed from each row |
+| `update({ where?, set })` | the data step as one `updateWhere` |
+| `drop(name)` | a non-key column goes, its indexes first |
+| `index(name, columns)`, `dropIndex(name)` | an index over non-`opt` `str`, `int` or `bool` columns, ending with the key |
+
+- One `evolveTable` per version. Keep every version in code and never change a shipped step: a store or backup of any
+  older version replays them all.
+- A key column can only be renamed; a different key is a new table: plan it on the issue.
+- Runnable: `packages/chord/test/examples/22-migrations.ts` (rename, add, `rows`, drop, index over two deployments).
+
+## A `json` column or a document
+
+```ts
+const OrdersV1 = notesPlugin.table("orders", {
+	version: 1,
+	columns: { notebook: str(), order: json(oneOf("newest", "oldest"), { version: 1 }) },
+	key: ["notebook"],
+});
+/** Version 2: the order becomes `{ newestFirst }`; stored cells migrate when read. */
+export const Orders = evolveTable(OrdersV1, (t) =>
+	t.json("order", json(obj({ newestFirst: bool() }), { version: 2, migrate: (old) => ({ newestFirst: old === "newest" }) })),
+);
+
+export const Prefs = notesPlugin.document("prefs", {
+	schema: obj({ newestFirst: bool() }),
+	version: 2,
+	initial: () => ({ newestFirst: true }),
+	migrate: (old) => ({ newestFirst: old.order === "newest" }),
+});
+```
+
+- `migrate(old, from)` is pure. It runs on access, and Chord checks its result against the new schema once. Without a
+  `migrate`, or when it throws, the read is refused and the owner fails `broken`.
+- A `json` cell is never written back by a read: an old cell migrates on every read until a write replaces it. A
+  document's migrated value is written back by its next commit.
+
+## A kind's next version
+
+```ts
+/** Version 2: the text becomes a title and a body; Write is renamed Edit. */
+export const NoteKind = NoteKindV1.evolve(
+	(e) => e.state("text", obj({ title: str(), body: str() })).renameTick("write", "edit"),
+	{ defaultTicks: { everyone: ["edit"] } },
+);
+
+thingServer(host, NoteKind, {
+	implement: …,
+	// Holders built against version 1 still read `text` as a string.
+	accepts: { 1: { state: { text: (current) => current.body } } },
+});
+```
+
+- The edits are Chord's member and tick edits (design §27); the things data that changes with them goes in `data`
+  (`for`, `defaultTicks`, `makers`, `input`, `summary`).
+- Tick rows follow the history: a renamed tick reads under its new name, a split one gives each target, a removed one
+  counts for nothing. Tick edits need no mapping.
+- `accepts` maps, per older version, each member changed or removed since (state and results current to old,
+  arguments old to current, a removed method's `{ call }`), or `"refuse"`s that version.
+- A plain member becoming given (or the reverse), or a params change, is a new history base: tick rows written before
+  it count for nothing. Decide in version 1 what each tick gives ([plugins.md](plugins.md) §2).
+- A new `input` must still accept pending makes' stored input (new fields optional).
+- Rules: [target-api.md](target-api.md) §4 "Older holders" and §23; Chord `design.md` §27.
+
+## A contract's version
+
+A `local` or `remote` contract's `version` is the wire's: a member change bumps it (or `evolve`s it, with
+`accepts`); holders of the old one wait `contract_mismatch`. Nothing stored migrates with it: bumping `NotesStore`
+migrates no note, and a table changed beside it still needs `evolveTable`.
+
+## The test every change needs
+
+Write rows with the old definition, close the store, open it with the new code, and read them back. Here notes'
+version 2 adds `pinned` (`evolveTable(RowsV1, (t) => t.add("pinned", bool({ default: false })))`); this one
+type-checks and passes (on main, the things store's `p4.things.invites` version 2 has one:
+`plugins/things/test/people.test.ts`, "an old store's invite links"):
+
+```ts
+// test/store.test.ts: version 1 writes through an object of the store's own name, so the table is the same one
+const OldStore = notesPlugin.local("store", {
+	version: 1,
+	params: {},
+	members: { put: method(obj({ notebook: NotebookId, note: NoteId, text: str() })) },
+});
+const oldFacet = defineFacet((host) => {
+	host.serve(OldStore, (_params, self) => {
+		const rows = self.table(RowsV1);
+		return { put: (row, ctx) => self.tx(async (tx) => { tx.put(rows, row); return null; }, ctx) };
+	});
+});
+
+it("reads the notes version 1 wrote", async () => {
+	const path = join(await mkdtemp(join(tmpdir(), "notes-")), "store.db");
+	await on(path, oldFacet, async (host) => {
+		// The note's id is the plugin's own brand: the old store's row names it as version 1 made it.
+		const row = { notebook: ids.thing("n", NotesKind), note: "a" as NoteId, text: "hi" };
+		await (await host.get(OldStore, {}, context)).put(row, context);
+	});
+	await on(path, defineFacet((host) => serveStore(host)), async (host) => {
+		const notebook = ids.thing("n", NotesKind);
+		const page = await (await host.get(NotesStore, {}, context)).notes.ofNotebook.page({ notebook }, 10, context);
+		assert.deepEqual(page.items, [{ note: "a", text: "hi", pinned: false }]);
+	});
+});
+
+/** A host on the store file at `path` with `facet` loaded, for `work`; closed after it. */
+async function on(path: string, facet: Facet<P4Principal>, work: (host: Host<P4Principal>) => Promise<void>) {
+	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
+	const host = createHost<P4Principal>({ address: Server(), principal: { kind: "server" }, principalKey: callerKey,
+		store, onError: (error) => assert.fail(error.kind) });
+	try {
+		await host.load([{ name: "notes", facet }], context);
+		await work(host);
+	} finally {
+		await host.close(context);
+		await store.close(context);
+	}
+}
+```
+
+`openNodeSqliteDatabase` and `callerKey` come from `/v1/server`, the rest from `/v1`; `store.ts` exports `RowsV1`. A kind's change is tested through a holder of the older contract (`NoteKindV1.contract`), which
+binds through `accepts`.
+
+## Latency and cost
+
+- A data step (`rows`, `update`) runs while the object activates, in chunks of 100 rows. Every other commit of the
+  store waits for each chunk. Prefer `add` with a default (no data step), and `update` over `rows` where SQL can say it.
+
+## Footguns
+
+```ts
+// A column removed in place: stores written by version 1 refuse to open ("version 1 is recorded with another definition")
+export const Secrets = thingsPlugin.table("secrets", { version: 1, columns: { tokenHash: str(), thing: str(), vault: str(), reference: str() }, … });
+// right: version 1 kept, the drop is version 2
+export const Secrets = evolveTable(SecretsV1, (t) => t.drop("vaultKind"));
+
+// A json column's schema changed at its version: the owner fails `broken`
+order: json(obj({ newestFirst: bool() }), { version: 1 })
+// right
+t.json("order", json(obj({ newestFirst: bool() }), { version: 2, migrate: (old) => ({ newestFirst: old === "newest" }) }))
+
+// Version 2 declared from scratch: a store at 1 is "older than the history's base"
+const Rows = notesPlugin.table("rows", { version: 2, … });
+// right
+const Rows = evolveTable(RowsV1, (t) => t.add("pinned", bool({ default: false })));
+
+// A shipped step edited: stores that ran the old step and stores that run the new one now differ
+const RowsV2 = evolveTable(RowsV1, (t) => t.rows((row) => ({ dir: newRule(row) })));
+// right: a new version with its own step
+const RowsV3 = evolveTable(RowsV2, (t) => t.rows((row) => ({ dir: newRule(row) })));
+```
+
+## Where to read next
+
+- Chord's `store/table-evolve.ts` (the editor), `table-history.ts` (what a store refuses).
+- Chord `design.md` §10 (the bullets "Table versions", "`json(…)` columns", "Eager `rows` migrations"), §27.
+- `packages/chord/src/documents/README.md` (documents and `migrate`).

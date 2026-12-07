@@ -4,7 +4,7 @@
 // conversation view (its newest entry: the conversation's last activity, a top-level conversation's newest message and
 // answer, and the model its agent uses), the open harness's deadline (its earliest sleep), and the session's settings
 // (a move changes where a conversation works, read again at the next report). The main conversation is always reported,
-// and each subagent the subagents plugin names (`SessionAgents`); one that leaves is reported ended and its observers
+// and each subagent the subagents plugin names (`Subagents`); one that leaves is reported ended and its observers
 // detached. It sends on a change of what a report carries (field by field: streamed partials and tool output change
 // none of it), one report at a time, the changes since the last applied one folded into the next; a worker's first
 // report, the next after `sendWhole` and the next after a report whose answer didn't arrive (applied or not: unknown)
@@ -20,10 +20,16 @@ import {
 	type ConversationKey,
 	contribute,
 	conversationId,
+	type EpochMs,
+	epochNow,
+	epochOf,
 	type FacetHost,
 	MAIN_CONVERSATION,
 	type ModelChoice,
+	type ModelId,
+	NO_TIME,
 	type P4Principal,
+	type ProviderId,
 	type Reference,
 	type RegistryValue,
 	reportError,
@@ -39,14 +45,15 @@ import {
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
 import { type ConversationInfo, type ModelChoiceOrNull, OwnAgent, type Report, type RunState } from "./contract.ts";
-import { SessionAgents, type SessionAgentsMap } from "./contract.worker.ts";
+import { Subagents, type SubagentsMap } from "./contract.worker.ts";
+import { sessionsPlugin } from "./plugin.ts";
 
 /** Serves the reporter on `host`. */
 export function serveReporter(host: FacetHost<P4Principal>): void {
-	contribute(host, "sessions.reporter", (self) => {
+	contribute(host, sessionsPlugin.id("reporter"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
 		const harnesses = self.registry(SessionHarness);
-		const agents = self.registry(SessionAgents);
+		const agents = self.registry(Subagents);
 		// A move changes only the settings (a conversation's location, or the session's for those following it).
 		const settings = self.registry(SessionSettings);
 		const own = self.get(OwnAgent, { session: runtime.value.session });
@@ -83,12 +90,12 @@ type Seen = {
 	topLevel: boolean;
 	model: ModelChoiceOrNull;
 	run: RunState;
-	/** When its current run was first seen busy (0: not busy). */
-	since: number;
-	/** Its newest entry's time (0: none with a time yet). */
-	lastActivity: number;
+	/** When its current run was first seen busy (`NO_TIME`: not busy). */
+	startedAt: EpochMs;
+	/** Its newest entry's time (`NO_TIME`: none with a time yet). */
+	lastActivityAt: EpochMs;
 	/** Its newest answer's time (`pi.assistant`). */
-	answeredAt: number;
+	answeredAt: EpochMs;
 };
 
 /** One followed conversation: what was seen, and how to stop following it. */
@@ -99,10 +106,10 @@ type Applied = {
 	readonly run: RunState;
 	readonly busy: number;
 	readonly conversations: ReadonlyMap<ConversationKey, ConversationInfo>;
-	readonly lastMessage: number;
-	readonly answeredAt: number;
+	readonly lastMessageAt: EpochMs;
+	readonly answeredAt: EpochMs;
 	/** The earliest sleep's deadline (`null`: none). */
-	readonly wakeAt: number | null;
+	readonly wakeAt: EpochMs | null;
 };
 
 /** What a report carries now, with the harness it was read from. */
@@ -111,7 +118,7 @@ type Now = Applied & { readonly harness: OpenHarness };
 /** The reporter of one worker (see the file's head). */
 class Reporter {
 	readonly #own: Reference<typeof OwnAgent>;
-	readonly #agents: RegistryValue<SessionAgentsMap>;
+	readonly #agents: RegistryValue<SubagentsMap>;
 	readonly #context: Context;
 	#harness: OpenHarness | undefined;
 	#stopDeadline: (() => void) | undefined;
@@ -123,7 +130,7 @@ class Reporter {
 	#dirty = false;
 	#gone = false;
 
-	constructor(own: Reference<typeof OwnAgent>, agents: RegistryValue<SessionAgentsMap>, context: Context) {
+	constructor(own: Reference<typeof OwnAgent>, agents: RegistryValue<SubagentsMap>, context: Context) {
 		this.#own = own;
 		this.#agents = agents;
 		this.#context = context;
@@ -189,9 +196,9 @@ class Reporter {
 			topLevel: key === MAIN_CONVERSATION,
 			model: null,
 			run: { kind: "idle" },
-			since: 0,
-			lastActivity: 0,
-			answeredAt: 0,
+			startedAt: NO_TIME,
+			lastActivityAt: NO_TIME,
+			answeredAt: NO_TIME,
 		};
 		const detachers: (() => void)[] = [];
 		let detached = false;
@@ -211,8 +218,8 @@ class Reporter {
 			for (const entry of value.entries) {
 				const at = timeOf(entry.model);
 				if (at === undefined) continue;
-				seen.lastActivity = Math.max(seen.lastActivity, at);
-				if (entry.kind === "pi.assistant") seen.answeredAt = Math.max(seen.answeredAt, at);
+				seen.lastActivityAt = latest(seen.lastActivityAt, at);
+				if (entry.kind === "pi.assistant") seen.answeredAt = latest(seen.answeredAt, at);
 			}
 			this.changed();
 		};
@@ -259,13 +266,13 @@ class Reporter {
 		if (harness === undefined) return undefined;
 		const conversations = new Map<ConversationKey, ConversationInfo>();
 		let busy = 0;
-		let lastMessage = 0;
-		let answeredAt = 0;
+		let lastMessageAt = NO_TIME;
+		let answeredAt = NO_TIME;
 		for (const { seen } of this.#followed.values()) {
 			if (seen.run.kind === "busy") busy++;
 			if (seen.topLevel) {
-				lastMessage = Math.max(lastMessage, seen.lastActivity);
-				answeredAt = Math.max(answeredAt, seen.answeredAt);
+				lastMessageAt = latest(lastMessageAt, seen.lastActivityAt);
+				answeredAt = latest(answeredAt, seen.answeredAt);
 			}
 			conversations.set(seen.key, {
 				conversation: seen.key,
@@ -273,12 +280,12 @@ class Reporter {
 				model: seen.model,
 				location: null,
 				run: seen.run,
-				lastActivity: seen.lastActivity,
+				lastActivityAt: seen.lastActivityAt,
 			});
 		}
 		const run = this.#followed.get(MAIN_CONVERSATION)?.seen.run ?? IDLE;
-		const wakeAt = harness.deadline.value.at ?? null;
-		return { harness, run, busy, conversations, lastMessage, answeredAt, wakeAt };
+		const wakeAt = harness.deadline.value.wakeAt ?? null;
+		return { harness, run, busy, conversations, lastMessageAt, answeredAt, wakeAt };
 	}
 
 	/** Sends reports while something changed, one at a time (see the file's head). */
@@ -368,7 +375,7 @@ class Reporter {
 				run: now.run,
 				busy: now.busy,
 				conversations: [...now.conversations.values()],
-				lastMessage: now.lastMessage,
+				lastMessageAt: now.lastMessageAt,
 				answeredAt: now.answeredAt,
 				wakeAt: now.wakeAt,
 			};
@@ -383,7 +390,7 @@ class Reporter {
 			...(applied.busy === now.busy ? {} : { busy: now.busy }),
 			...(changed.length === 0 ? {} : { conversations: changed }),
 			...(ended.length === 0 ? {} : { ended }),
-			...(applied.lastMessage === now.lastMessage ? {} : { lastMessage: now.lastMessage }),
+			...(applied.lastMessageAt === now.lastMessageAt ? {} : { lastMessageAt: now.lastMessageAt }),
 			...(applied.answeredAt === now.answeredAt ? {} : { answeredAt: now.answeredAt }),
 			...(applied.wakeAt === now.wakeAt ? {} : { wakeAt: now.wakeAt }),
 		};
@@ -405,11 +412,11 @@ const IDLE: RunState = { kind: "idle" };
 /**
  * A conversation's run from its `pi.live` (spec §8.2): busy while a run is set (its tool rounds, and its step: a
  * blocking compaction, tools running, a generation, or other work), else its newest run's failure (an abort: stopped),
- * else idle. `seen.since` is kept while the run lasts.
+ * else idle. `seen.startedAt` is kept while the run lasts.
  */
 function runOf(state: Readonly<LiveState>, seen: Seen): RunState {
 	if (state.run !== undefined) {
-		if (seen.since === 0) seen.since = Date.now();
+		if (seen.startedAt === NO_TIME) seen.startedAt = epochNow();
 		const running = state.tools?.filter(({ status }) => status === "running").map(({ name }) => name) ?? [];
 		const step =
 			state.compactions?.some(({ blocking }) => blocking) === true
@@ -419,9 +426,9 @@ function runOf(state: Readonly<LiveState>, seen: Seen): RunState {
 					: state.generation !== undefined
 						? ({ kind: "thinking" } as const)
 						: ({ kind: "working" } as const);
-		return { kind: "busy", work: { since: seen.since, rounds: state.run.turns, step } };
+		return { kind: "busy", work: { startedAt: seen.startedAt, rounds: state.run.turns, step } };
 	}
-	seen.since = 0;
+	seen.startedAt = NO_TIME;
 	const failure = state.runFailure;
 	if (failure === undefined) return IDLE;
 	if (failure.reason === "aborted") return { kind: "stopped", reason: failure.reason };
@@ -438,16 +445,27 @@ function modelOf(view: ConversationView): ModelChoiceOrNull {
 	if (agent?.model === undefined) return null;
 	// The levels Durable stores are pi-ai's, `ThinkingLevel`'s names; none stored: off.
 	const thinking = (agent.thinkingLevel ?? "off") as ModelChoice["thinking"];
-	return { provider: agent.model.provider, model: agent.model.modelId, thinking };
+	// The harness configures a conversation's model by the model provider's id and the model's id there (`changeOf`,
+	// harness/settings.ts): Durable's agent document names them back.
+	const provider = agent.model.provider as ProviderId;
+	return { provider, model: agent.model.modelId as ModelId, thinking };
 }
 
-/** An entry's time: the newest of its model messages' timestamps (`undefined`: none has one). */
-function timeOf(messages: readonly { readonly timestamp?: number }[] | undefined): number | undefined {
+/**
+ * An entry's time: the newest of its model messages' timestamps (`undefined`: none has one), milliseconds since the
+ * epoch as pi-ai stamps them.
+ */
+function timeOf(messages: readonly { readonly timestamp?: number }[] | undefined): EpochMs | undefined {
 	let at: number | undefined;
 	for (const message of messages ?? []) {
 		if (message.timestamp !== undefined) at = Math.max(at ?? 0, message.timestamp);
 	}
-	return at;
+	return at === undefined ? undefined : epochOf(at);
+}
+
+/** The later of two times. */
+function latest(a: EpochMs, b: EpochMs): EpochMs {
+	return b > a ? b : a;
 }
 
 /** Whether two runs are the same, field by field. */
@@ -457,7 +475,7 @@ function sameRun(a: RunState, b: RunState): boolean {
 			if (b.kind !== "busy") return false;
 			const [x, y] = [a.work, b.work];
 			if (x === undefined || y === undefined) return x === y;
-			if (x.since !== y.since || x.rounds !== y.rounds || x.step.kind !== y.step.kind) return false;
+			if (x.startedAt !== y.startedAt || x.rounds !== y.rounds || x.step.kind !== y.step.kind) return false;
 			return x.step.kind !== "tools" || y.step.kind !== "tools" || sameNames(x.step.names, y.step.names);
 		}
 		case "failed":
@@ -479,7 +497,7 @@ function sameConversation(before: ConversationInfo | undefined, now: Conversatio
 	if (before === undefined) return false;
 	return (
 		before.name === now.name &&
-		before.lastActivity === now.lastActivity &&
+		before.lastActivityAt === now.lastActivityAt &&
 		before.location === now.location &&
 		sameModel(before.model, now.model) &&
 		sameRun(before.run, now.run)

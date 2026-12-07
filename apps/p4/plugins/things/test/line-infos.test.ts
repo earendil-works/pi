@@ -4,7 +4,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type EpochMs } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { collected } from "../../../test/until.ts";
 import { LineInfos } from "../line-infos.ts";
 import { probe } from "./world-probe.ts";
@@ -27,41 +28,43 @@ describe("a followed line", () => {
 	it("is told a change of what `info` shows in its commit, and nothing for anything else", async (t) => {
 		const { world, put, write, tables } = await probe(t);
 		await write((tx) => {
-			put.line(tx, "pi");
-			put.line(tx, "a", "pi");
+			put.line(tx, ids.workspace("pi"));
+			put.line(tx, ids.workspace("a"), ids.workspace("pi"));
 		});
 		const seen = observer();
-		const held = (await world.attachLine("a", seen))!;
+		const held = (await world.attachLine(ids.workspace("a"), seen))!;
 		assert.equal((held.value as { name: string }).name, "a");
-		await write((tx) => tx.update(tables.workspaces, { workspace: "a" }, { touchedAt: 42, name: "A" }));
-		assert.deepEqual([seen.seen.told, (seen.seen.value as { touchedAt: number }).touchedAt], [1, 42]);
+		await write((tx) =>
+			tx.update(tables.workspaces, { workspace: ids.workspace("a") }, { touchedAt: ids.epochMs(42), name: "A" }),
+		);
+		assert.deepEqual([seen.seen.told, (seen.seen.value as { touchedAt: EpochMs }).touchedAt], [1, 42]);
 		// Its maker and when it was made: nothing `info` shows.
-		await write((tx) => tx.update(tables.workspaces, { workspace: "a" }, { madeAt: 7 }));
+		await write((tx) => tx.update(tables.workspaces, { workspace: ids.workspace("a") }, { madeAt: ids.epochMs(7) }));
 		assert.equal(seen.seen.told, 1);
 		held.detach();
-		await write((tx) => tx.update(tables.workspaces, { workspace: "a" }, { name: "After" }));
+		await write((tx) => tx.update(tables.workspaces, { workspace: ids.workspace("a") }, { name: "After" }));
 		assert.equal(seen.seen.told, 1);
 	});
 
 	it("tells the holders of a kind's workspaces when its summary in use changed, and no one else", async (t) => {
 		const { put, write, caches, summaries } = await probe(t);
-		await write((tx) => put.line(tx, "a"));
+		await write((tx) => put.line(tx, ids.workspace("a")));
 		const infos = new LineInfos(caches, summaries, context);
 		const seen = observer();
-		infos.attach("a", seen);
-		infos.resummarized(["test.other"]);
+		infos.attach(ids.workspace("a"), seen);
+		infos.resummarized([ids.kind("test.other")]);
 		assert.equal(seen.seen.told, 0);
-		infos.resummarized(["things.plain"]);
+		infos.resummarized([ids.kind("p4.things.plain")]);
 		assert.equal(seen.seen.told, 1);
 	});
 
 	it("keeps no holder it was let go of", async (t) => {
 		const { put, write, caches, summaries } = await probe(t);
-		await write((tx) => put.line(tx, "a"));
+		await write((tx) => put.line(tx, ids.workspace("a")));
 		const infos = new LineInfos(caches, summaries, context);
 		const ref = (() => {
 			const seen = observer();
-			infos.attach("a", seen).detach();
+			infos.attach(ids.workspace("a"), seen).detach();
 			return new WeakRef(seen);
 		})();
 		assert.ok(await collected([ref]));

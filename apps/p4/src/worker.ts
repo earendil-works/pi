@@ -20,6 +20,7 @@ import * as v1worker from "@earendil-works/p4/v1/worker";
 import { WorkerBusy, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import { type FromWorker, type ToWorker, workerControl, workerMessage } from "./api/v1/control.ts";
+import type { SessionId } from "./api/v1/ids.ts";
 import { callerKey, type P4Principal, SERVER, workerPrincipal } from "./app.ts";
 import { openPrivateStore, privateDirectory } from "./files.ts";
 
@@ -145,7 +146,7 @@ async function open(message: Start, parent: ReturnType<typeof ipcLink>, close: (
 	// turned on or off for the session.
 	const store = await openPrivateStore(join(message.dir, "store.sqlite"), context);
 	const host = createHost<P4Principal>({
-		address: Session({ id: message.session }),
+		address: Session({ session: message.session }),
 		principal: workerPrincipal(message.session),
 		// Every host keys principals alike (Chord's rule): as the server does.
 		principalKey: callerKey,
@@ -159,8 +160,7 @@ async function open(message: Start, parent: ReturnType<typeof ipcLink>, close: (
 	// Defined: the worker runs with `--expose-gc` (`WORKER_V8_FLAGS`).
 	const gc = globalThis.gc!;
 	const images = await createNodePiImages({ worker: false, onDropped: () => gc() });
-	const ending = workerEnding(message.session, close);
-	return {
+	return workerRuntime({
 		session: message.session,
 		host,
 		store,
@@ -169,6 +169,14 @@ async function open(message: Start, parent: ReturnType<typeof ipcLink>, close: (
 		images,
 		codemode: { worker: CODEMODE_WORKER },
 		close,
+	});
+}
+
+/** A session worker's process values for `values`, with its ending (`workerEnding`) stopping it by `values.close`. */
+export function workerRuntime(values: Omit<WorkerRuntime, "end" | "atEnd" | "ending">): WorkerRuntime {
+	const ending = workerEnding(values.session, values.close);
+	return {
+		...values,
 		end: ending.end,
 		atEnd: ending.atEnd,
 		get ending() {
@@ -182,7 +190,7 @@ async function open(message: Start, parent: ReturnType<typeof ipcLink>, close: (
  * the latch, the registered steps under the process's own context (no plugin reload or object's end cancels what the
  * end owes), each once, then the stop.
  */
-export function workerEnding(session: string, close: () => void): Pick<WorkerRuntime, "end" | "atEnd" | "ending"> {
+export function workerEnding(session: SessionId, close: () => void): Pick<WorkerRuntime, "end" | "atEnd" | "ending"> {
 	/** The registered steps, each registration its own entry (one step registered twice is two). */
 	const steps = new Set<{ readonly step: (context: Context) => Promise<void> }>();
 	let ending = false;

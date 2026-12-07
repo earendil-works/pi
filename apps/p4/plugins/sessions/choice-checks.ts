@@ -12,6 +12,7 @@ import {
 	type Location,
 	type ModelChoice,
 	type P4Principal,
+	type SessionId,
 	SessionModels,
 } from "@earendil-works/p4/v1";
 import { checkMachine, listOffers, machineAnswer, Things } from "@earendil-works/p4/v1/server";
@@ -23,7 +24,7 @@ import { messages } from "./messages.ts";
  */
 export async function checkModel(
 	host: Host<P4Principal>,
-	session: string,
+	session: SessionId,
 	model: ModelChoice,
 	ctx: Ctx<P4Principal>,
 ): Promise<void> {
@@ -44,7 +45,7 @@ export async function checkModel(
  * the session; a thing that is no machine is not available.
  */
 export async function checkMove(
-	session: string,
+	session: SessionId,
 	location: Location,
 	caller: Caller,
 	ctx: Ctx<P4Principal>,

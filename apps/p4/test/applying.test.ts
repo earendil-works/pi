@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { type Context, BACKGROUND_CONTEXT as context, withCancel } from "@earendil-works/chord/context";
 import type { AppliedChanges, Built, RolloutHost, RolloutStep } from "@earendil-works/chord/plugins";
 import type { HostFailures } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { ApplyRecords } from "../src/apply-records.ts";
 import { Applying } from "../src/applying.ts";
 import { INSTALLED_BASES } from "../src/base-code.ts";
@@ -121,8 +122,8 @@ describe("the one apply path", () => {
 
 	it("takes each base step's report as its host's complete failures, and edits no worker's", async () => {
 		failures.serverStarted({ failed: [{ plugin: "b", error: new Error("b: broken") }] });
-		failures.webStarted([{ plugin: "c", lines: ["c.tsx:1:2: broken"] }]);
-		failures.worker("s9", {
+		failures.webStarted([{ plugin: ids.pluginPath("c"), lines: ["c.tsx:1:2: broken"] }]);
+		failures.worker(ids.session("s9"), {
 			kind: "ready",
 			incarnation: 1,
 			report: { failed: [{ plugin: "b", error: new Error("b: broken") }] },
@@ -148,7 +149,7 @@ describe("the one apply path", () => {
 			(ran) => ran.includes("workers"),
 		);
 		// The workers step has taken its list; a session opened now starts with the new `b`, which throws there.
-		failures.worker("s2", {
+		failures.worker(ids.session("s2"), {
 			kind: "ready",
 			incarnation: 1,
 			report: { failed: [{ plugin: "b", error: new Error("b: setup threw") }] },
@@ -187,7 +188,7 @@ describe("the one apply path", () => {
 	});
 
 	it("takes the page's step's report into the page's entry", async () => {
-		failures.webStarted([{ plugin: "c", lines: ["c.tsx:1:2: broken"] }]);
+		failures.webStarted([{ plugin: ids.pluginPath("c"), lines: ["c.tsx:1:2: broken"] }]);
 		const path = new Applying(
 			{
 				plugins: chordApply(Promise.resolve()),

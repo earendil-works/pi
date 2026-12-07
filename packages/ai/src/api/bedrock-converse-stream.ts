@@ -272,6 +272,10 @@ export const stream: StreamFunction<"bedrock-converse-stream", BedrockOptions> =
 		let responseRequestId: string | undefined;
 
 		try {
+			// The AWS SDK sends through its own request handler and has no fetch hook.
+			if (options.fetch && options.fetch !== globalThis.fetch) {
+				throw new Error("Custom fetch is not supported by the Amazon Bedrock adapter");
+			}
 			const supportsStrictMode = model.compat?.supportsStrictMode ?? false;
 			const client = new BedrockRuntimeClient(config);
 			let observedRawResponse = false;
@@ -303,7 +307,8 @@ export const stream: StreamFunction<"bedrock-converse-stream", BedrockOptions> =
 					system: buildSystemPrompt(initialSystemPrompt, model, cacheRetention, options.env),
 					inferenceConfig: {
 						...(inferenceMaxTokens !== undefined && { maxTokens: inferenceMaxTokens }),
-						...(options.temperature !== undefined && { temperature: options.temperature }),
+						...(options.temperature !== undefined &&
+							model.compat?.supportsTemperature !== false && { temperature: options.temperature }),
 					},
 					toolConfig: tools.toolConfig,
 					additionalModelRequestFields: buildAdditionalModelRequestFields(model, options),

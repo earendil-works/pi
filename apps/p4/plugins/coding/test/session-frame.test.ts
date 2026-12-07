@@ -1,0 +1,257 @@
+// The session frame (ERNDL-1278 tests 1-4): the header (status mark, name, gear; no model chip: the composer's pickers
+// are the one source) above the transcript and composer; the registry's rule drawn: a contributed transcript replaces
+// the default, a second plugin's is unused, header items from both in plugin order; marking read: the frame writes the
+// reader's ReadAt with the answer time the transcript reports, the rail's row turning read, a lower one refused by the
+// mark's rise rule taken as done (no error); an answer's Quote goes into the frame's composer for a reader who may
+// write, and a reader who may not gets no Quote and no composer of any kind (a contributed one included).
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+	BACKGROUND_CONTEXT as context,
+	MyMarks,
+	ReadAt,
+	type SessionId,
+	SessionWorkspace,
+	until,
+	Workspace,
+} from "@earendil-works/p4/v1";
+import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
+import { BROWSER_SKIP, DESKTOP, ids } from "@earendil-works/p4/v1/testing";
+import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
+import { within } from "../../../test/until.ts";
+import { frames } from "../../transcript/test/page-tools.ts";
+import { type CodingWorld, codingWorld } from "./world.ts";
+
+const PARTS = ["test/plugins/coding-parts", "test/plugins/coding-parts-second"];
+
+/** Waits until the signed-in person's stored read mark on Deploy fix is `value` (their row in p3's children). */
+function readMarkIs(w: CodingWorld, value: number): Promise<void> {
+	return w.page.server.host.root(
+		async (ctx) => {
+			const p3 = await ctx.get(Workspace, { workspace: w.p3 });
+			await until(
+				p3.children,
+				(list) =>
+					list?.rows.some(
+						(row) =>
+							row.workspace === w.deployFix &&
+							row.presence.kind === "present" &&
+							row.presence.marks[ReadAt.name] === value,
+					) === true,
+				within(`the read mark at ${value}`, ctx),
+			);
+		},
+		context,
+		{ principal: { kind: "person", person: w.page.as.person, name: w.page.as.name } },
+	);
+}
+/** A test plugin that writes a finished answer into a session's main conversation. */
+const ANSWER = "test/plugins/transcript-answer";
+/** A test plugin whose contributed composer only marks that it is mounted. */
+const COMPOSER = "test/plugins/coding-composer";
+
+describe("the session frame", { skip: BROWSER_SKIP }, () => {
+	it("draws the header, and the registry's parts by its rule (desktop)", async () => {
+		const w = await codingWorld(DESKTOP, "light", "owner", PARTS);
+		try {
+			const { browser } = w.page;
+			await w.page.open(w.at([w.pi, w.coding, w.p3, w.deployFix]));
+			await browser.wait(`document.querySelector("[data-test-transcript='${w.deployFix}']") !== null`);
+			assert.equal(await browser.evaluate(`document.querySelector("[data-test-transcript-second]") === null`), true);
+			const items = `document.querySelectorAll("[data-coding-session-header] [data-test-header]")`;
+			assert.deepEqual(await browser.evaluate(`[...${items}].map((e) => e.dataset.testHeader)`), [
+				"first",
+				"second",
+			]);
+			// The default composer: the registry has none.
+			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
+			// The model is the composer's: its pickers, no chip in the header.
+			await browser.wait(
+				`document.querySelector("[data-coding-session] [data-composer-footer] [data-providers-picker]") !== null`,
+			);
+			assert.equal(
+				await browser.evaluate(
+					`document.querySelector("[data-coding-session-header] [data-providers-picker]") === null`,
+				),
+				true,
+			);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("marks the session read with what the transcript showed; a lower time is taken as done (desktop)", async () => {
+		const w = await codingWorld(DESKTOP, "light", "owner", PARTS);
+		try {
+			const { browser } = w.page;
+			const person = { kind: "person", person: w.page.as.person, name: w.page.as.name } as const;
+			const readMark = (value: number) => readMarkIs(w, value);
+			// Anna read up to 1; the session answered at 1000: unread.
+			await w.page.server.host.root(
+				async (ctx) =>
+					(await ctx.get(MyMarks, {})).set(
+						{ workspace: w.deployFix, row: w.deployFix, mark: ReadAt.name, value: 1 },
+						ctx,
+					),
+				context,
+				{ principal: person },
+			);
+			await w.page.server.host.root(async (ctx) => {
+				const things = await ctx.get(Things, {});
+				await setRowFacts(
+					things,
+					SessionWorkspace,
+					{
+						row: w.deployFix,
+						touchedAt: ids.epochMs(1000),
+						attention: "none",
+						summary: { run: "idle", busy: 0, answeredAt: 1000 },
+					},
+					ctx,
+				);
+			}, context);
+			await w.page.open(w.at([w.pi, w.coding, w.p3, w.deployFix]));
+			await browser.wait(
+				`document.querySelector("[data-coding-session-row='${w.deployFix}'] [data-session-mark='unread']") !== null`,
+			);
+			const shown = async (at: number) => {
+				await browser.evaluate(`document.querySelector("[data-test-shown]").dataset.at = "${at}"`);
+				await browser.click("[data-test-shown]");
+			};
+			await shown(1000);
+			await readMark(1000);
+			// A lower time (a stale report) is refused by the rise rule and taken as done; the next one still lands.
+			await shown(500);
+			await shown(2000);
+			await readMark(2000);
+			// The page has had the answers (the refusal came first on the link) and drawn after them.
+			await frames(browser);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("marks the session read from a transcript that reports as it mounts (desktop)", async () => {
+		const w = await codingWorld(DESKTOP, "light", "owner", ["test/plugins/coding-transcript-mount"]);
+		try {
+			const { browser } = w.page;
+			await w.page.open(w.at([w.pi, w.coding, w.p3, w.deployFix]));
+			await browser.wait(`document.querySelector("[data-test-mount-transcript]") !== null`);
+			await readMarkIs(w, 4000);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	// Astra on ERNDL-1267: a warm view switching sessions kept the transcript's shown state; the frame is keyed by session.
+	it("marks a newer answer read on return after the rail switched sessions (desktop)", async () => {
+		const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
+		const answer = (session: SessionId, text: string, at: number) =>
+			w.page.server.host.root(
+				async (ctx) => (await ctx.get(TranscriptAnswer, { session })).answer({ text, at }, ctx),
+				context,
+			);
+		try {
+			const { browser } = w.page;
+			await w.page.open(w.at([w.pi, w.coding, w.p3, w.deployFix]));
+			await browser.wait(
+				`document.querySelector("[data-coding-session='${w.deployFix}'] [data-composer]") !== null`,
+			);
+			await answer(w.deployFix, "The first answer.", 1_000_000);
+			await readMarkIs(w, 1_000_000);
+			await browser.click(`[data-coding-row='${w.loose}']`);
+			await browser.wait(`document.querySelector("[data-coding-session='${w.loose}']") !== null`);
+			await answer(w.deployFix, "A newer answer.", 2_000_000);
+			await browser.click(`[data-coding-row='${w.deployFix}']`);
+			await browser.wait(`document.body.textContent.includes("A newer answer.")`);
+			await readMarkIs(w, 2_000_000);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("quotes an answer into its composer for a reader who may write (desktop)", async () => {
+		const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
+		try {
+			const { browser } = w.page;
+			await w.page.open(w.at([w.pi, w.coding, w.p3, w.deployFix]));
+			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
+			await w.page.server.host.root(
+				async (ctx) =>
+					(await ctx.get(TranscriptAnswer, { session: w.deployFix })).answer({ text: "A finished answer." }, ctx),
+				context,
+			);
+			await browser.wait(`document.querySelector("[data-coding-session] [data-transcript-quote]") !== null`);
+			await browser.click("[data-coding-session] [data-transcript-quote]");
+			await browser.wait(
+				`document.querySelector("[data-coding-session] [data-message]")?.textContent.includes("> A finished answer.")`,
+			);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("gives a reader who may not write no composer and no Quote (desktop)", async () => {
+		const w = await codingWorld(DESKTOP, "light", "guest", [ANSWER]);
+		try {
+			const { browser } = w.page;
+			await w.page.open(w.at([w.pi, w.coding, w.p3, w.deployFix]));
+			await browser.wait(`document.querySelector("[data-coding-session-header]") !== null`);
+			await w.page.server.host.root(
+				async (ctx) =>
+					(await ctx.get(TranscriptAnswer, { session: w.deployFix })).answer({ text: "A finished answer." }, ctx),
+				context,
+			);
+			await browser.wait(`document.querySelector("[data-coding-session] [data-transcript-answer]") !== null`);
+			assert.equal(
+				await browser.evaluate(`document.querySelector("[data-coding-session] [data-composer]") === null`),
+				true,
+			);
+			assert.equal(
+				await browser.evaluate(`document.querySelector("[data-coding-session] [data-transcript-quote]") === null`),
+				true,
+			);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	// Astra, rebase delta: the frame mounted a contributed composer for a reader without Send.
+	it("mounts no composer of any kind without Send, a contributed one included (desktop)", async () => {
+		for (const role of ["guest", "owner"] as const) {
+			const w = await codingWorld(DESKTOP, "light", role, [ANSWER, COMPOSER]);
+			try {
+				const { browser } = w.page;
+				await w.page.open(w.at([w.pi, w.coding, w.p3, w.deployFix]));
+				await w.page.server.host.root(
+					async (ctx) =>
+						(await ctx.get(TranscriptAnswer, { session: w.deployFix })).answer(
+							{ text: "A finished answer." },
+							ctx,
+						),
+					context,
+				);
+				await browser.wait(`document.querySelector("[data-coding-session] [data-transcript-answer]") !== null`);
+				if (role === "owner") await browser.wait(`document.querySelector("[data-test-composer]") !== null`);
+				else assert.equal(await browser.evaluate(`document.querySelector("[data-test-composer]") === null`), true);
+				assert.deepEqual(browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		}
+	});
+});

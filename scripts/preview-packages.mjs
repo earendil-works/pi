@@ -7,7 +7,7 @@
 //   publish     Upload the packed tarballs and move refs (main, pr-1234), or release a tag (v1.2.3) and move `latest`.
 //               Runs in the trusted workflow_run job and authenticates with the job's GitHub OIDC token
 //               (`permissions: id-token: write`). A release keeps the packages for good under the tag.
-//   delete-ref  Remove a ref, e.g. pr-1234 when the PR closes.
+//   delete-ref  Remove a ref, e.g. pr-1234 when the PR's branch is deleted.
 
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";

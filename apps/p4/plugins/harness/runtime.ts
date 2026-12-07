@@ -20,6 +20,7 @@ import {
 	type Context,
 	conversationId,
 	forbidden,
+	inputDraft,
 	invalid,
 	type P4Principal,
 	type RegistryValue,
@@ -54,6 +55,8 @@ import { AgentParts, type Plugins } from "./agent-parts.ts";
 import { sessionCodemode, workerSandbox } from "./codemode.ts";
 import { effectsOf } from "./effects.ts";
 import { messages } from "./messages.ts";
+import { harnessPlugin } from "./plugin.ts";
+import { SENDERS } from "./senders.ts";
 import { type OpenSession, openSession } from "./session.ts";
 import { ConversationSettings } from "./settings.ts";
 import { Wakeups } from "./wakeups.ts";
@@ -71,8 +74,11 @@ const ENDED = new Error("harness: the session's work ended");
 /** What a withdrawn holding leaves the session object: no things (the same map each time). */
 const NO_THINGS: Holding["things"] = new Map();
 
-/** The owner name of Durable's tables and documents in the session's store. */
-const STORAGE_OWNER = "harness";
+/**
+ * The owner name of Durable's tables and documents in the session's store: the first part of their SQL names, beside
+ * every object's contract name there, so the plugin's name prefixes it.
+ */
+const STORAGE_OWNER = harnessPlugin.id("durable");
 
 /** The open harness: Durable, what the agent holds applied, its session object and its settings. */
 type Opened = {
@@ -87,7 +93,7 @@ type Opened = {
 /** Why an ending worker's harness opens nothing. */
 const ENDING = new Error("harness: the worker is ending");
 
-/** The harness object's setup (`contribute(host, "harness.runtime", harnessRuntime)`). */
+/** The harness object's setup (`contribute(host, harnessPlugin.id("runtime"), harnessRuntime)`). */
 export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	const runtime = self.registry(WorkerRuntime);
 	const parts = self.registry(ThingHarnessParts);
@@ -103,7 +109,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	 */
 	const changes = self.writable(0);
 	const changed = (): void => changes.set(changes.value + 1);
-	const deadline = self.writable<Deadline>({ at: undefined });
+	const deadline = self.writable<Deadline>({ wakeAt: undefined });
 	const wakeups = new Wakeups(active, deadline, () => opened.value.durable.resume());
 	/** Whether the session's work ended (archived or removed): its Durable closes and the worker stops, sends refused. */
 	const ended = self.derive([settings], ([now]) => now?.ended === true);
@@ -231,7 +237,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	};
 	self.contribute(
 		WorkerBusy,
-		self.derive([active, deadline], ([now, { at }]) => (now || at !== undefined ? 1 : 0)),
+		self.derive([active, deadline], ([now, { wakeAt }]) => (now || wakeAt !== undefined ? 1 : 0)),
 	);
 	self.on(holding, apply);
 	self.on(parts, apply);
@@ -266,7 +272,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 		},
 		deadline,
 		location: (conversation, context) => opened.value.settings.location(conversationId(conversation), context),
-		submit: async (conversation, { text, requestId }, context) => {
+		submit: async (conversation, { text, requestId, author }, context) => {
 			await ready(context);
 			refuseEnded();
 			const { durable } = opened.value;
@@ -278,7 +284,7 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 			// Again at the write: the work may have ended (its Durable closing) while the conversation was looked up; a
 			// send submitted before the end is frozen with the rest of the work.
 			refuseEnded();
-			return (await target.submit({ type: "input", content: text, requestId }, context)).id;
+			return (await target.submit({ ...inputDraft(author, text), requestId }, context)).id;
 		},
 	};
 	self.contribute(SessionHarness, harness);
@@ -299,8 +305,9 @@ type Sources = {
 
 /**
  * Durable on the session's store, paused, with the harness's own extensions and the always-installed ones installed
- * (code mode, the `HarnessPlugins` ones, image fitting), and the root conversation made. Its base context is the
- * background one (aborted with the opening), carrying the worker's host for `chord()`: every task phase inherits it.
+ * (code mode, the senders section, the `HarnessPlugins` ones, image fitting), and the root conversation made. Its base
+ * context is the background one (aborted with the opening), carrying the worker's host for `chord()`: every task phase
+ * inherits it.
  */
 async function open(runtime: WorkerRuntime, sources: Sources, opening: Context): Promise<Opened> {
 	// Chord gives every opener's context a signal (aborted when the object closes).
@@ -348,7 +355,8 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 			session.release();
 			cancel();
 		};
-		const own = { before: [codemode], after: [createFitImagesExtension(runtime.images)] };
+		// Code mode first, so its section leads the prompt; the senders section right after it, before every part's.
+		const own = { before: [codemode, SENDERS], after: [createFitImagesExtension(runtime.images)] };
 		parts = new AgentParts(
 			registry,
 			session.session,

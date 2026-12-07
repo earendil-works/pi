@@ -7,19 +7,21 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type Reference } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type Reference, type WorkspaceId } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
 import type { CleanupSource, Source } from "../contract.ts";
+import { NO_PARENT } from "../tables.ts";
 import { Board } from "./kinds.ts";
 import { signOutsStub, type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
-const share: CleanupSource = { kind: "thing", thing: "share" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
+const share: CleanupSource = { kind: "thing", thing: ids.thing("share") };
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
-let pi: string;
+let pi: WorkspaceId;
 let ended: string[];
 
 beforeEach(async () => {
@@ -27,7 +29,7 @@ beforeEach(async () => {
 	ended = stub.ended;
 	w = await world(context, [stub.plugin]);
 	store = await w.host.get(ThingsStore, {}, context);
-	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 });
 
 afterEach(() => w.close(context));
@@ -88,7 +90,7 @@ describe("the cleanup of a source", () => {
 		);
 		assert.ok(!ended.includes(held));
 		await eventually(
-			() => w.runs("things.sign-out"),
+			() => w.runs("p4.things.sign-out"),
 			(count) => count === 0,
 		);
 	});
@@ -118,7 +120,7 @@ describe("the cleanup of a source", () => {
 
 	it("keeps a person someone else gave something: put in, a member of another group, or a tick", async () => {
 		const team = await store.makeWorkspace(
-			{ kind: "things.plain", workspace: pi, name: "Team", input: {}, by: BY },
+			{ kind: ids.kind("p4.things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
 			context,
 		);
 		const thing = await store.make({ kind: Board.name, name: "x", workspace: pi, input: {}, by: BY }, context);
@@ -150,16 +152,16 @@ describe("the cleanup of a source", () => {
 
 	it("takes back no act by hand: a cleanup's source is an automated one by its type", () => {
 		// @ts-expect-error A person's acts are `manual`, no source's: no cleanup reaches them.
-		void (() => store.deleteEverythingFrom({ source: { kind: "person", person: "wife" } }, context));
+		void (() => store.deleteEverythingFrom({ source: { kind: "person", person: ids.person("wife") } }, context));
 		// @ts-expect-error Neither does an agent's (a setup agent manages people for the workspace's people).
-		void (() => store.deleteEverythingFrom({ source: { kind: "agent", session: "s" } }, context));
+		void (() => store.deleteEverythingFrom({ source: { kind: "agent", session: ids.session("s") } }, context));
 		// @ts-expect-error Nor `manual` itself.
 		void (() => store.deleteEverythingFrom({ source: { kind: "manual" } }, context));
 	});
 
 	it("never takes the machine owner's person", async () => {
 		const owner = await store.machineOwner({}, context);
-		await store.deleteEverythingFrom({ source: { kind: "plugin", plugin: "@earendil-works/p4-things" } }, context);
+		await store.deleteEverythingFrom({ source: { kind: "plugin", plugin: ids.plugin("p4.things") } }, context);
 		assert.deepEqual(await store.machineOwner({}, context), owner);
 	});
 });

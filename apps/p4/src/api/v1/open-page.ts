@@ -19,8 +19,8 @@ export type OpenPageOptions = {
 	/** Built-in plugins left out, as `testServer` takes them: the chrome, for a test plugin with its own page root. */
 	readonly leaveOut?: readonly string[];
 	/**
-	 * Whom the page is signed in as: a person, or what makes one on the started server (a person of its store, put in
-	 * where the test needs them) before the page signs in.
+	 * Whom the page is signed in as: a person, or what makes one on the started server before the page signs in
+	 * (`owner`, or a function calling `person` to put them in where the test needs them).
 	 */
 	readonly as: PagePerson | ((server: TestServer, context: Context) => Promise<PagePerson>);
 	readonly viewport: Viewport;
@@ -47,11 +47,18 @@ export async function openPage(options: OpenPageOptions, context: Context): Prom
 	const server = await testServer({ plugins: options.plugins, leaveOut: options.leaveOut }, context);
 	let browser: Browser | undefined;
 	try {
-		const { id, name } = typeof options.as === "function" ? await options.as(server, context) : options.as;
+		const { person, name } = typeof options.as === "function" ? await options.as(server, context) : options.as;
 		const issued = await server.host.root(
 			async (ctx) =>
 				(await ctx.get(SignIns, {})).issue(
-					{ person: { id, name }, provider: "test", subject: id, label: "browser test", kind: "browser" },
+					{
+						person,
+						name,
+						provider: "test",
+						subject: person,
+						label: "browser test",
+						kind: "browser",
+					},
 					ctx,
 				),
 			context,
@@ -69,7 +76,7 @@ export async function openPage(options: OpenPageOptions, context: Context): Prom
 		return {
 			server,
 			browser: opened,
-			as: { kind: "person", id, name },
+			as: { kind: "person", person, name },
 			origin,
 			open: (path) => opened.open(`${origin}${path}`),
 			close: async (ctx) => {

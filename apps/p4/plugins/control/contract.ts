@@ -1,31 +1,34 @@
-// The owner's live view of plugins and Apply (`control.plugins`, target §21): what every plugin is, what is changed,
-// what fails now on each host that runs, the last apply as the base recorded it (history), and `apply()`. Data only,
-// promised through `/v1`: the chrome's Plugins chip and Super Admin's Plugins tab hold it, and read a plugin's state
-// with `failingPlugins` and `pluginState`, so the one rule (failed wins over changed; a failure counts only while it is
-// a running host's current one) is written once.
+// The owner's live view of plugins and Apply (`p4.control.plugins`, target §21): what every plugin is,
+// what is changed, what fails now on each host that runs, the last apply as the base recorded it (history), and
+// `apply()`. Data only, promised through `/v1`: the chrome's Plugins chip and Super Admin's Plugins tab hold it, and
+// read a plugin's state with `failingPlugins` and `pluginState`, so the one rule (failed wins over changed; a failure
+// counts only while it is a running host's current one) is written once.
 
 import {
 	arr,
 	bool,
+	EpochMs,
 	int,
 	lit,
 	method,
 	nul,
 	obj,
 	oneOf,
-	remote,
+	PluginPath,
 	Server,
+	SessionId,
 	type Static,
 	str,
 	union,
 	whileFollowed,
 } from "@earendil-works/p4/v1";
+import { controlPlugin } from "./plugin.ts";
 
 /**
  * One plugin's failure on one host: Chord's message as Chord formats it (`file:line:column: text` where located), a
  * line each.
  */
-export const FailedPlugin = obj({ plugin: str(), lines: arr(str()) });
+export const FailedPlugin = obj({ plugin: PluginPath, lines: arr(str()) });
 
 /** One plugin's failure on one host (see `FailedPlugin`). */
 export type FailedPlugin = Static<typeof FailedPlugin>;
@@ -65,7 +68,7 @@ export type BaseComparison = Static<typeof BaseComparison>;
  */
 export const ApplyRecord = obj({
 	seq: int(),
-	at: int(),
+	appliedAt: EpochMs,
 	steps: arr(obj({ name: str(), hosts: arr(AppliedHost) })),
 	stopped: union([nul(), obj({ step: str(), lines: arr(str()) })]),
 	restartNeeded: arr(str()),
@@ -82,7 +85,7 @@ export type ApplyRecord = Static<typeof ApplyRecord>;
 export const RunningHost = union([
 	obj({ kind: lit("server") }),
 	obj({ kind: lit("web") }),
-	obj({ kind: lit("session"), session: str() }),
+	obj({ kind: lit("session"), session: SessionId }),
 ]);
 
 /** A host that runs (see `RunningHost`). */
@@ -99,7 +102,7 @@ export const HostFailures = obj({ host: RunningHost, failed: arr(FailedPlugin) }
 export type HostFailures = Static<typeof HostFailures>;
 
 /** A plugin the last discovery found: its name, the real path of its root, its facet kinds (sorted). */
-export const PluginRow = obj({ plugin: str(), root: str(), facets: arr(str()) });
+export const PluginRow = obj({ plugin: PluginPath, root: str(), facets: arr(str()) });
 
 /** A plugin the last discovery found (see `PluginRow`). */
 export type PluginRow = Static<typeof PluginRow>;
@@ -111,7 +114,7 @@ export const ProblemRow = obj({ path: str(), root: str(), error: str() });
 export type ProblemRow = Static<typeof ProblemRow>;
 
 /** The plugins' marks: to rebuild, to install, whether to discover again, the base files that differ from what runs. */
-export const PluginMarks = obj({ dirty: arr(str()), install: arr(str()), set: bool(), base: arr(str()) });
+export const PluginMarks = obj({ dirty: arr(PluginPath), install: arr(PluginPath), set: bool(), base: arr(str()) });
 
 /** The plugins' marks (see `PluginMarks`). */
 export type PluginMarks = Static<typeof PluginMarks>;
@@ -122,7 +125,7 @@ export type PluginMarks = Static<typeof PluginMarks>;
  * current failures, `lastApply` the last apply as recorded (history: a host it names may have restarted since);
  * `apply()` runs the base's one apply path and answers its record's number, the record itself arriving as `lastApply`.
  */
-export const ControlPlugins = remote("control.plugins", {
+export const ControlPlugins = controlPlugin.remote("plugins", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
@@ -141,9 +144,12 @@ export const ControlPlugins = remote("control.plugins", {
 	},
 });
 
-/** The plugins failing now on some host that runs (`control.plugins`' `failures`); the last apply is not read. */
-export function failingPlugins(failures: readonly HostFailures[]): ReadonlySet<string> {
-	const failing = new Set<string>();
+/**
+ * The plugins failing now on some host that runs (`p4.control.plugins`' `failures`); the last apply is
+ * not read.
+ */
+export function failingPlugins(failures: readonly HostFailures[]): ReadonlySet<PluginPath> {
+	const failing = new Set<PluginPath>();
 	for (const { failed } of failures) for (const { plugin } of failed) failing.add(plugin);
 	return failing;
 }
@@ -160,7 +166,7 @@ export type PluginState =
  * `failingPlugins`), `changedSince` when it is also dirty (a failed build Chord keeps dirty is never shown as merely
  * changed); changed (`marks.dirty`); loaded.
  */
-export function pluginState(plugin: string, marks: PluginMarks, failing: ReadonlySet<string>): PluginState {
+export function pluginState(plugin: PluginPath, marks: PluginMarks, failing: ReadonlySet<PluginPath>): PluginState {
 	if (marks.install.includes(plugin)) return { kind: "needs_install" };
 	const dirty = marks.dirty.includes(plugin);
 	if (failing.has(plugin)) return { kind: "failed", changedSince: dirty };

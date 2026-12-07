@@ -1,5 +1,6 @@
 export {
 	DEFAULT_INPUT_SCHEMA_MAX_CHARS,
+	describeToolOutput,
 	type RenderDeclarationsOptions,
 	renderDeclarations,
 	renderToolOutputType,

@@ -71,6 +71,8 @@ export class Browser {
 	readonly #loaded = new Set<string>();
 	#loads = 0;
 	#next = 0;
+	/** The window's own bars around the page, measured at the start: `size` adds them to the viewport. */
+	#bars = { width: 0, height: 0 };
 	/** What the page logged, and its uncaught errors, in order. */
 	readonly console: string[] = [];
 	/** What the page logged as an error (`console.error`), and its uncaught errors, in order. */
@@ -145,6 +147,9 @@ export class Browser {
 			await browser.call("Page.enable");
 			await browser.call("Runtime.enable");
 			await browser.call("Page.setLifecycleEventsEnabled", { enabled: true });
+			browser.#bars = await browser.evaluate<{ width: number; height: number }>(
+				"({ width: outerWidth - innerWidth, height: outerHeight - innerHeight })",
+			);
 			return browser;
 		} catch (error) {
 			await stop(child);
@@ -186,8 +191,17 @@ export class Browser {
 		);
 	}
 
-	/** Sizes the page as `viewport` (a phone with touch emulated). */
+	/**
+	 * Sizes the page as `viewport` (a phone with touch emulated), in a window whose page area is at least the viewport:
+	 * the emulated viewport alone leaves the window at headless Chromium's 780x580, and a wheel turn outside the window's
+	 * real page area reaches the page as an event but scrolls nothing (one low on a desktop page did nothing).
+	 */
 	async size(viewport: Viewport): Promise<void> {
+		const { windowId } = (await this.call("Browser.getWindowForTarget")) as { readonly windowId: number };
+		await this.call("Browser.setWindowBounds", {
+			windowId,
+			bounds: { width: viewport.width + this.#bars.width, height: viewport.height + this.#bars.height },
+		});
 		await this.call("Emulation.setDeviceMetricsOverride", {
 			width: viewport.width,
 			height: viewport.height,

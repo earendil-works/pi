@@ -1,0 +1,43 @@
+/*
+ * The transcript's virtual list: a scroller filling its pane, its content a column (the transcript's reading width,
+ * centered), the spacers never chosen as scroll anchors, and "Jump to latest" over the lower edge. Elanor's tokens
+ * only.
+ */
+
+.list {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	min-block-size: 0;
+	flex: 1;
+}
+
+.scroller {
+	flex: 1;
+	min-block-size: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.content {
+	inline-size: 100%;
+	max-inline-size: var(--semantic-dimension-size-max-width-content-medium);
+	margin-inline: auto;
+	padding-inline: var(--semantic-dimension-space-padding-large);
+	box-sizing: border-box;
+}
+
+.spacer {
+	overflow-anchor: none;
+}
+
+.row {
+	padding-block: var(--semantic-dimension-space-gap-small);
+}
+
+.jump {
+	position: absolute;
+	inset-block-end: var(--semantic-dimension-space-padding-large);
+	inset-inline-start: 50%;
+	transform: translateX(-50%);
+}

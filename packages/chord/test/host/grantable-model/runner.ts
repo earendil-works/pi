@@ -601,13 +601,12 @@ export function watchState(held: Followed, check: (state: RefState) => void): vo
 /**
  * The grant on every state the reference reports: live, a grantable member is there exactly when `granted` has it and
  * a granted state member reads (slice 15 §1.4, §7 test 8: `granted` and the members change in one batch); loading or
- * failed (not denied), `granted` is the last live binding's, empty before the first and after a denial (§1.4: a
- * rebind, a replacement loading, a link drop keep it).
+ * failed (denied too, ERNDL-1536), `granted` is the last live binding's, empty before the first (§1.4: a rebind, a
+ * replacement loading, a link drop, a denial keep it).
  */
 export function grantInvariant(spec: Case, held: Held, state: RefState): void {
 	const granted = [...held.ref.granted].sort();
-	if (state.kind === "failed" && state.cause.kind === "denied") held.lastGranted = [];
-	if (state.kind === "loading" || (state.kind === "failed" && state.cause.kind !== "denied")) {
+	if (state.kind === "loading" || state.kind === "failed") {
 		if (granted.join() !== held.lastGranted.join())
 			held.violations.push(`${state.kind} with granted [${granted}], its last binding's [${held.lastGranted}]`);
 	}

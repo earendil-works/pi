@@ -8,16 +8,24 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { it } from "node:test";
 import {
+	type CallerKey,
 	type Context,
 	BACKGROUND_CONTEXT as context,
+	type GroupId,
+	type KindName,
 	NotesKind,
 	type Party,
+	type PersonId,
 	type Reference,
 	type Source,
+	type ThingId,
+	type ThingOrWorkspaceId,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import {
 	type Browser,
 	DESKTOP,
+	ids,
 	type OpenedPage,
 	openPage,
 	PHONE,
@@ -25,16 +33,19 @@ import {
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../contract.server.ts";
-import type { Item } from "../contract.ts";
+import { callerKeyOf, type Item } from "../contract.ts";
+import { NO_PARENT } from "../tables.ts";
 import type { Without } from "../workspace.ts";
 
 /** Who writes the world's rows. */
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 /** The probe a component test loads unless it names others. */
 const PROBE = ["test/plugins/things-probe"];
 
-/** Who a component test's page is signed in as: the owner, a member put into Team, or a guest of Team (by an invite). */
+/**
+ * Who a component test's page is signed in as: the owner, a member put into Team, or a guest of Team (by an invite).
+ */
 export type Role = "owner" | "member" | "guest";
 
 /** One hold the page sent: its contract and its params (as the frame carries them). */
@@ -54,34 +65,34 @@ export type StoreWrites = {
 	 */
 	thing(
 		name: string,
-		options?: { readonly kind?: string; readonly workspace?: string; readonly without?: Without },
-	): Promise<string>;
+		options?: { readonly kind?: KindName; readonly workspace?: WorkspaceId; readonly without?: Without },
+	): Promise<ThingId>;
 	/** Makes a person named `name`, put into `workspace`; answers their id. */
-	person(name: string, workspace?: string): Promise<string>;
+	person(name: string, workspace?: WorkspaceId): Promise<PersonId>;
 	/** Makes a group named `name` that owners manage, put into `workspace`; answers its id. */
-	group(name: string, workspace?: string): Promise<string>;
+	group(name: string, workspace?: WorkspaceId): Promise<GroupId>;
 	/** Makes a workspace of `kind` (a plain one by default) named `name` right below `parent`; answers its id. */
-	workspace(name: string, parent: string, kind?: string): Promise<string>;
+	workspace(name: string, parent: WorkspaceId, kind?: KindName): Promise<WorkspaceId>;
 	/** Puts `party` into `workspace`. */
-	putIn(party: Party, workspace: string): Promise<void>;
+	putIn(party: Party, workspace: WorkspaceId): Promise<void>;
 	/** Takes `party` out of `workspace`. */
-	takeOut(party: Party, workspace: string): Promise<void>;
+	takeOut(party: Party, workspace: WorkspaceId): Promise<void>;
 	/** Hides `item` in `workspace`: its switch there turned off. */
-	hide(item: Item, workspace?: string): Promise<void>;
+	hide(item: Item, workspace?: WorkspaceId): Promise<void>;
 	/** Gives `party` tick `tick` on `thing` in `workspace`, or withholds it with `gives` false. */
 	tick(
-		thing: string,
+		thing: ThingOrWorkspaceId,
 		tick: string,
-		options?: { readonly party?: Party; readonly workspace?: string; readonly gives?: boolean },
+		options?: { readonly party?: Party; readonly workspace?: WorkspaceId; readonly gives?: boolean },
 	): Promise<void>;
 	/** Renames `target`, a thing or a workspace. */
-	rename(target: string, name: string): Promise<void>;
+	rename(target: ThingOrWorkspaceId, name: string): Promise<void>;
 };
 
 /** The writes on `page`'s server: `workspace` where a write names none, `party` where a tick names none. */
 export function storeWrites(
 	page: OpenedPage,
-	defaults: { readonly workspace: string; readonly party: Party },
+	defaults: { readonly workspace: WorkspaceId; readonly party: Party },
 ): StoreWrites {
 	const store: StoreWrites["store"] = (write) =>
 		page.server.host.root(async (ctx) => write(await ctx.get(ThingsStore, {}), ctx), context);
@@ -102,7 +113,7 @@ export function storeWrites(
 				await s.putParty({ workspace, party: { kind: "group", group }, source: BY }, ctx);
 				return group;
 			}),
-		workspace: (name, parent, kind = "things.plain") =>
+		workspace: (name, parent, kind = ids.kind("p4.things.plain")) =>
 			store((s, ctx) => s.makeWorkspace({ kind, workspace: parent, name, input: {}, by: BY }, ctx)),
 		putIn: async (who, workspace) => {
 			await store((s, ctx) => s.putParty({ workspace, party: who, source: BY }, ctx));
@@ -126,13 +137,13 @@ export function storeWrites(
 export type PageWorld = StoreWrites & {
 	readonly page: OpenedPage;
 	/** Team, the workspace the person is in. */
-	readonly team: string;
+	readonly team: WorkspaceId;
 	/** Pi, the root. */
-	readonly pi: string;
+	readonly pi: WorkspaceId;
 	/** The page's person as a party. */
 	readonly party: Party;
-	/** The page's caller key (`callerKey`). */
-	readonly caller: string;
+	/** The page's caller key. */
+	readonly callerKey: CallerKey;
 	/** Waits until `selector` matches, then whether `expression` holds is the caller's to check. */
 	shows(selector: string): Promise<void>;
 	/** Whether `selector` matches nothing. */
@@ -163,21 +174,21 @@ export async function pageWorld(
 		readonly plugins?: readonly string[];
 	} = {},
 ): Promise<PageWorld> {
-	let team = "";
-	let pi = "";
+	let team = ids.workspace("");
+	let pi = ids.workspace("");
 	let party: Party = { kind: "everyone" };
 	const page = await openPage(
 		{
 			plugins: options.plugins ?? PROBE,
-			leaveOut: ["chrome"],
+			leaveOut: ["chrome", "home"],
 			viewport: options.viewport ?? DESKTOP,
 			colorScheme: options.colorScheme,
 			as: (server, ctx) =>
 				server.host.root(async (rctx) => {
 					const store = await rctx.get(ThingsStore, {});
-					pi = (await store.workspaces.children.page({ parent: "" }, 1, ctx)).items[0]!.workspace;
+					pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
 					team = await store.makeWorkspace(
-						{ kind: "things.plain", workspace: pi, name: "Team", input: {}, by: BY },
+						{ kind: ids.kind("p4.things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
 						ctx,
 					);
 					const name = options.name ?? "Anna";
@@ -192,7 +203,7 @@ export async function pageWorld(
 							},
 							ctx,
 						);
-					return { kind: "person", id, name } as const;
+					return { kind: "person", person: id, name } as const;
 				}, ctx),
 		},
 		context,
@@ -203,7 +214,7 @@ export async function pageWorld(
 		team,
 		pi,
 		party,
-		caller: `person:${page.as.id}`,
+		callerKey: callerKeyOf({ kind: "person", person: page.as.person }),
 		recordFrames: () => recordFrames(page),
 		holds: () => sentHolds(page),
 		shows: (selector) => page.browser.wait(`document.querySelector(${JSON.stringify(selector)}) !== null`),
@@ -220,10 +231,10 @@ export async function pageWorld(
 async function personAs(
 	store: Reference<typeof ThingsStore>,
 	role: Role,
-	team: string,
+	team: WorkspaceId,
 	name: string,
 	ctx: Context,
-): Promise<string> {
+): Promise<PersonId> {
 	switch (role) {
 		case "owner":
 			return (await store.machineOwner({}, ctx)).person;
@@ -235,10 +246,10 @@ async function personAs(
 		case "guest": {
 			const owner = (await store.machineOwner({}, ctx)).person;
 			const link = await store.createInvite(
-				{ workspace: team, name, role: "guest", by: { kind: "person", person: owner } },
+				{ workspace: team, role: "guest", by: { kind: "person", person: owner } },
 				ctx,
 			);
-			const redeemed = await store.redeemInvite({ link }, ctx);
+			const redeemed = await store.redeemInvite({ link, name }, ctx);
 			if (redeemed.kind !== "made") throw new Error(`a guest invite redeemed as ${redeemed.kind}`);
 			return redeemed.person;
 		}
@@ -257,13 +268,14 @@ export async function recordFrames(page: Paged): Promise<void> {
 }
 
 /**
- * One frame the page's links sent: a hold (its id, contract and params), a release (its hold's id), a call (its id), or
- * another kind.
+ * One frame the page's links sent: a hold (its id, contract and params), a release (its hold's id), a call (its id), a
+ * follow (its hold's id), or another kind.
  */
 export type SentFrame =
 	| { readonly kind: "hold"; readonly id: number; readonly contract: string; readonly params: string }
 	| { readonly kind: "release"; readonly id: number }
 	| { readonly kind: "call"; readonly id: number }
+	| { readonly kind: "follow"; readonly id: number }
 	| { readonly kind: "other" };
 
 /** The frames `page` sent since `recordFrames` (those the gate let go), in order. */
@@ -330,26 +342,29 @@ window.releaseGate = (count) => {
 
 /**
  * Chord's binary link codec (`packages/chord/src/link/binary.ts`), as far as counting needs it: a frame's first byte
- * is its kind (its index in `KINDS`: hold 1, release 2, call 3) with flags in its three high bits (an origin, a trace,
- * old work), and the next field of a hold, a release and a call is an id (the hold's; the call's), an unsigned LEB128
- * varint. A hold goes on with its contract's name (a length-prefixed string), its version (a varint), its fingerprint
- * (`FINGERPRINT` bytes) and its params (a part: its length doubled, plus one when deflated, then its text).
+ * is its kind (its index in `KINDS`: hold 1, release 2, call 3, follow 19) with flags in its three high bits (an
+ * origin, a trace, old work), and the next field of a hold, a release, a call and a follow is an id (the hold's; the
+ * call's), an unsigned LEB128 varint. A hold goes on with its contract's name (a length-prefixed string), its version
+ * (a varint), its fingerprint (`FINGERPRINT` bytes) and its params (a part: its length doubled, plus one when
+ * deflated, then its text).
  */
 const KIND_BITS = 0x1f;
 const HOLD = 1;
 const RELEASE = 2;
 const CALL = 3;
+const FOLLOW = 19;
 const FINGERPRINT = 8;
 
 /**
- * One frame read: a release's and a call's id; a hold's id, its contract's name and its params as JSON, read field by
- * field (any byte of an id, a version or a fingerprint may look like text).
+ * One frame read: a release's, a call's and a follow's id; a hold's id, its contract's name and its params as JSON,
+ * read field by field (any byte of an id, a version or a fingerprint may look like text).
  */
 function frameOf(bytes: Uint8Array): SentFrame {
 	const kind = (bytes[0] ?? 0) & KIND_BITS;
 	const [id, afterId] = varint(bytes, 1);
 	if (kind === RELEASE) return { kind: "release", id };
 	if (kind === CALL) return { kind: "call", id };
+	if (kind === FOLLOW) return { kind: "follow", id };
 	if (kind !== HOLD) return { kind: "other" };
 	const [nameLength, nameAt] = varint(bytes, afterId);
 	const [, afterVersion] = varint(bytes, nameAt + nameLength);
@@ -388,7 +403,7 @@ export const LOOKS: readonly Look[] = [
 ];
 
 /**
- * The test matrix of a component (testing.md, "Every case"): `check` on a world of its own for each role (owner,
+ * The test matrix of a component (testing.md, "UI tests"): `check` on a world of its own for each role (owner,
  * member, guest) at each width, light and dark, one `it` each; every case ends with a screenshot (`SHOTS`) and with
  * nothing logged as an error by the page or reported by the server.
  */

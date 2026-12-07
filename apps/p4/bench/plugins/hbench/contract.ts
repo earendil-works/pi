@@ -1,7 +1,8 @@
 // The harness bench's contract (`bench/harness.ts`): a session's worker running the harness with a model provider whose
 // provider is pi-ai's real Anthropic provider pointed at the bench's HTTPS stub, driven by the bench's commands.
 
-import { arr, method, num, obj, remote, Session, str } from "@earendil-works/p4/v1";
+import { arr, method, num, obj, Session, SessionId, str } from "@earendil-works/p4/v1";
+import { hbenchPlugin } from "./plugin.ts";
 
 /** What a worker's V8 holds, in bytes (`process.memoryUsage()`, `v8.getHeapStatistics()`). */
 export const HeapUse = obj({
@@ -19,10 +20,10 @@ export const HeapUse = obj({
 export const ImageSize = obj({ width: num(), height: num() });
 
 /** The bench on a session's worker. */
-export const HBench = remote("hbench.bench", {
+export const HBench = hbenchPlugin.remote("bench", {
 	version: 1,
-	params: { session: str() },
-	hostAddress: ({ session }) => Session({ id: session }),
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
 	state: { pid: num() },
 	methods: {
 		/** Resolves once the harness resumed the session's work (its scheduling runs). */

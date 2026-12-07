@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	describeToolOutput,
 	renderDeclarations,
 	renderToolSample,
 	renderToolSignature,
@@ -244,6 +245,34 @@ describe("resolveSchemaRef", () => {
 		expect(resolveSchemaRef("other.json#/$defs/item", root)).toBeUndefined();
 		expect(resolveSchemaRef("#/$defs/missing", root)).toBeUndefined();
 		expect(resolveSchemaRef("#/$defs/%E0%A4%A", root)).toBeUndefined();
+	});
+});
+
+describe("describeToolOutput", () => {
+	it("names nothing for a string, an object's fields one level deep with const values, and union variants' fields", () => {
+		expect(describeToolOutput("t", { type: "string" })).toBeUndefined();
+		const result = {
+			type: "object",
+			properties: {
+				kind: { const: "page" },
+				items: { type: "array" },
+				meta: { type: "object", properties: { next: { type: "string" } }, required: ["next"] },
+			},
+			required: ["kind", "items"],
+		};
+		expect(describeToolOutput("t", result)).toBe('`{ kind: "page", items, meta?: { next } }`');
+		const union = { anyOf: [{ $ref: "#/$defs/Ok" }, { type: "object", properties: { error: { type: "string" } } }] };
+		const withDefs = { ...union, $defs: { Ok: { type: "object", properties: { value: {} }, required: ["value"] } } };
+		expect(describeToolOutput("t", withDefs)).toBe("`{ value } | { error? }`");
+	});
+
+	it("renders a short type whole and points to api() for a long one (#11501)", () => {
+		expect(describeToolOutput("count", { type: "number" })).toBe("`number`");
+		const entries = {
+			type: "array",
+			items: { type: "object", properties: { id: { type: "string", description: "Id" } } },
+		};
+		expect(describeToolOutput("entries", entries)).toBe('a value; `await api("entries")` shows its type');
 	});
 });
 

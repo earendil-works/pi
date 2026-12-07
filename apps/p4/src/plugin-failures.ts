@@ -1,15 +1,15 @@
-// What `control.plugins` shows as `failures`: one entry per host that runs (the base's server, its page, each session's
+// What `ControlPlugins` shows as `failures`: one entry per host that runs (the base's server, its page, each session's
 // worker, told apart by a tagged identity, so a session named `server` is a session), holding exactly what that host
 // last reported. Every report a host makes is its complete list of the plugins failing there against the set it was
 // told to run: a start's (the server's load, the page's first set of web scripts, a worker's `ready`), each step's of
 // an apply (the server's reload, the page's publication, a worker's reload, or a worker's skip when it already runs the
 // set, which reports nothing failing), so the latest report replaces the entry and nothing else edits it. A plugin no
 // longer in the set is in no later report; a host started after a step keeps its own start's report. A worker's exit
-// removes its entry. Each worker report carries the number of the worker that made it (the server's clock at its
-// start: a session's next worker has a higher one), and reports of two workers of a session may arrive in any order (a
-// wrap's channels): the entry keeps the highest number seen, a report of a lower one (a late report of a worker that
-// crashed or was replaced, its `ready` included) is dropped, and the exit of the current number removes the entry and
-// the number with it. A dead worker's late `ready` after its successor also exited is shown again, but its own late
+// removes its entry. Each worker report carries the number of the worker that made it (the server's clock at its start:
+// a session's next worker has a higher one), and reports of two workers of a session may arrive in any order (a wrap's
+// channels): the entry keeps the highest number seen, a report of a lower one (a late report of a worker that crashed
+// or was replaced, its `ready` included) is dropped, and the exit of the current number removes the entry and the
+// number with it. A dead worker's late `ready` after its successor also exited is shown again, but its own late
 // `exited` follows it (one worker's reports keep their order) and removes it: nothing stays behind. The list is
 // published only when it changed: a host came or went, an entry moved, or its list changed (compared plugin by plugin,
 // line by line); a session's next worker with its predecessor's list, its entry last already, only raises the number
@@ -18,6 +18,7 @@
 
 import type { FailedPlugin, HostFailures, LoadReport, RunningHost } from "@earendil-works/p4/v1";
 import type { WorkerIncarnation, WorkerPluginsReport } from "@earendil-works/p4/v1/server";
+import type { SessionId } from "./api/v1/ids.ts";
 import { failedPlugins } from "./failure-lines.ts";
 import { FollowedValue } from "./followed-value.ts";
 
@@ -35,7 +36,9 @@ export class PluginFailures {
 	readonly #base = new Map<BaseHost, HostFailures>();
 	/** The sessions' workers by session id, in the order they started. */
 	readonly #sessions = new Map<string, SessionEntry>();
-	/** What `control.plugins` follows: the entries as one list (the server, the page, then each worker). */
+	/**
+	 * What `ControlPlugins` follows: the entries as one list (the server, the page, then each worker).
+	 */
 	readonly followed = new FollowedValue<HostFailures[]>([]);
 
 	/** The server's load report: the plugins it left out. */
@@ -58,16 +61,16 @@ export class PluginFailures {
 	}
 
 	/** A runner's report of session `session`'s worker. */
-	worker(session: string, report: WorkerPluginsReport): void {
+	worker(session: SessionId, report: WorkerPluginsReport): void {
 		const entry = this.#sessions.get(session);
 		switch (report.kind) {
 			case "ready": {
 				// Older than the current worker: a late `ready` of one replaced.
 				if (entry !== undefined && report.incarnation < entry.incarnation) return;
 				const failed = failedPlugins(report.report.failed);
-				// The next worker of a session whose entry is still shown (its predecessor's exit not yet arrived), with the
-				// same list, and that entry last already: only the kept number rises, so the predecessor's exit is dropped.
-				// The published list is the entries now, so its last item tells the entry's place.
+				// The next worker of a session whose entry is still shown (its predecessor's exit not yet arrived), with
+				// the same list, and that entry last already: only the kept number rises, so the predecessor's exit is
+				// dropped. The published list is the entries now, so its last item tells the entry's place.
 				if (
 					entry !== undefined &&
 					sameFailures(entry.shown.failed, failed) &&

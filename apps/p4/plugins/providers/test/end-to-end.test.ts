@@ -7,7 +7,17 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { setTimeout as deadline } from "node:timers/promises";
-import { type Context, BACKGROUND_CONTEXT as context, defineFacet, until, withCancel } from "@earendil-works/p4/v1";
+import {
+	type Context,
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	MAIN_CONVERSATION,
+	type ModelId,
+	type ProviderId,
+	until,
+	type WorkspaceId,
+	withCancel,
+} from "@earendil-works/p4/v1";
 import { ModelDefinitions } from "@earendil-works/p4/v1/server";
 import { testModelProvider } from "@earendil-works/p4/v1/testing";
 import {
@@ -23,7 +33,9 @@ import { FAUX_MODELS, FauxModelProvider } from "../../../src/api/v1/faux-model-p
 import fauxServer from "../../../src/api/v1/faux-model-provider/server.ts";
 import { scripted } from "../../../src/api/v1/faux-model-provider/worker.ts";
 import { within } from "../../../test/until.ts";
+import { SENDER } from "../../harness/test/world.ts";
 import { ModelProviderV1 } from "../contract.ts";
+import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 import { type WorkerWorld, workerWorld } from "./worker-world.ts";
 
@@ -31,7 +43,7 @@ let s: ProvidersServer;
 let worker: WorkerWorld | undefined;
 
 beforeEach(async () => {
-	s = await providersServer([], [{ name: "p4-test-model-provider", facet: fauxServer }]);
+	s = await providersServer([], [{ name: "p4.test-model-provider", facet: fauxServer }]);
 });
 
 afterEach(async () => {
@@ -41,7 +53,12 @@ afterEach(async () => {
 });
 
 /** Holds model provider `thing` of the test kind on `w` as the session's worker, live. */
-async function held(w: WorkerWorld, workspace: string, thing: string, holdContext: Context): Promise<HeldThing> {
+async function held(
+	w: WorkerWorld,
+	workspace: WorkspaceId,
+	thing: ProviderId,
+	holdContext: Context,
+): Promise<HeldThing> {
 	const ref = w.host.hold(FauxModelProvider.contract, { workspace, thing }, holdContext);
 	await until(ref.state, (state) => state.kind === "live", within("the model provider's hold", context));
 	return {
@@ -49,14 +66,14 @@ async function held(w: WorkerWorld, workspace: string, thing: string, holdContex
 		workspace,
 		depth: 0,
 		kind: FauxModelProvider.name,
-		implements: "providers.model-provider",
+		implements: ModelProviderV1.name,
 		ref: ref as unknown as HeldThing["ref"],
 		granted: ref.granted,
 	};
 }
 
 /** The interface part's slot: where the sessions plugin's holding lists the model providers for this plugin's part. */
-const PROVIDERS_SLOT = interfaceSlot(ModelProviderV1.name, "@earendil-works/p4-providers");
+const PROVIDERS_SLOT = interfaceSlot(ModelProviderV1.name, "p4.providers");
 
 /** A holding's lists of `things` (model providers of the test kind): under their kind, and at the interface part's slot. */
 const listed = (things: readonly HeldThing[]) =>
@@ -66,7 +83,7 @@ const listed = (things: readonly HeldThing[]) =>
 	]);
 
 /** Settings choosing `model` of `provider`. */
-const choosing = (provider: string, model: string): SessionSettings => ({
+const choosing = (provider: ProviderId, model: ModelId): SessionSettings => ({
 	model: { provider, model, thinking: "off" },
 	location: null,
 	conversations: new Map(),
@@ -75,7 +92,7 @@ const choosing = (provider: string, model: string): SessionSettings => ({
 
 /** Submits `text` to the main conversation and waits for it to settle: its status. */
 async function submitted(harness: OpenHarness, text: string, requestId: string): Promise<string> {
-	const id = await harness.submit(undefined, { text, requestId }, context);
+	const id = await harness.submit(undefined, { text, requestId, author: SENDER }, context);
 	return (await (await harness.durable.submission(id, context))!.wait(within(`the answer to ${text}`, context)))
 		.status;
 }
@@ -91,7 +108,7 @@ describe("the providers on the real harness", () => {
 			workspace: session,
 			things: listed([await held(worker, session, thing, holds)]),
 		});
-		worker.settle(choosing(thing, "faux-1"));
+		worker.settle(choosing(thing, own.model("faux-1")));
 		const harness = await worker.harness(context);
 		assert.equal(await submitted(harness, "hi", "r1"), "done");
 	});
@@ -105,13 +122,15 @@ describe("the providers on the real harness", () => {
 		const { context: holds } = withCancel(context);
 		const things = [await held(worker, session, one, holds), await held(worker, session, two, holds)];
 		worker.hold({ workspace: session, things: listed(things) });
-		worker.settle(choosing(one, "faux-1"));
+		worker.settle(choosing(one, own.model("faux-1")));
 		const harness = await worker.harness(context);
 		assert.equal(await submitted(harness, "first", "r1"), "done");
 		// Another model provider's model whose definition the worker doesn't hold yet: the next submit runs on it.
 		worker.settle({
-			...choosing(one, "faux-1"),
-			conversations: new Map([["1", { model: { provider: two, model: "faux-thinking", thinking: "low" } }]]),
+			...choosing(one, own.model("faux-1")),
+			conversations: new Map([
+				[MAIN_CONVERSATION, { model: { provider: two, model: own.model("faux-thinking"), thinking: "low" } }],
+			]),
 		});
 		assert.equal(await submitted(harness, "second", "r2"), "done");
 		const root = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
@@ -141,7 +160,7 @@ describe("the providers on the real harness", () => {
 			[],
 			[
 				{ name: "a-definitions", facet: definitions },
-				{ name: "p4-test-model-provider", facet: fauxServer },
+				{ name: "p4.test-model-provider", facet: fauxServer },
 			],
 		);
 		try {
@@ -154,12 +173,14 @@ describe("the providers on the real harness", () => {
 				workspace: session,
 				things: listed([await held(worker, session, thing, holds)]),
 			});
-			worker.settle(choosing(thing, "faux-1"));
+			worker.settle(choosing(thing, own.model("faux-1")));
 			const harness = await worker.harness(context);
 			assert.equal(await submitted(harness, "one", "r1"), "done");
 			worker.settle({
-				...choosing(thing, "faux-1"),
-				conversations: new Map([["1", { model: { provider: thing, model: "faux-thinking", thinking: "low" } }]]),
+				...choosing(thing, own.model("faux-1")),
+				conversations: new Map([
+					[MAIN_CONVERSATION, { model: { provider: thing, model: own.model("faux-thinking"), thinking: "low" } }],
+				]),
 			});
 			await began.promise;
 			const second = submitted(harness, "two", "r2");
@@ -184,7 +205,7 @@ describe("the providers on the real harness", () => {
 			workspace: session,
 			things: listed([await held(worker, session, thing, holds)]),
 		});
-		worker.settle(choosing(thing, "faux-1"));
+		worker.settle(choosing(thing, own.model("faux-1")));
 		const harness = await worker.harness(context);
 		assert.equal(await submitted(harness, "one", "r1"), "done");
 		let loads = 0;
@@ -196,7 +217,7 @@ describe("the providers on the real harness", () => {
 			},
 		};
 		await worker.reload(
-			"p4-test-model-provider",
+			"p4.test-model-provider",
 			defineFacet((_host, self) => {
 				thingHarness(self, FauxModelProvider);
 				self.contribute(ModelProviderCode, [next]);
@@ -233,7 +254,7 @@ describe("the providers on the real harness", () => {
 			[],
 			[
 				{ name: "a-definitions", facet: definitions },
-				{ name: "p4-test-model-provider", facet: fauxServer },
+				{ name: "p4.test-model-provider", facet: fauxServer },
 			],
 		);
 		try {
@@ -246,14 +267,14 @@ describe("the providers on the real harness", () => {
 				workspace: session,
 				things: listed([await held(worker, session, thing, holds)]),
 			});
-			worker.settle(choosing(thing, "faux-1"));
+			worker.settle(choosing(thing, own.model("faux-1")));
 			const harness = await worker.harness(context);
 			assert.equal(await submitted(harness, "one", "r1"), "done");
 			// Another part of the faux kind whose readiness the next submit waits for.
 			const other = Promise.withResolvers<void>();
 			const otherStarted = Promise.withResolvers<void>();
 			await worker.reload(
-				"p4-test-model-provider",
+				"p4.test-model-provider",
 				defineFacet((_host, self) => {
 					thingHarness(self, FauxModelProvider, () => ({
 						ready: async () => {
@@ -268,8 +289,10 @@ describe("the providers on the real harness", () => {
 			const second = submitted(harness, "two", "r2");
 			await otherStarted.promise;
 			worker.settle({
-				...choosing(thing, "faux-1"),
-				conversations: new Map([["1", { model: { provider: thing, model: "faux-thinking", thinking: "low" } }]]),
+				...choosing(thing, own.model("faux-1")),
+				conversations: new Map([
+					[MAIN_CONVERSATION, { model: { provider: thing, model: own.model("faux-thinking"), thinking: "low" } }],
+				]),
 			});
 			await began.promise;
 			other.resolve();

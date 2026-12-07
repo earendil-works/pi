@@ -1,0 +1,103 @@
+// The transcript's page tests' probe: a session worker's object that writes a conversation as Durable would (a fixture
+// of entries, a streaming answer through `pi.live`, a run going on, a queued input, inputs by their senders), so a page
+// test drives the real feed, rows and list without a model; and an entry kind of its own, drawn by its renderer.
+
+import {
+	arr,
+	bool,
+	EpochMs,
+	InputAuthor,
+	int,
+	method,
+	obj,
+	oneOf,
+	opt,
+	Session,
+	SessionId,
+	str,
+} from "@earendil-works/p4/v1";
+import { transcriptProbePlugin } from "./plugin.ts";
+
+/** A model provider whose one model answers only once its run is aborted (a run a test stops). */
+export const ProbeProvider = transcriptProbePlugin.thing("provider", {
+	version: 1,
+	makers: "plugin",
+	ticks: { use: { label: { namespace: transcriptProbePlugin.name, key: "use", params: [] }, for: "agents" } },
+	defaultTicks: { agents: ["use"] },
+});
+
+/** The probe's own entry kind: a note from someone, drawn by its renderer. */
+export const ProbeNote = transcriptProbePlugin.entry<{ from: string; text: string }>("note");
+
+/**
+ * What `seed` writes: `count` entries of the fixture's mix (messages, by `from` as input entries, else Durable's own
+ * `pi.user`; answers; tool calls with results).
+ */
+export const Seed = obj({
+	count: int({ min: 1 }),
+	images: opt(int({ min: 0 })),
+	callsPerTurn: opt(int({ min: 1 })),
+	from: opt(InputAuthor),
+});
+
+/**
+ * What `stream` writes: an answer of `text` arriving in `deltas` growing pieces through `pi.live`, then committed
+ * (unless `commit` is false); `thinking`, its thinking, arriving before the text in the same pieces; `startedAt`,
+ * its response's start, continues an answer streamed before; `every`, the milliseconds between deltas, paces them from the
+ * first (none: as fast as the commits go).
+ */
+export const Stream = obj({
+	text: str(),
+	thinking: opt(str()),
+	deltas: int({ min: 1 }),
+	commit: opt(bool()),
+	startedAt: opt(EpochMs),
+	every: opt(int({ min: 1 })),
+});
+
+/** The probe's object on a session's worker (anyone may hold it: a test's). */
+export const TranscriptProbe = transcriptProbePlugin.remote("writer", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	methods: {
+		seed: method(Seed),
+		stream: method(Stream),
+		/** Sets or clears a run going on (`pi.live.run`). */
+		busy: method(obj({ on: bool() })),
+		/**
+		 * Appends a message, with `images` screenshots before its text when given: an input entry by `from` (the sender
+		 * block first, as the harness places one), else Durable's own `pi.user`.
+		 */
+		say: method(obj({ text: str(), images: opt(int({ min: 1 })), from: opt(InputAuthor) })),
+		/** Submits `text` by `from` as a follow-up through Durable: queued while a run goes on (`busy`). */
+		queue: method(obj({ text: str(), from: InputAuthor })),
+		/**
+		 * Another plugin's message saying `text`, of a kind nothing draws (`probe.foreign`): appended with its model
+		 * message, or `queued` as a follow-up input placed as that kind.
+		 */
+		foreign: method(obj({ text: str(), queued: bool() })),
+		/** Appends an answer that failed (its stop reason `error`) with `error` as its message. */
+		failed: method(obj({ error: str() })),
+		/** Appends a probe note (the probe's own entry kind) and an entry of a kind nothing draws. */
+		note: method(obj({ from: str(), text: str() })),
+		/** Appends a tool call of `tool` with the argument `what` and, when `result` is given, its result. */
+		call: method(obj({ tool: str(), what: str(), result: opt(str()), isError: opt(bool()), code: opt(str()) })),
+		/**
+		 * Appends a call of `tool` with no result and publishes its slot (`pi.live.tools`) with `status` and `output`.
+		 */
+		slot: method(obj({ tool: str(), what: str(), status: str(), output: str() }), str()),
+		/** Appends a result of `tool` whose call no entry holds (as one whose call lies above a window). */
+		orphan: method(obj({ tool: str(), result: str() })),
+		/**
+		 * Appends a code mode call running `code` and its result listing the script's nested `calls` (each a tool's name,
+		 * its arguments' text and how it ended), as code mode's result details list them.
+		 */
+		script: method(
+			obj({ code: str(), calls: arr(obj({ name: str(), args: str(), status: oneOf("ok", "error", "cancelled") })) }),
+		),
+		/** Settles tool call `toolCall` (from `slot`): its result appended, the slot and the run gone. */
+		settle: method(obj({ toolCall: str(), result: str() })),
+	},
+});

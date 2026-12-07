@@ -3,9 +3,10 @@
 // as `FromLabel` names one (a workspace off the reader's paths is denied, and the line says so in fixed words, also
 // while the hold loads), and the join of such a list's rows by id (one entry per group or person).
 
+import type { PluginName } from "@earendil-works/p4/v1";
 import { useMessages, useMessageText, useRegistry, useWatch } from "@earendil-works/p4/v1/web";
 import type { ManagedBy, Source } from "./contract.ts";
-import { compareNames } from "./fold.ts";
+import { compareNames, type Named } from "./fold.ts";
 import { page } from "./page-messages.ts";
 import { PluginTitles, useThingHold } from "./thing-page.ts";
 import { Workspace } from "./workspace.ts";
@@ -13,10 +14,10 @@ import { Workspace } from "./workspace.ts";
 /** The words of a people list's secondary lines: who manages a group, how someone came into one. */
 export type PeopleTexts = {
 	/**
-	 * "Managed by Family" (`workspace`: the managing workspace's name, `undefined` off the reader's paths), the owners,
-	 * a share's, a provider's, a plugin's.
+	 * "Managed by Family" (`workspaceName`: the managing workspace's name, `undefined` off the reader's paths), the
+	 * owners, a share's, a provider's, a plugin's.
 	 */
-	manager(managedBy: ManagedBy, workspace: string | undefined): string;
+	manager(managedBy: ManagedBy, workspaceName: string | undefined): string;
 	/** One text per kind of source among `sources`, in their order. */
 	sources(sources: readonly Source[]): string;
 };
@@ -26,17 +27,17 @@ export function usePeopleTexts(): PeopleTexts {
 	const { t } = useMessages(page);
 	const titles = useRegistry(PluginTitles);
 	const text = useMessageText();
-	const pluginTitle = (plugin: string) => {
-		const title = titles?.get(plugin)?.value.title;
+	const pluginTitle = (plugin: PluginName) => {
+		const title = titles?.get(plugin)?.title;
 		return title === undefined ? plugin : text(title);
 	};
 	return {
-		manager: (managedBy, workspace) => {
+		manager: (managedBy, workspaceName) => {
 			switch (managedBy.kind) {
 				case "people":
 					return t("managedByOwners");
 				case "workspace":
-					return workspace === undefined ? t("managedElsewhere") : t("managedByNamed", workspace);
+					return workspaceName === undefined ? t("managedElsewhere") : t("managedByNamed", workspaceName);
 				case "thing":
 					return t("managedByShare");
 				case "provider":
@@ -87,16 +88,18 @@ export function useManagingWorkspace(managedBy: ManagedBy): string | undefined {
 export type Joined<R> = { readonly row: R; readonly sources: readonly Source[] };
 
 /**
- * `rows` (one per source, as `Group.members` and `Person.groups` come) joined by `id`, one entry each, sorted by name
- * (`compareNames`, the id breaking ties).
+ * `rows` (one per source, as `Group.members` and `Person.groups` come) joined by `keyOf` (the person's or the group's
+ * id), one entry each, sorted by name (`compareNames`, the id breaking ties).
  */
-export function joinedById<R extends { readonly id: string; readonly name: string; readonly source: Source }>(
+export function joinedBy<R extends Named & { readonly source: Source }, K>(
 	rows: readonly R[],
+	keyOf: (row: R) => K,
 ): Joined<R>[] {
-	const byId = new Map<string, { row: R; sources: Source[] }>();
+	const byId = new Map<K, { row: R; sources: Source[] }>();
 	for (const row of rows) {
-		const joined = byId.get(row.id);
-		if (joined === undefined) byId.set(row.id, { row, sources: [row.source] });
+		const key = keyOf(row);
+		const joined = byId.get(key);
+		if (joined === undefined) byId.set(key, { row, sources: [row.source] });
 		else joined.sources.push(row.source);
 	}
 	return [...byId.values()].sort((a, b) => compareNames(a.row, b.row));

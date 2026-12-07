@@ -19,6 +19,15 @@
 		}
 	},
 	"files": {
-		"includes": ["src/**", "plugins/**", "test/**", "bench/**", "scripts/**", "*.json", "!package-lock.json"]
+		"includes": [
+			"src/**",
+			"plugins/**",
+			"test/**",
+			"bench/**",
+			"scripts/**",
+			"docs/recipes/**",
+			"*.json",
+			"!package-lock.json"
+		]
 	}
 }

@@ -1,5 +1,5 @@
-// The mutation check (testing.md rule 9; `test/mutate.ts`) for the harness core's rules (ERNDL-1265's design, §1-§10),
-// code mode's (ERNDL-1252) and a kind's hooks' (ERNDL-1360).
+// The mutation check (testing.md rule 12; `test/mutate.ts`) for the harness core's rules (ERNDL-1265's design, §1-§10),
+// code mode's (ERNDL-1252), a kind's hooks' (ERNDL-1360) and who sent an input (ERNDL-1485).
 // Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/harness/test/mutations.ts
 
@@ -14,9 +14,19 @@ const AGAIN = [`${H}/test/again-when.test.ts`];
 const COMPOSE = [`${H}/test/compose.test.ts`];
 const CODEMODE = [`${H}/test/codemode.test.ts`];
 const INSTALLED = [`${H}/test/installed-tool.test.ts`];
+const CONTRACT = [`${H}/test/contract.test.ts`];
+const SENDERS = [`${H}/test/senders.test.ts`];
 
 /** The mutations, one per rule of the design. */
 const MUTATIONS: readonly Mutation[] = [
+	{
+		rule: "a conversation key is the harness's own brand",
+		file: `${H}/contract.ts`,
+		find: 'export type ConversationKey = Brand<string, "p4.harness.conversation">;',
+		replace: 'export type ConversationKey = Brand<string, "conversation">;',
+		tests: [`${H}/test/contract.test.ts`],
+		types: true,
+	},
 	{
 		rule: "§2: only a kind whose held things or part changed is called again",
 		file: `${H}/agent-parts.ts`,
@@ -209,8 +219,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "§7: ready waits for what the parts were given or started during its wait (the generation)",
 		file: `${H}/agent-parts.ts`,
-		find: "if (this.#generation === generation) return;",
-		replace: "return;",
+		find: "if (this.#generation === generation && settings() === chosen) return;",
+		replace: "if (settings() === chosen) return;",
 		tests: PARTS,
 	},
 	{
@@ -293,7 +303,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the end freezes the work: Durable closed",
 		file: `${H}/runtime.ts`,
-		find: "\t\tparts.close();\n\t\tawait durable.close(context);\n\t\tsession.release();",
+		find: "\t\tparts.close();\n\t\tawait durable.close(BACKGROUND_CONTEXT);\n\t\tsession.release();",
 		replace: "\t\tparts.close();\n\t\tsession.release();",
 		tests: RUNTIME,
 	},
@@ -307,7 +317,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "nothing resumes once the work ended",
 		file: `${H}/runtime.ts`,
-		find: "if (!ended.value) wakeups.resumed();",
+		find: "if (!over()) wakeups.resumed();",
 		replace: "wakeups.resumed();",
 		tests: RUNTIME,
 	},
@@ -342,8 +352,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the end ends the parts' watches and effects",
 		file: `${H}/runtime.ts`,
-		find: "\t\twakeups.close();\n\t\tparts.close();\n\t\tawait durable.close(context);",
-		replace: "\t\twakeups.close();\n\t\tawait durable.close(context);",
+		find: "\t\twakeups.close();\n\t\tparts.close();\n\t\tawait durable.close(BACKGROUND_CONTEXT);",
+		replace: "\t\twakeups.close();\n\t\tawait durable.close(BACKGROUND_CONTEXT);",
 		tests: [...RUNTIME, "plugins/sessions/test/worker.test.ts"],
 	},
 	{
@@ -363,8 +373,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a worker's end step that throws at once counts as one that rejects",
 		file: "src/worker.ts",
-		find: "[...steps].map(async (step) => step(context))",
-		replace: "[...steps].map((step) => step(context))",
+		find: "[...steps].map(async ({ step }) => step(context))",
+		replace: "[...steps].map(({ step }) => step(context))",
 		tests: ["test/worker.test.ts"],
 	},
 	{
@@ -421,7 +431,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "§1.4: busy while a sleep is armed",
 		file: `${H}/runtime.ts`,
-		find: "now || at !== undefined",
+		find: "now || wakeAt !== undefined",
 		replace: "now",
 		tests: RUNTIME,
 	},
@@ -463,15 +473,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "§2: the always-installed extensions are followed",
 		file: `${H}/runtime.ts`,
-		find: "self.on(plugins, ({ value }) => opened.value.parts.plugins(value));",
+		find: "self.on(plugins, ({ value }) => (over() ? undefined : opened.value.parts.plugins(value)));",
 		replace: "",
 		tests: RUNTIME,
 	},
 	{
 		rule: "§4 (Q3): what the session held is released when the harness closes",
 		file: `${H}/runtime.ts`,
-		find: "\t\t\tparts.close();\n\t\t\tawait durable.close(context);\n\t\t\tsession.release();",
-		replace: "\t\t\tparts.close();\n\t\t\tawait durable.close(context);",
+		find: "\t\tawait durable.close(BACKGROUND_CONTEXT);\n\t\tsession.release();\n\t\tcancel();",
+		replace: "\t\tawait durable.close(BACKGROUND_CONTEXT);\n\t\tcancel();",
 		tests: RUNTIME,
 	},
 	{
@@ -582,7 +592,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "§7: a give's ready is called once, shared by every caller",
 		file: `${H}/agent-parts.ts`,
-		find: "if (given.readiness !== undefined) return given.readiness.done;",
+		find: "if (before !== undefined && before.settings === settings) return before.done;",
 		replace: "",
 		tests: PARTS,
 	},
@@ -618,8 +628,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "§7: readiness waits for the parts again when they changed during the settings wait",
 		file: `${H}/runtime.ts`,
-		find: "if (opened.value.parts.generation === generation) break;",
-		replace: "break;",
+		find: "if (opened.value.parts.generation === generation && settings.value === chosen) break;",
+		replace: "if (settings.value === chosen) break;",
 		tests: RUNTIME,
 	},
 	{
@@ -766,7 +776,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	// ERNDL-1252: code mode in the harness.
 	{
-		rule: "code mode: a kind tool not marked direct is deferred (out of the codemode section's declarations)",
+		rule: "code mode: a kind tool not marked direct is deferred (not named in the codemode section)",
 		file: `${H}/installed-tool.ts`,
 		find: '{ ...given, deferred: true, callers: ["tools"] }',
 		replace: '{ ...given, callers: ["tools"] }',
@@ -817,8 +827,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "code mode: installed first, before the always-installed extensions",
 		file: `${H}/runtime.ts`,
-		find: "const own = { before: [codemode], after: [createFitImagesExtension(runtime.images)] };",
-		replace: "const own = { before: [], after: [createFitImagesExtension(runtime.images), codemode] };",
+		find: "const own = { before: [codemode, SENDERS], after: [createFitImagesExtension(runtime.images)] };",
+		replace: "const own = { before: [SENDERS], after: [createFitImagesExtension(runtime.images), codemode] };",
 		tests: RUNTIME,
 	},
 	{
@@ -914,6 +924,54 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "const last = this.#last;",
 		tests: PARTS,
 		fails: "one publication per extension at open",
+	},
+	{
+		rule: "ERNDL-1485: a submit places the input as a p4.harness.input entry with its author",
+		file: `${H}/runtime.ts`,
+		find: "target.submit({ ...inputDraft(author, text), requestId }",
+		replace: 'target.submit({ type: "input", content: inputDraft(author, text).content, requestId }',
+		tests: SENDERS,
+		fails: "placed as p4.harness.input with its author, the block first",
+	},
+	{
+		rule: "ERNDL-1485: the model reads the sender block before the text",
+		file: `${H}/contract.ts`,
+		find: '\t\t\t{ type: "text", text: senderText(author) },\n',
+		replace: "",
+		tests: [...CONTRACT, ...SENDERS],
+		fails: "the draft: the sender block, the text, a p4.harness.input entry",
+	},
+	{
+		rule: "ERNDL-1485: the sender block escapes every value",
+		file: `${H}/contract.ts`,
+		find: '.replaceAll(\'"\', "&quot;")',
+		replace: "",
+		tests: CONTRACT,
+		fails: "every value escaped",
+	},
+	{
+		rule: "ERNDL-1485: the sender block orders its attributes per kind",
+		file: `${H}/contract.ts`,
+		find: '\t\t\t\t["kind", "agent"],\n\t\t\t\t["session", author.session],\n\t\t\t\t["name", author.name],',
+		replace: '\t\t\t\t["name", author.name],\n\t\t\t\t["session", author.session],\n\t\t\t\t["kind", "agent"],',
+		tests: CONTRACT,
+		fails: "the attributes in the kind's order",
+	},
+	{
+		rule: "ERNDL-1485: readers drop the sender block by position",
+		file: `${H}/contract.ts`,
+		find: "return parts.slice(1);",
+		replace: "return parts;",
+		tests: CONTRACT,
+		fails: "the block dropped, the typed words kept",
+	},
+	{
+		rule: "ERNDL-1485: the senders section is installed right after code mode's",
+		file: `${H}/runtime.ts`,
+		find: "before: [codemode, SENDERS]",
+		replace: "before: [codemode]",
+		tests: [...SENDERS, ...RUNTIME],
+		fails: "code mode's section, then the senders section, then a part's",
 	},
 ];
 

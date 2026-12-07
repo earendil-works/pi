@@ -8,41 +8,46 @@
 // entry's own shape and hands the view that shape's value. Tokens and data: the base bundle carries this file through
 // `/v1/web`.
 
-import {
-	defineRegistry,
-	type FacetHost,
-	type FacetSelf,
-	type MessageData,
-	type P4Principal,
-	type TableItem,
+import type {
+	FacetHost,
+	FacetSelf,
+	GroupId,
+	KindName,
+	MessageData,
+	P4Principal,
+	PersonId,
+	TableItem,
+	ViewId,
+	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { RouteShape, ViewRoute } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
 import { collect, collectedByKey } from "./collect.ts";
+import { thingsPlugin } from "./plugin.ts";
 import type { WorkspaceKind } from "./workspace.ts";
 
 /** What a workspace's view gets: the workspace it shows and its piece of the address. */
-export type WorkspaceViewProps<R = undefined> = { readonly workspace: string; readonly route: ViewRoute<R> };
+export type WorkspaceViewProps<R = undefined> = { readonly workspace: WorkspaceId; readonly route: ViewRoute<R> };
 
 /** What a person's view gets: where the person is seen from, the person, and its piece of the address. */
 export type PersonViewProps<R = undefined> = {
-	readonly workspace: string;
-	readonly person: string;
+	readonly workspace: WorkspaceId;
+	readonly person: PersonId;
 	readonly route: ViewRoute<R>;
 };
 
 /** What a group's view gets: where the group is seen from, the group, and its piece of the address. */
 export type GroupViewProps<R = undefined> = {
-	readonly workspace: string;
-	readonly group: string;
+	readonly workspace: WorkspaceId;
+	readonly group: GroupId;
 	readonly route: ViewRoute<R>;
 };
 
 /**
- * One view as a plugin registers it, of props `P` and piece `R`: its id (`^[a-z0-9][a-z0-9._-]{0,63}$`, the plugin's
- * short name first, unique among one target's views), its title in the View menu, its component, the shape of its
- * piece (none: no segments), where it sits (`main`, the default, or `page`, the whole page) and whether it may run
- * inside another view (`nests: false`: never, as Super Admin).
+ * One view as a plugin registers it, of props `P` and piece `R`: its id (`<plugin>.<short>`, dot-separated kebab-case
+ * parts, at most 256 characters: `VIEW_ID_PATTERN`; unique among one target's views), its title in the View menu, its
+ * component, the shape of its piece (none: no segments), where it sits (`main`, the default, or `page`, the whole
+ * page) and whether it may run inside another view (`nests: false`: never, as Super Admin).
  */
 export type ViewOf<P, R> = {
 	readonly view: string;
@@ -63,7 +68,7 @@ export type WorkspaceView<R = undefined> = ViewOf<WorkspaceViewProps<R>, R> & {
 
 /** A view as its host keeps it, its piece's type erased: what the view order picks and `HostedView` renders. */
 export type HostedEntry<P> = {
-	readonly view: string;
+	readonly view: ViewId;
 	readonly title: MessageData;
 	readonly View: ComponentType<P>;
 	readonly route: RouteShape<unknown> | undefined;
@@ -76,7 +81,7 @@ export type HostedEntry<P> = {
  * workspace kinds an all-workspace view is offered on (`undefined`: every one; a workspace kind's own view has none).
  */
 export type WorkspaceEntry = HostedEntry<WorkspaceViewProps<unknown>> & {
-	readonly kinds: readonly string[] | undefined;
+	readonly kinds: readonly KindName[] | undefined;
 };
 
 /** A person view as hosts keep it. */
@@ -97,20 +102,20 @@ export type RegisteredWorkspaceViews = {
 };
 
 /** Every all-workspace view (see `RegisteredWorkspaceViews`). */
-export const WorkspaceViews = defineRegistry<readonly WorkspaceEntry[], RegisteredWorkspaceViews>(
-	"things.workspace-views",
+export const WorkspaceViews = thingsPlugin.registry<readonly WorkspaceEntry[], RegisteredWorkspaceViews>(
+	"workspace-views",
 	{ version: 1 },
 );
 
 /** Every person view by id, in plugin order (the first by plugin name wins an id; a second is reported). */
-export const PersonViews = defineRegistry<readonly PersonEntry[], ReadonlyMap<string, TableItem<PersonEntry>>>(
-	"things.person-views",
+export const PersonViews = thingsPlugin.registry<readonly PersonEntry[], ReadonlyMap<string, TableItem<PersonEntry>>>(
+	"person-views",
 	{ version: 1 },
 );
 
 /** Every group view by id, in plugin order (the first by plugin name wins an id; a second is reported). */
-export const GroupViews = defineRegistry<readonly GroupEntry[], ReadonlyMap<string, TableItem<GroupEntry>>>(
-	"things.group-views",
+export const GroupViews = thingsPlugin.registry<readonly GroupEntry[], ReadonlyMap<string, TableItem<GroupEntry>>>(
+	"group-views",
 	{ version: 1 },
 );
 
@@ -137,7 +142,8 @@ export function hostedEntry<P extends { readonly route: ViewRoute<R> }, R>(
 	view: ViewOf<P, R>,
 ): HostedEntry<WithRoute<P>> {
 	return {
-		view: view.view,
+		// A view's id is made here, as it registers.
+		view: view.view as ViewId,
 		title: view.title,
 		// The host parses the piece with this entry's own shape, so the view only ever gets values of `R`.
 		View: view.View as unknown as ComponentType<WithRoute<P>>,

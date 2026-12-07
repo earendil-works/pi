@@ -12,14 +12,17 @@ import {
 	defineFacet,
 	obj,
 	type P4Principal,
-	remote,
+	plugin,
 	Server,
 	str,
 } from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
+
+const testNames = plugin("test");
 
 /** A per-caller object whose factory counts its runs. */
-const Desk = remote("test.desk", {
+const Desk = testNames.remote("desk", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
@@ -77,8 +80,8 @@ async function objectsFor(principals: readonly P4Principal[], key?: typeof calle
 
 describe("the principal key", () => {
 	it("is one per person over their sign-ins: one object for a person's two devices", async () => {
-		const laptop: P4Principal = { kind: "person", id: "ada", name: "Ada", signIn: "s1" };
-		const phone: P4Principal = { kind: "person", id: "ada", name: "Ada", signIn: "s2" };
+		const laptop: P4Principal = { kind: "person", person: ids.person("ada"), name: "Ada", signIn: ids.signIn("s1") };
+		const phone: P4Principal = { kind: "person", person: ids.person("ada"), name: "Ada", signIn: ids.signIn("s2") };
 		assert.equal(await objectsFor([laptop, phone], callerKey), 1);
 		// Chord's default key: one per sign-in.
 		assert.equal(await objectsFor([laptop, phone]), 2);

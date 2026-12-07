@@ -14,18 +14,18 @@ import {
 	createHost,
 	defineFacet,
 	type Host,
-	local,
 	type P4Principal,
 	Server,
 	str,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import {
 	Components,
 	componentOf,
-	defineComponent,
 	HostProvider,
 	navigate,
 	PageRoot,
+	plugin,
 	redirect,
 	SheetFrame,
 	useHeld,
@@ -42,11 +42,14 @@ import {
 import { useEffect, useState } from "react";
 import { Counter } from "./contract.ts";
 
+/** The probe's names on the page: its component tokens. */
+const baseProbeWeb = plugin("p4-test-base-probe");
+
 /** A token with an implementation (below). */
-const Placed = defineComponent<{ readonly label: string }>("base-probe.placed");
+const Placed = baseProbeWeb.component<{ readonly label: string }>("placed");
 
 /** A token no plugin implements. */
-const Unplaced = defineComponent<{ readonly label: string }>("base-probe.unplaced");
+const Unplaced = baseProbeWeb.component<{ readonly label: string }>("unplaced");
 
 export default defineFacet((_host, self) => {
 	self.contribute(PageRoot, BaseProbe);
@@ -158,7 +161,9 @@ function SheetOwner({ name }: { readonly name: string }) {
 /** A provider that records what its parts ask. */
 function HostProbe() {
 	const [recorded, setRecorded] = useState("");
-	const recording: ViewHost = { openTarget: (target, face) => setRecorded(`${target.workspace}:${face ?? "view"}`) };
+	const recording: ViewHost = {
+		openTarget: (target, face) => setRecorded(`${target.workspace}:${face?.kind ?? "view"}`),
+	};
 	return (
 		<>
 			<ViewHostProvider value={recording}>
@@ -208,7 +213,7 @@ function OpenButton({ name }: { readonly name: string }) {
 		<button
 			type="button"
 			data-open-target={name}
-			onClick={() => host.openTarget({ kind: "workspace", workspace: "w2" }, "settings")}
+			onClick={() => host.openTarget({ kind: "workspace", workspace: "w2" as WorkspaceId }, { kind: "settings" })}
 		>
 			{name}
 		</button>
@@ -237,7 +242,7 @@ function HeldCounter({ name }: { readonly name: string }) {
 }
 
 /** A local object per host, its value the host's name. */
-const Who = local("base-probe.who", { version: 1, params: {}, members: { who: str() } });
+const Who = baseProbeWeb.local("who", { version: 1, params: {}, members: { who: str() } });
 
 /** Two Chord hosts of the page's own, each serving `Who` as its name; one reader under the first, then the second. */
 function HostsProbe() {

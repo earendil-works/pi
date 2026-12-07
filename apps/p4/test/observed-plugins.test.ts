@@ -11,6 +11,7 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { createPlugins } from "@earendil-works/chord/plugins";
 import type { PluginMarks } from "@earendil-works/p4/v1";
 import type { DiscoveryRows } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { ObservedPlugins } from "../src/observed-plugins.ts";
 import { PluginFailures } from "../src/plugin-failures.ts";
 import { recording } from "./observer.ts";
@@ -24,6 +25,8 @@ beforeEach(async () => {
 	root = await realpath(await mkdtemp(join(tmpdir(), "p4-observed-")));
 	await writeFile(join(root, "alpha.server.ts"), "export const alpha = 1;\n");
 	await writeFile(join(root, "beta.web.tsx"), "export const beta = 1;\n");
+	// Keep the fixture writes before the watcher starts, including on sub-millisecond file systems.
+	await new Promise((resolve) => setTimeout(resolve, 20));
 	failures = new PluginFailures();
 	plugins = new ObservedPlugins(
 		createPlugins(
@@ -99,7 +102,7 @@ describe("the observed plugins component", () => {
 		await writeFile(join(root, "alpha.server.ts"), "export const alpha = 2;\n");
 		await eventually(
 			() => observer.values.at(-1)?.dirty ?? [],
-			(dirty) => dirty.includes("alpha"),
+			(dirty) => dirty.includes(ids.pluginPath("alpha")),
 		);
 		attached?.detach();
 	});

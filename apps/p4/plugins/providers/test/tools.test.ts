@@ -1,4 +1,4 @@
-// The models tool (`tools.ts`): `models_list` answers `SessionModels.list` for the session's worker, as structured
+// The models tool (`tools.ts`): `models__list` answers `SessionModels.list` for the session's worker, as structured
 // output (the rows) and as text, filtered by its query; replay-safe; refused while the session's models aren't held.
 
 import assert from "node:assert/strict";
@@ -11,7 +11,7 @@ import { ModelsInUse } from "../models-in-use.ts";
 import { modelsList } from "../tools.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
 
-const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "providers.anthropic")!;
+const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "p4.providers.anthropic")!;
 
 let s: ProvidersServer;
 
@@ -21,15 +21,15 @@ beforeEach(async () => {
 
 afterEach(() => s.close());
 
-/** Runs `models_list` with `args` (the tool's own `execute`, as Durable calls it). */
+/** Runs `models__list` with `args` (the tool's own `execute`, as Durable calls it). */
 const run = (tool: ReturnType<typeof modelsList>, args: { query?: string }) =>
 	tool.execute(args, undefined as never, context) as Promise<{ structuredOutput?: unknown; output: unknown[] }>;
 
-describe("models_list", () => {
+describe("models__list", () => {
 	it("answers the session's model providers' rows, filtered by its query, replay-safe", async () => {
 		const ann = await s.person("Ann");
 		const session = await s.workspace("s1");
-		const thing = await s.make(ann, session, Anthropic.name);
+		const thing = await s.make(ann, session, Anthropic);
 		const inUse = new ModelsInUse(
 			() => null,
 			() => undefined,
@@ -48,9 +48,9 @@ describe("models_list", () => {
 		inUse.attach(harness, give);
 		try {
 			await inUse.ready([], within("the session's models", context));
-			const all = (await run(tool, {})).structuredOutput as { id: string; models: { id: string }[] }[];
+			const all = (await run(tool, {})).structuredOutput as { provider: string; models: { model: string }[] }[];
 			assert.deepEqual(
-				all.map(({ id }) => id),
+				all.map(({ provider }) => provider),
 				[thing],
 			);
 			const some = (await run(tool, { query: "haiku" })).structuredOutput as { models: { name: string }[] }[];

@@ -6,10 +6,10 @@
 // file before `@earendil-works/p4/v1` throws a `ReferenceError` (a name used before the cycle initialized it). Plugin
 // authors import only `/v1`; the things plugin's own tests import `/v1` first (testing.md).
 
-import { defineMessages } from "@earendil-works/p4/v1";
+import { thingsPlugin } from "./plugin.ts";
 
 /** The things plugin's messages, by key. */
-export const messages = defineMessages("things", {
+export const messages = thingsPlugin.messages({
 	en: {
 		notGiven: "You have no access to this here.",
 		// A denied target names nothing: no name, kind or icon of it reaches the page (the hidden-names rule).
@@ -32,6 +32,7 @@ export const messages = defineMessages("things", {
 		tickSetHome: "Set the home for everyone",
 		tickChange: "Change members",
 		notOffered: "This person can't be added here: put them in a workspace you share first, or invite them.",
+		markBelow: "A newer value was already saved here.",
 		groupNotManaged: "This group's members are changed by its manager, not here.",
 		mayNotLink: "To link this here you need Link here and where it comes from above.",
 		notLinkedHere: "This is not linked here.",
@@ -45,6 +46,9 @@ export const messages = defineMessages("things", {
 		stillMaking: "This is still being set up. Try again in a moment.",
 		restoreFromNearest: "Restore this from the nearest workspace above it that isn't archived.",
 		mayNotMove: "To move this you need Link here and where it is now.",
+		mayNotMoveWorkspace: "To move this you need Link where it is now and where it goes.",
+		notMovedHere: "This kind of workspace can't go here.",
+		moveIntoItself: "A workspace can't move into itself or a workspace below it.",
 		makeRefused: "This could not be made: something changed meanwhile. Try again.",
 		fixedHereOnly: "This belongs to its workspace: it can't be linked anywhere else.",
 		fixedStays: "This belongs to its workspace: it can't be removed or moved.",
@@ -56,7 +60,8 @@ export const messages = defineMessages("things", {
 		plainWorkspace: "Workspace",
 		anAgent: "an agent",
 		groupOutsideSubtree: "This group belongs to another workspace: it can be used only there and below it.",
-		guestsNoCells: "Guests get what each kind gives its guests here; their row can't be changed.",
+		guestsCapped: "Guests get no more than Everyone here has.",
+		guestsOut: "Guests were taken out of here, so a guest link can't work.",
 		managementToNamed:
 			"Managing people and ticks goes to a person, a group or one session's agent, not to all agents.",
 		ownerManageTicks: "An owner's Manage ticks can't be taken away.",
@@ -65,6 +70,7 @@ export const messages = defineMessages("things", {
 		whoMayVetoed: "Withheld for agents.",
 		whoMayMaker: "Given as maker.",
 		whoMayDefault: "Kind default.",
+		whoMayGuestDefault: "A guest's default.",
 		whoMayOther: "Given by another source.",
 		whoMayOwner: "Given to owners.",
 		whoMayEveryone: "Given to Everyone here.",

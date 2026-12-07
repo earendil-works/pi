@@ -14,32 +14,52 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
+	type KindName,
 	type Line,
 	NotesKind,
 	obj,
 	type P4Principal,
+	type PartyKey,
+	type PersonId,
 	type PluginFacet,
+	plugin,
 	type Reference,
+	type ThingOrWorkspaceId,
 	until,
 	WhoMay,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
 import notesServer from "../../notes/server.ts";
 import { Gives, ThingsStore } from "../contract.server.ts";
-import type { Party, Source } from "../contract.ts";
-import { defineThing } from "../kind.ts";
+import {
+	AGENTS,
+	AGENTS_CALLER,
+	callerKeyOf,
+	EVERYONE,
+	type Party,
+	partyKey,
+	type Source,
+	sessionOf,
+} from "../contract.ts";
+import { thingsPlugin } from "../plugin.ts";
+import { NO_PARENT } from "../tables.ts";
 import { thingServer } from "../thing-server.ts";
+import { toggled } from "../who-may.ts";
 import { whoMayList } from "../who-may-lines.ts";
 import type { World as Engine } from "../world.ts";
-import { BOARD_PLUGIN, Board, CHAINED_FACET, Chained } from "./kinds.ts";
+import { BOARD_PATH, Board, CHAINED_FACET, Chained } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const testNames = plugin("test");
+
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 let w: World;
 let engine: Engine;
 let store: Reference<typeof ThingsStore>;
-let pi: string;
+let pi: WorkspaceId;
 
 beforeEach(() => open());
 
@@ -47,7 +67,7 @@ beforeEach(() => open());
 async function open(more: readonly PluginFacet<P4Principal>[] = []): Promise<void> {
 	({ w, engine } = await worldWithEngine(context, more));
 	store = await w.host.get(ThingsStore, {}, context);
-	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
+	pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 }
 
 /** The case's world again, with the chained kind (`Chained`: Moderate gives Publish) loaded. */
@@ -59,59 +79,65 @@ async function withChained(): Promise<void> {
 /** The case's world again, with the notes plugin loaded (`NotesKind`: Write gives Read, the guests' default Read). */
 async function withNotes(): Promise<void> {
 	await w.close(context);
-	await open([{ name: "@earendil-works/p4-notes", facet: notesServer }]);
+	await open([{ name: "p4.notes", facet: notesServer }]);
 }
 
 afterEach(() => w.close(context));
 
-const plain = (parent: string, name: string) =>
-	store.makeWorkspace({ kind: "things.plain", workspace: parent, name, input: {}, by: BY }, context);
-const board = (workspace: string, name: string) =>
+const plain = (parent: WorkspaceId, name: string) =>
+	store.makeWorkspace({ kind: ids.kind("p4.things.plain"), workspace: parent, name, input: {}, by: BY }, context);
+const board = (workspace: WorkspaceId, name: string) =>
 	store.make({ kind: Board.name, workspace, name, input: {}, by: BY }, context);
 
 /** A person put into each of `workspaces`: their principal and party. */
-async function person(name: string, ...workspaces: string[]) {
+async function person(name: string, ...workspaces: WorkspaceId[]) {
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	const party: Party = { kind: "person", person: id };
 	for (const workspace of workspaces) await store.putParty({ workspace, party, source: BY }, context);
 	return {
-		id,
+		person: id,
+		key: partyKey(party),
 		party,
-		principal: { kind: "person", id, name } as P4Principal,
+		principal: { kind: "person", person: id, name } as P4Principal,
 		caller: { kind: "person", person: id } as const,
 	};
 }
 
 /** Gives (or withholds) `party` `ticks` on `thing` at `workspace`, as source `BY`. */
-const rows = (workspace: string, thing: string, party: Party, ticks: readonly string[], gives = true) =>
-	store.setTicks({ source: BY, ticks: ticks.map((tick) => ({ workspace, thing, party, tick, gives })) }, context);
+const rows = (
+	workspace: WorkspaceId,
+	thing: ThingOrWorkspaceId,
+	party: Party,
+	ticks: readonly string[],
+	gives = true,
+) => store.setTicks({ source: BY, ticks: ticks.map((tick) => ({ workspace, thing, party, tick, gives })) }, context);
 
 /** The cell's manual row: given, withheld or gone (`undefined`). */
-const cell = (workspace: string, thing: string, party: Party, tick: string, gives?: boolean) =>
+const cell = (workspace: WorkspaceId, thing: ThingOrWorkspaceId, party: Party, tick: string, gives?: boolean) =>
 	store.setTick({ workspace, thing, party, tick, ...(gives === undefined ? {} : { gives }) }, context);
 
 /** A table as a page holds it: its columns and lines now (every page loaded). */
-type Held = { readonly ref: Reference<typeof WhoMay>; lines(): readonly Line[]; line(key: string): Line | undefined };
+type Held = { readonly ref: Reference<typeof WhoMay>; lines(): readonly Line[]; line(key: PartyKey): Line | undefined };
 
 /** Runs `fn` as `principal` holding the Who may table of `thing` in `workspace`. */
 function holding(
 	principal: P4Principal,
-	workspace: string,
-	thing: string,
+	workspace: WorkspaceId,
+	thing: ThingOrWorkspaceId,
 	fn: (held: Held, ctx: Ctx<P4Principal>) => Promise<void>,
 ): Promise<void> {
 	return w.host.root(
 		async (ctx) => {
 			const ref = await ctx.get(
 				WhoMay,
-				{ workspace, thing, view: "screen", persons: true, groups: true, agents: true },
+				{ workspace, thing, screen: "screen", persons: true, groups: true, agents: true },
 				{ readyTimeout: 500 },
 			);
 			(await ref.lines.watch(ctx)).start(async () => {});
 			await until(ref.lines, (list) => list !== undefined, within("the first page", ctx));
 			while (ref.lines.value.moreAfter) await ref.more(ctx);
 			const lines = () => ref.lines.value.rows;
-			await fn({ ref, lines, line: (key) => lines().find((line) => line.key === key) }, ctx);
+			await fn({ ref, lines, line: (key) => lines().find((line) => line.partyKey === key) }, ctx);
 		},
 		context,
 		{ principal },
@@ -134,7 +160,9 @@ describe("Who may's lines and columns", () => {
 		await rows(team, team, ann.party, ["manageTicks"]);
 		await holding(ann.principal, team, note, async (held) => {
 			assert.deepEqual(
-				held.lines().map(({ key, label }) => (key === "everyone" || key === "agents" ? key : label)),
+				held
+					.lines()
+					.map(({ partyKey, label }) => (partyKey === EVERYONE || partyKey === AGENTS ? partyKey : label)),
 				["everyone", "agents", "Ann", "Bob", "Kids", "Leo"],
 			);
 			assert.deepEqual(held.ref.ticks.value.map(({ name }) => name).sort(), [
@@ -146,8 +174,8 @@ describe("Who may's lines and columns", () => {
 				"write",
 			]);
 			// An agents-only tick has no cell on a person's line, a people-only one none on the Agents line.
-			assert.equal(held.line(`person/${ann.id}`)!.cells.bash, undefined);
-			assert.equal(held.line("agents")!.cells.look, undefined);
+			assert.equal(held.line(ann.key)!.cells.bash, undefined);
+			assert.equal(held.line(AGENTS)!.cells.look, undefined);
 		});
 		await holding(ann.principal, team, team, async (held) => {
 			const columns = held.ref.ticks.value.map(({ name }) => name);
@@ -167,41 +195,36 @@ describe("a cell", () => {
 		await rows(team, team, ann.party, ["manageTicks"]);
 		const note = await board(team, "note");
 		await holding(ann.principal, team, note, async (held) => {
-			const bobRead = () => held.line(`person/${bob.id}`)!.cells.read!;
+			const bobRead = () => held.line(bob.key)!.cells.read!;
 			assert.deepEqual(shape(bobRead()), ["inherited", true, "none", ["given", "withheld"]]);
 			assert.equal(bobRead().reason?.key, "whoMayEveryone");
-			assert.equal(held.line("everyone")!.cells.read!.reason?.key, "whoMayDefault");
+			assert.equal(held.line(EVERYONE)!.cells.read!.reason?.key, "whoMayDefault");
 			await cell(team, note, bob.party, "read", false);
 			// The kind's default row stays a route: Bob's ✕ withholds it from him, and others still gives it.
 			assert.deepEqual(shape(bobRead()), ["withheld", false, "withheld", ["none", "given"]]);
 			assert.deepEqual([bobRead().others, bobRead().canTurn], [true, { on: true, off: false }]);
-			assert.deepEqual(shape(held.line("everyone")!.cells.read), ["inherited", true, "none", ["given", "withheld"]]);
+			assert.deepEqual(shape(held.line(EVERYONE)!.cells.read), ["inherited", true, "none", ["given", "withheld"]]);
 			await cell(team, note, bob.party, "write", true);
-			assert.deepEqual(shape(held.line(`person/${bob.id}`)!.cells.write), [
-				"given",
-				true,
-				"given",
-				["withheld", "none"],
-			]);
-			assert.deepEqual(held.line(`person/${bob.id}`)!.cells.write!.canTurn, { on: false, off: true });
+			assert.deepEqual(shape(held.line(bob.key)!.cells.write), ["given", true, "given", ["withheld", "none"]]);
+			assert.deepEqual(held.line(bob.key)!.cells.write!.canTurn, { on: false, off: true });
 		});
 	});
 
 	it("withholds by every route on a person's ✕, the owner's route included; an owner's Manage ticks are locked", async () => {
 		const team = await plain(pi, "Team");
 		const owner = await store.machineOwner({}, context);
-		const principal: P4Principal = { kind: "person", id: owner.person, name: owner.name };
+		const principal: P4Principal = { kind: "person", person: owner.person, name: owner.name };
 		const party: Party = { kind: "person", person: owner.person };
 		const note = await board(team, "note");
 		await rows(team, note, party, ["read", "write"], false);
 		await holding(principal, team, note, async (held) => {
-			const mine = held.line(`person/${owner.person}`)!;
+			const mine = held.line(partyKey({ kind: "person", person: owner.person }))!;
 			assert.deepEqual([mine.cells.read!.effective, mine.cells.write!.effective], [false, false]);
 			assert.equal(mine.cells.draw!.effective, true);
 		});
 		await store.putParty({ workspace: team, party, source: BY }, context);
 		await holding(principal, team, team, async (held) => {
-			const manage = held.line(`person/${owner.person}`)?.cells.manageTicks;
+			const manage = held.line(partyKey({ kind: "person", person: owner.person }))?.cells.manageTicks;
 			assert.deepEqual([manage?.look, manage?.next, manage?.reason?.key], ["locked", [], "ownerManageTicks"]);
 		});
 	});
@@ -211,17 +234,17 @@ describe("a cell", () => {
 		const session = await plain(team, "Fix");
 		const ann = await person("Ann", team);
 		await rows(team, team, ann.party, ["manageTicks"]);
-		const agent: Party = { kind: "agent", session };
+		const agent: Party = { kind: "agent", session: sessionOf(session) };
 		await store.putParty({ workspace: team, party: agent, source: BY }, context);
 		const note = await board(team, "note");
 		await cell(team, note, { kind: "agents" }, "write", false);
 		await cell(team, note, agent, "write", true);
 		await holding(ann.principal, team, note, async (held) => {
-			const named = held.line(`agent/${session}`)!.cells.write!;
+			const named = held.line(partyKey({ kind: "agent", session: sessionOf(session) }))!.cells.write!;
 			assert.deepEqual([named.look, named.effective, named.reason?.key], ["given", false, "whoMayVetoed"]);
 			assert.deepEqual(named.next, ["withheld", "none"]);
 			// The Agents line's own ✕ is the veto: clearing it, or giving, may take effect.
-			assert.deepEqual(held.line("agents")!.cells.write!.next, ["none", "given"]);
+			assert.deepEqual(held.line(AGENTS)!.cells.write!.next, ["none", "given"]);
 		});
 	});
 
@@ -232,7 +255,7 @@ describe("a cell", () => {
 		await rows(deploy, deploy, ann.party, ["manageTicks"]);
 		const note = await board(team, "note");
 		await holding(ann.principal, deploy, note, async (held) => {
-			const read = held.line("everyone")!.cells.read!;
+			const read = held.line(EVERYONE)!.cells.read!;
 			assert.deepEqual([read.next, read.reason?.key], [["withheld"], "belowLink"]);
 		});
 	});
@@ -243,9 +266,9 @@ describe("a cell", () => {
 		await rows(team, team, ann.party, ["manageTicks"]);
 		const note = await board(team, "note");
 		await holding(ann.principal, team, note, async (held, ctx) => {
-			assert.ok(held.line("everyone")!.cells.read!.next.length > 0);
+			assert.ok(held.line(EVERYONE)!.cells.read!.next.length > 0);
 			await rows(team, team, ann.party, ["manageTicks"], false);
-			const read = held.line("everyone")!.cells.read!;
+			const read = held.line(EVERYONE)!.cells.read!;
 			assert.deepEqual([read.next, read.reason?.key], [[], "whoMayNeedsManage"]);
 			await store.removeParty({ workspace: team, party: ann.party }, context);
 			await until(held.ref.state, (state) => state.kind === "failed", within("denied", ctx));
@@ -262,11 +285,11 @@ describe("a workspace's Make grants", () => {
 		await rows(team, team, bob.party, [`@make:${Board.name}`]);
 		await rows(team, team, { kind: "everyone" }, ["@make:*"], false);
 		await holding(ann.principal, team, team, async (held) => {
-			const bobs = held.line(`person/${bob.id}`)!.cells;
+			const bobs = held.line(bob.key)!.cells;
 			assert.deepEqual([bobs[`@make:${Board.name}`]?.effective, bobs["@make:*"]?.effective], [true, false]);
 			assert.equal(bobs[`@make:${Board.name}`]?.reason?.key, "whoMayDefault");
 			await rows(team, team, { kind: "everyone" }, ["@make:*"]);
-			assert.equal(held.line("everyone")!.cells["@make:*"]?.effective, true);
+			assert.equal(held.line(EVERYONE)!.cells["@make:*"]?.effective, true);
 		});
 	});
 });
@@ -287,28 +310,111 @@ describe("who may hold a table", () => {
 		);
 	});
 
-	it("shows a guest the fixed lines and their own, and a Guests group's line read-only", async () => {
+	it("shows a guest the fixed lines and their own", async () => {
 		const team = await plain(pi, "Team");
-		const ann = await person("Ann", team);
+		// Someone else present: a guest's table still leaves them out.
+		await person("Ann", team);
 		const guests = await store.makeGroup(
 			{ name: "Guests", managedBy: { kind: "workspace", workspace: team }, outside: true },
 			context,
 		);
 		const kim = await person("Kim");
-		await store.addToGroup({ group: guests, person: kim.id, source: BY }, context);
+		await store.addToGroup({ group: guests, person: kim.person, source: BY }, context);
 		await store.putParty({ workspace: team, party: { kind: "group", group: guests }, source: BY }, context);
 		const note = await board(team, "note");
 		await holding(kim.principal, team, note, async (held) => {
 			assert.deepEqual(
-				held.lines().map(({ key }) => key),
-				["everyone", "agents", `person/${kim.id}`],
+				held.lines().map(({ partyKey }) => partyKey),
+				["everyone", "agents", kim.key],
 			);
 		});
+	});
+});
+
+describe("a Guests group's line (its rows capped by Everyone here)", () => {
+	it("shows its defaults inherited, a ✓ only where Everyone here has the tick, a ✕ taking a default away", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team);
 		await rows(team, team, ann.party, ["manageTicks"]);
-		await holding(ann.principal, team, note, async (held) => {
-			const read = held.line(`group/${guests}`)!.cells.read!;
-			assert.deepEqual([read.next, read.reason?.key], [[], "guestsNoCells"]);
-		});
+		const group = await store.makeGroup(
+			{ name: "Guests", managedBy: { kind: "workspace", workspace: team }, outside: true },
+			context,
+		);
+		const guests: Party = { kind: "group", group };
+		await store.putParty({ workspace: team, party: guests, source: BY }, context);
+		// The board: Everyone here and the guests read by default.
+		const note = await board(team, "note");
+		// The Guests line's cells as a fresh hold reads them.
+		const cells = async () => {
+			let read: Line["cells"] | undefined;
+			await holding(ann.principal, team, note, async (held) => {
+				read = held.line(partyKey({ kind: "group", group: group }))!.cells;
+			});
+			return read!;
+		};
+		let line = await cells();
+		assert.deepEqual(
+			[line.read!.look, line.read!.effective, line.read!.reason?.key, line.read!.next],
+			["inherited", true, "whoMayGuestDefault", ["given", "withheld"]],
+			"a guest's default reads inherited",
+		);
+		assert.deepEqual(line.read!.canTurn, { on: false, off: true }, "a switch turns a guest's default off");
+		assert.deepEqual(
+			[line.draw!.effective, line.draw!.next, line.draw!.reason?.key],
+			[false, ["withheld"], "guestsCapped"],
+			"no ✓ where Everyone here lacks the tick",
+		);
+		// Everyone here may draw: the guests' Draw may be given, and takes effect.
+		await rows(team, note, { kind: "everyone" }, ["draw"]);
+		line = await cells();
+		assert.deepEqual(line.draw!.next, ["given", "withheld"]);
+		await cell(team, note, guests, "draw", true);
+		line = await cells();
+		assert.deepEqual([line.draw!.look, line.draw!.effective], ["given", true]);
+		// Everyone here's Draw withheld: the guests' ✓ stays, capped, with its reason.
+		await cell(team, note, { kind: "everyone" }, "draw", false);
+		line = await cells();
+		assert.deepEqual(
+			[line.draw!.look, line.draw!.effective, line.draw!.reason?.key],
+			["given", false, "guestsCapped"],
+			"a capped ✓ says why",
+		);
+		// A ✕ on the guests' Read takes the default away; the default is another route, so on clears the ✕.
+		await cell(team, note, guests, "read", false);
+		line = await cells();
+		assert.deepEqual(
+			[line.read!.look, line.read!.effective, line.read!.others, line.read!.canTurn],
+			["withheld", false, true, { on: true, off: false }],
+			"a ✕ on a default: the default is another route",
+		);
+		assert.equal(toggled(line.read!, true), "none", "turning it on clears the ✕");
+	});
+
+	it("on the workspace's own table: a Guests row given and withheld, capped by Everyone here", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team);
+		await rows(team, team, ann.party, ["manageTicks"]);
+		const group = await store.makeGroup(
+			{ name: "Guests", managedBy: { kind: "workspace", workspace: team }, outside: true },
+			context,
+		);
+		const guests: Party = { kind: "group", group };
+		await store.putParty({ workspace: team, party: guests, source: BY }, context);
+		const link = async () => {
+			let read: Cell | undefined;
+			await holding(ann.principal, team, team, async (held) => {
+				read = held.line(partyKey({ kind: "group", group: group }))!.cells.link!;
+			});
+			return read!;
+		};
+		assert.deepEqual((await link()).next, ["withheld"], "no ✓ while Everyone here can't link");
+		await cell(team, team, { kind: "everyone" }, "link", true);
+		await cell(team, team, guests, "link", true);
+		let read = await link();
+		assert.deepEqual([read.look, read.effective, read.canTurn.off], ["given", true, true]);
+		await cell(team, team, guests, "link", false);
+		read = await link();
+		assert.deepEqual([read.look, read.effective, read.others], ["withheld", false, false]);
 	});
 });
 
@@ -320,11 +426,11 @@ describe("the Agents line", () => {
 		const note = await board(team, "note");
 		await rows(team, note, { kind: "agents" }, ["bash", "write"]);
 		await cell(team, note, { kind: "agents" }, "write", false);
-		const gives = await w.host.get(Gives, { workspace: team, caller: "agents" }, context);
+		const gives = await w.host.get(Gives, { workspace: team, callerKey: AGENTS_CALLER }, context);
 		const answered = new Set(gives.answers.value[note]?.ticks ?? []);
 		gives.release();
 		await holding(ann.principal, team, note, async (held) => {
-			const line = held.line("agents")!;
+			const line = held.line(AGENTS)!;
 			for (const [tick, { effective }] of Object.entries(line.cells)) {
 				assert.equal(effective, answered.has(tick), tick);
 			}
@@ -341,16 +447,20 @@ describe("a table kept live", () => {
 		const ann = await person("Ann", team, other, session);
 		await rows(team, team, ann.party, ["manageTicks"]);
 		await rows(other, other, ann.party, ["manageTicks"]);
-		await store.putParty({ workspace: team, party: { kind: "agent", session }, source: BY }, context);
+		await store.putParty(
+			{ workspace: team, party: { kind: "agent", session: sessionOf(session) }, source: BY },
+			context,
+		);
 		const note = await board(team, "note");
 		const elsewhere = await board(other, "elsewhere");
 		await holding(ann.principal, other, elsewhere, async (unrelated) => {
 			await holding(ann.principal, team, note, async (held) => {
-				assert.equal(held.line(`agent/${session}`)!.label, "Fix");
-				const counts = () => ["lists", "patches", "computes"].map((name) => w.count(`things.world.${name}`));
+				assert.equal(held.line(partyKey({ kind: "agent", session: sessionOf(session) }))!.label, "Fix");
+				const counts = () =>
+					["lists", "patches", "computes"].map((name) => w.count(thingsPlugin.id(`world-${name}`)));
 				const before = counts();
 				await store.rename({ thing: session, name: "Deploy" }, context);
-				assert.equal(held.line(`agent/${session}`)!.label, "Deploy");
+				assert.equal(held.line(partyKey({ kind: "agent", session: sessionOf(session) }))!.label, "Deploy");
 				// The rename decides access at the session only: the table at Team is patched by key (no list asked
 				// whole), Other's not at all, no workspace computed.
 				assert.deepEqual(
@@ -374,9 +484,9 @@ describe("a line kept by key", () => {
 		await store.putParty({ workspace: team, party: { kind: "group", group: kids }, source: BY }, context);
 		await rows(team, note, { kind: "group", group: kids }, ["write"]);
 		await holding(ann.principal, team, note, async (held) => {
-			const write = () => held.line(`person/${bob.id}`)!.cells.write!;
+			const write = () => held.line(bob.key)!.cells.write!;
 			assert.deepEqual([write().look, write().effective], ["empty", false]);
-			await store.addToGroup({ group: kids, person: bob.id, source: BY }, context);
+			await store.addToGroup({ group: kids, person: bob.person, source: BY }, context);
 			// Nothing changed at Team: Bob's line is patched by his key, his new group a route of his cells.
 			assert.deepEqual([write().look, write().effective, write().reason?.key], ["inherited", true, "whoMayGroup"]);
 		});
@@ -384,7 +494,9 @@ describe("a line kept by key", () => {
 });
 
 describe("notes' Write gives Read (ERNDL-1401): Who may and the answers over it", () => {
-	/** Team with Ann (Manage ticks) and Bob present, a notebook made there; Everyone keeps its defaults Read and Write. */
+	/**
+	 * Team with Ann (Manage ticks) and Bob present, a notebook made there; Everyone keeps its defaults Read and Write.
+	 */
 	async function notebookOfTeam() {
 		await withNotes();
 		const team = await plain(pi, "Team");
@@ -403,9 +515,9 @@ describe("notes' Write gives Read (ERNDL-1401): Who may and the answers over it"
 		await cell(team, notebook, { kind: "everyone" }, "read", false);
 		await cell(team, notebook, { kind: "agents" }, "read", false);
 		await holding(ann.principal, team, notebook, async (held) => {
-			const read = (key: string) => held.line(key)!.cells.read!;
-			const bobs = `person/${bob.id}`;
-			await until(held.ref.lines, () => read("agents").look === "withheld", within("the withholdings", context));
+			const read = (key: PartyKey) => held.line(key)!.cells.read!;
+			const bobs = bob.key;
+			await until(held.ref.lines, () => read(AGENTS).look === "withheld", within("the withholdings", context));
 			assert.deepEqual(
 				[
 					read(bobs).look,
@@ -417,7 +529,7 @@ describe("notes' Write gives Read (ERNDL-1401): Who may and the answers over it"
 				["inherited", true, { on: false, off: false }, "whoMayTick", ["write"]],
 			);
 			assert.deepEqual(
-				[read("agents").look, read("agents").effective, read("agents").reason?.key, read("agents").reason?.params],
+				[read(AGENTS).look, read(AGENTS).effective, read(AGENTS).reason?.key, read(AGENTS).reason?.params],
 				["withheld", true, "whoMayTick", ["write"]],
 			);
 			await cell(team, notebook, bob.party, "read", false);
@@ -448,9 +560,12 @@ describe("notes' Write gives Read (ERNDL-1401): Who may and the answers over it"
 		);
 		await store.putParty({ workspace: team, party: { kind: "group", group: guests }, source: BY }, context);
 		const kim = await person("Kim");
-		await store.addToGroup({ group: guests, person: kim.id, source: BY }, context);
+		await store.addToGroup({ group: guests, person: kim.person, source: BY }, context);
 		await cell(team, notebook, { kind: "everyone" }, "read", false);
-		const answer = await store.answerOf({ workspace: team, thing: notebook, caller: `person:${kim.id}` }, context);
+		const answer = await store.answerOf(
+			{ workspace: team, thing: notebook, callerKey: callerKeyOf({ kind: "person", person: kim.person }) },
+			context,
+		);
 		assert.deepEqual(answer?.ticks, ["read"]);
 	});
 
@@ -460,12 +575,15 @@ describe("notes' Write gives Read (ERNDL-1401): Who may and the answers over it"
 		await cell(team, notebook, { kind: "agents" }, "read", false);
 		const owner = (await store.machineOwner({}, context)).person;
 		await cell(team, notebook, { kind: "person", person: owner }, "read", false);
-		for (const caller of [`person:${bob.id}`, `person:${owner}`]) {
-			const answer = await store.answerOf({ workspace: team, thing: notebook, caller }, context);
+		for (const caller of [
+			callerKeyOf({ kind: "person", person: bob.person }),
+			callerKeyOf({ kind: "person", person: owner }),
+		]) {
+			const answer = await store.answerOf({ workspace: team, thing: notebook, callerKey: caller }, context);
 			assert.deepEqual(answer?.ticks, ["read", "write"], caller);
 		}
-		for (const caller of [`person:${bob.id}`, "agents"]) {
-			const gives = await w.host.get(Gives, { workspace: team, caller }, context);
+		for (const caller of [callerKeyOf({ kind: "person", person: bob.person }), AGENTS_CALLER]) {
+			const gives = await w.host.get(Gives, { workspace: team, callerKey: caller }, context);
 			assert.deepEqual(gives.answers.value[notebook]?.ticks, ["read", "write"], caller);
 			gives.release();
 		}
@@ -480,13 +598,13 @@ describe("a tick that gives another tick", () => {
 		await rows(team, team, ann.party, ["manageTicks"]);
 		const thing = await store.make({ kind: Chained.name, workspace: team, name: "Post", input: {}, by: BY }, context);
 		await rows(team, thing, { kind: "agents" }, ["moderate"]);
-		const gives = await w.host.get(Gives, { workspace: team, caller: "agents" }, context);
+		const gives = await w.host.get(Gives, { workspace: team, callerKey: AGENTS_CALLER }, context);
 		const answered = [...(gives.answers.value[thing]?.ticks ?? [])].sort();
 		gives.release();
 		// Astra, round 5: the Agents line said Publish, Gives(AGENTS) only Moderate.
 		assert.deepEqual(answered, ["moderate", "publish"]);
 		await holding(ann.principal, team, thing, async (held) => {
-			const cells = held.line("agents")!.cells;
+			const cells = held.line(AGENTS)!.cells;
 			const effective = Object.keys(cells).filter((tick) => cells[tick]!.effective);
 			assert.deepEqual(effective.sort(), answered);
 			assert.equal(cells.publish!.reason?.key, "whoMayTick");
@@ -502,7 +620,7 @@ describe("a tick that gives another tick", () => {
 		const thing = await store.make({ kind: Chained.name, workspace: team, name: "Post", input: {}, by: BY }, context);
 		await rows(team, thing, { kind: "everyone" }, ["moderate"]);
 		await holding(ann.principal, team, thing, async (held) => {
-			const publish = () => held.line(`person/${bob.id}`)!.cells.publish!;
+			const publish = () => held.line(bob.key)!.cells.publish!;
 			// Astra, round 5: `canTurn.off` promised a change the write could not make.
 			assert.deepEqual(
 				[publish().look, publish().effective, publish().canTurn, publish().reason?.key],
@@ -515,7 +633,7 @@ describe("a tick that gives another tick", () => {
 				["withheld", true, "whoMayTick", ["moderate"]],
 			);
 			// Moderate itself turns off: its write takes Publish with it.
-			assert.equal(held.line(`person/${bob.id}`)!.cells.moderate!.canTurn.off, true);
+			assert.equal(held.line(bob.key)!.cells.moderate!.canTurn.off, true);
 		});
 	});
 
@@ -530,7 +648,7 @@ describe("a tick that gives another tick", () => {
 		await cell(team, thing, bob.party, "moderate", true);
 		await cell(team, thing, bob.party, "publish", true);
 		await holding(ann.principal, team, thing, async (held) => {
-			const publish = held.line(`person/${bob.id}`)!.cells.publish!;
+			const publish = held.line(bob.key)!.cells.publish!;
 			// Its own row left out, Bob's Moderate still gives it; withholding it here leaves it in effect.
 			assert.deepEqual(
 				[publish.look, publish.effective, publish.others, publish.canTurn],
@@ -549,18 +667,18 @@ describe("a retired Make grant", () => {
 		const tick = `@make:${Board.name}`;
 		await cell(team, team, bob.party, tick, true);
 		await w.reload(
-			BOARD_PLUGIN,
+			BOARD_PATH,
 			context,
 			defineFacet(() => {}),
 		);
 		await holding(ann.principal, team, team, async (held) => {
-			const grant = held.line(`person/${bob.id}`)!.cells[tick]!;
+			const grant = held.line(bob.key)!.cells[tick]!;
 			// Astra, round 5: it offered withheld, which `setTick` refuses for a kind nobody registers.
 			assert.deepEqual([grant.local, grant.next, grant.reason?.key], ["given", ["none"], "makeRetired"]);
 			await cell(team, team, bob.party, tick);
 			await until(
 				held.ref.lines,
-				() => held.line(`person/${bob.id}`)?.cells[tick] === undefined,
+				() => held.line(bob.key)?.cells[tick] === undefined,
 				within("the column gone with its row", context),
 			);
 		});
@@ -593,17 +711,20 @@ describe("what a table costs", () => {
 		const ann = await person("Ann", team, session);
 		await rows(team, team, ann.party, ["manageTicks"]);
 		const others = new Set<string>();
-		for (let i = 0; i < 24; i++) others.add((await person(`P${i}`, team)).id);
-		await store.putParty({ workspace: team, party: { kind: "agent", session }, source: BY }, context);
+		for (let i = 0; i < 24; i++) others.add((await person(`P${i}`, team)).person);
+		await store.putParty(
+			{ workspace: team, party: { kind: "agent", session: sessionOf(session) }, source: BY },
+			context,
+		);
 		await holding(ann.principal, team, team, async (held) => {
 			const get = engine.c.persons.get.bind(engine.c.persons);
 			let read = 0;
-			t.mock.method(engine.c.persons, "get", (key: { readonly person: string }) => {
+			t.mock.method(engine.c.persons, "get", (key: { readonly person: PersonId }) => {
 				if (others.has(key.person)) read++;
 				return get(key);
 			});
 			await store.rename({ thing: session, name: "After" }, context);
-			assert.equal(held.line(`agent/${session}`)!.label, "After");
+			assert.equal(held.line(partyKey({ kind: "agent", session: sessionOf(session) }))!.label, "After");
 			// Astra, round 5: the 24 other persons were read 72 times (the table computed again whole).
 			assert.equal(read, 0);
 		});
@@ -617,14 +738,17 @@ describe("what a table costs", () => {
 		await rows(team, team, ann.party, ["manageTicks"]);
 		const note = await board(team, "note");
 		for (let i = 0; i < 24; i++) await cell(team, note, (await person(`P${i}`, team)).party, "write", true);
-		await store.putParty({ workspace: team, party: { kind: "agent", session }, source: BY }, context);
+		await store.putParty(
+			{ workspace: team, party: { kind: "agent", session: sessionOf(session) }, source: BY },
+			context,
+		);
 		const inspected = countRows(t);
 		await holding(ann.principal, team, note, async (held) => {
 			inspected.reset();
-			const patches = w.count("things.world.patches");
+			const patches = w.count(thingsPlugin.id("world-patches"));
 			await store.rename({ thing: session, name: "After" }, context);
-			assert.equal(held.line(`agent/${session}`)!.label, "After");
-			assert.equal(w.count("things.world.patches") - patches, 1);
+			assert.equal(held.line(partyKey({ kind: "agent", session: sessionOf(session) }))!.label, "After");
+			assert.equal(w.count(thingsPlugin.id("world-patches")) - patches, 1);
 			assert.equal(inspected.count(), 0);
 		});
 	});
@@ -634,7 +758,7 @@ describe("what a table costs", () => {
 		const samples: number[] = [];
 		for (const n of [16, 32]) {
 			const names = Array.from({ length: n }, (_, i) => `t${i}`);
-			const Wide = defineThing(`test.wide${n}`, {
+			const Wide = testNames.thing(`wide${n}`, {
 				version: 1,
 				input: obj({}),
 				ticks: Object.fromEntries(
@@ -642,7 +766,7 @@ describe("what a table costs", () => {
 				),
 			});
 			await w.reload(
-				BOARD_PLUGIN,
+				BOARD_PATH,
 				context,
 				defineFacet((host) => thingServer(host, Wide, { implement: () => ({}) })),
 			);
@@ -656,14 +780,14 @@ describe("what a table costs", () => {
 			const kinds = reads.kinds();
 			const tickFor = kinds.tickFor.bind(kinds);
 			let checks = 0;
-			const mock = t.mock.method(kinds, "tickFor", (kind: string, tick: string) => {
+			const mock = t.mock.method(kinds, "tickFor", (kind: KindName, tick: string) => {
 				if (kind === Wide.name) checks++;
 				return tickFor(kind, tick);
 			});
 			const source = { workspace: team, thing, asker: ann.caller, persons: true, groups: true, agents: true };
 			const lines = whoMayList(reads, source).rows;
 			mock.mock.restore();
-			const bobs = lines.find((line) => line.key === `person/${bob.id}`)!;
+			const bobs = lines.find((line) => line.partyKey === partyKey({ kind: "person", person: bob.person }))!;
 			assert.equal(Object.keys(bobs.cells).length, n);
 			assert.ok(names.every((tick) => bobs.cells[tick]?.local === "given" && bobs.cells[tick]?.effective));
 			samples.push(checks);
@@ -676,7 +800,7 @@ describe("what a table costs", () => {
 function countRows(t: TestContext): { reset(): void; count(): number } {
 	const ticksAt = engine.rules.ticksAt.bind(engine.rules);
 	let inspected = 0;
-	t.mock.method(engine.rules, "ticksAt", (workspace: string, thing: string) => {
+	t.mock.method(engine.rules, "ticksAt", (workspace: WorkspaceId, thing: ThingOrWorkspaceId) => {
 		const rows = ticksAt(workspace, thing);
 		return new Proxy(rows, {
 			get(target, key, receiver) {

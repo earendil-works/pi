@@ -8,31 +8,44 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, isChordError, type Reference, until } from "@earendil-works/p4/v1";
-import { testModelProvider } from "@earendil-works/p4/v1/testing";
+import {
+	BACKGROUND_CONTEXT as context,
+	isChordError,
+	ModelProviderV1,
+	type PersonId,
+	type Reference,
+	type ThingId,
+	until,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { ids, testModelProvider } from "@earendil-works/p4/v1/testing";
 import fauxServer from "../../../src/api/v1/faux-model-provider/server.ts";
 import { eventually } from "../../../test/until.ts";
 import { providersServer } from "../../providers/test/server-world.ts";
 import { ThingsStore, WorkspaceKinds } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
 import type { Requirement } from "../requires.ts";
+import { NO_PARENT } from "../tables.ts";
 import { Board, FIXED, FIXED_FACET, Fixture, resetFixed, Seeded, TestRoom } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
-const BY: Source = { kind: "plugin", plugin: "test" };
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
-let pi: string;
-let team: string;
-let ada: { readonly source: Source; readonly party: Party; readonly person: string };
+let pi: WorkspaceId;
+let team: WorkspaceId;
+let ada: { readonly source: Source; readonly party: Party; readonly person: PersonId };
 
 beforeEach(async () => {
 	w = await world(context, [FIXED_FACET]);
 	store = await w.host.get(ThingsStore, {}, context);
 	await until(await w.host.registry(WorkspaceKinds, context), (kinds) => kinds.has(TestRoom.name), context);
-	pi = (await store.workspaces.children.page({ parent: "" }, 1, context)).items[0]!.workspace;
-	team = await store.makeWorkspace({ kind: "things.plain", workspace: pi, name: "Team", input: {}, by: BY }, context);
+	pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
+	team = await store.makeWorkspace(
+		{ kind: ids.kind("p4.things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
+		context,
+	);
 	const person = await store.createPerson({ name: "Ada", madeBy: BY }, context);
 	ada = { source: { kind: "person", person }, party: { kind: "person", person }, person };
 	await store.putParty({ workspace: team, party: ada.party, source: BY }, context);
@@ -42,7 +55,7 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 /** A seeded thing (Use for everyone and the agents) linked in `workspace`. */
-const seeded = (workspace: string) =>
+const seeded = (workspace: WorkspaceId) =>
 	store.make({ kind: Seeded.name, name: "Machine", workspace, input: {}, by: BY }, context);
 
 /** A room made in Team by Ada. */
@@ -50,7 +63,7 @@ const room = () =>
 	store.makeWorkspace({ kind: TestRoom.name, name: "Room", workspace: team, input: {}, by: ada.source }, context);
 
 /** Withholds `tick` on `thing` in `workspace` from `party`. */
-const withhold = (workspace: string, thing: string, party: Party, tick = "use") =>
+const withhold = (workspace: WorkspaceId, thing: ThingId, party: Party, tick = "use") =>
 	store.setTicks({ source: BY, ticks: [{ workspace, thing, party, tick, gives: false }] }, context);
 
 /** The rejection `promise` ends in: its code and message key, or `made` when it stands. */
@@ -116,7 +129,7 @@ describe("an `answer` requirement", () => {
 	});
 
 	it("of the Agents party: given passes; withheld where the thing is linked, or vetoed below on its row, refuses", async () => {
-		const requiring = (thing: string) => {
+		const requiring = (thing: ThingId) => {
 			FIXED.requires = [{ kind: "answer", workspace: team, thing, caller: "agents", tick: "use" }];
 		};
 		// Linked in Pi, coming down to Team: the agents' default Use.
@@ -146,18 +159,32 @@ describe("an `answer` requirement", () => {
 });
 
 describe("a `model` requirement (ERNDL-1260)", () => {
-	/** The providers plugin and the test model provider beside the fixed kinds; Ada in Pi; a room made below `parent`. */
+	/**
+	 * The providers plugin and the test model provider beside the fixed kinds; Ada in Pi; a room made below `parent`.
+	 */
 	async function models() {
-		const p = await providersServer([], [FIXED_FACET, { name: "p4-test-model-provider", facet: fauxServer }]);
+		const p = await providersServer([], [FIXED_FACET, { name: "p4.test-model-provider", facet: fauxServer }]);
 		await until(await p.host.registry(WorkspaceKinds, context), (kinds) => kinds.has(TestRoom.name), context);
 		const ada = await p.person("Ada");
 		const space = await p.things.makeWorkspace(
-			{ kind: "things.plain", workspace: p.pi, name: "Space", input: {}, by: BY },
+			{
+				kind: ids.kind("p4.things.plain"),
+				workspace: ids.workspace(p.pi),
+				name: "Space",
+				input: {},
+				by: BY,
+			},
 			context,
 		);
 		const room = () =>
 			p.things.makeWorkspace(
-				{ kind: TestRoom.name, name: "Room", workspace: space, input: {}, by: { kind: "person", person: ada.id } },
+				{
+					kind: TestRoom.name,
+					name: "Room",
+					workspace: space,
+					input: {},
+					by: { kind: "person", person: ada.person },
+				},
 				context,
 			);
 		return { p, ada, space, room };
@@ -167,7 +194,13 @@ describe("a `model` requirement (ERNDL-1260)", () => {
 		const { p, ada, space, room } = await models();
 		try {
 			const require = (provider: string, model: string) => {
-				FIXED.requires = [{ kind: "model", workspace: space, model: { provider, model, thinking: "off" } }];
+				FIXED.requires = [
+					{
+						kind: "model",
+						workspace: space,
+						model: { provider: ids.thing(provider, ModelProviderV1), model: ids.model(model), thinking: "off" },
+					},
+				];
 			};
 			require("no-provider", "faux-1");
 			assert.equal(await outcome(room()), "forbidden modelNotOffered", "no models here");
@@ -188,7 +221,11 @@ describe("a `model` requirement (ERNDL-1260)", () => {
 				resetFixed();
 				const thing = await testModelProvider(p, { workspace: space, by: ada }, context);
 				FIXED.requires = [
-					{ kind: "model", workspace: space, model: { provider: thing, model: "faux-1", thinking: "off" } },
+					{
+						kind: "model",
+						workspace: space,
+						model: { provider: thing, model: ids.model("faux-1"), thinking: "off" },
+					},
 				];
 				const gate = Promise.withResolvers<void>();
 				FIXED.gate = gate.promise;

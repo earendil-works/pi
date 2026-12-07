@@ -16,7 +16,7 @@
 	gap: var(--semantic-dimension-space-flow-small);
 }
 
-/* A sign-in's name and, for this browser, its chip, on one line that wraps. */
+/* A name and its chip (the heading's Owner, a sign-in's This browser), on one line that wraps. */
 .name {
 	display: inline-flex;
 	flex-wrap: wrap;

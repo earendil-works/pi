@@ -1,47 +1,69 @@
 // What the tests of the whole share besides `/v1/testing`'s `testServer`: the probe's directory (a plugin under test
-// that drives a session's worker), the agents probe's (the route's `SessionAgent` as a test sets it, in the sessions
-// plugin's place), a test person and letting a
-// principal in on a session (`letIn`), a single-file worker plugin serving one value (`constantPlugin`), and for
-// launched processes (the command's and the release's tests, the bench) a foreground `p4 server` (`launch`), a
-// process's children (`childrenOf`), whether a process lives (`alive`) and when it started (`startOf`, to kill only
-// that one).
+// that drives a session's worker), the agents probe's (the route's `SessionAccess` as a test sets it, in the sessions
+// plugin's place), a test person and letting a principal in on a session (`letIn`), a single-file worker plugin
+// serving one value (`constantPlugin`), a single-file server plugin contributing a script of a page with no sign-in
+// (`scriptPlugin`) and the page's HTML (`pageHtml`), a server starting in the test's process with the server's own
+// facets (`starting`) and a facet holding its start (`held`), and for launched processes (the command's and the
+// release's tests, the bench) a foreground `p4 server` (`launch`), a process's children (`childrenOf`), whether a
+// process lives (`alive`) and when it started (`startOf`, to kill only that one).
 
+import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
-import { readdir, readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
-import { type Context, type Host, type P4Principal, remote, Session, str } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
+import {
+	type Context,
+	contribute,
+	defineFacet,
+	type Host,
+	type P4Principal,
+	plugin,
+	Session,
+	SessionId,
+	str,
+} from "@earendil-works/p4/v1";
 import { callerKey } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
+import { PLUGINS, WORKER } from "../src/install.ts";
+import { SERVER_MODULE, type ServerEnd, type ServerError, startServer } from "../src/server.ts";
 import { ProbeAgents } from "./plugins/probe/contract.ts";
 
 /** The probe (`test/plugins/probe/`): a test server's plugin under test (`testServer({ plugins: [PROBE] })`). */
 export const PROBE = fileURLToPath(new URL("./plugins/probe/", import.meta.url));
 
 /**
- * The agents probe (`test/plugins/agents-probe/`): `SessionAgent` from the probe's answers (`letIn`, `shut`), in the
- * sessions plugin's place: `testServer({ plugins: [PROBE, AGENTS_PROBE], leaveOut: ["sessions"] })`.
+ * The agents probe (`test/plugins/agents-probe/`): `SessionAccess` from the probe's answers (`letIn`, `shut`), in the
+ * sessions plugin's place: `testServer({ plugins: [PROBE, AGENTS_PROBE], leaveOut: WITHOUT_SESSIONS })`.
  */
 export const AGENTS_PROBE = fileURLToPath(new URL("./plugins/agents-probe/", import.meta.url));
 
-/** What a test server with the agents probe leaves out: the sessions plugin, the other server of `SessionAgent`. */
-export const WITHOUT_SESSIONS = ["sessions"] as const;
+/**
+ * What a test server with the agents probe leaves out: the sessions plugin, the other server of `SessionAccess`, and
+ * the coding plugin, which builds on it (its project kind reads the sessions plugin's nearest defaults).
+ */
+export const WITHOUT_SESSIONS = ["sessions", "coding"] as const;
 
 /** A person the tests sign in as. */
-export const ANN: P4Principal = { kind: "person", id: "ann", name: "Ann" };
+export const ANN: P4Principal = { kind: "person", person: ids.person("ann"), name: "Ann" };
 
 /**
- * Lets `principal` in on session `session`'s agent thing on the server `host` (the agents probe's `SessionAgent`), so the
- * route admits it to that session's worker; `ticks` default to Read and Send.
+ * Lets `principal` in on session `session`'s agent thing on the server `host` (the agents probe's `SessionAccess`), so
+ * the route admits it to that session's worker; `ticks` default to Read and Send.
  */
 export function letIn(
 	host: Host<P4Principal>,
-	session: string,
+	session: SessionId,
 	principal: P4Principal,
 	context: Context,
 	ticks: readonly string[] = ["read", "send"],
 ): Promise<null> {
 	return host.root(
 		async (ctx) =>
-			(await ctx.get(ProbeAgents, {})).letIn({ session, caller: callerKey(principal), ticks: [...ticks] }, ctx),
+			(await ctx.get(ProbeAgents, {})).letIn({ session, callerKey: callerKey(principal), ticks: [...ticks] }, ctx),
 		context,
 	);
 }
@@ -49,12 +71,12 @@ export function letIn(
 /** Takes `principal` out of session `session`'s agent thing again: the route cuts its holds on the worker off. */
 export function shut(
 	host: Host<P4Principal>,
-	session: string,
+	session: SessionId,
 	principal: P4Principal,
 	context: Context,
 ): Promise<null> {
 	return host.root(
-		async (ctx) => (await ctx.get(ProbeAgents, {})).shut({ session, caller: callerKey(principal) }, ctx),
+		async (ctx) => (await ctx.get(ProbeAgents, {})).shut({ session, callerKey: callerKey(principal) }, ctx),
 		context,
 	);
 }
@@ -153,10 +175,10 @@ export async function childrenOf(pid: number): Promise<{ readonly pid: number; r
 
 /** The contract of a plugin `constantPlugin` writes: one value on a session's worker. */
 export function constantContract(name: string) {
-	return remote(`${name}.${name}`, {
+	return plugin(name).remote(name, {
 		version: 1,
-		params: { session: str() },
-		hostAddress: ({ session }) => Session({ id: session }),
+		params: { session: SessionId },
+		hostAddress: ({ session }) => Session({ session }),
 		state: { value: str() },
 	});
 }
@@ -166,15 +188,100 @@ export function constantContract(name: string) {
  * `constantContract(name)` with `value`: a test writes it again with another value and applies it.
  */
 export function constantPlugin(name: string, value: string): string {
-	return `import { constant, defineFacet, remote, Session, str } from "@earendil-works/p4/v1";
-const Constant = remote(${JSON.stringify(`${name}.${name}`)}, {
+	return `import {
+	constant,
+	defineFacet,
+	plugin,
+	Session,
+	SessionId,
+	str,
+} from "@earendil-works/p4/v1";
+const Constant = plugin(${JSON.stringify(name)}).remote(${JSON.stringify(name)}, {
 	version: 1,
-	params: { session: str() },
-	hostAddress: ({ session }) => Session({ id: session }),
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
 	state: { value: str() },
 });
 export default defineFacet((host) => {
 	host.serve(Constant, () => ({ value: constant(${JSON.stringify(value)}) }));
 });
 `;
+}
+
+/** The plugin `name` of the user's root, which contributes `source` as a script of a page with no sign-in. */
+export function scriptPlugin(name: string, source: string): string {
+	return `import { contribute, defineFacet } from "@earendil-works/p4/v1";
+import { SignedOutPageScripts } from "@earendil-works/p4/v1/server";
+export default defineFacet((host) => {
+	contribute(host, "${name}.script", (self) => self.contribute(SignedOutPageScripts, { source: ${JSON.stringify(source)} }));
+});
+`;
+}
+
+/** The page's HTML of the server on `port` as a request without a sign-in gets it: a page, or the test fails. */
+export async function pageHtml(port: number): Promise<string> {
+	const response = await fetch(`http://127.0.0.1:${port}/`);
+	assert.equal(response.status, 200, "a page");
+	return response.text();
+}
+
+/** Facets of the server's own, loaded with its plugins. */
+export type Facets = readonly { name: string; facet: ReturnType<typeof defineFacet> }[];
+
+/**
+ * A server starting on a new data directory with the built-in plugins (`builtIn`: p4's own, or a copy a case edits),
+ * `facets`, and the data directory's user root (`plugins`, not required) holding `plugins`' files, listening on `port`
+ * (0: a free one); what its `onStop` and `onError` heard.
+ */
+export async function starting(
+	t: TestContext,
+	facets: Facets = [],
+	plugins: Readonly<Record<string, string>> = {},
+	builtIn = PLUGINS,
+	port = 0,
+) {
+	const dataDir = await mkdtemp(join(tmpdir(), "p4-server-"));
+	const root = join(dataDir, "plugins");
+	await mkdir(root, { recursive: true });
+	for (const [file, source] of Object.entries(plugins)) await writeFile(join(root, file), source);
+	const ends: ServerEnd[] = [];
+	const errors: ServerError[] = [];
+	const started = startServer(
+		{
+			dataDir,
+			roots: [
+				{ path: builtIn, required: true },
+				{ path: root, required: false },
+			],
+			bases: { kind: "recorded", bootstrap: SERVER_MODULE },
+			port,
+			version: "test",
+			worker: WORKER,
+			facets,
+			onStop: (end) => void ends.push(end),
+			onError: (error) => void errors.push(error),
+		},
+		context,
+	);
+	t.after(async () => {
+		await (await started.catch(() => undefined))?.close(context);
+		await rm(dataDir, { recursive: true, force: true });
+	});
+	return { started, dataDir, ends, errors };
+}
+
+/** A core facet whose open holds until `gate` resolves (`entered` once it holds): the start waits on it. */
+export function held(entered: PromiseWithResolvers<void>, gate: PromiseWithResolvers<void>) {
+	return defineFacet((host) =>
+		contribute(host, "test.gated", (self) => {
+			self.open(
+				async () => {
+					entered.resolve();
+					await gate.promise;
+					return null;
+				},
+				() => {},
+			);
+		}),
+	);
 }

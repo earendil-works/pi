@@ -12,7 +12,9 @@ import {
 	type Line,
 	type Party,
 	partyKey,
+	type ThingOrWorkspaceId,
 	WhoMay,
+	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { useWatch } from "@earendil-works/p4/v1/web";
@@ -39,24 +41,24 @@ export type WhoMayHold =
 /** The party kinds a Who may form shows lines of. */
 export type WhoMayParties = readonly Party["kind"][];
 
+/** The table's hold names its lines: the first answer carries them. */
+const LINES = { follow: ["lines"] } as const;
+
 /** The Who may table of `thing` in `workspace`, its columns narrowed to `ticks`, its lines to `parties`. */
 export function useWhoMay(
-	workspace: string,
-	thing: string,
+	workspace: WorkspaceId,
+	thing: ThingOrWorkspaceId,
 	options: { readonly ticks?: readonly string[]; readonly parties?: WhoMayParties } & ListScreen = {},
 ): WhoMayHold {
 	const view = useView(options);
 	const { parties, ticks } = options;
 	const shows = (kind: Party["kind"]) => parties === undefined || parties.includes(kind);
 	const hold = thingHoldOf(
-		useThingHold(WhoMay, {
-			workspace,
-			thing,
-			view,
-			persons: shows("person"),
-			groups: shows("group"),
-			agents: shows("agent"),
-		}),
+		useThingHold(
+			WhoMay,
+			{ workspace, thing, screen: view, persons: shows("person"), groups: shows("group"), agents: shows("agent") },
+			LINES,
+		),
 	);
 	const ref = hold.kind === "ready" ? hold.ref : undefined;
 	const columns = useWatch(ref?.ticks);
@@ -83,7 +85,7 @@ export function useWhoMay(
 		set,
 		toggle: (party, tick, on, ctx) => {
 			const key = partyKey(party);
-			const cell = lines.find((line) => line.key === key)?.cells[tick];
+			const cell = lines.find((line) => line.partyKey === key)?.cells[tick];
 			if (cell === undefined) throw new Error(`Who may: no cell ${tick} for ${key}`);
 			return set(party, tick, toggled(cell, on), ctx);
 		},

@@ -3,45 +3,37 @@
 // table (home, `/me`, a workspace, a thing, a person and a group at their full paths, each with an app or a view, with
 // and without a piece, a Settings face, an app's piece two levels deep, a Super Admin tab key, an escaped id, an
 // unknown path). Measured: navigations per second (each sample 100,000 navigations, the first sample apart as cold) and
-// the JS heap allocated per navigation. p3's side (`--app p3`, `support/route-p3-side.ts`: p3's own `routeOf` and
-// `targetPath`, copied) records the same names, so `bench:compare -- --against p3 route` pairs them; the budget is "no
-// slower than p3". Pure functions in one process: no server, nothing launched. Run from apps/p4 with Node 26, through
-// heavy.sh bench (or `bench:compare`):
-//   node --conditions=source --disable-warning=ExperimentalWarning bench/route.ts [--app p3]
+// the JS heap allocated per navigation. Pure functions in one process: no server, nothing launched. Run from apps/p4
+// with Node 26, through heavy.sh bench (or `bench:compare`):
+//   node --conditions=source --disable-warning=ExperimentalWarning bench/route.ts
 
 import { performance } from "node:perf_hooks";
-import { parseArgs } from "node:util";
 import { routeOf, targetPath } from "../src/api/v1/route.ts";
 import { benchResults } from "./support/result.ts";
-import { navigation as p3Navigation } from "./support/route-p3-side.ts";
 
 /** The addresses a navigation goes to, as target §21's table has them. */
 const ADDRESSES: readonly string[] = [
 	"/",
 	"/me",
 	"/w/pi-0a1e/ws-7b1c",
-	"/w/pi-0a1e/ws-7b1c?app=things.admin",
+	"/w/pi-0a1e/ws-7b1c?app=p4.admin.app",
 	"/w/pi-0a1e/ws-7b1c/settings",
-	"/w/pi-0a1e/ws-7b1c/t/th-3f2a?view=notes.notes",
+	"/w/pi-0a1e/ws-7b1c/t/th-3f2a?view=p4.notes.notes",
 	"/w/pi-0a1e/ws-7b1c/t/th-3f2a/settings",
 	"/w/pi-0a1e/ws-7b1c/p/anna?view=people.person",
 	"/w/pi-0a1e/ws-7b1c/g/ops?view=people.group",
-	"/w/pi-0a1e/coding/p3/deploy-fix?app=coding.app",
-	"/w/pi-0a1e/coding/p3/deploy-fix/-/checklist/item-4?app=coding.app",
-	"/w/pi-0a1e/ws-7b1c/-/w.p3~settings/t.ws-7b1c.th-3f2a~v.notes.notes?app=things.admin",
-	"/w/pi-0a1e/ws%207b1c/t/th%2F3f2a?view=notes.notes",
+	"/w/pi-0a1e/coding/p3/deploy-fix?app=p4.coding.app",
+	"/w/pi-0a1e/coding/p3/deploy-fix/-/checklist/item-4?app=p4.coding.app",
+	"/w/pi-0a1e/ws-7b1c/-/w.p3~settings/t.ws-7b1c.th-3f2a~v.notes.notes?app=p4.admin.app",
+	"/w/pi-0a1e/ws%207b1c/t/th%2F3f2a?view=p4.notes.notes",
 	"/elsewhere/entirely",
 ];
 
-/** One navigation as p4's page makes it: the address parsed, then its target's address formatted back. */
-function p4Navigation(at: string): string {
+/** One navigation as the page makes it: the address parsed, then its target's address formatted back. */
+function navigate(at: string): string {
 	const route = routeOf(at);
 	return route.kind === "target" ? targetPath(route.path, route.target, route.face, route.piece) : at;
 }
-
-const { values } = parseArgs({ options: { app: { type: "string" } } });
-if (values.app !== undefined && values.app !== "p3") throw new Error(`bench: --app takes only p3, not ${values.app}`);
-const navigate = values.app === "p3" ? p3Navigation : p4Navigation;
 
 /** How many navigations one sample times. */
 const PER_SAMPLE = 100_000;

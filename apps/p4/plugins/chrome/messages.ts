@@ -2,13 +2,14 @@
 // View menu and sheet, the Plugins chip, the connection, the account menu, the corner button, `/me` and its sign-ins,
 // the page's notes and what a view that throws shows.
 
-import { defineMessages, formatTime } from "@earendil-works/p4/v1";
+import { formatTime } from "@earendil-works/p4/v1";
+import { chromePlugin } from "./plugin.ts";
 
 /** How a sign-in's times show: one options object, so Chord keeps one formatter for it per reader's language. */
 const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
 /** The chrome's messages, by key. */
-export const messages = defineMessages("chrome", {
+export const messages = chromePlugin.messages({
 	en: {
 		wordmark: "Pi",
 		home: "Home",
@@ -22,6 +23,7 @@ export const messages = defineMessages("chrome", {
 		thisTab: "This tab",
 		thisWorkspace: "This workspace",
 		useAsHome: "Use as home for everyone",
+		piSettings: "Pi settings",
 		pluginsChanged: (count: number) => (count === 1 ? "1 plugin changed" : `${count} plugins changed`),
 		applyFailed: "Apply failed",
 		restartNeeded: "Restart needed",
@@ -40,6 +42,7 @@ export const messages = defineMessages("chrome", {
 		stopped: "This view stopped with an error.",
 		details: "Details",
 		meHint: "Only you see this page.",
+		owner: "Owner",
 		signIns: "Your sign-ins",
 		signInsHint: "Every browser and device signed in as you. End one you no longer use.",
 		thisBrowser: "This browser",

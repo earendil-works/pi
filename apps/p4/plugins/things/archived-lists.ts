@@ -6,15 +6,27 @@
 // they hold, present or inert. An owner sees every archived child. O(archived children of W), read while the fold is
 // open: at its opening and whenever a change reaches it (`list-watches.ts`), never while it is closed.
 
-import { and, eq, gt, inArray, query, type Tx } from "@earendil-works/p4/v1";
+import {
+	and,
+	eq,
+	gt,
+	inArray,
+	type KindName,
+	type PartyKey,
+	type PersonId,
+	query,
+	type Tx,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import { partyKeysOf } from "./access-rules.ts";
+import { itemPartyKey, partyItemKey } from "./contract.ts";
 import type { ListReads } from "./list-rows.ts";
 import type { ArchivedRow } from "./lists.ts";
 import { countsAt, type WorkspaceAccess } from "./rules.ts";
-import { Switches, type Tables, WorkspaceMembers, Workspaces } from "./tables.ts";
+import { NOT_ARCHIVED, Switches, type Tables, WorkspaceMembers, Workspaces } from "./tables.ts";
 
 /** Which archived fold: a workspace's, as a person. */
-export type ArchivedSource = { readonly workspace: string; readonly person: string };
+export type ArchivedSource = { readonly workspace: WorkspaceId; readonly person: PersonId };
 
 /**
  * The rows of archived fold `source` now, unsorted: W's archived children its person would be present in, read in
@@ -29,7 +41,7 @@ export async function archivedRows(
 	if (reads.c.workspaces.get({ workspace }) === undefined) return [];
 	const who = reads.rules.who({ kind: "person", person });
 	const lines: ArchivedLine[] = [];
-	const below = query(Workspaces).where((w) => and(eq(w.parent, workspace), gt(w.archivedAt, 0)));
+	const below = query(Workspaces).where((w) => and(eq(w.parent, workspace), gt(w.archivedAt, NOT_ARCHIVED)));
 	for await (const line of tx.rows(t.workspaces, below)) lines.push(line);
 	if (who.everything) return lines.map(archivedRowOf);
 	if (lines.length === 0) return [];
@@ -45,14 +57,14 @@ export async function archivedRows(
 
 /** An archived line as the fold shows it. */
 function archivedRowOf({ workspace, kind, name, sort }: ArchivedLine): ArchivedRow {
-	return { id: workspace, kind, name, sort };
+	return { workspace, kind, name, sort };
 }
 
 /** The archived lines' fields a list row and the presence rule read. */
 type ArchivedLine = {
-	readonly workspace: string;
-	readonly parent: string;
-	readonly kind: string;
+	readonly workspace: WorkspaceId;
+	readonly parent: WorkspaceId;
+	readonly kind: KindName;
 	readonly name: string;
 	readonly sort: string;
 	readonly showsPeople: boolean;
@@ -60,23 +72,25 @@ type ArchivedLine = {
 
 /** Values by workspace and party (rows read for a few workspaces: nested maps, no joined key). */
 class RowsAt<V> {
-	readonly #at = new Map<string, Map<string, V>>();
+	readonly #at = new Map<WorkspaceId, Map<PartyKey, V>>();
 
-	set(workspace: string, party: string, value: V): void {
-		const here = this.#at.get(workspace) ?? new Map<string, V>();
-		this.#at.set(workspace, here.set(party, value));
+	set(workspace: WorkspaceId, partyKey: PartyKey, value: V): void {
+		const here = this.#at.get(workspace) ?? new Map<PartyKey, V>();
+		this.#at.set(workspace, here.set(partyKey, value));
 	}
 
-	get(workspace: string, party: string): V | undefined {
-		return this.#at.get(workspace)?.get(party);
+	get(workspace: WorkspaceId, partyKey: PartyKey): V | undefined {
+		return this.#at.get(workspace)?.get(partyKey);
 	}
 }
 
 /** The switches of `parties` at `workspaces` (their keys' leading columns: the primary key). */
-async function switchesAt(tx: Tx, t: Tables, workspaces: string[], parties: string[]): Promise<RowsAt<boolean>> {
+async function switchesAt(tx: Tx, t: Tables, workspaces: WorkspaceId[], parties: PartyKey[]): Promise<RowsAt<boolean>> {
 	const switches = new RowsAt<boolean>();
-	const shown = query(Switches).where((s) => and(inArray(s.workspace, workspaces), inArray(s.itemKey, parties)));
-	for await (const row of tx.rows(t.switches, shown)) switches.set(row.workspace, row.itemKey, row.shown);
+	const items = parties.map(partyItemKey);
+	const shown = query(Switches).where((s) => and(inArray(s.workspace, workspaces), inArray(s.itemKey, items)));
+	for await (const row of tx.rows(t.switches, shown))
+		switches.set(row.workspace, itemPartyKey(row.itemKey), row.shown);
 	return switches;
 }
 
@@ -84,7 +98,7 @@ async function switchesAt(tx: Tx, t: Tables, workspaces: string[], parties: stri
 function counts(
 	above: WorkspaceAccess,
 	line: ArchivedLine,
-	parties: readonly string[],
+	parties: readonly PartyKey[],
 	members: RowsAt<true>,
 	switches: RowsAt<boolean>,
 ): boolean {

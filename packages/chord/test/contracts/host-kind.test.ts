@@ -23,11 +23,12 @@ describe("host kinds", () => {
 	it("follow the params policy of contracts at declaration", () => {
 		// @ts-expect-error: params fields are required
 		expect(() => hostKind("k", { id: opt(str()) })).toThrow("k.params.id: a param is");
-		expect(() => hostKind("")).toThrow(`A host kind's name "": expected lowercase [a-z0-9@/._~-]`);
+		expect(() => hostKind("")).toThrow(`A host kind's name "": expected lowercase [a-z0-9@/._-]`);
 		expect(() => hostKind("Session")).toThrow("expected lowercase");
 		expect(() => hostKind("a:b")).toThrow("expected lowercase");
 		expect(() => hostKind("client")).toThrow('"client" is reserved for hosts without an address');
-		expect(hostKind("@pi/session.v2_~-").kind).toBe("@pi/session.v2_~-");
+		expect(hostKind("@pi/session.v2_-").kind).toBe("@pi/session.v2_-");
+		expect(() => hostKind("a~b")).toThrow("expected lowercase");
 	});
 
 	it("check an address's params where it is routed, with the kind's compiled check: invalid/host_address", () => {

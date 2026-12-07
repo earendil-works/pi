@@ -2,10 +2,10 @@
 // dialog's heading, the sign-in form's, the Settings part's and the model picker's texts, and the refusals a person can
 // cause. Imported by the contract, the server's objects and every facet that renders.
 
-import { defineMessages } from "@earendil-works/p4/v1";
+import { providersPlugin } from "./plugin.ts";
 
 /** The providers plugin's texts, by key. */
-export const messages = defineMessages("providers", {
+export const messages = providersPlugin.messages({
 	en: {
 		modelProviders: "Model providers",
 		tickUse: "Use",
@@ -38,14 +38,17 @@ export const messages = defineMessages("providers", {
 		models: "Models",
 		noModels: "No models for this account.",
 		// The model picker.
+		model: "Model",
 		loadingModels: "Loading models",
 		chooseModel: "Choose a model",
+		noModel: "No model chosen",
 		search: "Search models",
 		noneFound: "No model matches.",
 		notAvailable: "Not available here",
 		noProviders: "No models here: a model provider in this workspace or above gives them",
-		thinking: "Thinking",
-		contextWindow: (tokens: string) => `${tokens} context`,
+		thinkingLevel: "Thinking level",
+		pickedModel: (name: string, provider: string) => `Model: ${name} (${provider})`,
+		pickedLevel: (level: string) => `Thinking level: ${level}`,
 		// Refusals a person can cause.
 		noAttempt: "That sign-in is not yours, was used, or ran out. Sign in again.",
 		otherFlow: "That sign-in was for another provider.",
@@ -53,5 +56,6 @@ export const messages = defineMessages("providers", {
 		notPresent: "You are not in this workspace.",
 		notOffered: "This model is not offered here.",
 		signInFirst: "Sign in to this provider again.",
+		credentialBusy: "Another credential change is unresolved. Try again. If this persists, restart Pi.",
 	},
 });

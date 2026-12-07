@@ -227,7 +227,7 @@ const BEFORE = "add: (text: string, ctx: Ctx) => store.add({ text, by }, ctx),";
 const AFTER = "add: (text: string, ctx: Ctx) => store.add({ text: text.trim(), by }, ctx),";
 const workerFile = join(root, "lists", "worker.ts");
 await writeFile(workerFile, (await readFile(workerFile, "utf8")).replace(BEFORE, AFTER));
-await until(() => app.plugins.state.value.dirty.includes("@todo/lists"));
+await until(() => app.plugins.state.value.dirty.includes("lists"));
 const applied = await app.applyChanges(context);
 console.log("9. lists changed, rolled out to:", applied.steps.map(({ name }) => name).join(", "));
 for (const host of applied.steps.find(({ name }) => name === "list")!.hosts) {

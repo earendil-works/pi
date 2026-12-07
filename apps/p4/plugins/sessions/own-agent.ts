@@ -13,10 +13,12 @@ import {
 	deny,
 	type FacetHost,
 	type P4Principal,
+	type SessionId,
 	type Watchable,
 } from "@earendil-works/p4/v1";
+import { callerKey } from "@earendil-works/p4/v1/server";
 import { Gives } from "../things/contract.server.ts";
-import { type FollowedSettings, OwnAgent } from "./contract.ts";
+import { type AgentThingId, type FollowedSettings, OwnAgent } from "./contract.ts";
 import { FactsPublisher } from "./facts.ts";
 import { messages } from "./messages.ts";
 import { AgentStore } from "./store.ts";
@@ -30,13 +32,13 @@ export function serveOwnAgent(host: FacetHost<P4Principal>): void {
 			const facts = self.get(FactsPublisher, {});
 			const row = self.liveQuery(store.agents.ofSession, { session }, { first: 1 });
 			// No agent thing has the empty id: while A's row isn't there, the choices read are none.
-			const agent = self.derive([row], ([{ rows }]) => ({ agent: rows[0]?.agent ?? "" }));
+			const agentThing = self.derive([row], ([{ rows }]) => ({ agentThing: rows[0]?.agentThing ?? NO_AGENT_THING }));
 			return {
 				settings: self.derive([row], ([{ rows }]): FollowedSettings | null => {
 					const [own] = rows;
 					return own === undefined ? null : { model: own.model, location: own.location };
 				}),
-				choices: self.list("choices", [[store.settings.of, agent]]).value,
+				choices: self.list("choices", [[store.settings.ofAgentThing, agentThing]]).value,
 				report: async (report, ctx) => {
 					const answer = await store.report({ session, incarnation: ctx.incarnation, report }, ctx);
 					if (answer.kind !== "applied") return answer;
@@ -49,6 +51,9 @@ export function serveOwnAgent(host: FacetHost<P4Principal>): void {
 	);
 }
 
+/** No agent thing: no thing has the empty id. */
+const NO_AGENT_THING = "" as AgentThingId;
+
 /** The denial of a worker whose session is no workspace of the World now (archived or removed). */
 const ENDED = deny("sessions: this session's work ended", messages.message("workEnded"));
 
@@ -57,13 +62,13 @@ const ENDED = deny("sessions: this session's work ended", messages.message("work
  * server: everything there, nothing at an archived or removed workspace).
  */
 function admitOwnAgent(
-	{ session }: { readonly session: string },
+	{ session }: { readonly session: SessionId },
 	principal: P4Principal,
 	self: AdmitSelf,
 ): Watchable<Admission<Record<never, never>>> {
 	if (principal.kind !== "worker" || principal.session !== session) {
 		return constant(deny("sessions: a session's own worker only"));
 	}
-	const live = self.get(Gives, { workspace: session, caller: "server" }).answers;
+	const live = self.get(Gives, { workspace: session, callerKey: callerKey({ kind: "server" }) }).answers;
 	return self.derive([live], ([answers]) => (answers[session] === undefined ? ENDED : allow({})));
 }

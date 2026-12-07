@@ -1,30 +1,44 @@
 // Tick rows (item 112) as the store writes them, inside its transactions: one source's rows replaced all or none
 // (`setTicks`), one cell's manual row set (`setTick`: every other source's rows of the cell stay, target §11), a new
-// link's default ticks and its maker's rows. Each row written is checked where its party may be named
-// (`placement.ts`: a workspace-managed group only in its subtree, no Guests group's rows, no management tick given to
-// the Agents row, no owner's Manage ticks withheld). Every row is written at the kind's current contract version;
-// before a source's rows of one party on one thing change, its older rows there are written back at the current
-// version, read through Chord's `tickMapping` as the index reads them (decision 172), so an edit names the ticks as
-// they read now. A row at a version the history lacks stays as it is (it fails closed where it is read, decision
-// 177). Whether a row may be written (`cellOf`) is decided over the caches: in a server write's body (`setTicks`: it
-// holds the store's line, so the caches are as of its turn), and for a caller's cell in its write's step check
-// (`Workspace.setTick`: the caller's Manage ticks first, then this; its body only stages). None checks a caller here.
+// link's default ticks and its maker's rows. Each row written is checked where its party may be named (`placement.ts`:
+// a workspace-managed group only in its subtree, a Guests group's rows included, no management tick given to the Agents
+// row, no owner's Manage ticks withheld). Every row is written at the kind's current contract version; before a
+// source's rows of one party on one thing change, its older rows there are written back at the current version, read
+// through Chord's `tickMapping` as the index reads them (decision 172), so an edit names the ticks as they read now. A
+// row at a version the history lacks stays as it is (it fails closed where it is read, decision 177). Whether a row may
+// be written (`cellOf`) is decided over the caches: in a server write's body (`setTicks`: it holds the store's line, so
+// the caches are as of its turn), and for a caller's cell in its write's step check (`Workspace.setTick`: the caller's
+// Manage ticks first, then this; its body only stages). None checks a caller here.
 
 import {
 	and,
 	eq,
 	invalid,
+	type KindName,
+	type PartyKey,
 	query,
+	type SourceKey,
 	type TableItem,
 	type TableOf,
+	type ThingOrWorkspaceId,
 	type Tx,
 	tickMapping,
 	ticksOf,
+	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { Reads } from "./caches.ts";
 import { MANUAL } from "./callers.ts";
 import type { TickInput } from "./contract.server.ts";
-import { type Party, partyKey, type Source, sourceKey, type TickFor, WORKSPACE_KIND } from "./contract.ts";
+import {
+	asThing,
+	type Party,
+	partyKey,
+	pluginOfName,
+	type Source,
+	sourceKey,
+	type TickFor,
+	WORKSPACE_KIND,
+} from "./contract.ts";
 import type { DefaultTicks } from "./declaration.ts";
 import { covers } from "./declaration.ts";
 import { type KindInfo, type Makers, tickFor } from "./kind.ts";
@@ -43,7 +57,7 @@ export type TickTables = {
 
 /** One row's cell as `cellOf` decides it: its thing's kind and that kind's data, or why it may not be written. */
 export type Cell =
-	| { readonly kind: "cell"; readonly of: string; readonly info: KindInfo }
+	| { readonly kind: "cell"; readonly thingKind: KindName; readonly info: KindInfo }
 	| { readonly kind: "refused"; readonly error: Error };
 
 /**
@@ -75,8 +89,8 @@ export function makerParty(by: Source): Party | undefined {
 export class TickWrites {
 	readonly #t: TickTables;
 	readonly #c: Reads;
-	readonly #kind: (kind: string) => TableItem<KindInfo> | undefined;
-	readonly #makeTarget: (name: string) => MakeTarget | undefined;
+	readonly #kind: (kind: KindName) => TableItem<KindInfo> | undefined;
+	readonly #makeTarget: (name: KindName) => MakeTarget | undefined;
 
 	/**
 	 * Writes in `t`, deciding a server write's rows over the store's caches `c`; `kind` answers a registered kind
@@ -86,8 +100,8 @@ export class TickWrites {
 	constructor(
 		t: TickTables,
 		c: Reads,
-		kind: (kind: string) => TableItem<KindInfo> | undefined,
-		makeTarget: (name: string) => MakeTarget | undefined,
+		kind: (kind: KindName) => TableItem<KindInfo> | undefined,
+		makeTarget: (name: KindName) => MakeTarget | undefined,
 	) {
 		this.#t = t;
 		this.#c = c;
@@ -119,7 +133,7 @@ export class TickWrites {
 	 */
 	cellOf(c: Reads, { workspace, thing, party, tick, gives }: TickInput): Cell {
 		const own = thing === workspace;
-		const link = own ? undefined : c.links.get({ workspace, thing });
+		const link = own ? undefined : c.links.get({ workspace, thing: asThing(thing) });
 		if (gives === true && link === undefined && !own) {
 			return refused(
 				invalid("args", `things: ${thing} is not linked in ${workspace}: ticks are given where it is`, {
@@ -132,7 +146,7 @@ export class TickWrites {
 			? c.workspaces.get({ workspace }) === undefined
 				? undefined
 				: WORKSPACE_KIND
-			: (link?.of ?? c.things.get({ thing })?.kind);
+			: (link?.kind ?? c.things.get({ thing: asThing(thing) })?.kind);
 		if (kind === undefined) return refused(invalid("args", `things: no thing ${thing}`));
 		const info = this.#kind(kind)?.value;
 		if (info === undefined) return refused(invalid("args", `things: no kind ${kind}`));
@@ -150,7 +164,7 @@ export class TickWrites {
 		}
 		const placed = gives === undefined ? undefined : tickRowRefusal(c, { workspace, thing, party, tick, gives });
 		if (placed !== undefined) return refused(placed);
-		return { kind: "cell", of: kind, info };
+		return { kind: "cell", thingKind: kind, info };
 	}
 
 	/** Writes row `input` of `source` in its decided `cell` (its source's older rows there upgraded first, once). */
@@ -207,14 +221,14 @@ export class TickWrites {
 			granted,
 			without,
 		}: {
-			workspace: string;
-			thing: string;
+			workspace: WorkspaceId;
+			thing: ThingOrWorkspaceId;
 			item: TableItem<KindInfo>;
 			granted: DefaultTicks;
 			without: Without | undefined;
 		},
 	): void {
-		const source: Source = { kind: "plugin", plugin: item.plugin };
+		const source: Source = { kind: "plugin", plugin: pluginOfName(item.value.name) };
 		const parties = [
 			[{ kind: "everyone" }, granted.everyone, without?.everyone],
 			[{ kind: "agents" }, granted.agents, without?.agents],
@@ -251,8 +265,8 @@ export class TickWrites {
 			by,
 			only,
 		}: {
-			workspace: string;
-			thing: string;
+			workspace: WorkspaceId;
+			thing: ThingOrWorkspaceId;
 			info: KindInfo;
 			by: Source;
 			only?: ReadonlySet<string>;
@@ -283,8 +297,8 @@ export class TickWrites {
 			info,
 			...row
 		}: {
-			workspace: string;
-			thing: string;
+			workspace: WorkspaceId;
+			thing: ThingOrWorkspaceId;
 			party: Party;
 			source: Source;
 			tick: string;
@@ -311,7 +325,7 @@ export class TickWrites {
 	 */
 	async #upgrade(
 		tx: Tx,
-		key: { workspace: string; thing: string; partyKey: string; sourceKey: string },
+		key: { workspace: WorkspaceId; thing: ThingOrWorkspaceId; partyKey: PartyKey; sourceKey: SourceKey },
 		info: KindInfo,
 	): Promise<void> {
 		const { workspace, thing, partyKey: party, sourceKey: source } = key;

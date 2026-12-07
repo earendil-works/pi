@@ -5,10 +5,13 @@
 // grid's storage, per person, device and host (`useStoredGrid`). Dragging and resizing are the component's; which panes
 // close, and what the history does then, is the host's (`onClose`). `/v1/web` re-exports this file.
 
-import { defineComponent } from "@earendil-works/p4/v1/web";
+import { plugin } from "@earendil-works/p4/v1/web";
 import type { ReactNode } from "react";
 import type { PaneDrop } from "./pane-drag.ts";
-import type { PaneEdge, PaneNode } from "./tree.ts";
+import type { PaneEdge, PaneGroupId, PaneId, PaneNode } from "./tree.ts";
+
+/** The plugin's names on the page: its component tokens. */
+const layoutWeb = plugin("p4.layout");
 
 export { type StoredGrid, useStoredGrid } from "./grid-store.ts";
 export { type PaneDrop, startPaneDrag } from "./pane-drag.ts";
@@ -21,6 +24,8 @@ export {
 	openPane,
 	type PaneEdge,
 	type PaneGroup,
+	type PaneGroupId,
+	type PaneId,
 	type PaneNode,
 	type PaneSplit,
 	panesOf,
@@ -34,7 +39,7 @@ export {
  * under its tab (a view's controls; on a phone, under the chips), and its content.
  */
 export type Pane = {
-	readonly id: string;
+	readonly pane: PaneId;
 	readonly title: string;
 	readonly closable: boolean;
 	readonly header?: ReactNode;
@@ -42,7 +47,7 @@ export type Pane = {
 };
 
 /** Where on a group something from outside the layout is dropped: the group's body at an edge, or its middle. */
-export type PaneDropAt = { readonly group: string; readonly edge: PaneEdge | "center" };
+export type PaneDropAt = { readonly paneGroup: PaneGroupId; readonly edge: PaneEdge | "center" };
 
 /**
  * What a pane layout takes: the host's panes (a pane the tree names without one here is not shown), the tree, which the
@@ -56,9 +61,9 @@ export type PaneLayoutProps = {
 	readonly panes: readonly Pane[];
 	readonly tree: PaneNode;
 	readonly onChange: (tree: PaneNode) => void;
-	readonly focused: string | undefined;
-	readonly onFocus: (pane: string) => void;
-	readonly onClose: (panes: readonly string[]) => void;
+	readonly focused: PaneId | undefined;
+	readonly onFocus: (pane: PaneId) => void;
+	readonly onClose: (panes: readonly PaneId[]) => void;
 	readonly onExternalDrop?: (at: PaneDropAt, drop: PaneDrop) => void;
 };
 
@@ -68,4 +73,4 @@ export type PaneLayoutProps = {
  * neighbour. Both show the same tree. Layouts nest: each takes drops only on its own groups, and a swipe acts on the
  * innermost.
  */
-export const PaneLayout = defineComponent<PaneLayoutProps>("layout.panes");
+export const PaneLayout = layoutWeb.component<PaneLayoutProps>("panes");

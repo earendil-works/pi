@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, openPage } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, openPage } from "@earendil-works/p4/v1/testing";
 import { closeChecked, type HooksWorld, hooksWorld } from "../plugins/things/test/hooks-world.ts";
 
 describe("component tokens", { skip: BROWSER_SKIP }, () => {
@@ -18,7 +18,7 @@ describe("component tokens", { skip: BROWSER_SKIP }, () => {
 			{
 				plugins: ["test/plugins/base-probe"],
 				leaveOut: ["chrome"],
-				as: { kind: "person", id: "anna", name: "Anna" },
+				as: { kind: "person", person: ids.person("anna"), name: "Anna" },
 				viewport: DESKTOP,
 			},
 			context,
@@ -82,7 +82,7 @@ describe("useEvents on a thing's reference", { skip: BROWSER_SKIP }, () => {
 		await w.shows(`[data-listener="a"][data-member="false"]`);
 		await w.page.browser.click("[data-ring]");
 		await w.shows(`[data-ring][data-rung="1"]`);
-		await w.tick(bell, "hear");
+		await w.tick(ids.thing(bell), "hear");
 		await w.shows(`[data-listener="a"][data-member="true"]`);
 		await w.shows(`[data-listener="control"][data-member="true"]`);
 		await w.page.browser.click("[data-ring]");

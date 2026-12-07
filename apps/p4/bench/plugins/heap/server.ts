@@ -1,7 +1,7 @@
 // The apply bench's server plugin, in a launched Pi's user root: the command `bench.heap` answers the server's heap
 // in use once garbage was collected (three full collections), for the soak's settled readings. The server runs with
 // no-op telemetry (p4's default): the in-memory recorder keeps every span and would grow the heap by design (D117).
-// Loaded, it turns V8's bytecode flushing off in the server (`performance.md`, How to measure): a flush of functions
+// Loaded, it turns V8's bytecode flushing off in the server (`performance.md`): a flush of functions
 // idle for a while would shrink a reading, and hide a small growth per apply.
 
 import { setFlagsFromString } from "node:v8";

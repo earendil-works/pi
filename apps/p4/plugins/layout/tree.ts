@@ -4,6 +4,8 @@
 // the tree tidy: a group that loses its last pane goes, a split left with one node becomes that node, a split inside a
 // split of its direction merges into it, and shares always add up to 1.
 
+import type { Brand } from "@earendil-works/p4/v1";
+
 /** A split: `children` side by side (`row`) or stacked (`column`), each with its share of the size in `sizes`. */
 export type PaneSplit = {
 	readonly kind: "split";
@@ -12,12 +14,18 @@ export type PaneSplit = {
 	readonly sizes: readonly number[];
 };
 
+/** A pane's id, as its host names it: made where the host registers its panes (admin: its tab keys). */
+export type PaneId = Brand<string, "p4.layout.pane">;
+
+/** A group's id in its tree: made here (`FIRST_GROUP`, a split's new group) and by a stored tree's parse. */
+export type PaneGroupId = Brand<string, "p4.layout.paneGroup">;
+
 /** A group of tabs: its id (unique in the tree), its panes by id in tab order, and the active one (`null`: none). */
 export type PaneGroup = {
 	readonly kind: "group";
-	readonly id: string;
-	readonly tabs: readonly string[];
-	readonly active: string | null;
+	readonly paneGroup: PaneGroupId;
+	readonly tabs: readonly PaneId[];
+	readonly active: PaneId | null;
 };
 
 /** A node of a pane layout's tree. */
@@ -29,13 +37,16 @@ export type PaneEdge = "left" | "right" | "top" | "bottom";
 /** The smallest share a node of a split keeps when its divider is dragged. */
 export const MIN_SHARE = 0.1;
 
+/** The id of a tree's first group (`g1`; a split's new group is `g<n>`, one past the largest). */
+const FIRST_GROUP = "g1" as PaneGroupId;
+
 /** A tree of one group holding `panes`, the first active. */
-export function paneTree(panes: readonly string[]): PaneGroup {
-	return { kind: "group", id: "g1", tabs: [...panes], active: panes[0] ?? null };
+export function paneTree(panes: readonly PaneId[]): PaneGroup {
+	return { kind: "group", paneGroup: FIRST_GROUP, tabs: [...panes], active: panes[0] ?? null };
 }
 
 /** Every pane of `tree`, in the tree's order (groups depth first, tabs in order). */
-export function panesOf(tree: PaneNode): string[] {
+export function panesOf(tree: PaneNode): PaneId[] {
 	return tree.kind === "group" ? [...tree.tabs] : tree.children.flatMap(panesOf);
 }
 
@@ -45,45 +56,46 @@ export function groupsOf(tree: PaneNode): PaneGroup[] {
 }
 
 /** The group holding `pane`, if any. */
-export function groupOf(tree: PaneNode, pane: string): PaneGroup | undefined {
+export function groupOf(tree: PaneNode, pane: PaneId): PaneGroup | undefined {
 	return groupsOf(tree).find((group) => group.tabs.includes(pane));
 }
 
 /** `tree` with `pane` active in its group (unchanged when no group holds it). */
-export function activatePane(tree: PaneNode, pane: string): PaneNode {
+export function activatePane(tree: PaneNode, pane: PaneId): PaneNode {
 	return mapGroups(tree, (group) => (group.tabs.includes(pane) ? { ...group, active: pane } : group));
 }
 
 /**
  * `tree` with `pane` opened, active: where it is already; else as a tab of the first group that does not hold `anchor`
- * (the group beside it); else in a new group split off to the right of `anchor`'s group (or of the whole tree).
+ * (the group beside it; with no anchor, the first group); else in a new group split off to the right of `anchor`'s
+ * group (or of the whole tree).
  */
-export function openPane(tree: PaneNode, pane: string, anchor: string): PaneNode {
+export function openPane(tree: PaneNode, pane: PaneId, anchor?: PaneId): PaneNode {
 	if (groupOf(tree, pane) !== undefined) return activatePane(tree, pane);
-	const beside = groupsOf(tree).find((group) => !group.tabs.includes(anchor));
-	if (beside !== undefined) return insertTab(tree, beside.id, pane, beside.tabs.length);
-	const target = groupOf(tree, anchor) ?? groupsOf(tree)[0];
+	const beside = groupsOf(tree).find((group) => anchor === undefined || !group.tabs.includes(anchor));
+	if (beside !== undefined) return insertTab(tree, beside.paneGroup, pane, beside.tabs.length);
+	const target = (anchor === undefined ? undefined : groupOf(tree, anchor)) ?? groupsOf(tree)[0];
 	if (target === undefined) return paneTree([pane]);
-	return splitGroup(tree, target.id, pane, "right");
+	return splitGroup(tree, target.paneGroup, pane, "right");
 }
 
 /**
  * `tree` without `pane`: its group activates the tab after it (else before it); a group left empty goes. A tree whose
  * last pane closes is one empty group.
  */
-export function closePane(tree: PaneNode, pane: string): PaneNode {
-	return tidy(removeTab(tree, pane)) ?? { kind: "group", id: "g1", tabs: [], active: null };
+export function closePane(tree: PaneNode, pane: PaneId): PaneNode {
+	return tidy(removeTab(tree, pane)) ?? { kind: "group", paneGroup: FIRST_GROUP, tabs: [], active: null };
 }
 
 /** `tree` with `pane` moved into group `group` at tab `index` (clamped), active there. */
-export function movePane(tree: PaneNode, pane: string, group: string, index: number): PaneNode {
+export function movePane(tree: PaneNode, pane: PaneId, group: PaneGroupId, index: number): PaneNode {
 	const source = groupOf(tree, pane);
-	if (source === undefined || groupsOf(tree).every((each) => each.id !== group)) return tree;
-	if (source.id === group) {
+	if (source === undefined || groupsOf(tree).every((each) => each.paneGroup !== group)) return tree;
+	if (source.paneGroup === group) {
 		const tabs = source.tabs.filter((tab) => tab !== pane);
 		const at = Math.max(0, Math.min(index > source.tabs.indexOf(pane) ? index - 1 : index, tabs.length));
 		tabs.splice(at, 0, pane);
-		return mapGroups(tree, (each) => (each.id === group ? { ...each, tabs, active: pane } : each));
+		return mapGroups(tree, (each) => (each.paneGroup === group ? { ...each, tabs, active: pane } : each));
 	}
 	// The target group never empties here, so it survives the source's tidying.
 	const without = tidy(removeTab(tree, pane));
@@ -94,10 +106,10 @@ export function movePane(tree: PaneNode, pane: string, group: string, index: num
  * `tree` with `pane` moved into a new group on the `edge` side of group `group`, which keeps the other half. Nothing
  * changes when `pane` is the only tab of `group` (there would be nothing left to split).
  */
-export function splitPane(tree: PaneNode, pane: string, group: string, edge: PaneEdge): PaneNode {
+export function splitPane(tree: PaneNode, pane: PaneId, group: PaneGroupId, edge: PaneEdge): PaneNode {
 	const source = groupOf(tree, pane);
-	if (source === undefined || (source.id === group && source.tabs.length === 1)) return tree;
-	if (groupsOf(tree).every((each) => each.id !== group)) return tree;
+	if (source === undefined || (source.paneGroup === group && source.tabs.length === 1)) return tree;
+	if (groupsOf(tree).every((each) => each.paneGroup !== group)) return tree;
 	const without = tidy(removeTab(tree, pane));
 	return without === undefined ? paneTree([pane]) : splitGroup(without, group, pane, edge);
 }
@@ -140,7 +152,7 @@ function shifted(grow: number, shrink: number, by: number, least: number): reado
  * `tree` with only the panes `keep` holds (a pane gone from the view, a thing removed from a session), tidied; `null`
  * when none is left.
  */
-export function keepPanes(tree: PaneNode, keep: (pane: string) => boolean): PaneNode | null {
+export function keepPanes(tree: PaneNode, keep: (pane: PaneId) => boolean): PaneNode | null {
 	const pruned = mapGroups(tree, (group) => {
 		const tabs = group.tabs.filter(keep);
 		if (tabs.length === group.tabs.length) return group;
@@ -157,7 +169,7 @@ export function sameTree(a: PaneNode, b: PaneNode): boolean {
 		return (
 			a.kind === "group" &&
 			b.kind === "group" &&
-			a.id === b.id &&
+			a.paneGroup === b.paneGroup &&
 			a.active === b.active &&
 			a.tabs.length === b.tabs.length &&
 			a.tabs.every((tab, index) => tab === b.tabs[index])
@@ -179,11 +191,11 @@ export function sameTree(a: PaneNode, b: PaneNode): boolean {
 export function parsePaneTree(value: unknown): PaneNode | undefined {
 	const node = parsedNode(value);
 	if (node === undefined) return undefined;
-	const ids = groupsOf(node).map((group) => group.id);
-	if (new Set(ids).size !== ids.length) return undefined;
+	const groups = groupsOf(node).map((group) => group.paneGroup);
+	if (new Set(groups).size !== groups.length) return undefined;
 	const panes = panesOf(node);
 	if (new Set(panes).size !== panes.length) return undefined;
-	return tidy(node) ?? { kind: "group", id: "g1", tabs: [], active: null };
+	return tidy(node) ?? { kind: "group", paneGroup: FIRST_GROUP, tabs: [], active: null };
 }
 
 /** One node of `value`, checked (see `parsePaneTree`). */
@@ -191,13 +203,15 @@ function parsedNode(value: unknown): PaneNode | undefined {
 	if (typeof value !== "object" || value === null) return undefined;
 	const node = value as Record<string, unknown>;
 	if (node.kind === "group") {
-		const { id, tabs, active } = node;
-		if (typeof id !== "string" || !Array.isArray(tabs) || !tabs.every((tab) => typeof tab === "string")) {
+		const { paneGroup, tabs, active } = node;
+		if (typeof paneGroup !== "string" || !Array.isArray(tabs) || !tabs.every((tab) => typeof tab === "string")) {
 			return undefined;
 		}
+		// Checked texts: the stored tree's group and pane ids are made here.
+		const panes = tabs as PaneId[];
 		const shown =
-			typeof active === "string" && tabs.includes(active) ? active : ((tabs[0] as string | undefined) ?? null);
-		return { kind: "group", id, tabs: tabs as string[], active: shown };
+			typeof active === "string" && panes.includes(active as PaneId) ? (active as PaneId) : (panes[0] ?? null);
+		return { kind: "group", paneGroup: paneGroup as PaneGroupId, tabs: panes, active: shown };
 	}
 	if (node.kind === "split") {
 		const { direction, children, sizes } = node;
@@ -230,9 +244,9 @@ function atPath(tree: PaneNode, path: readonly number[], change: (node: PaneNode
 }
 
 /** `tree` with `pane` inserted into group `group` at `index` (clamped), active. */
-function insertTab(tree: PaneNode, group: string, pane: string, index: number): PaneNode {
+function insertTab(tree: PaneNode, group: PaneGroupId, pane: PaneId, index: number): PaneNode {
 	return mapGroups(tree, (each) => {
-		if (each.id !== group) return each;
+		if (each.paneGroup !== group) return each;
 		const tabs = [...each.tabs];
 		tabs.splice(Math.max(0, Math.min(index, tabs.length)), 0, pane);
 		return { ...each, tabs, active: pane };
@@ -240,7 +254,7 @@ function insertTab(tree: PaneNode, group: string, pane: string, index: number): 
 }
 
 /** `tree` with `pane` taken out of its group (the group may be left empty: `tidy` removes it). */
-function removeTab(tree: PaneNode, pane: string): PaneNode {
+function removeTab(tree: PaneNode, pane: PaneId): PaneNode {
 	return mapGroups(tree, (group) => {
 		const at = group.tabs.indexOf(pane);
 		if (at === -1) return group;
@@ -251,23 +265,23 @@ function removeTab(tree: PaneNode, pane: string): PaneNode {
 }
 
 /** `tree` with group `group` replaced by a split of it and a new group of `pane` on the `edge` side. */
-function splitGroup(tree: PaneNode, group: string, pane: string, edge: PaneEdge): PaneNode {
-	const added: PaneGroup = { kind: "group", id: freshGroupId(tree), tabs: [pane], active: pane };
+function splitGroup(tree: PaneNode, group: PaneGroupId, pane: PaneId, edge: PaneEdge): PaneNode {
+	const added: PaneGroup = { kind: "group", paneGroup: freshGroupId(tree), tabs: [pane], active: pane };
 	const direction = edge === "left" || edge === "right" ? "row" : "column";
 	const before = edge === "left" || edge === "top";
 	return tidy(
 		mapGroups(tree, (each) =>
-			each.id === group
+			each.paneGroup === group
 				? { kind: "split", direction, children: before ? [added, each] : [each, added], sizes: [0.5, 0.5] }
 				: each,
 		),
 	)!;
 }
 
-/** A group id `tree` does not use: `g<n>`, one more than the largest such number in it. */
-function freshGroupId(tree: PaneNode): string {
-	const numbers = groupsOf(tree).map((group) => Number(/^g(\d+)$/.exec(group.id)?.[1] ?? 0));
-	return `g${Math.max(0, ...numbers) + 1}`;
+/** A group id `tree` does not use: `g<n>`, one more than the largest such number in it (made here). */
+function freshGroupId(tree: PaneNode): PaneGroupId {
+	const numbers = groupsOf(tree).map((group) => Number(/^g(\d+)$/.exec(group.paneGroup)?.[1] ?? 0));
+	return `g${Math.max(0, ...numbers) + 1}` as PaneGroupId;
 }
 
 /**
@@ -310,14 +324,14 @@ function normalized(sizes: readonly number[]): number[] {
  */
 export function closePanes(
 	tree: PaneNode,
-	closed: readonly string[],
-	focused: string | undefined,
-): { readonly tree: PaneNode; readonly focus: string | undefined } {
+	closed: readonly PaneId[],
+	focused: PaneId | undefined,
+): { readonly tree: PaneNode; readonly focus: PaneId | undefined } {
 	const gone = new Set(closed);
 	const next = closed.reduce(closePane, tree);
 	if (focused === undefined || !gone.has(focused)) return { tree: next, focus: focused };
-	const group = groupOf(tree, focused)?.id;
-	const inGroup = groupsOf(next).find((each) => each.id === group)?.active ?? undefined;
+	const group = groupOf(tree, focused)?.paneGroup;
+	const inGroup = groupsOf(next).find((each) => each.paneGroup === group)?.active ?? undefined;
 	if (inGroup !== undefined) return { tree: next, focus: inGroup };
 	const order = panesOf(tree);
 	const at = order.indexOf(focused);

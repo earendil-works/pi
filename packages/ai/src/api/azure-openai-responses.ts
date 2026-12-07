@@ -12,6 +12,7 @@ import { type AzureEndpointOptions, resolveAzureConfig, resolveDeploymentName } 
 import { createGrammarToolInputProperties } from "./constrained-sampling.ts";
 import { clampOpenAIPromptCacheKey } from "./openai-prompt-cache.ts";
 import { prepareResponsesPrompt, processResponsesStream } from "./openai-responses-shared.ts";
+import { sendsTemperature } from "./openai-temperature.ts";
 import { buildBaseOptions, resolveSamplingParams } from "./simple-options.ts";
 
 const AZURE_TOOL_CALL_PROVIDERS = new Set(["openai", "openai-codex", "opencode", "azure"]);
@@ -202,10 +203,6 @@ function buildParams(
 		params.max_output_tokens = Math.max(options.maxTokens, OPENAI_RESPONSES_MIN_OUTPUT_TOKENS);
 	}
 
-	if (options?.temperature !== undefined) {
-		params.temperature = options?.temperature;
-	}
-
 	if (requestTools.length > 0) params.tools = requestTools;
 	if (options?.toolChoice !== undefined) {
 		params.tool_choice = options.toolChoice;
@@ -227,6 +224,14 @@ function buildParams(
 				effort: (model.thinkingLevelMap?.off ?? "none") as NonNullable<typeof params.reasoning>["effort"],
 			};
 		}
+	}
+
+	// After reasoning: the effort decides whether GPT-5.1+ and GPT-6 accept temperature.
+	if (
+		options?.temperature !== undefined &&
+		sendsTemperature(model.compat?.supportsTemperature ?? true, params.reasoning?.effort ?? undefined)
+	) {
+		params.temperature = options.temperature;
 	}
 
 	// Last so model and request sampling parameters override named request fields.

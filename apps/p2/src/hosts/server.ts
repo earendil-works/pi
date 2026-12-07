@@ -622,7 +622,7 @@ export async function startServer(options: ServerOptions = {}): Promise<P2Server
 			...rebuilt.built.removed.map((plugin) => ({ plugin, outcome: "removed" as const })),
 		];
 	};
-	/** Discovery's problems (an invalid or missing `package.json`, a name another root has), as refusals. */
+	/** Discovery's problems (an invalid `package.json`, a folder with no plugin found, a name another root has), as refusals. */
 	const discoveryProblems = async (): Promise<PluginOutcome[]> => {
 		const reals = await Promise.all(roots.map((root) => realpath(root).catch(() => root)));
 		return chordPlugins.discovery.problems.map((problem) => {

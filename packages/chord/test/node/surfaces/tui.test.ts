@@ -35,21 +35,21 @@ describe("the terminal surface", () => {
 			const shown = scripts.scripts.value;
 			if (shown.kind !== "built") throw new Error("the terminal surface shows no set yet");
 			const [entry] = shown.set.plugins;
-			expect(entry!.url).toBe(`/_chord/tui/plugin/@test~lines.${entry!.digest}.js`);
+			expect(entry!.url).toBe(`/_chord/tui/plugin/lines.${entry!.digest}.js`);
 			const script = (await send(port, "GET", entry!.url, { headers })).body.toString();
-			expect(script.startsWith(`chordFacet("@test/lines","${entry!.digest}",`)).toBe(true);
+			expect(script.startsWith(`chordFacet("lines","${entry!.digest}",`)).toBe(true);
 			expect((await send(port, "GET", start.combined, { headers })).body.toString()).toBe(
 				script.replace(/\n\/\/# sourceMappingURL=data:[^\n]*/, ""),
 			);
 			scripts.release();
 			// Terminal facets are Node builds: an asset import fails the build, so the surface serves none.
-			await writePlugin(root, "pictured", "@test/pictured", {
+			await writePlugin(root, "pictured", {
 				"tui.ts": 'import icon from "./icon.svg?url";\nexport default { setup: () => icon };',
 				"icon.svg": "<svg/>",
 			});
 			await waitFor(() => expect(app.plugins.state.value.set).toBe(true));
-			const built = await app.plugins.component.build(["@test/pictured"], context);
-			expect(built.facets.find(({ plugin }) => plugin === "@test/pictured")).toMatchObject({
+			const built = await app.plugins.component.build(["pictured"], context);
+			expect(built.facets.find(({ plugin }) => plugin === "pictured")).toMatchObject({
 				kind: "failed",
 				errors: [expect.stringContaining("assets by URL are for browser builds")],
 			});

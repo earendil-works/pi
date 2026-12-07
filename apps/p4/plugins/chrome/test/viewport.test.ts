@@ -9,7 +9,7 @@ import { chromePage } from "./chrome-page.ts";
 describe("the chrome's form by the viewport", { skip: BROWSER_SKIP }, () => {
 	it("switches between the desktop's and the phone's bar as the viewport crosses 48rem", async () => {
 		await chromePage("anna", async (page, { pi, A }) => {
-			await page.open(`/w/${pi}/${A}?view=test-app.wide`);
+			await page.open(`/w/${pi}/${A}?view=p4-test-app.wide`);
 			await page.browser.wait(`document.querySelector("[data-top-bar]")?.dataset.topBar === "desktop"`);
 			await page.browser.size(PHONE);
 			await page.browser.wait(`document.querySelector("[data-top-bar]")?.dataset.topBar === "phone"`);

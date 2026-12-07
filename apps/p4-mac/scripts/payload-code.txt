@@ -1,0 +1,6 @@
+# The payload's code (ERNDL-1375), read by scripts/payload-code.sh: its path in the payload, the suffix of its signing
+# identifier (after the app's bundle id; it keeps a designated requirement from matching another app's Node signed by
+# the same team), and its one architecture (`lipo -archs`). Tab-separated. Each is required; any other Mach-O file in a
+# payload is refused.
+node/bin/node	node	arm64
+p4/node_modules/@esbuild/darwin-arm64/bin/esbuild	esbuild	arm64

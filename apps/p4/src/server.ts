@@ -48,26 +48,48 @@ import {
 import { createPlugins, type PluginsError, type PluginsState, type RolloutStep } from "@earendil-works/chord/plugins";
 import { type PageAssets, pageScripts, WEB_PREFIX, webSurface } from "@earendil-works/chord/surfaces";
 import * as v1 from "@earendil-works/p4/v1";
-import { reportError, Server, type ServerBase, Session, until } from "@earendil-works/p4/v1";
+import {
+	type EpochMs,
+	epochNow,
+	epochOf,
+	type PluginPath,
+	reportError,
+	Server,
+	type ServerBase,
+	Session,
+	until,
+} from "@earendil-works/p4/v1";
 import * as v1server from "@earendil-works/p4/v1/server";
 import {
 	LinkOpened,
 	type LinkOpenedHook,
 	ServerCommands,
 	ServerRuntime,
-	SessionAgent,
+	SessionAccess,
+	type SignedOutPageScript,
+	SignedOutPageScripts,
 	type StartedWorker,
 	type WorkerRunner,
 	WorkerRunners,
 	type WorkerRunnerWrap,
 	WorkerRunnerWraps,
 } from "@earendil-works/p4/v1/server";
-import { API, callerKey, KINDS, type P4Principal, SERVER, SIGNED_IN_PATH, workerPrincipal } from "./app.ts";
+import {
+	API,
+	callerKey,
+	HEAD_SIGNED_OUT,
+	KINDS,
+	type P4Principal,
+	SERVER,
+	SIGN_IN_STORAGE,
+	SIGNED_IN_PATH,
+	workerPrincipal,
+} from "./app.ts";
 import { ApplyRecords } from "./apply-records.ts";
 import { Applying } from "./applying.ts";
 import { BaseRecords, type Bases, INSTALLED_BASES } from "./base-code.ts";
 import { CurrentWorkers } from "./current-workers.ts";
-import { openDataDir, openPrivateStore, privateDirectory } from "./files.ts";
+import { openDataDir, openPrivateStore, privateDirectory, takeStaged } from "./files.ts";
 import { WEB_ENTRY } from "./install.ts";
 import { SignInLinks } from "./links.ts";
 import { type ServerAnswer, type ServerStatus, serverSocket, takeSocket } from "./local-socket.ts";
@@ -101,15 +123,22 @@ export type ServerOptions = {
 	/** Facets of the server's own besides the base's, loaded with them (the memory test's telemetry ingest). */
 	readonly facets?: readonly { readonly name: string; readonly facet: Facet<P4Principal> }[];
 	/**
-	 * What ends the server's process: the owner's stop (`stopped`: close, exit 0), or a failed store (`failed`: close,
-	 * exit non-zero, so a supervisor starts it again). Also asked while the server starts.
+	 * What ends the server's process: the owner's stop (`stopped`: close, exit 0), a restart server code asked for
+	 * (`restart`: close, exit `RESTART_EXIT`, so a supervisor starts it again at once), or a failed store (`failed`:
+	 * close, exit non-zero, so a supervisor starts it again after a wait). Also asked while the server starts.
 	 */
 	readonly onStop: (end: ServerEnd) => void;
 	readonly onError: (error: ServerError) => void;
 };
 
-/** Why the server ends: the owner stopped it, or its store failed (the host closed itself, Chord design §3). */
-export type ServerEnd = { readonly kind: "stopped" } | { readonly kind: "failed"; readonly error: unknown };
+/**
+ * Why the server ends: the owner stopped it, server code asked for a restart (`ServerRuntime.restart`), or its store
+ * failed (the host closed itself, Chord design §3).
+ */
+export type ServerEnd =
+	| { readonly kind: "stopped" }
+	| { readonly kind: "restart" }
+	| { readonly kind: "failed"; readonly error: unknown };
 
 /** What the server reports in the background. */
 export type ServerError =
@@ -154,7 +183,14 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		closing ??= closeAll(closers, ctx);
 		return closing;
 	};
+	// The scripts of a page with no sign-in, read at each page request once the plugins loaded: a page asked for before
+	// waits (else it would go out without them, and a signed-out page would stay silent to its host).
+	const signedOutPageScripts = Promise.withResolvers<{ readonly value: string }>();
+	// No page may be waiting when a start fails: its rejection is then nobody's, and no unhandled one.
+	signedOutPageScripts.promise.catch(() => {});
 	try {
+		// Data staged to replace this Pi's (a restore's) is taken before anything opens it.
+		await takeStaged(dataDir);
 		await privateDirectory(join(dataDir, "server"));
 		// Made now, so the plugin watcher watches a root nobody created yet (the user's): a plugin added later is seen.
 		for (const { path } of options.roots) await mkdir(path, { recursive: true });
@@ -222,7 +258,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		const failures = new PluginFailures();
 		const records = await ApplyRecords.open(dataDir, (error) => options.onError({ kind: "apply_record", error }));
 		closers.push(() => records.written());
-		// Every call into the plugins component goes through this one, so `control.plugins` sees every discovery.
+		// Every call into the plugins component goes through this one, so `ControlPlugins` sees every discovery.
 		const plugins = new ObservedPlugins(
 			createPlugins(
 				{
@@ -247,7 +283,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				plugins,
 				entry: WEB_ENTRY,
 				paths: ["/", "/*"],
-				page: (request, assets) => pageHtml(request.nonce, assets),
+				page: async (request, assets) =>
+					pageHtml(request.nonce, assets, (await signedOutPageScripts.promise).value),
 				// The page, its scripts and assets load signed out: a navigation or a `<script src>` carries no token.
 				// Page code and plugin names are no secret; every piece of data flows over the authenticated link only.
 				public: true,
@@ -265,7 +302,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 							page: { entry: WEB_ENTRY, build: () => web.build() },
 							bootstrap: options.bases.bootstrap,
 							worker: options.worker,
-							since: performance.timeOrigin,
+							// The process clock's origin: when this process started, as ms since the epoch.
+							loadedAt: epochOf(performance.timeOrigin),
 							report: (base, error) => options.onError({ kind: "base", base, error }),
 						},
 						own.context,
@@ -279,16 +317,16 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				// Admission decides; a worker never reaches another session's worker.
 				authorize: () => true,
 				admit: admitRoute,
-				// Through the recovery: a restart the runner asks waits for the start the route resolves, and runs once that
-				// start settled (its link greeted, or its start failed, was refused or closed first), against that start only.
-				// The route must await `recovery.resolve`'s own promise: no `async` wrapper here, or the recovery's
-				// reaction to it would run before the route's.
+				// Through the recovery: a restart the runner asks waits for the start the route resolves, and runs once
+				// that start settled (its link greeted, or its start failed, was refused or closed first), against that
+				// start only. The route must await `recovery.resolve`'s own promise: no `async` wrapper here, or the
+				// recovery's reaction to it would run before the route's.
 				resolve: (address, routing) =>
 					recovery.resolve(address, async () => {
 						const started = await startWorker(used, address, routing);
 						return {
-							...current.track(address.params.id, started.link),
-							principal: workerPrincipal(address.params.id),
+							...current.track(address.params.session, started.link),
+							principal: workerPrincipal(address.params.session),
 							trusted: true,
 							// On the runner's own object: its `refused` may be a method.
 							refused: () => started.refused(),
@@ -344,6 +382,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			currentWorker: (session) => current.of(session),
 			runner: (ctx) => used.now(ctx),
 			stop: () => options.onStop({ kind: "stopped" }),
+			restart: () => options.onStop({ kind: "restart" }),
 			closeLinks: (signIn) => signInLinks.close(signIn),
 		};
 		const core = [
@@ -361,15 +400,20 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		for (const failed of loaded.failed) options.onError({ kind: "plugin_failed", error: failed });
 		failures.serverStarted(loaded);
 		linkOpened = await host.registry(LinkOpened, context);
+		const signedOut = await host.registry(SignedOutPageScripts, context);
 		// Its registries read now: a status while the host closes (which refuses reads) still names the workers.
 		await used.now(context);
 		answering.runner = used;
 		listening = await Promise.race([http.listening(context), unheard.promise]);
+		// Pages go out once nothing of the start can fail: one served earlier would be a failed start's.
+		signedOutPageScripts.resolve(signedOut);
 		starting = false;
-		answering.status = { kind: "running", port: listening.port, version: options.version, startedAt: Date.now() };
+		answering.status = { kind: "running", port: listening.port, version: options.version, startedAt: epochNow() };
 		answering.host = host;
 		return { dataDir, port: listening.port, runtime, runner: used, plugins: plugins.state, close };
 	} catch (error) {
+		// A page waiting for the plugins' scripts ends with the start.
+		signedOutPageScripts.reject(error);
 		await close(context);
 		throw error;
 	}
@@ -501,7 +545,7 @@ async function closeAll(closers: readonly ((context: Context) => Promise<void> |
 type Answering = {
 	status:
 		| { readonly kind: "starting" }
-		| { readonly kind: "running"; readonly port: number; readonly version: string; readonly startedAt: number };
+		| { readonly kind: "running"; readonly port: number; readonly version: string; readonly startedAt: EpochMs };
 	host: Host<P4Principal> | undefined;
 	runner: UsedRunner | undefined;
 };
@@ -532,7 +576,7 @@ export const SERVER_MODULES = { "@earendil-works/p4/v1": v1, "@earendil-works/p4
 
 /**
  * Whether a page's token still signs it in (asked before it reconnects): a route that needs a principal, so a refused
- * token gets Chord's 401 and the page shows itself signed out. A core facet of the listening server.
+ * token gets Chord's 401, and the page forgets it and loads again. A core facet of the listening server.
  */
 export const SIGNED_IN: Facet<P4Principal> = defineFacet<P4Principal>((_host, self) =>
 	self.contribute(Http, {
@@ -543,8 +587,8 @@ export const SIGNED_IN: Facet<P4Principal> = defineFacet<P4Principal>((_host, se
 /**
  * The base's facet: it serves `ServerRuntime` (the process values), `WorkerRunners` (the one runner: the first by
  * plugin name, a second one reported as a conflict), `WorkerRunnerWraps` (in plugin order), `LinkOpened` (every hook
- * called, in plugin order) and `ServerCommands` (each name's first command by plugin name; a second one of a name is
- * reported as a conflict).
+ * called, in plugin order), `SignedOutPageScripts` (in plugin order, composed into the page's inline script once) and
+ * `ServerCommands` (each name's first command by plugin name; a second one of a name is reported as a conflict).
  */
 export function serverCoreFacet(runtime: ServerRuntime): Facet<P4Principal> {
 	return defineFacet<P4Principal>((host) => {
@@ -563,6 +607,7 @@ export function serverCoreFacet(runtime: ServerRuntime): Facet<P4Principal> {
 		});
 		host.serve(WorkerRunnerWraps, { compose: (table) => table.map(({ value }) => value) });
 		host.serve(LinkOpened, { compose: (table) => (request, close) => linkOpened(table, request, close) });
+		host.serve(SignedOutPageScripts, { compose: (table) => signedOutHead(table.map(({ value }) => value)) });
 		host.serve(ServerCommands, {
 			compose: (table, { report }) => {
 				const keyed = keyedEntries(table, (command) => ({ [command.name]: command }), report);
@@ -581,9 +626,11 @@ function linkOpened(
 	request: HttpRequest,
 	close: () => void,
 ): (() => void) | undefined {
-	const ends: { readonly plugin: string; readonly end: () => void }[] = [];
-	for (const { plugin, value } of table) {
-		const end = isolated(plugin, () => value(request, close));
+	const ends: { readonly plugin: PluginPath; readonly end: () => void }[] = [];
+	for (const item of table) {
+		// Chord's registry rows name their plugin as text: its folder's path in its root.
+		const plugin = item.plugin as PluginPath;
+		const end = isolated(plugin, () => item.value(request, close));
 		if (end !== undefined) ends.push({ plugin, end });
 	}
 	return ends.length === 0 ? undefined : disposerOf(ends);
@@ -593,14 +640,14 @@ function linkOpened(
  * The disposer of a link's hooks: each one's `end`, on its own. Made apart from `linkOpened`, whose scope holds the
  * request: a closure there would keep the request for as long as the link stays open.
  */
-function disposerOf(ends: readonly { readonly plugin: string; readonly end: () => void }[]): () => void {
+function disposerOf(ends: readonly { readonly plugin: PluginPath; readonly end: () => void }[]): () => void {
 	return () => {
 		for (const { plugin, end } of ends) isolated(plugin, end);
 	};
 }
 
 /** `run`'s result, or `undefined` when it threw: reported as `plugin`'s link hook failing. */
-function isolated<T>(plugin: string, run: () => T): T | undefined {
+function isolated<T>(plugin: PluginPath, run: () => T): T | undefined {
 	try {
 		return run();
 	} catch (error) {
@@ -611,7 +658,7 @@ function isolated<T>(plugin: string, run: () => T): T | undefined {
 
 /**
  * The route's admission: a caller reaches a session's worker only while it is let in on the session's agent thing
- * (`SessionAgent`, the contract the base declares and the sessions plugin serves; target-api.md §9), followed live: no
+ * (`SessionAccess`, the contract the base declares and the sessions plugin serves; target-api.md §9), followed live: no
  * worker starts for a caller who would be denied, and one who loses it is cut off. Until a plugin serves it, nobody is
  * admitted. A worker never reaches another session's worker. The server's own holds (the sessions plugin's start pass,
  * its deliveries) are admitted without asking.
@@ -619,17 +666,19 @@ function isolated<T>(plugin: string, run: () => T): T | undefined {
 export function admitRoute(principal: P4Principal, address: Address<typeof Session>, self: AdmitSelf) {
 	if (principal.kind === "server") return constant(allow(null));
 	if (principal.kind === "worker") return constant(deny("a worker reaches no other session's worker"));
-	const agent = self.get(SessionAgent, { session: address.params.id, caller: callerKey(principal) });
+	const agent = self.get(SessionAccess, { session: address.params.session, callerKey: callerKey(principal) });
 	return self.derive([agent.answer], ([answer]) =>
 		answer === null ? deny("no access to this session") : allow(null),
 	);
 }
 
 /**
- * The page: its fonts and the brand's tokens as stable files (`pageAssets`), then the surface's bootstrap,
- * stylesheets and scripts, and the root the page's entry renders into.
+ * The page: the head's read of its sign-in, which runs the plugins' scripts for a page with no sign-in (`signedOut`,
+ * the body `SignedOutPageScripts` composed, inline with the response's nonce), its fonts and the brand's tokens as
+ * stable files (`pageAssets`), then the surface's bootstrap, stylesheets and scripts, and the root the page's entry
+ * renders into.
  */
-function pageHtml(nonce: string, assets: PageAssets): string {
+function pageHtml(nonce: string, assets: PageAssets, signedOut: string): string {
 	return [
 		"<!doctype html>",
 		'<html lang="en">',
@@ -637,11 +686,38 @@ function pageHtml(nonce: string, assets: PageAssets): string {
 		'<meta charset="utf-8">',
 		'<meta name="viewport" content="width=device-width, initial-scale=1">',
 		"<title>Pi</title>",
+		`<script nonce="${nonce}">${signedOut}</script>`,
 		...PAGE_STYLESHEETS.map((href) => `<link rel="stylesheet" href="${href}">`),
 		pageScripts(assets, nonce),
 		"</head>",
 		'<body><div id="root"></div></body>',
 		"</html>",
+	].join("\n");
+}
+
+/**
+ * The body of the page's first inline script: it reads the page's sign-in once (`SIGN_IN_STORAGE`, what the page's
+ * entry signs in with, `src/web/page.tsx`). With none, it marks `<html>` (`HEAD_SIGNED_OUT`), which the entry follows
+ * (another tab may sign in or out before the entry runs), and runs `scripts` in order, each as a script element of its
+ * own with the inline script's nonce (which the CSP allows), appended to the head the parser has read so far: so before
+ * the base's own scripts, and none depends on another's element (one that throws or removes itself leaves the next).
+ * Each source travels as a JavaScript string with every `<` escaped: the HTML parser, which reads the page before any
+ * script runs, never sees a tag in it (a `</script>`, or a `<!--` with a `<script>`, would end or swallow the element),
+ * and each keeps its own top-level code (`"use strict"`) and its exact text.
+ */
+function signedOutHead(scripts: readonly SignedOutPageScript[]): string {
+	const texts = scripts.map(({ source }) => JSON.stringify(source).replaceAll("<", "\\u003c"));
+	return [
+		`if (localStorage.getItem(${JSON.stringify(SIGN_IN_STORAGE)}) === null) {`,
+		`document.documentElement.setAttribute(${JSON.stringify(HEAD_SIGNED_OUT)}, "");`,
+		"const nonce = document.currentScript.nonce;",
+		`for (const text of [${texts.join(", ")}]) {`,
+		'const script = document.createElement("script");',
+		"script.nonce = nonce;",
+		"script.text = text;",
+		"document.head.append(script);",
+		"}",
+		"}",
 	].join("\n");
 }
 

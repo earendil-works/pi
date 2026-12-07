@@ -34,18 +34,28 @@ export type Defaulted<T> = { readonly default: T };
 // Interfaces, not intersections: declarations of apps' exported contracts and tables name them (an intersection with
 // `Schema<T>` would print pi-schema's private brand, which declaration files cannot name).
 
-/** A string schema (`str()`), told apart from the other scalars by its `type`. */
-export interface StringSchema extends Schema<string> {
+// A brand's names are keys of one tag record, so brands stack: `Brand<string, "workspace"> & Brand<string, "session">`
+// holds both names (a single-name field would make that intersection `never`).
+declare const TAGS: unique symbol;
+
+/**
+ * `B` told apart by name `N` in the types only (`str<WorkspaceId>()`): the JSON, the check and the fingerprint are
+ * `B`'s, and nothing exists at run time. A brand intersected with another is both (a sub-brand).
+ */
+export type Brand<B extends string | number, N extends string> = B & { readonly [TAGS]: { readonly [K in N]: true } };
+
+/** A string schema (`str()`; `str<T>()` for a brand `T`), told apart from the other scalars by its `type`. */
+export interface StringSchema<T extends string = string> extends Schema<T> {
 	readonly type: "string";
 }
 
-/** A number schema (`num()`). */
-export interface NumberSchema extends Schema<number> {
+/** A number schema (`num()`; `num<T>()` for a brand `T`). */
+export interface NumberSchema<T extends number = number> extends Schema<T> {
 	readonly type: "number";
 }
 
-/** An integer schema (`int()`). */
-export interface IntegerSchema extends Schema<number> {
+/** An integer schema (`int()`; `int<T>()` for a brand `T`). */
+export interface IntegerSchema<T extends number = number> extends Schema<T> {
 	readonly type: "integer";
 }
 
@@ -64,11 +74,15 @@ export interface LiteralsSchema<V extends Literal> extends Schema<V> {
 	readonly anyOf: readonly Schema<V>[];
 }
 
-/** A string, with optional length bounds, pattern and default. */
+/** A string, with optional length bounds, pattern and default; `str<T>()` types its values as `T` (a brand, any string subtype). */
 export function str(
 	options: Bounds & { readonly pattern?: string; readonly default: string },
 ): StringSchema & Defaulted<string>;
 export function str(options?: Bounds & { readonly pattern?: string }): StringSchema;
+export function str<T extends string>(
+	options: Bounds & { readonly pattern?: string; readonly default: string },
+): StringSchema<T> & Defaulted<string>;
+export function str<T extends string>(options?: Bounds & { readonly pattern?: string }): StringSchema<T>;
 export function str(options: Bounds & { readonly pattern?: string; readonly default?: string } = {}): StringSchema {
 	const pattern = options.pattern === undefined ? {} : { pattern: options.pattern };
 	return strSchema({
@@ -78,16 +92,24 @@ export function str(options: Bounds & { readonly pattern?: string; readonly defa
 	}) as StringSchema;
 }
 
-/** A finite number within optional bounds, with an optional default. */
+/** A finite number within optional bounds, with an optional default; `num<T>()` types its values as `T` (a brand, any number subtype). */
 export function num(options: Bounds & { readonly default: number }): NumberSchema & Defaulted<number>;
 export function num(options?: Bounds): NumberSchema;
+export function num<T extends number>(
+	options: Bounds & { readonly default: number },
+): NumberSchema<T> & Defaulted<number>;
+export function num<T extends number>(options?: Bounds): NumberSchema<T>;
 export function num(options: Bounds & { readonly default?: number } = {}): NumberSchema {
 	return numSchema({ ...limits(options, "minimum", "maximum"), ...defaultOf(options) }) as NumberSchema;
 }
 
-/** An integer within optional bounds, with an optional default. */
+/** An integer within optional bounds, with an optional default; `int<T>()` types its values as `T` (a brand, any number subtype). */
 export function int(options: Bounds & { readonly default: number }): IntegerSchema & Defaulted<number>;
 export function int(options?: Bounds): IntegerSchema;
+export function int<T extends number>(
+	options: Bounds & { readonly default: number },
+): IntegerSchema<T> & Defaulted<number>;
+export function int<T extends number>(options?: Bounds): IntegerSchema<T>;
 export function int(options: Bounds & { readonly default?: number } = {}): IntegerSchema {
 	return intSchema({ ...limits(options, "minimum", "maximum"), ...defaultOf(options) }) as IntegerSchema;
 }

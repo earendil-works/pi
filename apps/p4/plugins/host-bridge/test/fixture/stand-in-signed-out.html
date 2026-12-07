@@ -1,0 +1,33 @@
+<!doctype html>
+<!-- The shared stand-in of a Pi's page with no sign-in (ERNDL-1474, section 8): the signed-out page's real bridge
+     (`stand-in-signed-out.js`, built by `build.ts` from `stand-in-signed-out.ts`). Hosts serve this folder on the Pi's
+     origin and load this file to test their answer to `signedOut`. -->
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<meta name="color-scheme" content="light dark" />
+		<title>Pi stand-in, signed out</title>
+		<style>
+			/* p4's canvas, as in `stand-in.html`. */
+			html {
+				color-scheme: light dark;
+				background: light-dark(#f8f8f8, #161616);
+				color: light-dark(#1a1a1a, #f2f2f2);
+				font: 14px system-ui, sans-serif;
+			}
+			body { margin: 0; }
+			.signed-out {
+				min-height: 100vh;
+				display: grid;
+				place-content: center;
+				text-align: center;
+			}
+		</style>
+		<!-- In the head, where p4's base puts the signed-out page's script: it runs before the root is parsed. -->
+		<script src="stand-in-signed-out.js"></script>
+	</head>
+	<body>
+		<div id="root"></div>
+	</body>
+</html>

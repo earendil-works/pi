@@ -8,10 +8,10 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type PersonId, SIGN_IN_STORAGE } from "@earendil-works/p4/v1";
 import { SignIns } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
-import { chromePage, ERROR_TEXT, SIGN_OUT_FAILED } from "./chrome-page.ts";
+import { chromePage, ERROR_TEXT, ownerPage, SIGN_OUT_FAILED } from "./chrome-page.ts";
 
 /** The listed sign-ins: each item's name, whether it is this browser's, its details, and whether it fits the window. */
 const ITEMS = `[...document.querySelectorAll("[data-sign-in]")].map((row) => {
@@ -42,17 +42,17 @@ describe("the person's own page", { skip: BROWSER_SKIP }, () => {
 							const now = Date.now;
 							const start = now();
 							let at = 0;
-							const issue = (person: { id: string; name: string }, label: string) => {
+							const issue = (who: { person: PersonId; name: string }, label: string) => {
 								at += 1;
 								Date.now = () => start + at;
 								return signIns.issue(
-									{ person, provider: "owner", subject: person.id, label, kind: "browser" },
+									{ ...who, provider: "owner", subject: who.person, label, kind: "browser" },
 									ctx,
 								);
 							};
-							const anna = { id: person.anna, name: "anna" };
+							const anna = { person: person.anna, name: "anna" };
 							try {
-								await issue({ id: person.kim, name: "kim" }, "Firefox · Mac");
+								await issue({ person: person.kim, name: "kim" }, "Firefox · Mac");
 								// Its User-Agent named neither browser nor system.
 								await issue(anna, "");
 								const chrome = await issue(anna, "Chrome · Android");
@@ -89,7 +89,7 @@ describe("the person's own page", { skip: BROWSER_SKIP }, () => {
 							await page.browser.evaluate("document.documentElement.scrollWidth === innerWidth"),
 							true,
 						);
-						await page.browser.click(`[data-sign-in-end="${phone.id}"]`);
+						await page.browser.click(`[data-sign-in-end="${phone.signIn}"]`);
 						await page.browser.wait(`document.querySelectorAll("[data-sign-in]").length === 4`);
 						// Astra, ERNDL-1271 polish round 2: another device of the person marks its own row, not the first's.
 						await page.browser.evaluate(
@@ -97,11 +97,11 @@ describe("the person's own page", { skip: BROWSER_SKIP }, () => {
 						);
 						await page.browser.reload();
 						await page.browser.wait(
-							`document.querySelector("[data-this-browser]")?.closest("[data-sign-in]")?.dataset.signIn === ${JSON.stringify(safari.id)}`,
+							`document.querySelector("[data-this-browser]")?.closest("[data-sign-in]")?.dataset.signIn === ${JSON.stringify(safari.signIn)}`,
 						);
 						assert.equal(
 							await page.browser.evaluate(
-								`document.querySelectorAll("[data-this-browser]").length === 1 && document.querySelector('[data-sign-in="${safari.id}"] [data-sign-in-out]') !== null`,
+								`document.querySelectorAll("[data-this-browser]").length === 1 && document.querySelector('[data-sign-in="${safari.signIn}"] [data-sign-in-out]') !== null`,
 							),
 							true,
 						);
@@ -128,6 +128,23 @@ describe("the person's own page", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(`document.querySelector("[data-me] h1")?.textContent === "anna Maria"`);
 			// The sign-ins stay below them.
 			await page.browser.wait(`document.querySelector("[data-sign-in-out]") !== null`);
+		});
+	});
+
+	it("marks an owner in the heading, once; a member not at all", async () => {
+		await ownerPage([], { viewport: DESKTOP }, async (page) => {
+			await page.open("/me");
+			await page.browser.wait(`document.querySelector("[data-me] h1 [data-me-owner]")?.textContent === "Owner"`);
+			// Their details show their groups, no second Owner.
+			await page.browser.wait(`document.querySelector("[data-things-person-groups]") !== null`);
+			const owners = `[...document.querySelectorAll("[data-me] *")]
+				.filter((e) => e.children.length === 0 && e.textContent === "Owner").length`;
+			assert.equal(await page.browser.evaluate(owners), 1);
+		});
+		await chromePage("anna", async (page) => {
+			await page.open("/me");
+			await page.browser.wait(`document.querySelector("[data-things-person-groups]") !== null`);
+			assert.equal(await page.browser.evaluate(`document.querySelector("[data-me-owner]")`), null);
 		});
 	});
 

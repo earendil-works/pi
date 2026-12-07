@@ -6,14 +6,14 @@
 // row opens its Share dialog for a Manage ticks holder and nothing for anyone else; a fixed thing's row shows a lock.
 
 import { Button, SelectionControlAndLabel, Switch } from "@earendil-works/elanor-react";
-import { type ManagedRow, withTicks } from "@earendil-works/p4/v1";
+import { type ManagedRow, type ThingId, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import {
 	AddIcon,
 	AddThing,
 	compareNames,
 	DescriptionIcon,
 	FromLabel,
-	type ListOf,
+	type ListKind,
 	LockIcon,
 	ManageDialog,
 	useAction,
@@ -22,19 +22,19 @@ import {
 	useNames,
 	useNarrowViewport,
 	useRegistry,
-	useViewHost,
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import { type ComponentType, useState } from "react";
 import { ActionError } from "./action-error.tsx";
 import { FoldedRows } from "./folded-rows.tsx";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { ThingPages } from "./thing-page.ts";
+import { useOpenThing } from "./use-view-order.ts";
 
 /** What is here in `workspace`, narrowed to `of` when given. */
-export function WhatIsHere({ workspace, of }: { readonly workspace: string; readonly of?: ListOf }) {
+export function WhatIsHere({ workspace, kind }: { readonly workspace: WorkspaceId; readonly kind?: ListKind }) {
 	const { t } = useMessages(page);
 	const narrow = useNarrowViewport();
 	const held = useWorkspace(workspace);
@@ -45,23 +45,29 @@ export function WhatIsHere({ workspace, of }: { readonly workspace: string; read
 	const manages = ws !== undefined && withTicks(ws, "manageTicks") !== undefined;
 	const mayAdd =
 		(makes !== undefined && makes.length > 0) || (ws !== undefined && withTicks(ws, "link") !== undefined);
-	const here = useManagedThings(workspace, { of, from: "here" });
-	const above = useManagedThings(workspace, { of, from: "above" });
+	const here = useManagedThings(workspace, { kind, from: "here" });
+	const above = useManagedThings(workspace, { kind, from: "above" });
 	const action = useAction();
 	const [adding, setAdding] = useState(false);
-	const [sharing, setSharing] = useState<string | undefined>(undefined);
+	const [sharing, setSharing] = useState<ThingId | undefined>(undefined);
+	// Once for the section, not per row: each registry read is a subscription of its own.
+	const openThing = useOpenThing();
+	const pages = useRegistry(ThingPages);
+	const names = useNames();
 	const rowOf = (row: ManagedRow) => (
 		<ThingRow
-			key={row.id}
+			key={row.thing}
+			Icon={pages?.get(row.kind)?.value.Icon ?? DescriptionIcon}
+			name={names.thing(row.kind, row.name)}
 			narrow={narrow}
 			onHide={
 				hide === undefined || row.from === null
 					? undefined
-					: (shown) => action.run((ctx) => hide.hideThing({ thing: row.id, shown }, ctx))
+					: (shown) => action.run((ctx) => hide.hideThing({ thing: row.thing, shown }, ctx))
 			}
-			onShare={manages ? () => setSharing(row.id) : undefined}
+			onOpen={() => openThing(workspace, row.thing, row)}
+			onShare={manages ? () => setSharing(row.thing) : undefined}
 			row={row}
-			workspace={workspace}
 		/>
 	);
 	return (
@@ -112,7 +118,12 @@ export function WhatIsHere({ workspace, of }: { readonly workspace: string; read
 				render={rowOf}
 			/>
 			{adding ? (
-				<AddThing of={of} onAdded={() => setAdding(false)} onClose={() => setAdding(false)} workspace={workspace} />
+				<AddThing
+					kind={kind}
+					onAdded={() => setAdding(false)}
+					onClose={() => setAdding(false)}
+					workspace={workspace}
+				/>
 			) : null}
 			{sharing === undefined ? null : (
 				<ManageDialog onClose={() => setSharing(undefined)} part="share" thing={sharing} workspace={workspace} />
@@ -122,39 +133,35 @@ export function WhatIsHere({ workspace, of }: { readonly workspace: string; read
 }
 
 /**
- * One thing's row: its kind's icon, its name (opening it, or a bare row's Share dialog for a Manage ticks holder), a
- * lock on a fixed thing (part of its workspace for good: no Remove, Delete or Move), where it comes from, and its Hide
- * switch where it comes from above and the reader holds Hide.
+ * One thing's row: its kind's icon, its name (opening it, `onOpen`; or a bare row's Share dialog for a Manage
+ * ticks holder), a lock on a fixed thing (part of its workspace for good: no Remove, Delete or Move), where it comes
+ * from, and its Hide switch where it comes from above and the reader holds Hide.
  */
 function ThingRow({
 	row,
-	workspace,
+	Icon,
+	name,
 	narrow,
+	onOpen,
 	onHide,
 	onShare,
 }: {
 	readonly row: ManagedRow;
-	readonly workspace: string;
+	readonly Icon: ComponentType;
+	/** Its name as the reader sees it. */
+	readonly name: string;
 	readonly narrow: boolean;
+	readonly onOpen: () => void;
 	readonly onHide: ((shown: boolean) => void) | undefined;
 	readonly onShare: (() => void) | undefined;
 }) {
 	const { t } = useMessages(page);
-	const names = useNames();
-	const host = useViewHost();
-	const pages = useRegistry(ThingPages);
-	const Icon = pages?.get(row.kind)?.value.Icon ?? DescriptionIcon;
-	const name = names.thing(row.kind, row.name);
-	const open = !row.available
-		? undefined
-		: row.letIn
-			? () => host.openTarget({ kind: "thing", workspace, thing: row.id })
-			: onShare;
+	const open = !row.available ? undefined : row.letIn ? onOpen : onShare;
 	return (
 		<li
 			className={styles.row}
 			data-narrow={narrow ? "" : undefined}
-			data-things-row={row.id}
+			data-things-row={row.thing}
 			data-things-bare={row.letIn ? undefined : ""}
 			data-things-hidden={row.hidden ? "" : undefined}
 		>
@@ -163,13 +170,19 @@ function ThingRow({
 				{open === undefined ? (
 					<span className={row.available ? undefined : styles.faded}>{name}</span>
 				) : (
-					<Button data-things-open={row.id} density="compact" hierarchy="tertiary" onClick={open}>
+					<Button data-things-open={row.thing} density="compact" hierarchy="tertiary" onClick={open}>
 						{name}
 					</Button>
 				)}
 			</span>
 			{row.fixed ? (
-				<LockIcon aria-label={t("fixed")} className={styles.lock} data-things-fixed={row.id} role="img" size={16} />
+				<LockIcon
+					aria-label={t("fixed")}
+					className={styles.lock}
+					data-things-fixed={row.thing}
+					role="img"
+					size={16}
+				/>
 			) : null}
 			{row.letIn ? null : <span className={styles.from}>{t("notLetIn")}</span>}
 			{row.available ? null : <span className={styles.from}>{t("notAvailable")}</span>}
@@ -178,7 +191,7 @@ function ThingRow({
 				<Switch.Root
 					aria-label={t("shownHere")}
 					checked={!row.hidden}
-					data-things-hide={row.id}
+					data-things-hide={row.thing}
 					onCheckedChange={onHide}
 				>
 					<Switch.Thumb />

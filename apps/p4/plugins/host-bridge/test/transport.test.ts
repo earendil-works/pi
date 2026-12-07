@@ -11,8 +11,9 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { CHANNEL, type HostMessage, type PageMessage, type Values, VERSION } from "../bridge.ts";
+import type { HostMessage, PageMessage, Values } from "../bridge.ts";
 import { hostTransport, type Transport } from "../transport.ts";
+import { CHANNEL, VERSION } from "../wire.ts";
 
 /** The shell's origin. */
 const SHELL = "https://shell.test";

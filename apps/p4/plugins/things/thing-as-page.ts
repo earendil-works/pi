@@ -1,19 +1,20 @@
 // A thing held through an interface on the page (target §5, §7): `useThingAs(Interface, workspace, thing)` holds the
 // thing's own kind's object typed as the interface, as the server's `thingAs` does, with the page's authorities:
 // the kind from `useLocate` (never from the caller; a list row's kind is only a hint), the kind's registration on this
-// page (`things.pages`, its version chain), and the versions the server binds (`ThingKindsView`). The binding is the
-// newest version both the server binds and this page knows that implements exactly the requested interface identity
-// (`pageBinding`); the hold is the page's one reference to it (`useHeld`). It follows the page's kind registry and
-// `ThingKindsView`: a mounted page holds once the kind's page facet loads, a reinstall heals without a remount, and a
-// changed advertisement selects again (no match withdraws the reference). Refusals are told once per registration.
-// Hooks only: the base bundle carries this file through `/v1/web`.
+// page (`p4.things.pages`, its version chain), and the versions the server binds (`ThingKindsView`).
+// The binding is the newest version both the server binds and this page knows that implements exactly the requested
+// interface identity (`pageBinding`); the hold is the page's one reference to it (`useHeld`). It follows the page's
+// kind registry and `ThingKindsView`: a mounted page holds once the kind's page facet loads, a reinstall heals without
+// a remount, and a changed advertisement selects again (no match withdraws the reference). Refusals are told once per
+// registration. Hooks only: the base bundle carries this file through `/v1/web`.
 
-import { BACKGROUND_CONTEXT, type PluginError, reportError } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, type PluginError, reportError, type WorkspaceId } from "@earendil-works/p4/v1";
 import { useHeld, useRegistry, useWatch } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo } from "react";
-import { type Advertised, pageBinding } from "./binding.ts";
+import { type Advertised, advertisedKinds, INTERFACE_MISMATCH, INTERFACE_VERSION, pageBinding } from "./binding.ts";
 import type { ThingInterface } from "./interface.ts";
 import type { InterfaceRef } from "./interface-ref.ts";
+import type { IdOf } from "./kind.ts";
 import { ThingKindsView } from "./kinds-view.ts";
 import { useLocate } from "./lists-page.ts";
 import { locatedThing } from "./locate.ts";
@@ -27,7 +28,11 @@ export type InterfaceHold<I extends ThingInterface> =
 	| { readonly kind: "ready"; readonly ref: InterfaceRef<I> };
 
 /** Thing `thing`, seen from `workspace`, held as `Interface` while the component is mounted (see the file's head). */
-export function useThingAs<I extends ThingInterface>(Interface: I, workspace: string, thing: string): InterfaceHold<I> {
+export function useThingAs<I extends ThingInterface>(
+	Interface: I,
+	workspace: WorkspaceId,
+	thing: IdOf<I>,
+): InterfaceHold<I> {
 	const located = useLocate({ workspace, thing });
 	const pages = useRegistry(ThingPages);
 	const kinds = useKindsView();
@@ -62,9 +67,7 @@ export function useKindsView(): Advertised | undefined {
 	const interfaces = useWatch(ref?.interfaces);
 	return useMemo(
 		() =>
-			kinds === undefined || interfaces === undefined
-				? undefined
-				: { kinds: new Map(Object.entries(kinds)), interfaces },
+			kinds === undefined || interfaces === undefined ? undefined : { kinds: advertisedKinds(kinds), interfaces },
 		[kinds, interfaces],
 	);
 }
@@ -76,8 +79,8 @@ const DENIED = { kind: "denied" } as const;
 /** The registrations a refusal was told for, per interface: each told once per registration of the kind. */
 const told = new WeakMap<ThingPage, Set<string>>();
 
-/** The refusals a holder reports: the ones naming a party to update; `uninstalled` and `not_on_this_host` aren't. */
-const REPORTED: ReadonlySet<string> = new Set(["interface_version", "interface_mismatch"]);
+/** The refusals a holder reports: the ones naming a party to update; `UNINSTALLED` and `NOT_ON_THIS_HOST` aren't. */
+const REPORTED: ReadonlySet<string> = new Set([INTERFACE_VERSION, INTERFACE_MISMATCH]);
 
 /** Reports `error` for holding a thing of `page`'s kind as `Interface`, once per registration and interface. */
 export function reportOnce(page: ThingPage, Interface: ThingInterface, error: PluginError): void {

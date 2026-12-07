@@ -1,5 +1,5 @@
 // The sessions bench (`bench/sessions.ts`) in the result format: run quick (300 sessions, 5 rounds), it records the
-// agent thing's holds (cold first values, the heap per hold), a choice reaching 100 holders, `SessionAgent`'s answer
+// agent thing's holds (cold first values, the heap per hold), a choice reaching 100 holders, `SessionAccess`'s answer
 // and heap, reports per second through the fence, the facts' start pass (clean, 1 % stale, its heap) and the start pass
 // with its archived check, with the default thresholds.
 
@@ -26,8 +26,8 @@ describe("the sessions bench", () => {
 			],
 			["the agent thing: the heap per held agent thing, settled", "bytes", RELATIVE, undefined, false, 5],
 			["a choice reaching the last of 100 holders of the agent thing", "ms", RELATIVE, undefined, false, 5],
-			["SessionAgent: an answer, cold", "ms", RELATIVE, undefined, false, 5],
-			["SessionAgent: the heap per session and caller", "bytes", RELATIVE, undefined, false, 5],
+			["SessionAccess: an answer, cold", "ms", RELATIVE, undefined, false, 5],
+			["SessionAccess: the heap per session and caller", "bytes", RELATIVE, undefined, false, 5],
 			["reports through the fence with their facts", "ops/s", RELATIVE, undefined, false, 5],
 			["the facts' start pass over every session, nothing stale", "ms", RELATIVE, undefined, false, 5],
 			["the facts' start pass: the heap it takes", "MiB", MEMORY, undefined, false, 5],
