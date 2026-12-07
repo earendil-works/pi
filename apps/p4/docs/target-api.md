@@ -3283,7 +3283,7 @@ Imported from `/v1` (section 2), made with `makeThing` (server) or `makeIn` (pag
 | `SkillsKind` | `p4.prompt.skills` | `{ people: editor, agents: admin }` | `{ folder?: str() }` (none: no skills) | Read (people: `skills`, `folder`), Use (agents: `skills`, `folder` and the method `readSkill`, a skill's text, behind the tool `skills__read`), Edit (people and agents: `skills`, `folder`, `setFolder`); Read and Use Viewer, Edit `{ people: editor, agents: admin }` (as instructions: it changes what agents do) | adds up |
 | `SubagentToolsKind` | `subagents.tools` | none (its plugin) | `{}` | Use (agents: the `subagent` tool), Viewer | `override`, fixed in Coding |
 | `CodingToolsKind` | `p4.tools.coding` | `{ people: editor, agents: admin }` (Override here) | `{ disabled }` | Read (all: `disabled`), Viewer; Use (agents: the tools not in `disabled`), Viewer; Edit (all: Read, `setDisabled` (the whole list) and `switchTool` (one switch, in the store's commit: the Settings switches and the agents' `switch`)), `{ people: editor, agents: admin }` | `override`, seeded in Pi (every tool on) |
-| `SessionDefaultsKind` | `p4.sessions.defaults` | `{ people: editor, agents: admin }` | `{ defaults }` | Read (people and agents: `defaults`), Viewer; Edit (people and agents: Read, `set` (the whole values: the Settings form's save) and `setFields` (only the fields given, in the store's commit: the agents' `edit`)), `{ people: editor, agents: admin }` (section 20) | `override`, seeded in Pi |
+| `SessionDefaultsKind` | `p4.sessions.defaults` | `{ people: editor, agents: admin }` | `{ defaults }` | Read (people and agents: `defaults`), Viewer; Edit (people and agents: Read, `set` (the whole values) and `setFields` (only the fields given, in the store's commit: the Settings form's save, which sends the fields the person changed, and the agents' `edit`)), `{ people: editor, agents: admin }` (section 20) | `override`, seeded in Pi |
 
 Instructions' `text` is given by their one Read tick (`for: "all"`), so people present read it in the kind's Settings
 part (its only page part: no views) and an agent holding Read gets it in its prompt. The prompt plugin's worker gives
@@ -3960,10 +3960,10 @@ The app shows one settings screen per level: Coding, a project, a session. Each 
    the values from above and makes one thing with all of them. "Use inherited" removes the one here (deleting it). A thing from
    above shows its values read-only (`ThingPart`'s `readOnly`, section 18) and is edited on its own level's screen.
 3. **Session defaults are one whole thing,** fully specified or not saved: model, location, shared and opensWith are
-   all set (null is a value each field defines). No per-field mixing.
+   all set (null is a value each field defines). No per-field mixing: a save merges the fields changed into the whole.
 4. **Switches on things from above are Hide switches** at that level; a feature switched off for one level is Override
    here with the switch off (the coding tools' Bash, section 18).
-5. **Each control needs its tick:** editing needs the thing's `set` (Editor where it lives: a place below gives
+5. **Each control needs its tick:** editing needs the thing's Edit (`setFields`, the fields changed; Editor where it lives: a place below gives
    at most Participant, section 11), "Override here" needs the kind in `makes`, "Use inherited" needs Move.
 
 ```tsx
