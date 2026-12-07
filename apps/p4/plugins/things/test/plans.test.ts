@@ -254,8 +254,7 @@ describe("the plans of the things store's queries", () => {
 					assert.ok(!/:live \(archivedAt=\?\)$/.test(step), plan.join(" | "));
 				}
 			}
-			// A guest's redemption finds the Guests group in the groups cache by its manager and `outside` (index
-			// `outsideOf`, mirroring `outside_of`): no read of the groups table by manager.
+			// A guest's redemption reads no group by its manager (`by_manager`, `outside_of`): the cache answers.
 			const guestPlans = await plansOf(async () => {
 				const { link } = await things.createInvite({ workspace: other, role: "viewer", by }, context);
 				await things.redeemInvite({ link, name: "z" }, context);

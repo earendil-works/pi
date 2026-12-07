@@ -2,8 +2,8 @@
 // caller's `makes` offers at its commit, so Make withheld while `making` awaits refuses it; the input is checked on the
 // server and the wire passes no maker, grants or fixed things; the commit is refused (after `making`, whose `deleted`
 // then runs) when the parent went, when the kind's registration changed (removed, or its plugin reloaded) and by the
-// tree's rules (a leaf holds no workspaces, `madeIn`, one nearest-stacking thing per workspace: two racing makes make
-// one); a workspace kind's `making` answers `showsThings`, `showsPeople`, its view and `without`, written in the commit
+// tree's rules (a leaf holds no workspaces, one `override` thing per workspace: two racing makes make one); a workspace
+// kind's `making` answers `showsThings`, `private`, its view and `without`, written in the commit
 // (no `made` job without a `made` hook); `agent: true` puts its named agent party in, which a maker's cleanup leaves;
 // `without` only subtracts default ticks. Things a workspace is made with (target §8): made in its own make commit,
 // each kind's `making` before it, `made` after it, every started part's `deleted` after a refused commit; an
@@ -565,7 +565,7 @@ describe("the commit's checks", () => {
 		assert.deepEqual(deleted, []);
 	});
 
-	it("allows one thing of a nearest-stacking kind per workspace: two racing makes make one", async () => {
+	it("allows one thing of an override kind per workspace: two racing makes make one", async () => {
 		const team = await plain(pi);
 		const one = () => store.make({ kind: Defaults.name, name: "d", workspace: team, input: {}, by: BY }, context);
 		const settled = await Promise.allSettled([one(), one()]);

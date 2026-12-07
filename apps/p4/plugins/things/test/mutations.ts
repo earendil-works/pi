@@ -1119,7 +1119,7 @@ const RESHAPED: Mutation[] = [
 	},
 ];
 
-/** A Guests group's rows capped by Everyone here, no Take out trap, refusals by reason (ERNDL-1502 parts 1 and 3). */
+/** Invite links' refusals by reason (ERNDL-1502 parts 1 and 3). */
 const GUESTS_ROWS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1502: a link into a workspace out of the tree says gone",

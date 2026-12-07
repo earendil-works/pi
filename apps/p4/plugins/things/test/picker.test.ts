@@ -7,7 +7,7 @@
 // pick is refused there. The agents picker offers the session lines' agents a page at a time read now, newest first
 // or by name from what is searched (only those the reader may name match a name), its reads counted, its orders the
 // ordered cache indexes' own. A party's put-ins are read one at a time, the first that offers it ending the walk.
-// Everyone here and the agents are offered to no one.
+// A party the picker never offered (no such session's agents, person or group) is refused at its turn.
 // After random commits a fresh search of every open picker equals a fresh `offeredTo` over the same caches.
 // "inviteGroup" offers the groups managed at or above the workspace whose manager check the caller passes (an owner
 // also `people`'s).
@@ -208,7 +208,7 @@ describe("whom the picker offers", () => {
 		});
 	});
 
-	it("lets the owner put in only what the owner's list holds: no everyone here, agents or session's agent", async () => {
+	it("gives a role only to what the owner's list holds: no unknown agents, person or group", async () => {
 		// Opus's case (ERNDL-1247): a put-in the owner's picker never offers is refused at its turn.
 		const owner = (await store.machineOwner({}, context)).person;
 		const caller = { kind: "person", person: owner } as const;
@@ -226,8 +226,8 @@ describe("whom the picker offers", () => {
 		}
 	});
 
-	it("offers a workspace's own groups for a put-in there, also put in nowhere and made while open", async () => {
-		// D505: otherwise a Guests group taken out could never be put back from the page.
+	it("offers a workspace's own groups for a role there, also with no role anywhere or made while open", async () => {
+		// Otherwise a group of the workspace's own taken out could never be given a role again from the page.
 		const team = await plain(pi, "Team");
 		const deploy = await plain(team, "Deploy");
 		const ann = await person("Ann", team);

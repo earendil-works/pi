@@ -1,8 +1,8 @@
 // A workspace kind's requirements (`requires.ts`, target §8): checked in the make's commit for every caller; an
 // `answer` requirement lost while `making` awaited refuses the make (`forbidden`, `requirementLost`) and runs the
 // parts' `deleted` (the fixed thing's too), with and without `tick`; with `tick`, an answer without it refuses too;
-// `"agents"` asks for the Agents party's answer: given, withheld where the thing is linked, and vetoed below on the
-// Agents row. A `model` requirement (ERNDL-1260) asks whether a new session's agents there are offered the model, just
+// `"agents"` asks for a new session's own agents' answer there: a thing coming down passes, one hidden on its way
+// refuses. A `model` requirement (ERNDL-1260) asks whether a new session's agents there are offered the model, just
 // before the commit: offered makes; not offered, no models there, or lost while `making` awaited (Use withheld, the
 // model provider unlinked) refuses the make (`forbidden`, `modelNotOffered`) and runs the parts' `deleted`.
 

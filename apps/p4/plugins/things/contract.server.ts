@@ -407,10 +407,9 @@ export const ThingsStore = thingsPlugin.local("store", {
 		 * Moves workspace `workspace`, a live one right below `parent`, with everything below it (archived lines
 		 * included) to right below `to`, in one commit (target §8, `TreeWrites.moveWorkspace`): its line's parent and
 		 * every path text at and below it rewritten; the uses of groups managed by a workspace it leaves (above it and
-		 * not above `to`) at and below it removed (put-ins, tick rows, invites). Checked at the commit: `to` live,
-		 * holding workspaces, one its kind's `madeIn` names, not it nor below it; with `caller`
-		 * (`Workspace.moveWorkspace`'s, not the server) Link in `parent` and in `to`. Answers how many group uses it
-		 * removed.
+		 * not above `to`) at and below it removed (role rows, memberships, invites). Checked at the commit: `to` live,
+		 * holding workspaces, not it nor below it; with `caller` (`Workspace.moveWorkspace`'s, not the server) Move in
+		 * `parent` and in `to`. Answers how many group uses it removed.
 		 */
 		moveWorkspace: method(
 			obj({ parent: WorkspaceId, workspace: WorkspaceId, to: WorkspaceId, caller: opt(Caller) }),

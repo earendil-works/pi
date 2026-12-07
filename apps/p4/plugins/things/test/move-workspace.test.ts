@@ -1,7 +1,7 @@
 // Moving a workspace (ERNDL-1343's prototype; `TreeWrites.moveWorkspace`, target §8): one commit sets the line's
 // parent and rewrites the path text of every line at and below it, archived ones included; it refuses a move into
-// itself, into a leaf, to a place its kind's `madeIn` doesn't name, of a workspace not right below the parent named,
-// and, for a caller, without Link at both ends; it removes the uses of groups managed by a workspace it leaves; who is
+// itself, into a leaf, of a workspace not right below the parent named, and, for a caller, without Move at both
+// ends; it removes the uses of groups managed by a workspace it leaves; who is
 // present only through the old parent loses it in the commit; a restore after it finds the archived lines at the new
 // place; a removal under way below it still sweeps everything (by parent); a racing archive and move end in one of
 // the two orders, never in between. Its report, read under the same check, names what is lost where the caller may see
