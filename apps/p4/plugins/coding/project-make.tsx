@@ -2,9 +2,9 @@
 // sessions start with (prefilled from the nearest defaults; left untouched it is left out and the server copies it)
 // and the machine (this device's unless the reader picks another they may use; the pick is kept as made, also when its
 // row goes from the live list: it shows as no longer available and the make, checking the machine rule, refuses it,
-// never a silent switch to this device). Next hands the input on; the generic make flow makes the project with it. The
-// app's New project sheet uses the same form (`ProjectForm`) with its own fields before it (the name) and its own
-// submit (Make, held while its make is out).
+// never a silent switch to this device). The sheet's name field comes first and its Make submits; the sheet makes the
+// project with the input. The app's New project sheet uses the same form (`ProjectForm`) with its own fields before it
+// (the name) and its own submit (Make, held while its make is out).
 
 import { Button, Dropdown, Field, Fieldset, Input, Stack } from "@earendil-works/elanor-react";
 import type { FolderPath, MachineId, ModelChoice, WorkspaceId } from "@earendil-works/p4/v1";
@@ -21,9 +21,8 @@ const THIS_DEVICE = "";
 type Picked = { readonly machine: MachineId; readonly name: string };
 
 /** The make step (see the file's head). */
-export function ProjectMake({ workspace, onReady }: MakeProps<ProjectInput>) {
-	const { t } = useMessages(messages);
-	return <ProjectForm onSubmit={onReady} submit={t("next")} workspace={workspace} />;
+export function ProjectMake({ workspace, name, submit, blocked, onReady }: MakeProps<ProjectInput>) {
+	return <ProjectForm before={name} blocked={blocked} onSubmit={onReady} submit={submit} workspace={workspace} />;
 }
 
 /**

@@ -67,11 +67,14 @@ export default defineFacet((_host, self) => {
 });
 
 /** Poster's make step: one button that hands over its input. */
-function PosterMake({ onReady }: MakeProps<{ title: string }>) {
+function PosterMake({ name, submit, onReady }: MakeProps<{ title: string }>) {
 	return (
-		<button type="button" data-poster-make onClick={() => onReady({ title: "made" })}>
-			make
-		</button>
+		<>
+			{name}
+			<button type="button" data-poster-make onClick={() => onReady({ title: "made" })}>
+				{submit}
+			</button>
+		</>
 	);
 }
 
@@ -238,7 +241,14 @@ function Make({ kind, w }: { readonly kind: KindName; readonly w: WorkspaceId })
 	const [input, setInput] = useState<unknown>(undefined);
 	return (
 		<div data-make>
-			<KindMake kind={kind} workspace={w} onReady={setInput} />
+			<KindMake
+				blocked={false}
+				kind={kind}
+				name={<span data-make-name="" />}
+				onReady={setInput}
+				submit="Make"
+				workspace={w}
+			/>
 			<p data-ready>{input === undefined ? "" : JSON.stringify(input)}</p>
 		</div>
 	);

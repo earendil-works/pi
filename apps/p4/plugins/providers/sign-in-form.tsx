@@ -39,13 +39,31 @@ export type SignInFormProps = {
 	readonly onDone: (attempt: AttemptId) => void;
 };
 
-/** The make step of the model provider kind whose flow is `flow` (signing in to `providerName`). */
+/**
+ * The make form of the model provider kind whose flow is `flow` (signing in to `providerName`): the sheet's name, the
+ * sign-in, and Make once the attempt is done.
+ */
 export function signInMake(
 	flow: FlowName,
 	providerName: string,
 ): ComponentType<MakeProps<{ readonly attempt: AttemptId }>> {
-	return function SignInMake({ onReady }) {
-		return <SignInForm flow={flow} onDone={(attempt) => onReady({ attempt })} providerName={providerName} />;
+	return function SignInMake({ name, submit, blocked, onReady }) {
+		const [done, setDone] = useState<AttemptId | undefined>(undefined);
+		return (
+			<Stack gap="small">
+				{name}
+				<SignInForm flow={flow} onDone={setDone} providerName={providerName} />
+				<div>
+					<Button
+						data-providers-make=""
+						disabled={done === undefined || blocked}
+						onClick={() => done !== undefined && onReady({ attempt: done })}
+					>
+						{submit}
+					</Button>
+				</div>
+			</Stack>
+		);
 	};
 }
 

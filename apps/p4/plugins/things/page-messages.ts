@@ -35,6 +35,9 @@ export const page = thingsPlugin.messages(
 			add: "Add",
 			addTo: (name: string) => `Add to ${name}`,
 			make: "Make",
+			// The make step's back control to the list of kinds, and a kind this reader may not make here.
+			allKinds: "All kinds",
+			notOffered: "You may not make this here.",
 			link: "Link",
 			search: "Search",
 			nothingHere: "Nothing here yet.",

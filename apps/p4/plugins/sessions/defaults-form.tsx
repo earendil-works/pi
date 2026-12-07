@@ -4,7 +4,8 @@
 // the person may use there), and whether people from above see them; the view they open with is kept as it is (a new
 // one's from the nearest above). It shows the live value and keeps only what the person changed, so a save writes their
 // changes over the value as it is then (another editor's change to a field they left alone stays). The kind's make step
-// (`DefaultsMake`: prefilled from the nearest defaults above, Next hands the input on) and its Settings part
+// (`DefaultsMake`: prefilled from the thing it overrides, else the nearest defaults above; the sheet's name first and one
+// Make) and its Settings part
 // (`DefaultsSettings`: shown to a reader, saved by an Edit holder unless shown read-only). One column, desktop and
 // phone alike.
 
@@ -19,19 +20,29 @@ import {
 	Switch,
 	Text,
 } from "@earendil-works/elanor-react";
-import { type FolderPath, type MachineId, type ModelChoice, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import {
+	type FolderPath,
+	type MachineId,
+	type ModelChoice,
+	SessionDefaultsKind,
+	type ThingId,
+	type WorkspaceId,
+	withTicks,
+} from "@earendil-works/p4/v1";
 import {
 	type MakeProps,
 	ModelPicker,
 	type ThingSettingsProps,
 	useAction,
+	useHeld,
+	useLive,
 	useMachines,
 	useMessages,
 	useNewSessionModels,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { useRef, useState } from "react";
-import type { SessionDefaults, SessionDefaultsKind } from "./contract.ts";
+import { type ReactNode, useRef, useState } from "react";
+import type { SessionDefaults } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { useNearestDefaults } from "./nearest-defaults.ts";
 
@@ -39,18 +50,46 @@ import { useNearestDefaults } from "./nearest-defaults.ts";
 const NEW_DEFAULTS: SessionDefaults = { model: null, location: null, shared: true, opensWith: null };
 
 /**
- * The make step: the form, starting from the nearest defaults the person sees at or above `workspace` (else the empty
- * ones), so a thing made here ("Override here") carries every value from above; its Next hands the defaults on.
+ * The make form: the form, starting from the thing it overrides when given (Override here), else from the nearest
+ * defaults the person sees at or above `workspace`, else the empty ones, so a thing made here carries every value from
+ * above; the sheet's name field first, its submit hands the defaults on.
  */
-export function DefaultsMake({ workspace, onReady }: MakeProps<{ readonly defaults: SessionDefaults }>) {
-	const { t } = useMessages(messages);
-	const { defaults, known } = useNearestDefaults(workspace);
-	if (!known) return null;
+export function DefaultsMake({ overrides, ...props }: MakeProps<{ readonly defaults: SessionDefaults }>) {
+	return overrides === undefined ? <FromNearest {...props} /> : <FromThing {...props} thing={overrides} />;
+}
+
+/** The make form starting from the nearest defaults (else the empty ones). */
+function FromNearest(props: MakeProps<{ readonly defaults: SessionDefaults }>) {
+	const { defaults, known } = useNearestDefaults(props.workspace);
+	return known ? <MakeForm {...props} value={defaults ?? NEW_DEFAULTS} /> : null;
+}
+
+/** The make form starting from `thing`'s values (the defaults it overrides, shown or hidden here). */
+function FromThing({
+	thing,
+	...props
+}: MakeProps<{ readonly defaults: SessionDefaults }> & { readonly thing: ThingId }) {
+	const ref = useLive(useHeld(SessionDefaultsKind.contract, { workspace: props.workspace, thing }));
+	const value = useWatch(ref === undefined ? undefined : withTicks(ref, "read")?.defaults);
+	return value === undefined ? null : <MakeForm {...props} value={value} />;
+}
+
+/** The make form over `value`: the name first, the fields, the submit. */
+function MakeForm({
+	workspace,
+	name,
+	submit,
+	blocked,
+	onReady,
+	value,
+}: MakeProps<{ readonly defaults: SessionDefaults }> & { readonly value: SessionDefaults }) {
 	return (
 		<DefaultsForm
-			done={t("next")}
+			before={name}
+			blocked={blocked}
+			done={submit}
 			onDone={(chosen) => onReady({ defaults: chosen })}
-			value={defaults ?? NEW_DEFAULTS}
+			value={value}
 			workspace={workspace}
 		/>
 	);
@@ -123,11 +162,17 @@ function unsent(now: Edits, sent: Edits): Edits {
 function DefaultsForm({
 	workspace,
 	value,
+	before,
+	blocked = false,
 	done,
 	onDone,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly value: SessionDefaults;
+	/** The caller's own fields first (a make form's name). */
+	readonly before?: ReactNode;
+	/** The submit held (a make form's make out, or no name). */
+	readonly blocked?: boolean;
 	readonly done: string | undefined;
 	readonly onDone: (defaults: SessionDefaults, saved: () => void) => void;
 }) {
@@ -156,7 +201,7 @@ function DefaultsForm({
 			data-sessions-defaults
 			onSubmit={(event) => {
 				event.preventDefault();
-				if (readOnly || !complete) return;
+				if (readOnly || !complete || blocked) return;
 				// The location as the value has it unless the person changed its machine or folder.
 				const moved = edits.machine !== undefined || edits.folder !== undefined;
 				// The folder as typed: a full path (`complete`), checked again by `Location`'s schema at the wire.
@@ -171,6 +216,7 @@ function DefaultsForm({
 			}}
 		>
 			<Stack gap="small">
+				{before}
 				<Fieldset.Root>
 					<Fieldset.Legend>{t("model")}</Fieldset.Legend>
 					<Stack align="center" direction="row" gap="xSmall" wrap="wrap">
@@ -249,7 +295,7 @@ function DefaultsForm({
 					{t("shared")}
 				</SelectionControlAndLabel>
 				{readOnly ? null : (
-					<Button data-sessions-defaults-done disabled={!complete} type="submit">
+					<Button data-sessions-defaults-done disabled={!complete || blocked} type="submit">
 						{done}
 					</Button>
 				)}

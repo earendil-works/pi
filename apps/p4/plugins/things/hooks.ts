@@ -5,9 +5,11 @@
 // code.
 
 import type { Ctx, P4Principal, ThingId, ThingOrWorkspaceId, ViewId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { ReactNode } from "react";
 import type { OpensWith, Source } from "./contract.ts";
 import type { ThingKind } from "./kind.ts";
 import type { Requirement } from "./requires.ts";
+import type { StarterThing } from "./workspace.ts";
 
 /**
  * What `making` gets about a thing being made: its new id, the workspace it is made in, its input as the kind's `input`
@@ -143,10 +145,17 @@ export type RegisteredHooks = {
 };
 
 /**
- * What a kind's or a workspace kind's make step gets on the page (target §5): the workspace it makes in, and how to
- * hand over the input it built.
+ * What a kind's or a workspace kind's make form gets on the page (target §5, §18): the whole make step in one form. It
+ * renders `name` (the sheet's name field) first, its own fields, then its submit labelled `submit`, held while
+ * `blocked` (a make out, no name yet, the `make` tick not in); the submit hands the input over (and, for a workspace
+ * kind, the things the new workspace starts with) and the sheet makes with them.
  */
 export type MakeProps<Input> = {
 	readonly workspace: WorkspaceId;
-	readonly onReady: (input: Input) => void;
+	/** Override here: the thing from above this one overrides; the form starts from its values. */
+	readonly overrides?: ThingId;
+	readonly name: ReactNode;
+	readonly submit: string;
+	readonly blocked: boolean;
+	readonly onReady: (input: Input, things?: readonly StarterThing[]) => void;
 };

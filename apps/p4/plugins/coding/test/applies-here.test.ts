@@ -15,6 +15,7 @@ import {
 	drawn,
 	EMPTY,
 	held,
+	MAKE,
 	settingsAt,
 	shown,
 	storedDefaults,
@@ -33,7 +34,7 @@ describe("Applies here", { skip: BROWSER_SKIP }, () => {
 			const above = (await storedDefaults(w, ids.thing(p3Defaults, SessionDefaultsKind)))!;
 			// The form starts from p3's values: one change (shared off), every other field from above.
 			await upToMake(browser, w.deployFix, "[data-sessions-shared]");
-			await browser.click("[data-things-make-go]");
+			await browser.click(MAKE);
 			await browser.wait(shown(`${DEFAULTS}[data-coding-applies-from="here"]`));
 			const own = (await attribute(browser, DEFAULTS, "data-coding-applies-thing"))!;
 			assert.notEqual(own, p3Defaults);
@@ -67,7 +68,7 @@ describe("Applies here", { skip: BROWSER_SKIP }, () => {
 			assert.equal(await attribute(browser, DEFAULTS, "data-coding-applies-thing"), null);
 			assert.equal(await browser.evaluate(shown(`${DEFAULTS} [data-sessions-defaults]`)), false);
 			await upToMake(browser, w.deployFix, undefined, true);
-			await browser.click("[data-things-make-go]");
+			await browser.click(MAKE);
 			await browser.wait(shown(`${DEFAULTS}[data-coding-applies-from="here"] [data-sessions-defaults]`));
 			const own = (await attribute(browser, DEFAULTS, "data-coding-applies-thing"))!;
 			assert.deepEqual(await storedDefaults(w, ids.thing(own, SessionDefaultsKind)), {
@@ -143,10 +144,12 @@ describe("Applies here", { skip: BROWSER_SKIP }, () => {
 			await w.page.open(address);
 			await other.open(`${w.page.origin}${address}`);
 			await Promise.all([upToMake(browser, w.deployFix), upToMake(other, w.deployFix)]);
-			await Promise.all([browser.click("[data-things-make-go]"), other.click("[data-things-make-go]")]);
+			await Promise.all([browser.click(MAKE), other.click(MAKE)]);
 			for (const page of [browser, other]) await page.wait(shown(`${DEFAULTS}[data-coding-applies-from="here"]`));
 			assert.equal((await defaultsHere(w, w.deployFix)).length, 1);
-			// The page that lost is told why, its dialog still open.
+			// The page that lost is told why, its dialog still open (its refusal may come after the winner's commit shows).
+			const error = shown("[data-things-add-thing] [data-things-error]");
+			await Promise.any([browser.wait(error), other.wait(error)]);
 			const refused = await Promise.all(
 				[browser, other].map((page) =>
 					page.evaluate<boolean>(shown("[data-things-add-thing] [data-things-error]")),

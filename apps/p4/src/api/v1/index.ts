@@ -627,7 +627,7 @@ export {
 	type SummaryField,
 	type SummaryFieldRef,
 } from "../../../plugins/things/summary.ts";
-export { Pi, Plain, Workspace, type WorkspaceKind } from "../../../plugins/things/workspace.ts";
+export { Pi, Plain, StarterThing, Workspace, type WorkspaceKind } from "../../../plugins/things/workspace.ts";
 export {
 	LINK_PROTOCOL,
 	P4Principal,

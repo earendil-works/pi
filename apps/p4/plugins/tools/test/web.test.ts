@@ -95,7 +95,6 @@ describe("the coding tools' page side", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.click('[data-tools-switch="bash"]');
 				await w.shows('[data-tools-switch="bash"][data-unchecked]');
 				await w.page.browser.click("[data-tools-make-next]");
-				await w.page.browser.click("[data-things-make-go]");
 				await w.page.browser.wait(`document.querySelector("[data-added]").textContent !== ""`);
 				const made = await w.page.browser.text("[data-added]");
 				// The switches are written by its making, before the commit that made it.

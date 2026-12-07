@@ -74,8 +74,9 @@ export async function upToMake(browser: Browser, level: string, change?: string,
 		shown(`[data-things-add-thing][data-things-held] [data-things-make="${SessionDefaultsKind.name}"]`),
 	);
 	await browser.click(`[data-things-make="${SessionDefaultsKind.name}"]`);
-	await browser.wait(shown("[data-things-add-thing] [data-sessions-defaults-done]"));
+	await browser.wait(shown(MAKE));
 	if (change !== undefined) await browser.click(`[data-things-add-thing] ${change}`);
-	await browser.click("[data-things-add-thing] [data-sessions-defaults-done]");
-	await browser.wait(shown("[data-things-make-go]"));
 }
+
+/** The add sheet's Make: the defaults form's own submit (the sheet's name inside the form), once it may make. */
+export const MAKE = "[data-things-add-thing] [data-sessions-defaults-done]:not([disabled])";

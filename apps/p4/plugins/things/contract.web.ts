@@ -178,12 +178,16 @@ export type Added =
 	| { readonly kind: "workspace"; readonly workspace: WorkspaceId };
 
 /**
- * The add dialog: make what `makes` offers; `kind` narrows it to a kind or interface. Done, `onAdded` gets what was
- * made: a thing, or a workspace right below.
+ * The add sheet (target §18): what `makes` offers here, then the chosen kind's make form; `kind` narrows it to a kind
+ * or an interface; `start` opens on one kind's make form (Override here passes the thing it overrides). Done, what was
+ * made opens while the sheet is open when `opens` (the page takes the sheet's entry), then `onAdded` gets it; else the
+ * sheet closes and `onAdded` gets it.
  */
 export const AddThing = thingsWeb.component<{
 	readonly workspace: WorkspaceId;
 	readonly kind?: ListKind;
+	readonly start?: { readonly kind: KindName; readonly overrides?: ThingId };
+	readonly opens?: boolean;
 	readonly onAdded: (added: Added) => void;
 	readonly onClose: () => void;
 }>("add-thing");

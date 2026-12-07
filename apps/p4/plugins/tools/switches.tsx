@@ -2,7 +2,7 @@
 // (`CODING_TOOLS`), on unless switched off. The kind's Settings part (`CodingToolsSettings`: shown to a Read holder; a
 // switch flipped by an Edit holder switches the tool at once, as every switch in Settings does, unless shown
 // read-only, as a thing from above is; the kind has no view, so opening one shows its Settings face with it) and its
-// make step (`CodingToolsMake`: all on, its Next hands the switches on). One column, desktop and phone alike.
+// make form (`CodingToolsMake`: the sheet's name, all on, its submit hands the switches on). One column, desktop and phone alike.
 
 import { Button, SelectionControlAndLabel, Stack, Switch, Text } from "@earendil-works/elanor-react";
 import { withTicks } from "@earendil-works/p4/v1";
@@ -19,16 +19,23 @@ const LABELS = {
 	bash: "toolBash",
 } as const satisfies Record<CodingTool, string>;
 
-/** The make step: every tool on; its Next hands the switches on. */
-export function CodingToolsMake({ onReady }: MakeProps<{ readonly disabled: CodingTool[] }>) {
-	const { t } = useMessages(messages);
+/** The make form: the sheet's name, every tool on, its submit hands the switches on. */
+export function CodingToolsMake({ name, submit, blocked, onReady }: MakeProps<{ readonly disabled: CodingTool[] }>) {
 	const [off, setOff] = useState<readonly CodingTool[]>([]);
 	return (
 		<Stack gap="small">
+			{name}
 			<ToolSwitches off={off} onSwitch={(tool, on) => setOff(switched(off, tool, on))} />
-			<Button data-tools-make-next onClick={() => onReady({ disabled: [...off] })} type="button">
-				{t("next")}
-			</Button>
+			<div>
+				<Button
+					data-tools-make-next
+					disabled={blocked}
+					onClick={() => onReady({ disabled: [...off] })}
+					type="button"
+				>
+					{submit}
+				</Button>
+			</div>
 		</Stack>
 	);
 }

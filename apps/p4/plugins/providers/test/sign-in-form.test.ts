@@ -45,8 +45,10 @@ describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.wait(`document.querySelector("[data-providers-prompt]").type === "text"`);
 				await w.page.browser.type(`[data-providers-prompt]`, "sk-browser");
 				await w.page.browser.click("[data-providers-submit]");
-				await w.shows("[data-things-make-go]");
-				await w.page.browser.click("[data-things-make-go]");
+				// One form, one Make: the sheet's name above the sign-in, Make once the attempt is done.
+				await w.shows("[data-things-make-name]");
+				await w.shows("[data-providers-make]:not([disabled])");
+				await w.page.browser.click("[data-providers-make]");
 				await w.page.browser.wait(`document.querySelector("[data-added]").textContent !== ""`);
 				assert.equal(await w.page.browser.evaluate("location.href"), at, "the page never navigated");
 				const made = await w.page.browser.text("[data-added]");
