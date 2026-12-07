@@ -62,15 +62,22 @@ describe("the cleanup of a source", () => {
 		assert.ok(!w.rows("persons").some(({ person }) => person === spent || person === open), "the persons they made");
 	});
 
-	it("takes the row its link wrote for a person someone else made, who stays", async () => {
+	it("takes the row and the membership its link wrote for a person someone else made, who stays", async () => {
 		const kim = await store.createPerson({ name: "Kim", madeBy: BY }, context);
-		const { link } = await store.createInvite({ workspace: pi, role: "viewer", uses: 1, by: directory }, context);
+		const crew = await store.makeGroup({ name: "Crew", managedBy: { kind: "people" } }, context);
+		const { link } = await store.createInvite(
+			{ workspace: pi, role: "viewer", uses: 1, group: crew, by: directory },
+			context,
+		);
 		assert.equal((await store.redeemInvite({ link, person: kim }, context)).kind, "joined");
 		assert.equal(w.rows("invites").length, 0, "a signed-in redemption uses the link up");
-		const kims = () => w.rows("roles").filter(({ partyKey }) => String(partyKey) === `person/${kim}`);
-		assert.equal(kims().length, 1);
+		const kims = () => [
+			w.rows("roles").filter(({ partyKey }) => String(partyKey) === `person/${kim}`).length,
+			w.rows("group-members").filter(({ person }) => person === kim).length,
+		];
+		assert.deepEqual(kims(), [1, 1]);
 		await store.deleteEverythingFrom({ source: directory }, context);
-		assert.deepEqual([kims().length, w.rows("persons").some(({ person }) => person === kim)], [0, true]);
+		assert.deepEqual([kims(), w.rows("persons").some(({ person }) => person === kim)], [[0, 0], true]);
 	});
 
 	it("takes its rows and memberships, and the groups it manages with all naming them", async () => {

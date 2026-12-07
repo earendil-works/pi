@@ -1462,7 +1462,7 @@ const REVIEW_1503: readonly Mutation[] = [
 	{
 		rule: "a source's cleanup takes the rows its links wrote, the links spent or gone too",
 		file: `${T}/cleanup.ts`,
-		find: "if (links.size > 0) tx.deleteWhere(t.roles, (r) => and(eq(r.byKey, key), prefix(r.sourceKey, INVITE_KEY)));",
+		find: "if (links.size > 0) tx.deleteWhere(t.roles, (r) => and(eq(r.byKey, key), prefix(r.sourceKey, INVITE_KEY_PREFIX)));",
 		replace: "",
 		tests: [`${T}/test/cleanup.test.ts`],
 	},
@@ -1516,13 +1516,6 @@ const REVIEW_1503: readonly Mutation[] = [
 		tests: [`${T}/test/making-rules.test.ts`],
 	},
 	{
-		rule: "a share row names who set it: their label's change patches it",
-		file: `${T}/list-rows.ts`,
-		find: "namedOf: ({ by }: ShareRow) => namedBy(by)",
-		replace: "namedOf: () => []",
-		tests: [`${T}/test/list-objects.test.ts`],
-	},
-	{
 		rule: "a label's change patches every row showing it, by the row's key",
 		file: `${T}/world.ts`,
 		find: 'for (const row of list.rowsNaming(key)) patch(list, "parties", row);',
@@ -1560,8 +1553,8 @@ const REVIEW_1503: readonly Mutation[] = [
 	{
 		rule: "a share list re-rows by key only the parties with a row of their own on its path",
 		file: `${T}/list-rows.ts`,
-		find: "(keys.has(key) ? shareRow(r, here, key, on) : undefined)",
-		replace: "shareRow(r, here, key, on)",
+		find: "const entry = keys.has(key) ? shareEntry(r, here, key, on) : undefined;",
+		replace: "const entry = shareEntry(r, here, key, on);",
 		tests: [`${T}/test/list-objects.test.ts`],
 	},
 	{
@@ -1570,6 +1563,48 @@ const REVIEW_1503: readonly Mutation[] = [
 		find: "\t\t\tshape,\n\t\t\tfalse,\n",
 		replace: "\t\t\tshape,\n\t\t\ttrue,\n",
 		tests: [`${T}/test/descendants-list.test.ts`],
+	},
+	{
+		rule: "revoking a link with removePeople takes back the memberships it added",
+		file: `${T}/invites.ts`,
+		find: "\t\ttx.deleteWhere(this.#t.groupMembers, (m) => eq(m.sourceKey, key));\n",
+		replace: "",
+		tests: [`${T}/test/invites.test.ts`],
+	},
+	{
+		rule: "a source's cleanup takes the memberships its links added",
+		file: `${T}/cleanup.ts`,
+		find: "tx.deleteWhere(t.groupMembers, (m) => eq(m.byKey, key));",
+		replace: "tx.deleteWhere(t.groupMembers, (m) => eq(m.sourceKey, key));",
+		tests: [`${T}/test/cleanup.test.ts`],
+	},
+	{
+		rule: "a restore bringing back an outside row of a session's agents makes it Private",
+		file: `${T}/archive.ts`,
+		find: "if (plan.closing.length > 0)",
+		replace: "if (plan.closing.length < 0)",
+		tests: [`${T}/test/making-rules.test.ts`],
+	},
+	{
+		rule: "a share row names who set it whether their label shows now or not",
+		file: `${T}/list-rows.ts`,
+		find: "return { row, named: setterOf(decided?.by) };",
+		replace: 'return { row, named: row.by.kind === "removed" ? [] : setterOf(decided?.by) };',
+		tests: [`${T}/test/list-objects.test.ts`],
+	},
+	{
+		rule: "a list asked whole is asked again when a label it shows changes",
+		file: `${T}/world.ts`,
+		find: "if (list.shows === undefined) relabelled.add(list);",
+		replace: "if (list.shows === undefined) relabelled.size;",
+		tests: [`${T}/test/list-objects.test.ts`],
+	},
+	{
+		rule: "the links list names the parties who made its links",
+		file: `${T}/invite-links.ts`,
+		find: "\t\tfor (const maker of setterOf(link.by)) named.add(maker);\n",
+		replace: "",
+		tests: [`${T}/test/list-objects.test.ts`],
 	},
 ];
 
@@ -3933,7 +3968,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1249: a fixed thing's kind's `making` runs before the commit",
 		file: `${T}/make.ts`,
-		find: 'const answer = await prepare(store, part, "thing", ctx, (hooks) =>\n\t\t\thooks.makingThing?.({ thing: made.thing, workspace, input, by }, ctx),\n\t\t);',
+		find: 'const answer = await prepare(\n\t\t\tstore,\n\t\t\tpart,\n\t\t\t"thing",\n\t\t\t(hooks) => hooks.makingThing?.({ thing: made.thing, workspace, input, by }, ctx),\n\t\t\tctx,\n\t\t);',
 		replace: "const answer = undefined;",
 		tests: [`${T}/test/make.test.ts`],
 	},
@@ -4018,7 +4053,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1249 r1: a fixed thing's `making` is written down as its own `p4.things.making` job",
 		file: `${T}/make.ts`,
-		find: 'const answer = await prepare(store, part, "thing", ctx, (hooks) =>\n\t\t\thooks.makingThing?.({ thing: made.thing, workspace, input, by }, ctx),\n\t\t);',
+		find: 'const answer = await prepare(\n\t\t\tstore,\n\t\t\tpart,\n\t\t\t"thing",\n\t\t\t(hooks) => hooks.makingThing?.({ thing: made.thing, workspace, input, by }, ctx),\n\t\t\tctx,\n\t\t);',
 		replace:
 			"part.started = true;\n\t\tconst answer = await part.hooks?.makingThing?.({ thing: made.thing, workspace, input, by }, ctx);",
 		tests: [`${T}/test/pending-makes.test.ts`],

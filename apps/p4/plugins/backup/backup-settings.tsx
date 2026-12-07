@@ -1,6 +1,6 @@
 // The backup thing's Settings part (target §5, §20 "Flat settings screens"): what the owner reads and sets about the
 // Pi's backup, embeddable in any app's settings screen (`<ThingPart workspace={pi} thing={backup} part="Settings" />`).
-// From the top: the switch "Back up this Pi"; where backups go (a folder on one of the machines linked in Pi, picked
+// From the top: the switch "Back up this Pi"; where backups go (a folder on one of the machines living in Pi, picked
 // from those the owner may use there, and its full path; Save checks and opens it, a refusal saying why; Clear chooses
 // nowhere); how the server's own store stands; and how many sessions are in each state, each state folding open the
 // sessions in it (the longest in it first, a page at a time, named through their own holds). One column on a phone and

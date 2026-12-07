@@ -6,11 +6,11 @@
 // World asks it again when a link or one of its rows changes there, when what is available there changes (a place
 // reached), when a name it shows changes, and when its earliest link expires (`world.ts`). A place's links are few.
 
-import type { PersonId, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { PartyKey, PersonId, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { Who } from "./access-rules.ts";
 import type { InviteLine } from "./caches.ts";
 import { type Caller, sourceKey } from "./contract.ts";
-import { hereOf, type ListReads, shareByOf } from "./list-rows.ts";
+import { hereOf, type ListReads, setterOf, shareByOf } from "./list-rows.ts";
 import type { LinkRow } from "./lists.ts";
 import { NO_TARGET } from "./people.ts";
 import type { Computed } from "./world-rows.ts";
@@ -27,13 +27,16 @@ export function inviteLinks(r: ListReads, { workspace, asker }: InviteLinksSourc
 	if (here === undefined || !here.own.ticks.includes("share")) return NOTHING;
 	const now = r.now();
 	const rows: LinkRow[] = [];
+	// Who made each link shown: their label's change (a rename, the reader coming to see an agent) asks it again.
+	const named = new Set<PartyKey>();
 	for (const link of r.c.invites.index("here").get(workspace).values()) {
 		if (!open(link, now)) continue;
 		if (link.target !== NO_TARGET && !here.access.things.has(link.target)) continue;
 		rows.push(linkRow(r, link, here.who));
+		for (const maker of setterOf(link.by)) named.add(maker);
 	}
 	// Not patched by key: asked again whole (`world.ts`).
-	return { rows, rowOf: () => undefined };
+	return { rows, rowOf: () => undefined, named };
 }
 
 /** Whether `link` is still open at `now`: not expired, not used up. */

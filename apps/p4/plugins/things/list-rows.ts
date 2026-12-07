@@ -44,7 +44,7 @@ import type { Kinds } from "./lookup.ts";
 import { type PickerSource, pickerList } from "./picker.ts";
 import { type Answer, GONE, type ThingHere, type WorkspaceAccess } from "./rules.ts";
 import { NO_PARENT } from "./tables.ts";
-import type { Computed, RowsSpec } from "./world-rows.ts";
+import type { Computed, RowKey, RowsSpec } from "./world-rows.ts";
 
 /**
  * What the rows are computed over: the access rules (the World's, with its memos), its caches, the kinds now; the count
@@ -311,14 +311,20 @@ export function shareList(
 	for (const at of here.depths.keys())
 		for (const row of r.c.roles.index("here").get(at).values()) keys.add(row.partyKey);
 	if (on !== undefined) for (const row of r.c.roles.index("here").get(on.thing).values()) keys.add(row.partyKey);
-	const rowOf = (key: PartyKey) => (keys.has(key) ? shareRow(r, here, key, on) : undefined);
+	// Who set each row's deciding row, kept with the row computed last (what its setter's label patches).
+	const named = new Map<RowKey, readonly PartyKey[]>();
+	const rowOf = (key: PartyKey) => {
+		const entry = keys.has(key) ? shareEntry(r, here, key, on) : undefined;
+		named.set(key, entry?.named ?? []);
+		return entry?.row;
+	};
 	const rows: ShareRow[] = [];
 	for (const key of keys) {
 		const row = rowOf(key);
 		if (row !== undefined) rows.push(row);
 	}
 	// A share list is keyed by party keys.
-	return { rows, rowOf: (key) => rowOf(key as PartyKey) };
+	return { rows, rowOf: (key) => rowOf(key as PartyKey), namedOf: (key) => named.get(key) ?? [] };
 }
 
 /**
@@ -347,6 +353,19 @@ export function shareRow(
 	key: PartyKey,
 	on: { readonly thing: ThingId; readonly given: ThingHere } | undefined,
 ): ShareRow | undefined {
+	return shareEntry(r, here, key, on)?.row;
+}
+
+/**
+ * Party `key`'s share row (`shareRow`) and the parties it names besides its own: who set its deciding row (a person or a
+ * session's agents), whether its label shows now or not (one removed or not seen comes back: its row is re-rowed then).
+ */
+export function shareEntry(
+	r: ListReads,
+	here: Here,
+	key: PartyKey,
+	on: { readonly thing: ThingId; readonly given: ThingHere } | undefined,
+): { readonly row: ShareRow; readonly named: readonly PartyKey[] } | undefined {
 	// Whom the party counts as, read once for both walks.
 	const parties = r.rules.partiesOfKey(key);
 	const role = r.rules.shareRole(parties, here.workspace, on);
@@ -362,7 +381,7 @@ export function shareRow(
 		partyKey: role.decided.partyKey as PartyKey,
 	});
 	const inherited = r.rules.inheritedRole(parties, here.workspace, on);
-	return {
+	const row: ShareRow = {
 		partyKey: key,
 		party,
 		name: label.label,
@@ -377,6 +396,15 @@ export function shareRow(
 				: { role: inherited.role, from: inherited.decided.at as WorkspaceId },
 		owner: isOwner(person),
 	};
+	return { row, named: setterOf(decided?.by) };
+}
+
+/**
+ * The party who set a row or made a link as `by` names them (a person, a session's agents), whose label a row shows:
+ * none for the system, a plugin, or none at all.
+ */
+export function setterOf(by: Source | undefined): readonly PartyKey[] {
+	return by?.kind === "person" || by?.kind === "agent" ? [partyKey(by)] : [];
 }
 
 /**
@@ -497,7 +525,7 @@ export function rowsSpecOf(r: ListReads, source: ComputedSource): RowsSpec<Schem
 				...base,
 				order: ShareRowOrder,
 				compute: () => shareList(r, workspace, asker, source.thing),
-				keyed: { kind: "parties", keyOf: partyKeyOf, namedOf: ({ by }: ShareRow) => namedBy(by) },
+				keyed: { kind: "parties", keyOf: partyKeyOf },
 			};
 		case "links":
 			return {
@@ -522,18 +550,3 @@ const thingKey = (row: { readonly thing: ThingId }): ThingId => row.thing;
 
 /** A party row's key. */
 const partyKeyOf = (row: { readonly partyKey: PartyKey }): PartyKey => row.partyKey;
-
-/**
- * The party whose label `by` shows (a person who set a row, a session's agents): a share row names it besides its
- * own party, so a rename or a presence change re-rows it; none for the system, a plugin, someone removed.
- */
-export function namedBy(by: ShareBy): readonly PartyKey[] {
-	switch (by.kind) {
-		case "person":
-			return [partyKey({ kind: "person", person: by.person })];
-		case "agent":
-			return [partyKey({ kind: "agent", session: by.session })];
-		default:
-			return [];
-	}
-}

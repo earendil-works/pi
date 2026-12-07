@@ -22,6 +22,7 @@ import {
 } from "@earendil-works/p4/v1";
 import type { Reads } from "./caches.ts";
 import {
+	AGENT_KEY_PREFIX,
 	asThing,
 	asWorkspace,
 	type ManagedBy,
@@ -35,9 +36,6 @@ import {
 import { messages } from "./messages.ts";
 import { admin, editor, type Role } from "./rungs.ts";
 import { NO_PARENT, Roles, type Tables } from "./tables.ts";
-
-/** The key prefix of every session's agents' party (`partyKey`'s). */
-const AGENT_KEY = "agent/";
 
 /** A role row as a write puts it: where, for whom, which role and plugin roles, what wrote it and who set it. */
 export type RoleRowArgs = {
@@ -93,7 +91,7 @@ export class RoleWrites {
 	 * now lives outside goes Private, as if the row were put now.
 	 */
 	async thingMoved(tx: Tx, thing: ThingId, place: WorkspaceId): Promise<void> {
-		const agents = query(Roles).where((r) => and(eq(r.at, thing), prefix(r.partyKey, AGENT_KEY)));
+		const agents = query(Roles).where((r) => and(eq(r.at, thing), prefix(r.partyKey, AGENT_KEY_PREFIX)));
 		for await (const { party, role } of tx.rows(this.#t.roles, agents)) {
 			if (party.kind === "agent" && role !== "none") await this.#privateOutside(tx, party.session, place);
 		}

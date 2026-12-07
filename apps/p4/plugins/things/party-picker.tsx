@@ -1,4 +1,4 @@
-// The picker as the components show it (Who is here's Add, Who may's Add a party, Invite's group): a search field
+// The picker as the components show it (Who is here's Add, Share's Add people, Invite's group): a search field
 // bounded by the query's wire bound (`QUERY_MAX`, so a paste never makes a call the host refuses), its rows a button
 // each, a failed list's reason. Persons and groups come whole and are filtered on the page as typed (the server's word
 // rule, `matchesWords`), sorted by name: no request per keystroke. The sessions' agents are read a page at a time

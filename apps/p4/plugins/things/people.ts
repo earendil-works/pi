@@ -84,12 +84,22 @@ export const Groups = thingsPlugin.table("groups", {
 	exposes: GroupColumns,
 });
 
-/** A person in a group, as one source put them there (two sources: two rows). By person; by source. */
+/**
+ * A person in a group, as one source put them there (two sources: two rows), and who set it (`byKey`: the source's own,
+ * or for an invite link's the link's maker). By person; by source; by who set it (an automated source's cleanup takes
+ * the memberships its links added, spent or gone too).
+ */
 export const GroupMembers = thingsPlugin.table("group-members", {
 	version: 1,
-	columns: { group: GroupId, person: PersonId, source: json(SourceSchema, { version: 1 }), sourceKey: SourceKey },
+	columns: {
+		group: GroupId,
+		person: PersonId,
+		source: json(SourceSchema, { version: 1 }),
+		sourceKey: SourceKey,
+		byKey: SourceKey,
+	},
 	key: ["group", "person", "sourceKey"],
-	indexes: { by_person: ["person"], by_source: ["sourceKey"] },
+	indexes: { by_person: ["person"], by_source: ["sourceKey"], by_setter: ["byKey", "sourceKey"] },
 });
 
 /** The machine's owner (row `owner`): the person the store made at its first start, whom the owner link signs in as. */
@@ -218,7 +228,8 @@ export class PeopleWrites {
 	/** Puts `person` into `group` as `source` did (a second source: a second row). */
 	addToGroup(tx: Tx, { group, person, source }: { group: GroupId; person: PersonId; source: Source }): null {
 		// Decided by the write's check (`addToGroupRefusal`): both exist.
-		tx.put(this.#t.groupMembers, { group, person, source, sourceKey: sourceKey(source) });
+		const key = sourceKey(source);
+		tx.put(this.#t.groupMembers, { group, person, source, sourceKey: key, byKey: key });
 		return null;
 	}
 
@@ -267,7 +278,7 @@ export class PeopleWrites {
 				tx.delete(this.#t.groupMembers, { group: row.group, person, sourceKey: key });
 			}
 		}
-		for (const group of wanted) tx.put(this.#t.groupMembers, { group, person, source, sourceKey: key });
+		for (const group of wanted) tx.put(this.#t.groupMembers, { group, person, source, sourceKey: key, byKey: key });
 		return null;
 	}
 

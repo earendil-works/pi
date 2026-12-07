@@ -573,6 +573,18 @@ async function compare(sequence: Sequence, holds: readonly Hold[]): Promise<Mism
 	const reads = { ...engine.listReads(), now: () => now };
 	const diff = (what: string, world: unknown, reference: unknown): Mismatch | undefined =>
 		JSON.stringify(world) === JSON.stringify(reference) ? undefined : { what, world, reference };
+	// What the writes keep stored (target §11): a session whose agents hold a live role outside it is Private.
+	for (const row of all.roles) {
+		if (!row.party.startsWith("agent/") || row.role === "none") continue;
+		const session = all.workspaces.find(({ id }) => id === row.party.slice("agent/".length));
+		const place = all.places.find(({ thing }) => thing === row.at)?.workspace ?? row.at;
+		if (session !== undefined && place !== session.id && !session.private)
+			return {
+				what: `a session shared while its agents have a row outside it: ${row.party} at ${row.at}`,
+				world: false,
+				reference: true,
+			};
+	}
 	for (const caller of callersOf(all)) {
 		const as = caller as Caller;
 		const who = engine.rules.who(as);

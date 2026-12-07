@@ -104,6 +104,7 @@ describe("an asker's paths to presence", () => {
 				person: ids.person("ann"),
 				source: by,
 				sourceKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test.maker") }),
+				byKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test.maker") }),
 			});
 			put.role(tx, ids.workspace("c"), { kind: "group", group: ids.group("crew") }, "editor");
 			put.role(tx, ids.workspace("c"), { kind: "person", person: ids.person("ann") }, "none");
@@ -139,6 +140,7 @@ describe("an asker's paths to presence", () => {
 						person: ids.person("ann"),
 						source: by,
 						sourceKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test.maker") }),
+						byKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test.maker") }),
 					});
 					put.role(tx, workspace, { kind: "group", group: group }, "editor");
 				}

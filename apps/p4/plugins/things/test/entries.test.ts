@@ -57,7 +57,13 @@ describe("a person's entries", () => {
 				["chess", BY],
 				["gone", BY],
 			] as const)
-				tx.put(tables.groupMembers, { group: ids.group(group), person: ADA, source, sourceKey: sourceKey(source) });
+				tx.put(tables.groupMembers, {
+					group: ids.group(group),
+					person: ADA,
+					source,
+					sourceKey: sourceKey(source),
+					byKey: sourceKey(source),
+				});
 		});
 		const ada = personOf(caches, ADA);
 		assert.equal(ada.owner, true);

@@ -70,11 +70,10 @@ import { Expiries, type WorldClock } from "./expiries.ts";
 import { FiledBelow } from "./filed-below.ts";
 import { addTo, removeFrom } from "./keyed-sets.ts";
 import { type LineInfo, LineInfos } from "./line-infos.ts";
-import { type ComputedSource, type KeyedSource, type ListReads, namedBy, rowsSpecOf } from "./list-rows.ts";
+import { type ComputedSource, type KeyedSource, type ListReads, rowsSpecOf } from "./list-rows.ts";
 import { ListWatches, placed } from "./list-watches.ts";
 import { type ArchivedRow, ArchivedRowOrder, type LinkRow } from "./lists.ts";
-import type { LocateAnswer } from "./locate.ts";
-import { locatedOf } from "./located.ts";
+import { locatedNamed, locatedOf } from "./located.ts";
 import type { Kinds } from "./lookup.ts";
 import { type MakeCatalog, type MakeRefusal, sameCatalog } from "./makes.ts";
 import type { Mark } from "./marks.ts";
@@ -911,7 +910,7 @@ export class World {
 	 * Asks again the computed lists `pending` reaches: those at a watched workspace a change reached (`watched`), those
 	 * of a person it touched, and those reading groups at and below a workspace whose own groups changed (every one for
 	 * owners' groups); then patches by key, in those not asked, what only changed what a row shows: a thing whose shown
-	 * fields changed in the lists of things at and below the workspaces linking it, a party's label in the lists
+	 * fields changed in the lists of things at and below the workspace it lives in, a party's label in the lists
 	 * showing it, every shown agent in every list after a presence change (whom an agent is named for), a session
 	 * made, gone or back in every list of parties (its agent's row may come or go there), and an owner made, gone or
 	 * turned in every list of parties (an owner's row is in every people list).
@@ -959,9 +958,12 @@ export class World {
 				for (const list of this.#listsAt.get(at) ?? []) patch(list, "things", thing);
 			}
 		}
-		// A label changed: the rows showing it, by key (a party's own row, and the rows it set: Share's "set by").
+		// A label changed: the rows showing it, by key (a party's own row, and the rows it set: Share's "set by"); a list
+		// not patched by key (the invite links) is asked again whole.
+		const relabelled = new Set<AskedSource>();
 		const label = (list: AskedSource, key: PartyKey) => {
-			for (const row of list.rowsNaming(key)) patch(list, "parties", row);
+			if (list.shows === undefined) relabelled.add(list);
+			else for (const row of list.rowsNaming(key)) patch(list, "parties", row);
 		};
 		for (const key of pending.labels) for (const list of this.#showing.get(key) ?? []) label(list, key);
 		// The hidden-names rule reads presence (`presentAt`): any presence change re-rows every shown agent, keyed;
@@ -983,6 +985,7 @@ export class World {
 			for (const list of this.#lists) patch(list, "parties", key);
 		}
 		for (const [list, keys] of patches) this.#patchList(list, keys);
+		for (const list of relabelled) if (!asked.has(list)) this.#askList(list);
 	}
 
 	/**
@@ -1093,8 +1096,7 @@ export class World {
 		const spec = {
 			compute: () => locatedOf(reads, source),
 			// A person's or a group's row names who set it.
-			namedOf: (answer: LocateAnswer) =>
-				answer.kind === "ready" && answer.placement === "people" ? namedBy(answer.row.by) : [],
+			namedOf: () => locatedNamed(reads, source),
 			...targetOf(source),
 		};
 		const value = this.#fileList(new ValueSource({ workspace, asker, ...spec }, observer));

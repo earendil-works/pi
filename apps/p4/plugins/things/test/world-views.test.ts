@@ -186,6 +186,7 @@ async function setUp(t: TestContext, kinds = KINDS) {
 				person: ids.person(person),
 				source: { kind: "manual" },
 				sourceKey: sourceKey({ kind: "manual" }),
+				byKey: sourceKey({ kind: "manual" }),
 			});
 		put.role(tx, ids.workspace("coding"), { kind: "group", group: ids.group("team") }, "editor");
 		put.role(tx, ids.workspace("pi"), { kind: "person", person: ids.person("cy") }, "editor");
@@ -372,6 +373,7 @@ describe("the views against a fresh build and the reference", () => {
 								person,
 								source: { kind: "manual" },
 								sourceKey: sourceKey({ kind: "manual" }),
+								byKey: sourceKey({ kind: "manual" }),
 							});
 					});
 				},

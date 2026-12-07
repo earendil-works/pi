@@ -583,6 +583,12 @@ describe("Locate, served by the World", () => {
 		return { s, engine, root, pat, jo, groups, walks: () => counted.count(thingsPlugin.id("world-role-walks")) };
 	}
 
+	/** Opens a hold of `asker`'s at `workspace` for the test's length (the World memoizes a holder's roles). */
+	const holdFor = async (t: TestContext, engine: Engine, workspace: WorkspaceId, asker: Caller) => {
+		const held = (await engine.attach(workspace, asker, { advance() {}, end() {} }))!;
+		t.after(() => held.detach());
+	};
+
 	/** Where `person` sits from `workspace` for `asker`, computed now over the World's caches (not held). */
 	const locatedNow = (
 		engine: Engine,
@@ -610,6 +616,8 @@ describe("Locate, served by the World", () => {
 			);
 			return group;
 		});
+		// The reader holding something (as a held Locate holds them): their roles are memoized.
+		await holdFor(t, engine, root, { kind: "person", person: jo });
 		const before = walks();
 		const answer = locatedNow(engine, root, { kind: "person", person: jo }, pat);
 		assert.equal(answer.kind === "ready" && answer.placement === "people" && answer.through, [...groups].sort()[0]);
@@ -629,6 +637,8 @@ describe("Locate, served by the World", () => {
 			);
 			return group;
 		});
+		// The reader holding something (as a held Locate holds them): their roles are memoized.
+		await holdFor(t, engine, root, { kind: "person", person: jo });
 		const before = walks();
 		const answer = locatedNow(engine, root, { kind: "person", person: jo }, pat);
 		assert.equal(answer.kind === "ready" && answer.placement === "people" && answer.through, [...groups].sort()[0]);
@@ -654,6 +664,7 @@ describe("Locate, served by the World", () => {
 		const agent: Party = { kind: "agent", session: sessionOf(lab) };
 		// An Admin there: Share, the groups' manager check.
 		await s.setRole({ workspace: root, party: agent, role: "admin", source: BY, by: BY }, context);
+		await holdFor(t, engine, root, { kind: "agent", session: sessionOf(lab) });
 		const before = walks();
 		const answer = locatedNow(engine, root, { kind: "agent", session: sessionOf(lab) }, pat);
 		assert.equal(answer.kind === "ready" && answer.placement === "people" && answer.through, [...groups].sort()[0]);

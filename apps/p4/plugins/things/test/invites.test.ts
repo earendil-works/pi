@@ -233,7 +233,8 @@ describe("redeeming a link", () => {
 			path: [pi, ws],
 		});
 		assert.ok(rowsAt(ws).includes(`person/${leo.id}:editor<invite/${invite}`));
-		assert.deepEqual(memberships(ids.person(leo.id)), [`${kids}<manual`]);
+		// The membership's source is the link (what revoking with `removePeople` takes back).
+		assert.deepEqual(memberships(ids.person(leo.id)), [`${kids}<invite/${invite}`]);
 		assert.equal(w.rows("invites").length, 0);
 		assert.deepEqual(await store.redeemInvite({ link, person: ids.person(leo.id) }, context), {
 			kind: "refused",
@@ -339,6 +340,45 @@ describe("redeeming a link", () => {
 			kind: "refused",
 			reason: "invalid",
 		});
+	});
+});
+
+describe("revoking a link", () => {
+	// Mario, step 2's review round: removePeople takes the people it brought out of all it gave them, their group too.
+	it("with removePeople takes back the rows it wrote and the memberships it added; without, they stay", async () => {
+		const { ws, anna } = await family();
+		const kids = await store.makeWorkspaceGroup({ workspace: ws, name: "Kids" }, context);
+		const other = await plain("Other");
+		const [leo, ned] = [await person("Leo", other), await person("Ned", other)];
+		const link = async () =>
+			asManager(anna.principal, ws, (ref, ctx) => ref.invite!({ role: "viewer", group: kids, uses: 2 }, ctx));
+		const [taken, kept] = [await link(), await link()];
+		await store.redeemInvite({ link: linkOf(taken.url), person: ids.person(leo.id) }, context);
+		await store.redeemInvite({ link: linkOf(kept.url), person: ids.person(ned.id) }, context);
+		const given = (who: { readonly id: string }) => [
+			rowsAt(ws).filter((row) => row.startsWith(`person/${who.id}:`)).length,
+			memberships(ids.person(who.id)).length,
+		];
+		assert.deepEqual(
+			[given(leo), given(ned)],
+			[
+				[1, 1],
+				[1, 1],
+			],
+		);
+		await asManager(anna.principal, ws, (ref, ctx) =>
+			ref.revokeInvite!({ invite: taken.invite, removePeople: true }, ctx),
+		);
+		await asManager(anna.principal, ws, (ref, ctx) =>
+			ref.revokeInvite!({ invite: kept.invite, removePeople: false }, ctx),
+		);
+		assert.deepEqual(
+			[given(leo), given(ned)],
+			[
+				[0, 0],
+				[1, 1],
+			],
+		);
 	});
 });
 

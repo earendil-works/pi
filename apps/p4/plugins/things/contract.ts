@@ -265,6 +265,9 @@ export const RowMarks = map(union([bool(), num(), str()]));
 /** The marks a reader has on a row (see `RowMarks`). */
 export type RowMarks = Static<typeof RowMarks>;
 
+/** The beginning of every session's agents' party key (`partyKey`'s `agent/<session>`): what a prefix query reads. */
+export const AGENT_KEY_PREFIX = "agent/";
+
 /** The key of `party`: what the tables store and every map in memory is keyed by. The only writer of such a text. */
 export function partyKey(party: Party): PartyKey {
 	// The brand is made here, on each case's text.
@@ -274,7 +277,7 @@ export function partyKey(party: Party): PartyKey {
 		case "group":
 			return `group/${party.group}` as PartyKey;
 		case "agent":
-			return `agent/${party.session}` as PartyKey;
+			return `${AGENT_KEY_PREFIX}${party.session}` as PartyKey;
 	}
 }
 
@@ -292,6 +295,9 @@ export function partyOf(key: PartyKey): Party {
 			return { kind: "agent", session: id as SessionId };
 	}
 }
+
+/** The beginning of every invite link's source key (`sourceKey`'s `invite/<invite>`): what a prefix query reads. */
+export const INVITE_KEY_PREFIX = "invite/";
 
 /**
  * The key of `source`; a thing's, a provider's and a plugin's are the same texts as `managedByKey` makes (a source's
@@ -315,7 +321,7 @@ function sourceText(source: Source): string {
 		case "plugin":
 			return `plugin/${source.plugin}`;
 		case "invite":
-			return `invite/${source.invite}`;
+			return `${INVITE_KEY_PREFIX}${source.invite}`;
 		case "system":
 			return `system/${source.as}`;
 		case "manual":

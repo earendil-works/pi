@@ -31,7 +31,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { hashToken, matchesHash, newToken } from "@earendil-works/p4/v1/server";
 import type { Reads } from "./caches.ts";
-import { actsAs, callerOf } from "./callers.ts";
+import { callerOf } from "./callers.ts";
 import { type Checked, type CheckIn, type Permission, shareCheck } from "./checks.ts";
 import type { Redeemed, RefusalReason, Spent } from "./contract.server.ts";
 import type { Caller, Source } from "./contract.ts";
@@ -147,8 +147,8 @@ export class InviteWrites {
 
 	/**
 	 * Ends link `invite`, made at `workspace` (`invalid` for one made elsewhere, or none), at once: a newcomer it marked
-	 * mid-sign-in is refused at their spend; with `removePeople`, the role rows it wrote go too (index `by_source`; the
-	 * people stay persons).
+	 * mid-sign-in is refused at their spend; with `removePeople`, the role rows it wrote and the group memberships it
+	 * added go too (index `by_source`; the people stay persons).
 	 */
 	async revoke(
 		tx: Tx,
@@ -163,6 +163,7 @@ export class InviteWrites {
 		const written = query(Roles).where((r) => eq(r.sourceKey, key));
 		for await (const { at, partyKey: party } of tx.rows(this.#t.roles, written))
 			tx.delete(this.#t.roles, { at, partyKey: party });
+		tx.deleteWhere(this.#t.groupMembers, (m) => eq(m.sourceKey, key));
 		return null;
 	}
 
@@ -248,7 +249,8 @@ export class InviteWrites {
 
 	/**
 	 * Gives `person` the role `row` says at its target, as written by the link and set by its maker (a higher row of
-	 * theirs there kept as it is), and joins them to the link's group, as its maker's act (`actsAs`).
+	 * theirs there kept as it is), and joins them to the link's group, the link as the membership's source (what
+	 * `removePeople` takes back) set by its maker.
 	 */
 	async #bringIn(tx: Tx, row: InviteRow, person: PersonId): Promise<void> {
 		const at = row.target === NO_TARGET ? row.workspace : row.target;
@@ -259,8 +261,14 @@ export class InviteWrites {
 			await this.#roles.put(tx, { at, party, role: row.role, extras: [], source, by: row.by });
 		}
 		if (row.group === "") return;
-		const joined = actsAs(row.by);
-		tx.put(this.#t.groupMembers, { group: row.group, person, source: joined, sourceKey: sourceKey(joined) });
+		const link: Source = { kind: "invite", invite: row.invite };
+		tx.put(this.#t.groupMembers, {
+			group: row.group,
+			person,
+			source: link,
+			sourceKey: sourceKey(link),
+			byKey: sourceKey(row.by),
+		});
 	}
 
 	/** Deletes up to `SWEEP` links expired by `now`, the oldest first (index `by_expiry`). */

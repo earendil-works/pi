@@ -320,6 +320,7 @@ describe("who wins, through the World", () => {
 						person: ids.person("kim"),
 						source: by,
 						sourceKey: sourceKey(by),
+						byKey: sourceKey(by),
 					});
 				}
 				for (const [rowAt, party, role, extras = []] of rows)

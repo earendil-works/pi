@@ -821,6 +821,61 @@ describe("a computed list's upkeep", () => {
 		);
 	});
 
+	// Astra, step 2's recheck: the row's setter was filed by its label, so one removed and back was named no more.
+	it("names a row's setter again when its session comes back from an archive", async () => {
+		const team = await plain(pi, "Team");
+		const lab = await plain(pi, "Lab");
+		const ann = await person("Ann", team, "admin");
+		const bob = await person("Bob", team, "viewer");
+		await role(lab, ann.party, "editor");
+		const agents: Source = { kind: "agent", session: sessionOf(lab) };
+		await store.setRole({ workspace: team, party: bob.party, role: "participant", source: BY, by: agents }, context);
+		await holding<{ name: string; by: { kind: string; name?: string } }>(
+			ann.principal,
+			ShareList,
+			{ workspace: team, thing: "" },
+			async (held) => {
+				const setter = () => held.rows().find(({ name }) => name === "Bob")?.by;
+				assert.equal(setter()?.name, "Lab");
+				await store.setArchived({ parent: pi, workspace: lab, archived: true }, context);
+				assert.equal(setter()?.kind, "removed");
+				await store.setArchived({ parent: pi, workspace: lab, archived: false }, context);
+				assert.equal(setter()?.name, "Lab");
+			},
+		);
+	});
+
+	// Astra, step 2's recheck: a links list is asked again whole, but nothing asked it when its maker's label changed.
+	it("names an agent who made a link as its reader comes to be present in that session", async () => {
+		const team = await plain(pi, "Team");
+		const lab = await plain(pi, "Lab");
+		const ann = await person("Ann", team, "admin");
+		const agents: Party = { kind: "agent", session: sessionOf(lab) };
+		await role(team, agents, "admin");
+		await store.createInvite({ workspace: team, role: "viewer", by: agents }, context);
+		let seen: readonly LinkRow[] = [];
+		const held = (await engine.attachList({ list: "links", workspace: team, asker: ann.caller }, {
+			advance: (change: { readonly kind: string; readonly value?: unknown }) => {
+				if (change.kind === "value") seen = change.value as readonly LinkRow[];
+			},
+			end: () => {},
+		} as never))!;
+		seen = held.value as readonly LinkRow[];
+		const maker = () => {
+			const by = seen[0]?.by;
+			return by?.kind === "agent" ? by.name : undefined;
+		};
+		try {
+			assert.equal(maker(), "");
+			await role(lab, ann.party, "viewer");
+			assert.equal(maker(), "Lab");
+			await store.unsetRole({ workspace: lab, party: ann.party }, context);
+			assert.equal(maker(), "");
+		} finally {
+			held.detach();
+		}
+	});
+
 	it("patches a renamed person into the share list showing them, by key: the list is never asked whole", async () => {
 		const team = await plain(pi, "Team");
 		const ann = await person("Ann", team);

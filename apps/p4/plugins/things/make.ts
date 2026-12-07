@@ -156,18 +156,34 @@ export async function make<O extends "thing" | "workspace">(
 		const answer =
 			target.kind === "workspace"
 				? workspaceAnswerOf(
-						await prepare(store, own, "workspace", ctx, (hooks) => {
-							const workspace = thing as WorkspaceId;
-							const made = { thing: workspace, workspace, parent: request.workspace, input: request.input };
-							return hooks.makingWorkspace?.({ ...made, by: request.by }, ctx);
-						}),
+						await prepare(
+							store,
+							own,
+							"workspace",
+							(hooks) => {
+								const workspace = thing as WorkspaceId;
+								const made = { thing: workspace, workspace, parent: request.workspace, input: request.input };
+								return hooks.makingWorkspace?.({ ...made, by: request.by }, ctx);
+							},
+							ctx,
+						),
 					)
 				: thingAnswerOf(
-						await prepare(store, own, "thing", ctx, (hooks) =>
-							hooks.makingThing?.(
-								{ thing: thing as ThingId, workspace: request.workspace, input: request.input, by: request.by },
-								ctx,
-							),
+						await prepare(
+							store,
+							own,
+							"thing",
+							(hooks) =>
+								hooks.makingThing?.(
+									{
+										thing: thing as ThingId,
+										workspace: request.workspace,
+										input: request.input,
+										by: request.by,
+									},
+									ctx,
+								),
+							ctx,
 						),
 					);
 		// Things a workspace is made with: its kind's `making`'s and the request's starter things (`newId` made a
@@ -310,8 +326,8 @@ async function prepare<A>(
 	store: MakeStore,
 	part: Part,
 	makes: "thing" | "workspace",
-	ctx: Ctx<P4Principal>,
 	run: (hooks: RegisteredHooks) => Promise<A> | undefined,
+	ctx: Ctx<P4Principal>,
 ): Promise<A | undefined> {
 	const hooks = part.hooks;
 	if (hooks === undefined || (makes === "thing" ? hooks.makingThing : hooks.makingWorkspace) === undefined)
@@ -367,8 +383,12 @@ async function prepareThings(
 	parts.push(...resolved.map(({ part }) => part));
 	const prepared: PreparedThing[] = [];
 	for (const { part, made, input } of resolved) {
-		const answer = await prepare(store, part, "thing", ctx, (hooks) =>
-			hooks.makingThing?.({ thing: made.thing, workspace, input, by }, ctx),
+		const answer = await prepare(
+			store,
+			part,
+			"thing",
+			(hooks) => hooks.makingThing?.({ thing: made.thing, workspace, input, by }, ctx),
+			ctx,
 		);
 		prepared.push({ part, input, made: { ...made, view: thingAnswerOf(answer).view } });
 	}

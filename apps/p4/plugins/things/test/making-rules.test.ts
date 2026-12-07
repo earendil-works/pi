@@ -308,6 +308,19 @@ describe("a session's agents with a role outside it (target §11)", () => {
 		assert.equal(await isPrivate(), false);
 	});
 
+	// Astra, step 2's recheck: an outside row archived, the session opened, then the row restored, left it shared.
+	it("make it Private again when an archive brings an outside row of theirs back", async () => {
+		const q = await store.makeWorkspace({ kind: TestArea.name, workspace: p, name: "Q", input: {}, by: BY }, context);
+		await store.setRole({ workspace: q, party: agents(), role: "editor", source: BY, by: BY }, context);
+		assert.equal(await isPrivate(), true);
+		await store.setArchived({ parent: p, workspace: q, archived: true }, context);
+		assert.equal(await refusal(store.setPrivate({ workspace: s, private: false }, context)), "done");
+		assert.equal(await isPrivate(), false);
+		await store.setArchived({ parent: p, workspace: q, archived: false }, context);
+		assert.equal(await isPrivate(), true, "the row back live: Private in the restore's commit");
+		assert.equal(await refusal(store.setPrivate({ workspace: s, private: false }, context)), "staysPrivate");
+	});
+
 	it("make it Private when a thing they have a row on moves out of it", async () => {
 		const mine = await thread(s);
 		await onThing(s, mine);

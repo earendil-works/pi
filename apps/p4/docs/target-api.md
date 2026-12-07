@@ -2120,8 +2120,8 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   `"unlimited"`; `expires` in ms (7 days when left out; between a minute and 90 days, the wire's bound); `note` is the
   inviter's own ("for Kim", 1 to 200 characters): the newcomer picks their name on the link's page, which offers the
   note. `Workspace.revokeInvite({ invite, removePeople })` (Share) ends a link at once (its newcomer mid-sign-in
-  included) and, with `removePeople`, unsets the rows it wrote. Making a group is `Workspace.makeGroup({ name })`
-  (Share), managed by that workspace.
+  included) and, with `removePeople`, takes back the rows it wrote and the memberships it added. Making a group is
+  `Workspace.makeGroup({ name })` (Share), managed by that workspace.
 - **`Group`** has `info` (`{ group, name, managedBy }`), `members` (a list of `{ person, name, source }` in the one row
   shape, one row per source that put the person in, whole: a group is at most an organization's
   size) for those who may see them, and `addMember({ person })`, `removeMember({ person })` (the tick `change`) for its
@@ -2172,8 +2172,8 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   set. An automated source (a sign-in provider, a plugin) is cleaned up when it goes, in its own commit
   (`deleteEverythingFrom`, typed to automated sources only): the rows it wrote, the groups it manages with all naming
   them, and the persons it made whom nothing else names (a role row, a membership in another group); what such a person
-  made keeps no one. A revoked link with `removePeople` unsets the role rows it wrote (a group it joined them to keeps
-  them: the group's managers take them out).
+  made keeps no one. A revoked link with `removePeople` takes the people it brought out of what it gave them: the role
+  rows it wrote and the group memberships it added (each has the link as its source).
 - **A workspace-managed group stays in its subtree:** it may be given roles only there, on a thing only when the thing
   lives there (wherever its row is set from), and a thing with such a row moves only within that subtree (`moveThing`
   refuses with `groupOutsideSubtree`). The things store enforces this in `setRole` and `moveThing`, not only in the
@@ -2392,8 +2392,8 @@ kinds that name it, and under "More roles" at places.
 
 `(P, agent:Setup, Admin)` lets Setup's agents see the sessions in P, send to them, make sessions there and manage roles.
 Whoever may send to Setup could act through that role, so a row giving `agent:S` a role outside S (at another place,
-or on a thing living elsewhere; a make's maker row too) makes S Private in the same commit, as does moving a thing
-`agent:S` has a row on out of S. S stays Private while such a row stands: `setPrivate({ private: false })` is refused
+or on a thing living elsewhere; a make's maker row too) makes S Private in the same commit, as do moving a thing
+`agent:S` has a row on out of S and a restore bringing such a row back. S stays Private while such a row stands: `setPrivate({ private: false })` is refused
 (`staysPrivate`) until the row is gone, after which opening S is its Share holders' choice (a row going opens
 nothing by itself). Talking without power is the conversations thing ([ERNDL-726 Agent-to-agent](https://linear.app/earendil/issue/ERNDL-726)).
 Agents holding Send and Stop on other sessions comes with ERNDL-726 too: in this build Send and Stop are people's ticks.
@@ -4606,7 +4606,7 @@ named):
 | `p4.things.marks` | `person`, `row`, `mark` | a person's mark on a row (section 14, "Row facts, summaries and marks"): its value as the mark's schema says; none stored for a mark at its fallback; by row (a removed row's marks go with it) and by person and mark (a list over one person's marks) |
 | `p4.things.kind-forms` | `kind` | each kind as the store last registered it: its summary's form in use (version and fingerprint, version 0 for none) and a thing kind's table (whom each tick is for, its `atLeast`, the ticks each gives, whether it overrides), recorded at every registration, so an uninstalled kind's things are answered by its last record (section 7, things-decisions 184) |
 | `p4.things.archive-clock` | `clock` | the last archive's value: the next is the time, or one past the last when the clock went back (section 8) |
-| `p4.things.places` (replaces `p4.things.links`) | `thing` | a thing's one place (linking is dropped: one row per thing): `workspace`, `kind`; by workspace (the things living there), by `workspace` and `kind` (`by_kind`: one `override` thing per workspace, checked by key at make and move); `archivedAt` |
+| `p4.things.places` (replaces `p4.things.links`) | `thing` | a thing's one place (linking is dropped: one row per thing): `workspace`, `kind`; by workspace (the things living there), by `workspace` and `kind` (`by_kind`: one thing per workspace of a kind one per place, an `override` or a `onePerPlace` kind, checked by key at make and move); `archivedAt` |
 | `p4.things.requests` | `request` | workspace, kind (or interface), `why`, the asker, the derived reply address, a server request's plugin and key (unique while open), the `RequestOutcome` and whether it was delivered (section 13) |
 | `p4.things.invites` | `invite` | an invite link (section 10): its secret's hash, workspace, `target` (a thing, or none: the workspace), `role` (a rung), `note`, expiry, `uses` and `used` (a count, or unlimited), the group it joins, its maker (`by`, a person's or an agent's kept for the recheck, or an automated source's), and the new person a one-use link made whose sign-in isn't issued yet (`redeemedBy`); by expiry (the sweep), by maker, by workspace, by group (each a cleanup) |
 | `p4.things.secrets` | `tokenHash` | the owning ordinary thing, Pi's fixed file vault and the encrypted-value reference; no ciphertext, key reference or revision, section 15 |

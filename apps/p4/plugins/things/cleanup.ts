@@ -24,12 +24,9 @@ import {
 	type Tx,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { type CleanupSource, managedByKey, partyKey, sourceKey } from "./contract.ts";
+import { type CleanupSource, INVITE_KEY_PREFIX, managedByKey, partyKey, sourceKey } from "./contract.ts";
 import { GroupMembers, Groups, Persons } from "./people.ts";
 import { type Changes, type Retiring, Roles, type Tables } from "./tables.ts";
-
-/** The key prefix of every invite link's source (`sourceKey`'s). */
-const INVITE_KEY = "invite/";
 
 /** The cleanup's writes inside a store transaction; none checks a caller. */
 export class Cleanup {
@@ -49,18 +46,27 @@ export class Cleanup {
 		const t = this.#t;
 		const key = sourceKey(source);
 		tx.deleteWhere(t.roles, (r) => eq(r.sourceKey, key));
-		tx.deleteWhere(t.groupMembers, (r) => eq(r.sourceKey, key));
-		// The rows its links wrote, set by it (index `by_setter`: its links spent, expired or revoked too), as its own.
+		// The rows and memberships its links wrote, set by it (index `by_setter`: its links spent, expired or revoked
+		// too), as its own; its own memberships are set by it too.
 		const links = new Set<SourceKey>();
 		for await (const { sourceKey: link } of tx.rows(
 			t.roles,
 			query(Roles)
-				.where((r) => and(eq(r.byKey, key), prefix(r.sourceKey, INVITE_KEY)))
+				.where((r) => and(eq(r.byKey, key), prefix(r.sourceKey, INVITE_KEY_PREFIX)))
 				.orderBy((r) => r.sourceKey, "asc"),
 		)) {
 			links.add(link);
 		}
-		if (links.size > 0) tx.deleteWhere(t.roles, (r) => and(eq(r.byKey, key), prefix(r.sourceKey, INVITE_KEY)));
+		for await (const { sourceKey: link } of tx.rows(
+			t.groupMembers,
+			query(GroupMembers)
+				.where((m) => and(eq(m.byKey, key), prefix(m.sourceKey, INVITE_KEY_PREFIX)))
+				.orderBy((m) => m.sourceKey, "asc"),
+		)) {
+			links.add(link);
+		}
+		if (links.size > 0) tx.deleteWhere(t.roles, (r) => and(eq(r.byKey, key), prefix(r.sourceKey, INVITE_KEY_PREFIX)));
+		tx.deleteWhere(t.groupMembers, (m) => eq(m.byKey, key));
 		// Gone with the source for its persons' settling: a row its link wrote keeps no one.
 		for (const link of links) changes.retiring.sources.add(link);
 		// The invite links it made (index `by_maker`).

@@ -195,7 +195,13 @@ describe("a role row's reach", () => {
 				managedByKey: managedByKey({ kind: "people" }),
 			});
 			const source: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
-			tx.put(tables.groupMembers, { group: crew, person: ADA.person, source, sourceKey: sourceKey(source) });
+			tx.put(tables.groupMembers, {
+				group: crew,
+				person: ADA.person,
+				source,
+				sourceKey: sourceKey(source),
+				byKey: sourceKey(source),
+			});
 		});
 		const list = counting();
 		const held = (await world.attachList(
