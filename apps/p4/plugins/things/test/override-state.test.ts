@@ -1,5 +1,5 @@
-// An override kind at a place (`override-state.ts`): in effect here, from above, or none; the one in effect from above,
-// else the nearest hidden, as what a make here starts from; the hidden ones with Show for a Hide holder; Override here
+// An override kind at a place (`override-state.ts`): in effect here, from above, or none; the one in effect from above
+// as what a make here starts from (never a hidden one: a quiet place starts from the kind's defaults); the hidden ones with Show for a Hide holder; Override here
 // by `makes`; Use the one above again only for one here that isn't fixed, with Move; what applies once the one here
 // goes.
 
@@ -56,7 +56,7 @@ describe("an override kind at a place", () => {
 		assert.equal(state.changeHere, false);
 		assert.equal(state.useAbove, true);
 		assert.equal(state.after, webshop);
-		assert.equal(state.overrides, webshop.thing);
+		assert.equal(state.overrides, undefined, "one here: no make here to start");
 	});
 
 	it("Use the one above again: not on a fixed one, not without Move", () => {
@@ -64,7 +64,7 @@ describe("an override kind at a place", () => {
 		assert.equal(overrideStateOf([pi, here], DEFAULTS, [], NONE).useAbove, false);
 	});
 
-	it("a quiet place: none in effect, the hidden ones from above with Show, the nearest hidden prefills", () => {
+	it("a quiet place: none in effect, the hidden ones from above with Show, nothing to start from", () => {
 		const hidden = [
 			{ ...pi, hidden: true },
 			{ ...webshop, hidden: true },
@@ -72,7 +72,7 @@ describe("an override kind at a place", () => {
 		const state = overrideStateOf(hidden, DEFAULTS, [DEFAULTS], ALL);
 		assert.equal(state.inEffect, undefined);
 		assert.deepEqual(state.hiddenAbove, hidden);
-		assert.equal(state.overrides, webshop.thing);
+		assert.equal(state.overrides, undefined, "a hidden one is never read for a prefill");
 		assert.equal(state.changeHere, true);
 		assert.equal(state.show, true);
 		assert.equal(state.after, undefined);

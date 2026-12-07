@@ -53,7 +53,7 @@ describe("Applies here", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("with nothing from above shown at Deploy fix none applies, Override here stays and starts from the hidden ones; shown again (desktop)", async () => {
+	it("with nothing from above shown at Deploy fix none applies, Make one here starts from the kind's defaults; shown again (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
@@ -67,13 +67,17 @@ describe("Applies here", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(shown(`${DEFAULTS}[data-coding-applies-from="none"] [data-coding-none-applies]`));
 			assert.equal(await attribute(browser, DEFAULTS, "data-coding-applies-thing"), null);
 			assert.equal(await browser.evaluate(shown(`${DEFAULTS} [data-sessions-defaults]`)), false);
-			const above = (await storedDefaults(w, ids.thing(p3Defaults, SessionDefaultsKind)))!;
 			await upToMake(browser, w.deployFix, undefined, true);
 			await browser.click(MAKE);
 			await browser.wait(shown(`${DEFAULTS}[data-coding-applies-from="here"] [data-sessions-defaults]`));
 			const own = (await attribute(browser, DEFAULTS, "data-coding-applies-thing"))!;
-			// Made from p3's, hidden here: hiding is not access, the form reads them where they live.
-			assert.deepEqual(await storedDefaults(w, ids.thing(own, SessionDefaultsKind)), above);
+			// A quiet place starts clean: p3's, hidden here, are never read; the kind's defaults are made.
+			assert.deepEqual(await storedDefaults(w, ids.thing(own, SessionDefaultsKind)), {
+				model: null,
+				location: null,
+				shared: true,
+				opensWith: null,
+			});
 			// Use inherited: none again (p3's still hidden here); its switch shows p3's again (showing one is allowed).
 			await browser.click(`${DEFAULTS} [data-coding-use-inherited]`);
 			await browser.wait(shown(`${DEFAULTS}[data-coding-applies-from="none"]`));

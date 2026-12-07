@@ -2627,8 +2627,8 @@ builds it.
        with it (its starter pass; that part lands with the coding app's rework). A kind owns its view (the project
        screen is the project kind's view, `ProjectView`); apps read things, not kinds.
      - **`makes` is names only:** the server's list of the kinds the caller may make here; Override here's prefill is
-       the kind's make form's (`MakeProps.overrides`: the one in effect from above, else the nearest hidden one, read
-       where it lives), never a field of `makes`.
+       the kind's make form's (`MakeProps.overrides`: the one in effect from above; a quiet place's Make one here starts
+       from the kind's defaults, never from a hidden one), never a field of `makes`.
      - **What a place offers:** "+ New" (`NewButton`) lists Recommended here (the `Recommended` registry: anyone
        contributes an array, keyed by place kind and optional app) then More (everything allowed, searchable, places
        and things apart); "Override here" for an `override` kind with one from above; each kind's make form holds the

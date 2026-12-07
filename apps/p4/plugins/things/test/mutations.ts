@@ -1376,9 +1376,9 @@ const MAKING_4A: readonly Mutation[] = [
 		tests: [`${T}/test/override-state.test.ts`],
 	},
 	{
-		rule: "4a overrideStateOf: a make here starts from the one in effect, else the nearest hidden",
+		rule: "4a overrideStateOf: a make here starts from the one in effect, never a hidden one",
 		file: `${T}/override-state.ts`,
-		find: "overrides: (inEffect?.from === null ? undefined : inEffect?.thing) ?? above.at(-1)?.thing,",
+		find: "overrides: inEffect === undefined || inEffect.from === null ? undefined : inEffect.thing,",
 		replace: "overrides: above.at(-1)?.thing,",
 		tests: [`${T}/test/override-state.test.ts`],
 	},
@@ -1474,10 +1474,10 @@ const MAKING_4A: readonly Mutation[] = [
 		tests: ["plugins/sessions/test/defaults-form.test.ts"],
 	},
 	{
-		rule: "4a a hidden overridden thing is read where it lives",
-		file: `${T}/overrides-at.ts`,
-		find: '(located.placement === "hidden" ? located.row.from : null) ?? workspace',
-		replace: "workspace",
+		rule: "4a DefaultsMake starts from the empty ones where it can't read what it overrides",
+		file: "plugins/sessions/defaults-form.tsx",
+		find: "if (unreadable) return <MakeForm {...props} value={NEW_DEFAULTS} />;",
+		replace: "",
 		tests: ["plugins/sessions/test/defaults-form.test.ts"],
 	},
 ];

@@ -10,10 +10,10 @@
 // ERNDL-1509 `pickApp` (which app draws a target, the page host's own rule) to `/v1/web`; ERNDL-1556 replaces the
 // coding app's `CodingSessionParts` with `SessionParts` (what any plugin adds to a session view), `sidePart`,
 // `useSessionSide` and `SessionSideProvider` in `/v1/web`; ERNDL-1503's making "+ New" (`NewButton`, `Recommended`,
-// `useDrawingApp`), the make forms' `PrivateChoice` and `useOverridesAt`, and the sessions plugin's `FirstLogin` to
-// `/v1/web`, and the project kind's view token `ProjectView` to `/v1`. `api.test.ts` pins the module graphs (`/v1`
-// holds no Node module, a worker never reaches `/v1/server`); the bases' file lists (`bases.test.ts`, with the base
-// change detection) pin each base's files.
+// `useDrawingApp`), the make forms' `PrivateChoice`, and the sessions plugin's `FirstLogin` to `/v1/web`, and the
+// project kind's view token `ProjectView` to `/v1`. `api.test.ts` pins the module graphs (`/v1` holds no Node module, a
+// worker never reaches `/v1/server`); the bases' file lists (`bases.test.ts`, with the base change detection) pin each
+// base's files.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -565,7 +565,6 @@ describe("the entry points", () => {
 				"useNarrowViewport",
 				"useNewSessionModels",
 				"useOpenWorkspace",
-				"useOverridesAt",
 				"usePageView",
 				"usePathRows",
 				"usePeople",

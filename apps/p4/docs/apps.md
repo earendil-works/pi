@@ -125,7 +125,8 @@ things layer's one rule set, `overrideStateOf` (`/v1/web`), so the two never dri
    (`ThingKindsView`), the last row not hidden applies, labelled with `FromLabel`.
 2. **Write only at the level.** A thing from above shows its Settings part read-only (`ThingPart`'s `readOnly`).
    Override here is `<AddThing workspace={level} start={{ kind, overrides }} />`: the kind's make form starts from
-   the one it overrides (`MakeProps.overrides`; a hidden one is read where it lives, `useOverridesAt`). Use the one
+   the one in effect it overrides (`MakeProps.overrides`; never a hidden one: Make one here starts from the kind's
+   defaults). Use the one
    above again (here, not fixed, Move) confirms what applies after, then `removeThing({ thing })` deletes it.
 3. **A kind in `makes` with none applying is still listed,** so Make one here stays offered; the hidden ones from above
    get Show (never Hide on a shown override thing).

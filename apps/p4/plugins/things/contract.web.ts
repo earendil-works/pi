@@ -75,7 +75,6 @@ export {
 export { type MoveDrop, type MoveDropArgs, useMoveDrop } from "./move-drop.ts";
 export { type MoveOffer, type MoveOfferArgs, type MoveOption, MoveOptions, moveOption } from "./move-options.ts";
 export { type Names, useAgentName, useNames } from "./names.ts";
-export { type OverridesAt, useOverridesAt } from "./overrides-at.ts";
 export { type PageHoldEntry, PageHolds, pageHold } from "./page-holds.ts";
 export { type PageContent, PageHostBinding, type PageShown, usePageView } from "./page-view.ts";
 export { type PathRows, usePathRows } from "./path-rows.ts";

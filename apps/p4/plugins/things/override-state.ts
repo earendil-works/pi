@@ -1,7 +1,7 @@
 // An `override` kind at a place, as Settings' Applies here, the coding app's settings sheet and "+ New" show it
 // (target §8, §18): which one applies (the last row of the kind in the place's things list, nearest last, not hidden
 // here: the one here, else the nearest shown from above), which one from above a make here starts from (the one in
-// effect, else the nearest hidden here: hiding is not access), the ones from above hidden here (Show brings one back; hiding a shown one
+// effect from above only: a hidden one is never read for it, so a quiet place starts clean), the ones from above hidden here (Show brings one back; hiding a shown one
 // stays refused), and what the reader may do: Override here (none here and the kind in `makes`), Use the one above
 // again (one here, not fixed, with Move: it deletes it), Show (with Hide); and what applies once the one here goes. One
 // pure function, so the generic Settings and the coding app's sheet never drift. Data only.
@@ -16,8 +16,8 @@ export type OverrideState = {
 	/** Whether `inEffect` lives here (drawn editable; its part checks its tick). */
 	readonly here: boolean;
 	/**
-	 * What a make here starts from: the one from above in effect, else the nearest hidden here (a quiet place); with one
-	 * here (no make here then), the nearest from above.
+	 * What a make here starts from: the one from above in effect; none with one here, or with every one above hidden here
+	 * (a quiet place's Make one here starts from the kind's defaults).
 	 */
 	readonly overrides: ThingId | undefined;
 	/** The ones from above hidden here, nearest last. */
@@ -49,7 +49,7 @@ export function overrideStateOf(
 	return {
 		inEffect,
 		here: inEffect !== undefined && inEffect.from === null,
-		overrides: (inEffect?.from === null ? undefined : inEffect?.thing) ?? above.at(-1)?.thing,
+		overrides: inEffect === undefined || inEffect.from === null ? undefined : inEffect.thing,
 		hiddenAbove: above.filter((row) => row.hidden),
 		changeHere: mine === undefined && makes.includes(kind),
 		useAbove: mine !== undefined && !mine.fixed && may.move,

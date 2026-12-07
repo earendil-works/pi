@@ -1,8 +1,8 @@
 // What "+ New" offers (target §18): the kinds `makes` offers the reader here, Recommended here first (`Recommended`, in
 // its order), then More: Places (workspace kinds) and Things apart, things grouped by the interface they implement
 // (the owner's heading, interfaces by name) before the kinds implementing none; inside a part by title, each row naming
-// its plugin. An `override` kind reads "Override here" where one from above applies here, and carries the one it
-// overrides (shown or hidden here) for its make form's prefill. Filtered on the page by the search field's words (each
+// its plugin. An `override` kind reads "Override here" where one from above applies here, and carries that one for its
+// make form's prefill. Filtered on the page by the search field's words (each
 // starting a word of the folded title), Recommended and More alike. Pure: the sheet hands it titles already in the
 // reader's language.
 
@@ -15,9 +15,9 @@ import { overrideStateOf } from "./override-state.ts";
 
 /**
  * One kind offered: a thing kind or a workspace kind (`makes`, as the server's kinds view says: what the make calls), its
- * name, plugin, the interface it implements (`""`: none), its title, the thing it overrides (an `override` kind's
- * nearest from above, shown or hidden here: its form's prefill) and whether one from above applies here (the row reads
- * "Override here").
+ * name, plugin, the interface it implements (`""`: none), its title, the thing it overrides (an `override` kind's one
+ * from above in effect here: its form's prefill) and whether one from above applies here (the row reads "Override
+ * here").
  */
 export type Offer = {
 	readonly makes: "thing" | "workspace";

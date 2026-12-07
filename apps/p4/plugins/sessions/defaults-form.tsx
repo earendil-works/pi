@@ -39,7 +39,7 @@ import {
 	useMachines,
 	useMessages,
 	useNewSessionModels,
-	useOverridesAt,
+	useRefState,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useRef, useState } from "react";
@@ -66,19 +66,22 @@ function FromNearest(props: MakeProps<{ readonly defaults: SessionDefaults }>) {
 }
 
 /**
- * The make form starting from `thing`'s values (the defaults it overrides, shown here or hidden here: then read where
- * they live); from the empty ones where the person can't read them.
+ * The make form starting from `thing`'s values (the defaults it overrides, in effect here from above); from the empty
+ * ones where the person can't read them (gone, or hidden here since the sheet opened).
  */
 function FromThing({
 	thing,
 	...props
 }: MakeProps<{ readonly defaults: SessionDefaults }> & { readonly thing: ThingId }) {
-	const at = useOverridesAt(props.workspace, thing);
-	const params = at.kind === "at" ? { workspace: at.workspace, thing } : undefined;
-	const held = useHeldOutcome(SessionDefaultsKind.contract, params);
-	const ref = useLive(held.kind === "held" ? held.ref : undefined);
-	const value = useWatch(ref === undefined ? undefined : withTicks(ref, "read")?.defaults);
-	if (at.kind === "none" || held.kind === "refused") return <MakeForm {...props} value={NEW_DEFAULTS} />;
+	const held = useHeldOutcome(SessionDefaultsKind.contract, { workspace: props.workspace, thing });
+	const ref = held.kind === "held" ? held.ref : undefined;
+	const live = useLive(ref);
+	const state = useRefState(ref);
+	const read = withTicks(live, "read");
+	const value = useWatch(read?.defaults);
+	// Not readable (refused, gone, or let in without Read): the form starts from the empty ones, never stays blank.
+	const unreadable = held.kind === "refused" || state?.kind === "failed" || (live !== undefined && read === undefined);
+	if (unreadable) return <MakeForm {...props} value={NEW_DEFAULTS} />;
 	return value === undefined ? null : <MakeForm {...props} value={value} />;
 }
 

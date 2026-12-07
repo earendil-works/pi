@@ -1,6 +1,6 @@
 // What "+ New" offers (`add-offers.ts`): `makes` as offers (narrowed to a kind or an interface; a kind the kinds view
 // doesn't know yet left out; an override kind reading "Override here" where one from above applies here, and
-// carrying the one in effect from above, else the nearest hidden, for its form; the making table's rows 6, 7, 21 and 22); the
+// carrying the one in effect from above for its form, never a hidden one; the making table's rows 6, 7, 21 and 22); the
 // sheet's parts (Recommended in its order, then Places and Things apart, interface groups first, each part by title;
 // the search's words at word starts, folded, over both); the grouping's work linear in the offers.
 
@@ -156,11 +156,11 @@ describe("makes as offers", () => {
 		assert.deepEqual(offersFrom([NOTES], READ, undefined, [piDefaults, defaults("d-p", null)], title).length, 1);
 	});
 
-	it("row 21: every one above hidden here: plain Defaults, the nearest hidden one as what it starts from", () => {
+	it("row 21: every one above hidden here: plain Defaults, starting from the kind's defaults", () => {
 		const rows = [defaults("d-pi", "pi", true), defaults("d-w", "webshop", true)];
 		const [made] = offersFrom([DEFAULTS], READ, undefined, rows, title);
 		assert.equal(made?.overriding, false);
-		assert.equal(made?.overrides, ids.thing("d-w"));
+		assert.equal(made?.overrides, undefined);
 	});
 
 	it("row 22: Pi's shown again in a quiet place: Override here, starting from Pi's, which applies", () => {

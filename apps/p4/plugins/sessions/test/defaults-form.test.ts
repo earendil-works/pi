@@ -1,6 +1,6 @@
 // The session defaults' make form (`DefaultsMake`, `defaults-form.tsx`) through the add sheet, in a browser, on the real
-// store: it starts from the thing it overrides when given (Override here: also one hidden where it is made, read where
-// it lives), else from the nearest defaults above, else from the empty ones (a thing it can't read). Pi's defaults keep
+// store: it starts from the thing it overrides when given (Override here: the one in effect from above), else from the
+// nearest defaults above (none in a quiet place: the kind's defaults), else from the empty ones (a thing it can't read). Pi's defaults keep
 // new sessions from people above (`shared` false) and Team's share them, so each start shows in the form's Shared
 // switch and in what is made. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -72,13 +72,14 @@ describe("the session defaults' make form", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("in a quiet place reads the hidden one where it lives; one it can't read starts from the empty ones", async () => {
+	it("in a quiet place starts from the kind's defaults; one it can't read from the empty ones", async () => {
 		const w = await pageWorld({ as: "owner" });
 		try {
-			const pi = await piKeeps(w);
+			await piKeeps(w);
 			const quiet = await w.workspace("Quiet", w.team);
 			await w.store((store, ctx) => store.setDefaults({ workspace: quiet, showsThings: false }, ctx));
-			assert.equal((await made(w, { w: quiet, overrides: pi })).shared, false, "Pi's, hidden there");
+			// Pi's keep new sessions from people above; hidden here, they are never read: the kind's own share them.
+			assert.equal((await made(w, { w: quiet })).shared, true, "the kind's defaults, not Pi's hidden ones");
 			const other = await w.workspace("Other", w.team);
 			assert.equal((await made(w, { w: other, overrides: "no-such-thing" })).shared, true, "the empty ones");
 			assert.deepEqual(w.page.browser.errors, []);
