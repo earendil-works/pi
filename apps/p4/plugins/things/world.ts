@@ -73,7 +73,7 @@ import { type LineInfo, LineInfos } from "./line-infos.ts";
 import { type ComputedSource, type KeyedSource, type ListReads, rowsSpecOf } from "./list-rows.ts";
 import { ListWatches, placed } from "./list-watches.ts";
 import { type ArchivedRow, ArchivedRowOrder, type LinkRow } from "./lists.ts";
-import { locatedNamed, locatedOf } from "./located.ts";
+import { locatedOf } from "./located.ts";
 import type { Kinds } from "./lookup.ts";
 import { type MakeCatalog, type MakeRefusal, sameCatalog } from "./makes.ts";
 import type { Mark } from "./marks.ts";
@@ -1094,9 +1094,8 @@ export class World {
 		const reads = this.listReads();
 		const { workspace, asker } = source;
 		const spec = {
-			compute: () => locatedOf(reads, source),
 			// A person's or a group's row names who set it.
-			namedOf: () => locatedNamed(reads, source),
+			compute: () => locatedOf(reads, source),
 			...targetOf(source),
 		};
 		const value = this.#fileList(new ValueSource({ workspace, asker, ...spec }, observer));

@@ -603,7 +603,7 @@ describe("Locate, served by the World", () => {
 			group: NOT_ASKED.group,
 			thing: NOT_ASKED.thing,
 			under: NOT_ASKED.under,
-		});
+		}).value;
 
 	// Astra, ERNDL-1273 rounds 3 and 4 (should): Locate's route counts the reader once at a workspace, whatever kind of
 	// group it judges and however many.

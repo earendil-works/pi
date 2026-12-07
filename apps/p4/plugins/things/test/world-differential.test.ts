@@ -33,7 +33,7 @@ import { ThingsStore } from "../contract.server.ts";
 import { type Caller, NO_KIND, type Party, type Source, sessionOf } from "../contract.ts";
 import { inviteLinks } from "../invite-links.ts";
 import { managedList, shareList, thingsList } from "../list-rows.ts";
-import { NOT_ASKED } from "../locate.ts";
+import { type LocateAnswer, NOT_ASKED } from "../locate.ts";
 import { locatedOf } from "../located.ts";
 import type { Role } from "../rungs.ts";
 import { NO_PARENT } from "../tables.ts";
@@ -545,7 +545,7 @@ function shareRowOf(row: { partyKey: string; role: string; name: string }): Shar
 }
 
 /** A located thing as compared: its placement, and whether its row lets the reader in. */
-function locatedText(answer: ReturnType<typeof locatedOf>): string {
+function locatedText(answer: LocateAnswer): string {
 	if (answer.kind === "denied") return "denied";
 	const letIn = "letIn" in answer.row ? answer.row.letIn !== false : true;
 	return `${answer.placement}${letIn ? " let in" : ""}`;
@@ -643,7 +643,7 @@ async function compare(sequence: Sequence, holds: readonly Hold[]): Promise<Mism
 					) ??
 					diff(
 						`Locate ${thing}: ${at}`,
-						locatedText(locatedOf(reads, { ...NOT_ASKED, workspace, thing: thing as ThingId, asker: as })),
+						locatedText(locatedOf(reads, { ...NOT_ASKED, workspace, thing: thing as ThingId, asker: as }).value),
 						locateFrom(all, KINDS, workspace, caller, thing),
 					);
 				if (one !== undefined) return one;
@@ -724,8 +724,8 @@ async function holdsOf(sequence: Sequence): Promise<Hold[]> {
 				const firstLocated = value.value;
 				holds.push({
 					what: `Locate ${thing}: ${what}`,
-					now: () => locatedText((located.value() ?? firstLocated) as ReturnType<typeof locatedOf>),
-					fresh: () => locatedText(locatedOf(reads(), { ...NOT_ASKED, workspace, thing, asker: caller })),
+					now: () => locatedText((located.value() ?? firstLocated) as LocateAnswer),
+					fresh: () => locatedText(locatedOf(reads(), { ...NOT_ASKED, workspace, thing, asker: caller }).value),
 					detach: value.detach,
 				});
 			}

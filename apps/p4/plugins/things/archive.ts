@@ -35,6 +35,7 @@ import {
 	type PartyKey,
 	prefix,
 	query,
+	type Role,
 	type SessionId,
 	type ThingId,
 	type ThingOrWorkspaceId,
@@ -238,25 +239,24 @@ export class ArchiveWrites {
 		const places: ThingOrWorkspaceId[] = [...coming, ...things];
 		for (const thing of things) back.add(thing as string as WorkspaceId);
 		const stays: Stay[] = [];
-		// The agents' rows that come back live (not held out by their session or the place they sit at).
-		const returning: PlacedRow[] = [];
+		// The sessions made Private: an agents' row coming back live (not held out) at a place outside its session.
+		const closing = new Set<WorkspaceId>();
+		const returns = ({ key, role }: PlacedRow, place: WorkspaceId) => {
+			const session: WorkspaceId = sessionOfAgent(key);
+			if (role !== "none" && place !== session) closing.add(session);
+		};
 		const agents = agentKeysOf(coming);
 		for await (const row of agentRowsIn(tx, t, values, places)) {
 			const session = sessionOfAgent(row.key);
 			if (!liveAfter(session)) stays.push({ at: row.at, key: row.key, holder: session });
-			else returning.push(row);
+			else returns(row, await this.#placeOf(tx, row.at));
 		}
 		for await (const row of rowsNaming(tx, t, values, agents)) {
 			if (back.has(row.at as WorkspaceId)) continue;
 			const holder = await this.#placeOf(tx, row.at);
 			const live = liveAfter(holder);
 			stays.push({ at: row.at, key: row.key, holder: live ? NO_HOLDER : holder });
-			if (live) returning.push(row);
-		}
-		const closing = new Set<WorkspaceId>();
-		for (const { at, key, role } of returning) {
-			const session: WorkspaceId = sessionOfAgent(key);
-			if (role !== "none" && (await this.#placeOf(tx, at)) !== session) closing.add(session);
+			if (live) returns(row, holder);
 		}
 		const stamps = new Map<WorkspaceId, EpochMs | undefined>([[NO_HOLDER, NOT_ARCHIVED]]);
 		for (const { holder } of stays) {
@@ -414,7 +414,7 @@ function agentKeysOf(workspaces: readonly WorkspaceId[]): readonly PartyKey[] {
 }
 
 /** A role row as a restore reads it: where it sits (a workspace or a thing) and its party's key. */
-type PlacedRow = { readonly at: ThingOrWorkspaceId; readonly key: PartyKey; readonly role: string };
+type PlacedRow = { readonly at: ThingOrWorkspaceId; readonly key: PartyKey; readonly role: Role };
 
 /** Which role rows a restore's write moves: at `places`, of the involved archives `values`, naming `keys` or none of `without`. */
 type RoleMove = {

@@ -110,9 +110,10 @@ const GROUPS = {
 	indexes: { ofManager: byEq("managedByKey") },
 } as const;
 
+// A person's groups; a group's members; the memberships an invite link added (its links list's people).
 const GROUP_MEMBERS = {
 	columns: ["group", "person", "sourceKey"],
-	indexes: { byPerson: byEq("person"), byGroup: byEq("group") },
+	indexes: { byPerson: byEq("person"), byGroup: byEq("group"), bySource: byEq("sourceKey") },
 } as const;
 
 /** The cache `self.cache` makes of table `D` with spec `S`. */

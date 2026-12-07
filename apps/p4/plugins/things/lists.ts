@@ -183,7 +183,8 @@ export type InviteUses = Static<typeof InviteUses>;
  * An open invite link of a workspace, as Share lists it for its Admins (target §10, §18): its id (`revokeInvite`'s),
  * the inviter's note, the rung it gives and its target (`null`: the workspace; else one thing there, named), how often
  * it may be used and has been, the group it joins (`null`: none), when it expires, who made it (`ShareBy`), and the
- * people who came through it (each with a row whose source is the link: what `removePeople` takes).
+ * people who came through it (each with a role row or a group membership whose source is the link: what
+ * `removePeople` takes).
  */
 export const LinkRow = obj({
 	invite: str<InviteId>(),

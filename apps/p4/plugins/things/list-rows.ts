@@ -311,11 +311,13 @@ export function shareList(
 	for (const at of here.depths.keys())
 		for (const row of r.c.roles.index("here").get(at).values()) keys.add(row.partyKey);
 	if (on !== undefined) for (const row of r.c.roles.index("here").get(on.thing).values()) keys.add(row.partyKey);
-	// Who set each row's deciding row, kept with the row computed last (what its setter's label patches).
+	// Who set each row's deciding row, kept with the row computed last (what its setter's label patches): only for the
+	// rows there are, so it is bounded by the list, not by the parties a patch asks about.
 	const named = new Map<RowKey, readonly PartyKey[]>();
 	const rowOf = (key: PartyKey) => {
 		const entry = keys.has(key) ? shareEntry(r, here, key, on) : undefined;
-		named.set(key, entry?.named ?? []);
+		if (entry === undefined) named.delete(key);
+		else named.set(key, entry.named);
 		return entry?.row;
 	};
 	const rows: ShareRow[] = [];
@@ -450,28 +452,31 @@ export function isOwner(person: PersonLine | undefined): boolean {
  * Person `person`'s row through a group, for the caller of `here` (target §10, §14: `Locate`'s `through`): when they
  * have no share row of their own here, through the one of their groups with a share row here whose members the caller
  * may see (`AccessRules.groupAccess`, met here), the nearest (the lowest depth of its `from`), then by key; the person
- * shows that group's `from`. O(groups × depth) at worst.
+ * shows that group's `from`, and who set that group's row (`named`, as `shareEntry`). O(groups × depth) at worst.
  */
 export function memberThrough(
 	r: ListReads,
 	here: Here,
 	person: PersonId,
-): { readonly row: ShareRow; readonly through: GroupId } | undefined {
+): { readonly row: ShareRow; readonly through: GroupId; readonly named: readonly PartyKey[] } | undefined {
 	// Present there by who wins (their own None row removes them, whatever their groups' rows).
 	const member = r.rules.who({ kind: "person", person });
 	if (r.rules.roleAt(member, here.workspace).role === "none") return undefined;
 	const met: GroupMeeting = { kind: "met" };
-	let best: { readonly row: ShareRow; readonly group: GroupId; readonly depth: number } | undefined;
+	let best:
+		| { readonly row: ShareRow; readonly named: readonly PartyKey[]; readonly group: GroupId; readonly depth: number }
+		| undefined;
 	for (const key of member.entries!.groups) {
-		const row = shareRow(r, here, key, undefined);
-		if (row === undefined) continue;
+		const entry = shareEntry(r, here, key, undefined);
+		if (entry === undefined) continue;
+		const { row, named } = entry;
 		const depth = row.from === null ? 0 : here.depths.get(row.from)!;
 		// Code-point order, as the World orders keys.
 		if (best !== undefined && (depth > best.depth || (depth === best.depth && key > best.row.partyKey))) continue;
 		// A person's entries name their groups by their keys.
 		const { group } = partyOf(key) as { readonly kind: "group"; readonly group: GroupId };
 		if (r.rules.groupAccess(group, here.who, met) === "none") continue;
-		best = { row, group, depth };
+		best = { row, named, group, depth };
 	}
 	if (best === undefined) return undefined;
 	const party: Party = { kind: "person", person };
@@ -485,7 +490,7 @@ export function memberThrough(
 		unnamed: false,
 		owner: false,
 	};
-	return { row, through: best.group };
+	return { row, through: best.group, named: best.named };
 }
 
 /** A keyed value's source as its object names it: where one target sits (`Locate`). */

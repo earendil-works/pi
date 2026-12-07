@@ -2194,9 +2194,11 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   there), `groupGone`. A redeemed link opens its workspace, or, for a link to a thing, the thing at the workspace it
   lives in (`/w/<path>/t/<thing>`), wherever the link was made: a newcomer whose only role is their row on the thing is
   let in on it there, the workspaces of its path inert crumbs (`Locate` places it for them at its home only). Share
-  lists a workspace's open links, each with the people who came through it (section 18): `InviteLinks { workspace }`, whole and live, admitted for Share holders (Admin) there, rows
+  lists a workspace's open links, each with the people who came through it (section 18): `InviteLinks { workspace }`,
+  whole and live, admitted for Share holders (Admin) there, rows
   `LinkRow { invite, note, role, target, uses, used, group, expiresAt, by, people }` (`target` `null` for the workspace,
-  else the thing with its name; `people` the persons whose rows the link wrote); a link to a thing not available there
+  else the thing with its name; `people` the persons whose role rows or group memberships the link wrote, what
+  `removePeople` takes: one who kept a higher row of their own and only joined its group is among them); a link to a thing not available there
   (moved away, archived, hidden) is left out until it is back. A source's cleanup takes the links it made and the rows
   they wrote (found by who set them, so a link spent or expired too), a removed person's go with them, and a removed
   workspace's or thing's go with it.
@@ -2393,9 +2395,9 @@ kinds that name it, and under "More roles" at places.
 `(P, agent:Setup, Admin)` lets Setup's agents see the sessions in P, send to them, make sessions there and manage roles.
 Whoever may send to Setup could act through that role, so a row giving `agent:S` a role outside S (at another place,
 or on a thing living elsewhere; a make's maker row too) makes S Private in the same commit, as do moving a thing
-`agent:S` has a row on out of S and a restore bringing such a row back. S stays Private while such a row stands: `setPrivate({ private: false })` is refused
-(`staysPrivate`) until the row is gone, after which opening S is its Share holders' choice (a row going opens
-nothing by itself). Talking without power is the conversations thing ([ERNDL-726 Agent-to-agent](https://linear.app/earendil/issue/ERNDL-726)).
+`agent:S` has a row on out of S and a restore bringing such a row back. S stays Private while such a row stands:
+`setPrivate({ private: false })` is refused (`staysPrivate`) until the row is gone, after which opening S is its Share
+holders' choice (a row going opens nothing by itself). Talking without power is the conversations thing ([ERNDL-726 Agent-to-agent](https://linear.app/earendil/issue/ERNDL-726)).
 Agents holding Send and Stop on other sessions comes with ERNDL-726 too: in this build Send and Stop are people's ticks.
 
 ### Writes and reads

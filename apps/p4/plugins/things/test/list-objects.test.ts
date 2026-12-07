@@ -29,10 +29,11 @@ import { within } from "../../../test/until.ts";
 import { ThingsStore, WorkspaceKinds } from "../contract.server.ts";
 import { NO_KIND, type Party, partyKey, type Source, sessionOf, sourceKey } from "../contract.ts";
 import { compareNames } from "../fold.ts";
-import { hereOf, shareRow } from "../list-rows.ts";
+import { hereOf, shareList, shareRow } from "../list-rows.ts";
 import { type LinkRow, type ThingListRow, ThingRowOrder } from "../lists.ts";
-import { NOT_ASKED } from "../locate.ts";
+import { type LocateAnswer, NOT_ASKED } from "../locate.ts";
 import { locatedOf } from "../located.ts";
+import type { InviteId } from "../people.ts";
 import { thingsPlugin } from "../plugin.ts";
 import type { Role } from "../rungs.ts";
 import { NO_PARENT } from "../tables.ts";
@@ -876,6 +877,211 @@ describe("a computed list's upkeep", () => {
 		}
 	});
 
+	// Astra, step 2's final recheck: the list named only the persons whose role rows the link wrote.
+	it("names among a link's people one who only joined its group, as a revoke with removePeople takes it", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team, "admin");
+		const bob = await person("Bob", team, "editor");
+		const crew = await store.makeWorkspaceGroup({ workspace: team, name: "Crew" }, context);
+		const link = await store.createInvite(
+			{ workspace: team, role: "viewer", group: crew, uses: "unlimited", by: ann.party },
+			context,
+		);
+		let seen: readonly LinkRow[] = [];
+		const held = (await engine.attachList({ list: "links", workspace: team, asker: ann.caller }, {
+			advance: (change: { readonly kind: string; readonly value?: unknown }) => {
+				if (change.kind === "value") seen = change.value as readonly LinkRow[];
+			},
+			end: () => {},
+		} as never))!;
+		seen = held.value as readonly LinkRow[];
+		const people = () => seen.find(({ invite }) => invite === link.invite)?.people.map(({ name }) => name);
+		const memberships = () => w.rows("group-members").filter((m) => m.person === bob.id && m.group === crew).length;
+		try {
+			assert.deepEqual(people(), []);
+			// Bob keeps his Editor row (the link's Viewer is lower) and joins Crew through the link.
+			assert.equal((await store.redeemInvite({ link: link.link, person: bob.id }, context)).kind, "joined");
+			assert.deepEqual(people(), ["Bob"], "the membership it added names him");
+			// The membership the link added (its source is the link) taken back by hand: nothing left to take.
+			const through: Source = { kind: "invite", invite: link.invite as InviteId };
+			await store.removeFromGroup({ group: crew, person: bob.id, source: through }, context);
+			assert.deepEqual(people(), [], "his membership alone gone");
+			await store.redeemInvite({ link: link.link, person: bob.id }, context);
+			assert.deepEqual(people(), ["Bob"]);
+			await store.revokeInvite({ workspace: team, invite: link.invite, removePeople: true }, context);
+			assert.equal(memberships(), 0, "what the list named is what the revoke took");
+		} finally {
+			held.detach();
+		}
+	});
+
+	// Astra, step 2's final recheck: a row reading the same was not filed by the setter it names now.
+	it("files a row by its new setter while it reads the same, so that setter's label patches it later", async () => {
+		const team = await plain(pi, "Team");
+		const lab = await plain(pi, "Lab");
+		const bob = await person("Bob", pi, "viewer");
+		const g1 = await store.makeWorkspaceGroup({ workspace: team, name: "G1" }, context);
+		const g2 = await store.makeWorkspaceGroup({ workspace: team, name: "G2" }, context);
+		const owner = await store.machineOwner({}, context);
+		const asOwner: P4Principal = { kind: "person", person: owner.person, name: "Owner" };
+		// G1's row set by a thing (shown removed), G2's by Lab's agents (removed while Lab is archived).
+		const maker: Source = { kind: "thing", thing: await board(team, "Maker") };
+		const agents: Source = { kind: "agent", session: sessionOf(lab) };
+		await store.setRole(
+			{ workspace: team, party: { kind: "group", group: g1 }, role: "editor", source: BY, by: maker },
+			context,
+		);
+		await store.setRole(
+			{ workspace: team, party: { kind: "group", group: g2 }, role: "editor", source: BY, by: agents },
+			context,
+		);
+		await store.addToGroup({ group: g1, person: bob.id, source: BY }, context);
+		await store.setArchived({ parent: pi, workspace: lab, archived: true }, context);
+		await holding<{ name: string; by: { kind: string; name?: string }; role: string }>(
+			asOwner,
+			ShareList,
+			{ workspace: team, thing: "" },
+			async (held) => {
+				const row = (name: string) => held.rows().find((r) => r.name === name);
+				const bobs = () => [row("Bob")?.role, row("Bob")?.by.kind];
+				assert.deepEqual(bobs(), ["editor", "removed"]);
+				// Bob's row comes through G2 now: it reads the same, its setter is Lab's agents.
+				await store.addToGroup({ group: g2, person: bob.id, source: BY }, context);
+				await store.removeFromGroup({ group: g1, person: bob.id, source: BY }, context);
+				assert.deepEqual(bobs(), ["editor", "removed"]);
+				await store.setArchived({ parent: pi, workspace: lab, archived: false }, context);
+				assert.equal(row("G2")?.by.name, "Lab");
+				assert.equal(row("Bob")?.by.name, "Lab");
+			},
+		);
+	});
+
+	// The same as asked whole: a role row changing asks the list again, and Bob's row reads the same.
+	it("files a row by its new setter when the list is asked whole and the row reads the same", async () => {
+		const team = await plain(pi, "Team");
+		const lab = await plain(pi, "Lab");
+		const bob = await person("Bob");
+		const owner = await store.machineOwner({}, context);
+		const asOwner: P4Principal = { kind: "person", person: owner.person, name: "Owner" };
+		const maker: Source = { kind: "thing", thing: await board(team, "Maker") };
+		const agents: Source = { kind: "agent", session: sessionOf(lab) };
+		await store.setRole({ workspace: team, party: bob.party, role: "editor", source: BY, by: maker }, context);
+		await store.setArchived({ parent: pi, workspace: lab, archived: true }, context);
+		await holding<{ name: string; by: { kind: string; name?: string }; role: string }>(
+			asOwner,
+			ShareList,
+			{ workspace: team, thing: "" },
+			async (held) => {
+				const bobs = () => held.rows().find((r) => r.name === "Bob")?.by;
+				assert.equal(bobs()?.kind, "removed");
+				await store.setRole({ workspace: team, party: bob.party, role: "editor", source: BY, by: agents }, context);
+				assert.equal(bobs()?.kind, "removed");
+				await store.setArchived({ parent: pi, workspace: lab, archived: false }, context);
+				assert.equal(bobs()?.name, "Lab");
+			},
+		);
+	});
+
+	/** Holds `Locate` of person `person` at `workspace` for the machine's owner: who set the row it answers now. */
+	async function locating(workspace: WorkspaceId, person: PersonId) {
+		const owner = await store.machineOwner({}, context);
+		let value: unknown;
+		const held = (await engine.attachValue(
+			{
+				kind: "locate",
+				workspace,
+				asker: { kind: "person", person: owner.person },
+				person,
+				group: NOT_ASKED.group,
+				thing: NOT_ASKED.thing,
+				under: NOT_ASKED.under,
+			},
+			{
+				advance: (change: { readonly kind: string; readonly value?: unknown }) => {
+					if (change.kind === "value") value = change.value;
+				},
+				end: () => {},
+			} as never,
+		))!;
+		value = held.value;
+		// Who set the row: a person's or agent's name, else its kind ("removed").
+		const setter = () => {
+			const answer = value as LocateAnswer;
+			if (answer.kind !== "ready" || answer.placement !== "people") return undefined;
+			const { by } = answer.row;
+			return by.kind === "person" || by.kind === "agent" ? by.name : by.kind;
+		};
+		return { setter, detach: held.detach };
+	}
+
+	// A Locate value asked again reading the same, as Share's list above.
+	it("files a Locate of a person by its new setter when it is asked again and reads the same", async () => {
+		const team = await plain(pi, "Team");
+		const lab = await plain(pi, "Lab");
+		const bob = await person("Bob");
+		const maker: Source = { kind: "thing", thing: await board(team, "Maker") };
+		const agents: Source = { kind: "agent", session: sessionOf(lab) };
+		await store.setRole({ workspace: team, party: bob.party, role: "editor", source: BY, by: maker }, context);
+		await store.setArchived({ parent: pi, workspace: lab, archived: true }, context);
+		const located = await locating(team, bob.id);
+		try {
+			assert.equal(located.setter(), "removed");
+			await store.setRole({ workspace: team, party: bob.party, role: "editor", source: BY, by: agents }, context);
+			assert.equal(located.setter(), "removed");
+			await store.setArchived({ parent: pi, workspace: lab, archived: false }, context);
+			assert.equal(located.setter(), "Lab");
+		} finally {
+			located.detach();
+		}
+	});
+
+	it("names who set the group's row a Locate of a person finds them through", async () => {
+		const team = await plain(pi, "Team");
+		const lab = await plain(pi, "Lab");
+		const bob = await person("Bob");
+		const crew = await store.makeWorkspaceGroup({ workspace: team, name: "Crew" }, context);
+		const agents: Source = { kind: "agent", session: sessionOf(lab) };
+		const group: Party = { kind: "group", group: crew };
+		await store.setRole({ workspace: team, party: group, role: "editor", source: BY, by: agents }, context);
+		await store.addToGroup({ group: crew, person: bob.id, source: BY }, context);
+		await store.setArchived({ parent: pi, workspace: lab, archived: true }, context);
+		const located = await locating(team, bob.id);
+		try {
+			assert.equal(located.setter(), "removed");
+			await store.setArchived({ parent: pi, workspace: lab, archived: false }, context);
+			assert.equal(located.setter(), "Lab");
+		} finally {
+			located.detach();
+		}
+	});
+
+	// Astra, step 2's final recheck: a patch asking about a party with no row there kept an entry for it.
+	it("keeps who set a share row only for the rows there are, not for every party a patch asks about", async (t: TestContext) => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team, "admin");
+		const computed = shareList(engine.listReads(), team, ann.caller, "");
+		const absent = [...Array(20).keys()].map((i) => partyKey({ kind: "person", person: ids.person(`absent-${i}`) }));
+		const set = Map.prototype.set;
+		const maps = new Set<Map<unknown, unknown>>();
+		const spy = t.mock.method(
+			Map.prototype,
+			"set",
+			function (this: Map<unknown, unknown>, key: unknown, value: unknown) {
+				if (typeof key === "string" && absent.includes(key as PartyKey)) maps.add(this);
+				return set.call(this, key, value);
+			},
+		);
+		try {
+			for (const key of absent) assert.equal(computed.rowOf(key), undefined);
+		} finally {
+			spy.mock.restore();
+		}
+		assert.equal(
+			[...maps].reduce((n, map) => n + absent.filter((key) => map.has(key)).length, 0),
+			0,
+		);
+	});
+
 	it("patches a renamed person into the share list showing them, by key: the list is never asked whole", async () => {
 		const team = await plain(pi, "Team");
 		const ann = await person("Ann", team);
@@ -1153,7 +1359,7 @@ describe("a hidden thing's row", () => {
 						group: NOT_ASKED.group,
 						under: NOT_ASKED.under,
 					};
-					const answer = locatedOf(engine.listReads(), source);
+					const answer = locatedOf(engine.listReads(), source).value;
 					return answer.kind === "ready" && answer.placement !== "people" && answer.placement !== "workspace"
 						? [answer.placement === "hidden", answer.row.letIn]
 						: undefined;
@@ -1209,7 +1415,7 @@ describe("a thing shared by a row on it alone", () => {
 		const guest = await person("Guest");
 		await role(team, guest.party, "viewer", notes);
 		const located = (workspace: WorkspaceId) =>
-			locatedOf(engine.listReads(), { ...NOT_ASKED, workspace, thing: notes, asker: guest.caller });
+			locatedOf(engine.listReads(), { ...NOT_ASKED, workspace, thing: notes, asker: guest.caller }).value;
 		const answer = located(team);
 		assert.ok(answer.kind === "ready");
 		assert.deepEqual(

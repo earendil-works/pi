@@ -7,9 +7,9 @@
 // "+ New" recommends (`Recommended`, `recommended.ts`), moving a workspace's drop rule, drag helper and options
 // (`move-drop.ts`, `move-drag.ts`, `move-options.ts`), the list hooks (`lists-page.ts`), a kind's parts embedded
 // (`thing-part.ts`), the views' order (`use-view-order.ts`), which app draws (`pickApp`, `keepsApp`, `app-order.ts`)
-// and whether a component renders inside a hosted view (`hosted-view-scope.ts`). Tokens, data and hooks only: the base bundle carries this file
-// (`/v1/web` re-exports it); the components behind the tokens are the things plugin's web facet's (`web.tsx`), so a
-// live apply of the plugin changes them on every open page.
+// and whether a component renders inside a hosted view (`hosted-view-scope.ts`). Tokens, data and hooks only: the base
+// bundle carries this file (`/v1/web` re-exports it); the components behind the tokens are the things plugin's web
+// facet's (`web.tsx`), so a live apply of the plugin changes them on every open page.
 
 import {
 	BACKGROUND_CONTEXT,

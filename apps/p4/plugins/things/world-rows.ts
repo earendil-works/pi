@@ -68,15 +68,19 @@ export type Keyed<R> = {
 };
 
 /**
+ * A computed value and the parties it names besides its target (who set a share row): their label's change patches it
+ * too.
+ */
+export type ComputedValue<T> = { readonly value: T; readonly named: Iterable<PartyKey> };
+
+/**
  * A computed value's source: what it is about, how its value is computed now, and what keys a patch may name (its
  * target's: a thing's, or a party's).
  */
 export type ValueSpec<T extends JsonValue> = SourceSpec & {
-	readonly compute: () => T;
+	readonly compute: () => ComputedValue<T>;
 	readonly shows: Shows | undefined;
 	readonly keys: readonly RowKey[];
-	/** The parties a value names besides its target (who set a share row): their label's change patches it too. */
-	readonly namedOf?: () => Iterable<PartyKey>;
 };
 
 /** A source the World asks again (see the file's head). */
@@ -161,9 +165,10 @@ export class RowsSource<S extends Schema = Schema> implements AskedSource {
 	ask(context: Context): void {
 		const after = sorted(this.#take(this.spec.compute()), this.spec.order);
 		const ops = sortedSplices(this.rows, after, this.spec.order);
-		if (ops.length === 0) return;
-		this.#set(after);
-		this.#tell(after, ops, context);
+		// Filed anew even when nothing shows otherwise: who a row names may change while it reads the same (a setter
+		// shown removed before and after).
+		this.#set(ops.length === 0 ? this.rows : after);
+		if (ops.length > 0) this.#tell(after, ops, context);
 	}
 
 	patch(keys: ReadonlySet<RowKey>, context: Context): Iterable<PartyKey> {
@@ -175,12 +180,12 @@ export class RowsSource<S extends Schema = Schema> implements AskedSource {
 		for (const key of keys) {
 			const before = this.#byKey.get(key);
 			const now = this.#rowOf(key);
-			if (
-				before === undefined
-					? now === undefined
-					: now !== undefined && sameValue(before as JsonValue, now as JsonValue)
-			)
+			if (before === undefined && now === undefined) continue;
+			if (before !== undefined && now !== undefined && sameValue(before as JsonValue, now as JsonValue)) {
+				// Nothing to tell, but who it names may have changed while it reads the same.
+				this.#refile(keyed, before, named);
 				continue;
+			}
 			if (before !== undefined) out.push(before);
 			if (now !== undefined) into.push(now);
 		}
@@ -287,6 +292,17 @@ export class RowsSource<S extends Schema = Schema> implements AskedSource {
 		}
 	}
 
+	/** Files `row`, told already and unchanged, anew by the parties it names now when they changed (see `#key`). */
+	#refile(keyed: Keyed<Static<S>>, row: Static<S>, named: Set<PartyKey>): void {
+		if (keyed.kind !== "parties") return;
+		const key = keyed.keyOf(row);
+		const before = this.#names.get(key)!;
+		const now = [key as PartyKey, ...this.#namedOf(key)];
+		if (now.length === before.length && now.every((party, i) => party === before[i])) return;
+		this.#unkey(keyed, row, named);
+		this.#key(keyed, row, named);
+	}
+
 	/** Unfiles `row` (see `#key`). */
 	#unkey(keyed: Keyed<Static<S>>, row: Static<S>, named: Set<PartyKey>): void {
 		const key = keyed.keyOf(row);
@@ -346,7 +362,7 @@ export class ValueSource<T extends JsonValue = JsonValue> implements AskedSource
 	readonly #observer: FollowObserver<unknown>;
 	/** The value told last (`undefined` until it started). */
 	#value: T | undefined;
-	/** The parties it names besides its target now (`namedOf`). */
+	/** The parties it names besides its target now (its computation's `named`). */
 	#named: ReadonlySet<PartyKey> = new Set();
 
 	constructor(spec: ValueSpec<T>, observer: FollowObserver<unknown>) {
@@ -367,15 +383,18 @@ export class ValueSource<T extends JsonValue = JsonValue> implements AskedSource
 	}
 
 	start(): T {
-		const value = this.spec.compute();
-		this.#take(value);
-		return value;
+		const computed = this.spec.compute();
+		this.#take(computed);
+		return computed.value;
 	}
 
 	ask(context: Context): void {
-		const after = this.spec.compute();
-		if (sameValue(this.#value, after)) return;
-		this.#take(after);
+		const before = this.#value;
+		const computed = this.spec.compute();
+		const after = computed.value;
+		// Taken even when it reads the same: who it names may have changed (a setter shown removed before and after).
+		this.#take(computed);
+		if (sameValue(before, after)) return;
 		try {
 			this.#observer.advance({ kind: "value", value: after, ops: [["r", after]], retired: false }, context);
 		} catch (error) {
@@ -401,9 +420,9 @@ export class ValueSource<T extends JsonValue = JsonValue> implements AskedSource
 	}
 
 	/** Keeps `value` as the value told, and the parties it names. */
-	#take(value: T): void {
+	#take({ value, named }: ComputedValue<T>): void {
 		this.#value = value;
-		this.#named = new Set(this.spec.namedOf?.() ?? []);
+		this.#named = new Set(named);
 	}
 
 	end(error: unknown): void {

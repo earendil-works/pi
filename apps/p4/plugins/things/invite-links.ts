@@ -1,10 +1,12 @@
 // A workspace's open invite links as Share lists them for its Admins (target §10, §18; `InviteLinks`): every link made
 // there that is neither used up nor expired (a revoked one is gone from the table) and whose thing, for a link to one,
 // is available there (one moved away, archived or hidden there is left out, unredeemable, until it comes back), each
-// with the rung it gives, its target (the workspace, or one thing there, named), its uses, the group it joins, its expiry, who made it, and the
-// people it brought (the persons whose role rows it wrote: the roles cache's index by source). Whole and live: the
-// World asks it again when a link or one of its rows changes there, when what is available there changes (a place
-// reached), when a name it shows changes, and when its earliest link expires (`world.ts`). A place's links are few.
+// with the rung it gives, its target (the workspace, or one thing there, named), its uses, the group it joins, its
+// expiry, who made it, and the people it brought: the persons a revoke with `removePeople` takes something from (whose
+// role rows or group memberships it wrote: the roles' and group members' caches' indexes by source). Whole and live:
+// the World asks it again when a link or one of its rows changes there, when what is available there changes (a place
+// reached), when a name it shows changes (a membership's change relabels its person), and when its earliest link
+// expires (`world.ts`). A place's links are few.
 
 import type { PartyKey, PersonId, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { Who } from "./access-rules.ts";
@@ -48,15 +50,16 @@ function open(link: InviteLine, now: number): boolean {
 function linkRow(r: ListReads, link: InviteLine, who: Who): LinkRow {
 	const target = link.target === NO_TARGET ? null : thingNamed(r, link.target);
 	const group = link.group === "" ? undefined : r.c.groups.get({ group: link.group });
-	const people: { person: PersonId; name: string }[] = [];
-	const seen = new Set<PersonId>();
+	// What a revoke with `removePeople` takes (`Invites.revoke`): the role rows and the memberships the link wrote.
 	const key = sourceKey({ kind: "invite", invite: link.invite });
-	for (const row of r.c.roles.index("bySource").get(key).values()) {
-		if (row.party.kind !== "person" || seen.has(row.party.person)) continue;
-		const person = r.c.persons.get({ person: row.party.person });
-		if (person === undefined) continue;
-		seen.add(row.party.person);
-		people.push({ person: row.party.person, name: person.name });
+	const brought = new Set<PersonId>();
+	for (const row of r.c.roles.index("bySource").get(key).values())
+		if (row.party.kind === "person") brought.add(row.party.person);
+	for (const { person } of r.c.groupMembers.index("bySource").get(key).values()) brought.add(person);
+	const people: { person: PersonId; name: string }[] = [];
+	for (const person of brought) {
+		const line = r.c.persons.get({ person });
+		if (line !== undefined) people.push({ person, name: line.name });
 	}
 	return {
 		invite: link.invite,
