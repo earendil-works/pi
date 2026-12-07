@@ -248,6 +248,7 @@ function row(
 		letIn: true,
 		fixed: false,
 		shares: false,
+		ticks: [],
 		...over,
 	};
 }

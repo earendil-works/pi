@@ -306,6 +306,7 @@ function thing(
 		letIn: true,
 		fixed: false,
 		shares: false,
+		ticks: [],
 		...over,
 	};
 }

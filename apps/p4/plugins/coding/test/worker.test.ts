@@ -6,7 +6,13 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type Reference, sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	Plain,
+	type Reference,
+	sessionOf,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import {
 	owner as machineOwner,
@@ -18,7 +24,6 @@ import {
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
 import { ThingsStore } from "../../things/contract.server.ts";
-import { Coding } from "../contract.ts";
 
 /** The coding plugin's folder: its worker facet is the session's. */
 const CODING = fileURLToPath(new URL("../", import.meta.url));
@@ -62,14 +67,14 @@ async function script(code: string): Promise<unknown> {
 
 describe("the project make", () => {
 	it("makes a project below a place with a role, the agents Admin of it; refuses one without", async () => {
-		const coding = async (name: string) =>
+		const place = async (name: string) =>
 			t.host.root(
 				async (ctx) =>
-					(await makeWorkspace(await ctx.get(Things, {}), Coding, { workspace: pi, name, input: {}, by }, ctx))
+					(await makeWorkspace(await ctx.get(Things, {}), Plain, { workspace: pi, name, input: {}, by }, ctx))
 						.workspace,
 				context,
 			);
-		const [mine, none] = [await coding("Mine"), await coding("None")];
+		const [mine, none] = [await place("Mine"), await place("None")];
 		const agents = { kind: "agent", session: sessionOf(h.workspace) } as const;
 		await store.setRole({ workspace: mine, party: agents, role: "editor", source: by, by }, context);
 		const made = (await script(
