@@ -39,7 +39,24 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'read: { label: messages.message("tickRead"), gives: ["text"], atLeast: viewer },',
 		replace: 'read: { label: messages.message("tickRead"), gives: ["text"], atLeast: editor },',
 		tests: SERVER,
-		fails: "Read is a Viewer's",
+		fails: "things: nothing given here",
+	},
+	{
+		rule: "Edit is a person's at Editor, not at Participant",
+		file: `${P}/contract.ts`,
+		find: 'gives: ["read", "set"], atLeast: { people: editor, agents: admin } },',
+		replace: 'gives: ["read", "set"], atLeast: { people: "participant", agents: admin } },',
+		tests: SERVER,
+		fails: "a Participant reads only",
+	},
+	{
+		rule: "an agent at Viewer reads instructions",
+		file: `${P}/contract.ts`,
+		find: 'read: { label: messages.message("tickRead"), gives: ["text"], atLeast: viewer },',
+		replace:
+			'read: { label: messages.message("tickRead"), gives: ["text"], atLeast: { people: viewer, agents: "participant" } },',
+		tests: SERVER,
+		fails: "things: nothing given here",
 	},
 	{
 		rule: "a session's own agents (Editors of it) don't edit instructions: agents only at Admin",
@@ -135,7 +152,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: '\t\t\t\t\t{ kind: InstructionsKind, name: "Project rules", input: {}, fixed: false },\n',
 		replace: "",
 		tests: [`${C}/test/project.test.ts`],
-		fails: "expected: [ [ 'Project rules', 0, 1 ] ]",
+		fails: "a new project comes with Project rules",
 	},
 	{
 		rule: "only people make AGENTS.md files",

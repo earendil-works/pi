@@ -2610,7 +2610,7 @@ builds it.
 228. DECIDED (Mario, 2026-12-05 and 06; ERNDL-1503; target §3, §8, §18; planned): **making.**
      - **Who may make:** `make: { atLeast, for? }` on the kind (people and agents with that rung at the place, or one
        rung each, `{ people, agents }`; `for:
-       "people"`: a person signs in, an agent asks with `thing_request`); no `make`: only its plugin makes it. Replaces
+       "people"`: a person signs in, an agent asks with `thing__request`); no `make`: only its plugin makes it. Replaces
        Make ticks (`@make:*`, 114), the Make column and `makers` (10). An agent still makes only kinds that give agents a
        tick (168, standing); and 170 (a) still holds: the maker is Admin of what it made, so an agent holds what it made
        wherever the kind gives agents a tick.

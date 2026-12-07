@@ -70,7 +70,8 @@ describe("the instructions kind's harness part", () => {
 	});
 
 	it("puts all instructions in one prompt section, nearest last, skipping empty ones", async () => {
-		// One per place: Pi's, s1's and those of a workspace below s1, where s1's agents are Editors too.
+		// One per place: Pi's, s1's and those of a workspace below s1, where s1's agents are Editors too (s1 stands in
+		// for a session: a plain workspace where its agents are Editors).
 		const inner = await n.things.makeWorkspace(
 			{ kind: ids.kind("p4.things.plain"), workspace: s1, name: "Inner", input: {}, by: BY },
 			context,

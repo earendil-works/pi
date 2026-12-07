@@ -60,7 +60,7 @@ describe("Applies here", { skip: BROWSER_SKIP }, () => {
 			await w.page.open(settingsAt([w.pi, w.coding, w.p3, w.deployFix]));
 			await browser.wait(shown(`${DEFAULTS}[data-coding-applies-from="above"]`));
 			const p3Defaults = (await attribute(browser, DEFAULTS, "data-coding-applies-thing"))!;
-			// A quiet place: nothing from above shows (override things too, D898), so none applies, and no other
+			// A quiet place: nothing from above shows (override things too), so none applies, and no other
 			// defaults stand in for them; Anna may still make her own.
 			await browser.wait(drawn(w.deployFix));
 			await w.store((store, ctx) => store.setDefaults({ workspace: w.deployFix, showsThings: false }, ctx));

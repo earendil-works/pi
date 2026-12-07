@@ -5,7 +5,7 @@
 // hold a workspace's things list by their own rung, as a person does; a None row on a thing takes its party out from
 // every side, through a place below too (an Admin row from above still passes it); a quiet place (nothing from above shown) hides
 // every thing from above, override kinds' too, and a hidden override thing may be shown again, the nearest shown one in
-// effect (D898 addenda 7, 9). Who wins' own table: `role-at.test.ts`; rule (c): `thing-rung.test.ts`; the share list
+// effect (things-decisions 227). Who wins' own table: `role-at.test.ts`; rule (c): `thing-rung.test.ts`; the share list
 // and the management listing: `list-objects.test.ts`; inert paths: `presence-paths.test.ts`.
 
 import assert from "node:assert/strict";

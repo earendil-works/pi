@@ -194,7 +194,7 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "is refused (kebab)",
 	},
 	{
-		rule: "ERNDL-1503 (D896 addendum 3): plugin and short names start with a letter",
+		rule: "ERNDL-1503: plugin and short names start with a letter",
 		file: "src/api/v1/plugin.ts",
 		find: "return /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(part);",
 		replace: "return /^[a-z0-9]+(-[a-z0-9]+)*$/.test(part);",
@@ -202,7 +202,7 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "2x is refused (kebab)",
 	},
 	{
-		rule: "ERNDL-1503 (D896 addendum 3): each part of a view id starts with a letter",
+		rule: "ERNDL-1503: each part of a view id starts with a letter",
 		file: "src/api/v1/ids.ts",
 		find: 'export const VIEW_ID_PATTERN = "^(?=.{1,256}$)[a-z][a-z0-9]*(-[a-z0-9]+)*(\\\\.[a-z][a-z0-9]*(-[a-z0-9]+)*)*$";',
 		replace: 'export const VIEW_ID_PATTERN = "^(?=.{1,256}$)[a-z0-9]+(-[a-z0-9]+)*(\\\\.[a-z0-9]+(-[a-z0-9]+)*)*$";',

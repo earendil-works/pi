@@ -181,6 +181,7 @@ describe("the project kind", () => {
 		assert.deepEqual(
 			rules.map((row) => [row?.name, row?.fixed]),
 			[["Project rules", 0]],
+			"a new project comes with Project rules",
 		);
 		const thing = ids.thing(String(rules[0]?.thing), InstructionsKind);
 		const owner = await s.n.things.machineOwner({}, context);

@@ -339,7 +339,7 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("lists a kind with no ticks to nobody: Pi's Local key vault, not even to the owner (desktop)", async () => {
-		// Mario (D898 addendum 5): nothing to open or govern, so no row; on main Super Admin marked it "held by Pi".
+		// Mario: nothing to open or govern, so no row; on main Super Admin marked it "held by Pi".
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
 			await page.open("/?app=p4.admin.app");
 			await shows(page, `[data-admin-things='${world.pi}'] [data-admin-thing='${world.recipes}']`);

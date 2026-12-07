@@ -391,7 +391,7 @@ export const NotesKind = notesPlugin.thing("notes", {                // "p4.note
 | `version` | the kind's one version: its Chord contract's (members and ticks); every change of either bumps it (section 23) | required |
 | `state`, `methods`, `events` | the members a reference has. `name` is on every reference and may not be declared | none |
 | `ticks` | each: `label` (a message), `for` (`"people"`, `"agents"`, `"all"`), `gives` (members and other ticks of the kind), `atLeast` (the lowest rung that has it: `viewer`, `participant`, `editor`, `admin`; or a list whose entries each mean "that role and above", a plugin role among them: `[admin, Moderator]`; or one each for people and a session's agents, `{ people: editor, agents: admin }`: a tick that changes what agents may do (configuring their tools, Defaults, instructions) puts agents at Admin, so a setup agent configures and a session's own agents, Editor of their session, don't; only on a tick `for: "all"`). Without `gives`, a tick that gives no member, granted by its own name. Without `atLeast`, Admin's | `for: "all"`, Admin's |
-| `make` | who may make one: `{ atLeast, for? }`, the lowest rung at the place (one, or one each: `{ people: editor, agents: admin }`) and whom it may go to (`"people"`: a person makes it, an agent asks with `thing_request`). Without it only its plugin's server code makes one | none |
+| `make` | who may make one: `{ atLeast, for? }`, the lowest rung at the place (one, or one each: `{ people: editor, agents: admin }`) and whom it may go to (`"people"`: a person makes it, an agent asks with `thing__request`). Without it only its plugin's server code makes one | none |
 | `override` | a nearer one overrides those above, one per place (a second make or move here is refused); one of it can't be hidden by itself (`hideThing` `shown: false`: it would bring back the one above; "different here" is Override here, a make), a quiet place (`showsThings: false`) hides it with everything from above, and `shown: true` brings a chosen one back (the nearest shown applies) | `false` |
 | `onePerPlace` | a place holds at most one (a second make or a move into a place with one is refused: "This place already has one: edit it"; "+ New" offers none there), and every one on the path applies, Pi's first and the nearest last (instructions: Pi's, a project's, a session's); otherwise an additive kind: hideable one by one, hidden by a quiet place with everything from above. An `override` kind is one per place whatever this says. `KindView` carries it, so a page can give such a kind its own Settings section (edit the one here, or add one; those from above read-only) | `false` |
 | `input` | schema of what the make step hands over; an object, `{}` when nothing is asked. Never a secret: that comes as a one-time attempt handle (section 15) | `obj({})` |
@@ -1547,9 +1547,10 @@ export const Coding = codingPlugin.workspace("coding", {
 
 // coding/server.ts: what Coding and a project come with, made in their own make commit: fixed things, and starter
 // things people may change or remove (`fixed: false`): a project's Project rules, the prompt plugin's instructions,
-// empty. Instructions above a project, skills and Coding's defaults are made by people in Settings. A thing whose kind
-// isn't registered refuses the make, so each entry comes with its kind: the coding tools are the tools plugin's
-// ([ERNDL-1268 Coding Tools](https://linear.app/earendil/issue/ERNDL-1268)), the subagents come with
+// empty. Instructions above a project, skills and Coding's defaults are made in Settings (people at Editor, a setup
+// agent at Admin). A thing whose kind isn't registered refuses the make, so each entry comes with its kind: the coding
+// tools are the tools plugin's ([ERNDL-1268 Coding Tools](https://linear.app/earendil/issue/ERNDL-1268)), the
+// subagents come with
 // [ERNDL-1266 p4: subagents reimplemented](https://linear.app/earendil/issue/ERNDL-1266) (planned).
 workspaceServer(host, Coding, {           // coding/coding-kind.ts
   making: async () => ({ things: [
@@ -3135,10 +3136,10 @@ Imported from `/v1` (section 2), made with `makeThing` (server) or `makeIn` (pag
 | Export | Kind | `make` | `input` | Ticks (`atLeast`) | Placement |
 |---|---|---|---|---|---|
 | `InstructionsKind` (ids `InstructionsId`) | `p4.prompt.instructions` | `{ people: editor, agents: admin }` | `{ text?: str() }` (default `""`; no limit) | Read (people and agents: `text`, so an agent's prompt section), Viewer; Edit (people and agents: Read and `set({ text })`), `{ people: editor, agents: admin }` | adds up, one per place (`onePerPlace`) |
-| `SkillsKind` | `p4.prompt.skills` | Editor, people | `{ folder?: str() }` (none: no skills) | Read (people: `skills`, `folder`), Use (agents: `skills`, `folder` and the method `readSkill`, a skill's text, behind the tool `skills__read`), Edit (people: `skills`, `folder`, `setFolder`); Read and Use Viewer, Edit Editor | adds up |
+| `SkillsKind` | `p4.prompt.skills` | `{ people: editor, agents: admin }` | `{ folder?: str() }` (none: no skills) | Read (people: `skills`, `folder`), Use (agents: `skills`, `folder` and the method `readSkill`, a skill's text, behind the tool `skills__read`), Edit (people and agents: `skills`, `folder`, `setFolder`); Read and Use Viewer, Edit `{ people: editor, agents: admin }` (as instructions: it changes what agents do) | adds up |
 | `SubagentToolsKind` | `subagents.tools` | none (its plugin) | `{}` | Use (agents: the `subagent` tool), Viewer | `override`, fixed in Coding |
 | `CodingToolsKind` | `p4.tools.coding` | `{ people: editor, agents: admin }` (Override here) | `{ disabled }` | Read (all: `disabled`), Viewer; Use (agents: the tools not in `disabled`), Viewer; Edit (all: Read and `setDisabled`), `{ people: editor, agents: admin }` | `override`, seeded in Pi (every tool on) |
-| `SessionDefaultsKind` | `p4.sessions.defaults` | Editor, people | `{ defaults }` | section 20 | `override`, seeded in Pi |
+| `SessionDefaultsKind` | `p4.sessions.defaults` | `{ people: editor, agents: admin }` | `{ defaults }` | Read (people and agents: `defaults`), Viewer; Edit (people and agents: Read and `set`), `{ people: editor, agents: admin }` (section 20) | `override`, seeded in Pi |
 
 Instructions' `text` is given by their one Read tick (`for: "all"`), so people present read it in the kind's Settings
 part (its only page part: no views) and an agent holding Read gets it in its prompt. The prompt plugin's worker gives

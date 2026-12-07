@@ -108,15 +108,24 @@ describe("who gets what in instructions", () => {
 		const vic = await n.person("Vic", s1);
 		await n.role(s1, s1, { kind: "person", person: vic.person }, "viewer");
 		const rules = await n.thingIn(s1);
-		// Not let in at all would refuse: read as no grant, so the assertion names the rule.
-		const vics = await n.granted(vic, s1, rules).catch(() => []);
-		assert.deepEqual(vics, READ, "Read is a Viewer's");
+		assert.deepEqual(await n.granted(vic, s1, rules), READ, "Read is a Viewer's");
 		assert.deepEqual(await n.granted(ann, s1, rules), [...READ, ...EDIT].sort());
 		// A session's own agents are Editors there, but Edit changes what agents do: theirs only at Admin.
 		assert.deepEqual(await n.granted(AGENT, s1, rules), READ, "own agents read only");
 		await refused(n.granted({ kind: "worker", session: ids.session("s2") }, s1, rules));
 		const dana = await n.things.createPerson({ name: "Dana", madeBy: BY }, context);
 		await refused(n.granted({ kind: "person", person: dana, name: "Dana" }, s1, rules));
+	});
+
+	it("a Participant person and a Viewer agent read only: Edit is a person's at Editor, the agents' at Admin", async () => {
+		const s1 = await n.workspace(ids.session("s1"));
+		const pat = await n.person("Pat", s1);
+		await n.role(s1, s1, { kind: "person", person: pat.person }, "participant");
+		const other: P4Principal = { kind: "worker", session: ids.session("s3") };
+		await n.role(s1, s1, { kind: "agent", session: ids.session("s3") }, "viewer");
+		const rules = await n.thingIn(s1);
+		assert.deepEqual(await n.granted(pat, s1, rules), READ, "a Participant reads only");
+		assert.deepEqual(await n.granted(other, s1, rules), READ, "a Viewer agent reads only");
 	});
 
 	it("a setup agent with Admin edits them", async () => {
