@@ -2026,6 +2026,22 @@ const SHARE: readonly Mutation[] = [
 		fails: "the gone target holds the link and its preview",
 	},
 	{
+		rule: "ERNDL-1503 step 3 round 3: no Private warning for a session Private already",
+		file: `${T}/add-people.tsx`,
+		find: "if (info?.present === true && info.private) return <span data-things-add-private-already={session} hidden />;",
+		replace: "",
+		tests: [`${T}/test/share-adding.test.ts`],
+		fails: "no Private warning for a session Private already",
+	},
+	{
+		rule: "ERNDL-1503 step 3 round 3: Locate's member row has the person's own inherited",
+		file: `${T}/list-rows.ts`,
+		find: "\t\trowHere: false,\n\t\tinherited: inheritedOf(r, parties, here, undefined),\n",
+		replace: "\t\trowHere: false,\n",
+		tests: [`${T}/test/list-objects.test.ts`],
+		fails: "Kim's own inherited: Crew's Editor at Team",
+	},
+	{
 		rule: "ERNDL-1503 step 3 round 3: a thing's share list has no Private answer",
 		file: `${T}/list-rows.ts`,
 		find: "whenPrivate: on === undefined ? r.rules.whenPrivateRole(parties, here.workspace, undefined).role : null,",

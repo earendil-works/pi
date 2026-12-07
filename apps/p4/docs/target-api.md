@@ -2741,7 +2741,8 @@ code asks only the few questions it has (a caller's things of a kind or interfac
     with a role there (the person not removed there) is located for a reader who sees that group's row
     there and may see its members (section 10's rule, the one judgement `Group`'s admission uses: the server always, a
     present agent only where it manages the group): their row with `through` the group's id and `from` where that group
-    has its row (of several such groups, the one with the nearest row, then by key), so a group's page opens its members'
+    has its row (of several such groups, the one with the nearest row, then by key), that group's role and setter, and
+    the person's own `rowHere` (false), `inherited`, `whenPrivate` and `opens`, so a group's page opens its members'
     pages; it follows live (leaving the group, the group's row unset or set to None, turns it `denied`). It costs
     O(groups × depth). `"workspace"` (no thing, person or group asked) with the
     workspace's own `PathRow` (the path's last).

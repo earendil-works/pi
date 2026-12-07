@@ -43,6 +43,7 @@ import {
 import type { LocateSource } from "./located.ts";
 import type { Kinds } from "./lookup.ts";
 import { type PickerSource, pickerList } from "./picker.ts";
+import type { CallerParties } from "./role-at.ts";
 import { type Answer, GONE, type ThingHere, type WorkspaceAccess } from "./rules.ts";
 import { NO_PARENT } from "./tables.ts";
 import type { Computed, RowKey, RowsSpec } from "./world-rows.ts";
@@ -398,7 +399,6 @@ export function shareEntry(
 		at: role.decided.at as ThingOrWorkspaceId,
 		partyKey: role.decided.partyKey as PartyKey,
 	});
-	const inherited = r.rules.inheritedRole(parties, here.workspace, on);
 	// The deciding row's own rung (a None row decides no listed row: an Admin's passes it).
 	const set = decided === undefined || decided.role === "none" ? role.role : decided.role;
 	const row: ShareRow = {
@@ -412,10 +412,7 @@ export function shareEntry(
 		by: whyOf(r, decided, here.who),
 		set,
 		rowHere: r.c.roles.get({ at: target, partyKey: key }) !== undefined,
-		inherited:
-			inherited.role === "none" || inherited.decided === null
-				? null
-				: { role: inherited.role, from: inherited.decided.at as WorkspaceId },
+		inherited: inheritedOf(r, parties, here, on),
 		// Private is a workspace's switch: a thing's list has no use for it.
 		whenPrivate: on === undefined ? r.rules.whenPrivateRole(parties, here.workspace, undefined).role : null,
 		// A workspace's list names parties with a row of their own on its path, present there: their pages open (no walk).
@@ -423,6 +420,22 @@ export function shareEntry(
 		owner: isOwner(person),
 	};
 	return { row, named: setterOf(decided?.by) };
+}
+
+/**
+ * What parties `parties` would have at `here` (on `on`'s thing, when given) without their own row there (`ShareRow`'s
+ * `inherited`): their rung from above and where that row sits, `null` for nothing from above.
+ */
+function inheritedOf(
+	r: ListReads,
+	parties: CallerParties,
+	here: Here,
+	on: { readonly thing: ThingId; readonly given: ThingHere } | undefined,
+): ShareRow["inherited"] {
+	const inherited = r.rules.inheritedRole(parties, here.workspace, on);
+	return inherited.role === "none" || inherited.decided === null
+		? null
+		: { role: inherited.role, from: inherited.decided.at as WorkspaceId };
 }
 
 /**
@@ -514,7 +527,8 @@ export function memberThrough(
 	if (label === undefined) return undefined;
 	const parties = r.rules.partiesOfKey(partyKey(party));
 	// The group's row decides (its role, where and by whom); the person's own fields are theirs: no row of their own
-	// here (else they would be located by it), what they keep were the place Private, their page opening (here it does).
+	// here (else they would be located by it), what they would have without one (their groups' rows), what they keep
+	// were the place Private, their page opening (here it does).
 	const row: ShareRow = {
 		...best.row,
 		partyKey: partyKey(party),
@@ -522,6 +536,7 @@ export function memberThrough(
 		name: label.label,
 		unnamed: false,
 		rowHere: false,
+		inherited: inheritedOf(r, parties, here, undefined),
 		whenPrivate: r.rules.whenPrivateRole(parties, here.workspace, undefined).role,
 		opens: true,
 		owner: false,

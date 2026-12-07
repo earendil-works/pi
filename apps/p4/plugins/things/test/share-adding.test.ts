@@ -35,6 +35,33 @@ for (const [form, viewport] of [
 			}
 		});
 
+		// Opus, step 3 round 3: a session Private already doesn't go Private; nothing to warn of.
+		it("says nothing of Private, adding the agents of a session that is Private already", async () => {
+			const w = await pageWorld({ as: "admin", viewport });
+			try {
+				const chat = await w.workspace("Chat", w.team, ids.kind("p4.sessions.session"));
+				await w.store((s, ctx) => s.setPrivate({ workspace: chat, private: true }, ctx));
+				await w.probe("share");
+				await holder(w);
+				await press(w, "[data-things-add-people]");
+				await w.page.browser.settled("[data-sheet-frame]");
+				await press(w, `[data-things-add-among="agents"]`);
+				await press(w, `[data-things-pick="${partyKey({ kind: "agent", session: ids.session(chat) })}"]`);
+				// The session's info read (its mark), the sheet says nothing of Private.
+				await w.shows(`[data-things-add-private-already="${chat}"], [data-things-add-agent-private]`);
+				assert.equal(
+					await w.page.browser.evaluate<boolean>(
+						`document.querySelector("[data-things-add-agent-private]") === null`,
+					),
+					true,
+					"no Private warning for a session Private already",
+				);
+				assert.deepEqual(w.page.browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
 		// Astra, step 3 round 2 (item 26): the World judges a thing's row where the thing lives.
 		it("warns, adding a session's agents to a thing from above opened in that session, that it goes Private", async () => {
 			const w = await pageWorld({ as: "admin", viewport });

@@ -1707,7 +1707,7 @@ describe("Share's answers from the World, round 2", () => {
 		assert.equal(others.length, 0, "no answer read for another thing");
 	});
 
-	it("gives a person Locate finds through a group their own fields: no row of theirs here, their Private answer", async () => {
+	it("gives a person Locate finds through a group their own fields: no row of theirs here, inherited, their Private answer", async () => {
 		const team = await plain(pi, "Team");
 		const ann = await person("Ann", team, "admin");
 		const kim = await person("Kim", pi, "viewer");
@@ -1725,5 +1725,7 @@ describe("Share's answers from the World, round 2", () => {
 			{ principal: ann.principal },
 		);
 		assert.deepEqual([row?.role, row?.rowHere, row?.opens], ["editor", false, true], "Crew's role, Kim's own fields");
+		// Astra, round 3: what Kim would have without a row of her own is hers (Crew's Editor here), not Crew's.
+		assert.deepEqual(row?.inherited, { role: "editor", from: team }, "Kim's own inherited: Crew's Editor at Team");
 	});
 });

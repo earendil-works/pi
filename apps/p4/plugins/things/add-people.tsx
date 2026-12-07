@@ -2,14 +2,15 @@
 // picker's `people`) or the sessions' agents (`useAgentsPicker`), searched; one picked, then its rung (Viewer first, the
 // least), then Add: one `setRole` here or on the thing. A session's agents given a role outside their session make
 // that session Private in the same commit (target §11, "A setup agent"): the sheet says so before Add, as Private's
-// switch names who stops coming in. A refusal (a party no longer offered, a group outside its subtree) is shown in
+// switch names who stops coming in (not for a session that is Private already). A refusal (a party no longer offered, a group outside its subtree) is shown in
 // words and the sheet stays.
 
 import { Button, SegmentedControl, Stack, Text } from "@earendil-works/elanor-react";
 import type { PickerRow, Rung, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
-import { SheetFrame, useAction, useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
+import { SheetFrame, useAction, useMessages, useNarrowViewport, useWatch } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { ActionError } from "./action-error.tsx";
+import { sessionWorkspace } from "./contract.ts";
 import { useDialog } from "./dialog.ts";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
@@ -17,6 +18,7 @@ import { usePartyLabel } from "./party-label.ts";
 import { PartyPicker } from "./party-picker.tsx";
 import { RUNGS } from "./rungs.ts";
 import type { ShareTicks } from "./share-ticks.ts";
+import { useWorkspace } from "./thing-page.ts";
 
 /** Add people to `workspace` (or to `thing` there, living at `home`), for Share holder `share`. */
 export function AddPeople({
@@ -71,10 +73,11 @@ export function AddPeople({
 							{t("addPeopleChosen", label(picked.party, picked.name))}
 						</Text>
 						{/* A session's agents given a row outside their session (the thing's home for a thing's): Private. */}
-						{picked.party.kind === "agent" && picked.party.session !== home ? (
-							<Text className={styles.hint} data-things-add-agent-private="">
-								{t("addAgentPrivate", label(picked.party, picked.name))}
-							</Text>
+						{picked.party.kind === "agent" && sessionWorkspace(picked.party.session) !== home ? (
+							<GoesPrivate
+								name={label(picked.party, picked.name)}
+								session={sessionWorkspace(picked.party.session)}
+							/>
 						) : null}
 						<Text>{t("addPeopleRole")}</Text>
 						<SegmentedControl.Root
@@ -107,5 +110,24 @@ export function AddPeople({
 				)}
 			</div>
 		</SheetFrame>
+	);
+}
+
+/**
+ * The line saying that session `session` (its agents named `name`) goes Private with the row: none while its
+ * workspace's info loads, and none once it says the session is Private already (a hidden mark says it was read); said
+ * for one whose info doesn't tell (the reader inert there, or refused it), as the write may make it Private.
+ */
+function GoesPrivate({ session, name }: { readonly session: WorkspaceId; readonly name: string }) {
+	const { t } = useMessages(page);
+	const held = useWorkspace(session);
+	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	const loading = held.kind === "loading" || (held.kind === "ready" && info === undefined);
+	if (loading) return null;
+	if (info?.present === true && info.private) return <span data-things-add-private-already={session} hidden />;
+	return (
+		<Text className={styles.hint} data-things-add-agent-private="">
+			{t("addAgentPrivate", name)}
+		</Text>
 	);
 }
