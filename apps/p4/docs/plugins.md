@@ -12,7 +12,7 @@ plugins/<plugin>/     a folder of a repository (the built-ins: apps/p4/plugins/,
   messages.ts         <plugin>Plugin.messages(…): every text a person reads
   store.ts            the store object: tables, named queries, writes
   server.ts           server facet: thingServer, the store, routes
-  worker.ts           worker facet: thingHarness (harness.md)
+  worker.ts           worker facet: thingTools (an acting kind's tools) or thingHarness (a shaping part) (harness.md)
   web.tsx             page facet: thingPage, views (page.md)
   test/               one test file per source file
   README.md           what it does, for people choosing plugins; CHANGELOG.md for its releases (optional)
@@ -22,7 +22,7 @@ plugins/<plugin>/     a folder of a repository (the built-ins: apps/p4/plugins/,
 
 - Each facet is `export default defineFacet((host, self) => { … })`, found by file name; nothing registers a plugin.
   `plugin()` makes the names, and the facets register what they serve with `defineFacet` and the things layer's
-  helpers (`thingServer`, `thingPage`, `thingHarness`).
+  helpers (`thingServer`, `thingPage`, `thingTools`, `thingHarness`).
 - **Names** ([target-api.md](target-api.md) §2 "Names"): `plugin.ts`'s `notesPlugin = plugin("p4.notes")` makes every
   name the plugin declares: `notesPlugin.thing("notes", …)` is `p4.notes.notes`, `notesPlugin.table("rows", …)`,
   `notesPlugin.messages(catalog)`, `notesPlugin.view("notes")`; and `notesPlugin.id(short)` every other name in a space
@@ -227,7 +227,7 @@ add sheet's name field to render first, the submit's label and whether it is hel
 here) and hands the input to `onReady`; the sheet makes with it, one form and one Make.
 
 Agents are offered only kinds that give agents a tick. Server code calls `makeThing(things, Kind, { workspace, name,
-input, by }, ctx)`, the page `useMakeIn()`, the agent `makeAsAgent` (`/v1/worker`; `session.make` is planned: harness.md). `by` is a
+input, by }, ctx)`, the page `useMakeIn()`, the agents `makeAsAgents` and `makeWorkspaceAsAgents` (`/v1/worker`, harness.md). `by` is a
 `Source`; `callerOf(by)` makes it an author. The maker is Admin of what they made (a row the things layer writes).
 
 **Workspace kinds** are data plus hooks, unversioned ([things.md](things.md)):
@@ -399,6 +399,13 @@ self.derive([answers], ([a]) => (Object.hasOwn(a, ws) ? PRESENT : NO))
 compose: (table) => { const m = new Map(); for (…) … }
 // right
 compose: (table, { report }) => keyedEntries(table, (vs) => Object.fromEntries(vs.map((v) => [v.kind, v])), report)
+
+// One field changed by writing the whole value read before: a second change at once (a script's Promise.all, another
+// person's switch) is undone by the first's stale copy
+const off = new Set(edit.disabled.value); off.add(tool); await edit.setDisabled([...off], ctx);
+// right: a method that changes that one thing on the row as stored, in the store's commit, answering what it wrote
+switchTool: ({ tool, on }, ctx) => self.tx(async (tx) => { const row = await tx.get(rows, { codingTools }); … }, ctx)
+// (a whole-value method stays right where one editor saves the whole form they see: Session defaults' `set`)
 
 // A tick named like a member: "Type 'Method<…>' is not assignable to type 'never'"
 methods: { edit: method(…) }, ticks: { edit: { label, gives: ["edit"] } }

@@ -1802,69 +1802,102 @@ See: `plugins/backup/contract.ts` (`BackupKind`), `plugins/backup/folder.ts`.
 
 ### I want an agent tool for my kind
 
-`thingHarness(self, Kind, (things, session) => part)` gives the session's agent tools for the things of the kind it
-holds, called again whenever that list or a grant changes, also with none. Tools are behind code mode: each declares
-`structuredOutputSchema` and returns `structuredOutput`; the model looks them up with `api()` and calls them from
-scripts.
+`thingTools(self, Kind, { description, tools: (objects) => [...], hooks? })` gives the session's agents tools to act
+on things of the kind (`workspaceTools` for a workspace kind). Nothing is held for them: each tool opens what it acts
+on for its call, as the agents, with the tick it needs there (`getThingWith`). The tools are behind code mode, each
+named by its verb and installed under the kind's agent form (`acme__tally__tally__add`); each declares
+`structuredOutputSchema` and returns `structuredOutput` (`answered`); the model looks them up with
+`api("acme__tally__tally")` and calls them from scripts.
 
 ```ts
 // rc-tally/worker.ts
-import { defineFacet } from "@earendil-works/p4/v1";
-import { thingHarness } from "@earendil-works/p4/v1/worker";
-import { TallyKind } from "./contract.ts";
-
 export default defineFacet((_host, self) => {
-  thingHarness(self, TallyKind, (things) => {
-    if (things.length === 0) return {};
-    const writable = things.filter((tally) => tally.granted.has("write"));
-    return {
-      namespace: { name: "tally", description: "Tallies: numbers people count up, with goals." },
-      tools: [tallyList(things), ...(writable.length > 0 ? [tallyAdd(writable)] : [])],
-      hooks: BIG_COUNTS,
-      // Reads the held tallies, so it is made with them: the part reruns only when they or a grant change.
-      prompt: {
-        key: "tallies",
-        render: () => things.map(({ ref }) => `${ref.name.value}: ${ref.count?.value ?? "?"}`).join("\n"),
-      },
-    };
+  thingTools(self, TallyKind, {
+    description: "Tallies: numbers people count up, with goals.",
+    tools: ({ here }) => [make(here), read(), add()],
+    hooks: BIG_COUNTS, // the big-count gate, installed with the tools
   });
 });
-```
-```ts
-// rc-tally/worker.ts
-import { forbidden, int, invalid, obj, withTicks } from "@earendil-works/p4/v1";
-import { defineTool } from "@earendil-works/p4/v1/worker";
-import { TallyId } from "./contract.ts";
 
-/** tally__add: counts a tally up. */
-function tallyAdd(things: readonly Tally[]) {
+/** Where each id comes from, as the tools' descriptions say it. */
+const WORKSPACE_FROM = `\`workspace\` from ${agentTool(Workspace.name, "workspaces")}`;
+const TALLY_FROM = `\`tally\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
+
+/** acme__tally__tally__add: counts a tally up. */
+function add() {
   return defineTool({
-    name: "tally__add",
-    description: "Adds `by` (1 to 1000) to a tally you may count (`tally` from tally__list). Answers `{ count }`.",
+    name: "add",
+    description:
+      `Adds \`by\` (1 to 1000) to a tally you may count (${TALLY_FROM}). More than 100 waits for a person's yes. ` +
+      "Answers `{ count }`.",
     parameters: obj({ tally: TallyId, by: int({ min: 1, max: 1_000 }) }),
     structuredOutputSchema: obj({ count: int() }),
-    execute: async ({ tally, by }, _api, context) => {
-      const held = things.find(({ thing }) => thing === tally);
-      if (held === undefined) {
-        throw invalid("args", `tally: you have no tally ${JSON.stringify(tally)} you may count (see tally__list)`);
-      }
-      const write = withTicks(held.ref, "write"); // Count as it is now, not as offered
-      if (write === undefined) throw forbidden(`tally: you may not count ${tally}`);
-      const result = { count: await write.add({ by }, context) };
-      return { output: [{ type: "text", text: JSON.stringify(result) }], structuredOutput: result };
-    },
+    execute: async ({ tally, by }, _api, context) =>
+      answered({
+        // Counted as the agents may now, at the call.
+        count: await chord(
+          async (ctx) => (await getThingWith(TallyKind, tally, "write", ctx)).add({ by }, ctx),
+          context,
+        ),
+      }),
+  });
+}
+
+/** acme__tally__tally__make: a tally in the session, or in `workspace`. */
+function make(here: SessionObjects["here"]) {
+  return defineTool({
+    name: "make",
+    description:
+      `Makes a tally in your session, or in a place (${WORKSPACE_FROM}), starting at \`start\`. ` +
+      `Answers \`{ tally }\`. ${MAKER_NOTE}`,
+    parameters: obj({ workspace: opt(WorkspaceId), name: str({ min: 1, max: 200 }), start: opt(int({ min: 0 })) }),
+    structuredOutputSchema: obj({ tally: TallyId }),
+    execute: async ({ workspace, name, ...input }, _api, context) =>
+      answered({
+        tally: await chord((ctx) => makeAsAgents(here, workspace, TallyKind, { name, input }, ctx), context),
+      }),
   });
 }
 ```
 
-- With nothing held the tally gives `{}`: no tools and no namespace. The notes plugin keeps its namespace listed with
-  nothing held; either is right ([`harness.md`](harness.md) "Rules").
-- Names: [`names.md`](names.md) (`<noun>__<verb>`); ids from `__list`, offering by `granted` and checking at the call:
-  [`harness.md`](harness.md) "Tools".
-- Refuse with `invalid("args", …)` (a wrong id, naming the list tool) or `forbidden(…)`; English, never a message.
+- No list tool: the agent finds tallies with `p4__things__workspace__things({ kind: "acme__tally__tally" })`.
+- Names: [`names.md`](names.md) (a kind's tool: its verb under the kind's agent form). `getThingWith(Kind, thing, tick,
+  ctx)` opens the thing for the call with that tick, or refuses with what the agents may do and the fix; a make tool
+  takes its input by rest-spread (an argument left out is absent, never `undefined`): [`harness.md`](harness.md)
+  "Tools".
+- Each description names where every id comes from (`tally` from `p4__things__workspace__things` or a make's answer,
+  `workspace` from `p4__things__workspace__workspaces`).
+- Text that depends on the things (a section naming each tally's count) is shaping: keep a `thingHarness` part for it
+  and hold the things ([`harness.md`](harness.md) "Acting or shaping").
 
 Test it: [an agent tool](#i-want-to-test-an-agent-tool). See: target
-[§6](target-api.md#6-a-things-harness-part-thingharness-behind-code-mode).
+[§6](target-api.md#6-a-kind-and-the-agent-thingtools-acting-and-thingharness-shaping-behind-code-mode).
+
+### I want my workspace kind made by agents
+
+`workspaceTools(self, WorkspaceKind, { description, tools: ({ here }) => [make(here)] })`: the make tool goes through
+`makeWorkspaceAsAgents`, which makes right below a place where the agents have a role, as its kind's `make` allows them
+(a session holds no workspaces: "s1 is a session, which holds no workspaces").
+
+```ts
+// coding/worker.ts: the project kind made by agents
+workspaceTools(self, Project, {
+  description: "Projects: a folder on a machine that its sessions start in.",
+  tools: ({ here }) => [make(here)],
+});
+// in make(here): `workspace` is required; the rest is the kind's input, passed on as given
+execute: async ({ workspace, name, ...input }, _api, context) =>
+  answered({
+    workspace: await chord((ctx) => makeWorkspaceAsAgents(here, workspace, Project, { name, input }, ctx), context),
+  }),
+```
+
+- The agents are Admin of what they make (`MAKER_NOTE`); a place without a role is refused with `noPlace`'s text.
+- Plain workspaces (`p4__things__plain__make`), sessions and projects are made this way:
+  `plugins/things/plain-tools.ts`, `plugins/sessions/tools.ts`, `plugins/coding/worker.ts`.
+
+See: target [§6](target-api.md#6-a-kind-and-the-agent-thingtools-acting-and-thingharness-shaping-behind-code-mode),
+§8.
 
 ### I want to put text in the agent's prompt
 
@@ -1874,19 +1907,22 @@ section that reads the held things is made in the part call with them; one that 
 whose holders' text the part renders.
 
 ```ts
-// rc-tally/worker.ts
-      // Reads the held tallies, so it is made with them: the part reruns only when they or a grant change.
-      prompt: {
-        key: "tallies",
-        render: () => things.map(({ ref }) => `${ref.name.value}: ${ref.count?.value ?? "?"}`).join("\n"),
-      },
+// a shaping part (the kind's things held): a section naming each held tally's count
+thingHarness(self, TallyKind, (things) => ({
+  description: "Tallies: numbers people count up, with goals.",
+  // Reads the held tallies, so it is made with them: the part reruns only when they or a grant change.
+  prompt: {
+    key: "tallies",
+    render: () => things.map(({ ref }) => `${ref.name.value}: ${ref.count?.value ?? "?"}`).join("\n"),
+  },
+}));
 ```
 
 - `render` reads state at use (`ref.count?.value`): a new count changes the text, not the section.
 - A part following live state that is no grant (a folder's files) gives `again: againWhen(watchables, decides)`.
 - Prompts are plain English, never messages.
 
-See: target [§6](target-api.md#6-a-things-harness-part-thingharness-behind-code-mode).
+See: target [§6](target-api.md#6-a-kind-and-the-agent-thingtools-acting-and-thingharness-shaping-behind-code-mode).
 
 ### I want a hook while my kind is held (a gate)
 
@@ -1915,11 +1951,11 @@ export const BigCount = defineSignal({
   schema: obj({ allow: bool() }),
 });
 
-/** The gate, made once: a `tally__add` of more than 100 waits for a yes, asked again on every wake. */
+/** The gate, made once: an `acme__tally__tally__add` of more than 100 waits for a yes, asked again on every wake. */
 const BIG_COUNTS = [
   hook(ToolTask, {
     beforeTool: async (call, api, context) => {
-      if (call.name !== "tally__add" || Number(call.arguments.by) <= 100) return undefined;
+      if (call.name !== agentTool(TallyKind.name, "add") || Number(call.arguments.by) <= 100) return undefined;
       const key = `${call.arguments.tally}:${call.arguments.by}`; // other arguments, another question
       const answer = await api.readSignal(BigCount, key, context);
       if (answer === undefined) return { sleep: { signals: [BigCount.key(key)] } }; // parked
@@ -1934,8 +1970,9 @@ const BIG_COUNTS = [
   answer to the parked call with Durable's `harness.signal()` and the slot's task id. Who may answer is your plugin's.
 - Order, a gate let go, a throwing hook: [`harness.md`](harness.md) "Hooks while held".
 
-Test it: a hook is a function. Take it from the part `kindServer.giving` builds (`part.hooks[0].handlers`) and call
-its `beforeTool` with each answer it may read (`rc-tally/test/worker.test.ts`, "gives the big-count gate").
+Test it: a hook is a function. Take it from the kind's declaration as the worker facet registers it (`KindTools`:
+`entry.hooks[0].handlers`) and call its `beforeTool` with each answer it may read (`rc-tally/test/worker.test.ts`,
+"come with the big-count gate").
 
 See: target [§12](target-api.md#12-approvals-and-policies-a-plugins-hooks).
 
@@ -2230,7 +2267,7 @@ with `toolCard`, one per tool name; the card's words come from `describe`, the a
 import { toolCard } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 
-  toolCard(self, "tally__add", {
+  toolCard(self, agentTool(TallyKind.name, "add"), { // its installed name, as nested script calls carry it
     describe: (call) => ({
       label: {
         kind: "edit",
@@ -2432,40 +2469,16 @@ See: [`testing.md`](testing.md).
 
 ### I want to test an agent tool
 
-`kindServer.giving` (a built-in helper) builds the kind's harness part from its worker facet with real references held
-as the session's agent; `runTool` runs a tool as the agent would, `toolNames` lists them.
+A kind's tools act as the session's agents through a real worker: test them with `testHarness` (below), a script per
+case. The declaration itself (its tools' names, its hooks) is read from the worker facet's `KindTools` contribution
+(`kindServer(...).worker(session).contributions(KindTools)`), and a hook is called directly. A shaping part is built
+with `kindServer.giving` (real references held as the session's agent; `runTool` runs a tool, `toolNames` lists
+them).
 
-```ts
-// rc-tally/test/worker.test.ts
-import { it } from "node:test";
-import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { refused, runTool } from "../../../../plugins/things/test/kind-server.ts";
-import { within } from "../../../../test/until.ts";
-
-const S1 = ids.session("s1");
-
-  it("refuses tally__add once Count is taken back after the offer", async () => {
-    const tally = await k.thingIn(s1, "Laps");
-    // Read given on its own: the agents' default is Count alone, so taking it back would leave the agent nothing here
-    // (the reference denied), not a reader whose call is refused.
-    await k.tick(s1, tally, AGENT, "read", true);
-    await k.giving({ session: S1, workspace: s1 }, [tally], async (part, ctx, [held]) => {
-      await k.tick(s1, tally, AGENT, "write", false);
-      // The part still offers tally__add; wait until the held reference lost Count, then call it.
-      await until(held!.ref.state, () => held!.ref.add === undefined, within("Count taken back", ctx));
-      await refused(runTool(part, "tally__add", { tally, by: 1 }, context));
-    });
-  });
-```
-
-- Never a stand-in object imitating a held reference: a withheld tick must remove the member. A tick taken back
-  reaches the held reference after the write: wait on its `state` (the test above), as
-  `plugins/notes/test/worker.test.ts:147-169` does.
-- `runTool` calls `execute` and returns the output text: a tool that drops `structuredOutput` still passes it (the
-  types require the schema, not the value). Only a script through code mode catches that: `testHarness` below.
-- Test with nothing held too (`[]`: no tools), and a hook by calling it ([a hook while
-  held](#i-want-a-hook-while-my-kind-is-held-a-gate)).
+- A tick taken back between two calls refuses the second: give the agents a lower role on the server between two
+  scripts (`plugins/notes/test/worker.test.ts`, "refuse a write ...").
+- Only a script through code mode catches a tool that drops `structuredOutput` (the types require the schema, not the
+  value).
 
 With an agent on a faux model, from any plugin's tests (`/v1/testing` only): `testHarness(t, { plugins }, ctx)` runs
 the session's worker in the test's process, linked to a `testServer` that loads your plugin and `TEST_MODEL_PROVIDER`.
@@ -2479,9 +2492,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
-import { makeThing, Things } from "@earendil-works/p4/v1/server";
 import {
-  owner,
   TEST_MODEL_PROVIDER,
   type TestHarness,
   type TestServer,
@@ -2489,7 +2500,6 @@ import {
   testServer,
 } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
-import { TallyKind } from "../contract.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -2509,34 +2519,28 @@ afterEach(async () => {
   }
 });
 
-it("counts a tally from a script, and the prompt shows the new count", async () => {
-  // A tally where the agent works: its agents are Editors there, so they have Count (Participant) and the worker
-  // holds it, a moment after the make.
-  const { person } = await owner(t, context);
-  const tally = await t.host.root(async (ctx) => {
-    const by = { kind: "person", person } as const;
-    const things = await ctx.get(Things, {});
-    return (await makeThing(things, TallyKind, { workspace: h.workspace, name: "Laps", input: {}, by }, ctx)).thing;
-  }, context);
-  await h.held(tally, (held) => held.granted.has("write"), context);
-  // The model's answers: a script calling the tally's tools, then a plain answer.
-  const code =
-    "const [laps] = await tools.tally__list({}); return await tools.tally__add({ tally: laps.tally, by: 2 });";
+it("makes, counts and reads a tally from a script", async () => {
   h.respond([
-    fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" }),
+    fauxAssistantMessage(
+      [
+        fauxToolCall("codemode", {
+          code:
+            'const { tally } = await tools.acme__tally__tally__make({ name: "Laps" }); ' +
+            "await tools.acme__tally__tally__add({ tally, by: 2 }); " +
+            "return { tally, ...(await tools.acme__tally__tally__read({ tally })) };",
+        }),
+      ],
+      { stopReason: "toolUse" },
+    ),
     fauxAssistantMessage([fauxText("Counted.")]),
   ]);
   assert.equal((await h.ask("Count two laps.", context)).status, "done");
   assert.match(h.results()[0]!.text, /"count":2/);
-  // The section renders before each request: the next one shows the count.
-  h.respond([fauxAssistantMessage([fauxText("Two.")])]);
-  await h.ask("How many?", context);
-  assert.equal(h.sections().get("tallies"), `<tallies>\nLaps: 2\n</tallies>`);
 });
 ```
 
-- Wait with `h.held(thing, until, ctx)` before `ask`: a make (or a grant changed) reaches the worker's holding a
-  moment later; `until` reads the held entry (`granted`).
+- For a shaping kind, wait with `h.held(thing, until, ctx)` before `ask`: a make (or a grant changed) reaches the
+  worker's holding a moment later; `until` reads the held entry (`granted`).
 - `h.results()` and `h.sections()` are the main conversation's latest request as the model received it, after your
   `beforeRequest` hooks. `ask` waits on the current worker: for work under way across `h.restart`, submit with
   `(await h.harness(ctx)).submit(...)` and wait in the next worker by the submission's id.
@@ -2550,7 +2554,7 @@ it("counts a tally from a script, and the prompt shows the new count", async () 
   good ([`testing.md`](testing.md) "The part with an agent").
 
 See: [`testing.md`](testing.md) "The rules"; target
-[§6](target-api.md#6-a-things-harness-part-thingharness-behind-code-mode).
+[§6](target-api.md#6-a-kind-and-the-agent-thingtools-acting-and-thingharness-shaping-behind-code-mode).
 
 ### I want to test against a real server, with a model
 

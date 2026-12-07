@@ -63,12 +63,13 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Source:** `plugins/coding/contract.ts`, `coding-kind.ts`, `project.ts`; `plugins/sessions/session.ts`.
 - **Skip:** `things.md`, `base.md`; Durable.
 
-### A harness part: tools, prompt sections, hooks
+### The agent: a kind's tools, a harness part, prompt sections, hooks
 - **Docs:** core, `harness.md`; about 21k.
 - **Recipes:** "I want an agent tool for my kind", "I want to put text in the agent's prompt", "I want to test an agent
   tool"; for hooks "I want a hook while my kind is held (a gate)". No kind yet: copy `docs/recipes/rc-tally/`.
 - **target-api:** §6 with "Code mode", only to look up what `harness.md` leaves open.
-- **Source:** `plugins/notes/worker.ts`, `plugins/tools/worker.ts`; a prompt section alone: `plugins/prompt/worker.ts`;
+- **Source:** an acting kind's tools: `plugins/notes/worker.ts`, `plugins/sessions/tools.ts`; a shaping part:
+  `plugins/tools/worker.ts` (and its acting tools, `agent-tools.ts`); a prompt section alone: `plugins/prompt/worker.ts`;
   files read through the request's environment: `plugins/prompt/project-context.ts`; `plugins/harness/compose.ts`,
   `again-when.ts`, `installed-tool.ts` (`harness.md` "Reference code").
 - **Durable:** only past what `harness.md` covers: README "Tools", "Hooks", "System Prompt", "Code Mode"; spec §7, §12.

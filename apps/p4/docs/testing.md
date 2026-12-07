@@ -154,7 +154,7 @@ afterEach(() => n.close());
 - **The harness part:** `n.giving({ session, workspace }, things, fn)` builds the part once, from real references
   held as the session's worker; run tools with `runTool`. A regrant doesn't build it again: call `giving` again to
   assert the tools it offers then. For a tool offered and then taken back, wait on `fn`'s third argument (`held[i].ref`)
-  until the member is gone, then call (`plugins/notes/test/worker.test.ts:147-159`). A prompt section: call its
+  until the member is gone, then call. A prompt section: call its
   `render` ([harness.md](harness.md)). In a real conversation with code mode: `giving`, then `extensionOf`
   (`harness/agent-parts.ts`) in Durable (`plugins/harness/test/codemode.test.ts:652-723`;
   its helpers `durableWith`, `askDurable`, `scriptResult` are private to that file: copy them). `harnessWorld` covers
@@ -162,11 +162,11 @@ afterEach(() => n.close());
   so a section that reads a reference's values can't render there.
 - **The part with an agent** (any plugin): `testHarness(t, { plugins: [ROOT] }, ctx)` on `testServer({ plugins: [ROOT,
   TEST_MODEL_PROVIDER] })`; `ROOT` a plugin's folder or a repository of several (every plugin of it the server loads, at
-  the start, a reload and a restart). The agent works in `h.workspace`, a plain workspace below Pi made for it: not a
-  session workspace, so no session row exists and the server starts no worker of its own. Its session id is that
-  workspace's, as a session's is, because the sessions plugin's holding holds the agent's things where the session's id
-  names its workspace; `src/api/v1/test-harness.ts` is the one place a plain workspace's id becomes a session's
-  (`sessionOf`). A thing made there is held through the agents' role (Editor of their session) a moment after the make: `await
+  the start, a reload and a restart). The agent works in `h.workspace`, a real session made for it right below Pi (its
+  workspace, its agent thing, its own agents Editor there, from the session kind's make), so the holding holds the
+  session's objects (`here`, `agent`) as in production; the server starts no worker of its own for it (nothing routes to
+  it but the fixture's own linked worker). A thing made there is held through the agents' role a moment after the
+  make: `await
   h.held(thing, until, ctx)` waits for its held entry (`until` reads it: `(held) => !held.granted.has("write")` after a
   role change). Then `h.respond([...])` with pi-ai's faux steps (`fauxToolCall("codemode", { code })` runs a script; a
   direct tool is the model's own tool call) and `h.ask(text, ctx)` (the settled submission's record). `h.results()` and
@@ -180,6 +180,13 @@ afterEach(() => n.close());
   directory. Teardown closes the harness, then the server in a `finally` (`docs/recipes/rc-tally/test/harness.test.ts`,
   `test/test-harness.test.ts`). The settings are a fixture with no location: a part needing an environment (`env`) isn't
   covered.
+- **A kind's agent tools (acting):** through `testHarness` and a script, as the model calls them: the tool's answer as
+  the script returns it, a refusal as its error's line (`plugins/notes/test/worker.test.ts`,
+  `plugins/sessions/test/tools.test.ts`). Run calls a script makes at once (`Promise.all`) when a tool changes part of a
+  thing: both changes must hold. A fault in the middle of a call (a read failing before the write, a Stop during a wait)
+  runs the tool's declaration on stubbed session objects and a stubbed call scope, the harness's and Durable's halves
+  left to their own tests (`plugins/tools/test/agent-tools.test.ts`, "faults mid-call"). Every tool behind code mode is
+  pinned by name in `test/agent-tool-names.test.ts`: a new kind tool adds its name there.
 - **Plans:** `assertPlans` checks that every statement reads its own table by the named index (a search, or an
   ordered walk: `SCAN t USING INDEX`) or by the key, never sorts in a temporary B-tree, and finds joined rows by key.
   The shape: `recorded(/<store>:/)`, `openStore(sqliteBackend(new NodeSqliteDatabase(recording.database)))`,

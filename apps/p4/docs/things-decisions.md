@@ -2653,7 +2653,7 @@ builds it.
 229. DECIDED (Mario, 2026-12-05 to 07; ERNDL-1503; target §3, §8, §18, §19, §21): **making.**
      - **Who may make:** `make: { atLeast, for? }` on the kind (people and agents with that rung at the place, or one
        rung each, `{ people, agents }`; `for:
-       "people"`: a person signs in, an agent asks with `thing__request`); no `make`: only its plugin makes it. Replaces
+       "people"`: a person signs in, an agent asks with `p4__things__workspace__request`, planned with ERNDL-1280); no `make`: only its plugin makes it. Replaces
        Make ticks (`@make:*`, 114), the Make column and `makers` (10). An agent still makes only kinds that give agents a
        tick (168, standing); and 170 (a) still holds: the maker is Admin of what it made, so an agent holds what it made
        wherever the kind gives agents a tick.
@@ -2682,3 +2682,32 @@ builds it.
        things on the make request (`makeWorkspace({ ..., things })`, a plain workspace's Start with); a private make is
        one commit (`private` in a plain workspace's or a project's make input, `shared: false` for a session); a
        coordinator session made with a project comes later, with ERNDL-726.
+229. DECIDED (Mario, 2026-12-06 and 07, "Agents and things"; [ERNDL-1547 Agents work with things and workspaces](https://linear.app/earendil/issue/ERNDL-1547);
+     target §6, §14, §19): **agents and things.**
+     - **The session's objects:** every part and tool builder gets `{ here, agent, given }`: the session's `Workspace`
+       and its agent thing, held as its worker; parts, kind tools and effects only while both are live (a pair only
+       loading keeps what is installed for a bounded time; denied, failed or ended withdraws at once). `given` tells a
+       make on the session's path whether what it made applies. Replaces `HarnessSession`.
+     - **Shaping or acting:** a kind that changes what the agent is (coding tools' Durable tools, machines, model
+       providers) keeps a held part (`thingHarness`, hooks while held); a kind the agent works on (notes, session
+       defaults, sessions, plain and project workspaces, coding tools' make/read/switch) gives tools with `thingTools` /
+       `workspaceTools`, never held, its hooks installed with the tools, no prompt sections (text that depends on things
+       is shaping).
+     - **One thing per call:** `getThing(Kind, thing, ctx)` opens it through the session, else at its place
+       (`ThingPlace`); only the things layer's no-access denial moves on; one refusal for anything unreachable, naming
+       no place. Known limit: a thing coming down to a third place where the agents have a role isn't opened there by
+       id. `getThingWith` adds the tick a tool needs and its refusal.
+     - **Names:** a kind's tool is its verb under the kind's agent form (`.` written `__`, `-` written `_`; names start
+       with a letter so two forms never meet in one identifier), the namespace the agent form with the declaration's
+       description; the harness checks every name and the first extension with a tool name keeps it; other
+       always-installed tools are `<noun>__<verb>`.
+     - **Looking around:** `p4__things__workspace__things` (a place's things with `may` from the rows' `ticks`, `home`,
+       the override marks) and `__workspaces` (`RolePlaces`: where the agents have a role, with that role and the
+       path); no list tool per kind; ids come from these or a make's answer, and each description names its ids'
+       sources.
+     - **Making:** `makeAsAgents` / `makeWorkspaceAsAgents` through the place's `Workspace` held as the agents, refusals
+       from what the agents can see; the maker is Admin of what it makes, and an agent maker's rows outside its session
+       stay after its role there is taken back (the session stays Private; ERNDL-1551's Take back lists them).
+     - **Partial changes in the store's commit:** a tool or a switch changing one field calls the kind's partial method
+       (Session defaults' `setFields`, coding tools' `switchTool`), merged with the stored row in the commit; a form one
+       editor saves whole keeps the whole-value method.
