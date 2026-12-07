@@ -165,8 +165,8 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1409 pickApp: the nearest anchored app is the deepest row",
 		file: `${T}/app-order.ts`,
-		find: "for (let at = path.length - 1; at >= 0; at--) {\n\t\tconst row = path[at]!;",
-		replace: "for (let at = 0; at < path.length; at++) {\n\t\tconst row = path[at]!;",
+		find: "for (let at = path.length - 1; at >= 0; at--) {\n\t\tconst row = path[at]!;\n\t\tconst named",
+		replace: "for (let at = 0; at < path.length; at++) {\n\t\tconst row = path[at]!;\n\t\tconst named",
 		tests: [`${T}/test/app-order.test.ts`],
 		fails: "expected: 'nested.app@n'",
 	},
@@ -1331,6 +1331,157 @@ const NAMES_1539: readonly Mutation[] = [
 ];
 
 /** Step 2's review, round 1 (ERNDL-1503): the rules its fixes added or changed. */
+/** ERNDL-1503 step 4a: making on the page (Recommended, + New, Override here, Opens with an app, Settings' parts). */
+const MAKING_4A: readonly Mutation[] = [
+	{
+		rule: "4a recommendedAt: an entry naming an app counts only while that app draws",
+		file: `${T}/recommended.ts`,
+		find: "if (entry.app !== undefined && entry.app !== app) continue;",
+		replace: "",
+		tests: [`${T}/test/recommended.test.ts`],
+	},
+	{
+		rule: "4a recommendedAt: only what makes offers, each kind once",
+		file: `${T}/recommended.ts`,
+		find: "if (makes.includes(name) && !kinds.includes(name)) kinds.push(name);",
+		replace: "kinds.push(name);",
+		tests: [`${T}/test/recommended.test.ts`],
+	},
+	{
+		rule: "4a offersOf: Recommended in its order, only offered kinds",
+		file: `${T}/add-offers.ts`,
+		find: "recommended: recommended.flatMap((kind) => byKind.get(kind) ?? []),",
+		replace: "recommended: shown,",
+		tests: [`${T}/test/add-offers.test.ts`],
+	},
+	{
+		rule: "4a offersOf: places and things apart",
+		file: `${T}/add-offers.ts`,
+		find: 'if (offer.makes === "workspace") places.push(offer);\n\t\telse if',
+		replace: "if",
+		tests: [`${T}/test/add-offers.test.ts`],
+	},
+	{
+		rule: "4a offersFrom: an override kind reads Override here where one from above applies",
+		file: `${T}/add-offers.ts`,
+		find: "overriding: state.inEffect !== undefined,",
+		replace: "overriding: false,",
+		tests: [`${T}/test/add-offers.test.ts`],
+	},
+	{
+		rule: "4a overrideStateOf: the one in effect is the last row not hidden here",
+		file: `${T}/override-state.ts`,
+		find: "const inEffect = own.findLast((row) => !row.hidden);",
+		replace: "const inEffect = own.at(-1);",
+		tests: [`${T}/test/override-state.test.ts`],
+	},
+	{
+		rule: "4a overrideStateOf: a make here starts from the one in effect, else the nearest hidden",
+		file: `${T}/override-state.ts`,
+		find: "overrides: (inEffect?.from === null ? undefined : inEffect?.thing) ?? above.at(-1)?.thing,",
+		replace: "overrides: above.at(-1)?.thing,",
+		tests: [`${T}/test/override-state.test.ts`],
+	},
+	{
+		rule: "4a overrideStateOf: Use the one above again not on a fixed one",
+		file: `${T}/override-state.ts`,
+		find: "useAbove: mine !== undefined && !mine.fixed && may.move,",
+		replace: "useAbove: mine !== undefined && may.move,",
+		tests: [`${T}/test/override-state.test.ts`],
+	},
+	{
+		rule: "4a onePerPlaceStateOf: Add one here only with none here",
+		file: `${T}/one-per-place-state.ts`,
+		find: "add: here === undefined && makes.includes(kind)",
+		replace: "add: makes.includes(kind)",
+		tests: [`${T}/test/one-per-place-state.test.ts`],
+	},
+	{
+		rule: "4a starterKinds: never a kind with a form of its own or one only agents make",
+		file: `${T}/starter-kinds.ts`,
+		find: 'if (make === undefined || make === null || make.for === "agents") continue;',
+		replace: "if (make === undefined) continue;",
+		tests: [`${T}/test/starter-kinds.test.ts`],
+	},
+	{
+		rule: "4a pickApp: an Opens with naming an app wins over its row's kind",
+		file: `${T}/app-order.ts`,
+		find: 'if (named !== undefined) return { kind: "app", app: named, root: runTop(path, at, named) };',
+		replace: "",
+		tests: [`${T}/test/app-order.test.ts`],
+	},
+	{
+		rule: "4a runTop: a row naming another app ends the run",
+		file: `${T}/app-order.ts`,
+		find: "if (opensWith.app !== app.app) break;",
+		replace: "if (opensWith.app !== app.app) continue;",
+		tests: [`${T}/test/app-order.test.ts`],
+	},
+	{
+		rule: "4a keepsApp: a row naming the app in Opens with keeps it",
+		file: `${T}/app-order.ts`,
+		find: "path.some((row) => row.kind === app.root || names(row, app))",
+		replace: "path.some((row) => row.kind === app.root)",
+		tests: [`${T}/test/app-order.test.ts`],
+	},
+	{
+		rule: "4a What is here: From above leaves override and one-per-place kinds to their parts",
+		file: `${T}/what-is-here.tsx`,
+		find: 'const additive = rows.filter((row) => shapeOf(kinds, row.kind) === "additive");',
+		replace: "const additive = rows;",
+		tests: [`${T}/test/what-is-here.test.ts`],
+	},
+	{
+		rule: "4a What is here: a thing's part is held only while its disclosure is open",
+		file: `${T}/what-is-here.tsx`,
+		find: "const [shown, setShown] = useState(false);",
+		replace: "const [shown, setShown] = useState(true);",
+		tests: [`${T}/test/what-is-here.test.ts`],
+	},
+	{
+		rule: "4a Opens with: read-only without Rename",
+		file: `${T}/settings-view.tsx`,
+		find: "onChoose={rename === undefined ? undefined : (next) => action.run((ctx) => opened(rename, next, ctx))}",
+		replace: "onChoose={(next) => action.run((ctx) => opened(rename!, next, ctx))}",
+		tests: [`${T}/test/settings-view.test.ts`],
+	},
+	{
+		rule: "4a NewButton: a phone gets the sheet at once",
+		file: `${T}/new-button.tsx`,
+		find: "if (narrow || recommended.length === 0)",
+		replace: "if (recommended.length === 0)",
+		tests: [`${T}/test/add-thing.test.ts`],
+	},
+	{
+		rule: "4a AddThing: what was made opens only with opens",
+		file: `${T}/add-thing.tsx`,
+		find: "if (opens !== true) return sheet.close();",
+		replace: "",
+		tests: [`${T}/test/add-thing.test.ts`],
+	},
+	{
+		rule: "4a a private plain workspace is made Private in its commit",
+		file: `${T}/server.ts`,
+		find: "making: async ({ input }) => ({ private: input.private ?? false })",
+		replace: "making: async () => ({ private: false })",
+		tests: [`${T}/test/making-rules.test.ts`],
+	},
+	{
+		rule: "4a DefaultsMake starts from the thing it overrides",
+		file: "plugins/sessions/defaults-form.tsx",
+		find: "return overrides === undefined ? <FromNearest {...props} /> : <FromThing {...props} thing={overrides} />;",
+		replace: "return <FromNearest {...props} />;",
+		tests: ["plugins/sessions/test/defaults-form.test.ts"],
+	},
+	{
+		rule: "4a a hidden overridden thing is read where it lives",
+		file: `${T}/overrides-at.ts`,
+		find: '(located.placement === "hidden" ? located.row.from : null) ?? workspace',
+		replace: "workspace",
+		tests: ["plugins/sessions/test/defaults-form.test.ts"],
+	},
+];
+
 const REVIEW_1503: readonly Mutation[] = [
 	{
 		rule: "a maker's row reads its thing's place through the make's own transaction",
@@ -4212,6 +4363,7 @@ const MUTATIONS: readonly Mutation[] = [
 	...NAMES_1539,
 	...ROLES_1503,
 	...REVIEW_1503,
+	...MAKING_4A,
 ];
 
 await mutate(MUTATIONS);

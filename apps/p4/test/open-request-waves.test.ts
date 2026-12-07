@@ -12,7 +12,8 @@
 // then its parent's `Workspace` for General), a crumb to a workspace not held 2, a notebook from What is here 1, a
 // reload of its address 1, a typed link to a notebook naming no view 2 (`Locate`, then the view's hold with its list),
 // a thing's Who may 1, a section a phone expands 1, Back within the linger 0 (also to a notebook after its Settings
-// face). The coding plugin is left out: it registers the one anchored app among the built-ins, whose presence starts
+// face), "+ New"'s menu 1 (the place's things list, read only once it opens and only with an override kind in
+// `makes`) and its sheet then 0. The coding plugin is left out: it registers the one anchored app among the built-ins, whose presence starts
 // the chrome's app reach (`AppReach`, a page hold walking the reader's places for the switcher) on every page, and its
 // waves are the switcher's, not an open's; so the switcher lists no plain workspace since apps are chosen by the
 // address (ERNDL-1409): a workspace opens here by its link and by a crumb. Skipped without `P4_BROWSER_TESTS=1` and
@@ -258,6 +259,14 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(workspace(tree.project));
 			seen.crumb = await waves(page, click(`[data-crumb="${tree.team}"]`), workspace(tree.team));
 			seen.backToProject = await waves(page, "history.back()", workspace(tree.project));
+			// "+ New" opened: its menu holds the place's things list (an override kind, Defaults, is in `makes`: what
+			// "Override here" reads), the place itself held already; More… then holds nothing more.
+			seen.newMenu = await waves(
+				page,
+				click("[data-things-what-is-here] [data-things-new]"),
+				present("[data-things-new-menu] [data-things-new-pick]"),
+			);
+			seen.newSheet = await waves(page, click("[data-things-new-more]"), present("[data-things-recommended]"));
 			assert.deepEqual(seen, {
 				link: 2,
 				notebook: 1,
@@ -272,6 +281,8 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 				typed: 2,
 				crumb: 2,
 				backToProject: 0,
+				newMenu: 1,
+				newSheet: 0,
 			});
 			assert.deepEqual(page.browser.errors, []);
 		} finally {
