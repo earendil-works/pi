@@ -23,12 +23,12 @@ A brand changes nothing stored: `str<ThingId>()` is `str()` in the fingerprint, 
 `tx.get`, `update`, `delete` or a cache lookup, a condition such as `eq` or `inArray`): a swapped or plain id there
 doesn't compile. Renaming a column changes the fingerprint: an `evolveTable` step.
 
-A name is stored data too: a table's or a document's name is its SQL table's, a kind's name is in its things' rows and
-its Make ticks, a mark's and a Selection's in theirs, and a plugin's declared name in the rows it made or manages
-(`madeBy`, `managedBy`). Renaming one (a new short name, or another `plugin("<name>")`) is a new table, document or
-kind: its data does not follow. Chord's name of a plugin (its folder's path) is never stored: moving a plugin's folder
-moves no data. The exceptions were two renames of every built-in name in place, each deploy starting from fresh data
-(no migrations for names): [ERNDL-1539 Names: every declared name is `<package>.<name>`, checked at
+A name is stored data too: a table's or a document's name is its SQL table's, a kind's name is in its things' rows, a
+mark's and a Selection's in theirs, and a plugin's declared name in the rows it made or manages (`madeBy`, `managedBy`).
+Renaming one (a new short name, or another `plugin("<name>")`) is a new table, document or kind: its data does not
+follow. Chord's name of a plugin (its folder's path) is never stored: moving a plugin's folder moves no data. The
+exceptions were two renames of every built-in name in place, each deploy starting from fresh data (no migrations for
+names): [ERNDL-1539 Names: every declared name is `<package>.<name>`, checked at
 registration](https://linear.app/earendil/issue/ERNDL-1539) (`notes.notes` to `@earendil-works/p4-notes.notes`) and
 [ERNDL-1542 Plain plugin names and Chord's plugin layout (several plugins per repo, shared
 package.json)](https://linear.app/earendil/issue/ERNDL-1542) (to `p4.notes.notes`; [target-api.md](target-api.md) §2

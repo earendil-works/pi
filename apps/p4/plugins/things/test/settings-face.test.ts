@@ -1,10 +1,11 @@
 // A thing's Settings face for a reader who manages it but isn't let in on it (`settings-view.tsx`, target §18, §21;
-// D898 addenda 4 and 5), and Move for one they are let in on (`MoveDialog` moving a thing), in a browser on the real
-// store, at both widths: its name, where it lives, and exactly the reader's actions there: Delete for a Move holder of
-// a thing living here, the Hide switch for a Hide holder of one from above, no Share without Share, never a kind's
-// part or Rename; Share alone for a thing from above that can be neither hidden nor deleted here (an agents-only
-// override kind: Opus S2); never Move (D917: a thing its reader isn't let in on is deleted, hidden or shared, never
-// moved); no page says "no access" or "Not let in". Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// things-decisions 228: every row a reader sees opens), and Move for one they are let in on (`MoveDialog` moving a
+// thing), in a browser on the real store, at both widths: its name, where it lives, and exactly the reader's actions
+// there: Delete for a Move holder of a thing living here, the Hide switch for a Hide holder of one from above, no Share
+// without Share, never a kind's part or Rename; Share alone for a thing from above that can be neither hidden nor
+// deleted here (an agents-only override kind: Opus S2); never Move (a thing its reader isn't let in on is deleted,
+// hidden or shared, never moved); no page says "no access" or "Not let in". Skipped without `P4_BROWSER_TESTS=1` and
+// `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

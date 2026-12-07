@@ -110,7 +110,7 @@ describe("What is here", { skip: BROWSER_SKIP }, () => {
 				),
 				bare,
 			);
-			// Listed with no "no access" mark (D898 addendum 4).
+			// Listed with no "no access" mark: every row a reader sees opens.
 			assert.equal(await marksNoAccess(w), false);
 			await w.page.browser.click(`[data-things-open="${bare}"]`);
 			// Its Settings face, through the view host.

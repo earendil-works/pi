@@ -1579,7 +1579,7 @@ describe("Share's answers from the World", () => {
 		void other;
 	});
 
-	// D917 (Opus M1, roles-1503 S1): a manager shut out of a thing may delete it, never move it where others read it.
+	// A manager shut out of a thing may delete it, never move it where others read it.
 	it("refuses moving a thing its mover isn't let in on, though they hold Move at both ends; deleting it passes", async () => {
 		const team = await plain(pi, "Team");
 		const lab = await plain(team, "Lab");

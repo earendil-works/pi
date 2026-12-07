@@ -107,10 +107,11 @@ function WorkspaceSettings({ workspace, narrow }: { readonly workspace: Workspac
 }
 
 /**
- * A thing's sections, as seen from `workspace`. A row the reader is let in on: General (living here: Rename, Opens with,
- * Move, Delete; from above: where from, Hide), its kind's Settings part, Share. A row they only manage (its Settings
- * face, D898 addendum 4): its name, where it lives, the fixed line, and exactly their actions there: Delete (Move here,
- * a thing living here, not fixed), Hide or Show (Hide, a thing from above), Share (Share here and where it lives).
+ * A thing's sections, as seen from `workspace`. A row the reader is let in on: General (living here: Rename, Opens
+ * with, Move, Delete; from above: where from, Hide), its kind's Settings part, Share. A row they only manage (its
+ * Settings face; every row a reader sees opens): its name, where it lives, the fixed line, and exactly their actions
+ * there: Delete (Move here, a thing living here, not fixed), Hide or Show (Hide, a thing from above), Share (Share here
+ * and where it lives).
  */
 function ThingSettings({
 	workspace,

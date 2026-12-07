@@ -186,7 +186,7 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "@acme/polls",
 	},
 	{
-		rule: "ERNDL-1542 (D896): plugin and short names are kebab case: no _, no --, no - at either end",
+		rule: "ERNDL-1542: plugin and short names are kebab case: no _, no --, no - at either end",
 		file: "src/api/v1/plugin.ts",
 		find: "return /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(part);",
 		replace: "return /^[a-z][a-z0-9_-]*$/.test(part);",

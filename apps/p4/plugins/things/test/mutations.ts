@@ -1969,7 +1969,7 @@ const SHARE: readonly Mutation[] = [
 		fails: "every target 48 px each way",
 	},
 	{
-		rule: "ERNDL-1503 step 3 round 1 (D917): moving a thing needs its mover let in where it lives",
+		rule: "ERNDL-1503 step 3: moving a thing needs its mover let in where it lives",
 		file: `${T}/checks.ts`,
 		find: "			if (asks.answer(from, thing, caller) === undefined) return false;\n",
 		replace: "",

@@ -2563,11 +2563,11 @@ builds it.
      - **Read at every request, to revisit:** an edited file reaches the next request, but over remote hands every
        request reads one file per folder level up to `/`; pi loads once per session (and on `/reload`).
 
-## Roles and making (ERNDL-1503, 2026-12-06, planned)
+## Roles and making (ERNDL-1503, 2026-12-06)
 
 228. DECIDED (Mario, 2026-12-03 to 06, in the roles play-through; [ERNDL-1503 Everything in a project isn't everything
-     in its sessions](https://linear.app/earendil/issue/ERNDL-1503); target §1, §8, §10, §11, §14, §18; planned until
-     the roles and making build lands): **roles replace per-thing tick rows as what people set.**
+     in its sessions](https://linear.app/earendil/issue/ERNDL-1503); target §1, §8, §10, §11, §14, §18): **roles
+     replace per-thing tick rows as what people set.**
      - **Problem:** giving group G every workspace tick at project P gave G nothing in P's sessions: workspace ticks
        stopped at P, and a session's Send, Stop and Configure lived on its agent thing, made inside the session with
        its kind's defaults.

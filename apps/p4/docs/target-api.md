@@ -2683,7 +2683,7 @@ await ws.requestThing({ kind: ModelProviderV1.name, why }, ctx);
   answers `{ request, status: "waiting for a person" }`.
 - **Who may ask where:** a person where they are Participant or above; an agent in its session (where it is Editor), at
   any place above its session (proposing upward: what comes from above it can't change, it may ask for there;
-  ERNDL-1503, planned), and where an Admin gave `agent:S` a role. The asker shows under the hidden-names rule.
+  decided with ERNDL-1503), and where an Admin gave `agent:S` a role. The asker shows under the hidden-names rule.
 - **The inbox:** the things plugin raises an item for the people there whose rung reaches that kind's `make` (or a kind
   implementing that interface), wherever they are: a sheet over the open app, the inbox list, a push
   ([ERNDL-839 Push notifications](https://linear.app/earendil/issue/ERNDL-839)). It draws the kind's `Make` part (for
@@ -4794,7 +4794,7 @@ planned); normally one hook run per delete. The kinds' own gone tables (notes, c
   plugin layout (several plugins per repo, shared package.json)](https://linear.app/earendil/issue/ERNDL-1542); section
   2, "Names"): the names stored data holds (things-store rows naming a kind or a plugin, marks, Selection and preference names, Chord tables and documents) changed in place, the one exception to the rule
   above: no versioned migrations and no tests opening an old store for names; the deploys that landed them started from
-  fresh data. The roles and making build (ERNDL-1503, planned) is the second: the things store's access tables change in
+  fresh data. The roles and making build (ERNDL-1503) is the second: the things store's access tables change in
   place (tick rows and put-ins become role rows) and its landing starts from fresh data.
 - **A thing's data lives as long as its thing:** `deleted` clears it, and runs again after calls still running at the
   delete have ended (section 22).
@@ -5037,7 +5037,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | `settings`, `configure` hook, `settingsOf`, `ThingSettingValues`, `Workspace.configure` | gone: state, methods and ticks; `Workspace.renameThing`, `setView` (a workspace's own `setName`, `setOpensWith`) |
 | `@open`, the Access column, `noAccessForAll` | gone: a role lets in (section 11); each kind gives people the tick that means something (machines Use, logins Manage) at the rung that expects it |
 | the coding app's New project and New session buttons and sheets; the add dialog's link part; its Next then a name | "+ New" everywhere (`NewButton`: Recommended here, More; `AddThing` with `start` and `opens`), each kind's make form with the name inside it and one Make (`MakeProps`); linking is gone; Settings' "Use inherited" (unlink) is "Use the one above again" (it deletes the one here) |
-| Configure, Manage access | Rename (Editor), Share (Admin: `setRole`, `unsetRole`, `setPrivate`, `invite`); agents with Share use it directly (ERNDL-1503, planned) |
+| Configure, Manage access | Rename (Editor), Share (Admin: `setRole`, `unsetRole`, `setPrivate`, `invite`); agents with Share use it directly |
 | `MachineTypes`, `LoginProviders`, `LoginCatalogs` registries | kinds implementing an interface, with the owner's domain registries keyed by kind and interface-wide worker parts |
 | machines: `everyone: []` with `@open` | people's Read at Viewer (sees it) and Use at Participant (gives Read); Work (agents, Viewer) stays a tick that gives no member |
 | session kind with Read/Send/Stop/Manage | session workspace kind; the agent thing `p4.sessions.agent`, served on the server, owning the session's data in its kind's own store ([ERNDL-1250](https://linear.app/earendil/issue/ERNDL-1250)); the transcript stays on the worker; `Session({ session })` (was `Session({ id })`) |
@@ -5088,7 +5088,7 @@ What is still to decide, with whom, and the problem each decision solves.
      workspace kinds;
    - the agent thing on the server owning the session's data, `SessionAccess`, the worker's route checks and fenced
      `OwnAgent` reports ([ERNDL-1250](https://linear.app/earendil/issue/ERNDL-1250));
-   - workspace views and the View menu; roles (section 11, ERNDL-1503, planned: rows, rungs, Private, Share); the
+   - workspace views and the View menu; roles (section 11, ERNDL-1503: rows, rungs, Private, Share); the
      management listing;
    - private making, `requires`, the things a workspace is made with (fixed or starter) in its own commit, and a
      workspace kind's `made`;

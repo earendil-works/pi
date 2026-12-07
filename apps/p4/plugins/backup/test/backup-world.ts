@@ -152,7 +152,7 @@ export function folderChoice(world: BackupWorld, path = world.folder): TargetCho
 	return { type: "folder", settings: { machine: world.machine, path } };
 }
 
-/** Makes session `name` in Pi as server code does (no Make tick checked); its id. */
+/** Makes session `name` in Pi as server code does (no `make` rung checked); its id. */
 export async function newSession({ t, pi }: BackupWorld, name: string): Promise<SessionId> {
 	const store = await t.host.get(ThingsStore, {}, context);
 	const kind = ids.kind("p4.sessions.session");

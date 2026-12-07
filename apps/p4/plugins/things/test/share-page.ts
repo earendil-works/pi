@@ -77,7 +77,10 @@ export async function why(w: PageWorld, key: string): Promise<string> {
 	return words;
 }
 
-/** Whether the page says anywhere that something can't be opened (the marks D898 addendum 4 forbids). */
+/**
+ * Whether the page says anywhere that something can't be opened (the marks things-decisions 228 forbids: every row a
+ * reader sees opens).
+ */
 export function marksNoAccess(w: PageWorld): Promise<boolean> {
 	return w.page.browser.evaluate<boolean>(`/no access|not let in/i.test(document.body.innerText)`);
 }

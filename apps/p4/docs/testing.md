@@ -130,26 +130,31 @@ plugin makes its ids where they come in (the page's address, a command's text), 
 ## A kind's tests
 
 ```ts
-// plugins/notes/test/server.test.ts:50-54, :207-212
+// plugins/notes/test/server.test.ts:50-54, :183-195
 beforeEach(async () => {
 	n = await kindServer({ name: NOTES, root: ROOT, server: notesServer }, NotesKind, context);
 });
 
 afterEach(() => n.close());
 
-		const ann = await n.person("Ann");
+		const leo = await n.person("Leo");
 		const notebook = await n.thingIn(n.pi);
-		await n.holding(ann, n.pi, notebook, async (notes, ctx) => {
-			await notes.add!({ text: "first" }, ctx);
-			await n.tick(n.pi, notebook, { kind: "person", person: ann.person }, "write", false);
-			await until(notes.state, (state) => state.kind === "live" && notes.add === undefined, within("a reader", ctx));
+		await n.holding(leo, n.pi, notebook, async (notes, ctx) => {
+			assert.notEqual(notes.list, undefined);
+			await n.role(n.pi, notebook, { kind: "person", person: leo.person }, "none");
+			await until(
+				notes.state,
+				(state) => state.kind === "failed" && state.cause.kind === "denied",
+				within("Leo denied", ctx),
+			);
 ```
 
 - **Who gets what** (rule 4): `n.granted(principal, where, thing)`; hidden in a workspace or taken out: denied, live.
 - **Making:** `n.thingIn` and `n.things.make({ by })` make as server code and trust `by`. To test who may make, hold
   `Workspace` as that person: `n.host.root(async (ctx) => (await ctx.get(Workspace, { workspace })).makeThing, context,
-  { principal })`. Without a Make tick `makeThing` is `undefined`; a kind its `makes` doesn't offer is refused
-  `forbidden` with the key `mayNotMake` (`plugins/things/test/make.test.ts:156-182`).
+  { principal })`. While `makes` offers the caller nothing `makeThing` is `undefined`; a kind below its `make` rung
+  is refused `forbidden` naming the rung (`makeNeedsEditor`), one with no `make` with `mayNotMake`
+  (`plugins/things/test/make.test.ts:170-210`).
 - **Reload** (rule 5): `n.reload()` while held; end to end, `kindE2E`'s `reload` (a real edit and apply).
 - **A shaping part:** `n.giving({ session, workspace }, things, fn)` builds the part once, from real references
   held as the session's worker; run tools with `runTool`. A regrant doesn't build it again: call `giving` again to
