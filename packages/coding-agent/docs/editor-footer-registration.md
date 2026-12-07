@@ -12,7 +12,7 @@ export default function (pi: ExtensionAPI) {
   pi.registerFooter((_tui, theme, footerData) => ({
     render(width) {
       const branch = footerData.getGitBranch() ?? "no branch";
-      return [theme.fg("dim", branch).slice(0, width)];
+      return [truncateToWidth(theme.fg("dim", `Registered footer | ${branch}`), width)];
     },
     invalidate() {}
   }));

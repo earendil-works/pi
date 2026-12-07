@@ -2334,8 +2334,9 @@ export class InteractiveMode {
 		this.applyRuntimeSettings();
 
 		if (options.renderBeforeBind) {
-			for (const err of this.applyRegisteredEditorAndFooter()) this.showExtensionError(err.path, err.message);
+			const bindErrors = this.applyRegisteredEditorAndFooter();
 			this.renderCurrentSessionState();
+			for (const err of bindErrors) this.showExtensionError(err.path, err.message);
 			this.subscribeToAgent();
 		}
 
@@ -3085,7 +3086,7 @@ export class InteractiveMode {
 	 * Set a custom editor component from an extension.
 	 * Pass undefined to restore the default editor.
 	 */
-	private setCustomEditorComponent(factory: EditorFactory | undefined): void {
+	private setCustomEditorComponent(factory: EditorFactory | undefined, { skipFocus }: { skipFocus?: boolean } = {}): void {
 		this.editorComponentFactory = factory;
 
 		// Save text from current editor before switching
@@ -3137,20 +3138,20 @@ export class InteractiveMode {
 				this.statusContainer.addChild(this.activeStatusIndicator);
 			}
 		}
-		if (!dialogOpen) this.ui.setFocus(this.editor as Component);
+		if (!dialogOpen && !skipFocus) this.ui.setFocus(this.editor as Component);
 		this.ui.requestRender();
 	}
 
 	/** Install load-time declarations, returning any extension errors for later display. */
-	private applyRegisteredEditorAndFooter(): Array<{ path: string; message: string }> {
+	private applyRegisteredEditorAndFooter(options?: { skipFocus?: boolean }): Array<{ path: string; message: string }> {
 		const errors: Array<{ path: string; message: string }> = [];
 		const runner = this.session.extensionRunner;
 		const editor = runner.getEditorFactory();
 		if (editor) {
 			try {
-				this.setCustomEditorComponent(editor.factory);
+				this.setCustomEditorComponent(editor.factory, options ?? {});
 			} catch (error) {
-				this.setCustomEditorComponent(undefined);
+				this.setCustomEditorComponent(undefined, options ?? {});
 				errors.push({
 					path: editor.extensionPath,
 					message: `registerEditor: ${error instanceof Error ? error.message : String(error)}`,
@@ -6836,7 +6837,7 @@ export class InteractiveMode {
 			setRegisteredThemes(this.session.resourceLoader.getThemes().themes);
 			this.themeController.applyFromSettings();
 			this.rebuildChatFromMessages();
-			const reloadErrors = this.applyRegisteredEditorAndFooter();
+			const reloadErrors = this.applyRegisteredEditorAndFooter({ skipFocus: true });
 			for (const err of reloadErrors) this.showExtensionError(err.path, err.message);
 			chatRestoredBeforeSessionStart = true;
 		};
