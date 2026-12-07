@@ -19,13 +19,14 @@ The shared names come through `/v1`: `SessionWorkspace`, `AgentKind`, `ReadAt`, 
 `p4.sessions.session` is a leaf workspace with `agent: true`: the things layer puts the party "this
 session's agent" into it in its make commit, so the agent holds the session's providers, tools and machines from the
 start. Its `making` resolves the input and names the agent thing as its **fixed thing**, made in the same commit
-(`sessions/session.ts:15-42`).
+(`sessions/session.ts:15-34`).
 
 - **A field the form leaves out** comes from the nearest session defaults (`p4.sessions.defaults`),
   read as the server. An explicit `null` stays `null`: `location: null` means a folder of its own, never "inherit".
 - **`requires`** is checked again just before the commit: a model the new session's agents are offered there, and the
   maker's Use (an agent's Work) on the start machine.
-- **Private** (`shared: false`): people from above are hidden, and the agent thing gets no Read or Send for Everyone.
+- **Private** (`shared: false`): `making` answers `private`, so the session is Private from its make's one commit: rows
+  from above stop at it (an Admin's pass), and its maker (Admin) and its own agents (Editor) are in it from that commit.
 - **Where it starts** (`start-location.ts`): an asked location if the maker may use its machine (else refused); else a
   usable preset; else a folder of its own on this device's machine; else nowhere.
 
@@ -42,8 +43,11 @@ ticks are the per-session rights over the agents, each at the lowest rung that h
 | `configure` | all | Editor | `setModel`, `moveLocation`, `setCompaction`; includes Read |
 
 A session's own agents are Editor of it (written with the session), so an agent may switch its own model; its maker is
-Admin of it; whoever has a role at or above it has the ticks of their rung (target §11). Agents sending to other
-sessions: ERNDL-726. Archiving the session needs Link on its parent (`archiveWorkspace`), never a tick on A.
+Admin of it; whoever has a role at or above it has the ticks of their rung (target §11): `(P, G, Editor)` on a project
+gives G Send, Stop and Configure on every session's agent below P. A session's own agents make, move, remove and
+rename in it, but hiding what comes down and editing or overriding Defaults are agents' only at Admin: a setup agent's
+(`(P, agent:Setup, Admin)`, which makes Setup Private). Agents sending to other
+sessions: ERNDL-726. Archiving the session needs Move on its parent (`archiveWorkspace`), never a tick on A.
 
 - **A is served on the server** (`thingServer` over the plugin's own store). Reading it never starts a worker: a header
   shows the model and run state of dozens of sessions for free.
@@ -260,7 +264,7 @@ Paths under `apps/p4/plugins/`.
 - Kind, workspace, summary and mark: `sessions/contract.ts:155-254`; worker-server objects `:306-403`.
 - A private store and its tables: `sessions/store.ts:104-479`, `sessions/tables.ts:51-145`; the smallest kind with its
   own data: `sessions/defaults.ts:66-152`.
-- The agent thing: `sessions/agent-thing.ts:16-48`; the session's `making`: `sessions/session.ts:15-42`;
+- The agent thing: `sessions/agent-thing.ts:16-48`; the session's `making`: `sessions/session.ts:15-34`;
   `sessions/start-location.ts:43-69`; checks beyond a tick: `sessions/choice-checks.ts:25-57`.
 - The report fence: `sessions/store.ts:326-358, 524-534`; live admission from the World: `sessions/own-agent.ts:27-74`.
 - Publishing a projection after your own commit: `sessions/facts.ts:84-162`; the start pass:

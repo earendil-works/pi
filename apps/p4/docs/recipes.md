@@ -1622,8 +1622,9 @@ describe("a session", () => {
 });
 ```
 
-- Everyone present gets Read and Send on the agent thing by default, the agents Configure; an unshared session
-  (`shared: false`) leaves Everyone's Read and Send out.
+- The agent thing's ticks come from the rung in the session: a Viewer reads the transcripts, a Participant sends and
+  stops, an Editor configures (the session's own agents are its Editors, its maker its Admin); an unshared session
+  (`shared: false`) is Private from its make: rows from above stop at it, an Admin's pass.
 - Pick a random `requestId`: a submit repeating one (a retry) is taken once; the id is its sender's own, so two people
   with one id both send.
 - The model must be one a new session's agents are offered there; later choices are `setModel` on the agent thing.

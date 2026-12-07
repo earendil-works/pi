@@ -95,7 +95,7 @@ Each host gets the same objects under the same names; the host decides what you 
 
 **Presence is a role.** Problem: giving someone "everything" in a project must give them everything in its sessions.
 Example: (P, G, Editor) puts group G in project P and every session below it as Editor: they send to every session's
-agent, stop it, configure it, make, link and rename there. To lower Kim in one session, (S1, Kim, Viewer); to keep
+agent, stop it, configure it, make, move and rename there. To lower Kim in one session, (S1, Kim, Viewer); to keep
 people from above out of a session, make it Private (an Admin from above still passes). Rule: one row per party and
 place decides presence and what the party may do; the kinds' tables turn the rung into ticks.
 
@@ -1680,8 +1680,8 @@ the conversation keys, the base declares `SessionAccess`.
 
 **Why an agent thing.** Problem: people need per-session rights over the agents (read the transcripts, write to the
 agents, stop a run), but agents are a party, not a thing, and the `Workspace` contract's ticks only manage the place.
-Example: who may talk to a robot session is who has Send on its A: Participants of the session and above (ERNDL-1503,
-planned). Rule: those rights are ticks on A, and A keeps the session's data in its kind's own store: what
+Example: who may talk to a robot session is who has Send on its A: Participants of the session and above.
+Rule: those rights are ticks on A, and A keeps the session's data in its kind's own store: what
 people and agents chose, what the worker reported, the report fence and the session's own folder.
 
 ```ts
@@ -1775,7 +1775,7 @@ workspaceServer(host, SessionWorkspace, {
       // the maker's Use (person) or Work (agent) on the start machine; a model the new session's agents are offered
       requires: model === null ? start.requires : [...start.requires, { kind: "model", workspace: parent, model }],
       private: !shared,                              // rows from above stop here; Admins from above still pass
-      ...(opensWith === null ? {} : { opensWith }),
+      ...(opensWith === null ? {} : { opensWith: { kind: "view", view: opensWith } }),   // the form names a view
       things: [{ kind: AgentKind, name: "Agent", input: { model, location: start.location }, fixed: true }],
     };
   },
@@ -1951,8 +1951,8 @@ What the session does with it:
 ### Models and locations: one writer
 
 - **Every explicit choice goes through A's `setModel` or `moveLocation`,** spawn included. Agents get `configure` on
-  their own A by default, so choosing a subagent's model and moving a conversation (where Work allows) work as on main.
-  There is no worker-side config write.
+  their own A (they are Editor of their session), so choosing a subagent's model and moving a conversation (where
+  Work allows) work as on main. There is no worker-side config write.
 - **Scope:** with `conversation`, that conversation (it wins over the default; `location: null` undoes a move, so it
   follows its owner again); without, the session's default for new top-level conversations. A new top-level
   conversation is made with the default as it is then, so a changed default reaches the conversations made after it
