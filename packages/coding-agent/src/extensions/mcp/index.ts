@@ -234,12 +234,18 @@ export function renderServersSection(servers: readonly McpServerListing[]): stri
 
 /**
  * Whether a call that reaches `reach` (see `ToolDefinition.reachesTools`) needs the server: it
- * reaches every tool, or one of its words contains the server's namespace.
+ * reaches every tool, or one of its words contains the server's namespace, compared without case
+ * and punctuation as codemode resolves members (`tools.MCP__Docs__search` calls `mcp__docs__search`).
  */
 function reachesServer(reach: "all" | readonly string[], server: string): boolean {
 	if (reach === "all") return true;
-	const namespace = mcpNamespace(server);
-	return reach.some((word) => word.includes(namespace));
+	const namespace = comparable(mcpNamespace(server));
+	return reach.some((word) => comparable(word).includes(namespace));
+}
+
+/** A name without case and punctuation, as codemode compares member names. */
+function comparable(name: string): string {
+	return name.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
 /** Short state for lists and the startup report. `withError` appends the first line of a failure. */

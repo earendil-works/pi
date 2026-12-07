@@ -245,8 +245,13 @@ describe("kind tools behind code mode", () => {
 		assert.equal(await ask(harness, "peek", "r-peek"), "done");
 		const agent = await (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!.agent(context);
 		assert.deepEqual(agent.tools.map(({ name }) => name).sort(), ["codemode", "shelf__peek"]);
-		// The model knows the tool from its own list.
-		assert.doesNotMatch(await codemodeSection(harness.durable), /shelf__peek/);
+		// The model knows the tool from its own list; the section says only what a script gets from it.
+		const section = await codemodeSection(harness.durable);
+		assert.match(
+			section,
+			/\nIn scripts, the tools you are offered resolve to text, except: `tools\.shelf__peek\(\)` to `\{ top \}`\.\n/,
+		);
+		assert.equal(section.match(/shelf__peek/g)?.length, 1);
 		const [model, script] = await results(harness.durable);
 		// The model reads the tool's output as text; the script gets its value.
 		assert.deepEqual([model!.tool, model!.text], ["shelf__peek", "top: dune"]);

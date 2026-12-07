@@ -252,19 +252,22 @@ export function createCodemodeExtension(options: CodemodeToolOptions): Extension
 		name: "codemode",
 		tools: [createCodemodeTool(options), ...(options.models === false ? [] : createModelTools())],
 		sections: [
-			section("codemode", (input) =>
-				codemodeSection(
-					// Deferred tools are found with `api()`; the tools the model is offered it knows already.
-					input.agent.callable.filter(
-						(tool) =>
-							!tool.name.startsWith(CODEMODE_INTERNAL_PREFIX) &&
-							tool.deferred !== true &&
-							!input.agent.tools.some((offered) => offered.name === tool.name),
-					),
+			section("codemode", (input) => {
+				// Deferred tools are found with `api()`, also once `tool_search` offered them, so loading one leaves the
+				// section as it was; the tools the model is offered it knows already, but for what they resolve to in scripts.
+				const callable = input.agent.callable.filter(
+					(tool) => !tool.name.startsWith(CODEMODE_INTERNAL_PREFIX) && tool.deferred !== true,
+				);
+				const offered = callable.filter((tool) =>
+					input.agent.tools.some((candidate) => candidate.name === tool.name),
+				);
+				return codemodeSection(
+					callable.filter((tool) => !offered.includes(tool)),
 					input.agent.extensions,
 					options.inlineBudget ?? DEFAULT_CODEMODE_INLINE_BUDGET,
-				),
-			),
+					offered,
+				);
+			}),
 		],
 	});
 }

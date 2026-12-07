@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { codemodeSection, type DiscoveryCatalog, type DiscoveryTool, discover } from "../src/discovery.ts";
+import {
+	codemodeSection,
+	type DiscoveryCatalog,
+	type DiscoveryTool,
+	discover,
+	offeredToolsLine,
+} from "../src/discovery.ts";
 
 describe("discover", () => {
 	const content = {
@@ -249,5 +255,37 @@ describe("codemodeSection", () => {
 		expect(section).toContain("- mcp__docs\n\n### `mcp__docs__long`");
 		expect(section).not.toContain("### `mcp__docs__search`");
 		expect(codemodeSection({ tools: [], namespaces: [] }, 1000)).toBeUndefined();
+	});
+});
+
+describe("offeredToolsLine", () => {
+	const mcpResult = {
+		type: "object",
+		properties: { content: { type: "array" }, structuredContent: {}, isError: { type: "boolean" } },
+		required: ["content"],
+	};
+
+	it("names the script call and result of tools that do not resolve to text, sharing entries of the same shape", () => {
+		const line = offeredToolsLine([
+			{ name: "read", outputSchema: { type: "string" } },
+			{
+				name: "bash",
+				outputSchema: {
+					type: "object",
+					properties: { output: { type: "string" }, exitCode: { type: "number" } },
+					required: ["output", "exitCode"],
+				},
+			},
+			{ name: "mcp__billing__list_invoices", outputSchema: mcpResult },
+			{ name: "mcp__dev-radius__search", outputSchema: mcpResult },
+		]);
+		expect(line).toBe(
+			"In scripts, the tools you are offered resolve to text, except: `tools.bash()` to `{ output, exitCode }`; `tools.mcp__billing__list_invoices()`, `tools.mcp__dev_radius__search()` to `{ content, structuredContent?, isError? }`.",
+		);
+	});
+
+	it("says nothing when every tool resolves to text", () => {
+		expect(offeredToolsLine([{ name: "edit", outputSchema: { type: "string" } }])).toBeUndefined();
+		expect(offeredToolsLine([])).toBeUndefined();
 	});
 });

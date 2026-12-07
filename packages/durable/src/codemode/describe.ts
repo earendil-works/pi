@@ -1,7 +1,8 @@
 /**
  * What the model reads about code mode: the tool's fixed description (the script environment and `api()`, which looks
- * up APIs), and the `codemode` prompt section, which lists the namespaces of the tools scripts can call, one line
- * each, and the names of the other tools, with declarations only within a token budget (none by default). Every
+ * up APIs), and the `codemode` prompt section, which says what the tools the model is offered resolve to in scripts
+ * and lists the namespaces of the other tools scripts can call, one line each, and the names of the other tools, with
+ * declarations only within a token budget (none by default). Every
  * selected extension's namespace is listed whether or not it has tools yet, so the section stays the same when an
  * extension's deferred tools come and go (an MCP server connecting); the tool's description never changes.
  */
@@ -10,6 +11,7 @@ import { renderToolSample } from "@earendil-works/pi-codemode/declarations";
 import {
 	CODEMODE_DESCRIPTION,
 	type DiscoveryCatalog,
+	offeredToolsLine,
 	codemodeSection as renderCodemodeSection,
 } from "@earendil-works/pi-codemode/discovery";
 import type { Agent, Extension, ToolNamespace, ToolRegistration } from "../harness/types.ts";
@@ -88,22 +90,29 @@ export function declaredNamespaces(extensions: readonly Extension[]): readonly T
 }
 
 /**
- * The `codemode` section: the names of the `tools` scripts can call that have no namespace, then every namespace the
- * selected `extensions` declare, by name, one line each with its description, and tool declarations as far as
- * `budget` allows (see `codemodeSection` of pi-codemode). The text changes only with the namespaces and the tools.
- * `undefined` without tools and namespaces.
+ * The `codemode` section: what the `offered` tools (offered to the model, callable by scripts too) resolve to in
+ * scripts when that is not their text, which their declarations do not say (see `offeredToolsLine` of pi-codemode);
+ * then the names of the `tools` scripts can call that have no namespace, then every namespace the selected
+ * `extensions` declare, by name, one line each with its description, and tool declarations as far as `budget` allows
+ * (see `codemodeSection` of pi-codemode). The text changes only with the namespaces and the tools. `undefined`
+ * without any of them.
  */
 export function codemodeSection(
 	tools: readonly ToolRegistration[],
 	extensions: readonly Extension[],
 	budget: number,
+	offered: readonly ToolRegistration[] = [],
 ): string | undefined {
 	const namespaces = namespacesOf(extensions);
-	return renderCodemodeSection(
-		{
-			tools: tools.map((tool) => ({ ...declarationOf(tool), namespace: namespaces.get(tool.name)?.name })),
-			namespaces: declaredNamespaces(extensions),
-		},
-		budget,
-	);
+	const parts = [
+		offeredToolsLine(offered.map(declarationOf)),
+		renderCodemodeSection(
+			{
+				tools: tools.map((tool) => ({ ...declarationOf(tool), namespace: namespaces.get(tool.name)?.name })),
+				namespaces: declaredNamespaces(extensions),
+			},
+			budget,
+		),
+	].filter((part) => part !== undefined);
+	return parts.length === 0 ? undefined : parts.join("\n");
 }

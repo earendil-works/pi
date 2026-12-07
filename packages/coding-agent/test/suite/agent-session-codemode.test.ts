@@ -164,10 +164,13 @@ describe("AgentSession codemode tool", () => {
 			return fauxAssistantMessage("ok");
 		};
 
-		// on: declared tools say how scripts call them and are not listed in the codemode section.
-		harness.session.setActiveToolsByName(["read", "echo", "codemode"]);
-		expect(description("echo")).toContain("Codemode: `tools.echo(args)` resolves to");
-		expect(description("echo")).not.toContain("codemode tool declaration:");
+		// on: declared tools that resolve to a value say how scripts call them, those that resolve to their text say
+		// nothing, and neither is listed in the codemode section.
+		harness.session.setActiveToolsByName(["read", "echo", "stats", "codemode"]);
+		expect(description("stats")).toBe(
+			"Return structured stats\n\nCodemode: `tools.stats(args)` resolves to `{ files, names }`.",
+		);
+		expect(description("echo")).toBe("Echo text back.\n\nSecond paragraph.");
 		harness.setResponses([record]);
 		await harness.session.prompt("on");
 		expect(requestTools[0]).toEqual(expect.arrayContaining(["read", "echo", "codemode"]));
@@ -177,7 +180,7 @@ describe("AgentSession codemode tool", () => {
 		// only: the codemode section lists echo, which stays active but is left out of requests.
 		harness.settingsManager.applyOverrides({ codemode: { mode: "only" } });
 		harness.session.setActiveToolsByName(["read", "echo", "codemode"]);
-		expect(description("echo")).not.toContain("Codemode: `tools.echo");
+		expect(description("read")).not.toContain("Codemode: `tools.read");
 		harness.setResponses([record]);
 		await harness.session.prompt("only");
 		const section = codemodeSection(harness) ?? "";

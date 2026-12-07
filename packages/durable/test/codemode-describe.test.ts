@@ -9,7 +9,7 @@ import {
 	type ToolNamespace,
 	type ToolRegistration,
 } from "@earendil-works/pi-durable";
-import { obj, str } from "@earendil-works/pi-schema";
+import { num, obj, str } from "@earendil-works/pi-schema";
 import { describe, expect, it } from "vitest";
 import { createCodemodeExtension } from "../src/codemode/codemode.ts";
 import { codemodeDescription, codemodeSection, namespacesOf } from "../src/codemode/describe.ts";
@@ -91,6 +91,16 @@ describe("code mode description and section", () => {
 		expect(section).toContain("Promise<string>");
 	});
 
+	it("starts with what offered tools resolve to in scripts, saying nothing of those that resolve to text", () => {
+		const read = tool("read", "Read a file.");
+		const bash = tool("bash", "Run a command.", { structuredOutputSchema: obj({ output: str(), exitCode: num() }) });
+		const extensions = [extension("coding", [read, bash])];
+		expect(codemodeSection([], extensions, 0, [read, bash])).toBe(
+			"In scripts, the tools you are offered resolve to text, except: `tools.bash()` to `{ output, exitCode }`.",
+		);
+		expect(codemodeSection([], extensions, 0, [read])).toBeUndefined();
+	});
+
 	it("lists a namespace without tools, and nothing without tools and namespaces", () => {
 		const section = codemodeSection([], [extension("github", [], GITHUB)], 0)!;
 		expect(section).toContain("- mcp__github: GitHub MCP server");
@@ -122,9 +132,10 @@ describe("code mode description and section", () => {
 	it("renders the section from the conversation's extensions and callable tools into the system prompt", async () => {
 		const setup = chatSetup();
 		setup.registry.install(createCodemodeExtension({ sandbox: new CodemodeSandbox() }));
+		const bash = tool("bash", "Run a command.", { structuredOutputSchema: obj({ output: str(), exitCode: num() }) });
 		setup.registry.install({
 			name: "tools",
-			tools: [tool("read", "Read a file."), tool("grep", "Search files.", { callers: ["tools"] })],
+			tools: [tool("read", "Read a file."), bash, tool("grep", "Search files.", { callers: ["tools"] })],
 		});
 		setup.registry.install({
 			name: "mcp:github",
@@ -140,10 +151,10 @@ describe("code mode description and section", () => {
 		const system = (await allEntries(root)).find((entry) => entry.kind === "pi.system")!;
 		const sections = (system.model![0] as { sections?: Record<string, string> }).sections!;
 		expect(sections.codemode).toBe(
-			'<codemode>\nTools scripts can call: grep\nNamespaces of tools scripts can call; a namespace is not a tool, api("<namespace>") shows its tools:\n- mcp__github: GitHub MCP server\n</codemode>',
+			'<codemode>\nIn scripts, the tools you are offered resolve to text, except: `tools.bash()` to `{ output, exitCode }`.\nTools scripts can call: grep\nNamespaces of tools scripts can call; a namespace is not a tool, api("<namespace>") shows its tools:\n- mcp__github: GitHub MCP server\n</codemode>',
 		);
-		// The model is offered `read` already; deferred tools are found with api(); `list_issues` is in its namespace;
-		// the code mode tool itself is not callable from scripts.
+		// The model is offered `read` and `bash` already, but not what `bash` resolves to in scripts; deferred tools are
+		// found with api(); `list_issues` is in its namespace; the code mode tool itself is not callable from scripts.
 		// The tool declaration carries the script grammar; pi-ai applies it only for models that support it.
 		const tools = (system.model![0] as { toolsAdded?: { name: string; constrainedSampling?: unknown }[] })
 			.toolsAdded!;

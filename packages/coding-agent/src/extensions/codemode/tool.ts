@@ -24,7 +24,7 @@
 import { join } from "node:path";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import type { CodemodeJsonSchema, CodemodeTool } from "@earendil-works/pi-codemode";
-import { renderToolOutputType, resolveSchemaRef, toCodemodeIdentifier } from "@earendil-works/pi-codemode/declarations";
+import { describeToolOutput, toCodemodeIdentifier } from "@earendil-works/pi-codemode/declarations";
 import { CODEMODE_DESCRIPTION, codemodeSection } from "@earendil-works/pi-codemode/discovery";
 import { CODEMODE_SOURCE_GRAMMAR } from "@earendil-works/pi-codemode/source";
 import { type Static, Type } from "typebox";
@@ -191,90 +191,20 @@ export function createCodemodeSection(
 }
 
 /**
- * The field names of an object schema, `{ output, exit_code, full_output_path? }`, with the fields of
- * object-typed fields `depth` levels deep: `{ content, structuredContent?: { results } }`, and the
- * value of `const` fields: `{ action: "start", id }`. Undefined for other schemas. Local `$ref`s resolve
- * against `root`.
+ * A declared tool's description followed by how scripts call it and what the call resolves to, or undefined for a tool
+ * that resolves to its text, which the codemode tool's description says is the default. The arguments are the tool's
+ * declared parameters, so they are not repeated.
  */
-function describeFields(schema: unknown, root: CodemodeJsonSchema, depth: number): string | undefined {
-	const resolved = followRef(schema, root);
-	if (typeof resolved !== "object" || resolved === null) return undefined;
-	const { type, properties, required } = resolved as Record<string, unknown>;
-	if (type !== "object" || typeof properties !== "object" || properties === null) return undefined;
-	const requiredNames = new Set(Array.isArray(required) ? required : []);
-	const fields = Object.entries(properties).map(([name, field]) => {
-		const constValue = (followRef(field, root) as Record<string, unknown> | null)?.const;
-		const nested =
-			constValue !== undefined
-				? JSON.stringify(constValue)
-				: depth > 0
-					? describeFields(field, root, depth - 1)
-					: undefined;
-		return `${name}${requiredNames.has(name) ? "" : "?"}${nested ? `: ${nested}` : ""}`;
-	});
-	return `{ ${fields.join(", ")} }`;
-}
-
-/**
- * What a script call resolves to, in one line: `a string`, the field names of an object (see
- * {@link describeFields}), the field names of each object in a union, the rendered type when it
- * fits on one line, or a pointer to `api()` for anything longer. The full type of a large
- * schema would otherwise be sent with every request (#11501).
- */
-function describeOutput(name: string, schema: CodemodeJsonSchema | undefined): string {
-	const type = renderToolOutputType(schema);
-	if (type === "string") return "a string";
-	const fields =
-		schema === undefined ? undefined : (describeFields(schema, schema, 1) ?? describeUnionFields(schema, schema));
-	if (fields) return `\`${fields}\``;
-	if (!type.includes("\n")) return `\`${type}\``;
-	return `a value; \`await api(${JSON.stringify(name)})\` shows its type`;
-}
-
-/**
- * The field names of each variant of an `anyOf`/`oneOf` whose variants are all objects, joined by
- * `|`.
- */
-function describeUnionFields(schema: unknown, root: CodemodeJsonSchema): string | undefined {
-	const resolved = followRef(schema, root);
-	if (typeof resolved !== "object" || resolved === null) return undefined;
-	const { anyOf, oneOf } = resolved as Record<string, unknown>;
-	const variants = anyOf ?? oneOf;
-	if (!Array.isArray(variants) || variants.length === 0) return undefined;
-	const described = variants.map((variant) => describeFields(variant, root, 0));
-	return described.every((fields) => fields !== undefined) ? described.join(" | ") : undefined;
-}
-
-/**
- * The subschema the local `$ref` chain of `schema` names in `root`, so MCP output schemas that put their models in
- * `$defs` still show field names. Remote, missing, and cyclic references stop at the schema holding them.
- */
-function followRef(schema: unknown, root: CodemodeJsonSchema): unknown {
-	const seen = new Set<unknown>();
-	let current = schema;
-	while (typeof current === "object" && current !== null && !seen.has(current)) {
-		const ref = (current as Record<string, unknown>).$ref;
-		if (typeof ref !== "string") break;
-		const target = resolveSchemaRef(ref, root);
-		if (target === undefined) break;
-		seen.add(current);
-		current = target;
-	}
-	return current;
-}
-
-/**
- * A declared tool's description followed by how scripts call it and what the call resolves to. The
- * arguments are the tool's declared parameters, so they are not repeated.
- */
-function describeScriptCall(tool: AgentTool<any>): string {
-	return `${tool.description.trim()}\n\nCodemode: \`tools.${toCodemodeIdentifier(tool.name)}(args)\` resolves to ${describeOutput(tool.name, toCodemodeDeclaration(tool).outputSchema)}.`;
+function describeScriptCall(tool: AgentTool<any>): string | undefined {
+	const output = describeToolOutput(tool.name, toCodemodeDeclaration(tool).outputSchema);
+	if (output === undefined) return undefined;
+	return `${tool.description.trim()}\n\nCodemode: \`tools.${toCodemodeIdentifier(tool.name)}(args)\` resolves to ${output}.`;
 }
 
 /**
  * How the codemode tool presents tools that are both declared and callable from scripts:
- * - `on`: their descriptions say how scripts call them; the `codemode` section lists only tools without `direct`
- *   exposure.
+ * - `on`: the descriptions of those that do not resolve to their text say how scripts call them and what the call
+ *   resolves to; the `codemode` section lists only tools without `direct` exposure.
  * - `only`: requests leave out the declarations of active `direct` tools; the `codemode` section lists them.
  */
 function prepareCodemodeLoadout(loadout: ToolLoadout, options: CodemodeToolOptions): ToolLoadoutChanges {
@@ -289,7 +219,14 @@ function prepareCodemodeLoadout(loadout: ToolLoadout, options: CodemodeToolOptio
 				.map((tool) => tool.name),
 		};
 	}
-	return { descriptions: Object.fromEntries(declared.map((tool) => [tool.name, describeScriptCall(tool)])) };
+	return {
+		descriptions: Object.fromEntries(
+			declared.flatMap((tool) => {
+				const description = describeScriptCall(tool);
+				return description === undefined ? [] : [[tool.name, description]];
+			}),
+		),
+	};
 }
 
 /** Script globals that list or look up tools and namespaces, which the script may then call by any name. */

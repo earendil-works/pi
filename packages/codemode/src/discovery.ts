@@ -9,7 +9,7 @@
  * large to show whole is shown as an index of its tool names.
  */
 
-import { renderToolSample, resolveSchemaRef } from "./declarations.ts";
+import { describeToolOutput, renderToolSample, resolveSchemaRef } from "./declarations.ts";
 import { toCodemodeIdentifier } from "./identifier.ts";
 import { rankDocuments, type SearchDocument, toolSearchText } from "./ranking.ts";
 import type { CodemodeTool } from "./types.ts";
@@ -122,6 +122,27 @@ export function codemodeSection(
 		lines.push(`- ${namespace.name}${summary ? `: ${summary}` : ""}`, ...declarations(groups.get(namespace.name)!));
 	}
 	return lines.join("\n");
+}
+
+/**
+ * What the tools the model is offered resolve to in scripts, in one line, for hosts whose tool declarations do not say
+ * it: ``In scripts, the tools you are offered resolve to text, except: `tools.bash()` to `{ output, exit_code }`.``
+ * Without it, models guess (a string, the page a direct call shows) and spend a script finding out. Tools that resolve
+ * to their text are left out, so a host with text tools only pays nothing; tools whose results look the same (the
+ * MCP tools of servers without output schemas) share one entry. `undefined` when every tool resolves to text.
+ */
+export function offeredToolsLine(tools: readonly Pick<CodemodeTool, "name" | "outputSchema">[]): string | undefined {
+	const callsByShape = new Map<string, string[]>();
+	for (const tool of tools) {
+		const shape = describeToolOutput(tool.name, tool.outputSchema);
+		if (shape === undefined) continue;
+		const calls = callsByShape.get(shape) ?? [];
+		if (calls.length === 0) callsByShape.set(shape, calls);
+		calls.push(`\`tools.${toCodemodeIdentifier(tool.name)}()\``);
+	}
+	if (callsByShape.size === 0) return undefined;
+	const entries = [...callsByShape].map(([shape, calls]) => `${calls.join(", ")} to ${shape}`);
+	return `In scripts, the tools you are offered resolve to text, except: ${entries.join("; ")}.`;
 }
 
 /**
