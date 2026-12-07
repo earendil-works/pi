@@ -64,7 +64,7 @@ async function turn(where: WorkspaceId, files: AgentsFilesId, switches: Partial<
 
 /**
  * What `principal` gets making AGENTS.md files in `workspace` through it, once the place offers a make: the new thing's
- * id, or `"refused"`.
+ * id, or `"refused <key>"` (the refusal's message key).
  */
 function makeAs(principal: P4Principal, workspace: WorkspaceId): Promise<string> {
 	return n.host.root(
@@ -74,8 +74,9 @@ function makeAs(principal: P4Principal, workspace: WorkspaceId): Promise<string>
 			return ref.makeThing!({ kind: AgentsFilesKind.name, name: "Mine", input: {} }, ctx).then(
 				({ thing }) => thing,
 				(error: unknown) => {
-					if (isChordError(error)) return "refused";
-					throw error;
+					if (!isChordError(error)) throw error;
+					const details = error.details as { readonly message?: { readonly key?: string } } | undefined;
+					return `refused ${details?.message?.key ?? ""}`;
 				},
 			);
 		},
@@ -112,7 +113,9 @@ describe("the AGENTS.md files kind", () => {
 	it("an Editor makes AGENTS.md files, agents only at Admin: a setup agent does", async () => {
 		const s1 = await n.workspace(ids.session("s1"));
 		const ann = await n.person("Ann", s1);
-		assert.notEqual(await makeAs(ann, s1), "refused", "an Editor makes AGENTS.md files");
+		assert.ok(!(await makeAs(ann, s1)).startsWith("refused"), "an Editor makes AGENTS.md files");
+		// A session's own agents are Editors of it: below the agents' Admin, refused naming it.
+		assert.equal(await makeAs(AGENT, s1), "refused makeNeedsAdmin", "own agents make AGENTS.md files only at Admin");
 		const entry = (await n.host.registry(ThingKinds, context)).value.get(AgentsFilesKind.name);
 		assert.deepEqual(
 			entry?.value.make,
@@ -121,7 +124,7 @@ describe("the AGENTS.md files kind", () => {
 		);
 		const s2 = await n.workspace(ids.session("s2"));
 		await n.role(n.pi, n.pi, { kind: "agent", session: ids.session("s2") }, "admin");
-		assert.notEqual(await makeAs({ kind: "worker", session: ids.session("s2") }, s2), "refused");
+		assert.ok(!(await makeAs({ kind: "worker", session: ids.session("s2") }, s2)).startsWith("refused"));
 	});
 
 	it("Pi has one, made by the prompt plugin, with every switch on", async () => {

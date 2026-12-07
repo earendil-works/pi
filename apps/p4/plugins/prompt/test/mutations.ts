@@ -160,7 +160,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "make: { atLeast: { people: editor, agents: admin } },\n\toverride: true,\n\tstate: SWITCHES,",
 		replace: "make: { atLeast: editor },\n\toverride: true,\n\tstate: SWITCHES,",
 		tests: FILES_SERVER,
-		fails: "made at people Editor, agents Admin",
+		fails: "own agents make AGENTS.md files only at Admin",
 	},
 	{
 		rule: "Pi has one AGENTS.md files thing",
