@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type EditorComponent, Text, type TUI } from "@earendil-works/pi-tui";
+import { type EditorComponent, Text, type TuiMainScreen } from "@earendil-works/pi-tui";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { VirtualTerminal } from "../../../../tui/test/virtual-terminal.ts";
 import { AgentSessionRuntime } from "../../../src/core/agent-session-runtime.ts";
@@ -24,7 +24,7 @@ import { createHarness, type Harness } from "../harness.ts";
 
 type ModeState = {
 	editor: EditorComponent;
-	ui: TUI;
+	ui: TuiMainScreen;
 	themeController: InteractiveThemeController;
 	registerSignalHandlers(): void;
 	ensurePngTranscoder(): void;
@@ -69,23 +69,36 @@ async function createMode(factories: ExtensionFactory[], getThemeSetting = () =>
 	const initial = await build();
 	const runtime = new AgentSessionRuntime(initial.session, initial.services, build);
 	const terminal = new VirtualTerminal(80, 24);
+	const firstFrame = Promise.withResolvers<string>();
+	const write = terminal.write;
+	let initialOutput: string | undefined = "";
+	vi.spyOn(terminal, "write").mockImplementation((data) => {
+		write.call(terminal, data);
+		if (initialOutput === undefined) return;
+		initialOutput += data;
+		// Synchronized output brackets a frame, including frames split across terminal writes.
+		const start = initialOutput.indexOf("\x1b[?2026h");
+		if (start === -1) return;
+		const end = initialOutput.indexOf("\x1b[?2026l", start);
+		if (end === -1) return;
+		firstFrame.resolve(initialOutput.slice(start, end + "\x1b[?2026l".length));
+		initialOutput = undefined;
+	});
 	const mode = new InteractiveMode(runtime, { terminal, tuiMode: "regular" });
 	// The private state is inspected only at the host boundary; initialization and binding run unchanged.
 	const state = mode as unknown as ModeState;
 	vi.spyOn(state, "registerSignalHandlers").mockImplementation(() => {});
 	vi.spyOn(state, "ensurePngTranscoder").mockImplementation(() => {});
 	vi.spyOn(state, "getChangelogForDisplay").mockReturnValue(undefined);
-	const frames: string[] = [];
 	vi.spyOn(state.themeController, "waitForTerminalColors").mockImplementation(async () => {
-		state.ui.renderNow();
-		frames.push((await terminal.flushAndGetViewport()).join("\n"));
+		await firstFrame.promise;
 	});
 	cleanups.push(async () => {
 		mode.stop();
 		await runtime.dispose();
 		for (const harness of harnesses) harness.cleanup();
 	});
-	return { mode, state, terminal, runtime, frames, harness: harnesses[0] };
+	return { mode, state, terminal, runtime, firstFrame: firstFrame.promise, harness: harnesses[0] };
 }
 
 // #12631: load-time editor/footer declarations must be installed before the first UI frame.
@@ -103,7 +116,7 @@ describe("extension editor and footer before first paint", () => {
 
 	it("paints registered components before session_start and keeps the editor responsive", async () => {
 		const started = vi.fn();
-		const { mode, state, terminal, frames } = await createMode([
+		const { mode, state, terminal, firstFrame } = await createMode([
 			(pi) => {
 				pi.registerEditor((tui, theme, keybindings) => new NamedEditor(tui, theme, keybindings));
 				pi.registerFooter(() => new Text("REGISTERED_FOOTER", 0, 0));
@@ -111,8 +124,8 @@ describe("extension editor and footer before first paint", () => {
 			},
 		]);
 		await mode.init();
-		expect(frames[0]).toContain("REGISTERED_EDITOR");
-		expect(frames[0]).toContain("REGISTERED_FOOTER");
+		expect(await firstFrame).toContain("REGISTERED_EDITOR");
+		expect(await firstFrame).toContain("REGISTERED_FOOTER");
 		expect(started).toHaveBeenCalledOnce();
 		terminal.sendInput("hello");
 		expect(state.editor.getText()).toBe("hello");
@@ -139,7 +152,7 @@ describe("extension editor and footer before first paint", () => {
 	});
 
 	it("keeps runtime-only replacement behavior available", async () => {
-		const { mode, frames, terminal } = await createMode([
+		const { mode, firstFrame, terminal } = await createMode([
 			(pi) => {
 				pi.on("session_start", (_event, ctx) => {
 					ctx.ui.setEditorComponent((tui, theme, keys) => new NamedEditor(tui, theme, keys));
@@ -148,8 +161,8 @@ describe("extension editor and footer before first paint", () => {
 			},
 		]);
 		await mode.init();
-		expect(frames[0]).not.toContain("REGISTERED_EDITOR");
-		expect(frames[0]).not.toContain("RUNTIME_FOOTER");
+		expect(await firstFrame).not.toContain("REGISTERED_EDITOR");
+		expect(await firstFrame).not.toContain("RUNTIME_FOOTER");
 		const finalFrame = (await terminal.flushAndGetViewport()).join("\n");
 		expect(finalFrame).toContain("REGISTERED_EDITOR");
 		expect(finalFrame).toContain("RUNTIME_FOOTER");
@@ -157,7 +170,7 @@ describe("extension editor and footer before first paint", () => {
 
 	it("uses the first extension's last declaration", async () => {
 		const unused = vi.fn(() => new Text("UNUSED"));
-		const { mode, frames } = await createMode([
+		const { mode, firstFrame } = await createMode([
 			(pi) => {
 				pi.registerFooter(unused);
 				pi.registerFooter(() => new Text("FIRST_FOOTER", 0, 0));
@@ -171,8 +184,8 @@ describe("extension editor and footer before first paint", () => {
 			},
 		]);
 		await mode.init();
-		expect(frames[0]).toContain("FIRST_FOOTER");
-		expect(frames[0]).toContain("REGISTERED_EDITOR");
+		expect(await firstFrame).toContain("FIRST_FOOTER");
+		expect(await firstFrame).toContain("REGISTERED_EDITOR");
 		expect(unused).not.toHaveBeenCalled();
 	});
 
@@ -189,7 +202,7 @@ describe("extension editor and footer before first paint", () => {
 		]);
 		await mode.init();
 		state.ui.renderNow();
-		const output = terminal.getViewport().join("\n");
+		const output = (await terminal.flushAndGetViewport()).join("\n");
 		expect(output).toContain("editor failed");
 		expect(output).toContain("footer failed");
 		expect(output).not.toContain("REGISTERED_EDITOR");
@@ -259,31 +272,54 @@ describe("extension editor and footer before first paint", () => {
 		expect((await terminal.flushAndGetViewport()).join("\n")).toContain("REGISTERED_EDITOR");
 	});
 
+	// #12631: a runtime editor override must not take input focus from an in-flight reload.
 	it("keeps reload blocker even when session_start replaces editor", async () => {
-		const blocker = Promise.withResolvers();
-		const replacementDone = Promise.withResolvers();
+		const blocker = Promise.withResolvers<void>();
+		const replacementDone = Promise.withResolvers<void>();
 		const { mode, state, terminal } = await createMode([
 			(pi) => {
 				pi.registerEditor((tui, theme, keys) => new NamedEditor(tui, theme, keys));
-				pi.on("session_start", async (ev, ctx) => {
-					if (ev.reason !== "reload") return;
-					ctx.ui.setEditorComponent((t, th, k) => new NamedEditor(t, th, k));
-					replacementDone.resolve(void 0);
-					try {
-						await blocker.promise;
-					} finally {
-					}
+				pi.on("session_start", async (event, ctx) => {
+					if (event.reason !== "reload") return;
+					ctx.ui.setEditorComponent((tui, theme, keys) => {
+						const editor = new NamedEditor(tui, theme, keys);
+						editor.label = "OVERRIDDEN_EDITOR";
+						return editor;
+					});
+					replacementDone.resolve();
+					await blocker.promise;
 				});
 			},
 		]);
 		await mode.init();
 		const reloadDone = state.handleReloadCommand();
-		await replacementDone.promise;
-		await vi.waitFor(() => expect(terminal.getViewport().join("\n")).toContain("Reloading"));
-		blocker.resolve(void 0);
-		await reloadDone;
+		try {
+			await Promise.race([
+				replacementDone.promise,
+				reloadDone.then(() => {
+					throw new Error("Reload completed without replacing the editor");
+				}),
+			]);
+			expect(state.ui.getFocusedComponent()?.render(terminal.columns).join("\n")).toContain("Reloading");
+			state.ui.renderNow();
+			const duringReload = (await terminal.flushAndGetViewport()).join("\n");
+			expect(duringReload).toContain("Reloading");
+			expect(duringReload).not.toContain("REGISTERED_EDITOR");
+			expect(duringReload).not.toContain("OVERRIDDEN_EDITOR");
+			terminal.sendInput("blocked input");
+			expect(state.editor.getText()).toBe("");
+		} finally {
+			blocker.resolve();
+			await reloadDone;
+		}
 		state.ui.renderNow();
-		expect((await terminal.flushAndGetViewport()).join("\n")).toContain("REGISTERED_EDITOR");
+		const afterReload = (await terminal.flushAndGetViewport()).join("\n");
+		expect(afterReload).toContain("OVERRIDDEN_EDITOR");
+		expect(afterReload).not.toContain("REGISTERED_EDITOR");
+		expect(afterReload).not.toContain("Reloading");
+		expect(state.ui.getFocusedComponent()).toBe(state.editor);
+		terminal.sendInput("after reload");
+		expect(state.editor.getText()).toBe("after reload");
 	});
 
 	it("constructs reloaded components with the refreshed theme", async () => {
