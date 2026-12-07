@@ -1,59 +1,20 @@
-// The coding tools' page side (`switches.tsx`) in a browser on the real store, at the phone's and the desktop's widths,
-// light and dark. The Settings part: Pi's seeded coding tools opened at Team (they have no view: their Settings face
-// shows the part) show one switch per tool, all on; the owner (Admin from above) can switch them, an Editor or a guest
-// of Team sees them read only (Participant or Viewer on a thing from above); a switch flipped by an Editor of Pi
+// The coding tools' page side (`switches.tsx`) in a browser on the real store, at the phone's and the desktop's widths
+// (every page person and colour scheme: `web-matrix.test.ts`). The Settings part: a switch flipped by an Editor of Pi
 // switches the tool at once; shown read-only (`readOnly`, a level's screen showing a thing from above) even the owner
-// can't switch. The make form (Override here at Team, of Pi's with bash off): it starts from Pi's switches,
-// bash off, the rest on; write switched off too, Make: the thing made has both off; made from "+ New", bash switched
-// off in its form. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// can't switch. The make form (Override here at Team, of Pi's with bash off): it starts from Pi's switches, bash off,
+// the rest on; write switched off too, Make: the thing made has both off; made from "+ New", bash switched off in its
+// form. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type ThingId, until } from "@earendil-works/p4/v1";
-import { OneThing } from "@earendil-works/p4/v1/server";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
-import { within } from "../../../test/until.ts";
-import { onEveryPage, type PageWorld, pageWorld, recordAttribute } from "../../things/test/page-world.ts";
-import { CODING_TOOLS, type CodingTool, type CodingToolsId, CodingToolsKind } from "../contract.ts";
+import { pageWorld, recordAttribute } from "../../things/test/page-world.ts";
+import { CodingToolsKind } from "../contract.ts";
 import { CodingToolsStore } from "../server.ts";
-
-/** Pi's seeded coding tools in `w`'s store, once made. */
-async function seeded(w: PageWorld): Promise<CodingToolsId> {
-	const one = await w.page.server.host.get(OneThing, { kind: CodingToolsKind.name }, context);
-	const thing = await until(one.thing, (id) => id !== "", within("the seeded coding tools", context));
-	return ids.thing(thing, CodingToolsKind);
-}
-
-/** Coding tools `thing`'s switched-off tools as stored now. */
-async function stored(w: PageWorld, thing: ThingId): Promise<readonly CodingTool[] | undefined> {
-	const store = await w.page.server.host.get(CodingToolsStore, {}, context);
-	return (await store.disabled.ofCodingTools.page({ codingTools: ids.thing(thing, CodingToolsKind) }, 1, context))
-		.items[0];
-}
-
-/**
- * Waits until the switches show, then asserts every one but those in `off` is on, and each switchable or read only as
- * `editable` says (a part's first drawing has its mode: the reference it draws is held).
- */
-async function switchesShown(w: PageWorld, editable: boolean, off: readonly CodingTool[] = []): Promise<void> {
-	await w.page.browser.wait(`document.querySelectorAll("[data-tools-switch]").length === ${CODING_TOOLS.length}`);
-	const shown = await w.page.browser.evaluate(
-		`[...document.querySelectorAll("[data-tools-switch]")].map((s) => [s.getAttribute("data-tools-switch"), s.hasAttribute("data-checked"), s.hasAttribute("data-disabled")])`,
-	);
-	assert.deepEqual(
-		shown,
-		CODING_TOOLS.map((tool) => [tool, !off.includes(tool), !editable]),
-		`${editable ? "switchable" : "read only"}, off: ${off.join(", ") || "none"}`,
-	);
-}
+import { seeded, stored, switchesShown } from "./tools-page.ts";
 
 describe("the coding tools' page side", { skip: BROWSER_SKIP }, () => {
-	onEveryPage("coding-tools-settings", async (w, role) => {
-		await w.probe("settings-thing", { t: await seeded(w) });
-		// Pi's from above: the owner is Admin there; Team's Editor is at most Participant on it, its guest a Viewer.
-		await switchesShown(w, role === "owner");
-	});
-
 	for (const viewport of [DESKTOP, PHONE]) {
 		const look = viewport.phone ? "phone" : "desktop";
 
