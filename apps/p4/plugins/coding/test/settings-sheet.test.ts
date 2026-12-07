@@ -218,7 +218,10 @@ describe("the settings sheet in the app", { skip: BROWSER_SKIP }, () => {
 					return items.filter((row) => row.kind === CodingToolsKind.name).map((row) => row.thing);
 				});
 				assert.equal(made.length, 1);
-				// Use the one above again: a confirm, then Pi's applies again.
+				// Use the one above again: a confirm, then Pi's applies again. Clicked once the section has settled: the one
+				// here's part, drawn once it loads, moves the button down.
+				await browser.wait(shows(`${section} [data-coding-override-from='here'] [data-tools-switch='bash']`));
+				await browser.settled(section);
 				await browser.click(`${section} [data-coding-section-action='use-above']`);
 				await browser.wait(shows("[data-coding-confirm-yes]"));
 				await browser.click("[data-coding-confirm-yes]");
