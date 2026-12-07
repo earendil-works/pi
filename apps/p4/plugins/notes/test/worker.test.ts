@@ -1,12 +1,12 @@
-// The notes kind's harness part (target §6, §24), as the worker facet contributes it to
-// `p4.things.harness-parts`, given the notebooks an agent holds (real references, held as the session's
-// worker on a server with the things plugin, `kindServer`): `p4__notes__notes__list` while it holds one, `p4__notes__notes__read` while one
-// gives Read (Write includes it, so a ✕ on Read alone takes nothing), `p4__notes__notes__write` while one gives Write, in the
-// namespace `p4__notes__notes`; `p4__notes__notes__list` names each notebook with its id and whether the agent may read and write it;
-// `p4__notes__notes__read` answers a page in the notebook's order, saying it, and asks to start over when the order changed since
-// its cursor; it reads now, so the agent's own reference keeps its pages; `p4__notes__notes__write` adds, edits, removes and sets
-// the order, refused where Write is not given (also when taken back after the tools were offered) and for an id that is
-// no notebook of the agent's.
+// The notes kind's harness part (target §6, §24), as the worker facet contributes it to `p4.things.harness-parts`,
+// given the notebooks an agent holds (real references, held as the session's worker on a server with the things
+// plugin, `kindServer`): `p4__notes__notes__list` while it holds one, `p4__notes__notes__read` while one gives Read
+// (Write includes it, so a ✕ on Read alone takes nothing), `p4__notes__notes__write` while one gives Write, in the
+// namespace `p4__notes__notes`; `p4__notes__notes__list` names each notebook with its id and whether the agent may
+// read and write it; `p4__notes__notes__read` answers a page in the notebook's order, saying it, and asks to start
+// over when the order changed since its cursor; it reads now, so the agent's own reference keeps its pages;
+// `p4__notes__notes__write` adds, edits, removes and sets the order, refused where Write is not given (also when
+// taken back after the tools were offered) and for an id that is no notebook of the agent's.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";

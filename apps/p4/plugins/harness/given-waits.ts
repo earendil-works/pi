@@ -1,15 +1,13 @@
 // The waits behind `SessionObjects.given` (target §6, "The session's objects"): a tool that made a thing of a shaping
 // kind (Override here of coding tools) waits until the harness has given the kind's part a list holding it and that
 // give's extension is the one installed (the agent's next request has it), answered from the installed give itself:
-// `"last"` (the nearest: in effect) or `"not-last"` (a nearer one comes after it). The harness's own state, so a reload
-// of the kind's plugin meanwhile changes nothing for a waiter: it takes the successor part's give the same way. Bounded:
-// `"not-given"` once the bound passes, the holding is withdrawn, the harness closes, or the waiter's context ends.
+// `"last"` (the nearest: in effect) or `"not-last"` (a nearer one comes after it); a give whose part threw is none.
+// The harness's own state, so a reload of the kind's plugin meanwhile changes nothing for a waiter: it takes the
+// successor part's give the same way. Bounded: `"not-given"` once the bound passes, the holding is withdrawn, the
+// harness closes, or the waiter's context ends (also before it waited).
 
 import type { Context, ThingId } from "@earendil-works/p4/v1";
-import type { HeldThing } from "@earendil-works/p4/v1/worker";
-
-/** Where a thing is in its kind's installed give, or that it was not given in time. */
-export type GivenAnswer = "last" | "not-last" | "not-given";
+import type { GivenAnswer, HeldThing } from "@earendil-works/p4/v1/worker";
 
 /** The things of `kind`'s give whose extension is installed now; `undefined`: none is. */
 export type InstalledGive = (kind: string) => readonly HeldThing[] | undefined;
@@ -29,10 +27,11 @@ export class GivenWaits {
 
 	/** Answers once `kind`'s installed give (`installed`) holds `thing`, or `"not-given"` (see the file's head). */
 	wait(kind: string, thing: ThingId, installed: InstalledGive, context: Context): Promise<GivenAnswer> {
-		const now = answerOf(installed(kind), thing);
 		const signal = context.abortSignal;
-		if (now !== undefined) return Promise.resolve(now);
+		// A caller that ended gets no answer from a give, also one installed already.
 		if (signal?.aborted === true) return Promise.resolve("not-given");
+		const now = answerOf(installed(kind), thing);
+		if (now !== undefined) return Promise.resolve(now);
 		const { promise, resolve } = Promise.withResolvers<GivenAnswer>();
 		const ended = (): void => waiter.answer("not-given");
 		const timer = setTimeout(ended, this.#boundMs);

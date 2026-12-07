@@ -1,5 +1,5 @@
-// The tally kind's harness part, given real references held as the session's agent: acme__tally__tally__list always, acme__tally__tally__add only
-// with Count, refused when Count is taken back after the offer.
+// The tally kind's harness part, given real references held as the session's agent: acme__tally__tally__list always,
+// acme__tally__tally__add only with Count, refused when Count is taken back after the offer.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";

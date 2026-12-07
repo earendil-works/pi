@@ -50,6 +50,7 @@ import {
 import { GivenWaits } from "./given-waits.ts";
 import { installedTool } from "./installed-tool.ts";
 import { Installs, type Own } from "./installs.ts";
+import { pairLive } from "./pair.ts";
 import { type ToolNaming, toolNameRefusal, verbRefusal } from "./tool-names.ts";
 import { Completion } from "./waits.ts";
 
@@ -97,12 +98,17 @@ export type AgentPartsOptions = {
 	readonly readyMs: number;
 };
 
-/** What one slot gives now, and what it was given from (its held things, its part, its kind's tools, the objects). */
+/**
+ * What one slot gives now, and what it was given from: its held things, its part and the objects (its identity), and
+ * the kind's tools' declaration its extension was last built with.
+ */
 type Given = {
 	readonly things: readonly HeldThing[];
 	readonly part: KindPart | undefined;
-	readonly entry: KindToolsEntry | undefined;
 	readonly objects: SessionObjects;
+	entry: KindToolsEntry | undefined;
+	/** The part's tools, their names checked once for the give (those failing left out). */
+	partTools: readonly HarnessTool[];
 	/** What the part answered; nothing (`{}`) when there is none, or it or its `again` threw. Set once given. */
 	result: HarnessPart;
 	/** Whether its part or `again` threw. */
@@ -364,9 +370,14 @@ export class AgentParts {
 		this.#waits.end();
 	}
 
-	/** Applies until the parts were given what they are to be given and no slot asks again. */
+	/**
+	 * Applies until the parts were given what they are to be given and no slot asks again. A holding whose pair is no
+	 * longer live (the harness hears of it a moment later) is withdrawn first: no part is called through `again`, and no
+	 * effect started, with a pair that isn't live.
+	 */
 	#settle(): void {
 		if (this.#applying || this.#closed) return;
+		if (this.#inputs !== undefined && !pairLive(this.#inputs.holding)) this.#inputs = undefined;
 		this.#applying = true;
 		try {
 			while (this.#inputs !== this.#applied || this.#stale.size > 0) this.#applyOnce();
@@ -398,7 +409,6 @@ export class AgentParts {
 				old !== undefined &&
 				old.things === want.things &&
 				old.part === want.part &&
-				old.entry === want.entry &&
 				old.objects === objects &&
 				stale.get(kind) !== old;
 			// `objects` is set whenever something is wanted (a holding is applied).
@@ -407,7 +417,10 @@ export class AgentParts {
 		// Built once every slot was given: an interface's namespace takes its owner's part's description, so a kept give
 		// may get a new extension.
 		const rebuilt = new Set<string>();
-		for (const [kind, given] of next) if (this.#extend(kind, given, wanted.get(kind)!, next)) rebuilt.add(kind);
+		for (const [kind, given] of next) {
+			const fresh = before.get(kind) !== given;
+			if (this.#extend(kind, given, wanted.get(kind)!, next, fresh)) rebuilt.add(kind);
+		}
 		const changes = new Map<string, Extension | undefined>();
 		for (const [kind, given] of before) {
 			if (next.get(kind) === given) continue;
@@ -439,17 +452,25 @@ export class AgentParts {
 		const made: SessionObjects = {
 			here,
 			agent,
-			given: (Kind, thing, context) => this.#waits.wait(Kind.name, thing, this.#installedGive, context),
+			// Closed or withdrawn, nothing is given (a caller that kept these objects gets no stale answer).
+			given: (Kind, thing, context) =>
+				this.#closed || this.#inputs === undefined
+					? Promise.resolve("not-given")
+					: this.#waits.wait(Kind.name, thing, this.#installedGive, context),
 		};
 		this.#objects = made;
 		return made;
 	}
 
-	/** The things of `kind`'s give whose extension is installed now (`undefined`: none is). */
+	/**
+	 * The things of `kind`'s give whose part gave (it has one and it didn't throw) and whose extension is installed now
+	 * (`undefined`: none is): an acting kind's tools installed alone certify no shaping give.
+	 */
 	readonly #installedGive = (kind: string): readonly HeldThing[] | undefined => {
 		const given = this.#given.get(kind);
-		const installed = this.#installs.installed("kind", kind);
-		return given?.extension !== undefined && installed === given.extension ? given.things : undefined;
+		if (given === undefined || given.part === undefined || given.failed || given.extension === undefined)
+			return undefined;
+		return this.#installs.installed("kind", kind) === given.extension ? given.things : undefined;
 	};
 
 	/**
@@ -457,12 +478,13 @@ export class AgentParts {
 	 * (kept when nothing it is built from changed). A new task waits for the part's effect, which starts once the
 	 * extension is installed. A part or `again` that throws gives that slot nothing of its part, reported.
 	 */
-	#give(kind: string, { part, things, entry }: Wanted, objects: SessionObjects, old: Given | undefined): Given {
+	#give(kind: string, { part, things, name }: Wanted, objects: SessionObjects, old: Given | undefined): Given {
 		const given: Given = {
 			things,
 			part,
-			entry,
 			objects,
+			entry: old?.entry,
+			partTools: NO_TOOLS,
 			result: NO_RESULT,
 			failed: false,
 			tasks: undefined,
@@ -485,6 +507,7 @@ export class AgentParts {
 			return given;
 		}
 		const { result } = given;
+		given.partTools = this.#named(kind, result.tools ?? NO_TOOLS, { kind: "under", name });
 		const effect = this.#running.get(kind);
 		const fresh = effect?.part !== part || effect.objects !== objects;
 		const waits = result.effect !== undefined && (fresh || !effect.ran);
@@ -497,43 +520,60 @@ export class AgentParts {
 	/**
 	 * Builds `given`'s extension (and its `full` one while an effect holds tasks back), keeping the object it has when
 	 * nothing it is built from changed: its namespace, its part's tools then its kind's, its hooks (the part's only while
-	 * a thing of the kind is held: target §12; the kind's tools' always), its tasks and sections. A slot whose part threw
-	 * and that has no tools of its kind keeps nothing. Whether its extension changed.
+	 * a thing of the kind is held: target §12; the kind's tools' always), its tasks and sections. A kept give (`fresh`
+	 * false) is built again only when its kind's tools' declaration changed, and an interface slot's namespace looked at
+	 * again (its owner's part or the owners may have changed); nothing else of it changes. A slot whose part threw and
+	 * that has no tools of its kind keeps nothing. Whether its extension changed.
 	 */
-	#extend(kind: string, given: Given, wanted: Wanted, next: ReadonlyMap<string, Given>): boolean {
+	#extend(kind: string, given: Given, wanted: Wanted, next: ReadonlyMap<string, Given>, fresh: boolean): boolean {
 		const before = given.extension;
-		if (given.failed && given.entry === undefined) {
+		const { entry } = wanted;
+		const declared = given.entry !== entry;
+		given.entry = entry;
+		if (!fresh && !declared && wanted.slot.kind === "kind") return false;
+		if (given.failed && entry === undefined) {
 			given.extension = undefined;
 			given.built = undefined;
 			given.full = undefined;
 			return before !== undefined;
 		}
-		const { result, entry, things } = given;
-		// The kind's tools' declaration names its namespace; else its part, or its interface's owner's part.
-		const source = entry ?? namespaceSource(wanted, given, next);
-		const description = source?.description;
-		const instructions = source?.instructions;
-		const namespace =
-			description === undefined
-				? undefined
-				: { name: agentKind(wanted.name), description, ...(instructions === undefined ? {} : { instructions }) };
-		const partTools = this.#named(kind, result.tools ?? NO_TOOLS, partNaming(wanted.name));
-		const kindTools = entry === undefined ? NO_TOOLS : this.#kindToolsOf(kind, entry, given.objects);
-		const tools = kindTools.length === 0 ? partTools : [...partTools, ...kindTools];
-		const partHooks = things.length > 0 ? result.hooks : undefined;
-		const hooks = entry?.hooks === undefined ? partHooks : [...(partHooks ?? []), ...entry.hooks];
-		if (namespace === undefined && tools.some((tool) => tool.direct !== true))
-			this.#report(kind, "namespace", new Error("tools behind code mode with no namespace (no description)"));
-		const built: Built = { namespace, tools, hooks, tasks: given.tasks, result };
+		const namespace = namespaceOf(wanted, given, next);
+		const built: Built =
+			!fresh && !declared && given.built !== undefined
+				? { ...given.built, namespace }
+				: this.#built(kind, given, entry, namespace, wanted);
 		const kept = given.extension !== undefined && given.built !== undefined && sameBuilt(given.built, built);
 		if (!kept) {
 			given.built = built;
 			given.extension = extensionOf(kind, built, given.tasks);
 		}
 		// While the effect holds new tasks back, the extension with every task, installed once it ran.
-		if (given.tasks === result.tasks) given.full = undefined;
-		else if (!kept || given.full === undefined) given.full = extensionOf(kind, built, result.tasks);
+		if (given.tasks === given.result.tasks) given.full = undefined;
+		else if (!kept || given.full === undefined) given.full = extensionOf(kind, built, given.result.tasks);
 		return given.extension !== before;
+	}
+
+	/**
+	 * What `given`'s extension is built from: `namespace`, its part's checked tools then its kind's (`entry`'s, built once
+	 * per declaration and objects), its hooks; a slot with tools behind code mode and no namespace is reported, once its
+	 * namespace's source is known (a kind's slot, or an interface slot whose owner is).
+	 */
+	#built(
+		kind: string,
+		given: Given,
+		entry: KindToolsEntry | undefined,
+		namespace: Extension["namespace"],
+		wanted: Wanted,
+	): Built {
+		const { result, things, partTools } = given;
+		const kindTools = entry === undefined ? NO_TOOLS : this.#kindToolsOf(kind, entry, given.objects);
+		const tools = kindTools.length === 0 ? partTools : [...partTools, ...kindTools];
+		const partHooks = things.length > 0 ? result.hooks : undefined;
+		const hooks = entry?.hooks === undefined ? partHooks : [...(partHooks ?? []), ...entry.hooks];
+		const settled = wanted.slot.kind === "kind" || wanted.slot.owner !== undefined;
+		if (settled && namespace === undefined && tools.some((tool) => tool.direct !== true))
+			this.#report(kind, "namespace", new Error("tools behind code mode with no namespace (no description)"));
+		return { namespace, tools, hooks, tasks: given.tasks, result };
 	}
 
 	/**
@@ -546,7 +586,7 @@ export class AgentParts {
 		let tools: readonly HarnessTool[] = NO_TOOLS;
 		try {
 			const verbs = entry.tools(objects).filter((tool) => {
-				const refusal = verbRefusal(tool.name);
+				const refusal = verbRefusal(kind, tool.name);
 				if (refusal !== undefined) this.#report(kind, `tool:${tool.name}`, new Error(refusal));
 				return refusal === undefined;
 			});
@@ -589,6 +629,8 @@ export class AgentParts {
 		for (const given of this.#starting) {
 			const kind = given.extension?.name;
 			if (kind === undefined || this.#installs.installed("kind", kind) !== given.extension) continue;
+			// No effect starts with a pair that isn't live: the give is withdrawn at the next settle.
+			if (!pairLive(given.objects)) continue;
 			this.#starting.delete(given);
 			// `#give` only marks a give whose part has an effect.
 			this.#run(kind, given, given.result.effect!);
@@ -630,8 +672,9 @@ export class AgentParts {
 				},
 				(error: unknown) => {
 					if (this.#running.get(kind) !== effect) return;
-					// Its new tasks stay out until the part's next call runs the effect again.
+					// Its new tasks stay out until the part's next call runs the effect again; what it held goes with it.
 					this.#running.delete(kind);
+					effect.cancel();
 					this.#report(kind, "effect", error);
 				},
 			)
@@ -771,21 +814,22 @@ function wantedOf({ holding, tables }: Inputs): Map<string, Wanted> {
 }
 
 /**
- * Where a slot's namespace takes its description from when no kind tools declare one: its own part's answer (a kind's
- * slot), or its interface's owner plugin's part's (an interface slot; none while the owner is unknown or gives none).
+ * A slot's namespace, named after its kind's (or interface's) agent form: its description and instructions from its
+ * kind's tools' declaration, else its own part's answer (a kind's slot), or its interface's owner plugin's part's (an
+ * interface slot; none while the owner is unknown or gives none). No description, no namespace.
  */
-function namespaceSource(
-	{ slot }: Wanted,
+function namespaceOf(
+	{ slot, entry, name }: Wanted,
 	given: Given,
 	next: ReadonlyMap<string, Given>,
-): Pick<HarnessPart, "description" | "instructions"> | undefined {
-	if (slot.kind === "kind") return given.result;
-	return slot.owner === undefined ? undefined : next.get(slot.owner)?.result;
-}
-
-/** How a part's tools behind code mode must be named: under the agent form of `name` (its kind's or interface's). */
-function partNaming(name: string): ToolNaming {
-	return { kind: "under", name };
+): Extension["namespace"] {
+	const source: Pick<HarnessPart, "description" | "instructions"> | undefined =
+		entry ??
+		(slot.kind === "kind" ? given.result : slot.owner === undefined ? undefined : next.get(slot.owner)?.result);
+	const description = source?.description;
+	if (description === undefined) return undefined;
+	const instructions = source?.instructions;
+	return { name: agentKind(name), description, ...(instructions === undefined ? {} : { instructions }) };
 }
 
 /**
@@ -816,6 +860,7 @@ function sameBuilt(a: Built, b: Built): boolean {
 		samePrompt(a.result.prompt, b.result.prompt)
 	);
 }
+
 /** A part's prompt sections as a list (it may give one section or several). */
 function sectionsOf(prompt: HarnessPart["prompt"]): readonly PromptSection[] | undefined {
 	return prompt === undefined || isList(prompt) ? prompt : [prompt];

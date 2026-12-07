@@ -120,7 +120,9 @@ function holding(kinds: number): Holding {
 		},
 		context,
 	);
-	const pair = { here: {}, agent: {} } as Pick<Held, "here" | "agent">;
+	// Live references as the harness reads them (their state), standing in for a session's objects.
+	const LIVE = { value: { kind: "live" } };
+	const pair = { here: { state: LIVE }, agent: { state: LIVE } } as Pick<Held, "here" | "agent">;
 	const table = new Map(
 		Array.from({ length: kinds }, (_, i): [string, TableItem<ThingHarness>] => {
 			const kind = benchPlugin.id(`k${i}`);

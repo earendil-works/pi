@@ -316,16 +316,35 @@ class Holdings {
 		this.#follow(ref);
 	}
 
-	/** Publishes again at each state change of `ref`, one of the pair, while it is the one held. */
+	/** Publishes again at each state change of `ref`, one of the pair (a publication needs both live). */
 	#follow(ref: Reference<typeof Workspace> | Reference<typeof AgentKind.contract>): void {
+		this.#watch(ref, "the session's objects", () => this.#publish());
+	}
+
+	/**
+	 * Tells `seen` of `ref`'s state now and at each change, its watch's end included (a released reference ends its
+	 * watch rather than sending a value), until the holding ends; a failure to watch is reported as `what`'s.
+	 */
+	#watch(ref: Pick<HeldThing["ref"], "state">, what: string, seen: (state: RefState) => void): void {
+		const ended = () => this.#context.abortSignal?.aborted === true;
 		ref.state.watch(this.#context).then(
 			(watch) => {
-				this.#publish();
-				watch.start(async () => this.#publish());
+				if (ended()) return void watch.stop();
+				void watch.closed.then(() => {
+					if (!ended()) seen(ref.state.value);
+				});
+				seen(watch.value);
+				try {
+					watch.start(async (call) => {
+						if (call.kind === "value") seen(call.value);
+					});
+				} catch {
+					// The watch ended already (the reference released while it attached): `closed` told it.
+				}
 			},
+			// Only the holding's end aborts it (its context); anything else is a failure to see.
 			(error: unknown) => {
-				if (this.#context.abortSignal?.aborted !== true)
-					reportError("sessions: the session's objects", error, this.#context);
+				if (!ended()) reportError(`sessions: ${what}`, error, this.#context);
 			},
 		);
 	}
@@ -364,20 +383,7 @@ class Holdings {
 		};
 		const id = `${given.thing}@${key}`;
 		// The watch ends with the reference. Its first value too: a thing another holder here has live is live at once.
-		ref.state.watch(this.#context).then(
-			(watch) => {
-				this.#seen(id, ref, watch.value);
-				watch.start(async (call) => {
-					if (call.kind === "value") this.#seen(id, ref, call.value);
-				});
-			},
-			// Only the holding's end aborts it (its context); anything else is a failure to see.
-			(error: unknown) => {
-				if (this.#context.abortSignal?.aborted !== true) {
-					reportError(`sessions: ${given.thing}'s state`, error, this.#context);
-				}
-			},
-		);
+		this.#watch(ref, `${given.thing}'s state`, (state) => this.#seen(id, ref, state));
 		return entry;
 	}
 

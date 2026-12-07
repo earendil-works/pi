@@ -1,12 +1,12 @@
-// The end-to-end walk (ERNDL-1250 test 18, moved here from ERNDL-1252): a real p4 server with the built-in plugins and
-// the walk's test plugin (a model provider kind whose part gives a faux provider scripted with the notes
-// tools' turn); a session made in a workspace with a notebook and the provider there; a send to its agent starts its worker
-// (the route's real paths: `SessionAccess`, the session's own agent thing), the model runs the script through code mode
-// on the notes plugin's real part, as the session's agent: Groceries gets Eggs, written by the session's agent party.
-// The session's agents are made Viewers of their session while the script waits between its two writes: the holding republishes
-// the notebook read-only and the notes part offers no write, so the next request's tools have no `p4__notes__notes__write` and the
-// script, holding the old tool list, is refused at its second write's call (the first note kept, the script failing
-// there), and the run still answers.
+// The end-to-end walk (ERNDL-1250 test 18, moved here from ERNDL-1252): a real p4 server with the built-in plugins
+// and the walk's test plugin (a model provider kind whose part gives a faux provider scripted with the notes tools'
+// turn); a session made in a workspace with a notebook and the provider there; a send to its agent starts its worker
+// (the route's real paths: `SessionAccess`, the session's own agent thing), the model runs the script through code
+// mode on the notes plugin's real part, as the session's agent: Groceries gets Eggs, written by the session's agent
+// party. The session's agents are made Viewers of their session while the script waits between its two writes: the
+// holding republishes the notebook read-only and the notes part offers no write, so the next request's tools have no
+// `p4__notes__notes__write` and the script, holding the old tool list, is refused at its second write's call (the
+// first note kept, the script failing there), and the run still answers.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -89,9 +89,9 @@ describe("the end-to-end walk", () => {
 			await gate.open(ctx);
 			const { status, tool } = await sent;
 			assert.equal(status, "done");
-			// The holding republishes the notebook as read-only: the notes part offers no write any more, so the next turn's
-			// tools have no `p4__notes__notes__write`, and the script holding the old tool list is refused at its second write's call
-			// (its first stays done).
+			// The holding republishes the notebook as read-only: the notes part offers no write any more, so the next
+			// turn's tools have no `p4__notes__notes__write`, and the script holding the old tool list is refused at its
+			// second write's call (its first stays done).
 			assert.deepEqual(
 				[before, await walk.notesTools(ctx)],
 				[

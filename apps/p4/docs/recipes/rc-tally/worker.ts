@@ -102,7 +102,7 @@ export const BigCount = defineSignal({
 	schema: obj({ allow: bool() }),
 });
 
-/** The gate, made once: a `acme__tally__tally__add` of more than 100 waits for a yes, asked again on every wake. */
+/** The gate, made once: an `acme__tally__tally__add` of more than 100 waits for a yes, asked again on every wake. */
 const BIG_COUNTS = [
 	hook(ToolTask, {
 		beforeTool: async (call, api, context) => {

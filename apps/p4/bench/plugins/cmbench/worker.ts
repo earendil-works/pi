@@ -225,7 +225,10 @@ export default defineFacet((host, facet) => {
 
 /**
  * The session's objects, held as its worker for `context`'s life once both are live (the harness gives parts nothing
- * without them): its `Workspace` and its agent thing (the agent kind's thing living in the session).
+ * without them): its `Workspace` and its agent thing, the agent kind's thing living in the session (the row the
+ * sessions plugin's holding takes from `AgentThings` at depth 0, which no `/v1` entry serves a plugin). The same as
+ * `hbench`'s: each bench plugin is copied alone into a server's user root (`support/fleet.ts`), so it can't import a
+ * file beside it.
  */
 async function sessionPair(runtime: WorkerRuntime, context: Context): Promise<Pick<Holding, "here" | "agent">> {
 	const { host, session } = runtime;

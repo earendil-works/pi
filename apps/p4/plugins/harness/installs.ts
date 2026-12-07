@@ -35,6 +35,8 @@ type Entry = {
 	owned: ReadonlySet<string>;
 	/** The tool names it is installed without (another extension owns them). */
 	withheld: ReadonlySet<string>;
+	/** Its place among the entries in the order they were first wanted: a freed tool name goes to the earliest. */
+	readonly seq: number;
 };
 
 /** No tool names. */
@@ -60,6 +62,8 @@ export class Installs {
 	readonly #tools = new Map<string, Entry>();
 	/** The installed entries without some of their tools (`withheld`). */
 	readonly #short = new Set<Entry>();
+	/** The next entry's `seq`. */
+	#seq = 0;
 
 	/**
 	 * The installs of `registry`, `own` being the harness's own extensions (installed by `change("own", ...)`), its
@@ -104,22 +108,27 @@ export class Installs {
 					refused: undefined,
 					owned: NO_NAMES,
 					withheld: NO_NAMES,
+					seq: this.#seq++,
 				};
 				entries.set(name, arrival);
 				arrivals.push(arrival);
 			} else if (entry.extension !== extension) {
 				entry.extension = extension;
+				// The tool names it no longer brings are free before anything arrives.
+				const brings = new Set(extension.tools?.map((tool) => tool.name));
+				this.#ownTools(entry, new Set([...entry.owned].filter((tool) => brings.has(tool))), entry.withheld);
 				arrivals.push(entry);
 			}
 		}
+		// Tool names freed by this change go to the extensions already waiting for them first, in their order.
+		changed = this.#claim(new Set(arrivals)) || changed;
 		for (const entry of arrivals) changed = this.#arrive(entry) || changed;
 		// A refusal is another extension's task, name or tool name, which may have left in this change: retried while one
 		// gets in.
 		while (changed && (this.#waiting.size > 0 || this.#short.size > 0)) {
 			changed = false;
 			for (const entry of [...this.#waiting]) changed = this.#arrive(entry) || changed;
-			for (const entry of [...this.#short])
-				if ([...entry.withheld].some((tool) => !this.#tools.has(tool))) changed = this.#arrive(entry) || changed;
+			changed = this.#claim(new Set()) || changed;
 		}
 		this.#trail();
 		for (const entry of this.#waiting) {
@@ -151,6 +160,18 @@ export class Installs {
 			this.#registry.uninstall(extension);
 			this.#registry.install(extension);
 		}
+	}
+
+	/**
+	 * Installs again, in their order, the extensions short of a tool name that is free now (but those in `skip`, which
+	 * arrive anyway): each gets the names still free when its turn comes. Whether the registry changed.
+	 */
+	#claim(skip: ReadonlySet<Entry>): boolean {
+		let changed = false;
+		const claimants = [...this.#short].filter((entry) => !skip.has(entry)).sort((a, b) => a.seq - b.seq);
+		for (const entry of claimants)
+			if ([...entry.withheld].some((tool) => !this.#tools.has(tool))) changed = this.#arrive(entry) || changed;
+		return changed;
 	}
 
 	/** `entry` is no longer wanted: uninstalled if it was, its name and tool names free for a waiting source. */

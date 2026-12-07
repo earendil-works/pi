@@ -15,8 +15,10 @@ import {
 	contribute,
 	defineFacet,
 	evolveInterface,
+	type Host,
 	method,
 	oneOf,
+	type P4Principal,
 	plugin,
 	type SessionId,
 	str,
@@ -245,7 +247,7 @@ describe("the session's objects", () => {
 		assert.deepEqual([next.here, next.agent], [holding.here, holding.agent], "the same pair");
 	});
 
-	it("holds nothing of a kind with tools only: its things are given to the agents, not held", async () => {
+	it("holds nothing of a kind with tools only: its things are given to the agents, no hold of them made (counted)", async (t) => {
 		const Card = testNames.thing("card", {
 			version: 1,
 			make: { atLeast: "editor" },
@@ -256,6 +258,14 @@ describe("the session's objects", () => {
 		s = await sessionsServer(context, [...SERVERS, { name: "test-cards", facet: cards }]);
 		const session = await s.session("Robot");
 		await s.n.things.make({ kind: Card.name, workspace: session, name: "Card", input: {}, by: BY }, context);
+		// Every host's holds (the worker's among them) counted by contract: none of the card's kind.
+		const prototype = Object.getPrototypeOf(s.n.host) as Host<P4Principal>;
+		const holdOf = prototype.hold;
+		const holds = new Map<string, number>();
+		t.mock.method(prototype, "hold", function (this: Host<P4Principal>, ...args: Parameters<typeof holdOf>) {
+			holds.set(args[0].name, (holds.get(args[0].name) ?? 0) + 1);
+			return holdOf.apply(this, args);
+		});
 		w = await harnessWorld(context, {
 			standIn: false,
 			session,
@@ -284,5 +294,7 @@ describe("the session's objects", () => {
 			within("the box", context),
 		))!;
 		assert.equal(holding.things.get(Card.name), undefined, "no card held");
+		assert.ok((holds.get(BoxV2.contract.name) ?? 0) > 0, "the box held: the count sees the holding's holds");
+		assert.equal(holds.get(Card.contract.name), undefined, "no hold of the card's kind made");
 	});
 });

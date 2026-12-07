@@ -21,8 +21,10 @@ import { fileURLToPath } from "node:url";
 import type { Worker } from "node:worker_threads";
 import {
 	agentKind,
+	agentTool,
 	type Context,
 	BACKGROUND_CONTEXT as context,
+	defineFacet,
 	invalid,
 	obj,
 	plugin,
@@ -46,9 +48,12 @@ import {
 	type HarnessPart,
 	type HarnessTool,
 	type HeldThing,
+	hook,
 	type OpenHarness,
 	ROOT_CONVERSATION_ID,
 	type TaskId,
+	ToolTask,
+	thingTools,
 } from "@earendil-works/p4/v1/worker";
 import { defineSignal, MemoryStorage, type Storage } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
@@ -209,6 +214,42 @@ describe("kind tools behind code mode", () => {
 		const section = await codemodeSection(harness.durable);
 		assert.match(section, /\n- test__shelf: Shelves of books\.\n?/);
 		assert.doesNotMatch(section, /test__shelf__list/);
+	});
+
+	it("blocks a kind tool's call by its declaration's hook with no thing of the kind held (Opus M2 e)", async () => {
+		const Board = testNames.thing("board", { version: 1, ticks: {}, input: obj({}) });
+		const read = defineTool({
+			name: "read",
+			description: "Reads a board.",
+			parameters: obj({}),
+			structuredOutputSchema: str(),
+			execute: async () => said("read"),
+		});
+		const guard = hook(ToolTask, {
+			beforeTool: (call) =>
+				call.name === agentTool(Board.name, "read") ? { block: "boards are guarded" } : undefined,
+		});
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
+			settings: SETTINGS,
+			facets: [
+				{
+					name: "test.board",
+					facet: defineFacet((_host, self) =>
+						thingTools(self, Board, { description: "Boards.", tools: () => [read], hooks: [guard] }),
+					),
+				},
+			],
+		});
+		const harness = await world.harness(context);
+		FAUX.setResponses([
+			scripted(
+				"try { return await tools.test__board__read({}); } catch (error) { return 'refused: ' + error.message; }",
+			),
+			answer("ok"),
+		]);
+		assert.equal(await ask(harness, "read", "r-guarded"), "done");
+		assert.match((await scriptResult(harness.durable)).text, /refused: .*boards are guarded/);
 	});
 
 	it("lists the namespace also while nothing of the kind is held", async () => {

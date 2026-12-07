@@ -1,19 +1,20 @@
 // The harness on a session's worker (target §6, §19; p3's `worker.ts`, made tidy to the target): one host-lifetime
 // object opens Durable on the session's store with the registry, models and environments of what the agent holds
-// (`agent-parts.ts`: the kinds' parts and the interface-wide parts, each by its slot, and the kinds' tools), follows the
-// holding and its pair of the session's objects (`pair.ts`: nothing is given while one of them is not live), the parts,
-// the kinds' tools, the interfaces' owners, the always-installed extensions and the session's settings (written into the conversations' agents as they change,
-// `settings.ts`), resumes the work left once the holding is applied, the parts are ready and the settings applied
-// (`ready`, as p3's: one bound; a submit waits the same, and neither configures a model), and contributes the open
-// harness (`SessionHarness`), Durable's run settings and what keeps the worker alive (`WorkerBusy`): a runnable task,
-// or an armed sleep (`wakeups.ts`; Durable §5.6: without the server taking over its wakes, the process that sleeps
-// stays up and wakes the sleep itself). Once the session's work ended (`SessionSettings.ended`: archived or removed)
-// it freezes the work: it closes Durable (no invocation runs once that resolved; the tasks it stopped are written back
-// as pending, no outcome; queued inputs kept) and stops the worker: it ends the worker (`WorkerRuntime.end`, as the
-// sessions plugin's follower does when it sees the end first), and its close is the end's step it registered at its
-// open (`atEnd`: no reload or object's end cancels it). From the end on nothing on this worker starts or touches
-// Durable, a restore meanwhile included (`closing`, the runtime's latch, which readers of the open harness see too): a
-// worker started after the restore opens Durable again and resumes where it was.
+// (`agent-parts.ts`: the kinds' parts and the interface-wide parts, each by its slot, and the kinds' tools), follows
+// the holding and its pair of the session's objects (`pair.ts`: which holding is applied; nothing is given a pair
+// that is not live), the parts, the kinds' tools, the interfaces' owners, the always-installed extensions and the
+// session's settings (written into the conversations' agents as they change, `settings.ts`), resumes the work left
+// once the holding is applied, the parts are ready and the settings applied (`ready`, as p3's: one bound; a submit
+// waits the same, and neither configures a model), and contributes the open harness (`SessionHarness`), Durable's run
+// settings and what keeps the worker alive (`WorkerBusy`): a runnable task, or an armed sleep (`wakeups.ts`; Durable
+// §5.6: without the server taking over its wakes, the process that sleeps stays up and wakes the sleep itself). Once
+// the session's work ended (`SessionSettings.ended`: archived or removed) it freezes the work: it closes Durable (no
+// invocation runs once that resolved; the tasks it stopped are written back as pending, no outcome; queued inputs
+// kept) and stops the worker: it ends the worker (`WorkerRuntime.end`, as the sessions plugin's follower does when it
+// sees the end first), and its close is the end's step it registered at its open (`atEnd`: no reload or object's end
+// cancels it). From the end on nothing on this worker starts or touches Durable, a restore meanwhile included
+// (`closing`, the runtime's latch, which readers of the open harness see too): a worker started after the restore
+// opens Durable again and resumes where it was.
 
 import {
 	awaitWithContext,
@@ -27,7 +28,6 @@ import {
 	inputDraft,
 	invalid,
 	type P4Principal,
-	type Reference,
 	type RegistryValue,
 	reportError,
 	type StoreSelf,
@@ -65,8 +65,9 @@ import {
 import { AgentParts, type Owners, type Plugins, type Tables } from "./agent-parts.ts";
 import { sessionCodemode, workerSandbox } from "./codemode.ts";
 import { effectsOf } from "./effects.ts";
+import { follow } from "./follow.ts";
 import { messages } from "./messages.ts";
-import { PairWatch } from "./pair.ts";
+import { AppliedHolding } from "./pair.ts";
 import { harnessPlugin } from "./plugin.ts";
 import { SENDERS } from "./senders.ts";
 import { ConversationSettings } from "./settings.ts";
@@ -90,11 +91,11 @@ const NO_MENTIONS: readonly ExpandedMention[] = [];
  */
 const STORAGE_OWNER = harnessPlugin.id("durable");
 
-/** The open harness: Durable, what the agent holds applied, the pair it follows and its settings. */
+/** The open harness: Durable, what the agent holds applied, which holding it applies and its settings. */
 type Opened = {
 	readonly durable: Harness;
 	readonly parts: AgentParts;
-	readonly pair: PairWatch;
+	readonly applied: AppliedHolding;
 	readonly settings: ConversationSettings;
 	/** Aborts the harness's own context (`again`'s watches, effects, held objects). */
 	readonly cancel: () => void;
@@ -140,8 +141,8 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 	 * held objects. Under no caller's context: the close is owed whole, whoever started it and whoever stopped waiting
 	 * for it.
 	 */
-	const shut = async ({ durable, parts, pair, cancel }: Opened): Promise<void> => {
-		pair.close();
+	const shut = async ({ durable, parts, applied, cancel }: Opened): Promise<void> => {
+		applied.close();
 		wakeups.close();
 		parts.close();
 		await durable.close(BACKGROUND_CONTEXT);
@@ -198,20 +199,17 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 		async (value, _reason, context) => value.once(context),
 	);
 	/**
-	 * Applies what the agent holds now: a holding whose pair is live to the parts, with the tables; a withdrawn one
-	 * (`null`), or one whose pair is not live (followed until it is again), clears them (the parts change nothing for
+	 * Applies what the agent holds now: the holding `AppliedHolding` chooses (the newest published one whose pair is
+	 * live, else the last applied while its pair is), with the tables; none clears the parts (they change nothing for
 	 * the inputs they were given last).
 	 */
 	const apply = (): void => {
 		// Nothing starts once the work ended (no part is given, no effect runs).
 		if (over()) return;
-		const now = holding.value;
-		const { parts: given, pair } = opened.value;
-		if (now === null) given.withdraw();
-		else if (now !== undefined) {
-			if (pair.live(now)) given.apply(now, tablesNow());
-			else given.withdraw();
-		}
+		const { parts: given, applied } = opened.value;
+		const chosen = applied.choose(holding.value);
+		if (chosen === undefined) given.withdraw();
+		else given.apply(chosen, tablesNow());
 	};
 	/** The tables as they are now: the last object while none changed. */
 	const tablesNow = (): Tables => {
@@ -227,14 +225,15 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 		return tables;
 	};
 	/**
-	 * Waits, all of it within `READY_MS`, until the holding's first value is known (when a plugin gives one) and applied,
-	 * and then, both at once, the parts are ready with their effects run and the follower has written what the settings
-	 * and the models allow (the settings and the holding come apart, and a worker's first input must run on the row's
-	 * model; settings known as none don't delay). A give started while the settings were waited for (a model provider
-	 * added) is waited for too, then the settings again, as its models may offer a choice still to write; settings that
-	 * changed meanwhile ask the parts' readiness again (a new choice may wait for its model's definition). Past the bound,
-	 * or on a failure, it goes on, reported; the session's work ending ends it at once, unreported; the caller's own
-	 * cancellation stays one and lets go of the caller at once (each shared wait a `Completion` the caller leaves).
+	 * Waits, all of it within `READY_MS`, until the holding's first value is known (when a plugin gives one) and
+	 * applied, and then, both at once, the parts are ready with their effects run and the follower
+	 * has written what the settings and the models allow (the settings and the holding come apart, and a worker's
+	 * first input must run on the row's model; settings known as none don't delay). A give started while the settings
+	 * were waited for (a model provider added) is waited for too, then the settings again, as its models may offer a
+	 * choice still to write; settings that changed meanwhile ask the parts' readiness again (a new choice may wait for
+	 * its model's definition). Past the bound, or on a failure, it goes on, reported; the session's work ending ends
+	 * it at once, unreported; the caller's own cancellation stays one and lets go of the caller at once (each shared
+	 * wait a `Completion` the caller leaves).
 	 */
 	const ready = async (context: Context): Promise<void> => {
 		const { context: bound, cancel } = withCancel(context);
@@ -438,7 +437,7 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 			cancel();
 		};
 		// Held with the harness's context, released at its close: an interface's namespace takes its owner's description.
-		followOwners(hold(ThingKindsView, {}, context), sources.owners, context);
+		follow(hold(ThingKindsView, {}, context).interfaces, sources.owners, context);
 		// Code mode first, so its section leads the prompt; the senders section right after it, before every part's.
 		const own = { before: [codemode, SENDERS], after: [createFitImagesExtension(runtime.images)] };
 		parts = new AgentParts(
@@ -453,28 +452,12 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 			},
 			context,
 		);
-		const pair = new PairWatch(sources.paired, context);
+		const applied = new AppliedHolding(sources.paired, context);
 		// The root conversation exists from the first open on: the transcript and the reporter follow it.
 		await durable.root(context);
-		return { durable, parts, pair, settings, cancel };
+		return { durable, parts, applied, settings, cancel };
 	} catch (error) {
 		await close();
 		throw error;
 	}
-}
-
-/** Tells `owners` each value of `view`'s interfaces' owners, until `context` ends. */
-function followOwners(view: Reference<typeof ThingKindsView>, owners: (value: Owners) => void, context: Context): void {
-	view.interfaces.watch(context).then(
-		(handle) => {
-			owners(handle.value);
-			handle.start(async (call) => {
-				if (call.kind === "value") owners(call.value);
-			});
-		},
-		(error: unknown) => {
-			if (context.abortSignal?.aborted !== true)
-				reportError("p4 harness: the interfaces' owners", error, BACKGROUND_CONTEXT);
-		},
-	);
 }

@@ -63,9 +63,11 @@ export type Holding = {
 };
 
 /**
- * What the session's agent holds: `undefined` while the holding is not ready yet (or its objects are not live); `null`
- * when no plugin contributes one (no holding on this worker: the agent holds nothing, no part is called and nothing a
- * part gave stays).
+ * What the session's agent holds: `undefined` until the holding first published (it publishes only once its objects
+ * are live); `null` when no plugin contributes one (no holding on this worker, or a moment of a reload). A published
+ * value stays while its objects go down: the harness follows their states, gives the parts only a live pair, and keeps
+ * the holding it applied last while no new one is published and that one's pair stays live (a hand-over); the old
+ * holding releasing its objects (after the hand-over, or at once when its plugin goes) withdraws everything.
  */
 export const HeldThings = harnessPlugin.registry<Holding | undefined, Holding | undefined | null>("held", {
 	version: 1,

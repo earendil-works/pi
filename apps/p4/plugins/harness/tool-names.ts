@@ -5,7 +5,7 @@
 // tools (Durable's `read`, `bash`) and an always-installed extension's keep their names, checked by the first rule
 // only. A tool that fails is left out of its extension, reported once.
 
-import { toolOfAgent } from "@earendil-works/p4/v1";
+import { agentTool, toolOfAgent } from "@earendil-works/p4/v1";
 import { toCodemodeIdentifier } from "@earendil-works/p4/v1/worker";
 
 /** Whom a tool's name is checked for: a direct or always-installed tool, a part's tool behind code mode under `name`. */
@@ -18,7 +18,10 @@ export function toolNameRefusal(tool: string, naming: ToolNaming): string | unde
 	return `the tool ${tool} is not named under ${naming.name}'s agent form (agentTool(name, verb))`;
 }
 
-/** Why `verb`, a kind's tool's name, is no verb; `undefined`: it is (kebab case, starting with a letter). */
-export function verbRefusal(verb: string): string | undefined {
-	return /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(verb) ? undefined : `${verb} is no kebab-case verb`;
+/**
+ * Why `verb`, a kind's tool's name, is no verb of `kind`; `undefined`: it is (kebab case, starting with a letter: what
+ * reads back from the tool's installed name, the agent form's grammar).
+ */
+export function verbRefusal(kind: string, verb: string): string | undefined {
+	return toolOfAgent(agentTool(kind, verb))?.verb === verb ? undefined : `${verb} is no kebab-case verb`;
 }

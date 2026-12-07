@@ -197,19 +197,23 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 		close,
 	});
 	const writables: { holding?: Writable<Holding | undefined>; settings?: Writable<SessionSettings | undefined> } = {};
-	/** Each published `Held` with the pair: one `Holding` per `Held`, as the holding keeps an unchanged value. */
+	/** Each published `Held` with the pair: one `Holding` per `Held` and pair, as the holding keeps an unchanged value. */
 	const holdings = new WeakMap<Held, Holding>();
+	/** The session's objects the stand-in holds (or the world, without a stand-in), once live. */
 	let pair: Pick<Holding, "here" | "agent"> | undefined;
+	/** What the test asked to publish last; published once the stand-in's pair is live. */
+	let latest = options.holding;
 	const holdingFor = (held: Held | undefined): Holding | undefined => {
-		if (held === undefined) return undefined;
+		if (held === undefined || pair === undefined) return undefined;
 		let holding = holdings.get(held);
-		if (holding === undefined) {
-			// Set before anything is published (the world sets the first value once the pair is live).
-			holding = { ...pair!, things: held.things };
+		if (holding?.here !== pair.here) {
+			holding = { ...pair, things: held.things };
 			holdings.set(held, holding);
 		}
 		return holding;
 	};
+	/** Resolves once the first stand-in's pair is live (it publishes then). */
+	const paired = Promise.withResolvers<void>();
 	const base = defineFacet((h) => {
 		h.serve(WorkerRuntime, { compose: () => runtime });
 		h.serve(WorkerBusy, { compose: (table) => table.reduce((sum, { value }) => sum + value, 0) });
@@ -224,10 +228,29 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 		);
 		if (options.standIn === false) return;
 		contribute(h, "test.session", (object) => {
-			// Published once the session's objects are live (below), as the sessions plugin's holding publishes.
-			writables.holding = object.writable<Holding | undefined>(undefined);
+			// Published once the session's objects it holds are live, as the sessions plugin's holding publishes; released
+			// when it closes (a reload or its removal: no hand-over).
+			const holding = object.writable<Holding | undefined>(undefined);
+			writables.holding = holding;
 			writables.settings = object.writable(options.settings);
-			object.contribute(HeldThings, writables.holding);
+			object.open(
+				async (opening) => {
+					// The world's start waits for it: a pair that never comes fails the start instead.
+					const held = await pairOf(host, id, opening).catch((error: unknown) => {
+						paired.reject(error);
+						throw error;
+					});
+					pair = held;
+					holding.set(holdingFor(latest));
+					paired.resolve();
+					return held;
+				},
+				({ here, agent }) => {
+					here.release();
+					agent.release();
+				},
+			);
+			object.contribute(HeldThings, holding);
 			object.contribute(SessionSettings, writables.settings);
 		});
 	});
@@ -251,25 +274,31 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 		const loaded = await host.load(facets, context);
 		if (loaded.failed.length > 0)
 			throw new Error("harness world: plugins failed", { cause: loaded.failed[0]!.error });
-		// A world with the real holding on a given server holds no pair of its own (that session may have ended).
-		if (options.standIn !== false || options.server === undefined) pair = await pairOf(host, id, context);
+		// Without a stand-in, a world of its own server holds the pair (a test contributes a holding with it); one with the
+		// real holding on a given server holds none (that session may have ended).
+		if (options.standIn !== false) await paired.promise;
+		else if (options.server === undefined) pair = await pairOf(host, id, context);
 	} catch (error) {
 		// A world that didn't start leaves nothing running: its worker, its store and its own server.
 		await stop(context);
 		await own?.close();
 		throw error;
 	}
-	writables.holding?.set(holdingFor(options.holding));
 	return {
 		host,
 		session: id,
 		server,
 		sessions: own,
-		pair,
+		get pair() {
+			return pair;
+		},
 		path,
 		errors,
 		closes: () => closes,
-		hold: (held) => writables.holding?.set(holdingFor(held)),
+		hold: (held) => {
+			latest = held;
+			writables.holding?.set(holdingFor(held));
+		},
 		settle: (settings) => writables.settings?.set(settings),
 		harness: async (ctx) => {
 			const harness = await host.registry(SessionHarness, ctx);

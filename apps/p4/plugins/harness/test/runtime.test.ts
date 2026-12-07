@@ -78,6 +78,7 @@ import {
 } from "@earendil-works/p4/v1/worker";
 import { collected, eventually, within } from "../../../test/until.ts";
 import runnerWorker from "../../runner/worker.ts";
+import { AppliedHolding } from "../pair.ts";
 import { READY_MS } from "../runtime.ts";
 import { ConversationSettings } from "../settings.ts";
 import {
@@ -3011,3 +3012,157 @@ function crc(bytes: Buffer): number {
 	}
 	return ~c >>> 0;
 }
+
+describe("the pair across a hand-over (Unit A review r1547a)", () => {
+	it("withdraws every part once the applied pair goes down while no new holding is published (Opus M1)", async () => {
+		const Leased = testNames.thing("leased", { version: 1, ticks: {}, input: obj({}) });
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Leased.name]: [] }),
+			settings: SETTINGS,
+			facets: [partFacet("test.leased", Leased, () => ({}))],
+		});
+		const harness = await world.harness(context);
+		const installed = async () => (await extensions(harness)).map(({ name }) => name);
+		await eventually(installed, (names) => names.includes(Leased.name));
+		// A successor that has not published yet: the registry's value is undefined; the applied pair then goes down.
+		world.hold(undefined);
+		const party = { kind: "agent", session: world.session } as const;
+		await world.sessions!.n.things.unsetRole({ workspace: world.session, party }, context);
+		await until(world.pair!.here.state, (state) => state.kind !== "live", within("the workspace denied", context));
+		await eventually(installed, (names) => !names.includes(Leased.name));
+	});
+
+	it("withdraws once the old holding releases its pair while its successor contributes nothing yet, and calls no part again (Astra 1)", async () => {
+		const Handover = testNames.thing("handover", { version: 1, ticks: {}, input: obj({}) });
+		let stops = 0;
+		let again: (() => void) | undefined;
+		const states: string[] = [];
+		world = await harnessWorld(context, {
+			holding: holdingOf({}),
+			settings: SETTINGS,
+			facets: [
+				partFacet("test.handover", Handover, (_things, objects) => {
+					states.push(objects.here.state.value.kind);
+					return {
+						again: (asked) => {
+							again = asked;
+							return () => void stops++;
+						},
+					};
+				}),
+			],
+		});
+		const harness = await world.harness(context);
+		const installed = async () => (await extensions(harness)).some(({ name }) => name === Handover.name);
+		await eventually(installed, (has) => has);
+		const old = world.pair!;
+		// The stand-in's successor publishes nothing; the old one released its pair at its close (no hand-over here).
+		await world.reload(
+			"test.session",
+			context,
+			defineFacet((_host, self) => self.contribute(HeldThings, undefined)),
+		);
+		assert.equal(old.here.state.value.kind, "ended");
+		await eventually(installed, (has) => !has);
+		again?.();
+		assert.deepEqual({ stops, states }, { stops: 1, states: ["live"] });
+	});
+
+	it("ends what a failed effect held once its part goes (Astra 5)", async () => {
+		const BadEffect = testNames.thing("bad-effect", { version: 1, ticks: {}, input: obj({}) });
+		let held: Reference<typeof Source> | undefined;
+		let signal: AbortSignal | undefined;
+		world = await harnessWorld(context, {
+			holding: holdingOf({}),
+			settings: SETTINGS,
+			facets: [
+				{ name: "test.source", facet: defineFacet((host) => host.serve(Source, () => ({}))) },
+				partFacet("test.bad-effect", BadEffect, () => ({
+					effect: async (_h, ctx) => {
+						signal = ctx.abortSignal;
+						held = hold(Source, {}, ctx);
+						throw new Error("after holding");
+					},
+				})),
+			],
+		});
+		await world.harness(context);
+		await eventually(
+			async () => held !== undefined && signal?.aborted === true,
+			(done) => done,
+		);
+		assert.equal(held!.state.value.kind, "ended");
+	});
+
+	it("stops following a pair whose watches still attach when it closes: no rejection, nothing told (Astra 2)", async () => {
+		world = await harnessWorld(context, { holding: holdingOf({}), settings: SETTINGS });
+		let told = 0;
+		const applied = new AppliedHolding(() => void told++, context);
+		assert.ok(applied.choose({ ...world.pair!, things: new Map() }) !== undefined);
+		applied.close();
+		await new Promise((resolve) => setImmediate(resolve));
+		assert.equal(told, 0);
+	});
+
+	it("starts no request while the things plugin's reload has the pair loading: a submit waits for it (roles-1503 S2)", async () => {
+		const Leased = testNames.thing("leased", { version: 1, ticks: {}, input: obj({}) });
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Leased.name]: [] }),
+			settings: SETTINGS,
+			facets: [partFacet("test.leased", Leased, () => ({}))],
+		});
+		const harness = await world.harness(context);
+		await eventually(
+			async () => (await extensions(harness)).some(({ name }) => name === Leased.name),
+			(has) => has,
+		);
+		const states: string[] = [];
+		const watch = await world.pair!.here.state.watch(context);
+		watch.start(async (call) => {
+			if (call.kind === "value") states.push(call.value.kind);
+		});
+		const reloading = world.sessions!.n.world.reload("p4.things", context);
+		await until(world.pair!.here.state, (state) => state.kind !== "live", within("the pair loading", context));
+		// The parts are withdrawn while the pair is loading; a submit now waits until they are given again (the settings'
+		// model waits for its provider, a part's).
+		FAUX.setResponses([fauxAssistantMessage([fauxText("ok")])]);
+		const id = await harness.submit(undefined, { text: "hi", requestId: "r-things-reload", author: SENDER }, context);
+		assert.equal(world.pair!.here.state.value.kind, "live", "the submit went on once the pair was live again");
+		assert.ok((await extensions(harness)).some(({ name }) => name === Leased.name));
+		await reloading;
+		assert.equal(await settled(harness, id), "done");
+		await watch.stop();
+		assert.deepEqual(states.slice(0, 2), ["loading", "live"]);
+	});
+	it("starts no submitted request while the pair is down: the submit waits until it is live again (its model's provider given)", async () => {
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
+			settings: SETTINGS,
+		});
+		const harness = await world.harness(context);
+		// A first run: the conversation's model is configured (a later submit has no model change to wait for).
+		FAUX.setResponses([fauxAssistantMessage([fauxText("first")])]);
+		const first = await harness.submit(undefined, { text: "hi", requestId: "r-up", author: SENDER }, context);
+		assert.equal(await settled(harness, first), "done");
+		const things = world.sessions!.n.things;
+		const party = { kind: "agent", session: world.session } as const;
+		await things.unsetRole({ workspace: world.session, party }, context);
+		await eventually(
+			async () => (await extensions(harness)).some(({ name }) => name === ModelProviderKind.name),
+			(has) => !has,
+		);
+		FAUX.setResponses([fauxAssistantMessage([fauxText("ok")])]);
+		let submitted = false;
+		const submitting = harness
+			.submit(undefined, { text: "hi", requestId: "r-down", author: SENDER }, context)
+			.then((id) => {
+				submitted = true;
+				return id;
+			});
+		await new Promise((resolve) => setImmediate(resolve));
+		assert.equal(submitted, false, "the submit waits while the pair is down");
+		const own = { kind: "system", as: "own-agents" } as const;
+		await things.setRole({ workspace: world.session, party, role: "editor", source: own, by: own }, context);
+		assert.equal(await settled(harness, await submitting), "done");
+	});
+});

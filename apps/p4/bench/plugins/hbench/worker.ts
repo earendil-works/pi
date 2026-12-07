@@ -1,12 +1,13 @@
 // The harness bench on a session's worker (see `contract.ts`): what the sessions plugin gives the harness, stood in
 // for (a holding with one model provider, the bench's tools kind and the session's real objects held as the worker,
-// the session's settings choosing its model), a model-provider kind whose part gives a provider pointed at the stub (`P4_HBENCH_STUB`), a tools kind whose part gives `read` and `bash`
-// stand-ins answering text, and the bench's object, which submits through `SessionHarness`, prepares an image through
-// the worker's image processor and reads what V8 holds. The provider's request code is pi-ai's Anthropic provider with
-// its SDK, kept out of the plugin's script (a plugin script inlines its imports and has no dynamic import) in a file of
-// the plugin that Node loads on the first request (`lazyStream`), as the providers plugin's request code will load from
-// the base's own chunk (`loadProvider`, ERNDL-1260); with `P4_HBENCH_PROVIDER=eager` it loads with the plugin (the
-// bench's row of a provider loaded at start).
+// the session's settings choosing its model), a model-provider kind whose part gives a provider pointed at the stub
+// (`P4_HBENCH_STUB`), a tools kind whose part gives `read` and `bash` stand-ins answering text, and the bench's
+// object, which submits through `SessionHarness`, prepares an image through the worker's image processor and reads
+// what V8 holds. The provider's request code is pi-ai's Anthropic provider with its SDK, kept out of the plugin's
+// script (a plugin script inlines its imports and has no dynamic import) in a file of the plugin that Node loads on
+// the first request (`lazyStream`), as the providers plugin's request code will load from the base's own chunk
+// (`loadProvider`, ERNDL-1260); with `P4_HBENCH_PROVIDER=eager` it loads with the plugin (the bench's row of a
+// provider loaded at start).
 
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
@@ -257,7 +258,10 @@ function crc(bytes: Buffer): number {
 
 /**
  * The session's objects, held as its worker for `context`'s life once both are live (the harness gives parts nothing
- * without them): its `Workspace` and its agent thing (the agent kind's thing living in the session).
+ * without them): its `Workspace` and its agent thing, the agent kind's thing living in the session (the row the
+ * sessions plugin's holding takes from `AgentThings` at depth 0, which no `/v1` entry serves a plugin). The same as
+ * `cmbench`'s: each bench plugin is copied alone into a server's user root (`support/fleet.ts`), so it can't import a
+ * file beside it.
  */
 async function sessionPair(runtime: WorkerRuntime, context: Context): Promise<Pick<Holding, "here" | "agent">> {
 	const { host, session } = runtime;

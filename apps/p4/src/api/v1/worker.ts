@@ -131,6 +131,7 @@ export {
 	type CodeModeTool,
 	type DirectTool,
 	defineTool,
+	type GivenAnswer,
 	type HarnessEffects,
 	type HarnessLocation,
 	type HarnessPart,

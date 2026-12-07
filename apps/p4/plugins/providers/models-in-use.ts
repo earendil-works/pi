@@ -64,9 +64,9 @@ type Attached = {
 
 /**
  * One listed provider with a named model: its rows as last seen (the model ids it offers, `undefined` until the first
- * frame of the current follow; the rows themselves; their number, counting each change), how to stop following them, each named model's definition
- * with the rows it was fetched against, the fetches under way and those refused (each with its rows' number), and its
- * models as one array (made once per change).
+ * frame of the current follow; the rows themselves; their number, counting each change), how to stop following them,
+ * each named model's definition with the rows it was fetched against, the fetches under way and those refused (each
+ * with its rows' number), and its models as one array (made once per change).
  */
 type ProviderState = {
 	offered: ReadonlySet<ModelId> | undefined;

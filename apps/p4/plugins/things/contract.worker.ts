@@ -54,6 +54,12 @@ export {
 } from "./thing-tools.ts";
 
 /**
+ * Where a thing is in the list its kind's part was given, once that give is installed: the nearest (`"last"`: in
+ * effect), before a nearer one (`"not-last"`), or not given in time (`"not-given"`).
+ */
+export type GivenAnswer = "last" | "not-last" | "not-given";
+
+/**
  * What every harness part and every tool builder on a session's worker gets: the session's own objects, held as its
  * worker (its agents) and given only while both are live.
  */
@@ -66,11 +72,11 @@ export type SessionObjects = {
 	 * Resolves once the harness has given `Kind`'s part a list holding `thing` and that give's extension is the one
 	 * installed for the kind (the agent's next request has it), saying where `thing` is in that list: `"last"` (the
 	 * nearest: in effect) or `"not-last"` (a nearer one comes after it); `"not-given"` when the harness's bound
-	 * (`READY_MS`) passes, the holding is withdrawn, or `context` ends first. A give whose extension Durable refused (it
-	 * waits out of the registry) is no give. A reload of the kind's plugin meanwhile changes nothing for the waiter: it
-	 * takes the successor part's give the same way.
+	 * (`READY_MS`) passes, the holding is withdrawn, the harness closes, or `context` ends first (also before the call).
+	 * A give whose extension Durable refused (it waits out of the registry), or whose part threw, is no give. A reload of
+	 * the kind's plugin meanwhile changes nothing for the waiter: it takes the successor part's give the same way.
 	 */
-	given(Kind: AnyKind, thing: ThingId, context: Context): Promise<"last" | "not-last" | "not-given">;
+	given(Kind: AnyKind, thing: ThingId, context: Context): Promise<GivenAnswer>;
 };
 
 /**

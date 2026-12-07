@@ -56,11 +56,14 @@ import type { Own } from "../installs.ts";
 
 const testNames = plugin("test");
 
+/** A live reference's state, as the agent parts read it. */
+const LIVE = { value: { kind: "live" } };
+
 /**
- * The session's objects the holdings here carry: the agent parts read neither (the harness gives parts real ones only
- * while both are live: `runtime.test.ts`), and compare them by identity.
+ * The session's objects the holdings here carry: the agent parts read only their states (the harness gives parts real
+ * ones, only while both are live: `runtime.test.ts`), and compare them by identity.
  */
-const PAIR = { here: {}, agent: {} } as Pick<Holding, "here" | "agent">;
+const PAIR = { here: { state: LIVE }, agent: { state: LIVE } } as Pick<Holding, "here" | "agent">;
 
 /** A tool named `name` (behind code mode by default: it declares a schema). */
 const tool = (name: string) =>
@@ -1385,7 +1388,7 @@ const tablesWith = (given: Partial<Tables>): Tables => ({
 });
 
 /** Another pair of the session's objects (a new holding plugin's, after a reload). */
-const OTHER_PAIR = { here: {}, agent: {} } as Pick<Holding, "here" | "agent">;
+const OTHER_PAIR = { here: { state: LIVE }, agent: { state: LIVE } } as Pick<Holding, "here" | "agent">;
 
 /** The tool names `name`'s installed extension has. */
 const toolsOf = (name: string) =>
@@ -1454,11 +1457,12 @@ describe("the kinds' tools (thingTools, workspaceTools)", () => {
 				return [tool("read")];
 			},
 		});
-		const tables = tablesWith({ tools: kindToolsOf(declare()) });
+		const tables = tablesWith({ tools: kindToolsOf(declare()), parts: partsOf({ "test.board": () => ({}) }) });
 		parts.apply(holdingOf({}), tables);
 		const installed = registry.snapshot().extension("test.board");
 		publications = 0;
-		parts.apply(holdingOf({ other: [held("x")] }), tables);
+		// The kind's part given again (its things changed): its tools are not built again.
+		parts.apply(holdingOf({ "test.board": [held("x")] }), tables);
 		assert.deepEqual([built, publications], [1, 0]);
 		assert.equal(registry.snapshot().extension("test.board"), installed);
 		// A new pair (the holding's plugin reloaded): new objects, built again.
@@ -1639,3 +1643,173 @@ describe("a thing given to its kind's part (SessionObjects.given)", () => {
 
 /** Lets pending microtasks and one macrotask turn run. */
 const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+describe("Unit A review (r1547a): given, tool owners, cost", () => {
+	it("answers not-given for a mixed kind whose shaping part threw, though its acting tools are installed (Astra 3)", async () => {
+		const parts = agentParts({}, new Map(), 10);
+		const Mixed = testNames.thing("mixed", { version: 1, ticks: {} });
+		let objects: SessionObjects | undefined;
+		let fail = true;
+		const table = partsOf({
+			[Mixed.name]: () => {
+				if (fail) throw new Error("part failed");
+				return {};
+			},
+		});
+		const tools = kindToolsOf({
+			kind: ids.kind(Mixed.name),
+			description: "Mixed.",
+			tools: (given) => {
+				objects = given;
+				return [tool("make")];
+			},
+		});
+		parts.apply(holdingOf({ [Mixed.name]: [held("x")] }), tablesWith({ parts: table, tools }));
+		assert.deepEqual(toolsOf(Mixed.name), [agentTool(Mixed.name, "make")]);
+		assert.equal(await objects!.given(Mixed, ids.thing("x"), context), "not-given");
+		// A later successful give answers a waiter already waiting.
+		const slow = agentParts({}, new Map(), 10_000);
+		slow.apply(holdingOf({ [Mixed.name]: [held("x")] }), tablesWith({ parts: table, tools }));
+		const waiting = objects!.given(Mixed, ids.thing("x"), context);
+		fail = false;
+		slow.apply(holdingOf({ [Mixed.name]: [held("x")] }), tablesWith({ parts: table, tools }));
+		assert.equal(await waiting, "last");
+	});
+
+	it("answers not-given to a caller already ended and after the harness closed, never a stale last (Astra 4)", async () => {
+		const parts = agentParts({}, new Map(), 10);
+		const Shape = testNames.thing("shape", { version: 1, ticks: {} });
+		let objects: SessionObjects | undefined;
+		const table = partsOf({
+			[Shape.name]: (_things, given) => {
+				objects = given;
+				return {};
+			},
+		});
+		parts.apply(holdingOf({ [Shape.name]: [held("x")] }), tablesWith({ parts: table }));
+		const { context: ended, cancel } = withCancel(context);
+		cancel();
+		assert.equal(await objects!.given(Shape, ids.thing("x"), ended), "not-given");
+		assert.equal(await objects!.given(Shape, ids.thing("x"), context), "last");
+		parts.close();
+		assert.equal(await objects!.given(Shape, ids.thing("x"), context), "not-given");
+	});
+
+	it("gives a freed tool name to the extension already waiting for it before a newcomer (Astra 6)", () => {
+		const owns = (name: string) => defineExtension({ name, tools: [directTool("run")] });
+		const parts = agentParts({}, pluginsOf(owns("original")));
+		parts.apply(
+			holdingOf({}),
+			tablesWith({ parts: partsOf({ "test.middle": () => ({ tools: [directTool("run")] }) }) }),
+		);
+		assert.deepEqual(toolsOf("test.middle"), []);
+		// The plugin giving `original` reloads with an extension of another name, bringing the same tool.
+		parts.plugins(pluginsOf(owns("newcomer")));
+		assert.deepEqual([toolsOf("test.middle"), toolsOf("newcomer")], [["run"], []]);
+	});
+
+	it("checks no unchanged slot's tool names again when another slot asks to be given again (Opus S1, Astra's cost)", () => {
+		let reads = 0;
+		let refresh!: () => void;
+		const tools = Array.from({ length: 128 }, (_, i) => {
+			const name = agentTool("test.board", `read-${i}`);
+			return {
+				...tool(name),
+				get name() {
+					reads++;
+					return name;
+				},
+			};
+		});
+		const parts = agentParts();
+		parts.apply(
+			holdingOf({}),
+			tablesWith({
+				parts: partsOf({
+					"test.board": () => ({ description: "Board.", tools }),
+					"test.other": () => ({
+						again: (asked) => {
+							refresh = asked;
+							return () => {};
+						},
+					}),
+				}),
+			}),
+		);
+		reads = 0;
+		publications = 0;
+		refresh();
+		assert.deepEqual({ publications, reads }, { publications: 0, reads: 0 });
+	});
+
+	it("ends the old pair's effect and again watch on a new pair, and runs the effect again with the new objects (Opus M2 c)", async () => {
+		const parts = agentParts();
+		const effects: SessionObjects[] = [];
+		const signals: AbortSignal[] = [];
+		let stops = 0;
+		const part: KindPart = (_things, objects) => ({
+			effect: async (_h, ctx) => {
+				effects.push(objects);
+				signals.push(ctx.abortSignal!);
+			},
+			again: () => () => void stops++,
+		});
+		const tables = tablesWith({ parts: partsOf({ "test.board": part }) });
+		parts.apply(holdingOf({}), tables);
+		await parts.ready(context, () => CHOSEN);
+		parts.apply({ ...OTHER_PAIR, things: new Map() }, tables);
+		await parts.ready(context, () => CHOSEN);
+		assert.equal(stops, 1, "the old give's again stopped");
+		assert.equal(effects.length, 2, "the effect ran again for the new objects");
+		assert.deepEqual([effects[0]!.here, effects[1]!.here], [PAIR.here, OTHER_PAIR.here]);
+		assert.equal(signals[0]!.aborted, true, "the old pair's effect context ended");
+	});
+
+	it("calls no part through again and starts no effect once the applied pair is not live (Astra 1)", () => {
+		const parts = agentParts();
+		const state = { value: { kind: "live" } };
+		const pair = { here: { state }, agent: { state: LIVE } } as unknown as Pick<Holding, "here" | "agent">;
+		let calls = 0;
+		let refresh!: () => void;
+		parts.apply(
+			{ ...pair, things: new Map() },
+			tablesWith({
+				parts: partsOf({
+					"test.board": () => {
+						calls++;
+						return {
+							again: (asked) => {
+								refresh = asked;
+								return () => {};
+							},
+						};
+					},
+				}),
+			}),
+		);
+		state.value = { kind: "ended" };
+		refresh();
+		assert.equal(calls, 1, "the part is not called with an ended pair");
+		assert.deepEqual(names(), [], "everything withdrawn");
+	});
+
+	it("ends a failed effect's context, so what it held goes with it (Astra 5)", async () => {
+		const parts = agentParts();
+		let signal: AbortSignal | undefined;
+		parts.apply(
+			holdingOf({}),
+			tablesWith({
+				parts: partsOf({
+					"test.board": () => ({
+						effect: async (_h, ctx) => {
+							signal = ctx.abortSignal;
+							throw new Error("after holding");
+						},
+					}),
+				}),
+			}),
+		);
+		await parts.ready(context, () => CHOSEN);
+		assert.equal(signal?.aborted, true);
+	});
+});
