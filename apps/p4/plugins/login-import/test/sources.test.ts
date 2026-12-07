@@ -1,0 +1,158 @@
+// Reading a machine's logins (`sources.ts`) through a real `NodeExecutionEnv`, with a stand-in login shell (`$SHELL`:
+// a script that sets the variables a profile would and runs what it is asked) and a temporary home: the environment's
+// key as pi takes it, named by its variable; pi 1.0's API keys and subscriptions, `$PI_CODING_AGENT_DIR` before
+// `~/.pi/agent`; an entry naming only environment variables, a missing file, a malformed one and a shell that fails
+// giving nothing; never a key only the server's own process has; no proxy's bearer token taken for Anthropic's key.
+
+import assert from "node:assert/strict";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { NodeExecutionEnv } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
+import { readMachine } from "../sources.ts";
+
+const MACHINE = ids.thing("this-device");
+const PROVIDERS = ["anthropic", "openai", "google"];
+
+let dir: string;
+let home: string;
+let shell: string | undefined;
+
+beforeEach(async () => {
+	dir = await mkdtemp(join(tmpdir(), "p4-login-import-"));
+	home = join(dir, "home");
+	await mkdir(join(home, ".pi", "agent"), { recursive: true });
+	shell = process.env.SHELL;
+});
+
+afterEach(async () => {
+	if (shell === undefined) delete process.env.SHELL;
+	else process.env.SHELL = shell;
+	await rm(dir, { recursive: true, force: true });
+});
+
+/**
+ * Makes `$SHELL` a stand-in login shell running the script it is given with only `variables` (and `HOME`, `PATH`) in
+ * its environment: the test runner's own (a developer's exported keys) never reaches it.
+ */
+async function loginShell(
+	variables: Record<string, string>,
+	body = 'exec env -i $VARS /bin/sh -c "$4"',
+): Promise<void> {
+	const vars = Object.entries({ HOME: home, PATH: "/usr/bin:/bin", ...variables })
+		.map(([name, value]) => `${name}='${value}'`)
+		.join(" ");
+	const path = join(dir, "shell");
+	// Called as `<shell> -l -i -c <script>`: the script is the fourth argument.
+	await writeFile(path, `#!/bin/sh\n${body.replace("$VARS", vars)}\n`);
+	await chmod(path, 0o755);
+	process.env.SHELL = path;
+}
+
+/** Writes pi 1.0's `auth.json` under `agentDir` (default: the home's `~/.pi/agent`). */
+async function authJson(entries: object, agentDir = join(home, ".pi", "agent")): Promise<void> {
+	await mkdir(agentDir, { recursive: true });
+	await writeFile(join(agentDir, "auth.json"), JSON.stringify(entries));
+}
+
+const read = () => readMachine(new NodeExecutionEnv({ cwd: dir }), MACHINE, PROVIDERS, context);
+
+describe("a machine's environment", () => {
+	it("gives each provider's key as pi takes it, named by its variable", async () => {
+		await loginShell({ ANTHROPIC_API_KEY: "sk-ant-env-1234", UNRELATED_TOKEN: "nope" });
+		const found = await read();
+		assert.deepEqual(
+			found.map(({ providerType, source, credential }) => ({ providerType, source, credential })),
+			[
+				{
+					providerType: "anthropic",
+					source: { kind: "env", machine: MACHINE, variable: "ANTHROPIC_API_KEY" },
+					credential: { type: "api_key", key: "sk-ant-env-1234" },
+				},
+			],
+			"the login shell's key, and nothing for variables of no provider",
+		);
+	});
+
+	it("never takes a key, nor a variable, from the server's own environment", async () => {
+		// The server's process has an OpenAI key and an Anthropic variable pi reads before ANTHROPIC_API_KEY; the shell
+		// has only ANTHROPIC_API_KEY.
+		await loginShell({ ANTHROPIC_API_KEY: "sk-ant-shell-1234" });
+		const before = { openai: process.env.OPENAI_API_KEY, oauth: process.env.ANTHROPIC_OAUTH_TOKEN };
+		process.env.OPENAI_API_KEY = "sk-server-own";
+		process.env.ANTHROPIC_OAUTH_TOKEN = "server-own-token";
+		try {
+			assert.deepEqual(
+				(await read()).map(({ providerType, source, secret }) => ({ providerType, source, secret })),
+				[
+					{
+						providerType: "anthropic",
+						source: { kind: "env", machine: MACHINE, variable: "ANTHROPIC_API_KEY" },
+						secret: "sk-ant-shell-1234",
+					},
+				],
+				"the shell's own key and variable only, nothing of the server's process",
+			);
+		} finally {
+			for (const [name, value] of [
+				["OPENAI_API_KEY", before.openai],
+				["ANTHROPIC_OAUTH_TOKEN", before.oauth],
+			] as const) {
+				if (value === undefined) delete process.env[name];
+				else process.env[name] = value;
+			}
+		}
+	});
+
+	it("takes no proxy's bearer token for Anthropic's API key, as pi does", async () => {
+		await loginShell({ ANTHROPIC_AUTH_TOKEN: "proxy-bearer" });
+		assert.deepEqual(await read(), [], "ANTHROPIC_AUTH_TOKEN alone gives no Anthropic key");
+	});
+
+	it("gives nothing when the login shell fails", async () => {
+		await loginShell({ ANTHROPIC_API_KEY: "sk-ant-env-1234" }, "exit 1");
+		assert.deepEqual(await read(), [], "a shell that fails gives no candidates");
+	});
+});
+
+describe("pi 1.0's auth.json", () => {
+	it("gives its API keys and its subscriptions, not an entry naming only environment variables", async () => {
+		await loginShell({});
+		await authJson({
+			openai: { type: "api_key", key: "sk-openai-5678" },
+			anthropic: { type: "oauth", access: "access", refresh: "refresh-9999", expires: 1 },
+			google: { type: "api_key", env: { GEMINI_API_KEY: "GEMINI_API_KEY" } },
+			unknown: { type: "api_key", key: "sk-other" },
+		});
+		const found = await read();
+		assert.deepEqual(
+			found.map(({ providerType, method, secret }) => ({ providerType, method, secret })),
+			[
+				{ providerType: "openai", method: "api_key", secret: "sk-openai-5678" },
+				{ providerType: "anthropic", method: "oauth", secret: "refresh-9999" },
+			],
+			"pi's keys and subscriptions of known providers only",
+		);
+	});
+
+	it("is read from $PI_CODING_AGENT_DIR when it is set", async () => {
+		const moved = join(dir, "elsewhere");
+		await loginShell({ PI_CODING_AGENT_DIR: moved });
+		await authJson({ openai: { type: "api_key", key: "sk-moved-0000" } }, moved);
+		assert.deepEqual(
+			(await read()).map(({ secret }) => secret),
+			["sk-moved-0000"],
+			"the agent directory the shell names",
+		);
+	});
+
+	it("gives nothing for a missing file or a malformed one", async () => {
+		await loginShell({});
+		assert.deepEqual(await read(), [], "no auth.json");
+		await writeFile(join(home, ".pi", "agent", "auth.json"), "{ not json");
+		assert.deepEqual(await read(), [], "a malformed auth.json");
+	});
+});

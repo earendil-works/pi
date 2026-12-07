@@ -131,6 +131,8 @@ export {
 	startPaneDrag,
 	useStoredGrid,
 } from "../../../plugins/layout/contract.web.ts";
+// The login import's card, for a first-use screen (the home app shows it).
+export { ImportLogins } from "../../../plugins/login-import/contract.web.ts";
 // The mentions plugin's page side (target §18): mention types' page registry and its registration, the composer's
 // completions' ranking and late searches, a sent input back as a composer value, and thing kinds opting in.
 export {

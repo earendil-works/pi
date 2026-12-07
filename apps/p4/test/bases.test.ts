@@ -129,6 +129,7 @@ describe("the bases", () => {
 				"plugins/providers/contract.web.ts",
 				"plugins/sessions/contract.web.ts",
 				"plugins/sessions/status.ts",
+				"plugins/login-import/contract.web.ts",
 				"plugins/things/app-order.ts",
 				"plugins/things/apps.ts",
 				"plugins/things/binding.ts",
