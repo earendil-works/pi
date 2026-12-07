@@ -4,16 +4,19 @@
 // denial, `ThingPlace`, the hold at its place). Every refusal is the same text, naming no place: gone, of another kind,
 // no role where it is, hidden in the session with no role at its place, a None row on it for the agents (refused
 // through the session and at its place). A failure that is no no-access denial (a contract version the server no
-// longer serves, a cancelled call) is thrown as it came, with no further get; a principal that is no worker throws.
+// longer serves, a cancelled call; `catchingUp` and a deadline at each of the three steps) is thrown as it came, with
+// no further get; a principal that is no worker throws.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
+	ChordError,
 	type Contract,
 	type Ctx,
 	constant,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
+	forbidden,
 	type P4Principal,
 	type Reference,
 	type ThingId,
@@ -25,6 +28,7 @@ import { ThingsStore } from "../contract.server.ts";
 import { type Party, type Source, sessionOf } from "../contract.ts";
 import { getThing } from "../get-thing.ts";
 import type { IdOf } from "../kind.ts";
+import { messages } from "../messages.ts";
 import type { Role } from "../rungs.ts";
 import { NO_PARENT } from "../tables.ts";
 import { thingServer } from "../thing-server.ts";
@@ -190,6 +194,30 @@ describe("getThing", () => {
 				withAbortSignal(stop.signal, context),
 			),
 		);
+	});
+
+	it("throws `catchingUp` and a deadline at each of its steps as they came, with no further get", async () => {
+		const notGiven = forbidden("things: nothing given here", { message: messages.message("notGiven") });
+		const catchingUp = forbidden("things: the kind's grants are being read again", {
+			message: messages.message("catchingUp"),
+		});
+		const deadline = new ChordError({ code: "not_ready", message: "the hold's deadline passed" });
+		for (const failure of [catchingUp, deadline])
+			for (const step of [1, 2, 3]) {
+				const gets: string[] = [];
+				// A call scope as `getThing` reads it: a worker, whose gets answer as each step needs until `step` fails.
+				const ctx = {
+					principal: { kind: "worker", session: ids.session("s1") },
+					get: async (Type: Contract) => {
+						gets.push(Type.name);
+						if (gets.length === step) throw failure;
+						if (gets.length === 1) throw notGiven;
+						return { workspace: { value: ids.workspace("w") } };
+					},
+				} as unknown as Ctx<P4Principal>;
+				await assert.rejects(getThing(Board, ids.thing("b") as never, ctx), (error) => error === failure);
+				assert.equal(gets.length, step, `${failure.code} at step ${step}`);
+			}
 	});
 
 	it("is a session worker's only: another principal throws", async () => {

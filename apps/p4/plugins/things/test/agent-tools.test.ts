@@ -11,11 +11,16 @@ import { after, before, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	type KindName,
+	Locate,
 	NotesKind,
+	type P4Principal,
 	Plain,
+	type Presence,
 	type Reference,
+	RolePlaces,
 	type ThingId,
 	type ThingListRow,
+	ThingsList,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
@@ -229,6 +234,36 @@ describe("the extension in a session", () => {
 		// The scripts' errors, without their wall times.
 		const refusal = (text: string) => text.slice(text.indexOf("Error:"));
 		assert.equal(refusal(unseen.text).replace(other, "<w>"), refusal(none.text).replace("nowhere", "<w>"));
+	});
+
+	it("reads each list once on a cold worker and follows nothing after the call", async () => {
+		const holds = await Promise.all(
+			[ThingsList, Locate, RolePlaces].map(async (Type) => {
+				const refs = t.host.references(Type);
+				const mine = (entries: readonly Presence[]) =>
+					entries.filter(({ principal }) => (principal as P4Principal | undefined)?.kind === "worker").length;
+				const watch = await refs.watch(context);
+				const seen = { most: mine(watch.value), before: mine(watch.value) };
+				watch.start(async (call) => {
+					if (call.kind === "value") seen.most = Math.max(seen.most, mine(call.value));
+				});
+				return { seen, watch, now: () => mine(refs.value) };
+			}),
+		);
+		await script(
+			"await tools.p4__things__workspace__things({}); return await tools.p4__things__workspace__workspaces({});",
+		);
+		for (const { watch } of holds) await watch.stop();
+		// The list and the places: one hold each while the call ran, none before or after it. The session's path: the
+		// `where` section's one hold for the worker's life, shared by the call (no second one).
+		assert.deepEqual(
+			holds.map(({ seen, now }) => [seen.before, seen.most, now()]),
+			[
+				[0, 1, 0],
+				[1, 1, 1],
+				[0, 1, 0],
+			],
+		);
 	});
 
 	it("lists the session among the workspaces the agents have a role in", async () => {

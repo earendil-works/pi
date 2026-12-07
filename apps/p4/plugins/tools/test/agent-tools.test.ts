@@ -9,9 +9,12 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+	type Contract,
 	BACKGROUND_CONTEXT as context,
+	type P4Principal,
 	type Party,
 	Plain,
+	type Presence,
 	type Reference,
 	sessionOf,
 	type WorkspaceId,
@@ -28,6 +31,7 @@ import {
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
+import { CodingToolsKind } from "../contract.ts";
 
 /** The tools plugin's folder: its worker facet is the session's. */
 const TOOLS = fileURLToPath(new URL("../", import.meta.url));
@@ -135,4 +139,82 @@ describe("the coding tools' tools", () => {
 		};
 		assert.equal(elsewhere.applies, "elsewhere");
 	});
+
+	it("open the coding tools the holding holds through its own hold: no new wire hold for the call", async () => {
+		const [pis] = (await script(
+			'return (await tools.p4__things__workspace__things({ kind: "p4__tools__coding" })).filter((r) => r.from === "above");',
+		)) as { thing: string }[];
+		const { max, after } = await holdsOf(CodingToolsKind.contract, pis!.thing, () =>
+			script(`return await tools.p4__tools__coding__read({ codingTools: "${pis!.thing}" });`),
+		);
+		// The holding's one hold (Pi's coding tools come down to the session), shared by the call's reference.
+		assert.deepEqual([max, after], [1, 1]);
+	});
+
+	it("say a make at an ancestor overridden by the session's own, and not yet one a quiet session hides", async () => {
+		// Pi › P › Q › the session: the agents Admin of P and Q too.
+		const p = await placeBelow(pi, "P");
+		const q = await placeBelow(p, "Q");
+		await store.moveWorkspace({ parent: pi, workspace: h.workspace, to: q }, context);
+		for (const at of [p, q])
+			await store.setRole({ workspace: at, party: agents(), role: "admin", source: by, by }, context);
+		// The session's own coding tools (made above) are nearer than P's.
+		const overridden = (await script(`return await tools.p4__tools__coding__make({ workspace: "${p}" });`)) as {
+			applies: string;
+		};
+		assert.equal(overridden.applies, "overridden");
+		// A quiet session: nothing from above shows, Q's never given (the harness's bound passes).
+		await store.setDefaults({ workspace: h.workspace, showsThings: false }, context);
+		const notYet = (await script(`return await tools.p4__tools__coding__make({ workspace: "${q}" });`)) as {
+			applies: string;
+		};
+		assert.equal(notYet.applies, "not-yet");
+	});
+
+	it("answer a make across a reload of the tools plugin from the successor's give, made once", async () => {
+		// The session shows things again; its own coding tools removed, so a new one there is the nearest.
+		await store.setDefaults({ workspace: h.workspace, showsThings: true }, context);
+		const own = (await script(
+			'return (await tools.p4__things__workspace__things({ kind: "p4__tools__coding" })).filter((r) => r.from === "here");',
+		)) as { thing: string }[];
+		for (const { thing } of own) await store.remove({ workspace: h.workspace, thing: thing as never }, context);
+		const made = script('return await tools.p4__tools__coding__make({ disabled: ["edit"] });');
+		await h.reload(context);
+		assert.equal(((await made) as { applies: string }).applies, "in-effect");
+		const here = (await script(
+			'return (await tools.p4__things__workspace__things({ kind: "p4__tools__coding" })).filter((r) => r.from === "here");',
+		)) as unknown[];
+		assert.equal(here.length, 1, "made once");
+	});
 });
+
+/** A plain workspace right below `parent`, made by the machine's owner. */
+const placeBelow = (parent: WorkspaceId, name: string) =>
+	t.host.root(
+		async (ctx) =>
+			(await makeWorkspace(await ctx.get(Things, {}), Plain, { workspace: parent, name, input: {}, by }, ctx))
+				.workspace,
+		context,
+	);
+
+/**
+ * The session's worker's wire holds of `Type` for thing `thing` on the server while `during` runs (the most seen at
+ * once) and after it: the server's references of `Type`, one entry per hold a host shares (Chord's `references`).
+ */
+async function holdsOf(Type: Contract, thing: string, during: () => Promise<unknown>) {
+	const refs = t.host.references(Type);
+	const count = (entries: readonly Presence[]) =>
+		entries.filter(
+			({ params, principal }) =>
+				(params as { readonly thing?: string }).thing === thing &&
+				(principal as P4Principal | undefined)?.kind === "worker",
+		).length;
+	const watch = await refs.watch(context);
+	let max = count(watch.value);
+	watch.start(async (call) => {
+		if (call.kind === "value") max = Math.max(max, count(call.value));
+	});
+	await during();
+	await watch.stop();
+	return { max, after: count(refs.value) };
+}
