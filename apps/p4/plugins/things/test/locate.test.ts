@@ -79,6 +79,7 @@ const party = {
 	rowHere: true,
 	inherited: null,
 	whenPrivate: "editor",
+	opens: true,
 	owner: false,
 };
 
@@ -317,6 +318,7 @@ describe("Locate, served by the World", () => {
 				// What it would have without a row at Deploy: the same, from Pi.
 				inherited: { role: "admin", from: pi },
 				whenPrivate: "admin",
+				opens: true,
 				owner: true,
 			},
 			null,
@@ -470,6 +472,7 @@ describe("Locate, served by the World", () => {
 				rowHere: false,
 				inherited: { role: "editor", from: org },
 				whenPrivate: "none",
+				opens: true,
 				owner: false,
 			},
 		]);
@@ -757,10 +760,10 @@ describe("Locate, served by the World", () => {
 			.filter((at) => kept.has(at.partyKey))
 			.map((at) => `${at.partyKey} @ ${at.at}`);
 		// Five groups with a row at Pi, five levels up from the leaf: each pair read a fixed few times (a share row's role,
-		// the role it would have without its row and the one were the place Private, each a walk), never once per other
-		// group.
+		// the role it would have without its row and the one were the place Private, each a walk; the member's own Private
+		// answer one more), never once per other group.
 		assert.equal(new Set(placements).size, 25);
-		assert.ok(placements.length <= 6 * 25, `${placements.length} reads`);
+		assert.ok(placements.length <= 7 * 25, `${placements.length} reads`);
 	});
 
 	it("reads by key, O(depth): a target among 30 siblings computes no sibling's entries", async () => {

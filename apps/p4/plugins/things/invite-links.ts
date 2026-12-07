@@ -9,10 +9,9 @@
 // expires (`world.ts`). A place's links are few.
 
 import type { PartyKey, PersonId, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
-import type { Who } from "./access-rules.ts";
 import type { InviteLine } from "./caches.ts";
 import { type Caller, sourceKey } from "./contract.ts";
-import { hereOf, type ListReads, setterOf, shareByOf } from "./list-rows.ts";
+import { type Here, hereOf, type ListReads, opensHere, setterOf, shareByOf } from "./list-rows.ts";
 import type { LinkRow } from "./lists.ts";
 import { NO_TARGET } from "./people.ts";
 import type { Computed } from "./world-rows.ts";
@@ -34,7 +33,7 @@ export function inviteLinks(r: ListReads, { workspace, asker }: InviteLinksSourc
 	for (const link of r.c.invites.index("here").get(workspace).values()) {
 		if (!open(link, now)) continue;
 		if (link.target !== NO_TARGET && !here.access.things.has(link.target)) continue;
-		rows.push(linkRow(r, link, here.who));
+		rows.push(linkRow(r, link, here));
 		for (const maker of setterOf(link.by)) named.add(maker);
 	}
 	// Not patched by key: asked again whole (`world.ts`).
@@ -46,8 +45,8 @@ function open(link: InviteLine, now: number): boolean {
 	return link.expiresAt > now && (link.uses === "unlimited" || link.used < link.uses);
 }
 
-/** `link` as Share's links list shows it to `who`. */
-function linkRow(r: ListReads, link: InviteLine, who: Who): LinkRow {
+/** `link` as Share's links list shows it to the caller of `here`. */
+function linkRow(r: ListReads, link: InviteLine, here: Here): LinkRow {
 	const target = link.target === NO_TARGET ? null : thingNamed(r, link.target);
 	const group = link.group === "" ? undefined : r.c.groups.get({ group: link.group });
 	// What a revoke with `removePeople` takes (`Invites.revoke`): the role rows and the memberships the link wrote.
@@ -56,10 +55,11 @@ function linkRow(r: ListReads, link: InviteLine, who: Who): LinkRow {
 	for (const row of r.c.roles.index("bySource").get(key).values())
 		if (row.party.kind === "person") brought.add(row.party.person);
 	for (const { person } of r.c.groupMembers.index("bySource").get(key).values()) brought.add(person);
-	const people: { person: PersonId; name: string }[] = [];
+	const people: { person: PersonId; name: string; opens: boolean }[] = [];
 	for (const person of brought) {
 		const line = r.c.persons.get({ person });
-		if (line !== undefined) people.push({ person, name: line.name });
+		if (line !== undefined)
+			people.push({ person, name: line.name, opens: opensHere(r, here, { kind: "person", person }) });
 	}
 	return {
 		invite: link.invite,
@@ -70,7 +70,7 @@ function linkRow(r: ListReads, link: InviteLine, who: Who): LinkRow {
 		used: link.used,
 		group: group === undefined ? null : { group: group.group, name: group.name },
 		expiresAt: link.expiresAt,
-		by: shareByOf(r, link.by, who),
+		by: shareByOf(r, link.by, here.who),
 		people,
 	};
 }

@@ -29,6 +29,7 @@ function row(name: string, fields: Partial<ShareRow> = {}): ShareRow {
 		rowHere: true,
 		inherited: null,
 		whenPrivate: "editor",
+		opens: true,
 		owner: false,
 		...fields,
 	};

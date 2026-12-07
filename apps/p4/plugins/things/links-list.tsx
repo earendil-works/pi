@@ -1,12 +1,12 @@
 // Share's open invite links (target §10, §18), for its Share holders: `InviteLinks { workspace }` (whole and live), the
 // links of a thing's Share only those to that thing; soonest to expire first. Each link: the inviter's note, the rung
 // and its target, uses and used, the group it joins, its expiry (in the reader's language), who made it, and the people
-// who came through it (each opening their page where it admits the reader: present at the workspace; else text).
+// who came through it (each opening their page where it admits the reader, `opens`: `Locate`'s rule; else text).
 // Revoke asks first, from the live row (people who came through it meanwhile join the question; a link gone closes it);
 // with people, whether to remove them too (their role rows and the memberships the link added: `removePeople`).
 
 import { Button, Heading, Stack, Text } from "@earendil-works/elanor-react";
-import type { LinkRow, PartyKey, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { LinkRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	SheetFrame,
 	useAction,
@@ -17,24 +17,21 @@ import {
 } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useState } from "react";
 import { ActionError } from "./action-error.tsx";
-import { partyKey } from "./contract.ts";
 import { useDialog } from "./dialog.ts";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import type { ShareTicks } from "./share-ticks.ts";
 import { useSetterText } from "./share-why.tsx";
 
-/** The open links of `workspace` (to `thing` only, when given), for Share holder `share`; `present`: whose pages open. */
+/** The open links of `workspace` (to `thing` only, when given), for Share holder `share`. */
 export function LinksList({
 	workspace,
 	thing,
 	share,
-	present,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly thing: ThingId | undefined;
 	readonly share: ShareTicks;
-	readonly present: ReadonlySet<PartyKey>;
 }) {
 	const { t } = useMessages(page);
 	const links = useInviteLinks(workspace);
@@ -54,13 +51,7 @@ export function LinksList({
 			{shown.length === 0 ? <Text className={styles.hint}>{t("noLinks")}</Text> : null}
 			<ul className={styles.rows}>
 				{shown.map((link) => (
-					<Link
-						key={link.invite}
-						link={link}
-						onRevoke={() => setRevoking(link.invite)}
-						present={present}
-						workspace={workspace}
-					/>
+					<Link key={link.invite} link={link} onRevoke={() => setRevoking(link.invite)} workspace={workspace} />
 				))}
 			</ul>
 			{revoking === undefined ? null : (
@@ -78,12 +69,10 @@ export function LinksList({
 function Link({
 	link,
 	workspace,
-	present,
 	onRevoke,
 }: {
 	readonly link: LinkRow;
 	readonly workspace: WorkspaceId;
-	readonly present: ReadonlySet<PartyKey>;
 	readonly onRevoke: () => void;
 }) {
 	const { t } = useMessages(page);
@@ -107,8 +96,8 @@ function Link({
 				{link.people.length === 0 ? null : (
 					<Stack align="center" direction="row" gap="xSmall" wrap="wrap">
 						<Text className={styles.hint}>{t("linkPeople")}</Text>
-						{link.people.map(({ person, name }) =>
-							present.has(partyKey({ kind: "person", person })) ? (
+						{link.people.map(({ person, name, opens }) =>
+							opens ? (
 								<Button
 									className={touch}
 									data-things-link-person={person}

@@ -219,14 +219,15 @@ export const Workspace = thingsPlugin.remote("workspace", {
 		/**
 		 * What a newcomer coming in by an invite like this (here or to `target`'s thing, giving `role`, joining `group`)
 		 * would get on each thing here the caller is let in on: the people ticks per thing, by the World's own rules
-		 * (Share's invite preview); and, apart, the ticks this place's own agents (a session's) have on each. Checked as
-		 * `invite` is; nothing written.
+		 * (Share's invite preview); and, apart, the things implementing `agentsOn` this place's own agents (a session's)
+		 * work on now (a tick there), the same whatever the link, so a page asks for them once. Checked as `invite` is;
+		 * nothing written.
 		 */
 		invitePreview: method(
-			obj({ target: opt(obj({ thing: ThingId })), role: Rung, group: opt(GroupId) }),
+			obj({ target: opt(obj({ thing: ThingId })), role: Rung, group: opt(GroupId), agentsOn: opt(KindName) }),
 			obj({
 				things: arr(obj({ thing: ThingId, ticks: arr(str()) })),
-				agents: arr(obj({ thing: ThingId, ticks: arr(str()) })),
+				agents: arr(ThingId),
 			}),
 		),
 		/**

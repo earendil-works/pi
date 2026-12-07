@@ -226,6 +226,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 						rowHere: true,
 						inherited: null,
 						whenPrivate: "editor",
+						opens: true,
 						owner: false,
 					},
 				},

@@ -96,13 +96,18 @@ export type InviteLink = {
 	readonly target: ThingId | undefined;
 	readonly role: Rung;
 	readonly group: GroupId | undefined;
+	/** The interface whose things a session's own agents work on the preview adds (`undefined`: none). */
+	readonly agentsOn: KindName | undefined;
 };
 
-/** A thing an invite's preview names, with the ticks the newcomer (or the session's agents) would have on it. */
+/** A thing an invite's preview names, with the ticks the newcomer would have on it. */
 export type PreviewedThing = { readonly thing: ThingId; readonly ticks: string[] };
 
-/** An invite's preview: the newcomer's ticks per thing, and the place's own agents' (a session's; none elsewhere). */
-export type InvitePreview = { readonly things: PreviewedThing[]; readonly agents: PreviewedThing[] };
+/**
+ * An invite's preview: the newcomer's ticks per thing, and the things implementing `agentsOn` the place's own agents
+ * work on now (a session's; none elsewhere).
+ */
+export type InvitePreview = { readonly things: PreviewedThing[]; readonly agents: ThingId[] };
 
 /** The party key the invite preview reads the newcomer's row under: no stored row has it. */
 const NEWCOMER = partyKey({ kind: "person", person: NO_PERSON });
@@ -522,12 +527,15 @@ export class AccessRules implements Asks {
 	}
 
 	/**
-	 * What a newcomer whose only rows are invite `link`'s would get on each thing here the inviter `who` is let in on
+	 * What a newcomer whose only rows are invite `link`'s would get on the things here the inviter `who` is let in on
 	 * (Share's invite preview): the link's row (at `workspace`, or on `link.target`) and the rows of the group it joins,
-	 * by the same who-wins walk and rule (c) as their answers once they come in; a link to one thing is read where that
-	 * thing lives (it opens there). Each thing with the people ticks it gives, things given nothing left out. It names
-	 * only what the inviter is let in on (no thing they can't open is named to them), so a thing an Admin here has their
-	 * own None row on is missing from it, though the newcomer would see it.
+	 * by the same who-wins walk and rule (c) as their answers once they come in. A link to one thing is read where that
+	 * thing lives (it opens there); without a group nothing else is theirs, so only that thing is read (by key), and
+	 * with one every thing here is (read through `workspace`, where the group's rows reach them). Each thing with the
+	 * people ticks it gives, things given nothing left out. It names only what the inviter is let in on (no thing they
+	 * can't open is named to them), so a thing an Admin here has their own None row on is missing from it, though the
+	 * newcomer would see it. Beside it, for a session (its own agents have their row there), the things implementing
+	 * `agentsOn` those agents work on now (a session's agent's machines); nothing elsewhere.
 	 */
 	invitePreview(workspace: WorkspaceId, link: InviteLink, who: Who): InvitePreview {
 		const kinds = this.#s.kinds();
@@ -541,13 +549,15 @@ export class AccessRules implements Asks {
 			if (party !== NEWCOMER) return roles.get({ at, partyKey: party });
 			return at === linkAt ? { role: link.role, extras: [] } : undefined;
 		};
+		const access = this.accessOf(workspace);
 		const depths = this.depths(workspace);
 		const previewed: PreviewedThing[] = [];
-		for (const [thing, given] of this.accessOf(workspace).things) {
-			if (link.target !== undefined && thing !== link.target) continue;
-			if (this.thingAnswer(workspace, thing, given, depths, who) === undefined) continue;
-			// A link to one thing opens it where it lives.
-			const from = link.target === undefined ? workspace : given.at;
+		const candidates = link.target !== undefined && link.group === undefined ? [link.target] : access.things.keys();
+		for (const thing of candidates) {
+			const given = access.things.get(thing);
+			if (given === undefined || this.thingAnswer(workspace, thing, given, depths, who) === undefined) continue;
+			// A link to one thing opens it where it lives; everything else is reached through here.
+			const from = thing === link.target ? given.at : workspace;
 			const at = from === workspace ? given : this.accessOf(from).things.get(thing);
 			if (at === undefined) continue;
 			const role = this.#shareRole(parties, from, { thing, given: at }, rows);
@@ -555,23 +565,31 @@ export class AccessRules implements Asks {
 			const ticks = [...ticksAt(kinds.tableOf(given.kind), role.role, "people", role.extras)];
 			if (ticks.length > 0) previewed.push({ thing, ticks });
 		}
-		return { things: previewed, agents: this.#agentsHere(workspace, who) };
+		return {
+			things: previewed,
+			agents: link.agentsOn === undefined ? [] : this.#agentsHere(workspace, link.agentsOn, who),
+		};
 	}
 
 	/**
-	 * What `workspace`'s own agents get on each thing there `who` is let in on (none outside a session: no rows name a
-	 * non-session's agents): their answers now, which an invite's preview shows apart (where a session's agent works).
+	 * The things at `workspace` implementing `implementing` that `who` is let in on and its own agents have a tick on
+	 * now; none outside a session (no own agents' row there: no walk).
 	 */
-	#agentsHere(workspace: WorkspaceId, who: Who): PreviewedThing[] {
-		const agents = this.who({ kind: "agent", session: sessionOf(workspace) });
+	#agentsHere(workspace: WorkspaceId, implementing: KindName, who: Who): ThingId[] {
+		const session = sessionOf(workspace);
+		const key = partyKey({ kind: "agent", session });
+		if (this.reads.roles.get({ at: workspace, partyKey: key }) === undefined) return [];
+		const kinds = this.#s.kinds();
+		const agents = this.who({ kind: "agent", session });
 		const depths = this.depths(workspace);
-		const answers: PreviewedThing[] = [];
+		const working: ThingId[] = [];
 		for (const [thing, given] of this.accessOf(workspace).things) {
+			if (kinds.interfaceOf(given.kind) !== implementing) continue;
 			if (this.thingAnswer(workspace, thing, given, depths, who) === undefined) continue;
 			const ticks = this.thingAnswer(workspace, thing, given, depths, agents)?.ticks;
-			if (ticks !== undefined && ticks.length > 0) answers.push({ thing, ticks: [...ticks] });
+			if (ticks !== undefined && ticks.length > 0) working.push(thing);
 		}
-		return answers;
+		return working;
 	}
 
 	/**

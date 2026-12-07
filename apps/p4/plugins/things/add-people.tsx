@@ -18,15 +18,18 @@ import { PartyPicker } from "./party-picker.tsx";
 import { RUNGS } from "./rungs.ts";
 import type { ShareTicks } from "./share-ticks.ts";
 
-/** Add people to `workspace` (or to `thing` there), for Share holder `share`. */
+/** Add people to `workspace` (or to `thing` there, living at `home`), for Share holder `share`. */
 export function AddPeople({
 	workspace,
 	thing,
+	home,
 	share,
 	onClose,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly thing: ThingId | undefined;
+	/** Where the row sits: `workspace`, or the thing's home (where the World judges a session's agents' row). */
+	readonly home: WorkspaceId;
 	readonly share: ShareTicks;
 	readonly onClose: () => void;
 }) {
@@ -67,8 +70,8 @@ export function AddPeople({
 						<Text data-things-add-picked={picked.partyKey}>
 							{t("addPeopleChosen", label(picked.party, picked.name))}
 						</Text>
-						{/* A session's agents given a role outside their session: the session goes Private (target §11). */}
-						{picked.party.kind === "agent" && picked.party.session !== workspace ? (
+						{/* A session's agents given a row outside their session (the thing's home for a thing's): Private. */}
+						{picked.party.kind === "agent" && picked.party.session !== home ? (
 							<Text className={styles.hint} data-things-add-agent-private="">
 								{t("addAgentPrivate", label(picked.party, picked.name))}
 							</Text>

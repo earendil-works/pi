@@ -260,6 +260,7 @@ for (const [form, viewport] of [
 				await w.thing("Box", { workspace: chat, kind });
 				const idle = await w.thing("No work", { workspace: chat, kind });
 				await w.role({ kind: "agent", session: ids.session(chat) }, "none", { workspace: chat, thing: idle });
+				await w.thing("Plan", { workspace: chat });
 				await w.probe("share", { w: chat });
 				await w.shows("[data-things-share-ready] [data-things-add-people]");
 				await w.shows("[data-things-share-ready] [data-things-links]");
@@ -267,6 +268,18 @@ for (const [form, viewport] of [
 				await w.shows("[data-things-invite-preview-ready]");
 				await w.page.browser.wait(
 					`document.querySelector("[data-things-invite-agent-machines]")?.textContent === "This session's agent works on: Box, This device"`,
+				);
+				// The machines don't depend on the link: asked once, still shown once a Viewer link's answer is in.
+				await press(w, `[data-things-invite-role="viewer"]`);
+				await w.page.browser.wait(
+					`[...document.querySelectorAll("[data-things-invite-preview-line]")].some((e) => e.textContent === "Plan: Read")`,
+				);
+				assert.equal(
+					await w.page.browser.evaluate<string | undefined>(
+						`document.querySelector("[data-things-invite-agent-machines]")?.textContent`,
+					),
+					"This session's agent works on: Box, This device",
+					"the agents' machines are kept from the first answer",
 				);
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {

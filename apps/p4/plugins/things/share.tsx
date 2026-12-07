@@ -1,7 +1,7 @@
 // `Share { workspace, thing? }` (target §11, §14, §18): the parties with a role at a workspace, or on one thing there,
 // from `usePeople` (`ShareList`, whole and live), owners first, then by name, unnamed agents last (`shareOrder`). Each
 // row: its name (a person's or group's opening their page through the view host where that page admits the reader:
-// a party present at the workspace; else, and for an agent, text, "an agent" when the reader may not name it), its role,
+// the row's `opens`, `Locate`'s rule; else, and for an agent, text, "an agent" when the reader may not name it), its role,
 // where its deciding row sits ("set here", "from P": a row from above is greyed, and changing it writes a row here),
 // "Owner" on an owner's locked row, and Why?. A Share holder (`useShareTicks`) gets a role menu per row but the owners',
 // Add people, Invite link, the open links with Revoke, and on a workspace the Private switch. A table on a wide
@@ -9,7 +9,7 @@
 // memoized: a place's people are few and the list comes whole.
 
 import { Button, Card, Chip, Stack, Table } from "@earendil-works/elanor-react";
-import type { Context, Party, PartyKey, ShareRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { Context, Party, ShareRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	AddIcon,
 	FromLabel,
@@ -39,8 +39,6 @@ import { Why } from "./share-why.tsx";
 export function Share({ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing?: ThingId }) {
 	const { t } = useMessages(page);
 	const narrow = useNarrowViewport();
-	// The place's people (one hold with the list itself on a workspace's Share): whose pages open from here.
-	const place = usePeople(workspace);
 	const people = usePeople(workspace, thing === undefined ? {} : { thing });
 	const share = useShareTicks(workspace, thing);
 	const located = useLocate(thing === undefined ? undefined : { workspace, thing });
@@ -56,12 +54,15 @@ export function Share({ workspace, thing }: { readonly workspace: WorkspaceId; r
 	const action = useAction();
 	const [open, setOpen] = useState<"add" | "invite" | undefined>(undefined);
 	const sorted = useMemo(() => (rows === undefined ? undefined : [...rows].sort(shareOrder)), [rows]);
-	const placeRows = place.kind === "ready" ? place.rows : undefined;
-	const present = useMemo(() => new Set(placeRows?.map((row) => row.partyKey)), [placeRows]);
 	const choose = (row: ShareRow, choice: RoleChoice) => {
 		if (share !== undefined) action.run((ctx) => write(share, row, choice, thing, ctx));
 	};
-	const rowProps = { workspace, roles, onThing: thing !== undefined, share, pending: action.pending, present, choose };
+	const rowProps = { workspace, roles, onThing: thing !== undefined, share, pending: action.pending, choose };
+	// Where a role row written here sits: the thing's home for a thing's Share (what makes a session Private).
+	const home =
+		located.kind === "ready" && located.placement !== "people" && located.placement !== "workspace"
+			? (located.row.from ?? workspace)
+			: workspace;
 	return (
 		<section
 			className={styles.part}
@@ -120,11 +121,15 @@ export function Share({ workspace, thing }: { readonly workspace: WorkspaceId; r
 					</Table.Root>
 				</Table.Container>
 			)}
-			{share === undefined ? null : (
-				<LinksList present={present} share={share} thing={thing} workspace={workspace} />
-			)}
+			{share === undefined ? null : <LinksList share={share} thing={thing} workspace={workspace} />}
 			{share !== undefined && open === "add" ? (
-				<AddPeople onClose={() => setOpen(undefined)} share={share} thing={thing} workspace={workspace} />
+				<AddPeople
+					home={home}
+					onClose={() => setOpen(undefined)}
+					share={share}
+					thing={thing}
+					workspace={workspace}
+				/>
 			) : null}
 			{share !== undefined && open === "invite" ? (
 				<Invite onClose={() => setOpen(undefined)} thing={thing} workspace={workspace} />
@@ -166,8 +171,6 @@ type RowProps = {
 	readonly onThing: boolean;
 	readonly share: ShareTicks | undefined;
 	readonly pending: boolean;
-	/** The parties present at the workspace: those whose pages open from here. */
-	readonly present: ReadonlySet<PartyKey>;
 	readonly choose: (row: ShareRow, choice: RoleChoice) => void;
 };
 
@@ -175,13 +178,9 @@ type RowProps = {
 function ShareTableRow(props: RowProps) {
 	const { row } = props;
 	return (
-		<Table.Row
-			className={row.from === null ? undefined : styles.above}
-			data-things-share-above={row.from === null ? undefined : ""}
-			data-things-share-row={row.partyKey}
-		>
+		<Table.Row data-things-share-above={row.from === null ? undefined : ""} data-things-share-row={row.partyKey}>
 			<Table.Cell>
-				<PartyName opens={props.present.has(row.partyKey)} row={row} workspace={props.workspace} />
+				<PartyName row={row} workspace={props.workspace} />
 			</Table.Cell>
 			<Table.Cell>
 				<RoleCell {...props} />
@@ -200,13 +199,9 @@ function ShareTableRow(props: RowProps) {
 function ShareCard(props: RowProps) {
 	const { row } = props;
 	return (
-		<Card
-			className={row.from === null ? undefined : styles.above}
-			data-things-share-above={row.from === null ? undefined : ""}
-			data-things-share-row={row.partyKey}
-		>
+		<Card data-things-share-above={row.from === null ? undefined : ""} data-things-share-row={row.partyKey}>
 			<Stack gap="xSmall">
-				<PartyName opens={props.present.has(row.partyKey)} row={row} workspace={props.workspace} />
+				<PartyName row={row} workspace={props.workspace} />
 				<Stack align="center" direction="row" gap="small" wrap="wrap">
 					<RoleCell {...props} />
 					{row.from === null ? null : <FromLabel from={row.from} />}
@@ -257,24 +252,19 @@ function RoleWords({ row, roles }: { readonly row: ShareRow; readonly roles: Plu
 }
 
 /**
- * A party's name: a person's or group's opens their page through the view host where it admits the reader (`opens`: the
- * party present at the workspace); else, and an agent's, text.
+ * A party's name: a person's or group's opens their page through the view host where it admits the reader (the row's
+ * `opens`, `Locate`'s own rule); else, and an agent's, text. In secondary text for a row from above.
  */
-function PartyName({
-	row,
-	workspace,
-	opens,
-}: {
-	readonly row: ShareRow;
-	readonly workspace: WorkspaceId;
-	readonly opens: boolean;
-}) {
+function PartyName({ row, workspace }: { readonly row: ShareRow; readonly workspace: WorkspaceId }) {
 	const label = usePartyLabel();
 	const host = useViewHost();
 	const narrow = useNarrowViewport();
 	const name = label(row.party, row.name);
-	const target = opens ? targetOf(row.party, workspace) : undefined;
-	if (target === undefined) return <span data-things-share-name={row.partyKey}>{name}</span>;
+	const target = row.opens ? targetOf(row.party, workspace) : undefined;
+	// A row from above is greyed by its name in secondary text; its controls stay full contrast (changing it writes a
+	// row here).
+	const shown = row.from === null ? name : <span className={styles.faded}>{name}</span>;
+	if (target === undefined) return <span data-things-share-name={row.partyKey}>{shown}</span>;
 	return (
 		<Button
 			className={narrow ? styles.touch : undefined}
@@ -283,7 +273,7 @@ function PartyName({
 			hierarchy="tertiary"
 			onClick={() => host.openTarget(target)}
 		>
-			{name}
+			{shown}
 		</Button>
 	);
 }

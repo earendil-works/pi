@@ -33,6 +33,7 @@ import {
 	SheetFrame,
 	useAction,
 	useHeld,
+	useManagedThings,
 	useMessages,
 	useMessageText,
 	useNames,
@@ -42,7 +43,7 @@ import {
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ActionError } from "./action-error.tsx";
 import { useDialog } from "./dialog.ts";
 import { previewLines } from "./invite-preview.ts";
@@ -88,7 +89,9 @@ export function Invite({
 	const targets = useTargets(workspace);
 	const [note, setNote] = useState("");
 	const [role, setRole] = useState<Rung>("participant");
-	const [target, setTarget] = useState<ThingId | undefined>(thing);
+	const [chosen, setTarget] = useState<ThingId | undefined>(thing);
+	// Only a thing the list offers is a target (never a raw id in To): another one, or one no longer shareable, is none.
+	const target = targets?.some((row) => row.thing === chosen) === true ? chosen : undefined;
 	const [uses, setUses] = useState<Uses>({ kind: "one" });
 	const [valid, setValid] = useState<string>(SEVEN_DAYS);
 	const [group, setGroup] = useState<{ readonly group: GroupId; readonly label: string } | undefined>(undefined);
@@ -125,7 +128,7 @@ export function Invite({
 								))}
 							</SegmentedControl.Root>
 						</Stack>
-						<TargetField onTarget={setTarget} target={target} targets={targets} />
+						<TargetField onTarget={setTarget} target={target} targets={targets ?? []} />
 						<UsesField onUses={setUses} uses={uses} />
 						{role === "admin" && count !== 1 ? (
 							<Text className={styles.hint} data-things-invite-admin-many="">
@@ -138,7 +141,7 @@ export function Invite({
 						<ActionError text={action.error} />
 						<Button
 							data-things-invite-go=""
-							disabled={share === undefined || count === undefined || action.pending}
+							disabled={share === undefined || targets === undefined || count === undefined || action.pending}
 							onClick={() =>
 								action.run(async (ctx) => {
 									if (share === undefined || count === undefined) return;
@@ -193,12 +196,14 @@ function usesOf(uses: Uses): InviteUses | undefined {
 
 /**
  * The things an invite from `workspace` may name, by name: those the reader may share there (each row's `shares`, the
- * World's per-thing decision by the rule the write checks), live as the list is. Hidden ones apply to nobody.
+ * World's per-thing decision by the rule the write checks), live as the list is, managed rows too (`undefined` while it
+ * loads). Hidden ones apply to nobody.
  */
-function useTargets(workspace: WorkspaceId): readonly ThingListRow[] {
-	const listed = useThings(workspace);
+function useTargets(workspace: WorkspaceId): readonly ThingListRow[] | undefined {
+	// The management listing: a thing its reader may share without being let in on (Share only) is a target too.
+	const listed = useManagedThings(workspace);
 	const rows = listed.kind === "ready" ? listed.rows : undefined;
-	return useMemo(() => (rows ?? []).filter((row) => !row.hidden && row.shares).sort(compareNames), [rows]);
+	return useMemo(() => rows?.filter((row) => !row.hidden && row.shares).sort(compareNames), [rows]);
 }
 
 /** The link's target: this place, or one of `targets`. */
@@ -385,10 +390,13 @@ type Previewed =
 	| {
 			readonly kind: "ready";
 			readonly things: readonly { readonly thing: ThingId; readonly ticks: readonly string[] }[];
-			readonly agents: readonly { readonly thing: ThingId; readonly ticks: readonly string[] }[];
+			readonly agents: readonly ThingId[];
 	  };
 
-/** Asks `share.invitePreview` for the link as it stands, again when it changes; the latest answer only. */
+/**
+ * Asks `share.invitePreview` for the link as it stands, again when it changes; the latest answer only. The agents'
+ * machines are the same whatever the link: asked until an answer brings them, then kept.
+ */
 function usePreviewed(
 	share: ShareTicks | undefined,
 	role: Rung,
@@ -396,6 +404,7 @@ function usePreviewed(
 	group: GroupId | undefined,
 ): Previewed {
 	const [previewed, setPreviewed] = useState<Previewed>(LOADING);
+	const agents = useRef<readonly ThingId[] | undefined>(undefined);
 	useEffect(() => {
 		if (share === undefined) return;
 		setPreviewed(LOADING);
@@ -405,10 +414,14 @@ function usePreviewed(
 			role,
 			...(target === undefined ? {} : { target: { thing: target } }),
 			...(group === undefined ? {} : { group }),
+			// A session's agents' machines, shown apart.
+			...(agents.current === undefined ? { agentsOn: MachineV1.name } : {}),
 		};
 		share.invitePreview(args, context).then(
-			({ things, agents }) => {
-				if (!abort.signal.aborted) setPreviewed({ kind: "ready", things, agents });
+			(answer) => {
+				if (abort.signal.aborted) return;
+				agents.current ??= answer.agents;
+				setPreviewed({ kind: "ready", things: answer.things, agents: agents.current });
 			},
 			(error: unknown) => {
 				if (!abort.signal.aborted) setPreviewed({ kind: "failed", error });
@@ -422,8 +435,8 @@ function usePreviewed(
 const LOADING: Previewed = { kind: "loading" };
 
 /**
- * For a session, the machines its own agents work on now (the World's answers for them, `previewed.agents`, on the rows
- * implementing `MachineV1`): what the newcomer reaches through the agent when they may send to it, shown apart from
+ * For a session, the machines its own agents work on now (the World's answer, `previewed.agents`, the things
+ * implementing `MachineV1` they have a tick on): what the newcomer reaches through the agent when they may send to it, shown apart from
  * their own use; nothing where no agent has a machine (outside a session no agents' rows exist).
  */
 function AgentMachines({
@@ -431,13 +444,13 @@ function AgentMachines({
 	agents,
 }: {
 	readonly rows: readonly ThingListRow[];
-	readonly agents: readonly { readonly thing: ThingId }[];
+	readonly agents: readonly ThingId[];
 }) {
 	const { t } = useMessages(page);
 	const names = useNames();
-	const working = new Set(agents.map(({ thing }) => thing));
+	const working = new Set(agents);
 	const machines = rows
-		.filter((row) => row.implements === MachineV1.name && working.has(row.thing))
+		.filter((row) => working.has(row.thing))
 		.map((row) => names.thing(row.kind, row.name))
 		.sort((a, b) => a.localeCompare(b));
 	if (machines.length === 0) return null;

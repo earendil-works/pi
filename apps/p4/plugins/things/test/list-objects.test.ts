@@ -13,6 +13,7 @@ import {
 	type Contract,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	Locate,
 	ManagedThingsList,
 	type P4Principal,
 	type PartyKey,
@@ -27,7 +28,7 @@ import {
 import { ids } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
 import { ThingsStore, WorkspaceKinds } from "../contract.server.ts";
-import { NO_KIND, type Party, partyKey, type Source, sessionOf, sourceKey } from "../contract.ts";
+import { callerKeyOf, NO_KIND, type Party, partyKey, type Source, sessionOf, sourceKey } from "../contract.ts";
 import { compareNames } from "../fold.ts";
 import { hereOf, shareList, shareRow } from "../list-rows.ts";
 import { type LinkRow, type ThingListRow, ThingRowOrder } from "../lists.ts";
@@ -1608,6 +1609,9 @@ describe("Share's answers from the World", () => {
 		assert.equal(await kept(leo.party), "none", "Leo's row from Pi stops");
 		assert.equal(await kept(max.party), "admin", "an Admin row from above passes");
 		assert.equal(await kept(ann.party), "admin");
+		const plan = await board(team, "Plan");
+		const onPlan = await shareRowOf(ann.principal, team, leo.party, plan);
+		assert.equal(onPlan?.whenPrivate, null, "a thing's list has no Private answer: no walk where it isn't offered");
 	});
 
 	it("names the rung the deciding row was set to where a thing from above caps it, and whether a row is the party's own", async () => {
@@ -1664,5 +1668,62 @@ describe("Share's answers from the World", () => {
 			store.invitePreview({ workspace: team, role: "viewer", caller: bob.caller }, context),
 			/no Share/,
 		);
+	});
+});
+
+// Astra, step 3 round 2 (items 25, 28, 30): the invite preview of one thing with a group, its cost, Locate's own fields.
+describe("Share's answers from the World, round 2", () => {
+	it("previews a link to one thing with a group: the other things the group gives come too", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team, "admin");
+		const one = await board(team, "One");
+		const two = await board(team, "Two");
+		const crew = await store.makeWorkspaceGroup({ workspace: team, name: "Crew" }, context);
+		await role(team, { kind: "group", group: crew }, "editor");
+		const spec = { workspace: team, target: one, role: "viewer", group: crew, caller: ann.caller } as const;
+		const predicted = await store.invitePreview(spec, context);
+		const made = await store.createInvite({ ...spec, by: ann.party }, context);
+		const joined = await store.redeemInvite({ link: made.link, name: "Kim" }, context);
+		if (joined.kind !== "made") throw new Error(joined.kind);
+		const kim = callerKeyOf({ kind: "person", person: joined.person });
+		const actual = await store.answerOf({ workspace: team, thing: two, callerKey: kim }, context);
+		assert.ok(actual?.ticks.includes("write"));
+		assert.ok(
+			predicted.things.some((row) => row.thing === two && row.ticks.includes("write")),
+			"the preview names what the group gives on the other things",
+		);
+	});
+
+	it("reads a link to one thing without a group by key: no other thing's answer, no agents' walk outside a session", async (t) => {
+		const boards: ThingId[] = [];
+		for (let i = 0; i < 24; i++) boards.push(await board(pi, `Board ${i}`));
+		const answers = t.mock.method(engine.rules, "thingAnswer");
+		const value = await store.invitePreview(
+			{ workspace: pi, target: boards[0], role: "viewer", agentsOn: ids.kind("p4.environments.machine") },
+			context,
+		);
+		assert.equal(value.things.length, 1);
+		const others = answers.mock.calls.filter(({ arguments: args }) => args[1] !== boards[0]);
+		assert.equal(others.length, 0, "no answer read for another thing");
+	});
+
+	it("gives a person Locate finds through a group their own fields: no row of theirs here, their Private answer", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team, "admin");
+		const kim = await person("Kim", pi, "viewer");
+		const crew = await store.makeWorkspaceGroup({ workspace: team, name: "Crew" }, context);
+		await store.addToGroup({ group: crew, person: kim.id, source: BY }, context);
+		await role(team, { kind: "group", group: crew }, "editor");
+		await store.unsetRole({ workspace: pi, party: kim.party }, context);
+		const row = await w.host.root(
+			async (ctx) => {
+				const ref = await ctx.get(Locate, { ...NOT_ASKED, workspace: team, person: kim.id });
+				const located = await until(ref.located, (value) => value !== undefined, within("Kim located", ctx));
+				return located?.kind === "ready" && located.placement === "people" ? located.row : undefined;
+			},
+			context,
+			{ principal: ann.principal },
+		);
+		assert.deepEqual([row?.role, row?.rowHere, row?.opens], ["editor", false, true], "Crew's role, Kim's own fields");
 	});
 });

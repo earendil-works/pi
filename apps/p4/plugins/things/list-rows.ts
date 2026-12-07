@@ -416,7 +416,10 @@ export function shareEntry(
 			inherited.role === "none" || inherited.decided === null
 				? null
 				: { role: inherited.role, from: inherited.decided.at as WorkspaceId },
-		whenPrivate: r.rules.whenPrivateRole(parties, here.workspace, on).role,
+		// Private is a workspace's switch: a thing's list has no use for it.
+		whenPrivate: on === undefined ? r.rules.whenPrivateRole(parties, here.workspace, undefined).role : null,
+		// A workspace's list names parties with a row of their own on its path, present there: their pages open (no walk).
+		opens: party.kind !== "agent" && (on === undefined || opensHere(r, here, party)),
 		owner: isOwner(person),
 	};
 	return { row, named: setterOf(decided?.by) };
@@ -509,15 +512,36 @@ export function memberThrough(
 	const party: Party = { kind: "person", person };
 	const label = labelled(r.c.persons.get({ person }));
 	if (label === undefined) return undefined;
+	const parties = r.rules.partiesOfKey(partyKey(party));
+	// The group's row decides (its role, where and by whom); the person's own fields are theirs: no row of their own
+	// here (else they would be located by it), what they keep were the place Private, their page opening (here it does).
 	const row: ShareRow = {
 		...best.row,
 		partyKey: partyKey(party),
 		party,
 		name: label.label,
 		unnamed: false,
+		rowHere: false,
+		whenPrivate: r.rules.whenPrivateRole(parties, here.workspace, undefined).role,
+		opens: true,
 		owner: false,
 	};
 	return { row, through: best.group, named: best.named };
+}
+
+/**
+ * Whether `party`'s page opens for the caller of `here` from its workspace (`Locate`'s rule, `locatedOf`): a person or
+ * a group present there by a row of its own on the path, or a person present only through a group whose members the
+ * caller may see (`memberThrough`); a session's agents have no page.
+ */
+export function opensHere(r: ListReads, here: Here, party: Party): boolean {
+	if (party.kind === "agent") return false;
+	const key = partyKey(party);
+	// A row of its own on the path: present by who wins there (an own None removes it, group rows below included).
+	for (const at of here.depths.keys())
+		if (r.c.roles.get({ at, partyKey: key }) !== undefined)
+			return r.rules.shareRole(r.rules.partiesOfKey(key), here.workspace, undefined).role !== "none";
+	return party.kind === "person" && memberThrough(r, here, party.person) !== undefined;
 }
 
 /** A keyed value's source as its object names it: where one target sits (`Locate`). */

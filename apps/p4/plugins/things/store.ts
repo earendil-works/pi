@@ -705,7 +705,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						(asks) => addToGroupRefusal(asks.reads, args),
 					),
 				),
-			invitePreview: async ({ caller, workspace, target, role, group }) => {
+			invitePreview: async ({ caller, workspace, target, role, group, agentsOn }) => {
 				// Read now, as the invite's check reads at its turn: the permission first, then the structure.
 				const reads = world!.listReads();
 				const permission = permitted(caller, (c) =>
@@ -714,7 +714,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				if (permission !== undefined && !permission.allowed(reads.rules)) throw permission.refusal();
 				inviteRefusal(caches, { workspace, target, group });
 				const asker = caller ?? SERVER_CALLER;
-				return reads.rules.invitePreview(workspace, { target, role, group }, reads.rules.who(asker));
+				return reads.rules.invitePreview(workspace, { target, role, group, agentsOn }, reads.rules.who(asker));
 			},
 			createInvite: ({ caller, ...args }, ctx) =>
 				write(

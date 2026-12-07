@@ -158,19 +158,27 @@ for (const [form, viewport] of [
 			}
 		});
 
-		it("greys a row from above, its name and controls too (Opus S4)", async () => {
+		it("greys a row from above by its name's colour, its controls at full contrast (Opus S4)", async () => {
 			const w = await pageWorld({ as: "admin", viewport });
 			try {
 				const leo = partyKey(person(await w.person("Leo", w.pi)));
 				const kim = partyKey(person(await w.person("Kim")));
 				await w.probe("share");
 				await holder(w);
-				const opacity = (key: string) =>
-					w.page.browser.evaluate<number>(
-						`Number(getComputedStyle(document.querySelector(${JSON.stringify(rowOf(w.team, key))})).opacity)`,
+				// The colour of a row's innermost name text, and of its role menu's trigger.
+				const colour = (key: string, part: string) =>
+					w.page.browser.evaluate<string>(
+						`(() => { const at = document.querySelector(${JSON.stringify(`${rowOf(w.team, key)} ${part}`)}); ` +
+							`let e = at; while (e.firstElementChild) e = e.firstElementChild; return getComputedStyle(e).color; })()`,
 					);
-				assert.ok((await opacity(leo)) < 1, "Leo's row from Pi is greyed");
-				assert.equal(await opacity(kim), 1, "Kim's row here is not");
+				const secondary = await w.page.browser.evaluate<string>(
+					`getComputedStyle(document.querySelector("[data-things-from]")).color`,
+				);
+				const name = (key: string) => colour(key, `[data-things-share-name="${key}"]`);
+				const role = (key: string) => colour(key, `[data-things-role-menu="${key}"]`);
+				assert.equal(await name(leo), secondary, "Leo's name, from Pi, is in secondary text");
+				assert.notEqual(await name(kim), secondary, "Kim's name, set here, is not");
+				assert.equal(await role(leo), await role(kim), "both rows' role menus have the same, full contrast");
 			} finally {
 				await w.close();
 			}

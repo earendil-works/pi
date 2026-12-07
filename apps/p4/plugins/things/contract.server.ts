@@ -521,7 +521,7 @@ export const ThingsStore = thingsPlugin.local("store", {
 		/**
 		 * What a newcomer coming in by an invite like this would get on each thing at `workspace` the caller is let in on
 		 * (Share's invite preview; see `Workspace.invitePreview`): the link's rung at `workspace` or on `target`, with the
-		 * rows of `group`; and, apart, what the place's own agents (a session's) get on each now. Checked as `createInvite`
+		 * rows of `group`; and, apart, the things implementing `agentsOn` the place's own agents (a session's) work on now. Checked as `createInvite`
 		 * is (Share there, Admin on the thing, the group's manager); nothing written.
 		 */
 		invitePreview: method(
@@ -530,11 +530,12 @@ export const ThingsStore = thingsPlugin.local("store", {
 				target: opt(ThingId),
 				role: Rung,
 				group: opt(GroupId),
+				agentsOn: opt(KindName),
 				caller: opt(Caller),
 			}),
 			obj({
 				things: arr(obj({ thing: ThingId, ticks: arr(str()) })),
-				agents: arr(obj({ thing: ThingId, ticks: arr(str()) })),
+				agents: arr(ThingId),
 			}),
 		),
 		/**

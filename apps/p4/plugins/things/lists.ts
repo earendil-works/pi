@@ -170,8 +170,10 @@ export type ShareBy = Static<typeof ShareBy>;
  * to Participant here"), whether the party has its own row on the list's target (`rowHere`: what Use inherited removes),
  * what it would have without that row (`inherited`: its rung from above and where that row sits, `null`: nothing from
  * above; Share's "Use inherited (Editor from P)"), what it would keep were the workspace Private (`whenPrivate`, the
- * World's walk with rows from above stopping there: `none` for those Private's switch says stop coming in), and
- * whether it is an owner (`owner`: the locked Admin row at Pi, listed for every reader).
+ * World's walk with rows from above stopping there: `none` for those Private's switch says stop coming in; `null` on a
+ * thing's list, where Private isn't offered), whether
+ * its page opens for the reader here (`opens`: as `Locate` admits it, by its own row on the path or, for a person,
+ * through a group whose members the reader may see; never a session's agents), and whether it is an owner (`owner`: the locked Admin row at Pi, listed for every reader).
  */
 export const ShareRow = obj({ ...shareRowFields(), owner: bool() });
 
@@ -189,7 +191,8 @@ export function shareRowFields() {
 		set: Rung,
 		rowHere: bool(),
 		inherited: union([obj({ role: Rung, from: WorkspaceId }), nul()]),
-		whenPrivate: Role,
+		whenPrivate: union([Role, nul()]),
+		opens: bool(),
 	};
 }
 
@@ -219,7 +222,7 @@ export const LinkRow = obj({
 	group: union([obj({ group: GroupId, name: str() }), nul()]),
 	expiresAt: EpochMs,
 	by: ShareSetter,
-	people: arr(obj({ person: PersonId, name: str() })),
+	people: arr(obj({ person: PersonId, name: str(), opens: bool() })),
 });
 
 /** An open invite link (see `LinkRow`). */
