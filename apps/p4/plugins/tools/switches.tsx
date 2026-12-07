@@ -50,7 +50,8 @@ export function CodingToolsSettings({ ref, readOnly }: ThingSettingsProps<typeof
 	const action = useAction();
 	if (off === undefined) return null;
 	return (
-		<Stack gap="xSmall">
+		// Busy while a flip is out.
+		<Stack aria-busy={action.pending} data-tools-settings gap="xSmall">
 			<ToolSwitches
 				off={off}
 				// One switch at a time: the next flip waits for this one's answer, so it starts from the stored value.

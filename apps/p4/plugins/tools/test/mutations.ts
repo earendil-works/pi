@@ -184,8 +184,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "edit.setDisabled(switched(off, tool, on), ctx)",
 		replace: "edit.setDisabled([...off], ctx)",
 		tests: WEB,
-		// The switch shows the stored value: unchanged, the case's wait for it to show off names it.
-		fails: "[data-unchecked]:not([data-disabled])",
+		fails: "bash switched off by its switch alone",
 	},
 	{
 		rule: "the make step hands on the switches it was given",

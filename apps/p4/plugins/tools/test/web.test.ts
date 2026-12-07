@@ -12,7 +12,7 @@ import { BACKGROUND_CONTEXT as context, type ThingId, until } from "@earendil-wo
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
-import { onEveryPage, type PageWorld, pageWorld } from "../../things/test/page-world.ts";
+import { onEveryPage, type PageWorld, pageWorld, recordAttribute } from "../../things/test/page-world.ts";
 import { CODING_TOOLS, type CodingTool, type CodingToolsId, CodingToolsKind } from "../contract.ts";
 import { CodingToolsStore } from "../server.ts";
 
@@ -61,12 +61,17 @@ describe("the coding tools' page side", { skip: BROWSER_SKIP }, () => {
 			try {
 				const tools = await seeded(w);
 				await w.role(w.party, "editor", { workspace: w.pi });
+				await recordAttribute(w.page, "aria-busy");
 				await w.probe("settings-thing", { w: w.pi, t: tools });
 				await switchesShown(w, true);
 				await w.page.browser.click('[data-tools-switch="bash"]');
-				// The switch shows the stored value: off once the write came back.
-				await w.shows('[data-tools-switch="bash"][data-unchecked]:not([data-disabled])');
+				// The flip went out (busy, however briefly) and was answered (busy no more): the write is committed.
+				await w.page.browser.wait(
+					`window.attributeValues?.["aria-busy"]?.includes("true") && document.querySelector('[data-tools-settings][aria-busy="true"]') === null`,
+				);
 				assert.deepEqual(await stored(w, tools), ["bash"], "bash switched off by its switch alone");
+				// The switch shows the stored value.
+				await w.shows('[data-tools-switch="bash"][data-unchecked]:not([data-disabled])');
 				assert.deepEqual(w.page.browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {
