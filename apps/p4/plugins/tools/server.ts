@@ -1,31 +1,35 @@
 // The tools plugin on the server: the coding tools kind registered with the things layer (`thingServer`, target §4),
 // each thing's switches (`disabled`) one row of the plugin's own table, keyed by the thing (`CodingToolsStore`):
 // written by its `making` before the commit that makes it (the seeded one in Pi included), set with Edit, gone with
-// the thing. The plugin makes no thing itself but through its `seed`.
+// the thing. Read as the tools the kind knows now, in its order, each once. The plugin makes no thing itself but
+// through its `seed`.
 
 import { arr, defineFacet, eq, json, method, obj, queries, query, str } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";
-import { CodingToolsId, CodingToolsKind } from "./contract.ts";
+import { CODING_TOOLS, type CodingTool, CodingToolsId, CodingToolsKind, Disabled } from "./contract.ts";
 import { toolsPlugin } from "./plugin.ts";
 
-/** The switched-off tool names, as the kind declares them. */
-const Disabled = arr(str({ max: 64 }));
-
-/** Each coding tools thing's switched-off tools, by thing. */
+/**
+ * Each coding tools thing's switched-off tools, by thing. Stored as plain names: a tool a later Durable drops (and the
+ * kind's `CODING_TOOLS` with it) leaves its name in rows written before, which a read leaves out.
+ */
 const Rows = toolsPlugin.table("coding", {
 	version: 1,
-	columns: { codingTools: CodingToolsId, disabled: json(Disabled, { version: 1 }) },
+	columns: { codingTools: CodingToolsId, disabled: json(arr(str({ max: 64 })), { version: 1 }) },
 	key: ["codingTools"],
 });
 
-/** The coding tools things' switches: one by thing, and the writes. Server code of this plugin only: it checks no caller. */
+/**
+ * The coding tools things' switches: one by thing, and the writes. Server code of this plugin only: it checks no
+ * caller.
+ */
 export const CodingToolsStore = toolsPlugin.local("coding-store", {
 	version: 1,
 	params: {},
 	members: {
-		/** Coding tools `codingTools`' switched-off tools (none: no such thing). */
+		/** Coding tools `codingTools`' switched-off tools the kind knows, in its order (none: no such thing). */
 		disabled: queries(Disabled, { ofCodingTools: obj({ codingTools: CodingToolsId }) }),
-		/** Writes coding tools `codingTools`' switched-off tools (a new thing's, or a change), deduplicated and sorted. */
+		/** Writes coding tools `codingTools`' switched-off tools (a new thing's, or a change). */
 		set: method(obj({ codingTools: CodingToolsId, disabled: Disabled })),
 		/** Removes coding tools `codingTools`' row. Safe to repeat. */
 		remove: method(obj({ codingTools: CodingToolsId })),
@@ -33,7 +37,7 @@ export const CodingToolsStore = toolsPlugin.local("coding-store", {
 });
 
 /** A coding tools thing's switches while its row is not there (its `making` wrote one; none only once it went). */
-const NONE: readonly string[] = [];
+const NONE: readonly CodingTool[] = [];
 
 export default defineFacet((host) => {
 	host.serve(CodingToolsStore, (_params, self) => {
@@ -41,7 +45,8 @@ export default defineFacet((host) => {
 		return {
 			disabled: self.queries(
 				rows,
-				{ map: ({ disabled }) => disabled },
+				// The tools the kind knows, in its order, each once: one spelling of one set of switches.
+				{ map: ({ disabled }) => CODING_TOOLS.filter((tool) => disabled.includes(tool)) },
 				{
 					// The key.
 					ofCodingTools: ({ codingTools }: { codingTools: CodingToolsId }) =>
@@ -50,8 +55,7 @@ export default defineFacet((host) => {
 			),
 			set: ({ codingTools, disabled }, ctx) =>
 				self.tx(async (tx) => {
-					// One spelling of a set of names: what the switches compare stays the same for the same set.
-					tx.put(rows, { codingTools, disabled: [...new Set(disabled)].sort() });
+					tx.put(rows, { codingTools, disabled });
 					return null;
 				}, ctx),
 			remove: ({ codingTools }, ctx) =>

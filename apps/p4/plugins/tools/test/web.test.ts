@@ -1,46 +1,52 @@
-// The coding tools' Settings part (`switches.tsx`) in a browser on the real store, at the phone's and the desktop's
-// widths, light and dark: Pi's seeded coding tools opened at Team (they have no view: their Settings face shows the
-// part) show one switch per tool, all on; the owner (Admin from above) switches them and saves, an Editor or a guest
-// of Team sees them read only (Participant or Viewer on a thing from above); shown read-only (`readOnly`, a level's
-// screen showing a thing from above) even the owner can't switch; a name switched off that no tool has any more
-// doesn't show and stays switched off through a save. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The coding tools' page side (`switches.tsx`) in a browser on the real store, at the phone's and the desktop's widths,
+// light and dark. The Settings part: Pi's seeded coding tools opened at Team (they have no view: their Settings face
+// shows the part) show one switch per tool, all on; the owner (Admin from above) can switch them, an Editor or a guest
+// of Team sees them read only (Participant or Viewer on a thing from above); a switch flipped by an Editor of Pi
+// switches the tool at once; shown read-only (`readOnly`, a level's screen showing a thing from above) even the owner
+// can't switch. The make step ("+ New" at Team, Override here of Pi's): all on, bash switched off, Next, Make: the
+// thing made has bash off. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type ThingId, until } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
-import { eventually, within } from "../../../test/until.ts";
+import { within } from "../../../test/until.ts";
 import { onEveryPage, type PageWorld, pageWorld } from "../../things/test/page-world.ts";
-import { type CodingToolsId, CodingToolsKind } from "../contract.ts";
+import { CODING_TOOLS, type CodingTool, type CodingToolsId, CodingToolsKind } from "../contract.ts";
 import { CodingToolsStore } from "../server.ts";
 
 /** Pi's seeded coding tools in `w`'s store, once made. */
 async function seeded(w: PageWorld): Promise<CodingToolsId> {
 	const one = await w.page.server.host.get(OneThing, { kind: CodingToolsKind.name }, context);
-	return ids.thing(
-		await until(one.thing, (id) => id !== "", within("the seeded coding tools", context)),
-		CodingToolsKind,
-	);
+	const thing = await until(one.thing, (id) => id !== "", within("the seeded coding tools", context));
+	return ids.thing(thing, CodingToolsKind);
 }
 
 /** Coding tools `thing`'s switched-off tools as stored now. */
-async function stored(w: PageWorld, thing: CodingToolsId): Promise<readonly string[] | undefined> {
+async function stored(w: PageWorld, thing: ThingId): Promise<readonly CodingTool[] | undefined> {
 	const store = await w.page.server.host.get(CodingToolsStore, {}, context);
-	return (await store.disabled.ofCodingTools.page({ codingTools: thing }, 1, context)).items[0];
+	return (await store.disabled.ofCodingTools.page({ codingTools: ids.thing(thing, CodingToolsKind) }, 1, context))
+		.items[0];
 }
 
-/** Waits until the four switches show, each `[data-checked]` and `[data-disabled]` or not as `editable` says. */
+/**
+ * Waits until the switches show, then asserts every one is on and switchable or read only as `editable` says (a part's
+ * first drawing has its mode: the reference it draws is held).
+ */
 async function switchesShown(w: PageWorld, editable: boolean): Promise<void> {
-	for (const tool of ["read", "write", "edit", "bash"]) {
-		await w.shows(
-			`[data-tools-switch="${tool}"][data-checked]${editable ? ":not([data-disabled])" : "[data-disabled]"}`,
-		);
-	}
-	assert.equal(await w.gone("[data-tools-switches-done]"), !editable);
+	await w.page.browser.wait(`document.querySelectorAll("[data-tools-switch]").length === ${CODING_TOOLS.length}`);
+	const shown = await w.page.browser.evaluate(
+		`[...document.querySelectorAll("[data-tools-switch]")].map((s) => [s.getAttribute("data-tools-switch"), s.hasAttribute("data-checked"), s.hasAttribute("data-disabled")])`,
+	);
+	assert.deepEqual(
+		shown,
+		CODING_TOOLS.map((tool) => [tool, true, !editable]),
+		editable ? "every switch on and switchable" : "every switch on, read only",
+	);
 }
 
-describe("the coding tools' Settings part", { skip: BROWSER_SKIP }, () => {
+describe("the coding tools' page side", { skip: BROWSER_SKIP }, () => {
 	onEveryPage("coding-tools-settings", async (w, role) => {
 		await w.probe("settings-thing", { t: await seeded(w) });
 		// Pi's from above: the owner is Admin there; Team's Editor is at most Participant on it, its guest a Viewer.
@@ -50,25 +56,17 @@ describe("the coding tools' Settings part", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		const look = viewport.phone ? "phone" : "desktop";
 
-		it(`the owner switches bash off and saves; a name no tool has stays switched off (${look})`, async () => {
-			const w = await pageWorld({ as: "owner", viewport });
+		it(`an Editor of Pi switches bash off at once (${look})`, async () => {
+			const w = await pageWorld({ viewport });
 			try {
 				const tools = await seeded(w);
-				const store = await w.page.server.host.get(CodingToolsStore, {}, context);
-				await store.set({ codingTools: tools, disabled: ["gone"] }, context);
+				await w.role(w.party, "editor", { workspace: w.pi });
 				await w.probe("settings-thing", { w: w.pi, t: tools });
 				await switchesShown(w, true);
-				assert.equal(await w.gone('[data-tools-switch="gone"]'), true);
 				await w.page.browser.click('[data-tools-switch="bash"]');
-				await w.shows('[data-tools-switch="bash"][data-unchecked]');
-				await w.page.browser.click("[data-tools-switches-done]");
-				assert.deepEqual(
-					await eventually(
-						() => stored(w, tools),
-						(off) => off?.includes("bash") === true,
-					),
-					["bash", "gone"],
-				);
+				// The switch shows the stored value: off once the write came back.
+				await w.shows('[data-tools-switch="bash"][data-unchecked]:not([data-disabled])');
+				assert.deepEqual(await stored(w, tools), ["bash"], "bash switched off by its switch alone");
 				assert.deepEqual(w.page.browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {
@@ -81,6 +79,27 @@ describe("the coding tools' Settings part", { skip: BROWSER_SKIP }, () => {
 			try {
 				await w.probe("settings-part-read-only", { w: w.pi, t: await seeded(w) });
 				await switchesShown(w, false);
+				assert.deepEqual(w.page.browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it(`the make step starts all on and hands on what is switched off (${look})`, async () => {
+			const w = await pageWorld({ viewport });
+			try {
+				await w.probe("add");
+				await w.page.browser.click(`[data-things-make="${CodingToolsKind.name}"]`);
+				await switchesShown(w, true);
+				await w.page.browser.click('[data-tools-switch="bash"]');
+				await w.shows('[data-tools-switch="bash"][data-unchecked]');
+				await w.page.browser.click("[data-tools-make-next]");
+				await w.page.browser.click("[data-things-make-go]");
+				await w.page.browser.wait(`document.querySelector("[data-added]").textContent !== ""`);
+				const made = await w.page.browser.text("[data-added]");
+				// The switches are written by its making, before the commit that made it.
+				assert.deepEqual(await stored(w, ids.thing(made, CodingToolsKind)), ["bash"], "made with bash off");
 				assert.deepEqual(w.page.browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {

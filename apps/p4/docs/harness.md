@@ -71,9 +71,9 @@ What a part returns (all optional):
 **Following a thing's state.** The harness calls a part again for its held list and grants, never for a thing's state.
 A part that offers by state (the coding tools' switches, `disabled`) gives `again: againWhen([watchable], decides)`:
 `decides` maps a value to what the part's answer depends on, compared with `===`, so only a change of that calls the
-part again. The coding tools decide on the switched-off names as one string (`[...off].sort().join(",")`; a rare
-change, simplicity over the no-serialized-compare rule): a switch flipped gives the part again, a rename doesn't. The
-call still checks the state at `execute` (a call emitted before the refresh is refused), as it checks the grant.
+part again. The coding tools decide on the tools switched off as one string in the kind's order (a rare change,
+simplicity over the no-serialized-compare rule): a switch flipped gives the part again, a rename doesn't. The call
+still checks the state at `execute` (a call emitted before the refresh is refused), as it checks the grant.
 
 `session` (`HarnessSession`) is built once per harness: `session.session`, `session.workspace` (today the same id; don't
 rely on it), `session.things(OtherKind)` (synchronous, as last published), `session.hold(Contract, params, ctx)` (a
@@ -303,7 +303,8 @@ Paths under `apps/p4/plugins/`.
 
 - A part: `notes/worker.ts:27-40`; tools `notes/worker.ts:64-122` (schema, `replay`, `withTicks` at the call, one
   tagged `change`).
-- A part reading a registry from an object: `tools/worker.ts:31-41`.
+- A part reading a registry from an object, following a thing's state with `againWhen` and checking it again at the
+  call: `tools/worker.ts:37-61`.
 - `env` and a prompt section: `environments/worker.ts:59-97`.
 - Testing a part over real references: `notes/test/worker.test.ts:29-121`.
 - The part's types: `things/contract.worker.ts:118-176`.

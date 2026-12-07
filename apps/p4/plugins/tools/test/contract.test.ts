@@ -54,7 +54,7 @@ describe("the coding tools kind", () => {
 
 	it("names its switches as Durable's coding tools, in Durable's order", () => {
 		assert.deepEqual(
-			CODING_TOOLS.map(({ name }) => name),
+			[...CODING_TOOLS],
 			(createCodingTools().tools ?? []).map(({ name }) => name),
 		);
 	});

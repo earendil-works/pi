@@ -15,6 +15,5 @@ export const messages = toolsPlugin.messages({
 		toolEdit: "Edit files",
 		toolBash: "Run commands (can also change files)",
 		next: "Next",
-		save: "Save",
 	},
 });

@@ -41,7 +41,7 @@ Call `action.run((ctx) => write.add({ text }, ctx))` from a handler, never durin
 refusal's text.
 
 `views` must be exactly the view ids the kind declares, in order. A kind with no view of its own still gives `title`
-and `Icon` (`views: []`, `plugins/tools/web.tsx:11`), so Settings and the add dialog name it; `thingPage(self, Kind)` registers it without them
+and `Icon` (`views: []`, `plugins/tools/web.tsx:15`), so Settings and the add dialog name it; `thingPage(self, Kind)` registers it without them
 (`plugins/things/thing-page.ts:147-183`). Where the order ends at Settings: [apps.md](apps.md).
 
 ## Holds and follow sets

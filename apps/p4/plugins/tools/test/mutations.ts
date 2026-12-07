@@ -1,6 +1,5 @@
-// The mutation check (testing.md rule 12; `test/mutate.ts`) for the tools plugin's rules ([ERNDL-1268 Coding
-// Tools](https://linear.app/earendil/issue/ERNDL-1268); switches as state, [ERNDL-1503](https://linear.app/earendil/issue/ERNDL-1503)):
-// the coding tools kind's declaration, its server, its harness part and its Settings part.
+// The mutation check (testing.md rule 12; `test/mutate.ts`) for the tools plugin's rules (ERNDL-1268, ERNDL-1503):
+// the coding tools kind's declaration, its server, its harness part, its Settings part and its make step.
 // Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/tools/test/mutations.ts
 
@@ -8,6 +7,7 @@ import { type Mutation, mutate } from "../../../test/mutate.ts";
 
 const T = "plugins/tools";
 const CONTRACT = [`${T}/test/contract.test.ts`];
+const SERVER = [`${T}/test/server.test.ts`];
 const WORKER = [`${T}/test/worker.test.ts`];
 const E2E = [`${T}/test/e2e.test.ts`];
 const WEB = [`${T}/test/web.test.ts`];
@@ -43,20 +43,28 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: CONTRACT,
 	},
 	{
-		rule: "the switches are stored deduplicated and sorted",
+		rule: "disabled holds only the tools the kind knows",
+		file: `${T}/contract.ts`,
+		find: "export const Disabled = arr(CodingTool);",
+		replace: "export const Disabled = arr(str({ max: 64 }));",
+		tests: SERVER,
+		fails: "Missing expected rejection",
+	},
+	{
+		rule: "the switches read in the kind's order, each once",
 		file: `${T}/server.ts`,
-		find: "disabled: [...new Set(disabled)].sort() });",
-		replace: "disabled });",
-		tests: WORKER,
-		fails: "deduplicated and sorted",
+		find: "{ map: ({ disabled }) => CODING_TOOLS.filter((tool) => disabled.includes(tool)) },",
+		replace: "{ map: ({ disabled }) => disabled },",
+		tests: SERVER,
+		fails: "each once, in order",
 	},
 	{
 		rule: "a thing's switches go with it",
 		file: `${T}/server.ts`,
 		find: "\t\t\tawait (await ctx.get(CodingToolsStore, {})).remove({ codingTools }, ctx);\n",
 		replace: "",
-		tests: WORKER,
-		fails: "row === undefined",
+		tests: SERVER,
+		fails: "the switches gone with the thing",
 	},
 	{
 		rule: "nothing held gives nothing",
@@ -72,31 +80,31 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "const nearest = things.at(-1);",
 		replace: "const nearest = things[0];",
 		tests: WORKER,
-		fails: "replaces Pi's whole",
+		fails: "the session's own switches alone",
 	},
 	{
 		rule: "the tools switched off are not offered",
 		file: `${T}/worker.ts`,
-		find: "durable.filter((tool) => !disabled.includes(tool.name))",
-		replace: "durable",
+		find: ".filter((tool) => !disabled.some((name) => name === tool.name))",
+		replace: "",
 		tests: WORKER,
-		fails: "leaves out the tools switched off",
+		fails: "without the tools switched off",
 	},
 	{
 		rule: "a switch flipped calls the part again",
 		file: `${T}/worker.ts`,
-		find: 'again: againWhen([use.disabled], (off) => [...off].sort().join(",")),',
+		find: 'again: againWhen([use.disabled], (off) => CODING_TOOLS.filter((tool) => off.includes(tool)).join(",")),',
 		replace: "",
-		tests: E2E,
-		fails: "includes",
+		tests: WORKER,
+		fails: "part.again is not a function",
 	},
 	{
 		rule: "a rename doesn't call the part again",
 		file: `${T}/worker.ts`,
-		find: '(off) => [...off].sort().join(",")',
-		replace: "() => ({})",
+		find: 'again: againWhen([use.disabled], (off) => CODING_TOOLS.filter((tool) => off.includes(tool)).join(",")),',
+		replace: "again: againWhen<unknown, unknown>([use.disabled, nearest.ref.name], (value) => value),",
 		tests: WORKER,
-		fails: "again.count()",
+		fails: "a rename gave the part again",
 	},
 	{
 		rule: "the tools are offered to the model directly",
@@ -107,10 +115,18 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "offered directly",
 	},
 	{
+		rule: "a call checks that its thing is still the one in effect",
+		file: `${T}/worker.ts`,
+		find: "if (!inEffect(held.thing)) throw",
+		replace: "if (!inEffect(held.thing) && false) throw",
+		tests: WORKER,
+		fails: "Pi's tools refused once a nearer one applies",
+	},
+	{
 		rule: "a call checks the switch on the reference now",
 		file: `${T}/worker.ts`,
-		find: "if (use.disabled.value.includes(tool.name)) throw",
-		replace: "if (use.disabled.value.includes(tool.name) && false) throw",
+		find: "if (use.disabled.value.some((name) => name === tool.name)) {",
+		replace: "if (use.disabled.value.some((name) => name === tool.name) && false) {",
 		tests: WORKER,
 		fails: "bash is switched off here",
 	},
@@ -152,15 +168,24 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'const edit = readOnly ? undefined : withTicks(ref, "edit");',
 		replace: 'const edit = withTicks(ref, "edit");',
 		tests: WEB,
-		fails: "data-disabled",
+		fails: "every switch on, read only",
 	},
 	{
-		rule: "a name switched off that no tool has stays switched off",
+		rule: "a switch flipped in Settings switches its tool",
 		file: `${T}/switches.tsx`,
-		find: "onDone([...kept, ...off], () =>",
-		replace: "onDone(off, () =>",
+		find: "edit.setDisabled(switched(off, tool, on), ctx)",
+		replace: "edit.setDisabled([...off], ctx)",
 		tests: WEB,
-		fails: "gone",
+		// The switch shows the stored value: unchanged, the case's wait for it to show off names it.
+		fails: "[data-unchecked]:not([data-disabled])",
+	},
+	{
+		rule: "the make step hands on the switches it was given",
+		file: `${T}/switches.tsx`,
+		find: "onReady({ disabled: [...off] })",
+		replace: "onReady({ disabled: [] })",
+		tests: WEB,
+		fails: "made with bash off",
 	},
 ];
 

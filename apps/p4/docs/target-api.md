@@ -433,8 +433,9 @@ from the party's role. Example: notes' Write lets a party add notes, Send lets i
 and Share let it work on a workspace (permissions). Instructions' Use puts their text in the agent's prompt, the
 coding tools' Use puts the tools switched on in its hands, a login's Use lets its models answer the agent
 (contributions). Rule: both are ordinary ticks, handled the same way. **A switch is no tick**:
-which of a thing's features are on (the coding tools' Bash, an MCP server's tools) is the thing's state, edited at
-Editor; a place that wants it different hides the thing from above and makes its own (Override here, section 20).
+which of a thing's features are on (the coding tools' Bash, an MCP server's tools) is the thing's state, edited with
+its Edit (people at Editor, agents at Admin); a place that wants it different makes its own nearer one (Override here,
+section 20), which replaces the one from above whole.
 
 Rules:
 - **Every thing has a `name`** from the things layer; renaming is the workspace's Rename (section 8). A thing a plugin
@@ -461,8 +462,8 @@ Rules:
   listening misses it. Serving one: section 4; listening: sections 5 and 6.
 - **What `granted` holds.** A caller's `granted` (in `implement`, on a reference, on a held thing) is Chord's one set:
   the ticks granted, the ticks those give, and the members they give. So `granted.has("write")` and
-  `granted.has("add")` both answer, and a tick that gives no member (the coding tools' Bash) is read the same way:
-  `granted.has("bash")`. An answer read as data (`things.answerOf`, `givesTo`, `SessionAccess`) lists the same ticks:
+  `granted.has("add")` both answer, and a tick that gives no member (a machine's agents' Work) is read the same way:
+  `granted.has("work")`. An answer read as data (`things.answerOf`, `givesTo`, `SessionAccess`) lists the same ticks:
   the ticks given and every tick they give (section 14).
 - **A tick may give ticks.** `moderate: { gives: ["history", "export"] }` with `export` a tick of its own: granting
   Moderate grants Export too (Chord takes the closure; a cycle is refused at declaration). A tick's `atLeast` is never
@@ -738,7 +739,7 @@ What a part may return (all optional):
 | `hooks` | Durable hooks (`hook(ToolTask, { beforeTool })`, ...), in the kind's extension only while a thing of the kind is held (a part called with none installs none), compared by identity like the tools: approvals and policies, section 12 |
 | `tasks` *(reference)* | Durable task definitions, always installed |
 | `effect(h: HarnessEffects, ctx)` *(reference)* | runs once after install, before work resumes and before the part's new tasks are installed; `h` commits and reads, never submits or waits. Real use: moving a plugin's stored data once (the subagents plugin's stored subagents after its rename) |
-| `again(refresh)` | follows live state that isn't a grant; `refresh` calls the part again; answers the stop. Real uses: an MCP server's tool list, a skills folder's files. Written with `againWhen` (below), never by hand |
+| `again(refresh)` | follows live state that isn't a grant; `refresh` calls the part again; answers the stop. Real uses: the coding tools' switches (below), an MCP server's tool list, a skills folder's files. Written with `againWhen` (below), never by hand |
 | `env(location, ctx)` | the execution environment at a location (the machine kinds'); the first installed kind that gives one wins, asked in order among the parts given when the lookup started |
 | `providers` | model providers, one per thing, each registered under its thing's id, the id a `ModelChoice`'s `provider` names (the model provider kinds) |
 | `ready(ctx)` | resolves once what it gives is complete (the session's models): called once per give, in a context that ends with the give, and shared by every resume and submit that waits for it, each waiting at most 10 s in all (`READY_MS`: a part that never gets ready can't stop the agent) |
@@ -757,22 +758,28 @@ thing's state (section 3, "A switch is no tick"):
 // tools/worker.ts
 thingHarness(self, CodingToolsKind, (things) => {
   const nearest = things.at(-1);                                      // override: the nearest applies
+  nearestNow = nearest?.thing;                                        // what a tool built before checks at its call
   const use = nearest === undefined ? undefined : withTicks(nearest.ref, "use");
   if (nearest === undefined || use === undefined) return {};
   const disabled = use.disabled.value;
   return {
-    tools: durable.filter((tool) => !disabled.includes(tool.name)).map((tool) => codingTool(tool, nearest)),
-    again: againWhen([use.disabled], (off) => [...off].sort().join(",")),   // a switch flips: the part again
+    tools: durable.filter((tool) => !disabled.some((name) => name === tool.name))
+      .map((tool) => codingTool(tool, nearest, inEffect)),
+    // a switch flips: the part again (the tools off as one string in the kind's order)
+    again: againWhen([use.disabled], (off) => CODING_TOOLS.filter((tool) => off.includes(tool)).join(",")),
   };
 });
-// each tool's execute takes Use and `disabled` from the reference again at the call: a call the model emitted before
-// the refresh is refused
+// each tool's execute checks again at the call that its thing is still the nearest the part was given, and takes Use
+// and `disabled` from its reference: a call the model emitted before the refresh, or before a nearer thing applied, is
+// refused
 ```
 
 `setDisabled(["bash"])` on S1's coding tools commits, `disabled` changes on every worker holding the thing, the
 decision differs, the part is called again and the harness installs the tools without `bash`; a rename changes no
 decision. Overriding in S1 instead (a nearer coding tools thing) changes the held list, which calls the part again by
-itself.
+itself; Pi's reference may stay live (held further up), so the tools built from it refuse their calls from then on.
+`disabled` holds only the tools the kind knows (`CodingTool`, one of `CODING_TOOLS`), so one set of switches has one
+spelling.
 
 A part that needs a session-scoped object (the model providers' part needs `SessionModels { session }`, whose
 `definition` and `list` only the session's worker is granted) holds it with `session.hold(SessionModels, { session:
@@ -3136,8 +3143,9 @@ named `read`, so that name means only the people tick in `withTicks`. Coding too
 instructions and skills add up. Which coding tools are on is the coding tools thing's state (`disabled`, the tool names
 switched off; absent: on), switched with Edit (people at Editor, agents at Admin): a tool Durable adds later is on until
 someone switches it off. The kind knows its tools' names (`CODING_TOOLS`, pinned to Durable's by a test) and has no
-view: its Settings part shows one switch per tool, read only without Edit or from above, and opening one shows its
-Settings face; its make step ("Override here") starts from the switches of the one it overrides.
+view: its Settings part shows one switch per tool, switching it at once for an Edit holder, read only without Edit or
+from above, and opening one shows its Settings face; its make step ("Override here") starts from the switches of the
+one it overrides (ERNDL-1503, planned: with the make form's `MakeProps.overrides`; until then all on).
 
 ### Tool cards
 
