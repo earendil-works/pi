@@ -28,12 +28,20 @@ function credentialServerUrl(credential: ApiKeyCredential | undefined): string |
 	return typeof value === "string" && value.trim() ? normalizeLlamaServerUrl(value) : undefined;
 }
 
+/** The server URL from the stored credential, else from `LLAMA_BASE_URL`. */
+function configuredServerUrl(
+	credential: ApiKeyCredential | undefined,
+	envServerUrl: string | undefined,
+): string | undefined {
+	const configured = credentialServerUrl(credential) ?? envServerUrl?.trim();
+	return configured ? normalizeLlamaServerUrl(configured) : undefined;
+}
+
 async function resolveServerUrl(
 	ctx: AuthContext,
 	credential: ApiKeyCredential | undefined,
 ): Promise<string | undefined> {
-	const configured = credentialServerUrl(credential) ?? (await ctx.env("LLAMA_BASE_URL"))?.trim();
-	return configured ? normalizeLlamaServerUrl(configured) : undefined;
+	return configuredServerUrl(credential, await ctx.env("LLAMA_BASE_URL"));
 }
 
 function modelIsSelectable(model: LlamaModelInfo, routerAutoload: boolean): boolean {
@@ -254,10 +262,12 @@ export function createLlamaProvider(): LlamaProviderController {
 				}
 			}
 
-			if (!context.allowNetwork || context.signal.aborted || context.credential?.type !== "api_key") return;
-			const serverUrl = credentialServerUrl(context.credential);
+			if (!context.allowNetwork || context.signal.aborted) return;
+			const credential = context.credential?.type === "api_key" ? context.credential : undefined;
+			// Refreshes get no AuthContext; Pi's default one, which resolve() reads, is process.env.
+			const serverUrl = configuredServerUrl(credential, process.env.LLAMA_BASE_URL);
 			if (!serverUrl) return;
-			const client = new LlamaClient(serverUrl, context.credential.key);
+			const client = new LlamaClient(serverUrl, credential?.key ?? process.env.LLAMA_API_KEY);
 			const catalog = await client.list({ signal: context.signal });
 			if (context.signal.aborted) return;
 			const routerAutoload = await routerAutoloadEnabled(client, catalog, context.signal);
