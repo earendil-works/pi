@@ -226,7 +226,9 @@ describe("the coding tools' harness part", () => {
 		await n.role(n.pi, n.pi, { kind: "agent", session: S2 }, "admin");
 		const setup: P4Principal = { kind: "worker", session: S2 };
 		const tools = await seeded(n);
-		await n.holding(setup, n.pi, tools, (ref, ctx) => withTicks(ref, "edit")!.setDisabled(["bash"], ctx));
+		await n.holding(setup, n.pi, tools, (ref, ctx) =>
+			withTicks(ref, "edit")!.switchTool({ tool: "bash", on: false }, ctx),
+		);
 		assert.deepEqual(await stored(n, tools), ["bash"]);
 	});
 

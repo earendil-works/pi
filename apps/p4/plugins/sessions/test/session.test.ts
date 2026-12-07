@@ -428,7 +428,7 @@ describe("a session's own agents and a setup agent (ERNDL-1503)", () => {
 		await s.n.role(p, p, party, "admin");
 		assert.equal(lineOf(setup)?.private, 1, "its session Private in the same commit");
 		const setupAgents: P4Principal = { kind: "worker", session: setup };
-		assert.ok((await grantedOn(s, setupAgents, p, SessionDefaultsKind, above, context)).includes("set"));
+		assert.ok((await grantedOn(s, setupAgents, p, SessionDefaultsKind, above, context)).includes("setFields"));
 		await onWorkspace(
 			s,
 			setupAgents,
@@ -458,7 +458,7 @@ describe("the defaults kind", () => {
 		const ticks = Object.fromEntries(
 			ticksOf(SessionDefaultsKind.contract).map(({ name, gives }) => [name, [...gives].sort()]),
 		);
-		assert.deepEqual(ticks, { read: ["defaults"], edit: ["read", "set", "setFields"] });
+		assert.deepEqual(ticks, { read: ["defaults"], edit: ["read", "setFields"] });
 		const one = await s.n.host.get(OneThing, { kind: SessionDefaultsKind.name }, context);
 		const thing = await until(one.thing, (id) => id !== "", within("Pi's defaults", context));
 		const links = s.n.world.rows("places").filter((row) => row.thing === thing);

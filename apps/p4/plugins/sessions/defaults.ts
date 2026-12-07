@@ -159,7 +159,6 @@ export function serveDefaults(host: FacetHost<P4Principal>): void {
 					// No row only once the thing went (its `making` wrote one): the first values.
 					return self.derive([row], ([{ rows: found }]) => found[0] ?? FIRST_DEFAULTS);
 				},
-				set: ({ defaults }, ctx) => store.set({ sessionDefaults, defaults }, ctx),
 				setFields: (fields, ctx) => store.setFields({ sessionDefaults, fields }, ctx),
 			};
 		},

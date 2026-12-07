@@ -32,8 +32,10 @@ export async function stored(n: ToolsWorld, thing: CodingToolsId): Promise<reado
 	return (await store.disabled.ofCodingTools.page({ codingTools: thing }, 1, context)).items[0];
 }
 
-/** Sets coding tools `thing` in Pi to `disabled`, as a new Editor of Pi. */
-export async function switchOff(n: ToolsWorld, thing: CodingToolsId, disabled: CodingTool[]): Promise<void> {
+/** Switches off each of `tools` of coding tools `thing` in Pi, one after another, as a new Editor of Pi. */
+export async function switchOff(n: ToolsWorld, thing: CodingToolsId, tools: CodingTool[]): Promise<void> {
 	const kim = await n.person("Kim");
-	await n.holding(kim, n.pi, thing, (ref, ctx) => withTicks(ref, "edit")!.setDisabled(disabled, ctx));
+	await n.holding(kim, n.pi, thing, async (ref, ctx) => {
+		for (const tool of tools) await withTicks(ref, "edit")!.switchTool({ tool, on: false }, ctx);
+	});
 }

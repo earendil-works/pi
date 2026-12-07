@@ -744,9 +744,10 @@ problem and recommendation.
      the link: none ↔ withheld). None draws greyed ✓ when another route gives it, else empty. No context menus.
 148. DECIDED (Mario, option b): workspace ticks are Make, Link, Hide, Rename (was Configure: rename and default view of
      things here), Manage people, Manage permissions (was Manage access; proposed name, not contested).
-149. Its per-kind tools and their names are superseded by 229. DECIDED (Mario): per-kind agent tools, create included (`<kind>_list/_read/_create/_write`); the harness gives a
-     part `session.makes` and `session.make`. Kind tools behind code mode by default (Durable's `deferred` +
-     `callers: ["tools"]`); `direct: true` for read, write, edit, bash, subagent. Supersedes the generic thing_create.
+149. Its per-kind tools and their names are superseded by 229. DECIDED (Mario): per-kind agent tools, create included
+     (`<kind>_list/_read/_create/_write`); the harness gives a part `session.makes` and `session.make`. Kind tools
+     behind code mode by default (Durable's `deferred` + `callers: ["tools"]`); `direct: true` for read, write, edit,
+     bash, subagent. Supersedes the generic thing_create.
 150. DECIDED (Mario): a kind is an interface (contract + ticks); types implement it, registered by any plugin; every
      thing stores its kind and type. Families (logins, machines, MCP) and workspaces are kinds with types. Listing is the
      same on every host: types of a kind, things of a kind here.
@@ -2518,12 +2519,13 @@ builds it.
 
 ## Tool names with `__` (2026-12-07)
 
-226. Its names for a kind's tools are superseded by 229 (a kind's tools under its agent form). DECIDED (Mario, 2026-12-07, in conversation: "names and target-api.md can be changed. __ it is."; amends 120's
-     tool names): **a tool is named `<noun>__<verb>`** (`notes__list`, `models__list`, `tally__add`), not
-     `<noun>_<verb>`. Why: code mode reads a `.` as `__`, as it does for a kind's name and MCP's tools
-     (`mcp__github__get_me`), so `tools.notes.list()` reaches `notes__list`; with `_` only `api("notes.list")` found it.
-     The noun stays the plugin's name or what the tool works on, and the tool's code-mode namespace. The coding tools
-     keep Durable's names (`read`, `write`, `edit`, `bash`).
+226. Its names for a kind's tools are superseded by 229 (a kind's tools under its agent form). DECIDED (Mario,
+     2026-12-07, in conversation: "names and target-api.md can be changed. __ it is."; amends 120's tool names): **a
+     tool is named `<noun>__<verb>`** (`notes__list`, `models__list`, `tally__add`), not `<noun>_<verb>`. Why: code mode
+     reads a `.` as `__`, as it does for a kind's name and MCP's tools (`mcp__github__get_me`), so `tools.notes.list()`
+     reaches `notes__list`; with `_` only `api("notes.list")` found it. The noun stays the plugin's name or what the
+     tool works on, and the tool's code-mode namespace. The coding tools keep Durable's names (`read`, `write`, `edit`,
+     `bash`).
 
 ## The prompt plugin's AGENTS.md files built (ERNDL-1529, 2026-12-07)
 

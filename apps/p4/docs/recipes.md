@@ -2507,8 +2507,8 @@ them).
 
 With an agent on a faux model, from any plugin's tests (`/v1/testing` only): `testHarness(t, { plugins }, ctx)` runs
 the session's worker in the test's process, linked to a `testServer` that loads your plugin and `TEST_MODEL_PROVIDER`.
-The agent works in `h.workspace`, a real session made for it; a shaping kind's things given there are held
-(`h.held` waits for one), an acting kind's never are (a tally or a notebook made there is used at once). `h.respond` sets the
+The agent works in `h.workspace`, a real session made for it; a shaping kind's things given there are held (`h.held`
+waits for one), an acting kind's never are (a tally or a notebook made there is used at once). `h.respond` sets the
 model's next answers (a `codemode` call runs a script), `h.ask` sends an input and waits for the run, `h.results` and
 `h.sections` read what the model received.
 
@@ -2573,8 +2573,8 @@ it("makes, counts and reads a tally from a script", async () => {
 - Close the harness, then the server in a `finally`: a failing close still closes the server.
 - `h.workspace` is a real session made for the agent below Pi (its workspace, agent thing and own agents' row, from
   the session kind's make); the server starts no worker of its own for it. A grant changed there reruns a part.
-- A script's call rejects when a tool with a schema answers without `structuredOutput`; a direct tool (`direct: true`) is the model's own tool call
-  (`fauxToolCall(name, args)`).
+- A script's call rejects when a tool with a schema answers without `structuredOutput`; a direct tool (`direct: true`)
+  is the model's own tool call (`fauxToolCall(name, args)`).
 - `h.restart(ctx)` stops the worker and starts the next on its store (the conversation resumes; a restart asked while
   one runs joins it); after an edit of your worker facet, `t.apply(ctx)` then `h.reload(ctx)`; `h.close(ctx)` is for
   good ([`testing.md`](testing.md) "The part with an agent").

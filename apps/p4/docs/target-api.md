@@ -2614,8 +2614,9 @@ thingHarness(self, DeployKind, (things) => ({ tools: deployTools(things), hooks:
 ```
 
 An acting kind's gate is installed with its tools, always (`KindToolsDeclaration.hooks`): `thingTools(self,
-DeployKind, { description, tools: (objects) => deployTools(objects), hooks: APPROVALS })` gates `deploy`'s calls
-whether or not a deploy target is held (the tally recipe's big-count gate on `acme__tally__tally__add` is one).
+DeployKind, { description, tools: (objects) => deployTools(objects), hooks: APPROVALS })` gates the risky `bash`
+calls `APPROVALS` names whether or not a deploy target is held (the tally recipe's big-count gate on
+`acme__tally__tally__add` is one on the kind's own tool).
 
 - **Only while held:** a part called with no thing of its kind installs none of its hooks. A call parked by a kind's
   gate is woken when the kind's last thing is let go (every install or removal wakes parked calls) and checked again
@@ -3307,8 +3308,8 @@ Imported from `/v1` (section 2), made with `makeThing` (server) or `makeIn` (pag
 | `AgentsFilesKind` (the prompt plugin's; not in `/v1`) | `p4.prompt.agents-files` | `{ people: editor, agents: admin }` (Override here) | `{ serverGlobal?: bool(), machineGlobal?: bool(), workingFolder?: bool() }` (each left out: on) | Read (people and agents: the three switches, so an agent's prompt section), Viewer; Edit (people and agents: Read and `set` of some switches, the others staying), `{ people: editor, agents: admin }` | `override`, seeded in Pi ("AGENTS.md files", every switch on) |
 | `SkillsKind` | `p4.prompt.skills` | `{ people: editor, agents: admin }` | `{ folder?: str() }` (none: no skills) | Read (people: `skills`, `folder`), Use (agents: `skills`, `folder` and the method `readSkill`, a skill's text, behind the tool `skills__read`), Edit (people and agents: `skills`, `folder`, `setFolder`); Read and Use Viewer, Edit `{ people: editor, agents: admin }` (as instructions: it changes what agents do) | adds up |
 | `SubagentToolsKind` | `subagents.tools` | none (its plugin) | `{}` | Use (agents: the `subagent` tool), Viewer | `override`, fixed in Coding |
-| `CodingToolsKind` | `p4.tools.coding` | `{ people: editor, agents: admin }` (Override here) | `{ disabled }` | Read (all: `disabled`), Viewer; Use (agents: the tools not in `disabled`), Viewer; Edit (all: Read, `setDisabled` (the whole list) and `switchTool` (one switch, in the store's commit: the Settings switches and the agents' `switch`)), `{ people: editor, agents: admin }` | `override`, seeded in Pi (every tool on) |
-| `SessionDefaultsKind` | `p4.sessions.defaults` | `{ people: editor, agents: admin }` | `{ defaults }` | Read (people and agents: `defaults`), Viewer; Edit (people and agents: Read, `set` (the whole values) and `setFields` (only the fields given, in the store's commit: the Settings form's save, which sends the fields the person changed, and the agents' `edit`)), `{ people: editor, agents: admin }` (section 20) | `override`, seeded in Pi |
+| `CodingToolsKind` | `p4.tools.coding` | `{ people: editor, agents: admin }` (Override here) | `{ disabled }` | Read (all: `disabled`), Viewer; Use (agents: the tools not in `disabled`), Viewer; Edit (all: Read and `switchTool`: one switch, in the store's commit, the Settings switches and the agents' `switch` alike; no whole-list setter), `{ people: editor, agents: admin }` | `override`, seeded in Pi (every tool on) |
+| `SessionDefaultsKind` | `p4.sessions.defaults` | `{ people: editor, agents: admin }` | `{ defaults }` | Read (people and agents: `defaults`), Viewer; Edit (people and agents: Read and `setFields`: only the fields given, in the store's commit, the Settings form's save (the fields the person changed) and the agents' `edit` alike; no whole-value setter), `{ people: editor, agents: admin }` (section 20) | `override`, seeded in Pi |
 
 Instructions' `text` is given by their one Read tick (`for: "all"`), so people present read it in the kind's Settings
 part (its only page part: no views) and an agent holding Read gets it in its prompt. The prompt plugin's worker gives
@@ -4003,7 +4004,7 @@ const defaults = here && idOf(SessionDefaultsKind, here);          // a SessionD
 defaults === undefined ? null : <DefaultsHere project={project} defaults={defaults} />;
 // in DefaultsHere:
 const held = useThing(SessionDefaultsKind, project, defaults);
-const set = held.kind === "ready" ? withTicks(held.ref, "edit") : undefined;   // edit: set.set({ defaults }, ctx)
+const edit = held.kind === "ready" ? withTicks(held.ref, "edit") : undefined;  // save: edit.setFields(changed, ctx)
 const override = !here && makes && mayMake(makes, SessionDefaultsKind);   // "Override here": makeIn(project, SessionDefaultsKind, { name, input: { defaults } }, ctx)
 const projectWs = useWorkspace(project);
 const ws = projectWs.kind === "ready" ? projectWs.ref : undefined; // the project's Workspace reference

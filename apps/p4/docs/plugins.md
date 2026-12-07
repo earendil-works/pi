@@ -132,7 +132,7 @@ export const NotesKind = notesPlugin.thing("notes", {
   (`castVote`, `linkThing`).
 - **Decide in version 1 what each tick gives:** making a plain member given starts a new history.
 - **No settings:** a setting is state plus a method behind a tick (`setOrder`).
-- **A method changes what it names, nothing else.** A method that replaces a whole value (`set({ defaults })`,
+- **A method changes what it names, nothing else.** A method that replaces a whole value (a `set({ defaults })`, a
   `setDisabled([...])`) invites races: two callers each read the value, change their part and write the whole back,
   and the last one wins, undoing the other's change. It happens two ways:
   1. **A script's parallel tool calls:** an agent's script runs tools at once (`Promise.all`), four switches in one
@@ -144,13 +144,13 @@ export const NotesKind = notesPlugin.thing("notes", {
   transaction, and answers what was committed:
 
   ```ts
-  // Before: read, change and write back on the caller's side; a change made meanwhile is lost
+  // Before, with a whole-list setter: read, change and write back on the caller's side; a change made meanwhile is lost
   const off = new Set(edit.disabled.value);
   off.add("bash");
   await edit.setDisabled([...off], ctx);
 
-  // After: one switch, applied in the server's transaction on the row as stored
-  methods: { setDisabled: method(Disabled), switchTool: method(obj({ tool: CodingTool, on: bool() }), Disabled) },
+  // After: one switch, applied in the server's transaction on the row as stored (the kind has no whole-list setter)
+  methods: { switchTool: method(obj({ tool: CodingTool, on: bool() }), Disabled) },
   // the store (tools/server.ts)
   switchTool: ({ codingTools, tool, on }, ctx) =>
     self.tx(async (tx) => {
@@ -163,7 +163,8 @@ export const NotesKind = notesPlugin.thing("notes", {
   await edit.switchTool({ tool: "bash", on: false }, ctx);
   ```
 
-  A whole-value set fits only where one editor owns the whole value, so nobody else can change part of it meanwhile.
+  The built-in kinds offer only such partial methods (Session defaults' `setFields`, coding tools' `switchTool`). A
+  whole-value method fits only where one editor owns the whole value, so nobody else can change part of it meanwhile.
 - `granted` holds the ticks, the ticks they give and their members; an answer read as data (`things.answerOf`,
   `givesTo`) holds the ticks with every tick they give, no members. Never expand either by hand.
 
@@ -432,8 +433,8 @@ compose: (table) => { const m = new Map(); for (…) … }
 // right
 compose: (table, { report }) => keyedEntries(table, (vs) => Object.fromEntries(vs.map((v) => [v.kind, v])), report)
 
-// A whole value written back to change one part of it: a second change at once is lost (§2, "A method changes what
-// it names, nothing else")
+// A whole value written back to change one part of it (a whole-list setter): a second change at once is lost (§2, "A
+// method changes what it names, nothing else")
 await edit.setDisabled([...edit.disabled.value, "bash"], ctx);
 // right
 await edit.switchTool({ tool: "bash", on: false }, ctx);

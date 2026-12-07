@@ -1,6 +1,7 @@
 // The tally kind's tools as its worker facet declares them (`thingTools`, the things plugin's `KindTools`): make, read
 // and add in the namespace "Tallies: ...", the add tool's installed name (`ADD_TOOL`, the gate's and the transcript
-// card's key), and the big-count gate with them, parking a count over 100 until a person answers. The tools themselves, run by an agent: `harness.test.ts`.
+// card's key), and the big-count gate with them, parking a count over 100 until a person answers. The tools themselves,
+// run by an agent: `harness.test.ts`.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";

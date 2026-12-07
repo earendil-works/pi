@@ -137,7 +137,7 @@ describe("the project kind", () => {
 			machine,
 			folder: "/p3",
 		});
-		const { thing, values } = await defaultsOf(p3);
+		const { thing } = await defaultsOf(p3);
 		// An Editor of p3 edits its Defaults (people at Editor).
 		const anna = await s.n.person("Anna", p3);
 		await s.n.host.root(
@@ -145,7 +145,7 @@ describe("the project kind", () => {
 				const ref = await ctx.get(SessionDefaultsKind.contract, { workspace: p3, thing }, { readyTimeout: 500 });
 				const edit = withTicks(ref, "edit");
 				assert.ok(edit);
-				await edit.set({ defaults: { ...values!, location: { machine, folder: ids.folder("/p3/next") } } }, ctx);
+				await edit.setFields({ location: { machine, folder: ids.folder("/p3/next") } }, ctx);
 			},
 			context,
 			{ principal: anna },

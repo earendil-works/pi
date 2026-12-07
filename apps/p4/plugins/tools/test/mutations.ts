@@ -31,8 +31,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Edit is the agents' only at Admin",
 		file: `${T}/contract.ts`,
-		find: 'gives: ["read", "setDisabled", "switchTool"],\n\t\t\tatLeast: { people: editor, agents: admin },',
-		replace: 'gives: ["read", "setDisabled", "switchTool"],\n\t\t\tatLeast: editor,',
+		find: 'gives: ["read", "switchTool"],\n\t\t\tatLeast: { people: editor, agents: admin },',
+		replace: 'gives: ["read", "switchTool"],\n\t\t\tatLeast: editor,',
 		tests: CONTRACT,
 	},
 	{
@@ -190,7 +190,9 @@ const MUTATIONS: readonly Mutation[] = [
 		rule: "ERNDL-1547: a Settings switch flips only its own tool: another person's flip of another one meanwhile stays",
 		file: `${T}/switches.tsx`,
 		find: "edit.switchTool({ tool, on }, ctx)",
-		replace: "edit.setDisabled(switched(off, tool, on), ctx)",
+		// Every switch written from the page's copy: a whole list, as a whole-value setter would.
+		replace:
+			"Promise.all(CODING_TOOLS.map((name) => edit.switchTool({ tool: name, on: !switched(off, tool, on).includes(name) }, ctx)))",
 		tests: WEB,
 		fails: "both flips kept",
 	},
@@ -245,7 +247,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/tools/agent-tools.ts",
 		find: '(await getThingWith(CodingToolsKind, codingTools, "edit", ctx)).switchTool({ tool, on }, ctx),',
 		replace:
-			'(async (edit) => { const disabled = on ? edit.disabled.value.filter((name) => name !== tool) : [...edit.disabled.value, tool]; await edit.setDisabled(disabled, ctx); return disabled; })(await getThingWith(CodingToolsKind, codingTools, "edit", ctx)),',
+			'(async (edit) => { const off = on ? edit.disabled.value.filter((name) => name !== tool) : [...edit.disabled.value, tool]; for (const name of ["read", "write", "edit", "bash"] as const) await edit.switchTool({ tool: name, on: !off.includes(name) }, ctx); return off; })(await getThingWith(CodingToolsKind, codingTools, "edit", ctx)),',
 		tests: ["plugins/tools/test/agent-tools.test.ts"],
 	},
 	{

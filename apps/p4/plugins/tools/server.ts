@@ -90,7 +90,6 @@ export default defineFacet((host) => {
 					const row = self.liveQuery(store.disabled.ofCodingTools, { codingTools }, { first: 1 });
 					return self.derive([row], ([{ rows: found }]) => found[0] ?? NONE);
 				},
-				setDisabled: (disabled, ctx) => store.set({ codingTools, disabled }, ctx),
 				switchTool: ({ tool, on }, ctx) => store.switchTool({ codingTools, tool, on }, ctx),
 			};
 		},

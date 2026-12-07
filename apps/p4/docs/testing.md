@@ -168,18 +168,18 @@ afterEach(() => n.close());
   it but the fixture's own linked worker). A shaping kind's thing made there is held through the agents' role a moment
   after the make: `await h.held(thing, until, ctx)` waits for its held entry (`until` reads it: `(held) =>
   !held.granted.has("write")` after a role change). An acting kind's thing (a notebook, a tally) is never held: use it
-  at once, `h.held` would wait until its deadline. Then `h.respond([...])` with pi-ai's faux steps (`fauxToolCall("codemode", { code })` runs a script; a
-  direct tool is the model's own tool call) and `h.ask(text, ctx)` (the settled submission's record). `h.results()` and
-  `h.sections()` read the main conversation's latest request as the model received it (after the plugins'
-  `beforeRequest` hooks): its tool results, its prompt sections as sent (`<key>…</key>`). A grant changed on the server
-  reruns the part. `h.restart` stops the worker and starts the next on its store (Durable resumes; a restart asked while
-  one runs joins it); `ask` sends under a fresh request id and waits on the current worker, so for work under way across
-  a restart submit with `(await h.harness(ctx)).submit(...)` and wait in the next worker (`durable.submission(id,
-  ctx)`). After an edit, `t.apply`, then `h.reload` ships the new worker facet. `close` is for good: a restart after it
-  is refused, and it waits for a restart under way. A failed or cancelled `testHarness` leaves no worker and no
-  directory. Teardown closes the harness, then the server in a `finally` (`docs/recipes/rc-tally/test/harness.test.ts`,
-  `test/test-harness.test.ts`). The settings are a fixture with no location: a part needing an environment (`env`) isn't
-  covered.
+  at once, `h.held` would wait until its deadline. Then `h.respond([...])` with pi-ai's faux steps
+  (`fauxToolCall("codemode", { code })` runs a script; a direct tool is the model's own tool call) and `h.ask(text,
+  ctx)` (the settled submission's record). `h.results()` and `h.sections()` read the main conversation's latest request
+  as the model received it (after the plugins' `beforeRequest` hooks): its tool results, its prompt sections as sent
+  (`<key>…</key>`). A grant changed on the server reruns the part. `h.restart` stops the worker and starts the next on
+  its store (Durable resumes; a restart asked while one runs joins it); `ask` sends under a fresh request id and waits
+  on the current worker, so for work under way across a restart submit with `(await h.harness(ctx)).submit(...)` and
+  wait in the next worker (`durable.submission(id, ctx)`). After an edit, `t.apply`, then `h.reload` ships the new
+  worker facet. `close` is for good: a restart after it is refused, and it waits for a restart under way. A failed or
+  cancelled `testHarness` leaves no worker and no directory. Teardown closes the harness, then the server in a `finally`
+  (`docs/recipes/rc-tally/test/harness.test.ts`, `test/test-harness.test.ts`). The settings are a fixture with no
+  location: a part needing an environment (`env`) isn't covered.
 - **A kind's agent tools (acting):** through `testHarness` and a script, as the model calls them: the tool's answer as
   the script returns it, a refusal as its error's line (`plugins/notes/test/worker.test.ts`,
   `plugins/sessions/test/tools.test.ts`). Run calls a script makes at once (`Promise.all`) when a tool changes part of a
@@ -280,10 +280,10 @@ await browser.click("[data-tab-close]");
 
 ## Reference code
 
-- A kind: `plugins/notes/test/server.test.ts:41-45` (setup), `:196-212` (a live regrant), `:389-409` (holders across
-  a reload), `:489-519` (counted work), `:521-531` (GC); a shaping part `plugins/environments/test/worker.test.ts` (`giving`); a kind's agent tools
-  `plugins/notes/test/worker.test.ts` (scripts through `testHarness`);
-  end to end with an edit and an apply `plugins/notes/test/e2e.test.ts:30-71`.
+- A kind: `plugins/notes/test/server.test.ts:41-45` (setup), `:196-212` (a live regrant), `:389-409` (holders across a
+  reload), `:489-519` (counted work), `:521-531` (GC); a shaping part `plugins/environments/test/worker.test.ts`
+  (`giving`); a kind's agent tools `plugins/notes/test/worker.test.ts` (scripts through `testHarness`); end to end with
+  an edit and an apply `plugins/notes/test/e2e.test.ts:30-71`.
 - A facet alone: `plugins/runner/test/worker.test.ts:51-77` (`testPlugin`, mocked timers).
 - Pages: a plugin's own view, `plugins/sessions/test/web.test.ts` (`:104-145`: the frame gate holds a save);
   `plugins/chrome/test/history-moves.test.ts:21-118` (exact history calls), `plugins/chrome/test/breadcrumb.test.ts:74-101`

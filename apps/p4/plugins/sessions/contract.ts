@@ -285,10 +285,11 @@ export const DefaultsFields = {
 
 /**
  * Session defaults (target §20, "Session defaults"): the nearest at or above a workspace gives what a new session made
- * there starts with. Read sees them (people and agents); Edit includes Read and sets them, whole (`set`, the page's
- * form) or only the fields given (`setFields`, the agents' tool): a person's at Editor, the agents' only at Admin (a
- * setup agent configures them, a session's own agents, Editor of their session, don't: they change what agents do). A
- * Pi has its one "Defaults" thing; more are made in workspaces below (Override here), by the same rungs.
+ * there starts with. Read sees them (people and agents); Edit includes Read and changes the fields given (`setFields`,
+ * merged in the store's commit: the page's form and the agents' tool alike; no whole-value setter): a person's at
+ * Editor, the agents' only at Admin (a setup agent configures them, a session's own agents, Editor of their session,
+ * don't: they change what agents do). A Pi has its one "Defaults" thing; more are made in workspaces below (Override
+ * here), by the same rungs.
  */
 export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
 	version: 1,
@@ -296,7 +297,6 @@ export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
 	override: true,
 	state: { defaults: SessionDefaults },
 	methods: {
-		set: method(obj({ defaults: SessionDefaults })),
 		// The fields given replace theirs in the store's commit, the others kept: two changes at once both hold.
 		setFields: method(obj(DefaultsFields), SessionDefaults),
 	},
@@ -305,7 +305,7 @@ export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
 		// An editing tick gives the reading one (target §3).
 		edit: {
 			label: messages.message("tickEdit"),
-			gives: ["read", "set", "setFields"],
+			gives: ["read", "setFields"],
 			atLeast: { people: editor, agents: admin },
 		},
 	},

@@ -35,8 +35,7 @@ async function one<K extends typeof SessionDefaultsKind | typeof ThisDevice>(w: 
  * Waits until the defaults form is drawn whole: its model line past loading. The line's final text moves the controls
  * below it on a phone (24 px), and a click aimed before the move misses them.
  */
-function formDrawn(w: PageWorld | Browser): Promise<void> {
-	const browser = w instanceof Browser ? w : w.page.browser;
+function formDrawn(browser: Browser): Promise<void> {
 	return browser.wait(
 		`(document.querySelector("[data-sessions-defaults] [data-providers-picker]")?.getAttribute("data-providers-picker") ?? "loading") !== "loading"`,
 	);
@@ -56,7 +55,7 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 			try {
 				const [defaults, device] = [await one(w, SessionDefaultsKind), await one(w, ThisDevice)];
 				await w.probe("settings-thing", { w: w.pi, t: defaults });
-				await formDrawn(w);
+				await formDrawn(w.page.browser);
 				await w.page.browser.click("[data-sessions-location]");
 				await w.shows(`[data-sessions-location-item="${device}"]`);
 				await w.page.browser.click(`[data-sessions-location-item="${device}"]`);
@@ -90,7 +89,7 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 		try {
 			const [defaults, device] = [await one(w, SessionDefaultsKind), await one(w, ThisDevice)];
 			await w.probe("settings-thing", { w: w.pi, t: defaults });
-			await formDrawn(w);
+			await formDrawn(w.page.browser);
 			// Another editor, while the form is open and untouched.
 			const store = await w.page.server.host.get(DefaultsStore, {}, context);
 			const before = (await piDefaults(w, defaults))!;
@@ -121,7 +120,7 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 			const [defaults, device] = [await one(w, SessionDefaultsKind), await one(w, ThisDevice)];
 			await w.recordFrames();
 			await w.probe("settings-thing", { w: w.pi, t: defaults });
-			await formDrawn(w);
+			await formDrawn(w.page.browser);
 			const browser = w.page.browser;
 			// The first save (shared off) held back after the page sent it, before the server sees it.
 			await browser.click("[data-sessions-shared]");
@@ -164,7 +163,7 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 			const [defaults, device] = [await one(w, SessionDefaultsKind), await one(w, ThisDevice)];
 			await w.recordFrames();
 			await w.probe("settings-thing", { w: w.pi, t: defaults });
-			await formDrawn(w);
+			await formDrawn(w.page.browser);
 			const browser = w.page.browser;
 			const checked = () =>
 				browser.evaluate(`document.querySelector("[data-sessions-shared]").getAttribute("aria-checked")`);
@@ -216,7 +215,7 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 		try {
 			const [defaults, device] = [await one(w, SessionDefaultsKind), await one(w, ThisDevice)];
 			await w.probe("settings-thing", { w: w.pi, t: defaults });
-			await formDrawn(w);
+			await formDrawn(w.page.browser);
 			const browser = w.page.browser;
 			await browser.click("[data-sessions-location]");
 			await w.shows(`[data-sessions-location-item="${device}"]`);
@@ -270,7 +269,7 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 				await other.open(`${w.page.origin}/_p4/signed-in`);
 				await other.evaluate(`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(token)})`);
 				await other.open(`${w.page.origin}${address}`);
-				await Promise.all([formDrawn(w), formDrawn(other)]);
+				await Promise.all([formDrawn(w.page.browser), formDrawn(other)]);
 				// This page saves Shared off; its save is held back after the page sent it.
 				await w.page.browser.click("[data-sessions-shared]");
 				await gateFrames(w.page, "");

@@ -596,7 +596,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/sessions/tools.ts",
 		find: 'async (ctx) => (await getThingWith(SessionDefaultsKind, defaults, "edit", ctx)).setFields(given, ctx),',
 		replace:
-			'async (ctx) => { const edit = await getThingWith(SessionDefaultsKind, defaults, "edit", ctx); const values = { ...edit.defaults.value, ...given }; await edit.set({ defaults: values }, ctx); return values; },',
+			'async (ctx) => { const edit = await getThingWith(SessionDefaultsKind, defaults, "edit", ctx); const values = { ...edit.defaults.value, ...given }; return edit.setFields(values, ctx); },',
 		tests: ["plugins/sessions/test/tools.test.ts"],
 	},
 	{
@@ -610,7 +610,8 @@ const MUTATIONS: readonly Mutation[] = [
 		rule: "ERNDL-1547: the Defaults Settings form saves only the fields changed, merged in the store's commit",
 		file: `${S}/defaults-form.tsx`,
 		find: "await edit!.setFields(changed, ctx);",
-		replace: "await edit!.set({ defaults: { ...value, ...changed } }, ctx);",
+		// The whole value as the page saw it, as a whole-value setter would write it.
+		replace: "await edit!.setFields({ ...value, ...changed }, ctx);",
 		tests: [`${S}/test/web.test.ts`],
 		fails: "both saves kept",
 	},

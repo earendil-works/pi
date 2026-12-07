@@ -229,7 +229,7 @@ with a note after it.
   transaction ([plugins.md](plugins.md) §2, "A method changes what it names, nothing else"):
 
   ```ts
-  // Before: four switches at once in one script end as two
+  // Before, with a whole-list setter (the kind has none now): four switches at once in one script end as two
   const off = new Set(editing.disabled.value);
   if (on) off.delete(tool);
   else off.add(tool);
@@ -384,8 +384,9 @@ return { output: [{ type: "text", text: JSON.stringify(rows) }] };
 return answered(rows);
 ```
 
-Two other cases, apart from this: a tool answering `isError` rejects the script's call with its text, and a tool
-without a schema (a direct tool, a pre-built extension's) resolves the call as its text.
+Two other cases, apart from this: a tool answering `isError` without `structuredOutput` rejects the script's call with
+its text (with a value it resolves to that value, as `bash`'s `{ exitCode }` does), and a tool without a schema (a
+direct tool, a pre-built extension's) resolves the call as its text.
 
 **A write marked replay-safe.**
 
