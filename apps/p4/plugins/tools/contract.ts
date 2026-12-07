@@ -5,9 +5,9 @@
 // Viewer) puts the tools switched on in their hands; Edit switches them: a person's at Editor, the agents' only at
 // Admin (it changes what agents may do: a setup agent switches them, a session's own agents, Editor of their session,
 // don't). The plugin seeds one in Pi, so every session has them unless a quiet place hides them or a nearer one, made
-// by people at Editor and agents at Admin ("Override here"), replaces it whole (`override`). No view: opened anywhere,
-// its Settings face shows its Settings part, the switches. The tools act on the conversation's location, never on the
-// thing. Data only: every facet imports it, and `/v1` promises it (`CodingToolsKind`).
+// by people at Editor and agents at Admin ("Override here", its make form starting from the one it overrides),
+// replaces it whole (`override`). No view: opened anywhere, its Settings face shows its Settings part, the switches.
+// The tools act on the conversation's location, never on the thing. Data only: every facet imports it, and `/v1` promises it (`CodingToolsKind`).
 
 import { admin, arr, editor, type IdOf, method, obj, oneOf, str, viewer } from "@earendil-works/p4/v1";
 import { messages } from "./messages.ts";

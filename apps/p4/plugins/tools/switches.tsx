@@ -2,13 +2,22 @@
 // (`CODING_TOOLS`), on unless switched off. The kind's Settings part (`CodingToolsSettings`: shown to a Read holder; a
 // switch flipped by an Edit holder switches the tool at once, as every switch in Settings does, unless shown
 // read-only, as a thing from above is; the kind has no view, so opening one shows its Settings face with it) and its
-// make form (`CodingToolsMake`: the sheet's name, all on, its submit hands the switches on). One column, desktop and phone alike.
+// make form (`CodingToolsMake`: the sheet's name, then the switches starting from the thing it overrides, Override
+// here, else all on; its submit hands them on). One column, desktop and phone alike.
 
 import { Button, SelectionControlAndLabel, Stack, Switch, Text } from "@earendil-works/elanor-react";
-import { withTicks } from "@earendil-works/p4/v1";
-import { type MakeProps, type ThingSettingsProps, useAction, useMessages, useWatch } from "@earendil-works/p4/v1/web";
+import { type ThingId, withTicks } from "@earendil-works/p4/v1";
+import {
+	type MakeProps,
+	type ThingSettingsProps,
+	useAction,
+	useHeld,
+	useLive,
+	useMessages,
+	useWatch,
+} from "@earendil-works/p4/v1/web";
 import { useState } from "react";
-import { CODING_TOOLS, type CodingTool, type CodingToolsKind } from "./contract.ts";
+import { CODING_TOOLS, type CodingTool, CodingToolsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 /** Each tool's label, by its name. */
@@ -19,9 +28,30 @@ const LABELS = {
 	bash: "toolBash",
 } as const satisfies Record<CodingTool, string>;
 
-/** The make form: the sheet's name, every tool on, its submit hands the switches on. */
-export function CodingToolsMake({ name, submit, blocked, onReady }: MakeProps<{ readonly disabled: CodingTool[] }>) {
-	const [off, setOff] = useState<readonly CodingTool[]>([]);
+/** What the make form hands over. */
+type Props = MakeProps<{ readonly disabled: CodingTool[] }>;
+
+/** Nothing switched off: every tool on. */
+const ALL_ON: readonly CodingTool[] = [];
+
+/**
+ * The make form: the switches starting from the thing it overrides when given (Override here: a place turning one more
+ * tool off keeps the ones above off), else all on; the sheet's name first, its submit hands the switches on.
+ */
+export function CodingToolsMake({ overrides, ...props }: Props) {
+	return overrides === undefined ? <MakeForm {...props} start={ALL_ON} /> : <FromThing {...props} thing={overrides} />;
+}
+
+/** The make form starting from `thing`'s switches (the coding tools it overrides, shown or hidden here). */
+function FromThing({ thing, ...props }: Props & { readonly thing: ThingId }) {
+	const ref = useLive(useHeld(CodingToolsKind.contract, { workspace: props.workspace, thing }));
+	const off = useWatch(ref === undefined ? undefined : withTicks(ref, "read")?.disabled);
+	return off === undefined ? null : <MakeForm {...props} start={off} />;
+}
+
+/** The make form over the switches `start`: the name first, the switches, the submit. */
+function MakeForm({ name, submit, blocked, onReady, start }: Props & { readonly start: readonly CodingTool[] }) {
+	const [off, setOff] = useState(start);
 	return (
 		<Stack gap="small">
 			{name}

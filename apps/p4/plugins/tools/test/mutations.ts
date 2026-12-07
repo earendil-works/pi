@@ -192,7 +192,15 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "onReady({ disabled: [...off] })",
 		replace: "onReady({ disabled: [] })",
 		tests: WEB,
-		fails: "made with bash off",
+		fails: "made with Pi's bash off and write off",
+	},
+	{
+		rule: "Override here's make form starts from the switches of the thing it overrides",
+		file: `${T}/switches.tsx`,
+		find: "<FromThing {...props} thing={overrides} />",
+		replace: "<MakeForm {...props} start={ALL_ON} />",
+		tests: WEB,
+		fails: "switchable, off: bash",
 	},
 ];
 

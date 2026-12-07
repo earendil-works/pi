@@ -1,6 +1,7 @@
 // The things components' probe page (`plugins/things/test/*-view tests`): the page's one slot showing one component as
 // written, chosen by the address's `?probe=` (`settings`, `settings-thing`, `settings-part-read-only` (thing `t`'s
-// Settings part shown read-only, as a level's screen shows a thing from above), `what`, `who`, `add`, `add-and-open` (its
+// Settings part shown read-only, as a level's screen shows a thing from above), `what`, `who`, `add`, `add-override`
+// (AddThing opened on the make form of `?kind=`, overriding thing `t`: Override here), `add-and-open` (its
 // `onAdded` navigating to the thing made), `manage-what`, `manage-share`, `two-dialogs` (What is here's Manage and Add,
 // each behind its own button), `who-may-cards` (Who may of `t` with `layout="cards"`, in a slot 300 px wide), `from`
 // (of `?from=`, a workspace's id, none for here), `button`, `person` and `group` (the person or group views of `p` or
@@ -13,6 +14,7 @@
 import {
 	defineFacet,
 	type GroupId,
+	type KindName,
 	NotesKind,
 	type PersonId,
 	type ThingId,
@@ -137,6 +139,19 @@ function Probe({
 							kind={of}
 							onAdded={(made) => added(made.kind === "thing" ? made.thing : made.workspace)}
 							onClose={close}
+							workspace={w}
+						/>
+					)}
+				/>
+			);
+		case "add-override":
+			return (
+				<Dialog
+					render={(close, added) => (
+						<AddThing
+							onAdded={(made) => added(made.kind === "thing" ? made.thing : made.workspace)}
+							onClose={close}
+							start={{ kind: new URLSearchParams(location.search).get("kind") as KindName, overrides: t }}
 							workspace={w}
 						/>
 					)}

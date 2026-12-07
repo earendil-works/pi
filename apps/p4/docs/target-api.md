@@ -3153,8 +3153,8 @@ instructions and skills add up. Which coding tools are on is the coding tools th
 switched off; absent: on), switched with Edit (people at Editor, agents at Admin): a tool Durable adds later is on until
 someone switches it off. The kind knows its tools' names (`CODING_TOOLS`, pinned to Durable's by a test) and has no
 view: its Settings part shows one switch per tool, switching it at once for an Edit holder, read only without Edit or
-from above, and opening one shows its Settings face; its make step ("Override here") starts from the switches of the
-one it overrides (ERNDL-1503, planned: with the make form's `MakeProps.overrides`; until then all on).
+from above, and opening one shows its Settings face; its make form ("Override here") starts from the switches of the
+one it overrides (`MakeProps.overrides`), so a place turning one more tool off keeps those above off.
 
 ### Tool cards
 

@@ -3,8 +3,9 @@
 // shows the part) show one switch per tool, all on; the owner (Admin from above) can switch them, an Editor or a guest
 // of Team sees them read only (Participant or Viewer on a thing from above); a switch flipped by an Editor of Pi
 // switches the tool at once; shown read-only (`readOnly`, a level's screen showing a thing from above) even the owner
-// can't switch. The make step ("+ New" at Team, Override here of Pi's): all on, bash switched off, Next, Make: the
-// thing made has bash off. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// can't switch. The make form (Override here at Team, of Pi's with bash off): it starts from Pi's switches,
+// bash off, the rest on; write switched off too, Make: the thing made has both off; made from "+ New", bash switched
+// off in its form. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -31,18 +32,18 @@ async function stored(w: PageWorld, thing: ThingId): Promise<readonly CodingTool
 }
 
 /**
- * Waits until the switches show, then asserts every one is on and switchable or read only as `editable` says (a part's
- * first drawing has its mode: the reference it draws is held).
+ * Waits until the switches show, then asserts every one but those in `off` is on, and each switchable or read only as
+ * `editable` says (a part's first drawing has its mode: the reference it draws is held).
  */
-async function switchesShown(w: PageWorld, editable: boolean): Promise<void> {
+async function switchesShown(w: PageWorld, editable: boolean, off: readonly CodingTool[] = []): Promise<void> {
 	await w.page.browser.wait(`document.querySelectorAll("[data-tools-switch]").length === ${CODING_TOOLS.length}`);
 	const shown = await w.page.browser.evaluate(
 		`[...document.querySelectorAll("[data-tools-switch]")].map((s) => [s.getAttribute("data-tools-switch"), s.hasAttribute("data-checked"), s.hasAttribute("data-disabled")])`,
 	);
 	assert.deepEqual(
 		shown,
-		CODING_TOOLS.map((tool) => [tool, true, !editable]),
-		editable ? "every switch on and switchable" : "every switch on, read only",
+		CODING_TOOLS.map((tool) => [tool, !off.includes(tool), !editable]),
+		`${editable ? "switchable" : "read only"}, off: ${off.join(", ") || "none"}`,
 	);
 }
 
@@ -91,7 +92,7 @@ describe("the coding tools' page side", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 
-		it(`the make step starts all on and hands on what is switched off (${look})`, async () => {
+		it(`"+ New" makes coding tools with what its form switched off (${look})`, async () => {
 			const w = await pageWorld({ viewport });
 			try {
 				await w.probe("add");
@@ -102,8 +103,34 @@ describe("the coding tools' page side", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.click("[data-tools-make-next]");
 				await w.page.browser.wait(`document.querySelector("[data-added]").textContent !== ""`);
 				const made = await w.page.browser.text("[data-added]");
-				// The switches are written by its making, before the commit that made it.
 				assert.deepEqual(await stored(w, ids.thing(made, CodingToolsKind)), ["bash"], "made with bash off");
+				assert.deepEqual(w.page.browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it(`the make form starts from the switches of the coding tools it overrides, and hands its own on (${look})`, async () => {
+			const w = await pageWorld({ viewport });
+			try {
+				const pi = await seeded(w);
+				const store = await w.page.server.host.get(CodingToolsStore, {}, context);
+				await store.set({ codingTools: pi, disabled: ["bash"] }, context);
+				// Override here at Team: the sheet opened on the kind's make form, overriding Pi's.
+				await w.probe("add-override", { kind: CodingToolsKind.name, t: pi });
+				await switchesShown(w, true, ["bash"]);
+				await w.page.browser.click('[data-tools-switch="write"]');
+				await w.shows('[data-tools-switch="write"][data-unchecked]');
+				await w.page.browser.click("[data-tools-make-next]");
+				await w.page.browser.wait(`document.querySelector("[data-added]").textContent !== ""`);
+				const made = await w.page.browser.text("[data-added]");
+				// The switches are written by its making, before the commit that made it.
+				assert.deepEqual(
+					await stored(w, ids.thing(made, CodingToolsKind)),
+					["write", "bash"],
+					"made with Pi's bash off and write off",
+				);
 				assert.deepEqual(w.page.browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {
