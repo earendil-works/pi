@@ -2,13 +2,15 @@
 // project's start (the machine asked, else this device's; the model asked, else the nearest defaults' above; the rest
 // copied from those defaults) and answers it as one fixed `p4.sessions.defaults` thing, "Defaults",
 // made in the project's own commit, so a session made in the project starts in its folder (R41's preset) and its Edit
-// holders change it there. The maker must still use that machine at the commit, and the model must be one a new
-// session's agents there are offered.
+// holders change it there; with it the prompt plugin's "Project rules", empty, a starter thing people write in or
+// delete. The maker must still use that machine at the commit, and the model must be one a new session's agents there
+// are offered.
 
 import {
 	type Ctx,
 	type FacetHost,
 	forbidden,
+	InstructionsKind,
 	type P4Principal,
 	SessionDefaultsKind,
 	type ThingId,
@@ -54,7 +56,10 @@ export function serveProject(host: FacetHost<P4Principal>): void {
 			};
 			return {
 				requires,
-				things: [{ kind: SessionDefaultsKind, name: "Defaults", input: { defaults }, fixed: true }],
+				things: [
+					{ kind: SessionDefaultsKind, name: "Defaults", input: { defaults }, fixed: true },
+					{ kind: InstructionsKind, name: "Project rules", input: {}, fixed: false },
+				],
 			};
 		},
 	});

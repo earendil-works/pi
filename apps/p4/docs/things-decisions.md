@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API ([`target-api.md`](target-api.md)), items 1 to 218, newest last, with who decided
+The decisions behind the target API ([`target-api.md`](target-api.md)), items 1 to 225, newest last, with who decided
 and why. Later items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items marked
 RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. References to
 review notes and scratch files of the time are kept as names only; those files are not in the repo.
@@ -92,6 +92,7 @@ not yet agreed; OPEN = undecided. Supersedes the overnight story ((scratch notes
 - Messages: errors carry a message in `details`; a server renders only for what leaves the system, in the
   recipient's language (`LocaleChoice` for the caller; another person's language: OPEN).
 - The prompt's language: a thing setting of the instructions thing; mixed sessions answer in the writer's language.
+  (Amended by 225: instructions have no language.)
 
 ## Late additions (2026-11-24 evening)
 
@@ -569,11 +570,12 @@ problem and recommendation.
 ## Decided by the main session while Mario was away (2026-11-26 afternoon; reversible, for Mario to confirm)
 
 116. Subagents cannot start subagents. A tick withheld mid-call does not fail the running call: it finishes, and the
-    agent's next step no longer has the tool (tiny-things card 6, R11). Instructions default to language "en". The
-    checklist has two ticks, Add and Tick (agents Tick only); notes gets the `order` setting as the reference for
-    settings. A login is not visible to everyone by default (maker, owner, agents). Starting a provider sign-in is the
-    owner's only until slice 2, then by `makes`. A withholding naming one session's agent applies by every route (106).
-    `serveThing`'s `one` may seed any kind. Location names the machine thing's id (no THIS_DEVICE alias).
+    agent's next step no longer has the tool (tiny-things card 6, R11). Instructions default to language "en"
+    (superseded by 225: instructions have no language). The checklist has two ticks, Add and Tick (agents Tick only);
+    notes gets the `order` setting as the reference for settings. A login is not visible to everyone by default (maker,
+    owner, agents). Starting a provider sign-in is the owner's only until slice 2, then by `makes`. A withholding naming
+    one session's agent applies by every route (106). `serveThing`'s `one` may seed any kind. Location names the machine
+    thing's id (no THIS_DEVICE alias).
 
 117. SUPERSEDED by 184 (interfaces replace families). DECIDED (Mario, 2026-11-26 evening): **thing families.** A kind may be a family: one kind (machine, login) whose
      plugin owns a registry of types other plugins contribute (label and icon, a settings form on the page, the
@@ -918,7 +920,8 @@ problem and recommendation.
        config only).
      - **Reference marks and exports:** `useNames` loses *(reference)* (the tutorial teaches it); `/v1/worker` names
        `lazyStream`, which main already exports there (`apps/p3/src/api/v1/worker.ts`).
-170. Its (c) is superseded by 195 (no seeds: people make a project's defaults).
+170. Its (c) is superseded by 195 (no seeds: people make a project's defaults). Its (b) is amended by 225 for
+     instructions: one Read tick for people and agents alike, no Use, no `language`; skills' ticks stay as (b) says.
      DECIDED (Mario, 2026-11-28, approving the main session's recommendations):
      - **(a) No extra make check:** the check added to 168 (in the commit, that the agent would be let in on the new
        thing, else `forbidden`) is dropped, and 168 amended. Why: a thing just made has no grant rows, so no ✕ can apply
@@ -1575,7 +1578,8 @@ builds it.
      seeds; fixed things come with their workspace's own make; workspace kinds lose `resolved`, `making`'s `input`
      answer and `made`.**
      Supersedes 153's seeds and `made`, and `resolved` in 172, 183 and 185. Amended by 205: `fixed` becomes `things`
-     (fixed or starter things) and workspace kinds get `made` back. Its open point answered by 215.
+     (fixed or starter things) and workspace kinds get `made` back. Its open point answered by 215. Amended by 225:
+     Coding's Base instructions and a project's Project rules are starter things, not made by people in Settings.
      - **Seeds go from the design** (none were built): the table `things.seeds` and its keys, `makeThing`'s `seed` and
        its answers, waiting seeds, `info.seeds` and `ChildRow.seeds`, and the reserved key `@one` (a kind's `one` thing
        is found as the one thing of its kind its plugin made). Coding's `making` answers its coding tools and subagents
@@ -2487,3 +2491,25 @@ builds it.
        facets register with them.
      - **The built-ins' names changed in place once more,** the deploy starting from fresh data (no migrations for
        names, as 223); stored data changes bump their version again afterwards (data.md).
+
+## The prompt plugin's instructions built (ERNDL-1528, 2026-12-07)
+
+225. DECIDED (Mario and Armin for no `language`; David for the rest, Mario reviews it on main; built with
+     [ERNDL-1528 Prompt: instructions](https://linear.app/earendil/issue/ERNDL-1528)): **instructions are one text that
+     people and agents read through one tick.** Amends the note "The prompt's language" (under "Not yet written anywhere
+     else") and 116, 170's (b) for instructions (skills' ticks stay), and 195's "people make ... instructions ... (a
+     project's ... Project rules too) in Settings".
+     - **The kind:** `p4.prompt.instructions` (`InstructionsKind`, ids `InstructionsId`), the prompt plugin's
+       (`plugins/prompt`), made by people; state `{ text }` with no length limit (`str()`), the method `set({ text })`,
+       input `{ text? }` (default `""`). No `language` field: the text goes to the agents as written.
+     - **One Read tick for people and agents** (`for: "all"`, gives `text`); Edit is people's only and gives `read` and
+       `set`. Defaults: Everyone here Read, agents Read; guests nothing. Rejected: 170(b)'s Read (people) beside Use
+       (agents), two ticks giving the same one member.
+     - **One prompt section:** instructions stack `all`; the worker gives one section, key `workspace_instructions`
+       (Durable reserves `instructions`): the line "Project specific instructions:", then each non-empty text as
+       `<instructions id="<thing id>" name="<escaped name>">…</instructions>`, nearest last; no section when no text is
+       left. A thing that goes away keeps its last text there until the harness gives the part again without it.
+     - **The page:** a Settings part only (the text; a text area with Save for Edit), no views.
+     - **Starter things (205):** Coding comes with an empty "Base instructions" and every project with an empty
+       "Project rules", both `fixed: false`, made in the workspace's own make commit: people rename, move or delete
+       them as any thing.

@@ -1854,8 +1854,8 @@ Test it: [an agent tool](#i-want-to-test-an-agent-tool). See: target
 
 A part's `prompt` is one or more sections (`{ key, render }`), rendered before each request with live state. A
 section that reads the held things is made in the part call with them; one that doesn't is made once
-([`harness.md`](harness.md) "Rules"). A contribution tick (instructions' Use) is an ordinary tick whose holders' text
-the part renders.
+([`harness.md`](harness.md) "Rules"). A contribution tick (instructions' Read, held by an agent) is an ordinary tick
+whose holders' text the part renders.
 
 ```ts
 // rc-tally/worker.ts

@@ -1,0 +1,13 @@
+/*
+ * The instructions' Settings part: the text area across the part; a reader's text keeps its line breaks. Elanor's
+ * tokens only.
+ */
+
+.field {
+	inline-size: 100%;
+}
+
+.text {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}

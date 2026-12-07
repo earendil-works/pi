@@ -97,6 +97,7 @@ describe("the entry points", () => {
 			"INPUT_ENTRY",
 			"ImageRef",
 			"InputAuthor",
+			"InstructionsKind",
 			"ItemKey",
 			"KindName",
 			"KindView",

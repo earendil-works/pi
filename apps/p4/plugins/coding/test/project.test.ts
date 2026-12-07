@@ -1,12 +1,14 @@
 // The project workspace kind (ERNDL-1275 tests 1 and 3): a project only inside Coding (`madeIn`); a new project has one
 // fixed Defaults in its own commit with its folder, machine and model, the fields left out copied from the nearest
 // defaults above; a session made in it starts in that folder; its Edit holder changes the folder and the next session
-// starts there; the Defaults can't be removed; a maker who may not use the machine is refused.
+// starts there; the Defaults can't be removed; a maker who may not use the machine is refused; a new project comes with
+// empty Project rules (instructions), a starter thing that may be removed.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
+	InstructionsKind,
 	type KindName,
 	type MachineId,
 	SessionDefaultsKind,
@@ -15,12 +17,14 @@ import {
 	sessionOf,
 	ThisDevice,
 	until,
+	Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
 import { ids, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
+import promptServer from "../../prompt/server.ts";
 import { DefaultsStore } from "../../sessions/defaults.ts";
 import { type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "../../sessions/test/sessions.ts";
 import { BY, refused } from "../../things/test/kind-server.ts";
@@ -33,11 +37,13 @@ import { starterCoding } from "./starter-coding.ts";
 const CODING = { name: "p4.coding", facet: codingServer };
 /** The tools plugin: Coding's fixed coding tools are its kind. */
 const TOOLS = { name: "p4.tools", facet: toolsServer };
+/** The prompt plugin: Coding's Base instructions and a project's Project rules are its kind. */
+const PROMPT = { name: "p4.prompt", facet: promptServer };
 
 let s: SessionsServer;
 
 beforeEach(async () => {
-	s = await sessionsServer(context, [...WITH_MACHINES, ...WITH_MODELS, TOOLS, CODING]);
+	s = await sessionsServer(context, [...WITH_MACHINES, ...WITH_MODELS, TOOLS, PROMPT, CODING]);
 });
 
 afterEach(() => s.close());
@@ -60,12 +66,20 @@ async function device(): Promise<MachineId> {
 	return ids.thing(await until(one.thing, (id) => id !== "", within("This device", context)), ThisDevice);
 }
 
-/** The things of project `project`'s own links: the Defaults' row and its values. */
+/** The things linked in project `project`: each thing's row, in link order. */
+function thingsOf(project: WorkspaceId) {
+	return s.n.world
+		.rows("links")
+		.filter((row) => row.workspace === project)
+		.map((link) => s.n.world.rows("things").find((row) => row.thing === link.thing));
+}
+
+/** Project `project`'s one Defaults: its row and its values. */
 async function defaultsOf(project: WorkspaceId) {
-	const links = s.n.world.rows("links").filter((row) => row.workspace === project);
-	assert.equal(links.length, 1);
-	const thing = ids.thing(String(links[0]!.thing), SessionDefaultsKind);
-	const [row] = s.n.world.rows("things").filter((r) => r.thing === thing);
+	const rows = thingsOf(project).filter((row) => row?.kind === SessionDefaultsKind.name);
+	assert.equal(rows.length, 1);
+	const [row] = rows;
+	const thing = ids.thing(String(row?.thing), SessionDefaultsKind);
 	const store = await s.n.host.get(DefaultsStore, {}, context);
 	const values = (await store.defaults.ofSessionDefaults.page({ sessionDefaults: thing }, 1, context)).items[0];
 	return { thing, row, values };
@@ -157,5 +171,32 @@ describe("the project kind", () => {
 		await s.n.tick(s.n.pi, machine, person, "use", false);
 		// Refused at once by the machine rule (not only by the commit's requirement).
 		await refused(make(Project.name, coding, "p3", { folder: "/p3" }, person), "forbidden", "notHere");
+	});
+
+	it("a new project comes with empty Project rules, which the owner can delete", async () => {
+		const coding = await starterCoding(s.n.things, s.n.pi, context);
+		const p3 = await make(Project.name, coding, "p3", { folder: "/p3" });
+		const rules = thingsOf(p3).filter((row) => row?.kind === InstructionsKind.name);
+		assert.deepEqual(
+			rules.map((row) => [row?.name, row?.fixed, row?.linkCount]),
+			[["Project rules", 0, 1]],
+		);
+		const thing = ids.thing(String(rules[0]?.thing), InstructionsKind);
+		const owner = await s.n.things.machineOwner({}, context);
+		await s.n.host.root(
+			async (ctx) => {
+				const ref = await ctx.get(InstructionsKind.contract, { workspace: p3, thing });
+				assert.equal(withTicks(ref, "read")?.text.value, "", "empty");
+				const here = await ctx.get(Workspace, { workspace: p3 });
+				await until(here.state, () => here.unlinkThing !== undefined, within("Link in p3", ctx));
+				await here.unlinkThing!({ thing, expect: "delete" }, ctx);
+			},
+			context,
+			{ principal: { kind: "person", person: owner.person, name: owner.name } },
+		);
+		assert.deepEqual(
+			thingsOf(p3).map((row) => row?.kind),
+			[SessionDefaultsKind.name],
+		);
 	});
 });
