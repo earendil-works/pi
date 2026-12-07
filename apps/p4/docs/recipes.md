@@ -163,7 +163,7 @@ import { messages } from "./messages.ts";
 
 Test: `rc-tally/test/server.test.ts`, "who gets what".
 
-See: target [§3](target-api.md#3-things-definething), [§11](target-api.md#11-ticks-who-may).
+See: target [§3](target-api.md#3-things-definething), [§11](target-api.md#11-roles-who-may).
 
 ### I want to say who may make one, and what a make hands over
 
@@ -381,8 +381,8 @@ See: target [§3 "Events"](target-api.md#3-things-definething),
 ### I want to change a kind after it shipped
 
 A kind has one version, its Chord contract's (members and ticks together). The next version is `Kind.evolve(edits,
-data?)`: Chord's member and tick edits, and the things layer's data that changes with it (`for` of a new tick, new
-default ticks). Its plugin then serves the newest kind; older holders keep working through `accepts` where a member
+data?)`: Chord's member and tick edits, and the things layer's data that changes with it (`for` and `atLeast` of a new
+tick). Its plugin then serves the newest kind; older holders keep working through `accepts` where a member
 they know changed.
 
 ```ts
@@ -922,7 +922,7 @@ describe("people", () => {
   removePeople })` ends one (its people's rows too with `removePeople`). `note` is only for the inviter ("for Bo"); the
   newcomer types their own name on the link's page, which offers it.
 
-See: target [§10](target-api.md#10-people-persons-groups-invites), [§11](target-api.md#11-ticks-who-may).
+See: target [§10](target-api.md#10-people-persons-groups-invites), [§11](target-api.md#11-roles-who-may).
 
 ### I want an invite button
 
@@ -951,7 +951,7 @@ link to the thing opens it where it lives, its path inert crumbs for a newcomer 
 
 Test: `rc-ops/test/ops.test.ts`, "gives Ann a role on the notebook alone".
 
-See: target [§11](target-api.md#11-ticks-who-may).
+See: target [§11](target-api.md#11-roles-who-may).
 
 ### I want a view of a person or a group
 
@@ -992,7 +992,7 @@ The switches: `rc-team/write-switches.tsx` (a Participant row on the board for e
 - `<Share workspace thing? />` is the built-in one: role menus, Why?, Add people, Invite link, the open links,
   Private.
 
-See: target [§11](target-api.md#11-ticks-who-may), [§14](target-api.md#14-lists-and-locate).
+See: target [§11](target-api.md#11-roles-who-may), [§14](target-api.md#14-lists-and-locate).
 
 ### I want an object only owners hold
 
@@ -1071,7 +1071,7 @@ Test: `rc-gauge/test/server.test.ts`, "a method naming another thing".
 
 
 See: target [§4](target-api.md#4-a-things-server-side-thingserver-and-the-plugins-store),
-[§11](target-api.md#11-ticks-who-may).
+[§11](target-api.md#11-roles-who-may).
 
 ---
 
@@ -2640,9 +2640,10 @@ afterEach(() => t?.close(context));
 - Load `TEST_MODEL_PROVIDER` among `plugins` for `testModelProvider`; each request takes the script's next answer (the
   last repeats).
 - A server per case, in `beforeEach` ([`testing.md`](testing.md) "The rules").
-- `person(t, { name, in: [workspace] }, context)` puts the person in as the owner would by hand; without `in` they are in
-  nowhere until someone puts them in (`Workspace.putIn`). Both helpers answer a `PagePerson`, what `client`, `token`,
-  `openPage`'s `as` and `testModelProvider`'s `by` take; `openPage({ as: owner, … })` signs a page in as the owner.
+- `person(t, { name, in: [workspace], role? }, context)` gives the person `role` (Editor by default) in each workspace
+  of `in`, as the owner would by hand; without `in` they have no role anywhere until someone gives them one
+  (`Workspace.setRole`, Share). Both helpers answer a `PagePerson`, what `client`, `token`, `openPage`'s `as` and
+  `testModelProvider`'s `by` take; `openPage({ as: owner, … })` signs a page in as the owner.
 - A plugin's facet alone, with stubs, is `testPlugin(dir, { kind: "server", stubs })`.
 
 See: [`testing.md`](testing.md).

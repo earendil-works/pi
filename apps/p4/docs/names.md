@@ -28,10 +28,10 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | rung | Viewer, Participant, Editor, Admin, or None (removed here) | level, tier |
 | row | one party's rung at a place (holding below) or on a thing | grant, ACL entry |
 | Private | a place where rows from above stop (an Admin's still passes) | locked |
-| tick | one right a kind grants, named by the lowest rung that has it (`atLeast`): Read, Write; the workspace's Present, Request, Make, Link, Rename, Hide, Share | permission, scope |
+| tick | one right a kind grants, named by the lowest rung that has it (`atLeast`): Read, Write; the workspace's Present, Make, Move, Rename, Hide, Share (and Request with ERNDL-1280, planned) | permission, scope |
 | answer | a caller's ticks on a thing in a workspace, perhaps none: what their rung there gives | |
 | admission | Chord's decision, before an object's factory, whether and at which level a principal gets it | access check |
-| the World | the things plugin's in-memory picture of workspaces, role rows, links and switches: answers, lists, `Locate` | index, cache |
+| the World | the things plugin's in-memory picture of workspaces, role rows, where each thing lives and the switches: answers, lists, `Locate` | index, cache |
 | row fact | what a list shows of a row besides its name: `touchedAt`, `attention`, a summary | metadata |
 | mark | a per-person value a plugin declares on rows (`<plugin>Plugin.mark`) | tag |
 | agent | a party, not a thing: a session's main agent and subagents, living in its agent thing | bot |

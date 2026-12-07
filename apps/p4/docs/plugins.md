@@ -129,7 +129,7 @@ export const NotesKind = notesPlugin.thing("notes", {
 - **An editing tick gives the reading one** (`write: { gives: ["read", …] }`). Writing without reading is its own tick
   (`drop: { gives: ["add"] }`) at its own rung.
 - **A name is one member or one tick over the kind's whole history.** A colliding method takes another name
-  (`castVote`, `linkThing`).
+  (`castVote`, `moveThing`).
 - **Decide in version 1 what each tick gives:** making a plain member given starts a new history.
 - **No settings:** a setting is state plus a method behind a tick (`setOrder`).
 - **A method changes what it names, nothing else.** A method that replaces a whole value (a `set({ defaults })`, a
@@ -163,8 +163,10 @@ export const NotesKind = notesPlugin.thing("notes", {
   await edit.switchTool({ tool: "bash", on: false }, ctx);
   ```
 
-  The built-in kinds offer only such partial methods (Session defaults' `setFields`, coding tools' `switchTool`). A
-  whole-value method fits only where one editor owns the whole value, so nobody else can change part of it meanwhile.
+  The built-in kinds offer only such partial methods (Session defaults' `setFields`, coding tools' `switchTool`),
+  but for one: instructions' `set({ text })` replaces their one text on purpose (a text has no parts to merge; the last
+  save wins). A whole-value method fits only where one editor owns the whole value, or the value is one piece, so
+  nobody else can change part of it meanwhile.
 - `granted` holds the ticks, the ticks they give and their members; an answer read as data (`things.answerOf`,
   `givesTo`) holds the ticks with every tick they give, no members. Never expand either by hand.
 

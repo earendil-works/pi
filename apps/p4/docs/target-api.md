@@ -1128,7 +1128,7 @@ export const SshHost = sshPlugin.thing("host", {                   // sshPlugin:
                      atLeast: editor } },
   input:   obj({ address: SshAddress }),
 });
-// SshHost.contract: Machine v1's members and ticks (its labels and default ticks too) + address, setAddress, Edit
+// SshHost.contract: Machine v1's members and ticks (their labels and rungs too) + address, setAddress, Edit
 
 // a consumer (a factory on the server): names only the interface
 const asMachine = thingAs(self, MachineV1);
@@ -1142,8 +1142,8 @@ if (box.status.value === "ready" && box.granted.has("work")) { /* the caller's a
   declares members and ticks (labels, audiences, what each gives, the lowest rung that has each). Keyed, `queries` and ordered members are refused at declaration (they exist only in `local` contracts; a
   kind's contract is remote), and so is `name` (every kind has it). Every version is materialized at declaration.
 - **Its identity** is name, version and fingerprint: Chord's fingerprint of the version's contract (its members and
-  ticks with what they give) combined with each tick's audience (`for`). Labels, default ticks and each tick's
-  `atLeast` are not part of it: no consumer relies on them (a rung is the things layer's live data, read from the kind
+  ticks with what they give) combined with each tick's audience (`for`). Labels and each tick's `atLeast` are not
+  part of it: no consumer relies on them (a rung is the things layer's live data, read from the kind
   its plugin registered, as a kind's `for` is). Each importer bundles its own copy of an interface (section 2's import rule), so copies
   are compared by identity, never with `===`; two copies of one wire shape whose ticks' audiences differ are two
   identities.
@@ -1289,9 +1289,9 @@ export const SshHostV2 = SshHost.evolve((e) => e.addState("label", str()), { imp
 
 - **An interface's next version** is `evolveInterface(previous, edit, mappings, data?)`: Chord's own edits (state,
   method, event and tick edits; `name` stays), with the step's mappings in the shape of Chord's `accepts`, keyed by the
-  version before (state, results and changed events map current to old, method arguments old to current). `data`
-  gives the `for` of new ticks and new default ticks; a renamed or split tick keeps its `for`. A mapping's parameter is
-  annotated (`now: Static<...>`): the step's mappings are type-checked against the edit's result.
+  version before (state, results and changed events map current to old, method arguments old to current). `data` gives
+  the `for` and `atLeast` of new ticks (`InterfaceStepData`); a renamed or split tick keeps its `for`. A mapping's
+  parameter is annotated (`now: Static<...>`): the step's mappings are type-checked against the edit's result.
 - **A kind moves to the next interface version in its own `evolve`** (`{ implements: MachineV2 }`): the interface's
   steps are applied as Chord edits before the kind's own, in one version; a skipped version applies each step. A later
   interface member colliding with a kind member is refused (the kind renames its own first). A kind tick giving a
@@ -2520,7 +2520,7 @@ model](https://linear.app/earendil/issue/ERNDL-1534); in short:
 | Rung | Places | Things |
 |---|---|---|
 | Viewer | see it, its things, its people | read; agents use what comes down (tools switched on, logins, machines, Defaults) |
-| Participant | request a thing | change content (write notes), send to a session's agents and stop them, start sessions on a machine |
+| Participant | request a thing (ERNDL-1280, planned) | change content (write notes), send to a session's agents and stop them, start sessions on a machine |
 | Editor | make, move, remove, rename, Opens with, hide (agents: Admin); archive, move and remove a workspace below | configure (a session's model and folder; Defaults, instructions, switches: agents at Admin) |
 | Admin | Share: roles, Private, invites, groups | everything, a login's Manage, the backup |
 
@@ -2569,7 +2569,11 @@ ShareList { workspace, thing? } → whole, one row per party with a row on the p
   { party, name, role, extras, from: place | null, by, inherited: { role, from } | null }
 ```
 
-- `setRole` refuses a workspace-managed group outside its subtree and any change of the owner's Pi row. `role: "none"` is "Remove from here".
+- `setRole` refuses a workspace-managed group outside its subtree and any change of the owner's Pi row. `role: "none"`
+  is "Remove from here". It writes the whole row: Share's role menu sends the rung and the plugin roles (`extras`)
+  together, so two people changing one row at once keep the last write ([ERNDL-1579 Share's role menu changes only
+  what it names](https://linear.app/earendil/issue/ERNDL-1579), planned: `setRung` and `setExtra`, each changing only
+  what it names).
 - `ShareList` is one hold, whole (a place's rows are few: a group is one row), computed by the World from the rows on
   the place's path, kept live as rows change; the page sorts it. `by` names who set the row ("Participant, set at S1 by
   Badlogic"), under the hidden-names rule for agents.
@@ -2668,7 +2672,7 @@ calls `APPROVALS` names whether or not a deploy target is held (the tally recipe
 ## 13. Requests: "make me a thing" (the inbox)
 
 A request asks people for a thing the asker can't make (an OAuth login needs a person). Participants and above may
-ask (ERNDL-1503 and ERNDL-1280, planned: the `request` tick comes with ERNDL-1280's methods); the answer goes back where the ask came from.
+ask (ERNDL-1280, planned: the `request` tick comes with its methods); the answer goes back where the ask came from.
 
 ```ts
 // worker: through the session's Workspace (`here`), as the agents (planned, ERNDL-1280)
