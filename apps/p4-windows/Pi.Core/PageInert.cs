@@ -37,7 +37,9 @@ namespace Pi.Core;
 /// Calls a DevTools method with its parameters, both as JSON, in the web view; its answer (WebView2's
 /// <c>CallDevToolsProtocolMethodAsync</c>).
 /// </param>
-/// <param name="uncovered">Called once the document there is inert no more and the page is still shown.</param>
+/// <param name="uncovered">
+/// Called once the document there is inert no more, by the latest change asked for (the page still shown).
+/// </param>
 /// <param name="crashed">A failure in the work nobody awaits (Unawaited).</param>
 public sealed class PageInert(Func<string, string, Task<string>> call, Action uncovered, Action<Exception> crashed)
 {
@@ -108,6 +110,11 @@ public sealed class PageInert(Func<string, string, Task<string>> call, Action un
 	int lives;
 
 	/// <summary>
+	/// How many changes between covered and shown were asked for: only the latest one's uncover tells.
+	/// </summary>
+	int changes;
+
+	/// <summary>
 	/// The element that had the focus when the cover rose over the page, as DevTools holds it (its object's id, valid in
 	/// that document only); none: the page's body had it, or nothing to give back.
 	/// </summary>
@@ -122,7 +129,7 @@ public sealed class PageInert(Func<string, string, Task<string>> call, Action un
 		var shown = state as WindowState.Shown;
 		if ((shown is null) == inert) return;
 		inert = shown is null;
-		last = SetAfterAsync(last, shown?.Origin, lives);
+		last = SetAfterAsync(last, shown?.Origin, lives, ++changes);
 		Unawaited.Run(last, crashed);
 	}
 
@@ -176,7 +183,8 @@ public sealed class PageInert(Func<string, string, Task<string>> call, Action un
 	/// <param name="before">The change asked for before.</param>
 	/// <param name="shown">The origin of the Pi whose page is shown (an uncover); none: a cover.</param>
 	/// <param name="life">The page's process the change was asked for in.</param>
-	async Task SetAfterAsync(Task before, Uri? shown, int life)
+	/// <param name="change">The change's number (<see cref="changes"/>).</param>
+	async Task SetAfterAsync(Task before, Uri? shown, int life, int change)
 	{
 		// Always on a later turn: `last` is set before WebView2 is called, so a call that raises an event inside it, and
 		// with it another Show, queues behind this one.
@@ -200,7 +208,9 @@ public sealed class PageInert(Func<string, string, Task<string>> call, Action un
 		await GiveFocusBackAsync();
 		if (life != lives) return;
 		await TryAsync("Runtime.releaseObjectGroup", Json(writer => writer.WriteString("objectGroup", Group(life))));
-		if (life == lives && !inert) uncovered();
+		// Only the latest change's: an uncover of a document before, ended while the next one is covered and shown again
+		// (its own uncover still queued), would tell of a page still inert.
+		if (life == lives && change == changes) uncovered();
 	}
 
 	/// <summary>

@@ -40,7 +40,10 @@ already) offers Reload over the cover, and Show anyway where a document of the P
 as it is, the bridge silent until the page's next `hello` or a new document (ERNDL-1474, section 5). The app has one
 window, so no other window shares its sign-in (the macOS app's windows take turns redeeming a link). The page under the
 cover is out of a screen reader's reach: the app makes the document `inert` while it is covered, and each new document
-starts so (`PageInert.cs`); the element that had the focus when the cover rose gets it back once the page is shown.
+starts so (`PageInert.cs`); the element that had the focus when the cover rose gets it back once the page is shown, and
+the web view gets the keyboard back (and is in the tab order again) only once the page is inert no more, so a page that
+takes the focus at the window's `focus` (p4's main area) can; a click on the page in the few calls between gives the web
+view the focus before the window puts it back in the tab order.
 
 ## Build, run and test from a Mac
 
@@ -140,11 +143,12 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
   - a reloaded document stays covered until it said ready to its own `hello` (its answers held back and given through
     DevTools, also with the number before and 0); a reload on a route of the page's own shows the page there again (the
     stand-in serves its page for any path, as a Pi does); a covered page gets no key, and gets the keyboard back once
-    shown; the window and its cover follow the page's appearance; after the page's process ended the window reloads the
-    page in place on its route (no sign-in, its numbers going on); after WebView2's browser process ended a new web
-    view loads the route (no sign-in); a page whose process ends again before it was shown is the fallback ("The page
-    stopped working.", no Show anyway), whose Reload signs in and loads the route; a page that does not say ready
-    offers Show anyway after 8 s, which shows it with the bridge silent until its next `hello`;
+    shown; a page shown at launch hears its window `focus` only once it is inert no more (`FocusTests.cs`); the window
+    and its cover follow the page's appearance; after the page's process ended the window reloads the page in place on
+    its route (no sign-in, its numbers going on); after WebView2's browser process ended a new web view loads the route
+    (no sign-in); a page whose process ends again before it was shown is the fallback ("The page stopped working.", no
+    Show anyway), whose Reload signs in and loads the route; a page that does not say ready offers Show anyway after 8
+    s, which shows it with the bridge silent until its next `hello`;
   - a launch redeems an owner link and keeps the sign-in; Back from the root to the sign-in's document is cancelled; a
     sign-in the Pi refuses is forgotten at the person's next sign-in and a fresh one redeemed; a page with no sign-in
     (the stand-in's) is covered, signed out of Pi, before it renders and after its `ready`, with Sign in, which signs in

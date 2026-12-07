@@ -15,7 +15,8 @@
 // and over a page slow to say it is ready, what happened, with Reload and Show anyway (ERNDL-1185). While the cover is
 // up it holds the keyboard, so a key never reaches a page the person cannot see, and the page there is inert, out of a
 // screen reader's reach (PageInert in Pi.Core, which PageHost runs: no XAML means reaches WebView2's UI Automation
-// tree; README.md, "Known limits").
+// tree; README.md, "Known limits"); the keyboard goes back to the page once it is inert no more, so the page's window
+// `focus` comes when it can take the focus.
 using System.Runtime.InteropServices;
 using Microsoft.UI;
 using Microsoft.UI.Input;
@@ -58,6 +59,10 @@ public sealed partial class PiWindow : Window
 	bool closed;
 	/// <summary>Whether the cover holds the keyboard it took from the page.</summary>
 	bool keyboardHeld;
+	/// <summary>
+	/// Whether the page shown is owed the keyboard, held meanwhile by <c>KeyboardHold</c>, until it is inert no more.
+	/// </summary>
+	bool keyboardOwed;
 
 	/// <summary>A window, centred on its screen, that starts showing the Pi once it is laid out.</summary>
 	public PiWindow()
@@ -169,7 +174,8 @@ public sealed partial class PiWindow : Window
 	{
 		// Replaced from the dispatcher's next turn, not inside the old web view's own event.
 		var events = new PageEvents(
-			Show, layout.Drag, Follow, (gone, next) => Queued.Run(DispatcherQueue, () => ReplacePage(gone, next)));
+			Show, layout.Drag, Follow, (gone, next) => Queued.Run(DispatcherQueue, () => ReplacePage(gone, next)),
+			Uncovered);
 		var started = new PageHost(Background(), channel, channel.Prepare, events, start);
 		page = started;
 		// After the cover among the root's children, under it by the cover's z-index: UI Automation stops at the web
@@ -293,30 +299,55 @@ public sealed partial class PiWindow : Window
 	void Press(Func<PageHost, bool> press) => presses.Press(page, press);
 
 	/// <summary>
-	/// The cover, up, takes the keyboard from the web view and the web view leaves the tab order: a key pressed on a
-	/// covered page (a button it focused before, a hello in another version covered it) does nothing.
+	/// The cover, up, takes the keyboard from the web view (or from the hold, while the page is owed it) and the web
+	/// view leaves the tab order: a key pressed on a covered page (a button it focused before, a hello in another
+	/// version covered it) does nothing.
 	/// </summary>
 	void HoldKeyboard()
 	{
 		if (page is null) return;
 		page.View.IsTabStop = false;
+		// Owed and not given yet: the cover takes it back from the hold.
+		if (keyboardOwed)
+		{
+			keyboardOwed = false;
+			keyboardHeld = CoverFocus.Focus(FocusState.Programmatic);
+			return;
+		}
 		if (page.View.FocusState == FocusState.Unfocused) return;
 		keyboardHeld = CoverFocus.Focus(FocusState.Programmatic);
 	}
 
 	/// <summary>
-	/// The page, shown, is in the tab order again and gets the keyboard if the cover has it (taken from the page, or on
-	/// a button of the cover's, Show anyway pressed with the keyboard); else the focus stays where it is (a page shown
-	/// for the first time is not focused, as before the cover held keys).
+	/// The page, shown, gets the keyboard if the cover has it (taken from the page, or on a button of the cover's, Show
+	/// anyway pressed with the keyboard), and is in the tab order again, once it is inert no more (Uncovered): the
+	/// page's window `focus` comes when it can take the focus (an inert document cannot), as a page arriving with the
+	/// window's focus takes it. Meanwhile the hold outside the cover has the keyboard; else the focus stays where it is.
 	/// </summary>
 	void GiveKeyboardToPage()
 	{
-		if (page is null) return;
-		page.View.IsTabStop = true;
 		keyboardHeld = false;
 		// Before the cover goes: a collapsed cover has given its focus away already.
-		if (Focused(CoverFocus) || Focused(SignInButton) || Focused(ReloadButton) || Focused(ShowAnywayButton))
-			page.View.Focus(FocusState.Programmatic);
+		if (!Focused(CoverFocus) && !Focused(SignInButton) && !Focused(ReloadButton) && !Focused(ShowAnywayButton))
+			return;
+		keyboardOwed = true;
+		// A tab stop only to take the focus, which it keeps: Tab never lands on it.
+		KeyboardHold.IsTabStop = true;
+		KeyboardHold.Focus(FocusState.Programmatic);
+		KeyboardHold.IsTabStop = false;
+	}
+
+	/// <summary>
+	/// <paramref name="uncovered"/>'s page shown is inert no more: it is in the tab order again, and gets the keyboard
+	/// owed unless the person gave it the focus meanwhile (a click).
+	/// </summary>
+	void Uncovered(PageHost uncovered)
+	{
+		if (closed || uncovered != page || page.State is not WindowState.Shown) return;
+		page.View.IsTabStop = true;
+		if (!keyboardOwed) return;
+		keyboardOwed = false;
+		if (page.View.FocusState == FocusState.Unfocused) page.View.Focus(FocusState.Programmatic);
 	}
 
 	/// <summary>

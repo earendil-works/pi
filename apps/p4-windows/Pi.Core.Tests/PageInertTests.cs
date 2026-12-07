@@ -271,6 +271,29 @@ public sealed class PageInertTests
 	});
 
 	[TestMethod]
+	public void OnlyTheLatestChangesUncoverTellsThePageIsInertNoMore() => TestThread.Run(thread =>
+	{
+		// Shown, covered and shown again while the first uncover is under way: it ends with the page shown, but the
+		// document there now is still inert until the latest uncover.
+		var inert = Make();
+		inert.Show(Shown);
+		thread.Drain();
+		Answer(thread, 0, Node("d"));
+		inert.Show(Loading);
+		inert.Show(Shown);
+		thread.Drain();
+		Answer(thread, 1);
+		Answer(thread, 2);
+		Assert.AreEqual(0, givenAgain, "an uncover before the latest change");
+		Change(thread, 3);
+		Change(thread, 5);
+		Assert.AreEqual(1, givenAgain);
+		CollectionAssert.AreEqual(
+			new[] { "document", "uncover d", Release, "document", "cover d", "document", "uncover d", Release }, Calls);
+		return Task.CompletedTask;
+	});
+
+	[TestMethod]
 	public void AFailedCallReportsNothingAndHoldsUpNoneAfterIt() => TestThread.Run(thread =>
 	{
 		var inert = Make();

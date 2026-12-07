@@ -33,8 +33,13 @@ namespace Pi;
 /// The window's table needs a new web view after this one's browser ended: this one is closed and shows nothing more;
 /// the next one starts from the start given.
 /// </param>
+/// <param name="Uncovered">The page shown is inert no more: it can take the focus (PageInert).</param>
 sealed record PageEvents(
-	Action<WindowState> State, Action<CssPoint?> Drag, Action<Appearance> Follow, Action<PageHost, WindowStart> Gone);
+	Action<WindowState> State,
+	Action<CssPoint?> Drag,
+	Action<Appearance> Follow,
+	Action<PageHost, WindowStart> Gone,
+	Action<PageHost> Uncovered);
 
 /// <summary>One web view showing the Pi's page.</summary>
 sealed class PageHost : IPageView
@@ -84,7 +89,10 @@ sealed class PageHost : IPageView
 			(method, parameters) => core!.CallDevToolsProtocolMethodAsync(method, parameters).AsTask(),
 			() =>
 			{
-				if (!model.Closed) link?.GiveAgain();
+				if (model.Closed) return;
+				// The window first: the pointer's script may raise an event that covers the page again.
+				events.Uncovered(this);
+				link?.GiveAgain();
 			},
 			App.End);
 	}
