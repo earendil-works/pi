@@ -8,7 +8,6 @@
 // focus falls back to the main area). Named by `?app=` where no Coding is on the path, it draws its empty
 // state.
 
-import type { PathRow } from "@earendil-works/p4/v1";
 import { SessionWorkspace, sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	type AppProps,
@@ -57,14 +56,7 @@ export function CodingAppView({ root, path, focus, route }: AppProps<CodingRoute
 					start={focus === null && route.value.kind === "main"}
 					startActions={<StartGear root={root} />}
 				>
-					<Main
-						focus={focus}
-						path={path}
-						root={root}
-						route={route}
-						sessionFocus={sessionFocus}
-						sideWidth={sideWidth}
-					/>
+					<Main focus={focus} root={root} route={route} sessionFocus={sessionFocus} sideWidth={sideWidth} />
 				</AppFrame>
 			</SettingsOpener.Provider>
 		</RailTreeProvider>
@@ -74,14 +66,12 @@ export function CodingAppView({ root, path, focus, route }: AppProps<CodingRoute
 /** The main area by the focus (`sessionFocus`: a session's; its frame gets the app's side pane width). */
 function Main({
 	root,
-	path,
 	focus,
 	route,
 	sessionFocus,
 	sideWidth,
 }: {
 	readonly root: WorkspaceId;
-	readonly path: readonly PathRow[];
 	readonly focus: Target | null;
 	readonly route: ViewRoute<CodingRoute>;
 	readonly sessionFocus: boolean;
@@ -92,7 +82,7 @@ function Main({
 		return <SettingsScreen key={level} level={level} />;
 	}
 	if (focus === null) return <Start root={root} />;
-	// The focus's own path row (the path ends at the focused workspace): a session draws in the app's own frame.
+	// A session draws in the app's own frame.
 	if (focus.kind === "workspace" && sessionFocus)
 		return (
 			<SessionFrame key={focus.workspace} route={route} session={sessionOf(focus.workspace)} sideWidth={sideWidth} />

@@ -112,7 +112,7 @@ async function make<C extends Contract, F>(
 	);
 }
 
-it("a kind mentionable alone is held for its mentions; its tick withdrawn, the mention is unavailable with no id", async () => {
+it("a kind mentionable alone is held for its mentions; its agents taken out, the mention is unavailable with no id", async () => {
 	const me = await owner(t, context);
 	const { person } = me;
 	const card = await make(CardKind, "Card");
@@ -122,11 +122,12 @@ it("a kind mentionable alone is held for its mentions; its tick withdrawn, the m
 	assert.equal(inputMentions(read)[0]?.outcome, "expanded");
 	assert.ok(JSON.stringify(read.model).includes(card), "a held card's id reaches the model");
 	assert.ok(JSON.stringify(read.model).includes("title: A card"), "its kind's content");
-	// The agents' Read taken away on the server: the holding drops the card, and the mention carries nothing of it.
+	// The agents taken out of the card on the server: the holding drops the card, and the mention carries nothing of it.
 	await t.host.root(
 		async (ctx) => {
-			const ticks = withTicks(await ctx.get(Workspace, { workspace: h.workspace }), "manageTicks")!;
-			await ticks.setTick({ thing: card, party: { kind: "agents" }, tick: "read", value: "withheld" }, ctx);
+			const share = withTicks(await ctx.get(Workspace, { workspace: h.workspace }), "share")!;
+			// A None row on the card for the session's agents takes them out of it (things-decisions 228).
+			await share.setRole({ thing: card, party: { kind: "agent", session: h.session }, role: "none" }, ctx);
 		},
 		context,
 		{ principal: me },
