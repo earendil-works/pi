@@ -4,6 +4,9 @@
 // key is what pi takes from that environment (pi-ai's variable names per provider, `findEnvKeys`); every other
 // variable is dropped as soon as it is read. Nothing is logged: a shell or file that can't be read gives no candidates,
 // never an error with its content.
+// POSIX machines only (macOS, Linux): the read runs `/bin/sh`, the login shell and `env -0`. A Windows machine has
+// neither, so it gives nothing until a Windows machine kind brings one: its user and system variables (PowerShell's
+// `[Environment]::GetEnvironmentVariables`) and `%USERPROFILE%\.pi\agent\auth.json`.
 
 import type { Context, ThingId } from "@earendil-works/p4/v1";
 import { type ExecutionEnv, findEnvKeys } from "@earendil-works/p4/v1/server";
