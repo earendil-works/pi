@@ -20,7 +20,10 @@ import {
 	type MessageData,
 	type P4Principal,
 	type Reference,
+	type TickName,
+	type WithTicks,
 	type WorkspaceId,
+	withTicks,
 } from "@earendil-works/p4/v1";
 import { workspaceOfSession } from "./contract.ts";
 import type { AnyKind, IdOf } from "./kind.ts";
@@ -57,10 +60,25 @@ export async function getThing<K extends AnyKind>(
 }
 
 /**
- * The refusal of a tool that needs tick `tick` on `thing`, opened with `granted`: what the agents may do with it there
- * now (read it, or nothing), and the fix.
+ * A thing of `Kind` for this call scope (`getThing`) with tick `tick` granted there, typed with what it gives; else
+ * refused with what the agents may do with it now (read it, or nothing) and the fix. What every kind tool acting on a
+ * thing opens it with.
  */
-export function mayNot(thing: string, tick: string, granted: ReadonlySet<string>): Error {
+export async function getThingWith<K extends AnyKind, const T extends TickName<K["contract"]>>(
+	Kind: K,
+	thing: IdOf<K>,
+	tick: T,
+	ctx: Ctx<P4Principal>,
+): Promise<WithTicks<K["contract"], [T]>> {
+	const ref = await getThing(Kind, thing, ctx);
+	const granted = withTicks(ref, tick);
+	// Every reference has `granted`, which TypeScript can't see of a generic kind's contract's reference.
+	if (granted === undefined) throw mayNot(thing, tick, (ref as { readonly granted: ReadonlySet<string> }).granted);
+	return granted;
+}
+
+/** The refusal of a tool that needs tick `tick` on `thing`, opened with `granted` (see `getThingWith`). */
+function mayNot(thing: string, tick: string, granted: ReadonlySet<string>): Error {
 	const may = granted.has("read") ? `you may read ${thing} but not ${tick} it` : `you may not ${tick} ${thing}`;
 	return forbidden(`${may} (ask a person for a role there)`);
 }

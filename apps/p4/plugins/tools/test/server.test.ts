@@ -1,5 +1,6 @@
 // The coding tools on the server (`server.ts`, target §3, §4): the seeded one in Pi with every tool on; a made one's
-// switches from its input; `setDisabled` storing them for an Editor, written and read in the kind's order, each once
+// switches from its input; `setDisabled` storing them for an Editor, written and read in the kind's order, each once;
+// `switchTool` flipping one in its commit, the others as stored then (two at once both hold)
 // (the row in SQLite too; an older row naming a tool the kind no longer knows read without it; a Viewer may only read
 // them); a name the kind doesn't know refused (so two lists naming the same tools are one spelling); the row gone with
 // its thing once its delete ran, and removing again is safe.
@@ -42,6 +43,32 @@ describe("the coding tools on the server", () => {
 			assert.deepEqual(withTicks(ref, "read")?.disabled.value, ["write", "bash"]);
 			assert.equal(withTicks(ref, "edit"), undefined);
 		});
+	});
+
+	it("flips one switch in its commit, the others as stored then: two at once both hold; each answers what it wrote", async () => {
+		const tools = await seeded(n);
+		const kim = await n.person("Kim");
+		const answers = await n.holding(kim, n.pi, tools, (ref, ctx) => {
+			const edit = withTicks(ref, "edit")!;
+			return Promise.all([
+				edit.switchTool({ tool: "bash", on: false }, ctx),
+				edit.switchTool({ tool: "read", on: false }, ctx),
+			]);
+		});
+		// Each answers its own switch, the one committed last both.
+		assert.deepEqual(
+			[
+				await stored(n, tools),
+				answers[0].includes("bash"),
+				answers[1].includes("read"),
+				answers.some((disabled) => disabled.length === 2),
+			],
+			[["read", "bash"], true, true, true],
+		);
+		const on = await n.holding(kim, n.pi, tools, (ref, ctx) =>
+			withTicks(ref, "edit")!.switchTool({ tool: "bash", on: true }, ctx),
+		);
+		assert.deepEqual([await stored(n, tools), on], [["read"], ["read"]]);
 	});
 
 	// Astra, recheck: the read deduplicated, the row kept every name it was given.

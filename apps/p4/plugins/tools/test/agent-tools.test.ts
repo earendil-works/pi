@@ -1,12 +1,16 @@
 // The coding tools kind's tools for the agents (`agent-tools.ts`), run by a real session's agents on a faux model
-// (`testHarness`, with the tools plugin's worker facet). A session's own agents (Editor of their session) read the
-// coding tools in effect (Pi's seeded ones) but may neither switch them nor make their own (both need Admin for
-// agents), each refused with its fix. Agents Admin of their session make their own there: `in-effect`, and the
-// agent's tools lack the one switched off at once; `switch` turns it back on; a make at a place off the session's path
-// is `elsewhere`; at an ancestor below the session's own, `overridden`; in a quiet session, `not-yet`; across a reload
-// of the tools plugin, from the successor's give, made once. On stubbed session objects, the faults mid-call: a path
-// that can't be read fails the call before anything is written; after the write the call answers the committed id
-// (a lost link: `not-yet`); a cancelled call leaves no waiter and makes once.
+// (`testHarness`, with the tools plugin's worker facet). Each case starts from the same place (`fresh`): the session
+// right below Pi, showing things, without coding tools of its own, its agents at the role the case names there. A
+// session's own agents (Editor of their session) read the coding tools in effect (Pi's seeded ones) but may neither
+// switch them nor make their own (both need Admin for agents), each refused with its fix. Agents Admin of their
+// session make their own there: `in-effect`, and the agent's tools lack the one switched off at once; `switch` turns
+// it back on; four switches of one script at once all hold (each flips one, in the store's commit); a make at a place
+// off the session's path is `elsewhere`, and starts from what is in effect there (a list left out keeps the inherited
+// one, a list given replaces it); at an ancestor below the session's own, `overridden`; in a quiet session, `not-yet`;
+// a reload of the tools plugin started with a make leaves it whole, made once. On stubbed session objects, the faults
+// mid-call: a path that can't be read, or that denies, fails the call before anything is written; after the write the
+// call answers the committed id, each answer of the harness's give (the successor's after a reload: the harness's own
+// rows) mapped to where it applies (a lost link: `not-yet`); a cancelled call leaves no waiter and makes once.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -27,7 +31,7 @@ import {
 	type WorkspaceId,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
-import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
+import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import {
 	owner as machineOwner,
 	TEST_MODEL_PROVIDER,
@@ -40,12 +44,14 @@ import {
 	fauxAssistantMessage,
 	fauxText,
 	fauxToolCall,
+	type GivenAnswer,
 	type SessionObjects,
 	withChordHost,
 } from "@earendil-works/p4/v1/worker";
 import { eventually } from "../../../test/until.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
-import { CODING_TOOLS_TOOLS } from "../agent-tools.ts";
+import type { Role } from "../../things/rungs.ts";
+import { AGENT_TOOLS } from "../agent-tools.ts";
 import { CodingToolsKind } from "../contract.ts";
 
 /** The tools plugin's folder: its worker facet is the session's. */
@@ -103,6 +109,7 @@ async function offered(): Promise<string[]> {
 
 describe("the coding tools' tools", () => {
 	it("let a session's own agents read the coding tools in effect, never switch or make them", async () => {
+		await fresh("editor");
 		const [pis] = (await script(
 			'return (await tools.p4__things__workspace__things({ kind: "p4__tools__coding" })).filter((r) => r.inEffect);',
 		)) as { thing: string }[];
@@ -120,14 +127,14 @@ describe("the coding tools' tools", () => {
 			[
 				{ error: `Error: you may read ${pis.thing} but not edit it (ask a person for a role there)` },
 				{
-					error: `Error: you may not make p4__tools__coding in ${h.workspace}: making it needs Admin there (agents); if one lives there already, edit it (p4__things__workspace__things)`,
+					error: `Error: you may not make p4__tools__coding in ${h.workspace}: making it needs Admin there (agents); if one lives there already, change that one (find it with p4__things__workspace__things; api("p4__tools__coding") lists its tools)`,
 				},
 			],
 		);
 	});
 
 	it("make their own as Admins: in effect at once without the tool switched off, switched back on; elsewhere off the path", async () => {
-		await store.setRole({ workspace: h.workspace, party: agents(), role: "admin", source: by, by }, context);
+		await fresh("admin");
 		const made = (await script('return await tools.p4__tools__coding__make({ disabled: ["bash"] });')) as {
 			codingTools: string;
 			applies: string;
@@ -142,12 +149,7 @@ describe("the coding tools' tools", () => {
 		);
 		await eventually(offered, (tools) => tools.includes("bash"));
 		// Off the session's path: no wait.
-		const off = await t.host.root(
-			async (ctx) =>
-				(await makeWorkspace(await ctx.get(Things, {}), Plain, { workspace: pi, name: "Off", input: {}, by }, ctx))
-					.workspace,
-			context,
-		);
+		const off = await placeBelow(pi, "Off");
 		await store.setRole({ workspace: off, party: agents(), role: "admin", source: by, by }, context);
 		const elsewhere = (await script(`return await tools.p4__tools__coding__make({ workspace: "${off}" });`)) as {
 			applies: string;
@@ -155,7 +157,50 @@ describe("the coding tools' tools", () => {
 		assert.equal(elsewhere.applies, "elsewhere");
 	});
 
+	it("keep all four switches of one script at once: each flips only its own", async () => {
+		await fresh("editor");
+		const off = await placeBelow(pi, "Four switches");
+		await store.setRole({ workspace: off, party: agents(), role: "admin", source: by, by }, context);
+		const read = await script(`
+			const { codingTools } = await tools.p4__tools__coding__make({ workspace: "${off}" });
+			await Promise.all(
+				["read", "write", "edit", "bash"].map((tool) => tools.p4__tools__coding__switch({ codingTools, tool, on: false })),
+			);
+			return await tools.p4__tools__coding__read({ codingTools });
+		`);
+		assert.deepEqual(read, { disabled: ["read", "write", "edit", "bash"] });
+	});
+
+	it("start a make from the coding tools in effect where it is made: a list left out kept, a list given replacing it", async () => {
+		await fresh("editor");
+		// P's own coding tools switch two off; the agents Admin of two places below it.
+		const p = await placeBelow(pi, "P");
+		await t.host.root(
+			async (ctx) =>
+				makeThing(
+					await ctx.get(Things, {}),
+					CodingToolsKind,
+					{ workspace: p, name: "P's", input: { disabled: ["edit", "bash"] }, by },
+					ctx,
+				),
+			context,
+		);
+		const [kept, given] = [await placeBelow(p, "Kept"), await placeBelow(p, "Given")];
+		for (const at of [kept, given])
+			await store.setRole({ workspace: at, party: agents(), role: "admin", source: by, by }, context);
+		const read = await script(`
+			const a = await tools.p4__tools__coding__make({ workspace: "${kept}" });
+			const b = await tools.p4__tools__coding__make({ workspace: "${given}", disabled: ["read"] });
+			return {
+				kept: await tools.p4__tools__coding__read({ codingTools: a.codingTools }),
+				given: await tools.p4__tools__coding__read({ codingTools: b.codingTools }),
+			};
+		`);
+		assert.deepEqual(read, { kept: { disabled: ["edit", "bash"] }, given: { disabled: ["read"] } });
+	});
+
 	it("open the coding tools the holding holds through its own hold: no new wire hold for the call", async () => {
+		await fresh("editor");
 		const [pis] = (await script(
 			'return (await tools.p4__things__workspace__things({ kind: "p4__tools__coding" })).filter((r) => r.from === "above");',
 		)) as { thing: string }[];
@@ -167,13 +212,24 @@ describe("the coding tools' tools", () => {
 	});
 
 	it("say a make at an ancestor overridden by the session's own, and not yet one a quiet session hides", async () => {
-		// Pi › P › Q › the session: the agents Admin of P and Q too.
+		await fresh("editor");
+		await t.host.root(
+			async (ctx) =>
+				makeThing(
+					await ctx.get(Things, {}),
+					CodingToolsKind,
+					{ workspace: h.workspace, name: "Own", input: { disabled: [] }, by },
+					ctx,
+				),
+			context,
+		);
+		// Pi › P › Q › the session: the agents Admin of P and Q.
 		const p = await placeBelow(pi, "P");
 		const q = await placeBelow(p, "Q");
 		await store.moveWorkspace({ parent: pi, workspace: h.workspace, to: q }, context);
 		for (const at of [p, q])
 			await store.setRole({ workspace: at, party: agents(), role: "admin", source: by, by }, context);
-		// The session's own coding tools (made above) are nearer than P's.
+		// The session's own coding tools are nearer than P's.
 		const overridden = (await script(`return await tools.p4__tools__coding__make({ workspace: "${p}" });`)) as {
 			applies: string;
 		};
@@ -186,22 +242,37 @@ describe("the coding tools' tools", () => {
 		assert.equal(notYet.applies, "not-yet");
 	});
 
-	it("answer a make across a reload of the tools plugin from the successor's give, made once", async () => {
-		// The session shows things again; its own coding tools removed, so a new one there is the nearest.
-		await store.setDefaults({ workspace: h.workspace, showsThings: true }, context);
-		const own = (await script(
-			'return (await tools.p4__things__workspace__things({ kind: "p4__tools__coding" })).filter((r) => r.from === "here");',
-		)) as { thing: string }[];
-		for (const { thing } of own) await store.remove({ workspace: h.workspace, thing: thing as never }, context);
+	it("keep a make whole across a reload of the tools plugin started with it: in effect, made once", async () => {
+		await fresh("admin");
 		const made = script('return await tools.p4__tools__coding__make({ disabled: ["edit"] });');
 		await h.reload(context);
 		assert.equal(((await made) as { applies: string }).applies, "in-effect");
-		const here = (await script(
-			'return (await tools.p4__things__workspace__things({ kind: "p4__tools__coding" })).filter((r) => r.from === "here");',
-		)) as unknown[];
-		assert.equal(here.length, 1, "made once");
+		assert.equal((await ownCodingTools()).length, 1, "made once");
 	});
 });
+
+/**
+ * Each case's starting point: the session right below Pi, showing things, its agents at `role` there, without coding
+ * tools of its own (Pi's seeded ones in effect).
+ */
+async function fresh(role: Role) {
+	const { parent } = (await store.workspaces.one.page({ workspace: h.workspace }, 1, context)).items[0]!;
+	if (parent !== pi) await store.moveWorkspace({ parent, workspace: h.workspace, to: pi }, context);
+	await store.setDefaults({ workspace: h.workspace, showsThings: true }, context);
+	await store.setRole({ workspace: h.workspace, party: agents(), role, source: by, by }, context);
+	for (const thing of await ownCodingTools()) await store.remove({ workspace: h.workspace, thing }, context);
+}
+
+/** The coding tools living in the session, read as the server. */
+const ownCodingTools = () =>
+	t.host.root(async (ctx) => {
+		const things = await ctx.get(ThingsList, { workspace: h.workspace, kind: CodingToolsKind.name, from: "" });
+		// The list is sent only while followed: one look, then let go.
+		const listed = await things.list.watch(ctx);
+		const rows = listed.value.rows.filter((row) => row.from === null).map((row) => row.thing);
+		await listed.stop();
+		return rows;
+	}, context);
 
 /** A plain workspace right below `parent`, made by the machine's owner. */
 const placeBelow = (parent: WorkspaceId, name: string) =>
@@ -236,10 +307,10 @@ async function holdsOf(Type: Contract, thing: string, during: () => Promise<unkn
 
 /**
  * The make on stubbed session objects (no server): a call scope whose `get` answers the things list (none in effect),
- * the session's path (`path`: its ids, or a failure) and refuses anything else; `here` offering the kind and counting
- * its makes; `given` as each case answers it.
+ * the session's path (`path`: its ids, a denial, or a failure) and refuses anything else; `here` offering the kind and
+ * counting its makes; `given` as each case answers it.
  */
-function stubbed(path: readonly string[] | Error, given: SessionObjects["given"]) {
+function stubbed(path: readonly string[] | "denied" | Error, given: SessionObjects["given"]) {
 	const made: string[] = [];
 	const session = "s1" as WorkspaceId;
 	const ctx = {
@@ -249,6 +320,7 @@ function stubbed(path: readonly string[] | Error, given: SessionObjects["given"]
 				return { list: { watch: async () => ({ value: { rows: [] }, stop: async () => {} }) } };
 			if (Type.name === Locate.name) {
 				if (path instanceof Error) throw path;
+				if (path === "denied") return { located: { value: { kind: "denied" } } };
 				return { located: { value: { kind: "ready", path: path.map((workspace) => ({ workspace })) } } };
 			}
 			throw new Error(`no ${Type.name} here`);
@@ -264,7 +336,7 @@ function stubbed(path: readonly string[] | Error, given: SessionObjects["given"]
 	};
 	// The stand-ins answer only what the make reads of them.
 	const objects = { here, agent: undefined, given } as unknown as SessionObjects;
-	const make = CODING_TOOLS_TOOLS.tools(objects).find(({ name }) => name === "make")!;
+	const make = AGENT_TOOLS.tools(objects).find(({ name }) => name === "make")!;
 	const host = { root: (fn: (scope: unknown) => Promise<unknown>) => fn(ctx) } as unknown as Host<P4Principal>;
 	const run = (scope: Context) =>
 		make.execute({ disabled: ["bash"] } as never, {} as never, withChordHost(host, scope));
@@ -272,17 +344,31 @@ function stubbed(path: readonly string[] | Error, given: SessionObjects["given"]
 }
 
 describe("the coding tools make's faults mid-call", () => {
-	it("fails a call whose session's path can't be read before anything is written", async () => {
-		const { made, run } = stubbed(new Error("the link is down"), async () => "last");
-		await assert.rejects(run(context), /the link is down/);
-		assert.deepEqual(made, []);
+	it("fails a call whose session's path can't be read, or denies, before anything is written", async () => {
+		const failed = stubbed(new Error("the link is down"), async () => "last");
+		await assert.rejects(failed.run(context), /the link is down/);
+		const denied = stubbed("denied", async () => "last");
+		await assert.rejects(
+			denied.run(context),
+			/s1 is no place you have a role in \(p4__things__workspace__workspaces lists them\)/,
+		);
+		assert.deepEqual([failed.made, denied.made], [[], []]);
 	});
 
-	it("answers the committed id after the write, never a failure: a link lost before the give is `not-yet`", async () => {
-		// The harness's `given` never rejects: a lost link (the holding withdrawn) answers `not-given` at its bound.
-		const { made, run } = stubbed(["pi", "s1"], async () => "not-given");
-		const { structuredOutput } = (await run(context)) as { structuredOutput: unknown };
-		assert.deepEqual([structuredOutput, made], [{ codingTools: "c1", applies: "not-yet" }, ["c1"]]);
+	it("answers the committed id after the write, never a failure: each answer of the give mapped, made once", async () => {
+		// The harness's `given` never rejects; after a reload of the tools plugin it is the successor part's give that
+		// answers (the harness's rows): the tool maps whichever it gets. A lost link (the holding withdrawn) answers
+		// `not-given` at its bound.
+		const answers: Record<GivenAnswer, string> = {
+			last: "in-effect",
+			"not-last": "overridden",
+			"not-given": "not-yet",
+		};
+		for (const [answer, applies] of Object.entries(answers)) {
+			const { made, run } = stubbed(["pi", "s1"], async () => answer as GivenAnswer);
+			const { structuredOutput } = (await run(context)) as { structuredOutput: unknown };
+			assert.deepEqual([structuredOutput, made], [{ codingTools: "c1", applies }, ["c1"]], answer);
+		}
 	});
 
 	it("leaves no waiter behind a cancelled call, and makes once", async () => {

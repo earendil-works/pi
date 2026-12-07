@@ -119,7 +119,7 @@ describe("makeAsAgents", () => {
 			await refused(makeWorkspaceAsAgents(here, viewed, TestArea, { name: "a", input: {} as never }, ctx)),
 		]);
 		assert.deepEqual(texts, [
-			`you may not make test__defaults in ${s1}: making it needs Admin there (agents); if one lives there already, edit it (p4__things__workspace__things)`,
+			`you may not make test__defaults in ${s1}: making it needs Admin there (agents); if one lives there already, change that one (find it with p4__things__workspace__things; api("test__defaults") lists its tools)`,
 			`you may not make test__login in ${s1}: people only: ask a person`,
 			`you may not make test__tools in ${s1}: only its plugin makes it`,
 			`you may not make test__area in ${viewed}: making it needs Editor there (agents)`,

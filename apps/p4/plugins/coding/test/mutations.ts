@@ -438,8 +438,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Override here starts from the values above",
 		file: "plugins/sessions/defaults-form.tsx",
-		find: "value={defaults ?? NEW_DEFAULTS}",
-		replace: "value={NEW_DEFAULTS}",
+		find: "value={defaults ?? FIRST_DEFAULTS}",
+		replace: "value={FIRST_DEFAULTS}",
 		tests: APPLIES,
 	},
 	{

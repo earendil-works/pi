@@ -443,6 +443,13 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/agent-names.test.ts"],
 	},
 	{
+		rule: "ERNDL-1547: every tool behind code mode is in the agent's inventory: a tool left out fails",
+		file: "plugins/notes/worker.ts",
+		find: "tools: ({ here }) => [make(here), read(), add(), edit(), remove(), order()],",
+		replace: "tools: ({ here }) => [make(here), add(), edit(), remove(), order()],",
+		tests: ["test/agent-tool-names.test.ts"],
+	},
+	{
 		rule: "ERNDL-1547: hold releases its reference when its context aborts",
 		file: "src/api/v1/chord-scope.ts",
 		find: 'signal.addEventListener("abort", () => ref.release(), { once: true });',

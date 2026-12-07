@@ -1,15 +1,25 @@
 // The things plugin's extension for the agents (`agent-tools.ts`). The override marks from a things list's order (the
 // nearest not hidden in effect over the one before it, a hidden row never in effect, none in a place with none shown);
 // `workspaces`' order by path, a parent before its children though their ids sort otherwise; the `where` line (a plain
-// parent, a project's word, right below Pi). Through a real session's worker on a faux model: `things` lists what is in
-// the session and comes down to it with what the agents may do and where each lives, named; `kind` takes a row's kind
-// and refuses a name of none with its fix; a place without a role is refused alike whether it exists or not;
-// `workspaces` lists the session; the `where` section follows a move of the session and a rename of its parent.
+// parent, a project's word, right below Pi), silent on a cold worker until the session's path has come. Through a real
+// session's worker on a faux model: `things` lists what is in the session and comes down to it with what the agents may
+// do and where each lives, named; `kind` takes a row's kind or an interface's (every machine) and refuses a name of
+// none with its fix; a place without a role is refused alike whether it exists or not, and so is one whose path denies
+// after the list; a move between the list and the path fails the call with "try again", never a home without its name;
+// on a cold worker each call takes each list once (the session's path shared with `where`) and follows nothing after
+// it. `workspaces` lists the session, filters by a workspace kind and refuses another kind with its fix, and without a
+// `kind` reads only the places; the `where` section follows a move of the session and a rename of its parent.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import {
+	agentTool,
+	type Context,
+	type Contract,
+	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	createHost,
+	type Host,
 	type KindName,
 	Locate,
 	NotesKind,
@@ -21,6 +31,7 @@ import {
 	type ThingId,
 	type ThingListRow,
 	ThingsList,
+	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
@@ -32,11 +43,20 @@ import {
 	testHarness,
 	testServer,
 } from "@earendil-works/p4/v1/testing";
-import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
+import {
+	fauxAssistantMessage,
+	fauxText,
+	fauxToolCall,
+	HarnessPlugins,
+	withChordHost,
+} from "@earendil-works/p4/v1/worker";
 import { byPath, marked, whereText } from "../agent-tools.ts";
 import { ThingsStore } from "../contract.server.ts";
 import type { RolePlaceRow } from "../lists.ts";
 import type { PathRow } from "../locate.ts";
+import { thingsPlugin } from "../plugin.ts";
+import thingsWorker from "../worker.ts";
+import { workerBase } from "./worker-base.ts";
 
 const id = (text: string) => text as WorkspaceId;
 const thing = (text: string) => text as ThingId;
@@ -144,6 +164,25 @@ describe("the where line", () => {
 	});
 });
 
+describe("the where section on a cold worker", () => {
+	let host: Host<P4Principal> | undefined;
+
+	after(async () => {
+		await host?.close(context);
+	});
+
+	it("is silent until the session's path has come: no render error", async () => {
+		// No server: the session's `Locate` never comes.
+		const errors: unknown[] = [];
+		host = createHost<P4Principal>({ readyTimeout: 2000, onError: (error) => errors.push(error) });
+		const loaded = await host.load([...workerBase(() => host!), { name: "p4.things", facet: thingsWorker }], context);
+		assert.deepEqual(loaded.failed, []);
+		const extension = (await host.registry(HarnessPlugins, context)).value.get(thingsPlugin.id("agent"))!.value;
+		const where = extension.sections!.find(({ key }) => key === "where")!;
+		assert.deepEqual([await where.render({} as never, context), errors], [undefined, []]);
+	});
+});
+
 describe("the extension in a session", () => {
 	let t: TestServer;
 	let h: TestHarness;
@@ -180,6 +219,51 @@ describe("the extension in a session", () => {
 			.results()
 			.filter(({ tool }) => tool === "codemode")
 			.at(-1)!;
+	}
+
+	/** A script's value (its result's JSON), failing on an error. */
+	function parsed({ isError, text }: { readonly isError: boolean; readonly text: string }): unknown {
+		assert.equal(isError, false, text);
+		return JSON.parse(text.slice(text.indexOf("["), text.lastIndexOf("]") + 1));
+	}
+
+	/** A plain workspace right below `parent`, made by the machine's owner. */
+	const plainBelow = (parent: WorkspaceId, name: string) =>
+		t.host.root(
+			async (ctx) =>
+				(
+					await makeWorkspace(
+						await ctx.get(Things, {}),
+						Plain,
+						{ workspace: parent, name, input: {}, by: by() },
+						ctx,
+					)
+				).workspace,
+			context,
+		);
+
+	/**
+	 * The extension's tool `verb` run on the session's worker as a call of the agents', each `get` of its call scope seen
+	 * by `seen` first: what it answers (not `undefined`) stands in for the get's answer.
+	 */
+	async function runTool(
+		verb: string,
+		args: object,
+		seen: (Type: Contract) => unknown | Promise<unknown>,
+	): Promise<unknown> {
+		const extension = (await h.host.registry(HarnessPlugins, context)).value.get(thingsPlugin.id("agent"))!.value;
+		const tool = extension.tools!.find(({ name }) => name === agentTool(Workspace.name, verb))!;
+		const host = {
+			root: <T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>, scope: Context) =>
+				h.host.root((ctx) => {
+					const get = async (Type: Contract, params: object) =>
+						(await seen(Type)) ?? ctx.get(Type as never, params as never);
+					// The call scope as it is, its `get` seen first.
+					return fn(new Proxy(ctx, { get: (target, key) => (key === "get" ? get : Reflect.get(target, key)) }));
+				}, scope),
+		};
+		// The stand-in host answers only `root`, all `chord` reads of it.
+		return tool.execute(args as never, {} as never, withChordHost(host as unknown as Host<P4Principal>, context));
 	}
 
 	it("lists what is in the session with what the agents may do, and where it lives, named", async () => {
@@ -243,9 +327,13 @@ describe("the extension in a session", () => {
 				const mine = (entries: readonly Presence[]) =>
 					entries.filter(({ principal }) => (principal as P4Principal | undefined)?.kind === "worker").length;
 				const watch = await refs.watch(context);
-				const seen = { most: mine(watch.value), before: mine(watch.value) };
+				// Each rise of the worker's holds is a hold made.
+				const seen = { before: mine(watch.value), last: mine(watch.value), made: 0 };
 				watch.start(async (call) => {
-					if (call.kind === "value") seen.most = Math.max(seen.most, mine(call.value));
+					if (call.kind !== "value") return;
+					const now = mine(call.value);
+					if (now > seen.last) seen.made += now - seen.last;
+					seen.last = now;
 				});
 				return { seen, watch, now: () => mine(refs.value) };
 			}),
@@ -254,16 +342,79 @@ describe("the extension in a session", () => {
 			"await tools.p4__things__workspace__things({}); return await tools.p4__things__workspace__workspaces({});",
 		);
 		for (const { watch } of holds) await watch.stop();
-		// The list and the places: one hold each while the call ran, none before or after it. The session's path: the
-		// `where` section's one hold for the worker's life, shared by the call (no second one).
+		// The list and the places: one hold made each, none before or after the call. The session's path: the `where`
+		// section's one hold for the worker's life, shared by the call (none made).
 		assert.deepEqual(
-			holds.map(({ seen, now }) => [seen.before, seen.most, now()]),
+			holds.map(({ seen, now }) => [seen.before, seen.made, now()]),
 			[
 				[0, 1, 0],
-				[1, 1, 1],
+				[1, 0, 1],
 				[0, 1, 0],
 			],
 		);
+	});
+
+	it("takes an interface's agent form for `kind`: every machine, This device among them", async () => {
+		const rows = parsed(
+			await script('return await tools.p4__things__workspace__things({ kind: "p4__environments__machine" });'),
+		) as { name: string; kind: string }[];
+		assert.ok(rows.length > 0);
+		assert.deepEqual(
+			rows.map(({ name, kind }) => [name, kind]),
+			rows.map(() => ["This device", "p4__environments__this_device"]),
+		);
+	});
+
+	it("filters the workspaces by a workspace kind, and refuses a kind of things with its fix", async () => {
+		const sessions = parsed(
+			await script('return await tools.p4__things__workspace__workspaces({ kind: "p4__sessions__session" });'),
+		) as { workspace: string; kind: string }[];
+		assert.ok(sessions.some(({ workspace }) => workspace === h.workspace));
+		assert.deepEqual(new Set(sessions.map(({ kind }) => kind)), new Set(["p4__sessions__session"]));
+		const notes = await script('return await tools.p4__things__workspace__workspaces({ kind: "p4__notes__notes" });');
+		assert.match(notes.text, /p4__notes__notes is no workspace kind here: use a row's `kind`, or leave `kind` out/);
+	});
+
+	it("reads only the places for the workspaces without a `kind`", async () => {
+		const got: string[] = [];
+		await runTool("workspaces", {}, (Type) => void got.push(Type.name));
+		assert.deepEqual(got, [RolePlaces.name]);
+	});
+
+	it("refuses a place whose path denies after its list, as one without a role", async () => {
+		await assert.rejects(
+			runTool("things", {}, (Type) =>
+				Type.name === Locate.name ? { located: { value: { kind: "denied" } } } : undefined,
+			),
+			new RegExp(`${h.workspace} is no place you have a role in \\(p4__things__workspace__workspaces lists them\\)`),
+		);
+	});
+
+	it("fails with 'try again' when a place moves between the list and the path: never a home without its name", async () => {
+		// The session below Before, where notebook Plan lives (it comes down to the session).
+		const { parent } = (await store.workspaces.one.page({ workspace: h.workspace }, 1, context)).items[0]!;
+		const before = await plainBelow(pi, "Before");
+		await store.moveWorkspace({ parent, workspace: h.workspace, to: before }, context);
+		await t.host.root(
+			async (ctx) =>
+				makeThing(
+					await ctx.get(Things, {}),
+					NotesKind,
+					{ workspace: before, name: "Plan", input: {}, by: by() },
+					ctx,
+				),
+			context,
+		);
+		// The session moves back between the two reads: Plan's home is no longer on its path.
+		let moved = false;
+		const run = runTool("things", { kind: "p4__notes__notes" }, async (Type) => {
+			if (Type.name !== Locate.name || moved) return undefined;
+			moved = true;
+			await store.moveWorkspace({ parent: before, workspace: h.workspace, to: parent }, context);
+			return undefined;
+		});
+		await assert.rejects(run, new RegExp(`a place on ${h.workspace}'s path moved while it was read: try again`));
+		assert.equal(moved, true);
 	});
 
 	it("lists the session among the workspaces the agents have a role in", async () => {

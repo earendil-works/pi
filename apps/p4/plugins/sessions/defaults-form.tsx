@@ -40,19 +40,15 @@ import {
 	useWatch,
 } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useRef, useState } from "react";
-import type { SessionDefaults, SessionDefaultsId } from "./contract.ts";
+import { FIRST_DEFAULTS, type SessionDefaults, type SessionDefaultsId } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { useNearestDefaults } from "./nearest-defaults.ts";
 
 /** How a make form's hold of the thing it overrides stands (`useThing`'s answer), for a page test. */
 type Source = "loading" | "ready" | "denied";
-
-/** What a defaults thing starts with where none is above: no model, a folder of its own, shared, its kind's view. */
-const NEW_DEFAULTS: SessionDefaults = { model: null, location: null, shared: true, opensWith: null };
-
 /**
  * The make form: the form, starting from the thing it overrides when given (Override here), else from the nearest
- * defaults the person sees at or above `workspace`, else the empty ones, so a thing made here carries every value from
+ * defaults the person sees at or above `workspace`, else the first ones, so a thing made here carries every value from
  * above; the sheet's name field first, its submit hands the defaults on.
  */
 export function DefaultsMake({ overrides, ...props }: MakeProps<{ readonly defaults: SessionDefaults }>) {
@@ -60,21 +56,21 @@ export function DefaultsMake({ overrides, ...props }: MakeProps<{ readonly defau
 }
 
 /**
- * The make form starting from the nearest defaults (else the empty ones): their first value known is the form's start
+ * The make form starting from the nearest defaults (else the first ones): their first value known is the form's start
  * and stays, also while the nearest change under the open sheet (another page's Defaults made here, which refuses this
  * make), so the form never leaves under the person's pointer and Make shows the refusal.
  */
 function FromNearest(props: MakeProps<{ readonly defaults: SessionDefaults }>) {
 	const { defaults, known } = useNearestDefaults(props.workspace);
 	const [start, setStart] = useState<SessionDefaults>();
-	if (start === undefined && known) setStart(defaults ?? NEW_DEFAULTS);
+	if (start === undefined && known) setStart(defaults ?? FIRST_DEFAULTS);
 	return start === undefined ? null : <MakeForm {...props} value={start} />;
 }
 
 /**
  * The make form starting from `thing`'s values (the defaults it overrides, in effect here from above): their first
  * value read is the form's start and stays, also once the person can't read them any more (the place went quiet while
- * the sheet is open), so Make stores the values shown; from the empty ones where they can't be read from the start
+ * the sheet is open), so Make stores the values shown; from the first ones where they can't be read from the start
  * (denied or gone, or let in without Read). A transient failure still loads.
  */
 function FromThing({
@@ -88,7 +84,7 @@ function FromThing({
 	const unreadable = held.kind === "denied" || (held.kind === "ready" && read === undefined);
 	const [start, setStart] = useState<SessionDefaults>();
 	if (start === undefined && value !== undefined) setStart(value);
-	else if (start === undefined && unreadable) setStart(NEW_DEFAULTS);
+	else if (start === undefined && unreadable) setStart(FIRST_DEFAULTS);
 	return start === undefined ? null : <MakeForm {...props} source={held.kind} value={start} />;
 }
 

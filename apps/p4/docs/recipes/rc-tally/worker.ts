@@ -1,25 +1,27 @@
 // The tally kind on a session's worker: an acting kind (nothing is held for it), its tools in its kind's code-mode
 // namespace `acme__tally__tally`: `make` a tally in the session or a place with a role, `read` one's count and goal,
-// `add` to one the agents may count; each opens its tally for the call (`getThing`) and checks its tick then. The agent
+// `add` to one the agents may count; each opens its tally for the call and checks its tick then (`getThingWith`). The agent
 // finds tallies with `p4__things__workspace__things`. A gate on `add`, installed with the tools: a big count waits for
 // a person's yes.
-import { agentTool, bool, defineFacet, int, obj, opt, str, WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import { agentTool, bool, defineFacet, int, obj, opt, str, Workspace, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	answered,
 	chord,
 	defineSignal,
 	defineTool,
-	getThing,
+	getThingWith,
 	hook,
 	MAKER_NOTE,
 	makeAsAgents,
-	mayNot,
 	type SessionObjects,
 	ToolTask,
 	thingTools,
 } from "@earendil-works/p4/v1/worker";
 import { TallyId, TallyKind } from "./contract.ts";
 import { tallyPlugin } from "./plugin.ts";
+
+/** Where a tally's id comes from, as the tools' descriptions say it. */
+const TALLY_FROM = `\`tally\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
 
 export default defineFacet((_host, self) => {
 	thingTools(self, TallyKind, {
@@ -33,20 +35,18 @@ export default defineFacet((_host, self) => {
 function make(here: SessionObjects["here"]) {
 	return defineTool({
 		name: "make",
-		description: `Makes a tally in your session, or in \`workspace\`, starting at \`start\`. Answers \`{ tally }\`. ${MAKER_NOTE}`,
+		description:
+			`Makes a tally in your session, or in a place (\`workspace\` from ${agentTool(Workspace.name, "workspaces")}), ` +
+			`starting at \`start\`. Answers \`{ tally }\`. ${MAKER_NOTE}`,
 		parameters: obj({
 			workspace: opt(WorkspaceId),
 			name: str({ min: 1, max: 200 }),
 			start: opt(int({ min: 0, max: 1_000_000 })),
 		}),
 		structuredOutputSchema: obj({ tally: TallyId }),
-		execute: async ({ workspace, name, start }, _api, context) =>
+		execute: async ({ workspace, name, ...input }, _api, context) =>
 			answered({
-				tally: await chord(
-					(ctx) =>
-						makeAsAgents(here, workspace, TallyKind, { name, input: start === undefined ? {} : { start } }, ctx),
-					context,
-				),
+				tally: await chord((ctx) => makeAsAgents(here, workspace, TallyKind, { name, input }, ctx), context),
 			}),
 	});
 }
@@ -55,16 +55,14 @@ function make(here: SessionObjects["here"]) {
 function read() {
 	return defineTool({
 		name: "read",
-		description: "Reads a tally's `count` and `goal` (0: none).",
+		description: `Reads a tally's \`count\` and \`goal\` (0: none; ${TALLY_FROM}).`,
 		parameters: obj({ tally: TallyId }),
 		structuredOutputSchema: obj({ count: int(), goal: int() }),
 		replay: "safe",
 		execute: async ({ tally }, _api, context) =>
 			answered(
 				await chord(async (ctx) => {
-					const ref = await getThing(TallyKind, tally, ctx);
-					const reading = withTicks(ref, "read");
-					if (reading === undefined) throw mayNot(tally, "read", ref.granted);
+					const reading = await getThingWith(TallyKind, tally, "read", ctx);
 					return { count: reading.count.value, goal: reading.goal.value };
 				}, context),
 			),
@@ -76,18 +74,17 @@ function add() {
 	return defineTool({
 		name: "add",
 		description:
-			"Adds `by` (1 to 1000) to a tally you may count. More than 100 waits for a person's yes. Answers `{ count }`.",
+			`Adds \`by\` (1 to 1000) to a tally you may count (${TALLY_FROM}). More than 100 waits for a person's yes. ` +
+			"Answers `{ count }`.",
 		parameters: obj({ tally: TallyId, by: int({ min: 1, max: 1_000 }) }),
 		structuredOutputSchema: obj({ count: int() }),
 		execute: async ({ tally, by }, _api, context) =>
 			answered({
-				count: await chord(async (ctx) => {
-					const ref = await getThing(TallyKind, tally, ctx);
-					// Count as it is now, at the call.
-					const write = withTicks(ref, "write");
-					if (write === undefined) throw mayNot(tally, "write", ref.granted);
-					return write.add({ by }, ctx);
-				}, context),
+				// Counted as the agents may now, at the call.
+				count: await chord(
+					async (ctx) => (await getThingWith(TallyKind, tally, "write", ctx)).add({ by }, ctx),
+					context,
+				),
 			}),
 	});
 }

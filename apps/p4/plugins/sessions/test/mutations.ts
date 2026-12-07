@@ -580,16 +580,31 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: a Defaults make starts from those in effect there, the given fields replacing theirs",
 		file: "plugins/sessions/tools.ts",
-		find: "input: { defaults: merged(from, given) }",
+		find: "input: { defaults: { ...from, ...given } }",
 		replace: "input: { defaults: from }",
 		tests: ["plugins/sessions/test/tools.test.ts"],
 	},
 	{
-		rule: "ERNDL-1547: a Defaults edit without Edit is refused with what the agents may do and the fix",
+		rule: "ERNDL-1547: a Defaults make keeps each value inherited where it is made that is left out",
 		file: "plugins/sessions/tools.ts",
-		find: '\t\t\t\t\tif (editing === undefined) throw mayNot(defaults, "edit", ref.granted);\n',
-		replace: "",
+		find: 'const from = withTicks(nearest, "read")?.defaults.value ?? FIRST_DEFAULTS;',
+		replace: "const from = FIRST_DEFAULTS;",
 		tests: ["plugins/sessions/test/tools.test.ts"],
+	},
+	{
+		rule: "ERNDL-1547: a Defaults edit changes only the fields given, in the store's commit",
+		file: "plugins/sessions/tools.ts",
+		find: 'async (ctx) => (await getThingWith(SessionDefaultsKind, defaults, "edit", ctx)).setFields(given, ctx),',
+		replace:
+			'async (ctx) => { const edit = await getThingWith(SessionDefaultsKind, defaults, "edit", ctx); const values = { ...edit.defaults.value, ...given }; await edit.set({ defaults: values }, ctx); return values; },',
+		tests: ["plugins/sessions/test/tools.test.ts"],
+	},
+	{
+		rule: "ERNDL-1547: setFields merges the fields given into the row as stored in its commit",
+		file: `${S}/defaults.ts`,
+		find: "...((await tx.get(rows, { sessionDefaults }))?.defaults ?? FIRST_DEFAULTS),",
+		replace: "...FIRST_DEFAULTS,",
+		tests: [`${S}/test/session.test.ts`],
 	},
 ];
 

@@ -22,7 +22,7 @@ import {
 	type SessionObjects,
 	workspaceTools,
 } from "@earendil-works/p4/v1/worker";
-import { Project, type ProjectInput } from "./contract.ts";
+import { Project } from "./contract.ts";
 
 export default defineFacet((_host, self) => {
 	workspaceTools(self, Project, {
@@ -36,9 +36,11 @@ function make(here: SessionObjects["here"]) {
 	return defineTool({
 		name: "make",
 		description:
-			`Makes a project right below \`workspace\` (from ${agentTool(Workspace.name, "workspaces")}): \`folder\` its ` +
-			"start folder (a full path), `machine` the machine it is on (this device when left out), `model` what its " +
-			`sessions start with (the nearest session defaults' when left out). Answers \`{ workspace }\`. ${MAKER_NOTE}`,
+			`Makes a project right below a place (\`workspace\` from ${agentTool(Workspace.name, "workspaces")}): ` +
+			"`folder` its start folder (a full path), `machine` the machine it is on (a row's `thing` from " +
+			`${agentTool(Workspace.name, "things")}({ kind: "p4__environments__machine" }); this device when left out), ` +
+			"`model` what its sessions start with (the nearest session defaults' when left out). Answers " +
+			`\`{ workspace }\`. ${MAKER_NOTE}`,
 		parameters: obj({
 			workspace: WorkspaceId,
 			name: str({ min: 1, max: 200 }),
@@ -47,12 +49,7 @@ function make(here: SessionObjects["here"]) {
 			model: opt(ModelChoiceOrNull),
 		}),
 		structuredOutputSchema: obj({ workspace: WorkspaceId }),
-		execute: async ({ workspace, name, folder, machine, model }, _api, context) => {
-			const input: ProjectInput = {
-				folder,
-				...(machine === undefined ? {} : { machine }),
-				...(model === undefined ? {} : { model }),
-			};
+		execute: async ({ workspace, name, ...input }, _api, context) => {
 			return answered({
 				workspace: await chord(
 					(ctx) => makeWorkspaceAsAgents(here, workspace, Project, { name, input }, ctx),

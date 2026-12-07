@@ -152,8 +152,8 @@ function isMakeRefusal(error: unknown): boolean {
 /**
  * The refusal of a make of `Kind` in `place`, told from the kinds' own data (`ThingKindsView`, held by the session's
  * worker already): a workspace in a place that holds none (a session), only its plugin makes it, people only, or the
- * rung agents need; for a kind one per place, that one there is to be edited instead. Never the caller's role or
- * anyone's rows.
+ * rung agents need; for a kind one per place, that one there is to be changed instead (with the kind's own tools).
+ * Never the caller's role or anyone's rows.
  */
 async function mayNotMake(
 	place: Reference<typeof Workspace>,
@@ -164,9 +164,10 @@ async function mayNotMake(
 	const kind = kinds.kinds.value[Kind.name];
 	const workspaceKind = kinds.workspaceKinds.value[Kind.name];
 	const make = kind?.make ?? workspaceKind?.make ?? null;
-	const leaf = workspaceKind !== undefined && kinds.workspaceKinds.value[place.info.value.kind]?.leaf === true;
+	const { workspace, kind: placeKind } = place.info.value;
+	const leaf = workspaceKind !== undefined && kinds.workspaceKinds.value[placeKind]?.leaf === true;
 	const why = leaf
-		? "it holds no workspaces"
+		? `${workspace} is a ${placeKind.slice(placeKind.lastIndexOf(".") + 1)}, which holds no workspaces`
 		: make === null
 			? "only its plugin makes it"
 			: make.for === "people"
@@ -174,9 +175,10 @@ async function mayNotMake(
 				: `making it needs ${RUNG_NAMES[make.atLeast.agents]} there (agents)`;
 	const one =
 		kind?.override === true || kind?.onePerPlace === true
-			? `; if one lives there already, edit it (${agentTool(Workspace.name, "things")})`
+			? `; if one lives there already, change that one (find it with ${agentTool(Workspace.name, "things")}; ` +
+				`api("${agentKind(Kind.name)}") lists its tools)`
 			: "";
-	return forbidden(`you may not make ${agentKind(Kind.name)} in ${place.info.value.workspace}: ${why}${one}`, {
+	return forbidden(`you may not make ${agentKind(Kind.name)} in ${workspace}: ${why}${one}`, {
 		message: messages.message("mayNotMake"),
 	});
 }

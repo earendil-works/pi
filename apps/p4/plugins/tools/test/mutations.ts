@@ -31,8 +31,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Edit is the agents' only at Admin",
 		file: `${T}/contract.ts`,
-		find: 'gives: ["read", "setDisabled"],\n\t\t\tatLeast: { people: editor, agents: admin },',
-		replace: 'gives: ["read", "setDisabled"],\n\t\t\tatLeast: editor,',
+		find: 'gives: ["read", "setDisabled", "switchTool"],\n\t\t\tatLeast: { people: editor, agents: admin },',
+		replace: 'gives: ["read", "setDisabled", "switchTool"],\n\t\t\tatLeast: editor,',
 		tests: CONTRACT,
 	},
 	{
@@ -226,10 +226,39 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/tools/test/agent-tools.test.ts"],
 	},
 	{
-		rule: "ERNDL-1547: a coding tools switch without Edit is refused with what the agents may do and the fix",
+		rule: "ERNDL-1547: each answer of the harness's give says where a coding tools make applies",
 		file: "plugins/tools/agent-tools.ts",
-		find: 'if (editing === undefined) throw mayNot(codingTools, "edit", ref.granted);',
-		replace: "if (editing === undefined) return { disabled: [] };",
+		find: '"not-last": "overridden",',
+		replace: '"not-last": "in-effect",',
+		tests: ["plugins/tools/test/agent-tools.test.ts"],
+	},
+	{
+		rule: "ERNDL-1547: a coding tools switch flips only its own tool, in the store's commit",
+		file: "plugins/tools/agent-tools.ts",
+		find: '(await getThingWith(CodingToolsKind, codingTools, "edit", ctx)).switchTool({ tool, on }, ctx),',
+		replace:
+			'(async (edit) => { const disabled = on ? edit.disabled.value.filter((name) => name !== tool) : [...edit.disabled.value, tool]; await edit.setDisabled(disabled, ctx); return disabled; })(await getThingWith(CodingToolsKind, codingTools, "edit", ctx)),',
+		tests: ["plugins/tools/test/agent-tools.test.ts"],
+	},
+	{
+		rule: "ERNDL-1547: switchTool flips one switch of the row as stored in its commit",
+		file: `${T}/server.ts`,
+		find: "const off = (await tx.get(rows, { codingTools }))?.disabled ?? NONE;",
+		replace: "const off = NONE;",
+		tests: SERVER,
+	},
+	{
+		rule: "ERNDL-1547: a coding tools make starts from those in effect where it is made",
+		file: "plugins/tools/agent-tools.ts",
+		find: 'const from = withTicks(nearest, "read")?.disabled.value ?? [];',
+		replace: "const from: never[] = [];",
+		tests: ["plugins/tools/test/agent-tools.test.ts"],
+	},
+	{
+		rule: "ERNDL-1547: a coding tools make whose session's path denies fails before anything is written",
+		file: "plugins/tools/agent-tools.ts",
+		find: 'if (located.value.kind !== "ready") throw noPlace(session);\n\t\t\t\tconst onPath = located.value.path.some(',
+		replace: 'const onPath = located.value.kind === "ready" && located.value.path.some(',
 		tests: ["plugins/tools/test/agent-tools.test.ts"],
 	},
 ];

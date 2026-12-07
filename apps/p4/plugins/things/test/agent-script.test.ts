@@ -7,8 +7,14 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, NotesKind, type Reference, type WorkspaceId } from "@earendil-works/p4/v1";
-import { Things } from "@earendil-works/p4/v1/server";
+import {
+	BACKGROUND_CONTEXT as context,
+	NotesKind,
+	Plain,
+	type Reference,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import {
 	TEST_MODEL_PROVIDER,
 	type TestHarness,
@@ -83,13 +89,14 @@ describe("a script with the agents' tools", () => {
 
 	it("rejects a make where the agents have no role and a read of nothing, with the refusals' texts", async () => {
 		const elsewhere = await t.host.root(async (ctx) => {
-			const things = await ctx.get(Things, {});
 			const by = { kind: "person", person: (await store.machineOwner({}, ctx)).person } as const;
-			const { workspace } = await things.makeWorkspace(
-				{ kind: "p4.things.plain" as never, workspace: pi, name: "Elsewhere", input: {}, by },
+			const made = await makeWorkspace(
+				await ctx.get(Things, {}),
+				Plain,
+				{ workspace: pi, name: "Elsewhere", input: {}, by },
 				ctx,
 			);
-			return workspace;
+			return made.workspace;
 		}, context);
 		const text = await script(`
 			const made = await tools.p4__notes__notes__make({ workspace: "${elsewhere}", name: "x" }).catch((e) => e.message);

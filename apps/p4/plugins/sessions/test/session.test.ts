@@ -29,6 +29,7 @@ import {
 	ThisDevice,
 	ticksOf,
 	until,
+	type ViewId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { callerKey, OneThing } from "@earendil-works/p4/v1/server";
@@ -39,7 +40,13 @@ import { NotesKind } from "../../notes/contract.ts";
 import notesServer from "../../notes/server.ts";
 import { NO_KIND } from "../../things/contract.ts";
 import { BY, refused } from "../../things/test/kind-server.ts";
-import { type SessionDefaults, SessionDefaultsKind, SessionWorkspace } from "../contract.ts";
+import {
+	FIRST_DEFAULTS,
+	type SessionDefaults,
+	type SessionDefaultsId,
+	SessionDefaultsKind,
+	SessionWorkspace,
+} from "../contract.ts";
 import { DefaultsStore } from "../defaults.ts";
 import {
 	grantedOn,
@@ -61,7 +68,7 @@ beforeEach(async () => {
 afterEach(() => s.close());
 
 /** Sets Pi's one "Defaults" thing to `defaults`. */
-async function piDefaults(defaults: SessionDefaults): Promise<ThingId> {
+async function piDefaults(defaults: SessionDefaults): Promise<SessionDefaultsId> {
 	const one = await s.n.host.get(OneThing, { kind: SessionDefaultsKind.name }, context);
 	const thing = await until(one.thing, (id) => id !== "", within("Pi's defaults", context));
 	// The one thing of the defaults kind.
@@ -451,13 +458,34 @@ describe("the defaults kind", () => {
 		const ticks = Object.fromEntries(
 			ticksOf(SessionDefaultsKind.contract).map(({ name, gives }) => [name, [...gives].sort()]),
 		);
-		assert.deepEqual(ticks, { read: ["defaults"], edit: ["read", "set"] });
+		assert.deepEqual(ticks, { read: ["defaults"], edit: ["read", "set", "setFields"] });
 		const one = await s.n.host.get(OneThing, { kind: SessionDefaultsKind.name }, context);
 		const thing = await until(one.thing, (id) => id !== "", within("Pi's defaults", context));
 		const links = s.n.world.rows("places").filter((row) => row.thing === thing);
 		assert.deepEqual(
 			links.map((row) => row.workspace),
 			[s.n.pi],
+		);
+	});
+
+	it("changes only the fields given, in the store's commit: two changes at once both hold, each answering its values", async () => {
+		const sessionDefaults = await piDefaults(FIRST_DEFAULTS);
+		const store = await s.n.host.get(DefaultsStore, {}, context);
+		const settings = "p4.things.settings" as ViewId;
+		const answers = await Promise.all([
+			store.setFields({ sessionDefaults, fields: { shared: false } }, context),
+			store.setFields({ sessionDefaults, fields: { opensWith: settings } }, context),
+		]);
+		assert.deepEqual((await store.defaults.ofSessionDefaults.page({ sessionDefaults }, 1, context)).items[0], {
+			model: null,
+			location: null,
+			shared: false,
+			opensWith: settings,
+		});
+		// Each answers its own change, the one committed last both.
+		assert.deepEqual(
+			[answers[0].shared, answers[1].opensWith, answers.some((a) => !a.shared && a.opensWith === settings)],
+			[false, settings, true],
 		);
 	});
 

@@ -1,12 +1,12 @@
 // The tools plugin on the server: the coding tools kind registered with the things layer (`thingServer`, target §4),
 // each thing's switches (`disabled`) one row of the plugin's own table, keyed by the thing (`CodingToolsStore`):
-// written by its `making` before the commit that makes it (the seeded one in Pi included), set with Edit, gone with
-// the thing. Written and read as the tools the kind knows, in its order, each once. The plugin makes no thing itself
+// written by its `making` before the commit that makes it (the seeded one in Pi included), set whole or one switch
+// flipped in a commit with Edit, gone with the thing. Written and read as the tools the kind knows, in its order, each once. The plugin makes no thing itself
 // but through its `seed`.
 
-import { arr, defineFacet, eq, json, method, obj, queries, query, str } from "@earendil-works/p4/v1";
+import { arr, bool, defineFacet, eq, json, method, obj, queries, query, str } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";
-import { CODING_TOOLS, type CodingTool, CodingToolsId, CodingToolsKind, Disabled } from "./contract.ts";
+import { CODING_TOOLS, CodingTool, CodingToolsId, CodingToolsKind, Disabled } from "./contract.ts";
 import { toolsPlugin } from "./plugin.ts";
 
 /**
@@ -31,6 +31,11 @@ export const CodingToolsStore = toolsPlugin.local("coding-store", {
 		disabled: queries(Disabled, { ofCodingTools: obj({ codingTools: CodingToolsId }) }),
 		/** Writes coding tools `codingTools`' switched-off tools (a new thing's, or a change), in the kind's order. */
 		set: method(obj({ codingTools: CodingToolsId, disabled: Disabled })),
+		/**
+		 * Switches tool `tool` of coding tools `codingTools` on or off in one commit, the others kept as stored then (two
+		 * switches at once both hold). Answers the switched-off tools written, in the kind's order.
+		 */
+		switchTool: method(obj({ codingTools: CodingToolsId, tool: CodingTool, on: bool() }), Disabled),
 		/** Removes coding tools `codingTools`' row. Safe to repeat. */
 		remove: method(obj({ codingTools: CodingToolsId })),
 	},
@@ -63,6 +68,13 @@ export default defineFacet((host) => {
 					tx.put(rows, { codingTools, disabled: inKindOrder(disabled) });
 					return null;
 				}, ctx),
+			switchTool: ({ codingTools, tool, on }, ctx) =>
+				self.tx(async (tx) => {
+					const off = (await tx.get(rows, { codingTools }))?.disabled ?? NONE;
+					const disabled = inKindOrder(on ? off.filter((name) => name !== tool) : [...off, tool]);
+					tx.put(rows, { codingTools, disabled });
+					return disabled;
+				}, ctx),
 			remove: ({ codingTools }, ctx) =>
 				self.tx(async (tx) => {
 					tx.delete(rows, { codingTools });
@@ -79,6 +91,7 @@ export default defineFacet((host) => {
 					return self.derive([row], ([{ rows: found }]) => found[0] ?? NONE);
 				},
 				setDisabled: (disabled, ctx) => store.set({ codingTools, disabled }, ctx),
+				switchTool: ({ tool, on }, ctx) => store.switchTool({ codingTools, tool, on }, ctx),
 			};
 		},
 		making: async ({ thing: codingTools, input }, ctx) => {

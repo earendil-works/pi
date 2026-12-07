@@ -3,9 +3,11 @@
 // `things` lists what lives at a place (the session by default) and comes down to it, as the agents see it, with the
 // override marks; `workspaces` the places they have a role in, each with that role and its path; the section `where`
 // says in one line where the session is. Each tool reads its lists once, as the agents, in its call scope (`chord`):
-// nothing stays followed after the call (`replay: "safe"`). The `where` section reads a `Locate` of the session the
+// nothing stays followed after the call (`replay: "safe"`). `things` names each row's home from the path `Locate`
+// reads after the list: a move between the two reads (a home no longer on the path) fails the call with "try again",
+// never an answer pairing old rows with a new path. The `where` section reads a `Locate` of the session the
 // extension's object holds for the worker's life: a rename or a move of the session or its parent changes it, nothing
-// else does (the prompt cache stays warm).
+// else does (the prompt cache stays warm); silent until it is live.
 
 import {
 	agentKind,
@@ -14,6 +16,8 @@ import {
 	bool,
 	type Ctx,
 	contribute,
+	type FacetHost,
+	forbidden,
 	invalid,
 	type KindName,
 	kindOfAgent,
@@ -42,6 +46,7 @@ import { answered, defineTool } from "./contract.worker.ts";
 import { unlessNotGiven } from "./get-thing.ts";
 import { ThingKindsView } from "./kinds-view.ts";
 import { type LocateAnswer, NOT_ASKED } from "./locate.ts";
+import { messages } from "./messages.ts";
 import { thingsPlugin } from "./plugin.ts";
 import { Workspace } from "./workspace.ts";
 
@@ -83,7 +88,7 @@ export const PlaceRow = obj({
 export type PlaceRow = Static<typeof PlaceRow>;
 
 /** Serves the extension on a session's worker: one object for the worker's life, holding the session's `Locate`. */
-export function serveAgentTools(host: Parameters<typeof contribute>[0]): void {
+export function serveAgentTools(host: FacetHost<P4Principal>): void {
 	contribute(host, thingsPlugin.id("agent"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
 		const where = self.open(
@@ -103,7 +108,12 @@ export function serveAgentTools(host: Parameters<typeof contribute>[0]): void {
 					description: "What you can reach: things here and from above, and the workspaces you have a role in.",
 				},
 				tools: [things(workspaceOfSession(runtime.value.session)), workspaces()],
-				sections: [section("where", () => whereText(where.value.located.value))],
+				// Silent until the session's path has come (the worker's first moments): never a render error.
+				sections: [
+					section("where", () =>
+						where.value.state.value.kind === "live" ? whereText(where.value.located.value) : undefined,
+					),
+				],
 			}),
 		]);
 	});
@@ -114,9 +124,10 @@ function things(session: WorkspaceId) {
 	return defineTool({
 		name: agentTool(Workspace.name, "things"),
 		description:
-			"Things here (your session, or `workspace`) and coming down from above, nearest last. A row's `kind` is the " +
-			"namespace of its tools: `api(kind)` shows them. `may` lists what you may do with it there. `kind` filters by a " +
-			"kind or an interface (a row's `kind`).",
+			`Things here (your session, or \`workspace\` from ${agentTool(Workspace.name, "workspaces")}) and coming down ` +
+			"from above, nearest last. A row's `thing` is the id its kind's tools take; its `kind` is the namespace of " +
+			"those tools: `api(kind)` shows them. `may` lists what you may do with it there. `kind` filters by a row's " +
+			"`kind`, or by an interface (`p4__environments__machine`: every machine).",
 		parameters: obj({ workspace: opt(WorkspaceId), kind: opt(str()) }),
 		structuredOutputSchema: arr(ThingRow),
 		replay: "safe",
@@ -131,8 +142,9 @@ function workspaces() {
 	return defineTool({
 		name: agentTool(Workspace.name, "workspaces"),
 		description:
-			"Workspaces where you have a role (at or below `under`), each with your role and its path from Pi, a parent " +
-			"before its children. `kind` filters by a workspace kind (a row's `kind`).",
+			"Workspaces where you have a role (at or below `under`, a row's `workspace`), each with your role and its " +
+			"path from Pi, a parent before its children. A row's `workspace` is the id make tools take. `kind` filters " +
+			"by a workspace kind (a row's `kind`).",
 		parameters: obj({ under: opt(WorkspaceId), kind: opt(str()) }),
 		structuredOutputSchema: arr(PlaceRow),
 		replay: "safe",
@@ -147,20 +159,28 @@ async function thingsAt(at: WorkspaceId, kind: string | undefined, ctx: Ctx<P4Pr
 	const view = await ctx.get(ThingKindsView, {});
 	const kinds = view.kinds.value;
 	const wanted =
-		kind === undefined ? NO_KIND : kindNamed(kind, (name) => name in kinds || name in view.interfaces.value);
+		kind === undefined ? NO_KIND : kindNamed(kind, "kind", (name) => name in kinds || name in view.interfaces.value);
 	const list = await unlessNotGiven(ctx.get(ThingsList, { workspace: at, kind: wanted, from: "" }));
 	if (list === undefined) throw noPlace(at);
 	const rows = await readOnce(list.list, ctx);
 	// Where each row lives, named: its place is on the agents' own path to `at` (a name theirs to see).
 	const { located } = await ctx.get(Locate, { ...NOT_ASKED, workspace: at });
-	const path = located.value.kind === "ready" ? located.value.path : [];
-	const names = new Map(path.map((row) => [row.workspace, row.name]));
-	return marked(
-		rows,
-		(row) => kinds[row.kind]?.override === true,
-		(home) => ({ workspace: home, name: names.get(home)! }),
-		at,
-	);
+	if (located.value.kind !== "ready") throw noPlace(at);
+	const names = new Map(located.value.path.map((row) => [row.workspace, row.name]));
+	const homeOf = (home: WorkspaceId) => {
+		const name = names.get(home);
+		// The list came before the path: a home missing from it moved in between.
+		if (name === undefined) throw movedMeanwhile(at);
+		return { workspace: home, name };
+	};
+	return marked(rows, (row) => kinds[row.kind]?.override === true, homeOf, at);
+}
+
+/** The refusal of a `things` call whose list and path disagree: a place moved between the two reads. */
+function movedMeanwhile(at: WorkspaceId): Error {
+	return forbidden(`a place on ${at}'s path moved while it was read: try again`, {
+		message: messages.message("catchingUp"),
+	});
 }
 
 /**
@@ -205,8 +225,9 @@ async function placesBelow(
 	kind: string | undefined,
 	ctx: Ctx<P4Principal>,
 ): Promise<PlaceRow[]> {
-	const view = await ctx.get(ThingKindsView, {});
-	const kinds = kind === undefined ? "" : kindNamed(kind, (name) => name in view.workspaceKinds.value);
+	// The kinds view only for a `kind` to check.
+	const known = kind === undefined ? undefined : (await ctx.get(ThingKindsView, {})).workspaceKinds.value;
+	const kinds = kind === undefined ? "" : kindNamed(kind, "workspace kind", (name) => name in known!);
 	const list = await unlessNotGiven(ctx.get(RolePlaces, { under: under ?? PI_WORKSPACE, kinds }));
 	if (list === undefined) throw noPlace(under ?? PI_WORKSPACE);
 	return byPath(await readOnce(list.list, ctx)).map((row) => ({ ...row, kind: agentKind(row.kind) }));
@@ -222,11 +243,14 @@ export function byPath(rows: readonly RolePlaceRow[]): RolePlaceRow[] {
 	return keyed.map(({ row }) => row);
 }
 
-/** The kind an agent form `form` names among those `known` knows; else the model's mistake, with its fix. */
-function kindNamed(form: string, known: (name: KindName) => boolean): KindName {
+/**
+ * The kind an agent form `form` names among those `known` knows; else the model's mistake (`form` is no `what` here),
+ * with its fix.
+ */
+function kindNamed(form: string, what: string, known: (name: KindName) => boolean): KindName {
 	const name = kindOfAgent(form);
 	if (name === undefined || !known(name))
-		throw invalid("args", `${form} is no kind here: use a row's \`kind\`, or leave \`kind\` out`);
+		throw invalid("args", `${form} is no ${what} here: use a row's \`kind\`, or leave \`kind\` out`);
 	return name;
 }
 
@@ -243,9 +267,9 @@ async function readOnce<R>(
 
 /**
  * The `where` section's line: the session and the workspace right above it (its kind's last name part, `workspace`
- * for a plain one), or "right below Pi"; none until its `Locate` is ready.
+ * for a plain one), or "right below Pi"; none while its `Locate` denies.
  */
-export function whereText(located: LocateAnswer | { readonly kind: "loading" }): string | undefined {
+export function whereText(located: LocateAnswer): string | undefined {
 	if (located.kind !== "ready") return undefined;
 	const { path } = located;
 	const session = path.at(-1)!;

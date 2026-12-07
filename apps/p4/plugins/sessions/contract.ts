@@ -269,13 +269,24 @@ export const SessionDefaults = obj({
 /** What a new session starts with (see `SessionDefaults`). */
 export type SessionDefaults = Static<typeof SessionDefaults>;
 
-/** The defaults a Pi's one "Defaults" thing starts with. */
-const FIRST_DEFAULTS: SessionDefaults = { model: null, location: null, shared: true, opensWith: null };
+/**
+ * The defaults a Pi's one "Defaults" thing starts with, and what a session starts with where none is found: a new
+ * Override here starts from them where none is in effect.
+ */
+export const FIRST_DEFAULTS: SessionDefaults = { model: null, location: null, shared: true, opensWith: null };
+
+/** A change of session defaults (`setFields`): each field given replaces its own, each left out is kept. */
+export const DefaultsFields = {
+	model: opt(ModelChoiceOrNull),
+	location: opt(LocationOrNull),
+	shared: opt(bool()),
+	opensWith: opt(ViewOrNull),
+};
 
 /**
  * Session defaults (target §20, "Session defaults"): the nearest at or above a workspace gives what a new session made
- * there starts with. Read sees them (people and agents); Edit includes Read and sets them: a person's at Editor, the
- * agents' only at Admin (a setup agent configures them, a session's own agents, Editor of their session, don't: they
+ * there starts with. Read sees them (people and agents); Edit includes Read and sets them, whole (`set`, the page's
+ * form) or only the fields given (`setFields`, the agents' tool): a person's at Editor, the agents' only at Admin (a setup agent configures them, a session's own agents, Editor of their session, don't: they
  * change what agents do). A Pi has its one "Defaults" thing; more are made in workspaces below (Override here), by the
  * same rungs.
  */
@@ -284,11 +295,19 @@ export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
 	make: { atLeast: { people: editor, agents: admin } },
 	override: true,
 	state: { defaults: SessionDefaults },
-	methods: { set: method(obj({ defaults: SessionDefaults })) },
+	methods: {
+		set: method(obj({ defaults: SessionDefaults })),
+		// The fields given replace theirs in the store's commit, the others kept: two changes at once both hold.
+		setFields: method(obj(DefaultsFields), SessionDefaults),
+	},
 	ticks: {
 		read: { label: messages.message("tickRead"), gives: ["defaults"], atLeast: viewer },
 		// An editing tick gives the reading one (target §3).
-		edit: { label: messages.message("tickEdit"), gives: ["read", "set"], atLeast: { people: editor, agents: admin } },
+		edit: {
+			label: messages.message("tickEdit"),
+			gives: ["read", "set", "setFields"],
+			atLeast: { people: editor, agents: admin },
+		},
 	},
 	input: obj({ defaults: SessionDefaults }),
 	seed: { name: "Defaults", input: { defaults: FIRST_DEFAULTS } },
