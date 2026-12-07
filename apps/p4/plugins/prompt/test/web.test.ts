@@ -1,8 +1,8 @@
 // The prompt plugin's page side (`web.tsx`, `instructions-settings.tsx`) in a browser on the real store, at the phone's
 // and the desktop's widths, light and dark: instructions in their Settings part, where Anna with Edit writes a text
 // across the part and saves it; and where Anna with Read only sees the text, with no field and no Save. AGENTS.md files
-// made in Team through the add dialog: the make step starts from Pi's switches, and the thing made has the switches it
-// showed with Anna's turn. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// made in Team through + New's sheet: the make form starts from Pi's switches (the one in effect above), and the thing
+// made has the switches it showed with Anna's turn. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -118,19 +118,20 @@ describe("the prompt plugin's page side", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("starts a new AGENTS.md files thing from the switches above: Override here keeps Pi's values", async () => {
-		const w = await pageWorld({ ...LOOKS[0]!, ticks: [`@make:${AgentsFilesKind.name}`] });
+	it("starts a new AGENTS.md files thing from the switches above: + New under Pi's keeps Pi's values", async () => {
+		const w = await pageWorld({ ...LOOKS[0]! });
 		try {
 			const files = await w.page.server.host.get(AgentsFilesStore, {}, context);
 			const one = await w.page.server.host.get(OneThing, { kind: AgentsFilesKind.name }, context);
 			const pi = await until(one.thing, (id) => id !== "", within("Pi's AGENTS.md files", context));
 			await files.set({ thing: ids.thing(pi, AgentsFilesKind), switches: { workingFolder: false } }, context);
+			// Anna, an Editor of Team, opens + New's sheet there: the kind's offer carries Pi's, the one in effect above.
 			await w.probe("add");
 			await w.page.browser.click(`[data-things-make="${AgentsFilesKind.name}"]`);
 			const on = (name: string) =>
 				`document.querySelector('[data-agents-files-switch="${name}"]')?.getAttribute("aria-checked")`;
-			// The step draws its switches once it knows the values above.
-			await w.page.browser.wait(`document.querySelector("[data-agents-files-next]") !== null`);
+			// The form draws its switches once it read the values above.
+			await w.page.browser.wait(`document.querySelector("[data-agents-files-make]") !== null`);
 			assert.deepEqual(
 				[
 					await w.page.browser.evaluate(on("serverGlobal")),
@@ -142,8 +143,7 @@ describe("the prompt plugin's page side", { skip: BROWSER_SKIP }, () => {
 			);
 			await w.page.browser.click(`[data-agents-files-switch="machineGlobal"]`);
 			await w.page.browser.wait(`${on("machineGlobal")} === "false"`);
-			await w.page.browser.click("[data-agents-files-next]");
-			await w.page.browser.click("[data-things-make-go]");
+			await w.page.browser.click("[data-agents-files-make]");
 			await w.page.browser.wait(`document.querySelector("[data-added]")?.textContent !== ""`);
 			const made = ids.thing(await w.page.browser.text("[data-added]"), AgentsFilesKind);
 			assert.deepEqual(

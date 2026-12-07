@@ -18,7 +18,7 @@ export default defineFacet((_host, self) => {
 	// Reads only files by their full paths: its working folder is never used.
 	const server = new NodeExecutionEnv({ cwd: "/" });
 	thingHarness(self, AgentsFilesKind, (things) => {
-		// It stacks `nearest`: the things layer gives the agents only the nearest one.
+		// An `override` kind: the nearest held applies (held nearest last), the ones above it don't.
 		const nearest = things.at(-1);
 		return nearest === undefined ? {} : { prompt: projectContextSection(nearest, server) };
 	});
