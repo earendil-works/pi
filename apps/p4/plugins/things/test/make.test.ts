@@ -8,7 +8,9 @@
 // `without` only subtracts default ticks. Things a workspace is made with (target §8): made in its own make commit,
 // each kind's `making` before it, `made` after it, every started part's `deleted` after a refused commit; an
 // unregistered kind and two of one kind refused with nothing written; a starter thing (`fixed: false`) an ordinary
-// thing after it; a private make in one commit; the workspace kind's requirements.
+// thing after it; a private make in one commit; the workspace kind's requirements. A make's `making` job only where a
+// make that doesn't stand has something to clear: a plain workspace's make is one commit with none, a workspace kind
+// with `making` and `deleted` is written down and its `deleted` runs after a refused commit.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
@@ -366,9 +368,16 @@ describe("one registration from the input check to the hook and the commit (Astr
 		const Kind = testNames.workspace("changing", { leaf: true, input: obj({}) });
 		let oldCalls = 0;
 		let newDeletes = 0;
+		let oldDeletes = 0;
+		// With a `deleted`, so its make is written down before its `making`.
 		const { at, plugin, things, root, hooks } = await changing(
 			t,
-			defineFacet((host) => workspaceServer(host, Kind, { making: async () => void oldCalls++ })),
+			defineFacet((host) =>
+				workspaceServer(host, Kind, {
+					making: async () => void oldCalls++,
+					deleted: async () => void oldDeletes++,
+				}),
+			),
 		);
 		const entered = Promise.withResolvers<void>();
 		const resume = Promise.withResolvers<void>();
@@ -393,7 +402,8 @@ describe("one registration from the input check to the hook and the commit (Astr
 				context,
 				defineFacet((host) => workspaceServer(host, Kind, { deleted: async () => void newDeletes++ })),
 			);
-			await until(hooks, (table) => table.get(Kind.name)?.value.deleted !== undefined, context);
+			// The new code is in once the kind's hooks have no `making`.
+			await until(hooks, (table) => table.get(Kind.name)?.value.makingWorkspace === undefined, context);
 		} finally {
 			resume.resolve();
 		}
@@ -402,7 +412,7 @@ describe("one registration from the input check to the hook and the commit (Astr
 			() => at.runs("p4.things.retire"),
 			(count) => count === 0,
 		);
-		assert.deepEqual({ oldCalls, newDeletes }, { oldCalls: 0, newDeletes: 0 });
+		assert.deepEqual({ oldCalls, oldDeletes, newDeletes }, { oldCalls: 0, oldDeletes: 0, newDeletes: 0 });
 	});
 });
 
@@ -607,11 +617,13 @@ describe("the jobs of a make", () => {
 		const asked = (kind: KindName) => ({ kind, name: "x", workspace: pi, input: {}, by: BY });
 		const inPi = (kind: KindName) => () => store.make(asked(kind), context);
 		const workspaceInPi = (kind: KindName) => () => store.makeWorkspace(asked(kind), context);
-		// A plain workspace has no hook: no job, no record to write or clear.
+		// A plain workspace's `making` only computes its answer (Private, from its input): no job, nothing to clear.
 		assert.deepEqual(await jobsOf(workspaceInPi(Plain.name)), [0, 0]);
-		// The leaf has a `making` only.
-		assert.deepEqual(await jobsOf(workspaceInPi(TestLeaf.name)), [1, 0]);
-		// The seeded kind has both; the board a `making` only.
+		// The leaf has a `making` only and no `deleted`: nothing to clear either.
+		assert.deepEqual(await jobsOf(workspaceInPi(TestLeaf.name)), [0, 0]);
+		// A workspace kind with `making` and `deleted` is written down.
+		assert.deepEqual(await jobsOf(workspaceInPi(TestSession.name)), [1, 0]);
+		// The seeded kind has both; the board a `making` (a thing's is always written down: it may write secrets).
 		assert.deepEqual(await jobsOf(inPi(Seeded.name)), [1, 1]);
 		assert.deepEqual(await jobsOf(inPi(Board.name)), [1, 0]);
 		// A kind with a `made` only.
@@ -620,20 +632,71 @@ describe("the jobs of a make", () => {
 			make: { atLeast: "editor" },
 			ticks: { use: { label: { namespace: "test", key: "use", params: [] } } },
 		});
+		// A thing kind with a `making` only: written down all the same (its `making` may write secrets, which the
+		// retirement of a make that doesn't stand clears).
+		const Prepared = testNames.thing("prepared", {
+			version: 1,
+			make: { atLeast: "editor" },
+			ticks: { use: { label: { namespace: "test", key: "use", params: [] } } },
+		});
 		const ran: string[] = [];
 		await reopen([
 			{
 				name: "test-later",
-				facet: defineFacet((host) =>
-					thingServer(host, Later, { implement: () => ({}), made: async ({ thing }) => void ran.push(thing) }),
-				),
+				facet: defineFacet((host) => {
+					thingServer(host, Later, { implement: () => ({}), made: async ({ thing }) => void ran.push(thing) });
+					thingServer(host, Prepared, { implement: () => ({}), making: async () => {} });
+				}),
 			},
 		]);
-		await until(hooks!, (table) => table.has(Later.name), context);
+		await until(hooks!, (table) => table.has(Later.name) && table.has(Prepared.name), context);
 		assert.deepEqual(await jobsOf(inPi(Later.name)), [0, 1]);
+		assert.deepEqual(await jobsOf(inPi(Prepared.name)), [1, 0]);
 		await eventually(
 			() => ran.length,
 			(n) => n === 1,
+		);
+	});
+});
+
+describe("a make's making job", () => {
+	it("a plain workspace's make is one commit: no making job is written down", async (t) => {
+		// `begin` is the making job's own commit, the one a make writes besides its commit.
+		const begun = t.mock.method(PendingMakesRun.prototype, "begin");
+		const made = await store.makeWorkspace(
+			{ kind: Plain.name, workspace: pi, name: "Private", input: { private: true }, by: BY },
+			context,
+		);
+		assert.equal(begun.mock.callCount(), 0);
+		assert.equal(w.runs("p4.things.making"), 0);
+		const [line] = (await store.workspaces.one.page({ workspace: made }, 1, context)).items;
+		assert.equal(line?.private, true, "`making`'s answer written in the make's commit");
+	});
+
+	it("a workspace kind with `making` and `deleted` is written down, and a refused commit runs its `deleted`", async (t) => {
+		const begun = t.mock.method(PendingMakesRun.prototype, "begin");
+		const team = await plain(pi);
+		const gate = Promise.withResolvers<void>();
+		MADE.gate = gate.promise;
+		const made = refusal(
+			store.makeWorkspace({ kind: TestSession.name, name: "S", workspace: team, input: {}, by: BY }, context),
+		);
+		await eventually(
+			() => MADE.making.length,
+			(n) => n === 1,
+		);
+		assert.equal(begun.mock.callCount(), 1, "written down before its `making`");
+		// The parent goes while `making` waits: the commit is refused.
+		await store.removeWorkspace({ workspace: team }, context);
+		gate.resolve();
+		assert.match(await made, /^invalid/);
+		await eventually(
+			() => MADE.deleted,
+			(deleted) => deleted.join() === MADE.making.join(),
+		);
+		await eventually(
+			() => w.runs("p4.things.making"),
+			(n) => n === 0,
 		);
 	});
 });

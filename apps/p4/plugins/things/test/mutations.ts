@@ -1467,6 +1467,20 @@ const MAKING_4A: readonly Mutation[] = [
 		tests: [`${T}/test/making-rules.test.ts`],
 	},
 	{
+		rule: "a workspace kind's making without a deleted is not written down: its make is one commit",
+		file: `${T}/make.ts`,
+		find: 'const clears = hooks.deleted !== undefined || makes === "thing";',
+		replace: "const clears = true;",
+		tests: [`${T}/test/make.test.ts`],
+	},
+	{
+		rule: "a thing's making is always written down: it may write secrets its retirement clears",
+		file: `${T}/make.ts`,
+		find: 'const clears = hooks.deleted !== undefined || makes === "thing";',
+		replace: "const clears = hooks.deleted !== undefined;",
+		tests: [`${T}/test/make.test.ts`],
+	},
+	{
 		rule: "4a + New's pick starts from the one its offer overrides (the one in effect above)",
 		file: `${T}/add-thing.tsx`,
 		find: "overrides={start?.overrides ?? chosen.overrides}",

@@ -22,12 +22,21 @@ import {
 	sessionOf,
 	type ThingId,
 	type ThingKind,
+	ThisDevice,
+	until,
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ServerRuntime, type WorkerRunner, WorkerRunners, WorkerRunnerWraps } from "@earendil-works/p4/v1/server";
+import {
+	OneThing,
+	ServerRuntime,
+	type WorkerRunner,
+	WorkerRunners,
+	WorkerRunnerWraps,
+} from "@earendil-works/p4/v1/server";
 import fauxServer from "../../../src/api/v1/faux-model-provider/server.ts";
 import { usedRunner } from "../../../src/server.ts";
+import { within } from "../../../test/until.ts";
 import environmentsServer from "../../environments/server.ts";
 import { BOXES } from "../../environments/test/test-machine.ts";
 import providersServer from "../../providers/server.ts";
@@ -217,6 +226,11 @@ export async function sessionsServer(
 	);
 	real = n.host;
 	hostOf.resolve(n.host);
+	// With the environments plugin, This device is seeded in Pi as it starts: the cases make sessions there at once.
+	if (beside.some(({ name }) => name === "p4.environments")) {
+		const device = await n.host.get(OneThing, { kind: ThisDevice.name }, context);
+		await until(device.thing, (id) => id !== "", within("This device", context));
+	}
 	const store = await n.host.get(AgentStore, {}, context);
 	return {
 		n,

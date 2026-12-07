@@ -530,7 +530,7 @@ thingServer(host, NotesKind, {
 | Field | Gets | Does |
 |---|---|---|
 | `implement` | `{ thing, workspace, caller, granted, self }` | one thing's members for one caller, those of its interface included (section 7). `workspace`: where the caller holds it; `granted`: the ticks granted and the members they give (section 3). The kind's own data is in its own store, keyed by thing |
-| `making` | `{ thing, workspace, input, by }`, `ctx` | before the commit that makes the thing: prepares its contents. `workspace`: where it is made (a workspace kind gets `{ workspace: the new id, parent }`, section 8). A throw makes nothing. May answer `{ view }` (its own default view) |
+| `making` | `{ thing, workspace, input, by }`, `ctx` | before the commit that makes the thing: prepares its contents. `workspace`: where it is made (a workspace kind gets `{ workspace: the new id, parent }`, section 8). A throw makes nothing. May answer `{ view }` (its own default view). Written down first (a `p4.things.making` job, section 23), so a make that doesn't stand runs `deleted` and retires the secrets it wrote; a workspace kind's `making` without a `deleted` is not (its make is one commit) |
 | `made` | the same, `ctx` (a workspace kind's gets `{ workspace /* the new one */, parent, by }` and no input, section 8) | after the commit; waits while no plugin serves the kind, or while the code registered can't read the stored input; a throw is tried again with backoff (1 s doubling to 60 s) until it succeeds; ends when the thing is removed |
 | `deleted` | `thing`, `ctx` | after the thing went (section 22), also when a make was refused after `making` wrote; retried, safe to repeat |
 | `workspaceGone` *(reference)* | `workspace`, `ctx` | clears what the kind kept per workspace; retried |
@@ -555,8 +555,10 @@ thingServer(host, NotesKind, {
   on a watched one it loads the next page.
 - **`self.get` only in the factory.** A method uses a reference the factory declared, or `ctx.get`.
 - **Hooks are idempotent; a failed make cleans up.** A make is two persisted jobs of the things store, each only when a
-  part has the hook (section 23): `p4.things.making`, one per part with a `making` hook (a workspace and
-  each thing it is made with), from a commit of its own before that part's `making` until the make commits, and
+  part has the hook (section 23): `p4.things.making`, one per part with a `making` hook and something to clear if the
+  make doesn't stand (its kind has a `deleted`, or it is a thing, whose `making` may write secrets that its retirement
+  clears; a workspace kind's `making` without a `deleted` only computes its answer, so its make is one commit), from a
+  commit of its own before that part's `making` until the make commits, and
   `p4.things.made`, one per part with a `made` hook, started in the make's commit with the new id,
   workspace and kind, a thing's non-secret input (a workspace's make stores none) and the source, its attempts and last
   error in the run's state. When `making` throws, or the commit is refused afterwards (the caller lost Make while
@@ -1610,7 +1612,7 @@ main's `defineWorkspace` takes `views`.
 | `input` | the make step's input, its one schema: `making` resolves what it needs inside itself and the make stores no pending input |
 | `showsThings` | whether things from above show at first (`false`: every thing from above hidden, override kinds' too, so the place has only what it makes (its fixed things, Override here) until a switch shows one again) |
 | `summary` | its rows' summary (`defineSummary`), what every list shows of its workspaces (`SessionSummary`, section 9; section 14) |
-| `making` (server) | before the commit; gets `{ workspace /* the new id */, parent, input, by }`; may answer `{ requires, private, showsThings, opensWith, things }` (below) |
+| `making` (server) | before the commit; gets `{ workspace /* the new id */, parent, input, by }`; may answer `{ requires, private, showsThings, opensWith, things }` (below). Without a `deleted` it has nothing to clear when the make doesn't stand, so the make is one commit with no `p4.things.making` job (Plain's, answering `private` from its input); with one, the make is written down first (section 4) |
 | `made` (server) | after the commit: work that must come after it; gets `{ workspace /* the new id */, parent, by }`, no input (the make stores none: it reads what it needs from the kind's own store); retried with backoff until it succeeds, rerun after a crash, waits while the kind's plugin is away; the workspace's removal ends it at its cut (a running hook's abort signal fires before the removal answers, which never waits for the hook to settle, and none starts for a workspace no longer on a live path): a hook heeds its signal before any side effect, since no abort takes back a call already sent; safe to repeat. An archive of its subtree waits for it ("still being set up") |
 | `views` (page) | its views in order, the one list of them (no ids declared in `<plugin>Plugin.workspace`), `{ view, title, View, route?, area?, nests? }`, each `View` given `WorkspaceViewProps<R>` (`{ workspace, route }`, section 21). The first is its own view (the default); all-workspace views (`workspaceView`) are offered after them, on every workspace of every workspace kind (kinds installed later included) or, with `kinds`, on those workspace kinds only (section 21). An entry `{ view: "<plugin>.<view>" }` without `View` names an all-workspace view as this workspace kind's own. `route` declares the view's piece of the address. `area`: `"main"` (default) or `"page"`, as for thing views (section 5). Built with [ERNDL-1254 p4: Workspace views, the View menu, routes and the pane grid](https://linear.app/earendil/issue/ERNDL-1254) |
 
@@ -2965,7 +2967,8 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   and every association, so rows cannot be exchanged between tokens, things, vaults, references, keys or revisions.
 - **A recoverable write:** `put` first reserves exact pending Things metadata for the current Secrets writer, then
   encrypts and inserts the provisional value, then atomically promotes that reservation to
-  `p4.things.secrets` while the ordinary thing is still live or still making. The promotion is the
+  `p4.things.secrets` while the ordinary thing is still live or still making (a thing's `making` is always written
+  down as a `p4.things.making` job, so a make that doesn't stand retires what it wrote). The promotion is the
   successful write's linearization point. On startup a new Secrets object fences older record and ciphertext writers,
   claims stale pending writes, discards their exact provisional revision, and pages through encrypted values to remove
   rows with no committed Things record.
@@ -4661,8 +4664,10 @@ kind), a cut workspace's removal (`p4.things.remove`; its run finds what is left
 by parent, deepest first, and keeps no path), the telling of a cleared workspace's kinds
 (`p4.things.gone`) and a removed person's sign-outs (`p4.things.sign-out`); main's
 tables `things.pending`, `things.removing`, `things.gone` and `things.sign-outs` go. A make is two jobs of the store
-(section 4), each only when a part has the hook: `p4.things.making`, one per part with a `making` hook,
-started in a commit of its own before that part's `making` and settled when the make commits or is undone (cut off by a
+(section 4), each only when a part has the hook: `p4.things.making`, one per part with a `making` hook and something
+to clear if the make doesn't stand (its kind has a `deleted`, or it is a thing, whose `making` may write secrets; a
+workspace kind's `making` without a `deleted` makes in one commit), started in a commit of its own before that part's
+`making` and settled when the make commits or is undone (cut off by a
 crash or a stop, its finish starts `p4.things.retire` for its part, in its own transaction, unless the
 thing committed); and `p4.things.made`, one per part with a `made` hook, started in the make's commit
 with its kind, what it is of (`made`: a thing's with its non-secret input, a workspace's with none) and the source, its

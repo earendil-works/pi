@@ -3,7 +3,9 @@
 // `WorkspaceKinds`), its hooks contribution taken with it: the registration the whole make keeps to. The input is
 // checked against the registered kind's `input`, a trust boundary; for a caller over the wire, the kind it asks for is
 // checked against its `makes` (each kind's `make` against their rung there, `makes.ts`) before anything is written; a
-// new id; the make is written down (`pending-makes.ts`, phase `making`) when the kind has a `making` hook; `making` runs
+// new id; the make is written down (`pending-makes.ts`, phase `making`) when the kind has a `making` hook and the part
+// has something to clear if the make doesn't stand (its kind has a `deleted`, or it is a thing, whose `making` may
+// write secrets: a workspace kind's `making` without a `deleted` commits in one step); `making` runs
 // if the registration is still the one the input was checked by (a throw makes nothing). A thing kind's `making` may
 // answer its view. A workspace kind's gets the new workspace and its parent and resolves its one input inside itself;
 // it may answer whether it is Private, whether things from above show, what it opens with, the things it is made with
@@ -114,8 +116,8 @@ export type MakeWrite = {
 
 /**
  * One part of a make (the thing or workspace asked for, or one of the things the workspace is made with): what its jobs
- * know of it, its kind's hooks as registered when the make read them, and whether its `making` started (only then did
- * it prepare anything to clear).
+ * know of it, its kind's hooks as registered when the make read them, and whether its `making` started written down
+ * (only then is there anything to clear: its kind has a `deleted`, or it is a thing).
  */
 type Part = { readonly make: PendingMake; readonly hooks: KindHook | undefined; started: boolean };
 
@@ -318,9 +320,12 @@ function startersOf(store: MakeStore, request: MakeRequest, wire: Caller | undef
 
 /**
  * Runs `part`'s `making` for its sort `makes` (`run`: its kind's `makingThing` or `makingWorkspace`, called with the
- * make's arguments), written down first (its `p4.things.making` job) and only while its registration is the one the
- * make read (a changed one refuses the make before anything was prepared: no `deleted`). Answers what it answered
- * (none: its kind has no `making`).
+ * make's arguments), only while its registration is the one the make read (a changed one refuses the make before
+ * anything was prepared: no `deleted`). It is written down first (its `p4.things.making` job, a commit of its own)
+ * where a make that does not stand (a crash, a throw, a refused commit) has something to clear: its kind has a
+ * `deleted`, or it is a thing (its `making` may write secrets, which its retirement clears). A workspace kind's `making`
+ * without a `deleted` only computes its answer (a plain workspace's Private, from its input): nothing to clear, and its
+ * make is one commit. Answers what it answered (none: its kind has no `making`).
  */
 async function prepare<A>(
 	store: MakeStore,
@@ -332,10 +337,12 @@ async function prepare<A>(
 	const hooks = part.hooks;
 	if (hooks === undefined || (makes === "thing" ? hooks.makingThing : hooks.makingWorkspace) === undefined)
 		return undefined;
-	// Both sorts share `p4.things.making`; only an ordinary Thing may acquire secrets before commit.
-	await store.pending.begin({ ...part.make, makes }, ctx);
+	// Both sorts share `p4.things.making`; only an ordinary Thing may acquire secrets before commit (its job is what lets
+	// it, and its retirement clears them), so a thing is always written down; a workspace only with a `deleted`.
+	const clears = hooks.deleted !== undefined || makes === "thing";
+	if (clears) await store.pending.begin({ ...part.make, makes }, ctx);
 	unchanged(store, part);
-	part.started = true;
+	part.started = clears;
 	return await run(hooks);
 }
 
