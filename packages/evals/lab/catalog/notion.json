@@ -1,0 +1,6415 @@
+{
+	"name": "notion",
+	"tools": [
+		{
+			"name": "API-get-user",
+			"description": "Notion | Retrieve a user\nError Responses:\n400: 400",
+			"inputSchema": {
+				"$defs": {
+					"richTextRequest": {
+						"type": "object",
+						"properties": {
+							"text": {
+								"type": "object",
+								"properties": {
+									"content": {
+										"type": "string"
+									},
+									"link": {
+										"type": [
+											"object",
+											"null"
+										]
+									}
+								},
+								"required": [
+									"content"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"text"
+								]
+							}
+						},
+						"required": [
+							"text"
+						],
+						"additionalProperties": false
+					},
+					"pageIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"page_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"page_id"
+						],
+						"additionalProperties": true
+					},
+					"dataSourceIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"const": "database_id"
+							},
+							"database_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"database_id"
+						],
+						"additionalProperties": true
+					},
+					"parentRequest": {
+						"oneOf": [
+							{
+								"$ref": "#/$defs/pageIdParentRequest"
+							},
+							{
+								"$ref": "#/$defs/dataSourceIdParentRequest"
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"movePageParentRequest": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "page_id"
+									},
+									"page_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"page_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "database_id"
+									},
+									"database_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"database_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"sortObject": {
+						"type": "object",
+						"properties": {
+							"property": {
+								"type": "string"
+							},
+							"direction": {
+								"type": "string",
+								"enum": [
+									"ascending",
+									"descending"
+								]
+							}
+						},
+						"required": [
+							"property",
+							"direction"
+						],
+						"additionalProperties": true
+					},
+					"paragraphBlockRequest": {
+						"type": "object",
+						"properties": {
+							"paragraph": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"paragraph"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"bulletedListItemBlockRequest": {
+						"type": "object",
+						"properties": {
+							"bulleted_list_item": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"bulleted_list_item"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"blockObjectRequest": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/paragraphBlockRequest"
+							},
+							{
+								"$ref": "#/$defs/bulletedListItemBlockRequest"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"properties": {
+					"user_id": {
+						"type": "string",
+						"format": "uuid"
+					}
+				},
+				"required": [
+					"user_id"
+				]
+			},
+			"annotations": {
+				"title": "Get User",
+				"readOnlyHint": true
+			}
+		},
+		{
+			"name": "API-get-users",
+			"description": "Notion | List all users\nError Responses:\n400: 400",
+			"inputSchema": {
+				"$defs": {
+					"richTextRequest": {
+						"type": "object",
+						"properties": {
+							"text": {
+								"type": "object",
+								"properties": {
+									"content": {
+										"type": "string"
+									},
+									"link": {
+										"type": [
+											"object",
+											"null"
+										]
+									}
+								},
+								"required": [
+									"content"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"text"
+								]
+							}
+						},
+						"required": [
+							"text"
+						],
+						"additionalProperties": false
+					},
+					"pageIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"page_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"page_id"
+						],
+						"additionalProperties": true
+					},
+					"dataSourceIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"const": "database_id"
+							},
+							"database_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"database_id"
+						],
+						"additionalProperties": true
+					},
+					"parentRequest": {
+						"oneOf": [
+							{
+								"$ref": "#/$defs/pageIdParentRequest"
+							},
+							{
+								"$ref": "#/$defs/dataSourceIdParentRequest"
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"movePageParentRequest": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "page_id"
+									},
+									"page_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"page_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "database_id"
+									},
+									"database_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"database_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"sortObject": {
+						"type": "object",
+						"properties": {
+							"property": {
+								"type": "string"
+							},
+							"direction": {
+								"type": "string",
+								"enum": [
+									"ascending",
+									"descending"
+								]
+							}
+						},
+						"required": [
+							"property",
+							"direction"
+						],
+						"additionalProperties": true
+					},
+					"paragraphBlockRequest": {
+						"type": "object",
+						"properties": {
+							"paragraph": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"paragraph"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"bulletedListItemBlockRequest": {
+						"type": "object",
+						"properties": {
+							"bulleted_list_item": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"bulleted_list_item"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"blockObjectRequest": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/paragraphBlockRequest"
+							},
+							{
+								"$ref": "#/$defs/bulletedListItemBlockRequest"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"properties": {
+					"start_cursor": {
+						"type": "string",
+						"description": "If supplied, this endpoint will return a page of results starting after the cursor provided. If not supplied, this endpoint will return the first page of results."
+					},
+					"page_size": {
+						"type": "integer",
+						"default": 100,
+						"description": "The number of items from the full list desired in the response. Maximum: 100"
+					}
+				},
+				"required": []
+			},
+			"annotations": {
+				"title": "Get Users",
+				"readOnlyHint": true
+			}
+		},
+		{
+			"name": "API-get-self",
+			"description": "Notion | Retrieve your token's bot user\nError Responses:\n400: Bad request",
+			"inputSchema": {
+				"$defs": {
+					"richTextRequest": {
+						"type": "object",
+						"properties": {
+							"text": {
+								"type": "object",
+								"properties": {
+									"content": {
+										"type": "string"
+									},
+									"link": {
+										"type": [
+											"object",
+											"null"
+										]
+									}
+								},
+								"required": [
+									"content"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"text"
+								]
+							}
+						},
+						"required": [
+							"text"
+						],
+						"additionalProperties": false
+					},
+					"pageIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"page_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"page_id"
+						],
+						"additionalProperties": true
+					},
+					"dataSourceIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"const": "database_id"
+							},
+							"database_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"database_id"
+						],
+						"additionalProperties": true
+					},
+					"parentRequest": {
+						"oneOf": [
+							{
+								"$ref": "#/$defs/pageIdParentRequest"
+							},
+							{
+								"$ref": "#/$defs/dataSourceIdParentRequest"
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"movePageParentRequest": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "page_id"
+									},
+									"page_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"page_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "database_id"
+									},
+									"database_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"database_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"sortObject": {
+						"type": "object",
+						"properties": {
+							"property": {
+								"type": "string"
+							},
+							"direction": {
+								"type": "string",
+								"enum": [
+									"ascending",
+									"descending"
+								]
+							}
+						},
+						"required": [
+							"property",
+							"direction"
+						],
+						"additionalProperties": true
+					},
+					"paragraphBlockRequest": {
+						"type": "object",
+						"properties": {
+							"paragraph": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"paragraph"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"bulletedListItemBlockRequest": {
+						"type": "object",
+						"properties": {
+							"bulleted_list_item": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"bulleted_list_item"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"blockObjectRequest": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/paragraphBlockRequest"
+							},
+							{
+								"$ref": "#/$defs/bulletedListItemBlockRequest"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"properties": {},
+				"required": []
+			},
+			"annotations": {
+				"title": "Get Self",
+				"readOnlyHint": true
+			}
+		},
+		{
+			"name": "API-post-search",
+			"description": "Notion | Search by title\nError Responses:\n400: Bad request",
+			"inputSchema": {
+				"$defs": {
+					"richTextRequest": {
+						"type": "object",
+						"properties": {
+							"text": {
+								"type": "object",
+								"properties": {
+									"content": {
+										"type": "string"
+									},
+									"link": {
+										"type": [
+											"object",
+											"null"
+										]
+									}
+								},
+								"required": [
+									"content"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"text"
+								]
+							}
+						},
+						"required": [
+							"text"
+						],
+						"additionalProperties": false
+					},
+					"pageIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"page_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"page_id"
+						],
+						"additionalProperties": true
+					},
+					"dataSourceIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"const": "database_id"
+							},
+							"database_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"database_id"
+						],
+						"additionalProperties": true
+					},
+					"parentRequest": {
+						"oneOf": [
+							{
+								"$ref": "#/$defs/pageIdParentRequest"
+							},
+							{
+								"$ref": "#/$defs/dataSourceIdParentRequest"
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"movePageParentRequest": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "page_id"
+									},
+									"page_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"page_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "database_id"
+									},
+									"database_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"database_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"sortObject": {
+						"type": "object",
+						"properties": {
+							"property": {
+								"type": "string"
+							},
+							"direction": {
+								"type": "string",
+								"enum": [
+									"ascending",
+									"descending"
+								]
+							}
+						},
+						"required": [
+							"property",
+							"direction"
+						],
+						"additionalProperties": true
+					},
+					"paragraphBlockRequest": {
+						"type": "object",
+						"properties": {
+							"paragraph": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"paragraph"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"bulletedListItemBlockRequest": {
+						"type": "object",
+						"properties": {
+							"bulleted_list_item": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"bulleted_list_item"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"blockObjectRequest": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/paragraphBlockRequest"
+							},
+							{
+								"$ref": "#/$defs/bulletedListItemBlockRequest"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"properties": {
+					"query": {
+						"type": "string",
+						"description": "The text that the API compares page and database titles against."
+					},
+					"sort": {
+						"anyOf": [
+							{
+								"type": "object",
+								"description": "A set of criteria, `direction` and `timestamp` keys, that orders the results. The **only** supported timestamp value is `\"last_edited_time\"`. Supported `direction` values are `\"ascending\"` and `\"descending\"`. If `sort` is not provided, then the most recently edited results are returned first.",
+								"properties": {
+									"direction": {
+										"type": "string",
+										"description": "The direction to sort. Possible values include `ascending` and `descending`."
+									},
+									"timestamp": {
+										"type": "string",
+										"description": "The name of the timestamp to sort against. Possible values include `last_edited_time`."
+									}
+								},
+								"additionalProperties": true
+							},
+							{
+								"type": "string"
+							}
+						]
+					},
+					"filter": {
+						"anyOf": [
+							{
+								"type": "object",
+								"description": "A set of criteria, `value` and `property` keys, that limits the results to either only pages or only data sources. Possible `value` values are `\"page\"` or `\"data_source\"`. The only supported `property` value is `\"object\"`.",
+								"properties": {
+									"value": {
+										"type": "string",
+										"description": "The value of the property to filter the results by.  Possible values for object type include `page` or `data_source`.  **Limitation**: Currently the only filter allowed is `object` which will filter by type of object (either `page` or `data_source`)",
+										"enum": [
+											"page",
+											"data_source"
+										]
+									},
+									"property": {
+										"type": "string",
+										"description": "The name of the property to filter by. Currently the only property you can filter by is the object type.  Possible values include `object`.   Limitation: Currently the only filter allowed is `object` which will filter by type of object (either `page` or `data_source`)"
+									}
+								},
+								"additionalProperties": true
+							},
+							{
+								"type": "string"
+							}
+						]
+					},
+					"start_cursor": {
+						"type": "string",
+						"description": "A `cursor` value returned in a previous response that If supplied, limits the response to results starting after the `cursor`. If not supplied, then the first page of results is returned. Refer to [pagination](https://developers.notion.com/reference/intro#pagination) for more details."
+					},
+					"page_size": {
+						"type": "integer",
+						"format": "int32",
+						"description": "The number of items from the full list to include in the response. Maximum: `100`.",
+						"default": 100
+					}
+				},
+				"required": []
+			},
+			"annotations": {
+				"title": "Post Search",
+				"destructiveHint": true
+			}
+		},
+		{
+			"name": "API-get-block-children",
+			"description": "Notion | Retrieve block children\nError Responses:\n400: Bad request",
+			"inputSchema": {
+				"$defs": {
+					"richTextRequest": {
+						"type": "object",
+						"properties": {
+							"text": {
+								"type": "object",
+								"properties": {
+									"content": {
+										"type": "string"
+									},
+									"link": {
+										"type": [
+											"object",
+											"null"
+										]
+									}
+								},
+								"required": [
+									"content"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"text"
+								]
+							}
+						},
+						"required": [
+							"text"
+						],
+						"additionalProperties": false
+					},
+					"pageIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"page_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"page_id"
+						],
+						"additionalProperties": true
+					},
+					"dataSourceIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"const": "database_id"
+							},
+							"database_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"database_id"
+						],
+						"additionalProperties": true
+					},
+					"parentRequest": {
+						"oneOf": [
+							{
+								"$ref": "#/$defs/pageIdParentRequest"
+							},
+							{
+								"$ref": "#/$defs/dataSourceIdParentRequest"
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"movePageParentRequest": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "page_id"
+									},
+									"page_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"page_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "database_id"
+									},
+									"database_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"database_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"sortObject": {
+						"type": "object",
+						"properties": {
+							"property": {
+								"type": "string"
+							},
+							"direction": {
+								"type": "string",
+								"enum": [
+									"ascending",
+									"descending"
+								]
+							}
+						},
+						"required": [
+							"property",
+							"direction"
+						],
+						"additionalProperties": true
+					},
+					"paragraphBlockRequest": {
+						"type": "object",
+						"properties": {
+							"paragraph": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"paragraph"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"bulletedListItemBlockRequest": {
+						"type": "object",
+						"properties": {
+							"bulleted_list_item": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"bulleted_list_item"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"blockObjectRequest": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/paragraphBlockRequest"
+							},
+							{
+								"$ref": "#/$defs/bulletedListItemBlockRequest"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"properties": {
+					"block_id": {
+						"type": "string",
+						"description": "Identifier for a [block](ref:block)"
+					},
+					"start_cursor": {
+						"type": "string",
+						"description": "If supplied, this endpoint will return a page of results starting after the cursor provided. If not supplied, this endpoint will return the first page of results."
+					},
+					"page_size": {
+						"type": "integer",
+						"format": "int32",
+						"default": 100,
+						"description": "The number of items from the full list desired in the response. Maximum: 100"
+					}
+				},
+				"required": [
+					"block_id"
+				]
+			},
+			"annotations": {
+				"title": "Get Block Children",
+				"readOnlyHint": true
+			}
+		},
+		{
+			"name": "API-patch-block-children",
+			"description": "Notion | Append block children\nError Responses:\n400: Bad request",
+			"inputSchema": {
+				"$defs": {
+					"richTextRequest": {
+						"type": "object",
+						"properties": {
+							"text": {
+								"type": "object",
+								"properties": {
+									"content": {
+										"type": "string"
+									},
+									"link": {
+										"type": [
+											"object",
+											"null"
+										]
+									}
+								},
+								"required": [
+									"content"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"text"
+								]
+							}
+						},
+						"required": [
+							"text"
+						],
+						"additionalProperties": false
+					},
+					"pageIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"page_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"page_id"
+						],
+						"additionalProperties": true
+					},
+					"dataSourceIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"const": "database_id"
+							},
+							"database_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"database_id"
+						],
+						"additionalProperties": true
+					},
+					"parentRequest": {
+						"oneOf": [
+							{
+								"$ref": "#/$defs/pageIdParentRequest"
+							},
+							{
+								"$ref": "#/$defs/dataSourceIdParentRequest"
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"movePageParentRequest": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "page_id"
+									},
+									"page_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"page_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "database_id"
+									},
+									"database_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"database_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"sortObject": {
+						"type": "object",
+						"properties": {
+							"property": {
+								"type": "string"
+							},
+							"direction": {
+								"type": "string",
+								"enum": [
+									"ascending",
+									"descending"
+								]
+							}
+						},
+						"required": [
+							"property",
+							"direction"
+						],
+						"additionalProperties": true
+					},
+					"paragraphBlockRequest": {
+						"type": "object",
+						"properties": {
+							"paragraph": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"paragraph"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"bulletedListItemBlockRequest": {
+						"type": "object",
+						"properties": {
+							"bulleted_list_item": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"bulleted_list_item"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"blockObjectRequest": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/paragraphBlockRequest"
+							},
+							{
+								"$ref": "#/$defs/bulletedListItemBlockRequest"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"properties": {
+					"block_id": {
+						"type": "string",
+						"description": "Identifier for a [block](ref:block). Also accepts a [page](ref:page) ID."
+					},
+					"children": {
+						"type": "array",
+						"description": "Child content to append to a container block as an array of [block objects](ref:block)",
+						"items": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/blockObjectRequest"
+								},
+								{
+									"type": "string"
+								},
+								{
+									"type": "object",
+									"additionalProperties": true
+								}
+							]
+						}
+					},
+					"after": {
+						"type": "string",
+						"description": "The ID of the existing block that the new block should be appended after."
+					}
+				},
+				"required": [
+					"block_id",
+					"children"
+				]
+			},
+			"annotations": {
+				"title": "Patch Block Children",
+				"destructiveHint": true
+			}
+		},
+		{
+			"name": "API-retrieve-a-block",
+			"description": "Notion | Retrieve a block\nError Responses:\n400: Bad request",
+			"inputSchema": {
+				"$defs": {
+					"richTextRequest": {
+						"type": "object",
+						"properties": {
+							"text": {
+								"type": "object",
+								"properties": {
+									"content": {
+										"type": "string"
+									},
+									"link": {
+										"type": [
+											"object",
+											"null"
+										]
+									}
+								},
+								"required": [
+									"content"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"text"
+								]
+							}
+						},
+						"required": [
+							"text"
+						],
+						"additionalProperties": false
+					},
+					"pageIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"page_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"page_id"
+						],
+						"additionalProperties": true
+					},
+					"dataSourceIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"const": "database_id"
+							},
+							"database_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"database_id"
+						],
+						"additionalProperties": true
+					},
+					"parentRequest": {
+						"oneOf": [
+							{
+								"$ref": "#/$defs/pageIdParentRequest"
+							},
+							{
+								"$ref": "#/$defs/dataSourceIdParentRequest"
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"movePageParentRequest": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "page_id"
+									},
+									"page_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"page_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "database_id"
+									},
+									"database_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"database_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"sortObject": {
+						"type": "object",
+						"properties": {
+							"property": {
+								"type": "string"
+							},
+							"direction": {
+								"type": "string",
+								"enum": [
+									"ascending",
+									"descending"
+								]
+							}
+						},
+						"required": [
+							"property",
+							"direction"
+						],
+						"additionalProperties": true
+					},
+					"paragraphBlockRequest": {
+						"type": "object",
+						"properties": {
+							"paragraph": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"paragraph"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"bulletedListItemBlockRequest": {
+						"type": "object",
+						"properties": {
+							"bulleted_list_item": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"bulleted_list_item"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"blockObjectRequest": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/paragraphBlockRequest"
+							},
+							{
+								"$ref": "#/$defs/bulletedListItemBlockRequest"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"properties": {
+					"block_id": {
+						"type": "string",
+						"description": "Identifier for a Notion block"
+					}
+				},
+				"required": [
+					"block_id"
+				]
+			},
+			"annotations": {
+				"title": "Retrieve A Block",
+				"readOnlyHint": true
+			}
+		},
+		{
+			"name": "API-update-a-block",
+			"description": "Notion | Update a block\nError Responses:\n400: Bad request",
+			"inputSchema": {
+				"$defs": {
+					"richTextRequest": {
+						"type": "object",
+						"properties": {
+							"text": {
+								"type": "object",
+								"properties": {
+									"content": {
+										"type": "string"
+									},
+									"link": {
+										"type": [
+											"object",
+											"null"
+										]
+									}
+								},
+								"required": [
+									"content"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"text"
+								]
+							}
+						},
+						"required": [
+							"text"
+						],
+						"additionalProperties": false
+					},
+					"pageIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"page_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"page_id"
+						],
+						"additionalProperties": true
+					},
+					"dataSourceIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"const": "database_id"
+							},
+							"database_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"database_id"
+						],
+						"additionalProperties": true
+					},
+					"parentRequest": {
+						"oneOf": [
+							{
+								"$ref": "#/$defs/pageIdParentRequest"
+							},
+							{
+								"$ref": "#/$defs/dataSourceIdParentRequest"
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"movePageParentRequest": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "page_id"
+									},
+									"page_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"page_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "database_id"
+									},
+									"database_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"database_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"sortObject": {
+						"type": "object",
+						"properties": {
+							"property": {
+								"type": "string"
+							},
+							"direction": {
+								"type": "string",
+								"enum": [
+									"ascending",
+									"descending"
+								]
+							}
+						},
+						"required": [
+							"property",
+							"direction"
+						],
+						"additionalProperties": true
+					},
+					"paragraphBlockRequest": {
+						"type": "object",
+						"properties": {
+							"paragraph": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"paragraph"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"bulletedListItemBlockRequest": {
+						"type": "object",
+						"properties": {
+							"bulleted_list_item": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"bulleted_list_item"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"blockObjectRequest": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/paragraphBlockRequest"
+							},
+							{
+								"$ref": "#/$defs/bulletedListItemBlockRequest"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"properties": {
+					"block_id": {
+						"type": "string",
+						"description": "Identifier for a Notion block"
+					},
+					"type": {
+						"anyOf": [
+							{
+								"type": "object",
+								"description": "The [block object `type`](ref:block#block-object-keys) value with the properties to be updated. Currently only `text` (for supported block types) and `checked` (for `to_do` blocks) fields can be updated.",
+								"properties": {},
+								"additionalProperties": true
+							},
+							{
+								"type": "string"
+							}
+						]
+					},
+					"archived": {
+						"type": "boolean",
+						"description": "Set to true to archive (delete) a block. Set to false to un-archive (restore) a block.",
+						"default": true
+					}
+				},
+				"required": [
+					"block_id"
+				]
+			},
+			"annotations": {
+				"title": "Update A Block",
+				"destructiveHint": true
+			}
+		},
+		{
+			"name": "API-delete-a-block",
+			"description": "Notion | Delete a block\nError Responses:\n400: Bad request",
+			"inputSchema": {
+				"$defs": {
+					"richTextRequest": {
+						"type": "object",
+						"properties": {
+							"text": {
+								"type": "object",
+								"properties": {
+									"content": {
+										"type": "string"
+									},
+									"link": {
+										"type": [
+											"object",
+											"null"
+										]
+									}
+								},
+								"required": [
+									"content"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"text"
+								]
+							}
+						},
+						"required": [
+							"text"
+						],
+						"additionalProperties": false
+					},
+					"pageIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"page_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"page_id"
+						],
+						"additionalProperties": true
+					},
+					"dataSourceIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"const": "database_id"
+							},
+							"database_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"database_id"
+						],
+						"additionalProperties": true
+					},
+					"parentRequest": {
+						"oneOf": [
+							{
+								"$ref": "#/$defs/pageIdParentRequest"
+							},
+							{
+								"$ref": "#/$defs/dataSourceIdParentRequest"
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"movePageParentRequest": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "page_id"
+									},
+									"page_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"page_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "database_id"
+									},
+									"database_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"database_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"sortObject": {
+						"type": "object",
+						"properties": {
+							"property": {
+								"type": "string"
+							},
+							"direction": {
+								"type": "string",
+								"enum": [
+									"ascending",
+									"descending"
+								]
+							}
+						},
+						"required": [
+							"property",
+							"direction"
+						],
+						"additionalProperties": true
+					},
+					"paragraphBlockRequest": {
+						"type": "object",
+						"properties": {
+							"paragraph": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"paragraph"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"bulletedListItemBlockRequest": {
+						"type": "object",
+						"properties": {
+							"bulleted_list_item": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"bulleted_list_item"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"blockObjectRequest": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/paragraphBlockRequest"
+							},
+							{
+								"$ref": "#/$defs/bulletedListItemBlockRequest"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"properties": {
+					"block_id": {
+						"type": "string",
+						"description": "Identifier for a Notion block"
+					}
+				},
+				"required": [
+					"block_id"
+				]
+			},
+			"annotations": {
+				"title": "Delete A Block",
+				"destructiveHint": true
+			}
+		},
+		{
+			"name": "API-retrieve-a-page",
+			"description": "Notion | Retrieve a page\nError Responses:\n400: Bad request",
+			"inputSchema": {
+				"$defs": {
+					"richTextRequest": {
+						"type": "object",
+						"properties": {
+							"text": {
+								"type": "object",
+								"properties": {
+									"content": {
+										"type": "string"
+									},
+									"link": {
+										"type": [
+											"object",
+											"null"
+										]
+									}
+								},
+								"required": [
+									"content"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"text"
+								]
+							}
+						},
+						"required": [
+							"text"
+						],
+						"additionalProperties": false
+					},
+					"pageIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"page_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"page_id"
+						],
+						"additionalProperties": true
+					},
+					"dataSourceIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"const": "database_id"
+							},
+							"database_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"database_id"
+						],
+						"additionalProperties": true
+					},
+					"parentRequest": {
+						"oneOf": [
+							{
+								"$ref": "#/$defs/pageIdParentRequest"
+							},
+							{
+								"$ref": "#/$defs/dataSourceIdParentRequest"
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"movePageParentRequest": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "page_id"
+									},
+									"page_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"page_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "database_id"
+									},
+									"database_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"database_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"sortObject": {
+						"type": "object",
+						"properties": {
+							"property": {
+								"type": "string"
+							},
+							"direction": {
+								"type": "string",
+								"enum": [
+									"ascending",
+									"descending"
+								]
+							}
+						},
+						"required": [
+							"property",
+							"direction"
+						],
+						"additionalProperties": true
+					},
+					"paragraphBlockRequest": {
+						"type": "object",
+						"properties": {
+							"paragraph": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"paragraph"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"bulletedListItemBlockRequest": {
+						"type": "object",
+						"properties": {
+							"bulleted_list_item": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"bulleted_list_item"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"blockObjectRequest": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/paragraphBlockRequest"
+							},
+							{
+								"$ref": "#/$defs/bulletedListItemBlockRequest"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"properties": {
+					"page_id": {
+						"type": "string",
+						"description": "Identifier for a Notion page"
+					},
+					"filter_properties": {
+						"type": "string",
+						"description": "A list of page property value IDs associated with the page. Use this param to limit the response to a specific page property value or values. To retrieve multiple properties, specify each page property ID. For example: `?filter_properties=iAk8&filter_properties=b7dh`."
+					}
+				},
+				"required": [
+					"page_id"
+				]
+			},
+			"annotations": {
+				"title": "Retrieve A Page",
+				"readOnlyHint": true
+			}
+		},
+		{
+			"name": "API-patch-page",
+			"description": "Notion | Update page properties\nError Responses:\n400: Bad request",
+			"inputSchema": {
+				"$defs": {
+					"richTextRequest": {
+						"type": "object",
+						"properties": {
+							"text": {
+								"type": "object",
+								"properties": {
+									"content": {
+										"type": "string"
+									},
+									"link": {
+										"type": [
+											"object",
+											"null"
+										]
+									}
+								},
+								"required": [
+									"content"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"text"
+								]
+							}
+						},
+						"required": [
+							"text"
+						],
+						"additionalProperties": false
+					},
+					"pageIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"page_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"page_id"
+						],
+						"additionalProperties": true
+					},
+					"dataSourceIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"const": "database_id"
+							},
+							"database_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"database_id"
+						],
+						"additionalProperties": true
+					},
+					"parentRequest": {
+						"oneOf": [
+							{
+								"$ref": "#/$defs/pageIdParentRequest"
+							},
+							{
+								"$ref": "#/$defs/dataSourceIdParentRequest"
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"movePageParentRequest": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "page_id"
+									},
+									"page_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"page_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "database_id"
+									},
+									"database_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"database_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"sortObject": {
+						"type": "object",
+						"properties": {
+							"property": {
+								"type": "string"
+							},
+							"direction": {
+								"type": "string",
+								"enum": [
+									"ascending",
+									"descending"
+								]
+							}
+						},
+						"required": [
+							"property",
+							"direction"
+						],
+						"additionalProperties": true
+					},
+					"paragraphBlockRequest": {
+						"type": "object",
+						"properties": {
+							"paragraph": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"paragraph"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"bulletedListItemBlockRequest": {
+						"type": "object",
+						"properties": {
+							"bulleted_list_item": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"bulleted_list_item"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"blockObjectRequest": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/paragraphBlockRequest"
+							},
+							{
+								"$ref": "#/$defs/bulletedListItemBlockRequest"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"properties": {
+					"page_id": {
+						"type": "string",
+						"description": "The identifier for the Notion page to be updated."
+					},
+					"properties": {
+						"anyOf": [
+							{
+								"type": "object",
+								"description": "The property values to update for the page. The keys are the names or IDs of the property and the values are property values. If a page property ID is not included, then it is not changed.",
+								"additionalProperties": true
+							},
+							{
+								"type": "string"
+							}
+						]
+					},
+					"in_trash": {
+						"type": "boolean",
+						"description": "Set to true to delete a block. Set to false to restore a block.",
+						"default": false
+					},
+					"archived": {
+						"type": "boolean"
+					},
+					"icon": {
+						"anyOf": [
+							{
+								"type": "object",
+								"description": "A page icon for the page. Supported types are [external file object](https://developers.notion.com/reference/file-object) or [emoji object](https://developers.notion.com/reference/emoji-object).",
+								"properties": {
+									"emoji": {
+										"type": "string"
+									}
+								},
+								"required": [
+									"emoji"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "string"
+							}
+						]
+					},
+					"cover": {
+						"anyOf": [
+							{
+								"type": "object",
+								"description": "A cover image for the page. Only [external file objects](https://developers.notion.com/reference/file-object) are supported.",
+								"properties": {
+									"external": {
+										"type": "object",
+										"properties": {
+											"url": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"url"
+										],
+										"additionalProperties": false
+									},
+									"type": {
+										"type": "string",
+										"enum": [
+											"external"
+										]
+									}
+								},
+								"required": [
+									"external"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "string"
+							}
+						]
+					}
+				},
+				"required": [
+					"page_id"
+				]
+			},
+			"annotations": {
+				"title": "Patch Page",
+				"destructiveHint": true
+			}
+		},
+		{
+			"name": "API-post-page",
+			"description": "Notion | Create a page\nError Responses:\n400: Bad request",
+			"inputSchema": {
+				"$defs": {
+					"richTextRequest": {
+						"type": "object",
+						"properties": {
+							"text": {
+								"type": "object",
+								"properties": {
+									"content": {
+										"type": "string"
+									},
+									"link": {
+										"type": [
+											"object",
+											"null"
+										]
+									}
+								},
+								"required": [
+									"content"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"text"
+								]
+							}
+						},
+						"required": [
+							"text"
+						],
+						"additionalProperties": false
+					},
+					"pageIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"page_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"page_id"
+						],
+						"additionalProperties": true
+					},
+					"dataSourceIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"const": "database_id"
+							},
+							"database_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"database_id"
+						],
+						"additionalProperties": true
+					},
+					"parentRequest": {
+						"oneOf": [
+							{
+								"$ref": "#/$defs/pageIdParentRequest"
+							},
+							{
+								"$ref": "#/$defs/dataSourceIdParentRequest"
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"movePageParentRequest": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "page_id"
+									},
+									"page_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"page_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "database_id"
+									},
+									"database_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"database_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"sortObject": {
+						"type": "object",
+						"properties": {
+							"property": {
+								"type": "string"
+							},
+							"direction": {
+								"type": "string",
+								"enum": [
+									"ascending",
+									"descending"
+								]
+							}
+						},
+						"required": [
+							"property",
+							"direction"
+						],
+						"additionalProperties": true
+					},
+					"paragraphBlockRequest": {
+						"type": "object",
+						"properties": {
+							"paragraph": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"paragraph"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"bulletedListItemBlockRequest": {
+						"type": "object",
+						"properties": {
+							"bulleted_list_item": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"bulleted_list_item"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"blockObjectRequest": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/paragraphBlockRequest"
+							},
+							{
+								"$ref": "#/$defs/bulletedListItemBlockRequest"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"properties": {
+					"parent": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/parentRequest"
+							},
+							{
+								"type": "string"
+							}
+						]
+					},
+					"properties": {
+						"anyOf": [
+							{
+								"type": "object",
+								"description": "The property values for the new page. The keys are the names or IDs of the property and the values are property values.",
+								"additionalProperties": true
+							},
+							{
+								"type": "string"
+							}
+						]
+					},
+					"children": {
+						"type": "array",
+						"description": "The content to be rendered on the new page, represented as an array of [block objects](https://developers.notion.com/reference/block).",
+						"items": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "string"
+								},
+								{
+									"type": "object",
+									"additionalProperties": true
+								}
+							]
+						}
+					},
+					"icon": {
+						"type": "string",
+						"format": "json",
+						"description": "The icon of the new page. Either an [emoji object](https://developers.notion.com/reference/emoji-object) or an [external file object](https://developers.notion.com/reference/file-object).."
+					},
+					"cover": {
+						"type": "string",
+						"format": "json",
+						"description": "The cover image of the new page, represented as a [file object](https://developers.notion.com/reference/file-object)."
+					}
+				},
+				"required": [
+					"parent",
+					"properties"
+				]
+			},
+			"annotations": {
+				"title": "Post Page",
+				"destructiveHint": true
+			}
+		},
+		{
+			"name": "API-retrieve-a-page-property",
+			"description": "Notion | Retrieve a page property item\nError Responses:\n400: Bad request",
+			"inputSchema": {
+				"$defs": {
+					"richTextRequest": {
+						"type": "object",
+						"properties": {
+							"text": {
+								"type": "object",
+								"properties": {
+									"content": {
+										"type": "string"
+									},
+									"link": {
+										"type": [
+											"object",
+											"null"
+										]
+									}
+								},
+								"required": [
+									"content"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"text"
+								]
+							}
+						},
+						"required": [
+							"text"
+						],
+						"additionalProperties": false
+					},
+					"pageIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"page_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"page_id"
+						],
+						"additionalProperties": true
+					},
+					"dataSourceIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"const": "database_id"
+							},
+							"database_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"database_id"
+						],
+						"additionalProperties": true
+					},
+					"parentRequest": {
+						"oneOf": [
+							{
+								"$ref": "#/$defs/pageIdParentRequest"
+							},
+							{
+								"$ref": "#/$defs/dataSourceIdParentRequest"
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"movePageParentRequest": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "page_id"
+									},
+									"page_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"page_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "database_id"
+									},
+									"database_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"database_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"sortObject": {
+						"type": "object",
+						"properties": {
+							"property": {
+								"type": "string"
+							},
+							"direction": {
+								"type": "string",
+								"enum": [
+									"ascending",
+									"descending"
+								]
+							}
+						},
+						"required": [
+							"property",
+							"direction"
+						],
+						"additionalProperties": true
+					},
+					"paragraphBlockRequest": {
+						"type": "object",
+						"properties": {
+							"paragraph": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"paragraph"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"bulletedListItemBlockRequest": {
+						"type": "object",
+						"properties": {
+							"bulleted_list_item": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"bulleted_list_item"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"blockObjectRequest": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/paragraphBlockRequest"
+							},
+							{
+								"$ref": "#/$defs/bulletedListItemBlockRequest"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"properties": {
+					"page_id": {
+						"type": "string",
+						"description": "Identifier for a Notion page"
+					},
+					"property_id": {
+						"type": "string",
+						"description": "Identifier for a page [property](https://developers.notion.com/reference/page#all-property-values)"
+					},
+					"page_size": {
+						"type": "integer",
+						"format": "int32",
+						"description": "For paginated properties. The max number of property item objects on a page. The default size is 100"
+					},
+					"start_cursor": {
+						"type": "string",
+						"description": "For paginated properties."
+					}
+				},
+				"required": [
+					"page_id",
+					"property_id"
+				]
+			},
+			"annotations": {
+				"title": "Retrieve A Page Property",
+				"readOnlyHint": true
+			}
+		},
+		{
+			"name": "API-retrieve-a-comment",
+			"description": "Notion | Retrieve comments\nError Responses:\n400: Bad request",
+			"inputSchema": {
+				"$defs": {
+					"richTextRequest": {
+						"type": "object",
+						"properties": {
+							"text": {
+								"type": "object",
+								"properties": {
+									"content": {
+										"type": "string"
+									},
+									"link": {
+										"type": [
+											"object",
+											"null"
+										]
+									}
+								},
+								"required": [
+									"content"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"text"
+								]
+							}
+						},
+						"required": [
+							"text"
+						],
+						"additionalProperties": false
+					},
+					"pageIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"page_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"page_id"
+						],
+						"additionalProperties": true
+					},
+					"dataSourceIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"const": "database_id"
+							},
+							"database_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"database_id"
+						],
+						"additionalProperties": true
+					},
+					"parentRequest": {
+						"oneOf": [
+							{
+								"$ref": "#/$defs/pageIdParentRequest"
+							},
+							{
+								"$ref": "#/$defs/dataSourceIdParentRequest"
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"movePageParentRequest": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "page_id"
+									},
+									"page_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"page_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "database_id"
+									},
+									"database_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"database_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"sortObject": {
+						"type": "object",
+						"properties": {
+							"property": {
+								"type": "string"
+							},
+							"direction": {
+								"type": "string",
+								"enum": [
+									"ascending",
+									"descending"
+								]
+							}
+						},
+						"required": [
+							"property",
+							"direction"
+						],
+						"additionalProperties": true
+					},
+					"paragraphBlockRequest": {
+						"type": "object",
+						"properties": {
+							"paragraph": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"paragraph"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"bulletedListItemBlockRequest": {
+						"type": "object",
+						"properties": {
+							"bulleted_list_item": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"bulleted_list_item"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"blockObjectRequest": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/paragraphBlockRequest"
+							},
+							{
+								"$ref": "#/$defs/bulletedListItemBlockRequest"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"properties": {
+					"block_id": {
+						"type": "string",
+						"description": "Identifier for a Notion block or page"
+					},
+					"start_cursor": {
+						"type": "string",
+						"description": "If supplied, this endpoint will return a page of results starting after the cursor provided. If not supplied, this endpoint will return the first page of results."
+					},
+					"page_size": {
+						"type": "integer",
+						"format": "int32",
+						"description": "The number of items from the full list desired in the response. Maximum: 100"
+					}
+				},
+				"required": [
+					"block_id"
+				]
+			},
+			"annotations": {
+				"title": "Retrieve A Comment",
+				"readOnlyHint": true
+			}
+		},
+		{
+			"name": "API-create-a-comment",
+			"description": "Notion | Create comment\nError Responses:\n400: Bad request",
+			"inputSchema": {
+				"$defs": {
+					"richTextRequest": {
+						"type": "object",
+						"properties": {
+							"text": {
+								"type": "object",
+								"properties": {
+									"content": {
+										"type": "string"
+									},
+									"link": {
+										"type": [
+											"object",
+											"null"
+										]
+									}
+								},
+								"required": [
+									"content"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"text"
+								]
+							}
+						},
+						"required": [
+							"text"
+						],
+						"additionalProperties": false
+					},
+					"pageIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"page_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"page_id"
+						],
+						"additionalProperties": true
+					},
+					"dataSourceIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"const": "database_id"
+							},
+							"database_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"database_id"
+						],
+						"additionalProperties": true
+					},
+					"parentRequest": {
+						"oneOf": [
+							{
+								"$ref": "#/$defs/pageIdParentRequest"
+							},
+							{
+								"$ref": "#/$defs/dataSourceIdParentRequest"
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"movePageParentRequest": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "page_id"
+									},
+									"page_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"page_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "database_id"
+									},
+									"database_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"database_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"sortObject": {
+						"type": "object",
+						"properties": {
+							"property": {
+								"type": "string"
+							},
+							"direction": {
+								"type": "string",
+								"enum": [
+									"ascending",
+									"descending"
+								]
+							}
+						},
+						"required": [
+							"property",
+							"direction"
+						],
+						"additionalProperties": true
+					},
+					"paragraphBlockRequest": {
+						"type": "object",
+						"properties": {
+							"paragraph": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"paragraph"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"bulletedListItemBlockRequest": {
+						"type": "object",
+						"properties": {
+							"bulleted_list_item": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"bulleted_list_item"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"blockObjectRequest": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/paragraphBlockRequest"
+							},
+							{
+								"$ref": "#/$defs/bulletedListItemBlockRequest"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"properties": {
+					"parent": {
+						"anyOf": [
+							{
+								"type": "object",
+								"description": "The page that contains the comment",
+								"properties": {
+									"page_id": {
+										"type": "string",
+										"description": "the page ID"
+									}
+								},
+								"required": [
+									"page_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "string"
+							}
+						]
+					},
+					"rich_text": {
+						"type": "array",
+						"items": {
+							"anyOf": [
+								{
+									"type": "object",
+									"properties": {
+										"text": {
+											"type": "object",
+											"properties": {
+												"content": {
+													"type": "string",
+													"description": "The content of the comment"
+												}
+											},
+											"required": [
+												"content"
+											],
+											"additionalProperties": true
+										}
+									},
+									"required": [
+										"text"
+									],
+									"additionalProperties": true
+								},
+								{
+									"type": "string"
+								},
+								{
+									"type": "object",
+									"additionalProperties": true
+								}
+							]
+						}
+					}
+				},
+				"required": [
+					"parent",
+					"rich_text"
+				]
+			},
+			"annotations": {
+				"title": "Create A Comment",
+				"destructiveHint": true
+			}
+		},
+		{
+			"name": "API-query-data-source",
+			"description": "Notion | Query a data source\nError Responses:\n400: Bad request",
+			"inputSchema": {
+				"$defs": {
+					"richTextRequest": {
+						"type": "object",
+						"properties": {
+							"text": {
+								"type": "object",
+								"properties": {
+									"content": {
+										"type": "string"
+									},
+									"link": {
+										"type": [
+											"object",
+											"null"
+										]
+									}
+								},
+								"required": [
+									"content"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"text"
+								]
+							}
+						},
+						"required": [
+							"text"
+						],
+						"additionalProperties": false
+					},
+					"pageIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"page_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"page_id"
+						],
+						"additionalProperties": true
+					},
+					"dataSourceIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"const": "database_id"
+							},
+							"database_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"database_id"
+						],
+						"additionalProperties": true
+					},
+					"parentRequest": {
+						"oneOf": [
+							{
+								"$ref": "#/$defs/pageIdParentRequest"
+							},
+							{
+								"$ref": "#/$defs/dataSourceIdParentRequest"
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"movePageParentRequest": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "page_id"
+									},
+									"page_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"page_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "database_id"
+									},
+									"database_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"database_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"sortObject": {
+						"type": "object",
+						"properties": {
+							"property": {
+								"type": "string"
+							},
+							"direction": {
+								"type": "string",
+								"enum": [
+									"ascending",
+									"descending"
+								]
+							}
+						},
+						"required": [
+							"property",
+							"direction"
+						],
+						"additionalProperties": true
+					},
+					"paragraphBlockRequest": {
+						"type": "object",
+						"properties": {
+							"paragraph": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"paragraph"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"bulletedListItemBlockRequest": {
+						"type": "object",
+						"properties": {
+							"bulleted_list_item": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"bulleted_list_item"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"blockObjectRequest": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/paragraphBlockRequest"
+							},
+							{
+								"$ref": "#/$defs/bulletedListItemBlockRequest"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"properties": {
+					"data_source_id": {
+						"type": "string",
+						"description": "Identifier for a Notion data source (database)"
+					},
+					"filter_properties": {
+						"type": "array",
+						"items": {
+							"anyOf": [
+								{
+									"type": "string"
+								},
+								{
+									"type": "string"
+								},
+								{
+									"type": "object",
+									"additionalProperties": true
+								}
+							]
+						},
+						"description": "A list of page property value IDs to limit the response"
+					},
+					"filter": {
+						"anyOf": [
+							{
+								"type": "object",
+								"description": "Filter conditions for querying the data source",
+								"additionalProperties": true
+							},
+							{
+								"type": "string"
+							}
+						]
+					},
+					"sorts": {
+						"type": "array",
+						"items": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/sortObject"
+								},
+								{
+									"type": "string"
+								},
+								{
+									"type": "object",
+									"additionalProperties": true
+								}
+							]
+						}
+					},
+					"start_cursor": {
+						"type": "string"
+					},
+					"page_size": {
+						"type": "integer",
+						"default": 100
+					},
+					"archived": {
+						"type": "boolean"
+					},
+					"in_trash": {
+						"type": "boolean"
+					}
+				},
+				"required": [
+					"data_source_id"
+				]
+			},
+			"annotations": {
+				"title": "Query Data Source",
+				"destructiveHint": true
+			}
+		},
+		{
+			"name": "API-retrieve-a-data-source",
+			"description": "Notion | Retrieve a data source\nError Responses:\n400: Bad request",
+			"inputSchema": {
+				"$defs": {
+					"richTextRequest": {
+						"type": "object",
+						"properties": {
+							"text": {
+								"type": "object",
+								"properties": {
+									"content": {
+										"type": "string"
+									},
+									"link": {
+										"type": [
+											"object",
+											"null"
+										]
+									}
+								},
+								"required": [
+									"content"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"text"
+								]
+							}
+						},
+						"required": [
+							"text"
+						],
+						"additionalProperties": false
+					},
+					"pageIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"page_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"page_id"
+						],
+						"additionalProperties": true
+					},
+					"dataSourceIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"const": "database_id"
+							},
+							"database_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"database_id"
+						],
+						"additionalProperties": true
+					},
+					"parentRequest": {
+						"oneOf": [
+							{
+								"$ref": "#/$defs/pageIdParentRequest"
+							},
+							{
+								"$ref": "#/$defs/dataSourceIdParentRequest"
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"movePageParentRequest": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "page_id"
+									},
+									"page_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"page_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "database_id"
+									},
+									"database_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"database_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"sortObject": {
+						"type": "object",
+						"properties": {
+							"property": {
+								"type": "string"
+							},
+							"direction": {
+								"type": "string",
+								"enum": [
+									"ascending",
+									"descending"
+								]
+							}
+						},
+						"required": [
+							"property",
+							"direction"
+						],
+						"additionalProperties": true
+					},
+					"paragraphBlockRequest": {
+						"type": "object",
+						"properties": {
+							"paragraph": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"paragraph"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"bulletedListItemBlockRequest": {
+						"type": "object",
+						"properties": {
+							"bulleted_list_item": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"bulleted_list_item"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"blockObjectRequest": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/paragraphBlockRequest"
+							},
+							{
+								"$ref": "#/$defs/bulletedListItemBlockRequest"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"properties": {
+					"data_source_id": {
+						"type": "string",
+						"description": "Identifier for a Notion data source"
+					}
+				},
+				"required": [
+					"data_source_id"
+				]
+			},
+			"annotations": {
+				"title": "Retrieve A Data Source",
+				"readOnlyHint": true
+			}
+		},
+		{
+			"name": "API-update-a-data-source",
+			"description": "Notion | Update a data source\nError Responses:\n400: Bad request",
+			"inputSchema": {
+				"$defs": {
+					"richTextRequest": {
+						"type": "object",
+						"properties": {
+							"text": {
+								"type": "object",
+								"properties": {
+									"content": {
+										"type": "string"
+									},
+									"link": {
+										"type": [
+											"object",
+											"null"
+										]
+									}
+								},
+								"required": [
+									"content"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"text"
+								]
+							}
+						},
+						"required": [
+							"text"
+						],
+						"additionalProperties": false
+					},
+					"pageIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"page_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"page_id"
+						],
+						"additionalProperties": true
+					},
+					"dataSourceIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"const": "database_id"
+							},
+							"database_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"database_id"
+						],
+						"additionalProperties": true
+					},
+					"parentRequest": {
+						"oneOf": [
+							{
+								"$ref": "#/$defs/pageIdParentRequest"
+							},
+							{
+								"$ref": "#/$defs/dataSourceIdParentRequest"
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"movePageParentRequest": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "page_id"
+									},
+									"page_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"page_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "database_id"
+									},
+									"database_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"database_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"sortObject": {
+						"type": "object",
+						"properties": {
+							"property": {
+								"type": "string"
+							},
+							"direction": {
+								"type": "string",
+								"enum": [
+									"ascending",
+									"descending"
+								]
+							}
+						},
+						"required": [
+							"property",
+							"direction"
+						],
+						"additionalProperties": true
+					},
+					"paragraphBlockRequest": {
+						"type": "object",
+						"properties": {
+							"paragraph": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"paragraph"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"bulletedListItemBlockRequest": {
+						"type": "object",
+						"properties": {
+							"bulleted_list_item": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"bulleted_list_item"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"blockObjectRequest": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/paragraphBlockRequest"
+							},
+							{
+								"$ref": "#/$defs/bulletedListItemBlockRequest"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"properties": {
+					"data_source_id": {
+						"type": "string",
+						"description": "Identifier for a Notion data source"
+					},
+					"title": {
+						"type": "array",
+						"items": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/richTextRequest"
+								},
+								{
+									"type": "string"
+								},
+								{
+									"type": "object",
+									"additionalProperties": true
+								}
+							]
+						}
+					},
+					"description": {
+						"type": "array",
+						"items": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/richTextRequest"
+								},
+								{
+									"type": "string"
+								},
+								{
+									"type": "object",
+									"additionalProperties": true
+								}
+							]
+						}
+					},
+					"properties": {
+						"anyOf": [
+							{
+								"type": "object",
+								"description": "Property schema updates",
+								"additionalProperties": true
+							},
+							{
+								"type": "string"
+							}
+						]
+					}
+				},
+				"required": [
+					"data_source_id"
+				]
+			},
+			"annotations": {
+				"title": "Update A Data Source",
+				"destructiveHint": true
+			}
+		},
+		{
+			"name": "API-create-a-data-source",
+			"description": "Notion | Create a data source\nError Responses:\n400: Bad request",
+			"inputSchema": {
+				"$defs": {
+					"richTextRequest": {
+						"type": "object",
+						"properties": {
+							"text": {
+								"type": "object",
+								"properties": {
+									"content": {
+										"type": "string"
+									},
+									"link": {
+										"type": [
+											"object",
+											"null"
+										]
+									}
+								},
+								"required": [
+									"content"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"text"
+								]
+							}
+						},
+						"required": [
+							"text"
+						],
+						"additionalProperties": false
+					},
+					"pageIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"page_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"page_id"
+						],
+						"additionalProperties": true
+					},
+					"dataSourceIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"const": "database_id"
+							},
+							"database_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"database_id"
+						],
+						"additionalProperties": true
+					},
+					"parentRequest": {
+						"oneOf": [
+							{
+								"$ref": "#/$defs/pageIdParentRequest"
+							},
+							{
+								"$ref": "#/$defs/dataSourceIdParentRequest"
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"movePageParentRequest": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "page_id"
+									},
+									"page_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"page_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "database_id"
+									},
+									"database_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"database_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"sortObject": {
+						"type": "object",
+						"properties": {
+							"property": {
+								"type": "string"
+							},
+							"direction": {
+								"type": "string",
+								"enum": [
+									"ascending",
+									"descending"
+								]
+							}
+						},
+						"required": [
+							"property",
+							"direction"
+						],
+						"additionalProperties": true
+					},
+					"paragraphBlockRequest": {
+						"type": "object",
+						"properties": {
+							"paragraph": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"paragraph"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"bulletedListItemBlockRequest": {
+						"type": "object",
+						"properties": {
+							"bulleted_list_item": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"bulleted_list_item"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"blockObjectRequest": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/paragraphBlockRequest"
+							},
+							{
+								"$ref": "#/$defs/bulletedListItemBlockRequest"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"properties": {
+					"parent": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/pageIdParentRequest"
+							},
+							{
+								"type": "string"
+							}
+						]
+					},
+					"properties": {
+						"anyOf": [
+							{
+								"type": "object",
+								"description": "Property schema of data source",
+								"additionalProperties": true
+							},
+							{
+								"type": "string"
+							}
+						]
+					},
+					"title": {
+						"type": "array",
+						"items": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/richTextRequest"
+								},
+								{
+									"type": "string"
+								},
+								{
+									"type": "object",
+									"additionalProperties": true
+								}
+							]
+						}
+					}
+				},
+				"required": [
+					"parent",
+					"properties"
+				]
+			},
+			"annotations": {
+				"title": "Create A Data Source",
+				"destructiveHint": true
+			}
+		},
+		{
+			"name": "API-list-data-source-templates",
+			"description": "Notion | List templates in a data source\nError Responses:\n400: Bad request",
+			"inputSchema": {
+				"$defs": {
+					"richTextRequest": {
+						"type": "object",
+						"properties": {
+							"text": {
+								"type": "object",
+								"properties": {
+									"content": {
+										"type": "string"
+									},
+									"link": {
+										"type": [
+											"object",
+											"null"
+										]
+									}
+								},
+								"required": [
+									"content"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"text"
+								]
+							}
+						},
+						"required": [
+							"text"
+						],
+						"additionalProperties": false
+					},
+					"pageIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"page_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"page_id"
+						],
+						"additionalProperties": true
+					},
+					"dataSourceIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"const": "database_id"
+							},
+							"database_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"database_id"
+						],
+						"additionalProperties": true
+					},
+					"parentRequest": {
+						"oneOf": [
+							{
+								"$ref": "#/$defs/pageIdParentRequest"
+							},
+							{
+								"$ref": "#/$defs/dataSourceIdParentRequest"
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"movePageParentRequest": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "page_id"
+									},
+									"page_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"page_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "database_id"
+									},
+									"database_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"database_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"sortObject": {
+						"type": "object",
+						"properties": {
+							"property": {
+								"type": "string"
+							},
+							"direction": {
+								"type": "string",
+								"enum": [
+									"ascending",
+									"descending"
+								]
+							}
+						},
+						"required": [
+							"property",
+							"direction"
+						],
+						"additionalProperties": true
+					},
+					"paragraphBlockRequest": {
+						"type": "object",
+						"properties": {
+							"paragraph": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"paragraph"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"bulletedListItemBlockRequest": {
+						"type": "object",
+						"properties": {
+							"bulleted_list_item": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"bulleted_list_item"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"blockObjectRequest": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/paragraphBlockRequest"
+							},
+							{
+								"$ref": "#/$defs/bulletedListItemBlockRequest"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"properties": {
+					"data_source_id": {
+						"type": "string",
+						"description": "Identifier for a Notion data source"
+					},
+					"start_cursor": {
+						"type": "string"
+					},
+					"page_size": {
+						"type": "integer",
+						"default": 100
+					}
+				},
+				"required": [
+					"data_source_id"
+				]
+			},
+			"annotations": {
+				"title": "List Data Source Templates",
+				"readOnlyHint": true
+			}
+		},
+		{
+			"name": "API-retrieve-a-database",
+			"description": "Notion | Retrieve a database\nError Responses:\n400: Bad request",
+			"inputSchema": {
+				"$defs": {
+					"richTextRequest": {
+						"type": "object",
+						"properties": {
+							"text": {
+								"type": "object",
+								"properties": {
+									"content": {
+										"type": "string"
+									},
+									"link": {
+										"type": [
+											"object",
+											"null"
+										]
+									}
+								},
+								"required": [
+									"content"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"text"
+								]
+							}
+						},
+						"required": [
+							"text"
+						],
+						"additionalProperties": false
+					},
+					"pageIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"page_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"page_id"
+						],
+						"additionalProperties": true
+					},
+					"dataSourceIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"const": "database_id"
+							},
+							"database_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"database_id"
+						],
+						"additionalProperties": true
+					},
+					"parentRequest": {
+						"oneOf": [
+							{
+								"$ref": "#/$defs/pageIdParentRequest"
+							},
+							{
+								"$ref": "#/$defs/dataSourceIdParentRequest"
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"movePageParentRequest": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "page_id"
+									},
+									"page_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"page_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "database_id"
+									},
+									"database_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"database_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"sortObject": {
+						"type": "object",
+						"properties": {
+							"property": {
+								"type": "string"
+							},
+							"direction": {
+								"type": "string",
+								"enum": [
+									"ascending",
+									"descending"
+								]
+							}
+						},
+						"required": [
+							"property",
+							"direction"
+						],
+						"additionalProperties": true
+					},
+					"paragraphBlockRequest": {
+						"type": "object",
+						"properties": {
+							"paragraph": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"paragraph"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"bulletedListItemBlockRequest": {
+						"type": "object",
+						"properties": {
+							"bulleted_list_item": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"bulleted_list_item"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"blockObjectRequest": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/paragraphBlockRequest"
+							},
+							{
+								"$ref": "#/$defs/bulletedListItemBlockRequest"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"properties": {
+					"database_id": {
+						"type": "string",
+						"description": "Identifier for a Notion database"
+					}
+				},
+				"required": [
+					"database_id"
+				]
+			},
+			"annotations": {
+				"title": "Retrieve A Database",
+				"readOnlyHint": true
+			}
+		},
+		{
+			"name": "API-move-page",
+			"description": "Notion | Move a page\nError Responses:\n400: Bad request",
+			"inputSchema": {
+				"$defs": {
+					"richTextRequest": {
+						"type": "object",
+						"properties": {
+							"text": {
+								"type": "object",
+								"properties": {
+									"content": {
+										"type": "string"
+									},
+									"link": {
+										"type": [
+											"object",
+											"null"
+										]
+									}
+								},
+								"required": [
+									"content"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"text"
+								]
+							}
+						},
+						"required": [
+							"text"
+						],
+						"additionalProperties": false
+					},
+					"pageIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"page_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"page_id"
+						],
+						"additionalProperties": true
+					},
+					"dataSourceIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"const": "database_id"
+							},
+							"database_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"database_id"
+						],
+						"additionalProperties": true
+					},
+					"parentRequest": {
+						"oneOf": [
+							{
+								"$ref": "#/$defs/pageIdParentRequest"
+							},
+							{
+								"$ref": "#/$defs/dataSourceIdParentRequest"
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"movePageParentRequest": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "page_id"
+									},
+									"page_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"page_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "database_id"
+									},
+									"database_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"database_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"sortObject": {
+						"type": "object",
+						"properties": {
+							"property": {
+								"type": "string"
+							},
+							"direction": {
+								"type": "string",
+								"enum": [
+									"ascending",
+									"descending"
+								]
+							}
+						},
+						"required": [
+							"property",
+							"direction"
+						],
+						"additionalProperties": true
+					},
+					"paragraphBlockRequest": {
+						"type": "object",
+						"properties": {
+							"paragraph": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"paragraph"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"bulletedListItemBlockRequest": {
+						"type": "object",
+						"properties": {
+							"bulleted_list_item": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"bulleted_list_item"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"blockObjectRequest": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/paragraphBlockRequest"
+							},
+							{
+								"$ref": "#/$defs/bulletedListItemBlockRequest"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"properties": {
+					"page_id": {
+						"type": "string",
+						"format": "uuid",
+						"description": "Identifier for a Notion page"
+					},
+					"parent": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/movePageParentRequest"
+							},
+							{
+								"type": "string"
+							}
+						]
+					}
+				},
+				"required": [
+					"page_id",
+					"parent"
+				]
+			},
+			"annotations": {
+				"title": "Move Page",
+				"destructiveHint": true
+			}
+		},
+		{
+			"name": "API-retrieve-page-markdown",
+			"description": "Notion | Retrieve a page as Markdown\nError Responses:\n400: Bad request\n403: The integration lacks the read/update content capability required for this page.\n404: Page not found or not shared with the integration.\n429: Rate limited.",
+			"inputSchema": {
+				"$defs": {
+					"richTextRequest": {
+						"type": "object",
+						"properties": {
+							"text": {
+								"type": "object",
+								"properties": {
+									"content": {
+										"type": "string"
+									},
+									"link": {
+										"type": [
+											"object",
+											"null"
+										]
+									}
+								},
+								"required": [
+									"content"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"text"
+								]
+							}
+						},
+						"required": [
+							"text"
+						],
+						"additionalProperties": false
+					},
+					"pageIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"page_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"page_id"
+						],
+						"additionalProperties": true
+					},
+					"dataSourceIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"const": "database_id"
+							},
+							"database_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"database_id"
+						],
+						"additionalProperties": true
+					},
+					"parentRequest": {
+						"oneOf": [
+							{
+								"$ref": "#/$defs/pageIdParentRequest"
+							},
+							{
+								"$ref": "#/$defs/dataSourceIdParentRequest"
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"movePageParentRequest": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "page_id"
+									},
+									"page_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"page_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "database_id"
+									},
+									"database_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"database_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"sortObject": {
+						"type": "object",
+						"properties": {
+							"property": {
+								"type": "string"
+							},
+							"direction": {
+								"type": "string",
+								"enum": [
+									"ascending",
+									"descending"
+								]
+							}
+						},
+						"required": [
+							"property",
+							"direction"
+						],
+						"additionalProperties": true
+					},
+					"paragraphBlockRequest": {
+						"type": "object",
+						"properties": {
+							"paragraph": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"paragraph"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"bulletedListItemBlockRequest": {
+						"type": "object",
+						"properties": {
+							"bulleted_list_item": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"bulleted_list_item"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"blockObjectRequest": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/paragraphBlockRequest"
+							},
+							{
+								"$ref": "#/$defs/bulletedListItemBlockRequest"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"properties": {
+					"page_id": {
+						"type": "string",
+						"format": "uuid",
+						"description": "Identifier for a Notion page (or block) to read or update as markdown."
+					},
+					"include_transcript": {
+						"type": "boolean",
+						"default": false,
+						"description": "Whether to include meeting note transcripts. When false (default), a placeholder with the meeting note URL is shown instead of the full transcript."
+					}
+				},
+				"required": [
+					"page_id"
+				]
+			},
+			"annotations": {
+				"title": "Retrieve Page Markdown",
+				"readOnlyHint": true
+			}
+		},
+		{
+			"name": "API-update-page-markdown",
+			"description": "Notion | Update a page's content as Markdown\nError Responses:\n400: Bad request\n403: The integration lacks the read/update content capability required for this page.\n404: Page not found or not shared with the integration.\n409: Conflict (e.g. row limit exceeded).\n429: Rate limited.",
+			"inputSchema": {
+				"$defs": {
+					"richTextRequest": {
+						"type": "object",
+						"properties": {
+							"text": {
+								"type": "object",
+								"properties": {
+									"content": {
+										"type": "string"
+									},
+									"link": {
+										"type": [
+											"object",
+											"null"
+										]
+									}
+								},
+								"required": [
+									"content"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"text"
+								]
+							}
+						},
+						"required": [
+							"text"
+						],
+						"additionalProperties": false
+					},
+					"pageIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"page_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"page_id"
+						],
+						"additionalProperties": true
+					},
+					"dataSourceIdParentRequest": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string",
+								"const": "database_id"
+							},
+							"database_id": {
+								"type": "string",
+								"format": "uuid"
+							}
+						},
+						"required": [
+							"database_id"
+						],
+						"additionalProperties": true
+					},
+					"parentRequest": {
+						"oneOf": [
+							{
+								"$ref": "#/$defs/pageIdParentRequest"
+							},
+							{
+								"$ref": "#/$defs/dataSourceIdParentRequest"
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"movePageParentRequest": {
+						"oneOf": [
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "page_id"
+									},
+									"page_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"page_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "database_id"
+									},
+									"database_id": {
+										"type": "string",
+										"format": "uuid"
+									}
+								},
+								"required": [
+									"type",
+									"database_id"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "object",
+								"properties": {
+									"type": {
+										"const": "workspace"
+									}
+								},
+								"required": [
+									"type"
+								],
+								"additionalProperties": true
+							}
+						]
+					},
+					"sortObject": {
+						"type": "object",
+						"properties": {
+							"property": {
+								"type": "string"
+							},
+							"direction": {
+								"type": "string",
+								"enum": [
+									"ascending",
+									"descending"
+								]
+							}
+						},
+						"required": [
+							"property",
+							"direction"
+						],
+						"additionalProperties": true
+					},
+					"paragraphBlockRequest": {
+						"type": "object",
+						"properties": {
+							"paragraph": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"paragraph"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"bulletedListItemBlockRequest": {
+						"type": "object",
+						"properties": {
+							"bulleted_list_item": {
+								"type": "object",
+								"properties": {
+									"rich_text": {
+										"type": "array",
+										"items": {
+											"$ref": "#/$defs/richTextRequest"
+										}
+									}
+								},
+								"required": [
+									"rich_text"
+								],
+								"additionalProperties": false
+							},
+							"type": {
+								"type": "string",
+								"enum": [
+									"bulleted_list_item"
+								]
+							}
+						},
+						"additionalProperties": false
+					},
+					"blockObjectRequest": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/paragraphBlockRequest"
+							},
+							{
+								"$ref": "#/$defs/bulletedListItemBlockRequest"
+							}
+						]
+					}
+				},
+				"type": "object",
+				"properties": {
+					"page_id": {
+						"type": "string",
+						"format": "uuid",
+						"description": "Identifier for a Notion page (or block) to read or update as markdown."
+					},
+					"type": {
+						"type": "string",
+						"description": "The kind of edit to apply. Prefer `replace_content` (overwrite the whole page) or `update_content` (targeted find-and-replace). `insert_content` and `replace_content_range` are deprecated.",
+						"enum": [
+							"replace_content",
+							"update_content",
+							"insert_content",
+							"replace_content_range"
+						]
+					},
+					"replace_content": {
+						"anyOf": [
+							{
+								"type": "object",
+								"description": "Provide when type is `replace_content`. Replaces the entire page content.",
+								"properties": {
+									"new_str": {
+										"type": "string",
+										"description": "The complete new page content as enhanced Markdown."
+									},
+									"allow_deleting_content": {
+										"type": "boolean",
+										"description": "Permit deletion of existing child pages/databases that are no longer present in the new content."
+									}
+								},
+								"required": [
+									"new_str"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "string"
+							}
+						]
+					},
+					"update_content": {
+						"anyOf": [
+							{
+								"type": "object",
+								"description": "Provide when type is `update_content`. Applies targeted find-and-replace edits.",
+								"properties": {
+									"content_updates": {
+										"type": "array",
+										"description": "Up to 100 find-and-replace edits applied in order.",
+										"items": {
+											"type": "object",
+											"properties": {
+												"old_str": {
+													"type": "string",
+													"description": "Exact existing Markdown text to find."
+												},
+												"new_str": {
+													"type": "string",
+													"description": "Replacement Markdown text."
+												},
+												"replace_all_matches": {
+													"type": "boolean",
+													"description": "Replace every occurrence of old_str instead of just the first (default false)."
+												}
+											},
+											"required": [
+												"old_str",
+												"new_str"
+											],
+											"additionalProperties": true
+										}
+									},
+									"allow_deleting_content": {
+										"type": "boolean",
+										"description": "Permit deletion of existing child pages/databases removed by the edits."
+									}
+								},
+								"required": [
+									"content_updates"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "string"
+							}
+						]
+					},
+					"insert_content": {
+						"anyOf": [
+							{
+								"type": "object",
+								"description": "Deprecated. Provide when type is `insert_content`. Inserts Markdown at a position.",
+								"properties": {
+									"content": {
+										"type": "string",
+										"description": "Enhanced Markdown to insert."
+									},
+									"after": {
+										"type": "string",
+										"description": "Ellipsis-format selection (\"start text...end text\") to insert after. Cannot be combined with position."
+									},
+									"position": {
+										"type": "object",
+										"description": "Insert at the start or end of the page. Cannot be combined with after.",
+										"properties": {
+											"type": {
+												"type": "string",
+												"enum": [
+													"start",
+													"end"
+												]
+											}
+										},
+										"additionalProperties": true
+									}
+								},
+								"required": [
+									"content"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "string"
+							}
+						]
+					},
+					"replace_content_range": {
+						"anyOf": [
+							{
+								"type": "object",
+								"description": "Deprecated. Provide when type is `replace_content_range`. Replaces a selected range of Markdown.",
+								"properties": {
+									"content": {
+										"type": "string",
+										"description": "New Markdown content for the range."
+									},
+									"content_range": {
+										"type": "string",
+										"description": "Ellipsis-format selection (\"start text...end text\") identifying the range to replace."
+									},
+									"allow_deleting_content": {
+										"type": "boolean",
+										"description": "Permit deletion of child pages/databases within the replaced range."
+									}
+								},
+								"required": [
+									"content",
+									"content_range"
+								],
+								"additionalProperties": true
+							},
+							{
+								"type": "string"
+							}
+						]
+					}
+				},
+				"required": [
+					"page_id",
+					"type"
+				]
+			},
+			"annotations": {
+				"title": "Update Page Markdown",
+				"destructiveHint": true
+			}
+		}
+	]
+}
