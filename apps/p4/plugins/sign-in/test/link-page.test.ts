@@ -2,8 +2,9 @@
 // signed in as no one asks "Your name", offering the inviter's note, in the brand's look (its stylesheets load, the
 // field and the button at least 48 px high); the name typed joins as a new person of that name, signed in, at the
 // workspace; the link used up, the page says so; each refusal worded by its reason (Guests taken out, no such link).
-// An owner link opened again by the browser it signed in opens Pi, the browser's sign-in kept (its page sends it);
-// opened in a browser signed in as no one, the page says the link is used up.
+// An owner link is tried first: a valid one is used up and its sign-in kept, also in a browser signed in already; a
+// refused one (used up) falls back to the sign-in the browser keeps, opening Pi with it while the server accepts it,
+// else the page says the link is used up (a sign-in that ended, none kept).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -12,6 +13,7 @@ import { ServerCommands } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, Browser, DESKTOP, ids, PHONE, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { INVITE_PATH, ThingsStore } from "../../things/contract.server.ts";
 import { SignIns } from "../contract.server.ts";
+import { signInOf } from "../contract.ts";
 
 let server: TestServer;
 let browser: Browser;
@@ -57,34 +59,78 @@ const ownerLink = async () =>
 /** The sign-in token the browser keeps, or `null`. */
 const kept = () => browser.evaluate<string | null>(`localStorage.getItem(${JSON.stringify(SIGN_IN_STORAGE)})`);
 
+/** The sign-ins the server has. */
+const signInCount = async () =>
+	(await server.host.root(async (ctx) => (await ctx.get(SignIns, {})).rows.all.page({}, 10, ctx), context)).items
+		.length;
+
+/** Opens owner link `link` and waits until it signed in: the sign-in the browser keeps then. */
+async function signInWith(link: string): Promise<string> {
+	await browser.open(link);
+	await browser.wait(`location.pathname === "/" && localStorage.getItem(${JSON.stringify(SIGN_IN_STORAGE)}) !== null`);
+	return (await kept())!;
+}
+
+/** Opens `link` again in a new document (the same path and fragment would not load the page again). */
+async function reopen(link: string): Promise<void> {
+	await browser.open(`http://127.0.0.1:${server.port}/_p4/signed-in`);
+	await browser.open(link);
+}
+
+const USED_UP = `document.getElementById("status")?.textContent === "This link is used up or expired."`;
+
 describe("the owner link's page", { skip: BROWSER_SKIP }, () => {
 	for (const [form, viewport] of [
 		["phone", PHONE],
 		["desktop", DESKTOP],
 	] as const) {
-		it(`opens Pi again for the browser it signed in, keeping its sign-in; signed out, says it is used up (${form})`, async () => {
+		it(`opened again by the browser it signed in, opens Pi with the sign-in kept (${form})`, async () => {
 			await browser.size(viewport);
 			const link = await ownerLink();
-			await browser.open(link);
-			await browser.wait(
-				`location.pathname === "/" && localStorage.getItem(${JSON.stringify(SIGN_IN_STORAGE)}) !== null`,
-			);
-			const signedIn = await kept();
-			// Another document first: the same path with the same fragment would not load the page again.
-			await browser.open(`http://127.0.0.1:${server.port}/_p4/signed-in`);
-			await browser.open(link);
+			const signedIn = await signInWith(link);
+			await reopen(link);
 			await browser.wait(`location.pathname === "/"`);
 			assert.equal(await kept(), signedIn, "the same sign-in, kept");
-			const signIns = await server.host.root(
-				async (ctx) => (await ctx.get(SignIns, {})).rows.all.page({}, 10, ctx),
-				context,
-			);
-			assert.equal(signIns.items.length, 1, "no new sign-in");
-			// Signed out, the used link is refused.
-			await browser.evaluate(`localStorage.clear()`);
+			assert.equal(await signInCount(), 1, "no new sign-in");
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(server.errors, []);
+		});
+
+		it(`tries the link first: a valid one signs in again, also in a browser signed in already (${form})`, async () => {
+			await browser.size(viewport);
+			const before = await signInWith(await ownerLink());
+			await reopen(await ownerLink());
+			await browser.wait(`location.pathname === "/"`);
+			assert.notEqual(await kept(), before, "a new sign-in from the fresh link");
+			assert.equal(await signInCount(), 2);
+			assert.deepEqual(browser.errors, []);
+		});
+
+		it(`says the link is used up when the sign-in kept ended (${form})`, async () => {
+			await browser.size(viewport);
+			const link = await ownerLink();
+			const signedIn = await signInWith(link);
+			await server.host.root(async (ctx) => {
+				const owner = (await (await ctx.get(ThingsStore, {})).machineOwner({}, ctx)).person;
+				await (await ctx.get(SignIns, {})).revoke({ person: owner, signIn: signInOf(signedIn)! }, ctx);
+			}, context);
+			// Kept again: the page at `/` forgets a sign-in the server refuses, which would leave none to fall back to.
 			await browser.open(`http://127.0.0.1:${server.port}/_p4/signed-in`);
+			await browser.evaluate(
+				`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(signedIn)})`,
+			);
 			await browser.open(link);
-			await browser.wait(`document.getElementById("status")?.textContent === "This link is used up or expired."`);
+			await browser.wait(USED_UP);
+			assert.deepEqual(browser.errors, []);
+		});
+
+		it(`says the link is used up in a browser that keeps no sign-in (${form})`, async () => {
+			await browser.size(viewport);
+			const link = await ownerLink();
+			await signInWith(link);
+			await browser.evaluate(`localStorage.clear()`);
+			await reopen(link);
+			await browser.wait(USED_UP);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(server.errors, []);
 		});
