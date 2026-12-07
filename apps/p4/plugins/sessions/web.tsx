@@ -1,7 +1,7 @@
 // The sessions plugin's web facet (target §5, §8, §20): the agent thing's page entry (its title and icon), the session
 // defaults' (title, icon, their form as the make step and the Settings part: `defaults-form.tsx`), the session workspace
-// kind's title, icon and the line its agent thing's Settings shows (`fixedLine`: why it can't be removed, moved or
-// linked elsewhere), its line in a move's dialog (a moved session works in its new place's folder: `follow-folder.ts`),
+// kind's title, icon and the line its agent thing's Settings shows (`fixedLine`: why it can't be removed or moved),
+// its line in a move's dialog (a moved session works in its new place's folder: `follow-folder.ts`),
 // the plugin's heading in the add dialog, a session row's status mark's component (its token and `markOf` are
 // `contract.web.ts`'s, `/v1/web`), and its texts.
 

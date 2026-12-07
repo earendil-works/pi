@@ -2,40 +2,60 @@
 // agent thing, fixed, in its own commit, with what `making` resolved as A's input, and lists it marked fixed; a field
 // the form left out comes from the nearest session defaults (read as the server), an explicit `null` stays; a model the
 // new session's agents aren't offered refuses the make, and the agent thing's `making` is undone (its `deleted` ran);
-// where it starts follows R41's five rows (the machine rule judged in the parent); a private session hides people from
-// above and its agent thing has no Everyone's Read and Send; the defaults kind's ticks (Read, Use for the agents, Edit
+// an unshared session is Private from its make's one commit, its maker (Admin) and its own agents (Editor) in it from
+// then, people from above never shown it; where it starts follows R41's five rows (the machine rule judged in the
+// parent, under the rule for a thing from above: a project's Editor uses Pi's This device); a session's own agents
+// have every Editor tick in it but neither hide nor configure what comes down (Defaults: agents at Admin), which a
+// setup agent (Admin above, its own session made Private) does (ERNDL-1503); the defaults kind's ticks (Read, Edit
 // including Read) and its one thing in Pi, fixed there.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
+	type ChildRow,
 	BACKGROUND_CONTEXT as context,
 	type MachineId,
 	MachineV1,
 	ModelProviderV1,
+	mayMake,
+	type P4Principal,
+	type Party,
+	Plain,
 	type SessionId,
 	sessionOf,
+	type ThingId,
 	ThingsList,
 	ThisDevice,
 	ticksOf,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { OneThing } from "@earendil-works/p4/v1/server";
+import { callerKey, OneThing } from "@earendil-works/p4/v1/server";
 import { ids, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
 import { TestBox } from "../../environments/test/test-machine.ts";
+import { NotesKind } from "../../notes/contract.ts";
+import notesServer from "../../notes/server.ts";
 import { NO_KIND } from "../../things/contract.ts";
 import { BY, refused } from "../../things/test/kind-server.ts";
 import { type SessionDefaults, SessionDefaultsKind, SessionWorkspace } from "../contract.ts";
 import { DefaultsStore } from "../defaults.ts";
-import { type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "./sessions.ts";
+import {
+	grantedOn,
+	NO_PRESET,
+	onWorkspace,
+	type SessionsServer,
+	sessionsServer,
+	WITH_MACHINES,
+	WITH_MODELS,
+	workspaceMethods,
+} from "./sessions.ts";
 
 let s: SessionsServer;
 
 beforeEach(async () => {
-	s = await sessionsServer(context, [...WITH_MACHINES, ...WITH_MODELS]);
+	s = await sessionsServer(context, [...WITH_MACHINES, ...WITH_MODELS, { name: "p4.notes", facet: notesServer }]);
 });
 
 afterEach(() => s.close());
@@ -48,6 +68,17 @@ async function piDefaults(defaults: SessionDefaults): Promise<void> {
 	const sessionDefaults = ids.thing(thing, SessionDefaultsKind);
 	await (await s.n.host.get(DefaultsStore, {}, context)).set({ sessionDefaults, defaults }, context);
 }
+
+/** Makes plain workspace `name` below `parent`, as server code; its id. */
+const plainIn = (parent: WorkspaceId, name: string) =>
+	s.n.things.makeWorkspace({ kind: Plain.name, workspace: parent, name, input: {}, by: BY }, context);
+
+/** Workspace `workspace`'s line in the World's table. */
+const lineOf = (workspace: WorkspaceId) => s.n.world.rows("workspaces").find((row) => row.workspace === workspace);
+
+/** The ticks `caller`'s answer on `thing` at `workspace` carries, with what they give, sorted (none: not let in). */
+const ticksOn = async (workspace: WorkspaceId, thing: ThingId, caller: P4Principal) =>
+	[...((await s.n.things.answerOf({ workspace, thing, callerKey: callerKey(caller) }, context))?.ticks ?? [])].sort();
 
 /** Session `session`'s agent thing's row. */
 async function rowOf(session: SessionId) {
@@ -157,6 +188,78 @@ describe("making a session", () => {
 		const shared = await s.session("Shared", { shared: true });
 		assert.ok((await s.n.granted(ann, shared, await s.agentOf(shared))).includes("send"));
 	});
+	it("makes a private session in one commit: its maker and its agents in, people from above never shown it", async () => {
+		const [ann, bob] = [await s.n.person("Ann"), await s.n.person("Bob")];
+		const byAnn = { kind: "person", person: ann.person } as const;
+		// Every value of Pi's children Ann and Bob are told, from before the make until a later session shows.
+		const told = new Map<string, (readonly ChildRow[])[]>([
+			["Ann", []],
+			["Bob", []],
+		]);
+		const following = async (who: P4Principal & { name: string }, then: () => Promise<void>) =>
+			onWorkspace(
+				s,
+				who,
+				s.n.pi,
+				async (ref, ctx) => {
+					(await ref.children.watch(ctx)).start(async (call) => {
+						if (call.kind === "value") told.get(who.name)!.push(call.value.rows);
+					});
+					await until(ref.children, (list) => list !== undefined, within("the children", ctx));
+					await then();
+					await until(
+						ref.children,
+						(list) => list?.rows.some(({ name }) => name === "Later") === true,
+						within("the later session", ctx),
+					);
+				},
+				context,
+			);
+		let secret: SessionId | undefined;
+		await following(ann, () =>
+			following(bob, async () => {
+				secret = sessionOf(
+					await s.n.things.makeWorkspace(
+						{
+							kind: SessionWorkspace.name,
+							workspace: s.n.pi,
+							name: "Secret",
+							input: { shared: false },
+							by: byAnn,
+						},
+						context,
+					),
+				);
+				await s.session("Later");
+			}),
+		);
+		const names = (rows: readonly ChildRow[]) => rows.map(({ name }) => name);
+		assert.ok(
+			told.get("Bob")!.every((rows) => !names(rows).includes("Secret")),
+			"Bob never sees it",
+		);
+		const annSees = told.get("Ann")!.filter((rows) => names(rows).includes("Secret"));
+		assert.ok(annSees.length > 0, "Ann, its maker, sees it");
+		for (const rows of annSees) {
+			assert.equal(
+				rows.find(({ name }) => name === "Secret")?.presence.kind,
+				"present",
+				"present from its first value",
+			);
+		}
+		assert.equal(lineOf(secret!)?.private, 1);
+		const agent = await s.agentOf(secret!);
+		assert.ok((await s.n.granted(ann, secret!, agent)).includes("stop"), "its maker: Admin");
+		assert.deepEqual(
+			await ticksOn(secret!, agent, { kind: "worker", session: secret! }),
+			["configure", "read"],
+			"its own agents in it: Configure",
+		);
+		await assert.rejects(s.n.granted(bob, secret!, agent), "Bob, an Editor from above: nothing");
+		// An Admin row from above passes Private.
+		await s.n.role(s.n.pi, s.n.pi, { kind: "person", person: bob.person }, "admin");
+		assert.ok((await s.n.granted(bob, secret!, agent)).includes("configure"));
+	});
 });
 
 describe("where a session starts (R41)", () => {
@@ -240,6 +343,103 @@ describe("where a session starts (R41)", () => {
 		});
 		const own = await s.session("Own");
 		assert.deepEqual((await rowOf(own))?.location, { machine: device, folder: ownFolder(own) });
+	});
+	it("a project's Editor with no row at Pi: This device in Pi usable through the project (Participant there)", async () => {
+		const { device } = await machines();
+		const p = await plainIn(s.n.pi, "P");
+		const kim = await s.n.person("Kim", p);
+		// Kim uses it (Participant through P), so her session starts there.
+		assert.deepEqual(await ticksOn(p, device, kim), ["read", "use"], "Kim uses This device through P");
+		const session = sessionOf(
+			await s.n.things.makeWorkspace(
+				{
+					kind: SessionWorkspace.name,
+					workspace: p,
+					name: "Kim's",
+					input: { location: null },
+					by: { kind: "person", person: kim.person },
+				},
+				context,
+			),
+		);
+		assert.deepEqual((await rowOf(session))?.location, { machine: device, folder: ownFolder(session) });
+		// The session's own agents work there (Editor of S: Work, at Viewer).
+		assert.deepEqual(await ticksOn(session, device, { kind: "worker", session }), ["work"], "its agents work there");
+	});
+});
+
+describe("a session's own agents and a setup agent (ERNDL-1503)", () => {
+	it("own agents: every Editor tick in their session, but neither hiding nor configuring what comes down", async () => {
+		const p = await plainIn(s.n.pi, "P");
+		const above = ids.thing(
+			await s.n.things.make(
+				{ kind: SessionDefaultsKind.name, workspace: p, name: "P's", input: NO_PRESET, by: BY },
+				context,
+			),
+			SessionDefaultsKind,
+		);
+		const session = await s.session("S", {}, p);
+		const agents: P4Principal = { kind: "worker", session };
+		// Configure on their own agent thing.
+		assert.deepEqual(
+			await ticksOn(session, await s.agentOf(session), agents),
+			["configure", "read"],
+			"own agents configure their agent thing",
+		);
+		await onWorkspace(
+			s,
+			agents,
+			session,
+			async (ref, ctx) => {
+				// Make, move, remove, rename here; no Hide (agents at Admin), no Share.
+				assert.deepEqual(
+					workspaceMethods(ref),
+					["makeThing", "moveThing", "removeThing", "setName", "renameThing"],
+					"own agents: no Hide, no Share",
+				);
+				assert.ok(mayMake(ref.makes!.value, NotesKind));
+				// Defaults here (Override here) only at Admin for agents.
+				assert.ok(!mayMake(ref.makes!.value, SessionDefaultsKind), "own agents: no Override here of Defaults");
+				await refused(
+					ref.makeThing!({ kind: SessionDefaultsKind.name, name: "Own", input: NO_PRESET }, ctx),
+					"forbidden",
+					"makeNeedsRung",
+				);
+			},
+			context,
+		);
+		// P's Defaults from above: read, never edited.
+		assert.deepEqual(await grantedOn(s, agents, session, SessionDefaultsKind, above, context), ["defaults", "read"]);
+
+		// A setup agent: Admin at P makes its own session Private, then hides, edits and overrides Defaults below P.
+		const setup = await s.session("Setup");
+		const party: Party = { kind: "agent", session: setup };
+		assert.equal(lineOf(setup)?.private, 0);
+		await s.n.role(p, p, party, "admin");
+		assert.equal(lineOf(setup)?.private, 1, "its session Private in the same commit");
+		const setupAgents: P4Principal = { kind: "worker", session: setup };
+		assert.ok((await grantedOn(s, setupAgents, p, SessionDefaultsKind, above, context)).includes("set"));
+		await onWorkspace(
+			s,
+			setupAgents,
+			session,
+			async (ref, ctx) => {
+				assert.ok(workspaceMethods(ref).includes("hideThing"));
+				assert.ok(mayMake(ref.makes!.value, SessionDefaultsKind));
+				await ref.makeThing!({ kind: SessionDefaultsKind.name, name: "Override", input: NO_PRESET }, ctx);
+			},
+			context,
+		);
+
+		// Last: S's own agents make a notebook in S.
+		const notebook = await onWorkspace(
+			s,
+			agents,
+			session,
+			async (ref, ctx) => (await ref.makeThing!({ kind: NotesKind.name, name: "Notes", input: {} }, ctx)).thing,
+			context,
+		);
+		assert.equal(s.n.world.rows("links").find((row) => row.thing === notebook)?.workspace, session);
 	});
 });
 

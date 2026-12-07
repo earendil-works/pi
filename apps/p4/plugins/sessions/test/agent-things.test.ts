@@ -1,5 +1,5 @@
 // `AgentThings` (target §9; ERNDL-1250 test 15's server side): what a session's agent party is given there, for that
-// session's worker only: each thing once with its kind, the interface it implements and how far above it is linked,
+// session's worker only: each thing once with its kind, the interface it implements and how far above it lives,
 // nearest last (by depth, then id), the session's own row left out; a thing hidden there is taken away live.
 
 import assert from "node:assert/strict";

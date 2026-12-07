@@ -2,7 +2,9 @@
 // thing's store, the reports and their fence, the facts and their start pass, the start pass and the sweep), and the
 // rules the machine rule and the models added (where a session starts, its model requirement, the choices' checks),
 // the read mark and the status mark (ERNDL-1276), and `AgentConversation`'s: images as references, an image's size
-// from its header (ERNDL-1267), and who sends (ERNDL-1485).
+// from its header (ERNDL-1267), and who sends (ERNDL-1485); sessions and agents on roles (ERNDL-1503): the agent
+// thing's and the place's ticks from the rung, a private make's one commit, own agents and a setup agent, the machine's
+// Use under the rule for a thing from above.
 // Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/sessions/test/mutations.ts
 
@@ -16,6 +18,8 @@ const PASS = [`${S}/test/start-pass.test.ts`];
 const SESSION = [`${S}/test/session.test.ts`];
 const THING = [`${S}/test/agent-thing.test.ts`];
 const HOLDING = [`${S}/test/holding.test.ts`];
+const ACCESS = [`${S}/test/session-access.test.ts`];
+const THINGS = "plugins/things";
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -450,6 +454,54 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "const author = authorOf(_principal);",
 		tests: [`${S}/test/agent-conversation.test.ts`],
 		fails: "the desktop sign-in's name",
+	},
+	{
+		rule: "ERNDL-1503: Configure on the agent thing at Editor: a group's Editor row on a project reaches its sessions",
+		file: `${S}/contract.ts`,
+		find: 'gives: ["read", "setModel", "moveLocation", "setCompaction"],\n\t\t\tatLeast: editor,',
+		replace: 'gives: ["read", "setModel", "moveLocation", "setCompaction"],\n\t\t\tatLeast: admin,',
+		tests: ACCESS,
+		fails: "Kim's ticks on S's agent through G's Editor row on P",
+	},
+	{
+		rule: "ERNDL-1503: a session's own agents are its Editors from its make's commit",
+		file: `${THINGS}/tree.ts`,
+		find: 'if (data.agent === true) await this.#roles.systemRow(tx, { kind: "own-agents", session: workspace });',
+		replace: "",
+		tests: SESSION,
+		fails: "its own agents in it: Configure",
+	},
+	{
+		rule: "ERNDL-1503: a private session's maker is in it from its make's commit",
+		file: `${THINGS}/tree.ts`,
+		find: 'await this.#roles.systemRow(tx, { kind: "maker", at: workspace, by: made.by });',
+		replace: "",
+		tests: SESSION,
+		fails: "present from its first value",
+	},
+	{
+		rule: "ERNDL-1503: Hide is agents' only at Admin: a session's own agents don't hide what comes down",
+		file: `${THINGS}/workspace.ts`,
+		find: "hide: { people: editor, agents: admin },",
+		replace: "hide: { people: editor, agents: editor },",
+		tests: SESSION,
+		fails: "own agents: no Hide, no Share",
+	},
+	{
+		rule: "ERNDL-1503: Defaults are made (Override here) by agents only at Admin",
+		file: `${S}/contract.ts`,
+		find: "make: { atLeast: { people: editor, agents: admin } },\n\toverride: true,",
+		replace: "make: { atLeast: { people: editor, agents: editor } },\n\toverride: true,",
+		tests: SESSION,
+		fails: "own agents: no Override here of Defaults",
+	},
+	{
+		rule: "ERNDL-1503: a machine's Use at Participant: a project's Editor uses This device in Pi",
+		file: "plugins/environments/contract.ts",
+		find: 'gives: ["read"], atLeast: participant },',
+		replace: 'gives: ["read"], atLeast: "editor" },',
+		tests: SESSION,
+		fails: "Kim uses This device through P",
 	},
 ];
 

@@ -1,7 +1,8 @@
-// The agent thing (target §9; ERNDL-1250 tests 1, 2, 9): its ticks (Read; Send and Stop including Read; Configure
-// giving the choices' writes and Read) and defaults (Everyone Read and Send, the agents Configure, guests Read; a
-// private session's agent thing without Everyone's); a guest's Send given by the Guests row, capped by Everyone
-// here's; reading it (model, location, choices, the conversations) starts no
+// The agent thing (target §9; ERNDL-1250 tests 1, 2, 9; ERNDL-1534's rows): its ticks (Read; Send and Stop including
+// Read; Configure giving the choices' writes and Read) and their rungs (Read from Viewer, Send and Stop from
+// Participant for people, Configure from Editor): an Editor from above has every tick, the session's own agents (its
+// Editors) Configure, a private session's outsider nothing; a guest of the session reads as a Viewer, and a row on the
+// agent thing for their group gives Send and Stop; reading it (model, location, choices, the conversations) starts no
 // worker; the conversations list is whole and live (a reported subagent appears, an ended one leaves), newest first;
 // the choices' writes go through Configure.
 
