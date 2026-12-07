@@ -22,6 +22,7 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { TagKind } from "../../../test/plugins/chrome-kinds/contract.ts";
+import { WITHOUT_APPS } from "../../../test/support.ts";
 import { ThingsStore } from "../contract.server.ts";
 import { recordFrames, sentHolds } from "./page-world.ts";
 import { at, paging, pathTo, personOf } from "./test-app-page.ts";
@@ -331,6 +332,7 @@ describe("a thing whose kind has no view", { skip: BROWSER_SKIP }, () => {
 	}
 });
 
+// The built-in apps left out (`WITHOUT_APPS`): the first global app by plugin name is the test app's.
 describe("home", { skip: BROWSER_SKIP }, () => {
 	for (const [width, viewport] of [
 		["phone", PHONE],
@@ -354,7 +356,7 @@ describe("home", { skip: BROWSER_SKIP }, () => {
 						await at(page, "/-/x?app=p4-test-app.global");
 						await page.browser.screenshot(`${SHOTS}/home-first-${width}-${colorScheme}.png`);
 					},
-					{ viewport, colorScheme, plugins: ["test/plugins/test-home"] },
+					{ viewport, colorScheme, plugins: ["test/plugins/test-home"], leaveOut: WITHOUT_APPS },
 				);
 			});
 
@@ -386,7 +388,7 @@ describe("home", { skip: BROWSER_SKIP }, () => {
 						await at(page, "/?app=p4-test-app.global");
 						await page.browser.screenshot(`${SHOTS}/home-default-${width}-${colorScheme}.png`);
 					},
-					{ viewport, colorScheme, plugins: ["test/plugins/test-home"] },
+					{ viewport, colorScheme, plugins: ["test/plugins/test-home"], leaveOut: WITHOUT_APPS },
 				);
 			});
 		}
