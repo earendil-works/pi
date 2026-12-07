@@ -62,7 +62,6 @@ import {
 	sqliteBackend,
 	str,
 	ThingId,
-	type ThingOrWorkspaceId,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
@@ -136,7 +135,7 @@ type BenchSide = {
 	readonly groupContract: Contract;
 	reloadThings(): Promise<void>;
 	/** A rename. */
-	rename(thing: ThingOrWorkspaceId, name: string): Promise<unknown>;
+	rename(thing: ThingId, name: string): Promise<unknown>;
 	/**
 	 * The device interface's plugins and the remote device's plain twin loaded, after the seed's measures: the remote
 	 * device's plugin `installed`, `uninstalled`, or `renewed` (reloaded, installed as before).

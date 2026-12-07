@@ -562,7 +562,7 @@ export class AccessRules implements Asks {
 			this.roleAt(who, workspace).role,
 			who.audience,
 			catalog.workspaceKind(line.kind)?.leaf === false,
-			this.reads.links.index("ofKind").get(workspace, kind).size > 0,
+			this.reads.places.index("ofKind").get(workspace, kind).size > 0,
 		);
 	}
 
@@ -573,8 +573,8 @@ export class AccessRules implements Asks {
 	#makes(workspace: WorkspaceId, here: KindName, role: Role, audience: Audience, memo: MakesMemo | undefined): Makes {
 		const catalog = this.#s.catalog();
 		const overridden = new Set<KindName>();
-		for (const link of this.reads.links.index("here").get(workspace).values()) {
-			if (catalog.kind(link.kind)?.override === true) overridden.add(link.kind);
+		for (const { kind } of this.reads.places.index("here").get(workspace).values()) {
+			if (catalog.kind(kind)?.override === true) overridden.add(kind);
 		}
 		const basis = memo?.makes;
 		if (

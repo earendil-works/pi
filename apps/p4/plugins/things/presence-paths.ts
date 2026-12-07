@@ -185,7 +185,7 @@ export class PresencePaths {
 			return rules.presentAt(at, who) ? at : undefined;
 		}
 		const thing = asThing(at);
-		const place = this.#c.links.index("byThing").get(thing).values().next().value?.workspace;
+		const place = this.#c.places.get({ thing })?.workspace;
 		if (place === undefined) return undefined;
 		const given = rules.available(place, thing);
 		if (given === undefined) return undefined;

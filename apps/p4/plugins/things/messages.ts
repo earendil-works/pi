@@ -30,8 +30,10 @@ export const messages = thingsPlugin.messages({
 		notOffered: "This person can't be added here: give them a role in a place you share first, or invite them.",
 		markBelow: "A newer value was already saved here.",
 		groupNotManaged: "This group's members are changed by its manager, not here.",
-		fromAboveOnly: "Only what comes from above can be hidden here; remove what lives here.",
+		fromAboveOnly: "Only what comes down from above can be hidden or shown here.",
 		overrideNotHidden: "This can't be hidden: make your own here instead (Override here).",
+		// Target §11: a session whose agents hold a role outside it stays Private until those rows are gone.
+		staysPrivate: "This stays Private while its agents have a role outside it.",
 		ownerRow: "The owner's role in Pi comes with being an owner: it can't be changed here.",
 		leafHoldsNoWorkspaces: "This holds no workspaces.",
 		mayNotMake: "You may not make this here.",

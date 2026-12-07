@@ -178,15 +178,21 @@ export function pathOf(pathText: WorkspacePath): WorkspaceId[] {
 }
 
 /**
- * A thing's place (target §8: every thing lives in one workspace, one row per thing), with its kind (no second read
- * for it). By thing: where it lives; by kind: a workspace's things of one (the one-per-workspace check of an
- * `override` kind; "things implementing X here" is the kinds implementing X, from the registry, over it).
+ * A thing's place (target §8: every thing lives in one workspace, one row per thing, keyed by the thing), with its
+ * kind (no second read for it). By workspace: the things living there; by kind: a workspace's things of one (the
+ * one-per-workspace check of an `override` kind; "things implementing X here" is the kinds implementing X, from the
+ * registry, over it).
  */
-export const Links = thingsPlugin.table("links", {
+export const Places = thingsPlugin.table("places", {
 	version: 1,
-	columns: { workspace: WorkspaceId, thing: ThingId, kind: KindName, ...ARCHIVED_AT },
-	key: ["workspace", "thing"],
-	indexes: { by_thing: ["thing"], by_kind: ["workspace", "kind"], live: ["archivedAt", "workspace", "thing"] },
+	columns: { thing: ThingId, workspace: WorkspaceId, kind: KindName, ...ARCHIVED_AT },
+	key: ["thing"],
+	indexes: {
+		by_workspace: ["workspace", "thing"],
+		by_kind: ["workspace", "kind"],
+		live: ["archivedAt", "thing"],
+		archived: ["workspace", "archivedAt", "thing"],
+	},
 });
 
 /**
@@ -386,7 +392,7 @@ export type Retired = RetireArgs;
 export type Tables = PeopleTables & {
 	readonly things: TableOf<typeof Things>;
 	readonly workspaces: TableOf<typeof Workspaces>;
-	readonly links: TableOf<typeof Links>;
+	readonly places: TableOf<typeof Places>;
 	readonly secrets: TableOf<typeof Secrets>;
 	readonly pendingSecrets: TableOf<typeof PendingSecrets>;
 	readonly secretWriter: TableOf<typeof SecretWriter>;

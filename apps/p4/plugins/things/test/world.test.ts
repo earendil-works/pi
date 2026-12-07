@@ -161,7 +161,7 @@ class Run {
 	/** A thing and the place it lives (often), or any place and thing (a write the store may refuse). */
 	async someThing(): Promise<{ workspace: WorkspaceId; thing: ThingId }> {
 		const thing = this.pick(this.things);
-		const [place] = (await this.store.places.where.page({ thing }, 1, context)).items;
+		const [place] = (await this.store.places.one.page({ thing }, 1, context)).items;
 		return place !== undefined && this.chance(0.85)
 			? { workspace: place.workspace, thing }
 			: { workspace: this.pick(this.workspaces), thing };
@@ -309,8 +309,9 @@ class Run {
 			else await s.remove({ workspace, thing }, context);
 		} else if (roll < 28) {
 			// A rename: a fact that decides no access, patched by key (decision 176).
-			const thing = this.chance(0.3) ? this.pick(this.workspaces) : this.pick(this.things);
-			await s.rename({ thing, name: `n${this.below(1000)}` }, context);
+			const name = `n${this.below(1000)}`;
+			if (this.chance(0.3)) await s.renameWorkspace({ workspace: this.pick(this.workspaces), name }, context);
+			else await s.rename({ thing: this.pick(this.things), name }, context);
 			this.renames++;
 		} else if (roll < 48) {
 			// A party's row at a place: near the root often, with plugin roles never (the test kinds name none).
@@ -448,7 +449,7 @@ async function run(t: TestContext, seed: number, writes: number): Promise<void> 
 			await startWatcher();
 		}
 		const all = readEverything(w.path);
-		if (all.links.filter((link) => link.kind === Defaults.name).length > 2) nearest++;
+		if (all.places.filter((link) => link.kind === Defaults.name).length > 2) nearest++;
 		for (const watcher of watchers) {
 			assert.deepEqual(
 				sorted(watcher.last),
@@ -931,7 +932,7 @@ describe("the World's own mechanics, on its caches", () => {
 				fixed: false,
 				...NO_FACTS,
 			});
-			tx.put(tables.links, { workspace: ids.workspace("pi"), thing: ids.thing("relic"), kind: GONE });
+			tx.put(tables.places, { workspace: ids.workspace("pi"), thing: ids.thing("relic"), kind: GONE });
 		});
 		const heard: Answers[] = [];
 		const attached = await w.attach(ids.workspace("pi"), ADA, told(heard));

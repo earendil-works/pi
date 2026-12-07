@@ -150,14 +150,14 @@ the rest are [testing.md](testing.md)'s.
 - **Kinds by their registration:** after a plugin reload the World reads the new kinds; holds catch up; a make that
   started under the old registration is refused.
 - **Typed ids:** the layer makes the `ThingId`s, `WorkspaceId`s (a session's as `SessionId` through `sessionOf`),
-  `PersonId`s and `GroupId`s, every key (`partyKey`, `callerKeyOf`, `sourceKey`, `itemKey`, `managedByKey`, `linkKey`)
-  and its constants (`NEW_AGENTS`, a new session's own agents' caller key; `NO_PARENT`, the parent of Pi's line; `NO_KIND`, any kind in
+  `PersonId`s and `GroupId`s, every key (`partyKey`, `callerKeyOf`, `sourceKey`, `itemKey`, `managedByKey`) and its
+  constants (`NEW_AGENTS`, a new session's own agents' caller key; `NO_PARENT`, the parent of Pi's line; `NO_KIND`, any kind in
   a list filter; `NO_VIEW`, `NOT_ARCHIVED` (`/v1`'s `NO_TIME`), `NO_GROUP`, `NO_PERSON`, `NOT_ASKED`; a time ahead is
   `epochPlus`'s). A plugin's declared name is a `PluginName` (`plugin().name`, or `pluginOfName(kind)`: a kind's name
   before its last dot), what stored sources hold; Chord's name of a plugin (registry rows, the Plugins tab) is a
   `PluginPath`, never stored; `givesTo` takes `NEW_AGENTS` for a new session's own agents. A grant row's `thing`, a list row, a
   mark's or a row fact's `row` is a `ThingOrWorkspaceId` (a workspace's own grants name the workspace); a Selection
-  row's `row` a `SelectionRowKey` (a line's workspace id, a link's `LinkKey`). Its registries of kinds are keyed by
+  row's `row` a `SelectionRowKey` (a line's workspace id or a thing's). Its registries of kinds are keyed by
   `KindName`. `idOf(Kind, row)` narrows a row's thing to the kind's `IdOf`. A `ThingOrWorkspaceId` read in a table keyed
   by one of them goes through `asThing`/`asWorkspace` (the read decides which it is); keys and conditions are checked by
   brand, so nothing else passes a union or a plain text there.

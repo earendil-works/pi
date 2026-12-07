@@ -20,15 +20,11 @@ import {
 	allow,
 	CallerKey,
 	ChildRowOrder,
-	type Ctx,
 	type FacetHost,
-	invalid,
 	NO_TIME,
 	nul,
 	type OrderedValueObserver,
 	type P4Principal,
-	type Reference,
-	type ThingId,
 	type TickName,
 	union,
 	type Watchable,
@@ -46,13 +42,11 @@ import {
 	INVITE_PATH,
 	OnPath,
 	PiWorkspace,
-	ThingKinds,
 	ThingsStore,
 } from "./contract.server.ts";
 import { NO_KIND } from "./contract.ts";
 import { LineInfo } from "./line-infos.ts";
 import type { Makes } from "./makes.ts";
-import { messages } from "./messages.ts";
 import type { InviteId } from "./people.ts";
 import { thingsPlugin } from "./plugin.ts";
 import { NO_VIEW } from "./tables.ts";
@@ -98,7 +92,6 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 			const caller = callerOfPrincipal(principal);
 			const source = sourceOfPrincipal(principal);
 			const actor = actorOfPrincipal(principal);
-			const kinds = self.registry(ThingKinds);
 			return {
 				// Inert (no `present` granted: Chord exposes no `makes` and no method), the line's id, name, kind and parent.
 				info: granted.has("present")
@@ -122,7 +115,7 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 					store.setArchived({ parent: workspace, workspace: below, archived, caller }, ctx),
 				removeWorkspace: async ({ workspace: below }, ctx) => {
 					// Archived or not: its line on disk names this workspace its parent, checked at the write's turn.
-					await store.removeWorkspace({ parent: workspace, workspace: below }, ctx);
+					await store.removeWorkspace({ parent: workspace, workspace: below, caller }, ctx);
 					return null;
 				},
 				moveWorkspace: ({ workspace: below, to }, ctx) =>
@@ -131,31 +124,14 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 					store.moveReport({ parent: workspace, workspace: below, to, caller }, ctx),
 				setName: ({ name }, ctx) => store.renameWorkspace({ workspace, name, caller }, ctx),
 				setOpensWith: ({ opensWith }, ctx) => store.setOpensWith({ workspace, opensWith, caller }, ctx),
-				renameThing: async ({ thing, name }, ctx) => {
-					if (!(await livesHere(store, workspace, thing, ctx))) throw notHere(thing, workspace);
-					return store.rename({ thing, name }, ctx);
-				},
-				setView: async ({ thing, view }, ctx) => {
-					if (!(await livesHere(store, workspace, thing, ctx))) throw notHere(thing, workspace);
-					return store.setView({ thing, view: view ?? NO_VIEW }, ctx);
-				},
-				hideThing: async ({ thing, shown }, ctx) => {
-					// Only things from above are hidden; never one of an `override` kind (hiding it would bring back the
-					// one above: Override here instead; target §8). Showing one where things from above show not is fine.
-					if (await livesHere(store, workspace, thing, ctx)) {
-						throw invalid("args", `things: ${thing} lives in ${workspace}, not above`, {
-							message: messages.message("fromAboveOnly"),
-						});
-					}
-					const [row] = (await store.things.one.page({ thing }, 1, ctx)).items;
-					if (!shown && row !== undefined && kinds.value.get(row.kind)?.value.override === true) {
-						throw invalid("args", `things: ${row.kind} overrides: it is never hidden`, {
-							message: messages.message("overrideNotHidden"),
-						});
-					}
-					return store.setSwitch({ workspace, item: { kind: "thing", thing }, shown }, ctx);
-				},
-				setShowsThings: ({ shown }, ctx) => store.setDefaults({ workspace, showsThings: shown }, ctx),
+				// Each checked at the write's turn: the tick here for the caller, then what the write needs (the thing living
+				// here; for a switch, the thing coming down from above, an `override` one never hidden).
+				renameThing: ({ thing, name }, ctx) => store.rename({ thing, name, from: { workspace, caller } }, ctx),
+				setView: ({ thing, view }, ctx) =>
+					store.setView({ thing, view: view ?? NO_VIEW, from: { workspace, caller } }, ctx),
+				hideThing: ({ thing, shown }, ctx) =>
+					store.setSwitch({ workspace, item: { kind: "thing", thing }, shown, caller }, ctx),
+				setShowsThings: ({ shown }, ctx) => store.setDefaults({ workspace, showsThings: shown, caller }, ctx),
 				setRole: ({ party, role, extras, thing }, ctx) =>
 					store.setRole(
 						{
@@ -308,22 +284,5 @@ function serveSources(host: FacetHost<P4Principal>): void {
 				{ project: (ref: Ref) => hold!.projectChild(ref as WorkspaceLine) },
 			),
 		};
-	});
-}
-
-/** Whether `thing` lives in `workspace` (its place's key). */
-async function livesHere(
-	store: Reference<typeof ThingsStore>,
-	workspace: WorkspaceId,
-	thing: ThingId,
-	ctx: Ctx<P4Principal>,
-): Promise<boolean> {
-	return (await store.places.one.page({ workspace, thing }, 1, ctx)).items.length > 0;
-}
-
-/** The refusal of a thing that doesn't live in `workspace`. */
-function notHere(thing: ThingId, workspace: WorkspaceId) {
-	return invalid("args", `things: ${thing} does not live in ${workspace}`, {
-		message: messages.message("notHere"),
 	});
 }

@@ -560,7 +560,7 @@ describe("moving a thing (`moveThing`, one commit)", () => {
 		await holding(ada.principal, club, (ref, ctx) => ref.moveThing!({ thing: plan, from: team }, ctx));
 		assert.deepEqual(
 			w
-				.rows("links")
+				.rows("places")
 				.filter((row) => row.thing === plan)
 				.map((row) => row.workspace),
 			[club],
@@ -613,7 +613,7 @@ describe("moving a thing (`moveThing`, one commit)", () => {
 		});
 		assert.deepEqual(
 			w
-				.rows("links")
+				.rows("places")
 				.filter((row) => row.thing === plan)
 				.map((row) => row.workspace),
 			[pi],
@@ -764,7 +764,7 @@ describe("archiving a workspace right below (`archiveWorkspace`, Move in the par
 			gate.resolve();
 			MADE.gate = undefined;
 			await assert.rejects(making, /no workspace/);
-			assert.ok(!w.rows("links").some((row) => row.workspace === kids));
+			assert.ok(!w.rows("places").some((row) => row.workspace === kids));
 		});
 	});
 
@@ -1019,7 +1019,7 @@ describe("a workspace's children", () => {
 			assert.equal(row.kind, "p4.things.plain");
 			assert.equal(row.presence.kind, "present");
 			// Each change is in the list once its write answers: told in its commit.
-			await store.rename({ thing: apple, name: "Banana" }, context);
+			await store.renameWorkspace({ workspace: apple, name: "Banana" }, context);
 			assert.deepEqual(childNames(held.children()), ["Banana", "zoo", "Äpfel"]);
 			const made = await level(team, "Made");
 			assert.deepEqual(childNames(held.children()), ["Banana", "Made", "zoo", "Äpfel"]);
@@ -1350,7 +1350,7 @@ describe("the paths to presence", () => {
 			const built = w.count(thingsPlugin.id("world-paths"));
 			// Someone else's row and a rename: her paths aren't built again.
 			const bo = await member("Bo", team);
-			await store.rename({ thing: team, name: "Crew" }, context);
+			await store.renameWorkspace({ workspace: team, name: "Crew" }, context);
 			assert.equal(w.count(thingsPlugin.id("world-paths")), built);
 			await role(team, kim.party, "editor");
 			assert.equal(w.count(thingsPlugin.id("world-paths")), built + 1);

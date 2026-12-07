@@ -200,4 +200,26 @@ describe("an asker's paths to presence", () => {
 		assert.deepEqual([path.seen.ended, line.seen.ended], [true, true]);
 		assert.equal(world.held().paths, 0);
 	});
+
+	// Astra, step 2 round 1, must 3: a thing's move reached no paths watch of the parties with a row on it.
+	it("follow a thing their asker has a row on when it moves: its new place's path told in the move's commit", async (t) => {
+		const { world, put, write, tables } = await probe(t);
+		const [pi, a, b] = [ids.workspace("pi"), ids.workspace("a"), ids.workspace("b")];
+		const thing = ids.thing("board");
+		await write((tx) => {
+			put.line(tx, pi);
+			put.line(tx, a, pi);
+			put.line(tx, b, pi);
+			put.board(tx, thing, a);
+			put.role(tx, thing, asker, "viewer");
+		});
+		const [old, next] = [observer(), observer()];
+		const heldOld = (await world.attachOnPath(a, asker, old))!;
+		const heldNext = (await world.attachOnPath(b, asker, next))!;
+		assert.deepEqual([heldOld.value, heldNext.value], [true, false]);
+		await write((tx) => tx.update(tables.places, { thing }, { workspace: b }));
+		assert.deepEqual([old.seen.value, next.seen.value], [false, true]);
+		heldOld.detach();
+		heldNext.detach();
+	});
 });

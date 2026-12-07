@@ -357,3 +357,31 @@ describe("redeeming through the provider", () => {
 		assert.equal(w.rows("invites").length, 1);
 	});
 });
+
+describe("a link to one thing", () => {
+	// Astra, step 2 round 1, must 2: the answer named the link's workspace, where a guest of the thing alone is denied.
+	it("opens its thing at its home, also for a link made below it, and answers gone while it isn't there", async () => {
+		const plan = await store.make(
+			{ workspace: family, kind: ids.kind("test.board"), name: "Plan", input: {}, by: BY },
+			context,
+		);
+		const by: Source = { kind: "person", person: anna };
+		const { link } = await store.createInvite({ workspace: family, target: plan, role: "viewer", by }, context);
+		const opened = async (token: string) =>
+			((await (await post(token, { name: "Leo" })).json()) as { open: string }).open;
+		assert.equal(await opened(link), `/w/${pi}/${family}/t/${plan}`);
+		// Made from a workspace below the thing's home: it opens at the home all the same.
+		const kids = await store.makeWorkspace(
+			{ kind: ids.kind("p4.things.plain"), workspace: family, name: "Kids", input: {}, by: BY },
+			context,
+		);
+		const below = await store.createInvite({ workspace: kids, target: plan, role: "viewer", uses: 3, by }, context);
+		assert.equal(await opened(below.link), `/w/${pi}/${family}/t/${plan}`);
+		// Hidden at the link's workspace: not available there, refused as gone and kept (showing it brings it back).
+		await store.setSwitch({ workspace: kids, item: { kind: "thing", thing: plan }, shown: false }, context);
+		const answer = await post(below.link, { name: "Mia" });
+		assert.deepEqual([answer.status, await answer.json()], [403, { refused: "gone" }]);
+		await store.setSwitch({ workspace: kids, item: { kind: "thing", thing: plan }, shown: true }, context);
+		assert.equal(await opened(below.link), `/w/${pi}/${family}/t/${plan}`);
+	});
+});

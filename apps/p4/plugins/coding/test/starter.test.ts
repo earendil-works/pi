@@ -67,7 +67,7 @@ describe("a fresh Pi's Coding", () => {
 		assert.deepEqual([line?.name, line?.madeByKey], ["Coding", `plugin/${NAME}`]);
 		// It comes with its fixed coding tools, living in it.
 		const tools = server.n.world
-			.rows("links")
+			.rows("places")
 			.filter((row) => row.workspace === coding)
 			.map((place) => server.n.world.rows("things").find((row) => row.thing === place.thing))
 			.map((row) => [row?.kind, row?.name, row?.fixed]);

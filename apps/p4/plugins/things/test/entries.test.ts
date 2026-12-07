@@ -32,7 +32,7 @@ describe("a workspace's entries", () => {
 		});
 		const team = entriesOf(caches, TEAM)!;
 		assert.deepEqual([team.workspace, team.parent, team.showsThings], [TEAM, PI, true]);
-		assert.deepEqual([...team.links], [[ids.thing("sketch"), Board.name]]);
+		assert.deepEqual([...team.things], [[ids.thing("sketch"), Board.name]]);
 		assert.deepEqual([...team.switches], [[itemKey({ kind: "thing", thing: ids.thing("plan") }), false]]);
 		assert.equal(entriesOf(caches, ids.workspace("missing")), undefined);
 	});

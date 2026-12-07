@@ -114,7 +114,7 @@ describe("a plugin's one thing", () => {
 		assert.deepEqual([row?.name, row?.madeByKey], ["This machine", "plugin/test"]);
 		assert.deepEqual(
 			at.w
-				.rows("links")
+				.rows("places")
 				.filter((link) => link.thing === row?.thing)
 				.map(({ workspace }) => workspace),
 			[at.pi],

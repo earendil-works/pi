@@ -21,7 +21,7 @@ export type WorkspaceEntries = {
 	/** Whether things from above show here by default. */
 	readonly showsThings: boolean;
 	/** The things living here, each with its kind. */
-	readonly links: ReadonlyMap<ThingId, KindName>;
+	readonly things: ReadonlyMap<ThingId, KindName>;
 	/** By item key: whether that thing from above is shown here. */
 	readonly switches: ReadonlyMap<ItemKey, boolean>;
 };
@@ -73,14 +73,14 @@ export const GONE: WorkspaceAccess = { things: new Map(), own: undefined };
  */
 export function accessHere(above: WorkspaceAccess, own: WorkspaceEntries): WorkspaceAccess {
 	if (above === GONE) return GONE;
-	if (own.showsThings && own.links.size === 0 && own.switches.size === 0) {
+	if (own.showsThings && own.things.size === 0 && own.switches.size === 0) {
 		return { things: above.things, own: own.workspace };
 	}
 	const here = new Map<ThingId, ThingHere>();
 	for (const [thing, given] of above.things) {
 		if (own.switches.get(thingItemKey(thing)) ?? own.showsThings) here.set(thing, given);
 	}
-	for (const [thing, kind] of own.links) here.set(thing, { kind, at: own.workspace });
+	for (const [thing, kind] of own.things) here.set(thing, { kind, at: own.workspace });
 	return { things: here, own: own.workspace };
 }
 

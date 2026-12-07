@@ -1,9 +1,10 @@
 // A workspace's open invite links as Share lists them for its Admins (target §10, §18; `InviteLinks`): every link made
-// there that is neither used up nor expired (a revoked one is gone from the table), each with the rung it gives, its
-// target (the workspace, or one thing there, named), its uses, the group it joins, its expiry, who made it, and the
+// there that is neither used up nor expired (a revoked one is gone from the table) and whose thing, for a link to one,
+// is available there (one moved away, archived or hidden there is left out, unredeemable, until it comes back), each
+// with the rung it gives, its target (the workspace, or one thing there, named), its uses, the group it joins, its expiry, who made it, and the
 // people it brought (the persons whose role rows it wrote: the roles cache's index by source). Whole and live: the
-// World asks it again when a link or one of its rows changes there, when a name it shows changes, and when its
-// earliest link expires (`world.ts`). A place's links are few.
+// World asks it again when a link or one of its rows changes there, when what is available there changes (a place
+// reached), when a name it shows changes, and when its earliest link expires (`world.ts`). A place's links are few.
 
 import type { PersonId, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { Who } from "./access-rules.ts";
@@ -28,6 +29,7 @@ export function inviteLinks(r: ListReads, { workspace, asker }: InviteLinksSourc
 	const rows: LinkRow[] = [];
 	for (const link of r.c.invites.index("here").get(workspace).values()) {
 		if (!open(link, now)) continue;
+		if (link.target !== NO_TARGET && !here.access.things.has(link.target)) continue;
 		rows.push(linkRow(r, link, here.who));
 	}
 	// Not patched by key: asked again whole (`world.ts`).
@@ -67,7 +69,7 @@ function linkRow(r: ListReads, link: InviteLine, who: Who): LinkRow {
 	};
 }
 
-/** Thing `thing`, named (an invite to one thing: its name now; a thing's removal takes its links in its commit). */
+/** Thing `thing`, available here, named (an invite to one thing: its name now). */
 function thingNamed(r: ListReads, thing: ThingId): { readonly thing: ThingId; readonly name: string } {
 	return { thing, name: r.c.things.get({ thing })!.name };
 }

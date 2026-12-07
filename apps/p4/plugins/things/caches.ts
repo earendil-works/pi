@@ -20,7 +20,7 @@ import {
 import { foldName } from "./fold.ts";
 import { kindFormOf } from "./kind-forms.ts";
 import type { GroupMembers, Invites } from "./people.ts";
-import { type Links, type Marks, NOT_ARCHIVED, type Roles, type Switches, type Tables } from "./tables.ts";
+import { type Marks, NOT_ARCHIVED, type Places, type Roles, type Switches, type Tables } from "./tables.ts";
 
 /** Only live rows (an archived one is no row of the World's: target §8). */
 const LIVE = { archivedAt: NOT_ARCHIVED } as const;
@@ -67,12 +67,12 @@ const WORKSPACES = {
 	},
 } as const;
 
-// A workspace's things (each thing's place); a thing's place; a workspace's things of one kind: the one-here rule
-// (index `by_kind`).
-const LINKS = {
+// A thing's place (the key); a workspace's things; a workspace's things of one kind: the one-here rule (index
+// `by_kind`).
+const PLACES = {
 	where: LIVE,
 	columns: ["workspace", "thing", "kind"],
-	indexes: { here: byEq("workspace"), byThing: byEq("thing"), ofKind: byEq("workspace", "kind") },
+	indexes: { here: byEq("workspace"), ofKind: byEq("workspace", "kind") },
 } as const;
 
 // A place's or thing's role rows (Share's list; a removal's); a party's (its presence paths).
@@ -126,7 +126,7 @@ type CacheOf<D, S> = D extends TableDefinition<infer C, infer K>
 export type Caches = {
 	readonly things: ReturnType<typeof cacheThings>;
 	readonly workspaces: ReturnType<typeof cacheWorkspaces>;
-	readonly links: CacheOf<typeof Links, typeof LINKS>;
+	readonly places: CacheOf<typeof Places, typeof PLACES>;
 	readonly roles: CacheOf<typeof Roles, typeof ROLES>;
 	readonly switches: CacheOf<typeof Switches, typeof SWITCHES>;
 	readonly persons: ReturnType<typeof cachePersons>;
@@ -151,7 +151,7 @@ export function readsOf(c: Caches, read: CheckRead): Reads {
 	return {
 		things: read(c.things),
 		workspaces: read(c.workspaces),
-		links: read(c.links),
+		places: read(c.places),
 		roles: read(c.roles),
 		switches: read(c.switches),
 		persons: read(c.persons),
@@ -168,7 +168,7 @@ export function openCaches(self: StoreSelf, t: Tables): Caches {
 	return {
 		things: cacheThings(self, t),
 		workspaces: cacheWorkspaces(self, t),
-		links: self.cache(t.links, LINKS),
+		places: self.cache(t.places, PLACES),
 		roles: self.cache(t.roles, ROLES),
 		switches: self.cache(t.switches, SWITCHES),
 		persons: cachePersons(self, t),
@@ -212,7 +212,7 @@ function cacheForms(self: StoreSelf, t: Tables) {
 /** A cached row of each table, as the World reads it. */
 export type WorkspaceLine = NonNullable<ReturnType<Caches["workspaces"]["get"]>>;
 export type ThingLine = NonNullable<ReturnType<Caches["things"]["get"]>>;
-export type LinkLine = NonNullable<ReturnType<Caches["links"]["get"]>>;
+export type PlaceLine = NonNullable<ReturnType<Caches["places"]["get"]>>;
 export type RoleLine = NonNullable<ReturnType<Caches["roles"]["get"]>>;
 export type SwitchLine = NonNullable<ReturnType<Caches["switches"]["get"]>>;
 export type GroupLine = NonNullable<ReturnType<Caches["groups"]["get"]>>;

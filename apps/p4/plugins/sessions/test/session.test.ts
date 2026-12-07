@@ -61,12 +61,13 @@ beforeEach(async () => {
 afterEach(() => s.close());
 
 /** Sets Pi's one "Defaults" thing to `defaults`. */
-async function piDefaults(defaults: SessionDefaults): Promise<void> {
+async function piDefaults(defaults: SessionDefaults): Promise<ThingId> {
 	const one = await s.n.host.get(OneThing, { kind: SessionDefaultsKind.name }, context);
 	const thing = await until(one.thing, (id) => id !== "", within("Pi's defaults", context));
 	// The one thing of the defaults kind.
 	const sessionDefaults = ids.thing(thing, SessionDefaultsKind);
 	await (await s.n.host.get(DefaultsStore, {}, context)).set({ sessionDefaults, defaults }, context);
+	return sessionDefaults;
 }
 
 /** Makes plain workspace `name` below `parent`, as server code; its id. */
@@ -91,7 +92,7 @@ describe("making a session", () => {
 		const agent = await s.agentOf(session);
 		const [thing] = s.n.world.rows("things").filter((row) => row.thing === agent);
 		assert.deepEqual([thing?.kind, thing?.fixed], ["p4.sessions.agent", 1]);
-		const links = s.n.world.rows("links").filter((row) => row.thing === agent);
+		const links = s.n.world.rows("places").filter((row) => row.thing === agent);
 		assert.deepEqual(
 			links.map((row) => row.workspace),
 			[session],
@@ -138,7 +139,7 @@ describe("making a session", () => {
 		);
 		const far = { provider, model: ids.model("faux-1"), thinking: "medium" } as const;
 		const near = { provider, model: ids.model("faux-thinking"), thinking: "low" } as const;
-		await piDefaults({ model: far, location: null, shared: true, opensWith: null });
+		const pis = await piDefaults({ model: far, location: null, shared: true, opensWith: null });
 		assert.deepEqual((await rowOf(await s.session("In Pi")))?.model, far);
 		const plain = (parent: WorkspaceId, name: string) =>
 			s.n.things.makeWorkspace(
@@ -147,15 +148,17 @@ describe("making a session", () => {
 			);
 		const project = await plain(s.n.pi, "Project");
 		const defaults = { model: near, location: null, shared: true, opensWith: null };
-		const nearer = await s.n.things.make(
+		await s.n.things.make(
 			{ kind: SessionDefaultsKind.name, workspace: project, name: "Defaults", input: { defaults }, by: BY },
 			context,
 		);
 		assert.deepEqual((await rowOf(await s.session("Near", {}, project)))?.model, near);
 		const below = await plain(project, "Below");
-		// Hidden there (server code: a page's Hide refuses an override thing), it doesn't come down: Pi's, the nearest
-		// shown, applies (D898 addendum 9).
-		await s.n.things.setSwitch({ workspace: below, item: { kind: "thing", thing: nearer }, shown: false }, context);
+		// A quiet place hides it with everything from above (one override thing is never hidden by itself); Pi's shown
+		// there again (with the provider its model is of) is the nearest shown, which applies (target §8).
+		await s.n.things.setDefaults({ workspace: below, showsThings: false }, context);
+		for (const thing of [pis, provider])
+			await s.n.things.setSwitch({ workspace: below, item: { kind: "thing", thing }, shown: true }, context);
 		assert.deepEqual((await rowOf(await s.session("Hidden", {}, below)))?.model, far);
 	});
 
@@ -451,7 +454,7 @@ describe("the defaults kind", () => {
 		assert.deepEqual(ticks, { read: ["defaults"], edit: ["read", "set"] });
 		const one = await s.n.host.get(OneThing, { kind: SessionDefaultsKind.name }, context);
 		const thing = await until(one.thing, (id) => id !== "", within("Pi's defaults", context));
-		const links = s.n.world.rows("links").filter((row) => row.thing === thing);
+		const links = s.n.world.rows("places").filter((row) => row.thing === thing);
 		assert.deepEqual(
 			links.map((row) => row.workspace),
 			[s.n.pi],

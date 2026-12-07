@@ -142,7 +142,7 @@ export type Everything = {
 		private: boolean;
 	}[];
 	readonly things: { thing: string; kind: string; name: string }[];
-	readonly links: { workspace: string; thing: string; kind: string }[];
+	readonly places: { workspace: string; thing: string; kind: string }[];
 	readonly roles: { at: string; party: string; role: string; extras: string[] }[];
 	readonly switches: { workspace: string; thing: string; shown: boolean }[];
 	readonly memberships: { group: string; person: string }[];
@@ -180,7 +180,7 @@ export function readEverything(path: string, owner = "p4.things.store"): Everyth
 			private: r.private === 1,
 		})),
 		things: live("things").map((r) => ({ thing: String(r.thing), kind: String(r.kind), name: String(r.name) })),
-		links: live("links").map((r) => ({
+		places: live("places").map((r) => ({
 			workspace: String(r.workspace),
 			thing: String(r.thing),
 			kind: String(r.kind),
@@ -307,7 +307,7 @@ function roleAtPlace(all: Everything, caller: Caller, workspace: string): Held {
  */
 function placeOf(all: Everything, workspace: string, thing: string): { at: string; kind: string } | undefined {
 	const way = wayUp(all, workspace);
-	const link = all.links.find((l) => l.thing === thing);
+	const link = all.places.find((l) => l.thing === thing);
 	if (way === undefined || link === undefined) return undefined;
 	const index = way.findIndex((w) => w.id === link.workspace);
 	if (index === -1) return undefined;
@@ -426,7 +426,7 @@ function makesFrom(
 		.filter((kind) => kind.workspace === undefined || holds)
 		.filter(
 			(kind) =>
-				!(kind.override === true && all.links.some((l) => l.workspace === workspace && l.kind === kind.name)),
+				!(kind.override === true && all.places.some((l) => l.workspace === workspace && l.kind === kind.name)),
 		)
 		.map((kind) => kind.name);
 }

@@ -5,8 +5,9 @@
 // that hides a thing from all but a Hide holder).
 
 import type { GroupId, PersonId, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { Who } from "./access-rules.ts";
 import { type Caller, type Party, partyKey } from "./contract.ts";
-import { EVERY_THING, type Here, hereOf, type ListReads, managedRow, memberThrough, shareRow } from "./list-rows.ts";
+import { EVERY_THING, hereOf, type ListReads, managedRow, memberThrough, shareRow, thingRow } from "./list-rows.ts";
 import type { LocateAnswer, PathRow } from "./locate.ts";
 import { NO_PARENT, opensWithOf } from "./tables.ts";
 
@@ -25,13 +26,16 @@ export type LocateSource = {
  * every workspace from Pi down to `workspace`, each saying whether the asker is present there, then the thing's
  * management row (placed `here`, `above` or `hidden`; bare for a manager not let in), the person's or group's share row (`people`; a person present
  * only through a group with a role here: their row through it, for a reader who may see that group's members,
- * `memberThrough`), or the workspace's own path row; one `denied` for every case no list would show (not present, not
- * let in, hidden from a non-holder, gone, `under` not a workspace on the path the asker is present in).
+ * `memberThrough`), or the workspace's own path row. A thing whose asker isn't present in its workspace but is let in on
+ * it by a row on it (an invite to the thing) is located at its home only, its path all inert (`letInAtHome`). One
+ * `denied` for every case no list would show (not present, not let in, hidden from a non-holder, gone, `under` not a
+ * workspace on the path the asker is present in).
  */
 export function locatedOf(r: ListReads, source: LocateSource): LocateAnswer {
 	const here = hereOf(r, source.workspace, source.asker);
-	const path = here === undefined ? undefined : pathOf(r, here, source.under);
-	if (here === undefined || path === undefined) return DENIED;
+	if (here === undefined) return source.thing === "" ? DENIED : letInAtHome(r, source);
+	const path = pathOf(r, source.workspace, here.who, true, source.under);
+	if (path === undefined) return DENIED;
 	if (source.thing !== "") {
 		const row = managedRow(r, here, source.thing, EVERY_THING);
 		if (row === undefined) return DENIED;
@@ -56,15 +60,43 @@ export function locatedOf(r: ListReads, source: LocateSource): LocateAnswer {
 const DENIED: LocateAnswer = { kind: "denied" };
 
 /**
- * The path rows from Pi down to the asker's workspace, each with whether the asker is present there (the workspace
- * itself is: `hereOf` admitted them); its names are shown, inert ones too (workspace names on a reader's own path,
- * target §8). `undefined` when `under` (`""`: none) isn't a workspace on it the asker is present in.
+ * Thing `source.thing` for an asker not present in `source.workspace`: located there only when it is the thing's home
+ * and the asker is let in on it there (their row on it, target §11's rule (c)), its path's names theirs to see (the
+ * path to a thing they have a row on, target §8), each inert unless present there; else `denied`. No other thing,
+ * list or workspace opens for them through it.
  */
-function pathOf(r: ListReads, here: Here, under: string): PathRow[] | undefined {
+function letInAtHome(r: ListReads, source: LocateSource): LocateAnswer {
+	const { workspace, thing } = source;
+	const row = r.c.things.get({ thing });
+	if (row === undefined || r.c.places.get({ thing })?.workspace !== workspace) return DENIED;
+	if ((r.rules.answer(workspace, thing, source.asker)?.ticks.length ?? 0) === 0) return DENIED;
+	const path = pathOf(r, workspace, r.rules.who(source.asker), false, source.under);
+	if (path === undefined) return DENIED;
+	const depths = r.rules.depths(workspace);
+	return {
+		kind: "ready",
+		placement: "here",
+		path,
+		row: thingRow(r, { workspace, depths }, { row, at: workspace, hidden: false }),
+	};
+}
+
+/**
+ * The path rows from Pi down to `workspace`, each with whether `who` is present there (`presentHere`: the workspace
+ * itself is, `hereOf` admitted them); its names are shown, inert ones too (workspace names on a reader's own path, target
+ * §8). `undefined` when `under` (`""`: none) isn't a workspace on it the asker is present in.
+ */
+function pathOf(
+	r: ListReads,
+	workspace: WorkspaceId,
+	who: Who,
+	presentHere: boolean,
+	under: string,
+): PathRow[] | undefined {
 	const rows: PathRow[] = [];
-	for (let at = here.workspace; at !== NO_PARENT; ) {
+	for (let at = workspace; at !== NO_PARENT; ) {
 		const line = r.c.workspaces.get({ workspace: at })!;
-		const present = at === here.workspace || r.rules.presentAt(at, here.who);
+		const present = (at === workspace && presentHere) || r.rules.presentAt(at, who);
 		rows.push({ workspace: at, kind: line.kind, name: line.name, present, opensWith: opensWithOf(line) });
 		at = line.parent;
 	}

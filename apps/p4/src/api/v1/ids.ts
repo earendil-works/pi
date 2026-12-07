@@ -50,12 +50,8 @@ export const ItemKey = str<ItemKey>();
 export type ManagedByKey = Brand<string, "managedByKey">;
 export const ManagedByKey = str<ManagedByKey>();
 
-/** A link's key (`<thing>@<workspace>`, a Selection's row of a thing): made only by `linkKey`. */
-export type LinkKey = Brand<string, "linkKey">;
-export const LinkKey = str<LinkKey>();
-
-/** A Selection's row: a workspace's line (its id) or a thing's link (its `LinkKey`). */
-export type SelectionRowKey = WorkspaceId | LinkKey;
+/** A Selection's row: a workspace's line (its id) or a thing (its id; the ids share one space). */
+export type SelectionRowKey = WorkspaceId | ThingId;
 export const SelectionRowKey = str<SelectionRowKey>();
 
 /**

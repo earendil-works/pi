@@ -330,7 +330,7 @@ describe("moving a workspace", () => {
 				.map((row) => ({
 					thing: String(row.thing),
 					at: w
-						.rows("links")
+						.rows("places")
 						.filter((link) => link.thing === row.thing)
 						.map((link) => String(link.workspace)),
 				}));

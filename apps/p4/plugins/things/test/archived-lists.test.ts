@@ -179,12 +179,12 @@ describe("what the archived fold costs", () => {
 			// Elsewhere: a workspace made, a person put in, a rename.
 			const away = await workspace(other, "Away");
 			await store.setRole({ workspace: away, party: ann.party, role: "editor", source: BY, by: BY }, context);
-			await store.rename({ thing: other, name: "Elsewhere" }, context);
+			await store.renameWorkspace({ workspace: other, name: "Elsewhere" }, context);
 			assert.equal(w.count(thingsPlugin.id("world-archived")), reads);
 			// At Team and right below it, what decides no one's presence: a live child made, renamed and reporting its
 			// facts, a thing made at Team and a role on it, a person given a role at a live sibling (Opus, round 8).
 			const live = await workspace(team, "Live");
-			await store.rename({ thing: live, name: "Lively" }, context);
+			await store.renameWorkspace({ workspace: live, name: "Lively" }, context);
 			for (let i = 0; i < 3; i++)
 				await store.setFacts(
 					{ row: live, kind: ids.kind("p4.things.plain"), touchedAt: ids.epochMs(100 + i) },

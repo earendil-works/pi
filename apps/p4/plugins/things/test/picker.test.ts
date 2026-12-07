@@ -346,7 +346,7 @@ describe("the agents' picker", () => {
 			// A session renamed: found by its new name (its folded name written with it).
 			const [first] = await held.all();
 			assert.ok(first?.party.kind === "agent");
-			await store.rename({ thing: first.party.session, name: "Zed" }, context);
+			await store.renameWorkspace({ workspace: first.party.session, name: "Zed" }, context);
 			await held.search("ze");
 			assert.deepEqual(labels(held.rows()), ["Zed"]);
 		});

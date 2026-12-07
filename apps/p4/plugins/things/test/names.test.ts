@@ -62,7 +62,7 @@ describe("useNames and useAgentName, in a browser", { skip: BROWSER_SKIP }, () =
 		await named("an agent");
 		await w.release();
 		await named("Deploy fix");
-		await w.store((st, ctx) => st.rename({ thing: s, name: "Deploy hotfix" }, ctx));
+		await w.store((st, ctx) => st.renameWorkspace({ workspace: s, name: "Deploy hotfix" }, ctx));
 		await named("Deploy hotfix");
 	});
 
@@ -100,7 +100,7 @@ describe("useNames and useAgentName, in a browser", { skip: BROWSER_SKIP }, () =
 		await w.page.browser.wait(`hooksProbe.connections.length >= 3 && hooksProbe.connections.at(-1) === "connected"`);
 		assert.equal(await w.value("window.unnamed"), false, "the name stayed while the session loaded again");
 		// Live again: a rename shows.
-		await w.store((st, ctx) => st.rename({ thing: s, name: "Deploy hotfix" }, ctx));
+		await w.store((st, ctx) => st.renameWorkspace({ workspace: s, name: "Deploy hotfix" }, ctx));
 		await named("Deploy hotfix");
 	});
 
@@ -120,7 +120,7 @@ describe("useNames and useAgentName, in a browser", { skip: BROWSER_SKIP }, () =
 		await w.page.browser.click("[data-fewer]");
 		await w.shows(`[data-agents="1"]`);
 		// The last one still follows the session (a rename shows): nothing armed to release it, nothing released.
-		await w.store((st, ctx) => st.rename({ thing: s, name: "Deploy hotfix" }, ctx));
+		await w.store((st, ctx) => st.renameWorkspace({ workspace: s, name: "Deploy hotfix" }, ctx));
 		await named("Deploy hotfix");
 		assert.deepEqual((await w.longTimers()).slice(before), [], "a partial unmount arms no release");
 		assert.equal((await w.releases()).includes(id), false);

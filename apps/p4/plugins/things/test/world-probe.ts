@@ -52,10 +52,10 @@ import {
 	ArchiveClock,
 	HomeMark,
 	KindForms,
-	Links,
 	Marks,
 	NO_PARENT,
 	PendingSecrets,
+	Places,
 	pathOf,
 	Roles,
 	Secrets,
@@ -170,7 +170,7 @@ const probeFacet = defineFacet((host) => {
 		const t: Tables = {
 			things: self.table(Things),
 			workspaces: self.table(Workspaces),
-			links: self.table(Links),
+			places: self.table(Places),
 			secrets: self.table(Secrets),
 			pendingSecrets: self.table(PendingSecrets),
 			secretWriter: self.table(SecretWriter),
@@ -311,7 +311,7 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds(), no
 				fixed: false,
 				...NO_FACTS,
 			});
-			tx.put(tables.links, { workspace, thing, kind: Board.name });
+			tx.put(tables.places, { workspace, thing, kind: Board.name });
 		},
 		/** Moves `workspace` to right below `to` as the store's move writes it: its parent, and every path text below. */
 		move: (tx: Tx, workspace: WorkspaceId, to: WorkspaceId) => {

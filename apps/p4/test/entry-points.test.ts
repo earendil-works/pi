@@ -108,7 +108,6 @@ describe("the entry points", () => {
 			"KindName",
 			"KindView",
 			"LINK_PROTOCOL",
-			"LinkKey",
 			"LinkRow",
 			"LinkRowOrder",
 			"Locate",

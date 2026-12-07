@@ -45,7 +45,7 @@ export const MOVES: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1343: a removal through a parent is checked against the line at the write's turn",
 		file: `${T}/tree.ts`,
-		find: "if (parent !== undefined && line?.parent !== parent) throw notWorkspaceBelow(workspace, parent);",
+		find: "if (parent !== undefined && line?.parent !== parent) return notWorkspaceBelow(workspace, parent);",
 		replace: "",
 		tests: [`${T}/test/workspace-object.test.ts`],
 		fails: "is not a workspace below",

@@ -103,21 +103,26 @@ export type RefusalReason = Static<typeof RefusalReason>;
  * asked for their name first (`asks`: the link checked as a redemption would be, nothing written; `note` the
  * inviter's, `""` for none); a person signed in already given the link's role (`joined`); a new person made with the
  * name they gave and given its role, or the one a one-use link made before whose sign-in is not issued yet (`made`;
- * `several`: the link is for more than one use, so there is nothing to spend).
+ * `several`: the link is for more than one use, so there is nothing to spend). Both say where it opens: the link's
+ * workspace (`thing` `""`), or its thing at the workspace it lives in, with the ids from Pi down to it (`path`).
  */
 export const Redeemed = union([
 	obj({ kind: lit("refused"), reason: RefusalReason }),
 	obj({ kind: lit("asks"), note: str() }),
-	obj({ kind: lit("joined"), workspace: WorkspaceId, path: arr(WorkspaceId) }),
+	obj({ kind: lit("joined"), workspace: WorkspaceId, thing: ThingId, path: arr(WorkspaceId) }),
 	obj({
 		kind: lit("made"),
 		person: PersonId,
 		name: str(),
 		workspace: WorkspaceId,
+		thing: ThingId,
 		path: arr(WorkspaceId),
 		several: bool(),
 	}),
 ]);
+
+/** A write made through a workspace's object, checked there at its turn: the workspace and its caller. */
+export const CheckedFrom = obj({ workspace: WorkspaceId, caller: Caller });
 
 /** What redeeming an invite link did (see `Redeemed`). */
 export type Redeemed = Static<typeof Redeemed>;
@@ -334,11 +339,7 @@ export const ThingsStore = thingsPlugin.local("store", {
 			children: obj({ parent: WorkspaceId }),
 			ofKind: obj({ kind: KindName }),
 		}),
-		places: queries(PlaceRow, {
-			one: obj({ workspace: WorkspaceId, thing: ThingId }),
-			here: obj({ workspace: WorkspaceId }),
-			where: obj({ thing: ThingId }),
-		}),
+		places: queries(PlaceRow, { one: obj({ thing: ThingId }), here: obj({ workspace: WorkspaceId }) }),
 		secrets: queries(ThingSecretRow, SECRET_QUERIES),
 		roles: queries(RoleRow, { at: obj({ at: ThingOrWorkspaceId }), ofParty: obj({ partyKey: PartyKey }) }),
 		switches: queries(SwitchRow, { here: obj({ workspace: WorkspaceId }) }),
@@ -432,10 +433,13 @@ export const ThingsStore = thingsPlugin.local("store", {
 		 * the last error.
 		 */
 		madePending: arr(MadePending),
-		/** Renames a thing (server code: a workspace too). */
-		rename: method(obj({ thing: ThingOrWorkspaceId, name: str({ min: 1, max: 200 }) })),
-		/** Sets the view a thing (server code: a workspace too) opens with (`""`: its kind's first). */
-		setView: method(obj({ thing: ThingOrWorkspaceId, view: str<ViewId>({ max: 200 }) })),
+		/**
+		 * Renames a thing. With `from` (`Workspace.renameThing`'s), checked at the write's turn: Rename there for its
+		 * caller, then the thing living there.
+		 */
+		rename: method(obj({ thing: ThingId, name: str({ min: 1, max: 200 }), from: opt(CheckedFrom) })),
+		/** Sets the view a thing opens with (`""`: its kind's first); with `from`, checked as `rename` is. */
+		setView: method(obj({ thing: ThingId, view: str<ViewId>({ max: 200 }), from: opt(CheckedFrom) })),
 		/**
 		 * Renames live workspace `workspace` (`Workspace.rename`: Rename there, with `caller`), checked at the write's
 		 * turn over the live lines: an archived one is refused as for none (archived is unreadable until restored).
@@ -447,14 +451,18 @@ export const ThingsStore = thingsPlugin.local("store", {
 		 * Removes workspace `workspace` and everything below it: its line goes in one commit (the subtree gives nothing
 		 * from then on), the rest in background commits, one workspace each; each workspace's kinds are told
 		 * (`workspaceGone`). Pi stays. With `parent` (`Workspace.removeWorkspace`'s), refused unless its line, live or
-		 * archived, still names `parent` at the write's turn (a move between the caller's look and the write); without,
-		 * server code removes it by id.
+		 * archived, still names `parent` at the write's turn (a move between the caller's look and the write), and with
+		 * `caller` unless Move there is theirs (checked first); without, server code removes it by id.
 		 */
-		removeWorkspace: method(obj({ workspace: WorkspaceId, parent: opt(WorkspaceId) })),
-		/** Shows or hides a thing from above; `shown` left out removes the switch (the default decides). */
-		setSwitch: method(obj({ workspace: WorkspaceId, item: Item, shown: opt(bool()) })),
-		/** Sets whether things from above show in `workspace` by default. */
-		setDefaults: method(obj({ workspace: WorkspaceId, showsThings: bool() })),
+		removeWorkspace: method(obj({ workspace: WorkspaceId, parent: opt(WorkspaceId), caller: opt(Caller) })),
+		/**
+		 * Shows or hides a thing from above in live workspace `workspace` (target §8); `shown` left out removes the switch
+		 * (the default decides). Checked at the write's turn: Hide there for `caller`, then the thing coming down from
+		 * above (`fromAboveOnly`, for any other), never hiding one of an `override` kind (`overrideNotHidden`).
+		 */
+		setSwitch: method(obj({ workspace: WorkspaceId, item: Item, shown: opt(bool()), caller: opt(Caller) })),
+		/** Sets whether things from above show in live `workspace` by default; Hide there for `caller`. */
+		setDefaults: method(obj({ workspace: WorkspaceId, showsThings: bool(), caller: opt(Caller) })),
 		/** Makes `workspace` Private or not: rows from above stop there, but Admin's (target §11). */
 		setPrivate: method(obj({ workspace: WorkspaceId, private: bool(), caller: opt(Caller) })),
 		/** Sets the install's default app (`DefaultApp.setApp`: an owner's, the id's characters checked there). */

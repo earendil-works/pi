@@ -65,7 +65,7 @@ function holding<T>(
 }
 
 /** The boards linked in Team. */
-const boards = () => w.rows("links").filter((row) => row.workspace === team && row.kind === Board.name);
+const boards = () => w.rows("places").filter((row) => row.workspace === team && row.kind === Board.name);
 
 describe("a make through a held `Workspace`", () => {
 	it("makes as the holder where their `makes` offers the kind, and is refused `forbidden` where it offers nothing", async () => {

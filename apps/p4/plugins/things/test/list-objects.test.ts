@@ -30,7 +30,7 @@ import { ThingsStore, WorkspaceKinds } from "../contract.server.ts";
 import { NO_KIND, type Party, partyKey, type Source, sessionOf, sourceKey } from "../contract.ts";
 import { compareNames } from "../fold.ts";
 import { hereOf, shareRow } from "../list-rows.ts";
-import { type ThingListRow, ThingRowOrder } from "../lists.ts";
+import { type LinkRow, type ThingListRow, ThingRowOrder } from "../lists.ts";
 import { NOT_ASKED } from "../locate.ts";
 import { locatedOf } from "../located.ts";
 import { thingsPlugin } from "../plugin.ts";
@@ -126,6 +126,9 @@ function pageOrder(a: unknown, b: unknown): number {
 	if ((x.unnamed ?? false) !== (y.unnamed ?? false)) return x.unnamed === true ? 1 : -1;
 	return compareNames(x, y);
 }
+
+/** An observer of a list held straight from the World that reads only its first value. */
+const QUIET = { advance() {}, end() {} };
 
 /** The names of `rows`, in their order. */
 const names = (rows: readonly { readonly name: string }[]) => rows.map(({ name }) => name);
@@ -259,17 +262,21 @@ describe("hidden things and the management listing", () => {
 		]);
 	});
 
-	it("gives a Share holder on a thing a bare row of it: Admin at its place or a row on it", async () => {
+	// Astra, step 2 round 1: a bare Share row is the row `Workspace.share` accepts: Share in the workspace, and Admin on
+	// the thing as seen from there; Admin on the thing alone offers no action.
+	it("gives a bare row of a thing to one who may share it there: Share in the workspace and Admin on it", async () => {
 		const team = await plain(pi, "Team");
 		const ann = await person("Ann", team, "participant");
+		const cara = await person("Cara", team, "admin");
 		const bob = await person("Bob", team, "participant");
 		const kit = await board(pi, "kit", Kit.name);
-		await role(pi, ann.party, "admin", kit);
+		for (const who of [ann, cara]) await role(pi, who.party, "admin", kit);
 		assert.deepEqual(
-			await listings(ann.principal, team),
+			await listings(cara.principal, team),
 			{ managed: [[kit, false]], things: [] },
 			"a Share holder's bare row",
 		);
+		assert.deepEqual(await listings(ann.principal, team), { managed: [], things: [] }, "Admin on it alone");
 		assert.deepEqual(await listings(bob.principal, team), { managed: [], things: [] });
 	});
 
@@ -840,15 +847,15 @@ describe("a computed source's routes", () => {
 			};
 		})();
 		await observer.attach();
-		await store.rename({ thing: lab, name: "First" }, context);
+		await store.renameWorkspace({ workspace: lab, name: "First" }, context);
 		const patches = w.count(thingsPlugin.id("world-patches"));
-		await store.rename({ thing: lab, name: "Second" }, context);
+		await store.renameWorkspace({ workspace: lab, name: "Second" }, context);
 		assert.deepEqual([calls, w.count(thingsPlugin.id("world-patches")) - patches], [1, 0]);
 		// Let go of inside a whole computation's call (a role row at the workspace asks it whole): the same.
 		await observer.attach();
 		await role(team, (await person("Bob")).party, "editor");
 		const asked = w.count(thingsPlugin.id("world-patches"));
-		await store.rename({ thing: lab, name: "Third" }, context);
+		await store.renameWorkspace({ workspace: lab, name: "Third" }, context);
 		assert.deepEqual([calls, w.count(thingsPlugin.id("world-patches")) - asked], [2, 0]);
 		kept?.detach();
 	});
@@ -1035,5 +1042,95 @@ describe("a fixed thing's rows", () => {
 				);
 			}
 		}
+	});
+});
+
+describe("a thing shared by a row on it alone", () => {
+	// Astra, step 2 round 1, must 2: a guest whose only grant is a row on the thing was denied by Locate.
+	it("is located at its home, its path inert, and nowhere else; denied once the row goes", async () => {
+		const team = await plain(pi, "Team");
+		const deploy = await plain(team, "Deploy");
+		const notes = await board(team, "Notes");
+		const guest = await person("Guest");
+		await role(team, guest.party, "viewer", notes);
+		const located = (workspace: WorkspaceId) =>
+			locatedOf(engine.listReads(), { ...NOT_ASKED, workspace, thing: notes, asker: guest.caller });
+		const answer = located(team);
+		assert.ok(answer.kind === "ready");
+		assert.deepEqual(
+			[
+				answer.placement,
+				"thing" in answer.row && answer.row.thing,
+				answer.path.map(({ workspace, present }) => [workspace, present]),
+			],
+			[
+				"here",
+				notes,
+				[
+					[pi, false],
+					[team, false],
+				],
+			],
+		);
+		// Below its home (where the thing comes down) and above it: nothing opens through it.
+		assert.equal(located(deploy).kind, "denied");
+		assert.equal(located(pi).kind, "denied");
+		await store.unsetRole({ workspace: team, thing: notes, party: guest.party }, context);
+		assert.equal(located(team).kind, "denied");
+	});
+});
+
+describe("Share on a thing whose ticks are its agents' only", () => {
+	// Astra, step 2 round 1, must 4: the owner's Share list of an agents-only Kit was empty.
+	it("shows its people to one who may share it, and to nobody else", async () => {
+		const kit = await board(pi, "Kit", Kit.name);
+		const owner = await store.machineOwner({}, context);
+		const asOwner: P4Principal = { kind: "person", person: owner.person, name: "Owner" };
+		const bea = await person("Bea", pi);
+		const shown = async (who: P4Principal) => {
+			let rows: readonly { readonly name: string; readonly owner: boolean }[] = [];
+			await holding<{ name: string; owner: boolean }>(
+				who,
+				ShareList,
+				{ workspace: pi, thing: kit },
+				async (held) => {
+					rows = held.rows();
+				},
+			);
+			return rows.map(({ name, owner }) => `${name}${owner ? " owner" : ""}`);
+		};
+		const name = (await store.persons.one.page({ person: owner.person }, 1, context)).items[0]!.name;
+		assert.deepEqual(
+			await shown(asOwner),
+			["Bea", `${name} owner`].sort(),
+			"every party with a role, the owner's locked row",
+		);
+		assert.deepEqual(await shown(bea.principal), [], "an Editor: no Share there");
+	});
+});
+
+describe("a workspace's links to a thing", () => {
+	// Astra, step 2 round 1, must 5: a link whose thing moved and whose new place was archived crashed the list.
+	it("leaves out a link whose thing is no longer available there, and lists it again once it is back", async () => {
+		const home = await plain(pi, "Home");
+		const away = await plain(pi, "Away");
+		const plan = await board(home, "Plan");
+		const owner = await store.machineOwner({}, context);
+		const by = { kind: "person", person: owner.person } as const;
+		await store.createInvite({ workspace: home, target: plan, role: "viewer", by }, context);
+		const listed = async () => {
+			const held = (await engine.attachList({ list: "links", workspace: home, asker: by }, QUIET))!;
+			const rows = held.value as readonly LinkRow[];
+			held.detach();
+			return rows.map(({ target }) => target?.name);
+		};
+		assert.deepEqual(await listed(), ["Plan"]);
+		await store.move({ workspace: away, from: home, thing: plan }, context);
+		assert.deepEqual(await listed(), [], "moved away");
+		await store.setArchived({ parent: pi, workspace: away, archived: true }, context);
+		assert.deepEqual(await listed(), [], "its place archived");
+		await store.setArchived({ parent: pi, workspace: away, archived: false }, context);
+		await store.move({ workspace: home, from: away, thing: plan }, context);
+		assert.deepEqual(await listed(), ["Plan"], "back");
 	});
 });

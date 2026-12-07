@@ -14,11 +14,11 @@ export type PersonEntries = { readonly owner: boolean; readonly groups: readonly
 export function entriesOf(c: Reads, workspace: WorkspaceId): WorkspaceEntries | undefined {
 	const line = c.workspaces.get({ workspace });
 	if (line === undefined) return undefined;
-	const links = new Map<ThingId, KindName>();
-	for (const link of c.links.index("here").get(workspace).values()) links.set(link.thing, link.kind);
+	const things = new Map<ThingId, KindName>();
+	for (const { thing, kind } of c.places.index("here").get(workspace).values()) things.set(thing, kind);
 	const switches = new Map<ItemKey, boolean>();
 	for (const row of c.switches.index("here").get(workspace).values()) switches.set(row.itemKey, row.shown);
-	return { workspace, kind: line.kind, parent: line.parent, showsThings: line.showsThings, links, switches };
+	return { workspace, kind: line.kind, parent: line.parent, showsThings: line.showsThings, things, switches };
 }
 
 /** Person `person`'s entries from the caches now: the owner flag, and their groups (each group that exists, once). */

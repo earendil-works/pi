@@ -161,7 +161,7 @@ describe("the people rows' contracts", () => {
 			["p4.things.share-list", 1, "98adcea8a8a0cf4d"],
 			["p4.things.locate", 1, "bea648cd77e0ed0c"],
 			["p4.things.workspace", 1, "f44fb9c21b1e5133"],
-			["p4.things.store", 1, "7e832177c92a2bae"],
+			["p4.things.store", 1, "4e046a137080b774"],
 		]);
 	});
 });

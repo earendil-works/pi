@@ -559,7 +559,7 @@ describe("useThing and useWorkspace, in a browser", { skip: BROWSER_SKIP }, () =
 		await w.shows(`[data-workspace="loading"]`);
 		await w.release();
 		await w.shows(`[data-workspace="ready"][data-name="Team"]`);
-		await w.store((s, ctx) => s.rename({ thing: w.team, name: "Crew" }, ctx));
+		await w.store((s, ctx) => s.renameWorkspace({ workspace: w.team, name: "Crew" }, ctx));
 		await w.shows(`[data-workspace="ready"][data-name="Crew"]`);
 		await takeOut();
 		await w.shows(`[data-workspace="denied"]`);

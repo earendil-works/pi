@@ -27,6 +27,7 @@ import {
 	type PersonId,
 	query,
 	type SourceKey,
+	type Static,
 	type StoreSelf,
 	type TableItem,
 	type ThingId,
@@ -56,6 +57,7 @@ import { Cleanup } from "./cleanup.ts";
 import {
 	AccessHandles,
 	type ArchivedOf,
+	type CheckedFrom,
 	type KindHook,
 	KindHooks,
 	Selections,
@@ -71,7 +73,7 @@ import {
 import { type Attention, asThing, asWorkspace, managedByOf, WORKSPACE_KIND } from "./contract.ts";
 import { SYSTEM_CLOCK } from "./expiries.ts";
 import type { OwnerHistories } from "./interface.ts";
-import { InviteWrites, inviteRefusal, makeCheck, redeemerOf, refusedRedemption } from "./invites.ts";
+import { InviteWrites, inviteRefusal, makeCheck, redeemerOf, refusedRedemption, revokeRefusal } from "./invites.ts";
 import { incarnationOf, untilRegistrationChange } from "./jobs.ts";
 import type { KindInfo } from "./kind.ts";
 import { FormRecorder } from "./kind-forms.ts";
@@ -97,7 +99,7 @@ import {
 } from "./people.ts";
 import { readAll } from "./read-all.ts";
 import { serveRemoval } from "./removal.ts";
-import { RoleWrites, roleRowRefusal } from "./role-rows.ts";
+import { openRefusal, RoleWrites, type RowAt, roleRowRefusal } from "./role-rows.ts";
 import { RowFacts } from "./row-facts.ts";
 import { refusedSecretWrite, SecretRecordWrites } from "./secret-records.ts";
 import { serveSignOuts } from "./sign-outs.ts";
@@ -108,11 +110,11 @@ import {
 	type Changes,
 	HomeMark,
 	KindForms,
-	Links,
 	Marks,
 	NOT_ARCHIVED,
 	opensWithOf,
 	PendingSecrets,
+	Places,
 	pathOf,
 	type Retired,
 	type Retiring,
@@ -128,9 +130,11 @@ import {
 import { subtreeOf, ThingReferencesRegistry } from "./thing-references.ts";
 import {
 	liveRefusal,
+	livesHereRefusal,
 	moveRefusal,
 	moveWorkspaceRefusal,
 	removeRefusal,
+	switchRefusal,
 	type TreeKinds,
 	TreeWrites,
 	usesCount,
@@ -161,7 +165,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const t = {
 			things: self.table(Things),
 			workspaces: self.table(Workspaces),
-			links: self.table(Links),
+			places: self.table(Places),
 			secrets: self.table(Secrets),
 			pendingSecrets: self.table(PendingSecrets),
 			secretWriter: self.table(SecretWriter),
@@ -214,7 +218,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const workspaceKind = (kind: KindName) => workspaceKinds.value.get(kind)?.value;
 		const cleanup = new Cleanup(t);
 		const secretRecords = new SecretRecordWrites(t, (thing) => pendingRun.makingThingKind(thing));
-		const roles = new RoleWrites(t, caches);
+		const roles = new RoleWrites(t);
 		const treeKinds: TreeKinds = { kind: kindOf, find: kindItem, workspaceKind };
 		const tree = new TreeWrites(t, caches, treeKinds, roles, cleanup);
 		// A make still to run `made` holds its subtree's archive back (set once the make jobs are declared, below).
@@ -573,8 +577,10 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			archivedOf: ({ workspaces }, ctx) => archivedOf(q, workspaces, ctx),
 			hasWorkspaceOfKind: ({ kind }, ctx) => hasWorkspaceOfKind(q, kind, ctx),
 			madePending: pendingRun.madePending(self),
-			rename: ({ thing, name }, ctx) => write((tx) => tree.rename(tx, thing, name), ctx),
-			setView: ({ thing, view }, ctx) => write((tx) => tree.setView(tx, thing, view), ctx),
+			rename: ({ thing, name, from }, ctx) =>
+				write((tx) => tree.rename(tx, thing, name), ctx, renameChecked(thing, from)),
+			setView: ({ thing, view, from }, ctx) =>
+				write((tx) => tree.setView(tx, thing, view), ctx, renameChecked(thing, from)),
 			renameWorkspace: ({ workspace, name, caller }, ctx) =>
 				write(
 					(tx) => tree.renameWorkspace(tx, workspace, name),
@@ -595,16 +601,53 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						(asks) => liveRefusal(asks.reads, workspace),
 					),
 				),
-			removeWorkspace: async ({ workspace, parent }, ctx) => {
-				await write((tx, changes) => tree.cut(tx, changes, workspace, parent), ctx);
+			removeWorkspace: async ({ workspace, parent, caller }, ctx) => {
+				await write(async (tx, changes) => {
+					// What the cut read on disk decides its refusal, after the caller's Move there.
+					const refusal = await tree.cut(tx, changes, workspace, parent);
+					checks.put(tx, {
+						permission: parent === undefined ? undefined : permitted(caller, (c) => tickCheck(parent, "move", c)),
+						structure: () => {
+							if (refusal !== null) throw refusal;
+						},
+					});
+					return null;
+				}, ctx);
 				return null;
 			},
-			setSwitch: (args, ctx) => write((tx) => tree.setSwitch(tx, args), ctx),
-			setDefaults: (args, ctx) => write((tx) => tree.setDefaults(tx, args), ctx),
+			setSwitch: ({ caller, ...args }, ctx) =>
+				write(
+					(tx) => tree.setSwitch(tx, args),
+					ctx,
+					guarded(
+						caller,
+						(c) => tickCheck(args.workspace, "hide", c),
+						(asks) => switchRefusal(asks, treeKinds, args),
+					),
+				),
+			setDefaults: ({ caller, ...args }, ctx) =>
+				write(
+					(tx) => tree.setDefaults(tx, args),
+					ctx,
+					guarded(
+						caller,
+						(c) => tickCheck(args.workspace, "hide", c),
+						(asks) => liveRefusal(asks.reads, args.workspace),
+					),
+				),
 			setPrivate: ({ caller, ...args }, ctx) =>
-				write((tx) => tree.setPrivate(tx, args), ctx, {
-					permission: permitted(caller, (c) => shareCheck({ workspace: args.workspace }, c)),
-				}),
+				write(
+					(tx) => tree.setPrivate(tx, args),
+					ctx,
+					guarded(
+						caller,
+						(c) => shareCheck({ workspace: args.workspace }, c),
+						(asks) => {
+							liveRefusal(asks.reads, args.workspace);
+							if (!args.private) openRefusal(asks.reads, args.workspace);
+						},
+					),
+				),
 			setDefaultApp: ({ app }, ctx) =>
 				write(async (tx) => {
 					tx.put(t.home, { mark: HOME, app });
@@ -625,7 +668,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						(asks) => {
 							// A live workspace only (an archived one is no workspace until restored), server code's too.
 							liveRefusal(asks.reads, workspace);
-							roleRowRefusal(asks.reads, workspace, party, thing !== undefined);
+							roleRowRefusal(asks.reads, rowAt(workspace, thing), party);
 						},
 					),
 				),
@@ -636,7 +679,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					guarded(
 						caller,
 						(c) => shareCheck({ workspace, thing }, c),
-						(asks) => roleRowRefusal(asks.reads, workspace, party, thing !== undefined),
+						(asks) => roleRowRefusal(asks.reads, rowAt(workspace, thing), party),
 					),
 				),
 			createPerson: (args, ctx) => write((tx) => people.createPerson(tx, args), ctx),
@@ -674,9 +717,15 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					),
 				),
 			revokeInvite: ({ caller, ...args }, ctx) =>
-				write((tx) => invites.revoke(tx, args), ctx, {
-					permission: permitted(caller, (c) => shareCheck({ workspace: args.workspace }, c)),
-				}),
+				write(
+					(tx) => invites.revoke(tx, args),
+					ctx,
+					guarded(
+						caller,
+						(c) => shareCheck({ workspace: args.workspace }, c),
+						(asks) => revokeRefusal(asks.reads, args),
+					),
+				),
 			redeemInvite: ({ link, person, name }, ctx) =>
 				write(
 					(tx) => invites.redeem(tx, link, redeemerOf(person, name), (checked) => checks.put(tx, checked)),
@@ -811,6 +860,24 @@ async function hasWorkspaceOfKind(q: ReturnType<typeof namedQueries>, kind: Kind
  * it: an upgrade that changed it), so a pending make waits for code that can instead of handing it a value its types
  * don't describe. A workspace's make stores no input: its kind registered is all it waits for.
  */
+/**
+ * A rename's or an Opens with's check through a workspace's object (`from`, `Workspace.renameThing`, `setView`): Rename
+ * there for its caller, then the thing living there; none for server code's by id.
+ */
+function renameChecked(thing: ThingId, from: Static<typeof CheckedFrom> | undefined): Checked | undefined {
+	if (from === undefined) return undefined;
+	return guarded(
+		from.caller,
+		(c) => tickCheck(from.workspace, "rename", c),
+		(asks) => livesHereRefusal(asks.reads, from.workspace, thing),
+	);
+}
+
+/** Where a role row is written: on `thing` when one is given, else at `workspace`. */
+function rowAt(workspace: WorkspaceId, thing: ThingId | undefined): RowAt {
+	return thing === undefined ? { kind: "workspace", workspace } : { kind: "thing", thing };
+}
+
 function madeOf(
 	kinds: ReadonlyMap<KindName, TableItem<KindInfo>>,
 	workspaceKinds: ReadonlyMap<KindName, TableItem<WorkspaceKindInfo>>,
@@ -922,28 +989,23 @@ function namedQueries(self: StoreSelf<P4Principal>, t: Tables) {
 			},
 		),
 		places: self.queries(
-			t.links,
+			t.places,
 			{
 				// The joined set is `ThingColumns` (the thing's facts that decide no access, decision 176): a place's
 				// thing exists.
 				map: ({ workspace, thing, kind }, partner) => ({ workspace, thing, kind, name: partner.name as string }),
 			},
 			{
-				// The key: whether a thing is linked in a workspace.
-				one: ({ workspace, thing }: { workspace: WorkspaceId; thing: ThingId }) =>
-					query(Links)
-						.where((l) => and(eq(l.workspace, workspace), eq(l.thing, thing)))
-						.join(ThingColumns, (l) => ({ thing: l.thing })),
-				// The key's prefix; each joined with its thing by key.
+				// The key: where a thing lives.
+				one: ({ thing }: { thing: ThingId }) =>
+					query(Places)
+						.where((p) => eq(p.thing, thing))
+						.join(ThingColumns, (p) => ({ thing: p.thing })),
+				// Index `by_workspace`: the things living in a workspace; each joined with its thing by key.
 				here: ({ workspace }: { workspace: WorkspaceId }) =>
-					query(Links)
-						.where((l) => eq(l.workspace, workspace))
-						.join(ThingColumns, (l) => ({ thing: l.thing })),
-				// Index `by_thing`: where a thing is linked.
-				where: ({ thing }: { thing: ThingId }) =>
-					query(Links)
-						.where((l) => eq(l.thing, thing))
-						.join(ThingColumns, (l) => ({ thing: l.thing })),
+					query(Places)
+						.where((p) => eq(p.workspace, workspace))
+						.join(ThingColumns, (p) => ({ thing: p.thing })),
 			},
 		),
 		secrets: self.queries(

@@ -646,7 +646,6 @@ export {
 	GroupId,
 	ItemKey,
 	KindName,
-	LinkKey,
 	ManagedByKey,
 	NO_TIME,
 	PartyKey,

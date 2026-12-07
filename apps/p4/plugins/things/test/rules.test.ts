@@ -45,7 +45,7 @@ function entries(
 		kind: ids.kind("test.session"),
 		parent: P,
 		showsThings,
-		links: new Map(Object.entries(living).map(([thing, kind]) => [ids.thing(thing), kind])),
+		things: new Map(Object.entries(living).map(([thing, kind]) => [ids.thing(thing), kind])),
 		switches: new Map(
 			Object.entries(switches).map(([thing, shown]) => [itemKey({ kind: "thing", thing: ids.thing(thing) }), shown]),
 		),

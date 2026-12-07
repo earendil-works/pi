@@ -66,12 +66,12 @@ async function device(): Promise<MachineId> {
 	return ids.thing(await until(one.thing, (id) => id !== "", within("This device", context)), ThisDevice);
 }
 
-/** The things linked in project `project`: each thing's row, in link order. */
+/** The things living in project `project`: each thing's row, in place order. */
 function thingsOf(project: WorkspaceId) {
 	return s.n.world
-		.rows("links")
+		.rows("places")
 		.filter((row) => row.workspace === project)
-		.map((link) => s.n.world.rows("things").find((row) => row.thing === link.thing));
+		.map((place) => s.n.world.rows("things").find((row) => row.thing === place.thing));
 }
 
 /** Project `project`'s one Defaults: its row and its values. */

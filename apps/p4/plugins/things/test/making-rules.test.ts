@@ -18,6 +18,7 @@ import {
 	type PluginFacet,
 	plugin,
 	type Reference,
+	type ThingId,
 	ThingsList,
 	until,
 	type WorkspaceId,
@@ -270,5 +271,80 @@ describe("the making table (step 2's rows)", () => {
 		assert.deepEqual((await things()).defaults, [pisDefaults, own], "the nearest shown, last");
 		// Hiding Pi's Defaults at a place that shows things from above: refused (it would bring back the one above).
 		assert.equal(await hide(p, false), "overrideNotHidden");
+	});
+});
+
+describe("a session's agents with a role outside it (target §11)", () => {
+	const isPrivate = async () => (await store.workspaces.one.page({ workspace: s }, 1, context)).items[0]!.private;
+	const agents = (): Party => ({ kind: "agent", session: sessionOf(s) });
+	const thread = (workspace: WorkspaceId) =>
+		store.make({ kind: Thread.name, workspace, name: "t", input: {}, by: BY }, context);
+	const onThing = (workspace: WorkspaceId, thing: ThingId) =>
+		store.setRole({ workspace, thing, party: agents(), role: "editor", source: BY, by: BY }, context);
+	const refusal = (promise: Promise<unknown>) =>
+		promise.then(
+			() => "done",
+			(error: { readonly details?: { readonly message?: { readonly key?: string } } }) =>
+				error.details?.message?.key,
+		);
+
+	// Astra 1, roles-1503 M1, step 2 round 1: the maker row's place was read from the cache, before the make's commit.
+	it("leave it shared when they make a thing in it, or get a row on a thing living there", async () => {
+		assert.deepEqual(await attempt(AGENTS(), s, Thread.name), { offered: true, made: "made" });
+		assert.equal(await isPrivate(), false, "a make in their own session");
+		await onThing(s, await thread(s));
+		assert.equal(await isPrivate(), false, "a row on a thing living there");
+	});
+
+	it("make it Private by a row on a thing living elsewhere, which stays until that row is gone", async () => {
+		const elsewhere = await thread(p);
+		await onThing(p, elsewhere);
+		assert.equal(await isPrivate(), true);
+		// Astra 8: not opened while the row stands, by anyone; once it is gone, opening is the Share holder's choice.
+		assert.equal(await refusal(store.setPrivate({ workspace: s, private: false }, context)), "staysPrivate");
+		await store.unsetRole({ workspace: p, thing: elsewhere, party: agents() }, context);
+		assert.equal(await isPrivate(), true, "a row gone opens nothing by itself");
+		assert.equal(await refusal(store.setPrivate({ workspace: s, private: false }, context)), "done");
+		assert.equal(await isPrivate(), false);
+	});
+
+	it("make it Private when a thing they have a row on moves out of it", async () => {
+		const mine = await thread(s);
+		await onThing(s, mine);
+		assert.equal(await isPrivate(), false);
+		await store.move({ workspace: p, from: s, thing: mine }, context);
+		assert.equal(await isPrivate(), true);
+	});
+});
+
+describe("a group a workspace manages, named on a thing (decision 162)", () => {
+	const refusal = (promise: Promise<unknown>) =>
+		promise.then(
+			() => "done",
+			(error: { readonly details?: { readonly message?: { readonly key?: string } } }) =>
+				error.details?.message?.key,
+		);
+	const thread = (workspace: WorkspaceId) =>
+		store.make({ kind: Thread.name, workspace, name: "t", input: {}, by: BY }, context);
+
+	// Astra 7, step 2 round 1: confinement checked the workspace the row was set from, not where the thing lives.
+	it("is named only on a thing living at or below its workspace, wherever the row is set from", async () => {
+		const crew = await store.makeWorkspaceGroup({ workspace: s, name: "Crew" }, context);
+		const party: Party = { kind: "group", group: crew };
+		const above = await thread(p);
+		const give = (workspace: WorkspaceId, thing: ThingId) =>
+			refusal(store.setRole({ workspace, thing, party, role: "viewer", source: BY, by: BY }, context));
+		assert.equal(await give(s, above), "groupOutsideSubtree", "a thing from above, set from S");
+		assert.equal(await give(s, await thread(s)), "done");
+	});
+
+	it("keeps a thing with such a row where the group may be named: a move out of its subtree is refused", async () => {
+		const crew = await store.makeWorkspaceGroup({ workspace: s, name: "Crew" }, context);
+		const mine = await thread(s);
+		await store.setRole(
+			{ workspace: s, thing: mine, party: { kind: "group", group: crew }, role: "viewer", source: BY, by: BY },
+			context,
+		);
+		assert.equal(await refusal(store.move({ workspace: p, from: s, thing: mine }, context)), "groupOutsideSubtree");
 	});
 });

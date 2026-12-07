@@ -38,7 +38,7 @@ import { managedByKey, partyKey, sourceKey } from "../contract.ts";
 import { foldName } from "../fold.ts";
 import { type Condition, type SelectionRow, SelectionRowOrder, type ViewSpec } from "../selection-spec.ts";
 import { Plain, WorkspaceContractKind } from "../workspace.ts";
-import { isLink, type Ref, type View, type ViewOp } from "../world-view.ts";
+import { isThing, type Ref, type View, type ViewOp } from "../world-view.ts";
 import { Board } from "./kinds.ts";
 import { kindTicksOf, ownFrom, readEverything } from "./reference.ts";
 import { seeded } from "./seeded.ts";
@@ -153,7 +153,7 @@ function specs(): Map<string, ViewSpec> {
 }
 
 /** The key of a row a view holds. */
-const keyOfRef = (ref: Ref) => (isLink(ref) ? `${ref.thing}@${ref.workspace}` : ref.workspace);
+const keyOfRef = (ref: Ref) => (isThing(ref) ? `${ref.thing}@${ref.workspace}` : ref.workspace);
 
 /** A world: Pi › Coding › four projects, four persons (one the owner), the team group (Ada, Bo) put into Coding. */
 async function setUp(t: TestContext, kinds = KINDS) {
@@ -199,8 +199,8 @@ describe("the views against a fresh build and the reference", () => {
 			const { world, write, put, tables, fresh, archive, file, owner, caches, clock } = await setUp(t);
 			// A view holds the cached records themselves, current: never one a commit replaced.
 			const current = (ref: Ref) =>
-				isLink(ref)
-					? caches.links.get({ workspace: ref.workspace, thing: ref.thing }) === ref
+				isThing(ref)
+					? caches.places.get({ thing: ref.thing }) === ref
 					: caches.workspaces.get({ workspace: ref.workspace }) === ref;
 			const random = seeded(seed);
 			const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)]!;
@@ -1013,7 +1013,7 @@ describe("views, fixed cases", () => {
 		const paths = world.views.held().paths;
 		await write((tx) => {
 			tx.delete(tables.workspaces, { workspace: ids.workspace("child") });
-			tx.delete(tables.links, { workspace: ids.workspace("child"), thing: ids.thing("in-child") });
+			tx.delete(tables.places, { thing: ids.thing("in-child") });
 		});
 		await write((tx) => tx.update(tables.workspaces, { workspace: ids.workspace("a") }, { name: "z", sort: "z" }));
 		assert.deepEqual(view.rows.map(keyOfRef), ["in-m@m", "in-a@a"]);
@@ -1193,10 +1193,10 @@ describe("views, counted", () => {
 	});
 
 	// The kept-end order (a row carries its order as fields): a key compares as its projected id does, `<thing>@<workspace>` for a link.
-	it("orders rows of equal fields by their projected idList: a link's `<thing>@<workspace>`, code unit by code unit", async (t) => {
+	it("orders rows of equal fields by their ids, code unit by code unit", async (t) => {
 		const { world, write, put, tables } = await setUp(t);
 		await write((tx) => {
-			for (const thing of ["t1", "t10", "t1-"]) {
+			for (const thing of ["t1-", "t10", "t1"]) {
 				put.board(tx, ids.thing(thing), ids.workspace("p1"));
 				tx.update(tables.things, { thing: ids.thing(thing) }, { name: "same" });
 			}
@@ -1207,12 +1207,12 @@ describe("views, counted", () => {
 			group: undefined,
 			rows: { kind: "kinds", kinds: [Board.name] },
 		});
-		// "t1-@p1" < "t10@p1" < "t1@p1": '-' and '0' before '@'.
+		// A prefix first, then '-' before '0'.
 		assert.deepEqual(
 			view.rows.map((ref) => view.project(ref).row),
-			["t1-@p1", "t10@p1", "t1@p1"],
+			["t1", "t1-", "t10"],
 		);
-		// One more placed by a settle's search (no build): "t1@p0" after "t10@p1", "t1-@p0" first.
+		// More placed by a settle's search (no build): "t1-a" after "t1-", "t1@" last ('@' after '0').
 		await write((tx) => {
 			for (const thing of ["t1@", "t1-a"]) {
 				put.board(tx, ids.thing(thing), ids.workspace("p1"));
@@ -1221,7 +1221,7 @@ describe("views, counted", () => {
 		});
 		assert.deepEqual(
 			view.rows.map((ref) => view.project(ref).row),
-			["t1-@p1", "t1-a@p1", "t10@p1", "t1@@p1", "t1@p1"],
+			["t1", "t1-", "t1-a", "t10", "t1@"],
 		);
 	});
 
@@ -1280,7 +1280,7 @@ describe("views, counted", () => {
 		assert.ok(view.counts.compared - compared >= 6, `${view.counts.compared - compared} comparisons`);
 		assert.equal(pathNames.mock.callCount(), 0);
 		// Last in its place's group (p1), by its new name.
-		const p1 = view.rows.filter((ref) => !isLink(ref) && ref.parent === "p1");
+		const p1 = view.rows.filter((ref) => !isThing(ref) && ref.parent === "p1");
 		assert.equal(keyOfRef(p1.at(-1)!), "s9");
 	});
 
@@ -1729,7 +1729,7 @@ describe("a children list's level and its rows (Astra, round 1)", () => {
 		assert.equal(held.value.length, 10_000);
 		let entries = 0;
 		for (const ref of held.value) {
-			assert.ok(!isLink(ref));
+			assert.ok(!isThing(ref));
 			const { presence } = held.projectChild(ref);
 			if (presence.kind === "present") entries += Object.keys(presence.marks).length;
 		}
@@ -1826,7 +1826,7 @@ describe("a move's reach (Astra, ERNDL-1343 round 1)", () => {
 		await write((tx) => put.move(tx, ids.workspace("s"), ids.workspace("p1")));
 		assert.ok(v.rows.some((ref) => keyOfRef(ref) === "s"));
 		assert.equal(
-			selects.mock.calls.filter(({ arguments: args }) => args[0] === "link").length,
+			selects.mock.calls.filter(({ arguments: args }) => args[0] === "thing").length,
 			0,
 			"a sessions-only view reads no boards",
 		);

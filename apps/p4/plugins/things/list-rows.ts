@@ -188,7 +188,7 @@ function selects(kinds: Kinds, kind: KindName, wanted: KindName): boolean {
 /** A thing's row: its record's fields, where it comes from (`null`: here) and that workspace's level, its kind's now. */
 export function thingRow(
 	r: ListReads,
-	here: Here,
+	here: Pick<Here, "workspace" | "depths">,
 	{ row, at, hidden }: Pick<ThingAt, "row" | "at" | "hidden">,
 ): ThingListRow {
 	const kinds = r.kinds();
@@ -251,7 +251,7 @@ export function managedRow(r: ListReads, here: Here, thing: ThingId, filter: Thi
  * Thing `thing` as the caller of `here` may manage it without being let in on it (target §14): available there or
  * hidden there (a Hide holder's), shown by `filter`, of a kind with ticks at all, and with an action on it there: Move
  * (it lives here, not fixed), Hide (from above, not of an `override` kind; showing a hidden one, any kind), or Share
- * (Admin on it at its place: there, or by a row on it).
+ * (as its write accepts it, `sharesThing`).
  */
 function bareAt(
 	r: ListReads,
@@ -273,15 +273,23 @@ function bareAt(
 	const ticks = here.own.ticks;
 	const move = given.at === here.workspace && !row.fixed && ticks.includes("move");
 	const hide = given.at !== here.workspace && ticks.includes("hide") && (hidden || !kinds.overrides(row.kind));
-	const share = !move && !hide && r.rules.roleOn(here.who, given.at, thing, given).role === "admin";
+	const share = !move && !hide && !hidden && sharesThing(r, here, thing, given);
 	return move || hide || share ? { row, at: given.at, hidden } : undefined;
+}
+
+/**
+ * Whether the caller of `here` may share thing `thing`, available there as `given`, as `Workspace.share` accepts it
+ * (`shareCheck`): Share in the workspace, and Admin on the thing as seen from there.
+ */
+function sharesThing(r: ListReads, here: Here, thing: ThingId, given: ThingHere): boolean {
+	return here.own.ticks.includes("share") && r.rules.roleOn(here.who, here.workspace, thing, given).role === "admin";
 }
 
 /**
  * Where something at `at` comes from, seen from the caller's workspace: `null` for here, else `at`, a workspace above
  * on the caller's own path (they are present or inert there: its name is theirs to see).
  */
-function fromOf(here: Here, at: WorkspaceId): WorkspaceId | null {
+function fromOf(here: Pick<Here, "workspace">, at: WorkspaceId): WorkspaceId | null {
 	return at === here.workspace ? null : at;
 }
 
@@ -315,16 +323,19 @@ export function shareList(
 	return { rows, rowOf: (key) => rowOf(key as PartyKey) };
 }
 
-/** Thing `thing` as available in the caller's workspace, when they are let in on it there; else none. */
+/**
+ * Thing `thing` as available in the caller's workspace, when they are let in on it there or may share it (a thing of
+ * a kind whose ticks are its agents' only has people only through its Share holders, `sharesThing`); else none.
+ */
 function onThing(
 	r: ListReads,
 	here: Here,
 	thing: ThingId,
 ): { readonly thing: ThingId; readonly given: ThingHere } | undefined {
 	const given = here.access.things.get(thing);
-	if (given === undefined || r.rules.thingAnswer(here.workspace, thing, given, here.depths, here.who) === undefined)
-		return undefined;
-	return { thing, given };
+	if (given === undefined) return undefined;
+	const letIn = r.rules.thingAnswer(here.workspace, thing, given, here.depths, here.who) !== undefined;
+	return letIn || sharesThing(r, here, thing, given) ? { thing, given } : undefined;
 }
 
 /**

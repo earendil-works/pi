@@ -35,7 +35,7 @@ import {
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../contract.server.ts";
-import { callerKeyOf, type Item } from "../contract.ts";
+import { asThing, asWorkspace, callerKeyOf, type Item } from "../contract.ts";
 import { NO_PARENT } from "../tables.ts";
 
 /** Who writes the world's rows. */
@@ -117,7 +117,13 @@ export function storeWrites(page: OpenedPage, defaults: { readonly workspace: Wo
 			await store((s, ctx) => s.setSwitch({ workspace, item, shown: false }, ctx));
 		},
 		rename: async (target, name) => {
-			await store((s, ctx) => s.rename({ thing: target, name }, ctx));
+			await store(async (s, ctx) => {
+				// An id names a thing or a workspace, never both: the workspace's line decides.
+				const [line] = (await s.workspaces.one.page({ workspace: asWorkspace(target) }, 1, ctx)).items;
+				return line === undefined
+					? s.rename({ thing: asThing(target), name }, ctx)
+					: s.renameWorkspace({ workspace: line.workspace, name }, ctx);
+			});
 		},
 	};
 }

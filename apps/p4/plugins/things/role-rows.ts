@@ -1,25 +1,43 @@
 // Role rows as the store writes them, inside its transactions (target §11): one row per party and place or thing, put
 // or removed; the rows the system writes, by one function (`systemRow`: the owner's `(Pi, owner, Admin)` with the owner
 // flag, a maker's `(W or T, maker, Admin)` in the make's commit, a session's own agents' `(S, agent:S, Editor)`); and a
-// setup agent's session made Private in the same commit when `agent:S` gets a role outside S (whoever may send to S's
-// agent could act through that role). And where a party may be named (decision 162): a workspace-managed group only at
-// or below its managing workspace; never the owner's own row at Pi, which only the flag changes. None checks a caller:
-// a checked write's check is the store's (`checks.ts`); these read the caches by key at the write's turn and throw
+// setup agent's session made Private in the same commit when `agent:S` gets a role outside S, or a thing it has a row
+// on moves out of S (whoever may send to S's agent could act through that role), and kept so while such a row stands
+// (`openRefusal`). And where a party may be named (decision 162): a workspace-managed group only on what lives at or
+// below its managing workspace; never the owner's own row at Pi, which only the flag changes. None checks a caller: a
+// checked write's check is the store's (`checks.ts`); the refusals read the caches by key at the write's turn and throw
 // `invalid` with a message people see.
 
 import {
+	and,
+	eq,
 	invalid,
 	type PartyKey,
+	prefix,
+	query,
 	type ThingId,
 	type ThingOrWorkspaceId,
 	type Tx,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { Reads } from "./caches.ts";
-import { type ManagedBy, type Party, partyKey, type Source, type SystemRow, sessionOf, sourceKey } from "./contract.ts";
+import {
+	asThing,
+	asWorkspace,
+	type ManagedBy,
+	type Party,
+	partyKey,
+	type Source,
+	type SystemRow,
+	sessionOf,
+	sourceKey,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
 import { admin, editor, type Role } from "./rungs.ts";
-import { NO_PARENT, type Tables } from "./tables.ts";
+import { NO_PARENT, Roles, type Tables } from "./tables.ts";
+
+/** The key prefix of every session's agents' party (`partyKey`'s). */
+const AGENT_KEY = "agent/";
 
 /** A role row as a write puts it: where, for whom, which role and plugin roles, what wrote it and who set it. */
 export type RoleRowArgs = {
@@ -43,11 +61,9 @@ export type SystemRowOf =
 /** The role writes of one store object. */
 export class RoleWrites {
 	readonly #t: Tables;
-	readonly #c: Reads;
 
-	constructor(t: Tables, c: Reads) {
+	constructor(t: Tables) {
 		this.#t = t;
-		this.#c = c;
 	}
 
 	/**
@@ -66,8 +82,20 @@ export class RoleWrites {
 			sourceKey: sourceKey(source),
 			by,
 		});
-		if (party.kind === "agent" && role !== "none") await this.#privateOutside(tx, party.session, at);
+		if (party.kind === "agent" && role !== "none")
+			await this.#privateOutside(tx, party.session, await this.#placeOf(tx, at));
 		return null;
+	}
+
+	/**
+	 * Thing `thing` moved to `place` in this write: each session whose agents have a row on it (not None) and which it
+	 * now lives outside goes Private, as if the row were put now.
+	 */
+	async thingMoved(tx: Tx, thing: ThingId, place: WorkspaceId): Promise<void> {
+		const agents = query(Roles).where((r) => and(eq(r.at, thing), prefix(r.partyKey, AGENT_KEY)));
+		for await (const { party, role } of tx.rows(this.#t.roles, agents)) {
+			if (party.kind === "agent" && role !== "none") await this.#privateOutside(tx, party.session, place);
+		}
 	}
 
 	/** Removes `party`'s row at `at`, if any. */
@@ -92,17 +120,16 @@ export class RoleWrites {
 		}
 	}
 
-	/** Makes `session` Private when `at` (a place, or a thing's place) is not `session` itself. */
-	async #privateOutside(tx: Tx, session: string, at: ThingOrWorkspaceId): Promise<void> {
-		if (at === session) return;
-		const place =
-			(await tx.get(this.#t.workspaces, { workspace: at as WorkspaceId })) === undefined
-				? this.#c.links
-						.index("byThing")
-						.get(at as ThingId)
-						.values()
-						.next().value?.workspace
-				: (at as WorkspaceId);
+	/**
+	 * Where a row at `at` holds: the workspace itself, or a thing's place, read through the transaction (a make puts it
+	 * in this same commit).
+	 */
+	async #placeOf(tx: Tx, at: ThingOrWorkspaceId): Promise<WorkspaceId> {
+		return (await tx.get(this.#t.places, { thing: asThing(at) }))?.workspace ?? asWorkspace(at);
+	}
+
+	/** Makes `session` Private when `place` (a row's) is not `session` itself. */
+	async #privateOutside(tx: Tx, session: string, place: WorkspaceId): Promise<void> {
 		if (place === session) return;
 		const line = await tx.get(this.#t.workspaces, { workspace: session as WorkspaceId });
 		if (line !== undefined && !line.private)
@@ -128,28 +155,49 @@ export function makerParty(by: Source): Party | undefined {
 	}
 }
 
+/** Where a role row is written: at a workspace, or on a thing (where it lives decides who may be named there). */
+export type RowAt =
+	| { readonly kind: "workspace"; readonly workspace: WorkspaceId }
+	| { readonly kind: "thing"; readonly thing: ThingId };
+
 /**
- * Throws why `party` may not be given a row at `workspace` (or on a thing there): a workspace-managed group outside its
- * subtree (decision 162); the owner's own row at Pi (only the owner flag changes it).
+ * Throws why `party` may not be given a row `at` a workspace or on a thing: a workspace-managed group outside its
+ * subtree (decision 162; a thing's place is where it lives, wherever it is shared from); the owner's own row at Pi
+ * (only the owner flag changes it).
  */
 export function roleRowRefusal(
-	c: Pick<Reads, "groups" | "persons" | "workspaces">,
-	workspace: WorkspaceId,
+	c: Pick<Reads, "groups" | "persons" | "workspaces" | "places">,
+	at: RowAt,
 	party: Party,
-	onThing: boolean,
 ): void {
-	if (party.kind === "group") {
+	const place = at.kind === "workspace" ? at.workspace : c.places.get({ thing: at.thing })?.workspace;
+	if (party.kind === "group" && place !== undefined) {
 		const group = c.groups.get({ group: party.group });
-		if (group !== undefined && !usableAt(c, workspace, group.managedBy)) throw outsideSubtree(party, workspace);
+		if (group !== undefined && !usableAt(c, place, group.managedBy)) throw outsideSubtree(party, place);
 	}
 	if (
-		!onThing &&
+		at.kind === "workspace" &&
 		party.kind === "person" &&
 		c.persons.get({ person: party.person })?.owner === 1 &&
-		c.workspaces.get({ workspace })?.parent === NO_PARENT
+		c.workspaces.get({ workspace: at.workspace })?.parent === NO_PARENT
 	) {
 		throw invalid("args", `things: ${partyKey(party)}'s role in Pi is the owner's`, {
 			message: messages.message("ownerRow"),
+		});
+	}
+}
+
+/**
+ * Throws why `workspace` may not stop being Private (target §11): a row of its session's agents outside it (a role
+ * other than None at another place, or on a thing living elsewhere) keeps it Private until that row is gone.
+ */
+export function openRefusal(c: Pick<Reads, "roles" | "places">, workspace: WorkspaceId): void {
+	const agents = partyKey({ kind: "agent", session: sessionOf(workspace) });
+	for (const { at, role } of c.roles.index("byParty").get(agents).values()) {
+		if (role === "none" || at === workspace || c.places.get({ thing: asThing(at) })?.workspace === workspace)
+			continue;
+		throw invalid("args", `things: ${workspace}'s agents have a role outside it: it stays Private`, {
+			message: messages.message("staysPrivate"),
 		});
 	}
 }

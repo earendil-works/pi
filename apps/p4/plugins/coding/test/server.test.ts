@@ -31,7 +31,7 @@ describe("Coding", () => {
 	it("comes with its fixed coding tools only and holds projects and sessions right below", async () => {
 		const coding = await starterCoding(s.n.things, s.n.pi, context);
 		const kinds = s.n.world
-			.rows("links")
+			.rows("places")
 			.filter((row) => row.workspace === coding)
 			.map((link) => s.n.world.rows("things").find((row) => row.thing === link.thing))
 			.map((row) => [row?.kind, row?.fixed]);

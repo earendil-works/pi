@@ -6,9 +6,9 @@
 //   select its kind; a view reading no changed field only takes the new record in the old one's slot; a line's
 //   `private` (and its removal, its cut) is also a change of who is present at it, below; a rename changes the
 //   names places are ordered by: a container's, every row's below it (the views ordering by places are built again),
-//   another's, the things linked there (those rows checked again); a move changes every scope (rare: built again); a
-//   cut forgets the names at and below it, and a leaf put back brings the things linked there back;
-// - a link or a thing: the thing's row at that link, in the views covering the workspace;
+//   another's, the things living there (those rows checked again); a move changes every scope (rare: built again); a
+//   cut forgets the names at and below it, and a leaf put back brings the things living there back;
+// - a thing's place or the thing: its row, in the views covering the workspace it lives in (and lived in, moved);
 // - a role row at W: in the views of the viewers it concerns (by party key; never one who sees every line, an owner or
 //   the server), the rows at and under W checked again; a view at or below W, or W a container, is marked stale and
 //   built again at the end of the commit's `apply` (a row on a thing decides no line and nothing an owner sees);
@@ -39,8 +39,8 @@ import {
 	type WorkspaceId,
 	type WorkspacePath,
 } from "@earendil-works/p4/v1";
-import type { Caches, GroupLine, LinkLine, MarkLine, RoleLine, ThingLine, WorkspaceLine } from "./caches.ts";
-import { partyKey } from "./contract.ts";
+import type { Caches, GroupLine, MarkLine, PlaceLine, RoleLine, ThingLine, WorkspaceLine } from "./caches.ts";
+import { asThing, asWorkspace, partyKey } from "./contract.ts";
 import { Expiries, type Expiry, type WorldClock } from "./expiries.ts";
 import { addTo, removeFrom } from "./keyed-sets.ts";
 import type { ChildRow } from "./lists.ts";
@@ -95,7 +95,7 @@ export type ViewsWorld = Omit<
 export type ViewsCommit = {
 	readonly lines: readonly CachedChange<WorkspaceLine>[];
 	readonly things: readonly CachedChange<ThingLine>[];
-	readonly links: readonly CachedChange<LinkLine>[];
+	readonly places: readonly CachedChange<PlaceLine>[];
 	readonly roles: readonly CachedChange<RoleLine>[];
 	readonly marks: readonly CachedChange<MarkLine>[];
 	readonly groups: readonly CachedChange<GroupLine>[];
@@ -149,8 +149,8 @@ export class Views implements WorldReads {
 		return this.#w.seesLine(state, line);
 	}
 
-	ownerSeesLink(state: ViewerState, row: ThingLine, workspace: WorkspaceId): boolean {
-		return this.#w.ownerSeesLink(state, row, workspace);
+	ownerSeesThing(state: ViewerState, row: ThingLine, workspace: WorkspaceId): boolean {
+		return this.#w.ownerSeesThing(state, row, workspace);
 	}
 
 	summaryIn(kind: KindName) {
@@ -615,41 +615,54 @@ export class Views implements WorldReads {
 		for (const { before, after } of b.lines.values()) if (after === undefined) gone.set(before!.workspace, before!);
 		const pathOf = (workspace: WorkspaceId) =>
 			this.c.workspaces.get({ workspace })?.pathText ?? gone.get(workspace)?.pathText;
-		const linkAt = (thing: ThingId, at: WorkspaceId, kind: KindName) => {
+		const thingAt = (thing: ThingId, at: WorkspaceId, kind: KindName) => {
 			const path = pathOf(at);
 			if (path === undefined) return;
 			this.#ancestors(path, true, (view) => {
-				if (view.selects("link", kind)) touch(view, { table: "link", thing, at });
+				if (view.selects("thing", kind)) touch(view, { table: "thing", thing });
 			});
 		};
 		this.#viewersChanged(b, rebuild);
-		const relinked: WorkspaceId[] = [];
-		this.#lines(b, touch, rebuild, relinked);
+		const placedAgain: WorkspaceId[] = [];
+		this.#lines(b, touch, rebuild, placedAgain);
 		// The lines a line gone in this commit was right below: containers whose lines below went with them.
 		const goneParents = new Set<string>();
 		for (const line of gone.values()) goneParents.add(line.parent);
-		for (const line of gone.values()) this.#cut(line, goneParents.has(line.workspace), touch, rebuild, linkAt);
+		for (const line of gone.values()) this.#cut(line, goneParents.has(line.workspace), touch, rebuild, thingAt);
+		const befores = beforesOf(b);
+		// A thing's place now, or before this commit: a role row on a thing removed in it.
+		const placeOf = (thing: ThingId) =>
+			this.c.places.get({ thing })?.workspace ?? befores.places.get(thing)?.workspace;
 		for (const { before, after } of b.roles.values()) {
 			const row = (after ?? before)!;
-			// A row at a workspace decides its party's presence there and below; a row on a thing no line, and nothing
-			// an owner's view of things reads (their Admin passes it).
-			this.#at(row.at as WorkspaceId, row.partyKey, touch, rebuild);
+			// A row at a workspace decides its party's presence there and below; a row on a thing its party's path to
+			// the thing's place (a children list's inert crumbs), and nothing an owner's view of things reads (their
+			// Admin passes it).
+			const at = this.c.workspaces.get({ workspace: asWorkspace(row.at) })?.workspace ?? placeOf(asThing(row.at));
+			if (at !== undefined) this.#at(at, row.partyKey, touch, rebuild);
 		}
-		for (const { before, after } of b.links.values()) {
-			const row = (after ?? before)!;
-			linkAt(row.thing, row.workspace, row.kind);
+		// A thing placed, gone or moved: its row in the views covering where it lived and where it lives; moved, the
+		// paths of the parties with a row on it lead to its new place.
+		for (const { before, after } of b.places.values()) {
+			if (before !== undefined) thingAt(before.thing, before.workspace, before.kind);
+			if (after === undefined || after.workspace === before?.workspace) continue;
+			thingAt(after.thing, after.workspace, after.kind);
+			if (before === undefined) continue;
+			for (const { partyKey } of this.c.roles.index("here").get(after.thing).values()) {
+				this.#at(before.workspace, partyKey, touch, rebuild);
+				this.#at(after.workspace, partyKey, touch, rebuild);
+			}
 		}
 		for (const { before, after } of b.things.values()) {
 			if (before === undefined || after === undefined) continue;
-			for (const link of this.c.links.index("byThing").get(after.thing).values())
-				linkAt(after.thing, link.workspace, after.kind);
+			const place = this.c.places.get({ thing: after.thing });
+			if (place !== undefined) thingAt(after.thing, place.workspace, after.kind);
 		}
-		for (const workspace of relinked) {
-			for (const link of this.c.links.index("here").get(workspace).values())
-				linkAt(link.thing, workspace, link.kind);
+		for (const workspace of placedAgain) {
+			for (const { thing, kind } of this.c.places.index("here").get(workspace).values())
+				thingAt(thing, workspace, kind);
 		}
 		this.#marks(b, touch);
-		const befores = beforesOf(b);
 		// The commit's time-window entries set together: the timer reconciled once.
 		this.#expiries.batch(() => {
 			for (const view of touched) if (!stale.has(view)) view.settle(befores);
@@ -667,9 +680,9 @@ export class Views implements WorldReads {
 
 	/**
 	 * A line gone (a cut: its lines below stay cached until the removal's clear sweeps them): every view scoped at it
-	 * or below is built again, and the lines below and the links at it and below leave every view above, in this
+	 * or below is built again, and the lines below and the things at it and below leave every view above, in this
 	 * commit. Its place keys are forgotten as a change of who is present at it (`#lines`: a container gone reaches every
-	 * viewer at and below it; a leaf's key is kept by nobody). The walk is the subtree's lines and links: what leaves the
+	 * viewer at and below it; a leaf's key is kept by nobody). The walk is the subtree's lines and places: what leaves the
 	 * views. A container gone with lines right below it in the same commit (`goneBelow`: an archive takes the subtree
 	 * at once) leaves no names to find those rows by place: the views above ordering by places are built again (as a
 	 * move's are).
@@ -679,7 +692,7 @@ export class Views implements WorldReads {
 		goneBelow: boolean,
 		touch: (view: View, candidate: Candidate) => void,
 		rebuild: (view: View) => void,
-		linkAt: (thing: ThingId, at: WorkspaceId, kind: KindName) => void,
+		thingAt: (thing: ThingId, at: WorkspaceId, kind: KindName) => void,
 	): void {
 		const below = [...this.c.workspaces.index("under").get(line.pathText).values()];
 		if (goneBelow) {
@@ -695,8 +708,8 @@ export class Views implements WorldReads {
 					if (view.selects("line", at.kind)) touch(view, { table: "line", workspace: at.workspace });
 				});
 			}
-			for (const link of this.c.links.index("here").get(at.workspace).values())
-				linkAt(link.thing, at.workspace, link.kind);
+			for (const { thing, kind } of this.c.places.index("here").get(at.workspace).values())
+				thingAt(thing, at.workspace, kind);
 		}
 	}
 
@@ -722,14 +735,14 @@ export class Views implements WorldReads {
 
 	/**
 	 * Lines: each changed one's row in the views that can hold it; a change of who is present at it; a renamed
-	 * workspace holding no others, and a leaf put back, into `relinked` (the things linked there are in a place of
+	 * workspace holding no others, and a leaf put back, into `placedAgain` (the things living there are in a place of
 	 * another name, or back in the views).
 	 */
 	#lines(
 		b: ViewsCommit,
 		touch: (view: View, candidate: Candidate, swap?: boolean) => void,
 		rebuild: (view: View) => void,
-		relinked: WorkspaceId[],
+		placedAgain: WorkspaceId[],
 	): void {
 		for (const { before, after } of b.lines.values()) {
 			const line = (after ?? before)!;
@@ -747,7 +760,7 @@ export class Views implements WorldReads {
 						// A container's names are every row's below it: the views ordering by places built again.
 						this.#forgetPaths(after.pathText);
 						for (const view of this.#placeReaders) rebuild(view);
-					} else relinked.push(after.workspace);
+					} else placedAgain.push(after.workspace);
 				}
 			} else {
 				// Its names, and its parent's if it was the last below it (its names change with its role): read anew
@@ -760,9 +773,9 @@ export class Views implements WorldReads {
 				if (this.c.workspaces.index("children").get(line.workspace).size > 0) {
 					this.#at(line.workspace, undefined, touch, rebuild, line);
 				} else if (after !== undefined) {
-					// A leaf put back (its line cut in an earlier commit of the group, its links still cached): the
-					// things linked there are in the views above again.
-					relinked.push(after.workspace);
+					// A leaf put back (its line cut in an earlier commit of the group, its places still cached): the
+					// things living there are in the views above again.
+					placedAgain.push(after.workspace);
 				}
 			}
 			// Nothing a view reads or shows changed (its view, its maker): the new record only takes the old one's
@@ -779,7 +792,7 @@ export class Views implements WorldReads {
 	 * at and below it forgotten (its names and who is present there may differ); the views scoped at or below it built
 	 * again; the views scoped above its old or its new place reached by what the move changes for them: a `here` view
 	 * the child of its scope on each of the two paths (the moved one right below its old and new parent; above them,
-	 * whether that child still leads toward a children view's viewer), a deep view its subtree's lines and links as
+	 * whether that child still leads toward a children view's viewer), a deep view its subtree's lines and things as
 	 * candidates, or built again when it orders by places (`where`); every other view untouched. O(depth + subtree),
 	 * the views found by scope.
 	 */
@@ -801,7 +814,7 @@ export class Views implements WorldReads {
 		}
 		// A view scoped above takes the child of its scope on each path (a `here` view); a deep one, once whichever paths
 		// pass its scope (their shared ancestors), the moved subtree's candidates it selects (`candidatesAt`: its kinds,
-		// no link for a view of no thing kind), or is built again when it orders by places.
+		// no thing for a view of no thing kind), or is built again when it orders by places.
 		const deep = new Set<View>();
 		for (const path of [before.pathText, after.pathText]) {
 			const ids = pathOf(path).slice(0, -1);
@@ -891,8 +904,8 @@ export class Views implements WorldReads {
 			// No view of the person open: nothing reads the mark.
 			if (state === undefined) continue;
 			// Routed by where the row sits, as a write of it is (`#ancestors`: only the views whose scope can hold it),
-			// to the person's views that read the mark and select its kind: a line's place, or each of a thing's links.
-			// A mark's row is a workspace's (its line) or a thing's (its links).
+			// to the person's views that read the mark and select its kind: a line's place, or a thing's.
+			// A mark's row is a workspace's (its line) or a thing's (its place).
 			const line = this.c.workspaces.get({ workspace: row.row as WorkspaceId });
 			if (line !== undefined) {
 				this.#ancestors(line.pathText, false, (view) => {
@@ -901,21 +914,19 @@ export class Views implements WorldReads {
 				});
 				continue;
 			}
-			const thing = row.row as ThingId;
-			for (const link of this.c.links.index("byThing").get(thing).values()) {
-				const place = this.c.workspaces.get({ workspace: link.workspace });
-				if (place === undefined) continue;
-				this.#ancestors(place.pathText, true, (view) => {
-					if (view.state === state && view.readsMark(row.mark) && view.selects("link", link.kind))
-						touch(view, { table: "link", thing, at: link.workspace });
-				});
-			}
+			const placed = this.c.places.get({ thing: asThing(row.row) });
+			const place = placed === undefined ? undefined : this.c.workspaces.get({ workspace: placed.workspace });
+			if (placed === undefined || place === undefined) continue;
+			this.#ancestors(place.pathText, true, (view) => {
+				if (view.state === state && view.readsMark(row.mark) && view.selects("thing", placed.kind))
+					touch(view, { table: "thing", thing: placed.thing });
+			});
 		}
 	}
 
 	/**
 	 * Calls `visit` with every view whose scope can hold a row at `pathText`: a line (`self` false: its parent's `here`
-	 * views and every ancestor's deep ones) or a link at that workspace (`self` true: its own `here` views, and the
+	 * views and every ancestor's deep ones) or a thing at that workspace (`self` true: its own `here` views, and the
 	 * deep ones of it and every ancestor).
 	 */
 	#ancestors(pathText: WorkspacePath, self: boolean, visit: (view: View) => void): void {
@@ -953,17 +964,14 @@ function sameShown(before: WorkspaceLine, after: WorkspaceLine): boolean {
 }
 
 /** A settle's befores when no commit changed anything (rows aged out of a time window): every row is as it is. */
-const NO_CHANGES: Befores = { lines: new Map(), links: new Map(), things: new Map(), marks: new Map() };
+const NO_CHANGES: Befores = { lines: new Map(), places: new Map(), things: new Map(), marks: new Map() };
 
 /** The rows and marks of commit `b` as they were before it. */
 function beforesOf(b: ViewsCommit): Befores {
 	const lines = new Map<WorkspaceId, WorkspaceLine | undefined>();
 	for (const { before, after } of b.lines.values()) lines.set((before ?? after)!.workspace, before);
-	const links = new Map<ThingId, Map<WorkspaceId, LinkLine | undefined>>();
-	for (const { before, after } of b.links.values()) {
-		const row = (before ?? after)!;
-		nested(links, row.thing).set(row.workspace, before);
-	}
+	const places = new Map<ThingId, PlaceLine | undefined>();
+	for (const { before, after } of b.places.values()) places.set((before ?? after)!.thing, before);
 	const things = new Map<ThingId, ThingLine | undefined>();
 	for (const { before, after } of b.things.values()) things.set((before ?? after)!.thing, before);
 	const marks = new Map<PersonId, Map<string, Map<ThingOrWorkspaceId, MarkValue | undefined>>>();
@@ -971,7 +979,7 @@ function beforesOf(b: ViewsCommit): Befores {
 		const row = (before ?? after)!;
 		nested(nested(marks, row.person), row.mark).set(row.row, before === undefined ? undefined : markValue(before));
 	}
-	return { lines, links, things, marks };
+	return { lines, places, things, marks };
 }
 
 /**

@@ -138,6 +138,50 @@ describe("a checked write decides the caller's permission before its target", ()
 					),
 				/is not given in/,
 			],
+			// Astra 6, step 2 round 1: these wrote with no caller, refusing their structure before any permission.
+			[
+				"renameThing",
+				() => store.rename({ thing: ids.thing("missing"), name: "x", from: { workspace: team, caller } }, context),
+				/no rename/i,
+			],
+			[
+				"setView",
+				() =>
+					store.setView(
+						{ thing: ids.thing("missing"), view: ids.view(""), from: { workspace: team, caller } },
+						context,
+					),
+				/no rename/i,
+			],
+			[
+				"hideThing",
+				() =>
+					store.setSwitch(
+						{ workspace: team, item: { kind: "thing", thing: ids.thing("missing") }, shown: false, caller },
+						context,
+					),
+				/no hide/i,
+			],
+			[
+				"setShowsThings",
+				() => store.setDefaults({ workspace: team, showsThings: false, caller }, context),
+				/no hide/i,
+			],
+			[
+				"removeWorkspace",
+				() => store.removeWorkspace({ parent: team, workspace: ids.workspace("missing"), caller }, context),
+				/no move/i,
+			],
+			[
+				"setPrivate",
+				() => store.setPrivate({ workspace: ids.workspace("missing"), private: true, caller }, context),
+				/no share/i,
+			],
+			[
+				"revokeInvite",
+				() => store.revokeInvite({ workspace: team, invite: "missing", removePeople: false, caller }, context),
+				/no share/i,
+			],
 		];
 		for (const [write, call, permission] of cases) await assert.rejects(call(), permission, write);
 	});
@@ -183,7 +227,7 @@ describe("a checked write at its turn", () => {
 		const moved = store.move({ workspace: team, from: pi, thing: second, caller }, context);
 		await demoted;
 		await assert.rejects(moved, /no move/i);
-		assert.equal(engine.c.links.get({ workspace: team, thing: second }), undefined);
+		assert.equal(engine.c.places.get({ thing: second })?.workspace, pi);
 	});
 
 	it("a check reads the target's path and the caller's parties, never the workspaces below", async (t) => {

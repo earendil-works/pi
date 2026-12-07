@@ -19,6 +19,7 @@ import {
 	type Reference,
 	reportError,
 	type SignInId,
+	type ThingId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { HttpResponse } from "@earendil-works/p4/v1/server";
@@ -52,7 +53,7 @@ export function serveInvite(host: FacetHost<P4Principal>): void {
 					const signedIn = await personOf(ctx, store);
 					if (signedIn !== undefined) {
 						const joined = await store.redeemInvite({ link, person: signedIn }, ctx);
-						if (joined.kind === "joined") return linkAnswer(open(joined.path));
+						if (joined.kind === "joined") return linkAnswer(open(joined));
 						return refused(joined.kind === "refused" ? joined.reason : "invalid");
 					}
 					const made = await store.redeemInvite(name.kind === "named" ? { link, name: name.name } : { link }, ctx);
@@ -77,7 +78,7 @@ export function serveInvite(host: FacetHost<P4Principal>): void {
 					if (!made.several && !(await spent(store, link, made.person, done.issued.signIn, ctx))) {
 						return refused("invalid");
 					}
-					return linkAnswer(open(made.path), done.issued.token);
+					return linkAnswer(open(made), done.issued.token);
 				},
 			},
 		});
@@ -135,11 +136,12 @@ async function spent(
 }
 
 /**
- * Where a redeemed link opens: the workspace's address, its full path of ids from Pi (`path`), naming no app or view:
- * the page host resolves what draws it.
+ * Where a redeemed link opens: the workspace's address, its full path of ids from Pi (`path`), or its thing's there
+ * (`/t/<thing>`), naming no app or view: the page host resolves what draws it.
  */
-function open(path: readonly WorkspaceId[]): string {
-	return `/w/${path.map(encodeURIComponent).join("/")}`;
+function open({ path, thing }: { readonly path: readonly WorkspaceId[]; readonly thing: ThingId }): string {
+	const workspace = `/w/${path.map(encodeURIComponent).join("/")}`;
+	return thing === "" ? workspace : `${workspace}/t/${encodeURIComponent(thing)}`;
 }
 
 /**

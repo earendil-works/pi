@@ -155,7 +155,8 @@ export class InviteWrites {
 		{ workspace, invite, removePeople }: { workspace: WorkspaceId; invite: string; removePeople: boolean },
 	): Promise<null> {
 		const row = await tx.get(this.#t.invites, { invite: invite as InviteId });
-		if (row === undefined || row.workspace !== workspace) throw invalid("args", `things: no link ${invite} here`);
+		// Refused by its check (`revokeRefusal`), after the caller's Share there.
+		if (row === undefined || row.workspace !== workspace) return null;
 		tx.delete(this.#t.invites, { invite: row.invite });
 		if (!removePeople) return null;
 		const key = sourceKey({ kind: "invite", invite: row.invite });
@@ -188,14 +189,14 @@ export class InviteWrites {
 			return REFUSED.gone;
 		}
 		if (row.expiresAt <= epochNow()) return REFUSED.expired;
-		// The workspace's ids from Pi down (its line's `pathText`: `<id>/` each), where the page opens it.
-		const path = pathOf(this.#c.workspaces.get({ workspace: row.workspace })!.pathText);
+		const opens = this.#opens(row);
+		if (opens === undefined) return REFUSED.gone;
 		// Marked with its new person until spent: that person again, while its maker may still bring people in.
 		if (row.redeemedBy !== "") {
-			check({ permission: makerMay(row) });
+			check({ permission: makerMay(row), structure: targetHere(row) });
 			const marked = this.#c.persons.get({ person: row.redeemedBy });
 			if (who.kind === "signed-in" || marked === undefined) return REFUSED.invalid;
-			return made(row, marked.person, marked.name, path);
+			return made(row, marked.person, marked.name, opens);
 		}
 		check(redeemable(row, who.kind === "signed-in" ? who.person : undefined));
 		if (who.kind === "unnamed") return { kind: "asks", note: row.note };
@@ -210,9 +211,19 @@ export class InviteWrites {
 			else tx.delete(this.#t.invites, { invite: row.invite });
 		} else if (row.uses !== "unlimited" && used >= row.uses) tx.delete(this.#t.invites, { invite: row.invite });
 		else tx.put(this.#t.invites, { ...row, used });
-		return who.kind === "named"
-			? made(row, person, who.name, path)
-			: { kind: "joined", workspace: row.workspace, path };
+		return who.kind === "named" ? made(row, person, who.name, opens) : { kind: "joined", ...opens };
+	}
+
+	/**
+	 * Where a redemption of `row` opens: its workspace, or its thing at its home (where the newcomer's row on it lets
+	 * them in, wherever the link was made), with the ids from Pi down (a line's `pathText`: `<id>/` each). `undefined`
+	 * for a thing not live (archived): refused as `gone`, the link kept (a restore brings it back); one no longer
+	 * available at the link's workspace is refused so by the check (`targetHere`).
+	 */
+	#opens(row: InviteRow): Opens | undefined {
+		const workspace = row.target === NO_TARGET ? row.workspace : this.#c.places.get({ thing: row.target })?.workspace;
+		if (workspace === undefined) return undefined;
+		return { workspace, thing: row.target, path: pathOf(this.#c.workspaces.get({ workspace })!.pathText) };
 	}
 
 	/**
@@ -263,12 +274,12 @@ export class InviteWrites {
 	}
 }
 
-/**
- * A newcomer's redemption of `row` as `person` named `name`, into the workspace at `path` (a first one, or again while
- * a one-use link waits).
- */
-function made(row: InviteRow, person: PersonId, name: string, path: WorkspaceId[]): Redeemed {
-	return { kind: "made", person, name, workspace: row.workspace, path, several: row.uses !== 1 };
+/** Where a redemption opens (`InviteWrites.#opens`). */
+type Opens = { readonly workspace: WorkspaceId; readonly thing: ThingId; readonly path: WorkspaceId[] };
+
+/** A newcomer's redemption of `row` as `person` named `name` (a first one, or again while a one-use link waits). */
+function made(row: InviteRow, person: PersonId, name: string, opens: Opens): Redeemed {
+	return { kind: "made", person, name, ...opens, several: row.uses !== 1 };
 }
 
 /** A stored invite link. */
@@ -305,6 +316,12 @@ export function inviteRefusal(
 	if (!usableAt(c, workspace, row.managedBy)) throw outsideSubtree({ kind: "group", group }, workspace);
 }
 
+/** Throws why link `invite` may not be revoked in `workspace`: no link of that id made there. */
+export function revokeRefusal(c: Reads, { workspace, invite }: { workspace: WorkspaceId; invite: string }): void {
+	if (c.invites.get({ invite: invite as InviteId })?.workspace !== workspace)
+		throw invalid("args", `things: no link ${invite} here`);
+}
+
 /** A redemption its check refused, with its reason: the write answers it (`refusedRedemption`). */
 class RedemptionRefused extends Error {
 	readonly reason: RefusalReason;
@@ -323,15 +340,18 @@ export function refusedRedemption(error: unknown): Redeemed {
 
 /**
  * Redemption's permission, over the link's row `row` (read in the write, at its turn): its maker (a person or an agent;
- * server code always may) still holds Share there (Admin on its thing, for a link to one) and passes its group's
- * manager check.
+ * server code always may) still holds Share there (Admin on its thing, for a link to one available there: whether it
+ * is, is the check's structure, `targetHere`) and passes its group's manager check.
  */
 function makerMay(row: InviteRow): Permission {
 	return {
 		allowed: (asks) => {
 			const maker = callerOf(row.by);
 			if (maker.kind === "server") return true;
-			const thing = row.target === NO_TARGET ? undefined : row.target;
+			const thing =
+				row.target === NO_TARGET || asks.available(row.workspace, row.target) === undefined
+					? undefined
+					: row.target;
 			if (!shareCheck({ workspace: row.workspace, thing }, maker).allowed(asks)) return false;
 			return row.group === "" || asks.mayChange(row.group, maker);
 		},
@@ -348,6 +368,7 @@ function redeemable(row: InviteRow, person: PersonId | undefined): Checked {
 	return {
 		permission: makerMay(row),
 		structure: (asks) => {
+			targetHere(row)(asks);
 			if (row.expiresAt <= epochNow()) throw new RedemptionRefused("expired", "things: the link expired");
 			if (person !== undefined && asks.reads.persons.get({ person }) === undefined)
 				throw new RedemptionRefused("invalid", `things: no person ${person}`);
@@ -356,6 +377,17 @@ function redeemable(row: InviteRow, person: PersonId | undefined): Checked {
 			if (group === undefined || !usableAt(asks.reads, row.workspace, group.managedBy))
 				throw new RedemptionRefused("groupGone", "things: the link's group is gone");
 		},
+	};
+}
+
+/**
+ * A redemption's structure about its target: a link to a thing redeems only while that thing is available at the
+ * link's workspace (moved away, archived or hidden there: `gone`, the link kept, as its links list leaves it out).
+ */
+function targetHere(row: InviteRow): NonNullable<Checked["structure"]> {
+	return (asks) => {
+		if (row.target !== NO_TARGET && asks.available(row.workspace, row.target) === undefined)
+			throw new RedemptionRefused("gone", `things: ${row.target} is not available in ${row.workspace}`);
 	};
 }
 

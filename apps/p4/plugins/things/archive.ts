@@ -44,9 +44,9 @@ import {
 } from "@earendil-works/p4/v1";
 import type { Caches, Reads } from "./caches.ts";
 import { type CheckIn, notWorkspaceBelow, type Permission } from "./checks.ts";
-import { partyKey, sessionOf } from "./contract.ts";
+import { asThing, asWorkspace, partyKey, sessionOf } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { type Changes, Links, NOT_ARCHIVED, pathOf, Roles, type Tables, Workspaces } from "./tables.ts";
+import { type Changes, NOT_ARCHIVED, Places, pathOf, Roles, type Tables, Workspaces } from "./tables.ts";
 
 /** What an archive or a restore names: the workspace it acts on, and the live workspace it is asked through. */
 export type ArchiveArgs = { readonly parent: WorkspaceId; readonly workspace: WorkspaceId };
@@ -85,7 +85,7 @@ type Restore = {
 
 /**
  * What a restore changes, read whole before it writes (`ArchiveWrites.#restorePlan`): the archives it involves, the
- * workspaces coming back, the things whose links come back, the agents held out that rows in those workspaces name (of
+ * workspaces coming back, the things whose places come back, the agents held out that rows in those workspaces name (of
  * sessions staying archived), and per table naming parties the rows taking another stamp than their workspace's
  * (back elsewhere, or held out), grouped by that stamp.
  */
@@ -190,7 +190,7 @@ export class ArchiveWrites {
 			...set,
 			archived: true,
 		});
-		tx.updateWhere(t.links, (l) => and(inArray(l.workspace, workspaces), eq(l.archivedAt, NOT_ARCHIVED)), set);
+		tx.updateWhere(t.places, (p) => and(inArray(p.workspace, workspaces), eq(p.archivedAt, NOT_ARCHIVED)), set);
 		tx.updateWhere(t.switches, (s) => and(inArray(s.workspace, workspaces), eq(s.archivedAt, NOT_ARCHIVED)), set);
 		tx.updateWhere(t.roles, (r) => and(inArray(r.at, places), eq(r.archivedAt, NOT_ARCHIVED)), set);
 		tx.updateWhere(t.roles, (r) => and(inArray(r.partyKey, agents), eq(r.archivedAt, NOT_ARCHIVED)), set);
@@ -199,7 +199,7 @@ export class ArchiveWrites {
 	/**
 	 * What restoring `found` changes, every read before any write (a read after a bulk write on its table is refused):
 	 * the archives it involves (its target's and each workspace between's values), the workspaces coming back (the
-	 * subtree its target's archive took, index `archived_under`, and those between), the things whose links come back;
+	 * subtree its target's archive took, index `archived_under`, and those between), the things whose places come back;
 	 * and the rows naming parties that do not simply come back with their workspace, each with the workspace whose stamp
 	 * it takes (none: back). A row of an involved archive comes back iff every workspace it names is live after the
 	 * restore: the one it sits in, and for a row naming a session's agent that session. One that stays out takes the
@@ -223,10 +223,11 @@ export class ArchiveWrites {
 		const liveAfter = (workspace: WorkspaceId) =>
 			back.has(workspace) || this.#c.workspaces.get({ workspace }) !== undefined;
 		const things = new Set<ThingId>();
-		const links = query(Links)
-			.where((l) => and(inArray(l.archivedAt, values), inArray(l.workspace, coming)))
-			.orderBy((l) => l.archivedAt, "asc");
-		for await (const link of tx.rows(t.links, links)) things.add(link.thing);
+		// Index `archived`: the workspaces coming back, each searched for the archives involved.
+		const placed = query(Places)
+			.where((p) => and(inArray(p.workspace, coming), inArray(p.archivedAt, values)))
+			.orderBy((p) => p.workspace, "asc");
+		for await (const { thing } of tx.rows(t.places, placed)) things.add(thing);
 
 		// The places whose rows come back: the workspaces and the things living there (a thing's rows sit at it).
 		const places: ThingOrWorkspaceId[] = [...coming, ...things];
@@ -265,7 +266,7 @@ export class ArchiveWrites {
 	 * Writes a restore's plan: the rows of the involved archives in the workspaces coming back but those naming an agent
 	 * held out, back; each group of rows naming parties to its stamp, named by the workspaces and keys its rows were
 	 * matched by (any row of an involved archive in one of them naming one of the keys is one of the group's: it is
-	 * matched by the same reads and takes the same stamp); the things whose links come back and the marks on all of
+	 * matched by the same reads and takes the same stamp); the things whose places come back and the marks on all of
 	 * these, back. The move back to live runs first, and that order matters in one case: a group may name a workspace
 	 * coming back together with a key held out only elsewhere (not in `held`), and a row of that workspace naming that
 	 * key belongs back live; the move to live takes it first, so the group's move after it (of the archives' values) no
@@ -279,7 +280,7 @@ export class ArchiveWrites {
 			...live,
 			archived: false,
 		});
-		tx.updateWhere(t.links, (l) => and(inArray(l.workspace, coming), inArray(l.archivedAt, values)), live);
+		tx.updateWhere(t.places, (p) => and(inArray(p.workspace, coming), inArray(p.archivedAt, values)), live);
 		tx.updateWhere(t.switches, (s) => and(inArray(s.workspace, coming), inArray(s.archivedAt, values)), live);
 		moveRoles(tx, t, { places, values, without: held }, NOT_ARCHIVED);
 		for (const [stamp, group] of plan.moves) {
@@ -305,7 +306,7 @@ export class ArchiveWrites {
 		for (const row of c.workspaces.index("under").get(line.pathText).values()) workspaces.push(row.workspace);
 		const inside = new Set(workspaces);
 		const things: ThingId[] = [];
-		for (const at of workspaces) for (const { thing } of c.links.index("here").get(at).values()) things.push(thing);
+		for (const at of workspaces) for (const { thing } of c.places.index("here").get(at).values()) things.push(thing);
 		return { kind: "archive", workspaces, things, making: this.#making(inside, new Set(things)) };
 	}
 
@@ -332,12 +333,7 @@ export class ArchiveWrites {
 
 	/** Where a role row at `at` sits for a restore: the workspace itself, or a thing's place (on disk: archived too). */
 	async #placeOf(tx: Tx, at: ThingOrWorkspaceId): Promise<WorkspaceId> {
-		const place = await tx.page(
-			this.#t.links,
-			query(Links).where((l) => eq(l.thing, at as ThingId)),
-			1,
-		);
-		return place.items[0]?.workspace ?? (at as WorkspaceId);
+		return (await tx.get(this.#t.places, { thing: asThing(at) }))?.workspace ?? asWorkspace(at);
 	}
 
 	/**

@@ -61,7 +61,7 @@ describe("the plans of the things store's queries", () => {
 			const ben = await things.createPerson({ name: "Ben", madeBy: { kind: "person", person: ann } }, context);
 			await things.addToGroup({ group, person: ben, source: { kind: "person", person: ann } }, context);
 			const idList: ThingId[] = [];
-			for (const workspace of [team, team, pi]) {
+			for (const workspace of [team, team, pi, pi]) {
 				idList.push(
 					await things.make(
 						{ kind: Board.name, name: "b", workspace, input: {}, by: { kind: "person", person: ann } },
@@ -76,7 +76,7 @@ describe("the plans of the things store's queries", () => {
 				await things.setRole({ workspace: team, party, role: "editor", source: by, by: by }, context);
 			}
 			await things.setSwitch({ workspace: team, item: { kind: "thing", thing: idList[2]! }, shown: false }, context);
-			await things.setSwitch({ workspace: team, item: { kind: "thing", thing: idList[1]! }, shown: true }, context);
+			await things.setSwitch({ workspace: team, item: { kind: "thing", thing: idList[3]! }, shown: true }, context);
 			// Second rows, so the multi-row queries below read a next page too: a row on one thing, Ann given a role in
 			// a second workspace and put into a second group.
 			const other = (await things.workspaces.children.page({ parent: pi }, 10, context)).items.find(
@@ -126,9 +126,8 @@ describe("the plans of the things store's queries", () => {
 					first(things.workspaces.ofKind, { kind: ids.kind("p4.things.plain") }),
 					`${T}.workspaces:by_name`,
 				],
-				["places.one", first(things.places.one, { workspace: team, thing: idList[0]! }), undefined],
-				["places.here", pages(things.places.here, { workspace: team }), undefined],
-				["places.where", first(things.places.where, { thing: idList[0]! }), `${T}.links:by_thing`],
+				["places.one", first(things.places.one, { thing: idList[0]! }), undefined],
+				["places.here", pages(things.places.here, { workspace: team }), `${T}.places:by_workspace`],
 				["roles.at", pages(things.roles.at, { at: team }), undefined],
 				["roles.ofParty", pages(things.roles.ofParty, { partyKey: `person/${ann}` }), `${T}.roles:archived_party`],
 				["switches.here", pages(things.switches.here, { workspace: team }), undefined],

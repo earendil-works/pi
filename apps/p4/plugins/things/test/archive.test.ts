@@ -123,7 +123,7 @@ describe("one archive, one value", () => {
 		const agentKey = partyKey(agent);
 		const taken = [
 			lineValue(session),
-			...valuesOf("links", inKids),
+			...valuesOf("places", inKids),
 			...valuesOf("roles", (row) => row.at === kids || row.at === session || row.at === plan),
 			...valuesOf("switches", inKids),
 			...valuesOf("roles", (row) => row.partyKey === agentKey),
@@ -148,7 +148,7 @@ describe("one archive, one value", () => {
 		assert.equal(c.workspaces.get({ workspace: session }), undefined);
 		assert.equal(c.things.get({ thing: plan }), undefined);
 		assert.notEqual(c.things.get({ thing: shared }), undefined);
-		assert.equal(c.links.index("here").get(kids).size, 0);
+		assert.equal(c.places.index("here").get(kids).size, 0);
 		assert.equal(c.roles.index("byParty").get(agentKey).size, 0);
 		assert.equal(c.roles.index("here").get(kids).size, 0);
 		assert.equal(c.roles.index("here").get(club).size, 0);
@@ -157,7 +157,7 @@ describe("one archive, one value", () => {
 
 		// Restored: every row it took is back, in the caches too.
 		await archive(team, kids, false);
-		for (const table of ["workspaces", "links", "roles", "switches", "things", "marks"]) {
+		for (const table of ["workspaces", "places", "roles", "switches", "things", "marks"]) {
 			assert.deepEqual(new Set(valuesOf(table, () => true)), new Set([0]), table);
 		}
 		const back = caches();
@@ -215,7 +215,7 @@ describe("one archive, one value", () => {
 		// S1 and Y back, with Y's own rows (its link, its role rows, the row on its board, its mark); S2 and its board stay
 		// archived.
 		assert.deepEqual([lineValue(s1), lineValue(y), lineValue(s2)], [0, 0, yValue]);
-		assert.deepEqual(new Set(valuesOf("links", (row) => row.workspace === y)), new Set([0]), "links");
+		assert.deepEqual(new Set(valuesOf("places", (row) => row.workspace === y)), new Set([0]), "places");
 		assert.deepEqual(new Set(valuesOf("roles", (row) => row.at === y || row.at === plan)), new Set([0]), "roles");
 		assert.deepEqual(
 			valuesOf("marks", (row) => row.row === y),
@@ -229,7 +229,7 @@ describe("one archive, one value", () => {
 			valuesOf("things", (row) => row.thing === notes),
 			[yValue],
 		);
-		assert.notEqual(caches().links.get({ workspace: y, thing: plan }), undefined);
+		assert.equal(caches().places.get({ thing: plan })?.workspace, y);
 		assert.equal(caches().workspaces.get({ workspace: s2 }), undefined);
 
 		// Y archived again takes what is live (Y, S1 and their rows), with a new value; S2 keeps Y's first.
@@ -284,7 +284,7 @@ describe("around an archive", () => {
 			racing.map((settled) => settled.status),
 			["rejected", "rejected", "rejected"],
 		);
-		assert.ok(!w.rows("links").some((row) => row.workspace === inner));
+		assert.ok(!w.rows("places").some((row) => row.workspace === inner));
 		assert.ok(!w.rows("roles").some((row) => row.at === inner));
 	});
 
@@ -302,7 +302,7 @@ describe("around an archive", () => {
 		);
 		const gone = new Set([team, kids, inner]);
 		assert.ok(!w.rows("workspaces").some((row) => gone.has(ids.workspace(String(row.workspace)))));
-		assert.ok(!w.rows("links").some((row) => gone.has(ids.workspace(String(row.workspace)))));
+		assert.ok(!w.rows("places").some((row) => gone.has(ids.workspace(String(row.workspace)))));
 		assert.ok(!w.rows("roles").some((row) => gone.has(ids.workspace(String(row.at)))));
 		assert.ok(!w.rows("things").some((row) => row.thing === plan));
 	});
@@ -522,7 +522,7 @@ describe("a fixed thing archived with its workspace", () => {
 		/** The fixture's row on disk: its fixed mark and archive value; and where it is linked. */
 		const onDisk = () => {
 			const row = w.rows("things").find((one) => one.thing === fixture);
-			const links = w.rows("links").filter((link) => link.thing === fixture);
+			const links = w.rows("places").filter((link) => link.thing === fixture);
 			return [row?.fixed, Number(row?.archivedAt) !== 0, links.map((link) => link.workspace)];
 		};
 		// The fixed thing's `made` runs first: an archive waits for it (still being set up).

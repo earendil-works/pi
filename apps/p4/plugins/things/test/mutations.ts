@@ -97,7 +97,7 @@ const ROLES_1503: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1503 a Share holder on a thing gets its bare row",
 		file: `${T}/list-rows.ts`,
-		find: 'const share = !move && !hide && r.rules.roleOn(here.who, given.at, thing, given).role === "admin";',
+		find: "const share = !move && !hide && !hidden && sharesThing(r, here, thing, given);",
 		replace: "const share = false;",
 		tests: [`${T}/test/list-objects.test.ts`],
 		fails: "a Share holder's bare row",
@@ -1105,9 +1105,9 @@ const RESHAPED: Mutation[] = [
 		tests: [`${T}/test/picker.test.ts`],
 	},
 	{
-		rule: "a mark on a thing touches only the views selecting its link's kind",
+		rule: "a mark on a thing touches only the views selecting its kind",
 		file: `${T}/world-views.ts`,
-		find: 'if (view.state === state && view.readsMark(row.mark) && view.selects("link", link.kind))',
+		find: 'if (view.state === state && view.readsMark(row.mark) && view.selects("thing", placed.kind))',
 		replace: "if (view.state === state && view.readsMark(row.mark))",
 		tests: [`${T}/test/world-views.test.ts`],
 	},
@@ -1468,9 +1468,9 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/world-views.test.ts`],
 	},
 	{
-		rule: "the World's views: a renamed workspace's linked things are checked again",
+		rule: "the World's views: a renamed workspace's things are checked again",
 		file: `${T}/world-views.ts`,
-		find: '\t\t\tfor (const link of this.c.links.index("here").get(workspace).values())\n\t\t\t\tlinkAt(link.thing, workspace, link.kind);\n',
+		find: '\t\t\tfor (const { thing, kind } of this.c.places.index("here").get(workspace).values())\n\t\t\t\tthingAt(thing, workspace, kind);\n',
 		replace: "",
 		tests: [`${T}/test/world-views.test.ts`],
 	},
@@ -1711,7 +1711,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a rename asks only the views where the thing is available",
 		file: `${T}/world.ts`,
-		find: "\t\t\tfor (const at of this.#watchedUnder(linking)) {\n\t\t\t\tfor (const view of this.#viewsAt.get(at) ?? []) {\n\t\t\t\t\tif (asked.has(view) || view.last[thing] === undefined) continue;",
+		find: "\t\t\tfor (const at of this.#watchedUnder(new Set([place.workspace]))) {\n\t\t\t\tfor (const view of this.#viewsAt.get(at) ?? []) {\n\t\t\t\t\tif (asked.has(view) || view.last[thing] === undefined) continue;",
 		replace:
 			"\t\t\tfor (const at of this.#viewsAt.keys()) {\n\t\t\t\tfor (const view of this.#viewsAt.get(at) ?? []) {\n\t\t\t\t\tif (asked.has(view)) continue;",
 		tests: [`${T}/test/world.test.ts`],
@@ -2395,7 +2395,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §8: `removeWorkspace` removes only a workspace right below",
 		file: `${T}/tree.ts`,
-		find: "if (parent !== undefined && line?.parent !== parent) throw notWorkspaceBelow(workspace, parent);",
+		find: "if (parent !== undefined && line?.parent !== parent) return notWorkspaceBelow(workspace, parent);",
 		replace: "",
 		tests: [`${T}/test/workspace-object.test.ts`],
 	},
@@ -2581,8 +2581,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §8: the caches keep live links only",
 		file: `${T}/caches.ts`,
-		find: "const LINKS = {\n\twhere: LIVE,",
-		replace: "const LINKS = {",
+		find: "const PLACES = {\n\twhere: LIVE,",
+		replace: "const PLACES = {",
 		tests: [`${T}/test/archive.test.ts`],
 	},
 	{
@@ -3512,10 +3512,10 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/selection-list.test.ts`],
 	},
 	{
-		rule: "a view's key compares as its projected id",
+		rule: "a view's rows of equal fields order by their ids",
 		file: `${T}/world-view.ts`,
-		find: "return compareIds(id, second, d.id, d.second);",
-		replace: "return id !== d.id ? (id < d.id ? -1 : 1) : second < d.second ? -1 : second > d.second ? 1 : 0;",
+		find: "\t\treturn compareIds(id, d.id);\n\t}",
+		replace: "\t\treturn 0;\n\t}",
 		tests: [`${T}/test/world-views.test.ts`],
 	},
 	{

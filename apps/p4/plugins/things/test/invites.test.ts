@@ -229,6 +229,7 @@ describe("redeeming a link", () => {
 		assert.deepEqual(await store.redeemInvite({ link, person: ids.person(leo.id) }, context), {
 			kind: "joined",
 			workspace: ws,
+			thing: "",
 			path: [pi, ws],
 		});
 		assert.ok(rowsAt(ws).includes(`person/${leo.id}:editor<invite/${invite}`));

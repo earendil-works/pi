@@ -94,7 +94,7 @@ async function refusal(promise: Promise<unknown>): Promise<string> {
 /** Where `thing` lives, on disk. */
 const placesOf = (thing: ThingId) =>
 	w
-		.rows("links")
+		.rows("places")
 		.filter((row) => row.thing === thing)
 		.map((row) => String(row.workspace));
 

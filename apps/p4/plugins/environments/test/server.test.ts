@@ -103,7 +103,7 @@ describe("This device", () => {
 			[row?.kind, row?.name, row?.madeBy],
 			[ThisDevice.name, "This device", { kind: "plugin", plugin: ENVIRONMENTS }],
 		);
-		const places = (await n.things.places.where.page({ thing }, 10, context)).items;
+		const places = (await n.things.places.one.page({ thing }, 10, context)).items;
 		assert.deepEqual(
 			places.map(({ workspace }) => workspace),
 			[n.pi],

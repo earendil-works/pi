@@ -314,17 +314,17 @@ describe("one registration from the input check to the hook and the commit (Astr
 		// waits for its turn until the kind's plugin was reloaded with another input and a `making`.
 		const holding = Promise.withResolvers<void>();
 		const resume = Promise.withResolvers<void>();
-		const setView = TreeWrites.prototype.setView;
+		const setOpensWith = TreeWrites.prototype.setOpensWith;
 		t.mock.method(
 			TreeWrites.prototype,
-			"setView",
-			async function (this: TreeWrites, ...args: Parameters<typeof setView>) {
+			"setOpensWith",
+			async function (this: TreeWrites, ...args: Parameters<typeof setOpensWith>) {
 				holding.resolve();
 				await resume.promise;
-				return setView.apply(this, args);
+				return setOpensWith.apply(this, args);
 			},
 		);
-		const held = things.setView({ thing: root, view: ids.view("") }, context);
+		const held = things.setOpensWith({ workspace: root, opensWith: null }, context);
 		await holding.promise;
 		const offered = Promise.withResolvers<void>();
 		const makeRefusalNow = World.prototype.makeRefusalNow;
@@ -560,7 +560,7 @@ describe("the commit's checks", () => {
 		const one = () => store.make({ kind: Defaults.name, name: "d", workspace: team, input: {}, by: BY }, context);
 		const settled = await Promise.allSettled([one(), one()]);
 		assert.deepEqual(settled.map(({ status }) => status).sort(), ["fulfilled", "rejected"]);
-		const links = w.rows("links").filter((row) => row.workspace === team && row.kind === Defaults.name);
+		const links = w.rows("places").filter((row) => row.workspace === team && row.kind === Defaults.name);
 		assert.equal(links.length, 1);
 	});
 });
@@ -668,7 +668,7 @@ describe("things a workspace is made with", () => {
 			commits.push({
 				lines: added(commit.changes(this.c.workspaces)).map(({ workspace }) => workspace),
 				things: added(commit.changes(this.c.things)).map(({ thing }) => thing),
-				links: added(commit.changes(this.c.links)).map(({ workspace, thing }) => `${workspace} ${thing}`),
+				links: added(commit.changes(this.c.places)).map(({ workspace, thing }) => `${workspace} ${thing}`),
 			});
 			return apply.call(this, commit);
 		});
@@ -846,7 +846,7 @@ describe("things a workspace is made with", () => {
 		/** Where the starter is linked, on disk. */
 		const linkedIn = () =>
 			w
-				.rows("links")
+				.rows("places")
 				.filter((link) => link.thing === starter)
 				.map((link) => String(link.workspace))
 				.sort();
