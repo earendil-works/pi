@@ -2148,6 +2148,45 @@ const SHARE: readonly Mutation[] = [
 	},
 ];
 
+/** ERNDL-1547: a thing row carries the caller's ticks from its answer (no second evaluation, no copy). */
+const ROW_TICKS: readonly Mutation[] = [
+	{
+		rule: "ERNDL-1547: a things list's row takes its answer's ticks as they are",
+		file: `${T}/list-rows.ts`,
+		find: "thingRow(r, here, at, sharesHere(r, here, at.row.thing), at.answer.ticks);",
+		replace: "thingRow(r, here, at, sharesHere(r, here, at.row.thing), [...at.answer.ticks]);",
+		tests: [`${T}/test/list-rows.test.ts`],
+	},
+	{
+		rule: "ERNDL-1547: a management row the caller is let in on takes its answer's ticks as they are",
+		file: `${T}/list-rows.ts`,
+		find: "\tif (at !== undefined) return thingRow(r, here, at, sharesHere(r, here, thing), at.answer.ticks);",
+		replace: "\tif (at !== undefined) return thingRow(r, here, at, sharesHere(r, here, thing), [...at.answer.ticks]);",
+		tests: [`${T}/test/list-rows.test.ts`],
+	},
+	{
+		rule: "ERNDL-1547: a thing row carries the caller's ticks",
+		file: `${T}/list-rows.ts`,
+		find: "\t\tfixed: row.fixed,\n\t\tticks,\n",
+		replace: "\t\tfixed: row.fixed,\n\t\tticks: [],\n",
+		tests: [`${T}/test/list-rows.test.ts`],
+	},
+	{
+		rule: "ERNDL-1547: every bare row shares one empty ticks array",
+		file: `${T}/list-rows.ts`,
+		find: "{ ...thingRow(r, here, bare, sharesHere(r, here, thing), NO_TICKS), letIn: false }",
+		replace: "{ ...thingRow(r, here, bare, sharesHere(r, here, thing), []), letIn: false }",
+		tests: [`${T}/test/list-rows.test.ts`],
+	},
+	{
+		rule: "ERNDL-1547: Locate's row at a thing's home carries the ticks of the row on it",
+		file: `${T}/located.ts`,
+		find: "{ row, at: workspace, hidden: false }, false, answer.ticks),",
+		replace: "{ row, at: workspace, hidden: false }, []),",
+		tests: [`${T}/test/list-rows.test.ts`],
+	},
+];
+
 const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the World's views: a pass tells the first touched row held, its record the same or not",
@@ -4712,6 +4751,7 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/thing-harness.test.ts`],
 		types: true,
 	},
+	...ROW_TICKS,
 ];
 
 await mutate(MUTATIONS);

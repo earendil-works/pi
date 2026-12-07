@@ -12,12 +12,14 @@ import {
 	ChildRowOrder,
 	Locate,
 	ManagedRow,
+	ManagedThingsList,
 	PickerRowOrder,
 	ShareList,
 	ShareRowOrder,
 	type ThingListRow,
 	ThingListRow as ThingListRowSchema,
 	ThingRowOrder,
+	ThingsList,
 	Workspace,
 } from "@earendil-works/p4/v1";
 import { checkValue } from "@earendil-works/p4/v1/server";
@@ -41,6 +43,7 @@ const row = (id: string, name: string, hidden = false, level = 0): ThingListRow 
 	letIn: true,
 	fixed: false,
 	shares: false,
+	ticks: ["read"],
 });
 
 describe("the lists' orders", () => {
@@ -157,17 +160,18 @@ describe("the rows", () => {
 // versions (fresh data at its landing, no compatibility kept before the release: every built-in restarts with them);
 // step 3 added the invite link case of `ShareBy`, `ShareRow`'s `set`, `rowHere` and `whenPrivate`, rows' `shares` and
 // `Workspace.invitePreview`; round 2 rows' `opens`; round 3 `whenPrivate`'s `null` on a thing's list and the preview's
-// `agents` as the things alone.
-describe("the people rows' contracts", () => {
+// `agents` as the things alone; ERNDL-1547's `ticks` on thing rows moved the things lists and `Locate` to their next
+// versions.
+describe("the lists' contracts", () => {
 	it("change their declaration only with their version", () => {
-		const pinned = [ShareList, Locate, Workspace, ThingsStore].map(({ name, version, fingerprint }) => [
-			name,
-			version,
-			fingerprint,
-		]);
+		const pinned = [ThingsList, ManagedThingsList, ShareList, Locate, Workspace, ThingsStore].map(
+			({ name, version, fingerprint }) => [name, version, fingerprint],
+		);
 		assert.deepEqual(pinned, [
+			["p4.things.things-list", 2, "fb5ff1b6a4eb72ab"],
+			["p4.things.managed-things-list", 2, "fb5ff1b6a4eb72ab"],
 			["p4.things.share-list", 1, "a281b3ed9aaf5b46"],
-			["p4.things.locate", 1, "49f42e9666edd52f"],
+			["p4.things.locate", 2, "49f42e9666edd52f"],
 			["p4.things.workspace", 1, "7994d43f8ea2918e"],
 			["p4.things.store", 1, "9251968f10d765d2"],
 		]);

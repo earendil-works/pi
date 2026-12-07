@@ -84,7 +84,8 @@ function letInAtHome(r: ListReads, source: LocateSource): LocateAnswer {
 	const { workspace, thing } = source;
 	const row = r.c.things.get({ thing });
 	if (row === undefined) return DENIED;
-	if (r.rules.answer(workspace, thing, source.asker) === undefined) return DENIED;
+	const answer = r.rules.answer(workspace, thing, source.asker);
+	if (answer === undefined) return DENIED;
 	const path = pathOf(r, workspace, r.rules.who(source.asker), source.under);
 	if (path === undefined) return DENIED;
 	const depths = r.rules.depths(workspace);
@@ -93,7 +94,7 @@ function letInAtHome(r: ListReads, source: LocateSource): LocateAnswer {
 		placement: "here",
 		path,
 		// Not present here: no Share here, so none on the thing.
-		row: thingRow(r, { workspace, depths }, { row, at: workspace, hidden: false }, false),
+		row: thingRow(r, { workspace, depths }, { row, at: workspace, hidden: false }, false, answer.ticks),
 	};
 }
 

@@ -9,9 +9,11 @@
 //
 // The rules a row follows: one visibility rule for every list: a caller lists only what they can open (target §14:
 // a thing they are let in on; hidden rows only for a Hide holder there, as they would be let in on them shown); a
-// session's agents see lists by their role exactly as persons do; where a row comes from is the id of a workspace at or
-// above the list's, on the caller's own path (its name is theirs to see: target §8, "Inert ancestors"); an agent's name
-// follows the hidden-names rule (`labels.ts`). Rows come in no order: the World sorts them by their list's order.
+// session's agents see lists by their role exactly as persons do; a thing's row carries the caller's ticks from the
+// answer that lets them in on it (no second evaluation, no copy; none on a bare row); where a row comes from is the id
+// of a workspace at or above the list's, on the caller's own path (its name is theirs to see: target §8, "Inert
+// ancestors"); an agent's name follows the hidden-names rule (`labels.ts`). Rows come in no order: the World sorts
+// them by their list's order.
 
 import type {
 	GroupId,
@@ -100,7 +102,7 @@ export function thingsList(
 	const here = hereOf(r, workspace, caller);
 	if (here === undefined) return NOTHING;
 	const rowOf = (at: ThingAt | undefined) =>
-		at === undefined ? undefined : thingRow(r, here, at, sharesHere(r, here, at.row.thing));
+		at === undefined ? undefined : thingRow(r, here, at, sharesHere(r, here, at.row.thing), at.answer.ticks);
 	const rows: ThingListRow[] = [];
 	for (const thing of here.access.things.keys()) {
 		const row = rowOf(thingAt(r, here, thing, filter));
@@ -186,13 +188,15 @@ function selects(kinds: Kinds, kind: KindName, wanted: KindName): boolean {
 
 /**
  * A thing's row: its record's fields, where it comes from (`null`: here) and that workspace's level, its kind's now,
- * and whether the reader may share it there (`shares`, `sharesHere`).
+ * whether the reader may share it there (`shares`, `sharesHere`), and `ticks`, the caller's from its answer there
+ * (taken as they are, not copied).
  */
 export function thingRow(
 	r: ListReads,
 	here: Pick<Here, "workspace" | "depths">,
 	{ row, at, hidden }: Pick<ThingAt, "row" | "at" | "hidden">,
 	shares: boolean,
+	ticks: string[],
 ): ThingListRow {
 	const kinds = r.kinds();
 	return {
@@ -210,8 +214,12 @@ export function thingRow(
 		letIn: true,
 		fixed: row.fixed,
 		shares,
+		ticks,
 	};
 }
+
+/** A bare row's ticks (the caller isn't let in on its thing): none, one array every such row shares. */
+const NO_TICKS: string[] = [];
 
 /**
  * The management listing of `workspace` for `caller` (`ManagedThingsList`, target §14): the things list's rows, and a
@@ -246,9 +254,11 @@ export function managedList(
 /** Thing `thing`'s management row for the caller of `here` (see `managedList`), or none. */
 export function managedRow(r: ListReads, here: Here, thing: ThingId, filter: ThingsFilter): ManagedRow | undefined {
 	const at = thingAt(r, here, thing, filter);
-	if (at !== undefined) return thingRow(r, here, at, sharesHere(r, here, thing));
+	if (at !== undefined) return thingRow(r, here, at, sharesHere(r, here, thing), at.answer.ticks);
 	const bare = bareAt(r, here, thing, filter);
-	return bare === undefined ? undefined : { ...thingRow(r, here, bare, sharesHere(r, here, thing)), letIn: false };
+	return bare === undefined
+		? undefined
+		: { ...thingRow(r, here, bare, sharesHere(r, here, thing), NO_TICKS), letIn: false };
 }
 
 /**

@@ -58,6 +58,7 @@ const managed = {
 	letIn: true,
 	fixed: false,
 	shares: false,
+	ticks: ["read"],
 };
 const step = {
 	workspace: ids.workspace("w"),
