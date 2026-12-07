@@ -358,7 +358,8 @@ function splicedFrom<S extends Schema>(
 
 /** One attached computed value (see the file's head). */
 export class ValueSource<T extends JsonValue = JsonValue> implements AskedSource {
-	readonly spec: ValueSpec<T>;
+	/** What it is: its workspace changes for `ThingPlace`'s, filed at its thing's place (the World's `#refile`). */
+	spec: ValueSpec<T>;
 	readonly #observer: FollowObserver<unknown>;
 	/** The value told last (`undefined` until it started). */
 	#value: T | undefined;

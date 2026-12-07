@@ -2,7 +2,8 @@
 // its caches, by key: O(depth), O(groups × depth) for a person found through a group, nothing listed. `locate.ts`
 // holds the contract and its answer's shape; it is shared through `/v1` with the page, so the computation lives here,
 // beside the lists' rows it reuses (`list-rows.ts`: the things list's row of a thing, Share's row of a party, the rule
-// that hides a thing from all but a Hide holder).
+// that hides a thing from all but a Hide holder). And where one thing lives for a caller let in on it there
+// (`ThingPlace`, `thing-place.ts`): its place by key, then their answer there, O(depth).
 
 import type { GroupId, PersonId, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { Who } from "./access-rules.ts";
@@ -10,6 +11,7 @@ import { type Caller, type Party, partyKey } from "./contract.ts";
 import { EVERY_THING, hereOf, type ListReads, managedRow, memberThrough, shareEntry, thingRow } from "./list-rows.ts";
 import type { LocateAnswer, PathRow } from "./locate.ts";
 import { NO_PARENT, opensWithOf } from "./tables.ts";
+import type { PlacedAnswer } from "./thing-place.ts";
 import type { ComputedValue } from "./world-rows.ts";
 
 /** Where one target sits, as `Locate` asks: from `workspace`, for `asker`, a thing, a person or a group (`""`: not). */
@@ -67,6 +69,23 @@ export function locatedOf(r: ListReads, source: LocateSource): ComputedValue<Loc
 }
 
 const DENIED: LocateAnswer = { kind: "denied" };
+
+/** Where one thing lives, as `ThingPlace` asks: which thing, for `asker`. */
+export type PlaceSource = { readonly thing: ThingId; readonly asker: Caller };
+
+/**
+ * Where `source`'s thing lives for its asker: its place (one keyed read), when their answer there gives them a tick on
+ * it (rule (c) with X = L: their rung at the place, or a row on the thing alone); else one `denied` for every case
+ * (gone, its place archived or gone, no role there, no tick of its kind for them). O(depth).
+ */
+export function placedOf(r: ListReads, source: PlaceSource): ComputedValue<PlacedAnswer> {
+	const place = r.c.places.get({ thing: source.thing });
+	if (place === undefined || r.rules.answer(place.workspace, source.thing, source.asker) === undefined)
+		return NOT_PLACED;
+	return { value: { kind: "ready", workspace: place.workspace }, named: [] };
+}
+
+const NOT_PLACED: ComputedValue<PlacedAnswer> = { value: { kind: "denied" }, named: [] };
 
 /** An answer naming no party besides its target. */
 function unnamed(value: LocateAnswer): ComputedValue<LocateAnswer> {

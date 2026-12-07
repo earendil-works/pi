@@ -300,10 +300,12 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds(), no
 				by,
 				byKey: sourceKey(by),
 			}),
-		board: (tx: Tx, thing: ThingId, workspace: WorkspaceId) => {
+		board: (tx: Tx, thing: ThingId, workspace: WorkspaceId) => put.thing(tx, thing, workspace, Board.name),
+		/** A thing of `kind` living at `workspace`, named by its id, made by the test maker. */
+		thing: (tx: Tx, thing: ThingId, workspace: WorkspaceId, kind: KindName) => {
 			tx.put(tables.things, {
 				thing,
-				kind: Board.name,
+				kind,
 				name: thing,
 				view: ids.view(""),
 				madeBy: by,
@@ -312,7 +314,7 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds(), no
 				fixed: false,
 				...NO_FACTS,
 			});
-			tx.put(tables.places, { workspace, thing, kind: Board.name });
+			tx.put(tables.places, { workspace, thing, kind });
 		},
 		/** Moves `workspace` to right below `to` as the store's move writes it: its parent, and every path text below. */
 		move: (tx: Tx, workspace: WorkspaceId, to: WorkspaceId) => {

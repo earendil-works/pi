@@ -73,7 +73,7 @@ import { type LineInfo, LineInfos } from "./line-infos.ts";
 import { type ComputedSource, type KeyedSource, type ListReads, rowsSpecOf } from "./list-rows.ts";
 import { ListWatches, placed } from "./list-watches.ts";
 import { type ArchivedRow, ArchivedRowOrder, type LinkRow } from "./lists.ts";
-import { locatedOf } from "./located.ts";
+import { locatedOf, type PlaceSource, placedOf } from "./located.ts";
 import type { Kinds } from "./lookup.ts";
 import { type MakeCatalog, type MakeRefusal, sameCatalog } from "./makes.ts";
 import type { Mark } from "./marks.ts";
@@ -345,6 +345,11 @@ export class World {
 	readonly #clock: WorldClock;
 	/** The computed lists by their asker's party key (a person's, a session's agents'): what a role row of theirs asks. */
 	readonly #listsOf = new Map<PartyKey, Set<AskedSource>>();
+	/**
+	 * The keyed values of where a thing lives (`ThingPlace`) by their thing: each is filed at the thing's place, so a
+	 * place row made or moved files it at the new one (`#movePlaced`).
+	 */
+	readonly #placed = new Map<ThingId, Set<ValueSource>>();
 	/** The computed lists showing each party (by its key), and the keys each shows: a label routed by key. */
 	readonly #showing = new Map<PartyKey, Set<AskedSource>>();
 	readonly #shown = new Map<AskedSource, Set<PartyKey>>();
@@ -703,7 +708,7 @@ export class World {
 
 	/**
 	 * What is held: the memoized workspaces, the views of both kinds and the computed lists attached, the watched
-	 * workspaces, the askers whose paths to presence are kept.
+	 * workspaces, the askers whose paths to presence are kept, the things whose place values are attached.
 	 */
 	held(): {
 		readonly memos: number;
@@ -711,6 +716,7 @@ export class World {
 		readonly views: number;
 		readonly watched: number;
 		readonly paths: number;
+		readonly placed: number;
 	} {
 		let roles = 0;
 		for (const { at } of this.#roles.values()) roles += at.size;
@@ -720,6 +726,7 @@ export class World {
 			views: this.#views.size + this.#groupViews.size + this.#lists.size,
 			watched: this.#watchedBelow.size,
 			paths: this.#paths.size,
+			placed: this.#placed.size,
 		};
 	}
 
@@ -738,6 +745,7 @@ export class World {
 		this.#linkExpiries.close();
 		this.#listsAt.clear();
 		this.#listsOf.clear();
+		this.#placed.clear();
 		this.#showing.clear();
 		this.#shown.clear();
 		this.#agentsShown.clear();
@@ -795,6 +803,7 @@ export class World {
 		// group views and the lists follow; a thing's switch decides where it comes down, nobody's presence.
 		for (const { before, after } of roles) this.#roleRow(pending, (after ?? before)!);
 		for (const changes of [places, switches]) this.#rows(pending, changes);
+		this.#movePlaced(places);
 		for (const { before, after } of commit.changes(c.invites)) pending.invites.add((after ?? before)!.workspace);
 		const groups = commit.changes(c.groups);
 		// A group made or gone; its members' own rows tell their persons.
@@ -1083,14 +1092,16 @@ export class World {
 	}
 
 	/**
-	 * Attaches a keyed value for a caller (`source`: where one target sits, `Locate`) told through `observer`: answers it
-	 * now, and tells it again whenever it changes until `detach`; `undefined` once it closed.
+	 * Attaches a keyed value for a caller (`source`: where one target sits, `Locate`; where one thing lives,
+	 * `ThingPlace`) told through `observer`: answers it now, and tells it again whenever it changes until `detach`;
+	 * `undefined` once it closed.
 	 */
 	async attachValue(
 		source: KeyedSource,
 		observer: FollowObserver<unknown>,
 	): Promise<FollowAttachment<unknown> | undefined> {
 		if (!this.open) return undefined;
+		if (source.kind === "place") return this.#attachPlaced(source, observer);
 		const reads = this.listReads();
 		const { workspace, asker } = source;
 		const spec = {
@@ -1102,6 +1113,50 @@ export class World {
 		const answer = value.start();
 		this.#show(value);
 		return { value: answer, detach: () => this.#detachList(value) };
+	}
+
+	/**
+	 * Attaches where `source`'s thing lives for its asker (`placedOf`), filed at its place (Pi while it has none) and
+	 * under its thing: asked there as a `Locate` of it is (a role row of the asker's parties at or above it or on the
+	 * thing, a line, the asker's groups, the kinds), and filed anew when its place row is made or moved.
+	 */
+	#attachPlaced(source: PlaceSource, observer: FollowObserver<unknown>): FollowAttachment<unknown> {
+		const reads = this.listReads();
+		const workspace = this.c.places.get({ thing: source.thing })?.workspace ?? this.pi;
+		const spec = { workspace, asker: source.asker, compute: () => placedOf(reads, source), ...UNKEYED };
+		const value = this.#fileList(new ValueSource(spec, observer));
+		addTo(this.#placed, source.thing, value);
+		const answer = value.start();
+		return {
+			value: answer,
+			detach: () => {
+				removeFrom(this.#placed, source.thing, value);
+				this.#detachList(value);
+			},
+		};
+	}
+
+	/**
+	 * The place rows `places` made or moved: the `ThingPlace` values of their things filed at their new place, where
+	 * the change asks them (`#rows` marked it changed).
+	 */
+	#movePlaced(places: readonly CachedChange<PlaceLine>[]): void {
+		if (this.#placed.size === 0) return;
+		for (const { before, after } of places) {
+			if (after === undefined || after.workspace === before?.workspace) continue;
+			for (const value of this.#placed.get(after.thing) ?? []) this.#refile(value, after.workspace);
+		}
+	}
+
+	/** Files computed value `value` at `workspace` instead of where it was (its thing moved), as `#fileList` does. */
+	#refile(value: ValueSource, workspace: WorkspaceId): void {
+		const from = value.spec.workspace;
+		removeFrom(this.#listsAt, from, value);
+		if (!this.#watched(from)) this.#unfileWatched(from);
+		if (!this.#keeps(from)) this.#forget(from);
+		value.spec = { ...value.spec, workspace };
+		if (!this.#watched(workspace)) this.#fileWatched(workspace);
+		addTo(this.#listsAt, workspace, value);
 	}
 
 	/**
@@ -1653,6 +1708,9 @@ export class World {
 		return { lines, things };
 	}
 }
+
+/** A computed value never patched by key, only asked (`ThingPlace`'s: what a row shows changes nothing of it). */
+const UNKEYED = { shows: undefined, keys: [] } as const;
 
 /** What a `Locate` source shows a patch by: its thing, or its person or group (a party's key), else nothing. */
 function targetOf(source: KeyedSource & { readonly kind: "locate" }): {

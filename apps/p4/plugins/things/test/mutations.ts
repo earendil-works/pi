@@ -2182,8 +2182,47 @@ const ROW_TICKS: readonly Mutation[] = [
 		rule: "ERNDL-1547: Locate's row at a thing's home carries the ticks of the row on it",
 		file: `${T}/located.ts`,
 		find: "{ row, at: workspace, hidden: false }, false, answer.ticks),",
-		replace: "{ row, at: workspace, hidden: false }, []),",
+		replace: "{ row, at: workspace, hidden: false }, false, []),",
 		tests: [`${T}/test/list-rows.test.ts`],
+	},
+];
+
+/** ERNDL-1547: where a thing lives (`ThingPlace`), the World's keyed answer. */
+const THING_PLACE: readonly Mutation[] = [
+	{
+		rule: "ERNDL-1547: ThingPlace admits only a caller its answer at the thing's place gives a tick",
+		file: `${T}/located.ts`,
+		find: "if (place === undefined || r.rules.answer(place.workspace, source.thing, source.asker) === undefined)",
+		replace: "if (place === undefined)",
+		tests: [`${T}/test/thing-place.test.ts`],
+	},
+	{
+		rule: "ERNDL-1547: ThingPlace's admission is its answer",
+		file: `${T}/list-objects.ts`,
+		find: 'self.get(Placed, { thing, callerKey: callerKey(principal) }).placed], ([answer]) =>\n\t\t\t\t\tanswer.kind === "denied" ? DENIED : PRESENT,',
+		replace: "self.get(Placed, { thing, callerKey: callerKey(principal) }).placed], () =>\n\t\t\t\t\tPRESENT,",
+		tests: [`${T}/test/thing-place.test.ts`],
+	},
+	{
+		rule: "ERNDL-1547: a thing's place value is filed at its new place when its place row is made or moved",
+		file: `${T}/world.ts`,
+		find: "\t\tthis.#movePlaced(places);\n",
+		replace: "",
+		tests: [`${T}/test/thing-place.test.ts`],
+	},
+	{
+		rule: "ERNDL-1547: a thing's place value refiled leaves its old place",
+		file: `${T}/world.ts`,
+		find: "\t\tremoveFrom(this.#listsAt, from, value);\n",
+		replace: "",
+		tests: [`${T}/test/thing-place.test.ts`],
+	},
+	{
+		rule: "ERNDL-1547: a detached place value leaves its thing's index",
+		file: `${T}/world.ts`,
+		find: "\t\t\t\tremoveFrom(this.#placed, source.thing, value);\n",
+		replace: "",
+		tests: [`${T}/test/thing-place.test.ts`],
 	},
 ];
 
@@ -4752,6 +4791,7 @@ const MUTATIONS: readonly Mutation[] = [
 		types: true,
 	},
 	...ROW_TICKS,
+	...THING_PLACE,
 ];
 
 await mutate(MUTATIONS);

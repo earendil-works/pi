@@ -515,12 +515,16 @@ function fromAbove(all: Everything, workspace: string, thing: string): { at: str
 	return parent === undefined || parent === "" ? undefined : placeOf(all, parent, thing);
 }
 
-/** A list row as compared: a thing, where it comes from (`null`: here), whether hidden there, whether let in. */
+/**
+ * A list row as compared: a thing, where it comes from (`null`: here), whether hidden there, whether let in, and the
+ * caller's ticks on it seen from there (sorted; a hidden row's as if shown; none on a bare row).
+ */
 export type ListRow = {
 	readonly thing: string;
 	readonly from: string | null;
 	readonly hidden: boolean;
 	readonly letIn: boolean;
+	readonly ticks: readonly string[];
 };
 
 /**
@@ -546,8 +550,9 @@ export function thingsListFrom(
 		if (given === undefined) continue;
 		const hidden = available === undefined;
 		const from = given.at === workspace ? null : given.at;
-		if (ticksOn(all, kinds, caller, workspace, thing, given.at).length > 0) {
-			rows.push({ thing, from, hidden, letIn: true });
+		const ticks = ticksOn(all, kinds, caller, workspace, thing, given.at);
+		if (ticks.length > 0) {
+			rows.push({ thing, from, hidden, letIn: true, ticks: ticks.sort() });
 			continue;
 		}
 		if (!managed || (kinds.get(kind)?.ticks.size ?? 0) === 0) continue;
@@ -556,9 +561,25 @@ export function thingsListFrom(
 		const hide = given.at !== workspace && own.includes("hide") && (hidden || kinds.get(kind)?.override !== true);
 		const held = thingHeld(all, partiesOf(all, caller), workspace, thing, given.at);
 		const share = !move && !hide && !hidden && own.includes("share") && held.role === "admin";
-		if (move || hide || share) rows.push({ thing, from, hidden, letIn: false });
+		if (move || hide || share) rows.push({ thing, from, hidden, letIn: false, ticks: [] });
 	}
 	return rows.sort((a, b) => (a.thing < b.thing ? -1 : 1));
+}
+
+/**
+ * `ThingPlace` (target §14): where `thing` lives, for a caller its answer there gives a tick on it (their rung at the
+ * place, or a row on the thing); else `denied`.
+ */
+export function placedFrom(
+	all: Everything,
+	kinds: KindTicks,
+	thing: string,
+	caller: Caller,
+): { readonly kind: "ready"; readonly workspace: string } | { readonly kind: "denied" } {
+	const place = all.places.find((p) => p.thing === thing);
+	if (place === undefined || answerFrom(all, kinds, place.workspace, thing, caller) === undefined)
+		return { kind: "denied" };
+	return { kind: "ready", workspace: place.workspace };
 }
 
 /** The parties a party key counts as: a person with their groups; a group or a session's agents alone. */

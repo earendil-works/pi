@@ -42,7 +42,7 @@ import {
 	type ThingListRow,
 	ThingRowOrder,
 } from "./lists.ts";
-import type { LocateSource } from "./located.ts";
+import type { LocateSource, PlaceSource } from "./located.ts";
 import type { Kinds } from "./lookup.ts";
 import { type PickerSource, pickerList } from "./picker.ts";
 import type { RoleAnswer } from "./role-at.ts";
@@ -566,8 +566,11 @@ export function opensHere(r: ListReads, here: Here, party: Party): boolean {
 	return party.kind === "person" && memberThrough(r, here, party.person) !== undefined;
 }
 
-/** A keyed value's source as its object names it: where one target sits (`Locate`). */
-export type KeyedSource = { readonly kind: "locate" } & LocateSource;
+/**
+ * A keyed value's source as its object names it: where one target sits (`Locate`), or where one thing lives for its
+ * asker (`ThingPlace`).
+ */
+export type KeyedSource = ({ readonly kind: "locate" } & LocateSource) | ({ readonly kind: "place" } & PlaceSource);
 
 /** A computed list's source as its object names it: which list, where, for whom, filtered how. */
 export type ComputedSource =

@@ -5,9 +5,10 @@
 // redeemed, revoked and expired, group memberships, renames, written through `ThingsStore`. After every write the dumb
 // reference (`reference.ts`, reading the store's file) must say, for every party and every live workspace, what the
 // World says: the rung there (`roleAt`), the answer on every thing and the workspace (rule (c)), whether each workspace
-// is on their paths to presence, and every list's rows read afresh (`ThingsList`, the management listing, `ShareList`
-// on the workspace and on each thing, `Locate` of each thing, `InviteLinks`); and the holds opened at the start (lists,
-// `Locate`, `Gives`, descendants, paths) must hold what a fresh read says. A mismatch fails with its seed and the
+// is on their paths to presence, and every list's rows read afresh (`ThingsList`, the management listing, each row
+// with the caller's ticks, `ShareList` on the workspace and on each thing, `Locate` of each thing, `InviteLinks`); and
+// the holds opened at the start (lists, `Locate`, `ThingPlace`, `Gives`, descendants, paths) must hold what a fresh
+// read says (`ThingPlace`'s the reference's). A mismatch fails with its seed and the
 // shortest sequence of writes found that still fails. Once every hold is let go, the World holds nothing for them: no
 // role memo, view, watch or path (the workspace memos of containers are kept by design, `world.ts`).
 //
@@ -50,6 +51,7 @@ import {
 	locateFrom,
 	type MakeKinds,
 	pathsFrom,
+	placedFrom,
 	type Caller as RefCaller,
 	readEverything,
 	roleAtFrom,
@@ -533,8 +535,14 @@ type Hold = {
 };
 
 /** A things or management row as compared. */
-function listRowOf(row: { thing: string; from: string | null; hidden: boolean; letIn?: boolean }): ListRow {
-	return { thing: row.thing, from: row.from, hidden: row.hidden, letIn: row.letIn ?? true };
+function listRowOf(row: {
+	thing: string;
+	from: string | null;
+	hidden: boolean;
+	letIn?: boolean;
+	ticks: readonly string[];
+}): ListRow {
+	return { thing: row.thing, from: row.from, hidden: row.hidden, letIn: row.letIn ?? true, ticks: row.ticks };
 }
 
 const byThing = (a: ListRow, b: ListRow) => (a.thing < b.thing ? -1 : 1);
@@ -730,6 +738,17 @@ async function holdsOf(sequence: Sequence): Promise<Hold[]> {
 				});
 			}
 		}
+		for (const thing of made.things.slice(0, 2)) {
+			const placed = latest(undefined);
+			const value = (await engine.attachValue({ kind: "place", thing, asker: caller }, placed.observer))!;
+			const firstPlaced = value.value;
+			holds.push({
+				what: `ThingPlace ${thing}: ${JSON.stringify(caller)}`,
+				now: () => placed.value() ?? firstPlaced,
+				fresh: () => placedFrom(readEverything(w.path), KINDS, thing, caller as RefCaller),
+				detach: value.detach,
+			});
+		}
 		const descendants = (await engine.attachDescendants(
 			{
 				workspace: made.workspaces[0]!,
@@ -789,8 +808,8 @@ async function shrunk(ops: readonly Op[], from: number, step: number): Promise<{
 
 /** What a released World still holds for its callers: nothing but the memos of the containers. */
 async function nothingHeld(sequence: Sequence): Promise<void> {
-	const { roles, views, watched, paths } = sequence.engine.held();
-	assert.deepEqual({ roles, views, watched, paths }, { roles: 0, views: 0, watched: 0, paths: 0 });
+	const { roles, views, watched, paths, placed } = sequence.engine.held();
+	assert.deepEqual({ roles, views, watched, paths, placed }, { roles: 0, views: 0, watched: 0, paths: 0, placed: 0 });
 }
 
 const SEEDS = process.env.P4_WORLD_SEED

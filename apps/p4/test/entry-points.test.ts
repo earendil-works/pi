@@ -217,6 +217,7 @@ describe("the entry points", () => {
 			"ThingKindsView",
 			"ThingListRow",
 			"ThingOrWorkspaceId",
+			"ThingPlace",
 			"ThingRowOrder",
 			"ThingsList",
 			"ThinkingLevel",

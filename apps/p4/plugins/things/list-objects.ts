@@ -7,7 +7,8 @@
 // commit that changed them (`world-rows.ts`, `list-rows.ts`), so a list comes whole and then as row diffs. The paged
 // ones keep a window: the agents' pages read now by `agents` (`picker.ts`), the archived fold read from the store
 // (`archived-lists.ts`), a page at a time. And `Locate`, a keyed answer followed the same way (one source object per
-// target and caller), whose admission is its answer: denied wherever no list would show the target.
+// target and caller), whose admission is its answer: denied wherever no list would show the target; `ThingPlace` the
+// same, where one thing lives for a caller let in on it there.
 
 import {
 	type Admission,
@@ -61,6 +62,7 @@ import type { ComputedSource } from "./list-rows.ts";
 import { messages } from "./messages.ts";
 import { thingsPlugin } from "./plugin.ts";
 import { pathOf } from "./tables.ts";
+import { PlacedAnswer, ThingPlace } from "./thing-place.ts";
 import type { DescendantsSource } from "./world.ts";
 import type { Ref } from "./world-view.ts";
 
@@ -122,6 +124,7 @@ const DescendantRows = thingsPlugin.local("descendant-rows", {
 /** Serves the computed lists' sources and list objects, and `Locate`, on `host`. */
 export function serveLists(host: FacetHost<P4Principal>): void {
 	serveLocate(host);
+	servePlace(host);
 	serveArchived(host);
 	serveDescendants(host);
 	host.serve(ThingRows, ({ workspace, callerKey: caller, kind, from }, self) => ({
@@ -321,6 +324,57 @@ function serveLocate(host: FacetHost<P4Principal>): void {
 		},
 	);
 }
+
+/** Where one thing lives for one caller (`ThingPlace`): the World's keyed answer, followed. */
+const Placed = thingsPlugin.local("placed", {
+	version: 1,
+	params: { thing: ThingId, callerKey: CallerKey },
+	members: { placed: PlacedAnswer },
+});
+
+/**
+ * Serves `ThingPlace` on `host` over its source object `Placed`, admitted by its answer (one `denied` for every case),
+ * its state the answer's workspace.
+ */
+function servePlace(host: FacetHost<P4Principal>): void {
+	host.serve(Placed, ({ thing, callerKey: caller }, self) => {
+		const handles = self.registry(AccessHandles);
+		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
+		self.retryOn(handles);
+		const source = { kind: "place", thing, asker: callerOfKey(caller) } as const;
+		return {
+			placed: self.follow<PlacedAnswer>(
+				// The World answers a `place` source with `placedOf`'s value.
+				(observer, ctx) =>
+					attachToWorld(
+						handles,
+						async (handle) => (await handle.value(source, observer, ctx)) as FollowAttachment<PlacedAnswer>,
+						ctx,
+					),
+			) as Watchable<PlacedAnswer>,
+		};
+	});
+	host.serve(
+		ThingPlace,
+		({ thing }, principal, _admitted, self) => {
+			const { placed } = self.get(Placed, { thing, callerKey: callerKey(principal) });
+			// A denied answer names no place: its holders see `NOWHERE` in the frame that denies them, never the id of a
+			// place they aren't let in at.
+			return {
+				workspace: self.derive([placed], ([answer]) => (answer.kind === "ready" ? answer.workspace : NOWHERE)),
+			};
+		},
+		{
+			admit: ({ thing }, principal, self) =>
+				self.derive([self.get(Placed, { thing, callerKey: callerKey(principal) }).placed], ([answer]) =>
+					answer.kind === "denied" ? DENIED : PRESENT,
+				),
+		},
+	);
+}
+
+/** `ThingPlace`'s state for a denied answer: no place (see `servePlace`). */
+const NOWHERE = "" as WorkspaceId;
 
 /**
  * A source's rows: the World's list `source` names, followed through the store's handle; a store that ended (its next

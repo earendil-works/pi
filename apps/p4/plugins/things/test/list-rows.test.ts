@@ -21,7 +21,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { type Caller, NO_KIND, sessionOf, sourceKey, WORKSPACE_KIND } from "../contract.ts";
+import { type Caller, NO_KIND, sessionOf, WORKSPACE_KIND } from "../contract.ts";
 import type { KindInfo } from "../kind.ts";
 import { type ListReads, managedList, type ThingsFilter, thingsList } from "../list-rows.ts";
 import type { ThingListRow } from "../lists.ts";
@@ -30,7 +30,7 @@ import { locatedOf } from "../located.ts";
 import { lookupOf } from "../lookup.ts";
 import { WORKSPACE_ITEM } from "../workspace.ts";
 import { BOARD_PATH, Board } from "./kinds.ts";
-import { NO_FACTS, type ProbeKinds, probe, probeKinds } from "./world-probe.ts";
+import { type ProbeKinds, probe, probeKinds } from "./world-probe.ts";
 
 const forums = plugin("acme.forums");
 const label = (key: string) => ({ namespace: "acme.forums", key, params: [] });
@@ -72,7 +72,6 @@ function kinds(): ProbeKinds {
 const ADA = { kind: "person", person: ids.person("ada") } as const;
 const BOB = { kind: "person", person: ids.person("bob") } as const;
 const ALL: ThingsFilter = { kind: NO_KIND, from: "" };
-const BY = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
 
 /** An observer keeping the last rows it was told. */
 function lastRows(): { readonly observer: FollowObserver<unknown>; rows: readonly ThingListRow[] } {
@@ -102,20 +101,7 @@ async function world(t: TestContext) {
 		p.put.line(tx, s, w);
 	});
 	const thing = (id: string, kind: KindName, at: WorkspaceId) =>
-		p.write((tx) => {
-			tx.put(p.tables.things, {
-				thing: ids.thing(id),
-				kind,
-				name: id,
-				view: ids.view(""),
-				madeBy: BY,
-				madeByKey: sourceKey(BY),
-				madeAt: ids.epochMs(0),
-				fixed: false,
-				...NO_FACTS,
-			});
-			tx.put(p.tables.places, { workspace: at, thing: ids.thing(id), kind });
-		});
+		p.write((tx) => p.put.thing(tx, ids.thing(id), at, kind));
 	const role = (at: ThingId | WorkspaceId, party: Party, given: Role, extras: readonly string[] = []) =>
 		p.write((tx) => p.put.role(tx, at, party, given, extras));
 	const reads = (): ListReads => p.world.listReads();
