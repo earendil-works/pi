@@ -1,7 +1,9 @@
 // Share's Add people (target §14, §18), in a sheet: the persons and groups the reader may give a role here (the
 // picker's `people`) or the sessions' agents (`useAgentsPicker`), searched; one picked, then its rung (Viewer first, the
-// least), then Add: one `setRole` here or on the thing. A refusal (a party no longer offered, a group outside its
-// subtree) is shown in words and the sheet stays.
+// least), then Add: one `setRole` here or on the thing. A session's agents given a role outside their session make
+// that session Private in the same commit (target §11, "A setup agent"): the sheet says so before Add, as Private's
+// switch names who stops coming in. A refusal (a party no longer offered, a group outside its subtree) is shown in
+// words and the sheet stays.
 
 import { Button, SegmentedControl, Stack, Text } from "@earendil-works/elanor-react";
 import type { PickerRow, Rung, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
@@ -65,6 +67,12 @@ export function AddPeople({
 						<Text data-things-add-picked={picked.partyKey}>
 							{t("addPeopleChosen", label(picked.party, picked.name))}
 						</Text>
+						{/* A session's agents given a role outside their session: the session goes Private (target §11). */}
+						{picked.party.kind === "agent" && picked.party.session !== workspace ? (
+							<Text className={styles.hint} data-things-add-agent-private="">
+								{t("addAgentPrivate", label(picked.party, picked.name))}
+							</Text>
+						) : null}
 						<Text>{t("addPeopleRole")}</Text>
 						<SegmentedControl.Root
 							onValueChange={(value) => setRole(RUNGS.find((each) => each === value[0]) ?? "viewer")}

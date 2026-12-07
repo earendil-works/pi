@@ -118,6 +118,8 @@ export const page = thingsPlugin.messages(
 			addPeopleRole: "Their role",
 			addPeopleChosen: (name: string) => `Adding ${name}`,
 			addPeopleGo: "Add",
+			addAgentPrivate: (name: string) =>
+				`${name} becomes Private: people who reach it from above, but Admins, no longer see it.`,
 			inviteLinkOpen: "Invite link",
 			roleOf: (name: string) => `Role of ${name}`,
 			moreRoles: "More roles",
@@ -130,7 +132,6 @@ export const page = thingsPlugin.messages(
 			whereHere: "here",
 			whereThing: "on this thing",
 			whereAt: (name: string) => `at ${name}`,
-			whereAbove: "above",
 			byRemoved: "someone removed",
 			bySystemOwner: "the system, as the owner",
 			bySystemMaker: "the system, as its maker",

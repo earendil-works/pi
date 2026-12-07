@@ -525,7 +525,9 @@ export class AccessRules implements Asks {
 	 * What a newcomer whose only rows are invite `link`'s would get on each thing here the inviter `who` is let in on
 	 * (Share's invite preview): the link's row (at `workspace`, or on `link.target`) and the rows of the group it joins,
 	 * by the same who-wins walk and rule (c) as their answers once they come in; a link to one thing is read where that
-	 * thing lives (it opens there). Each thing with the people ticks it gives, things given nothing left out.
+	 * thing lives (it opens there). Each thing with the people ticks it gives, things given nothing left out. It names
+	 * only what the inviter is let in on (no thing they can't open is named to them), so a thing an Admin here has their
+	 * own None row on is missing from it, though the newcomer would see it.
 	 */
 	invitePreview(workspace: WorkspaceId, link: InviteLink, who: Who): InvitePreview {
 		const kinds = this.#s.kinds();

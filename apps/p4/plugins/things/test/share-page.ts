@@ -81,3 +81,9 @@ export async function why(w: PageWorld, key: string): Promise<string> {
 export function marksNoAccess(w: PageWorld): Promise<boolean> {
 	return w.page.browser.evaluate<boolean>(`/no access|not let in/i.test(document.body.innerText)`);
 }
+
+/** Waits for Share drawn with a Share holder's controls and its links (each moves the rows as it comes). */
+export async function holder(w: PageWorld): Promise<void> {
+	await w.shows("[data-things-share-ready] [data-things-add-people]");
+	await w.shows("[data-things-share-ready] [data-things-links]");
+}

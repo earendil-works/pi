@@ -59,6 +59,8 @@ function WhyLine({
 	const text = useMessageText();
 	const where = useWhere(row.from, onThing);
 	const setter = useSetterText();
+	// Nothing until the place above is named: no "above" first, its name after.
+	if (where === undefined) return null;
 	// The rung the deciding row was set to; where a thing from above caps it here, the rung it gives here after it.
 	const set = roleText(row, roles, t(RUNG_WORD[row.set]), text);
 	const said =
@@ -73,13 +75,16 @@ function WhyLine({
 	);
 }
 
-/** Where a deciding row sits, in words: here, on this thing, at a workspace above (named through its hold). */
-function useWhere(from: WorkspaceId | null, onThing: boolean): string {
+/**
+ * Where a deciding row sits, in words: here, on this thing, at a workspace above (named through its hold; `undefined`
+ * while that hold loads).
+ */
+function useWhere(from: WorkspaceId | null, onThing: boolean): string | undefined {
 	const { t } = useMessages(page);
 	const held = useThingHold(Workspace, from === null ? undefined : { workspace: from });
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
 	if (from === null) return onThing ? t("whereThing") : t("whereHere");
-	return info === undefined ? t("whereAbove") : t("whereAt", info.name);
+	return info === undefined ? undefined : t("whereAt", info.name);
 }
 
 /** Who set a row (or made a link), in words (see the file's head). */

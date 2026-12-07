@@ -1902,7 +1902,7 @@ const SHARE: readonly Mutation[] = [
 		find: "([here, ...above]) => (here === undefined ? [] : [{ at: here.at, private: true }, ...above]),",
 		replace: "(walk) => walk,",
 		tests: [`${T}/test/list-objects.test.ts`],
-		fails: "Leo's row from Pi stops",
+		fails: "Kim stays through Crew's row here",
 	},
 	{
 		rule: "ERNDL-1503 step 3 round 1: Use inherited only over a row of the party's own",
@@ -1918,7 +1918,7 @@ const SHARE: readonly Mutation[] = [
 		find: "return given !== undefined && sharesThing(r, here, thing, given);",
 		replace: "return given !== undefined;",
 		tests: [`${T}/test/list-objects.test.ts`],
-		fails: "an Editor shares nothing",
+		fails: "Ann shares the thing she is Admin on",
 	},
 	{
 		rule: "ERNDL-1503 step 3 round 1: a share row names the rung its deciding row was set to",
@@ -1941,7 +1941,7 @@ const SHARE: readonly Mutation[] = [
 		file: `${T}/share.tsx`,
 		find: "const target = opens ? targetOf(row.party, workspace) : undefined;",
 		replace: "const target = targetOf(row.party, workspace);",
-		tests: [`${T}/test/share-world.test.ts`],
+		tests: [`${T}/test/share-names.test.ts`],
 		fails: "a guest of one thing is text",
 	},
 	{
@@ -1949,7 +1949,7 @@ const SHARE: readonly Mutation[] = [
 		file: `${T}/share.tsx`,
 		find: 'roles={row.party.kind === "agent" ? roles.agents : roles.people}',
 		replace: "roles={roles.people}",
-		tests: [`${T}/test/share-world.test.ts`],
+		tests: [`${T}/test/share-names.test.ts`],
 		fails: "p4-test-agent-kit.operator",
 	},
 	{
@@ -1957,8 +1957,24 @@ const SHARE: readonly Mutation[] = [
 		file: `${T}/share-why.tsx`,
 		find: "className={narrow ? styles.touch : undefined}",
 		replace: "className={undefined}",
-		tests: [`${T}/test/share-world.test.ts`],
+		tests: [`${T}/test/share-touch.test.ts`],
 		fails: "every target 48 px each way",
+	},
+	{
+		rule: "ERNDL-1503 step 3 round 1 (D917): moving a thing needs its mover let in where it lives",
+		file: `${T}/checks.ts`,
+		find: "			if (asks.answer(from, thing, caller) === undefined) return false;\n",
+		replace: "",
+		tests: [`${T}/test/list-objects.test.ts`],
+		fails: "a bare row's thing is never moved",
+	},
+	{
+		rule: "ERNDL-1503 step 3 round 1: Add people says a session's agents outside it make it Private",
+		file: `${T}/add-people.tsx`,
+		find: 'picked.party.kind === "agent" && picked.party.session !== workspace ?',
+		replace: "false ?",
+		tests: [`${T}/test/share-names.test.ts`],
+		fails: "data-things-add-agent-private",
 	},
 	{
 		rule: "ERNDL-1503 step 3: an owner's row has no role menu",

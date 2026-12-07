@@ -1578,6 +1578,22 @@ describe("Share's answers from the World", () => {
 		void other;
 	});
 
+	// D917 (Opus M1, roles-1503 S1): a manager shut out of a thing may delete it, never move it where others read it.
+	it("refuses moving a thing its mover isn't let in on, though they hold Move at both ends; deleting it passes", async () => {
+		const team = await plain(pi, "Team");
+		const lab = await plain(team, "Lab");
+		const kim = await person("Kim", team, "editor");
+		await role(lab, kim.party, "admin");
+		const plan = await board(team, "Plan");
+		await role(team, kim.party, "none", plan);
+		await assert.rejects(
+			store.move({ workspace: lab, thing: plan, from: team, caller: kim.caller }, context),
+			/no Move where/,
+			"a bare row's thing is never moved",
+		);
+		await store.remove({ workspace: team, thing: plan, caller: kim.caller }, context);
+	});
+
 	it("says what each party keeps were the place Private, by the World's walk: a group row here keeps a member", async () => {
 		const team = await plain(pi, "Team");
 		const ann = await person("Ann", team, "admin");
