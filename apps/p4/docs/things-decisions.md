@@ -2708,6 +2708,8 @@ builds it.
      - **Making:** `makeAsAgents` / `makeWorkspaceAsAgents` through the place's `Workspace` held as the agents, refusals
        from what the agents can see; the maker is Admin of what it makes, and an agent maker's rows outside its session
        stay after its role there is taken back (the session stays Private; ERNDL-1551's Take back lists them).
-     - **Partial changes in the store's commit:** a tool or a switch changing one field calls the kind's partial method
-       (Session defaults' `setFields`, coding tools' `switchTool`), merged with the stored row in the commit; a form one
-       editor saves whole keeps the whole-value method.
+     - **Partial changes in the store's commit (Mario: "methods that are whole state changers can lead to these kind of
+       races. footgun"):** any method several callers may use (a script's parallel tool calls; two people, or a person
+       and an agent, changing the same thing at once) changes only what it names, merged with the stored row in the
+       commit (Session defaults' `setFields`, coding tools' `switchTool`, which the Settings switches and the agents'
+       tools both call); a whole-value method only where one editor owns the whole value.

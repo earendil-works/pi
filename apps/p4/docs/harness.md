@@ -166,10 +166,10 @@ result's); one that can't be fitted is left out with a note after it.
 - **Checked at the call.** A kind's tool opens its thing with `getThingWith(Kind, thing, "write", ctx)`: the tick at
   the call, or the refusal with what the agents may do and the fix. A part's tool offers from `granted` and checks the
   reference again at the call.
-- **A tool changes only what it says it changes.** A script runs tools in parallel (`Promise.all`), so a tool that
-  reads a value, changes one part and writes the whole back races its own siblings: the last write wins and undoes
-  the others. Call the kind's partial method, applied in the server's transaction ([plugins.md](plugins.md) §2, "A
-  method changes what it names, nothing else"):
+- **A tool changes only what it says it changes.** A script runs tools in parallel (`Promise.all`), and people and
+  other agents change the same things meanwhile, so a tool that reads a value, changes one part and writes the whole
+  back loses the others' changes: the last write wins. Call the kind's partial method, applied in the server's
+  transaction ([plugins.md](plugins.md) §2, "A method changes what it names, nothing else"):
 
   ```ts
   // Before: four switches at once in one script end as two
@@ -180,8 +180,7 @@ result's); one that can't be fitted is left out with a note after it.
   await (await getThingWith(CodingToolsKind, codingTools, "edit", ctx)).switchTool({ tool, on }, ctx);
   ```
 
-  Session defaults' `edit` tool does the same with `setFields` (only the fields given). A whole-value set suits a
-  person's form saved whole, not a tool.
+  Session defaults' `edit` tool does the same with `setFields` (only the fields given).
 - **Context last:** pass the tool's `context` on, so Stop cancels the call on the server.
 - **An object for one call:** `chord(async (ctx) => (await ctx.get(Contract, params)).method(...), context)` runs as the
   session's worker and releases what it took when it settles.

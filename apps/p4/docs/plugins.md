@@ -134,12 +134,17 @@ export const NotesKind = notesPlugin.thing("notes", {
 - **No settings:** a setting is state plus a method behind a tick (`setOrder`).
 - **A method changes what it names, nothing else.** A method that replaces a whole value (`set({ defaults })`,
   `setDisabled([...])`) invites races: two callers each read the value, change their part and write the whole back,
-  and the last one wins, undoing the other's change. Agents' scripts run tools in parallel (`Promise.all`), and two
-  people may flip two switches at once, so it happens. Give a partial change its own method, applied on the stored row
-  in the store's transaction, and answer what was committed:
+  and the last one wins, undoing the other's change. It happens two ways:
+  1. **A script's parallel tool calls:** an agent's script runs tools at once (`Promise.all`), four switches in one
+     script ending as two;
+  2. **Two callers changing the same thing at once:** Kim switches bash off in Settings while Ann switches write off
+     in another browser (or an agent's tool runs meanwhile); with a whole-value setter one of the two is lost.
+
+  So any method several callers may use changes only what it names, applied on the stored row in the store's
+  transaction, and answers what was committed:
 
   ```ts
-  // Before: read, change and write back on the caller's side; a second switch at once is lost
+  // Before: read, change and write back on the caller's side; a change made meanwhile is lost
   const off = new Set(edit.disabled.value);
   off.add("bash");
   await edit.setDisabled([...off], ctx);
@@ -154,12 +159,11 @@ export const NotesKind = notesPlugin.thing("notes", {
       tx.put(rows, { codingTools, disabled });
       return disabled;
     }, ctx),
-  // the caller
+  // the caller: the Settings switch and the agents' `switch` tool alike
   await edit.switchTool({ tool: "bash", on: false }, ctx);
   ```
 
-  A whole-value set is fine where the whole value is the change: one person editing a form and saving what they see
-  (Session defaults' Settings form calls `set`); its partial sibling (`setFields`) serves the agents' `edit`.
+  A whole-value set fits only where one editor owns the whole value, so nobody else can change part of it meanwhile.
 - `granted` holds the ticks, the ticks they give and their members; an answer read as data (`things.answerOf`,
   `givesTo`) holds the ticks with every tick they give, no members. Never expand either by hand.
 
