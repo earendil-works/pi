@@ -1594,7 +1594,7 @@ workspaceServer(host, Project, {
 workspacePage(self, Coding, { title: messages.message("coding"), Icon: CodeIcon });
 workspacePage(self, Project, { title: messages.message("project"), Icon: FolderIcon, Make: ProjectMake });
 appView(self, { app: CodingApp, title: messages.message("app"), Icon: CodeIcon, root: Coding, View: CodingAppView });
-// coding/app-id.ts, re-exported by contract.ts and /v1: export const CodingApp = codingPlugin.app("app") (a token)
+// coding/plugin.ts, beside the maker, re-exported by contract.ts and /v1: export const CodingApp = codingPlugin.app("app") (a token)
 ```
 
 `<plugin>Plugin.workspace(short, {...})` is data only, with no version: nothing versions a workspace kind's data. Its

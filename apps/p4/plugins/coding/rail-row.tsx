@@ -7,8 +7,8 @@ import { SideNavigation } from "@earendil-works/elanor-react";
 import type { ChildRow, WorkspaceId } from "@earendil-works/p4/v1";
 import { followLink, markOf, type SessionMarkProps, targetPath } from "@earendil-works/p4/v1/web";
 import { type ComponentType, type MouseEvent, memo, type ReactNode } from "react";
-import { APP } from "./app-id.ts";
 import styles from "./coding.module.css";
+import { APP } from "./plugin.ts";
 
 /** The link to `row` below the level at `path`; the selected one is marked current. */
 export function RowLink({

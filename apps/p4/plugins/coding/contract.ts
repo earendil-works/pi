@@ -13,14 +13,13 @@ import {
 	type Static,
 	str,
 } from "@earendil-works/p4/v1";
-import { ProjectView } from "./app-id.ts";
-import { codingPlugin } from "./plugin.ts";
+import { codingPlugin, ProjectView } from "./plugin.ts";
 
 /**
- * The coding app's and the project view's tokens (`app-id.ts`: a module of its own, so `/v1` promises them without
- * loading this one first).
+ * The coding app's and the project view's tokens (`plugin.ts`, beside the maker, so `/v1` promises them without loading
+ * this one first).
  */
-export { CodingApp, ProjectView } from "./app-id.ts";
+export { CodingApp, ProjectView } from "./plugin.ts";
 
 /** A project's make input (see `Project`). */
 export const ProjectInput = obj({

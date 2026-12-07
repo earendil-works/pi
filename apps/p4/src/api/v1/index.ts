@@ -796,7 +796,7 @@ export { AdminApp } from "../../../plugins/admin/contract.ts";
 // The backup plugin's kind: the one backup thing in Pi, whose Settings part any app's settings screen embeds.
 export { BackupKind } from "../../../plugins/backup/contract.ts";
 // The coding app's token (from a module of its own: the coding plugin's contract reads the built-in kinds as it loads).
-export { CodingApp, ProjectView } from "../../../plugins/coding/app-id.ts";
+export { CodingApp, ProjectView } from "../../../plugins/coding/plugin.ts";
 // The control plugin's contract: the owner's live view of plugins and Apply (target §21).
 export {
 	AppliedHost,
