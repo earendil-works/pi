@@ -2,8 +2,9 @@
 // (every page person and colour scheme: `web-matrix.test.ts`). The Settings part: a switch flipped by an Editor of Pi
 // switches the tool at once; shown read-only (`readOnly`, a level's screen showing a thing from above) even the owner
 // can't switch. The make form (Override here at Team, of Pi's with bash off): it starts from Pi's switches, bash off,
-// the rest on; write switched off too, Make: the thing made has both off; made from "+ New", bash switched off in its
-// form. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// the rest on; write switched off too, Make: the thing made has both off, also when the place went quiet while the
+// sheet was open (the form keeps what it read); made from "+ New", bash switched off in its form. Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -91,6 +92,42 @@ describe("the coding tools' page side", { skip: BROWSER_SKIP }, () => {
 					await stored(w, ids.thing(made, CodingToolsKind)),
 					["write", "bash"],
 					"made with Pi's bash off and write off",
+				);
+				assert.deepEqual(w.page.browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		// Astra, prefill review: the place going quiet while the sheet is open took the form away.
+		it(`the make form keeps what it read once its source can't be read any more (${look})`, async () => {
+			const w = await pageWorld({ viewport });
+			try {
+				const pi = await seeded(w);
+				const store = await w.page.server.host.get(CodingToolsStore, {}, context);
+				await store.set({ codingTools: pi, disabled: ["bash"] }, context);
+				await w.probe("add-override", { kind: CodingToolsKind.name, t: pi });
+				await switchesShown(w, true, ["bash"]);
+				await w.page.browser.click('[data-tools-switch="write"]');
+				await w.shows('[data-tools-switch="write"][data-unchecked]');
+				// Team goes quiet: Pi's coding tools are hidden there, so the person reads them no more.
+				await w.store((s, ctx) => s.setDefaults({ workspace: w.team, showsThings: false }, ctx));
+				await w.page.browser.wait(
+					`document.querySelector('[data-tools-override-source="kept"]') !== null || document.querySelector("[data-tools-make-next]") === null`,
+				);
+				assert.equal(
+					await w.page.browser.evaluate(`document.querySelector('[data-tools-override-source="kept"]') !== null`),
+					true,
+					"the form kept once its source stopped answering",
+				);
+				await w.page.browser.click("[data-tools-make-next]");
+				await w.page.browser.wait(`document.querySelector("[data-added]").textContent !== ""`);
+				const made = await w.page.browser.text("[data-added]");
+				assert.deepEqual(
+					await stored(w, ids.thing(made, CodingToolsKind)),
+					["write", "bash"],
+					"made with the switches shown",
 				);
 				assert.deepEqual(w.page.browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);

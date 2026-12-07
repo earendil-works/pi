@@ -42,18 +42,36 @@ export function CodingToolsMake({ overrides, ...props }: Props) {
 	return overrides === undefined ? <MakeForm {...props} start={ALL_ON} /> : <FromThing {...props} thing={overrides} />;
 }
 
-/** The make form starting from `thing`'s switches (the coding tools it overrides, shown or hidden here). */
+/**
+ * The make form starting from `thing`'s switches (the coding tools it overrides): their first value read is the form's
+ * start and stays, also once the person can't read them any more (the place went quiet while the sheet is open), so
+ * Make stores exactly the switches shown.
+ */
 function FromThing({ thing, ...props }: Props & { readonly thing: ThingId }) {
 	const ref = useLive(useHeld(CodingToolsKind.contract, { workspace: props.workspace, thing }));
 	const off = useWatch(ref === undefined ? undefined : withTicks(ref, "read")?.disabled);
-	return off === undefined ? null : <MakeForm {...props} start={off} />;
+	const [start, setStart] = useState<readonly CodingTool[]>();
+	if (start === undefined && off !== undefined) setStart(off);
+	return start === undefined ? null : (
+		<MakeForm {...props} source={off === undefined ? "kept" : "read"} start={start} />
+	);
 }
 
-/** The make form over the switches `start`: the name first, the switches, the submit. */
-function MakeForm({ name, submit, blocked, onReady, start }: Props & { readonly start: readonly CodingTool[] }) {
+/**
+ * The make form over the switches `start`: the name first, the switches, the submit; `source` says whether the thing
+ * it overrides still answers (`read`) or the form keeps its first read (`kept`), for a page test.
+ */
+function MakeForm({
+	name,
+	submit,
+	blocked,
+	onReady,
+	start,
+	source,
+}: Props & { readonly start: readonly CodingTool[]; readonly source?: "read" | "kept" }) {
 	const [off, setOff] = useState(start);
 	return (
-		<Stack gap="small">
+		<Stack data-tools-override-source={source} gap="small">
 			{name}
 			<ToolSwitches off={off} onSwitch={(tool, on) => setOff(switched(off, tool, on))} />
 			<div>
@@ -80,7 +98,6 @@ export function CodingToolsSettings({ ref, readOnly }: ThingSettingsProps<typeof
 	const action = useAction();
 	if (off === undefined) return null;
 	return (
-		// Busy while a flip is out.
 		<Stack aria-busy={action.pending} data-tools-settings gap="xSmall">
 			<ToolSwitches
 				off={off}
