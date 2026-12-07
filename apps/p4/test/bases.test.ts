@@ -220,6 +220,7 @@ describe("the bases", () => {
 				"plugins/mentions/thing-subject.ts",
 				"plugins/mentions/things-type.ts",
 				"plugins/providers/contract.worker.ts",
+				"plugins/things/agent-make.ts",
 				"plugins/things/collect.ts",
 				"plugins/things/contract.worker.ts",
 				"plugins/things/get-thing.ts",
