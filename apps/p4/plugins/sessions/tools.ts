@@ -30,6 +30,7 @@ import {
 	makeWorkspaceAsAgents,
 	type SessionObjects,
 	thingTools,
+	WORKSPACE_FROM,
 	workspaceTools,
 } from "@earendil-works/p4/v1/worker";
 import {
@@ -45,9 +46,6 @@ import {
 
 /** Where a Defaults' id comes from, as the tools' descriptions say it. */
 const DEFAULTS_FROM = `\`defaults\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
-
-/** Where a workspace's id comes from, as the tools' descriptions say it. */
-const WORKSPACE_FROM = `\`workspace\` from ${agentTool(Workspace.name, "workspaces")}`;
 
 /** Gives the session's agents the sessions plugin's tools (`self`: the plugin's worker facet's). */
 export function sessionTools(self: FacetSelf): void {

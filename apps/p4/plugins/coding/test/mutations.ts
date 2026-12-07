@@ -562,6 +562,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: 'const ready = folder.startsWith("/") && !blocked;',
 		tests: [`${C}/test/project-make.test.ts`],
 	},
+	{
+		rule: "ERNDL-1547: the agents' project make passes `private` on: Private in its make's commit when asked",
+		file: `${C}/worker.ts`,
+		find: "execute: async ({ workspace, name, ...input }, _api, context) => {",
+		replace: "execute: async ({ workspace, name, private: _, ...input }, _api, context) => {",
+		tests: [`${C}/test/worker.test.ts`],
+		fails: "the project made Private in its make's commit",
+	},
 ];
 
 await mutate(MUTATIONS);

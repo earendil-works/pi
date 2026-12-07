@@ -21,7 +21,7 @@ installing them), `settings.ts` (choices into Durable), `codemode.ts`.
 
 A worker facet imports from `@earendil-works/p4/v1/worker` (the worker loads one copy): `thingTools`, `workspaceTools`,
 `thingHarness`, `defineTool`, `answered`, `chord`, `hold`, `getThing`, `getThingWith`, `makeAsAgents`,
-`makeWorkspaceAsAgents`, `inEffectAt`, `noPlace`, `MAKER_NOTE`, `againWhen`, the types `SessionObjects`, `HeldThing`
+`makeWorkspaceAsAgents`, `inEffectAt`, `noPlace`, `MAKER_NOTE`, `WORKSPACE_FROM`, `againWhen`, the types `SessionObjects`, `HeldThing`
 and `KindToolsDeclaration`, and the Durable values p4 ships (`hook`, `ToolTask`, `defineExtension`, `section`).
 Schemas (`obj`, `str`, `opt`, ...), `agentTool`, `Workspace`, `WorkspaceId`, `withTicks` and `defineFacet` come from
 `@earendil-works/p4/v1`.
@@ -121,7 +121,8 @@ function add() {
   no role there (`noPlace`), the kind's own `make` ("making it needs Admin there (agents)", "people only: ask a
   person", "s1 is a session, which holds no workspaces"), and for a kind one per place "if one lives there already,
   change that one (find it with p4__things__workspace__things; api("<kind>") lists its tools)". End every make tool's
-  description with `MAKER_NOTE` (the maker is Admin of what it makes). `inEffectAt(here, workspace, Kind, ctx)` opens
+  description with `MAKER_NOTE` (the maker is Admin of what it makes), and say where a `workspace` comes from with
+  `WORKSPACE_FROM`. `inEffectAt(here, workspace, Kind, ctx)` opens
   the one in effect at a place (an Override here's prefill: what the tool is not given comes from it, the kind's first
   values where none is).
 - **Arguments are parsed JSON:** one left out is absent, never `undefined`. A make passes its input on by rest-spread

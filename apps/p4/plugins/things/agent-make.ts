@@ -35,6 +35,9 @@ import { Workspace, type WorkspaceKind } from "./workspace.ts";
 /** The sentence every make tool's description ends with. */
 export const MAKER_NOTE = "You are Admin of what you make.";
 
+/** Where a tool's `workspace` comes from, as its description says it. */
+export const WORKSPACE_FROM = `\`workspace\` from ${agentTool(Workspace.name, "workspaces")}`;
+
 /** Makes a thing of `Kind` in the session (`workspace` left out) or in `workspace`, as the session's agents. */
 export async function makeAsAgents<K extends AnyKind>(
 	here: Reference<typeof Workspace>,

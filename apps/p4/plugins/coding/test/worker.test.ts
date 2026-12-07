@@ -1,6 +1,7 @@
 // The project kind's tools for the agents (`worker.ts`), run by a real session's agents on a faux model (`testHarness`,
 // with the coding plugin's worker facet): a project made right below a place where the agents may make one, its
-// folder theirs, the maker Admin of it; refused where they have no role.
+// folder theirs, the maker Admin of it; refused where they have no role; Private in its make's commit when asked
+// (`private`; Opus's final review of ERNDL-1547).
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -90,5 +91,33 @@ describe("the project make", () => {
 			),
 			{ error: `Error: ${none} is no place you have a role in (p4__things__workspace__workspaces lists them)` },
 		);
+	});
+
+	it("makes a Private project when asked, in its make's commit", async () => {
+		const mine = await t.host.root(
+			async (ctx) =>
+				(
+					await makeWorkspace(
+						await ctx.get(Things, {}),
+						Coding,
+						{ workspace: pi, name: "Mine2", input: {}, by },
+						ctx,
+					)
+				).workspace,
+			context,
+		);
+		const agents = { kind: "agent", session: sessionOf(h.workspace) } as const;
+		await store.setRole({ workspace: mine, party: agents, role: "editor", source: by, by }, context);
+		const made = (await script(
+			`return await tools.p4__coding__project__make({
+				workspace: "${mine}",
+				name: "secret",
+				folder: "/tmp/secret",
+				private: true,
+			});`,
+		)) as { workspace?: WorkspaceId; error?: string };
+		assert.equal(made.error, undefined, "the agents' project make takes `private`");
+		const line = (await store.workspaces.one.page({ workspace: made.workspace! }, 1, context)).items[0]!;
+		assert.equal(line.private, true, "the project made Private in its make's commit");
 	});
 });

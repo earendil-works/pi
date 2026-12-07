@@ -1,6 +1,7 @@
 // Plain's tools for the agents (`plain-tools.ts`), run by a real session's agents on a faux model (`testHarness`): a
 // workspace made right below a place where the agents may make one, the maker Admin of it; refused where they have no
-// role, and in their session (a session holds no workspaces).
+// role, and in their session (a session holds no workspaces); Private in its make's commit when asked (`private`;
+// Opus's final review of ERNDL-1547), shared when not.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -95,6 +96,38 @@ describe("Plain's make", () => {
 						`holds no workspaces`,
 				},
 			],
+		);
+	});
+
+	it("makes a Private workspace when asked, in its make's commit; one not asked is shared", async () => {
+		const agents: Party = { kind: "agent", session: sessionOf(h.workspace) };
+		const team = await t.host.root(
+			async (ctx) =>
+				(
+					await makeWorkspace(
+						await ctx.get(Things, {}),
+						Plain,
+						{ workspace: pi, name: "Team2", input: {}, by },
+						ctx,
+					)
+				).workspace,
+			context,
+		);
+		await store.setRole({ workspace: team, party: agents, role: "editor", source: by, by }, context);
+		const made = async (code: string) => {
+			const answer = (await script(code)) as { workspace?: WorkspaceId; error?: string };
+			assert.equal(answer.error, undefined, "the agents' Plain make takes `private`");
+			return (await store.workspaces.one.page({ workspace: answer.workspace! }, 1, context)).items[0]!.private;
+		};
+		assert.deepEqual(
+			[
+				await made(
+					`return await tools.p4__things__plain__make({ workspace: "${team}", name: "Secret", private: true });`,
+				),
+				await made(`return await tools.p4__things__plain__make({ workspace: "${team}", name: "Open" });`),
+			],
+			[true, false],
+			"made Private in its make's commit when asked",
 		);
 	});
 });

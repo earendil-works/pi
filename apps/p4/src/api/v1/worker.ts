@@ -160,6 +160,7 @@ export {
 	ThingHarnessParts,
 	thingHarness,
 	thingTools,
+	WORKSPACE_FROM,
 	workspaceTools,
 } from "../../../plugins/things/contract.worker.ts";
 export { type PiEnvDaemons, piEnvDaemons } from "../../daemons.ts";

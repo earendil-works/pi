@@ -32,7 +32,14 @@ import type { ThingInterface } from "./interface.ts";
 import type { InterfaceRef } from "./interface-ref.ts";
 import type { AnyKind, IdOf, IdOfEither } from "./kind.ts";
 
-export { inEffectAt, MAKER_NOTE, makeAsAgents, makeWorkspaceAsAgents, noPlace } from "./agent-make.ts";
+export {
+	inEffectAt,
+	MAKER_NOTE,
+	makeAsAgents,
+	makeWorkspaceAsAgents,
+	noPlace,
+	WORKSPACE_FROM,
+} from "./agent-make.ts";
 export { getThing, getThingWith } from "./get-thing.ts";
 export {
 	type ExactPart,

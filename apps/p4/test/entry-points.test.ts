@@ -403,6 +403,7 @@ describe("the entry points", () => {
 			"StoreStorage",
 			"ThingHarnessParts",
 			"ToolTask",
+			"WORKSPACE_FROM",
 			"WorkerBusy",
 			"WorkerRuntime",
 			"admitBySessionAccess",

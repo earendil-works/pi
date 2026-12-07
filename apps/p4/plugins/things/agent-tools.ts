@@ -40,7 +40,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { chord, defineExtension, HarnessPlugins, section, WorkerRuntime } from "@earendil-works/p4/v1/worker";
-import { kindWord, noPlace } from "./agent-make.ts";
+import { kindWord, noPlace, WORKSPACE_FROM } from "./agent-make.ts";
 import { NO_KIND, sessionWorkspace } from "./contract.ts";
 import { answered, defineTool } from "./contract.worker.ts";
 import { unlessNotGiven } from "./get-thing.ts";
@@ -124,7 +124,7 @@ function things(session: WorkspaceId) {
 	return defineTool({
 		name: agentTool(Workspace.name, "things"),
 		description:
-			`Things here (your session, or \`workspace\` from ${agentTool(Workspace.name, "workspaces")}) and ` +
+			`Things here (your session, or ${WORKSPACE_FROM}) and ` +
 			"coming down from above, nearest last. A row's `thing` is the id its kind's tools take; its `kind` is the " +
 			"namespace of those tools: `api(kind)` shows them. `home` is where it lives; `may` lists what you may do " +
 			"with it there. For a kind where only the nearest applies (session defaults, coding tools), `inEffect` " +

@@ -34,6 +34,7 @@ import {
 	noPlace,
 	type SessionObjects,
 	thingTools,
+	WORKSPACE_FROM,
 } from "@earendil-works/p4/v1/worker";
 import { CodingTool, CodingToolsId, CodingToolsKind, Disabled } from "./contract.ts";
 
@@ -46,9 +47,6 @@ const APPLIES: Readonly<Record<GivenAnswer, Static<typeof Applies>>> = {
 	"not-last": "overridden",
 	"not-given": "not-yet",
 };
-
-/** Where a workspace's id comes from, as the make's description says it. */
-const WORKSPACE_FROM = `\`workspace\` from ${agentTool(Workspace.name, "workspaces")}`;
 
 /** Where a coding tools thing's id comes from, as the tools' descriptions say it. */
 const CODING_TOOLS_FROM = `\`codingTools\` from ${agentTool(Workspace.name, "things")} or a make's answer`;

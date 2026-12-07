@@ -1814,7 +1814,7 @@ named by its verb and installed under the kind's agent form (`acme__tally__tally
 import { agentTool, bool, defineFacet, int, obj, opt, str, Workspace, WorkspaceId } from "@earendil-works/p4/v1";
 import {
   answered, chord, defineSignal, defineTool, getThingWith, hook, MAKER_NOTE, makeAsAgents, type SessionObjects,
-  ToolTask, thingTools,
+  ToolTask, thingTools, WORKSPACE_FROM,
 } from "@earendil-works/p4/v1/worker";
 import { ADD_TOOL, TallyId, TallyKind } from "./contract.ts";
 import { tallyPlugin } from "./plugin.ts";
@@ -1827,8 +1827,7 @@ export default defineFacet((_host, self) => {
   });
 });
 
-/** Where each id comes from, as the tools' descriptions say it. */
-const WORKSPACE_FROM = `\`workspace\` from ${agentTool(Workspace.name, "workspaces")}`;
+/** Where a tally's id comes from, as the tools' descriptions say it (a workspace's: `WORKSPACE_FROM`). */
 const TALLY_FROM = `\`tally\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
 
 /** acme__tally__tally__add: counts a tally up. */
@@ -1904,9 +1903,11 @@ execute: async ({ workspace, name, ...input }, _api, context) =>
   }),
 ```
 
-- The agents are Admin of what they make (`MAKER_NOTE`); a place without a role is refused with `noPlace`'s text.
+- The agents are Admin of what they make (`MAKER_NOTE`); a `workspace` argument says where its id comes from with
+  `WORKSPACE_FROM`; a place without a role is refused with `noPlace`'s text.
 - Plain workspaces (`p4__things__plain__make`), sessions and projects are made this way:
-  `plugins/things/plain-tools.ts`, `plugins/sessions/tools.ts`, `plugins/coding/worker.ts`.
+  `plugins/things/plain-tools.ts`, `plugins/sessions/tools.ts`, `plugins/coding/worker.ts`. A kind whose input has
+  `private` (Plain, a project; a session's `shared: false`) takes it as a parameter: Private in the make's commit.
 
 See: target [§6](target-api.md#6-a-kind-and-the-agent-thingtools-acting-and-thingharness-shaping-behind-code-mode),
 §8.

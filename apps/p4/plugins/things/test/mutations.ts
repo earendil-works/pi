@@ -2376,6 +2376,14 @@ const AGENT_MAKE: readonly Mutation[] = [
 		tests: [`${T}/test/plain-tools.test.ts`],
 	},
 	{
+		rule: "ERNDL-1547: the agents' Plain make passes `private` on: Private in its make's commit when asked",
+		file: `${T}/plain-tools.ts`,
+		find: "execute: async ({ workspace, name, ...input }, _api, context) =>",
+		replace: "execute: async ({ workspace, name, private: _, ...input }, _api, context) =>",
+		tests: [`${T}/test/plain-tools.test.ts`],
+		fails: "made Private in its make's commit when asked",
+	},
+	{
 		rule: "ERNDL-1547: the thing in effect at a place is the last row not hidden there",
 		file: `${T}/agent-make.ts`,
 		find: "listed.value.rows.findLast((row) => !row.hidden)",
