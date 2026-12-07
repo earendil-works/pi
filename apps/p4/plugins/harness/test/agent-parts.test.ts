@@ -1879,3 +1879,66 @@ describe("Unit A recheck (r1547a, Astra): claims across a reload, cost, late nam
 		assert.equal(reported(), 1);
 	});
 });
+
+describe("a pair only loading: what is installed stays, nothing is given anew until live (Astra recheck R3)", () => {
+	/** A pair whose `here` state the case sets. */
+	const settable = () => {
+		const state = { value: { kind: "live" } };
+		const pair = { here: { state }, agent: { state: LIVE } } as unknown as Pick<Holding, "here" | "agent">;
+		return { state, holding: { ...pair, things: new Map() } as Holding };
+	};
+
+	it("defers a part's refresh while loading and gives it once, when the pair is applied live again", () => {
+		const parts = agentParts();
+		const { state, holding } = settable();
+		const calls: string[] = [];
+		let refresh!: () => void;
+		const tables = tablesWith({
+			parts: partsOf({
+				"test.board": (_things, objects) => {
+					calls.push(objects.here.state.value.kind);
+					return {
+						again: (asked) => {
+							refresh = asked;
+							return () => {};
+						},
+					};
+				},
+			}),
+		});
+		parts.apply(holding, tables);
+		const installed = registry.snapshot().extension("test.board");
+		state.value = { kind: "loading" };
+		refresh();
+		assert.deepEqual(calls, ["live"], "not called with a loading pair");
+		assert.equal(registry.snapshot().extension("test.board"), installed, "what is installed stays");
+		state.value = { kind: "live" };
+		parts.apply(holding, tables);
+		assert.deepEqual(calls, ["live", "live"], "the refresh given once, live");
+	});
+
+	it("starts an effect whose extension got in while the pair was loading only once it is live again", () => {
+		const parts = agentParts({}, pluginsOf(defineExtension({ name: "test.board" })));
+		const { state, holding } = settable();
+		let ran = 0;
+		const tables = tablesWith({
+			parts: partsOf({
+				"test.board": () => ({
+					effect: async () => {
+						ran++;
+					},
+				}),
+			}),
+		});
+		// The kind's name is an always-installed extension's: its give waits out of the registry, its effect with it.
+		parts.apply(holding, tables);
+		assert.equal(ran, 0);
+		state.value = { kind: "loading" };
+		parts.plugins(new Map());
+		assert.equal(registry.snapshot().extension("test.board") !== undefined, true, "installed once the name is free");
+		assert.equal(ran, 0, "no effect starts with a loading pair");
+		state.value = { kind: "live" };
+		parts.apply(holding, tables);
+		assert.equal(ran, 1, "started once the pair is live again");
+	});
+});

@@ -1048,7 +1048,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547 r1: no part is called and no effect started with a pair that isn't live",
 		file: `${H}/agent-parts.ts`,
-		find: 'if (this.#inputs !== undefined && pairState(this.#inputs.holding) === "gone") this.#inputs = undefined;',
+		find: 'if (state === "gone") this.#inputs = undefined;',
 		replace: "",
 		tests: PARTS,
 		fails: "the part is not called with an ended pair",
@@ -1120,9 +1120,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "D909: the parts withdraw only a gone pair themselves, never one only loading",
 		file: `${H}/agent-parts.ts`,
-		find: 'if (this.#inputs !== undefined && pairState(this.#inputs.holding) === "gone") this.#inputs = undefined;',
-		replace:
-			'if (this.#inputs !== undefined && pairState(this.#inputs.holding) !== "live") this.#inputs = undefined;',
+		find: 'if (state === "loading") return;',
+		replace: 'if (state === "loading") this.#inputs = undefined;',
 		tests: RUNTIME,
 	},
 	{
@@ -1138,6 +1137,29 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (settled && namespace === undefined && built.codeMode)",
 		replace: "if (false)",
 		tests: PARTS,
+	},
+	{
+		rule: "D909 r3: while the pair is only loading nothing is given anew (a refresh waits for it live)",
+		file: `${H}/agent-parts.ts`,
+		find: 'if (state === "loading") return;',
+		replace: "",
+		tests: [...PARTS, ...RUNTIME],
+	},
+	{
+		rule: "D909 r3: no effect starts with a pair only loading",
+		file: `${H}/agent-parts.ts`,
+		find: 'if (pairState(given.objects) !== "live") continue;',
+		replace: 'if (pairState(given.objects) === "gone") continue;',
+		tests: PARTS,
+		fails: "no effect starts with a loading pair",
+	},
+	{
+		rule: "D909 r3: an effect that got in while the pair was loading starts once it is live",
+		file: `${H}/agent-parts.ts`,
+		find: "if (this.#starting.size > 0) this.#installed();",
+		replace: "",
+		tests: PARTS,
+		fails: "started once the pair is live again",
 	},
 ];
 

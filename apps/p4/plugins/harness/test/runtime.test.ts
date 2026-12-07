@@ -3252,4 +3252,52 @@ describe("a pair only loading keeps its give, for a bounded time (D909)", () => 
 		await eventually(installed, (has) => !has);
 		assert.ok(performance.now() - since < LOADING_MS, "not held for the loading bound");
 	});
+
+	it("keeps the last give when its part asks again during the loading grace, and gives it again once live (Astra recheck R3)", async () => {
+		const Live = testNames.thing("r3-live", { version: 1, ticks: {}, input: obj({}) });
+		let refresh!: () => void;
+		const calls: string[] = [];
+		const run = defineTool({
+			name: "r3_run",
+			direct: true,
+			description: "Runs.",
+			parameters: obj({}),
+			execute: async () => ({ output: [] }),
+		});
+		world = await harnessWorld(context, {
+			holding: holdingOf({}),
+			settings: SETTINGS,
+			facets: [
+				partFacet("test.r3-live", Live, (_things, objects) => {
+					const state = objects.here.state.value.kind;
+					calls.push(state);
+					return {
+						tools: state === "live" ? [run] : [],
+						again: (asked) => {
+							refresh = asked;
+							return () => {};
+						},
+					};
+				}),
+			],
+		});
+		const harness = await world.harness(context);
+		const has = async () =>
+			(await extensions(harness))
+				.find(({ name }) => name === Live.name)
+				?.tools?.some(({ name }) => name === "r3_run") === true;
+		await eventually(has, (given) => given);
+		world.disconnect();
+		await until(world.pair!.here.state, (state) => state.kind === "loading", within("the pair loading", context));
+		refresh();
+		const during = await has();
+		world.reconnect();
+		await until(world.pair!.here.state, (state) => state.kind === "live", within("here live", context));
+		await until(world.pair!.agent.state, (state) => state.kind === "live", within("the agent live", context));
+		await eventually(
+			() => calls.length,
+			(count) => count >= 2,
+		);
+		assert.deepEqual({ calls, during, after: await has() }, { calls: ["live", "live"], during: true, after: true });
+	});
 });

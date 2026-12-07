@@ -1,7 +1,7 @@
 // Which holding the harness gives the parts (target §6, "The pair's transitions"): the holding publishes its
 // `Workspace` and agent thing references (the pair) only once both are live, and no part, kind tool or effect is ever
-// given a pair that isn't, but for a kept give within the loading bound below: while its pair is only `loading`, its
-// `again` may call its part again and an effect pending may start with that pair. The harness applies the newest
+// given a pair that isn't: within the loading bound below a kept give stays installed, but its part is not called
+// again and no effect starts until the pair is live (`AgentParts` defers them). The harness applies the newest
 // published holding whose pair is live; while none is (a sessions plugin's reload: its successor publishes nothing
 // yet, or no plugin gives one for a moment), it keeps the holding it applied last for as long as that one's pair
 // stays usable, and withdraws everything once it isn't. A pair stays usable while it is live, and while it is only

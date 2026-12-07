@@ -374,18 +374,24 @@ export class AgentParts {
 
 	/**
 	 * Applies until the parts were given what they are to be given and no slot asks again. A holding whose pair is gone
-	 * (denied, failed or ended: the harness hears of it a moment later) is withdrawn first: no part is called through
-	 * `again`, and no effect started, with such a pair. A pair only loading is the harness's to bound (`pair.ts`).
+	 * (denied, failed or ended: the harness hears of it a moment later) is withdrawn first. A pair only loading (the
+	 * harness keeps it within its bound, `pair.ts`) keeps what is installed and gives nothing anew: a part's refresh, a
+	 * new give and an effect's start wait, and are applied once, when the harness applies the pair live again (or are
+	 * dropped with a withdrawal). So no part is called, and no effect started, with a pair that isn't live.
 	 */
 	#settle(): void {
 		if (this.#applying || this.#closed) return;
-		if (this.#inputs !== undefined && pairState(this.#inputs.holding) === "gone") this.#inputs = undefined;
+		const state = this.#inputs === undefined ? undefined : pairState(this.#inputs.holding);
+		if (state === "loading") return;
+		if (state === "gone") this.#inputs = undefined;
 		this.#applying = true;
 		try {
 			while (this.#inputs !== this.#applied || this.#stale.size > 0) this.#applyOnce();
 		} finally {
 			this.#applying = false;
 		}
+		// An effect whose extension got in while the pair was loading starts now.
+		if (this.#starting.size > 0) this.#installed();
 		// No holding: nothing will be given until one is applied again.
 		if (this.#inputs === undefined) this.#waits.end();
 	}
@@ -626,8 +632,8 @@ export class AgentParts {
 		for (const given of this.#starting) {
 			const kind = given.extension?.name;
 			if (kind === undefined || this.#installs.installed("kind", kind) !== given.extension) continue;
-			// No effect starts with a pair that is gone: the give is withdrawn at the next settle.
-			if (pairState(given.objects) === "gone") continue;
+			// No effect starts with a pair that isn't live: it waits for the pair (`#settle`) or goes with the give.
+			if (pairState(given.objects) !== "live") continue;
 			this.#starting.delete(given);
 			// `#give` only marks a give whose part has an effect.
 			this.#run(kind, given, given.result.effect!);

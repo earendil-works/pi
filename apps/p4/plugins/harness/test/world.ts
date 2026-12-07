@@ -112,8 +112,10 @@ export type HarnessWorld = {
 	readonly errors: readonly HostError[];
 	/** How often the worker asked to stop (`WorkerRuntime.close`: the runner's idle stop). */
 	readonly closes: () => number;
-	/** Closes the worker's link to its server (its references go `loading` until a link comes back: none does). */
+	/** Closes the worker's link to its server (its references go `loading` until a link comes back: `reconnect`). */
 	disconnect(): void;
+	/** Links the worker to its server again, as a new link (after `disconnect`). */
+	reconnect(): void;
 	/** Publishes `held` with the session's objects as the holding's value (`undefined`: not ready). */
 	hold(held: Held | undefined): void;
 	/** Publishes the session's settings (`undefined`: not known yet). */
@@ -269,9 +271,13 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 		return stopped;
 	};
 	// As the route links a started worker: the server accepts it as the session's worker, trusted both ways.
-	const [up, down] = memoryLinkPair();
-	host.connect(up, { principal: { kind: "server" }, trusted: true }, context);
-	server.accept(down, { principal: { kind: "worker", session: id }, trusted: true }, context);
+	const link = () => {
+		const [up, down] = memoryLinkPair();
+		host.connect(up, { principal: { kind: "server" }, trusted: true }, context);
+		server.accept(down, { principal: { kind: "worker", session: id }, trusted: true }, context);
+		return up;
+	};
+	let up = link();
 	try {
 		const loaded = await host.load(facets, context);
 		if (loaded.failed.length > 0)
@@ -298,6 +304,9 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 		errors,
 		closes: () => closes,
 		disconnect: () => up.close(),
+		reconnect: () => {
+			up = link();
+		},
 		hold: (held) => {
 			latest = held;
 			writables.holding?.set(holdingFor(held));
