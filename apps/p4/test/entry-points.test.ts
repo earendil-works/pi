@@ -12,6 +12,9 @@
 // and `SessionSideProvider` in `/v1/web`. `api.test.ts` pins the module graphs (`/v1` holds no Node module, a worker
 // never reaches `/v1/server`); the bases' file lists (`bases.test.ts`, with the base change detection) pin each base's
 // files.
+// ERNDL-1509 `pickApp` (which app draws a target, the page host's own rule) to `/v1/web`; ERNDL-1503's making "+ New"
+// (`NewButton`, `Recommended`, `useDrawingApp`), the make forms' `PrivateChoice` and `useOverridesAt`, and the sessions
+// plugin's `FirstLogin` to `/v1/web`. `api.test.ts` pins the module
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -443,6 +446,7 @@ describe("the entry points", () => {
 				"ComposerParts",
 				"ConversationTranscript",
 				"EntryRenderers",
+				"FirstLogin",
 				"FromLabel",
 				"HELD_LINGER_CAP",
 				"HELD_LINGER_MS",
@@ -458,6 +462,7 @@ describe("the entry points", () => {
 				"MoveDialog",
 				"MoveOptions",
 				"MovedNotice",
+				"NewButton",
 				"PageConnection",
 				"PageHolds",
 				"PageHostBinding",
@@ -465,6 +470,8 @@ describe("the entry points", () => {
 				"PageView",
 				"PaneLayout",
 				"PersonDetails",
+				"PrivateChoice",
+				"Recommended",
 				"SenderLine",
 				"SessionComposer",
 				"SessionMark",
@@ -536,6 +543,7 @@ describe("the entry points", () => {
 				"useArchived",
 				"useComponent",
 				"useDescendants",
+				"useDrawingApp",
 				"useErrorText",
 				"useGroup",
 				"useHeld",
@@ -557,6 +565,7 @@ describe("the entry points", () => {
 				"useNarrowViewport",
 				"useNewSessionModels",
 				"useOpenWorkspace",
+				"useOverridesAt",
 				"usePageView",
 				"usePathRows",
 				"usePeople",
