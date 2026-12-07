@@ -1,6 +1,6 @@
 import assert from "node:assert";
 import { describe, it } from "node:test";
-import { visibleWidth, wrapTextWithAnsi } from "../src/utils.ts";
+import { stripTerminalSequences, visibleWidth, wrapTextWithAnsi } from "../src/utils.ts";
 
 describe("wrapTextWithAnsi", () => {
 	describe("underline styling", () => {
@@ -243,6 +243,60 @@ describe("wrapTextWithAnsi", () => {
 				assert.strictEqual(wrapped[i].endsWith("\x1b[0m"), false);
 			}
 		});
+	});
+});
+
+describe("wrapTextWithAnsi with tabs", () => {
+	// visibleWidth() gives a tab three columns (utils.ts), so wrapping must account for that width: no raw tab in
+	// the output, no lost content, and no blank row where a tab crossed the line break.
+	const nonWhitespace = (text: string): string => stripTerminalSequences(text).replace(/\s+/g, "");
+
+	it("expands tabs to the three columns visibleWidth assigns them", () => {
+		assert.strictEqual(visibleWidth("\t"), 3);
+		assert.deepStrictEqual(wrapTextWithAnsi("a\tb", 5), ["a   b"]);
+	});
+
+	it("keeps wrapped tab lines within the width without blank rows", () => {
+		const cases: Array<[string, number]> = [
+			["a\tb", 2],
+			["\tb", 2],
+			["\t\tx", 4],
+			["abcd\tef", 5],
+		];
+		for (const [text, width] of cases) {
+			const lines = wrapTextWithAnsi(text, width);
+			assert.ok(!lines.includes(""), `${JSON.stringify(text)} at ${width}: ${JSON.stringify(lines)}`);
+			assert.strictEqual(nonWhitespace(lines.join("")), nonWhitespace(text));
+			for (const line of lines) {
+				assert.ok(visibleWidth(line) <= width, `${JSON.stringify(text)} at ${width}: ${JSON.stringify(line)}`);
+			}
+		}
+	});
+
+	it("wraps tab-indented text exactly like its three-column expansion", () => {
+		for (const text of ["a\tb", "ab\tcd", "\tindent", "中\t中"]) {
+			for (let width = 1; width <= 8; width++) {
+				assert.deepStrictEqual(wrapTextWithAnsi(text, width), wrapTextWithAnsi(text.replace(/\t/g, "   "), width));
+			}
+		}
+	});
+
+	it("leaves tabs inside terminal control sequences byte-identical", () => {
+		const sequences = [
+			"\x1b]8;;https://example.test/a\tb\x07",
+			"\x1b]0;window\ttitle\x1b\\",
+			"\x1b_payload\tdata\x1b\\",
+		];
+		for (const sequence of sequences) {
+			assert.deepStrictEqual(wrapTextWithAnsi(`${sequence}label\ttext`, 20), [`${sequence}label   text`]);
+		}
+
+		const url = "https://example.test/a\tb";
+		const link = `\x1b]8;;${url}\x07a\tb\x1b]8;;\x07`;
+		for (const line of wrapTextWithAnsi(link, 3)) {
+			assert.ok(line.includes(`\x1b]8;;${url}\x07`), `hyperlink target changed: ${JSON.stringify(line)}`);
+			assert.ok(visibleWidth(line) <= 3, `line wider than 3: ${JSON.stringify(line)}`);
+		}
 	});
 });
 

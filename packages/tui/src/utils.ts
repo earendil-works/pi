@@ -515,12 +515,32 @@ export function getOsc8LinkAtColumn(line: string, column: number): string | unde
 }
 
 /**
+ * Expand tabs to the three columns `visibleWidth` charges. Tabs inside terminal string sequences (OSC 8 hyperlink
+ * URLs, window titles, APC markers) stay byte-identical: expanding them would change the sequence, not the text.
+ */
+function expandTabsOutsideControlSequences(text: string): string {
+	if (!text.includes("\t")) return text;
+
+	let result = "";
+	let i = 0;
+	while (i < text.length) {
+		const ansi = extractAnsiCode(text, i);
+		if (ansi) {
+			result += ansi.code;
+			i += ansi.length;
+			continue;
+		}
+		result += text[i] === "\t" ? "   " : text[i];
+		i++;
+	}
+	return result;
+}
+
+/**
  * Normalize text for terminal output without changing logical editor content.
  * Some terminals render precomposed Thai/Lao AM vowels inconsistently during
  * differential repaint. Their compatibility decompositions have the same cell
- * width but avoid stale-cell artifacts in terminal renderers. Visible tabs are
- * expanded to the fixed width used by layout so terminal tab stops cannot wrap
- * a logical line, while tabs inside terminal string sequences stay untouched.
+ * width but avoid stale-cell artifacts in terminal renderers.
  */
 const THAI_LAO_AM_REGEX = /[\u0e33\u0eb3]/;
 const THAI_LAO_AM_GLOBAL_REGEX = /[\u0e33\u0eb3]/g;
@@ -532,21 +552,7 @@ export function normalizeTerminalOutput(str: string): string {
 			char === "\u0e33" ? "\u0e4d\u0e32" : "\u0ecd\u0eb2",
 		);
 	}
-	if (!normalized.includes("\t")) return normalized;
-
-	let result = "";
-	let i = 0;
-	while (i < normalized.length) {
-		const ansi = extractAnsiCode(normalized, i);
-		if (ansi) {
-			result += ansi.code;
-			i += ansi.length;
-			continue;
-		}
-		result += normalized[i] === "\t" ? "   " : normalized[i];
-		i++;
-	}
-	return result;
+	return expandTabsOutsideControlSequences(normalized);
 }
 
 /**
@@ -1039,9 +1045,12 @@ export function wrapTextWithAnsi(text: string, width: number): string[] {
 		return [""];
 	}
 
+	// Tabs are the three columns visibleWidth() charges; expanding them outside control sequences keeps lines inside
+	// the width, while a raw tab would advance to the terminal's own tab stop.
+	const expandedText = expandTabsOutsideControlSequences(text);
 	// Handle newlines by processing each line separately
 	// Track ANSI state across lines so styles carry over after literal newlines
-	const inputLines = text.split(/\r\n|\r|\n/);
+	const inputLines = expandedText.split(/\r\n|\r|\n/);
 	const result: string[] = [];
 	const tracker = new AnsiCodeTracker();
 
@@ -1084,13 +1093,13 @@ function wrapSingleLine(line: string, width: number): string[] {
 		if (tokenVisibleLength > width && !isWhitespace) {
 			if (currentLine) {
 				// Trim before adding the reset, which would otherwise block the final trimEnd()
-				currentLine = currentLine.trimEnd();
+				const content = currentLine.trimEnd();
 				// Add specific reset for underline only (preserves background)
 				const lineEndReset = tracker.getLineEndReset();
-				if (lineEndReset) {
-					currentLine += lineEndReset;
+				// Whitespace-only content (an indent wider than the line) is dropped instead of emitting a blank row.
+				if (content) {
+					wrapped.push(content + lineEndReset);
 				}
-				wrapped.push(currentLine);
 				currentLine = "";
 				currentVisibleLength = 0;
 			}
@@ -1110,7 +1119,8 @@ function wrapSingleLine(line: string, width: number): string[] {
 
 		if (totalNeeded > width && currentVisibleLength > 0) {
 			// Trim trailing whitespace, then add underline reset (not full reset, to preserve background)
-			let lineToWrap = currentLine.trimEnd();
+			const content = currentLine.trimEnd();
+			let lineToWrap = content;
 			if (isWhitespace) {
 				// The dropped space may carry codes (e.g. closing a styled word). Keep them on the wrapped line so
 				// the style ends there and is not re-opened on the next line.
@@ -1121,7 +1131,11 @@ function wrapSingleLine(line: string, width: number): string[] {
 			if (lineEndReset) {
 				lineToWrap += lineEndReset;
 			}
-			wrapped.push(lineToWrap);
+			// A line holding only whitespace (an indent wider than the requested width) has no visible content:
+			// drop it like other break-point whitespace instead of emitting a blank row for it.
+			if (content) {
+				wrapped.push(lineToWrap);
+			}
 			if (isWhitespace) {
 				// Don't start new line with whitespace
 				currentLine = tracker.getActiveCodes();
