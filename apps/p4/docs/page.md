@@ -144,7 +144,8 @@ The rules (whole or paged, no caps, `more`): [plugins.md](plugins.md) §7. On th
 
 A token (`<SessionMark row={…} />`, `<Settings target={…} />`) reads the `Components` registry at each mount. In a
 list, call `useComponent(Token)` once, before any early return, and pass the implementation to the memoized rows
-(footgun below). The same for `useLinkHref()`: once per list, each entry's `href` built from it.
+(footgun below). The same for `useLinkHref()`: once per list, each entry's `href` built from it; memoized rows take
+the function itself, which stays the same while the link base does, so they draw again only when the base changed.
 
 ## The look: Elanor, tokens, Max's specs
 
@@ -371,7 +372,6 @@ const mine = useLive(useHeld(MySignIns, {}, LIST)); // right
 | What | Where | Why |
 | --- | --- | --- |
 | Another plugin's internals imported by path | `plugins/coding/project.ts:29` (`../sessions/defaults.ts`), `plugins/coding/mark-read.ts:10` | Facets reach other plugins only through `/v1*` |
-| A raw `href` on a Pi-route link | `plugins/chrome/plugins-chip.tsx:69` | Skips `useLinkHref()`: under a framing host, Copy Link goes to the bare path. Copy `plugins/chrome/workspace-switcher.tsx:130-146` |
 | A placeholder contract to keep the hook order | `plugins/things/page-view.ts:159-167` | Split the component, or pass `undefined` params with the real contract |
 
 ## Where to read next

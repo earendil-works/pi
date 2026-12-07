@@ -578,6 +578,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/composer-buttons.test.ts`],
 		fails: "no button beside Send",
 	},
+	{
+		rule: "a Markdown link to the page's own origin goes under the host's link base",
+		file: `${T}/stand-ins/markdown.tsx`,
+		find: "if (url?.origin !== location.origin) return address;",
+		replace: "return address;",
+		tests: [`${T}/test/markdown.test.ts`],
+		fails: "an own link under the link base",
+	},
 ];
 
 await mutate(MUTATIONS);

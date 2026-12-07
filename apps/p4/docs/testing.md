@@ -265,6 +265,10 @@ afterEach(() => n.close());
   (`plugins/transcript/test/session-view.test.ts:188-196`), or `test/plugins/page-opener` (`openTarget`); entries at
   chosen times come from `test/plugins/transcript-answer`. Test A → B → A: going to a session the page doesn't hold
   remounts anyway, so a missing key shows only on the way back to a still-held one (`:249-262`).
+- **A link under a framing host's link base:** pass `test/plugins/framing-host` in `plugins`: it gives `LinkBase` a
+  fixed base (`LINK_BASE`, its `link-base.ts`), so a link site's `href` is checked without a framing host;
+  `changeBase(base)` is a page expression giving another base (`null`: none), and `hrefIs` (its `href-is.ts`) waits for
+  the expected `href` only: the first render draws without the base, so an earlier `href` is never final.
 - **An apply while open:** a new plugin goes into `server.userRoot`; the next `apply` loads it (no dirty mark comes:
   `plugins/chrome/test/plugins-chip.test.ts:46-49`). A built-in: copy it into one root with every built-in it imports by
   path (transcript imports `things/`: alone it fails to build), `leaveOut` the originals and pass the copies in

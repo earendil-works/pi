@@ -1789,6 +1789,22 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/me-page.test.ts`],
 		fails: "[data-me-owner]",
 	},
+	{
+		rule: "the Plugins chip's href is under the host's link base",
+		file: `${C}/plugins-chip.tsx`,
+		find: "href={href(PLUGINS_TAB)}",
+		replace: "href={PLUGINS_TAB}",
+		tests: [`${C}/test/plugins-chip.test.ts`],
+		fails: "the chip's href under the link base",
+	},
+	{
+		rule: "an app tile's href is under the host's link base",
+		file: `${C}/app-tiles.tsx`,
+		find: "render={<a href={href} ",
+		replace: "render={<a href={entry.path} ",
+		tests: [`${C}/test/app-tiles.test.ts`],
+		fails: "a tile's href under the link base",
+	},
 ];
 
 await mutate(MUTATIONS);
