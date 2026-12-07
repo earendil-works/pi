@@ -21,7 +21,7 @@ Beside them: the **supervisor** (restarts a crashed background server, 1 s doubl
 | --- | --- |
 | `bin.ts`, `supervisor.ts` | the command (`start`, `server`, `status`, `stop`, `restart`, `apply`, `list`) |
 | `local-socket.ts` | `server.sock`, `supervisor.sock`: each a lock and the command's channel |
-| `files.ts` | the data directory (`~/.pi/p4/<name>` or `--dir`), private modes, `openPrivateStore`, `writePrivate`, the staged data a start takes (`takeStaged`) |
+| `files.ts` | a Pi's directories by kind (`PiDirs`: config, data, state, cache in the XDG base directories, or `--dir`'s one), private modes, `openPrivateStore`, `writePrivate`, the staged data a start takes (`takeStaged`) |
 | `server.ts`, `worker.ts` | the bootstraps: socket or session lock, store, host, plugins, the route, `ServerRuntime`, `WorkerRuntime` |
 | `app.ts` | `P4Principal`, `callerKey`, `API`, `KINDS` (facet kinds and their host packages) |
 | `api/v1/ids.ts`, `api/v1/test-ids.ts` | the typed ids (`WorkspaceId`, `SessionId`, `ThingId`, keys, `KindName`, `EpochMs` with `epochNow`, `epochPlus`, `epochOf` and `NO_TIME`, `FolderPath`, `WorkspacePath`, `ViewId`, `PI_WORKSPACE`; target §2) and the tests' `ids` (`/v1/testing`) |
@@ -40,10 +40,19 @@ person's phone and laptop are one caller. What someone may do, being the owner i
 The route to workers (`admitRoute`) lets the server in, never a worker, and a person by `SessionAccess`
 ([sessions.md](sessions.md)).
 
-## The command, its sockets, the data directory
+## The command, its sockets, a Pi's directories
 
-- **Private directory:** every open makes it 0700 (files 0600) and refuses the home directory, a root, another
-  user's, a parent others may change, and a path too long for its sockets.
+- **A Pi's directories** (`files.ts`): config (`pi.json`, the owner's plugin root), data (stores, sign-ins, sockets:
+  `ServerRuntime.dataDir`), state (the log: `stateDir`), cache (`cacheDir`), each `<XDG base>/pi/<name>`, or one
+  directory with `--dir`. On macOS the `XDG_*` variables are not read: the Mac app, started from Finder, would not see
+  them. The supervisor's server opens the real paths the command resolved (`P4_PI_DIRS`), also after a crash. Pis of
+  the earlier layout (`~/.pi/p4/<name>`) move with `scripts/migrate-xdg.ts` (`npm run migrate-xdg`), run once by hand.
+- **Private directories:** every open makes each 0700 (files 0600) and refuses the home directory, a root, another
+  user's, a parent others may change, and for the data directory a path too long for its sockets. The config
+  directory and its plugin root hold code the server runs: one others may write to is refused (the owner checks it);
+  a cache directory others may write to is made again, empty. Data and state are declared hidden from agents by the
+  environments plugin (`MachineHost.hidden`); the config is not, so an agent can work on the owner's plugins (with
+  `--dir` the config is in the data directory, so hidden too).
 - **`server.sock` is taken first:** it is the lock (a second server on the directory fails) and the channel, one JSON
   request and answer. `{ kind: "status" }` answers `ServerStatus` (pid, workers' pids, port, version, `startedAt`);
   `{ kind: "command", name }` runs that entry of `ServerCommands`. The trust boundary is the OS user: no token
@@ -52,7 +61,8 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   both win.
 - **`p4 stop`** asks `stop`; past `--wait` (10 s, `STOP_MS` in `src/bin.ts`) it kills the server, supervisor and workers
   still running.
-- **Failures:** one nobody awaits goes to `reportError` (stderr; `logs/server.log` for a background server).
+- **Failures:** one nobody awaits goes to `reportError` (stderr; `<state directory>/logs/server.log` for a background
+  server).
   `storage_failed` closes the server, which exits non-zero; the supervisor starts it again.
 - **A restart server code asks for** (`ServerRuntime.restart()`): the server closes and exits `RESTART_EXIT` (75); the
   supervisor starts it again at once, logged "the server restarts", no crash's wait. A foreground `p4 server` only
@@ -160,8 +170,8 @@ The base's own tests in `test/` add:
 | `npm run release:p4:local -- --out /tmp/p4-release --force` (repository root) | the installed package, a third-party plugin on the installed API; it needs every system's pi-env daemon in `packages/env/bin/` first, prebuilt (CI's `env-daemons` artifacts, or a released pi-env's `bin/` of the same version), and refuses otherwise |
 | `test/apply.test.ts` with `copyApp` (`test/copied.ts`) | a copy of p4 as `p4 server`, its base files edited, applied |
 
-Helpers: `test/support.ts` (`PROBE`, `AGENTS_PROBE` with `letIn` and `WITHOUT_SESSIONS`, `ANN`, `launch`,
-`childrenOf`), `test/until.ts` (`within`, `eventually`, `collected`), `test/mutate.ts` (the mutation check; the base's own rules in `test/mutations.ts`).
+Helpers: `test/support.ts` (`PROBE`, `AGENTS_PROBE` with `letIn` and `WITHOUT_SESSIONS`, `ANN`, `launch`, `launchPi`,
+`childrenOf`, `temporaryHome`, `homeEnv`, `envWithHome`, `withoutXdg`), `test/until.ts` (`within`, `eventually`, `collected`), `test/mutate.ts` (the mutation check; the base's own rules in `test/mutations.ts`).
 
 Test what a plugin contributes to the base at the lowest tier that runs it: a command from its registry, as
 `plugins/sign-in/test/owner.test.ts` does

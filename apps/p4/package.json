@@ -51,6 +51,7 @@
 		"check": "node ../../scripts/biome-check.mjs && tsc --noEmit",
 		"check:translations": "node --conditions=source --disable-warning=ExperimentalWarning --test plugins/translations-de/test/catalogs.test.ts",
 		"format": "node ../../scripts/biome-check.mjs --write",
+		"migrate-xdg": "node --conditions=source --disable-warning=ExperimentalWarning scripts/migrate-xdg.ts",
 		"bench:compare": "node --conditions=source --disable-warning=ExperimentalWarning bench/compare/compare.ts",
 		"test": "node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"test/*.test.ts\" \"plugins/*/test/*.test.ts\"",
 		"test:recipes": "node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"docs/recipes/*/test/*.test.ts\"",

@@ -17,8 +17,7 @@
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, mkdir, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -26,7 +25,7 @@ import { promisify } from "node:util";
 import type { ApplyAnswer } from "@earendil-works/p4/v1/server";
 import { askServer } from "../../src/local-socket.ts";
 import { ASKED, PAYLOAD_MADE } from "../plugins/probe/contract.ts";
-import { childrenOf, homeEnv, launch, PROBE } from "../support.ts";
+import { childrenOf, envWithHome, homeEnv, launch, PROBE, temporaryHome, withoutXdg } from "../support.ts";
 import { eventually } from "../until.ts";
 
 const run = promisify(execFile);
@@ -47,9 +46,10 @@ const TSC = fileURLToPath(new URL("../../../../node_modules/typescript/bin/tsc",
 /**
  * A temporary directory of the run's, removed afterwards, as a real path: the compiler prints a file through a linked
  * `TMPDIR` (macOS's `/var` is `/private/var`) by a path the web facet's check does not expect (Astra, ERNDL-1391 round
- * 2: a `TMPDIR` through a link failed a good install).
+ * 2: a `TMPDIR` through a link failed a good install), and short enough for the sockets of a Pi in a home there
+ * (`temporaryHome`).
  */
-const root = await realpath(await mkdtemp(join(tmpdir(), "p4-release-test-")));
+const root = await temporaryHome("p4-release-test-");
 after(() => rm(root, { recursive: true, force: true }));
 
 /** Prints this machine's daemon as the installed p4 finds it, then the version it answers with when started. */
@@ -98,13 +98,19 @@ describe("the installed release", () => {
 	it("starts in the background, says it runs with an owner link, and stops", async () => {
 		const home = join(root, "home");
 		await mkdir(home);
-		const p4 = (...args: string[]) =>
-			run(process.execPath, [...P4, ...args], { env: { ...process.env, HOME: home } });
-		const started = await p4("--port", "0");
-		// The start line ends with a fresh owner link: the release ships the sign-in plugin, which offers it.
-		assert.match(started.stdout, /^p4 on .*, port \d+\. Open http:\/\/127\.0\.0\.1:\d+\/_p4\/sign-in\/owner\/#\S+$/m);
-		assert.match((await p4("status")).stdout, /running/);
-		assert.equal((await p4("stop")).stdout.trim(), "stopped");
+		const p4 = (...args: string[]) => run(process.execPath, [...P4, ...args], { env: envWithHome(home) });
+		try {
+			const started = await p4("--port", "0");
+			// The start line ends with a fresh owner link: the release ships the sign-in plugin, which offers it.
+			assert.match(
+				started.stdout,
+				/^p4 on .*, port \d+\. Open http:\/\/127\.0\.0\.1:\d+\/_p4\/sign-in\/owner\/#\S+$/m,
+			);
+			assert.match((await p4("status")).stdout, /running/);
+			assert.equal((await p4("stop")).stdout.trim(), "stopped");
+		} finally {
+			await p4("stop", "--wait", "1").catch(() => undefined);
+		}
 	});
 
 	it("finds this machine's pi-env daemon in the installed pi-env's bin/, which answers, and starts wholly through it on request", async () => {
@@ -122,7 +128,7 @@ describe("the installed release", () => {
 		const home = join(root, "home-pi-env");
 		await mkdir(home);
 		const p4 = (...args: string[]) =>
-			run(process.execPath, [...P4, ...args], { env: { ...env, HOME: home, P4_LOCAL_PI_ENV: "1" } });
+			run(process.execPath, [...P4, ...args], { env: withoutXdg({ ...env, HOME: home, P4_LOCAL_PI_ENV: "1" }) });
 		assert.match((await p4("--port", "0")).stdout, /^p4 on /m);
 		assert.equal((await p4("stop")).stdout.trim(), "stopped");
 	});

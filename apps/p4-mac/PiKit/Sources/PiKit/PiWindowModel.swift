@@ -100,12 +100,12 @@ final class PiWindowModel {
 	}
 
 	/// The data directory of the Pi the app shows: the user default `PiDataDirectory` (as `p4 --dir`), else the
-	/// default Pi's, `~/.pi/p4/default`.
+	/// default Pi's, `~/.local/share/pi/default` (p4 reads no `XDG_*` variable on macOS: `apps/p4/src/files.ts`).
 	static var dataDirectory: URL {
 		if let path = UserDefaults.standard.string(forKey: "PiDataDirectory") {
 			return URL(filePath: (path as NSString).expandingTildeInPath, directoryHint: .isDirectory)
 		}
-		return URL.homeDirectory.appending(path: ".pi/p4/default", directoryHint: .isDirectory)
+		return URL.homeDirectory.appending(path: ".local/share/pi/default", directoryHint: .isDirectory)
 	}
 
 	/// The model of a window showing the Pi in `dataDirectory` (the one the app shows by default); a link to another

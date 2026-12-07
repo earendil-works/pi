@@ -12,6 +12,7 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { defineFacet, type P4Principal, plugin, until } from "@earendil-works/p4/v1";
 import type { ServerRuntime } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
+import { inOneDirectory } from "../src/files.ts";
 import { PLUGINS, WORKER } from "../src/install.ts";
 import { SERVER_MODULE, serverCoreFacet, startServer } from "../src/server.ts";
 import { starting } from "./support.ts";
@@ -31,7 +32,7 @@ describe("This device's home (the server option `home`)", () => {
 		await writeFile(home, "no folder");
 		const start = startServer(
 			{
-				dataDir: join(own, "data"),
+				dirs: inOneDirectory(join(own, "data")),
 				home,
 				roots: [{ path: PLUGINS, required: true }],
 				bases: { kind: "recorded", bootstrap: SERVER_MODULE },

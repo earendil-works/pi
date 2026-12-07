@@ -17,9 +17,10 @@ xcodebuild -scheme Pi -derivedDataPath build/dd build      # build/dd/Build/Prod
 open build/dd/Build/Products/Debug/Pi.app
 ```
 
-Or `open Pi.xcodeproj` and run. The app shows the default Pi (`~/.pi/p4/default`); another one with `-PiDataDirectory
-<path>` (the data directory `p4 --dir` names) as a launch argument or `defaults write com.earendil.pi.dev
-PiDataDirectory <path>`. It never starts or stops a Pi: while none answers, it waits.
+Or `open Pi.xcodeproj` and run. The app shows the default Pi (its data directory `~/.local/share/pi/default`; the
+app reads no `XDG_*` variable, as `p4` on macOS reads none); another one with `-PiDataDirectory <path>` (the data
+directory `p4 --dir` names) as a launch argument or `defaults write com.earendil.pi.dev PiDataDirectory <path>`. It
+never starts or stops a Pi: while none answers, it waits.
 
 ## Test
 
