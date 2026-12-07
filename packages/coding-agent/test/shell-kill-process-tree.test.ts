@@ -1,6 +1,12 @@
 import type * as ChildProcess from "node:child_process";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { killProcessTree, killTrackedDetachedChildren, trackDetachedChildPid } from "../src/utils/shell.ts";
+import {
+	killProcessTree,
+	killTrackedProcessTrees,
+	type ProcessTree,
+	spawnProcessTree,
+	trackProcessTree,
+} from "../src/utils/shell.ts";
 
 const { spawnMock, spawnSyncMock } = vi.hoisted(() => ({
 	spawnMock: vi.fn(),
@@ -14,6 +20,14 @@ vi.mock("child_process", async (importOriginal) => ({
 }));
 
 const platformDescriptor = Object.getOwnPropertyDescriptor(process, "platform");
+
+function fakeChild(pid: number, exitCode: number | null = null): ChildProcess.ChildProcess {
+	return { pid, exitCode, signalCode: null, once: vi.fn() } as unknown as ChildProcess.ChildProcess;
+}
+
+function fakeTree(pid: number, exitCode: number | null = null): ProcessTree {
+	return { child: fakeChild(pid, exitCode), kill: vi.fn() };
+}
 
 // Regression coverage for #11252: stop-before-kill is macOS-only and best-effort.
 describe("killProcessTree", () => {
@@ -88,7 +102,7 @@ describe("killProcessTree", () => {
 
 // Shutdown paths exit right after killing the tracked shells. On Windows an asynchronous taskkill lost
 // that race: libuv's job object killed the shell first, and taskkill /T then missed its descendants.
-describe("killTrackedDetachedChildren", () => {
+describe("killTrackedProcessTrees", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
 		spawnMock.mockReset();
@@ -96,14 +110,15 @@ describe("killTrackedDetachedChildren", () => {
 		if (platformDescriptor) Object.defineProperty(process, "platform", platformDescriptor);
 	});
 
-	it("waits for one taskkill of all tracked trees on Windows", () => {
+	it("waits for one taskkill of all running trees without a job on Windows", () => {
 		Object.defineProperty(process, "platform", { configurable: true, value: "win32" });
-		trackDetachedChildPid(1234);
-		trackDetachedChildPid(5678);
+		const trees = [fakeTree(1234), fakeTree(5678), fakeTree(9012, 0)];
+		for (const tree of trees) trackProcessTree(tree);
 
-		killTrackedDetachedChildren();
+		killTrackedProcessTrees();
 
 		expect(spawnMock).not.toHaveBeenCalled();
+		for (const tree of trees) expect(tree.kill).not.toHaveBeenCalled();
 		expect(spawnSyncMock).toHaveBeenCalledTimes(1);
 		expect(spawnSyncMock).toHaveBeenCalledWith(
 			expect.stringMatching(/taskkill.exe$/),
@@ -111,18 +126,44 @@ describe("killTrackedDetachedChildren", () => {
 			expect.objectContaining({ timeout: 2000, windowsHide: true }),
 		);
 
-		killTrackedDetachedChildren();
+		killTrackedProcessTrees();
 		expect(spawnSyncMock).toHaveBeenCalledTimes(1);
 	});
 
-	it("kills each tracked process group on POSIX", () => {
-		Object.defineProperty(process, "platform", { configurable: true, value: "linux" });
-		vi.spyOn(process, "kill").mockReturnValue(true);
-		trackDetachedChildPid(1234);
+	// Processes started by a Store app the command launched leave the job; taskkill /T reaches them through their
+	// parents, so it runs to its end before the jobs are terminated. A kill() still waiting for its own taskkill when pi
+	// exits never gets to start `terminate`, so the shutdown ends that job as well.
+	it("waits for taskkill on Windows, then ends the jobs, also of a tree whose kill() was still waiting", () => {
+		Object.defineProperty(process, "platform", { configurable: true, value: "win32" });
+		const order: string[] = [];
+		spawnSyncMock.mockImplementation((command: string, args: string[]) => {
+			if (args[1]?.startsWith("pi-probe-")) return { status: 1 };
+			order.push(command.endsWith("taskkill.exe") ? `taskkill ${args.slice(2).join(" ")}` : args.join(" "));
+			return { status: 0 };
+		});
+		spawnMock.mockImplementation(() => fakeChild(4000 + spawnMock.mock.calls.length));
+		const tracked = spawnProcessTree(process.execPath, ["-e", ""], { stdio: "ignore" });
+		const aborted = spawnProcessTree(process.execPath, ["-e", ""], { stdio: "ignore" });
+		trackProcessTree(tracked);
+		// An abort whose taskkill has not finished when pi exits: its exit event never comes.
+		aborted.kill();
 
-		killTrackedDetachedChildren();
+		killTrackedProcessTrees();
+
+		const jobs = spawnMock.mock.calls.filter(([, args]) => args[0] === "run").map(([, args]) => args[1]);
+		expect(jobs).toHaveLength(2);
+		expect(order[0]).toBe(`taskkill /PID ${tracked.child.pid}`);
+		expect(order.slice(1).sort()).toEqual(jobs.map((job) => `terminate ${job}`).sort());
+	});
+
+	it("kills process groups through their own kill without waiting", () => {
+		Object.defineProperty(process, "platform", { configurable: true, value: "linux" });
+		const tree = fakeTree(5678);
+		trackProcessTree(tree);
+
+		killTrackedProcessTrees();
 
 		expect(spawnSyncMock).not.toHaveBeenCalled();
-		expect(vi.mocked(process.kill).mock.calls).toEqual([[-1234, "SIGKILL"]]);
+		expect(tree.kill).toHaveBeenCalledTimes(1);
 	});
 });
