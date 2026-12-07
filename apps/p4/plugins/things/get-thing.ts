@@ -57,7 +57,7 @@ export async function getThing<K extends AnyKind>(
 }
 
 /** What `held` answers, or `undefined` for the things layer's no-access denial; every other failure thrown. */
-async function unlessNotGiven<T>(held: Promise<T>): Promise<T | undefined> {
+export async function unlessNotGiven<T>(held: Promise<T>): Promise<T | undefined> {
 	try {
 		return await held;
 	} catch (error) {

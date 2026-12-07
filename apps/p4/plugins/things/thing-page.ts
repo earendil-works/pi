@@ -36,7 +36,7 @@ import { collect } from "./collect.ts";
 import type { MakeProps } from "./hooks.ts";
 import type { InterfaceIdentity, ThingInterface } from "./interface.ts";
 import type { InterfaceRef } from "./interface-ref.ts";
-import type { AnyKind, IdOf, KindInfo } from "./kind.ts";
+import type { AnyKind, IdOf, InputOf, KindInfo } from "./kind.ts";
 import { thingsPlugin } from "./plugin.ts";
 import { useErrorText } from "./texts.ts";
 import { useThingAs } from "./thing-as-page.ts";
@@ -104,9 +104,6 @@ export type ThingPageParts<K extends AnyKind, Rs extends readonly unknown[] = re
 
 /** A kind's view ids as its declaration typed them (any ids for a kind typed loosely, as `AnyKind`). */
 export type ViewIdsOf<K> = K extends { readonly "~views"?: infer W extends readonly ViewId[] } ? W : readonly ViewId[];
-
-/** The make input's type of kind `K`. */
-type InputOf<K> = K extends { readonly "~input"?: infer I } ? I : never;
 
 /** Where a thing shows on the page, without its reference: what the page's views host renders. */
 export type ThingTarget = { readonly workspace: WorkspaceId; readonly thing: ThingId };

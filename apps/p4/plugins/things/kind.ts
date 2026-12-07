@@ -409,6 +409,9 @@ export type IdOf<K extends { readonly contract: Contract; readonly "~interface"?
 	Brand<string, K["contract"]["name"]> &
 	InterfaceBrandOf<NonNullable<K["~interface"]>>;
 
+/** The make input's type of kind or workspace kind `K`. */
+export type InputOf<K> = K extends { readonly "~input"?: infer I } ? I : never;
+
 /**
  * The id of a thing of one of the kinds or interfaces `K` (a union): each arm's `IdOf`, never an id of all of them.
  * A type of its own, not `IdOf` distributed: a distributed `IdOf` prints its brand's private tag in every declaration
