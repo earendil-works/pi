@@ -2026,9 +2026,26 @@ const SHARE: readonly Mutation[] = [
 		fails: "the gone target holds the link and its preview",
 	},
 	{
+		rule: "ERNDL-1503 step 3 round 3: Add waits while the session's Private is unknown",
+		file: `${T}/add-people.tsx`,
+		find: 'disabled={action.pending || privacy === "unknown"}',
+		replace: "disabled={action.pending}",
+		tests: [`${T}/test/share-adding.test.ts`],
+		fails: "unknown Private: warned, Add waits",
+	},
+	{
+		rule: "ERNDL-1503 step 3 round 3: the sheet warns while the session's Private is unknown",
+		file: `${T}/add-people.tsx`,
+		find: 'if (held.kind === "loading" || (held.kind === "ready" && info === undefined)) return children("unknown");',
+		replace:
+			'if (held.kind === "loading" || (held.kind === "ready" && info === undefined)) return children("stays");',
+		tests: [`${T}/test/share-adding.test.ts`],
+		fails: "unknown Private: warned, Add waits",
+	},
+	{
 		rule: "ERNDL-1503 step 3 round 3: no Private warning for a session Private already",
 		file: `${T}/add-people.tsx`,
-		find: "if (info?.present === true && info.private) return <span data-things-add-private-already={session} hidden />;",
+		find: 'if (info?.present === true && info.private) return children("stays");',
 		replace: "",
 		tests: [`${T}/test/share-adding.test.ts`],
 		fails: "no Private warning for a session Private already",
@@ -2036,7 +2053,7 @@ const SHARE: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1503 step 3 round 3: Locate's member row has the person's own inherited",
 		file: `${T}/list-rows.ts`,
-		find: "\t\trowHere: false,\n\t\tinherited: inheritedOf(r, parties, here, undefined),\n",
+		find: "\t\trowHere: false,\n\t\tinherited: inheritedRow(role),\n",
 		replace: "\t\trowHere: false,\n",
 		tests: [`${T}/test/list-objects.test.ts`],
 		fails: "Kim's own inherited: Crew's Editor at Team",

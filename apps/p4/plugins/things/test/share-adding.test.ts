@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { partyKey } from "../contract.ts";
-import { pageWorld } from "./page-world.ts";
+import { gatedFrames, gateFrames, pageWorld, releaseFrames } from "./page-world.ts";
 import { holder, press } from "./share-page.ts";
 
 for (const [form, viewport] of [
@@ -47,8 +47,8 @@ for (const [form, viewport] of [
 				await w.page.browser.settled("[data-sheet-frame]");
 				await press(w, `[data-things-add-among="agents"]`);
 				await press(w, `[data-things-pick="${partyKey({ kind: "agent", session: ids.session(chat) })}"]`);
-				// The session's info read (its mark), the sheet says nothing of Private.
-				await w.shows(`[data-things-add-private-already="${chat}"], [data-things-add-agent-private]`);
+				// Add waits for the session's info; once it is offered, the sheet says nothing of Private.
+				await w.page.browser.wait(`!document.querySelector("[data-things-add-go]").disabled`);
 				assert.equal(
 					await w.page.browser.evaluate<boolean>(
 						`document.querySelector("[data-things-add-agent-private]") === null`,
@@ -56,6 +56,38 @@ for (const [form, viewport] of [
 					true,
 					"no Private warning for a session Private already",
 				);
+				assert.deepEqual(w.page.browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		// Astra, step 3 round 3: while the session's info is on the wire, Private is unknown: the sheet warns, Add waits.
+		it("warns and holds Add while the session's info is on its way", async () => {
+			const w = await pageWorld({ as: "admin", viewport });
+			try {
+				const chat = await w.workspace("Chat", w.team, ids.kind("p4.sessions.session"));
+				await w.recordFrames();
+				await w.probe("share");
+				await holder(w);
+				await press(w, "[data-things-add-people]");
+				await w.page.browser.settled("[data-sheet-frame]");
+				await press(w, `[data-things-add-among="agents"]`);
+				const pick = `[data-things-pick="${partyKey({ kind: "agent", session: ids.session(chat) })}"]`;
+				await w.shows(pick);
+				// The session's hold held back: its info can't arrive.
+				await gateFrames(w.page, chat);
+				await press(w, pick);
+				await gatedFrames(w.page);
+				await w.shows("[data-things-add-go]");
+				const sheet = () =>
+					w.page.browser.evaluate<{ warns: boolean; adds: boolean }>(
+						`({ warns: document.querySelector("[data-things-add-agent-private]") !== null, adds: !document.querySelector("[data-things-add-go]").disabled })`,
+					);
+				assert.deepEqual(await sheet(), { warns: true, adds: false }, "unknown Private: warned, Add waits");
+				await releaseFrames(w.page);
+				await w.page.browser.wait(`!document.querySelector("[data-things-add-go]").disabled`);
+				assert.deepEqual(await sheet(), { warns: true, adds: true }, "a shared session goes Private: warned");
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
 				await w.close();

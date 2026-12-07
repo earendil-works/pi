@@ -634,10 +634,10 @@ describe("Locate, served by the World", () => {
 		const before = walks();
 		const answer = locatedNow(engine, root, { kind: "person", person: jo }, pat);
 		assert.equal(answer.kind === "ready" && answer.placement === "people" && answer.through, [...groups].sort()[0]);
-		// The reader's role and the member's walked once each at the workspace, and the member's own inherited answer;
-		// each group's placement judged once, as Share reads a row (its role, what it would have without its row) and a
-		// workspace-managed one's manager check: linear in the groups.
-		assert.ok(walks() - before <= 3 + 3 * groups.length, `${walks() - before} role walks`);
+		// The reader's role and the member's walked once each at the workspace; each group's placement judged once, as Share
+		// reads a row (its role, what it would have without its row) and a workspace-managed one's manager check:
+		// linear in the groups.
+		assert.ok(walks() - before <= 2 + 3 * groups.length, `${walks() - before} role walks`);
 	});
 
 	it("counts the reader once at the workspace however many workspace-managed groups are judged", async (t) => {
@@ -655,10 +655,10 @@ describe("Locate, served by the World", () => {
 		const before = walks();
 		const answer = locatedNow(engine, root, { kind: "person", person: jo }, pat);
 		assert.equal(answer.kind === "ready" && answer.placement === "people" && answer.through, [...groups].sort()[0]);
-		// The reader's role and the member's walked once each at the workspace, and the member's own inherited answer;
-		// each group's placement judged once, as Share reads a row (its role, what it would have without its row) and a
-		// workspace-managed one's manager check: linear in the groups.
-		assert.ok(walks() - before <= 3 + 3 * groups.length, `${walks() - before} role walks`);
+		// The reader's role and the member's walked once each at the workspace; each group's placement judged once, as Share
+		// reads a row (its role, what it would have without its row) and a workspace-managed one's manager check:
+		// linear in the groups.
+		assert.ok(walks() - before <= 2 + 3 * groups.length, `${walks() - before} role walks`);
 	});
 
 	it("counts a managing agent once at the workspace however many groups it manages there are judged", async (t) => {
@@ -681,10 +681,10 @@ describe("Locate, served by the World", () => {
 		const before = walks();
 		const answer = locatedNow(engine, root, { kind: "agent", session: sessionOf(lab) }, pat);
 		assert.equal(answer.kind === "ready" && answer.placement === "people" && answer.through, [...groups].sort()[0]);
-		// The reader's role and the member's walked once each at the workspace, and the member's own inherited answer;
-		// each group's placement judged once, as Share reads a row (its role, what it would have without its row) and a
-		// workspace-managed one's manager check: linear in the groups.
-		assert.ok(walks() - before <= 3 + 3 * groups.length, `${walks() - before} role walks`);
+		// The reader's role and the member's walked once each at the workspace; each group's placement judged once, as Share
+		// reads a row (its role, what it would have without its row) and a workspace-managed one's manager check:
+		// linear in the groups.
+		assert.ok(walks() - before <= 2 + 3 * groups.length, `${walks() - before} role walks`);
 	});
 
 	// Astra, ERNDL-1273 round 2 (must): the route through a group is `Group`'s member judgement, for every principal.
@@ -761,9 +761,9 @@ describe("Locate, served by the World", () => {
 			.map((at) => `${at.partyKey} @ ${at.at}`);
 		// Five groups with a row at Pi, five levels up from the leaf: each pair read a fixed few times (a share row's role,
 		// the role it would have without its row and the one were the place Private, each a walk; the member's own Private
-		// and inherited answers two more), never once per other group.
+		// answer one more), never once per other group.
 		assert.equal(new Set(placements).size, 25);
-		assert.ok(placements.length <= 9 * 25, `${placements.length} reads`);
+		assert.ok(placements.length <= 7 * 25, `${placements.length} reads`);
 	});
 
 	it("reads by key, O(depth): a target among 30 siblings computes no sibling's entries", async () => {

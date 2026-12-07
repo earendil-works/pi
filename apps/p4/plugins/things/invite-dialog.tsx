@@ -493,8 +493,8 @@ const LOADING: Previewed = { kind: "loading" };
 
 /**
  * For a session, the machines its own agents work on now (the World's answer, `previewed.agents`, the things
- * implementing `MachineV1` they have a tick on): what the newcomer reaches through the agent when they may send to it, shown apart from
- * their own use; nothing where no agent has a machine (outside a session no agents' rows exist).
+ * implementing `MachineV1` they have a tick on): what the newcomer reaches through the agent when they may send to it,
+ * shown apart from their own use; nothing where no agent has a machine (outside a session no agents' rows exist).
  */
 function AgentMachines({
 	rows,

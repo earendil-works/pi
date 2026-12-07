@@ -1,14 +1,21 @@
 // Share's Add people (target §14, §18), in a sheet: the persons and groups the reader may give a role here (the
-// picker's `people`) or the sessions' agents (`useAgentsPicker`), searched; one picked, then its rung (Viewer first, the
-// least), then Add: one `setRole` here or on the thing. A session's agents given a role outside their session make
+// picker's `people`) or the sessions' agents (`useAgentsPicker`), searched; one picked, then its rung (Viewer first,
+// the least), then Add: one `setRole` here or on the thing. A session's agents given a role outside their session make
 // that session Private in the same commit (target §11, "A setup agent"): the sheet says so before Add, as Private's
-// switch names who stops coming in (not for a session that is Private already). A refusal (a party no longer offered, a group outside its subtree) is shown in
-// words and the sheet stays.
+// switch names who stops coming in, unless the session is Private already; while that is unknown it says so and Add
+// waits. A refusal (a party no longer offered, a group outside its subtree) is shown in words and the sheet stays.
 
 import { Button, SegmentedControl, Stack, Text } from "@earendil-works/elanor-react";
 import type { PickerRow, Rung, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
-import { SheetFrame, useAction, useMessages, useNarrowViewport, useWatch } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import {
+	SheetFrame,
+	useAction,
+	useMessages,
+	useNarrowViewport,
+	useWatch,
+	useWorkspace,
+} from "@earendil-works/p4/v1/web";
+import { type ReactNode, useState } from "react";
 import { ActionError } from "./action-error.tsx";
 import { sessionWorkspace } from "./contract.ts";
 import { useDialog } from "./dialog.ts";
@@ -18,7 +25,6 @@ import { usePartyLabel } from "./party-label.ts";
 import { PartyPicker } from "./party-picker.tsx";
 import { RUNGS } from "./rungs.ts";
 import type { ShareTicks } from "./share-ticks.ts";
-import { useWorkspace } from "./thing-page.ts";
 
 /** Add people to `workspace` (or to `thing` there, living at `home`), for Share holder `share`. */
 export function AddPeople({
@@ -68,45 +74,52 @@ export function AddPeople({
 					workspace={workspace}
 				/>
 				{picked === undefined ? null : (
-					<Stack gap="small">
-						<Text data-things-add-picked={picked.partyKey}>
-							{t("addPeopleChosen", label(picked.party, picked.name))}
-						</Text>
-						{/* A session's agents given a row outside their session (the thing's home for a thing's): Private. */}
-						{picked.party.kind === "agent" && sessionWorkspace(picked.party.session) !== home ? (
-							<GoesPrivate
-								name={label(picked.party, picked.name)}
-								session={sessionWorkspace(picked.party.session)}
-							/>
-						) : null}
-						<Text>{t("addPeopleRole")}</Text>
-						<SegmentedControl.Root
-							onValueChange={(value) => setRole(RUNGS.find((each) => each === value[0]) ?? "viewer")}
-							value={[role]}
-						>
-							{RUNGS.map((each) => (
-								<SegmentedControl.Item className={segment} data-things-add-role={each} key={each} value={each}>
-									{t(RUNG_WORD[each])}
-								</SegmentedControl.Item>
-							))}
-						</SegmentedControl.Root>
-						<ActionError text={action.error} />
-						<Button
-							data-things-add-go=""
-							disabled={action.pending}
-							onClick={() =>
-								action.run(async (ctx) => {
-									await share.setRole(
-										{ party: picked.party, role, ...(thing === undefined ? {} : { thing }) },
-										ctx,
-									);
-									sheet.close();
-								})
-							}
-						>
-							{t("addPeopleGo")}
-						</Button>
-					</Stack>
+					<SessionPrivacy session={outsideSession(picked, home)}>
+						{(privacy) => (
+							<Stack gap="small">
+								<Text data-things-add-picked={picked.partyKey}>
+									{t("addPeopleChosen", label(picked.party, picked.name))}
+								</Text>
+								{privacy === "stays" ? null : (
+									<Text className={styles.hint} data-things-add-agent-private="">
+										{t("addAgentPrivate", label(picked.party, picked.name))}
+									</Text>
+								)}
+								<Text>{t("addPeopleRole")}</Text>
+								<SegmentedControl.Root
+									onValueChange={(value) => setRole(RUNGS.find((each) => each === value[0]) ?? "viewer")}
+									value={[role]}
+								>
+									{RUNGS.map((each) => (
+										<SegmentedControl.Item
+											className={segment}
+											data-things-add-role={each}
+											key={each}
+											value={each}
+										>
+											{t(RUNG_WORD[each])}
+										</SegmentedControl.Item>
+									))}
+								</SegmentedControl.Root>
+								<ActionError text={action.error} />
+								<Button
+									data-things-add-go=""
+									disabled={action.pending || privacy === "unknown"}
+									onClick={() =>
+										action.run(async (ctx) => {
+											await share.setRole(
+												{ party: picked.party, role, ...(thing === undefined ? {} : { thing }) },
+												ctx,
+											);
+											sheet.close();
+										})
+									}
+								>
+									{t("addPeopleGo")}
+								</Button>
+							</Stack>
+						)}
+					</SessionPrivacy>
 				)}
 			</div>
 		</SheetFrame>
@@ -114,20 +127,44 @@ export function AddPeople({
 }
 
 /**
- * The line saying that session `session` (its agents named `name`) goes Private with the row: none while its
- * workspace's info loads, and none once it says the session is Private already (a hidden mark says it was read); said
- * for one whose info doesn't tell (the reader inert there, or refused it), as the write may make it Private.
+ * What the row does to a session's Private: `goes` (the session goes Private with it), `stays` (no session's agents
+ * given a row outside it, or the session Private already), `unknown` (its info still loading: the sheet warns and Add
+ * waits).
  */
-function GoesPrivate({ session, name }: { readonly session: WorkspaceId; readonly name: string }) {
-	const { t } = useMessages(page);
+type Privacy = "goes" | "stays" | "unknown";
+
+/** The session whose agents `picked` names when the row sits outside it (`home`: where it sits), else none. */
+function outsideSession(picked: PickerRow, home: WorkspaceId): WorkspaceId | undefined {
+	if (picked.party.kind !== "agent") return undefined;
+	const session = sessionWorkspace(picked.party.session);
+	return session === home ? undefined : session;
+}
+
+/** `children` drawn with what the row does to `session`'s Private (see `Privacy`); no session: it stays. */
+function SessionPrivacy({
+	session,
+	children,
+}: {
+	readonly session: WorkspaceId | undefined;
+	readonly children: (privacy: Privacy) => ReactNode;
+}) {
+	return session === undefined ? children("stays") : <HeldPrivacy session={session}>{children}</HeldPrivacy>;
+}
+
+/**
+ * `children` drawn with `session`'s Private as its workspace's live info says: `unknown` while it loads; `goes` where
+ * the info doesn't tell (the reader inert there, or refused it), as the write may make it Private.
+ */
+function HeldPrivacy({
+	session,
+	children,
+}: {
+	readonly session: WorkspaceId;
+	readonly children: (privacy: Privacy) => ReactNode;
+}) {
 	const held = useWorkspace(session);
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
-	const loading = held.kind === "loading" || (held.kind === "ready" && info === undefined);
-	if (loading) return null;
-	if (info?.present === true && info.private) return <span data-things-add-private-already={session} hidden />;
-	return (
-		<Text className={styles.hint} data-things-add-agent-private="">
-			{t("addAgentPrivate", name)}
-		</Text>
-	);
+	if (held.kind === "loading" || (held.kind === "ready" && info === undefined)) return children("unknown");
+	if (info?.present === true && info.private) return children("stays");
+	return children("goes");
 }

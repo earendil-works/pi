@@ -43,7 +43,7 @@ import {
 import type { LocateSource } from "./located.ts";
 import type { Kinds } from "./lookup.ts";
 import { type PickerSource, pickerList } from "./picker.ts";
-import type { CallerParties } from "./role-at.ts";
+import type { RoleAnswer } from "./role-at.ts";
 import { type Answer, GONE, type ThingHere, type WorkspaceAccess } from "./rules.ts";
 import { NO_PARENT } from "./tables.ts";
 import type { Computed, RowKey, RowsSpec } from "./world-rows.ts";
@@ -185,8 +185,8 @@ function selects(kinds: Kinds, kind: KindName, wanted: KindName): boolean {
 }
 
 /**
- * A thing's row: its record's fields, where it comes from (`null`: here) and that workspace's level, its kind's now, and
- * whether the reader may share it there (`shares`, `sharesHere`).
+ * A thing's row: its record's fields, where it comes from (`null`: here) and that workspace's level, its kind's now,
+ * and whether the reader may share it there (`shares`, `sharesHere`).
  */
 export function thingRow(
 	r: ListReads,
@@ -412,7 +412,7 @@ export function shareEntry(
 		by: whyOf(r, decided, here.who),
 		set,
 		rowHere: r.c.roles.get({ at: target, partyKey: key }) !== undefined,
-		inherited: inheritedOf(r, parties, here, on),
+		inherited: inheritedRow(r.rules.inheritedRole(parties, here.workspace, on)),
 		// Private is a workspace's switch: a thing's list has no use for it.
 		whenPrivate: on === undefined ? r.rules.whenPrivateRole(parties, here.workspace, undefined).role : null,
 		// A workspace's list names parties with a row of their own on its path, present there: their pages open (no walk).
@@ -423,19 +423,13 @@ export function shareEntry(
 }
 
 /**
- * What parties `parties` would have at `here` (on `on`'s thing, when given) without their own row there (`ShareRow`'s
- * `inherited`): their rung from above and where that row sits, `null` for nothing from above.
+ * `ShareRow`'s `inherited` from `answer`, a party's role without its own row on the list's target: its rung and where
+ * the row deciding it sits, `null` for none.
  */
-function inheritedOf(
-	r: ListReads,
-	parties: CallerParties,
-	here: Here,
-	on: { readonly thing: ThingId; readonly given: ThingHere } | undefined,
-): ShareRow["inherited"] {
-	const inherited = r.rules.inheritedRole(parties, here.workspace, on);
-	return inherited.role === "none" || inherited.decided === null
+function inheritedRow(answer: RoleAnswer): ShareRow["inherited"] {
+	return answer.role === "none" || answer.decided === null
 		? null
-		: { role: inherited.role, from: inherited.decided.at as WorkspaceId };
+		: { role: answer.role, from: answer.decided.at as WorkspaceId };
 }
 
 /**
@@ -453,9 +447,9 @@ function whyOf(r: ListReads, row: RoleLine | undefined, who: Who): ShareBy {
 }
 
 /**
- * Who set a role row or made a link (`by`), as Share names them (`ShareSetter`): a person (their name now; "someone removed"
- * once they are gone), a session's agents under the hidden-names rule, the system, a plugin. A row or link is always
- * set by one of these; any other source reads as removed.
+ * Who set a role row or made a link (`by`), as Share names them (`ShareSetter`): a person (their name now; "someone
+ * removed" once they are gone), a session's agents under the hidden-names rule, the system, a plugin. A row or link is
+ * always set by one of these; any other source reads as removed.
  */
 export function shareByOf(r: ListReads, by: Source | undefined, who: Who): ShareSetter {
 	switch (by?.kind) {
@@ -504,7 +498,10 @@ export function memberThrough(
 ): { readonly row: ShareRow; readonly through: GroupId; readonly named: readonly PartyKey[] } | undefined {
 	// Present there by who wins (their own None row removes them, whatever their groups' rows).
 	const member = r.rules.who({ kind: "person", person });
-	if (r.rules.roleAt(member, here.workspace).role === "none") return undefined;
+	// With no row of their own on the path (both callers locate them by it first), this is also what they would have
+	// without one: their `inherited`, no further walk.
+	const role = r.rules.roleAt(member, here.workspace);
+	if (role.role === "none") return undefined;
 	const met: GroupMeeting = { kind: "met" };
 	let best:
 		| { readonly row: ShareRow; readonly named: readonly PartyKey[]; readonly group: GroupId; readonly depth: number }
@@ -536,7 +533,7 @@ export function memberThrough(
 		name: label.label,
 		unnamed: false,
 		rowHere: false,
-		inherited: inheritedOf(r, parties, here, undefined),
+		inherited: inheritedRow(role),
 		whenPrivate: r.rules.whenPrivateRole(parties, here.workspace, undefined).role,
 		opens: true,
 		owner: false,
