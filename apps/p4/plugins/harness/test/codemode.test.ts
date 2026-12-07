@@ -306,11 +306,13 @@ describe("kind tools behind code mode", () => {
 		const harness = await world.harness(context);
 		FAUX.setResponses([answer("ok")]);
 		assert.equal(await ask(harness, "hi", "r-bare"), "done");
-		// Deferred: scripts find it with api(), the section does not name it (nothing to list, so there is none).
-		const { messages } = await (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!.context(context);
-		const system = messages.find((message) => message.role === "system");
-		assert.ok(system?.role === "system");
-		assert.equal(system.sections?.codemode, undefined);
+		// Deferred: scripts find it with api(), the section does not name it (only the things plugin's own namespace).
+		assert.equal(
+			await codemodeSection(harness.durable),
+			'<codemode>\nNamespaces of tools scripts can call; a namespace is not a tool, api("<namespace>") shows its tools:\n' +
+				"- p4__things__workspace: What you can reach: things here and from above, and the workspaces you have a role in.\n" +
+				"</codemode>",
+		);
 	});
 
 	it("offers a direct tool to the model, leaves it out of the section, and lets scripts call it", async () => {

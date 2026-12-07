@@ -2368,6 +2368,38 @@ const AGENT_MAKE: readonly Mutation[] = [
 	},
 ];
 
+/** ERNDL-1547: the things plugin's extension for the agents (`agent-tools.ts`). */
+const AGENT_TOOLS: readonly Mutation[] = [
+	{
+		rule: "ERNDL-1547: workspaces orders its rows by path, a parent before its children",
+		file: `${T}/agent-tools.ts`,
+		find: "\tkeyed.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));\n",
+		replace: "",
+		tests: [`${T}/test/agent-tools.test.ts`],
+	},
+	{
+		rule: "ERNDL-1547: a hidden override thing is never in effect",
+		file: `${T}/agent-tools.ts`,
+		find: "if (!overrides(row) || row.hidden) continue;",
+		replace: "if (!overrides(row)) continue;",
+		tests: [`${T}/test/agent-tools.test.ts`],
+	},
+	{
+		rule: "ERNDL-1547: a session right below Pi is said to be so",
+		file: `${T}/agent-tools.ts`,
+		find: "if (parent === undefined || path.length === 2)",
+		replace: "if (parent === undefined)",
+		tests: [`${T}/test/agent-tools.test.ts`],
+	},
+	{
+		rule: "ERNDL-1547: things refuses a kind that names none here, with its fix",
+		file: `${T}/agent-tools.ts`,
+		find: "if (name === undefined || !known(name))",
+		replace: "if (name === undefined)",
+		tests: [`${T}/test/agent-tools.test.ts`],
+	},
+];
+
 const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the World's views: a pass tells the first touched row held, its record the same or not",
@@ -4937,6 +4969,7 @@ const MUTATIONS: readonly Mutation[] = [
 	...ROLE_PLACES,
 	...GET_THING,
 	...AGENT_MAKE,
+	...AGENT_TOOLS,
 ];
 
 await mutate(MUTATIONS);

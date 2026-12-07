@@ -181,7 +181,7 @@ async function mayNotMake(
 const RUNG_NAMES = { viewer: "Viewer", participant: "Participant", editor: "Editor", admin: "Admin" } as const;
 
 /** The refusal of a place the agents have no role in: one text whether it exists, is unseen, or they are inert there. */
-function noPlace(workspace: WorkspaceId): Error {
+export function noPlace(workspace: WorkspaceId): Error {
 	return forbidden(
 		`${workspace} is no place you have a role in (${agentTool(Workspace.name, "workspaces")} lists them)`,
 		{ message: messages.message("notReachable") },

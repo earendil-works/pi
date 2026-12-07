@@ -492,11 +492,11 @@ describe("the always-installed extensions", () => {
 			() => extensions(harness),
 			(installed) => installed.some(({ name }) => name === "test.later"),
 		);
-		// Installed at open after code mode and the senders section and before image fitting; one added later appends,
-		// image fitting moving back behind it.
+		// Installed at open after code mode and the senders section (and the things plugin's own) and before image
+		// fitting; one added later appends, image fitting moving back behind it.
 		assert.deepEqual(
 			(await extensions(harness)).map(({ name }) => name),
-			["codemode", "p4.harness.inputs", "test.first", "test.later", "fit-images"],
+			["codemode", "p4.harness.inputs", "p4.things.agent", "test.first", "test.later", "fit-images"],
 		);
 		given!.set([]);
 		await eventually(
@@ -1721,14 +1721,12 @@ describe("reloads while in use", () => {
 	it("the things plugin: the kinds' extensions stay, and a submit after it runs", async () => {
 		world = await toolsWorld({ waits: false });
 		const harness = await world.harness(context);
-		const before = (await extensions(harness)).map(({ name }) => name);
+		const before = (await extensions(harness)).map(({ name }) => name).sort();
 		await world.reload("p4.things", context);
 		const id = await submitRun(harness, "r-things");
 		assert.equal(await settled(harness, id), "done");
-		assert.deepEqual(
-			(await extensions(harness)).map(({ name }) => name),
-			before,
-		);
+		// The same extensions (the things plugin's own contributed anew by its reload, so installed in a new place).
+		assert.deepEqual((await extensions(harness)).map(({ name }) => name).sort(), before);
 	});
 });
 
