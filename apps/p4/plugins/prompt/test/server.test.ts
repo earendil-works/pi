@@ -1,10 +1,10 @@
 // The prompt plugin on the server (`kindServer`: its server facet beside the things plugin's): the instructions kind
 // (registered by its plugin, made by people at Editor and agents at Admin, one per place; a make's input is the first
-// text, none gives `""`; its value gone with the thing, also when `deleted` runs again), who gets what by rung (a Viewer
-// and the session's own agents Read, giving the text; an Editor, the owner and a setup agent with Admin Read and Edit;
-// an invited Viewer reads; nobody outside is let in; a lower rung while held takes `set` away on the same hold), `set`
-// reaching every holder live, a text of any length, and the value kept on disk (a server started again on the same
-// store has it) and across a reload of the plugin.
+// text, none gives `""`; its value gone with the thing, also when `deleted` runs again), who gets what by rung (a
+// Viewer and the session's own agents Read, giving the text; an Editor, the owner and a setup agent with Admin Read and
+// Edit; an invited Viewer reads; nobody outside is let in; a lower rung while held takes `set` away on the same hold),
+// `set` reaching every holder live, a text of any length, and the value kept on disk (a server started again on the
+// same store has it) and across a reload of the plugin.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
