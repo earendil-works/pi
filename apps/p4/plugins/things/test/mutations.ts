@@ -1973,7 +1973,7 @@ const SHARE: readonly Mutation[] = [
 		file: `${T}/add-people.tsx`,
 		find: 'picked.party.kind === "agent" && picked.party.session !== home ?',
 		replace: "false ?",
-		tests: [`${T}/test/share-names.test.ts`],
+		tests: [`${T}/test/share-adding.test.ts`],
 		fails: "data-things-add-agent-private",
 	},
 	{
@@ -2013,7 +2013,7 @@ const SHARE: readonly Mutation[] = [
 		file: `${T}/invite-dialog.tsx`,
 		find: "const listed = useManagedThings(workspace);",
 		replace: "const listed = useThings(workspace);",
-		tests: [`${T}/test/share-names.test.ts`],
+		tests: [`${T}/test/share-adding.test.ts`],
 		fails: 'includes("Kit")',
 	},
 	{

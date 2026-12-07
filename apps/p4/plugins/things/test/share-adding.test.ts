@@ -1,0 +1,81 @@
+// Adding to Share (ERNDL-1503 step 3, review rounds 1 and 2: roles-1503 S2, Astra items 26 and 29), in a browser at
+// both widths: adding a session's agents outside their session (a thing's row: outside the thing's home, where the
+// World judges it) says the session goes Private; a thing shared without being let in on is its own Invite's target,
+// by name. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
+import { partyKey } from "../contract.ts";
+import { pageWorld } from "./page-world.ts";
+import { holder, press } from "./share-page.ts";
+
+for (const [form, viewport] of [
+	["desktop", DESKTOP],
+	["phone", PHONE],
+] as const) {
+	describe(`adding to Share (${form})`, { skip: BROWSER_SKIP }, () => {
+		it("says, adding a session's agents outside their session, that the session goes Private (roles-1503 S2)", async () => {
+			const w = await pageWorld({ as: "admin", viewport });
+			try {
+				const chat = await w.workspace("Chat", w.team, ids.kind("p4.sessions.session"));
+				await w.probe("share");
+				await holder(w);
+				await press(w, "[data-things-add-people]");
+				await w.page.browser.settled("[data-sheet-frame]");
+				await press(w, `[data-things-add-among="agents"]`);
+				await press(w, `[data-things-pick="${partyKey({ kind: "agent", session: ids.session(chat) })}"]`);
+				await w.page.browser.wait(
+					`document.querySelector("[data-things-add-agent-private]")?.textContent.startsWith("Chat becomes Private")`,
+				);
+				assert.deepEqual(w.page.browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		// Astra, step 3 round 2 (item 26): the World judges a thing's row where the thing lives.
+		it("warns, adding a session's agents to a thing from above opened in that session, that it goes Private", async () => {
+			const w = await pageWorld({ as: "admin", viewport });
+			try {
+				const plan = await w.thing("Plan");
+				const chat = await w.workspace("Chat", w.team, ids.kind("p4.sessions.session"));
+				await w.probe("share-thing", { w: chat, t: plan });
+				await holder(w);
+				await press(w, "[data-things-add-people]");
+				await w.page.browser.settled("[data-sheet-frame]");
+				await press(w, `[data-things-add-among="agents"]`);
+				await press(w, `[data-things-pick="${partyKey({ kind: "agent", session: ids.session(chat) })}"]`);
+				await w.shows("[data-things-add-agent-private]");
+				assert.deepEqual(w.page.browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		// Astra, step 3 round 2 (item 29): a thing shared without being let in on is its own Invite's target, named.
+		it("offers a Share-only thing as the target of its own Invite, by name", async () => {
+			const w = await pageWorld({
+				as: "owner",
+				viewport,
+				plugins: ["test/plugins/things-probe", "test/plugins/agent-kit"],
+			});
+			try {
+				const kit = await w.thing("Kit", { workspace: w.pi, kind: ids.kind("p4-test-agent-kit.kit") });
+				await w.probe("share-thing", { t: kit });
+				await w.shows("[data-things-share-ready] [data-things-add-people]");
+				await w.shows("[data-things-share-ready] [data-things-links]");
+				await press(w, "[data-things-invite-open]");
+				await w.page.browser.settled("[data-sheet-frame]");
+				await w.page.browser.wait(
+					`document.querySelector("[data-things-invite-target]")?.textContent.includes("Kit") === true`,
+				);
+				await press(w, "[data-things-invite-target]");
+				await w.shows(`[data-things-invite-target-item="${kit}"]`);
+				assert.deepEqual(w.page.browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	});
+}
