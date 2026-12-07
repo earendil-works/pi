@@ -1,16 +1,24 @@
 // The coding tools' page side (`switches.tsx`) in a browser on the real store, at the phone's and the desktop's widths
 // (every page person and colour scheme: `web-matrix.test.ts`). The Settings part: a switch flipped by an Editor of Pi
-// switches the tool at once; shown read-only (`readOnly`, a level's screen showing a thing from above) even the owner
-// can't switch. The make form (Override here at Team, of Pi's with bash off): it starts from Pi's switches, bash off,
-// the rest on; write switched off too, Make: the thing made has both off, also when the place went quiet while the
-// sheet was open (the form keeps what it read); all on when the source can't be read from the start; made from "+ New"'s
-// list, starting from Pi's (bash off), write switched off in its form. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// switches the tool at once, and only its tool (another person's flip of another switch meanwhile stays); shown
+// read-only (`readOnly`, a level's screen showing a thing from above) even the owner can't switch. The make form
+// (Override here at Team, of Pi's with bash off): it starts from Pi's switches, bash off, the rest on; write switched
+// off too, Make: the thing made has both off, also when the place went quiet while the sheet was open (the form keeps
+// what it read); all on when the source can't be read from the start; made from "+ New"'s list, starting from Pi's
+// (bash off), write switched off in its form. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
-import { pageWorld, recordAttribute } from "../../things/test/page-world.ts";
+import {
+	gatedFrames,
+	gateFrames,
+	pageWorld,
+	recordAttribute,
+	recordFrames,
+	releaseFrames,
+} from "../../things/test/page-world.ts";
 import { CodingToolsKind } from "../contract.ts";
 import { CodingToolsStore } from "../server.ts";
 import { seeded, stored, switchesShown } from "./tools-page.ts";
@@ -36,6 +44,34 @@ describe("the coding tools' page side", { skip: BROWSER_SKIP }, () => {
 				// The switch shows the stored value.
 				await w.shows('[data-tools-switch="bash"][data-unchecked]:not([data-disabled])');
 				assert.deepEqual(w.page.browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it(`a flip keeps another person's flip of another switch made meanwhile (${look})`, async () => {
+			const w = await pageWorld({ viewport });
+			try {
+				const tools = await seeded(w);
+				await w.role(w.party, "editor", { workspace: w.pi });
+				await recordFrames(w.page);
+				await w.probe("settings-thing", { w: w.pi, t: tools });
+				await switchesShown(w, true);
+				// The page's flip of bash is out, held back; meanwhile another person switches write off.
+				await gateFrames(w.page, "");
+				try {
+					await w.page.browser.click('[data-tools-switch="bash"]');
+					await gatedFrames(w.page);
+					const store = await w.page.server.host.get(CodingToolsStore, {}, context);
+					await store.switchTool({ codingTools: tools, tool: "write", on: false }, context);
+				} finally {
+					await releaseFrames(w.page);
+				}
+				// Bash shows off once the page's flip committed, after the other person's.
+				await w.shows('[data-tools-switch="bash"][data-unchecked]');
+				assert.deepEqual(await stored(w, tools), ["write", "bash"], "both flips kept");
+				await w.shows('[data-tools-switch="write"][data-unchecked]');
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {
 				await w.close();

@@ -181,10 +181,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a switch flipped in Settings switches its tool",
 		file: `${T}/switches.tsx`,
-		find: "edit.setDisabled(switched(off, tool, on), ctx)",
-		replace: "edit.setDisabled([...off], ctx)",
+		find: "edit.switchTool({ tool, on }, ctx)",
+		replace: "edit.switchTool({ tool, on: !on }, ctx)",
 		tests: WEB,
 		fails: "bash switched off by its switch alone",
+	},
+	{
+		rule: "ERNDL-1547: a Settings switch flips only its own tool: another person's flip of another one meanwhile stays",
+		file: `${T}/switches.tsx`,
+		find: "edit.switchTool({ tool, on }, ctx)",
+		replace: "edit.setDisabled(switched(off, tool, on), ctx)",
+		tests: WEB,
+		fails: "both flips kept",
 	},
 	{
 		rule: "the make step hands on the switches it was given",

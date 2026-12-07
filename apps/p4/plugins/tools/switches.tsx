@@ -1,8 +1,8 @@
 // The coding tools' switches (target §3, §18, §20 "Override here"): one switch per tool the kind knows
 // (`CODING_TOOLS`), on unless switched off. The kind's Settings part (`CodingToolsSettings`: shown to a Read holder; a
-// switch flipped by an Edit holder switches the tool at once, as every switch in Settings does, unless shown
-// read-only, as a thing from above is; the kind has no view, so opening one shows its Settings face with it) and its
-// make form (`CodingToolsMake`: the sheet's name, then the switches starting from the thing it overrides, Override
+// switch flipped by an Edit holder switches its tool at once, as every switch in Settings does, and only its tool
+// (`switchTool`: another person's flip meanwhile stays), unless shown read-only, as a thing from above is; the kind has
+// no view, so opening one shows its Settings face with it) and its make form (`CodingToolsMake`: the sheet's name, then the switches starting from the thing it overrides, Override
 // here, else all on; its submit hands them on). One column, desktop and phone alike.
 
 import { Button, SelectionControlAndLabel, Stack, Switch, Text } from "@earendil-works/elanor-react";
@@ -107,11 +107,12 @@ export function CodingToolsSettings({ ref, readOnly }: ThingSettingsProps<typeof
 		<Stack aria-busy={action.pending} data-tools-settings gap="xSmall">
 			<ToolSwitches
 				off={off}
-				// One switch at a time: the next flip waits for this one's answer, so it starts from the stored value.
+				// One flip at a time on this page; each flips only its own tool in the store's commit (`switchTool`), so
+				// two people flipping different switches at once both hold.
 				onSwitch={
 					edit === undefined || action.pending
 						? undefined
-						: (tool, on) => action.run((ctx) => edit.setDisabled(switched(off, tool, on), ctx))
+						: (tool, on) => action.run((ctx) => edit.switchTool({ tool, on }, ctx))
 				}
 			/>
 			{action.error === undefined ? null : <Text role="alert">{action.error}</Text>}

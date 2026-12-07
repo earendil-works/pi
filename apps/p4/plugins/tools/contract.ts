@@ -1,8 +1,9 @@
 // The coding tools kind (`p4.tools.coding`, target §3, §6, §18): the agent's read, write, edit and bash on the
 // machine its conversation works on. Which of them are on is the thing's state (`disabled`: the tools switched off; a
-// tool absent is on): a switch is no tick (target §3). Edit sets them whole (`setDisabled`, the page's switches) or
-// flips one (`switchTool`, the agents' tool) in the store's commit. The kind knows its tools by name (`CODING_TOOLS`, Durable's,
-// pinned by a test), and `disabled` holds only those. Read (for all, Viewer) shows the switches; Use (the agents',
+// tool absent is on): a switch is no tick (target §3). Edit sets them whole (`setDisabled`) or flips one in the
+// store's commit (`switchTool`: the Settings switches and the agents' tool), so flips at once by several people or
+// calls all hold. The kind knows its tools by name (`CODING_TOOLS`, Durable's, pinned by a test), and `disabled` holds
+// only those. Read (for all, Viewer) shows the switches; Use (the agents',
 // Viewer) puts the tools switched on in their hands; Edit switches them: a person's at Editor, the agents' only at
 // Admin (it changes what agents may do: a setup agent switches them, a session's own agents, Editor of their session,
 // don't). The plugin seeds one in Pi, so every session has them unless a quiet place hides them or a nearer one, made
