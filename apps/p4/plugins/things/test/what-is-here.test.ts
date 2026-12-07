@@ -448,7 +448,7 @@ describe("What is here's parts under the round-1 review's traces", { skip: BROWS
 				control.scrollIntoView({ block: "center" });
 				const r = control.getBoundingClientRect();
 				const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
-				// The control, or the area around it that is its (a switch's span reaching past it).
+				// The control, or the area around it that is its (a switch's own ::after reaching past it).
 				const area = control.closest("[data-narrow]") ?? control;
 				// Points past the viewport's edge (a switch at a phone's right edge) are no tap anyone makes.
 				const inside = ([dx, dy]) => x + dx < innerWidth && x + dx >= 0 && y + dy < innerHeight && y + dy >= 0;
