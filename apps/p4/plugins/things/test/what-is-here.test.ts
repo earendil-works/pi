@@ -8,8 +8,8 @@
 // above), their Settings part held only while its disclosure is open and read-only, Override here starting from them, Use the one above again confirming what applies after; a quiet place's
 // none applying, Make one here, Show bringing Pi's back; a Participant reading only; a fixed one here without Use the
 // one above again; a one-per-place kind's "<Kind> here" (Add one here, the one here, the ones above read-only); Here's
-// disclosure holding a thing's part only while open, its Remove deleting. Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// disclosure holding a thing's part only while open, its Remove deleting (its Move: `what-is-here-move.test.ts`).
+// Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

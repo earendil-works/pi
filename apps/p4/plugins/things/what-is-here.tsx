@@ -3,8 +3,9 @@
 // nearest last; nothing drawn until the kinds that split it are in), narrowed to a kind or interface when asked (its
 // "+ New" too):
 // - Here: the things living here but those of `override` and one-per-place kinds, by name; each row opens its view
-//   (a bare row its Settings face, `ThingRow`), and its disclosure shows its Rename (with Rename), Remove (with Move,
-//   not on a fixed thing; a confirm: removing deletes) and its kind's Settings part, held only while open; "+ New".
+//   (a bare row its Settings face, `ThingRow`), and its disclosure shows its Rename (with Rename), Move (with Move, on a
+//   thing the reader is let in on and not fixed: `MoveDialog`), Remove (with Move, not on a fixed thing; a confirm:
+//   removing deletes) and its kind's Settings part, held only while open; "+ New".
 // - Applies here: one entry per `override` kind with a thing reaching the place or offered by `makes` here
 //   (`overrideStateOf`, the rule set the coding app's sheet and "+ New" share): the one in effect, one the reader is let
 //   in on (here: editable; from above: read-only; its part on demand) with Override here (the kind's make form starting
@@ -46,6 +47,7 @@ import {
 	ExpandMoreIcon,
 	FromLabel,
 	type ListKind,
+	MoveDialog,
 	NewButton,
 	SheetFrame,
 	ThingPart,
@@ -289,10 +291,14 @@ function DiscloseButton({
 	);
 }
 
-/** A thing here's details: Rename (with Rename), Remove (with Move, not fixed: a confirm), its kind's Settings part. */
+/**
+ * A thing here's details: Rename (with Rename), its kind's Settings part, Move (with Move, let in, not fixed:
+ * `MoveDialog`; a bare row is never moved) and Remove (with Move, not fixed: a confirm).
+ */
 function ThingDetails({ place, row }: { readonly place: Place; readonly row: ManagedRow }) {
 	const { t } = useMessages(page);
 	const [removing, setRemoving] = useState(false);
+	const [moving, setMoving] = useState(false);
 	const name = place.nameOf(row);
 	return (
 		<Stack gap="small">
@@ -300,6 +306,28 @@ function ThingDetails({ place, row }: { readonly place: Place; readonly row: Man
 				<RenameField name={row.name} onRename={(next, ctx) => place.rename(row, next, ctx)} />
 			) : null}
 			{row.letIn ? <ThingPart part="Settings" thing={row.thing} workspace={place.workspace} /> : null}
+			{place.may.move && !row.fixed && row.letIn ? (
+				<div>
+					<Button
+						className={styles.wide}
+						data-narrow={place.narrow ? "" : undefined}
+						data-things-move-open={row.thing}
+						hierarchy="secondary"
+						onClick={() => setMoving(true)}
+					>
+						{t("move")}
+					</Button>
+				</div>
+			) : null}
+			{moving ? (
+				<MoveDialog
+					from={place.workspace}
+					moving="thing"
+					name={name}
+					onClose={() => setMoving(false)}
+					thing={row.thing}
+				/>
+			) : null}
 			{place.may.move && !row.fixed ? (
 				<div>
 					<Button

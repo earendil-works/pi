@@ -1530,6 +1530,14 @@ const MAKING_4A: readonly Mutation[] = [
 		tests: [`${T}/test/what-is-here.test.ts`],
 	},
 	{
+		rule: "Here's Move moves a thing living here through MoveDialog",
+		file: `${T}/what-is-here.tsx`,
+		find: 'data-things-move-open={row.thing}\n\t\t\t\t\t\thierarchy="secondary"\n\t\t\t\t\t\tonClick={() => setMoving(true)}',
+		replace:
+			'data-things-move-open={row.thing}\n\t\t\t\t\t\thierarchy="secondary"\n\t\t\t\t\t\tonClick={() => setMoving(false)}',
+		tests: [`${T}/test/what-is-here-move.test.ts`],
+	},
+	{
 		rule: "4a What is here waits for the kinds before splitting its listing",
 		file: `${T}/what-is-here.tsx`,
 		find: 'return rows === undefined ? LOADING : { kind: "ready", rows };',
