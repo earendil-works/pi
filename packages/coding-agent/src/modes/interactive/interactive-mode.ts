@@ -666,7 +666,11 @@ export class InteractiveMode {
 	// Track pending bash components (shown in pending area, moved to chat on submit)
 	private pendingBashComponents: BashExecutionComponent[] = [];
 
-	// Auto-compaction state
+	// Active reload blocker during /reload: present while session_start runs, determines
+	// extension dialog close fallback target.
+	private reloadBox: Container | undefined;
+
+// Auto-compaction state
 	private autoCompactionEscapeHandler?: () => void;
 
 	// Auto-retry state
@@ -2957,7 +2961,7 @@ export class InteractiveMode {
 
 	private showTopExtensionDialog(): void {
 		const top = this.extensionDialogs.at(-1);
-		const component = top?.component ?? (this.reloadInProgress ? this.reloadBox : this.editor);
+		const component = top?.component ?? (this.reloadBox ?? this.editor);
 		this.editorContainer.clear();
 		this.editorContainer.addChild(component);
 		this.ui.setFocus(component);
@@ -6871,10 +6875,11 @@ export class InteractiveMode {
 					? "Reloaded keybindings, extensions, skills, prompts, themes, and context files; saved project trust"
 					: "Reloaded keybindings, extensions, skills, prompts, themes, and context files",
 			);
-			this.reloadInProgress = false;
+			this.reloadBox = undefined;
 			dismissReloadBox(this.editor as Component);
 			reloadBoxDismissed = true;
 		} catch (error) {
+			this.reloadBox = undefined;
 			if (!reloadBoxDismissed) {
 				dismissReloadBox(previousEditor as Component);
 			}
