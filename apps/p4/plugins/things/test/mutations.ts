@@ -1467,20 +1467,6 @@ const MAKING_4A: readonly Mutation[] = [
 		tests: [`${T}/test/making-rules.test.ts`],
 	},
 	{
-		rule: "4a DefaultsMake starts from the thing it overrides",
-		file: "plugins/sessions/defaults-form.tsx",
-		find: "return overrides === undefined ? <FromNearest {...props} /> : <FromThing {...props} thing={overrides} />;",
-		replace: "return <FromNearest {...props} />;",
-		tests: ["plugins/sessions/test/defaults-form.test.ts"],
-	},
-	{
-		rule: "4a DefaultsMake starts from the empty ones where it can't read what it overrides",
-		file: "plugins/sessions/defaults-form.tsx",
-		find: "else if (start === undefined && unreadable) setStart(NEW_DEFAULTS);",
-		replace: "",
-		tests: ["plugins/sessions/test/defaults-form.test.ts"],
-	},
-	{
 		rule: "4a + New's pick starts from the one its offer overrides (the one in effect above)",
 		file: `${T}/add-thing.tsx`,
 		find: "overrides={start?.overrides ?? chosen.overrides}",
@@ -1493,20 +1479,6 @@ const MAKING_4A: readonly Mutation[] = [
 		find: "\tconst [adding, setAdding] = useState<Adding | undefined>(undefined);\n",
 		replace:
 			"\tconst [adding, setAdding] = useState<Adding | undefined>(undefined);\n\tif (makes === undefined || makes.length === 0) return null;\n",
-		tests: [`${T}/test/make-sheet.test.ts`],
-	},
-	{
-		rule: "4a DefaultsMake keeps what it read of the one it overrides once it can't read it any more",
-		file: "plugins/sessions/defaults-form.tsx",
-		find: "<MakeForm {...props} source={held.kind} value={start} />",
-		replace: "<MakeForm {...props} source={held.kind} value={unreadable ? NEW_DEFAULTS : start} />",
-		tests: ["plugins/sessions/test/defaults-form.test.ts"],
-	},
-	{
-		rule: "4a DefaultsMake keeps its first start from the nearest defaults while new nearest ones come",
-		file: "plugins/sessions/defaults-form.tsx",
-		find: "return start === undefined ? null : <MakeForm {...props} value={start} />;",
-		replace: "return known ? <MakeForm {...props} value={defaults ?? NEW_DEFAULTS} /> : null;",
 		tests: [`${T}/test/make-sheet.test.ts`],
 	},
 	{

@@ -541,6 +541,34 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "const held = blocked;",
 		tests: MAKE_FORMS,
 	},
+	{
+		rule: "DefaultsMake starts from the thing it overrides",
+		file: `${S}/defaults-form.tsx`,
+		find: "return overrides === undefined ? <FromNearest {...props} /> : <FromThing {...props} thing={overrides} />;",
+		replace: "return <FromNearest {...props} />;",
+		tests: [`${S}/test/defaults-form.test.ts`],
+	},
+	{
+		rule: "DefaultsMake starts from the empty ones where it can't read what it overrides",
+		file: `${S}/defaults-form.tsx`,
+		find: "else if (start === undefined && unreadable) setStart(NEW_DEFAULTS);",
+		replace: "",
+		tests: [`${S}/test/defaults-form.test.ts`],
+	},
+	{
+		rule: "DefaultsMake keeps what it read of the one it overrides once it can't read it any more",
+		file: `${S}/defaults-form.tsx`,
+		find: "<MakeForm {...props} source={held.kind} value={start} />",
+		replace: "<MakeForm {...props} source={held.kind} value={unreadable ? NEW_DEFAULTS : start} />",
+		tests: [`${S}/test/defaults-form.test.ts`],
+	},
+	{
+		rule: "DefaultsMake keeps its first start from the nearest defaults while new nearest ones come",
+		file: `${S}/defaults-form.tsx`,
+		find: "return start === undefined ? null : <MakeForm {...props} value={start} />;",
+		replace: "return known ? <MakeForm {...props} value={defaults ?? NEW_DEFAULTS} /> : null;",
+		tests: [`${THINGS}/test/make-sheet.test.ts`],
+	},
 ];
 
 await mutate(MUTATIONS);

@@ -44,6 +44,9 @@ import type { SessionDefaults, SessionDefaultsId } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { useNearestDefaults } from "./nearest-defaults.ts";
 
+/** How a make form's hold of the thing it overrides stands (`useThing`'s answer), for a page test. */
+type Source = "loading" | "ready" | "denied";
+
 /** What a defaults thing starts with where none is above: no model, a folder of its own, shared, its kind's view. */
 const NEW_DEFAULTS: SessionDefaults = { model: null, location: null, shared: true, opensWith: null };
 
@@ -103,7 +106,7 @@ function MakeForm({
 	source,
 }: MakeProps<{ readonly defaults: SessionDefaults }> & {
 	readonly value: SessionDefaults;
-	readonly source?: string;
+	readonly source?: Source;
 }) {
 	return (
 		<DefaultsForm
@@ -200,7 +203,7 @@ function DefaultsForm({
 	readonly done: string | undefined;
 	readonly onDone: (defaults: SessionDefaults, saved: () => void) => void;
 	/** A make form's: how the hold of the thing it overrides stands (`data-sessions-defaults-source`, for a page test). */
-	readonly source?: string;
+	readonly source?: Source;
 }) {
 	const { t } = useMessages(messages);
 	const models = useNewSessionModels(workspace);
