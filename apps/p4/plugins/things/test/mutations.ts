@@ -2289,8 +2289,9 @@ const ROLE_PLACES: readonly Mutation[] = [
 		rule: "ERNDL-1547: RolePlaces patches a rename inside a root on the rows below it only",
 		file: `${T}/role-places.ts`,
 		find: "else if (line.pathText.startsWith(root.pathText)) below(workspace);",
+		// The scan the rename had before: every row of the root searched for the renamed step.
 		replace:
-			"else if (line.pathText.startsWith(root.pathText)) for (const id of this.#byRoot.get(root.workspace) ?? []) patch(id);",
+			"else if (line.pathText.startsWith(root.pathText)) for (const id of this.#byRoot.get(root.workspace) ?? []) if (this.#rows.get(id)!.path.some((step) => step.workspace === workspace)) patch(id);",
 		tests: [`${T}/test/role-places.test.ts`],
 	},
 	{

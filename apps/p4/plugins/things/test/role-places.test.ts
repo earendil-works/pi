@@ -70,7 +70,7 @@ async function places(t: TestContext, tree: readonly [string, string][], more = 
 			observer,
 		))!;
 		rows = attached.value;
-		return { rows: () => rows.map(shown), detach: attached.detach };
+		return { rows: () => rows.map(shown), raw: () => rows, detach: attached.detach };
 	}
 	async function fresh(under: string, asker: PathAsker = ADA) {
 		const view = await held(under, asker);
@@ -307,7 +307,18 @@ describe("RolePlaces, held", () => {
 		await role("pi", ADA, "viewer");
 		const view = await held("pi");
 		const before = count(ROLE_PLACES_PATHS);
+		// Counting rebuilt paths alone misses scanning all the other rows to choose which paths to patch.
+		const sibling = view.raw().find((row) => row.workspace === id("o0"))!;
+		const original = sibling.path;
+		let reads = 0;
+		Object.defineProperty(sibling, "path", {
+			get: () => {
+				reads++;
+				return original;
+			},
+		});
 		await write((tx) => tx.update(tables.workspaces, { workspace: id("x") }, { name: "X" }));
+		assert.equal(reads, 0, "an unrelated sibling's path was inspected");
 		// X's own row and X1's: two paths of two and three steps.
 		assert.equal(count(ROLE_PLACES_PATHS) - before, 5);
 		assert.ok(view.rows().includes("x1:viewer pi=pi/x=X/x1=x1"));
