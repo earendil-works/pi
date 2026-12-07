@@ -1,8 +1,8 @@
 // The things plugin's contract for worker facets (target §6): what a session's agent gets. Every harness part and every
 // kind's tool builder gets the session's own objects (`SessionObjects`: its `Workspace` and its agent thing, held as
 // the session's worker). Shaping kinds (coding tools, machines, model providers) give a part over the things the agent
-// holds (`thingHarness`, `thing-harness.ts`): called with every held thing of its kind (`HeldThing`), it answers what it
-// gives (`HarnessPart`): tools (`HarnessTool`, made with `defineTool`), prompt sections, Durable hooks, tasks, a
+// holds (`thingHarness`, `thing-harness.ts`): called with every held thing of its kind (`HeldThing`), it answers what
+// it gives (`HarnessPart`): tools (`HarnessTool`, made with `defineTool`), prompt sections, Durable hooks, tasks, a
 // one-time effect, how it follows live state, an execution environment, model providers, and when it is complete.
 // Acting kinds (notes, sessions) give tools and the hooks guarding them with `thingTools` / `workspaceTools`
 // (`thing-tools.ts`), never held: their tools open a thing for one call. Types and `defineTool` only beside the
@@ -143,7 +143,10 @@ export type HarnessTool<P extends object = object, D extends JsonValue = JsonVal
 	| CodeModeTool<P, D, C>
 	| DirectTool<P, D, C>;
 
-/** Durable's `defineTool`, typed: a declaration with `direct: true` is a `DirectTool` (`args` inferred from `parameters`). */
+/**
+ * Durable's `defineTool`, typed: a declaration with `direct: true` is a `DirectTool` (`args` inferred from
+ * `parameters`).
+ */
 export function defineTool<P extends object, D extends JsonValue = JsonValue, C extends JsonValue = JsonValue>(
 	tool: DirectTool<P, D, C>,
 ): DirectTool<P, D, C>;
@@ -155,7 +158,9 @@ export function defineTool(tool: HarnessTool): HarnessTool {
 	return tool;
 }
 
-/** A tool's answer of `value`: its text (the JSON, what the model reads) and its structured output (what scripts get). */
+/**
+ * A tool's answer of `value`: its text (the JSON, what the model reads) and its structured output (what scripts get).
+ */
 export function answered<T extends JsonValue>(
 	value: T,
 ): { output: { type: "text"; text: string }[]; structuredOutput: T } {

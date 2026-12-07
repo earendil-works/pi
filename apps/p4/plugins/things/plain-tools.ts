@@ -11,7 +11,7 @@ import { Plain, Workspace } from "./workspace.ts";
 /** Gives the session's agents Plain's tools (`self`: the things plugin's worker facet's). */
 export function plainTools(self: FacetSelf): void {
 	workspaceTools(self, Plain, {
-		description: "Workspaces: places that hold things and other workspaces.",
+		description: "Plain workspaces: make one below a place you have a role in, to hold things and workspaces.",
 		tools: ({ here }) => [make(here)],
 	});
 }

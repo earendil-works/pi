@@ -2415,15 +2415,30 @@ const AGENT_TOOLS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: workspaces filters by the workspace kind its kind names",
 		file: `${T}/agent-tools.ts`,
-		find: 'const kinds = kind === undefined ? "" : kindNamed(kind, "workspace kind", (name) => name in known!);',
+		find: 'const kinds = kind === undefined ? "" : await workspaceKindNamed(kind, ctx);',
 		replace: 'const kinds = "";',
 		tests: [`${T}/test/agent-tools.test.ts`],
 	},
 	{
 		rule: "ERNDL-1547: workspaces reads the kinds view only for a kind to check",
 		file: `${T}/agent-tools.ts`,
-		find: "const known = kind === undefined ? undefined : (await ctx.get(ThingKindsView, {})).workspaceKinds.value;",
-		replace: "const known = (await ctx.get(ThingKindsView, {})).workspaceKinds.value;",
+		find: 'const kinds = kind === undefined ? "" : await workspaceKindNamed(kind, ctx);',
+		replace:
+			'await ctx.get(ThingKindsView, {});\n\tconst kinds = kind === undefined ? "" : await workspaceKindNamed(kind, ctx);',
+		tests: [`${T}/test/agent-tools.test.ts`],
+	},
+	{
+		rule: "ERNDL-1547: things takes its list's snapshot once per call",
+		file: `${T}/agent-tools.ts`,
+		find: "\tconst rows = await readOnce(list.list, ctx);\n",
+		replace: "\tawait readOnce(list.list, ctx);\n\tconst rows = await readOnce(list.list, ctx);\n",
+		tests: [`${T}/test/agent-tools.test.ts`],
+	},
+	{
+		rule: "ERNDL-1547: things' description says what the override marks, hidden and home mean",
+		file: `${T}/agent-tools.ts`,
+		find: '"with it there. For a kind where only the nearest applies (session defaults, coding tools), `inEffect` " +\n\t\t\t"says whether a row applies there and `overrides` names the one it replaces; a `hidden` row is hidden " +\n\t\t\t"there (you see it because you may show it). ',
+		replace: '"with it there. ',
 		tests: [`${T}/test/agent-tools.test.ts`],
 	},
 	{

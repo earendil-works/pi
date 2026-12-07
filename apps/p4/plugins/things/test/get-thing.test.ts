@@ -98,7 +98,7 @@ async function refusal(session: WorkspaceId, Kind: typeof Board | typeof Login, 
 }
 
 describe("getThing", () => {
-	it("opens a thing in the session with one get, one from above by rule (c) with one, a sibling's with three", async () => {
+	it("opens a thing in the session with one get, from above (rule (c)) with one, a sibling's with three", async () => {
 		const project = await plain(pi, "Project");
 		const s1 = await plain(project, "S1");
 		const s2 = await plain(project, "S2");
@@ -125,7 +125,7 @@ describe("getThing", () => {
 		});
 	});
 
-	it("refuses alike: gone, another kind, no role, hidden in the session, a None row on it; naming no place", async () => {
+	it("refuses alike: gone, another kind, no role, hidden in the session, a None row on it; no place", async () => {
 		const project = await plain(pi, "Project");
 		const s1 = await plain(project, "S1");
 		const other = await plain(pi, "Other");
@@ -197,7 +197,7 @@ describe("getThing", () => {
 		);
 	});
 
-	it("throws `catchingUp`, a broken binding, a deadline and a cancellation at each step as they came, with no further get", async () => {
+	it("throws `catchingUp`, broken, deadline and cancellation at each step as they came, no further get", async () => {
 		const notGiven = forbidden("things: nothing given here", { message: messages.message("notGiven") });
 		const catchingUp = forbidden("things: the kind's grants are being read again", {
 			message: messages.message("catchingUp"),
@@ -227,7 +227,7 @@ describe("getThing", () => {
 			}
 	});
 
-	it("opens a thing with a tick granted typed with what it gives (`getThingWith`), else refuses with what the agents may do", async () => {
+	it("opens a thing with a tick granted (`getThingWith`), else refuses with what the agents may do", async () => {
 		const project = await plain(pi, "Project");
 		const s1 = await plain(project, "S1");
 		await give(s1, agentsOf(s1), "editor");

@@ -2,8 +2,9 @@
 // (`CODING_TOOLS`), on unless switched off. The kind's Settings part (`CodingToolsSettings`: shown to a Read holder; a
 // switch flipped by an Edit holder switches its tool at once, as every switch in Settings does, and only its tool
 // (`switchTool`: another person's flip meanwhile stays), unless shown read-only, as a thing from above is; the kind has
-// no view, so opening one shows its Settings face with it) and its make form (`CodingToolsMake`: the sheet's name, then the switches starting from the thing it overrides, Override
-// here, else all on; its submit hands them on). One column, desktop and phone alike.
+// no view, so opening one shows its Settings face with it) and its make form (`CodingToolsMake`: the sheet's name, then
+// the switches starting from the thing it overrides, Override here, else all on; its submit hands them on). One column,
+// desktop and phone alike.
 
 import { Button, SelectionControlAndLabel, Stack, Switch, Text } from "@earendil-works/elanor-react";
 import { type CodingToolsId, type ThingId, withTicks } from "@earendil-works/p4/v1";

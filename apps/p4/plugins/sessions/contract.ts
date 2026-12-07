@@ -286,9 +286,9 @@ export const DefaultsFields = {
 /**
  * Session defaults (target §20, "Session defaults"): the nearest at or above a workspace gives what a new session made
  * there starts with. Read sees them (people and agents); Edit includes Read and sets them, whole (`set`, the page's
- * form) or only the fields given (`setFields`, the agents' tool): a person's at Editor, the agents' only at Admin (a setup agent configures them, a session's own agents, Editor of their session, don't: they
- * change what agents do). A Pi has its one "Defaults" thing; more are made in workspaces below (Override here), by the
- * same rungs.
+ * form) or only the fields given (`setFields`, the agents' tool): a person's at Editor, the agents' only at Admin (a
+ * setup agent configures them, a session's own agents, Editor of their session, don't: they change what agents do). A
+ * Pi has its one "Defaults" thing; more are made in workspaces below (Override here), by the same rungs.
  */
 export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
 	version: 1,

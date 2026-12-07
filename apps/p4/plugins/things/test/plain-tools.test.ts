@@ -90,7 +90,9 @@ describe("Plain's make", () => {
 			[
 				{ error: `Error: ${none} is no place you have a role in (p4__things__workspace__workspaces lists them)` },
 				{
-					error: `Error: you may not make p4__things__plain in ${h.workspace}: ${h.workspace} is a session, which holds no workspaces`,
+					error:
+						`Error: you may not make p4__things__plain in ${h.workspace}: ${h.workspace} is a session, which ` +
+						`holds no workspaces`,
 				},
 			],
 		);

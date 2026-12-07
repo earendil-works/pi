@@ -28,9 +28,12 @@ import {
 	type Presence,
 	type Reference,
 	RolePlaces,
+	SessionDefaultsKind,
+	sessionOf,
 	type ThingId,
 	type ThingListRow,
 	ThingsList,
+	type Watchable,
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
@@ -50,6 +53,7 @@ import {
 	HarnessPlugins,
 	withChordHost,
 } from "@earendil-works/p4/v1/worker";
+import { FIRST_DEFAULTS } from "../../sessions/contract.ts";
 import { byPath, marked, whereText } from "../agent-tools.ts";
 import { ThingsStore } from "../contract.server.ts";
 import type { RolePlaceRow } from "../lists.ts";
@@ -87,7 +91,7 @@ const marks = (rows: readonly ThingListRow[]) =>
 	).map((r) => `${r.thing}:${r.inEffect ?? "-"}>${r.overrides ?? ""}${r.hidden ? " hidden" : ""}`);
 
 describe("things' rows", () => {
-	it("mark the nearest shown override thing in effect over the one before it; the others not, hidden ones never", () => {
+	it("mark the nearest shown override thing in effect over the one before it; others not, hidden never", () => {
 		const D = "p4.sessions.defaults";
 		assert.deepEqual(
 			marks([row("pi", D, "pi"), row("note", "p4.notes.notes", "w1"), row("ws", D, "w1"), row("s1", D, null)]),
@@ -208,6 +212,9 @@ describe("the extension in a session", () => {
 
 	const by = () => ({ kind: "person", person: owner.person }) as const;
 
+	/** The session's agents as a party. */
+	const agents = () => ({ kind: "agent", session: sessionOf(h.workspace) }) as const;
+
 	/** Runs `code` as a script of the agents' next turn; answers its result's text and whether it is an error. */
 	async function script(code: string): Promise<{ readonly isError: boolean; readonly text: string }> {
 		h.respond([
@@ -242,22 +249,29 @@ describe("the extension in a session", () => {
 			context,
 		);
 
+	/** The extension's tool `verb` as the session's worker has it. */
+	async function extensionTool(verb: string) {
+		const extension = (await h.host.registry(HarnessPlugins, context)).value.get(thingsPlugin.id("agent"))!.value;
+		return extension.tools!.find(({ name }) => name === agentTool(Workspace.name, verb))!;
+	}
+
 	/**
-	 * The extension's tool `verb` run on the session's worker as a call of the agents', each `get` of its call scope seen
-	 * by `seen` first: what it answers (not `undefined`) stands in for the get's answer.
+	 * The extension's tool `verb` run on the session's worker as a call of the agents', each `get` of its call scope
+	 * seen by `seen` first: what it answers (not `undefined`) stands in for the get's answer; else the reference got,
+	 * passed through `got` (a counting stand-in, say).
 	 */
 	async function runTool(
 		verb: string,
 		args: object,
 		seen: (Type: Contract) => unknown | Promise<unknown>,
+		got: (Type: Contract, ref: object) => object = (_Type, ref) => ref,
 	): Promise<unknown> {
-		const extension = (await h.host.registry(HarnessPlugins, context)).value.get(thingsPlugin.id("agent"))!.value;
-		const tool = extension.tools!.find(({ name }) => name === agentTool(Workspace.name, verb))!;
+		const tool = await extensionTool(verb);
 		const host = {
 			root: <T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>, scope: Context) =>
 				h.host.root((ctx) => {
 					const get = async (Type: Contract, params: object) =>
-						(await seen(Type)) ?? ctx.get(Type as never, params as never);
+						(await seen(Type)) ?? got(Type, await ctx.get(Type as never, params as never));
 					// The call scope as it is, its `get` seen first.
 					return fn(new Proxy(ctx, { get: (target, key) => (key === "get" ? get : Reflect.get(target, key)) }));
 				}, scope),
@@ -297,7 +311,7 @@ describe("the extension in a session", () => {
 		assert.ok(rows[0].may.includes("read") && rows[0].may.includes("write"), JSON.stringify(rows[0].may));
 	});
 
-	it("refuses a kind that names none with its fix, and a place without a role alike whether it exists or not", async () => {
+	it("refuses a kind naming none with its fix, and a place without a role alike, existing or not", async () => {
 		const other = await t.host.root(
 			async (ctx) =>
 				(
@@ -354,6 +368,99 @@ describe("the extension in a session", () => {
 		);
 	});
 
+	it("says in its description what a row's home, may and marks mean (schemas carry no field text)", async () => {
+		const { description } = await extensionTool("things");
+		assert.deepEqual(
+			["`home`", "`may`", "`inEffect`", "`overrides`", "`hidden`"].filter((field) => !description.includes(field)),
+			[],
+		);
+	});
+
+	it("show a setup agent, Admin of a place, it and every place below, and its things with Admin's ticks", async () => {
+		// P › Q, the agents Admin of P; P has session defaults of its own over Pi's.
+		const p = await plainBelow(pi, "Setup's place");
+		const q = await plainBelow(p, "Below it");
+		await store.setRole({ workspace: p, party: agents(), role: "admin", source: by(), by: by() }, context);
+		const own = await t.host.root(
+			async (ctx) =>
+				(
+					await makeThing(
+						await ctx.get(Things, {}),
+						SessionDefaultsKind,
+						{ workspace: p, name: "P's", input: { defaults: FIRST_DEFAULTS }, by: by() },
+						ctx,
+					)
+				).thing,
+			context,
+		);
+		try {
+			const places = parsed(await script("return await tools.p4__things__workspace__workspaces({});")) as {
+				workspace: string;
+				role: string;
+			}[];
+			// P before Q (a parent before its children), both Admin; the session too.
+			assert.deepEqual(
+				places
+					.filter(({ workspace }) => workspace === p || workspace === q)
+					.map((row) => [row.workspace, row.role]),
+				[
+					[p, "admin"],
+					[q, "admin"],
+				],
+			);
+			assert.ok(places.some(({ workspace }) => workspace === h.workspace));
+			const rows = parsed(
+				await script(
+					`return await tools.p4__things__workspace__things({ workspace: "${p}", kind: "p4__sessions__defaults" ` +
+						`});`,
+				),
+			) as { thing: string; from: string; may: string[]; inEffect?: boolean; overrides?: string }[];
+			const [pis, mine] = rows;
+			assert.deepEqual(
+				[rows.length, pis!.from, pis!.inEffect, mine!.thing, mine!.from, mine!.inEffect, mine!.overrides],
+				[2, "above", false, own, "here", true, pis!.thing],
+			);
+			// Admin at P edits P's own; Pi's comes down to P at Participant at most (rule (c)): read only.
+			assert.deepEqual(
+				[mine!.may.includes("edit"), pis!.may.includes("edit"), pis!.may.includes("read")],
+				[true, false, true],
+			);
+		} finally {
+			await store.unsetRole({ workspace: p, party: agents() }, context);
+		}
+	});
+
+	it("takes each list's snapshot once per call: one watch, one look at its rows, one stop", async () => {
+		const reads: string[] = [];
+		/** `ref` with its `list` watched through a recorder of each watch, look at its value and stop. */
+		const counted = (Type: Contract, ref: object) => {
+			if (Type.name !== ThingsList.name && Type.name !== RolePlaces.name) return ref;
+			const list = (ref as { readonly list: Watchable<unknown> }).list;
+			const watching = {
+				watch: async (scope: Context) => {
+					reads.push(`${Type.name}: watch`);
+					const listed = await list.watch(scope);
+					return {
+						get value() {
+							reads.push(`${Type.name}: look`);
+							return listed.value;
+						},
+						stop: () => {
+							reads.push(`${Type.name}: stop`);
+							return listed.stop();
+						},
+					};
+				},
+			};
+			return new Proxy(ref, { get: (target, key) => (key === "list" ? watching : Reflect.get(target, key)) });
+		};
+		const none = () => undefined;
+		await runTool("things", {}, none, counted);
+		await runTool("workspaces", {}, none, counted);
+		const once = (Type: Contract) => ["watch", "look", "stop"].map((step) => `${Type.name}: ${step}`);
+		assert.deepEqual(reads, [...once(ThingsList), ...once(RolePlaces)]);
+	});
+
 	it("takes an interface's agent form for `kind`: every machine, This device among them", async () => {
 		const rows = parsed(
 			await script('return await tools.p4__things__workspace__things({ kind: "p4__environments__machine" });'),
@@ -390,7 +497,7 @@ describe("the extension in a session", () => {
 		);
 	});
 
-	it("fails with 'try again' when a place moves between the list and the path: never a home without its name", async () => {
+	it("fails with 'try again' when a place moves between the list and the path: never an unnamed home", async () => {
 		// The session below Before, where notebook Plan lives (it comes down to the session).
 		const { parent } = (await store.workspaces.one.page({ workspace: h.workspace }, 1, context)).items[0]!;
 		const before = await plainBelow(pi, "Before");

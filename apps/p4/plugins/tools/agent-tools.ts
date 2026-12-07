@@ -47,13 +47,16 @@ const APPLIES: Readonly<Record<GivenAnswer, Static<typeof Applies>>> = {
 	"not-given": "not-yet",
 };
 
+/** Where a workspace's id comes from, as the make's description says it. */
+const WORKSPACE_FROM = `\`workspace\` from ${agentTool(Workspace.name, "workspaces")}`;
+
 /** Where a coding tools thing's id comes from, as the tools' descriptions say it. */
 const CODING_TOOLS_FROM = `\`codingTools\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
 
 /** The coding tools kind's tools for the agents, as `thingTools` takes them. */
 export const AGENT_TOOLS: KindToolsDeclaration = {
 	description: "Coding tools: which of read, write, edit and bash the agents at and below their place get.",
-	tools: (objects) => [make(objects), read(), switchTool()],
+	tools: (objects) => [make(objects), read(), switchOne()],
 };
 
 /** Gives the session's agents the coding tools kind's tools (`self`: the tools plugin's object's). */
@@ -66,15 +69,15 @@ function make({ here, given }: SessionObjects) {
 	return defineTool({
 		name: "make",
 		description:
-			`Makes coding tools in your session, or in a place (\`workspace\` from ${agentTool(Workspace.name, "workspaces")}; ` +
-			"one place holds one: if one lives there, switch its tools instead), starting from those in effect there; " +
-			"`disabled` lists the tools switched off. Answers `{ codingTools, applies }`: `in-effect` (your next request " +
-			"has them), `overridden` (a nearer one applies to you), `not-yet` (they apply at a later request, or are " +
-			`hidden in your session) or \`elsewhere\` (not on your session's path). ${MAKER_NOTE}`,
+			`Makes coding tools in your session, or in a place (${WORKSPACE_FROM}; one place holds one: if one lives ` +
+			"there, switch its tools instead), starting from those in effect there; `disabled` lists the tools switched " +
+			"off. Answers `{ codingTools, applies }`: `in-effect` (your next request has them), `overridden` (a nearer " +
+			"one applies to you), `not-yet` (they apply at a later request, or are hidden in your session) or " +
+			`\`elsewhere\` (not on your session's path). ${MAKER_NOTE}`,
 		parameters: obj({ workspace: opt(WorkspaceId), disabled: opt(Disabled) }),
 		structuredOutputSchema: obj({ codingTools: CodingToolsId, applies: Applies }),
 		execute: async ({ workspace, disabled }, _api, context) => {
-			// Read before the write, so nothing fails after it: the destination, what is in effect there, the session's path.
+			// Read before the write, so nothing fails after it: the destination, what is in effect there, the path.
 			const made = await chord(async (ctx) => {
 				const nearest = await inEffectAt(here, workspace, CodingToolsKind, ctx);
 				const from = withTicks(nearest, "read")?.disabled.value ?? [];
@@ -113,7 +116,7 @@ function read() {
 }
 
 /** `switch`: one tool switched on or off, the others kept (in the store's commit). */
-function switchTool() {
+function switchOne() {
 	return defineTool({
 		name: "switch",
 		description:

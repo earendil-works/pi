@@ -110,9 +110,12 @@ const defaultsAt = (workspace: WorkspaceId, name: string, values: SessionDefault
 	);
 
 describe("session defaults' tools", () => {
-	it("refuse a make for a session's own agents, make one for agents Admin of a place from those in effect there", async () => {
+	it("refuse a make for a session's own agents; make one for Admins of a place, from those in effect", async () => {
 		assert.deepEqual(await script("return await tools.p4__sessions__defaults__make({ shared: false });"), {
-			error: `Error: you may not make p4__sessions__defaults in ${h.workspace}: making it needs Admin there (agents); if one lives there already, change that one (find it with p4__things__workspace__things; api("p4__sessions__defaults") lists its tools)`,
+			error:
+				`Error: you may not make p4__sessions__defaults in ${h.workspace}: making it needs Admin there (agents); ` +
+				`if one lives there already, change that one (find it with p4__things__workspace__things; ` +
+				`api("p4__sessions__defaults") lists its tools)`,
 		});
 		const admin = await place("Admin", "admin");
 		const made = (await script(`
@@ -163,7 +166,7 @@ describe("session defaults' tools", () => {
 });
 
 describe("the session make", () => {
-	it("refuses a place without a role; makes one where the agents may, its agents Editor, the maker Admin, Private when not shared", async () => {
+	it("refuses a place without a role; makes one: its agents Editor, the maker Admin, Private unshared", async () => {
 		const none = await place("Nothing");
 		assert.deepEqual(
 			await script(`return await tools.p4__sessions__session__make({ workspace: "${none}", name: "x" });`),
@@ -171,7 +174,8 @@ describe("the session make", () => {
 		);
 		const project = await place("Project", "editor");
 		const { session } = (await script(
-			`return await tools.p4__sessions__session__make({ workspace: "${project}", name: "Login work", shared: false });`,
+			`return await tools.p4__sessions__session__make({ workspace: "${project}", name: "Login work", shared: ` +
+				`false });`,
 		)) as { session: WorkspaceId };
 		assert.deepEqual(
 			[

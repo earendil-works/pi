@@ -45,7 +45,7 @@ describe("the coding tools on the server", () => {
 		});
 	});
 
-	it("flips one switch in its commit, the others as stored then: two at once both hold; each answers what it wrote", async () => {
+	it("flips one switch in its commit, the rest as stored: two at once both hold, each answering its write", async () => {
 		const tools = await seeded(n);
 		const kim = await n.person("Kim");
 		const answers = await n.holding(kim, n.pi, tools, (ref, ctx) => {

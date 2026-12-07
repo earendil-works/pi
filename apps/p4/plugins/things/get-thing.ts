@@ -3,8 +3,8 @@
 // through the session, where it lives in it or comes down to it (rule (c): through the session never below the rung at
 // its place), else at its place (`ThingPlace`), where the agents' role there holds. The things layer's no-access denial
 // (`notGiven`) at a step goes on to the next; every other failure (`catchingUp`, a broken binding, a deadline, the
-// transport, a cancellation) is thrown as it came. Unreachable is one refusal whatever the cause (gone, of another kind,
-// no role where it is, hidden in the session and no role at its place), naming no place: no existence oracle.
+// transport, a cancellation) is thrown as it came. Unreachable is one refusal whatever the cause (gone, of another
+// kind, no role where it is, hidden in the session and no role at its place), naming no place: no existence oracle.
 //
 // Cost: a thing the holding already holds shares its wire hold; one in or coming down to the session, one round trip;
 // one elsewhere, three (the first denial, `ThingPlace`, the hold). Known limit: a thing coming down to a third place
@@ -52,8 +52,8 @@ export async function getThing<K extends AnyKind>(
 	const at = place === undefined ? undefined : await unlessNotGiven(open(place.workspace.value));
 	if (at !== undefined) return at;
 	throw forbidden(
-		`${thing} is no ${agentKind(Kind.name)} you can reach: it is gone, of another kind, or you have no role where it is ` +
-			`(${agentTool(Workspace.name, "things")} lists what you can reach here and above; ` +
+		`${thing} is no ${agentKind(Kind.name)} you can reach: it is gone, of another kind, or you have no role ` +
+			`where it is (${agentTool(Workspace.name, "things")} lists what you can reach here and above; ` +
 			`${agentTool(Workspace.name, "workspaces")} where you have a role).`,
 		{ message: messages.message("notReachable") },
 	);

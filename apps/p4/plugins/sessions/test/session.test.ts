@@ -468,7 +468,7 @@ describe("the defaults kind", () => {
 		);
 	});
 
-	it("changes only the fields given, in the store's commit: two changes at once both hold, each answering its values", async () => {
+	it("sets only the fields given, in its commit: two at once both hold, each answering what it wrote", async () => {
 		const sessionDefaults = await piDefaults(FIRST_DEFAULTS);
 		const store = await s.n.host.get(DefaultsStore, {}, context);
 		const settings = "p4.things.settings" as ViewId;

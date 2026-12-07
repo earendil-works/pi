@@ -31,6 +31,9 @@ const DONE = {};
 /** The read tool's installed name, which the change tools' texts name (a note's id comes from it). */
 const READ = agentTool(NotesKind.name, "read");
 
+/** Where a workspace's id comes from, as the make's description says it. */
+const WORKSPACE_FROM = `\`workspace\` from ${agentTool(Workspace.name, "workspaces")}`;
+
 /** Where a notebook's id comes from, as the tools' descriptions say it. */
 const NOTEBOOK_FROM = `\`notebook\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
 
@@ -39,8 +42,8 @@ function make(here: SessionObjects["here"]) {
 	return defineTool({
 		name: "make",
 		description:
-			`Makes a notebook in your session, or in a place (\`workspace\` from ${agentTool(Workspace.name, "workspaces")}), ` +
-			`with an optional first note \`text\`. Answers \`{ notebook }\`. ${MAKER_NOTE}`,
+			`Makes a notebook in your session, or in a place (${WORKSPACE_FROM}), with an optional first note \`text\`. ` +
+			`Answers \`{ notebook }\`. ${MAKER_NOTE}`,
 		parameters: obj({ workspace: opt(WorkspaceId), name: str({ min: 1, max: 200 }), text: opt(NoteText) }),
 		structuredOutputSchema: obj({ notebook: NotebookId }),
 		execute: async ({ workspace, name, ...input }, _api, context) => {
@@ -60,16 +63,9 @@ function read() {
 		parameters: obj({ notebook: NotebookId, after: opt(str()) }),
 		structuredOutputSchema: NotesPage,
 		replay: "safe",
-		execute: async ({ notebook, after }, _api, context) =>
+		execute: async ({ notebook, ...page }, _api, context) =>
 			answered(
-				await chord(
-					async (ctx) =>
-						(await getThingWith(NotesKind, notebook, "read", ctx)).page(
-							after === undefined ? {} : { after },
-							ctx,
-						),
-					context,
-				),
+				await chord(async (ctx) => (await getThingWith(NotesKind, notebook, "read", ctx)).page(page, ctx), context),
 			),
 	});
 }

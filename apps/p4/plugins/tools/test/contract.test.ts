@@ -2,8 +2,8 @@
 // names switched off) and methods (`setDisabled`, `switchTool`); its ticks: Read (for all, Viewer: `disabled`), Use
 // (the agents', Viewer: Read, having the tools at all) and Edit (for all: Read, `setDisabled` and `switchTool`, a
 // person's at Editor, the agents' at Admin); made by people at Editor and agents at Admin (Override here), overriding,
-// seeded in Pi with every tool on; and its switches named as Durable's coding tools. What these settings do (who is let in, hiding, stacking, seeding)
-// is the things layer's, tested there.
+// seeded in Pi with every tool on; and its switches named as Durable's coding tools. What these settings do (who is let
+// in, hiding, stacking, seeding) is the things layer's, tested there.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

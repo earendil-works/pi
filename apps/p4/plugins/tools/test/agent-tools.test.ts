@@ -10,7 +10,8 @@
 // a reload of the tools plugin started with a make leaves it whole, made once. On stubbed session objects, the faults
 // mid-call: a path that can't be read, or that denies, fails the call before anything is written; after the write the
 // call answers the committed id, each answer of the harness's give (the successor's after a reload: the harness's own
-// rows) mapped to where it applies (a lost link: `not-yet`); a cancelled call leaves no waiter and makes once.
+// rows) mapped to where it applies (a lost link: `not-yet`); the wait for the give runs on the call's own signal after
+// its one make, and a Stop ends it.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -120,20 +121,24 @@ describe("the coding tools' tools", () => {
 		assert.deepEqual(
 			[
 				await script(
-					`return await tools.p4__tools__coding__switch({ codingTools: "${pis.thing}", tool: "bash", on: false });`,
+					`return await tools.p4__tools__coding__switch({ codingTools: "${pis.thing}", tool: "bash", on: false ` +
+						`});`,
 				),
 				await script('return await tools.p4__tools__coding__make({ disabled: ["bash"] });'),
 			],
 			[
 				{ error: `Error: you may read ${pis.thing} but not edit it (ask a person for a role there)` },
 				{
-					error: `Error: you may not make p4__tools__coding in ${h.workspace}: making it needs Admin there (agents); if one lives there already, change that one (find it with p4__things__workspace__things; api("p4__tools__coding") lists its tools)`,
+					error:
+						`Error: you may not make p4__tools__coding in ${h.workspace}: making it needs Admin there ` +
+						`(agents); if one lives there already, change that one (find it with ` +
+						`p4__things__workspace__things; api("p4__tools__coding") lists its tools)`,
 				},
 			],
 		);
 	});
 
-	it("make their own as Admins: in effect at once without the tool switched off, switched back on; elsewhere off the path", async () => {
+	it("make their own as Admins: in effect at once, switched back on; elsewhere off the path", async () => {
 		await fresh("admin");
 		const made = (await script('return await tools.p4__tools__coding__make({ disabled: ["bash"] });')) as {
 			codingTools: string;
@@ -143,7 +148,8 @@ describe("the coding tools' tools", () => {
 		assert.deepEqual(await offered(), ["edit", "read", "write"]);
 		assert.deepEqual(
 			await script(
-				`return await tools.p4__tools__coding__switch({ codingTools: "${made.codingTools}", tool: "bash", on: true });`,
+				`return await tools.p4__tools__coding__switch({ codingTools: "${made.codingTools}", tool: "bash", on: ` +
+					`true });`,
 			),
 			{ disabled: [] },
 		);
@@ -164,14 +170,16 @@ describe("the coding tools' tools", () => {
 		const read = await script(`
 			const { codingTools } = await tools.p4__tools__coding__make({ workspace: "${off}" });
 			await Promise.all(
-				["read", "write", "edit", "bash"].map((tool) => tools.p4__tools__coding__switch({ codingTools, tool, on: false })),
+				["read", "write", "edit", "bash"].map((tool) =>
+					tools.p4__tools__coding__switch({ codingTools, tool, on: false }),
+				),
 			);
 			return await tools.p4__tools__coding__read({ codingTools });
 		`);
 		assert.deepEqual(read, { disabled: ["read", "write", "edit", "bash"] });
 	});
 
-	it("start a make from the coding tools in effect where it is made: a list left out kept, a list given replacing it", async () => {
+	it("start a make from those in effect where it is made: a list left out kept, one given replacing it", async () => {
 		await fresh("editor");
 		// P's own coding tools switch two off; the agents Admin of two places below it.
 		const p = await placeBelow(pi, "P");
@@ -202,13 +210,16 @@ describe("the coding tools' tools", () => {
 	it("open the coding tools the holding holds through its own hold: no new wire hold for the call", async () => {
 		await fresh("editor");
 		const [pis] = (await script(
-			'return (await tools.p4__things__workspace__things({ kind: "p4__tools__coding" })).filter((r) => r.from === "above");',
+			'return (await tools.p4__things__workspace__things({ kind: "p4__tools__coding" })).filter((r) => r.from === ' +
+				'"above");',
 		)) as { thing: string }[];
-		const { max, after } = await holdsOf(CodingToolsKind.contract, pis!.thing, () =>
-			script(`return await tools.p4__tools__coding__read({ codingTools: "${pis!.thing}" });`),
-		);
-		// The holding's one hold (Pi's coding tools come down to the session), shared by the call's reference.
-		assert.deepEqual([max, after], [1, 1]);
+		let read: unknown;
+		const { max, after } = await holdsOf(CodingToolsKind.contract, pis!.thing, async () => {
+			read = await script(`return await tools.p4__tools__coding__read({ codingTools: "${pis!.thing}" });`);
+		});
+		// The read answered; the holding's one hold (Pi's coding tools come down to the session), shared by its
+		// reference.
+		assert.deepEqual([read, max, after], [{ disabled: [] }, 1, 1]);
 	});
 
 	it("say a make at an ancestor overridden by the session's own, and not yet one a quiet session hides", async () => {
@@ -307,7 +318,8 @@ async function holdsOf(Type: Contract, thing: string, during: () => Promise<unkn
 
 /**
  * The make on stubbed session objects (no server): a call scope whose `get` answers the things list (none in effect),
- * the session's path (`path`: its ids, a denial, or a failure) and refuses anything else; `here` offering the kind and
+ * the session's path (`path`: its ids, a denial, or a failure) and refuses anything else, by the contract alone (its
+ * params are not checked: the cases are about order, not about which workspace is read); `here` offering the kind and
  * counting its makes; `given` as each case answers it.
  */
 function stubbed(path: readonly string[] | "denied" | Error, given: SessionObjects["given"]) {
@@ -355,7 +367,7 @@ describe("the coding tools make's faults mid-call", () => {
 		assert.deepEqual([failed.made, denied.made], [[], []]);
 	});
 
-	it("answers the committed id after the write, never a failure: each answer of the give mapped, made once", async () => {
+	it("answers the committed id after the write, never a failure: each answer of the give mapped", async () => {
 		// The harness's `given` never rejects; after a reload of the tools plugin it is the successor part's give that
 		// answers (the harness's rows): the tool maps whichever it gets. A lost link (the holding withdrawn) answers
 		// `not-given` at its bound.
@@ -371,21 +383,35 @@ describe("the coding tools make's faults mid-call", () => {
 		}
 	});
 
-	it("leaves no waiter behind a cancelled call, and makes once", async () => {
+	// The harness's wait ends with its context (`not-given`): harness/test/agent-parts.test.ts "answers not-given at
+	// the bound, on a withdrawal and at its context's end". A call aborted with its generation ends aborted, whatever
+	// its tool answers then: Durable's harness-view-run.test.ts "ends a call that never runs through its own task, and
+	// a tool aborted with its generation". The tool's own part: the wait gets the call's signal, after its one make.
+	it("waits for the give on the call's own signal after its one make; a Stop ends that wait", async () => {
 		const stop = new AbortController();
-		let waiting = 0;
-		const given: SessionObjects["given"] = (_kind, _thing, scope) =>
-			new Promise((resolve) => {
-				waiting++;
-				// The harness's wait ends with its context: `not-given`.
-				scope.abortSignal!.addEventListener("abort", () => {
-					waiting--;
-					resolve("not-given");
-				});
+		const entered: { thing: string; made: string[]; signal: AbortSignal | undefined }[] = [];
+		let ended = false;
+		const stub = stubbed(["pi", "s1"], (_kind, thing, scope) => {
+			entered.push({ thing, made: [...stub.made], signal: scope.abortSignal });
+			return new Promise((resolve) => {
+				scope.abortSignal!.addEventListener(
+					"abort",
+					() => {
+						ended = true;
+						resolve("not-given");
+					},
+					{ once: true },
+				);
 				stop.abort();
 			});
-		const { made, run } = stubbed(["pi", "s1"], given);
-		await run(withAbortSignal(stop.signal, context)).catch(() => undefined);
-		assert.deepEqual([waiting, made], [0, ["c1"]]);
+		});
+		const { structuredOutput } = (await stub.run(withAbortSignal(stop.signal, context))) as {
+			structuredOutput: unknown;
+		};
+		assert.deepEqual(entered, [{ thing: "c1", made: ["c1"], signal: stop.signal }]);
+		assert.deepEqual(
+			[stop.signal.aborted, ended, stub.made, structuredOutput],
+			[true, true, ["c1"], { codingTools: "c1", applies: "not-yet" }],
+		);
 	});
 });

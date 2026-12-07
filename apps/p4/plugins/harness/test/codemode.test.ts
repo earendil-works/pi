@@ -301,8 +301,10 @@ describe("kind tools behind code mode", () => {
 		assert.equal(
 			await codemodeSection(harness.durable),
 			'<codemode>\nNamespaces of tools scripts can call; a namespace is not a tool, api("<namespace>") shows its tools:\n' +
-				"- p4__things__plain: Workspaces: places that hold things and other workspaces.\n" +
-				"- p4__things__workspace: What you can reach: things here and from above, and the workspaces you have a role in.\n" +
+				"- p4__things__plain: Plain workspaces: make one below a place you have a role in, to hold things and " +
+				"workspaces.\n" +
+				"- p4__things__workspace: What you can reach: things here and from above, and the workspaces you have " +
+				"a role in.\n" +
 				"</codemode>",
 		);
 	});

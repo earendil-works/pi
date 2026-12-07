@@ -36,7 +36,10 @@ const BUILT_IN = [
 	"plugins/prompt",
 ].map(folder);
 
-/** The recipes' and the test plugins' that give the agent tools or hooks: the test server loads them besides the built-in ones. */
+/**
+ * The recipes' and the test plugins' that give the agent tools or hooks: the test server loads them besides the
+ * built-in ones.
+ */
 const ADDED = [
 	"docs/recipes/rc-tally",
 	"docs/recipes/rc-gauge",

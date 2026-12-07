@@ -66,8 +66,8 @@ function makeDefaults(here: SessionObjects["here"]) {
 	return defineTool({
 		name: "make",
 		description:
-			`Makes session defaults in your session, or in a place (${WORKSPACE_FROM}; one place holds one: if one lives ` +
-			"there, edit it), starting from those in effect there; the fields you give replace theirs. Answers " +
+			`Makes session defaults in your session, or in a place (${WORKSPACE_FROM}; one place holds one: if one ` +
+			"lives there, edit it), starting from those in effect there; the fields you give replace theirs. Answers " +
 			`\`{ defaults }\`. ${MAKER_NOTE}`,
 		parameters: obj({ workspace: opt(WorkspaceId), name: opt(str({ min: 1, max: 200 })), ...DefaultsFields }),
 		structuredOutputSchema: obj({ defaults: SessionDefaultsId }),

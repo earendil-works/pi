@@ -94,7 +94,7 @@ async function script(code: string): Promise<unknown> {
 }
 
 describe("the notes kind's tools", () => {
-	it("make a notebook in the session with a first note, the agents Admin of it, and page, add, edit, remove, order", async () => {
+	it("make a notebook with a first note (the agents Admin of it), then page, add, edit, remove, order", async () => {
 		const result = (await script(`
 			const { notebook } = await tools.p4__notes__notes__make({ name: "Plan", text: "1. rate-limit" });
 			const first = await tools.p4__notes__notes__read({ notebook });
@@ -104,7 +104,8 @@ describe("the notes kind's tools", () => {
 			const ordered = await tools.p4__notes__notes__read({ notebook });
 			await tools.p4__notes__notes__remove({ notebook, note: first.rows[0].note });
 			const last = await tools.p4__notes__notes__read({ notebook });
-			return { notebook, first: first.rows.map((r) => r.text), ordered: ordered.rows.map((r) => r.text), last: last.rows.map((r) => r.text) };
+			const texts = (page) => page.rows.map((r) => r.text);
+			return { notebook, first: texts(first), ordered: texts(ordered), last: texts(last) };
 		`)) as { notebook: string; first: string[]; ordered: string[]; last: string[] };
 		assert.deepEqual(
 			[result.first, result.ordered, result.last],
@@ -132,7 +133,9 @@ describe("the notes kind's tools", () => {
 			[
 				{ error: `Error: ${none} is no place you have a role in (p4__things__workspace__workspaces lists them)` },
 				{
-					error: `Error: you may not make p4__notes__notes in ${participating}: making it needs Editor there (agents)`,
+					error:
+						`Error: you may not make p4__notes__notes in ${participating}: making it needs Editor there ` +
+						`(agents)`,
 				},
 			],
 		);
@@ -178,8 +181,8 @@ describe("the notes kind's tools", () => {
 		);
 		assert.deepEqual(await script(`return await tools.p4__notes__notes__read({ notebook: "${defaults}" });`), {
 			error:
-				`Error: ${defaults} is no p4__notes__notes you can reach: it is gone, of another kind, or you have no role ` +
-				"where it is (p4__things__workspace__things lists what you can reach here and above; " +
+				`Error: ${defaults} is no p4__notes__notes you can reach: it is gone, of another kind, or you have no ` +
+				"role where it is (p4__things__workspace__things lists what you can reach here and above; " +
 				"p4__things__workspace__workspaces where you have a role).",
 		});
 	});

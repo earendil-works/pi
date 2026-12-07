@@ -1,8 +1,8 @@
 // The tools plugin on the server: the coding tools kind registered with the things layer (`thingServer`, target §4),
 // each thing's switches (`disabled`) one row of the plugin's own table, keyed by the thing (`CodingToolsStore`):
 // written by its `making` before the commit that makes it (the seeded one in Pi included), set whole or one switch
-// flipped in a commit with Edit, gone with the thing. Written and read as the tools the kind knows, in its order, each once. The plugin makes no thing itself
-// but through its `seed`.
+// flipped in a commit with Edit, gone with the thing. Written and read as the tools the kind knows, in its order, each
+// once. The plugin makes no thing itself but through its `seed`.
 
 import { arr, bool, defineFacet, eq, json, method, obj, queries, query, str } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";

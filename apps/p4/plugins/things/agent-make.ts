@@ -2,8 +2,8 @@
 // made through the `Workspace` of the place it goes, held as the agents for the call (the session's own `here` when the
 // place is the session or left out), with `makeThing` or `makeWorkspace`, checked at the commit as the caller. The
 // refusals say only what the caller can see: a place they have no role in (it doesn't exist, they have no presence
-// there, or they are only on their way through it, inert) is one text; a kind its `makes` lacks or the commit refuses is
-// told from the kind's own `make` (who may make it and at which rung, as `ThingKindsView` carries it), never from
+// there, or they are only on their way through it, inert) is one text; a kind its `makes` lacks or the commit refuses
+// is told from the kind's own `make` (who may make it and at which rung, as `ThingKindsView` carries it), never from
 // anyone's rows; every other refusal as the commit gives it. The maker is Admin of what it makes (the system's row in
 // the make's commit), which every make tool's description says (`MAKER_NOTE`).
 //
@@ -29,6 +29,7 @@ import { type AnyKind, type IdOf, type InputOf, idOf } from "./kind.ts";
 import { ThingKindsView } from "./kinds-view.ts";
 import { mayMake } from "./makes.ts";
 import { messages } from "./messages.ts";
+import { thingsPlugin } from "./plugin.ts";
 import { Workspace, type WorkspaceKind } from "./workspace.ts";
 
 /** The sentence every make tool's description ends with. */
@@ -167,7 +168,7 @@ async function mayNotMake(
 	const { workspace, kind: placeKind } = place.info.value;
 	const leaf = workspaceKind !== undefined && kinds.workspaceKinds.value[placeKind]?.leaf === true;
 	const why = leaf
-		? `${workspace} is a ${placeKind.slice(placeKind.lastIndexOf(".") + 1)}, which holds no workspaces`
+		? `${workspace} is a ${kindWord(placeKind)}, which holds no workspaces`
 		: make === null
 			? "only its plugin makes it"
 			: make.for === "people"
@@ -183,10 +184,20 @@ async function mayNotMake(
 	});
 }
 
+/** A workspace kind as the agents' texts name it: its name's last part, `workspace` for a plain one. */
+export function kindWord(kind: KindName): string {
+	return kind === PLAIN ? "workspace" : kind.slice(kind.lastIndexOf(".") + 1);
+}
+
+/** The plain workspace kind's name. */
+const PLAIN = thingsPlugin.kindName("plain");
+
 /** A rung as a refusal names it. */
 const RUNG_NAMES = { viewer: "Viewer", participant: "Participant", editor: "Editor", admin: "Admin" } as const;
 
-/** The refusal of a place the agents have no role in: one text whether it exists, is unseen, or they are inert there. */
+/**
+ * The refusal of a place the agents have no role in: one text whether it exists, is unseen, or they are inert there.
+ */
 export function noPlace(workspace: WorkspaceId): Error {
 	return forbidden(
 		`${workspace} is no place you have a role in (${agentTool(Workspace.name, "workspaces")} lists them)`,

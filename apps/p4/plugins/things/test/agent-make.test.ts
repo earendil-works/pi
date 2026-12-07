@@ -90,7 +90,7 @@ describe("makeAsAgents", () => {
 		assert.match(MAKER_NOTE, /Admin of what you make/);
 	});
 
-	it("refuses a place it has no role in alike: none there, one it can't see, one it is only on its way through", async () => {
+	it("refuses a place with no role alike: none there, one it can't see, one it only passes through", async () => {
 		const project = await plain(pi, "Project");
 		const s1 = await plain(project, "S1");
 		const other = await plain(pi, "Other");
@@ -107,7 +107,7 @@ describe("makeAsAgents", () => {
 		);
 	});
 
-	it("refuses a kind it may not make from the kind's own make: the rung agents need, people only, only its plugin", async () => {
+	it("refuses a kind it may not make by the kind's make: the agents' rung, people only, its plugin only", async () => {
 		const s1 = await plain(pi, "S1");
 		const viewed = await plain(pi, "Viewed");
 		await give(s1, agentsOf(s1), "editor");
@@ -119,7 +119,9 @@ describe("makeAsAgents", () => {
 			await refused(makeWorkspaceAsAgents(here, viewed, TestArea, { name: "a", input: {} as never }, ctx)),
 		]);
 		assert.deepEqual(texts, [
-			`you may not make test__defaults in ${s1}: making it needs Admin there (agents); if one lives there already, change that one (find it with p4__things__workspace__things; api("test__defaults") lists its tools)`,
+			`you may not make test__defaults in ${s1}: making it needs Admin there (agents); if one lives there ` +
+				"already, change that one (find it with p4__things__workspace__things; " +
+				'api("test__defaults") lists its tools)',
 			`you may not make test__login in ${s1}: people only: ask a person`,
 			`you may not make test__tools in ${s1}: only its plugin makes it`,
 			`you may not make test__area in ${viewed}: making it needs Editor there (agents)`,
@@ -138,7 +140,7 @@ describe("makeAsAgents", () => {
 		assert.deepEqual([line.parent, line.name], [project, "Area"]);
 	});
 
-	it("keeps the maker's rows outside its session after its role there is taken back; the session stays Private", async () => {
+	it("keeps the maker's rows outside its session after its role there goes; the session stays Private", async () => {
 		const project = await plain(pi, "Project");
 		const s1 = await plain(project, "S1");
 		await give(s1, agentsOf(s1), "editor");
@@ -154,7 +156,7 @@ describe("makeAsAgents", () => {
 });
 
 describe("inEffectAt", () => {
-	it("opens the one in effect at a place, also one the session can't open; skips a hidden one; none in a quiet place", async () => {
+	it("opens the one in effect at a place, one the session can't too; skips a hidden one; none if quiet", async () => {
 		const p = await plain(pi, "P");
 		const s1 = await plain(p, "S1");
 		const off = await plain(pi, "Off");

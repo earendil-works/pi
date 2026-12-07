@@ -1,8 +1,8 @@
 // The tally kind on a session's worker: an acting kind (nothing is held for it), its tools in its kind's code-mode
 // namespace `acme__tally__tally`: `make` a tally in the session or a place with a role, `read` one's count and goal,
-// `add` to one the agents may count; each opens its tally for the call and checks its tick then (`getThingWith`). The agent
-// finds tallies with `p4__things__workspace__things`. A gate on `add`, installed with the tools: a big count waits for
-// a person's yes.
+// `add` to one the agents may count; each opens its tally for the call and checks its tick then (`getThingWith`). The
+// agent finds tallies with `p4__things__workspace__things`. A gate on `add`, installed with the tools: a big count
+// waits for a person's yes.
 import { agentTool, bool, defineFacet, int, obj, opt, str, Workspace, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	answered,
@@ -20,6 +20,9 @@ import {
 import { TallyId, TallyKind } from "./contract.ts";
 import { tallyPlugin } from "./plugin.ts";
 
+/** Where a workspace's id comes from, as the make's description says it. */
+const WORKSPACE_FROM = `\`workspace\` from ${agentTool(Workspace.name, "workspaces")}`;
+
 /** Where a tally's id comes from, as the tools' descriptions say it. */
 const TALLY_FROM = `\`tally\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
 
@@ -36,8 +39,8 @@ function make(here: SessionObjects["here"]) {
 	return defineTool({
 		name: "make",
 		description:
-			`Makes a tally in your session, or in a place (\`workspace\` from ${agentTool(Workspace.name, "workspaces")}), ` +
-			`starting at \`start\`. Answers \`{ tally }\`. ${MAKER_NOTE}`,
+			`Makes a tally in your session, or in a place (${WORKSPACE_FROM}), starting at \`start\`. ` +
+			`Answers \`{ tally }\`. ${MAKER_NOTE}`,
 		parameters: obj({
 			workspace: opt(WorkspaceId),
 			name: str({ min: 1, max: 200 }),

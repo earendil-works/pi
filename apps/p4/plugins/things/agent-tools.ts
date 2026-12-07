@@ -40,7 +40,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { chord, defineExtension, HarnessPlugins, section, WorkerRuntime } from "@earendil-works/p4/v1/worker";
-import { noPlace } from "./agent-make.ts";
+import { kindWord, noPlace } from "./agent-make.ts";
 import { NO_KIND, workspaceOfSession } from "./contract.ts";
 import { answered, defineTool } from "./contract.worker.ts";
 import { unlessNotGiven } from "./get-thing.ts";
@@ -124,10 +124,13 @@ function things(session: WorkspaceId) {
 	return defineTool({
 		name: agentTool(Workspace.name, "things"),
 		description:
-			`Things here (your session, or \`workspace\` from ${agentTool(Workspace.name, "workspaces")}) and coming down ` +
-			"from above, nearest last. A row's `thing` is the id its kind's tools take; its `kind` is the namespace of " +
-			"those tools: `api(kind)` shows them. `may` lists what you may do with it there. `kind` filters by a row's " +
-			"`kind`, or by an interface (`p4__environments__machine`: every machine).",
+			`Things here (your session, or \`workspace\` from ${agentTool(Workspace.name, "workspaces")}) and ` +
+			"coming down from above, nearest last. A row's `thing` is the id its kind's tools take; its `kind` is the " +
+			"namespace of those tools: `api(kind)` shows them. `home` is where it lives; `may` lists what you may do " +
+			"with it there. For a kind where only the nearest applies (session defaults, coding tools), `inEffect` " +
+			"says whether a row applies there and `overrides` names the one it replaces; a `hidden` row is hidden " +
+			"there (you see it because you may show it). `kind` filters by a row's `kind`, or by an interface " +
+			"(`p4__environments__machine`: every machine).",
 		parameters: obj({ workspace: opt(WorkspaceId), kind: opt(str()) }),
 		structuredOutputSchema: arr(ThingRow),
 		replay: "safe",
@@ -225,12 +228,19 @@ async function placesBelow(
 	kind: string | undefined,
 	ctx: Ctx<P4Principal>,
 ): Promise<PlaceRow[]> {
-	// The kinds view only for a `kind` to check.
-	const known = kind === undefined ? undefined : (await ctx.get(ThingKindsView, {})).workspaceKinds.value;
-	const kinds = kind === undefined ? "" : kindNamed(kind, "workspace kind", (name) => name in known!);
+	const kinds = kind === undefined ? "" : await workspaceKindNamed(kind, ctx);
 	const list = await unlessNotGiven(ctx.get(RolePlaces, { under: under ?? PI_WORKSPACE, kinds }));
 	if (list === undefined) throw noPlace(under ?? PI_WORKSPACE);
 	return byPath(await readOnce(list.list, ctx)).map((row) => ({ ...row, kind: agentKind(row.kind) }));
+}
+
+/**
+ * The workspace kind an agent form `form` names; the kinds view is read only for it (a lookup without `kind` needs
+ * none).
+ */
+async function workspaceKindNamed(form: string, ctx: Ctx<P4Principal>): Promise<KindName> {
+	const known = (await ctx.get(ThingKindsView, {})).workspaceKinds.value;
+	return kindNamed(form, "workspace kind", (name) => name in known);
 }
 
 /**
@@ -274,15 +284,7 @@ export function whereText(located: LocateAnswer): string | undefined {
 	const { path } = located;
 	const session = path.at(-1)!;
 	const parent = path.at(-2);
-	const here = `You are in ${wordOf(session.kind)} "${session.name}" (${session.workspace})`;
+	const here = `You are in ${kindWord(session.kind)} "${session.name}" (${session.workspace})`;
 	if (parent === undefined || path.length === 2) return `${here}, right below Pi.`;
-	return `${here}, in ${wordOf(parent.kind)} "${parent.name}" (${parent.workspace}).`;
+	return `${here}, in ${kindWord(parent.kind)} "${parent.name}" (${parent.workspace}).`;
 }
-
-/** A workspace kind as the `where` line names it: its name's last part, `workspace` for a plain one. */
-function wordOf(kind: KindName): string {
-	return kind === PLAIN ? "workspace" : kind.slice(kind.lastIndexOf(".") + 1);
-}
-
-/** The plain workspace kind's name. */
-const PLAIN = thingsPlugin.kindName("plain");

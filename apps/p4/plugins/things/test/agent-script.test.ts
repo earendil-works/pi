@@ -99,7 +99,8 @@ describe("a script with the agents' tools", () => {
 			return made.workspace;
 		}, context);
 		const text = await script(`
-			const made = await tools.p4__notes__notes__make({ workspace: "${elsewhere}", name: "x" }).catch((e) => e.message);
+			const made = await tools.p4__notes__notes__make({ workspace: "${elsewhere}", name: "x" })
+				.catch((e) => e.message);
 			const read = await tools.p4__notes__notes__read({ notebook: "nothing" }).catch((e) => e.message);
 			return { made, read };
 		`);
