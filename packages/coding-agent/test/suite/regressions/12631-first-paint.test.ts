@@ -259,6 +259,21 @@ describe("extension editor and footer before first paint", () => {
 		expect((await terminal.flushAndGetViewport()).join("\n")).toContain("REGISTERED_EDITOR");
 	});
 
+	it("keeps reload blocker even when session_start replaces editor", async () => {
+		const { state, terminal } = await createMode([
+			(pi) => {
+				pi.registerEditor((tui, theme, keys) => new NamedEditor(tui, theme, keys));
+				pi.on("session_start", async ({ ui }) => {
+					ui.setEditorComponent((t, th, k) => new NamedEditor(t, th, k));
+					await new Promise((r) => setTimeout(r, 5));
+				});
+			},
+		]);
+		await state.handleReloadCommand();
+		state.ui.renderNow();
+		expect((await terminal.flushAndGetViewport()).join("\n")).toContain("Reloading");
+	});
+
 	it("constructs reloaded components with the refreshed theme", async () => {
 		const footerThemes: Array<string | undefined> = [];
 		const editorColors: string[] = [];
