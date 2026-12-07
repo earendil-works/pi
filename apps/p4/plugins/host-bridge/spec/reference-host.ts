@@ -1,9 +1,7 @@
-// A host of the bridge's core in a few lines (ERNDL-1474, section 4, "The host"; section 6 for `signedOut`), against
-// which the fixture's traces (`conformance.ts`) are checked: what a host covers, sends and takes as signed out for each
-// event, nothing of a window or a frame. Every host implements these rules in its own language and runs the same traces
-// (`conformance.json`); this one is their reference, and the page side's test runs it (`../fixture.test.ts`).
+// A host's handshake rules in a few lines (`README.md`, "The handshake" and "Signed out"): what it covers, sends and
+// takes as signed out for each event. The traces of `conformance.ts` run against it here and in every host.
 
-import { readPageMessage } from "../../bridge.ts";
+import { readPageMessage } from "./schemas.ts";
 
 /** What happens to a host: a page message (whatever it is), a commit (the apps only), or its values changed. */
 export type HostEvent =
@@ -49,7 +47,7 @@ export class ReferenceHost {
 		const reading = readPageMessage(message);
 		switch (reading.kind) {
 			case "foreign":
-				// No bridge this host speaks: covered, nothing asked (section 5).
+				// No bridge this host speaks: covered, nothing asked.
 				this.#left();
 				return [];
 			case "ignore":
@@ -68,7 +66,7 @@ export class ReferenceHost {
 				}
 				return [];
 			case "signedOut":
-				// Told by number, as `ready`: one answering an older `hello` is a document before's (section 4).
+				// Told by number, as `ready`: one answering an older `hello` is a document before's.
 				if (this.#latest !== undefined && reading.message.sequence >= this.#latest) {
 					this.signedOut = true;
 					this.covered = true;

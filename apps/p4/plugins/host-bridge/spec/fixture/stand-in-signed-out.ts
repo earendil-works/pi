@@ -1,7 +1,5 @@
-// The shared stand-in of a Pi's page with no sign-in (ERNDL-1474, section 8): the signed-out page's real bridge
-// (`../../signed-out.ts`, the script p4's base runs in a page that holds no sign-in), built into
-// `stand-in-signed-out.js` by `build.ts`, in a page that renders a centered message as p4's signed-out view does.
-// Hosts load it to test what they do when a page says `signedOut`. Without a host (a browser tab) it is a plain page.
+// The stand-in of a Pi's page with no sign-in (`../README.md`, "The fixture"): the signed-out page's real bridge
+// (`../../signed-out.ts`) in a page that renders a centered message as p4's signed-out view does.
 
 import { signedOutBridge } from "../../signed-out.ts";
 

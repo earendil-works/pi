@@ -1,14 +1,11 @@
-// The bridge's conformance cases (ERNDL-1474, section 8), written once here and given to every host as
-// `conformance.json` (`build.ts`): how a side takes each message the other sends (`take`, `ignore` quietly, `report`,
-// or `foreign`: a page `hello` in another version), which route keys are the page's own, and traces of the core's host
-// rules: what a host covers, sends and takes as signed out for each event. The page side's test checks the page's
-// readers and the reference host (`reference-host.ts`) against them (`../fixture.test.ts`); each host's own tests check
-// its implementation.
+// The conformance cases every host runs (`README.md`), written once here and given to the hosts as
+// `fixture/conformance.json`: how a side takes each message, which route keys are the page's own, and traces of the
+// host's and the apps' window's rules (`reference-host.ts`, `reference-window.ts`).
 
 import type { HostEvent, HostSend } from "./reference-host.ts";
 import type { WindowEffect, WindowEvent, WindowView } from "./reference-window.ts";
 
-/** How a side takes a message: as `Reading`'s kinds (`bridge.ts`). */
+/** How a side takes a message: as `Reading`'s kinds (`schemas.ts`). */
 export type Expect = "take" | "ignore" | "report" | "foreign";
 
 /** A message one side sends and how the other takes it. */
@@ -260,7 +257,7 @@ export const PAGE_MESSAGES: readonly MessageCase[] = [
 		message: { kind: "route", version: 1, key: "/", title: "t".repeat(257), entry: "replace" },
 		expect: "report",
 	},
-	// Lengths are code points, as JSON Schema counts them, a lone surrogate one (the Windows app's review, round 1).
+	// Lengths are code points, as JSON Schema counts them, a lone surrogate one.
 	{
 		name: "route with a title of 256 supplementary characters",
 		message: { kind: "route", version: 1, key: "/", title: "\u{1F600}".repeat(256), entry: "replace" },
@@ -335,7 +332,7 @@ const hello = (sequence: number): HostSend => ({ kind: "hello", sequence });
 const COMMIT: HostEvent = { kind: "commit" };
 const CHANGED: HostEvent = { kind: "values-changed" };
 
-/** The host's core rules (ERNDL-1474, section 4), as traces from a host's start. */
+/** The host's handshake rules, as traces from a host's start. */
 export const TRACES: readonly Trace[] = [
 	{
 		name: "a page's hello is answered with the host's, and its ready uncovers",
@@ -541,7 +538,7 @@ function show(recovered = false): WindowTraceStep[] {
 	return [at(COMMITTED, state("loading", recovered), ...COMMIT_EFFECTS), at({ kind: "ready" }, state("shown"))];
 }
 
-/** The window's recovery and sign-in rows (ERNDL-1185, "Recovery"; ERNDL-1474, "The window's states"). */
+/** The window's recovery and sign-in rows. */
 export const WINDOW_TRACES: readonly WindowTrace[] = [
 	{
 		name: "after the sign-in, a restored window loads its route",

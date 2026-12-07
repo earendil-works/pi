@@ -1,8 +1,6 @@
-// A desktop app's window as one explicit state machine (ERNDL-1474, "The window's states", with the recovery rows of
-// ERNDL-1185, owner 2026-12-04), against which the fixture's window traces (`conformance.ts`) are checked: the window's
-// state and the effects it asks for at each event. The bridge's numbers and the cover's rules for page messages are
-// `reference-host.ts`'s; here a `ready` is one that uncovers by them. Both apps implement this table in their own
-// language and run the same traces (`conformance.json`, `windowTraces`); this one is their reference.
+// A desktop app's window as one state machine, the reference both apps implement: the window traces of
+// `conformance.ts` run against it here and in each app. A `ready` here is one that uncovers by `reference-host.ts`'s
+// rules.
 
 /** The window's state, by name (the debug string's subject). */
 export type WindowStateName =
@@ -67,7 +65,7 @@ export type WindowView = {
 /** A window just opened: `connecting`, its `ask` under way, its route a restored window's (or none). */
 export class ReferenceWindow {
 	#state: WindowStateName = "connecting";
-	/** An automatic recovery since the last page shown (ERNDL-1185, rule 2). */
+	/** An automatic recovery since the last page shown: one more failure shows the fallback instead. */
 	#recovered = false;
 	/** The last known route: path, query and fragment of the Pi's page, outside `/_p4/`. */
 	#route: string | undefined;

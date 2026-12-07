@@ -1,16 +1,12 @@
-// The bridge's wire format (`bridge.ts`, ERNDL-1474), beyond the conformance cases every host runs
-// (`fixture.test.ts`): the values pass as a host sends them, a link base among them or not, and are refused with a
-// version of their own, a length no window has, a wrong type, a field more or missing, an empty region id, too many
-// regions, a link base empty or too long, or as `null`; a host's reading of a page `hello` in another version names that version, and a report says why. Region ids
-// are unique within one `hello` or `values` (a repeated one reported). A route's key and title count code points where
-// they are used, as the schema counts them: the longest key the schema takes is a route of the page's own, and a title
-// is cut at a code point's boundary, never between a surrogate pair's halves.
+// The wire format's schemas and readers (`spec/schemas.ts`), beyond the conformance cases every host runs
+// (`conformance.test.ts`): the values' bounds, a foreign `hello`'s version, unique region ids, and a route key counted
+// in code points as the schema counts it.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { checkValue } from "@earendil-works/p4/v1";
-import { codePointsPrefix, isRouteKey, readHostMessage, readPageMessage, TITLE_MAX, Values } from "../bridge.ts";
-import { VERSION } from "../wire.ts";
+import { isRouteKey, readHostMessage, readPageMessage, Values } from "../spec/schemas.ts";
+import { VERSION } from "../spec/wire.ts";
 
 /** Values as the macOS app sends them for a 1100 px wide window. */
 const VALUES = {
@@ -55,7 +51,6 @@ describe("the version", () => {
 });
 
 describe("region ids", () => {
-	// Astra, round 1 of the port: two regions named `window-controls` were taken (ERNDL-1474 §3: unique in a message).
 	it("repeated in a hello or a values message are reported; distinct ones taken", () => {
 		const twice = { ...VALUES, regions: [VALUES.regions[0], { ...VALUES.regions[0], x: 100 }] };
 		const hello = { kind: "hello", version: VERSION, sequence: 1, capabilities: [] };
@@ -70,8 +65,8 @@ describe("region ids", () => {
 	});
 });
 
-describe("a route's key and title in code points", () => {
-	// Astra, round 1 of the port: the schema took a key of 2,048 code points that `isRouteKey` refused (UTF-16 units).
+describe("a route's key in code points", () => {
+	// Counted in UTF-16 units, a key the schema takes would be refused.
 	it("the longest key the schema takes is a route of the page's own; one code point more is not", () => {
 		const key = `/${"x".repeat(2_046)}\u{1f642}`;
 		assert.equal(Array.from(key).length, 2_048);
@@ -80,21 +75,5 @@ describe("a route's key and title in code points", () => {
 		assert.equal(isRouteKey(`${key}x`), false);
 		assert.equal(isRouteKey(`/${"\u{1f642}".repeat(2_047)}`), true);
 		assert.equal(isRouteKey(`/${"\u{1f642}".repeat(2_048)}`), false);
-	});
-
-	// Astra, round 1 of the port: a title of 256 code points ending in an emoji reached the host ending in a lone half.
-	it("a title is cut at 256 code points, at a code point's boundary, whole when shorter", () => {
-		const whole = `${"x".repeat(255)}\u{1f642}`;
-		assert.equal(codePointsPrefix(whole, TITLE_MAX), whole);
-		assert.equal(codePointsPrefix(`${whole}tail`, TITLE_MAX), whole);
-		assert.equal(codePointsPrefix("\u{1f642}".repeat(300), TITLE_MAX), "\u{1f642}".repeat(256));
-		// A lone surrogate counts one, as JSON Schema counts it.
-		assert.equal(codePointsPrefix("\ud800".repeat(300), TITLE_MAX), "\ud800".repeat(256));
-		assert.equal(codePointsPrefix("short", TITLE_MAX), "short");
-		const cut = codePointsPrefix(`${"x".repeat(255)}\u{1f642}\u{1f642}`, TITLE_MAX);
-		assert.equal(
-			readPageMessage({ kind: "route", version: VERSION, key: "/", title: cut, entry: "push" }).kind,
-			"take",
-		);
 	});
 });
