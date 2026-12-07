@@ -206,7 +206,10 @@ function HideSwitch({ workspace, row }: { readonly workspace: WorkspaceId; reado
 	);
 }
 
-/** Move (a thing living here the reader is let in on), where the reference gives Move: `MoveDialog`, then its new place. */
+/**
+ * Move (a thing living here the reader is let in on), where the reference gives Move: `MoveDialog`. The page follows
+ * the moved thing to its new path itself (an address naming a target whose rows changed is replaced, target §21).
+ */
 function MoveButton({
 	workspace,
 	thing,
@@ -218,7 +221,6 @@ function MoveButton({
 }) {
 	const { t } = useMessages(page);
 	const held = useWorkspace(workspace);
-	const host = useViewHost();
 	const [moving, setMoving] = useState(false);
 	if (withTicks(held.kind === "ready" ? held.ref : undefined, "move") === undefined) return null;
 	return (
@@ -227,14 +229,7 @@ function MoveButton({
 				{t("move")}
 			</Button>
 			{moving ? (
-				<MoveDialog
-					from={workspace}
-					moving="thing"
-					name={name}
-					onClose={() => setMoving(false)}
-					onMoved={(to) => host.openTarget({ kind: "thing", workspace: to, thing }, SETTINGS)}
-					thing={thing}
-				/>
+				<MoveDialog from={workspace} moving="thing" name={name} onClose={() => setMoving(false)} thing={thing} />
 			) : null}
 		</>
 	);

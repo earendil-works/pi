@@ -788,7 +788,7 @@ const MOVED_IN: readonly Mutation[] = [
 /** The components' browser tests of their phone or desktop form: run with `P4_BROWSER_TESTS=1`. */
 const FORM = {
 	settings: `${T}/test/settings-view.test.ts`,
-	share: `${T}/test/share.test.ts`,
+	share: `${T}/test/share-back.test.ts`,
 	what: `${T}/test/what-is-here.test.ts`,
 };
 
@@ -1886,7 +1886,7 @@ const SHARE: readonly Mutation[] = [
 		find: "if (a.owner !== b.owner) return a.owner ? -1 : 1;",
 		replace: "if (a.owner !== b.owner) return a.owner ? 1 : -1;",
 		tests: [`${T}/test/share-rules.test.ts`],
-		fails: '"Owner"',
+		fails: "Share's rows in their order",
 	},
 	{
 		rule: "ERNDL-1503 step 3: going Private stops the rows from above but Admins'",
@@ -1894,7 +1894,7 @@ const SHARE: readonly Mutation[] = [
 		find: 'return rows.filter((row) => row.from !== null && row.role !== "admin");',
 		replace: "return rows.filter((row) => row.from !== null);",
 		tests: [`${T}/test/share-rules.test.ts`],
-		fails: "Admin above: stays",
+		fails: "whether going Private stops the row",
 	},
 	{
 		rule: "ERNDL-1503 step 3: Use inherited only with a row here",
@@ -1902,7 +1902,7 @@ const SHARE: readonly Mutation[] = [
 		find: "return row.from === null ? row.inherited : null;",
 		replace: "return row.inherited;",
 		tests: [`${T}/test/share-rules.test.ts`],
-		fails: "is offered with a row here and something from above",
+		fails: "no Use inherited for a row from above",
 	},
 	{
 		rule: "ERNDL-1503 step 3: the invite preview caps a thing from above at Participant",
@@ -1910,7 +1910,7 @@ const SHARE: readonly Mutation[] = [
 		find: "const at = target !== undefined || row.from === null || !reaches(rung, participant) ? rung : participant;",
 		replace: "const at = rung;",
 		tests: [`${T}/test/share-rules.test.ts`],
-		fails: "editor here",
+		fails: "the preview's lines",
 	},
 	{
 		rule: "ERNDL-1503 step 3: the invite preview leaves hidden rows out",
@@ -1918,14 +1918,14 @@ const SHARE: readonly Mutation[] = [
 		find: "if (row.hidden || (target !== undefined && row.thing !== target)) continue;",
 		replace: "if (target !== undefined && row.thing !== target) continue;",
 		tests: [`${T}/test/share-rules.test.ts`],
-		fails: "viewer here",
+		fails: "the preview's lines",
 	},
 	{
 		rule: "ERNDL-1503 step 3: an owner's row has no role menu",
 		file: `${T}/share.tsx`,
 		find: "	if (row.owner) {",
 		replace: "	if (row.owner && share === undefined) {",
-		tests: [FORM.share],
+		tests: [`${T}/test/share-menu.test.ts`],
 		fails: "the owner's row has no menu",
 	},
 	{
@@ -1933,7 +1933,7 @@ const SHARE: readonly Mutation[] = [
 		file: `${T}/share.tsx`,
 		find: 'return share.setRole({ party: row.party, role: "none", ...on }, ctx);',
 		replace: "return share.unsetRole({ party: row.party, ...on }, ctx);",
-		tests: [FORM.share],
+		tests: [`${T}/test/share-menu.test.ts`],
 		fails: "team none",
 	},
 	{
@@ -1942,7 +1942,7 @@ const SHARE: readonly Mutation[] = [
 		find: 'return row?.source.kind === "invite" ? { kind: "link", maker: setter } : setter;',
 		replace: "return setter;",
 		tests: [`${T}/test/list-objects.test.ts`],
-		fails: "says a row an invite link wrote came through the link",
+		fails: "a row an invite link wrote names the link and its maker",
 	},
 	{
 		rule: "ERNDL-1503 step 3: a managed thing's face offers Delete only to a Move holder of a thing living here",

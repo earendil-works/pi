@@ -474,7 +474,11 @@ describe("a workspace's people (the share list)", () => {
 			async (held) => {
 				const by = (party: Party) => held.rows().find((row) => row.partyKey === partyKey(party))?.by;
 				const kims = by({ kind: "person", person: kim });
-				assert.deepEqual(kims, { kind: "link", maker: { kind: "person", person: ann.id, name: "Ann" } });
+				assert.deepEqual(
+					kims,
+					{ kind: "link", maker: { kind: "person", person: ann.id, name: "Ann" } },
+					"a row an invite link wrote names the link and its maker",
+				);
 				assert.deepEqual(
 					by(ann.party),
 					{ kind: "plugin", plugin: "test.maker" },

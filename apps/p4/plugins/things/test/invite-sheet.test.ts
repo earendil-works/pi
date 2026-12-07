@@ -11,6 +11,7 @@ import type { PersonId } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { partyKey } from "../contract.ts";
 import { onEveryPage, type PageWorld, pageWorld } from "./page-world.ts";
+import { press } from "./share-page.ts";
 
 /** The preview's lines, each its text. */
 function previewLines(w: PageWorld): Promise<readonly string[]> {
@@ -21,13 +22,13 @@ function previewLines(w: PageWorld): Promise<readonly string[]> {
 
 /** Opens the invite sheet from Share (its Invite link button). */
 async function openInvite(w: PageWorld): Promise<void> {
-	await w.page.browser.click("[data-things-invite-open]");
+	await press(w, "[data-things-invite-open]");
 	await w.page.browser.settled("[data-sheet-frame]");
 }
 
 /** Makes the link as the sheet stands and answers its secret (the URL's fragment). */
 async function makeLink(w: PageWorld): Promise<string> {
-	await w.page.browser.click("[data-things-invite-go]");
+	await press(w, "[data-things-invite-go]");
 	await w.page.browser.wait(
 		`document.querySelector("[data-things-invite-url]")?.value.includes("/_p4/sign-in/invite/#")`,
 	);
@@ -37,8 +38,8 @@ async function makeLink(w: PageWorld): Promise<string> {
 
 /** Picks `item` from the dropdown whose trigger is `trigger`. */
 async function pick(w: PageWorld, trigger: string, item: string): Promise<void> {
-	await w.page.browser.click(trigger);
-	await w.page.browser.click(item);
+	await press(w, trigger);
+	await press(w, item);
 	// The list closes (it may stay in the page, hidden).
 	await w.page.browser.wait(`document.querySelector(${JSON.stringify(item)})?.checkVisibility() !== true`);
 }
@@ -65,8 +66,9 @@ for (const [form, viewport] of [
 					),
 				);
 				await w.probe("share");
-				// The list and the Share holder's controls drawn (the rows move down as the head comes).
+				// The list, the Share holder's controls and the links drawn (each moves the rows as it comes).
 				await w.shows("[data-things-share-ready] [data-things-add-people]");
+				await w.shows("[data-things-share-ready] [data-things-links]");
 				await openInvite(w);
 				await w.shows("[data-things-invite-preview-line]");
 				// Participant (the sheet's first rung): notes Read, Write; Defaults Read (Edit is Editor's).
@@ -74,13 +76,13 @@ for (const [form, viewport] of [
 					`[...document.querySelectorAll("[data-things-invite-preview-line]")].some((e) => e.textContent === "Plan: Read, Write")`,
 				);
 				assert.ok((await previewLines(w)).includes("Team defaults: Read"));
-				await w.page.browser.click(`[data-things-invite-role="editor"]`);
+				await press(w, `[data-things-invite-role="editor"]`);
 				await w.page.browser.wait(
 					`[...document.querySelectorAll("[data-things-invite-preview-line]")].some((e) => e.textContent === "Team defaults: Read, Edit")`,
 				);
 				// Pi's Defaults come from above: an Editor link gives Participant's there, so Read alone.
 				assert.ok((await previewLines(w)).includes("Defaults: Read"), JSON.stringify(await previewLines(w)));
-				await w.page.browser.click(`[data-things-invite-role="viewer"]`);
+				await press(w, `[data-things-invite-role="viewer"]`);
 				await w.page.browser.wait(
 					`[...document.querySelectorAll("[data-things-invite-preview-line]")].some((e) => e.textContent === "Plan: Read")`,
 				);
@@ -99,22 +101,23 @@ for (const [form, viewport] of [
 					store.makeWorkspaceGroup({ workspace: w.team, name: "Crew" }, ctx),
 				);
 				await w.probe("share");
-				// The list and the Share holder's controls drawn (the rows move down as the head comes).
+				// The list, the Share holder's controls and the links drawn (each moves the rows as it comes).
 				await w.shows("[data-things-share-ready] [data-things-add-people]");
+				await w.shows("[data-things-share-ready] [data-things-links]");
 				await openInvite(w);
 				await w.page.browser.type("[data-things-invite-note]", "for Kim");
-				await w.page.browser.click(`[data-things-invite-role="admin"]`);
+				await press(w, `[data-things-invite-role="admin"]`);
 				await pick(w, "[data-things-invite-target]", `[data-things-invite-target-item="${plan}"]`);
 				await w.page.browser.wait(`document.querySelectorAll("[data-things-invite-preview-line]").length === 1`);
 				assert.deepEqual(await previewLines(w), ["Plan: Read, Write"]);
 				assert.ok(await w.gone("[data-things-invite-admin-many]"), "one use: no warning");
-				await w.page.browser.click(`[data-things-invite-uses="count"]`);
+				await press(w, `[data-things-invite-uses="count"]`);
 				await w.shows("[data-things-invite-admin-many]");
 				// Make waits for a number typed.
 				await w.shows("[data-things-invite-go][disabled]");
 				await w.page.browser.type("[data-things-invite-count]", "3");
 				await pick(w, "[data-things-invite-valid]", `[data-things-invite-valid-item="hour"]`);
-				await w.page.browser.click(`[data-things-pick="${partyKey({ kind: "group", group: crew })}"]`);
+				await press(w, `[data-things-pick="${partyKey({ kind: "group", group: crew })}"]`);
 				await w.shows(`[data-things-invite-group-chosen="${crew}"]`);
 				const secret = await makeLink(w);
 				await w.shows("[data-things-invite-for]");
@@ -123,7 +126,7 @@ for (const [form, viewport] of [
 					"The invite link (for Kim)",
 				);
 				// The links list under Share shows it as made (the sheet closed first).
-				await w.page.browser.click("[data-sheet-close]");
+				await press(w, "[data-sheet-close]");
 				await w.page.browser.wait(`document.querySelector("[data-sheet-frame]") === null`);
 				const facts = await w.page.browser.evaluate<string>(
 					`document.querySelector("[data-things-link]")?.textContent ?? ""`,
@@ -168,8 +171,9 @@ for (const [form, viewport] of [
 					return redeemed.person;
 				});
 				await w.probe("share");
-				// The list and the Share holder's controls drawn (the rows move down as the head comes).
+				// The list, the Share holder's controls and the links drawn (each moves the rows as it comes).
 				await w.shows("[data-things-share-ready] [data-things-add-people]");
+				await w.shows("[data-things-share-ready] [data-things-links]");
 				const link = (invite: string) => `[data-things-link="${invite}"]`;
 				await w.shows(`${link(first.invite)} [data-things-link-person="${ben}"]`);
 				await w.shows(link(second.invite));
@@ -183,16 +187,16 @@ for (const [form, viewport] of [
 				// Revoke with its people: Ben's row the link wrote goes.
 				const benKey = `[data-things-share-row="${partyKey({ kind: "person", person: ben as PersonId })}"]`;
 				await w.shows(benKey);
-				await w.page.browser.click(`[data-things-link-revoke="${first.invite}"]`);
+				await press(w, `[data-things-link-revoke="${first.invite}"]`);
 				await w.shows("[data-things-revoke-people]");
-				await w.page.browser.click("[data-things-revoke-remove]");
+				await press(w, "[data-things-revoke-remove]");
 				await w.page.browser.wait(`document.querySelector(${JSON.stringify(link(first.invite))}) === null`);
 				await w.page.browser.wait(`document.querySelector(${JSON.stringify(benKey)}) === null`);
 				// Without people: one button, the link alone.
-				await w.page.browser.click(`[data-things-link-revoke="${second.invite}"]`);
+				await press(w, `[data-things-link-revoke="${second.invite}"]`);
 				await w.shows("[data-things-revoke-only]");
 				assert.ok(await w.gone("[data-things-revoke-remove]"));
-				await w.page.browser.click("[data-things-revoke-only]");
+				await press(w, "[data-things-revoke-only]");
 				await w.page.browser.wait(`document.querySelector(${JSON.stringify(link(second.invite))}) === null`);
 				await w.shows("[data-things-links]");
 				assert.deepEqual(w.page.browser.errors, []);
@@ -205,8 +209,9 @@ for (const [form, viewport] of [
 			const w = await pageWorld({ as: "admin", viewport });
 			try {
 				await w.probe("share");
-				// The list and the Share holder's controls drawn (the rows move down as the head comes).
+				// The list, the Share holder's controls and the links drawn (each moves the rows as it comes).
 				await w.shows("[data-things-share-ready] [data-things-add-people]");
+				await w.shows("[data-things-share-ready] [data-things-links]");
 				await w.shows("[data-things-invite-open]");
 				// The field takes the focus the moment it appears, as a tap while the sheet opens does: before the
 				// frame's own focus move, which must leave it there.
@@ -216,7 +221,7 @@ for (const [form, viewport] of [
 					field.focus();
 					observer.disconnect();
 				}).observe(document.body, { childList: true, subtree: true })`);
-				await w.page.browser.click("[data-things-invite-open]");
+				await press(w, "[data-things-invite-open]");
 				await w.page.browser.settled("[data-sheet-frame]");
 				await w.page.browser.call("Input.insertText", { text: "Kim" });
 				await w.page.browser.wait(`document.querySelector("[data-things-invite-note]").value === "Kim"`);

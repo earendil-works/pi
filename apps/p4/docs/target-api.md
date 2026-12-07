@@ -1327,6 +1327,9 @@ removes and renames in every session below P.
   thing at `from`, the thing not hidden on the way, not fixed, one per workspace for a kind one per place (an
   `override` kind, or one declared `onePerPlace`), and no row on it naming a group a workspace manages outside whose
   subtree it would go (`groupOutsideSubtree`, section 10); no `deleted` hook runs; a refusal leaves it where it was.
+  On the page, `MoveDialog { moving: "thing", from, thing, name }` picks the destination level by level (any workspace
+  with Move there, a session too, but where it lives now) and calls it; the thing's Settings and Super Admin's Move to
+  open it, and a page showing the thing follows it to its new path.
 - **Moving a workspace** is its own method, `moveWorkspace` on the parent ("Moving a workspace", below).
 - **Method names differ from tick names** (section 3, "Names are unique"): the Move, Hide and Rename ticks are `move`,
   `hide`, `rename`; the methods they give are `removeThing`, `moveThing`, `hideThing`, `renameThing` for things, a
@@ -1519,7 +1522,7 @@ await family.moveWorkspace({ workspace: kids, to: coding }, ctx);               
   snapshot (the subtree's lines and their links in the World's caches), and the cheaper of each plugin's two reads (its
   choices by the thing, or what the subtree holds by key), decided by reading no more index entries than the subtree has
   workspaces.
-- **The page:** `MoveDialog` (a token; a destination picked level by level over `useWorkspace(x).children`, opened on
+- **The page:** `MoveDialog` (a token; `moving: "workspace"`, a thing's is above; a destination picked level by level over `useWorkspace(x).children`, opened on
   the destination given, enabled where the caller has Move, the kind may go, it isn't where the workspace is now nor the
   moved workspace or below it, the same rule the drag's targets follow, a row's `Workspace` held only to read Move where
   the rest allows it; the report; the kinds' options; Move) and `useMoveDrop()` → `{ drop, view, error }`, the one drop

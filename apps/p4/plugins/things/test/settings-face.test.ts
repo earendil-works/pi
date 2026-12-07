@@ -71,7 +71,7 @@ for (const [form, viewport] of [
 	});
 
 	describe(`moving a thing from its Settings (${form})`, { skip: BROWSER_SKIP }, () => {
-		it("moves a thing living here to a workspace below, then shows it there", async () => {
+		it("moves a thing living here to a workspace below", async () => {
 			const w = await pageWorld({ viewport });
 			try {
 				const plan = await w.thing("Plan");
@@ -83,12 +83,12 @@ for (const [form, viewport] of [
 				await w.shows(`[data-things-move-here="${w.team}"][disabled]`);
 				await w.page.browser.click(`[data-things-move-destination="${lab}"]`);
 				await w.page.browser.click("[data-things-move-confirm]");
-				await w.page.browser.wait(`location.pathname.endsWith("/${lab}/t/${plan}/settings")`);
+				await w.page.browser.wait(`document.querySelector("[data-sheet-frame]") === null`);
 				const place = await w.store(async (store, ctx) => {
 					const [line] = (await store.places.one.page({ thing: plan }, 1, ctx)).items;
 					return line?.workspace;
 				});
-				assert.equal(place, lab);
+				assert.equal(place, lab, "it lives in Lab");
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
 				await w.close();

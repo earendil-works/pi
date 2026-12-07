@@ -44,6 +44,7 @@ describe("Share's order", () => {
 		assert.deepEqual(
 			[...rows].sort(shareOrder).map((each) => each.name || "an agent"),
 			["Owner", "ann", "Bob", "Zoe", "an agent"],
+			"Share's rows in their order",
 		);
 	});
 });
@@ -58,7 +59,7 @@ describe("who stops coming in when a place goes Private", () => {
 	];
 	for (const { row: each, leaves } of CASES)
 		it(`${each.name}: ${leaves ? "stops" : "stays"}`, () => {
-			assert.equal(leavingOnPrivate([each]).length === 1, leaves);
+			assert.equal(leavingOnPrivate([each]).length === 1, leaves, "whether going Private stops the row");
 		});
 });
 
@@ -66,7 +67,11 @@ describe("Use inherited", () => {
 	it("is offered with a row here and something from above, never for a row from above or nothing inherited", () => {
 		const inherited = { role: "editor", from: P } as const;
 		assert.deepEqual(inheritedChoice(row("Here", { inherited })), inherited);
-		assert.equal(inheritedChoice(row("Above", { from: P, inherited })), null);
+		assert.equal(
+			inheritedChoice(row("Above", { from: P, inherited })),
+			null,
+			"no Use inherited for a row from above",
+		);
 		assert.equal(inheritedChoice(row("Alone")), null);
 	});
 });
@@ -136,7 +141,7 @@ describe("the invite preview", () => {
 	];
 	for (const { rung, target, lines } of CASES)
 		it(`${rung}${target === undefined ? " here" : ` on ${target}`}`, () => {
-			assert.deepEqual(preview(rung, target), lines);
+			assert.deepEqual(preview(rung, target), lines, "the preview's lines");
 		});
 
 	it("builds each kind's table once per kind's data", () => {
