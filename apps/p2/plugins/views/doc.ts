@@ -1,4 +1,4 @@
-// The views' Durable document (session scope, worker) and the changes and texts the `view_*` tools, the `Views` object
+// The views' Durable document (session scope, worker) and the changes and texts the `view__*` tools, the `Views` object
 // and the send router share: adding and removing views, annotations, and the context a person's message carries.
 import { type DocumentReader, defineDoc, type Tx } from "@earendil-works/pi-durable";
 import type { Context } from "@p2/app/v1";
@@ -170,7 +170,7 @@ export function viewContext(state: Readonly<ViewsState>): Carried | undefined {
 	if (!selections.length && !inline.length && !annotations.length) return undefined;
 	const text = [
 		"<views>",
-		"From the views beside the transcript (code mode's view_* tools list and change them):",
+		"From the views beside the transcript (code mode's view__* tools list and change them):",
 		...selections.map((view) => `Selected in ${viewName(state.views, view.id)}: ${view.selection?.summary ?? ""}`),
 		...inline.map(
 			(each) =>

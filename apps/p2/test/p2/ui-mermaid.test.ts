@@ -63,10 +63,10 @@ describe("mermaid diagrams in Markdown", { skip: !browserTests, timeout: 120_000
 	};
 	const write = (id: string, content: string) =>
 		script(
-			`await tools.artifact_write({ id: "${id}", kind: "md", title: "${id}", content: ${JSON.stringify(content)} });`,
+			`await tools.artifact__write({ id: "${id}", kind: "md", title: "${id}", content: ${JSON.stringify(content)} });`,
 		);
 	const open = (id: string) =>
-		script(`await tools.view_open({ kind: "md", item: "${id}", title: "${id}", id: "${id}" });`);
+		script(`await tools.view__open({ kind: "md", item: "${id}", title: "${id}", id: "${id}" });`);
 
 	before(async () => {
 		fixture = await startFixture({ web: true });
@@ -75,7 +75,7 @@ describe("mermaid diagrams in Markdown", { skip: !browserTests, timeout: 120_000
 		const sessions = await holdWith(owner, Sessions, {}, ...SESSIONS_OWNER);
 		session = (await sessions.create({ cwd: fixture.workspace, title: "Mermaid" }, BACKGROUND_CONTEXT)).id;
 		chat = await holdWith(owner, Chat, { session, conversation: 1 }, ...CHAT_PARTICIPANT);
-		await script(`await tools.view_open({ kind: "markdown", title: "Notes", item: "notes.md", id: "notes" });`);
+		await script(`await tools.view__open({ kind: "markdown", title: "Notes", item: "notes.md", id: "notes" });`);
 		browser = await Browser.start();
 		await browser.signIn(fixture.owner);
 		await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: CLIENT_ERRORS });

@@ -264,7 +264,7 @@ and the things layer's helpers (`thingServer`, `thingPage`, `thingHarness`), whi
   name. **Stays short** what one plugin's own object scopes, or the model sees: ticks, members and events (their
   contract's), table columns and index names (their table's), message keys (their namespace's), summary fields, the
   segments of a view's piece; and tool names and code-mode namespaces, which model APIs limit to about
-  `[a-zA-Z0-9_-]{1,64}` (`notes_list`, `notes`): the harness reports their clashes; and `ServerCommands` names, which
+  `[a-zA-Z0-9_-]{1,64}` (`notes__list`, `notes`): the harness reports their clashes; and `ServerCommands` names, which
   people type (`p4 owner-link`): the registry reports a duplicate.
 - **No registration check.** Nothing checks that a plugin declares only its own plugin name's names: authors make their
   names unique, and a clash surfaces where it does harm, through Chord's "served twice" (a kind, an object, a
@@ -705,8 +705,9 @@ export default defineFacet((_host, self) => {
   denied or ended reference keeps its last grant (plugins.md §7, "References go away"): a call on it rejects, and an
   action a flag tick gates, which is no call on the reference, waits out `loading` and runs only while the reference is
   `live` and grants the tick (`tools/worker.ts`).
-- **Tool names:** `<kind noun>_<verb>`, usually `_list`, `_read`, `_create`, `_write`; one tool with a tagged action for
-  kinds with many actions (`terminal`, `subagent`). Tools take ids from `_list`, so descriptions stay fixed text.
+- **Tool names:** `<kind noun>__<verb>`, usually `__list`, `__read`, `__create`, `__write`, so scripts call
+  `tools.notes.list()` as `tools.notes__list()`; one tool with a tagged action for kinds with many actions (`terminal`,
+  `subagent`). Tools take ids from `__list`, so descriptions stay fixed text.
 - **Tasks are always installed,** with or without tools now: stored work survives a withhold.
 - **Images are fitted before they are stored:** the harness installs Durable's `fit-images` in every conversation,
   after every part and `HarnessPlugins` extension (moved back to the end whenever one is appended), with the worker's
@@ -758,13 +759,13 @@ session's worker, with the tool's `context` (Durable's), and releases every refe
 | Member | Meaning |
 |---|---|
 | `session`, `workspace` | the session's id, and the workspace the agent holds its things in (today the same id; don't rely on it) |
-| `makes`, `make(Kind, { name, input, without? }, ctx)` (ERNDL-1419, planned) | what the agent may make in the session, and making it (section 8). Answers `{ thing, held }`, `held` being the new `HeldThing`, once the thing is in the published held list. `makes` offers an agent only kinds it can hold (section 8), so there is no "made but not held" answer; a make is still refused for ordinary reasons (Make lost meanwhile, the parent gone, the input refused). A tool never waits for the held list itself; the make never asks to repeat a committed make. Both arrive after the holding, with [ERNDL-1419 Making as the agent (session.makes, session.make, notes_create)](https://linear.app/earendil/issue/ERNDL-1419), which wires `make` over `makeAsAgent` (`/v1/worker`, typed `AgentMake`), and notes' `notes_create` with them |
+| `makes`, `make(Kind, { name, input, without? }, ctx)` (ERNDL-1419, planned) | what the agent may make in the session, and making it (section 8). Answers `{ thing, held }`, `held` being the new `HeldThing`, once the thing is in the published held list. `makes` offers an agent only kinds it can hold (section 8), so there is no "made but not held" answer; a make is still refused for ordinary reasons (Make lost meanwhile, the parent gone, the input refused). A tool never waits for the held list itself; the make never asks to repeat a committed make. Both arrive after the holding, with [ERNDL-1419 Making as the agent (session.makes, session.make, notes__create)](https://linear.app/earendil/issue/ERNDL-1419), which wires `make` over `makeAsAgent` (`/v1/worker`, typed `AgentMake`), and notes' `notes__create` with them |
 | `hold(Contract, params, ctx)` | a session-scoped object (`SessionModels`), held as the session's worker for as long as `ctx` lasts (above) |
 | `request(args, api, ctx)` | ask people for a thing (section 13, step 5); the reply goes to the calling conversation |
 | `things(Kind)` | the held things of another kind, `readonly HeldThing<Kind>[]`, as of the last published list (synchronous): the machine part reaches the session's agent thing with it |
 | `location(conversation, ctx)` | where a conversation works; moving it and changing a model go through the agent thing (section 9) |
 
-From step 5 the things layer's part gives every agent `thing_request` (section 13) in the namespace `things`.
+From step 5 the things layer's part gives every agent `thing__request` (section 13) in the namespace `things`.
 
 ### Code mode
 
@@ -795,7 +796,7 @@ session's logins. No `tool_search` is installed.
   says `direct: true`; the harness owns `deferred` and `callers` for every tool, so a tool gives neither (`HarnessTool`
   refuses them, and the harness drops them from a direct tool that gives them anyway). The model looks such tools up with
   `api()` and calls them from scripts
-  (`await tools.notes_list({})`).
+  (`await tools.notes__list({})`).
 - **Each part is its own namespace** (`Extension.namespace`: `{ name, description, instructions? }`), listed in the
   `codemode` prompt section while the part is installed, also before it has tools.
 - **`direct: true`** also offers a tool to the model (read, write, edit, bash, subagent); scripts may call it too.
@@ -803,7 +804,7 @@ session's logins. No `tool_search` is installed.
   nearest coding tools thing's ticks grant as published, marks them `direct: true`, and refuses a call whose tick that
   thing's reference no longer grants (a call already running finishes).
 - **Values for scripts:** a tool behind code mode must declare `structuredOutputSchema` and return `structuredOutput`
-  (the type of `HarnessTool` enforces it), so a script gets the tool's answer as a value (`notes_write`: `{ note }`);
+  (the type of `HarnessTool` enforces it), so a script gets the tool's answer as a value (`notes__write`: `{ note }`);
   `output` stays the model's text. A tool with no real output schema (an MCP server's tool, a skill's text) declares
   `str()` and returns its text as `structuredOutput` on success; an error result leaves `structuredOutput` out, so the
   script's call rejects with the result's text (with a value, a schema tool's error result resolves, as `bash`'s `{
@@ -812,7 +813,7 @@ session's logins. No `tool_search` is installed.
   tool an always-installed extension gives without `defineTool` is outside this type check. It is installed by the same
   rules (`direct`, `scope`, `deferred` and `callers`); behind code mode without a schema, a script's call resolves as
   its text, as Durable does for any schema-less tool.
-- **Replay:** `_list` and `_read` set `replay: "safe"`; writes keep Durable's default `"unsafe"`.
+- **Replay:** `__list` and `__read` set `replay: "safe"`; writes keep Durable's default `"unsafe"`.
 - **`scope: "main"`** (top-level conversations only) holds for nested calls: a script in a subagent can't call a
   main-only tool. The tool refuses when it runs, after the call's `beforeTool` hooks (section 12).
 - `defineTool` from `/v1/worker` is the things layer's: Durable's, typed with p4's `direct?` and `scope?`
@@ -1137,7 +1138,7 @@ its own), made with the maker's own finished sign-in (section 15). On a session'
 interface-wide part gives a provider per held model provider with Use whose kind has request code, registered under the
 thing's id (two model providers of one pi-ai provider are two providers; a `ModelChoice`'s `provider` names the thing),
 holding only the models in use, each fetched as its definition (`SessionModels.definition`, section 14) and given to the
-provider before the harness configures a conversation with it; the `models` namespace's `models_list` tool; and `ready`
+provider before the harness configures a conversation with it; the `models` namespace's `models__list` tool; and `ready`
 (the session's models complete and the models in use defined).
 
 Workspaces are no interface: they are workspace kinds (section 8).
@@ -1808,7 +1809,7 @@ implement: ({ thing, workspace, caller, self }) => {               // A's one wo
 - **Conversation keys:** the agent thing, `OwnAgent` and `SessionSettings` name a conversation by its
   `ConversationKey` (`str<ConversationKey>({ max: 20, pattern: "^[1-9][0-9]*$" })`, as on main, branded; a table's
   column stores it as `str<ConversationKey>()`, the pattern checked at the wire): Durable's `ConversationId` as decimal
-  text, its one spelling. `conversationKey(id)` (`/v1`) turns one into the other (the agent's `location_move` tool,
+  text, its one spelling. `conversationKey(id)` (`/v1`) turns one into the other (the agent's `location__move` tool,
   ERNDL-1417, planned: `conversationKey(api.conversationId)`); `MAIN_CONVERSATION` is
   `conversationKey(ROOT_CONVERSATION_ID)`.
 
@@ -2095,7 +2096,7 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   to its managers and to members present where it is put in (the same readers `Group`'s members show to, so a member's
   page is located for them by id: section 14, `Locate`'s `through`).
 - **Agents manage no people** unless given Manage people. A setup agent holding Manage people or Manage ticks uses
-  them directly, through the things layer's tools `people_manage` and `ticks_set` (footgun in
+  them directly, through the things layer's tools `people__manage` and `ticks__set` (footgun in
   section 11).
 - **Owner-only objects:** an object only owners hold (the control plugin's `p4.control.plugins`)
   declares `admission: obj({})` and is served with `{ admit: admitOwner }` (`/v1/server`): it admits a caller while they
@@ -2362,7 +2363,7 @@ thingHarness(self, DeployKind, (things) => ({ tools: deployTools(things), hooks:
 - **Not `terminate`:** it ends a run only when every call of the round asks for it, and code mode drops it; a gate parks
   or blocks.
 - **Management calls go straight through:** an agent holding Manage people or Manage ticks uses them directly, through
-  `people_manage` and `ticks_set` (namespace `things`) or any tool calling `Workspace`; Who may Send to it decides who
+  `people__manage` and `ticks__set` (namespace `things`) or any tool calling `Workspace`; Who may Send to it decides who
   can ask it to (section 11).
 
 ---
@@ -2385,7 +2386,7 @@ await ws.requestThing({ kind: ModelProviderV1.name, why }, ctx);
   `requestThing(things, Kind, { workspace, why, key, by }, ctx)` answer `{ request, status }`; `kind` names a kind or
   an interface (any kind implementing it will do: "a model provider"). The wire method
   `Workspace.requestThing({ kind, why })` takes names;
-  `requestThing` is on every present caller's reference but a guest's (section 8). The agent tool `thing_request` takes
+  `requestThing` is on every present caller's reference but a guest's (section 8). The agent tool `thing__request` takes
   `{ kind, workspace?, why }` (by name, as its description lists the kinds that may be asked for) and
   answers `{ request, status: "waiting for a person" }`.
 - **Who may ask where:** a person where present (not guests); an agent only in a workspace on its session's path where
@@ -2751,7 +2752,7 @@ Pickers use actor projections, not raw rows:
     fetched when a conversation is configured with it (the worker keeps only the models in use; the thing's kind defines
     it through the server registry `ModelDefinitions`, keyed by kind; a model the provider doesn't offer is refused with
     its own code, `NOT_OFFERED`, which the worker tells from a failure to answer, tried again), and `list({ query? })`,
-    the merged rows filtered on the server (the agent's `models_list`; each word of the query a prefix of a word of the
+    the merged rows filtered on the server (the agent's `models__list`; each word of the query a prefix of a word of the
     folded provider or model name, as names fold).
   - `NewSessionModels { workspace }`: the same `providers` and `complete` over the Agents party's answers there, what a
     new session's agents would get (no session yet: its answers name every tick their ticks give, as every answer does
@@ -2991,7 +2992,7 @@ Imported from `/v1` (section 2), made with `makeThing` (server) or `makeIn` (pag
 | Export | Kind | `makers` | `input` | Ticks | Default ticks |
 |---|---|---|---|---|---|
 | `InstructionsKind` (ids `InstructionsId`) | `p4.prompt.instructions` | people | `{ text?: str() }` (default `""`; no limit) | Read (people and agents: `text`, so an agent's prompt section), Edit (people: Read and `set({ text })`) | Everyone here Read, agents Read |
-| `SkillsKind` | `p4.prompt.skills` | people | `{ folder?: str() }` (none: no skills) | Read (people: `skills`, `folder`), Use (agents: `skills`, `folder` and the method `readSkill`, a skill's text, behind the tool `skills_read`), Edit (people: `skills`, `folder`, `setFolder`) | Everyone here Read, agents Use |
+| `SkillsKind` | `p4.prompt.skills` | people | `{ folder?: str() }` (none: no skills) | Read (people: `skills`, `folder`), Use (agents: `skills`, `folder` and the method `readSkill`, a skill's text, behind the tool `skills__read`), Edit (people: `skills`, `folder`, `setFolder`) | Everyone here Read, agents Use |
 | `SubagentToolsKind` | `subagents.tools` | plugin | `{}` | Use (agents: the `subagent` tool) | agents Use |
 | `CodingToolsKind` | `p4.tools.coding` | plugin | `{}` | Read, Write, Edit, Bash (agents' ticks that give no member: Durable's tools) | agents all four |
 | `SessionDefaultsKind` | `p4.sessions.defaults` | people | `{ defaults }` | section 20 | section 20 |
@@ -3017,7 +3018,7 @@ its tools cards from its page facet:
 
 ```tsx
 // notes/web.tsx
-toolCard(self, "notes_write", {
+toolCard(self, "notes__write", {
   describe: (call) => ({ label: { kind: "edit", verb: messages.message("cardWrote"),
     object: call.args.kind === "object" ? String(call.args.value.notebook) : undefined } }),
   summary: (count) => ({ message: messages.message("cardWroteNotes"), count }),
@@ -3621,8 +3622,8 @@ area in place. On a phone the app's start shows the rail in its place, under Cod
 | subagents | Coding | `subagent` (direct) |
 | base instructions, project rules | Coding, webshop | prompt sections |
 | notes made here | Deploy fix | `notes` namespace (code mode) |
-| what it may make | `@make:*` (capped by `makers`) | `notes_create`, `checklist_create`, ... (code mode) |
-| the things layer | always, from step 5 | `thing_request` (code mode) |
+| what it may make | `@make:*` (capped by `makers`) | `notes__create`, `checklist__create`, ... (code mode) |
+| the things layer | always, from step 5 | `thing__request` (code mode) |
 
 ---
 
@@ -4510,11 +4511,11 @@ const Change = union([
   obj({ kind: lit("order"), order: NotesOrder }),
 ]);
 
-/** notes_write: add, edit or remove a note, or set the order, in a notebook the agent may write. */
+/** notes__write: add, edit or remove a note, or set the order, in a notebook the agent may write. */
 function notesWrite(things: readonly Notebook[]) {
   return defineTool({
-    name: "notes_write",
-    description: "Changes a notebook you may write (`notebook` from notes_list): `change` adds, edits or removes a note, or sets the order.",
+    name: "notes__write",
+    description: "Changes a notebook you may write (`notebook` from notes__list): `change` adds, edits or removes a note, or sets the order.",
     parameters: obj({ notebook: NotebookId, change: Change }),
     structuredOutputSchema: obj({ note: opt(NoteId) }),
     execute: async ({ notebook, change }, _api, context) => {
@@ -4533,10 +4534,10 @@ function notesWrite(things: readonly Notebook[]) {
 
 - **`find(things, notebook, may)`** looks among the notebooks the tool was offered for (those it may `read` or `write`, as
   published) and answers any other id as the model's mistake, an `invalid("args", ...)` naming what it may do there and
-  pointing to `notes_list`.
-- **The other tools:** `notes_list` (each notebook's `notebook`, `name`, may `read`, may `write`; `replay: "safe"`),
-  `notes_read` (a page via `page`, checked at the call; `next` goes into `after`; `replay: "safe"`; output `NotesPage`),
-  `notes_create` (`session.make(NotesKind, { name, input })`, optional first note `text`; output `{ notebook }`;
+  pointing to `notes__list`.
+- **The other tools:** `notes__list` (each notebook's `notebook`, `name`, may `read`, may `write`; `replay: "safe"`),
+  `notes__read` (a page via `page`, checked at the call; `next` goes into `after`; `replay: "safe"`; output `NotesPage`),
+  `notes__create` (`session.make(NotesKind, { name, input })`, optional first note `text`; output `{ notebook }`;
   ERNDL-1419, planned).
 - **Page side:** the full `NotesView` (`notes-view.tsx`) also wires `more`, `edit`, `remove` and `action.error`;
   `NotesSettings` (`notes-settings.tsx`) shows nothing without Read, the order as text without `setOrder`, else an order
@@ -4648,7 +4649,7 @@ What is still to decide, with whom, and the problem each decision solves.
    - private making, `requires`, the things a workspace is made with (fixed or starter) in its own commit, and a
      workspace kind's `made`;
    - the lists of section 14 with paging through the index;
-   - code mode in the harness; the agent tools `people_manage` and `ticks_set`;
+   - code mode in the harness; the agent tools `people__manage` and `ticks__set`;
    - every built-in kind promised in `/v1`; third-party kinds as pinned dependencies; `Kind.evolve` and tick rows
      through `tickMapping`;
    - `names.md` and `thing-practices.md` (renamed from `kind-pattern.md`, with the "Leo off" and "Send to a managing
@@ -4661,7 +4662,7 @@ What is still to decide, with whom, and the problem each decision solves.
 4. **The coding app:** the `p4.coding.coding` and `p4.coding.project` workspace kinds,
    the flat settings screens, sessions in lists over Selections
    ([ERNDL-1276](https://linear.app/earendil/issue/ERNDL-1276)), the rail with fixed arrangement defaults, tool cards.
-5. **The inbox** (requests with `thing_request`), **the vault** (the `file` kind; model providers move their credentials
+5. **The inbox** (requests with `thing__request`), **the vault** (the `file` kind; model providers move their credentials
    into it), **preferences** (replacing `MeSections`; the rail's arrangement becomes
    `p4.coding.sidebar`). Until then logins keep their credentials as on main and `MeSections` stays.
 

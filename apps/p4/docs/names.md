@@ -94,13 +94,13 @@ order, by `PluginPath`.
 | index | `by_<what it orders by>` | `by_time` |
 | another object, a `contribute` object | `<name>.<what>` | `p4.control.plugins`; `contribute(host, notesPlugin.id("x"), …)` |
 | messages | namespace = the plugin name (`notesPlugin.messages(catalog)`; a second catalog `<name>.<short>`); keys are names, never English | `noNote` (`messages.ts`) |
-| tool | `<noun>_<verb>`: the noun is the plugin's name, or what the tool works on; it is the tool's code-mode namespace | `notes_list`, `notes_write`; `models_list` (`providers/tools.ts`) |
+| tool | `<noun>__<verb>`: the noun is the plugin's name, or what the tool works on; it is the tool's code-mode namespace, so scripts call `tools.<noun>.<verb>()` (`.` written `__`, as for a kind's name and MCP's `mcp__github__get_me`) | `notes__list`, `notes__write`; `models__list` (`providers/tools.ts`) |
 | files | `server.ts`, `worker.ts`, `web.tsx`; `plugin.ts` (the maker), `contract.ts` (shared), `contract.<host>.ts`; `store.ts`, `messages.ts`, `<thing>-view.tsx`; one file per concept | `notes/` |
 | view id, app id | the kind's name while it has one view, else `<name>.<view>`; an app `<name>.app` | `notesPlugin.view("notes")`, `p4.transcript.session`, `p4.coding.app` |
 | test hook | `data-<what>` on what a browser test finds | `data-pane-layout` (`layout/`) |
 | route | under `/x/<name>/`, made by `notesPlugin.route(path)` (sign-in serves under `/_p4/sign-in/`, a base path) | `/x/p4.notes/export` |
 | a name in a shared space | `<name>.<short>` through `<plugin>Plugin.id(short)`: page-state and localStorage keys, list screen ids, Durable extension and signal names, store owners (the harness's Durable storage), telemetry counters, `PluginError` codes; a key of a name and other parts joined by `:` | `thingsPlugin.id("world-computes")`, `pollsPlugin.id("closed")` |
-| short, never prefixed | ticks, members, events, columns, indexes, message keys, summary fields, piece segments (one plugin's object scopes them); tool names and code-mode namespaces (the model sees them); `ServerCommands` names (people type them) | `write`, `notes_list`, `owner-link` |
+| short, never prefixed | ticks, members, events, columns, indexes, message keys, summary fields, piece segments (one plugin's object scopes them); tool names and code-mode namespaces (the model sees them); `ServerCommands` names (people type them) | `write`, `notes__list`, `owner-link` |
 | log and error text | starts with `<plugin>: ` | `notes: <id> has no note <id>` (`store.ts`) |
 | test | `describe` the mechanism, `it` the rule; never a review round | `notes/test/server.test.ts` |
 

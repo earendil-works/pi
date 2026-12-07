@@ -1,6 +1,6 @@
 // The end-to-end walk's test plugin (ERNDL-1250 test 18): a model provider kind (`p4-test-walk.provider`: its worker
 // part gives a faux provider scripted with the notes tools' turn), the session worker's object a test sends to the
-// agent through (`Walk`), and a gate on the server a script's `walk_wait` call waits at (`WalkGate`), so a test changes
+// agent through (`Walk`), and a gate on the server a script's `walk__wait` call waits at (`WalkGate`), so a test changes
 // a tick while the script waits.
 
 import { arr, bool, method, type NotebookId, obj, Server, Session, SessionId, str } from "@earendil-works/p4/v1";
@@ -28,7 +28,7 @@ export const Walk = walkPlugin.remote("walk", {
 	},
 });
 
-/** The gate a script waits at: entered by the script's `walk_wait`, opened by the test. */
+/** The gate a script waits at: entered by the script's `walk__wait`, opened by the test. */
 export const WalkGate = walkPlugin.remote("gate", {
 	version: 1,
 	params: {},

@@ -10,7 +10,7 @@ the page. Plugins you write live in the **user plugin root**, `<data>/plugins/` 
 directory this skill's subagent works in). They survive p2 updates; a built-in plugin wins a name clash.
 
 Use a plugin for anything multiplayer, persistent or with rules: games, shared boards, editors several people use.
-An html artifact (`artifact_write` with kind `html`, a page you write) is for single-player pages.
+An html artifact (`artifact__write` with kind `html`, a page you write) is for single-player pages.
 
 ## Where to work
 
@@ -90,7 +90,7 @@ a file of its own plugin.
    themselves). It reports per plugin: `applied`, `removed`, `failed` with the errors as `file:line:column: message`,
    or `refused` with the reason (an invalid `package.json`, a built-in's name), and errors logged meanwhile. A failed
    build applies nothing; the old code keeps running. Fix and reload again.
-2. Show the pane: in code mode, `await tools.view_open({ kind, title, item? })` (`kind` the name your web facet
+2. Show the pane: in code mode, `await tools.view__open({ kind, title, item? })` (`kind` the name your web facet
    registered, `item` what it shows). A kind no loaded plugin registers shows "Unknown view kind".
 
 Edits reload in place: objects people hold go on with the new code.
@@ -99,5 +99,5 @@ Edits reload in place: objects people hold go on with the new code.
 
 `example/counter/` next to this file is a complete, tested plugin: a shared counter with presence (who has the pane
 open), a wave event, a pane and a code-mode tool in its namespace. Copy it to `<root>/counter/` (`cp -r`), run
-`reload_plugins`, then in code mode `await tools.view_open({ kind: "counter", title: "Counter" })`. Read its files
+`reload_plugins`, then in code mode `await tools.view__open({ kind: "counter", title: "Counter" })`. Read its files
 before writing your own.

@@ -257,40 +257,20 @@ function findNamespaces(catalog: DiscoveryCatalog, name: string): DiscoveryNames
 const MAX_NAME_MATCHES = 5;
 
 /**
- * The tools `name` names: every tool it names by its full name in any spelling, or with its namespace in front of its
- * full or local name (`billing.list_invoices`, `notes.list` for `notes_list`), so a spelling that fits several tools
- * shows them all; else tools whose name ends in `__<name>` or whose local name is `name`.
+ * The tools `name` names: the tool it names by its full name in any spelling (`notes.list` for `notes__list`, the tool
+ * `tools.notes.list()` calls); else every tool it names with its namespace in front (`billing.list_invoices` for
+ * `list_invoices` in namespace `billing`); else tools whose name ends in `__<name>` (`get_me` for
+ * `mcp__github__get_me`), so a spelling that fits several tools shows them all.
  */
 function findTools(catalog: DiscoveryCatalog, name: string): DiscoveryTool[] {
 	const wanted = looseName(name);
-	const exact = catalog.tools.filter((tool) => {
-		const full = looseName(tool.name);
-		if (full === wanted || tool.namespace === undefined) return full === wanted;
-		const namespace = looseName(tool.namespace);
-		return wanted === `${namespace}__${full}` || wanted === `${namespace}__${localName(full, namespace)}`;
-	});
-	if (exact.length > 0) return exact;
-	return catalog.tools
-		.filter((tool) => {
-			const full = looseName(tool.name);
-			return (
-				full.endsWith(`__${wanted}`) ||
-				(tool.namespace !== undefined && localName(full, looseName(tool.namespace)) === wanted)
-			);
-		})
-		.slice(0, MAX_NAME_MATCHES);
-}
-
-/**
- * A tool's loose name within its loose namespace: without the namespace and the `__` or `_` after it, as MCP and p4
- * write the prefix (`get_me` for `github__get_me`, `list` for `notes_list`); the name itself without that prefix.
- */
-function localName(name: string, namespace: string): string {
-	for (const separator of ["__", "_"]) {
-		const prefix = `${namespace}${separator}`;
-		if (name.startsWith(prefix) && name.length > prefix.length) return name.slice(prefix.length);
-	}
-	return name;
+	const named = catalog.tools.filter((tool) => looseName(tool.name) === wanted);
+	if (named.length > 0) return named;
+	const prefixed = catalog.tools.filter(
+		(tool) => tool.namespace !== undefined && wanted === `${looseName(tool.namespace)}__${looseName(tool.name)}`,
+	);
+	if (prefixed.length > 0) return prefixed;
+	return catalog.tools.filter((tool) => looseName(tool.name).endsWith(`__${wanted}`)).slice(0, MAX_NAME_MATCHES);
 }
 
 /** Results of an `api()` search unless it says `limit`. */

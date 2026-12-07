@@ -1,5 +1,5 @@
 // How the artifact tools show in the chat (nested in code mode's card): what each did with which artifact, and for
-// `artifact_show` the artifact itself in place, right after the call (its pane, inline), mounted only while it is on
+// `artifact__show` the artifact itself in place, right after the call (its pane, inline), mounted only while it is on
 // screen so a long transcript runs no more pages than the person sees.
 
 import { BACKGROUND_CONTEXT, type JsonValue, liveWith } from "@p2/app/v1";
@@ -46,7 +46,7 @@ function artifactTool(done: string, doing: string, kind: "read" | "artifact", na
 	};
 }
 
-/** The artifact `artifact_show` named, in place: its pane inline, once it is (nearly) on screen. */
+/** The artifact `artifact__show` named, in place: its pane inline, once it is (nearly) on screen. */
 function ShownArtifact({ tool }: { tool: ToolView; inline: boolean }) {
 	const session = useContext(SessionId);
 	const id = idOf(tool);
@@ -188,20 +188,20 @@ function scrollRoot(element: HTMLElement): HTMLElement | null {
 
 /** The artifact tools' activities, by tool name. */
 export const ARTIFACT_ACTIVITIES: Readonly<Record<string, ToolActivity>> = {
-	artifact_list: artifactTool("Listed artifacts", "Listing artifacts", "read", false),
-	artifact_read: artifactTool("Read artifact", "Reading artifact", "read"),
-	artifact_write: artifactTool("Wrote artifact", "Writing artifact", "artifact"),
-	artifact_edit: artifactTool("Edited artifact", "Editing artifact", "artifact"),
-	artifact_show: {
+	artifact__list: artifactTool("Listed artifacts", "Listing artifacts", "read", false),
+	artifact__read: artifactTool("Read artifact", "Reading artifact", "read"),
+	artifact__write: artifactTool("Wrote artifact", "Writing artifact", "artifact"),
+	artifact__edit: artifactTool("Edited artifact", "Editing artifact", "artifact"),
+	artifact__show: {
 		...artifactTool("Showed artifact", "Showing artifact", "artifact"),
 		hasResult: (tool) => (tool.status === "done" && idOf(tool) ? "inline" : false),
 		Result: ShownArtifact,
 	},
-	artifact_open: artifactTool("Opened artifact", "Opening artifact", "artifact"),
-	artifact_delete: artifactTool("Deleted artifact", "Deleting artifact", "artifact"),
-	artifact_html_errors: artifactTool("Read the page's errors", "Reading the page's errors", "read"),
-	artifact_html_logs: artifactTool("Read the page's logs", "Reading the page's logs", "read"),
-	artifact_html_eval: artifactTool("Ran code in the page", "Running code in the page", "artifact"),
-	artifact_html_state: artifactTool("Read the page's state", "Reading the page's state", "read"),
-	artifact_html_set_state: artifactTool("Set the page's state", "Setting the page's state", "artifact"),
+	artifact__open: artifactTool("Opened artifact", "Opening artifact", "artifact"),
+	artifact__delete: artifactTool("Deleted artifact", "Deleting artifact", "artifact"),
+	artifact__html_errors: artifactTool("Read the page's errors", "Reading the page's errors", "read"),
+	artifact__html_logs: artifactTool("Read the page's logs", "Reading the page's logs", "read"),
+	artifact__html_eval: artifactTool("Ran code in the page", "Running code in the page", "artifact"),
+	artifact__html_state: artifactTool("Read the page's state", "Reading the page's state", "read"),
+	artifact__html_set_state: artifactTool("Set the page's state", "Setting the page's state", "artifact"),
 };

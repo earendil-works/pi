@@ -1820,17 +1820,17 @@ import { forbidden, int, invalid, obj, withTicks } from "@earendil-works/p4/v1";
 import { defineTool } from "@earendil-works/p4/v1/worker";
 import { TallyId } from "./contract.ts";
 
-/** tally_add: counts a tally up. */
+/** tally__add: counts a tally up. */
 function tallyAdd(things: readonly Tally[]) {
   return defineTool({
-    name: "tally_add",
-    description: "Adds `by` (1 to 1000) to a tally you may count (`tally` from tally_list). Answers `{ count }`.",
+    name: "tally__add",
+    description: "Adds `by` (1 to 1000) to a tally you may count (`tally` from tally__list). Answers `{ count }`.",
     parameters: obj({ tally: TallyId, by: int({ min: 1, max: 1_000 }) }),
     structuredOutputSchema: obj({ count: int() }),
     execute: async ({ tally, by }, _api, context) => {
       const held = things.find(({ thing }) => thing === tally);
       if (held === undefined) {
-        throw invalid("args", `tally: you have no tally ${JSON.stringify(tally)} you may count (see tally_list)`);
+        throw invalid("args", `tally: you have no tally ${JSON.stringify(tally)} you may count (see tally__list)`);
       }
       const write = withTicks(held.ref, "write"); // Count as it is now, not as offered
       if (write === undefined) throw forbidden(`tally: you may not count ${tally}`);
@@ -1843,7 +1843,7 @@ function tallyAdd(things: readonly Tally[]) {
 
 - With nothing held the tally gives `{}`: no tools and no namespace. The notes plugin keeps its namespace listed with
   nothing held; either is right ([`harness.md`](harness.md) "Rules").
-- Names: [`names.md`](names.md) (`<noun>_<verb>`); ids from `_list`, offering by `granted` and checking at the call:
+- Names: [`names.md`](names.md) (`<noun>__<verb>`); ids from `__list`, offering by `granted` and checking at the call:
   [`harness.md`](harness.md) "Tools".
 - Refuse with `invalid("args", …)` (a wrong id, naming the list tool) or `forbidden(…)`; English, never a message.
 
@@ -1899,11 +1899,11 @@ export const BigCount = defineSignal({
   schema: obj({ allow: bool() }),
 });
 
-/** The gate, made once: a `tally_add` of more than 100 waits for a yes, asked again on every wake. */
+/** The gate, made once: a `tally__add` of more than 100 waits for a yes, asked again on every wake. */
 const BIG_COUNTS = [
   hook(ToolTask, {
     beforeTool: async (call, api, context) => {
-      if (call.name !== "tally_add" || Number(call.arguments.by) <= 100) return undefined;
+      if (call.name !== "tally__add" || Number(call.arguments.by) <= 100) return undefined;
       const key = `${call.arguments.tally}:${call.arguments.by}`; // other arguments, another question
       const answer = await api.readSignal(BigCount, key, context);
       if (answer === undefined) return { sleep: { signals: [BigCount.key(key)] } }; // parked
@@ -2210,7 +2210,7 @@ with `toolCard`, one per tool name; the card's words come from `describe`, the a
 import { toolCard } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 
-  toolCard(self, "tally_add", {
+  toolCard(self, "tally__add", {
     describe: (call) => ({
       label: {
         kind: "edit",
@@ -2334,16 +2334,16 @@ import { within } from "../../../../test/until.ts";
 
 const S1 = ids.session("s1");
 
-  it("refuses tally_add once Count is taken back after the offer", async () => {
+  it("refuses tally__add once Count is taken back after the offer", async () => {
     const tally = await k.thingIn(s1, "Laps");
     // Read given on its own: the agents' default is Count alone, so taking it back would leave the agent nothing here
     // (the reference denied), not a reader whose call is refused.
     await k.tick(s1, tally, AGENT, "read", true);
     await k.giving({ session: S1, workspace: s1 }, [tally], async (part, ctx, [held]) => {
       await k.tick(s1, tally, AGENT, "write", false);
-      // The part still offers tally_add; wait until the held reference lost Count, then call it.
+      // The part still offers tally__add; wait until the held reference lost Count, then call it.
       await until(held!.ref.state, () => held!.ref.add === undefined, within("Count taken back", ctx));
-      await refused(runTool(part, "tally_add", { tally, by: 1 }, context));
+      await refused(runTool(part, "tally__add", { tally, by: 1 }, context));
     });
   });
 ```
@@ -2409,7 +2409,7 @@ it("counts a tally from a script, and the prompt shows the new count", async () 
   await h.held(tally, (held) => held.granted.has("write"), context);
   // The model's answers: a script calling the tally's tools, then a plain answer.
   const code =
-    "const [laps] = await tools.tally_list({}); return await tools.tally_add({ tally: laps.tally, by: 2 });";
+    "const [laps] = await tools.tally__list({}); return await tools.tally__add({ tally: laps.tally, by: 2 });";
   h.respond([
     fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" }),
     fauxAssistantMessage([fauxText("Counted.")]),

@@ -136,7 +136,7 @@ describe("the agent's plugins", () => {
 	it("a subagent at local:<root> writes the example with the coding tools and applies it", async () => {
 		const { fixture, owner, session, chat, root } = await start(true);
 		// The skill is listed for this conversation (it works on the server's machine), from the plugin's own files.
-		await call(chat, "codemode", "return await tools.view_list({});");
+		await call(chat, "codemode", "return await tools.view__list({});");
 		assert.match(
 			sections(chat.view.value).skills ?? "",
 			/<name>writing-p2-plugins<\/name>.*<location>[^<]*plugins\/agent-plugins\/skills\/writing-p2-plugins\/SKILL\.md</,
@@ -182,14 +182,14 @@ describe("the agent's plugins", () => {
 		await poll(() => waves.length === 1, "a wave");
 		// Its tool is for code mode only, in its extension's namespace: a script calls it.
 		const tools = (chat.view.value?.docs["pi.agent"] as { modelTools?: unknown } | undefined) ?? {};
-		assert.doesNotMatch(JSON.stringify(tools), /counter_add/);
-		const script = await call(chat, "codemode", "return await tools.counter_add({ by: 3 });");
+		assert.doesNotMatch(JSON.stringify(tools), /counter__add/);
+		const script = await call(chat, "codemode", "return await tools.counter__add({ by: 3 });");
 		assert.match(textOf(script), /The count is/);
 		await until(board.count, (value) => value === 5);
 		assert.match(sections(chat.view.value).codemode ?? "", /## counter\nThe session's shared counter/);
 		// Its pane: a view of its kind, and its web facet in the page's bundle.
 		assert.match(
-			textOf(await call(chat, "codemode", 'return await tools.view_open({ kind: "counter", title: "Counter" });')),
+			textOf(await call(chat, "codemode", 'return await tools.view__open({ kind: "counter", title: "Counter" });')),
 			/"id":"counter"/,
 		);
 		const views = await holdWith(owner, Views, { session }, ...VIEWS_EDITING);
@@ -306,7 +306,7 @@ describe("the agent's plugins", () => {
 			text: "a note in the user root",
 		});
 		// The next turn's prompt lists the plugin's skill, from its files in the user root.
-		await call(chat, "codemode", "return await tools.view_list({});");
+		await call(chat, "codemode", "return await tools.view__list({});");
 		const skills = sections(chat.view.value).skills ?? "";
 		assert.ok(skills.includes(`<location>${join(root, "notes/skills/taking-notes/SKILL.md")}</location>`), skills);
 		assert.match(skills, /The project&apos;s clashing skill/);
@@ -356,7 +356,7 @@ describe("the agent's plugins", () => {
 		const guestChat = await holdWith(guest, Chat, { session, conversation: 1 }, ...CHAT_PARTICIPANT);
 		const reloaded = await call(guestChat, "reload_plugins", {});
 		assert.equal(reloaded.isError, false, textOf(reloaded));
-		const listed = await call(guestChat, "codemode", "return await tools.view_list({});");
+		const listed = await call(guestChat, "codemode", "return await tools.view__list({});");
 		assert.equal(listed.isError, false, textOf(listed));
 		guestChat.release();
 		sharing.release();
@@ -370,7 +370,7 @@ describe("the agent's plugins", () => {
 			const { fixture, session, chat, root } = await start(true);
 			assert.match(
 				textOf(
-					await call(chat, "codemode", 'return await tools.view_open({ kind: "counter", title: "Counter" });'),
+					await call(chat, "codemode", 'return await tools.view__open({ kind: "counter", title: "Counter" });'),
 				),
 				/"id":"counter"/,
 			);

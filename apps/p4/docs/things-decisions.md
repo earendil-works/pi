@@ -2513,3 +2513,12 @@ builds it.
      - **Starter things (205):** every project comes with an empty "Project rules", `fixed: false`, made in the
        project's own make commit: people rename, move or delete it as any thing. Coding comes with none: a fresh Pi
        has no empty instructions; people make instructions above a project in Settings.
+
+## Tool names with `__` (2026-12-07)
+
+226. DECIDED (Mario, 2026-12-07, in conversation: "names and target-api.md can be changed. __ it is."; amends 120's
+     tool names): **a tool is named `<noun>__<verb>`** (`notes__list`, `models__list`, `tally__add`), not
+     `<noun>_<verb>`. Why: code mode reads a `.` as `__`, as it does for a kind's name and MCP's tools
+     (`mcp__github__get_me`), so `tools.notes.list()` reaches `notes__list`; with `_` only `api("notes.list")` found it.
+     The noun stays the plugin's name or what the tool works on, and the tool's code-mode namespace. The coding tools
+     keep Durable's names (`read`, `write`, `edit`, `bash`).

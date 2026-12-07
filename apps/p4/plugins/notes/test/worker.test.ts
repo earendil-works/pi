@@ -1,10 +1,10 @@
 // The notes kind's harness part (target §6, §24), as the worker facet contributes it to
 // `p4.things.harness-parts`, given the notebooks an agent holds (real references, held as the session's
-// worker on a server with the things plugin, `kindServer`): `notes_list` while it holds one, `notes_read` while one
-// gives Read (Write includes it, so a ✕ on Read alone takes nothing), `notes_write` while one gives Write, in the
-// namespace `notes`; `notes_list` names each notebook with its id and whether the agent may read and write it;
-// `notes_read` answers a page in the notebook's order, saying it, and asks to start over when the order changed since
-// its cursor; it reads now, so the agent's own reference keeps its pages; `notes_write` adds, edits, removes and sets
+// worker on a server with the things plugin, `kindServer`): `notes__list` while it holds one, `notes__read` while one
+// gives Read (Write includes it, so a ✕ on Read alone takes nothing), `notes__write` while one gives Write, in the
+// namespace `notes`; `notes__list` names each notebook with its id and whether the agent may read and write it;
+// `notes__read` answers a page in the notebook's order, saying it, and asks to start over when the order changed since
+// its cursor; it reads now, so the agent's own reference keeps its pages; `notes__write` adds, edits, removes and sets
 // the order, refused where Write is not given (also when taken back after the tools were offered) and for an id that is
 // no notebook of the agent's.
 
@@ -48,9 +48,9 @@ const giving = <T>(
 	fn: (part: HarnessPart, ctx: Ctx<P4Principal>, held: readonly HeldThing<typeof NotesKind>[]) => Promise<T>,
 ) => n.giving({ session: ids.session("s1"), workspace: s1 }, things, fn);
 
-/** `notes_read` of `notebook` from the start or `after`, parsed. */
+/** `notes__read` of `notebook` from the start or `after`, parsed. */
 const reader = (part: HarnessPart, notebook: NotebookId) => async (after?: string) =>
-	JSON.parse(await runTool(part, "notes_read", { notebook, ...(after === undefined ? {} : { after }) }, context));
+	JSON.parse(await runTool(part, "notes__read", { notebook, ...(after === undefined ? {} : { after }) }, context));
 
 describe("the notes kind's harness part", () => {
 	it("is the worker facet's one part, for the notes kind, in the namespace `notes`", async () => {
@@ -65,23 +65,23 @@ describe("the notes kind's harness part", () => {
 		});
 	});
 
-	it("offers notes_read with Read, which Write includes, and notes_write only with Write, and lists which", async () => {
+	it("offers notes__read with Read, which Write includes, and notes__write only with Write, and lists which", async () => {
 		const [plan, log, box] = [await n.thingIn(s1, "Plan"), await n.thingIn(s1, "Log"), await n.thingIn(s1, "Box")];
 		await n.tick(s1, plan, AGENT_PARTY, "write", false);
 		// Read withheld on its own: Write still gives it.
 		await n.tick(s1, box, AGENT_PARTY, "read", false);
 		await giving([plan, log, box], async (part) => {
-			assert.deepEqual(toolNames(part), ["notes_list", "notes_read", "notes_write"]);
-			assert.deepEqual(JSON.parse(await runTool(part, "notes_list", {}, context)), [
+			assert.deepEqual(toolNames(part), ["notes__list", "notes__read", "notes__write"]);
+			assert.deepEqual(JSON.parse(await runTool(part, "notes__list", {}, context)), [
 				{ notebook: plan, name: "Plan", read: true, write: false },
 				{ notebook: log, name: "Log", read: true, write: true },
 				{ notebook: box, name: "Box", read: true, write: true },
 			]);
 		});
-		await giving([plan], async (part) => assert.deepEqual(toolNames(part), ["notes_list", "notes_read"]));
+		await giving([plan], async (part) => assert.deepEqual(toolNames(part), ["notes__list", "notes__read"]));
 		await giving([box], async (part) => {
-			assert.deepEqual(toolNames(part), ["notes_list", "notes_read", "notes_write"]);
-			await runTool(part, "notes_write", { notebook: box, change: { kind: "add", text: "in the box" } }, context);
+			assert.deepEqual(toolNames(part), ["notes__list", "notes__read", "notes__write"]);
+			await runTool(part, "notes__write", { notebook: box, change: { kind: "add", text: "in the box" } }, context);
 			const { rows } = await reader(part, box)();
 			assert.deepEqual(
 				rows.map(({ text }: { text: string }) => text),
@@ -99,13 +99,18 @@ describe("the notes kind's harness part", () => {
 		await giving([log], async (part, ctx, [held]) => {
 			const added = await runTool(
 				part,
-				"notes_write",
+				"notes__write",
 				{ notebook: log, change: { kind: "add", text: "first" } },
 				context,
 			);
 			const { note } = JSON.parse(added) as { note: string };
 			assert.equal(typeof note, "string", added);
-			await runTool(part, "notes_write", { notebook: log, change: { kind: "edit", note, text: "edited" } }, context);
+			await runTool(
+				part,
+				"notes__write",
+				{ notebook: log, change: { kind: "edit", note, text: "edited" } },
+				context,
+			);
 			const read = reader(part, log);
 			await until(held!.ref.list!, (list) => list.rows[0]?.text === "edited", within("the edit held", ctx));
 			const holds = held!.ref.list!.value.rows.length;
@@ -120,7 +125,7 @@ describe("the notes kind's harness part", () => {
 			assert.equal((await read()).rows.length, 50);
 			assert.deepEqual([holds, held!.ref.list!.value.rows.length], [51, 51]);
 			assert.equal(
-				await runTool(part, "notes_write", { notebook: log, change: { kind: "remove", note } }, context),
+				await runTool(part, "notes__write", { notebook: log, change: { kind: "remove", note } }, context),
 				"{}",
 			);
 			assert.notEqual((await read()).rows[0].note, note);
@@ -138,7 +143,7 @@ describe("the notes kind's harness part", () => {
 			const first = await read();
 			assert.deepEqual([first.order, first.rows[0].text], ["newest", "n59"]);
 			assert.equal(
-				await runTool(part, "notes_write", { notebook: log, change: { kind: "order", order: "oldest" } }, context),
+				await runTool(part, "notes__write", { notebook: log, change: { kind: "order", order: "oldest" } }, context),
 				"{}",
 			);
 			await assert.rejects(read(first.next), /the notebook's order changed; read again from the start/);
@@ -157,13 +162,13 @@ describe("the notes kind's harness part", () => {
 		await giving([plan, log], async (part, ctx, held) => {
 			const add = { kind: "add", text: "a note" };
 			await assert.rejects(
-				runTool(part, "notes_write", { notebook: plan, change: add }, context),
+				runTool(part, "notes__write", { notebook: plan, change: add }, context),
 				/you have no notebook .* you may write/,
 			);
 			await n.tick(s1, log, AGENT_PARTY, "write", false);
 			const { ref } = held[1]!;
 			await until(ref.state, () => ref.add === undefined, within("Write taken back", ctx));
-			await assert.rejects(runTool(part, "notes_write", { notebook: log, change: add }, context), /may not write/);
+			await assert.rejects(runTool(part, "notes__write", { notebook: log, change: add }, context), /may not write/);
 		});
 	});
 
@@ -183,9 +188,9 @@ describe("the notes kind's harness part", () => {
 		const elsewhere = await n.thingIn(n.pi, "Elsewhere");
 		await giving([plan], async (part) => {
 			for (const notebook of ["nb9", elsewhere]) {
-				await assert.rejects(runTool(part, "notes_read", { notebook }, context), /you have no notebook/);
+				await assert.rejects(runTool(part, "notes__read", { notebook }, context), /you have no notebook/);
 				await assert.rejects(
-					runTool(part, "notes_write", { notebook, change: { kind: "add", text: "x" } }, context),
+					runTool(part, "notes__write", { notebook, change: { kind: "add", text: "x" } }, context),
 					/you have no notebook/,
 				);
 			}

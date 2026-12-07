@@ -106,7 +106,7 @@ async function shelfWorld(
 
 /** A shelf tool behind code mode answering `text`. */
 const listTool = defineTool({
-	name: "shelf_list",
+	name: "shelf__list",
 	description: "Lists the shelf's books.",
 	parameters: obj({}),
 	structuredOutputSchema: obj({ books: str() }),
@@ -116,7 +116,7 @@ const listTool = defineTool({
 
 /** A direct shelf tool: offered to the model, callable from scripts. */
 const peekTool = defineTool({
-	name: "shelf_peek",
+	name: "shelf__peek",
 	description: "Peeks at the shelf.",
 	parameters: obj({}),
 	structuredOutputSchema: obj({ top: str() }),
@@ -181,15 +181,16 @@ async function codemodeSection(durable: Harness): Promise<string> {
 const gate = () => Promise.withResolvers<void>();
 
 describe("kind tools behind code mode", () => {
-	it("keeps a kind tool out of the model's list, callable from scripts and found in its namespace", async () => {
+	it("keeps a kind tool out of the model's list, callable from scripts (also as `tools.shelf.list`) and found in its namespace", async () => {
 		const harness = await (await shelfWorld(() => [listTool])).harness(context);
 		FAUX.setResponses([
 			scripted(
 				[
 					'const found = await searchTools("books on the shelf");',
 					'const namespace = await describeNamespace("shelf");',
-					"const listed = await tools.shelf_list({});",
-					"return { found: found.map((tool) => tool.name), tools: namespace.tools, books: listed.books };",
+					"const listed = await tools.shelf__list({});",
+					"const nested = await tools.shelf.list({});",
+					"return { found: found.map((tool) => tool.name), tools: namespace.tools, books: listed.books, nested: nested.books };",
 				].join("\n"),
 			),
 			answer("ok"),
@@ -200,13 +201,13 @@ describe("kind tools behind code mode", () => {
 			agent.tools.map(({ name }) => name),
 			["codemode"],
 		);
-		assert.ok(agent.callable.some(({ name }) => name === "shelf_list"));
+		assert.ok(agent.callable.some(({ name }) => name === "shelf__list"));
 		const result = await scriptResult(harness.durable);
 		assert.equal(result.isError, false, result.text);
-		assert.match(result.text, /"found":\["shelf_list"\],"tools":\["shelf_list"\],"books":"dune"/);
+		assert.match(result.text, /"found":\["shelf__list"\],"tools":\["shelf__list"\],"books":"dune","nested":"dune"/);
 		const section = await codemodeSection(harness.durable);
 		assert.match(section, /\n- shelf: Shelves of books\.\n?/);
-		assert.doesNotMatch(section, /shelf_list/);
+		assert.doesNotMatch(section, /shelf__list/);
 	});
 
 	it("lists the namespace also while nothing of the kind is held", async () => {
@@ -237,25 +238,25 @@ describe("kind tools behind code mode", () => {
 	it("offers a direct tool to the model, leaves it out of the section, and lets scripts call it", async () => {
 		const harness = await (await shelfWorld(() => [peekTool])).harness(context);
 		FAUX.setResponses([
-			fauxAssistantMessage([fauxToolCall("shelf_peek", {})], { stopReason: "toolUse" }),
-			scripted("const peeked = await tools.shelf_peek({}); return typeof peeked === 'object' && peeked.top;"),
+			fauxAssistantMessage([fauxToolCall("shelf__peek", {})], { stopReason: "toolUse" }),
+			scripted("const peeked = await tools.shelf__peek({}); return typeof peeked === 'object' && peeked.top;"),
 			answer("ok"),
 		]);
 		assert.equal(await ask(harness, "peek", "r-peek"), "done");
 		const agent = await (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!.agent(context);
-		assert.deepEqual(agent.tools.map(({ name }) => name).sort(), ["codemode", "shelf_peek"]);
+		assert.deepEqual(agent.tools.map(({ name }) => name).sort(), ["codemode", "shelf__peek"]);
 		// The model knows the tool from its own list.
-		assert.doesNotMatch(await codemodeSection(harness.durable), /shelf_peek/);
+		assert.doesNotMatch(await codemodeSection(harness.durable), /shelf__peek/);
 		const [model, script] = await results(harness.durable);
 		// The model reads the tool's output as text; the script gets its value.
-		assert.deepEqual([model!.tool, model!.text], ["shelf_peek", "top: dune"]);
+		assert.deepEqual([model!.tool, model!.text], ["shelf__peek", "top: dune"]);
 		assert.match(script!.text, /\bdune\b/);
 		assert.doesNotMatch(script!.text, /top: dune/);
 	});
 
 	it("gives scripts a text-only tool's answer as a string, a thrown or returned failure as a rejection with its text", async () => {
 		const text = defineTool({
-			name: "shelf_text",
+			name: "shelf__text",
 			description: "Reads a shelf's label.",
 			parameters: obj({ shelf: str() }),
 			structuredOutputSchema: str(),
@@ -270,11 +271,11 @@ describe("kind tools behind code mode", () => {
 		FAUX.setResponses([
 			scripted(
 				[
-					'const label = await tools.shelf_text({ shelf: "top" });',
+					'const label = await tools.shelf__text({ shelf: "top" });',
 					"let failed;",
-					'try { await tools.shelf_text({ shelf: "attic" }); } catch (error) { failed = error.message; }',
+					'try { await tools.shelf__text({ shelf: "attic" }); } catch (error) { failed = error.message; }',
 					"let denied;",
-					'try { denied = "resolved: " + (await tools.shelf_text({ shelf: "locked" })); }',
+					'try { denied = "resolved: " + (await tools.shelf__text({ shelf: "locked" })); }',
 					'catch (error) { denied = "rejected: " + error.message; }',
 					"return { label: typeof label === 'string' ? label : 'not a string', failed, denied };",
 				].join("\n"),
@@ -283,7 +284,7 @@ describe("kind tools behind code mode", () => {
 		]);
 		assert.equal(await ask(harness, "label", "r-text"), "done");
 		const agent = await (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!.agent(context);
-		assert.ok(!agent.tools.some(({ name }) => name === "shelf_text"));
+		assert.ok(!agent.tools.some(({ name }) => name === "shelf__text"));
 		// Opus S1, review round 1: a str() tool's error result carrying its text as `structuredOutput` resolved.
 		assert.match(
 			(await scriptResult(harness.durable)).text,
@@ -327,7 +328,7 @@ describe("a tick taken back mid-script", () => {
 		const waiting = gate();
 		const entered = gate();
 		const add = defineTool({
-			name: "shelf_add",
+			name: "shelf__add",
 			description: "Adds a book.",
 			parameters: obj({ title: str() }),
 			structuredOutputSchema: str(),
@@ -337,7 +338,7 @@ describe("a tick taken back mid-script", () => {
 			},
 		});
 		const wait = defineTool({
-			name: "shelf_wait",
+			name: "shelf__wait",
 			description: "Waits.",
 			parameters: obj({}),
 			structuredOutputSchema: str(),
@@ -352,9 +353,9 @@ describe("a tick taken back mid-script", () => {
 		FAUX.setResponses([
 			scripted(
 				[
-					'await tools.shelf_add({ title: "Eggs" });',
-					"await tools.shelf_wait({});",
-					'try { await tools.shelf_add({ title: "Coffee" }); return "added"; }',
+					'await tools.shelf__add({ title: "Eggs" });',
+					"await tools.shelf__wait({});",
+					'try { await tools.shelf__add({ title: "Coffee" }); return "added"; }',
 					'catch (error) { return "refused: " + error.message; }',
 				].join("\n"),
 			),
@@ -367,11 +368,11 @@ describe("a tick taken back mid-script", () => {
 		w.hold(holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Shelf.name]: [] }));
 		await eventually(
 			() => root.agent(context),
-			({ callable }) => !callable.some(({ name }) => name === "shelf_add"),
+			({ callable }) => !callable.some(({ name }) => name === "shelf__add"),
 		);
 		waiting.resolve();
 		assert.equal((await (await harness.durable.submission(id, context))!.wait(context)).status, "done");
-		assert.match((await scriptResult(harness.durable)).text, /refused: .*shelf_add/);
+		assert.match((await scriptResult(harness.durable)).text, /refused: .*shelf__add/);
 		assert.deepEqual(added, ["Eggs"]);
 		assert.deepEqual(
 			(await root.agent(context)).tools.map(({ name }) => name),
@@ -395,14 +396,14 @@ describe("a script across a reload of the harness", () => {
 		};
 		const tools = [
 			defineTool({
-				name: "shelf_count",
+				name: "shelf__count",
 				description: "Counts.",
 				parameters: obj({}),
 				structuredOutputSchema: str(),
 				execute: async () => said(`count ${++runs.count}`),
 			}),
 			defineTool({
-				name: "shelf_poke",
+				name: "shelf__poke",
 				description: "Pokes, once (not safe to replay).",
 				parameters: obj({}),
 				structuredOutputSchema: str(),
@@ -412,7 +413,7 @@ describe("a script across a reload of the harness", () => {
 				},
 			}),
 			defineTool({
-				name: "shelf_slow",
+				name: "shelf__slow",
 				description: "Reads slowly (safe to replay).",
 				parameters: obj({}),
 				structuredOutputSchema: str(),
@@ -428,8 +429,8 @@ describe("a script across a reload of the harness", () => {
 		FAUX.setResponses([
 			scripted(
 				[
-					"const counted = await tools.shelf_count({});",
-					"const [poked, slow] = await Promise.allSettled([tools.shelf_poke({}), tools.shelf_slow({})]);",
+					"const counted = await tools.shelf__count({});",
+					"const [poked, slow] = await Promise.allSettled([tools.shelf__poke({}), tools.shelf__slow({})]);",
 					"return { counted, poked: poked.status === 'rejected' ? 'rejected: ' + poked.reason.message : poked.value,",
 					"  slow: slow.value };",
 				].join("\n"),
@@ -455,7 +456,7 @@ describe("a script waiting on a parked nested call", () => {
 	const parked = () => {
 		const at: { taskId?: TaskId; entered: PromiseWithResolvers<void> } = { entered: gate() };
 		const tool = defineTool({
-			name: "shelf_hold",
+			name: "shelf__hold",
 			description: "Waits for a word.",
 			parameters: obj({}),
 			structuredOutputSchema: str(),
@@ -474,7 +475,7 @@ describe("a script waiting on a parked nested call", () => {
 	it("holds its invocation while the call is parked, and gets the value once it is delivered", async () => {
 		const { at, tool } = parked();
 		const harness = await (await shelfWorld(() => [tool])).harness(context);
-		FAUX.setResponses([scripted("return await tools.shelf_hold({});"), answer("ok")]);
+		FAUX.setResponses([scripted("return await tools.shelf__hold({});"), answer("ok")]);
 		const id = await submit(harness, "wait", "r-park");
 		await at.entered.promise;
 		await eventually(
@@ -492,7 +493,7 @@ describe("a script waiting on a parked nested call", () => {
 		const { at, tool } = parked();
 		const w = await shelfWorld(() => [tool]);
 		const before = await w.harness(context);
-		FAUX.setResponses([scripted("return await tools.shelf_hold({});"), answer("ok")]);
+		FAUX.setResponses([scripted("return await tools.shelf__hold({});"), answer("ok")]);
 		const id = await submit(before, "wait", "r-park-reload");
 		await at.entered.promise;
 		await eventually(
@@ -674,12 +675,12 @@ describe("the notes tools through code mode", () => {
 	const AGENT = { kind: "agent", session: ids.session("s1") } as const;
 	const SCRIPT = (titles: readonly string[]) =>
 		[
-			"const books = await tools.notes_list({});",
+			"const books = await tools.notes__list({});",
 			'const groceries = books.find((book) => book.name === "Groceries");',
-			"const page = await tools.notes_read({ notebook: groceries.notebook });",
+			"const page = await tools.notes__read({ notebook: groceries.notebook });",
 			`for (const text of ${JSON.stringify(titles)}) {`,
 			"  if (!page.rows.some((note) => note.text === text)) {",
-			'    try { await tools.notes_write({ notebook: groceries.notebook, change: { kind: "add", text } }); }',
+			'    try { await tools.notes__write({ notebook: groceries.notebook, change: { kind: "add", text } }); }',
 			'    catch (error) { return "refused " + text + ": " + error.message; }',
 			"    await tools.pause({});",
 			"  }",

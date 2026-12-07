@@ -1,4 +1,4 @@
-// The tally kind's harness part, given real references held as the session's agent: tally_list always, tally_add only
+// The tally kind's harness part, given real references held as the session's agent: tally__list always, tally__add only
 // with Count, refused when Count is taken back after the offer.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -39,21 +39,21 @@ describe("the tally part", () => {
 	it("lists and counts with Count", async () => {
 		const tally = await k.thingIn(s1, "Laps");
 		await k.giving({ session: S1, workspace: s1 }, [tally], async (part) => {
-			assert.deepEqual(toolNames(part), ["tally_add", "tally_list"]);
-			assert.deepEqual(JSON.parse(await runTool(part, "tally_add", { tally, by: 2 }, context)), { count: 2 });
+			assert.deepEqual(toolNames(part), ["tally__add", "tally__list"]);
+			assert.deepEqual(JSON.parse(await runTool(part, "tally__add", { tally, by: 2 }, context)), { count: 2 });
 		});
 	});
 
-	it("refuses tally_add once Count is taken back after the offer", async () => {
+	it("refuses tally__add once Count is taken back after the offer", async () => {
 		const tally = await k.thingIn(s1, "Laps");
 		// Read given on its own: the agents' default is Count alone, so taking it back would leave the agent nothing here
 		// (the reference denied), not a reader whose call is refused.
 		await k.tick(s1, tally, AGENT, "read", true);
 		await k.giving({ session: S1, workspace: s1 }, [tally], async (part, ctx, [held]) => {
 			await k.tick(s1, tally, AGENT, "write", false);
-			// The part still offers tally_add; wait until the held reference lost Count, then call it.
+			// The part still offers tally__add; wait until the held reference lost Count, then call it.
 			await until(held!.ref.state, () => held!.ref.add === undefined, within("Count taken back", ctx));
-			await refused(runTool(part, "tally_add", { tally, by: 1 }, context));
+			await refused(runTool(part, "tally__add", { tally, by: 1 }, context));
 		});
 	});
 
@@ -64,7 +64,7 @@ describe("the tally part", () => {
 			const call = (by: number): ToolHookCall => ({
 				type: "toolCall",
 				id: "c1",
-				name: "tally_add",
+				name: "tally__add",
 				arguments: { tally, by },
 			});
 			// The hook reads only the answer under its key.

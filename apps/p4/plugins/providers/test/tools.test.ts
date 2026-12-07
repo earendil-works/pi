@@ -1,4 +1,4 @@
-// The models tool (`tools.ts`): `models_list` answers `SessionModels.list` for the session's worker, as structured
+// The models tool (`tools.ts`): `models__list` answers `SessionModels.list` for the session's worker, as structured
 // output (the rows) and as text, filtered by its query; replay-safe; refused while the session's models aren't held.
 
 import assert from "node:assert/strict";
@@ -21,11 +21,11 @@ beforeEach(async () => {
 
 afterEach(() => s.close());
 
-/** Runs `models_list` with `args` (the tool's own `execute`, as Durable calls it). */
+/** Runs `models__list` with `args` (the tool's own `execute`, as Durable calls it). */
 const run = (tool: ReturnType<typeof modelsList>, args: { query?: string }) =>
 	tool.execute(args, undefined as never, context) as Promise<{ structuredOutput?: unknown; output: unknown[] }>;
 
-describe("models_list", () => {
+describe("models__list", () => {
 	it("answers the session's model providers' rows, filtered by its query, replay-safe", async () => {
 		const ann = await s.person("Ann");
 		const session = await s.workspace("s1");

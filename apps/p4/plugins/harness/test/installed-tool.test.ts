@@ -41,7 +41,7 @@ afterEach(async () => {
 
 /** A kind tool behind code mode: a read that is safe to replay. */
 const listTool = defineTool({
-	name: "books_list",
+	name: "books__list",
 	description: "Lists the books.",
 	parameters: obj({ shelf: str() }),
 	structuredOutputSchema: obj({ shelf: str() }),

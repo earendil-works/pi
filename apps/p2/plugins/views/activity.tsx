@@ -38,9 +38,9 @@ function viewTool(done: string, doing: string, named: boolean, kind: "read" | "a
 
 /** The view tools' activities, by tool name. */
 export const VIEW_ACTIVITIES: Readonly<Record<string, ToolActivity>> = {
-	view_list: viewTool("Listed views", "Listing views", false, "read"),
-	view_open: viewTool("Opened view", "Opening view", true, "artifact"),
-	view_close: viewTool("Closed view", "Closing view", true, "artifact"),
-	view_arrange: viewTool("Arranged views", "Arranging views", false, "artifact"),
-	view_resolve: viewTool("Resolved annotations", "Resolving annotations", false, "artifact"),
+	view__list: viewTool("Listed views", "Listing views", false, "read"),
+	view__open: viewTool("Opened view", "Opening view", true, "artifact"),
+	view__close: viewTool("Closed view", "Closing view", true, "artifact"),
+	view__arrange: viewTool("Arranged views", "Arranging views", false, "artifact"),
+	view__resolve: viewTool("Resolved annotations", "Resolving annotations", false, "artifact"),
 };

@@ -129,19 +129,28 @@ describe("discover", () => {
 		const tool = (name: string) => ({ name, namespace: "notes", description: `${name}.` });
 		const notes: DiscoveryCatalog = {
 			namespaces: [{ name: "notes" }],
-			tools: [tool("notes_list"), tool("notes_read")],
+			tools: [tool("notes__list"), tool("notes__read")],
 		};
 		const find = (name: string) => discover(notes, "api", [name]) as string;
 		for (const name of ["notes.list", "Notes/list", "notes__list", "list"]) {
-			expect(find(name)).toBe("// notes\n// notes_list.\ntools.notes_list(args: unknown): Promise<unknown>;");
+			expect(find(name)).toBe("// notes\n// notes__list.\ntools.notes__list(args: unknown): Promise<unknown>;");
 		}
-		const both = discover({ ...notes, tools: [...notes.tools, tool("list")] }, "api", ["notes.list"]) as string;
-		expect(both).toContain("tools.notes_list(");
-		expect(both).toContain("tools.list(");
-		// A tool's real name names only that tool.
-		expect(discover({ ...notes, tools: [...notes.tools, tool("list")] }, "api", ["notes_list"])).not.toContain(
-			"tools.list(",
-		);
+		// The tool a spelling names by its full name wins: `tools.notes.list()` calls `notes__list`, not `list`.
+		const withList = discover({ ...notes, tools: [...notes.tools, tool("list")] }, "api", ["notes.list"]) as string;
+		expect(withList).toContain("tools.notes__list(");
+		expect(withList).not.toContain("tools.list(");
+		// A bare name that fits tools of several namespaces shows them all.
+		const books = { name: "books__list", namespace: "books", description: "books__list." };
+		const shelves: DiscoveryCatalog = {
+			namespaces: [...notes.namespaces, { name: "books" }],
+			tools: [...notes.tools, books],
+		};
+		const both = discover(shelves, "api", ["list"]) as string;
+		expect(both).toContain("tools.notes__list(");
+		expect(both).toContain("tools.books__list(");
+		// `_` is no separator: `notes.list` does not name `notes_list`.
+		const single = { ...notes, tools: [tool("notes_list")] };
+		expect(discover(single, "api", ["notes.list"])).toContain('// no namespace or tool named "notes.list"');
 	});
 
 	it("searches, showing the first hits as signatures and the rest one line each", () => {

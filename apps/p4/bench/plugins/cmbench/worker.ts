@@ -59,7 +59,7 @@ const SCRIPT = "script:";
 type Last = { readonly role: string; readonly content: unknown; readonly isError?: boolean };
 
 /** The scripts `start` runs: one computing until stopped, one waiting on the parked tool until stopped. */
-const STARTED = { spin: "for (;;) {}", wait: "return await tools.cmbench_hold({});" } as const;
+const STARTED = { spin: "for (;;) {}", wait: "return await tools.cmbench__hold({});" } as const;
 
 export default defineFacet((host, facet) => {
 	/** The faux model, answering requests as `answer` says; each request takes one queued step. */
@@ -86,10 +86,10 @@ export default defineFacet((host, facet) => {
 		if (last?.role === "toolResult" && !scriptGave(last, expected)) failures.push(text);
 		return fauxAssistantMessage([fauxText("done")]);
 	};
-	/** Resolved by `cmbench_mark` when a script calls it: the first script's first call. */
+	/** Resolved by `cmbench__mark` when a script calls it: the first script's first call. */
 	let marked: PromiseWithResolvers<number> | undefined;
 	const mark = defineTool({
-		name: "cmbench_mark",
+		name: "cmbench__mark",
 		description: "Marks that a script made its first call.",
 		parameters: obj({}),
 		structuredOutputSchema: str(),
@@ -102,7 +102,7 @@ export default defineFacet((host, facet) => {
 		providers: things.some(({ thing }) => thing === PROVIDER_THING) ? [faux.provider] : [],
 	}));
 	const hold = defineTool({
-		name: "cmbench_hold",
+		name: "cmbench__hold",
 		description: "Waits until it is stopped.",
 		parameters: obj({}),
 		structuredOutputSchema: str(),
@@ -166,7 +166,7 @@ export default defineFacet((host, facet) => {
 			first: async (_args, ctx) => {
 				marked = Promise.withResolvers<number>();
 				const began = performance.now();
-				await run("await tools.cmbench_mark({}); return 'first';", "first", ctx);
+				await run("await tools.cmbench__mark({}); return 'first';", "first", ctx);
 				const settled = performance.now();
 				return { call: (await marked.promise) - began, settled: settled - began };
 			},

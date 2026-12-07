@@ -1,5 +1,5 @@
-// The harness probe on a session's worker: in the code-mode namespace `counter`, `counter_list` while the agent holds a
-// counter, `counter_add` while one gives Count, `counter_peek` (direct: offered to the model too) answering one count,
+// The harness probe on a session's worker: in the code-mode namespace `counter`, `counter__list` while the agent holds a
+// counter, `counter__add` while one gives Count, `counter__peek` (direct: offered to the model too) answering one count,
 // and a prompt section naming each held counter's count.
 
 import { arr, bool, defineFacet, forbidden, int, invalid, obj, withTicks } from "@earendil-works/p4/v1";
@@ -25,10 +25,10 @@ export default defineFacet((_host, self) => {
 	});
 });
 
-/** counter_list: the counters the agent holds, with their counts and whether it may count. */
+/** counter__list: the counters the agent holds, with their counts and whether it may count. */
 function counterList(things: readonly Counter[]) {
 	return defineTool({
-		name: "counter_list",
+		name: "counter__list",
 		description: "Lists your counters: each one's `counter` (its id), `count` and whether you may `add`.",
 		parameters: obj({}),
 		structuredOutputSchema: arr(obj({ counter: CounterId, count: int(), add: bool() })),
@@ -44,11 +44,11 @@ function counterList(things: readonly Counter[]) {
 	});
 }
 
-/** counter_peek: one counter's count, offered to the model directly. */
+/** counter__peek: one counter's count, offered to the model directly. */
 function counterPeek(things: readonly Counter[]) {
 	return defineTool({
-		name: "counter_peek",
-		description: "Answers a counter's count (`counter` from counter_list).",
+		name: "counter__peek",
+		description: "Answers a counter's count (`counter` from counter__list).",
 		parameters: obj({ counter: CounterId }),
 		structuredOutputSchema: obj({ count: int() }),
 		replay: "safe",
@@ -60,12 +60,12 @@ function counterPeek(things: readonly Counter[]) {
 	});
 }
 
-/** counter_add: counts a counter up. */
+/** counter__add: counts a counter up. */
 function counterAdd(things: readonly Counter[]) {
 	return defineTool({
-		name: "counter_add",
+		name: "counter__add",
 		description:
-			"Adds `by` (1 to 1000) to a counter you may count (`counter` from counter_list). Answers `{ count }`.",
+			"Adds `by` (1 to 1000) to a counter you may count (`counter` from counter__list). Answers `{ count }`.",
 		parameters: obj({ counter: CounterId, by: int({ min: 1, max: 1_000 }) }),
 		structuredOutputSchema: obj({ count: int() }),
 		execute: async ({ counter, by }, _api, context) => {
@@ -81,7 +81,7 @@ function counterAdd(things: readonly Counter[]) {
 function heldOf(things: readonly Counter[], counter: CounterId): Counter {
 	const held = things.find(({ thing }) => thing === counter);
 	if (held === undefined) {
-		throw invalid("args", `harness-probe: you have no counter ${JSON.stringify(counter)} (see counter_list)`);
+		throw invalid("args", `harness-probe: you have no counter ${JSON.stringify(counter)} (see counter__list)`);
 	}
 	return held;
 }

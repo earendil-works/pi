@@ -69,7 +69,7 @@ export type SignInMethod = Static<typeof SignInMethod>;
 export const ModelCost = obj({ input: num(), output: num(), cacheRead: num(), cacheWrite: num() });
 
 /**
- * A model's summary, as pickers, `models_list` and the Settings part show it (one model's definition: `definition`).
+ * A model's summary, as pickers, `models__list` and the Settings part show it (one model's definition: `definition`).
  */
 export const ModelInfo = obj({
 	model: ModelId,

@@ -1,4 +1,4 @@
-// The tally plugin on the page: the kind's title, icon, view with its piece, and Settings part; tally_add's card in
+// The tally plugin on the page: the kind's title, icon, view with its piece, and Settings part; tally__add's card in
 // transcripts and its note entries' renderer; its texts.
 import { defineFacet, Translations } from "@earendil-works/p4/v1";
 import { BuildIcon, entryRenderer, pluginTitle, thingPage, toolCard } from "@earendil-works/p4/v1/web";
@@ -25,7 +25,7 @@ export default defineFacet((_host, self) => {
 		],
 		Settings: TallySettings,
 	});
-	toolCard(self, "tally_add", {
+	toolCard(self, "tally__add", {
 		describe: (call) => ({
 			label: {
 				kind: "edit",

@@ -39,15 +39,15 @@ afterEach(async () => {
 	world = undefined;
 });
 
-/** A kind whose part gives a prompt section and one tool, `held_wait`, which waits for the test's gate. */
+/** A kind whose part gives a prompt section and one tool, `held__wait`, which waits for the test's gate. */
 const Held = testNames.thing("held", { version: 1, ticks: {}, input: obj({}) });
 
-/** Lets a running `held_wait` call end; `entered` resolves once one runs. */
+/** Lets a running `held__wait` call end; `entered` resolves once one runs. */
 let gate = Promise.withResolvers<void>();
 let entered = Promise.withResolvers<void>();
 
 const waitTool = defineTool({
-	name: "held_wait",
+	name: "held__wait",
 	direct: true,
 	description: "Waits.",
 	parameters: obj({}),
@@ -58,7 +58,7 @@ const waitTool = defineTool({
 	},
 });
 
-/** A world holding the model provider and a `Held` thing, whose part gives a section and `held_wait`. */
+/** A world holding the model provider and a `Held` thing, whose part gives a section and `held__wait`. */
 const heldWorld = () =>
 	harnessWorld(context, {
 		holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Held.name]: [PROVIDER] }),
@@ -122,7 +122,7 @@ describe("an input's entry", () => {
 		gate = Promise.withResolvers<void>();
 		entered = Promise.withResolvers<void>();
 		FAUX.setResponses([
-			fauxAssistantMessage([fauxToolCall("held_wait", {})], { stopReason: "toolUse" }),
+			fauxAssistantMessage([fauxToolCall("held__wait", {})], { stopReason: "toolUse" }),
 			fauxAssistantMessage([fauxText("done")]),
 			fauxAssistantMessage([fauxText("and done")]),
 		]);
