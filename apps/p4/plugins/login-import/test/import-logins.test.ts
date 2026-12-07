@@ -1,6 +1,7 @@
 // The login import card (`import-logins.tsx`) in a browser, on the home app of a fresh Pi with every built-in plugin,
-// this device's login shell a stand-in (one key in its environment, one in pi 1.0's auth.json): the owner looks, gets
-// a row per key with where it was and its last four characters, never a key, both API keys ticked; imports them, and
+// this device's login shell a stand-in (two keys in its environment, one in pi 1.0's auth.json): the owner looks, gets
+// a row per distinct key with where it was and its last four characters, never a key, the most authoritative key of
+// each provider ticked (two different OpenAI keys are two rows, the second unticked); imports them, and
 // Pi has a login of each, so the first-login card goes; a member present in Pi gets no card. Desktop and phone.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -34,7 +35,7 @@ before(async () => {
 	);
 	// This device's login shell, for the in-process server: only HOME, PATH and one key in its environment.
 	const path = join(dir, "shell");
-	const vars = `HOME='${home}' PATH=/usr/bin:/bin ANTHROPIC_API_KEY='sk-ant-env-1234'`;
+	const vars = `HOME='${home}' PATH=/usr/bin:/bin ANTHROPIC_API_KEY='sk-ant-env-1234' OPENAI_API_KEY='sk-env-openai-9999'`;
 	await writeFile(path, `#!/bin/sh\nexec env -i ${vars} /bin/sh -c "$4"\n`);
 	await chmod(path, 0o755);
 	shell = process.env.SHELL;
@@ -101,11 +102,24 @@ describe("the login import card", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(
 					`${present('[data-login-import-row="anthropic"]')} && ${present('[data-login-import-row="openai"]')}`,
 				);
+				// Two different OpenAI keys are two rows; only the most authoritative (this device's environment) is ticked.
+				assert.deepEqual(
+					await browser.evaluate(
+						`[...document.querySelectorAll('[data-login-import-row="openai"]')].map((row) => [row.innerText.includes("9999"), row.querySelector('[role="checkbox"]')?.getAttribute("aria-checked")])`,
+					),
+					[
+						[true, "true"],
+						[false, "false"],
+					],
+					"two OpenAI rows, the environment's key ticked, pi 1.0's not",
+				);
 				const text = String(await browser.evaluate("document.body.innerText"));
 				assert.equal(text.includes("ANTHROPIC_API_KEY"), true, "a row names the variable its key was in");
 				assert.equal(text.includes("…1234") && text.includes("…5678"), true, "a row shows a key's last characters");
 				assert.equal(
-					text.includes("sk-ant-env-1234") || text.includes("sk-openai-5678"),
+					text.includes("sk-ant-env-1234") ||
+						text.includes("sk-openai-5678") ||
+						text.includes("sk-env-openai-9999"),
 					false,
 					"no key on the page",
 				);

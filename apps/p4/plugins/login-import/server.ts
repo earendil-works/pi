@@ -63,7 +63,7 @@ export default defineFacet((host) => {
 					kept = { ...found, at: Date.now() };
 					return { rows: [...found.rows], unreachable };
 				},
-				hold: async ({ picks }, ctx) => {
+				hold: async ({ rows }, ctx) => {
 					const found = kept !== undefined && Date.now() - kept.at < KEPT_MS ? kept : undefined;
 					// Used once: what was read goes now, picked or not.
 					kept = undefined;
@@ -71,9 +71,9 @@ export default defineFacet((host) => {
 					const { person } = principal as Extract<P4Principal, { kind: "person" }>;
 					const signIns = await ctx.get(CredentialSignIns, { person });
 					const held: Held[] = [];
-					for (const { row, option } of picks) {
+					for (const row of rows) {
 						const providerType = found?.rows.find((r) => r.row === row)?.providerType;
-						const credential = found?.credentials.get(row)?.get(option);
+						const credential = found?.credentials.get(row);
 						if (providerType === undefined || credential === undefined) {
 							held.push({ kind: "refused", row, reason: "gone" });
 							continue;

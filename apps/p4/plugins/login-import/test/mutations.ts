@@ -1,5 +1,5 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the login import's rules. Run by hand, not by
-// `npm test`:
+// `npm test` (its page rule needs `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`):
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/login-import/test/mutations.ts [--rule=<rule>...]
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -35,8 +35,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1564: a row carries a key's last four characters, never the key",
 		file: `${L}/found.ts`,
-		find: "last4: secret.slice(-4),",
-		replace: "last4: secret,",
+		find: "last4: key.slice(-4),",
+		replace: "last4: key,",
 		tests: [`${L}/test/found.test.ts`],
 		fails: "no row carries the key",
 	},
@@ -55,6 +55,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: 'const flow = flowOf(kindOf("openai"));',
 		tests: [`${L}/test/server.test.ts`],
 		fails: "the owner's sign-in of Anthropic's flow, its credential the key found",
+	},
+	{
+		rule: "ERNDL-1564: only the most authoritative key of a provider is ticked first",
+		file: `${L}/import-logins.tsx`,
+		find: "if (seen.has(row.providerType)) continue;",
+		replace: "",
+		tests: [`${L}/test/import-logins.test.ts`],
+		fails: "two OpenAI rows, the environment's key ticked, pi 1.0's not",
 	},
 ];
 

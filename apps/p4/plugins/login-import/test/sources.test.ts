@@ -1,6 +1,6 @@
 // Reading a machine's logins (`sources.ts`) through a real `NodeExecutionEnv`, with a stand-in login shell (`$SHELL`:
 // a script that sets the variables a profile would and runs what it is asked) and a temporary home: the environment's
-// key as pi takes it, named by its variable; pi 1.0's API keys and subscriptions, `$PI_CODING_AGENT_DIR` before
+// key as pi takes it, named by its variable; pi 1.0's API keys, never its subscriptions, `$PI_CODING_AGENT_DIR` before
 // `~/.pi/agent`; an entry naming only environment variables, a missing file, a malformed one and a shell that fails
 // giving nothing; never a key only the server's own process has; no proxy's bearer token taken for Anthropic's key.
 
@@ -65,12 +65,12 @@ describe("a machine's environment", () => {
 		await loginShell({ ANTHROPIC_API_KEY: "sk-ant-env-1234", UNRELATED_TOKEN: "nope" });
 		const found = await read();
 		assert.deepEqual(
-			found.map(({ providerType, source, credential }) => ({ providerType, source, credential })),
+			found,
 			[
 				{
 					providerType: "anthropic",
 					source: { kind: "env", machine: MACHINE, variable: "ANTHROPIC_API_KEY" },
-					credential: { type: "api_key", key: "sk-ant-env-1234" },
+					key: "sk-ant-env-1234",
 				},
 			],
 			"the login shell's key, and nothing for variables of no provider",
@@ -86,12 +86,12 @@ describe("a machine's environment", () => {
 		process.env.ANTHROPIC_OAUTH_TOKEN = "server-own-token";
 		try {
 			assert.deepEqual(
-				(await read()).map(({ providerType, source, secret }) => ({ providerType, source, secret })),
+				await read(),
 				[
 					{
 						providerType: "anthropic",
 						source: { kind: "env", machine: MACHINE, variable: "ANTHROPIC_API_KEY" },
-						secret: "sk-ant-shell-1234",
+						key: "sk-ant-shell-1234",
 					},
 				],
 				"the shell's own key and variable only, nothing of the server's process",
@@ -119,7 +119,7 @@ describe("a machine's environment", () => {
 });
 
 describe("pi 1.0's auth.json", () => {
-	it("gives its API keys and its subscriptions, not an entry naming only environment variables", async () => {
+	it("gives its API keys, never its subscriptions nor an entry naming only environment variables", async () => {
 		await loginShell({});
 		await authJson({
 			openai: { type: "api_key", key: "sk-openai-5678" },
@@ -129,12 +129,9 @@ describe("pi 1.0's auth.json", () => {
 		});
 		const found = await read();
 		assert.deepEqual(
-			found.map(({ providerType, method, secret }) => ({ providerType, method, secret })),
-			[
-				{ providerType: "openai", method: "api_key", secret: "sk-openai-5678" },
-				{ providerType: "anthropic", method: "oauth", secret: "refresh-9999" },
-			],
-			"pi's keys and subscriptions of known providers only",
+			found.map(({ providerType, key }) => ({ providerType, key })),
+			[{ providerType: "openai", key: "sk-openai-5678" }],
+			"pi's API keys of known providers only: no subscription",
 		);
 	});
 
@@ -143,7 +140,7 @@ describe("pi 1.0's auth.json", () => {
 		await loginShell({ PI_CODING_AGENT_DIR: moved });
 		await authJson({ openai: { type: "api_key", key: "sk-moved-0000" } }, moved);
 		assert.deepEqual(
-			(await read()).map(({ secret }) => secret),
+			(await read()).map(({ key }) => key),
 			["sk-moved-0000"],
 			"the agent directory the shell names",
 		);

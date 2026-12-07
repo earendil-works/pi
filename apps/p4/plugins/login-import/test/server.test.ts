@@ -92,13 +92,10 @@ describe("finding logins", () => {
 	it("names where each key was, never the key", async () => {
 		const found = await asCaller(owner, (i) => i.find({ machines: [device] }, context));
 		assert.deepEqual(
-			found.rows.map(({ providerType, options }) => [
-				providerType,
-				options.map(({ last4, sources }) => [last4, sources]),
-			]),
+			found.rows.map(({ providerType, last4, sources }) => [providerType, last4, sources]),
 			[
-				["anthropic", [["1234", [{ kind: "env", machine: device, variable: "ANTHROPIC_API_KEY" }]]]],
-				["openai", [["5678", [{ kind: "pi", machine: device }]]]],
+				["anthropic", "1234", [{ kind: "env", machine: device, variable: "ANTHROPIC_API_KEY" }]],
+				["openai", "5678", [{ kind: "pi", machine: device }]],
 			],
 			"the environment's key and pi 1.0's, each with where it was",
 		);
@@ -111,8 +108,8 @@ describe("holding picks", () => {
 		const held = await asCaller(owner, async (i) => {
 			const { rows } = await i.find({ machines: [device] }, context);
 			const anthropic = rows.find((row) => row.providerType === "anthropic");
-			assert.ok(anthropic?.options[0] !== undefined, "anthropic found");
-			return i.hold({ picks: [{ row: anthropic.row, option: anthropic.options[0].option }] }, context);
+			assert.ok(anthropic !== undefined, "anthropic found");
+			return i.hold({ rows: [anthropic.row] }, context);
 		});
 		const first = held[0];
 		assert.ok(first?.kind === "held", "a pick held gives an attempt");
@@ -127,9 +124,9 @@ describe("holding picks", () => {
 	it("uses what find read once", async () => {
 		const second = await asCaller(owner, async (i) => {
 			const { rows } = await i.find({ machines: [device] }, context);
-			const pick = { row: rows[0]?.row ?? "", option: rows[0]?.options[0]?.option ?? "" };
-			await i.hold({ picks: [pick] }, context);
-			return i.hold({ picks: [pick] }, context);
+			const pick = rows[0]?.row ?? "";
+			await i.hold({ rows: [pick] }, context);
+			return i.hold({ rows: [pick] }, context);
 		});
 		assert.deepEqual(
 			second,
@@ -141,8 +138,8 @@ describe("holding picks", () => {
 	it("finds nothing kept after a reload: what find read lives in memory only", async () => {
 		const { rows } = await asCaller(owner, (i) => i.find({ machines: [device] }, context));
 		await w.reload(NAME, context);
-		const pick = { row: rows[0]?.row ?? "", option: rows[0]?.options[0]?.option ?? "" };
-		const after = await asCaller(owner, (i) => i.hold({ picks: [pick] }, context));
+		const pick = rows[0]?.row ?? "";
+		const after = await asCaller(owner, (i) => i.hold({ rows: [pick] }, context));
 		assert.deepEqual(after, [{ kind: "refused", row: "0", reason: "gone" }], "a hold after a reload finds nothing");
 	});
 });

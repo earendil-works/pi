@@ -1,19 +1,10 @@
 // The owner's login import card (`ImportLogins`): "Look for logins" asks the server to read every machine in Pi
-// (`LoginImport.find`); it answers rows naming where each key was, never a key. The owner ticks the ones to use (API
-// keys ticked, subscriptions not, with their warning) and picks a row's key when several were found; "Import selected"
-// holds the picks as the owner's finished sign-ins (`hold`) and makes each login with its attempt, as the add dialog
-// does after a sign-in. A provider Pi has a login of says so, offered nothing. Nothing for anyone else.
+// (`LoginImport.find`); it answers rows naming where each API key was, never a key. The owner ticks the ones to use
+// (the most authoritative key of each provider comes ticked); "Import selected" holds the picks as the owner's finished
+// sign-ins (`hold`) and makes each login with its attempt, as the add dialog does after a sign-in. A provider Pi has a
+// login of says so, offered nothing. Nothing for anyone else.
 
-import {
-	Button,
-	Card,
-	Checkbox,
-	Dropdown,
-	Heading,
-	SelectionControlAndLabel,
-	Stack,
-	Text,
-} from "@earendil-works/elanor-react";
+import { Button, Card, Checkbox, Heading, SelectionControlAndLabel, Stack, Text } from "@earendil-works/elanor-react";
 import {
 	BUILT_IN_MODEL_PROVIDERS,
 	BUILT_IN_PROVIDERS,
@@ -34,7 +25,7 @@ import {
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { memo, useCallback, useMemo, useState } from "react";
-import { type Found, type FoundOption, type FoundRow, type FoundSource, LoginImport } from "./contract.ts";
+import { type Found, type FoundRow, type FoundSource, LoginImport } from "./contract.ts";
 import styles from "./import-logins.module.css";
 import { messages } from "./messages.ts";
 
@@ -48,9 +39,6 @@ export function ImportLoginsCard() {
 	return <ImportCard pi={pi} />;
 }
 
-/** A row's choice: whether it is ticked, and which of its options. */
-type Choice = { readonly ticked: boolean; readonly option: string };
-
 /** What the last import did: how many logins it made, and whether what `find` read had gone first. */
 type Outcome = { readonly made: number; readonly gone: boolean };
 
@@ -63,8 +51,8 @@ function ImportCard({ pi }: { readonly pi: WorkspaceId }) {
 	const machines = useMachines(pi);
 	const providers = useThings(pi, { kind: ModelProviderV1 });
 	const [found, setFound] = useState<Found>();
-	// The owner's changes to each row's default choice (`defaultChoice`), by row.
-	const [changed, setChanged] = useState<ReadonlyMap<string, Choice>>(new Map());
+	// The owner's changes to each row's tick (`tickedFirst` before them), by row.
+	const [changed, setChanged] = useState<ReadonlyMap<string, boolean>>(new Map());
 	const [outcome, setOutcome] = useState<Outcome>();
 	const names = useMemo(() => new Map<ThingId, string>((machines ?? []).map((m) => [m.machine, m.name])), [machines]);
 	const signedIn = useMemo(
@@ -78,12 +66,10 @@ function ImportCard({ pi }: { readonly pi: WorkspaceId }) {
 		},
 		[names, t],
 	);
-	const onChange = useCallback(
-		(row: string, choice: Choice) => setChanged((now) => new Map(now).set(row, choice)),
-		[],
-	);
-	const choiceOf = (row: FoundRow) => changed.get(row.row) ?? defaultChoice(row, signedIn);
-	const picked = (found?.rows ?? []).filter((row) => choiceOf(row).ticked && !isSignedIn(row, signedIn));
+	const onTick = useCallback((row: string, ticked: boolean) => setChanged((now) => new Map(now).set(row, ticked)), []);
+	const first = useMemo(() => tickedFirst(found?.rows ?? [], signedIn), [found, signedIn]);
+	const tickedOf = (row: FoundRow) => changed.get(row.row) ?? first.has(row.row);
+	const picked = (found?.rows ?? []).filter((row) => tickedOf(row) && !isSignedIn(row, signedIn));
 	const look = () =>
 		action.run(async (ctx) => {
 			if (importer === undefined || machines === undefined) return;
@@ -94,16 +80,14 @@ function ImportCard({ pi }: { readonly pi: WorkspaceId }) {
 	const importPicked = () =>
 		action.run(async (ctx) => {
 			if (importer === undefined) return;
-			const held = await importer.hold(
-				{ picks: picked.map((row) => ({ row: row.row, option: choiceOf(row).option })) },
-				ctx,
-			);
+			const held = await importer.hold({ rows: picked.map(({ row }) => row) }, ctx);
 			let made = 0;
 			for (const result of held) {
 				const row = picked.find((p) => p.row === result.row);
 				const provider = row === undefined ? undefined : providerOf(row);
-				if (result.kind === "refused" || provider === undefined) continue;
-				await makeIn(pi, provider.kind, { name: provider.name, input: { attempt: result.attempt } }, ctx);
+				if (result.kind === "refused" || row === undefined || provider === undefined) continue;
+				const name = loginName(row, provider.name, picked, place);
+				await makeIn(pi, provider.kind, { name, input: { attempt: result.attempt } }, ctx);
 				made += 1;
 			}
 			setFound(undefined);
@@ -123,11 +107,11 @@ function ImportCard({ pi }: { readonly pi: WorkspaceId }) {
 						{found.rows.map((row) => (
 							<FoundRowView
 								already={isSignedIn(row, signedIn)}
-								choice={choiceOf(row)}
 								key={row.row}
-								onChange={onChange}
+								onTick={onTick}
 								place={place}
 								row={row}
+								ticked={tickedOf(row)}
 							/>
 						))}
 						{found.unreachable.length === 0 ? null : <Text>{t("unreachable", found.unreachable.length)}</Text>}
@@ -157,12 +141,20 @@ function ImportCard({ pi }: { readonly pi: WorkspaceId }) {
 	);
 }
 
-/** A row's choice before the owner changes it: an API key ticked unless Pi has a login of it, its first option. */
-function defaultChoice(row: FoundRow, signedIn: ReadonlySet<KindName>): Choice {
-	return {
-		ticked: row.method === "api_key" && providerOf(row) !== undefined && !isSignedIn(row, signedIn),
-		option: row.options[0]?.option ?? "",
-	};
+/**
+ * The rows ticked before the owner changes anything: per provider, its most authoritative key (the rows come in that
+ * order) unless Pi has a login of it.
+ */
+function tickedFirst(rows: readonly FoundRow[], signedIn: ReadonlySet<KindName>): ReadonlySet<string> {
+	const seen = new Set<string>();
+	const ticked = new Set<string>();
+	for (const row of rows) {
+		if (providerOf(row) === undefined || isSignedIn(row, signedIn)) continue;
+		if (seen.has(row.providerType)) continue;
+		seen.add(row.providerType);
+		ticked.add(row.row);
+	}
+	return ticked;
 }
 
 /** Whether Pi has a login of row `row`'s provider (`signedIn`: the kinds of Pi's logins). */
@@ -171,97 +163,60 @@ function isSignedIn(row: FoundRow, signedIn: ReadonlySet<KindName>): boolean {
 	return kind !== undefined && signedIn.has(kind);
 }
 
-/** One row: a tick, the provider and the kind of credential, where it was (or a choice), and its warning. */
+/**
+ * The name of the login row `row` makes: its provider's (`name`), and where its key was first when another picked row
+ * is of the same provider, so the two logins tell apart ("Anthropic · ANTHROPIC_API_KEY · build-box").
+ */
+function loginName(
+	row: FoundRow,
+	name: string,
+	picked: readonly FoundRow[],
+	place: (source: FoundSource) => string,
+): string {
+	const first = row.sources[0];
+	const twin = picked.some((other) => other.row !== row.row && other.providerType === row.providerType);
+	return twin && first !== undefined ? `${name} · ${place(first)}` : name;
+}
+
+/** One row: a tick, the provider, where its key was and its last characters. */
 const FoundRowView = memo(function FoundRowView(props: {
 	readonly row: FoundRow;
-	readonly choice: Choice;
+	readonly ticked: boolean;
 	readonly already: boolean;
 	readonly place: (source: FoundSource) => string;
-	readonly onChange: (row: string, choice: Choice) => void;
+	readonly onTick: (row: string, ticked: boolean) => void;
 }) {
 	const { t } = useMessages(messages);
-	const { row, choice, already, place, onChange } = props;
-	const option = row.options.find((o) => o.option === choice.option) ?? row.options[0];
-	const first = option?.sources[0];
+	const { row, ticked, already, place, onTick } = props;
+	const [first, ...also] = row.sources;
 	return (
 		<Stack data-login-import-row={row.providerType} gap="xSmall">
 			<SelectionControlAndLabel
 				control={
 					<Checkbox.Root
-						checked={choice.ticked && !already}
+						checked={ticked && !already}
 						disabled={already}
-						onCheckedChange={(ticked: boolean) => onChange(row.row, { ...choice, ticked })}
+						onCheckedChange={(next: boolean) => onTick(row.row, next)}
 					>
 						<Checkbox.Indicator />
 					</Checkbox.Root>
 				}
 			>
-				{`${providerOf(row)?.name ?? row.providerType} · ${row.method === "api_key" ? t("apiKey") : t("subscription")}`}
+				{providerOf(row)?.name ?? row.providerType}
 			</SelectionControlAndLabel>
 			<div className={styles.detail}>
 				{already ? (
 					<Text>{t("hasLogin")}</Text>
-				) : row.options.length > 1 ? (
-					<OptionPicker
-						onPick={(picked) => onChange(row.row, { ...choice, option: picked })}
-						options={row.options}
-						place={place}
-						value={choice.option}
-					/>
-				) : option === undefined || first === undefined ? null : (
-					<Text>{`${place(first)} · ${t("keyEnding", option.last4)}`}</Text>
+				) : first === undefined ? null : (
+					<Text>{`${place(first)} · ${t("keyEnding", row.last4)}`}</Text>
 				)}
-				{option !== undefined && option.sources.length > 1 && !already ? (
-					<Text className={styles.also}>{t("alsoIn", option.sources.slice(1).map(place).join(", "))}</Text>
-				) : null}
-				{row.method === "oauth" && !already ? (
-					<Text className={styles.warning}>{t("subscriptionWarning")}</Text>
+				{also.length > 0 && !already ? (
+					<Text className={styles.also}>{t("alsoIn", also.map(place).join(", "))}</Text>
 				) : null}
 			</div>
 		</Stack>
 	);
 });
-
-/** A row's choice among the distinct keys found for it, each named by where it was first and its last characters. */
-function OptionPicker(props: {
-	readonly options: readonly FoundOption[];
-	readonly value: string;
-	readonly place: (source: FoundSource) => string;
-	readonly onPick: (option: string) => void;
-}) {
-	const { t } = useMessages(messages);
-	const items = props.options.flatMap(({ option, sources, last4 }) =>
-		sources[0] === undefined
-			? []
-			: [{ value: option, label: `${props.place(sources[0])} · ${t("keyEnding", last4)}` }],
-	);
-	return (
-		<Dropdown.Root
-			items={items}
-			onValueChange={(next: string | null) => next !== null && props.onPick(next)}
-			value={props.value}
-		>
-			<Dropdown.Label>{t("source")}</Dropdown.Label>
-			<Dropdown.Trigger data-login-import-option="">
-				<Dropdown.Value />
-				<Dropdown.Icon />
-			</Dropdown.Trigger>
-			<Dropdown.Portal>
-				<Dropdown.Positioner>
-					<Dropdown.Popup>
-						<Dropdown.List>
-							{items.map((item) => (
-								<Dropdown.Item key={item.value} value={item.value}>
-									<Dropdown.ItemText>{item.label}</Dropdown.ItemText>
-								</Dropdown.Item>
-							))}
-						</Dropdown.List>
-					</Dropdown.Popup>
-				</Dropdown.Positioner>
-			</Dropdown.Portal>
-		</Dropdown.Root>
-	);
-}
 
 /** Row `row`'s provider: its kind and its name ("Anthropic"); none for a provider p4 has no built-in kind of. */
 function providerOf(
