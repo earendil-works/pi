@@ -2342,6 +2342,31 @@ const GET_THING: readonly Mutation[] = [
 	},
 ];
 
+/** ERNDL-1547: making as a session's agents (`agent-make.ts`). */
+const AGENT_MAKE: readonly Mutation[] = [
+	{
+		rule: "ERNDL-1547: a make where the agents are only inert is refused as one where they have no role",
+		file: `${T}/agent-make.ts`,
+		find: "if (held?.makes === undefined) throw noPlace(workspace);",
+		replace: "if (held === undefined) throw noPlace(workspace);",
+		tests: [`${T}/test/agent-make.test.ts`],
+	},
+	{
+		rule: "ERNDL-1547: a make refusal of a kind one per place says to edit the one there",
+		file: `${T}/agent-make.ts`,
+		find: "kind?.override === true || kind?.onePerPlace === true",
+		replace: "false",
+		tests: [`${T}/test/agent-make.test.ts`],
+	},
+	{
+		rule: "ERNDL-1547: the thing in effect at a place is the last row not hidden there",
+		file: `${T}/agent-make.ts`,
+		find: "listed.value.rows.findLast((row) => !row.hidden)",
+		replace: "listed.value.rows.at(-1)",
+		tests: [`${T}/test/agent-make.test.ts`],
+	},
+];
+
 const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the World's views: a pass tells the first touched row held, its record the same or not",
@@ -4910,6 +4935,7 @@ const MUTATIONS: readonly Mutation[] = [
 	...THING_PLACE,
 	...ROLE_PLACES,
 	...GET_THING,
+	...AGENT_MAKE,
 ];
 
 await mutate(MUTATIONS);
