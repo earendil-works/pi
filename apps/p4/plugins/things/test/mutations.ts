@@ -2067,6 +2067,14 @@ const SHARE: readonly Mutation[] = [
 		fails: "Kim's own inherited: Crew's Editor at Team",
 	},
 	{
+		rule: "ERNDL-1503 step 3: no preview while the target is undecided",
+		file: `${T}/invite-dialog.tsx`,
+		find: "if (share === undefined || undecided) return;",
+		replace: "if (share === undefined) return;",
+		tests: [`${T}/test/share-adding.test.ts`],
+		fails: "previews asked: One's alone",
+	},
+	{
 		rule: "ERNDL-1503 step 3 round 3: a thing's share list has no Private answer",
 		file: `${T}/list-rows.ts`,
 		find: "whenPrivate: on === undefined ? r.rules.whenPrivateRole(parties, here.workspace, undefined).role : null,",

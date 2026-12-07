@@ -138,6 +138,34 @@ for (const [form, viewport] of [
 			}
 		});
 
+		// Astra, step 3 round 3: a thing's Invite asks no preview while its target is loading (it would be this place's).
+		it("asks a thing's Invite preview for that thing alone, none while the targets load", async () => {
+			const w = await pageWorld({ as: "admin", viewport });
+			try {
+				const one = await w.thing("One");
+				await w.thing("Other");
+				await w.recordFrames();
+				await w.probe("share-thing", { t: one });
+				await holder(w);
+				await press(w, "[data-things-invite-open]");
+				await w.page.browser.wait(
+					`document.querySelector("[data-things-invite-target]")?.textContent.includes("One") && document.querySelectorAll("[data-things-invite-preview-line]").length === 1`,
+				);
+				// The calls the page sent naming the sheet's first rung: the previews (frame type 3, a call).
+				const previews = await w.page.browser.evaluate<string[]>(
+					`window.sentFrames.filter((b) => (b[0] & 31) === 3).map((b) => new TextDecoder().decode(new Uint8Array(b))).filter((s) => s.includes("participant"))`,
+				);
+				assert.deepEqual(
+					previews.map((call) => (call.includes(one) ? "One" : "this place")),
+					["One"],
+					"previews asked: One's alone",
+				);
+				assert.deepEqual(w.page.browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
 		// Astra, step 3 round 3 (item 34): a link without a target goes to the whole place, so a target that leaves the
 		// list (here removed) holds the link until the person chooses again.
 		it("holds the invite when its chosen thing leaves the list, until the person chooses again", async () => {
