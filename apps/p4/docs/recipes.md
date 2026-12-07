@@ -1729,8 +1729,8 @@ describe("a secret", () => {
   one-time sign-in attempt that `making` puts into `Secrets` (the model provider kinds).
 - Every `put` uses Pi's fixed file vault. There is no workspace, vault or backend selector, and another `VaultV1` kind
   does not become eligible by being installed.
-- Secrets stores authenticated ciphertext in its own Chord table; the file vault stores only the exact 32-byte key
-  version. A Chord backup therefore carries ciphertext and key references, not the key. Keep and restore the key file
+- Secrets stores authenticated ciphertext and the vault's expected key fingerprint; the file vault stores its one
+  32-byte key. A Chord backup carries ciphertext and the fingerprint, not the key. Keep and restore the key file
   separately.
 - A successful write promotes pending Things metadata only after its ciphertext exists. Before going live Secrets
   removes abandoned reservations and provisional ciphertext and sweeps encrypted rows with no committed `things.secrets`

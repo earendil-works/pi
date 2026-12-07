@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { lstat, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { describe, it, type TestContext } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
@@ -64,7 +65,7 @@ describe("the secrets server facet", () => {
 		const running = await testWorld(t, () => dataDir);
 
 		// The production facet serves its private encrypted-value store before public Secrets operations begin using it.
-		await running.host.get(EncryptedValueStore, {}, context);
+		const values = await running.host.get(EncryptedValueStore, {}, context);
 
 		// Secrets maintains the built-in file vault as its one canonical thing.
 		const one = await running.host.get(OneThing, { kind: FileVaultKind.name }, context);
@@ -79,11 +80,84 @@ describe("the secrets server facet", () => {
 
 		const custodian = new FileVaultCustodian(() => dataDir);
 		// The committed vault's custodian supplies the required encryption-key size in caller-owned memory.
-		const key = await custodian.activeKey(vault, context);
+		const active = await values.custody({}, context);
+		assert.ok(active !== null, "the committed vault has no registered fingerprint");
+		assert.equal(active.vault, vault);
+		const key = await custodian.loadKey(active.vault, active.fingerprint, context);
 		try {
-			assert.equal(key.value.length, SECRET_KEY_BYTES);
+			assert.equal(key.length, SECRET_KEY_BYTES);
 		} finally {
-			key.value.fill(0);
+			key.fill(0);
+		}
+	});
+
+	it("reuses published custody when a crash interrupts the vault Thing make", async (t) => {
+		const root = await mkdtemp(join(tmpdir(), "p4-secrets-custody-make-"));
+		t.after(() => rm(root, { recursive: true, force: true }));
+		const dataDir = join(root, "data");
+		await mkdir(dataDir, { mode: 0o700 });
+		const path = join(root, "original.sqlite");
+		const crashed = join(root, "crashed.sqlite");
+		const base = runtime(() => dataDir);
+		// Initialize the Things store before observing the next host's custody publication.
+		const initial = await world(context, [base], { at: path });
+		await initial.host.get(ThingsStore, {}, context);
+		await initial.close(context);
+
+		const published = Promise.withResolvers<void>();
+		const exec = DatabaseSync.prototype.exec;
+		const gate = t.mock.method(DatabaseSync.prototype, "exec", function (this: DatabaseSync, sql: string) {
+			exec.call(this, sql);
+			if (sql !== "COMMIT") return;
+			using database = new DatabaseSync(path, { readOnly: true });
+			const custody = database
+				.prepare(
+					"SELECT 1 FROM chord_documents WHERE owner = 'p4.secrets.encrypted-value-store' AND kind = 'p4.secrets.vault-custody'",
+				)
+				.get();
+			if (custody === undefined) return;
+			gate.mock.restore();
+			assert.equal(
+				database.prepare('SELECT 1 FROM "p4.things.store:p4.things.things" WHERE kind = ?').get(FileVaultKind.name),
+				undefined,
+			);
+			database.exec(`VACUUM INTO '${crashed.replaceAll("'", "''")}'`);
+			published.resolve();
+		});
+		const running = await world(context, [base, SECRETS], { at: path });
+		t.after(() => running.close(context));
+		const one = await running.host.get(OneThing, { kind: FileVaultKind.name }, context);
+		await published.promise;
+		const original = await until(one.thing, (thing) => thing !== "", within("the original vault Thing", context));
+		const active = await (await running.host.get(EncryptedValueStore, {}, context)).custody({}, context);
+		assert.ok(active !== null);
+		assert.equal(active.vault, original);
+		await running.close(context);
+
+		const next = await world(context, [base, SECRETS], { at: crashed });
+		try {
+			const one = await next.host.get(OneThing, { kind: FileVaultKind.name }, context);
+			const seeded = await until(one.thing, (thing) => thing !== "", within("the reseeded vault Thing", context));
+			assert.notEqual(seeded, original, "the snapshot already contained the original vault Thing");
+			const values = await next.host.get(EncryptedValueStore, {}, context);
+			assert.deepEqual(await values.custody({}, context), active);
+			const things = await next.host.get(ThingsStore, {}, context);
+			const thing = await things.make(
+				{ kind: Board.name, workspace: await things.pi({}, context), name: "Owner", input: {}, by: BY },
+				context,
+			);
+			const secrets = await next.host.get(Secrets, {}, context);
+			const token = await secrets.put({ thing, value: Uint8Array.of(1) }, context);
+			assert.equal((await values.read({ thing, token }, context))?.vault, original);
+			const opened = await secrets.get({ thing, token }, context);
+			try {
+				assert.ok(opened.length === 1 && opened[0] === 1, "the recovered value changed");
+			} finally {
+				opened.fill(0);
+			}
+			await assert.rejects(lstat(fileVaultKeyPath(dataDir, seeded)), { code: "ENOENT" });
+		} finally {
+			await next.close(context);
 		}
 	});
 

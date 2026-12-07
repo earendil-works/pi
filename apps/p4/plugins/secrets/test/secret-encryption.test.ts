@@ -15,7 +15,6 @@ const BINDING: ValueBinding = {
 	token: "token",
 	thing: ids.thing("thing"),
 	vault: ids.thing("vault"),
-	keyReference: "key-reference",
 };
 
 function testKey(): Uint8Array {
@@ -83,7 +82,6 @@ describe("authenticated secret values", () => {
 				{ ...first, token: "another-token" },
 				{ ...first, thing: ids.thing("another-thing") },
 				{ ...first, vault: ids.thing("another-vault") },
-				{ ...first, keyReference: "another-key-reference" },
 			]) {
 				refused(() => decrypt(changed, key));
 			}

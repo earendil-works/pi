@@ -3114,7 +3114,7 @@ Pickers use actor projections, not raw rows:
 ## 15. Secrets: the vault
 
 A vault keeps encryption keys, never secret values. `Secrets` keeps each authenticated encrypted value in its own Chord
-store, and `p4.secrets.file` keeps the exact key version that opens it in a protected file outside Pi's
+store, and `p4.secrets.file` keeps its one immutable encryption key in a protected file outside Pi's
 data directory. `p4.secrets.file` implements the marker interface `p4.secrets.vault`
 (`VaultV1`, section 7); its seeded thing is fixed in Pi. A secret belongs to one ordinary thing and goes with it.
 
@@ -3130,22 +3130,22 @@ await secrets.remove({ token, thing }, ctx);
 `value` is a bounded byte array, such as a provider's serialized credential. `withSecret` reads it for one callback
 and clears the returned buffer in `finally`; a caller that uses `get` directly clears its own copy.
 
-- **One fixed vault, no routing API:** every write resolves Pi's one `p4.secrets.file` thing directly.
+- **One fixed vault, no routing API:** `put` requires Pi's one `p4.secrets.file` thing and uses the active custodian.
   `put` has no vault or workspace selector, an existing secret never moves, and another `VaultV1` implementation is not
   eligible for production writes. There is no nearest-vault, per-workspace, per-person or public backend-registry
   behavior.
-- **Key-only custody:** the file custodian receives only the vault id and, on reads, an immutable `keyReference`. It
-  returns a fresh 32-byte key copy, which Secrets clears. It never receives a token, thing-controlled text, plaintext,
+- **Key-only custody:** the file custodian receives only the vault id and its registered key fingerprint. It
+  returns a fresh 32-byte key copy only on a match, for reads and writes; Secrets clears it. It never receives a token, thing-controlled text, plaintext,
   nonce, tag or ciphertext. Missing, unsafe or wrong key material fails closed with a finite `secrets.*` error.
 - **Safe public errors:** the stable codes are `p4.secrets.access-denied`,
   `p4.secrets.item-missing`,
   `p4.secrets.key-missing` and `p4.secrets.vault-failed`. Each carries translated
-  person-facing `MessageData`; filesystem, custodian, Provider, key-reference, ciphertext, path, payload and
+  person-facing `MessageData`; filesystem, custodian, Provider, key-fingerprint, ciphertext, path, payload and
   internal-storage diagnostics do not cross the public Secrets API.
-- **Split storage:** `p4.things.secrets` keeps only the server-only `token`, the ordinary `thing` and the fixed
-  `vault`. Secrets' private `p4.secrets.encrypted-values` table keeps the same association plus
-  `keyReference`, nonce, ciphertext and tag. AES-256-GCM authenticates the association and key reference, so rows
-  cannot be exchanged between tokens, things, vaults or keys.
+- **Split storage:** `p4.things.secrets` keeps only the server-only `token` and the ordinary `thing`.
+  Secrets' private `p4.secrets.encrypted-values` table keeps the same association plus vault, nonce, ciphertext and tag.
+  AES-256-GCM authenticates the token, thing and vault. The persisted `p4.secrets.vault-custody` document records the
+  active vault id and its expected key fingerprint before the vault Thing commits; a retried make keeps that custody.
 - **A recoverable write:** `put` first reserves exact pending Things metadata, then
   encrypts and inserts the provisional value, then atomically promotes that reservation to
   `p4.things.secrets` while the ordinary thing is still live or still making (a thing's `making` is always written
@@ -3169,7 +3169,7 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   only to construct request-scoped authorization; no stored credential, token, ciphertext or key reaches a
   page, worker store, tool result, prompt, transcript or model context.
 - **Backup separation:** ordinary Chord backup carries `p4.things.secrets`, pending recovery metadata,
-  authenticated ciphertext and key references, but never the file key. Restoring only Chord data leaves the value
+  authenticated ciphertext and vault key fingerprints, but never the file key. Restoring only Chord data leaves the value
   unreadable; the exact separately retained key file restores it. Secrets are never present in plaintext backup data.
 - **Deferred pluggability:** changing custody is a whole-Pi migration problem, not plugin registration or workspace
   selection. Key transfer, re-encryption, crash recovery and retirement are tracked in
@@ -4861,14 +4861,14 @@ named):
 | `p4.things.places` (replaces `p4.things.links`) | `thing` | a thing's one place (linking is dropped: one row per thing): `workspace`, `kind`; by workspace (the things living there), by `workspace` and `kind` (`by_kind`: one thing per workspace of a kind one per place, an `override` or a `onePerPlace` kind, checked by key at make and move); `archivedAt` |
 | `p4.things.requests` | `request` | workspace, kind (or interface), `why`, the asker, the derived reply address, a server request's plugin and key (unique while open), the `RequestOutcome` and whether it was delivered (section 13) |
 | `p4.things.invites` | `invite` | an invite link (section 10): its secret's hash, workspace, `target` (a thing, or none: the workspace), `role` (a rung), `note`, expiry, `uses` and `used` (a count, or unlimited), the group it joins, its maker (`by`, a person's or an agent's kept for the recheck, or an automated source's), and the new person a one-use link made whose sign-in isn't issued yet (`redeemedBy`); by expiry (the sweep), by maker, by workspace, by group (each a cleanup) |
-| `p4.things.secrets` | `token` | the owning ordinary thing, Pi's fixed file vault; no ciphertext or key reference, section 15 |
-| `p4.things.pending-secrets` | `token` | one provisional write's thing and fixed vault; promoted exactly to `p4.things.secrets` or recovered at Secrets startup |
+| `p4.things.secrets` | `token` | the owning ordinary thing; section 15 |
+| `p4.things.pending-secrets` | `token` | one provisional write's thing; promoted exactly to `p4.things.secrets` or recovered at Secrets startup |
 | `p4.things.preferences` | `person`, `key` | the value (JSON) and the preference version it was written at (section 16) |
 | `p4.things.home` | `mark` | the install's default app, one row (`home`): `app`, its id (section 21, "Home"; `DefaultApp`) |
 
 Ciphertext is not a Things datum. The Secrets plugin's private `p4.secrets.encrypted-values` table
-stores one current row per token: the Things association, immutable key reference, nonce, ciphertext, authentication
-tag. None of these tables stores plaintext,
+stores one current row per token: the Things association, vault, nonce, ciphertext, authentication tag.
+The persisted `p4.secrets.vault-custody` document stores the active vault and its expected key fingerprint. None stores plaintext,
 a key or Provider response diagnostics.
 
 What is due after a commit is a persisted job of the things store, never a table of its own: a removed thing's delete

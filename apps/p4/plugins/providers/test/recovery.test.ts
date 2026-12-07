@@ -24,7 +24,7 @@ it("opens the Provider store and retires an unreadable credential after restart"
 	let server = await testServer({}, context);
 	try {
 		const vault = await server.host.get(OneThing, { kind: FileVaultKind.name }, context);
-		await until(vault.thing, (thing) => thing !== "", within("the file vault", context));
+		const vaultId = await until(vault.thing, (thing) => thing !== "", within("the file vault", context));
 		const things = await server.host.get(ThingsStore, {}, context);
 		const workspace = await things.pi({}, context);
 		const thing = await makeProvider(server, workspace);
@@ -34,7 +34,7 @@ it("opens the Provider store and retires an unreadable credential after restart"
 		const thingSecrets = await server.host.get(ThingSecrets, {}, context);
 		const binding = (await thingSecrets.secrets.ofThing.page({ thing }, 1, context)).items[0];
 		assert.ok(binding);
-		const key = fileVaultKeyPath(server.dataDir, binding.vault);
+		const key = fileVaultKeyPath(server.dataDir, vaultId);
 		await rename(key, `${key}.unavailable`);
 		server = await server.restart(context);
 

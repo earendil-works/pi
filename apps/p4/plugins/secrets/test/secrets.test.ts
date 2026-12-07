@@ -2,13 +2,12 @@
 
 import assert from "node:assert/strict";
 import crypto, { timingSafeEqual } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, it, type TestContext } from "node:test";
-import { isDeepStrictEqual } from "node:util";
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
@@ -40,7 +39,7 @@ import { Board, HOOKS } from "../../things/test/kinds.ts";
 import { type World, world } from "../../things/test/world.ts";
 import { MAX_SECRET_VALUE_BYTES } from "../contract.server.ts";
 import { EncryptedValueStore } from "../encrypted-value-store.ts";
-import { FileVaultCustodian } from "../file-vault.ts";
+import { FileVaultCustodian, fileVaultKeyPath, provisionFileVaultKey } from "../file-vault.ts";
 import { messages } from "../messages.ts";
 import { secretsPlugin } from "../plugin.ts";
 import secretsServer from "../server.ts";
@@ -71,73 +70,53 @@ function runtime(dataDir: string): PluginFacet<P4Principal> {
 }
 
 function custodian(t: TestContext) {
-	// The test custodian observes only vault and key identifiers. No payload or token crosses this boundary.
-	const calls: (readonly [operation: "active" | "read", vault: string, keyReference?: string])[] = [];
+	const calls: ThingId[] = [];
 	const issued: Uint8Array[] = [];
-	const versions = new Map([
-		["key-1", 1],
-		["key-2", 2],
-	]);
-	let active = "key-1";
-	let activeBytes = 32;
-	let activeFailure: unknown;
+	let short = false;
+	let failure: unknown;
 	let paused: { readonly started: () => void; readonly wait: Promise<void> } | undefined;
 
-	const key = (reference: string, length = 32) => {
-		const fill = versions.get(reference);
-		if (fill === undefined) throw new PluginError(secretsPlugin.id("key-missing"), "untrusted custodian diagnostic");
-		const value = new Uint8Array(length).fill(fill);
-		issued.push(value);
-		return value;
-	};
-	const activeKey: FileVaultCustodian["activeKey"] = async (vault) => {
-		calls.push(["active", vault]);
-		const gate = paused;
-		paused = undefined;
-		if (gate !== undefined) {
-			gate.started();
-			await gate.wait;
-		}
-		if (activeFailure !== undefined) throw activeFailure;
-		return { keyReference: active, value: key(active, activeBytes) };
-	};
-	const keyByReference: FileVaultCustodian["keyByReference"] = async (vault, keyReference) => {
-		calls.push(["read", vault, keyReference]);
-		return key(keyReference);
-	};
-	t.mock.method(FileVaultCustodian.prototype, "activeKey", activeKey);
-	t.mock.method(FileVaultCustodian.prototype, "keyByReference", keyByReference);
+	const loadKey = FileVaultCustodian.prototype.loadKey;
+	t.mock.method(
+		FileVaultCustodian.prototype,
+		"loadKey",
+		async function (this: FileVaultCustodian, ...args: Parameters<typeof loadKey>) {
+			calls.push(args[0]);
+			const gate = paused;
+			paused = undefined;
+			if (gate !== undefined) {
+				gate.started();
+				await gate.wait;
+			}
+			if (failure !== undefined) throw failure;
+			const key = await loadKey.apply(this, args);
+			issued.push(key);
+			if (!short) return key;
+			const truncated = key.slice(0, 31);
+			key.fill(0);
+			issued.push(truncated);
+			return truncated;
+		},
+	);
 	return {
 		calls,
 		issued,
-		rotate: (keyReference: "key-1" | "key-2") => {
-			active = keyReference;
+		shortKey: () => {
+			short = true;
 		},
-		forget: (keyReference: "key-1" | "key-2") => {
-			versions.delete(keyReference);
+		restoreKey: () => {
+			short = false;
+			failure = undefined;
 		},
-		shortActiveKey: () => {
-			activeBytes = 31;
+		failKey: (error: unknown) => {
+			failure = error;
 		},
-		restoreActiveKey: () => {
-			activeBytes = 32;
-			activeFailure = undefined;
-		},
-		failActiveKey: (error: unknown) => {
-			activeFailure = error;
-		},
-		pauseNextActive: () => {
-			// Pausing key delivery creates real split-store races without replacing either Chord object with a mock.
-			let started!: () => void;
-			let release!: () => void;
-			const began = new Promise<void>((resolve) => {
-				started = resolve;
-			});
-			const wait = new Promise<void>((resolve) => {
-				release = resolve;
-			});
-			paused = { started, wait };
-			return { started: began, release };
+		pauseNextKey: () => {
+			// Pausing real key delivery creates split-store races without replacing either Chord object.
+			const began = Promise.withResolvers<void>();
+			const release = Promise.withResolvers<void>();
+			paused = { started: began.resolve, wait: release.promise };
+			return { started: began.promise, release: release.resolve };
 		},
 	};
 }
@@ -178,6 +157,7 @@ async function setup(t: TestContext, more: readonly PluginFacet<P4Principal>[] =
 	};
 	return {
 		running,
+		dataDir,
 		reopen: () => openAt(running.path),
 		openAt,
 		probe,
@@ -290,7 +270,7 @@ describe("Secrets operations", () => {
 		const owner = secretMakingPlugin("secret-making-success", async (thing, token) => {
 			tokens.set(thing, token);
 		});
-		const { things, secrets, thingSecrets, workspace, vault } = await setup(t, [owner.plugin]);
+		const { things, secrets, thingSecrets, workspace } = await setup(t, [owner.plugin]);
 		const thing = await things.make(
 			{ kind: owner.kind.name, workspace, name: "Secret owner", input: {}, by: BY },
 			context,
@@ -299,8 +279,7 @@ describe("Secrets operations", () => {
 		assert.ok(token !== undefined);
 		await readValue(secrets, thing, token, FIRST);
 		const binding = (await thingSecrets.secrets.one.page({ token, thing }, 1, context)).items[0];
-		assert.ok(binding !== undefined);
-		assert.equal(binding.vault, vault);
+		assert.deepEqual(binding, { thing, token });
 	});
 
 	it("runs the kind's deleted hook before cleaning every secret from a throwing make", async (t) => {
@@ -492,7 +471,7 @@ describe("Secrets operations", () => {
 			repeated.fill(0);
 		});
 
-		const pause = probe.pauseNextActive();
+		const pause = probe.pauseNextKey();
 		const first = secrets.put({ thing, value: FIRST }, context);
 		try {
 			await pause.started;
@@ -584,7 +563,7 @@ describe("Secrets operations", () => {
 	it("recovers on reload while the previous Secrets attempt still awaits a key", async (t) => {
 		const { running, probe, secrets, thing } = await setup(t);
 		const saved = await secrets.put({ thing, value: FIRST }, context);
-		const pause = probe.pauseNextActive();
+		const pause = probe.pauseNextKey();
 		const putting = secrets.put({ thing, value: SECOND }, context);
 		try {
 			await pause.started;
@@ -646,7 +625,7 @@ describe("Secrets operations", () => {
 
 	it("startup clears a reservation abandoned before ciphertext", async (t) => {
 		const { running, openAt, probe, secrets, thing } = await setup(t);
-		const pause = probe.pauseNextActive();
+		const pause = probe.pauseNextKey();
 		const putting = secrets.put({ thing, value: FIRST }, context);
 		try {
 			await pause.started;
@@ -733,8 +712,8 @@ describe("Secrets operations", () => {
 						SELECT * FROM "p4.secrets.encrypted-value-store:p4.secrets.encrypted-values" LIMIT 1
 					)
 					INSERT INTO "p4.secrets.encrypted-value-store:p4.secrets.encrypted-values"
-						("$v", token, thing, vault, keyReference, nonce, ciphertext, tag)
-					SELECT "$v", printf('orphan-%03d', n), thing, vault, keyReference, nonce, ciphertext, tag
+						("$v", token, thing, vault, nonce, ciphertext, tag)
+					SELECT "$v", printf('orphan-%03d', n), thing, vault, nonce, ciphertext, tag
 					FROM source CROSS JOIN sequence;
 				`);
 				const count = database
@@ -771,12 +750,11 @@ describe("Secrets operations", () => {
 	});
 
 	it("uses the fixed vault regardless of workspace Thing switches and defaults", async (t) => {
-		const { things, secrets, thingSecrets, workspace, thing, vault } = await setup(t);
+		const { things, secrets, values, workspace, thing, vault } = await setup(t);
 		await things.setDefaults({ workspace, showsThings: false }, context);
 		await things.setSwitch({ workspace, item: { kind: "thing", thing: vault }, shown: false }, context);
 		const token = await secrets.put({ thing, value: FIRST }, context);
-		const binding = (await thingSecrets.secrets.one.page({ token, thing }, 1, context)).items[0];
-		assert.equal(binding?.vault, vault);
+		assert.equal((await values.read({ thing, token }, context))?.vault, vault);
 	});
 
 	it("round trips bytes, replacement and removal scoped to the owning Thing", async (t) => {
@@ -784,8 +762,8 @@ describe("Secrets operations", () => {
 		const other = await things.make({ kind: Board.name, workspace, name: "Other", input: {}, by: BY }, context);
 		const token = await secrets.put({ thing, value: FIRST }, context);
 		const binding = (await thingSecrets.secrets.one.page({ token, thing }, 1, context)).items[0]!;
-		// Things retains lifecycle authority and routing metadata, never the plaintext.
-		assert.ok(binding.vault === vault, "recorded the wrong fixed vault");
+		assert.deepEqual(binding, { thing, token });
+		assert.equal((await values.read(binding, context))?.vault, vault);
 		assert.equal(encryptedValueCount(running), 1);
 
 		const beforeDenied = probe.calls.length;
@@ -795,9 +773,6 @@ describe("Secrets operations", () => {
 		await secrets.remove({ thing: other, token }, context);
 		assert.equal(probe.calls.length, beforeDenied);
 
-		probe.rotate("key-2");
-		// Rotation does not reinterpret existing ciphertext: reads request its retained version, while replacement uses
-		// active.
 		await readValue(secrets, thing, token, FIRST);
 		await secrets.replace({ thing, token, value: SECOND }, context);
 		await readValue(secrets, thing, token, SECOND);
@@ -812,19 +787,9 @@ describe("Secrets operations", () => {
 			oversized.fill(0);
 		}
 
-		const association = {
-			token: binding.token,
-			thing: binding.thing,
-			vault: binding.vault,
-		};
 		assert.ok(
-			isDeepStrictEqual(probe.calls, [
-				["active", vault],
-				["read", vault, "key-1"],
-				["active", vault],
-				["read", vault, "key-2"],
-			]),
-			"custodian operations or key versions changed",
+			probe.calls.every((called) => called === vault),
+			"requested another vault",
 		);
 		// Both SQLite surfaces are part of the persistence boundary: no plaintext may appear.
 		for (const file of [running.path, `${running.path}-wal`]) {
@@ -835,58 +800,111 @@ describe("Secrets operations", () => {
 
 		// A missing encrypted row cannot strand lifecycle metadata, and removing the final secret does not retire its
 		// vault.
-		const stored = await values.read(association, context);
+		const stored = await values.read(binding, context);
 		assert.ok(stored !== null);
-		await values.discard(association, context);
+		await values.discard(binding, context);
 		const beforeRemove = probe.calls.length;
 		await secrets.remove({ thing, token }, context);
 		await secrets.remove({ thing, token }, context);
 		assert.equal(probe.calls.length, beforeRemove, "removal requested a key");
-		assert.equal(await values.read(association, context), null);
+		assert.equal(await values.read(binding, context), null);
 		assert.equal((await thingSecrets.secrets.one.page({ token, thing }, 1, context)).items.length, 0);
 		assert.equal((await things.things.one.page({ thing: vault }, 1, context)).items.length, 1);
 		assert.ok(probe.issued.every(cleared), "a key copy was retained");
 	});
 
-	it("rejects malformed persisted key references before custody", async (t) => {
-		const { running, probe, secrets, thingSecrets, values, thing } = await setup(t);
+	it("refuses missing or malformed custody metadata without consulting the key file", async (t) => {
+		const { running, openAt, probe, secrets, thing, vault } = await setup(t);
 		const token = await secrets.put({ thing, value: FIRST }, context);
-		const binding = (await thingSecrets.secrets.one.page({ token, thing }, 1, context)).items[0]!;
-		const association = {
-			token: binding.token,
-			thing: binding.thing,
-			vault: binding.vault,
-		};
-		const stored = await values.read(association, context);
-		assert.ok(stored !== null);
-		const database = new DatabaseSync(running.path);
-		try {
-			for (const invalid of ["", "x".repeat(201)]) {
-				database
+		for (const [active, code] of [
+			[null, "key-missing"],
+			[{ vault, fingerprint: "" }, "access-denied"],
+			[{ vault, fingerprint: "x".repeat(64) }, "access-denied"],
+		] as const) {
+			const copied = await crashCopy(t, running, "p4-secrets-custody-");
+			{
+				using database = new DatabaseSync(copied);
+				const changed = database
 					.prepare(
-						'UPDATE "p4.secrets.encrypted-value-store:p4.secrets.encrypted-values" SET keyReference = ? WHERE token = ?',
+						`UPDATE chord_revisions SET content = ? WHERE document_id IN (
+						SELECT id FROM chord_documents WHERE owner = 'p4.secrets.encrypted-value-store'
+						AND kind = 'p4.secrets.vault-custody' AND retired_at IS NULL
+					)`,
 					)
-					.run(invalid, binding.token);
-				const before = probe.calls.length;
-				await refused(secrets.get({ thing, token }, context), "access-denied");
-				await refused(secrets.replace({ thing, token, value: SECOND }, context), "access-denied");
-				assert.equal(probe.calls.length, before, "malformed persisted metadata requested a key");
+					.run(JSON.stringify({ active }));
+				assert.equal(changed.changes, 1);
 			}
-			database
-				.prepare(
-					'UPDATE "p4.secrets.encrypted-value-store:p4.secrets.encrypted-values" SET keyReference = ? WHERE token = ?',
-				)
-				.run(stored.keyReference, binding.token);
-		} finally {
-			database.close();
+			const next = await openAt(copied);
+			const recovered = await next.host.get(Secrets, {}, context);
+			const before = probe.calls.length;
+			await refused(recovered.get({ thing, token }, context), code);
+			await refused(recovered.replace({ thing, token, value: SECOND }, context), code);
+			await refused(recovered.put({ thing, value: SECOND }, context), code);
+			assert.equal(encryptedValueCount(next), 1);
+			assert.equal(pendingSecretCount(next), 0);
+			await recovered.remove({ thing, token }, context);
+			assert.equal(encryptedValueCount(next), 0);
+			assert.equal(probe.calls.length, before, "unregistered key was consulted");
 		}
 		await readValue(secrets, thing, token, FIRST);
+	});
+
+	it("refuses a row naming another vault even on replacement", async (t) => {
+		const { running, dataDir, probe, secrets, thing, vault } = await setup(t);
+		const token = await secrets.put({ thing, value: FIRST }, context);
+		// Provisioning alone does not make another file key eligible for custody.
+		const abandoned = ids.thing("abandoned-vault");
+		await provisionFileVaultKey(dataDir, abandoned);
+		using database = new DatabaseSync(running.path);
+		const move = database.prepare(
+			'UPDATE "p4.secrets.encrypted-value-store:p4.secrets.encrypted-values" SET vault = ? WHERE token = ?',
+		);
+		move.run(abandoned, token);
+		const before = probe.calls.length;
+		await refused(secrets.replace({ thing, token, value: SECOND }, context), "access-denied");
+		await refused(secrets.get({ thing, token }, context), "access-denied");
+		assert.equal(probe.calls.length, before, "another vault was consulted");
+		move.run(vault, token);
+		await readValue(secrets, thing, token, FIRST);
+	});
+
+	it("refuses a substituted file key for creation and replacement, including after restart", async (t) => {
+		const { running, dataDir, reopen, secrets, thing, vault } = await setup(t);
+		const path = fileVaultKeyPath(dataDir, vault);
+		const substituteVault = ids.thing("substitute");
+		await provisionFileVaultKey(dataDir, substituteVault);
+		const substitute = fileVaultKeyPath(dataDir, substituteVault);
+		await rename(path, `${path}.original`);
+		await rename(substitute, path);
+		// Even a vault without any encrypted rows must remember its original key.
+		await refused(secrets.put({ thing, value: FIRST }, context), "key-missing");
+		assert.equal(encryptedValueCount(running), 0);
+		assert.equal(pendingSecretCount(running), 0);
+		await rename(path, substitute);
+		await rename(`${path}.original`, path);
+		const token = await secrets.put({ thing, value: FIRST }, context);
+
+		await rename(path, `${path}.original`);
+		await rename(substitute, path);
+		await running.stop(context);
+		const next = await reopen();
+		const recovered = await next.host.get(Secrets, {}, context);
+		await refused(recovered.get({ thing, token }, context), "key-missing");
+		await refused(recovered.replace({ thing, token, value: SECOND }, context), "key-missing");
+		await refused(recovered.put({ thing, value: SECOND }, context), "key-missing");
+		assert.equal(encryptedValueCount(next), 1);
+		assert.equal(pendingSecretCount(next), 0);
+		await rename(path, substitute);
+		await rename(`${path}.original`, path);
+		await readValue(recovered, thing, token, FIRST);
+		await recovered.replace({ thing, token, value: SECOND }, context);
+		await readValue(recovered, thing, token, SECOND);
 	});
 
 	it("uses the last committed replacement when two replacements overlap", async (t) => {
 		const { probe, secrets, thing } = await setup(t);
 		const token = await secrets.put({ thing, value: FIRST }, context);
-		const pause = probe.pauseNextActive();
+		const pause = probe.pauseNextKey();
 		const replacing = secrets.replace({ thing, token, value: FIRST }, context);
 		try {
 			await pause.started;
@@ -905,7 +923,7 @@ describe("Secrets operations", () => {
 	it("does not resurrect a removed secret when replacement finishes later", async (t) => {
 		const { running, probe, secrets, thing } = await setup(t);
 		const token = await secrets.put({ thing, value: FIRST }, context);
-		const pause = probe.pauseNextActive();
+		const pause = probe.pauseNextKey();
 		const replacing = secrets.replace({ thing, token, value: SECOND }, context);
 		try {
 			await pause.started;
@@ -960,9 +978,10 @@ describe("Secrets operations", () => {
 	});
 
 	it("does not fall back when the recorded vault key is unavailable, but still removes locally", async (t) => {
-		const { running, probe, secrets, thingSecrets, thing } = await setup(t);
+		const { running, dataDir, secrets, thingSecrets, thing, vault } = await setup(t);
 		const token = await secrets.put({ thing, value: FIRST }, context);
-		probe.forget("key-1");
+		const path = fileVaultKeyPath(dataDir, vault);
+		await rename(path, `${path}.unavailable`);
 		await refused(secrets.get({ thing, token }, context), "key-missing");
 		await secrets.remove({ thing, token }, context);
 		assert.equal((await thingSecrets.secrets.one.page({ token, thing }, 1, context)).items.length, 0);
@@ -971,14 +990,14 @@ describe("Secrets operations", () => {
 
 	it("clears invalid key copies, sanitizes custodian diagnostics and commits no rows", async (t) => {
 		const { running, probe, secrets, thingSecrets, thing } = await setup(t);
-		probe.shortActiveKey();
+		probe.shortKey();
 		await refused(secrets.put({ thing, value: FIRST }, context), "vault-failed");
 		assert.equal((await thingSecrets.secrets.ofThing.page({ thing }, 1, context)).items.length, 0);
 		assert.equal(encryptedValueCount(running), 0);
 		assert.ok(probe.issued.every(cleared), "an invalid key copy was retained");
 
-		probe.restoreActiveKey();
-		probe.failActiveKey(new Error("untrusted custodian diagnostic"));
+		probe.restoreKey();
+		probe.failKey(new Error("untrusted custodian diagnostic"));
 		await refused(secrets.put({ thing, value: FIRST }, context), "vault-failed");
 		assert.equal((await thingSecrets.secrets.ofThing.page({ thing }, 1, context)).items.length, 0);
 		assert.equal(encryptedValueCount(running), 0);
@@ -987,7 +1006,7 @@ describe("Secrets operations", () => {
 	it("lets owner retirement win over an in-flight secret reservation", async (t) => {
 		const { running, probe, things, secrets, thingSecrets, workspace, thing } = await setup(t);
 		HOOKS.length = 0;
-		const pause = probe.pauseNextActive();
+		const pause = probe.pauseNextKey();
 		const putting = secrets.put({ thing, value: FIRST }, context);
 		try {
 			await pause.started;
@@ -1014,14 +1033,16 @@ describe("Secrets operations", () => {
 	});
 
 	it("cleans every page of a deleted Thing without ciphertext or retained keys", async (t) => {
-		const { running, probe, things, secrets, thingSecrets, values, workspace, thing, vault } = await setup(t);
+		const { running, dataDir, probe, things, secrets, thingSecrets, values, workspace, thing, vault } =
+			await setup(t);
 		HOOKS.length = 0;
 		const missingToken = await secrets.put({ thing, value: FIRST }, context);
 		for (let i = 0; i < 50; i++) await secrets.put({ thing, value: SECOND }, context);
 		const binding = (await thingSecrets.secrets.one.page({ token: missingToken, thing }, 1, context)).items[0]!;
 		assert.ok((await values.read(binding, context)) !== null);
 		await values.discard(binding, context);
-		probe.forget("key-1");
+		const path = fileVaultKeyPath(dataDir, vault);
+		await rename(path, `${path}.unavailable`);
 		const calls = probe.calls.length;
 
 		await things.remove({ workspace, thing }, context);

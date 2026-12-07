@@ -17,35 +17,28 @@ export class FileVaultCustodian {
 		this.#dataDir = dataDir;
 	}
 
-	/** Supplies the fixed vault's active key and immutable reference for a new encrypted value. */
-	async activeKey(vault: ThingId, _context: Context): Promise<{ keyReference: string; value: Uint8Array }> {
-		return this.#loadKey(vault);
-	}
-
-	/** Supplies the retained key only when its immutable reference matches the fixed vault's key. */
-	async keyByReference(vault: ThingId, keyReference: string, _context: Context): Promise<Uint8Array> {
-		const key = await this.#loadKey(vault);
-		if (key.keyReference === keyReference) return key.value;
-		key.value.fill(0);
-		throw secretError("key-missing");
-	}
-
-	async #loadKey(vault: ThingId) {
+	/** Supplies the vault's one key only if it matches the persisted fingerprint. */
+	async loadKey(vault: ThingId, fingerprint: string, _context: Context): Promise<Uint8Array> {
 		try {
-			return await readKey(fileVaultKeyPath(this.#dataDir(), vault));
+			const key = await readKey(fileVaultKeyPath(this.#dataDir(), vault));
+			if (key.fingerprint === fingerprint) return key.value;
+			key.value.fill(0);
+			throw secretError("key-missing");
 		} catch (error) {
 			throw sanitizeVaultError(error);
 		}
 	}
 }
 
-/** Ensures a new file vault's key is durably stored before the vault thing is committed, to avoid races */
-export async function provisionFileVaultKey(dataDir: string, vault: ThingId): Promise<void> {
+/** Durably provisions a new vault's key and returns its fingerprint before the vault Thing is committed. */
+export async function provisionFileVaultKey(dataDir: string, vault: ThingId): Promise<string> {
 	try {
 		const path = fileVaultKeyPath(dataDir, vault);
 		await createKey(path);
-		(await readKey(path)).value.fill(0);
+		const { fingerprint, value } = await readKey(path);
+		value.fill(0);
 		await syncDirectory(dirname(dataDir));
+		return fingerprint;
 	} catch (error) {
 		throw sanitizeVaultError(error);
 	}
@@ -78,7 +71,7 @@ async function readKey(path: string) {
 		}
 		const keyBytes = keyFile.subarray(KEY_FILE_HEADER.length, KEY_FILE_BYTES);
 		return {
-			keyReference: createHash("sha256").update(keyBytes).digest("hex"),
+			fingerprint: createHash("sha256").update(keyBytes).digest("hex"),
 			value: Uint8Array.from(keyBytes),
 		};
 	} finally {

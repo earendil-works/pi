@@ -229,13 +229,13 @@ describe("refreshing", () => {
 		await store.create({ provider: thing, providerType: TEST_OAUTH, credential: EXPIRED }, context);
 		const reached = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
-		const keyByReference = FileVaultCustodian.prototype.keyByReference;
+		const loadKey = FileVaultCustodian.prototype.loadKey;
 		const gate = t.mock.method(
 			FileVaultCustodian.prototype,
-			"keyByReference",
-			async function (this: FileVaultCustodian, ...args: Parameters<typeof keyByReference>) {
+			"loadKey",
+			async function (this: FileVaultCustodian, ...args: Parameters<typeof loadKey>) {
 				gate.mock.restore();
-				const key = await keyByReference.call(this, ...args);
+				const key = await loadKey.call(this, ...args);
 				reached.resolve();
 				await release.promise;
 				return key;
@@ -457,15 +457,15 @@ describe("a new credential", () => {
 		await store.create({ provider: thing, providerType: TEST_OAUTH, credential: EXPIRED }, context);
 		const reached = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
-		const activeKey = FileVaultCustodian.prototype.activeKey;
+		const loadKey = FileVaultCustodian.prototype.loadKey;
 		const gate = t.mock.method(
 			FileVaultCustodian.prototype,
-			"activeKey",
-			async function (this: FileVaultCustodian, ...args: Parameters<typeof activeKey>) {
+			"loadKey",
+			async function (this: FileVaultCustodian, ...args: Parameters<typeof loadKey>) {
 				gate.mock.restore();
 				reached.resolve();
 				await release.promise;
-				return activeKey.call(this, ...args);
+				return loadKey.call(this, ...args);
 			},
 		);
 		const first = store.replace(

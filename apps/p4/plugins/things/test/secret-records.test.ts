@@ -63,23 +63,19 @@ async function setup(t: TestContext, more: readonly PluginFacet<P4Principal>[] =
 	return { running, things, secretRecords, pi, workspace, thing };
 }
 
-function candidate(thing: ThingId, vault = ids.thing("file-vault")) {
-	return {
-		thing,
-		vault,
-		token: "token",
-	};
+function candidate(thing: ThingId) {
+	return { thing, token: "token" };
 }
 
 describe("Secret records", () => {
-	it("reserves before committing a live ordinary owner's exact fixed-vault association", async (t) => {
+	it("reserves before committing a live ordinary owner's exact association", async (t) => {
 		const { running, secretRecords, pi, thing } = await setup(t);
 		assert.equal(await secretRecords.checkOwner({ thing }, context), null);
 		const secret = candidate(thing);
 		assert.deepEqual(await secretRecords.reserve(secret, context), { kind: "reserved" });
 		assert.deepEqual(await secretRecords.commit(secret, context), { kind: "committed" });
 		assert.equal(await secretRecords.isBound(secret, context), true);
-		assert.equal(await secretRecords.isBound({ ...secret, vault: ids.thing("other-vault") }, context), false);
+		assert.equal(await secretRecords.isBound({ ...secret, thing: ids.thing("other-thing") }, context), false);
 		assert.deepEqual(await secretRecords.reserve(secret, context), {
 			kind: "collision",
 		});
@@ -87,7 +83,6 @@ describe("Secret records", () => {
 			{
 				token: secret.token,
 				thing,
-				vault: secret.vault,
 			},
 		]);
 		assert.equal(running.rows("secrets").length, 1);
@@ -105,7 +100,7 @@ describe("Secret records", () => {
 		const pending = candidate(thing);
 		assert.deepEqual(await secretRecords.reserve(pending, context), { kind: "reserved" });
 		assert.deepEqual(await secretRecords.pending({}, context), pending);
-		await secretRecords.cancelPending({ ...pending, vault: ids.thing("other-vault") }, context);
+		await secretRecords.cancelPending({ ...pending, thing: ids.thing("other-thing") }, context);
 		assert.equal(running.rows("pending-secrets").length, 1);
 		await secretRecords.cancelPending(pending, context);
 		assert.equal(await secretRecords.pending({}, context), null);

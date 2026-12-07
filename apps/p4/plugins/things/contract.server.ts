@@ -248,8 +248,8 @@ export const MadePending = obj({ thing: ThingOrWorkspaceId, attempts: int(), err
 /** The install's default app, its one row (`DefaultApp`). */
 export const HomeRow = obj({ app: str<ViewId>() });
 
-/** A secret associated with the ordinary Thing controlling its lifecycle and Pi's fixed vault. */
-export const ThingSecretRow = obj({ token: str(), thing: ThingId, vault: ThingId });
+/** A secret associated with the ordinary Thing controlling its lifecycle. */
+export const ThingSecretRow = obj({ token: str(), thing: ThingId });
 
 const SECRET_OWNER_ARGS = obj({ thing: ThingId });
 
@@ -304,7 +304,7 @@ export type WorldFacts = Static<typeof WorldFacts>;
 
 /** The things plugin's store: every table's rows as named queries (each a key or index search), and every write. */
 export const ThingsStore = thingsPlugin.local("store", {
-	version: 4,
+	version: 5,
 	params: {},
 	members: {
 		things: queries(ThingRow, {
@@ -623,16 +623,16 @@ const SECRET_RECORD_MEMBERS = {
 	remove: method(obj({ token: str(), thing: ThingId })),
 };
 
-/** The lifecycle and routing records Things owns. Secret values never pass through this server-only facade. */
+/** The lifecycle records Things owns. Secret values never pass through this server-only facade. */
 export const SecretRecords = thingsPlugin.local("secret-records", {
-	version: 7,
+	version: 8,
 	params: {},
 	members: SECRET_RECORD_MEMBERS,
 });
 
 /** Secrets' integration over Things-owned records, including retirement after a Thing's `deleted` hook. */
 export const ThingSecrets = thingsPlugin.local("secrets", {
-	version: 7,
+	version: 8,
 	params: {},
 	members: {
 		...SECRET_RECORD_MEMBERS,

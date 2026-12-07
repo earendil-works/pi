@@ -2125,10 +2125,10 @@ builds it.
      nearest-vault choice, per-workspace or per-person vault, override, reservation against vault removal, or
      "vault in use" refusal.
      - `VaultV1` marks the built-in key-custodian role; it is not a public extension mechanism. Secrets resolves the
-       fixed file vault and its custodian directly. There is no backend registry, and another implementing kind is not
+       fixed file vault and its active file custodian directly. There is no backend registry, and another implementing kind is not
        eligible for writes.
-     - The file vault keeps versioned encryption keys only. Secrets owns authenticated ciphertext, key references,
-       nonces and tags in its private Chord store; Things owns only the ordinary Thing, fixed vault and token.
+     - The file vault keeps one immutable encryption key. Secrets owns vault identity, key fingerprints and
+       authenticated ciphertext in its private Chord store; Things owns only the ordinary Thing and token.
      - `put` persists pending Things metadata, writes provisional ciphertext, then promotes the exact
        reservation while its ordinary Thing remains eligible. Before going live, Secrets settles pending writes and
        removes encrypted rows with no committed Things record.

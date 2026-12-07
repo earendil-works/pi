@@ -33,7 +33,6 @@ type ValueRow = {
 	readonly token: string;
 	readonly thing: ThingId;
 	readonly vault: ThingId;
-	readonly keyReference: string;
 	readonly nonce: string;
 	readonly ciphertext: string;
 	readonly tag: string;
@@ -43,7 +42,6 @@ const FIRST: ValueRow = {
 	token: "token",
 	thing: ids.thing("thing"),
 	vault: ids.thing("vault"),
-	keyReference: "key-1",
 	nonce: "nonce-1",
 	ciphertext: "ciphertext-1",
 	tag: "tag-1",
@@ -51,14 +49,13 @@ const FIRST: ValueRow = {
 
 const SECOND: ValueRow = {
 	...FIRST,
-	keyReference: "key-2",
 	nonce: "nonce-2",
 	ciphertext: "ciphertext-2",
 	tag: "tag-2",
 };
 
 function association(row: ValueRow) {
-	return { token: row.token, thing: row.thing, vault: row.vault };
+	return { token: row.token, thing: row.thing };
 }
 
 function sameRow(row: ValueRow | null, expected: ValueRow): boolean {
@@ -67,7 +64,6 @@ function sameRow(row: ValueRow | null, expected: ValueRow): boolean {
 		row.token === expected.token &&
 		row.thing === expected.thing &&
 		row.vault === expected.vault &&
-		row.keyReference === expected.keyReference &&
 		row.nonce === expected.nonce &&
 		row.ciphertext === expected.ciphertext &&
 		row.tag === expected.tag
@@ -77,6 +73,7 @@ function sameRow(row: ValueRow | null, expected: ValueRow): boolean {
 const ERROR_MESSAGES = {
 	"access-denied": { text: "Secret access denied", message: messages.message("accessDenied") },
 	"item-missing": { text: "Secret value is missing", message: messages.message("itemMissing") },
+	"key-missing": { text: "Secret vault key is missing", message: messages.message("keyMissing") },
 } as const;
 
 async function refused(promise: Promise<unknown>, code: keyof typeof ERROR_MESSAGES) {
@@ -124,19 +121,17 @@ async function current(values: Reference<typeof EncryptedValueStore>, expected: 
 }
 
 describe("the encrypted value store", () => {
-	it("keeps one row scoped to its exact token, thing and vault", async (t) => {
+	it("keeps one row scoped to its exact token and thing", async (t) => {
 		const world = await openValues(await temporaryStore(t));
 		try {
 			assert.deepEqual(await world.values.insert({ row: FIRST }, context), { kind: "inserted" });
 			assert.deepEqual(await world.values.insert({ row: SECOND }, context), { kind: "collision" });
 			await current(world.values, FIRST);
 
-			for (const changed of [
-				{ ...association(FIRST), thing: ids.thing("another-thing") },
-				{ ...association(FIRST), vault: ids.thing("another-vault") },
-			]) {
-				await refused(world.values.read(changed, context), "access-denied");
-			}
+			await refused(
+				world.values.read({ ...association(FIRST), thing: ids.thing("another-thing") }, context),
+				"access-denied",
+			);
 
 			await refused(
 				world.values.remove({ ...association(FIRST), thing: ids.thing("another-thing") }, context),
@@ -163,13 +158,12 @@ describe("the encrypted value store", () => {
 				world.values.replace({ row: { ...SECOND, thing: ids.thing("another-thing") } }, context),
 				"access-denied",
 			);
-			for (const changed of [
-				{ ...association(SECOND), thing: ids.thing("another-thing") },
-				{ ...association(SECOND), vault: ids.thing("another-vault") },
-			]) {
-				await world.values.discard(changed, context);
-				await current(world.values, SECOND);
-			}
+			await refused(
+				world.values.replace({ row: { ...SECOND, vault: ids.thing("another-vault") } }, context),
+				"access-denied",
+			);
+			await world.values.discard({ ...association(SECOND), thing: ids.thing("another-thing") }, context);
+			await current(world.values, SECOND);
 			await world.values.discard(association(SECOND), context);
 			assert.equal(await world.values.read(association(SECOND), context), null);
 			await refused(world.values.replace({ row: SECOND }, context), "item-missing");
@@ -178,10 +172,13 @@ describe("the encrypted value store", () => {
 		}
 	});
 
-	it("keeps ciphertext across a process restart", async (t) => {
+	it("keeps ciphertext and the immutable active vault across a restart", async (t) => {
 		const path = await temporaryStore(t);
 		const first = await openValues(path);
+		const key = { vault: FIRST.vault, fingerprint: "a".repeat(64) };
 		try {
+			assert.equal(await first.values.custody({}, context), null);
+			await first.values.registerKey(key, context);
 			await first.values.insert({ row: FIRST }, context);
 		} finally {
 			await first.close();
@@ -190,6 +187,13 @@ describe("the encrypted value store", () => {
 		const restarted = await openValues(path);
 		try {
 			await current(restarted.values, FIRST);
+			await restarted.values.registerKey(key, context);
+			await refused(restarted.values.registerKey({ ...key, fingerprint: "b".repeat(64) }, context), "key-missing");
+			await refused(
+				restarted.values.registerKey({ ...key, vault: ids.thing("another-vault") }, context),
+				"key-missing",
+			);
+			assert.deepEqual(await restarted.values.custody({}, context), key);
 		} finally {
 			await restarted.close();
 		}

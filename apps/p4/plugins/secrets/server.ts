@@ -20,7 +20,7 @@ import {
 	thingServer,
 } from "@earendil-works/p4/v1/server";
 import { FileVaultKind, VaultV1 } from "./contract.ts";
-import { EncryptedValueStore, serveEncryptedValueStore } from "./encrypted-value-store.ts";
+import { EncryptedValueStore, serveEncryptedValueStore, type VaultKey } from "./encrypted-value-store.ts";
 import { FileVaultCustodian, provisionFileVaultKey } from "./file-vault.ts";
 import { secretsPlugin } from "./plugin.ts";
 import { decrypt, encrypt, type ValueBinding } from "./secret-encryption.ts";
@@ -33,11 +33,7 @@ const RECOVERY_PAGE = 50;
 type ThingSecretStore = Reference<typeof ThingSecrets>;
 type SecretRecordStore = Pick<Reference<typeof SecretRecords>, "secrets" | "remove">;
 type ValueStore = Reference<typeof EncryptedValueStore>;
-type BoundValue = {
-	readonly token: string;
-	readonly thing: ThingId;
-	readonly vault: ThingId;
-};
+type BoundValue = Pick<ValueBinding, "token" | "thing">;
 
 const FileVaultProvisioner = secretsPlugin.local("file-provisioner", {
 	version: 1,
@@ -56,10 +52,18 @@ export default defineFacet((host) => {
 	});
 	host.serve(FileVaultProvisioner, (_params, self) => {
 		const runtime = self.registry(ServerRuntime);
+		const values = self.get(EncryptedValueStore, {});
+		const custodian = new FileVaultCustodian(() => runtime.value.dataDir);
 		return {
-			provision: async ({ vault }) => {
-				await provisionFileVaultKey(runtime.value.dataDir, vault);
-				return null;
+			provision: async ({ vault }, context) => {
+				const active = await values.custody({}, context);
+				if (active !== null) {
+					// Publication can survive an interrupted Thing make. Keep its exact key when seeding retries.
+					(await custodian.loadKey(active.vault, active.fingerprint, context)).fill(0);
+					return null;
+				}
+				const fingerprint = await provisionFileVaultKey(runtime.value.dataDir, vault);
+				return values.registerKey({ vault, fingerprint }, context);
 			},
 		};
 	});
@@ -98,19 +102,13 @@ export default defineFacet((host) => {
 					put(things, values, custodian, () => fileVault.thing.value, thing, value, context),
 				get: async ({ thing, token }, context) => {
 					const binding = await requiredBinding(things, thing, token, context);
-					const row = await requiredRow(values, binding, context);
-					return vaultCall(async () => {
-						const key = await custodian.keyByReference(binding.vault, row.keyReference, context);
-						return withKey(key, (bytes) => {
-							context.abortSignal?.throwIfAborted();
-							return decrypt(row, bytes);
-						});
-					});
+					const { row, vault } = await requiredRow(values, binding, context);
+					return withVaultKey(custodian, vault, context, (key) => decrypt(row, key));
 				},
 				replace: async ({ thing, token, value }, context) => {
 					const binding = await requiredBinding(things, thing, token, context);
-					await requiredRow(values, binding, context);
-					const row = await encryptForVault(custodian, binding, value, context);
+					const { vault } = await requiredRow(values, binding, context);
+					const row = await encryptForVault(custodian, binding, vault, value, context);
 					return values.replace({ row }, context);
 				},
 				remove: async ({ thing, token }, context) => {
@@ -136,10 +134,10 @@ async function put(
 ): Promise<string> {
 	for (let attempt = 0; attempt < PUT_ATTEMPTS; attempt++) {
 		await things.checkOwner({ thing }, context);
-		const vault = fileVault();
-		if (vault === "") throw secretError("vault-failed");
+		if (fileVault() === "") throw secretError("vault-failed");
+		const vault = await requiredVault(values, context);
 		const token = newToken();
-		const pending = { token, thing, vault };
+		const pending = { token, thing };
 		// If reserve's reply is lost, leave any reservation for startup rather than cancel a colliding put.
 		const reserved = await things.reserve(pending, context);
 		if (reserved.kind !== "reserved") {
@@ -154,7 +152,7 @@ async function put(
 		};
 		let row: Awaited<ReturnType<typeof encryptForVault>>;
 		try {
-			row = await encryptForVault(custodian, pending, value, context);
+			row = await encryptForVault(custodian, pending, vault, value, context);
 		} catch (error) {
 			await cancel().catch(() => {});
 			throw error;
@@ -199,8 +197,8 @@ async function recoverWrites(things: ThingSecretStore, values: ValueStore, conte
 	let after: string | undefined;
 	for (;;) {
 		const page = await values.rows.all.page({}, RECOVERY_PAGE, context, after === undefined ? {} : { after });
-		for (const { token, thing, vault } of page.items) {
-			const binding = { token, thing, vault };
+		for (const { token, thing } of page.items) {
+			const binding = { token, thing };
 			if (!(await things.isBound(binding, context))) await values.discard(binding, context);
 		}
 		if (page.next === undefined) return;
@@ -220,56 +218,59 @@ async function requiredBinding(
 	return binding;
 }
 
-/** Reads only the encrypted value associated with the Things row. */
+/** Reads only the owner's encrypted value in the registered active vault. */
 async function requiredRow(values: ValueStore, binding: BoundValue, context: Context) {
 	const row = await values.read(binding, context).catch(() => {
 		throw secretError("access-denied");
 	});
 	if (row === null) throw secretError("item-missing");
-	// Persisted encrypted values are a storage trust boundary; same-host result schemas are not validated.
-	if (!validOpaqueId(row.keyReference)) throw secretError("access-denied");
-	return row;
+	const vault = await requiredVault(values, context);
+	if (row.vault !== vault.vault) throw secretError("access-denied");
+	return { row, vault };
 }
 
-/** Obtains an owned active key copy and encrypts without passing value bytes to the custodian. */
-async function encryptForVault(
+/** Requires a published vault; a missing registration never triggers provisioning. */
+async function requiredVault(values: ValueStore, context: Context): Promise<VaultKey> {
+	const vault = await values.custody({}, context).catch((error: unknown) => {
+		throw sanitizeVaultError(error);
+	});
+	if (vault === null) throw secretError("key-missing");
+	return vault;
+}
+
+/** Encrypts without passing value bytes to the key custodian. */
+function encryptForVault(
 	custodian: FileVaultCustodian,
-	binding: Omit<ValueBinding, "keyReference">,
+	binding: BoundValue,
+	vault: VaultKey,
 	value: Uint8Array,
 	context: Context,
 ) {
-	return vaultCall(async () => {
-		const { keyReference, value: key } = await custodian.activeKey(binding.vault, context);
-		return withKey(key, (bytes) => {
-			context.abortSignal?.throwIfAborted();
-			const row = { ...binding, keyReference };
-			return { ...row, ...encrypt(row, value, bytes) };
-		});
-	});
+	const row = { ...binding, vault: vault.vault };
+	return withVaultKey(custodian, vault, context, (key) => ({
+		...row,
+		...encrypt(row, value, key),
+	}));
 }
 
-/** Replaces custody diagnostics before they can cross the public Secrets API. */
-async function vaultCall<T>(call: () => Promise<T>): Promise<T> {
+/** Uses the vault's registered key for both reads and writes, then clears the owned copy. */
+async function withVaultKey<T>(
+	custodian: FileVaultCustodian,
+	vault: VaultKey,
+	context: Context,
+	use: (key: Uint8Array) => T,
+): Promise<T> {
+	let key: Uint8Array | undefined;
 	try {
-		return await call();
+		key = await custodian.loadKey(vault.vault, vault.fingerprint, context);
+		if (key.byteLength !== SECRET_KEY_BYTES) throw secretError("vault-failed");
+		context.abortSignal?.throwIfAborted();
+		return use(key);
 	} catch (error) {
 		throw sanitizeVaultError(error);
-	}
-}
-
-/** Validates a custodian key copy and clears it after both success and failure. */
-function withKey<T>(key: Uint8Array, use: (bytes: Uint8Array) => T): T {
-	try {
-		if (key.byteLength !== SECRET_KEY_BYTES) throw secretError("vault-failed");
-		return use(key);
 	} finally {
-		Uint8Array.prototype.fill.call(key, 0);
+		if (key !== undefined) Uint8Array.prototype.fill.call(key, 0);
 	}
-}
-
-/** Bounds identifiers read from storage before they reach custody or the public Secrets result. */
-function validOpaqueId(value: unknown): value is string {
-	return typeof value === "string" && value.length > 0 && value.length <= 200;
 }
 
 /** One Thing's secret row by its opaque token. */

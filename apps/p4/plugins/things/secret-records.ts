@@ -1,4 +1,4 @@
-// Things-owned secret records: pending-write recovery and final association with Pi's fixed vault.
+// Things-owned secret records: pending-write recovery and final association with the owning Thing.
 
 import {
 	type FacetHost,
@@ -75,7 +75,7 @@ export class SecretRecordWrites {
 	/** Atomically promotes one exact pending write to its final record while its owner remains eligible. */
 	async commit(tx: Tx, write: SecretBinding): Promise<CommitResult> {
 		const pending = await tx.get(this.#tables.pendingSecrets, { token: write.token });
-		if (pending === undefined || !sameBinding(pending, write)) return CHANGED;
+		if (pending?.thing !== write.thing) return CHANGED;
 		const thingPhase = await this.#thingPhase(tx, write.thing);
 		if (thingPhase === "none") return CHANGED;
 		if ((await tx.get(this.#tables.secrets, { token: write.token })) !== undefined) return COLLISION;
@@ -94,16 +94,16 @@ export class SecretRecordWrites {
 	/** Releases one exact reservation. */
 	async cancelPending(tx: Tx, write: SecretBinding): Promise<null> {
 		const pending = await tx.get(this.#tables.pendingSecrets, { token: write.token });
-		if (pending !== undefined && sameBinding(pending, write)) {
+		if (pending?.thing === write.thing) {
 			tx.delete(this.#tables.pendingSecrets, { token: write.token });
 		}
 		return null;
 	}
 
-	/** Whether this Thing and encrypted-value row exactly match the bound secret. */
-	async isBound(tx: Tx, { thing, token, vault }: SecretBinding): Promise<boolean> {
+	/** Whether this token is bound to the owning Thing. */
+	async isBound(tx: Tx, { thing, token }: SecretBinding): Promise<boolean> {
 		const row = await tx.get(this.#tables.secrets, { token });
-		return row?.thing === thing && row.vault === vault;
+		return row?.thing === thing;
 	}
 
 	/** Removes one Thing's secret; another Thing cannot remove it, and repetition is safe. */
@@ -144,8 +144,4 @@ class SecretWriteChanged extends Error {}
 export function refusedSecretWrite(error: unknown): typeof CHANGED {
 	if (error instanceof SecretWriteChanged) return CHANGED;
 	throw error;
-}
-
-function sameBinding(a: SecretBinding, b: SecretBinding): boolean {
-	return a.thing === b.thing && a.vault === b.vault;
 }
