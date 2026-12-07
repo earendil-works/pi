@@ -3,8 +3,8 @@
 // each kind's page entry; `p4.things.workspace-pages`, each workspace kind's;
 // `p4.things.plugin-titles`, the add dialog's headings; `p4.things.interface-headings`
 // and `p4.things.interface-views`, each plugin's per interface; `p4.things.page-holds`,
-// the page's holds; `p4.things.apps`, every app), its own texts, its heading and the look of its
-// workspace kinds (Pi and a plain workspace).
+// the page's holds; `p4.things.apps`, every app; `p4.things.recommended`, what "+ New" puts first, by place kind), its
+// own texts, its heading, the look of its workspace kinds (Pi and a plain workspace) and its recommendations.
 
 import { type FacetHost, type FacetSelf, type P4Principal, Translations } from "@earendil-works/p4/v1";
 import { FolderIcon } from "@earendil-works/p4/v1/web";
@@ -15,6 +15,7 @@ import { MoveOptions } from "./move-options.ts";
 import { servePageHolds } from "./page-holds.ts";
 import { page } from "./page-messages.ts";
 import { thingsPlugin } from "./plugin.ts";
+import { byPlace, Recommended } from "./recommended.ts";
 import {
 	InterfaceHeadings,
 	InterfaceViews,
@@ -47,6 +48,12 @@ export function servePageRegistries(host: FacetHost<P4Principal>, self: FacetSel
 	serveViewRegistries(host);
 	serveApps(host);
 	servePageHolds(host);
+	host.serve(Recommended, { compose: (table) => byPlace(table.flatMap(({ value }) => value)) });
+	// Places below places: a plain workspace first at Pi and in a plain workspace.
+	self.contribute(Recommended, [
+		{ place: Pi, kinds: [Plain] },
+		{ place: Plain, kinds: [Plain] },
+	]);
 	pluginTitle(self, { plugin: thingsPlugin.name, title: messages.message("workspaces"), Icon: FolderIcon });
 	workspacePage(self, Pi, { title: messages.message("pi"), Icon: FolderIcon });
 	workspacePage(self, Plain, { title: messages.message("plainWorkspace"), Icon: FolderIcon });

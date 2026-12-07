@@ -27,6 +27,8 @@ import {
 	NotesKind,
 	obj,
 	type P4Principal,
+	Pi,
+	Plain,
 	type PluginFacet,
 	plugin,
 	Translations,
@@ -39,6 +41,7 @@ import { notesPlugin } from "../../notes/plugin.ts";
 import { Apps, appView } from "../apps.ts";
 import { messages as thingsMessages } from "../messages.ts";
 import { servePageRegistries } from "../page-registries.ts";
+import { Recommended } from "../recommended.ts";
 import {
 	headingOf,
 	InterfaceHeadings,
@@ -388,6 +391,25 @@ describe("the things plugin's web facet", () => {
 		assert.deepEqual([...workspaceKinds.keys()].sort(), ["p4.things.pi", "p4.things.plain"]);
 		const catalogs = (await page.registry(Translations, context)).value.catalogs;
 		assert.ok(catalogs.get("p4.things")?.get("en") !== undefined);
+	});
+
+	it("composes Recommended by the place's workspace kind, each facet's array whole, in plugin order", async () => {
+		const first = defineFacet((_host, self) =>
+			self.contribute(Recommended, [
+				{ place: Plain, kinds: [Board] },
+				{ place: Pi, kinds: [Defaults] },
+			]),
+		);
+		const second = defineFacet((_host, self) => self.contribute(Recommended, [{ place: Plain, kinds: [TestLeaf] }]));
+		const page = await pageHost([
+			{ name: "test-b", facet: second },
+			{ name: "test-a", facet: first },
+		]);
+		const places = (await page.registry(Recommended, context)).value;
+		const kindsAt = (place: string) =>
+			places.get(ids.kind(place))?.flatMap((entry) => entry.kinds.map(({ name }) => name));
+		assert.deepEqual(kindsAt("p4.things.plain"), [Plain.name, Board.name, TestLeaf.name]);
+		assert.deepEqual(kindsAt("p4.things.pi"), [Plain.name, Defaults.name]);
 	});
 });
 

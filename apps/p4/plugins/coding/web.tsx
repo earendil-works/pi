@@ -2,8 +2,8 @@
 // `ProjectMake`), the coding app anchored to Coding (`appView`, `root: Coding`, its piece `codingRoute`), its heading
 // in the add dialog, and its texts.
 
-import { defineFacet, Translations } from "@earendil-works/p4/v1";
-import { appView, CodeIcon, FolderIcon, pluginTitle, workspacePage } from "@earendil-works/p4/v1/web";
+import { defineFacet, NotesKind, Pi, Plain, SessionWorkspace, Translations } from "@earendil-works/p4/v1";
+import { appView, CodeIcon, FolderIcon, pluginTitle, Recommended, workspacePage } from "@earendil-works/p4/v1/web";
 import { codingRoute } from "./app-route.ts";
 import { CodingAppView } from "./coding-app.tsx";
 import { Coding, CodingApp, Project } from "./contract.ts";
@@ -23,5 +23,12 @@ export default defineFacet((_host, self) => {
 		root: Coding,
 		route: codingRoute,
 	});
+	// In the coding app, Pi and plain workspaces put projects and sessions first; a project, drawn by any app or its own
+	// view, puts sessions first (its rules join when an instructions plugin recommends them).
+	self.contribute(Recommended, [
+		{ place: Pi, app: CodingApp, kinds: [Project, SessionWorkspace] },
+		{ place: Plain, app: CodingApp, kinds: [Project, SessionWorkspace] },
+		{ place: Project, kinds: [SessionWorkspace, NotesKind] },
+	]);
 	self.contribute(Translations, messages.translations);
 });

@@ -3,15 +3,16 @@
 // kind's title, icon and the line its agent thing's Settings shows (`fixedLine`: why it can't be removed or moved),
 // its line in a move's dialog (a moved session works in its new place's folder: `follow-folder.ts`),
 // the plugin's heading in the add dialog, a session row's status mark's component (its token and `markOf` are
-// `contract.web.ts`'s, `/v1/web`), and its texts.
+// `contract.web.ts`'s, `/v1/web`), what "+ New" recommends in a plain workspace (a session), and its texts.
 
-import { defineFacet, Translations } from "@earendil-works/p4/v1";
+import { defineFacet, Plain, Translations } from "@earendil-works/p4/v1";
 import {
 	ChatBubbleIcon,
 	Components,
 	componentOf,
 	moveOption,
 	pluginTitle,
+	Recommended,
 	SettingsIcon,
 	SmartToyIcon,
 	thingPage,
@@ -42,5 +43,7 @@ export default defineFacet((_host, self) => {
 	});
 	self.contribute(Components, [componentOf(SessionMark, SessionMarkView)]);
 	moveOption(self, followFolder);
+	// A Pi session, first in a plain workspace.
+	self.contribute(Recommended, [{ place: Plain, kinds: [SessionWorkspace] }]);
 	self.contribute(Translations, messages.translations);
 });
