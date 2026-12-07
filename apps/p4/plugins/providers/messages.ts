@@ -56,6 +56,5 @@ export const messages = providersPlugin.messages({
 		notPresent: "You are not in this workspace.",
 		notOffered: "This model is not offered here.",
 		signInFirst: "Sign in to this provider again.",
-		credentialBusy: "Another credential change is unresolved. Try again. If this persists, restart Pi.",
 	},
 });

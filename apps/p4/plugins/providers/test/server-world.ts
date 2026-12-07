@@ -258,17 +258,6 @@ export function storedProvider(w: Pick<World, "path">, provider: ProviderId) {
 		.get(provider);
 }
 
-/** How many crash-recovery records remain for model provider `provider`. */
-export function storedPendingCredentialCount(w: Pick<World, "path">, provider: ProviderId): number {
-	using db = new DatabaseSync(w.path, { readOnly: true });
-	const row = db
-		.prepare(
-			`SELECT COUNT(*) AS count FROM "p4.providers.model-providers:p4.providers.pending-credentials" WHERE provider = ?`,
-		)
-		.get(provider) as { count: number };
-	return row.count;
-}
-
 /** Whether `value` is attempt `attempt` waiting for an answer, done, or ended. */
 function settled(value: Attempt | null, attempt: AttemptId): boolean {
 	if (value === null || value.attempt !== attempt) return false;

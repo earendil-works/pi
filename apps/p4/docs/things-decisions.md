@@ -2127,8 +2127,6 @@ builds it.
      - `put` persists writer-fenced pending Things metadata, writes provisional ciphertext, then promotes the exact
        reservation while its ordinary Thing remains eligible. Startup fences stale writers, settles pending writes and
        removes encrypted rows with no committed Things record.
-     - Provider credential replacement is separately fenced by persisted safe metadata. An ambiguous result is settled
-       from Secrets' current revision or retained for startup; it never copies the credential into Provider metadata.
      - Future custody is a single active-vault migration problem, not workspace routing. Key transfer, re-encryption,
        recovery and retirement are deferred to [ERNDL-1521 Pluggable secret vaults: one active vault, key transfer and
        migration](https://linear.app/earendil/issue/ERNDL-1521).

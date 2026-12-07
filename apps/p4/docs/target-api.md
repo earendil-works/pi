@@ -2918,16 +2918,14 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   working custodian. A make refused or abandoned after `put` follows the same retirement path; owner retirement wins
   over an in-flight pending secret write.
 - **Stable token, opaque revisions:** replacement uses the same token, thing and fixed vault, but a fresh nonce and
-  revision. `expectedRevision` makes a stale refresh fail with `p4.secrets.changed`; unconditional
-  replacement is for an explicit sign-in again. Revisions are equality-only values, not counters.
+  revision. `expectedRevision` makes a stale write fail with `p4.secrets.changed`. Revisions are equality-only
+  values, not counters.
 - **Providers cross the boundary safely:** a model provider serializes its adopted credential into a temporary byte
-  buffer, puts it in Secrets, clears the buffer, and stores only the opaque token, Secrets revision and safe account
-  metadata. Before replacement it persists `p4.providers.pending-credentials`; after `Secrets.replace`
-  it settles the matching Provider metadata. A proven non-commit cancels the pending row; an ambiguous result is
-  reconciled against Secrets' current revision or retained for startup. Startup leaves unreadable replacements pending
-  and checks other accounts. The affected account cannot replace its credential until recovery can read it, but it can
-  still be retired without the key. After restoring the key, restart Pi to retry recovery. The public provider row
-  exposes neither token nor revision.
+  buffer, puts it in Secrets, clears the buffer, and stores only the opaque token and safe account metadata.
+  Signing in again commits a new token and its metadata together, then removes the displaced secret. Interrupted
+  writes or cleanup can retain unused secrets until the owning thing is retired. A refresh replaces its leased secret;
+  metadata and lease updates apply only while that token is selected. An interruption between rotation and metadata
+  can leave the previous model list until a successful rotation or sign-in. The public provider row exposes no token.
 - **Agents never get the stored value:** a worker cannot hold `Secrets`. Provider server code resolves the credential
   only to construct request-scoped authorization; no stored credential, token, revision, ciphertext or key reaches a
   page, worker store, tool result, prompt, transcript or model context.
@@ -4604,11 +4602,8 @@ named):
 
 Ciphertext is not a Things datum. The Secrets plugin's private `p4.secrets.encrypted-values` table
 stores one current row per reference: the Things association, immutable key reference, nonce, ciphertext, authentication
-tag and opaque revision. Its `p4.secrets.writer` row fences provisional inserts. The Providers plugin's
-private `p4.providers.pending-credentials` table stores only an operation id and safe metadata prepared
-before a credential replacement; startup compares the current Secrets revision to settle or cancel it, or leaves it
-pending if the credential cannot be read (section 15). None of these tables stores plaintext, a key or Provider response
-diagnostics.
+tag and opaque revision. Its `p4.secrets.writer` row fences provisional inserts. None of these tables stores plaintext,
+a key or Provider response diagnostics.
 
 What is due after a commit is a persisted job of the things store, never a table of its own: a removed thing's delete
 (`p4.things.retire`, section 22, carrying the thing's kind: a delete waits for a plugin serving the

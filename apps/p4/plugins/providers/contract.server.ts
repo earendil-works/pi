@@ -1,5 +1,5 @@
 // The providers plugin's server-side contract: the model providers' store (`ModelProviderStore`: each one's opaque Secrets
-// token and revision, its account's model ids, the refresh lease, its request auth), the sign-in flows (`CredentialFlows`,
+// token, its account's model ids, the refresh lease, its request auth), the sign-in flows (`CredentialFlows`,
 // a registry: one entry per flow) and the people's attempts (`CredentialSignIns`, one object per person), pi-ai's
 // providers the built-in kinds sign in with, each loaded at its first use (`ModelProviderTypes`, this plugin's own
 // registry), one model provider's
@@ -70,11 +70,7 @@ export type ModelProviderRow = Static<typeof ModelProviderRow>;
 export type DeviceId = Brand<string, "p4.providers.device">;
 export const DeviceId = str<DeviceId>();
 
-/** One credential write's id (its pending row's `operation`): made when the write is prepared. */
-export type OperationId = Brand<string, "p4.providers.operation">;
-export const OperationId = str<OperationId>();
-
-/** Provider metadata that may be updated while the row remains at the Secrets revision the writer read. */
+/** Provider metadata that may be updated while the row still selects the writer's Secrets token. */
 export const ProviderChange = obj({
 	method: opt(SignInMethod),
 	holder: opt(str()),
@@ -86,50 +82,26 @@ export const ProviderChange = obj({
 export type ProviderChange = Static<typeof ProviderChange>;
 
 /**
- * Every model provider of a built-in kind, keyed by its thing's id: its Secrets token and revision, its account's model
+ * Every model provider of a built-in kind, keyed by its thing's id: its Secrets token, its account's model
  * ids, and its request auth, refreshed here and only here. Server code of this plugin only: it checks
  * no caller (the things layer admits them).
  */
 export const ModelProviderStore = providersPlugin.local("model-providers", {
-	version: 3,
+	version: 4,
 	params: {},
 	members: {
-		/** Model provider `provider`'s row, without its Secrets token or revision. */
+		/** Model provider `provider`'s row, without its Secrets token. */
 		rows: queries(ModelProviderRow, { one: obj({ provider: ProviderId }) }),
 		/** Stores a new model provider's credential in Pi's fixed file vault. */
 		create: method(obj({ provider: ProviderId, providerType: ProviderTypeId, credential: unknown() })),
-		/** Replaces a model provider's credential, of the same provider (a sign-in again; another account allowed). */
+		/** Selects a new secret of the same provider (a sign-in again; another account allowed). */
 		replace: method(obj({ provider: ProviderId, providerType: ProviderTypeId, credential: unknown() })),
 		/** Removes a model provider's row. Safe to repeat. */
 		remove: method(obj({ provider: ProviderId })),
 		/** One request's auth for model provider `provider`, refreshed here when it expired (one refresh at a time). */
 		authorize: method(obj({ provider: ProviderId }), RequestAuth),
-		/** Changes model provider `provider`'s metadata while its row is still at `expectedRevision`. */
-		settle: method(obj({ provider: ProviderId, expectedRevision: str(), change: ProviderChange })),
-		/** Reserves safe metadata before replacing a credential in Secrets. */
-		prepareCredential: method(
-			obj({
-				operation: OperationId,
-				kind: oneOf("signIn", "refresh"),
-				provider: ProviderId,
-				expectedRevision: str(),
-				change: ProviderChange,
-			}),
-			union([obj({ kind: oneOf("prepared") }), obj({ kind: oneOf("busy") }), obj({ kind: oneOf("changed") })]),
-		),
-		/** Settles metadata for a prepared credential write already committed as `revision` in Secrets. */
-		settleCredential: method(
-			obj({
-				operation: OperationId,
-				kind: oneOf("signIn", "refresh"),
-				provider: ProviderId,
-				expectedRevision: str(),
-				revision: str(),
-				change: ProviderChange,
-			}),
-		),
-		/** Cancels one exact credential replacement that did not commit in Secrets. */
-		cancelCredential: method(obj({ provider: ProviderId, operation: OperationId })),
+		/** Changes metadata only while the row selects `expectedToken`; answers whether it did. */
+		settle: method(obj({ provider: ProviderId, expectedToken: str(), change: ProviderChange }), bool()),
 		/** This Pi's device id, made at its first use (an OAuth sign-in that sends one). */
 		device: method(obj({}), DeviceId),
 	},

@@ -2,7 +2,7 @@
 // finished sign-in of the kind's flow, adopted once (another flow's refused, another person's finds nothing); its
 // `info` for everyone let in (provider, its name, how it signed in, status, the account's models), never the
 // credential; `authorize` only for agents with Use (a person and an agent without Use lack it); `signInAgain` only with
-// Manage (maker and owner by default). Providers persists the Secrets token and revision instead of the credential;
+// Manage (maker and owner by default). Providers persists the Secrets token instead of the credential;
 // the last unlink clears provider metadata before Things runs generic Secrets cleanup.
 
 import assert from "node:assert/strict";
@@ -34,11 +34,6 @@ const RefusedProvider = providersPlugin.thing("test-refused", { version: 1, make
 
 let s: ProvidersServer;
 
-async function secretRevision(thing: ThingId, token: string): Promise<string> {
-	const secrets = await s.host.get(Secrets, {}, context);
-	return withSecret(secrets, { thing, token }, (_value, revision) => revision, context);
-}
-
 beforeEach(async () => {
 	s = await providersServer();
 });
@@ -59,7 +54,7 @@ const holding = <T>(
 	);
 
 describe("making a model provider", () => {
-	it("adopts the maker's sign-in and persists a Secrets token and revision instead of the credential", async () => {
+	it("adopts the maker's sign-in and persists a Secrets token instead of the credential", async () => {
 		const ann = await s.person("Ann");
 		const marker = "sk-faux-provider-plaintext-not-in-sqlite";
 		const attempt = await s.signIn(ann, flowOf(Anthropic), "api_key", marker);
@@ -78,7 +73,16 @@ describe("making a model provider", () => {
 		assert.ok(stored !== undefined && !Object.hasOwn(stored, "credential"));
 		const token = stored.token;
 		assert.ok(typeof token === "string" && token.length > 0 && token !== marker);
-		assert.equal(stored.revision, await secretRevision(thing, token));
+		assert.equal(Object.hasOwn(stored, "revision"), false);
+		assert.equal(
+			await withSecret(
+				await s.host.get(Secrets, {}, context),
+				{ thing, token },
+				(value) => new TextDecoder().decode(value).includes(marker),
+				context,
+			),
+			true,
+		);
 		assert.ok(s.w.rows("secrets").some((secret) => secret.thing === thing && secret.tokenHash === hashToken(token)));
 
 		const info = await holding(ann, s.pi, thing, async (ref) => ref.info.value);
@@ -197,7 +201,7 @@ describe("ticks", () => {
 		);
 	});
 
-	it("gives signInAgain to the maker and replaces within the existing secret", async () => {
+	it("gives signInAgain to the maker and selects a new secret", async () => {
 		const ann = await s.person("Ann");
 		const bob = await s.person("Bob");
 		const ws = await s.workspace("s1");
@@ -214,12 +218,14 @@ describe("ticks", () => {
 		const again = await s.signIn(ann, flowOf(Anthropic), "api_key", "sk-second");
 		await holding(ann, ws, thing, async (ref) => ref.signInAgain!({ attempt: again }, context));
 		const after = storedProvider(s.w, thing);
-		assert.ok(after?.token === before.token, "sign-in again changed the opaque Secrets token");
-		assert.ok(typeof after.token === "string");
-		assert.ok(after.revision !== before.revision, "sign-in again reused the Secrets revision");
-		assert.equal(after.revision, await secretRevision(thing, after.token));
-		const secretAfter = s.w.rows("secrets").find((secret) => secret.thing === thing);
-		assert.ok(secretAfter?.vault === secretBefore.vault && secretAfter.reference === secretBefore.reference);
+		assert.ok(typeof after?.token === "string" && typeof before.token === "string");
+		assert.notEqual(after.token, before.token, "sign-in again reused the old secret");
+		const bindings = s.w.rows("secrets").filter((secret) => secret.thing === thing);
+		assert.equal(bindings.length, 1, "sign-in retained the displaced secret");
+		const secrets = await s.host.get(Secrets, {}, context);
+		await assert.rejects(secrets.get({ thing, token: before.token }, context), { code: "p4.secrets.access-denied" });
+		assert.equal(bindings[0]?.vault, secretBefore.vault);
+		assert.equal(bindings[0]?.tokenHash, hashToken(after.token));
 		const auth = await holding({ kind: "worker", session: ws }, ws, thing, async (ref) =>
 			ref.authorize!({}, context),
 		);

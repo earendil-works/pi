@@ -1,21 +1,17 @@
-// The providers plugin reloaded while used (testing.md rule 5): a refresh in flight across the reload, ending only after
-// the old store object is gone, has its rotated refresh token written by the next one (never lost), and the next request uses
-// it without refreshing again; a prepared credential write survives reload and can be recovered after restart;
-// a sign-in running across the reload goes with it and a new one runs; a session's
-// model list held across the reload comes back complete with the same providers. The worker side across a reload of a
-// kind's code: `end-to-end.test.ts`; the page's held objects heal through `useHeld` as every object's do.
+// The providers plugin reloaded while used: a rotation outlives its original store and remains leased until written,
+// a superseded refresh cannot release the new credential's lease, a sign-in ended by reload can run again, and
+// a session's held model list comes back complete.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, defineFacet, type Provider, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type Provider, until } from "@earendil-works/p4/v1";
 import { Secrets, withSecret } from "@earendil-works/p4/v1/server";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { within } from "../../../test/until.ts";
 import { ModelProviderStore } from "../contract.server.ts";
 import { BUILT_IN_MODEL_PROVIDERS, flowOf, SessionModels } from "../contract.ts";
-import providersFacet from "../server.ts";
 import { own } from "./own-ids.ts";
-import { type ProvidersServer, providersServer, storedPendingCredentialCount, storedProvider } from "./server-world.ts";
+import { type ProvidersServer, providersServer, storedProvider } from "./server-world.ts";
 
 const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "p4.providers.anthropic")!;
 const PLUGIN = "p4.providers";
@@ -75,11 +71,11 @@ describe("a reload of the providers plugin while used", () => {
 			// The old object's drain bound passes before the provider answers. The replacement and metadata settle
 			// through fresh references without the original call context.
 			await s.w.reload(PLUGIN, context);
+			await first;
 			// A request of the next object while the refresh still runs waits for its lease.
 			const next = await s.host.get(ModelProviderStore, {}, context);
 			const second = next.authorize({ provider: thing }, context);
 			test.release();
-			await first;
 			assert.equal((await second).auth.apiKey, "a1");
 			assert.equal((await next.authorize({ provider: thing }, context)).auth.apiKey, "a1");
 			assert.equal(test.state.refreshes, 1);
@@ -107,86 +103,78 @@ describe("a reload of the providers plugin while used", () => {
 		}
 	});
 
-	// ERNDL-1282: Astra's post-landing review.
-	it("keeps a prepared credential write across reload until a restart can settle it", async (t) => {
-		const { provider } = fauxProvider({ provider: "test-replacement" });
-		s = await providersServer([{ flow: own.flow("test.replacement"), provider }]);
+	it("does not release the new secret's refresh lease when the superseded refresh ends after reload", async (t) => {
+		const old = slowOAuth();
+		const fresh = slowOAuth();
+		const provider: Provider = {
+			...old.provider,
+			auth: {
+				oauth: {
+					...old.provider.auth.oauth!,
+					refresh: async (credential, signal) => {
+						if (credential.refresh === "old-refresh") {
+							await old.provider.auth.oauth!.refresh(credential, signal);
+							throw new Error("old refresh refused");
+						}
+						return fresh.provider.auth.oauth!.refresh(credential, signal);
+					},
+				},
+			},
+		};
+		s = await providersServer([{ flow: own.flow("test.oauth"), provider }]);
 		const { host, w } = s;
 		const store = await host.get(ModelProviderStore, {}, context);
 		const thing = await s.thing();
+		const providerType = own.providerType(provider.id);
 		await store.create(
 			{
 				provider: thing,
-				providerType: own.providerType(provider.id),
-				credential: { type: "oauth", access: "old", refresh: "faux-refresh", expires: 1 },
+				providerType,
+				credential: { type: "oauth", access: "old", refresh: "old-refresh", expires: 1 },
 			},
 			context,
 		);
-		const before = storedProvider(w, thing);
-		assert.ok(typeof before?.token === "string" && typeof before.revision === "string");
-
-		const preparing = Promise.withResolvers<void>();
-		const write = Promise.withResolvers<void>();
-		const committed = Promise.withResolvers<void>();
-		const deliver = Promise.withResolvers<void>();
-		const root = host.root.bind(host);
-		const gate = t.mock.method(host, "root", async (...args: Parameters<typeof root>) => {
-			gate.mock.restore();
-			preparing.resolve();
-			await write.promise;
-			const result = await root(...args);
-			committed.resolve();
-			await deliver.promise;
-			return result;
-		});
-		const replacement = assert.rejects(
-			store.replace(
+		const first = store.authorize({ provider: thing }, context).catch(() => undefined);
+		try {
+			await old.state.started.promise;
+			await store.replace(
 				{
 					provider: thing,
-					providerType: own.providerType(provider.id),
-					credential: { type: "api_key", key: "faux-new" },
+					providerType,
+					credential: { type: "oauth", access: "new", refresh: "new-refresh", expires: 1 },
 				},
 				context,
-			),
-		);
-		try {
-			await preparing.promise;
-			assert.equal(storedPendingCredentialCount(w, thing), 1);
-			await w.reload(PLUGIN, context);
-			// Only the old call is cut off at the drain bound; its background write is still parked.
-			await replacement;
-			await host.get(ModelProviderStore, {}, within("the reloaded provider store", context));
-			assert.equal(storedPendingCredentialCount(w, thing), 1, "reload discarded the live credential preparation");
-
-			// End the store object, not the host: the next object must load the persisted checkpoint.
-			await w.reload(
-				PLUGIN,
-				context,
-				defineFacet(() => {}),
 			);
-			await w.reload(PLUGIN, context, providersFacet);
-			await host.get(ModelProviderStore, {}, within("the reopened provider store", context));
-			assert.equal(storedPendingCredentialCount(w, thing), 1, "reopening discarded the live credential preparation");
-
-			write.resolve();
-			await committed.promise;
-			const secrets = await host.get(Secrets, {}, context);
-			const revision = await withSecret(secrets, { thing, token: before.token }, (_, next) => next, context);
-			assert.notEqual(revision, before.revision);
-			assert.equal(storedProvider(w, thing)?.revision, before.revision);
-
-			// Stop before the old writer receives the result and can settle the Provider row.
-			await w.stop(context);
-			deliver.resolve();
-			s = await s.restart();
-			const reopened = await s.host.get(ModelProviderStore, {}, context);
-			assert.equal(storedPendingCredentialCount(s.w, thing), 0);
-			assert.equal(storedProvider(s.w, thing)?.revision, revision);
-			assert.equal((await reopened.rows.one.page({ provider: thing }, 1, context)).items[0]?.method, "api_key");
+			await w.reload(PLUGIN, context);
+			await first;
+			const next = await host.get(ModelProviderStore, {}, context);
+			const second = next.authorize({ provider: thing }, context);
+			try {
+				await fresh.state.started.promise;
+				const held = storedProvider(w, thing);
+				assert.ok(held?.holder);
+				const settled = Promise.withResolvers<void>();
+				const root = host.root.bind(host);
+				const gate = t.mock.method(host, "root", async (...args: Parameters<typeof root>) => {
+					gate.mock.restore();
+					const result = await root(...args);
+					settled.resolve();
+					return result;
+				});
+				old.release();
+				await settled.promise;
+				assert.equal(storedProvider(w, thing)?.holder, held.holder, "stale refresh released the new lease");
+				assert.equal(storedProvider(w, thing)?.failedAt, 0, "stale refresh cooled the new credential");
+				fresh.release();
+				assert.equal((await second).auth.apiKey, "a1");
+				assert.equal(fresh.state.refreshes, 1);
+			} finally {
+				fresh.release();
+				await second.catch(() => undefined);
+			}
 		} finally {
-			write.resolve();
-			deliver.resolve();
-			await replacement;
+			old.release();
+			await first;
 		}
 	});
 

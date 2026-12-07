@@ -1,11 +1,11 @@
-// Provider startup and key-independent retirement on the real server when a pending credential has lost its vault key.
+// Provider startup and key-independent retirement on the real server when its credential has lost its vault key.
 
 import assert from "node:assert/strict";
 import { rename } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { it } from "node:test";
-import { BACKGROUND_CONTEXT as context, NO_TIME, until, type WorkspaceId } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, until, type WorkspaceId } from "@earendil-works/p4/v1";
 import { OneThing, ThingSecrets } from "@earendil-works/p4/v1/server";
 import { ids, owner, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
@@ -15,12 +15,12 @@ import { ThingsStore } from "../../things/contract.server.ts";
 import { ModelProviderStore } from "../contract.server.ts";
 import { BUILT_IN_MODEL_PROVIDERS, CredentialSignIn, flowOf, type ProviderId } from "../contract.ts";
 import { own } from "./own-ids.ts";
-import { storedPendingCredentialCount, storedProvider } from "./server-world.ts";
+import { storedProvider } from "./server-world.ts";
 
 const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "p4.providers.anthropic")!;
 
-// ERNDL-1282: An unreadable pending credential must not block key-independent retirement.
-it("opens the Provider store and retires an unreadable pending credential after restart", async () => {
+// ERNDL-1282: An unreadable credential must not block key-independent retirement.
+it("opens the Provider store and retires an unreadable credential after restart", async () => {
 	let server = await testServer({}, context);
 	try {
 		const vault = await server.host.get(OneThing, { kind: FileVaultKind.name }, context);
@@ -30,20 +30,10 @@ it("opens the Provider store and retires an unreadable pending credential after 
 		const thing = await makeProvider(server, workspace);
 		const path = join(server.dataDir, "server", "store.sqlite");
 		const before = storedProvider({ path }, thing);
-		assert.ok(typeof before?.revision === "string");
+		assert.ok(typeof before?.token === "string");
 		const thingSecrets = await server.host.get(ThingSecrets, {}, context);
 		const binding = (await thingSecrets.secrets.ofThing.page({ thing }, 1, context)).items[0];
 		assert.ok(binding);
-		const preparation = {
-			operation: own.operation("interrupted-sign-in"),
-			kind: "signIn" as const,
-			provider: thing,
-			expectedRevision: before.revision,
-			change: { method: "api_key" as const, models: null, failedAt: NO_TIME, holder: "" },
-		};
-		const previous = await server.host.get(ModelProviderStore, {}, context);
-		assert.deepEqual(await previous.prepareCredential(preparation, context), { kind: "prepared" });
-
 		const key = fileVaultKeyPath(server.dataDir, binding.vault);
 		await rename(key, `${key}.unavailable`);
 		server = await server.restart(context);
@@ -54,7 +44,7 @@ it("opens the Provider store and retires an unreadable pending credential after 
 			(state) => state.kind === "live" || (state.kind === "failed" && state.cause.kind !== "waiting"),
 			within("the Provider store after restart without the key", context),
 		);
-		assert.equal(state.kind, "live", "an unreadable preparation blocked Provider startup");
+		assert.equal(state.kind, "live", "an unreadable credential blocked Provider startup");
 		assert.equal((await store.rows.one.page({ provider: thing }, 1, context)).items[0]?.method, "api_key");
 		await assert.rejects(
 			store.replace(
@@ -68,13 +58,7 @@ it("opens the Provider store and retires an unreadable pending credential after 
 			{ code: "p4.secrets.key-missing" },
 			"signing in again did not report the missing vault key",
 		);
-		assert.equal(storedPendingCredentialCount({ path }, thing), 1);
-		assert.deepEqual(
-			await store.prepareCredential({ ...preparation, operation: own.operation("another-sign-in") }, context),
-			{
-				kind: "busy",
-			},
-		);
+		assert.equal(storedProvider({ path }, thing)?.token, before.token);
 
 		using db = new DatabaseSync(path, { readOnly: true });
 		const ciphertext = db.prepare(
@@ -86,11 +70,10 @@ it("opens the Provider store and retires an unreadable pending credential after 
 		await eventually(
 			async () => ({
 				provider: storedProvider({ path }, thing) !== undefined,
-				pending: storedPendingCredentialCount({ path }, thing),
 				bound: (await bindings.secrets.ofThing.page({ thing }, 1, context)).items.length !== 0,
 				encrypted: ciphertext.get(thing) !== undefined,
 			}),
-			({ provider, pending, bound, encrypted }) => !provider && pending === 0 && !bound && !encrypted,
+			({ provider, bound, encrypted }) => !provider && !bound && !encrypted,
 		);
 	} finally {
 		await server.close(context);

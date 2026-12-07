@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { type Brand, memberNames } from "@earendil-works/p4/v1";
 import type { DeviceId as BackupDeviceId } from "../../backup/contract.ts";
-import type { DeviceId, OperationId } from "../contract.server.ts";
+import type { DeviceId } from "../contract.server.ts";
 import {
 	type AttemptId,
 	BUILT_IN_MODEL_PROVIDERS,
@@ -58,9 +58,7 @@ describe("the plugin's own ids", () => {
 			const flow: FlowName = other;
 			// @ts-expect-error nor a question's id
 			const prompt: PromptId = other;
-			// @ts-expect-error nor a credential write's id
-			const operation: OperationId = other;
-			return [asBackup, asProviders, model, providerType, attempt, flow, prompt, operation];
+			return [asBackup, asProviders, model, providerType, attempt, flow, prompt];
 		};
 		assert.equal(typeof check, "function");
 	});

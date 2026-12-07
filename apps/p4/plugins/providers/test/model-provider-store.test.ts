@@ -1,34 +1,28 @@
-// The model providers' store: refresh leases, persisted rotation, refresh gated on settled credentials, explicit
-// sign-in winning over a stale refresh, a refresh's write Secrets refuses as changed (its error code told apart),
-// cooling, cancellation, sanitized failures, model cuts after rotation, and the serialized credential bound.
+// The model providers' store: refresh leases, persisted rotation, sign-in selecting a new secret, stale refresh
+// results, cooling, cancellation, interrupted token switches, sanitized failures and the serialized credential bound.
 
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	NO_TIME,
 	type Provider,
 	type Reference,
 	type WorkspaceId,
 	withCancel,
 } from "@earendil-works/p4/v1";
-import { MAX_SECRET_VALUE_BYTES, Secrets, withSecret } from "@earendil-works/p4/v1/server";
+import { hashToken, MAX_SECRET_VALUE_BYTES, Secrets, withSecret } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { fauxProvider } from "@earendil-works/p4/v1/worker";
 import { eventually } from "../../../test/until.ts";
+import { FileVaultCustodian } from "../../secrets/file-vault.ts";
 import { ModelProviderStore } from "../contract.server.ts";
 import { flowOf, ModelProviderInput, ModelProviderV1, type ProviderId } from "../contract.ts";
 import { serveBuiltInKind } from "../model-provider.ts";
 import { providersPlugin } from "../plugin.ts";
 import { own } from "./own-ids.ts";
-import {
-	type Person,
-	type ProvidersServer,
-	providersServer,
-	storedPendingCredentialCount,
-	storedProvider,
-} from "./server-world.ts";
+import { type Person, type ProvidersServer, providersServer, storedProvider } from "./server-world.ts";
 import { workerWorld } from "./worker-world.ts";
 
 const Kind = providersPlugin.thing("test-oauth", {
@@ -135,11 +129,16 @@ const signInAgain = (error: { readonly code?: unknown }) => error.code === "p4.p
 /** The row's status and model ids now. */
 const rowOf = async (thing: ProviderId) => (await store.rows.one.page({ provider: thing }, 1, context)).items[0];
 
-/** Reads the value and revision that Providers addresses by its private token. */
-async function stored<T>(thing: ProviderId, read: (value: Uint8Array, revision: string) => T): Promise<T> {
+/** The token currently selected by Providers. */
+function tokenOf(thing: ProviderId): string {
 	const token = storedProvider(s.w, thing)?.token;
 	assert.ok(typeof token === "string");
-	return withSecret(await s.host.get(Secrets, {}, context), { thing, token }, read, context);
+	return token;
+}
+
+/** Reads the value addressed by the private token. */
+async function stored<T>(thing: ProviderId, read: (value: Uint8Array) => T): Promise<T> {
+	return withSecret(await s.host.get(Secrets, {}, context), { thing, token: tokenOf(thing) }, read, context);
 }
 
 /** Person `person` signs in again through the model provider interface. */
@@ -161,6 +160,7 @@ describe("refreshing", () => {
 			{ provider: thing, providerType: own.providerType("test-oauth"), credential: EXPIRED },
 			context,
 		);
+		const before = tokenOf(thing);
 		const [one, two] = await Promise.all([
 			store.authorize({ provider: thing }, context),
 			store.authorize({ provider: thing }, context),
@@ -168,6 +168,7 @@ describe("refreshing", () => {
 		assert.equal(test.state.refreshes, 1);
 		assert.deepEqual([one.auth.apiKey, two.auth.apiKey], ["access-1", "access-1"]);
 		assert.deepEqual((await rowOf(thing))?.models, ["large"]);
+		assert.equal(tokenOf(thing), before, "refresh selected a different secret");
 		// The stored one: a later request needs no refresh.
 		assert.equal((await store.authorize({ provider: thing }, context)).auth.apiKey, "access-1");
 		assert.equal(test.state.refreshes, 1);
@@ -191,17 +192,15 @@ describe("refreshing", () => {
 		});
 		try {
 			assert.equal(await pause.started.promise, EXPIRED.refresh);
-			const before = await stored(providerThing, (_value, revision) => revision);
+			const before = tokenOf(providerThing);
 			await replaceThroughThing(ann, workspace, providerThing);
-			const winner = await stored(providerThing, (_value, revision) => revision);
+			const winner = tokenOf(providerThing);
 			assert.notEqual(winner, before);
 			pause.release.resolve();
 			await stale;
 			assert.ok(
-				await stored(
-					providerThing,
-					(value, revision) => revision === winner && new TextDecoder().decode(value).includes(WINNER),
-				),
+				tokenOf(providerThing) === winner &&
+					(await stored(providerThing, (value) => new TextDecoder().decode(value).includes(WINNER))),
 				"stale refresh changed the explicit sign-in",
 			);
 			assert.deepEqual(await rowOf(providerThing), {
@@ -226,113 +225,152 @@ describe("refreshing", () => {
 		}
 	});
 
-	// ERNDL-1282: a sign-in can commit Secrets before its Provider metadata settles.
-	it("does not refresh during a prepared sign-in and can rotate the credential once sign-in settles", async (t) => {
+	it("does not refresh the new secret on a request that read the old one", async (t) => {
 		await store.create({ provider: thing, providerType: TEST_OAUTH, credential: EXPIRED }, context);
-		const prepared = Promise.withResolvers<void>();
-		const write = Promise.withResolvers<void>();
-		const committed = Promise.withResolvers<void>();
+		const reached = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		const keyByReference = FileVaultCustodian.prototype.keyByReference;
+		const gate = t.mock.method(
+			FileVaultCustodian.prototype,
+			"keyByReference",
+			async function (this: FileVaultCustodian, ...args: Parameters<typeof keyByReference>) {
+				gate.mock.restore();
+				const key = await keyByReference.call(this, ...args);
+				reached.resolve();
+				await release.promise;
+				return key;
+			},
+		);
+		const stale = assert.rejects(store.authorize({ provider: thing }, context), { code: "p4.providers.auth-failed" });
+		try {
+			await reached.promise;
+			await store.replace(
+				{ provider: thing, providerType: TEST_OAUTH, credential: { ...EXPIRED, refresh: "faux-new-refresh" } },
+				context,
+			);
+			const selected = tokenOf(thing);
+			release.resolve();
+			await stale;
+			assert.equal(test.state.refreshes, 0, "the old authorization refreshed the new secret");
+			assert.equal(tokenOf(thing), selected);
+			assert.equal((await store.authorize({ provider: thing }, context)).auth.apiKey, "access-1");
+		} finally {
+			release.resolve();
+			await stale;
+		}
+	});
+
+	it("does not settle an older rotation's metadata after a new sign-in", async (t) => {
+		await store.create({ provider: thing, providerType: TEST_OAUTH, credential: EXPIRED }, context);
+		const written = Promise.withResolvers<void>();
 		const deliver = Promise.withResolvers<void>();
 		const root = s.host.root.bind(s.host);
 		const gate = t.mock.method(s.host, "root", async (...args: Parameters<typeof root>) => {
 			gate.mock.restore();
-			prepared.resolve();
-			await write.promise;
 			const result = await root(...args);
-			committed.resolve();
+			written.resolve();
 			await deliver.promise;
 			return result;
 		});
-		const signIn = store.replace(
-			{ provider: thing, providerType: TEST_OAUTH, credential: { ...EXPIRED, refresh: "faux-reauth" } },
-			context,
-		);
-		try {
-			await prepared.promise;
-			assert.equal(storedPendingCredentialCount(s.w, thing), 1);
-			await assert.rejects(store.authorize({ provider: thing }, context), {
-				code: "p4.providers.auth-failed",
-			});
-			assert.equal(test.state.refreshes, 0, "refreshed while sign-in owned the pending row");
-
-			write.resolve();
-			await committed.promise;
-			const revision = await stored(thing, (_, revision) => revision);
-			assert.notEqual(storedProvider(s.w, thing)?.revision, revision);
-			await assert.rejects(store.authorize({ provider: thing }, context), {
-				code: "p4.providers.auth-failed",
-			});
-			assert.equal(
-				test.state.refreshes,
-				0,
-				"refreshed the newly written credential while sign-in was still pending",
-			);
-			assert.equal((await rowOf(thing))?.status, "signedIn");
-		} finally {
-			write.resolve();
-			deliver.resolve();
-			await signIn;
-		}
-		assert.equal((await store.authorize({ provider: thing }, context)).auth.apiKey, "access-1");
-		assert.equal(test.state.refreshes, 1);
-		assert.equal(await stored(thing, (_, revision) => revision), storedProvider(s.w, thing)?.revision);
-	});
-
-	it("does not refresh a newer Secrets revision even if no preparation remains", async () => {
-		await store.create({ provider: thing, providerType: TEST_OAUTH, credential: EXPIRED }, context);
-		const before = storedProvider(s.w, thing);
-		assert.ok(typeof before?.token === "string" && typeof before.revision === "string");
-		// An older build could lose the pending record across reload and leave the two stores at different revisions.
-		const value = Buffer.from(JSON.stringify({ ...EXPIRED, refresh: "faux-unsettled" }));
-		try {
-			await (await s.host.get(Secrets, {}, context)).replace(
-				{ thing, token: before.token, value, expectedRevision: before.revision },
-				context,
-			);
-		} finally {
-			value.fill(0);
-		}
-		await assert.rejects(
+		const stale = assert.rejects(
 			store.authorize({ provider: thing }, context),
 			{ code: "p4.providers.auth-failed" },
-			"authorization accepted an untracked Secrets revision",
+			"a superseded rotation returned authorization",
 		);
-		assert.equal(test.state.refreshes, 0, "refreshed a credential not represented by the leased row");
-		assert.equal(storedProvider(s.w, thing)?.holder, "", "the refused refresh stranded its lease");
-		assert.equal((await rowOf(thing))?.status, "signedIn");
-	});
-
-	it("drops a refresh's preparation when Secrets refuses its write as changed: a write came in between", async () => {
-		await store.create({ provider: thing, providerType: TEST_OAUTH, credential: EXPIRED }, context);
-		const before = storedProvider(s.w, thing);
-		assert.ok(typeof before?.token === "string" && typeof before.revision === "string");
-		const pause = { started: Promise.withResolvers<string>(), release: Promise.withResolvers<void>() };
-		test.state.pause = pause;
-		const refresh = store.authorize({ provider: thing }, context);
-		const value = Buffer.from(JSON.stringify({ ...EXPIRED, refresh: "faux-between" }));
-		let between: string;
 		try {
-			assert.equal(await pause.started.promise, EXPIRED.refresh);
-			between = await (await s.host.get(Secrets, {}, context)).replace(
-				{ thing, token: before.token, value, expectedRevision: before.revision },
+			await written.promise;
+			assert.ok(await stored(thing, (value) => new TextDecoder().decode(value).includes("access-1")));
+			await store.replace(
+				{ provider: thing, providerType: TEST_OAUTH, credential: { type: "api_key", key: WINNER } },
 				context,
 			);
+			const winner = tokenOf(thing);
+			deliver.resolve();
+			await stale;
+			assert.equal(tokenOf(thing), winner);
+			assert.equal((await rowOf(thing))?.method, "api_key");
+			assert.deepEqual((await rowOf(thing))?.models, ["fresh"], "stale refresh changed the new model list");
+			assert.equal((await store.authorize({ provider: thing }, context)).auth.apiKey, WINNER);
 		} finally {
-			value.fill(0);
-			pause.release.resolve();
+			deliver.resolve();
+			await stale;
 		}
-		await assert.rejects(refresh, { code: "p4.providers.auth-failed" });
-		// The secrets plugin's `changed` is told apart: a stale write leaves the metadata as it was, never settled at
-		// the revision another writer made.
-		assert.equal(storedProvider(s.w, thing)?.revision, before.revision);
-		assert.equal(storedPendingCredentialCount(s.w, thing), 0);
-		assert.equal(
-			await stored(
-				thing,
-				(value, revision) => revision === between && new TextDecoder().decode(value).includes("faux-between"),
-			),
-			true,
-		);
+	});
+
+	it("does not cool a new sign-in when the old refresh fails", async () => {
+		await store.create({ provider: thing, providerType: TEST_OAUTH, credential: EXPIRED }, context);
+		const pause = { started: Promise.withResolvers<string>(), release: Promise.withResolvers<void>() };
+		test.state.pause = pause;
+		test.state.fail = true;
+		const stale = assert.rejects(store.authorize({ provider: thing }, context), { code: "p4.providers.auth-failed" });
+		try {
+			assert.equal(await pause.started.promise, EXPIRED.refresh);
+			await store.replace(
+				{ provider: thing, providerType: TEST_OAUTH, credential: { type: "api_key", key: WINNER } },
+				context,
+			);
+			pause.release.resolve();
+			await stale;
+			assert.equal((await rowOf(thing))?.status, "signedIn", "a stale failure cooled the new sign-in");
+			assert.equal((await store.authorize({ provider: thing }, context)).auth.apiKey, WINNER);
+		} finally {
+			pause.release.resolve();
+			await stale;
+		}
+	});
+
+	it("uses a stored rotation even if delivery of its write result fails", async (t) => {
+		await store.create({ provider: thing, providerType: TEST_OAUTH, credential: EXPIRED }, context);
+		const before = tokenOf(thing);
+		const root = s.host.root.bind(s.host);
+		const gate = t.mock.method(s.host, "root", async (...args: Parameters<typeof root>) => {
+			gate.mock.restore();
+			await root(...args);
+			throw new Error("rotation result delivery failed");
+		});
+		await assert.rejects(store.authorize({ provider: thing }, context), { code: "p4.providers.auth-failed" });
+		assert.equal(tokenOf(thing), before);
+		assert.equal(storedProvider(s.w, thing)?.holder, "");
+		assert.equal((await store.authorize({ provider: thing }, context)).auth.apiKey, "access-1");
+		assert.equal(test.state.refreshes, 1);
+	});
+
+	it("reuses a rotation committed before a crash and takes a new lease on the restarted host", async (t) => {
+		await store.create({ provider: thing, providerType: TEST_OAUTH, credential: EXPIRED }, context);
+		const before = tokenOf(thing);
+		const written = Promise.withResolvers<void>();
+		const deliver = Promise.withResolvers<void>();
+		const root = s.host.root.bind(s.host);
+		const gate = t.mock.method(s.host, "root", async (...args: Parameters<typeof root>) => {
+			gate.mock.restore();
+			const result = await root(...args);
+			written.resolve();
+			await deliver.promise;
+			return result;
+		});
+		const first = store.authorize({ provider: thing }, context).catch(() => undefined);
+		try {
+			await written.promise;
+			assert.ok(storedProvider(s.w, thing)?.holder);
+			assert.deepEqual((await rowOf(thing))?.models, ["small"]);
+			await s.w.crash(context);
+			await first;
+			s = await s.restart();
+			store = await s.host.get(ModelProviderStore, {}, context);
+			assert.equal(tokenOf(thing), before);
+			assert.equal((await store.authorize({ provider: thing }, context)).auth.apiKey, "access-1");
+			assert.equal(test.state.refreshes, 1);
+			// The old model cut can lag after a crash between rotation and metadata.
+			assert.deepEqual((await rowOf(thing))?.models, ["small"]);
+			const now = Date.now();
+			t.mock.method(Date, "now", () => now + 3_600_000 + 1);
+			assert.equal((await store.authorize({ provider: thing }, context)).auth.apiKey, "access-2");
+			assert.equal(storedProvider(s.w, thing)?.holder, "");
+			assert.deepEqual((await rowOf(thing))?.models, ["large"]);
+		} finally {
+			deliver.resolve();
+			await first;
+		}
 	});
 
 	it("refuses at once for two minutes after a failed refresh, logging no provider text; then one request tries again", async () => {
@@ -377,184 +415,129 @@ describe("a refresh whose caller went away", () => {
 			{ provider: thing, providerType: own.providerType("test-oauth"), credential: EXPIRED },
 			context,
 		);
+		const pause = { started: Promise.withResolvers<string>(), release: Promise.withResolvers<void>() };
+		test.state.pause = pause;
 		const caller = withCancel(context);
-		const first = store.authorize({ provider: thing }, caller.context).catch(() => undefined);
-		caller.cancel(new Error("the caller went away"));
-		await first;
-		// The refresh it started still ran and stored its rotation (written under a context nothing ends).
-		await eventually(
-			() => store.authorize({ provider: thing }, context),
-			(auth) => auth.auth.apiKey === "access-1",
-		);
-		assert.equal(test.state.refreshes, 1);
+		const first = assert.rejects(store.authorize({ provider: thing }, caller.context));
+		try {
+			assert.equal(await pause.started.promise, EXPIRED.refresh);
+			caller.cancel(new Error("the caller went away"));
+			await first;
+			pause.release.resolve();
+			// Observe the rotation before another authorization could perform a refresh of its own.
+			await eventually(
+				() => stored(thing, (value) => new TextDecoder().decode(value).includes("faux-refresh-1")),
+				(rotated) => rotated,
+			);
+			assert.equal((await store.authorize({ provider: thing }, context)).auth.apiKey, "access-1");
+			assert.equal(test.state.refreshes, 1);
+		} finally {
+			pause.release.resolve();
+			await first;
+		}
 	});
 });
 
 describe("a new credential", () => {
-	it("clears a prepared replacement that did not reach Secrets before restart", async () => {
-		await store.create(
-			{ provider: thing, providerType: own.providerType("test-oauth"), credential: EXPIRED },
+	it("signs in again when the previous secret is missing but the vault works", async () => {
+		await store.create({ provider: thing, providerType: TEST_OAUTH, credential: EXPIRED }, context);
+		const before = tokenOf(thing);
+		await (await s.host.get(Secrets, {}, context)).remove({ thing, token: before }, context);
+		await assert.rejects(store.authorize({ provider: thing }, context), { code: "p4.providers.auth-failed" });
+		await store.replace(
+			{ provider: thing, providerType: TEST_OAUTH, credential: { type: "api_key", key: WINNER } },
 			context,
 		);
-		const before = storedProvider(s.w, thing);
-		assert.ok(typeof before?.revision === "string");
-		assert.deepEqual(
-			await store.prepareCredential(
-				{
-					operation: own.operation("prepared-before-secrets"),
-					kind: "signIn",
-					provider: thing,
-					expectedRevision: before.revision,
-					change: { method: "api_key", models: [own.model("fresh")], failedAt: NO_TIME, holder: "" },
-				},
-				context,
-			),
-			{ kind: "prepared" },
-		);
-		assert.equal(storedPendingCredentialCount(s.w, thing), 1);
-
-		s = await s.restart();
-		store = await s.host.get(ModelProviderStore, {}, context);
-		assert.equal(storedPendingCredentialCount(s.w, thing), 0);
-		assert.equal(storedProvider(s.w, thing)?.revision, before.revision);
-		assert.deepEqual(await rowOf(thing), {
-			provider: thing,
-			providerType: TEST_OAUTH,
-			method: "oauth",
-			status: "signedIn",
-			models: ["small"],
-		});
-	});
-
-	it("settles prepared metadata when restart finds the replacement in Secrets", async () => {
-		await store.create(
-			{ provider: thing, providerType: own.providerType("test-oauth"), credential: EXPIRED },
-			context,
-		);
-		const before = storedProvider(s.w, thing);
-		assert.ok(typeof before?.token === "string");
-		assert.ok(typeof before.revision === "string");
-		const operation = own.operation("prepared-after-secrets");
-		const change = { method: "api_key" as const, models: [own.model("fresh")], failedAt: NO_TIME, holder: "" };
-		assert.deepEqual(
-			await store.prepareCredential(
-				{ operation, kind: "signIn", provider: thing, expectedRevision: before.revision, change },
-				context,
-			),
-			{ kind: "prepared" },
-		);
-		const value = Buffer.from(JSON.stringify({ type: "api_key", key: WINNER }), "utf8");
-		let revision: string;
-		try {
-			revision = await (await s.host.get(Secrets, {}, context)).replace(
-				{ thing, token: before.token, value, expectedRevision: before.revision },
-				context,
-			);
-		} finally {
-			value.fill(0);
-		}
-		assert.equal(storedPendingCredentialCount(s.w, thing), 1);
-		assert.deepEqual((await rowOf(thing))?.models, ["small"]);
-
-		s = await s.restart();
-		store = await s.host.get(ModelProviderStore, {}, context);
-		assert.equal(storedPendingCredentialCount(s.w, thing), 0);
-		assert.equal(storedProvider(s.w, thing)?.revision, revision);
-		assert.deepEqual(await rowOf(thing), {
-			provider: thing,
-			providerType: TEST_OAUTH,
-			method: "api_key",
-			status: "signedIn",
-			models: ["fresh"],
-		});
+		assert.notEqual(tokenOf(thing), before);
 		assert.equal((await store.authorize({ provider: thing }, context)).auth.apiKey, WINNER);
+		assert.deepEqual((await rowOf(thing))?.models, ["fresh"]);
 	});
 
-	it("recovers a later committed replacement after an unreadable preparation", async () => {
-		const other = await s.thing();
-		const [unreadable, readable] = thing < other ? ([thing, other] as const) : ([other, thing] as const);
-		const secrets = await s.host.get(Secrets, {}, context);
-		let revision: string | undefined;
-		for (const thing of [unreadable, readable]) {
-			await store.create({ provider: thing, providerType: TEST_OAUTH, credential: EXPIRED }, context);
-			const before = storedProvider(s.w, thing);
-			assert.ok(typeof before?.token === "string" && typeof before.revision === "string");
-			assert.deepEqual(
-				await store.prepareCredential(
-					{
-						operation: own.operation("prepared-replacement"),
-						kind: "signIn",
-						provider: thing,
-						expectedRevision: before.revision,
-						change: { method: "api_key", models: [own.model("fresh")], failedAt: NO_TIME, holder: "" },
-					},
-					context,
-				),
-				{ kind: "prepared" },
-			);
-			if (thing === unreadable) {
-				await secrets.remove({ thing, token: before.token }, context);
-			} else {
-				const value = Buffer.from(JSON.stringify({ type: "api_key", key: WINNER }));
-				try {
-					revision = await secrets.replace(
-						{ thing, token: before.token, value, expectedRevision: before.revision },
-						context,
-					);
-				} finally {
-					value.fill(0);
-				}
-			}
-		}
-
-		s = await s.restart();
-		store = await s.host.get(ModelProviderStore, {}, context);
-		assert.equal(storedPendingCredentialCount(s.w, unreadable), 1);
-		assert.equal(storedPendingCredentialCount(s.w, readable), 0, "recovery left a later readable preparation");
-		assert.equal(storedProvider(s.w, readable)?.revision, revision);
-		assert.deepEqual((await rowOf(readable))?.models, ["fresh"]);
-		assert.equal((await store.authorize({ provider: readable }, context)).auth.apiKey, WINNER);
-	});
-
-	it("settles metadata when Secrets commits a replacement before result delivery fails", async () => {
-		await store.create(
-			{ provider: thing, providerType: own.providerType("test-oauth"), credential: EXPIRED },
+	it("keeps credential and metadata together when two sign-ins finish in the opposite order", async (t) => {
+		await store.create({ provider: thing, providerType: TEST_OAUTH, credential: EXPIRED }, context);
+		const reached = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		const activeKey = FileVaultCustodian.prototype.activeKey;
+		const gate = t.mock.method(
+			FileVaultCustodian.prototype,
+			"activeKey",
+			async function (this: FileVaultCustodian, ...args: Parameters<typeof activeKey>) {
+				gate.mock.restore();
+				reached.resolve();
+				await release.promise;
+				return activeKey.call(this, ...args);
+			},
+		);
+		const first = store.replace(
+			{ provider: thing, providerType: TEST_OAUTH, credential: { type: "api_key", key: WINNER } },
 			context,
 		);
-		const originalRoot = s.host.root.bind(s.host);
-		let failDelivery = true;
-		const mockedRoot = mock.method(s.host, "root", async (...args: Parameters<typeof s.host.root>) => {
-			const result = await originalRoot(...args);
-			if (failDelivery) {
-				failDelivery = false;
-				throw new Error("replacement result delivery failed");
-			}
-			return result;
-		});
 		try {
+			await reached.promise;
+			await store.replace(
+				{ provider: thing, providerType: TEST_OAUTH, credential: { ...EXPIRED, expires: Date.now() + 3_600_000 } },
+				context,
+			);
+			const second = tokenOf(thing);
+			assert.deepEqual((await rowOf(thing))?.models, ["large"]);
+			assert.equal((await store.authorize({ provider: thing }, context)).auth.apiKey, EXPIRED.access);
+			release.resolve();
+			await first;
+			assert.notEqual(tokenOf(thing), second);
+			assert.deepEqual((await rowOf(thing))?.models, ["fresh"]);
+			assert.equal((await store.authorize({ provider: thing }, context)).auth.apiKey, WINNER);
+			const bindings = s.w.rows("secrets").filter((row) => row.thing === thing);
+			assert.equal(bindings.length, 1, "concurrent sign-ins retained a displaced secret");
+			assert.equal(bindings[0]?.tokenHash, hashToken(tokenOf(thing)));
+		} finally {
+			release.resolve();
+			await first;
+		}
+	});
+
+	for (const stage of ["new secret", "token switch"] as const) {
+		it(`keeps the selected credential after interruption at the ${stage} commit and retires unused secrets`, async (t) => {
+			const ann = await s.person("Ann");
+			const provider = await s.make(ann, s.pi, Kind);
+			const before = tokenOf(provider);
+			const caller = withCancel(context);
+			const exec = DatabaseSync.prototype.exec;
+			const gate = t.mock.method(DatabaseSync.prototype, "exec", function (this: DatabaseSync, sql: string) {
+				exec.call(this, sql);
+				if (sql !== "COMMIT") return;
+				const bindings = s.w.rows("secrets").filter((row) => row.thing === provider);
+				if (bindings.length !== 2 || (tokenOf(provider) === before) !== (stage === "new secret")) return;
+				gate.mock.restore();
+				caller.cancel(new Error("interrupted after commit"));
+			});
 			await assert.rejects(
 				store.replace(
-					{ provider: thing, providerType: TEST_OAUTH, credential: { type: "api_key", key: WINNER } },
-					context,
+					{
+						provider,
+						providerType: TEST_OAUTH,
+						credential: { ...EXPIRED, expires: Date.now() + 3_600_000 },
+					},
+					caller.context,
 				),
-				/replacement result delivery failed/,
 			);
-		} finally {
-			mockedRoot.mock.restore();
-		}
-		assert.equal(storedPendingCredentialCount(s.w, thing), 0);
-		assert.ok(
-			await stored(thing, (value) => new TextDecoder().decode(value).includes(WINNER)),
-			"the committed replacement was lost",
-		);
-		assert.deepEqual(await rowOf(thing), {
-			provider: thing,
-			providerType: TEST_OAUTH,
-			method: "api_key",
-			status: "signedIn",
-			models: ["fresh"],
+			s = await s.restart();
+			store = await s.host.get(ModelProviderStore, {}, context);
+			const selected = stage === "token switch";
+			assert.equal(tokenOf(provider) !== before, selected);
+			assert.deepEqual((await rowOf(provider))?.models, [selected ? "large" : "fresh"]);
+			assert.equal((await rowOf(provider))?.method, selected ? "oauth" : "api_key");
+			assert.equal((await store.authorize({ provider }, context)).auth.apiKey, selected ? EXPIRED.access : WINNER);
+			assert.equal(s.w.rows("secrets").filter((row) => row.thing === provider).length, 2);
+			await s.things.unlink({ workspace: s.pi, thing: provider }, context);
+			await eventually(
+				() => ({
+					provider: storedProvider(s.w, provider) !== undefined,
+					bindings: s.w.rows("secrets").filter((row) => row.thing === provider).length,
+				}),
+				(state) => !state.provider && state.bindings === 0,
+			);
 		});
-	});
+	}
 
 	it("accepts no workspace selector", async () => {
 		await assert.rejects(
@@ -582,7 +565,7 @@ describe("a new credential", () => {
 			{ provider: thing, providerType: own.providerType("test-oauth"), credential: EXPIRED },
 			context,
 		);
-		const original = await stored(thing, (_value, revision) => revision);
+		const original = tokenOf(thing);
 		await assert.rejects(
 			store.replace(
 				{
@@ -594,7 +577,7 @@ describe("a new credential", () => {
 			),
 			{ code: "invalid", message: "providers: the credential is too large" },
 		);
-		assert.ok(await stored(thing, (_value, revision) => revision === original));
+		assert.equal(tokenOf(thing), original);
 		assert.deepEqual((await rowOf(thing))?.models, ["small"]);
 	});
 });
