@@ -98,6 +98,7 @@ export type {
 	ExtensionWidgetOptions,
 	FindToolCallEvent,
 	FindToolResultEvent,
+	FooterFactory,
 	GetActiveToolsHandler,
 	GetAllToolsHandler,
 	GetCommandsHandler,
