@@ -356,9 +356,12 @@ export const Pi = thingsPlugin.workspace("pi", {
 	input: obj({}),
 });
 
-/** A plain workspace (a project, Family): holds things, people and workspaces; made by Editors. */
+/**
+ * A plain workspace (a project, Family): holds things, people and workspaces; made by Editors, Private when its make
+ * asks (`private`: people from above never see it; its maker is Admin there, so it is theirs alone until they share it).
+ */
 export const Plain = thingsPlugin.workspace("plain", {
 	leaf: false,
 	make: { atLeast: editor },
-	input: obj({}),
+	input: obj({ private: opt(bool()) }),
 });

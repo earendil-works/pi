@@ -165,9 +165,9 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { browser } = w.page;
 			await w.page.open(w.at([w.pi, w.coding]));
-			await browser.wait(`document.querySelector("[data-coding-empty='first-login']") !== null`);
+			await browser.wait(`document.querySelector("[data-sessions-first-login]") !== null`);
 			await testModelProvider(w.page.server, { workspace: w.coding, by: w.page.as }, context);
-			await browser.wait(`document.querySelector("[data-coding-empty='first-login']") === null`);
+			await browser.wait(`document.querySelector("[data-sessions-first-login]") === null`);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {

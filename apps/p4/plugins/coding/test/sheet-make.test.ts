@@ -106,7 +106,7 @@ describe("a make from a sheet", { skip: BROWSER_SKIP }, () => {
 			const open = "[data-coding-project] [data-coding-new-session]";
 			await browser.wait(`document.querySelector(${JSON.stringify(open)}) !== null`);
 			await browser.click(open);
-			const signIn = "[data-coding-new-session-sheet] [data-coding-sign-in]";
+			const signIn = "[data-coding-new-session-sheet] [data-sessions-sign-in]";
 			await browser.wait(`document.querySelector(${JSON.stringify(signIn)}) !== null`);
 			await browser.evaluate(
 				`document.querySelector("[data-coding-new-session-sheet]").addEventListener("submit", () => (window.submitted = true))`,

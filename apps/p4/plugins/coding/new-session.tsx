@@ -7,6 +7,7 @@
 import { Button, Field, Fieldset, Input, Stack, Text } from "@earendil-works/elanor-react";
 import { type ModelChoice, SessionWorkspace, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import {
+	FirstLogin,
 	ModelPicker,
 	SheetFrame,
 	targetPath,
@@ -18,7 +19,6 @@ import { useState } from "react";
 import { useNearestDefaults } from "../sessions/nearest-defaults.ts";
 import { useDialog } from "../things/dialog.ts";
 import { APP } from "./app-id.ts";
-import { FirstLogin } from "./first-login.tsx";
 import { messages } from "./messages.ts";
 import { useSheetMake } from "./sheet-make.ts";
 

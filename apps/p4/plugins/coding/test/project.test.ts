@@ -156,6 +156,15 @@ describe("the project kind", () => {
 		});
 	});
 
+	it("a private project is one commit (the making table's row 26): made Private; left out, shared", async () => {
+		const coding = await starterCoding(s.n.things, s.n.pi, context);
+		const secret = await make(Project.name, coding, "secret", { folder: "/secret", private: true });
+		const open = await make(Project.name, coding, "open", { folder: "/open" });
+		const privateOf = async (workspace: WorkspaceId) =>
+			(await s.n.things.workspaces.one.page({ workspace }, 1, context)).items[0]?.private;
+		assert.deepEqual([await privateOf(secret), await privateOf(open)], [true, false]);
+	});
+
 	it("can't lose its Defaults", async () => {
 		const coding = await starterCoding(s.n.things, s.n.pi, context);
 		const p3 = await make(Project.name, coding, "p3", { folder: "/p3" });

@@ -30,6 +30,7 @@ import {
 	NewButton,
 	PageView,
 	PersonDetails,
+	PrivateChoice,
 	Settings,
 	SettingsButton,
 	ShareAndTicks,
@@ -50,6 +51,8 @@ import { servePageRegistries } from "./page-registries.ts";
 import { PageViewPart } from "./page-view.tsx";
 import { PersonDetails as PersonDetailsView } from "./person-details.tsx";
 import { PersonScreen } from "./person-view.tsx";
+import { PlainMake } from "./plain-make.tsx";
+import { PrivateChoice as PrivateChoiceView } from "./private-choice.tsx";
 import { SettingsButton as SettingsButtonView } from "./settings-button.tsx";
 import { Settings as SettingsView } from "./settings-view.tsx";
 import { ShareAndTicks as ShareAndTicksView } from "./share-and-ticks.tsx";
@@ -58,7 +61,7 @@ import { WhatIsHere as WhatIsHereView } from "./what-is-here.tsx";
 import { WhoIsHere as WhoIsHereView } from "./who-is-here.tsx";
 
 export default defineFacet((host, self) => {
-	servePageRegistries(host, self);
+	servePageRegistries(host, self, PlainMake);
 	self.contribute(Components, [
 		componentOf(SheetFrame, FramedSheet),
 		componentOf(Settings, SettingsView),
@@ -66,6 +69,7 @@ export default defineFacet((host, self) => {
 		componentOf(WhoIsHere, WhoIsHereView),
 		componentOf(AddThing, AddThingView),
 		componentOf(NewButton, NewButtonView),
+		componentOf(PrivateChoice, PrivateChoiceView),
 		componentOf(ManageDialog, ManageDialogView),
 		componentOf(FromLabel, FromLabelView),
 		componentOf(SettingsButton, SettingsButtonView),

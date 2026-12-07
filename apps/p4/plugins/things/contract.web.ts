@@ -203,6 +203,15 @@ export const NewButton = thingsWeb.component<{
 	readonly onAdded?: (added: Added) => void;
 }>("new-button");
 
+/**
+ * A make form's Private choice: one checkbox with what it means (a private make is one commit: no row from above ever
+ * sees what it made); the session's, a project's and a plain workspace's make forms draw it.
+ */
+export const PrivateChoice = thingsWeb.component<{
+	readonly checked: boolean;
+	readonly onChange: (checked: boolean) => void;
+}>("private-choice");
+
 /** What `MoveDialog` moves and where it starts. */
 export type MoveDialogProps = {
 	/** The workspace it is right below now (where `moveWorkspace` is called). */

@@ -3,7 +3,8 @@
 // session's agents only kinds giving agents a tick; never a kind without `make` (only its plugin makes it), a workspace
 // kind in a leaf, an `override` kind with one living here; a make `makes` doesn't offer is refused before anything is
 // written, `forbidden`, its message naming why; a fixed thing stays (`fixedStays`). Each row: kind, caller and rung,
-// in `makes`, and what a make (or a removal) answers. Rows 12, 13, 16, 17, 25 and 26 are step 4's; a kind installed
+// in `makes`, and what a make (or a removal) answers. Rows 12, 13, 16, 17 and 25 are step 4's (26, a private project and
+// session: `coding/test/project.test.ts`, `sessions/test/session.test.ts`); a kind installed
 // later (row 14) is `workspace-object.test.ts`'s ("follows a workspace kind registered and removed"); hiding (rows
 // 21-23) here, as in `roles-world.test.ts`.
 
@@ -15,6 +16,7 @@ import {
 	defineFacet,
 	type KindName,
 	type P4Principal,
+	type PersonId,
 	type PluginFacet,
 	plugin,
 	type Reference,
@@ -26,12 +28,12 @@ import {
 import { thingServer } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
-import { ThingsStore, WorkspaceKinds } from "../contract.server.ts";
-import { NO_KIND, type Party, partyKey, type Source, sessionOf } from "../contract.ts";
+import { Gives, ThingsStore, WorkspaceKinds } from "../contract.server.ts";
+import { callerKeyOf, NO_KIND, type Party, partyKey, type Source, sessionOf } from "../contract.ts";
 import { mayMake } from "../makes.ts";
 import type { Role } from "../rungs.ts";
 import { NO_PARENT } from "../tables.ts";
-import { Workspace } from "../workspace.ts";
+import { Plain, type StarterThing, Workspace } from "../workspace.ts";
 import { Board, Defaults, FIXED_FACET, Guide, Login, TestArea, TestCrew, TestSession, Tools } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
 
@@ -52,12 +54,25 @@ const Poster = testNames.thing("poster", {
 	ticks: { read: { label: label("read"), for: "people", atLeast: "viewer" } },
 });
 
+/**
+ * Coding tools' shape (rows 12, 13): seeded in Pi (fixed there), `override`, made by people at Editor and agents at
+ * Admin (Override here), read at Viewer.
+ */
+const Switches = testNames.thing("switches", {
+	version: 1,
+	override: true,
+	seed: { name: "Switches", input: {} },
+	make: { atLeast: { people: "editor", agents: "admin" } },
+	ticks: { read: { label: label("read"), atLeast: "viewer" } },
+});
+
 /** The making table's own kinds' plugin. */
 const MAKING: PluginFacet<P4Principal> = {
 	name: "test-making",
 	facet: defineFacet((host) => {
 		thingServer(host, Thread, { implement: () => ({}) });
 		thingServer(host, Poster, { implement: () => ({}) });
+		thingServer(host, Switches, { implement: () => ({}) });
 	}),
 };
 
@@ -69,7 +84,11 @@ let pi: WorkspaceId;
 /** Pi › P (an area) › S (a session, its agents Editor there), and Kim. */
 let p: WorkspaceId;
 let s: WorkspaceId;
-let kim: { readonly principal: P4Principal; readonly party: Party };
+let kim: {
+	readonly principal: P4Principal;
+	readonly party: Party;
+	readonly caller: { kind: "person"; person: PersonId };
+};
 
 beforeEach(async () => {
 	({ w } = await worldWithEngine(context, [MAKING, FIXED_FACET]));
@@ -79,7 +98,11 @@ beforeEach(async () => {
 	p = await store.makeWorkspace({ kind: TestArea.name, workspace: pi, name: "P", input: {}, by: BY }, context);
 	s = await store.makeWorkspace({ kind: TestSession.name, workspace: p, name: "S", input: {}, by: BY }, context);
 	const person = await store.createPerson({ name: "Kim", madeBy: BY }, context);
-	kim = { principal: { kind: "person", person, name: "Kim" }, party: { kind: "person", person } };
+	kim = {
+		principal: { kind: "person", person, name: "Kim" },
+		party: { kind: "person", person },
+		caller: { kind: "person", person },
+	};
 });
 
 afterEach(() => w.close(context));
@@ -233,7 +256,8 @@ describe("the making table (step 2's rows)", () => {
 					);
 					(await ref.list.watch(ctx)).start(async () => {});
 					await until(ref.list, (list) => list !== undefined, within("the list", ctx));
-					const rows = ref.list.value.rows;
+					// The seeded switches (rows 12, 13) aside: this row is about the kinds above.
+					const rows = ref.list.value.rows.filter(({ kind }) => kind !== Switches.name);
 					return {
 						shown: rows.filter(({ hidden }) => !hidden).map(({ thing }) => thing),
 						hidden: rows
@@ -271,6 +295,140 @@ describe("the making table (step 2's rows)", () => {
 		assert.deepEqual((await things()).defaults, [pisDefaults, own], "the nearest shown, last");
 		// Hiding Pi's Defaults at a place that shows things from above: refused (it would bring back the one above).
 		assert.equal(await hide(p, false), "overrideNotHidden");
+	});
+});
+
+/** Makes `kind` named `name` in `workspace` as `principal` with `input` and `things`: its id, or the refusal's key. */
+function makeAs(
+	principal: P4Principal,
+	workspace: WorkspaceId,
+	ask: { readonly kind: KindName; readonly input: unknown; readonly things?: StarterThing[] },
+): Promise<string> {
+	return w.host.root(
+		async (ctx: Ctx<P4Principal>) => {
+			const ref = await ctx.get(Workspace, { workspace }, { readyTimeout: 500 });
+			await until(ref.makes!, (makes) => makes !== undefined, within("makes", ctx));
+			return ref.makeWorkspace!({ ...ask, name: "New" }, ctx).then(
+				(made) => String(made.workspace),
+				(error: { readonly details?: { readonly message?: { readonly key?: string } } }) =>
+					`refused ${error.details?.message?.key}`,
+			);
+		},
+		context,
+		{ principal },
+	);
+}
+
+/** The things at `workspace` that live there, by kind and name, as the server. */
+async function livingAt(workspace: WorkspaceId): Promise<readonly string[]> {
+	return (await store.places.here.page({ workspace }, 50, context)).items.map(({ kind, name }) => `${kind} ${name}`);
+}
+
+/** The last row of `kind` Kim's things list at `workspace` shows: the one that applies there. */
+async function applying(workspace: WorkspaceId, kind: KindName): Promise<ThingId | undefined> {
+	return w.host.root(
+		async (ctx: Ctx<P4Principal>) => {
+			const ref = await ctx.get(ThingsList, { workspace, kind, from: "" }, { readyTimeout: 500 });
+			(await ref.list.watch(ctx)).start(async () => {});
+			await until(ref.list, (list) => list !== undefined, within("the list", ctx));
+			return ref.list.value.rows.findLast(({ hidden }) => !hidden)?.thing;
+		},
+		context,
+		{ principal: kim.principal },
+	);
+}
+
+describe("the making table (step 4's rows)", () => {
+	it("12: a seeded override thing stays in Pi: removing or moving it is refused (`fixedStays`)", async () => {
+		const owner = await store.machineOwner({}, context);
+		const caller = { kind: "person", person: owner.person } as const;
+		const seeded = await until(
+			await w.host
+				.get(ThingsList, { workspace: pi, kind: Switches.name, from: "here" }, context)
+				.then((ref) => ref.list),
+			(list) => list !== undefined && list.rows.length === 1,
+			context,
+		);
+		const thing = seeded.rows[0]!.thing;
+		for (const write of [
+			() => store.remove({ workspace: pi, thing, caller }, context),
+			() => store.move({ workspace: p, from: pi, thing, caller }, context),
+		]) {
+			await assert.rejects(
+				write(),
+				(error: { readonly details?: { readonly message?: { readonly key?: string } } }) => {
+					assert.equal(error.details?.message?.key, "fixedStays");
+					return true;
+				},
+			);
+		}
+	});
+
+	it("13: Override here at P by an Editor: it applies at P and below; removing it brings Pi's back", async () => {
+		await role(p, kim.party, "editor");
+		const q = await store.makeWorkspace({ kind: TestArea.name, workspace: p, name: "Q", input: {}, by: BY }, context);
+		const pis = await applying(p, Switches.name);
+		assert.notEqual(pis, undefined);
+		assert.equal(await applying(q, Switches.name), pis);
+		assert.deepEqual(await attempt(kim.principal, p, Switches.name), { offered: true, made: "made" });
+		const own = await applying(p, Switches.name);
+		assert.notEqual(own, pis);
+		assert.equal(await applying(q, Switches.name), own, "Q below P takes P's");
+		// One here: no second (Override here isn't offered again).
+		assert.deepEqual(await attempt(kim.principal, p, Switches.name), {
+			offered: false,
+			made: "forbidden makeOneHere",
+		});
+		await store.remove({ workspace: p, thing: own!, caller: kim.caller }, context);
+		assert.equal(await applying(q, Switches.name), pis, "Pi's applies again");
+	});
+
+	it("16: a plain workspace with a starter thing: the workspace, its maker Admin, the thing, one commit", async () => {
+		await role(p, kim.party, "editor");
+		const made = await makeAs(kim.principal, p, {
+			kind: Plain.name,
+			input: {},
+			things: [{ kind: Board.name, name: "Board", input: {} }],
+		});
+		assert.doesNotMatch(made, /^refused/);
+		const workspace = ids.workspace(made);
+		assert.deepEqual(await livingAt(workspace), [`${Board.name} Board`]);
+		const rows = (await store.roles.at.page({ at: workspace }, 10, context)).items;
+		assert.deepEqual(
+			rows.map((row) => [partyKey(row.party), row.role]),
+			[[partyKey(kim.party), "admin"]],
+		);
+	});
+
+	it("17: a starter of a kind without `make` is refused, and nothing is made", async () => {
+		await role(p, kim.party, "editor");
+		const before = (await store.workspaces.children.page({ parent: p }, 50, context)).items.length;
+		const made = await makeAs(kim.principal, p, {
+			kind: Plain.name,
+			input: {},
+			things: [{ kind: Tools.name, name: "Tools", input: {} }],
+		});
+		assert.match(made, /^refused/);
+		assert.equal((await store.workspaces.children.page({ parent: p }, 50, context)).items.length, before);
+	});
+
+	it("25: a private plain workspace is one commit: Leo, an Editor at P, never sees it", async () => {
+		await role(p, kim.party, "editor");
+		const leo = await store.createPerson({ name: "Leo", madeBy: BY }, context);
+		await role(p, { kind: "person", person: leo }, "editor");
+		const made = ids.workspace(await makeAs(kim.principal, p, { kind: Plain.name, input: { private: true } }));
+		const [line] = (await store.workspaces.one.page({ workspace: made }, 1, context)).items;
+		assert.equal(line?.private, true);
+		const gives = await w.host.get(
+			Gives,
+			{ workspace: made, callerKey: callerKeyOf({ kind: "person", person: leo }) },
+			context,
+		);
+		assert.deepEqual(gives.answers.value, {}, "nothing for Leo, from its first value on");
+		await gives.release();
+		const open = await makeAs(kim.principal, p, { kind: Plain.name, input: {} });
+		const [shared] = (await store.workspaces.one.page({ workspace: ids.workspace(open) }, 1, context)).items;
+		assert.equal(shared?.private, false, "left out, it is shared");
 	});
 });
 

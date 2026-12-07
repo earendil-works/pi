@@ -1,0 +1,89 @@
+// The session defaults' make form (`DefaultsMake`, `defaults-form.tsx`) through the add sheet, in a browser, on the real
+// store: it starts from the thing it overrides when given (Override here: also one hidden where it is made, read where
+// it lives), else from the nearest defaults above, else from the empty ones (a thing it can't read). Pi's defaults keep
+// new sessions from people above (`shared` false) and Team's share them, so each start shows in the form's Shared
+// switch and in what is made. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
+import { OneThing } from "@earendil-works/p4/v1/server";
+import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
+import { within } from "../../../test/until.ts";
+import { type PageWorld, pageWorld } from "../../things/test/page-world.ts";
+import { type SessionDefaults, SessionDefaultsKind } from "../contract.ts";
+import { DefaultsStore } from "../defaults.ts";
+
+const DEFAULTS = SessionDefaultsKind.name;
+const KEPT: SessionDefaults = { model: null, location: null, shared: false, opensWith: null };
+const SHARED: SessionDefaults = { ...KEPT, shared: true };
+
+/** Pi's defaults, kept from people above. */
+async function piKeeps(w: PageWorld): Promise<string> {
+	const one = await w.page.server.host.get(OneThing, { kind: DEFAULTS }, context);
+	const pi = await until(one.thing, (id) => id !== "", within("Pi's defaults", context));
+	const store = await w.page.server.host.get(DefaultsStore, {}, context);
+	await store.set({ sessionDefaults: ids.thing(pi, SessionDefaultsKind), defaults: KEPT }, context);
+	return pi;
+}
+
+/** The form in the add sheet started on `params`, made at once: the defaults made, and their `shared`. */
+async function made(
+	w: PageWorld,
+	params: Readonly<Record<string, string>>,
+): Promise<{ readonly thing: string; readonly shared: boolean | undefined }> {
+	await w.probe("add-start", { start: DEFAULTS, ...params });
+	await w.shows("[data-things-add-thing] [data-sessions-defaults-done]:not([disabled])");
+	const shown = await w.page.browser.evaluate<boolean>(
+		`document.querySelector("[data-sessions-shared]").hasAttribute("data-checked")`,
+	);
+	await w.page.browser.click("[data-things-add-thing] [data-sessions-defaults-done]");
+	await w.page.browser.wait(`document.querySelector("[data-added]").textContent !== ""`);
+	const thing = await w.page.browser.text("[data-added]");
+	const store = await w.page.server.host.get(DefaultsStore, {}, context);
+	const stored = (
+		await store.defaults.ofSessionDefaults.page(
+			{ sessionDefaults: ids.thing(thing, SessionDefaultsKind) },
+			1,
+			context,
+		)
+	).items[0];
+	assert.equal(stored?.shared, shown, "made as the form showed it");
+	return { thing, shared: stored?.shared };
+}
+
+describe("the session defaults' make form", { skip: BROWSER_SKIP }, () => {
+	it("starts from the nearest defaults above; with `overrides`, from that one", async () => {
+		const w = await pageWorld({ as: "owner" });
+		try {
+			const pi = await piKeeps(w);
+			const team = await made(w, { w: w.team });
+			assert.equal(team.shared, false, "Pi's, the nearest");
+			// Team's own, sharing, is the nearest below it; Override here of Pi's still starts from Pi's.
+			const store = await w.page.server.host.get(DefaultsStore, {}, context);
+			await store.set({ sessionDefaults: ids.thing(team.thing, SessionDefaultsKind), defaults: SHARED }, context);
+			const sub = await w.workspace("Sub", w.team);
+			assert.equal((await made(w, { w: sub })).shared, true, "Team's, the nearest");
+			const deeper = await w.workspace("Deeper", sub);
+			assert.equal((await made(w, { w: deeper, overrides: pi })).shared, false, "Pi's, the one overridden");
+			assert.deepEqual(w.page.browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("in a quiet place reads the hidden one where it lives; one it can't read starts from the empty ones", async () => {
+		const w = await pageWorld({ as: "owner" });
+		try {
+			const pi = await piKeeps(w);
+			const quiet = await w.workspace("Quiet", w.team);
+			await w.store((store, ctx) => store.setDefaults({ workspace: quiet, showsThings: false }, ctx));
+			assert.equal((await made(w, { w: quiet, overrides: pi })).shared, false, "Pi's, hidden there");
+			const other = await w.workspace("Other", w.team);
+			assert.equal((await made(w, { w: other, overrides: "no-such-thing" })).shared, true, "the empty ones");
+			assert.deepEqual(w.page.browser.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+});

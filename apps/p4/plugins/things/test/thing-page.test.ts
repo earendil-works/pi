@@ -71,7 +71,7 @@ const title = (key: string) => ({ namespace: "test", key, params: [] });
 const View = () => null;
 
 /** The things plugin's web facet without its components (`web.tsx` imports them; Node loads no `.tsx`). */
-const thingsWeb = defineFacet((served, self) => servePageRegistries(served, self));
+const thingsWeb = defineFacet((served, self) => servePageRegistries(served, self, View));
 
 let host: Host<P4Principal> | undefined;
 let errors: HostError[] = [];

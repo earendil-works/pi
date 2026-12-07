@@ -45,6 +45,10 @@ export const page = thingsPlugin.messages(
 			// The make step's back control to the list of kinds, and a kind this reader may not make here.
 			allKinds: "All kinds",
 			notOffered: "You may not make this here.",
+			// A make form's Private choice (`private-choice.tsx`) and a plain workspace's starter things (`plain-make.tsx`).
+			privateChoice: "Private",
+			privateChoiceHint: "People from above don't see it: only you, and whoever you share it with.",
+			startWith: "Start with",
 			search: "Search",
 			nothingHere: "Nothing here yet.",
 			nothingToAdd: "Nothing to add here.",

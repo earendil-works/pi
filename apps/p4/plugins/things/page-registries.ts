@@ -8,8 +8,10 @@
 
 import { type FacetHost, type FacetSelf, type P4Principal, Translations } from "@earendil-works/p4/v1";
 import { FolderIcon } from "@earendil-works/p4/v1/web";
+import type { ComponentType } from "react";
 import { serveApps } from "./apps.ts";
 import { collectedByKey, collectedByPlugin } from "./collect.ts";
+import type { MakeProps } from "./hooks.ts";
 import { messages } from "./messages.ts";
 import { MoveOptions } from "./move-options.ts";
 import { servePageHolds } from "./page-holds.ts";
@@ -28,8 +30,15 @@ import {
 import { serveViewRegistries } from "./views.ts";
 import { Pi, Plain } from "./workspace.ts";
 
-/** Serves the page registries on `host` and contributes the things plugin's own entries and texts through `self`. */
-export function servePageRegistries(host: FacetHost<P4Principal>, self: FacetSelf): void {
+/**
+ * Serves the page registries on `host` and contributes the things plugin's own entries and texts through `self`; a
+ * plain workspace's make form is `PlainMake` (`plain-make.tsx`: the web facet passes it, a Node test loads no `.tsx`).
+ */
+export function servePageRegistries(
+	host: FacetHost<P4Principal>,
+	self: FacetSelf,
+	PlainMake: ComponentType<MakeProps<{ readonly private?: boolean }>>,
+): void {
 	host.serve(ThingPages, {
 		compose: (table, { report }) => collectedByKey(table, (page) => page.kind, report),
 	});
@@ -56,6 +65,6 @@ export function servePageRegistries(host: FacetHost<P4Principal>, self: FacetSel
 	]);
 	pluginTitle(self, { plugin: thingsPlugin.name, title: messages.message("workspaces"), Icon: FolderIcon });
 	workspacePage(self, Pi, { title: messages.message("pi"), Icon: FolderIcon });
-	workspacePage(self, Plain, { title: messages.message("plainWorkspace"), Icon: FolderIcon });
+	workspacePage(self, Plain, { title: messages.message("plainWorkspace"), Icon: FolderIcon, Make: PlainMake });
 	self.contribute(Translations, [...messages.translations, ...page.translations]);
 }

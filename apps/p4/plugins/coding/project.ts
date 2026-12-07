@@ -55,6 +55,8 @@ export function serveProject(host: FacetHost<P4Principal>): void {
 				opensWith: above.opensWith,
 			};
 			return {
+				// A private make is one commit: no row from above ever sees it.
+				private: input.private ?? false,
 				requires,
 				things: [
 					{ kind: SessionDefaultsKind, name: "Defaults", input: { defaults }, fixed: true },

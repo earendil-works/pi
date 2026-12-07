@@ -2,13 +2,19 @@
 // sessions start with (prefilled from the nearest defaults; left untouched it is left out and the server copies it)
 // and the machine (this device's unless the reader picks another they may use; the pick is kept as made, also when its
 // row goes from the live list: it shows as no longer available and the make, checking the machine rule, refuses it,
-// never a silent switch to this device). The sheet's name field comes first and its Make submits; the sheet makes the
-// project with the input. The app's New project sheet uses the same form (`ProjectForm`) with its own fields before it
-// (the name) and its own submit (Make, held while its make is out).
+// never a silent switch to this device), and Private (people from above never see it: one commit). The sheet's name
+// field comes first and its Make submits; the sheet makes the project with the input.
 
 import { Button, Dropdown, Field, Fieldset, Input, Stack } from "@earendil-works/elanor-react";
 import type { FolderPath, MachineId, ModelChoice, WorkspaceId } from "@earendil-works/p4/v1";
-import { type MakeProps, ModelPicker, useMachines, useMessages, useNewSessionModels } from "@earendil-works/p4/v1/web";
+import {
+	type MakeProps,
+	ModelPicker,
+	PrivateChoice,
+	useMachines,
+	useMessages,
+	useNewSessionModels,
+} from "@earendil-works/p4/v1/web";
 import { type ReactNode, useState } from "react";
 import { useNearestDefaults } from "../sessions/nearest-defaults.ts";
 import type { ProjectInput } from "./contract.ts";
@@ -50,6 +56,7 @@ export function ProjectForm({
 	const [model, setModel] = useState<ModelChoice | undefined>(undefined);
 	// None: this device.
 	const [picked, setPicked] = useState<Picked | undefined>(undefined);
+	const [priv, setPrivate] = useState(false);
 	const usable = (machines ?? []).filter((row) => row.usable);
 	// The picked machine's row went (deleted, unlinked, Use withheld): it stays picked, shown as no longer available.
 	const gone = picked !== undefined && !usable.some((row) => row.machine === picked.machine);
@@ -75,6 +82,7 @@ export function ProjectForm({
 					folder: folder as FolderPath,
 					...(model === undefined ? {} : { model }),
 					...(picked === undefined ? {} : { machine: picked.machine }),
+					...(priv ? { private: true } : {}),
 				});
 			}}
 		>
@@ -114,6 +122,7 @@ export function ProjectForm({
 						</Dropdown.Positioner>
 					</Dropdown.Portal>
 				</Dropdown.Root>
+				<PrivateChoice checked={priv} onChange={setPrivate} />
 				<Button data-coding-project-next="" disabled={!ready} type="submit">
 					{submit}
 				</Button>

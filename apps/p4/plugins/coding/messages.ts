@@ -17,8 +17,6 @@ export const messages = codingPlugin.messages({
 		newProject: "New project",
 		newSession: "New session",
 		newSessionName: "New session",
-		noModelYet: "No model yet: sign in to a model provider to start a session.",
-		signIn: "Sign in",
 		notAvailable: "Not available",
 		name: "Name",
 		nameNeeded: "A name is needed.",

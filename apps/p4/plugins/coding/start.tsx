@@ -4,10 +4,9 @@
 // area at the start instead (`app-frame.tsx`), under Coding's gear (`StartGear`).
 
 import type { PathRow, WorkspaceId } from "@earendil-works/p4/v1";
-import { useMessages, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { FirstLogin, useMessages, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import styles from "./coding.module.css";
 import { Empty } from "./empty.tsx";
-import { FirstLogin } from "./first-login.tsx";
 import { MakeButtons } from "./make-buttons.tsx";
 import { messages } from "./messages.ts";
 import { SettingsGear } from "./settings-gear.tsx";

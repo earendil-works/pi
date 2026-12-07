@@ -5,13 +5,12 @@
 
 import { Button, Heading, Text } from "@earendil-works/elanor-react";
 import { mayMake, type PathRow, SessionWorkspace, type WorkspaceId } from "@earendil-works/p4/v1";
-import { useMessages, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import { FirstLogin, useMessages, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { useNearestDefaults } from "../sessions/nearest-defaults.ts";
 import { RailButton } from "./app-frame.tsx";
 import styles from "./coding.module.css";
 import { Empty } from "./empty.tsx";
-import { FirstLogin } from "./first-login.tsx";
 import { messages } from "./messages.ts";
 import { NewSession } from "./new-session.tsx";
 import { SettingsGear } from "./settings-gear.tsx";

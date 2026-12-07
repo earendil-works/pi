@@ -157,7 +157,7 @@ export {
 	useNewSessionModels,
 	useSessionModels,
 } from "../../../plugins/providers/contract.web.ts";
-export { SessionMark, type SessionMarkProps } from "../../../plugins/sessions/contract.web.ts";
+export { FirstLogin, SessionMark, type SessionMarkProps } from "../../../plugins/sessions/contract.web.ts";
 export { markOf, type RowStatus, type SessionStatus } from "../../../plugins/sessions/status.ts";
 export {
 	type Action,
@@ -216,6 +216,7 @@ export {
 	type PathRows,
 	PersonDetails,
 	type PersonViewProps,
+	PrivateChoice,
 	pageHold,
 	personView,
 	pickApp,
