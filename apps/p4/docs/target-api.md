@@ -430,8 +430,8 @@ keeps every version's contract handle (`Kind.info.versions`), what holders of ol
 
 **Permission or contribution.** Problem: some ticks guard something, others hand the party something, and both come
 from the party's role. Example: notes' Write lets a party add notes, Send lets it write to a session's agents, Make
-and Share let it work on a workspace (permissions). Instructions' Use puts their text in the agent's prompt, the
-coding tools' Use puts the tools switched on in its hands, a login's Use lets its models answer the agent
+and Share let it work on a workspace (permissions). Instructions' Read, held by an agent, puts their text in its
+prompt, the coding tools' Use puts the tools switched on in its hands, a login's Use lets its models answer the agent
 (contributions). Rule: both are ordinary ticks, handled the same way. **A switch is no tick**:
 which of a thing's features are on (the coding tools' Bash, an MCP server's tools) is the thing's state, edited with
 its Edit (people at Editor, agents at Admin); a place that wants it different makes its own nearer one (Override here,
@@ -718,8 +718,9 @@ export default defineFacet((_host, self) => {
   denied or ended reference keeps its last grant (plugins.md §7, "References go away"): a call on it rejects, and an
   action a flag tick gates, which is no call on the reference, waits out `loading` and runs only while the reference is
   `live` and grants the tick (`tools/worker.ts`).
-- **Tool names:** `<kind noun>_<verb>`, usually `_list`, `_read`, `_create`, `_write`; one tool with a tagged action for
-  kinds with many actions (`terminal`, `subagent`). Tools take ids from `_list`, so descriptions stay fixed text.
+- **Tool names:** `<kind noun>__<verb>`, usually `__list`, `__read`, `__create`, `__write`, so scripts call
+  `tools.notes.list()` as `tools.notes__list()`; one tool with a tagged action for kinds with many actions (`terminal`,
+  `subagent`). Tools take ids from `__list`, so descriptions stay fixed text.
 - **Tasks are always installed,** with or without tools now: stored work survives a lost tick.
 - **Images are fitted before they are stored:** the harness installs Durable's `fit-images` in every conversation,
   after every part and `HarnessPlugins` extension (moved back to the end whenever one is appended), with the worker's
@@ -3133,14 +3134,19 @@ Imported from `/v1` (section 2), made with `makeThing` (server) or `makeIn` (pag
 
 | Export | Kind | `make` | `input` | Ticks (`atLeast`) | Placement |
 |---|---|---|---|---|---|
-| `InstructionsKind` | `prompt.instructions` | Editor, people | `{ text?: str({ max: 20_000 }), language?: "en" \| "de" \| "fr" }` (default `""`, `"en"`) | Read (people: `text`, `language`), Use (agents: `text`, `language`, so its prompt section), Edit (people: `text`, `language`, `set({ text, language })`); Read and Use Viewer, Edit Editor | adds up |
-| `SkillsKind` | `prompt.skills` | Editor, people | `{ folder?: str() }` (none: no skills) | Read (people: `skills`, `folder`), Use (agents: `skills`, `folder` and the method `readSkill`, a skill's text, behind the tool `skills_read`), Edit (people: `skills`, `folder`, `setFolder`); Read and Use Viewer, Edit Editor | adds up |
+| `InstructionsKind` (ids `InstructionsId`) | `p4.prompt.instructions` | `{ people: editor, agents: admin }` | `{ text?: str() }` (default `""`; no limit) | Read (people and agents: `text`, so an agent's prompt section), Viewer; Edit (people and agents: Read and `set({ text })`), `{ people: editor, agents: admin }` | adds up, one per place (`onePerPlace`) |
+| `SkillsKind` | `p4.prompt.skills` | Editor, people | `{ folder?: str() }` (none: no skills) | Read (people: `skills`, `folder`), Use (agents: `skills`, `folder` and the method `readSkill`, a skill's text, behind the tool `skills__read`), Edit (people: `skills`, `folder`, `setFolder`); Read and Use Viewer, Edit Editor | adds up |
 | `SubagentToolsKind` | `subagents.tools` | none (its plugin) | `{}` | Use (agents: the `subagent` tool), Viewer | `override`, fixed in Coding |
 | `CodingToolsKind` | `p4.tools.coding` | `{ people: editor, agents: admin }` (Override here) | `{ disabled }` | Read (all: `disabled`), Viewer; Use (agents: the tools not in `disabled`), Viewer; Edit (all: Read and `setDisabled`), `{ people: editor, agents: admin }` | `override`, seeded in Pi (every tool on) |
 | `SessionDefaultsKind` | `p4.sessions.defaults` | Editor, people | `{ defaults }` | section 20 | `override`, seeded in Pi |
 
-Instructions' `text`, `language` and skills' `skills`, `folder` are given by each of the three ticks, so people present
-see them through Read and agents through Use. A skill's text is the method `readSkill`, which only Use gives; it isn't
+Instructions' `text` is given by their one Read tick (`for: "all"`), so people present read it in the kind's Settings
+part (its only page part: no views) and an agent holding Read gets it in its prompt. The prompt plugin's worker gives
+one section, key `workspace_instructions` (Durable reserves `instructions`): the line "Project specific instructions:",
+then each non-empty text as `<instructions id="<thing id>" name="<name, escaped>">…</instructions>`, nearest last; no
+section when no text is left. A thing that goes away keeps its last text there until the harness gives the part again
+without it. Skills' `skills`, `folder` are given by each of their three ticks, so people present see them through Read
+and agents through Use. A skill's text is the method `readSkill`, which only Use gives; it isn't
 named `read`, so that name means only the people tick in `withTicks`. Coding tools and subagents `override`;
 instructions and skills add up. Which coding tools are on is the coding tools thing's state (`disabled`, the tool names
 switched off; absent: on), switched with Edit (people at Editor, agents at Admin): a tool Durable adds later is on until

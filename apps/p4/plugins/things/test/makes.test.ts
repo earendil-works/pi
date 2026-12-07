@@ -1,4 +1,4 @@
-// `makes` (`makes.ts`, target §8; things-decisions 168, 226), the rule alone over a catalog of the test kinds: a kind is
+// `makes` (`makes.ts`, target §8; things-decisions 168, 228), the rule alone over a catalog of the test kinds: a kind is
 // offered when the caller's rung reaches its `make` for their party kind and its `for` covers them; never a kind without
 // `make` (only its plugin makes it), a workspace kind where workspaces aren't held (a leaf, an unregistered kind), an
 // `override` kind with one living here, or, for agents, a kind that gives agents no tick; `makes` a sorted list of kind

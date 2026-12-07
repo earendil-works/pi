@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API ([`target-api.md`](target-api.md)), items 1 to 226, newest last, with who decided
+The decisions behind the target API ([`target-api.md`](target-api.md)), items 1 to 228, newest last, with who decided
 and why. Later items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items marked
 RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. References to
 review notes and scratch files of the time are kept as names only; those files are not in the repo.
@@ -2491,9 +2491,40 @@ builds it.
      - **The built-ins' names changed in place once more,** the deploy starting from fresh data (no migrations for
        names, as 223); stored data changes bump their version again afterwards (data.md).
 
+## The prompt plugin's instructions built (ERNDL-1528, 2026-12-07)
+
+225. DECIDED (Mario and Armin for no `language`; David for the rest, Mario reviews it on main; built with
+     [ERNDL-1528 Prompt: instructions](https://linear.app/earendil/issue/ERNDL-1528)): **instructions are one text that
+     people and agents read through one tick.** Amends the note "The prompt's language" (under "Not yet written anywhere
+     else") and 116, 170's (b) for instructions (skills' ticks stay), and 195's "people make ... instructions ... (a
+     project's ... Project rules too) in Settings".
+     - **The kind:** `p4.prompt.instructions` (`InstructionsKind`, ids `InstructionsId`), the prompt plugin's
+       (`plugins/prompt`), made by people; state `{ text }` with no length limit (`str()`), the method `set({ text })`,
+       input `{ text? }` (default `""`). No `language` field: the text goes to the agents as written.
+     - **One Read tick for people and agents** (`for: "all"`, gives `text`); Edit is people's only and gives `read` and
+       `set`. Defaults: Everyone here Read, agents Read; guests nothing. Rejected: 170(b)'s Read (people) beside Use
+       (agents), two ticks giving the same one member.
+     - **One prompt section:** instructions stack `all`; the worker gives one section, key `workspace_instructions`
+       (Durable reserves `instructions`): the line "Project specific instructions:", then each non-empty text as
+       `<instructions id="<thing id>" name="<escaped name>">…</instructions>`, nearest last; no section when no text is
+       left. A thing that goes away keeps its last text there until the harness gives the part again without it.
+     - **The page:** a Settings part only (the text; a text area with Save for Edit), no views.
+     - **Starter things (205):** every project comes with an empty "Project rules", `fixed: false`, made in the
+       project's own make commit: people rename, move or delete it as any thing. Coding comes with none: a fresh Pi
+       has no empty instructions; people make instructions above a project in Settings.
+
+## Tool names with `__` (2026-12-07)
+
+226. DECIDED (Mario, 2026-12-07, in conversation: "names and target-api.md can be changed. __ it is."; amends 120's
+     tool names): **a tool is named `<noun>__<verb>`** (`notes__list`, `models__list`, `tally__add`), not
+     `<noun>_<verb>`. Why: code mode reads a `.` as `__`, as it does for a kind's name and MCP's tools
+     (`mcp__github__get_me`), so `tools.notes.list()` reaches `notes__list`; with `_` only `api("notes.list")` found it.
+     The noun stays the plugin's name or what the tool works on, and the tool's code-mode namespace. The coding tools
+     keep Durable's names (`read`, `write`, `edit`, `bash`).
+
 ## Roles and making (ERNDL-1503, 2026-12-06, planned)
 
-225. DECIDED (Mario, 2026-12-03 to 06, in the roles play-through; [ERNDL-1503 Everything in a project isn't everything
+227. DECIDED (Mario, 2026-12-03 to 06, in the roles play-through; [ERNDL-1503 Everything in a project isn't everything
      in its sessions](https://linear.app/earendil/issue/ERNDL-1503); target §1, §8, §10, §11, §14, §18; planned until
      the roles and making build lands): **roles replace per-thing tick rows as what people set.**
      - **Problem:** giving group G every workspace tick at project P gave G nothing in P's sessions: workspace ticks
@@ -2520,7 +2551,7 @@ builds it.
        `override` kind can't be hidden by itself ("different here" is Override here, a make), while a quiet place
        hides it with everything from above and showing a chosen one brings it back, the nearest shown applying (Mario,
        2026-12-06 late); instructions and skills add up (`override: false`), instructions at most one per place
-       (`onePerPlace`, item 226); an agent's lists mark which override applies (`inEffect`, `overrides`); an agent may
+       (`onePerPlace`, item 228); an agent's lists mark which override applies (`inEffect`, `overrides`); an agent may
        `request` at places above its session. One function of the things layer. "Fixed below" (a place fixing a thing for everything below it) is postponed.
      - **Linking is dropped** (Mario, 2026-12-06): every thing lives in one place; it is here or from above, never both.
        Gone: link and unlink, `linkable`, the linkable list, per-link answers, presence through several links, "the last
@@ -2565,7 +2596,8 @@ builds it.
        (54, 78), workspace ticks not coming down (88), 186's accepted residual that a several-use link can't be revoked;
        with linking dropped, every item about linking a thing into several places (unlinking and its last link, 104;
        `linkThing`'s checks, 178; Link as a workspace tick, 148: now Move) and 18's export of a thing linked in several
-       workspaces.
+       workspaces; 225's default ticks for instructions and its people-only Edit (instructions now: Read for all at
+       Viewer, Edit and make at `{ people: editor, agents: admin }`, one per place: `onePerPlace`, item 228).
      - **Left standing, read with roles:** 146's "a member no tick gives is there for everyone let in" (let in: a rung
        that gives at least one tick on the thing); 162's workspace-managed group usable only in its subtree, its
        members changed by Share holders of the managing workspace; 173's internal ticks; 182's sources; 186's and
@@ -2575,7 +2607,7 @@ builds it.
      - **No migrations** (Mario, 2026-12-06: "too big of a change"): the access tables change in place; the landing
        deploys with fresh data.
 
-226. DECIDED (Mario, 2026-12-05 and 06; ERNDL-1503; target §3, §8, §18; planned): **making.**
+228. DECIDED (Mario, 2026-12-05 and 06; ERNDL-1503; target §3, §8, §18; planned): **making.**
      - **Who may make:** `make: { atLeast, for? }` on the kind (people and agents with that rung at the place, or one
        rung each, `{ people, agents }`; `for:
        "people"`: a person signs in, an agent asks with `thing_request`); no `make`: only its plugin makes it. Replaces
