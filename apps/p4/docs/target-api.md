@@ -1524,11 +1524,12 @@ still reaching the kind's `make`; for every caller, the parent and every workspa
 registration (its hooks) the one the make started with (a reload, an uninstall or a reinstall of their plugin refuses
 it; another plugin's reload doesn't), and the tree's rules (a leaf holds no workspaces, one `override` thing per
 workspace). No part's `making` starts once its registration changed. The maker becomes Admin of what they made (a row
-in the same commit, section 11), so an agent holds what it made. One shape and answer on every host:
+in the same commit, section 11), so the agents may act on what they made wherever the kind gives agents a tick. One
+shape on the server and the page:
 
 ```ts
 make(Kind, { name, input }, ctx)   // a thing kind; a workspace kind is made with makeWorkspace, the same way
-  → { thing }                                                 // the worker adds `held`, the new HeldThing (section 6)
+  → { thing }                      // the worker's makeAsAgents answers the id alone; nothing is held (section 6)
 ```
 
 | Host | Call |
