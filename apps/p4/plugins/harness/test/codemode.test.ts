@@ -210,7 +210,10 @@ describe("kind tools behind code mode", () => {
 		assert.ok(agent.callable.some(({ name }) => name === "test__shelf__list"));
 		const result = await scriptResult(harness.durable);
 		assert.equal(result.isError, false, result.text);
-		assert.match(result.text, /"found":\["test__shelf__list"\],"tools":\["test__shelf__list"\],"books":"dune","nested":"dune"/);
+		assert.match(
+			result.text,
+			/"found":\["test__shelf__list"\],"tools":\["test__shelf__list"\],"books":"dune","nested":"dune"/,
+		);
 		const section = await codemodeSection(harness.durable);
 		assert.match(section, /\n- test__shelf: Shelves of books\.\n?/);
 		assert.doesNotMatch(section, /test__shelf__list/);
@@ -250,6 +253,39 @@ describe("kind tools behind code mode", () => {
 		]);
 		assert.equal(await ask(harness, "read", "r-guarded"), "done");
 		assert.match((await scriptResult(harness.durable)).text, /refused: .*boards are guarded/);
+	});
+
+	it("lets a script call a kind's tool by its dotted name: tools.test.board.read() is test__board__read (D907)", async () => {
+		const Board = testNames.thing("board", { version: 1, ticks: {}, input: obj({}) });
+		const read = defineTool({
+			name: "read",
+			description: "Reads a board.",
+			parameters: obj({}),
+			structuredOutputSchema: str(),
+			execute: async () => said("cards"),
+		});
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
+			settings: SETTINGS,
+			facets: [
+				{
+					name: "test.board",
+					facet: defineFacet((_host, self) =>
+						thingTools(self, Board, { description: "Boards.", tools: () => [read] }),
+					),
+				},
+			],
+		});
+		const harness = await world.harness(context);
+		FAUX.setResponses([
+			scripted("return [await tools.test.board.read({}), await tools.test__board__read({})];"),
+			answer("ok"),
+		]);
+		assert.equal(await ask(harness, "read", "r-dotted"), "done");
+		const result = await scriptResult(harness.durable);
+		assert.equal(result.isError, false, result.text);
+		assert.match(result.text, /\["cards","cards"\]/);
+		assert.match(await codemodeSection(harness.durable), /\n- test__board: Boards\.\n?/);
 	});
 
 	it("lists the namespace also while nothing of the kind is held", async () => {

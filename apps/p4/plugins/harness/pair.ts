@@ -31,9 +31,10 @@ export type PairState = "live" | "loading" | "gone";
 
 /** Where `holding`'s pair stands. */
 export function pairState({ here, agent }: Pick<Holding, "here" | "agent">): PairState {
-	const kinds = [here.state.value.kind, agent.state.value.kind];
-	if (kinds.every((kind) => kind === "live")) return "live";
-	return kinds.every((kind) => kind === "live" || kind === "loading") ? "loading" : "gone";
+	const a = here.state.value.kind;
+	const b = agent.state.value.kind;
+	if (a === "live" && b === "live") return "live";
+	return (a === "live" || a === "loading") && (b === "live" || b === "loading") ? "loading" : "gone";
 }
 
 /** The holding the harness gives the parts, and the pairs' states it follows to decide. */
@@ -91,10 +92,11 @@ export class AppliedHolding {
 		if (this.#loading === undefined) {
 			const loading = {
 				expired: false,
+				// Cleared once the pair is live again or at close; it never keeps the worker up by itself.
 				timer: setTimeout(() => {
 					loading.expired = true;
 					this.#changed();
-				}, this.#loadingMs),
+				}, this.#loadingMs).unref(),
 			};
 			this.#loading = loading;
 		}

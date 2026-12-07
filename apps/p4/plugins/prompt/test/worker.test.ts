@@ -65,7 +65,7 @@ describe("the instructions kind's harness part", () => {
 			[AgentsFilesKind.name, InstructionsKind.name],
 		);
 		await giving([], async (part) => {
-			assert.deepEqual([part.tools, part.namespace, sections(part)], [undefined, undefined, []]);
+			assert.deepEqual([part.tools, part.description, sections(part)], [undefined, undefined, []]);
 		});
 	});
 
