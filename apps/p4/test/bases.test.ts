@@ -133,7 +133,6 @@ describe("the bases", () => {
 				"plugins/coding/fixtures/rail.ts",
 				"plugins/coding/fixtures/settings.ts",
 				"plugins/coding/messages.ts",
-				"plugins/coding/plugin.ts",
 				"plugins/coding/rail-model.ts",
 				"plugins/coding/settings-model.ts",
 				"plugins/environments/contract.web.ts",
