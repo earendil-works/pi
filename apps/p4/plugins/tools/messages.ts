@@ -14,5 +14,7 @@ export const messages = toolsPlugin.messages({
 		toolWrite: "Write files",
 		toolEdit: "Edit files",
 		toolBash: "Run commands (can also change files)",
+		toolsSection: "Tools",
+		toolsLine: "The tools the agents of the sessions here work with.",
 	},
 });

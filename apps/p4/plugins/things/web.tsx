@@ -30,6 +30,7 @@ import {
 	NewButton,
 	PageView,
 	PersonDetails,
+	PersonName,
 	PrivateChoice,
 	Settings,
 	SettingsButton,
@@ -48,7 +49,7 @@ import { NewButton as NewButtonView } from "./new-button.tsx";
 import { page } from "./page-messages.ts";
 import { servePageRegistries } from "./page-registries.ts";
 import { PageViewPart } from "./page-view.tsx";
-import { PersonDetails as PersonDetailsView } from "./person-details.tsx";
+import { PersonDetails as PersonDetailsView, PersonName as PersonNameView } from "./person-details.tsx";
 import { PersonScreen } from "./person-view.tsx";
 import { PlainMake } from "./plain-make.tsx";
 import { PrivateChoice as PrivateChoiceView } from "./private-choice.tsx";
@@ -73,6 +74,7 @@ export default defineFacet((host, self) => {
 		componentOf(Share, ShareView),
 		componentOf(Invite, InviteView),
 		componentOf(PersonDetails, PersonDetailsView),
+		componentOf(PersonName, PersonNameView),
 		componentOf(MoveDialog, MoveDialogView),
 		componentOf(MovedNotice, MovedNoticeView),
 		componentOf(HostedView, HostedViewPart),

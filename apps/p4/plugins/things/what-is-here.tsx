@@ -518,9 +518,10 @@ function OnePerPlaceEntry({
 }) {
 	const { t } = useMessages(page);
 	const names = useNames();
-	const state = onePerPlaceStateOf(rows, kind, place.makes);
+	const state = onePerPlaceStateOf(rows, kind, place.makes, place.may);
 	const [adding, setAdding] = useState(false);
-	const above: WholeHold<ManagedRow> = { kind: "ready", rows: state.above };
+	// The hidden ones from above fold apart (`FoldedRows`), in path order with the shown ones.
+	const above: WholeHold<ManagedRow> = { kind: "ready", rows: [...state.above, ...state.hiddenAbove] };
 	return (
 		// Its own part, under its own heading as Here and From above are: the kind adds up, it applies with the rest.
 		<Stack data-things-one-per-place={kind} gap="small">

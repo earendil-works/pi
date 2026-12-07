@@ -15,5 +15,6 @@ export const messages = environmentsPlugin.messages({
 		notHere: "This machine is not available here.",
 		noUse: "You may not use this machine here.",
 		noWork: "Agents may not work on this machine here.",
+		machinesLine: "The machines the sessions here may work on.",
 	},
 });

@@ -1,0 +1,416 @@
+// The rail's views (`rail-view.tsx`, `rail-row-view.tsx`, `rail-menu.tsx`, `rail-dialogs.tsx`): every rail fixture
+// drawn at both widths (rows, folds, the lock, greyed rows from above, "1 hidden", an empty rail without the coding
+// plugin's sections, the empty state with "Show places" when the tree is hidden alone); levels by name and sessions by
+// newest activity, a level made appearing live; a click pushes the row's full path with the app kept and Back steps
+// back; "+ New" at a project (one history entry, what it made opening in the app); on a phone ☰ opens the drawer as one
+// entry, Back closes it, a pick navigates leaving no drawer entry; a guest of one session sees the levels above it as
+// text; the row menu on right click and ⋯ (desktop) and on a long press as a sheet (phone; Back closes it first), its
+// Rename and Archive; a place opening with another app (D911): its icon labelled, a click on it or on a session below
+// it leaves the coding app for that app in one push, Back returns; the tree hidden: a plugin's section takes the rail,
+// its rows open and have their menus, the gear's settings sheet still opens and Back closes it.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, epochNow, epochPlus, SessionWorkspace } from "@earendil-works/p4/v1";
+import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
+import { BROWSER_SKIP, DESKTOP, openPage, PHONE, type Viewport } from "@earendil-works/p4/v1/testing";
+import { ThingsStore } from "../../things/contract.server.ts";
+import { pathTo } from "../../things/test/test-app-page.ts";
+import { Project } from "../contract.ts";
+import { railFixtures } from "../fixtures/rail.ts";
+import { BY, codingWorld } from "./world.ts";
+
+/** The page's address now: its path and query. */
+const HERE = "location.pathname + location.search";
+
+describe("the rail", { skip: BROWSER_SKIP }, () => {
+	it("lists levels and sessions live, and a click pushes the row's address in the app (desktop)", async () => {
+		const w = await codingWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			await w.page.open(w.at([w.pi]));
+			await browser.wait(`document.querySelector("[data-coding-sidebar] [data-coding-row='${w.loose}']") !== null`);
+			// A project made meanwhile shows live, by name before p3.
+			const alpha = await w.store((store, ctx) =>
+				store.makeWorkspace(
+					{ kind: Project.name, workspace: w.pi, name: "alpha", input: { folder: "/a" }, by: BY },
+					ctx,
+				),
+			);
+			await browser.wait(`document.querySelector("[data-coding-item='${alpha}']") !== null`);
+			const levels = await browser.evaluate<string[]>(
+				`[...document.querySelectorAll("[data-coding-level='${w.pi}'] [data-coding-item-of='place']")].filter((e) => e.parentElement.closest("[data-coding-level]").dataset.codingLevel === "${w.pi}").map((e) => e.dataset.codingItem)`,
+			);
+			assert.deepEqual(levels, [alpha, w.p3]);
+			// Sessions newest first: Loose ends touched later than a new one goes above it.
+			const later = await w.store((store, ctx) =>
+				store.makeWorkspace(
+					{ kind: SessionWorkspace.name, workspace: w.pi, name: "Later", input: {}, by: BY },
+					ctx,
+				),
+			);
+			await browser.wait(`document.querySelector("[data-coding-row='${later}']") !== null`);
+			await w.page.server.host.root(async (ctx) => {
+				const facts = {
+					touchedAt: epochPlus(epochNow(), 60_000),
+					attention: "none",
+					summary: { run: "idle", busy: 0, answeredAt: 0 },
+				} as const;
+				await setRowFacts(await ctx.get(Things, {}), SessionWorkspace, { row: w.loose, ...facts }, ctx);
+			}, context);
+			await browser.wait(
+				`[...document.querySelectorAll("[data-coding-level='${w.pi}'] [data-coding-item-of='session']")].filter((e) => e.parentElement.closest("[data-coding-level]").dataset.codingLevel === "${w.pi}").map((e) => e.dataset.codingItem).join() === "${w.loose},${later}"`,
+			);
+			await browser.click(`[data-coding-fold='${w.p3}']`);
+			await browser.wait(`document.querySelector("[data-coding-row='${w.deployFix}']") !== null`);
+			// One push straight to the app's address: no address without the app replaced in place after it.
+			await browser.evaluate(
+				`void (window.navs = [], navigation.addEventListener("navigate", (e) => window.navs.push(e.navigationType)))`,
+			);
+			await browser.click(`[data-coding-row='${w.deployFix}']`);
+			await browser.wait(`${HERE} === ${JSON.stringify(w.at([w.pi, w.p3, w.deployFix]))}`);
+			await browser.wait(`document.querySelector("[data-coding-session='${w.deployFix}']") !== null`);
+			assert.deepEqual(await browser.evaluate("window.navs"), ["push"]);
+			await browser.back();
+			await browser.wait(`${HERE} === ${JSON.stringify(w.at([w.pi]))}`);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	for (const viewport of [DESKTOP, PHONE]) {
+		const form = viewport.phone ? "phone" : "desktop";
+		it(`makes a session with + New at a project: Back closes the sheet, Back from the session returns (${form})`, async () => {
+			const w = await codingWorld(viewport);
+			try {
+				const { browser } = w.page;
+				const start = w.at([w.pi, w.p3]);
+				const plus = "[data-coding-project] [data-things-new]";
+				// On a desktop the menu's recommended Session opens its form; on a phone the sheet lists it first.
+				const pick = viewport.phone
+					? '[data-things-recommended] [data-things-make="p4.sessions.session"]'
+					: '[data-things-new-pick="p4.sessions.session"]';
+				await w.page.open(start);
+				await browser.wait(`document.querySelector(${JSON.stringify(plus)}) !== null`);
+				await browser.click(plus);
+				await browser.click(pick);
+				await browser.wait(`document.querySelector("[data-sessions-make]") !== null`);
+				await browser.back();
+				await browser.wait(`document.querySelector("[data-things-add-thing]") === null`);
+				assert.equal(await browser.evaluate(HERE), start);
+				await browser.click(plus);
+				await browser.click(pick);
+				await browser.wait(`document.querySelector("[data-sessions-make-go]:not([disabled])") !== null`);
+				await browser.click("[data-sessions-make-go]");
+				await browser.wait(
+					`document.querySelector("[data-coding-session]") !== null && location.pathname.split("/").length === 5`,
+				);
+				assert.ok((await browser.evaluate<string>(HERE)).endsWith("?app=p4.coding.app"));
+				await browser.back();
+				await browser.wait(`${HERE} === ${JSON.stringify(start)}`);
+				await browser.wait(`document.querySelector("[data-things-add-thing]") === null`);
+				assert.deepEqual(browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
+
+	it("opens the drawer with ☰ as one entry; a pick leaves no drawer entry (phone)", async () => {
+		const w = await codingWorld(PHONE);
+		try {
+			const { browser } = w.page;
+			const start = w.at([w.pi, w.p3]);
+			// At the app's start the rail is the main area, with no entry of its own.
+			await w.page.open(w.at([w.pi]));
+			await browser.wait(`document.querySelector("[data-coding-rail-main] [data-coding-row]") !== null`);
+			await w.page.open(start);
+			await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
+			const before = (await browser.history()).index;
+			await browser.click("[data-coding-rail-open]");
+			await browser.wait(`document.querySelector("[data-coding-drawer]") !== null`);
+			await browser.back();
+			await browser.wait(`document.querySelector("[data-coding-drawer]") === null`);
+			assert.equal(await browser.evaluate(HERE), start);
+			await browser.click("[data-coding-rail-open]");
+			await browser.wait(
+				`document.querySelector("[data-coding-drawer] [data-coding-row='${w.deployFix}']") !== null`,
+			);
+			await browser.click(`[data-coding-drawer] [data-coding-row='${w.deployFix}']`);
+			await browser.wait(`document.querySelector("[data-coding-session='${w.deployFix}']") !== null`);
+			await browser.wait(`document.querySelector("[data-coding-drawer]") === null`);
+			assert.equal((await browser.history()).index, before + 1);
+			await browser.back();
+			await browser.wait(`${HERE} === ${JSON.stringify(start)}`);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("shows a guest of one session the levels above it as text (desktop)", async () => {
+		const w = await codingWorld(DESKTOP, "light", "guest");
+		try {
+			const { browser } = w.page;
+			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
+			await browser.wait(`document.querySelector("[data-coding-inert='${w.p3}']") !== null`);
+			await browser.wait(`document.querySelector("[data-coding-row='${w.deployFix}']") !== null`);
+			assert.equal(
+				await browser.evaluate(`document.querySelector("[data-coding-row='${w.loose}']") === null`),
+				true,
+			);
+			assert.equal(
+				await browser.evaluate(`document.querySelector("[data-coding-rail] > * [data-things-new]") === null`),
+				true,
+			);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+});
+
+/** Whether the page shows `selector`. */
+const shows = (selector: string) => `document.querySelector(${JSON.stringify(selector)}) !== null`;
+
+/** Whether the page shows none of `selector`. */
+const none = (selector: string) => `document.querySelector(${JSON.stringify(selector)}) === null`;
+
+/** A page of the coding fixtures' views, signed in as the machine's owner. */
+function fixturePage(viewport: Viewport) {
+	return openPage(
+		{
+			plugins: ["test/plugins/coding-fixtures"],
+			leaveOut: ["chrome", "home"],
+			viewport,
+			as: (server, ctx) =>
+				server.host.root(async (rctx) => {
+					const store = await rctx.get(ThingsStore, {});
+					return { kind: "person", person: (await store.machineOwner({}, ctx)).person, name: "Anna" } as const;
+				}, ctx),
+		},
+		context,
+	);
+}
+
+describe("the rail over its fixtures", { skip: BROWSER_SKIP }, () => {
+	for (const viewport of [DESKTOP, PHONE]) {
+		const form = viewport.phone ? "phone" : "desktop";
+		it(`draws every state (${form})`, async () => {
+			const page = await fixturePage(viewport);
+			try {
+				const { browser } = page;
+				for (const name of Object.keys(railFixtures)) {
+					await page.open(`/?view=rail&fixture=${name}`);
+					await browser.wait(shows(`[data-fixture-page="rail:${name}"]`));
+					await browser.wait(shows("[data-coding-rail]"));
+				}
+				// The tree's rows, folds and switches.
+				await page.open("/?view=rail&fixture=tree");
+				await browser.wait(
+					shows("[data-coding-row='ws-experiments'] ~ [data-coding-opens-in], [data-coding-opens-in]"),
+				);
+				await browser.wait(shows("[data-coding-fold='ws-pi'][aria-expanded='true']"));
+				await browser.wait(shows("[data-coding-row='ws-fix-deploy']"));
+				await browser.wait(shows("[data-coding-things-switch]"));
+				// Things: the lock on a fixed one, greyed from above with where it comes from, the hidden one folded.
+				await page.open("/?view=rail&fixture=things");
+				await browser.wait(shows("[data-coding-thing='th-defaults']"));
+				await browser.wait(shows("[data-coding-fixed]"));
+				await browser.wait(shows("[data-coding-hidden-fold]"));
+				assert.equal(await browser.evaluate(none("[data-coding-hidden='th-hidden']")), true);
+				await browser.click("[data-coding-hidden-fold]");
+				await browser.wait(shows("[data-coding-hidden='th-hidden']"));
+				// The coding plugin's entries left out: nothing below the top.
+				await page.open("/?view=rail&fixture=noSections");
+				await browser.wait(shows("[data-fixture-page='rail:noSections'] [data-coding-things-switch]"));
+				assert.equal(await browser.evaluate(none("[data-coding-section]")), true);
+				// The tree hidden alone: the empty state, whose Show places turns it back on.
+				await page.open("/?view=rail&fixture=treeHiddenAlone");
+				await browser.wait(shows("[data-coding-rail-empty] button"));
+				await browser.click("[data-coding-rail-empty] button");
+				assert.deepEqual(await browser.evaluate("window.calls"), [
+					{ act: "setSwitches", arg: { showTree: true, showThings: false } },
+				]);
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await page.close(context);
+			}
+		});
+	}
+});
+
+describe("the rail's row menu", { skip: BROWSER_SKIP }, () => {
+	it("opens on ⋯ and on a right click; Rename renames, Archive archives the place (desktop)", async () => {
+		const w = await codingWorld(DESKTOP);
+		try {
+			const { browser } = w.page;
+			await w.page.open(w.at([w.pi]));
+			const line = `[data-coding-row='${w.p3}']`;
+			await browser.wait(shows(line));
+			await browser.evaluate(
+				`document.querySelector(${JSON.stringify(line)}).closest("[data-coding-item]").querySelector("[data-coding-more]").click()`,
+			);
+			await browser.wait(shows("[data-coding-menu] [data-coding-action='p4.coding.rename']"));
+			await browser.click("[data-coding-menu] [data-coding-action='p4.coding.rename']");
+			await browser.wait(shows("[data-coding-name]"));
+			await browser.evaluate(
+				`(() => { const input = document.querySelector("[data-coding-name]"); input.focus(); input.select(); })()`,
+			);
+			await browser.call("Input.insertText", { text: "p3 renamed" });
+			await browser.click("[data-coding-save]");
+			await browser.wait(`document.querySelector(${JSON.stringify(line)})?.textContent.includes("p3 renamed")`);
+			await browser.wait(none("[data-coding-rename]"));
+			// A right click opens the same menu.
+			await browser.evaluate(`(() => {
+				const node = document.querySelector(${JSON.stringify(line)});
+				const { x, y } = node.getBoundingClientRect();
+				node.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: x + 4, clientY: y + 4, button: 2 }));
+			})()`);
+			await browser.wait(shows("[data-coding-context-menu] [data-coding-action='p4.coding.archive']"));
+			await browser.click("[data-coding-context-menu] [data-coding-action='p4.coding.archive']");
+			await browser.wait(none(line));
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("opens as a sheet on a long press, Back closing it first (phone)", async () => {
+		const w = await codingWorld(PHONE);
+		try {
+			const { browser } = w.page;
+			await w.page.open(w.at([w.pi]));
+			const line = `[data-coding-row='${w.loose}']`;
+			await browser.wait(shows(line));
+			const before = await browser.evaluate<string>("location.href");
+			const { x, y } = await browser.evaluate<{ x: number; y: number }>(`(() => {
+				const { x, y, width, height } = document.querySelector(${JSON.stringify(line)}).getBoundingClientRect();
+				return { x: x + width / 2, y: y + height / 2 };
+			})()`);
+			await browser.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+			await browser.wait(shows("[data-coding-menu-sheet] [data-coding-action='p4.coding.open']"));
+			await browser.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+			assert.equal(await browser.evaluate("location.href"), before);
+			await browser.back();
+			await browser.wait(none("[data-coding-menu-sheet]"));
+			assert.equal(await browser.evaluate("location.href"), before);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+});
+
+describe("a place opening with another app in the rail (D911)", { skip: BROWSER_SKIP }, () => {
+	it("draws its icon, and its row and a session below it leave the coding app in one push; Back returns (desktop)", async () => {
+		const w = await codingWorld(DESKTOP, "light", "owner", ["test/plugins/test-app"]);
+		try {
+			const { browser } = w.page;
+			const board = "p4-test-app.global";
+			const below = await w.store((store, ctx) =>
+				store.makeWorkspace(
+					{ kind: SessionWorkspace.name, workspace: w.p3, name: "On the board", input: {}, by: BY },
+					ctx,
+				),
+			);
+			await w.store((store, ctx) =>
+				store.setOpensWith({ workspace: w.p3, opensWith: { kind: "app", app: board as never } }, ctx),
+			);
+			const start = w.at([w.pi]);
+			await w.page.open(start);
+			await browser.wait(shows(`[data-coding-item='${w.p3}'] [data-coding-opens-in]`));
+			assert.equal(
+				await browser.evaluate(
+					`document.querySelector("[data-coding-item='${w.p3}'] [data-coding-opens-in]").getAttribute("aria-label")`,
+				),
+				"Opens in Global",
+			);
+			await browser.evaluate(
+				`void (window.navs = [], navigation.addEventListener("navigate", (e) => window.navs.push(e.navigationType)))`,
+			);
+			await browser.click(`[data-coding-row='${w.p3}']`);
+			await browser.wait(`${HERE} === ${JSON.stringify(pathTo([w.pi, w.p3], `?app=${board}`))}`);
+			await browser.wait(shows(`[data-app="${board}"]`));
+			assert.deepEqual(await browser.evaluate("window.navs"), ["push"]);
+			await browser.back();
+			await browser.wait(`${HERE} === ${JSON.stringify(start)}`);
+			// A session below it opens in that app too, its row with no icon of its own.
+			await browser.click(`[data-coding-fold='${w.p3}']`);
+			await browser.wait(shows(`[data-coding-row='${below}']`));
+			assert.equal(
+				await browser.evaluate(
+					`document.querySelector("[data-coding-item='${below}'] [data-coding-opens-in]") === null`,
+				),
+				true,
+			);
+			await browser.click(`[data-coding-row='${below}']`);
+			await browser.wait(`${HERE} === ${JSON.stringify(pathTo([w.pi, w.p3, below], `?app=${board}`))}`);
+			await browser.back();
+			await browser.wait(`${HERE} === ${JSON.stringify(start)}`);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+});
+
+describe("the rail with the tree hidden", { skip: BROWSER_SKIP }, () => {
+	for (const viewport of [DESKTOP, PHONE]) {
+		const form = viewport.phone ? "phone" : "desktop";
+		it(`gives the rail to a plugin's section: its rows open and have menus; the gear's sheet opens, Back closes it (${form})`, async () => {
+			const w = await codingWorld(viewport, "light", "owner", ["test/plugins/coding-pins"]);
+			try {
+				const { browser } = w.page;
+				const start = w.at([w.pi, w.p3]);
+				await w.page.open(start);
+				const rail = viewport.phone ? "[data-coding-drawer]" : "[data-coding-sidebar]";
+				// The section's Hold is the frame's: it holds with the drawer never opened.
+				await browser.wait("window.pinnedHeld !== undefined");
+				if (viewport.phone) {
+					await browser.wait(shows("[data-coding-rail-open]"));
+					await browser.click("[data-coding-rail-open]");
+				}
+				await browser.wait(shows(`${rail} [data-coding-tree-switch]`));
+				await browser.click(`${rail} [data-coding-tree-switch]`);
+				await browser.wait(none(`${rail} [data-coding-places]`));
+				await browser.wait(shows(`${rail} [data-test-pinned] [data-coding-row='${w.loose}']`));
+				await browser.click(`${rail} [data-test-pinned] [data-coding-row='${w.loose}']`);
+				await browser.wait(shows(`[data-coding-session='${w.loose}']`));
+				// The plugin's row has the row menu.
+				if (viewport.phone) {
+					await browser.wait(shows("[data-coding-rail-open]"));
+					await browser.click("[data-coding-rail-open]");
+				}
+				await browser.wait(shows(`${rail} [data-test-pinned] [data-coding-more]`));
+				await browser.click(`${rail} [data-test-pinned] [data-coding-more]`);
+				// Its Open opens the session again (on a phone, with the menu's sheet open: the page takes its entry).
+				await browser.wait(shows("[data-coding-action='p4.coding.open']"));
+				await browser.click("[data-coding-action='p4.coding.open']");
+				await browser.wait(none("[data-coding-action='p4.coding.open']"));
+				if (viewport.phone) await browser.wait(none("[data-coding-drawer]"));
+				await browser.wait(shows(`[data-coding-session='${w.loose}']`));
+				// The main area's gear opens the settings sheet; Back closes it.
+				await browser.wait(shows("[data-coding-settings-gear]"));
+				const at = await browser.evaluate<string>(HERE);
+				await browser.click("[data-coding-settings-gear]");
+				await browser.wait(shows(`[data-coding-settings='${w.loose}']`));
+				await browser.back();
+				await browser.wait(none("[data-coding-settings]"));
+				assert.equal(await browser.evaluate(HERE), at);
+				assert.deepEqual(browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
+});

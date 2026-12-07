@@ -1,7 +1,8 @@
-/* The coding app (coding-app.tsx, app-frame.tsx, the screens, the session frame and its side pane): the rail beside
- * the main area on a desktop, the main area alone on a phone (the rail behind ☰, or the main area itself at the app's
- * start). The app fills the page's main area below the bar, so a session's transcript scrolls inside it. Elanor's
- * tokens only. */
+/* The coding app's frame and screens (coding-app.tsx, app-frame.tsx, the start, the session frame and its side pane):
+ * the rail beside the main area on a desktop, the main area alone on a phone (the rail behind ☰, or the main area
+ * itself at the app's start). The app fills the page's main area below the bar, so a session's transcript scrolls
+ * inside it. The rail's and the settings sheet's own looks are rail.module.css and settings.module.css. Elanor's tokens
+ * only. */
 
 .app {
 	display: flex;
@@ -72,58 +73,6 @@
 	flex: 1;
 	min-block-size: 0;
 	overflow: auto;
-}
-
-.unread {
-	flex: 1;
-	min-inline-size: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-weight: var(--semantic-font-weight-ui-emphasis);
-}
-
-.inert {
-	display: flex;
-	align-items: center;
-	min-block-size: var(--semantic-dimension-size-large);
-	padding-inline: var(--semantic-dimension-space-padding-medium);
-	color: var(--semantic-color-text-secondary);
-}
-
-.rail {
-	display: flex;
-	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-small);
-}
-
-.railActions {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--semantic-dimension-space-gap-x-small);
-}
-
-.levelRow {
-	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
-}
-
-.levelRow > a {
-	flex: 1;
-	min-inline-size: 0;
-}
-
-.nested {
-	padding-inline-start: var(--semantic-dimension-space-padding-medium);
-}
-
-/* An Active row's button: the row's width, its text at the start, as the levels' links (a stand-in: Elanor's side
- * navigation has links only). */
-.rowButton {
-	flex: 1;
-	min-inline-size: 0;
-	justify-content: flex-start;
 }
 
 /* A session's frame below its header: the conversation, and on a desktop the side pane right of it. */

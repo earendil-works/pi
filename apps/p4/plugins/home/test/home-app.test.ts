@@ -1,13 +1,12 @@
 // The home app (`home-app.tsx`, `first-login.tsx`, `about-radius.tsx`) in a browser, on a fresh Pi with every built-in
 // plugin and the test model provider's kind: `/` draws it (the install's default, written in place as
-// `?app=p4.home.app`) with the Coding tile from the fresh Pi's Coding and, for the owner, the
-// first-login card, gone live once a model provider reaches Pi and back once the last goes, reading Pi's providers list
-// and never a provider's models; the Coding tile opens the coding app and Back returns home; Sign in opens the add
+// `?app=p4.home.app`) with the Coding tile (a global app's, opening it at home with its rail at Pi) and, for the owner,
+// the first-login card, gone live once a model provider reaches Pi and back once the last goes, reading Pi's providers
+// list and never a provider's models; the Coding tile opens the coding app and Back returns home; Sign in opens the add
 // dialog over the model provider kinds at Pi; Super Admin is a tile and stays in the switcher's Apps, which list no
 // second Home (the app home resolves to); a member present in Pi gets the tiles and a line that the owner signs in, and
 // no owner's action (Sign in, "Use as home for everyone"). Desktop and phone. Skipped without `P4_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
-
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -23,7 +22,7 @@ import {
 	testModelProvider,
 	type Viewport,
 } from "@earendil-works/p4/v1/testing";
-import { starterCoding } from "../../coding/test/starter-coding.ts";
+import { starterOpensWith } from "../../coding/test/starter-coding.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { BY } from "../../things/test/kind-server.ts";
 import { recordFrames, sentHolds } from "../../things/test/page-world.ts";
@@ -31,13 +30,12 @@ import { recordFrames, sentHolds } from "../../things/test/page-world.ts";
 /** The page's person. */
 type Person = Extract<P4Principal, { kind: "person" }>;
 
-/** A fresh Pi's page signed in as its owner, or as Leo, a member present in Pi; with Pi's and its Coding's ids. */
+/** A fresh Pi's page (opening with the coding app) signed in as its owner, or as Leo, a member present in Pi; Pi's id. */
 async function freshPi(
 	viewport: Viewport,
 	who: "owner" | "member",
-): Promise<{ readonly page: OpenedPage; readonly pi: WorkspaceId; readonly coding: WorkspaceId }> {
+): Promise<{ readonly page: OpenedPage; readonly pi: WorkspaceId }> {
 	let pi = PI_WORKSPACE;
-	let coding = PI_WORKSPACE;
 	const page = await openPage(
 		{
 			plugins: [TEST_MODEL_PROVIDER],
@@ -46,7 +44,7 @@ async function freshPi(
 				server.host.root(async (rctx) => {
 					const store = await rctx.get(ThingsStore, {});
 					pi = (await store.workspaces.children.page({ parent: PI_WORKSPACE }, 1, ctx)).items[0]!.workspace;
-					coding = await starterCoding(store, pi, ctx);
+					await starterOpensWith(store, pi, ctx);
 					if (who === "owner")
 						return { kind: "person", person: (await store.machineOwner({}, ctx)).person, name: "Anna" } as const;
 					const leo = await store.createPerson({ name: "Leo", madeBy: BY }, ctx);
@@ -59,13 +57,11 @@ async function freshPi(
 		},
 		context,
 	);
-	return { page, pi, coding };
+	return { page, pi };
 }
 
-/** The selector of the tile of the coding app at `coding`. */
-function codingTile(coding: WorkspaceId): string {
-	return `[data-app-tile="p4.coding.app"][data-app-tile-root="${coding}"]`;
-}
+/** The selector of the coding app's tile: a global app's, opening it at home (its rail at Pi). */
+const CODING_TILE = `[data-app-tile="p4.coding.app"]:not([data-app-tile-root])`;
 
 /** Whether `selector` matches, as a page script. */
 function present(selector: string): string {
@@ -77,11 +73,11 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 		const form = viewport.phone ? "phone" : "desktop";
 
 		it(`shows the owner the Coding tile and the sign-in card, gone once a provider is in Pi (${form})`, async () => {
-			const { page, pi, coding } = await freshPi(viewport, "owner");
+			const { page, pi } = await freshPi(viewport, "owner");
 			try {
 				const { browser } = page;
 				await page.open("/");
-				await browser.wait(present(codingTile(coding)));
+				await browser.wait(present(CODING_TILE));
 				assert.equal(await browser.evaluate("location.pathname + location.search"), "/?app=p4.home.app");
 				// Home has no tile of its own; Super Admin, the other built-in global app, has one, opening it at home.
 				assert.equal(await browser.evaluate(present(`[data-app-tile="p4.home.app"]`)), false);
@@ -94,13 +90,17 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				await browser.screenshot(join(SHOTS, `home-owner-${form}.png`));
 				await testModelProvider(page.server, { workspace: pi, by: page.as as Person }, context);
 				await browser.wait(`!${present("[data-home-first-login]")}`);
-				// The tile opens the coding app at its Coding.
-				await browser.click(codingTile(coding));
-				await browser.wait(present(`[data-coding-rail='${coding}']`));
+				// The tile opens the coding app at home, its rail rooted at Pi.
+				assert.equal(
+					await browser.evaluate(`document.querySelector('${CODING_TILE}')?.getAttribute("href")`),
+					"/?app=p4.coding.app",
+				);
+				await browser.click(CODING_TILE);
+				await browser.wait(present(`[data-coding-rail='${pi}']`));
 				assert.equal(await browser.evaluate("location.search"), "?app=p4.coding.app");
 				// The tile was a push: Back is home again.
 				await browser.back();
-				await browser.wait(`${present(codingTile(coding))} && location.search === "?app=p4.home.app"`);
+				await browser.wait(`${present(CODING_TILE)} && location.search === "?app=p4.home.app"`);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
 			} finally {
@@ -158,11 +158,11 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 
 		// Opus, round 1, S3: Home and "Apps › Home" were the same screen; at home the switcher leaves home's app out.
 		it(`lists no second Home in the switcher: its Apps leave out the app home resolves to (${form})`, async () => {
-			const { page, coding } = await freshPi(viewport, "owner");
+			const { page } = await freshPi(viewport, "owner");
 			try {
 				const { browser } = page;
 				await page.open("/");
-				await browser.wait(present(codingTile(coding)));
+				await browser.wait(present(CODING_TILE));
 				await browser.click(viewport.phone ? "[data-place]" : "[data-switcher]");
 				await browser.wait(present(`[data-switcher-app="p4.coding.app"]`));
 				assert.equal(await browser.evaluate(present(`[data-switcher-app="p4.home.app"]`)), false);
@@ -176,11 +176,11 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 		});
 
 		it(`gives a member the tiles and the owner's line, no owner's action (${form})`, async () => {
-			const { page, coding } = await freshPi(viewport, "member");
+			const { page } = await freshPi(viewport, "member");
 			try {
 				const { browser } = page;
 				await page.open("/");
-				await browser.wait(present(codingTile(coding)));
+				await browser.wait(present(CODING_TILE));
 				await browser.wait(present(`[data-home-first-login="member"]`));
 				assert.equal(await browser.evaluate(present("[data-home-sign-in]")), false);
 				await browser.screenshot(join(SHOTS, `home-member-${form}.png`));

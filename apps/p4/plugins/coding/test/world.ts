@@ -1,7 +1,7 @@
 // The coding app's page tests' world: a test server with the built-in plugins (the coding plugin among them) and the
 // test model provider, a page signed in as the machine's owner (Anna), a guest of Deploy fix (Kim) or a member of p3
-// (Leo), and Pi > Coding (the one a fresh Pi comes with) > p3 (folder /home/anna/p3) with the session Deploy fix, plus
-// a session right in Coding; the ids and the paths the cases open.
+// (Leo), and Pi (opening with the coding app, as the coding plugin's starter pass sets it) > p3 (folder /home/anna/p3)
+// with the session Deploy fix, plus a session right in Pi; the ids and the paths the cases open.
 
 import {
 	type Context,
@@ -19,7 +19,7 @@ import { ThingsStore } from "../../things/contract.server.ts";
 import { NO_PARENT } from "../../things/tables.ts";
 import { pathTo } from "../../things/test/test-app-page.ts";
 import { Project } from "../contract.ts";
-import { starterCoding } from "./starter-coding.ts";
+import { starterOpensWith } from "./starter-coding.ts";
 
 /** Not made yet: the world's ids before its rows are made (a session's id passes as a workspace's too). */
 const NOT_MADE = ids.session("");
@@ -31,7 +31,6 @@ export const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 export type CodingWorld = {
 	readonly page: OpenedPage;
 	readonly pi: WorkspaceId;
-	readonly coding: WorkspaceId;
 	readonly p3: WorkspaceId;
 	readonly deployFix: SessionId;
 	readonly loose: SessionId;
@@ -52,9 +51,8 @@ export async function codingWorld(
 	role: "owner" | "guest" | "member" = "owner",
 	plugins: readonly string[] = [],
 ): Promise<CodingWorld> {
-	const made: { pi: WorkspaceId; coding: WorkspaceId; p3: WorkspaceId; deployFix: SessionId; loose: SessionId } = {
+	const made: { pi: WorkspaceId; p3: WorkspaceId; deployFix: SessionId; loose: SessionId } = {
 		pi: NOT_MADE,
-		coding: NOT_MADE,
 		p3: NOT_MADE,
 		deployFix: NOT_MADE,
 		loose: NOT_MADE,
@@ -70,10 +68,10 @@ export async function codingWorld(
 					made.pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
 					const make = (kind: KindName, workspace: WorkspaceId, name: string, input: object) =>
 						store.makeWorkspace({ kind, workspace, name, input, by: BY }, ctx);
-					made.coding = await starterCoding(store, made.pi, ctx);
-					made.p3 = await make(Project.name, made.coding, "p3", { folder: "/home/anna/p3" });
+					await starterOpensWith(store, made.pi, ctx);
+					made.p3 = await make(Project.name, made.pi, "p3", { folder: "/home/anna/p3" });
 					made.deployFix = sessionOf(await make(SessionWorkspace.name, made.p3, "Deploy fix", {}));
-					made.loose = sessionOf(await make(SessionWorkspace.name, made.coding, "Loose ends", {}));
+					made.loose = sessionOf(await make(SessionWorkspace.name, made.pi, "Loose ends", {}));
 					const owner = (await store.machineOwner({}, ctx)).person;
 					if (role === "owner") return { kind: "person", person: owner, name: "Anna" } as const;
 					const invited =

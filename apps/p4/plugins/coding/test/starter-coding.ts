@@ -1,30 +1,27 @@
-// The Coding a fresh Pi comes with (`starter.ts`), as the tests find it: the one Coding right below Pi, once the
-// coding plugin's starter pass made it (its own start, asynchronous to the test's).
+// Pi opening with the coding app (`starter.ts`), as the tests wait for it: the coding plugin's starter pass sets Pi's
+// Opens with at its own start, asynchronous to the test's.
 
-import type { Context, Reference, WorkspaceId } from "@earendil-works/p4/v1";
+import type { Context, OpensWith, Reference, WorkspaceId } from "@earendil-works/p4/v1";
 import { eventually } from "../../../test/until.ts";
 import type { ThingsStore } from "../../things/contract.server.ts";
-import { Coding } from "../contract.ts";
 
-/** The Codings right below `pi`, as the store has them (live and archived). */
-export async function codingsIn(
+/** Pi's Opens with, as the store has it. */
+export async function opensWithOf(
 	store: Reference<typeof ThingsStore>,
 	pi: WorkspaceId,
 	context: Context,
-): Promise<readonly WorkspaceId[]> {
-	const { items } = await store.workspaces.children.page({ parent: pi }, 100, context);
-	return items.filter((row) => row.kind === Coding.name).map((row) => row.workspace);
+): Promise<OpensWith | undefined> {
+	return (await store.workspaces.one.page({ workspace: pi }, 1, context)).items[0]?.opensWith;
 }
 
-/** The Coding the starter pass made in `pi`, once it is there. */
-export async function starterCoding(
+/** Waits until the starter pass made `pi` open with the coding app. */
+export async function starterOpensWith(
 	store: Reference<typeof ThingsStore>,
 	pi: WorkspaceId,
 	context: Context,
-): Promise<WorkspaceId> {
-	const [coding] = await eventually(
-		() => codingsIn(store, pi, context),
-		(codings) => codings.length > 0,
+): Promise<void> {
+	await eventually(
+		() => opensWithOf(store, pi, context),
+		(opensWith) => opensWith?.kind === "app" && opensWith.app === "p4.coding.app",
 	);
-	return coding!;
 }

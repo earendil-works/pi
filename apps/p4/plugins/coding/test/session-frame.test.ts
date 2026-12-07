@@ -57,7 +57,7 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 		const w = await codingWorld(DESKTOP, "light", "owner", PARTS);
 		try {
 			const { browser } = w.page;
-			await w.page.open(w.at([w.pi, w.coding, w.p3, w.deployFix]));
+			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
 			await browser.wait(`document.querySelector("[data-test-transcript='${w.deployFix}']") !== null`);
 			// The gear, then every plugin's items in plugin order.
 			const items = `document.querySelectorAll("[data-coding-session-header] :is([data-coding-settings-gear], [data-test-header])")`;
@@ -116,9 +116,9 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 					ctx,
 				);
 			}, context);
-			await w.page.open(w.at([w.pi, w.coding, w.p3, w.deployFix]));
+			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
 			await browser.wait(
-				`document.querySelector("[data-coding-session-row='${w.deployFix}'] [data-session-mark='unread']") !== null`,
+				`document.querySelector("[data-coding-row='${w.deployFix}'] [data-session-mark='unread']") !== null`,
 			);
 			const shown = async (at: number) => {
 				await browser.evaluate(`document.querySelector("[data-test-shown]").dataset.at = "${at}"`);
@@ -143,7 +143,7 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 		const w = await codingWorld(DESKTOP, "light", "owner", ["test/plugins/coding-transcript-mount"]);
 		try {
 			const { browser } = w.page;
-			await w.page.open(w.at([w.pi, w.coding, w.p3, w.deployFix]));
+			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
 			await browser.wait(`document.querySelector("[data-test-mount-transcript]") !== null`);
 			await readMarkIs(w, 4000);
 			assert.deepEqual(browser.errors, []);
@@ -163,7 +163,7 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 			);
 		try {
 			const { browser } = w.page;
-			await w.page.open(w.at([w.pi, w.coding, w.p3, w.deployFix]));
+			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
 			await browser.wait(
 				`document.querySelector("[data-coding-session='${w.deployFix}'] [data-composer]") !== null`,
 			);
@@ -186,7 +186,7 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 		const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
 		try {
 			const { browser } = w.page;
-			await w.page.open(w.at([w.pi, w.coding, w.p3, w.deployFix]));
+			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
 			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
 			await w.page.server.host.root(
 				async (ctx) =>
@@ -209,7 +209,7 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 		const w = await codingWorld(DESKTOP, "light", "guest", [ANSWER]);
 		try {
 			const { browser } = w.page;
-			await w.page.open(w.at([w.pi, w.coding, w.p3, w.deployFix]));
+			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
 			await browser.wait(`document.querySelector("[data-coding-session-header]") !== null`);
 			await w.page.server.host.root(
 				async (ctx) =>
@@ -238,7 +238,7 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 			const w = await codingWorld(DESKTOP, "light", role, [ANSWER, COMPOSER]);
 			try {
 				const { browser } = w.page;
-				await w.page.open(w.at([w.pi, w.coding, w.p3, w.deployFix]));
+				await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
 				await w.page.server.host.root(
 					async (ctx) =>
 						(await ctx.get(TranscriptAnswer, { session: w.deployFix })).answer(

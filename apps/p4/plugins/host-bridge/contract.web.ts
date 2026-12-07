@@ -5,6 +5,7 @@
 // Ctrl or middle click opens; the page's own route still goes to `followLink`, which a plain pick follows in place.
 
 import { useRegistry } from "@earendil-works/p4/v1/web";
+import { useCallback } from "react";
 import { hostBridgePlugin } from "./plugin.ts";
 
 /** The link base the page's host gave, checked (`links.ts`), without a trailing `/`; `null` while none is given. */
@@ -16,5 +17,6 @@ export const LinkBase = hostBridgePlugin.registry<string | null, string | null>(
  */
 export function useLinkHref(): (path: string) => string {
 	const base = useRegistry(LinkBase) ?? null;
-	return (path) => (base === null ? path : path === "/" ? base : `${base}${path}`);
+	// One function while the base stays: lists memoize their rows on it.
+	return useCallback((path: string) => (base === null ? path : path === "/" ? base : `${base}${path}`), [base]);
 }

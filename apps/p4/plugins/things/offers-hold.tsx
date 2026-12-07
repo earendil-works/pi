@@ -2,19 +2,11 @@
 // with its plugin, interface and title as its plugin registered them on the page), narrowed to a kind or an
 // interface, and for an `override` kind the thing it would override (`overrideStateOf` over the place's things list:
 // the list is held only while `makes` holds an override kind, so a place without one pays nothing more). Shared by the
-// add sheet and `NewButton`'s menu; a kind's title and icon as the page names them.
+// add sheet and `NewButton`'s menu; a kind's title as the page names it (its icon: `names.ts`).
 
 import { type KindName, ThingsList, type WorkspaceId } from "@earendil-works/p4/v1";
-import {
-	DescriptionIcon,
-	type ListKind,
-	useHeld,
-	useMessageText,
-	useRegistry,
-	useWatch,
-	useWorkspace,
-} from "@earendil-works/p4/v1/web";
-import type { ComponentType, ReactNode } from "react";
+import { type ListKind, useHeld, useMessageText, useRegistry, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
+import type { ReactNode } from "react";
 import { type Above, type Offer, offersFrom } from "./add-offers.ts";
 import { NO_KIND } from "./contract.ts";
 import { ThingKindsView } from "./kinds-view.ts";
@@ -83,11 +75,4 @@ export function useKindTitle(): (kind: KindName) => string {
 		const title = things?.get(kind)?.value.title ?? workspaces?.get(kind)?.value.title;
 		return title === undefined ? kind : text(title);
 	};
-}
-
-/** A kind's icon (a thing kind's or a workspace kind's), a page's default while none is registered. */
-export function useKindIcon(): (kind: KindName) => ComponentType {
-	const things = useRegistry(ThingPages);
-	const workspaces = useRegistry(WorkspacePages);
-	return (kind) => things?.get(kind)?.value.Icon ?? workspaces?.get(kind)?.value.Icon ?? DescriptionIcon;
 }

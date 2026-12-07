@@ -31,13 +31,12 @@ import { BY, refused } from "../../things/test/kind-server.ts";
 import toolsServer from "../../tools/server.ts";
 import { Project } from "../contract.ts";
 import codingServer from "../server.ts";
-import { starterCoding } from "./starter-coding.ts";
 
 /** The coding plugin's server facet beside the sessions plugin's. */
 const CODING = { name: "p4.coding", facet: codingServer };
-/** The tools plugin: Coding's fixed coding tools are its kind. */
+/** The tools plugin: Pi's seeded coding tools are its kind. */
 const TOOLS = { name: "p4.tools", facet: toolsServer };
-/** The prompt plugin: Coding's Base instructions and a project's Project rules are its kind. */
+/** The prompt plugin: a project's Project rules are its kind. */
 const PROMPT = { name: "p4.prompt", facet: promptServer };
 
 let s: SessionsServer;
@@ -92,17 +91,16 @@ async function locationOf(session: SessionId) {
 
 describe("the project kind", () => {
 	it("is made anywhere workspaces are (no place of its own: the making spec's row 11)", async () => {
-		const coding = await starterCoding(s.n.things, s.n.pi, context);
-		await make(Project.name, coding, "p3", { folder: "/p3" });
-		await make(Project.name, s.n.pi, "Stray", { folder: "/stray" });
+		const plain = await make(ids.kind("p4.things.plain"), s.n.pi, "Family", {});
+		await make(Project.name, s.n.pi, "p3", { folder: "/p3" });
+		await make(Project.name, plain, "Stray", { folder: "/stray" });
 	});
 
 	it("comes with one fixed Defaults: its folder, this device, the model; the rest from the nearest defaults", async () => {
 		const ann = await s.n.person("Ann");
 		const provider = await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context);
 		const model = { provider, model: ids.model("faux-1"), thinking: "medium" } as const;
-		const coding = await starterCoding(s.n.things, s.n.pi, context);
-		const p3 = await make(Project.name, coding, "p3", { folder: "/home/anna/p3-things", model });
+		const p3 = await make(Project.name, s.n.pi, "p3", { folder: "/home/anna/p3-things", model });
 		const { row, values } = await defaultsOf(p3);
 		assert.deepEqual([row?.kind, row?.name, row?.fixed], ["p4.sessions.defaults", "Defaults", 1]);
 		assert.deepEqual(values, {
@@ -125,13 +123,12 @@ describe("the project kind", () => {
 			opensWith: ids.view("p4.transcript.session"),
 		};
 		await store.set({ sessionDefaults: ids.thing(pi, SessionDefaultsKind), defaults: above }, context);
-		const plain = await defaultsOf(await make(Project.name, coding, "plain", { folder: "/plain" }));
+		const plain = await defaultsOf(await make(Project.name, s.n.pi, "plain", { folder: "/plain" }));
 		assert.deepEqual(plain.values, { ...above, location: { machine: await device(), folder: "/plain" } });
 	});
 
 	it("starts its sessions in its folder, and in the new one after its Edit holder changed it", async () => {
-		const coding = await starterCoding(s.n.things, s.n.pi, context);
-		const p3 = await make(Project.name, coding, "p3", { folder: "/p3" });
+		const p3 = await make(Project.name, s.n.pi, "p3", { folder: "/p3" });
 		const machine = await device();
 		assert.deepEqual(await locationOf(sessionOf(await make(SessionWorkspace.name, p3, "First", {}))), {
 			machine,
@@ -157,35 +154,32 @@ describe("the project kind", () => {
 	});
 
 	it("a private project is one commit (the making table's row 26): made Private; left out, shared", async () => {
-		const coding = await starterCoding(s.n.things, s.n.pi, context);
-		const secret = await make(Project.name, coding, "secret", { folder: "/secret", private: true });
-		const open = await make(Project.name, coding, "open", { folder: "/open" });
+		const secret = await make(Project.name, s.n.pi, "secret", { folder: "/secret", private: true });
+		const open = await make(Project.name, s.n.pi, "open", { folder: "/open" });
 		const privateOf = async (workspace: WorkspaceId) =>
 			(await s.n.things.workspaces.one.page({ workspace }, 1, context)).items[0]?.private;
 		assert.deepEqual([await privateOf(secret), await privateOf(open)], [true, false]);
 	});
 
 	it("can't lose its Defaults", async () => {
-		const coding = await starterCoding(s.n.things, s.n.pi, context);
-		const p3 = await make(Project.name, coding, "p3", { folder: "/p3" });
+		const p3 = await make(Project.name, s.n.pi, "p3", { folder: "/p3" });
 		const { thing } = await defaultsOf(p3);
 		await refused(s.n.things.remove({ workspace: p3, thing }, context), "invalid");
 	});
 
 	it("refuses a maker who may not use the machine", async () => {
-		const coding = await starterCoding(s.n.things, s.n.pi, context);
 		const ann = await s.n.person("Ann");
 		const person = { kind: "person", person: ann.person } as const;
 		const machine = await device();
-		// Hidden in Coding: the machine isn't there for her (her None row on it would do it too).
-		await s.n.things.setSwitch({ workspace: coding, item: { kind: "thing", thing: machine }, shown: false }, context);
+		// Hidden in Team: the machine isn't there for her (her None row on it would do it too).
+		const team = await make(ids.kind("p4.things.plain"), s.n.pi, "Team", {});
+		await s.n.things.setSwitch({ workspace: team, item: { kind: "thing", thing: machine }, shown: false }, context);
 		// Refused at once by the machine rule (not only by the commit's requirement).
-		await refused(make(Project.name, coding, "p3", { folder: "/p3" }, person), "forbidden", "notHere");
+		await refused(make(Project.name, team, "p3", { folder: "/p3" }, person), "forbidden", "notHere");
 	});
 
 	it("a new project comes with empty Project rules, which the owner can delete", async () => {
-		const coding = await starterCoding(s.n.things, s.n.pi, context);
-		const p3 = await make(Project.name, coding, "p3", { folder: "/p3" });
+		const p3 = await make(Project.name, s.n.pi, "p3", { folder: "/p3" });
 		const rules = thingsOf(p3).filter((row) => row?.kind === InstructionsKind.name);
 		assert.deepEqual(
 			rules.map((row) => [row?.name, row?.fixed]),

@@ -63,7 +63,7 @@ describe("the rail's Active section", { skip: BROWSER_SKIP }, () => {
 					);
 				const row = (id: string) => `document.querySelector("[data-coding-active-row='${id}']")`;
 				await read(1);
-				await w.page.open(w.at([w.pi, w.coding]));
+				await w.page.open(w.at([w.pi]));
 				await browser.wait(`document.querySelector("[data-coding-rail]") !== null`);
 				assert.equal(await browser.evaluate(`document.querySelector("[data-coding-active]") === null`), true);
 				await publish(w.deployFix, facts("working", NO_TIME));
@@ -77,9 +77,7 @@ describe("the rail's Active section", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await browser.evaluate(`${row(w.loose)} !== null`), true);
 				// A row opens its session in the app.
 				await browser.click(`[data-coding-active-row='${w.loose}'] [data-coding-active-open]`);
-				await browser.wait(
-					`location.pathname + location.search === ${JSON.stringify(w.at([w.pi, w.coding, w.loose]))}`,
-				);
+				await browser.wait(`location.pathname + location.search === ${JSON.stringify(w.at([w.pi, w.loose]))}`);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
 			} finally {
@@ -103,7 +101,7 @@ describe("an Active pick and Back", { skip: BROWSER_SKIP }, () => {
 				);
 			}, context);
 			await recordFrames(w.page);
-			const start = w.at([w.pi, w.coding, w.p3]);
+			const start = w.at([w.pi, w.p3]);
 			await w.page.open(start);
 			await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
 			await browser.click("[data-coding-rail-open]");

@@ -1,6 +1,5 @@
-// The coding plugin's workspace kinds (target §8, §20): Coding, the workspace the coding app is anchored to (shared
-// logins, instructions, the coding tools), and a project below it with a start folder. Data only: no app is named
-// here (the page anchors the app to Coding, `web.tsx`), the hooks are `server.ts`'s and the looks `web.tsx`'s.
+// The coding plugin's workspace kind (target §8, §20): a project, with a start folder. Data only: no app is named here
+// (the coding app is a global app, `web.tsx`), the hooks are `server.ts`'s and the looks `web.tsx`'s.
 
 import {
 	bool,
@@ -43,10 +42,4 @@ export const Project = codingPlugin.workspace("project", {
 	make: { atLeast: editor },
 	input: ProjectInput,
 	views: [ProjectView],
-});
-
-/** Coding: projects and sessions below it, made right here as their kinds' `make` says. */
-export const Coding = codingPlugin.workspace("coding", {
-	leaf: false,
-	input: obj({}),
 });

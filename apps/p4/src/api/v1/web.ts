@@ -103,6 +103,43 @@ export {
 // page's one React DOM, which a web facet also imports as the host package `react-dom`.
 export { createPortal } from "react-dom";
 export { AppTiles, TopBarSlot, WorkspaceSwitcher } from "../../../plugins/chrome/contract.web.ts";
+export {
+	CodingRailActions,
+	type CodingRailRow,
+	CodingRailRows,
+	type CodingRailSection,
+	CodingRailSections,
+	CodingSettings,
+	type CodingSettingsSection,
+	type RailAction,
+	type RailRow,
+	RailRowView,
+	RailView,
+	type SectionKind,
+	type SettingsLevel,
+	SettingsSectionView,
+	SettingsSheet,
+} from "../../../plugins/coding/contract.web.ts";
+export { type RailFixture, railFixtures } from "../../../plugins/coding/fixtures/rail.ts";
+export { type SettingsFixture, settingsFixtures } from "../../../plugins/coding/fixtures/settings.ts";
+export {
+	type LevelModel,
+	type LevelThings,
+	type MenuItem,
+	type OpensInApp,
+	type RailDialog,
+	type RailInputs,
+	type RailModel,
+	type RowLook,
+	type RowMenu,
+	railModelOf,
+} from "../../../plugins/coding/rail-model.ts";
+export {
+	type SettingsInputs,
+	type SettingsModel,
+	type SettingsSectionModel,
+	settingsModelOf,
+} from "../../../plugins/coding/settings-model.ts";
 export { useMachines } from "../../../plugins/environments/contract.web.ts";
 export { LinkBase, useLinkHref } from "../../../plugins/host-bridge/contract.web.ts";
 export {
@@ -211,7 +248,11 @@ export {
 	moveOption,
 	type Names,
 	NewButton,
+	type OnePerPlaceState,
 	type OverriddenStart,
+	type OverrideState,
+	onePerPlaceStateOf,
+	overrideStateOf,
 	type PageContent,
 	type PagedHold,
 	type PageHoldEntry,
@@ -221,6 +262,7 @@ export {
 	PageView,
 	type PathRows,
 	PersonDetails,
+	PersonName,
 	type PersonViewProps,
 	PrivateChoice,
 	pageHold,
@@ -253,13 +295,16 @@ export {
 	useAgentsPicker,
 	useArchived,
 	useDescendants,
+	useDialog,
 	useDrawingApp,
 	useErrorText,
 	useGroup,
 	useHostedRoute,
 	useHostedView,
 	useInviteLinks,
+	useKindIcon,
 	useLocate,
+	useLongPress,
 	useMakeIn,
 	useManagedThings,
 	useMe,

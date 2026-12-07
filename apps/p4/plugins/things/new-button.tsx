@@ -23,7 +23,8 @@ import { type ComponentProps, useState } from "react";
 import type { Offer } from "./add-offers.ts";
 import { type AddStart, useRecommended } from "./add-thing.tsx";
 import type { Added } from "./contract.web.ts";
-import { OffersHold, offerLabel, useKindIcon } from "./offers-hold.tsx";
+import { useKindIcon } from "./names.ts";
+import { OffersHold, offerLabel } from "./offers-hold.tsx";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 

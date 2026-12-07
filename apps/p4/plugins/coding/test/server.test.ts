@@ -1,20 +1,20 @@
-// Coding on the server (ERNDL-1275 test 2, as far as it is built): a Coding (here the one a fresh Pi comes with) comes
-// with its fixed coding tools (its subagents come with ERNDL-1266), and holds projects and sessions right below.
+// The coding plugin on the server (target §8, §20): no Coding workspace kind (the coding app is global and Pi opens
+// with it); projects and sessions are made right in Pi, where Pi's seeded coding tools reach them from above.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, SessionWorkspace } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
 import promptServer from "../../prompt/server.ts";
 import { type SessionsServer, sessionsServer, WITH_MACHINES, WITH_MODELS } from "../../sessions/test/sessions.ts";
 import { BY } from "../../things/test/kind-server.ts";
 import toolsServer from "../../tools/server.ts";
 import { Project } from "../contract.ts";
 import codingServer from "../server.ts";
-import { starterCoding } from "./starter-coding.ts";
 
 /** The coding plugin's server facet beside the sessions plugin's. */
 const CODING = { name: "p4.coding", facet: codingServer };
-/** The tools plugin: Coding's fixed coding tools are its kind. */
+/** The tools plugin: Pi's seeded coding tools are its kind. */
 const TOOLS = { name: "p4.tools", facet: toolsServer };
 /** The prompt plugin: a project's Project rules are its kind. */
 const PROMPT = { name: "p4.prompt", facet: promptServer };
@@ -27,20 +27,29 @@ beforeEach(async () => {
 
 afterEach(() => s.close());
 
-describe("Coding", () => {
-	it("comes with its fixed coding tools only and holds projects and sessions right below", async () => {
-		const coding = await starterCoding(s.n.things, s.n.pi, context);
-		const kinds = s.n.world
-			.rows("places")
-			.filter((row) => row.workspace === coding)
-			.map((link) => s.n.world.rows("things").find((row) => row.thing === link.thing))
-			.map((row) => [row?.kind, row?.fixed]);
-		assert.deepEqual(kinds, [["p4.tools.coding", 1]]);
+describe("the coding plugin's server", () => {
+	it("serves no Coding kind; projects and sessions are made right in Pi, below Pi's coding tools", async () => {
+		const refused = await s.n.things
+			.makeWorkspace(
+				{ kind: ids.kind("p4.coding.coding"), workspace: s.n.pi, name: "Coding", input: {}, by: BY },
+				context,
+			)
+			.then(
+				() => "made",
+				(failure: unknown) => String(failure),
+			);
+		assert.notEqual(refused, "made");
 		for (const kind of [Project.name, SessionWorkspace.name]) {
 			const input = kind === Project.name ? { folder: "/p" } : {};
-			await s.n.things.makeWorkspace({ kind, workspace: coding, name: kind, input, by: BY }, context);
+			await s.n.things.makeWorkspace({ kind, workspace: s.n.pi, name: kind, input, by: BY }, context);
 		}
-		const below = s.n.world.rows("workspaces").filter((row) => row.parent === coding);
+		const below = s.n.world.rows("workspaces").filter((row) => row.parent === s.n.pi);
 		assert.deepEqual(below.map((row) => row.kind).sort(), [SessionWorkspace.name, Project.name].sort());
+		// Pi's seeded coding tools live in Pi, so every session below gets them from above.
+		const tools = s.n.world
+			.rows("places")
+			.filter((row) => row.workspace === s.n.pi)
+			.map((place) => s.n.world.rows("things").find((row) => row.thing === place.thing)?.kind);
+		assert.ok(tools.includes("p4.tools.coding"));
 	});
 });

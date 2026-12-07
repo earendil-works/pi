@@ -70,11 +70,6 @@ export const Project = codingPlugin.workspace("project", {
 	input: obj({ folder: str(), machine: opt(str()) }),
 	showsThings: true,
 });
-export const Coding = codingPlugin.workspace("coding", {
-	leaf: false,
-	make: { atLeast: "editor", for: "people" },
-	input: obj({}),
-});
 export async function start(ws: Reference<typeof Workspace>, ctx: Context) {
 	const make = withTicks(ws, "make");
 	// `present` gives `makes`: an inert holder has none.
@@ -85,7 +80,7 @@ export async function start(ws: Reference<typeof Workspace>, ctx: Context) {
 
 it("declares the docs' kinds, interfaces and workspace kinds as written", () => {
 	assert.deepEqual(
-		[ThisDevice.name, OpenAI.name, Project.name, Coding.name, typeof start],
-		["p4.environments.this-device", "p4.providers.openai", "p4.coding.project", "p4.coding.coding", "function"],
+		[ThisDevice.name, OpenAI.name, Project.name, typeof start],
+		["p4.environments.this-device", "p4.providers.openai", "p4.coding.project", "function"],
 	);
 });

@@ -33,12 +33,12 @@ beforeEach(async () => {
 
 afterEach(() => t.close(context));
 
-/** A Coding workspace in Pi, made as the server. */
+/** A plain workspace in Pi, made as the server. */
 function workspaceInPi(name: string): Promise<WorkspaceId> {
 	return t.host.root(async (ctx) => {
 		const things = await ctx.get(Things, {});
 		const args = {
-			kind: ids.kind("p4.coding.coding"),
+			kind: ids.kind("p4.things.plain"),
 			workspace: pi,
 			name,
 			input: {},

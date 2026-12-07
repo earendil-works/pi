@@ -44,5 +44,7 @@ export const messages = sessionsPlugin.messages({
 		choiceDefaults: "Session defaults",
 		followFolder: (machine: string, folder: string) => `Work in the new place's folder (${machine}:${folder})`,
 		mayNotConfigure: "You may not configure this session's agents.",
+		modelAndFolder: "Model and folder",
+		modelAndFolderLine: "What new sessions here start with. Sessions already running keep theirs.",
 	},
 });

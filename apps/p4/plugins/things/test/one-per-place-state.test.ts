@@ -1,5 +1,6 @@
-// A one-per-place kind at a place (`one-per-place-state.ts`): the one here, the ones from above (shown and hidden,
-// nearest last), Add one here only with none here and the kind in `makes`; other kinds' rows left out.
+// A one-per-place kind at a place (`one-per-place-state.ts`): the one here, the ones from above shown here in path order
+// and the hidden ones apart, Add one here only with none here and the kind in `makes`, Remove only on one here that
+// isn't fixed and with Move, Hide and Show with Hide; other kinds' rows left out.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -29,18 +30,43 @@ function row(thing: string, from: string | null, hidden = false, kind: KindName 
 	};
 }
 
+/** Neither Move nor Hide. */
+const NONE = { move: false, hide: false };
+
+/** Move and Hide. */
+const BOTH = { move: true, hide: true };
+
 describe("a one-per-place kind at a place", () => {
 	const pi = row("r-pi", "pi");
+	const team = row("r-team", "team");
 	const project = row("r-p", "p", true);
 	const here = row("r-here", null);
 
-	it("none here: Add one here with the kind in makes; the ones above listed, hidden ones too", () => {
-		const state = onePerPlaceStateOf([pi, row("n", "pi", false, NOTES), project], RULES, [RULES]);
-		assert.deepEqual(state, { here: undefined, above: [pi, project], add: true });
-		assert.equal(onePerPlaceStateOf([pi], RULES, []).add, false);
+	it("none anywhere: Add one here with the kind in makes, else nothing", () => {
+		assert.deepEqual(onePerPlaceStateOf([row("n", "pi", false, NOTES)], RULES, [RULES], NONE), {
+			here: undefined,
+			above: [],
+			hiddenAbove: [],
+			add: true,
+			remove: false,
+			hide: false,
+		});
+		assert.equal(onePerPlaceStateOf([], RULES, [], NONE).add, false);
 	});
 
-	it("one here: no Add; the ones above still listed (they add up)", () => {
-		assert.deepEqual(onePerPlaceStateOf([pi, here], RULES, [RULES]), { here, above: [pi], add: false });
+	it("one here and two above: the ones above in path order, the one here last and removable with Move", () => {
+		const state = onePerPlaceStateOf([pi, team, here], RULES, [RULES], BOTH);
+		assert.deepEqual(state, { here, above: [pi, team], hiddenAbove: [], add: false, remove: true, hide: true });
+		assert.equal(onePerPlaceStateOf([pi, team, here], RULES, [RULES], NONE).remove, false);
+	});
+
+	it("one above hidden here: apart, with Show for a Hide holder", () => {
+		const state = onePerPlaceStateOf([pi, project], RULES, [RULES], BOTH);
+		assert.deepEqual([state.above, state.hiddenAbove, state.hide, state.add], [[pi], [project], true, true]);
+	});
+
+	it("a fixed one here is never removed", () => {
+		const fixed = { ...here, fixed: true };
+		assert.equal(onePerPlaceStateOf([fixed], RULES, [], BOTH).remove, false);
 	});
 });

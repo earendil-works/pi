@@ -396,7 +396,7 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 					await page.browser.click(layout.open);
 					const pi = `${layout.scope} [data-switcher-pi]`;
 					await page.browser.wait(`document.querySelector("${layout.scope} [data-switcher-set-home]") !== null`);
-					// A fresh Pi comes with its Coding (the coding plugin's starter), under Apps once reached.
+					// The coding app, a global app, under Apps.
 					await page.browser.wait(
 						`document.querySelector('${layout.scope} [data-switcher-app="p4.coding.app"]') !== null`,
 					);

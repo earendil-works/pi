@@ -18,5 +18,9 @@ export const messages = promptPlugin.messages({
 		serverGlobal: "Global AGENTS.md on this Pi's machine",
 		machineGlobal: "Global AGENTS.md on the session's machine (when it's another machine)",
 		workingFolder: "AGENTS.md files from the working folder up",
+		instructionsSection: "Instructions",
+		instructionsLine: "What the agents here are told, the ones from above first.",
+		agentsFilesSection: "AGENTS.md files",
+		agentsFilesLine: "Which AGENTS.md files the agents here read.",
 	},
 });

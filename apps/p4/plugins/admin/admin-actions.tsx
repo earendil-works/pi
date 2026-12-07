@@ -21,16 +21,17 @@ import {
 	Invite,
 	ManageDialog,
 	MoreHorizIcon,
-	type Sheet,
 	SheetFrame,
 	useAction,
+	useDialog,
+	useLongPress,
 	useMessages,
 	useNames,
 	usePopup,
 	useSheet,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 import styles from "./admin.module.css";
 import { useAdmin } from "./admin-context.ts";
 import { messages } from "./messages.ts";
@@ -201,45 +202,6 @@ function PhoneActions({
 
 /** The actions sheet's id (ids are each hook's own). */
 const ACTIONS = "actions";
-
-/** How long a press lasts before it opens the actions, in ms. */
-const LONG_PRESS_MS = 500;
-
-/**
- * A long press on an element: `onLong` after `LONG_PRESS_MS` of a touch or pen held still; the click that ends it is
- * swallowed, and so is the browser's own long-press menu.
- */
-function useLongPress(onLong: () => void) {
-	const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-	const fired = useRef(false);
-	const cancel = () => {
-		clearTimeout(timer.current);
-		timer.current = undefined;
-	};
-	// A press still held when the row goes fires nothing.
-	useEffect(() => () => clearTimeout(timer.current), []);
-	return {
-		onPointerDown: (event: PointerEvent) => {
-			if (event.pointerType === "mouse") return;
-			fired.current = false;
-			cancel();
-			timer.current = setTimeout(() => {
-				fired.current = true;
-				onLong();
-			}, LONG_PRESS_MS);
-		},
-		onPointerUp: cancel,
-		onPointerCancel: cancel,
-		onPointerLeave: cancel,
-		onClickCapture: (event: { preventDefault(): void; stopPropagation(): void }) => {
-			if (!fired.current) return;
-			fired.current = false;
-			event.preventDefault();
-			event.stopPropagation();
-		},
-		onContextMenu: (event: { preventDefault(): void }) => event.preventDefault(),
-	};
-}
 
 /** A workspace node as its actions need it: the workspace and its name, its reference, its parent's, whether present there. */
 export type WorkspaceNodeRef = {
@@ -479,19 +441,6 @@ export function useArchivedActions({
 		) : null,
 	};
 }
-
-/** A dialog's sheet: open from its mount; `onClose` once its sheet ended (closed, Back, cancelled, never opened). */
-function useDialog(onClose: () => void): { readonly sheet: Sheet; readonly open: boolean } {
-	const sheet = useSheet();
-	const closed = useRef(onClose);
-	closed.current = onClose;
-	// biome-ignore lint/correctness/useExhaustiveDependencies: opened once, at the mount.
-	useEffect(() => sheet.open(DIALOG, { ended: () => closed.current() }), []);
-	return { sheet, open: sheet.isOpen(DIALOG) };
-}
-
-/** A dialog's one sheet id. */
-const DIALOG = "dialog";
 
 /** A name to give (Rename, Make group): a field, Save; a refusal shown as the server words it. */
 function NameDialog({

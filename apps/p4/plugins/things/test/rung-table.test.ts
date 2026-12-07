@@ -24,7 +24,7 @@ import {
 	viewer,
 } from "@earendil-works/p4/v1";
 import { FauxModelProvider } from "../../../src/api/v1/faux-model-provider/contract.ts";
-import { Coding, Project } from "../../coding/contract.ts";
+import { Project } from "../../coding/contract.ts";
 import { recordedTicksOf } from "../kind-forms.ts";
 import { type RungTable, rungTableOf, type TableTick, ticksAt } from "../rung-table.ts";
 import { ADMIN_REACH, type Reach, RUNGS, type Rung } from "../rungs.ts";
@@ -283,7 +283,6 @@ describe("the built-in kinds' tables (ERNDL-1534)", () => {
 			Plain,
 			SessionWorkspace,
 			Project,
-			Coding,
 		].map((kind) => [kind.name, kind.info.make]);
 		assert.deepEqual(Object.fromEntries(made), {
 			"p4.notes.notes": { atLeast: { people: editor, agents: editor }, for: "all" },
@@ -299,7 +298,6 @@ describe("the built-in kinds' tables (ERNDL-1534)", () => {
 			"p4.things.plain": { atLeast: { people: editor, agents: editor }, for: "all" },
 			"p4.sessions.session": { atLeast: { people: editor, agents: editor }, for: "all" },
 			"p4.coding.project": { atLeast: { people: editor, agents: editor }, for: "all" },
-			"p4.coding.coding": undefined,
 		});
 	});
 

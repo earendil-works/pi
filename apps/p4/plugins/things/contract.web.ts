@@ -4,7 +4,7 @@
 // `useMessageText`; `useNames`; making a thing, `useMakeIn`; a make form's start from the thing it overrides,
 // `useOverriddenStart`), and the types they take (`ThingViewProps`, `MakeProps`).
 // The page components' tokens (`Settings`, `WhatIsHere`, `AddThing`, `Invite`, `Share`, `ManageDialog`, `FromLabel`,
-// `SettingsButton`, `SheetFrame`, `PersonDetails`, `MoveDialog`, `MovedNotice`), what "+ New" recommends
+// `SettingsButton`, `SheetFrame`, `PersonDetails`, `PersonName`, `MoveDialog`, `MovedNotice`), what "+ New" recommends
 // (`Recommended`, `recommended.ts`), moving a workspace's drop rule, drag helper and options (`move-drop.ts`,
 // `move-drag.ts`, `move-options.ts`), the list hooks (`lists-page.ts`), a kind's parts embedded (`thing-part.ts`), the
 // views' order (`use-view-order.ts`), which app draws (`pickApp`, `keepsApp`, `app-order.ts`) and whether a component renders inside a hosted view (`hosted-view-scope.ts`). Tokens, data and hooks only: the base
@@ -43,6 +43,7 @@ export {
 	type RegisteredApp,
 	type RegisteredApps,
 } from "./apps.ts";
+export { useDialog } from "./dialog.ts";
 export { compareNames, matchesWords } from "./fold.ts";
 export type { MakeProps } from "./hooks.ts";
 export { useHostedRoute } from "./hosted-route.ts";
@@ -64,6 +65,7 @@ export {
 	useThings,
 	type WholeHold,
 } from "./lists-page.ts";
+export { useLongPress } from "./long-press.ts";
 export {
 	type DraggedWorkspace,
 	type DragProps,
@@ -73,8 +75,10 @@ export {
 } from "./move-drag.ts";
 export { type MoveDrop, type MoveDropArgs, useMoveDrop } from "./move-drop.ts";
 export { type MoveOffer, type MoveOfferArgs, type MoveOption, MoveOptions, moveOption } from "./move-options.ts";
-export { type Names, useAgentName, useNames } from "./names.ts";
+export { type Names, useAgentName, useKindIcon, useNames } from "./names.ts";
+export { type OnePerPlaceState, onePerPlaceStateOf } from "./one-per-place-state.ts";
 export { type OverriddenStart, type ReadOf, useOverriddenStart } from "./overridden-start.ts";
+export { type OverrideState, overrideStateOf } from "./override-state.ts";
 export { type PageHoldEntry, PageHolds, pageHold } from "./page-holds.ts";
 export { type PageContent, PageHostBinding, type PageShown, usePageView } from "./page-view.ts";
 export { type PathRows, usePathRows } from "./path-rows.ts";
@@ -290,6 +294,9 @@ export const FromLabel = thingsWeb.component<{ readonly from: WorkspaceId | null
  * owner flag and their groups; nothing for anyone else. The person page and `/me` show it.
  */
 export const PersonDetails = thingsWeb.component<{ readonly person: PersonId }>("person-details");
+
+/** A person's name with Rename for themself (`PersonDetails`' name part); nothing for anyone else. */
+export const PersonName = thingsWeb.component<{ readonly person: PersonId }>("person-name");
 
 /** A gear that opens `workspace`'s Settings through the nearest view host. */
 export const SettingsButton = thingsWeb.component<{ readonly workspace: WorkspaceId }>("settings-button");

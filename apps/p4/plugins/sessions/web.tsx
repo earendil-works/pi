@@ -3,12 +3,14 @@
 // kind's title, icon, make form (`session-make.tsx`) and the line its agent thing's Settings shows (`fixedLine`: why it
 // can't be removed or moved), its line in a move's dialog (a moved session works in its new place's folder:
 // `follow-folder.ts`), the plugin's heading in the add dialog, the components of a session row's status mark and of
-// the first-login ask (their tokens, and `markOf`, are `contract.web.ts`'s, `/v1/web`), what "+ New" recommends in a
-// plain workspace (a session), and its texts.
+// the first-login ask (their tokens, and `markOf`, are `contract.web.ts`'s, `/v1/web`), the coding app's Model and
+// folder settings section (`DefaultsSummary` its line), what "+ New" recommends in a plain workspace (a session), and its
+// texts.
 
 import { defineFacet, Plain, Translations } from "@earendil-works/p4/v1";
 import {
 	ChatBubbleIcon,
+	CodingSettings,
 	Components,
 	componentOf,
 	moveOption,
@@ -22,6 +24,7 @@ import {
 import { AgentKind, SessionDefaultsKind, SessionWorkspace } from "./contract.ts";
 import { FirstLogin, SessionMark } from "./contract.web.ts";
 import { DefaultsMake, DefaultsSettings } from "./defaults-form.tsx";
+import { DefaultsSummary } from "./defaults-summary.tsx";
 import { FirstLogin as FirstLoginView } from "./first-login.tsx";
 import { followFolder } from "./follow-folder.ts";
 import { messages } from "./messages.ts";
@@ -47,6 +50,19 @@ export default defineFacet((_host, self) => {
 	});
 	self.contribute(Components, [componentOf(SessionMark, SessionMarkView), componentOf(FirstLogin, FirstLoginView)]);
 	moveOption(self, followFolder);
+	// The coding app's settings: what new sessions at a place start with, at every level.
+	self.contribute(CodingSettings, [
+		{
+			id: sessionsPlugin.id("defaults"),
+			title: messages.message("modelAndFolder"),
+			description: messages.message("modelAndFolderLine"),
+			order: 10,
+			levels: ["root", "place", "session"],
+			type: "kind",
+			kind: SessionDefaultsKind,
+			Summary: DefaultsSummary,
+		},
+	]);
 	// A Pi session, first in a plain workspace.
 	self.contribute(Recommended, [{ place: Plain, kinds: [SessionWorkspace] }]);
 	self.contribute(Translations, messages.translations);

@@ -57,5 +57,6 @@ export const messages = providersPlugin.messages({
 		notPresent: "You are not in this workspace.",
 		notOffered: "This model is not offered here.",
 		signInFirst: "Sign in to this provider again.",
+		providersLine: "The sign-ins the sessions here use for models.",
 	},
 });

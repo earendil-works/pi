@@ -5,7 +5,7 @@
 // entries give tabs in plugin order, each panel named by its tab, a switch pushes and lands where that tab was; a
 // reload and a pasted link land on the tab and its piece; the width steps with the arrow keys and is kept on the
 // device, a drag follows one pointer and stores once, and a width the storage refuses holds across sessions. A part
-// the registry doesn't have, `~side` on a project or with no Coding on the path and a malformed entry piece fall back
+// the registry doesn't have, `~side` on a project or at the app's start and a malformed entry piece fall back
 // in place; an entry whose plugin goes closes its tab (the first remaining one takes its place at its kept piece), and
 // the last one going closes the pane (at both widths). Opening, switching and resizing render no transcript row again.
 // A tool card opens the pane through `useSessionSide` at both widths, and in the session's own view it has no pane to
@@ -170,7 +170,7 @@ describe("the side pane on a desktop", { skip: BROWSER_SKIP }, () => {
 
 	it("follows one pointer per drag and stores its width once, where the pointer let go", async () => {
 		const w = await codingWorld(DESKTOP, "light", "owner", [SIDE]);
-		const deployFix = [w.pi, w.coding, w.p3, w.deployFix];
+		const deployFix = [w.pi, w.p3, w.deployFix];
 		try {
 			const { page } = w;
 			await beforeLoad(page.browser, countWrites(false));
@@ -206,7 +206,7 @@ describe("the side pane on a desktop", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { page } = w;
 			await beforeLoad(page.browser, countWrites(true));
-			await page.open(address([w.pi, w.coding, w.p3, w.deployFix], ["~side", NOTES]));
+			await page.open(address([w.pi, w.p3, w.deployFix], ["~side", NOTES]));
 			await page.browser.wait(`document.querySelector("[data-side-entry='notes']") !== null`);
 			await page.browser.evaluate(`document.querySelector("[data-coding-side-divider]").focus()`);
 			await press(page, "ArrowLeft");
@@ -233,7 +233,7 @@ describe("the side pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			// Each a fresh document: the start's keying replace, then the fallback's.
 			await moved(page, 0, ["replaceState", "replaceState"], "a part the registry doesn't have");
 			assert.equal(await page.browser.evaluate(`document.querySelector("[data-coding-side]") === null`), true);
-			const p3 = [w.pi, w.coding, w.p3];
+			const p3 = [w.pi, w.p3];
 			await page.open(address(p3, ["~side", NOTES]));
 			await at(page, address(p3));
 			await moved(page, 0, ["replaceState", "replaceState"], "`~side` on a project");
@@ -247,13 +247,13 @@ describe("the side pane on a desktop", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("clears `~side` where no Coding is on the path, with one replace", async () => {
+	it("clears `~side` at the app's start (no session focused), with one replace", async () => {
 		const { w } = await sideWorld(DESKTOP);
 		try {
 			const { page } = w;
 			await page.open(address([w.pi], ["~side", "example.pane"]));
 			await at(page, address([w.pi]));
-			await page.browser.wait(`document.querySelector("[data-coding-empty='no-coding']") !== null`);
+			await page.browser.wait(`document.querySelector("[data-coding-start]") !== null`);
 			await moved(page, 0, ["replaceState", "replaceState"], "the start's keying, then the fallback");
 			noErrors(w);
 		} finally {
@@ -293,7 +293,7 @@ describe("the side pane on a desktop", { skip: BROWSER_SKIP }, () => {
 		const w = await codingWorld(DESKTOP, "light", "owner", [SIDE, ANSWER]);
 		try {
 			const { page } = w;
-			const deployFix = [w.pi, w.coding, w.p3, w.deployFix];
+			const deployFix = [w.pi, w.p3, w.deployFix];
 			await page.server.host.root(async (ctx) => {
 				const answer = await ctx.get(TranscriptAnswer, { session: w.deployFix });
 				await answer.answer({ text: "An answer." }, ctx);
@@ -349,7 +349,7 @@ describe("a tool card opening the side pane", { skip: BROWSER_SKIP }, () => {
 			const w = await codingWorld(viewport, "light", "owner", [SIDE, ANSWER]);
 			try {
 				const { page } = w;
-				const deployFix = [w.pi, w.coding, w.p3, w.deployFix];
+				const deployFix = [w.pi, w.p3, w.deployFix];
 				await page.server.host.root(async (ctx) => {
 					const answer = await ctx.get(TranscriptAnswer, { session: w.deployFix });
 					await answer.call({ tool: "side_open", what: "p9", result: "ok" }, ctx);
@@ -378,7 +378,7 @@ describe("a tool card opening the side pane", { skip: BROWSER_SKIP }, () => {
 				const answer = await ctx.get(TranscriptAnswer, { session: w.deployFix });
 				await answer.call({ tool: "side_open", what: "p9", result: "ok" }, ctx);
 			}, context);
-			await page.open(address([w.pi, w.coding, w.p3, w.deployFix], [], "?view=p4.transcript.session"));
+			await page.open(address([w.pi, w.p3, w.deployFix], [], "?view=p4.transcript.session"));
 			await page.browser.click("[data-transcript-activity]");
 			await page.browser.wait(`document.querySelector("[data-side-none]") !== null`);
 			assert.equal(await page.browser.evaluate(`document.querySelector("[data-side-open]") === null`), true);

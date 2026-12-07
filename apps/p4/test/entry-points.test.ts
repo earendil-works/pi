@@ -11,9 +11,10 @@
 // coding app's `CodingSessionParts` with `SessionParts` (what any plugin adds to a session view), `sidePart`,
 // `useSessionSide` and `SessionSideProvider` in `/v1/web`; ERNDL-1503's making "+ New" (`NewButton`, `Recommended`,
 // `useDrawingApp`), the make forms' `PrivateChoice`, and the sessions plugin's `FirstLogin` and `useNearestDefaults`
-// to `/v1/web`, and the project kind's view token `ProjectView` to `/v1`. `api.test.ts` pins the module graphs (`/v1`
-// holds no Node module, a worker never reaches `/v1/server`); the bases' file lists (`bases.test.ts`, with the base
-// change detection) pin each base's files.
+// to `/v1/web`, and the project kind's view token `ProjectView` to `/v1`; its coding app's registries, view tokens,
+// models and fixtures, `PersonName`, the override rule set and the page helpers `useKindIcon`, `useDialog` and
+// `useLongPress` to `/v1/web`. `api.test.ts` pins the module graphs (`/v1` holds no Node module, a worker never reaches
+// `/v1/server`); the bases' file lists (`bases.test.ts`, with the base change detection) pin each base's files.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -463,6 +464,10 @@ describe("the entry points", () => {
 				"AddThing",
 				"AppTiles",
 				"Apps",
+				"CodingRailActions",
+				"CodingRailRows",
+				"CodingRailSections",
+				"CodingSettings",
 				"Components",
 				"Composer",
 				"ComposerParts",
@@ -492,7 +497,10 @@ describe("the entry points", () => {
 				"PageView",
 				"PaneLayout",
 				"PersonDetails",
+				"PersonName",
 				"PrivateChoice",
+				"RailRowView",
+				"RailView",
 				"Recommended",
 				"SenderLine",
 				"SessionComposer",
@@ -501,7 +509,8 @@ describe("the entry points", () => {
 				"SessionSideProvider",
 				"Settings",
 				"SettingsButton",
-				"Share",
+				"SettingsSectionView",
+				"SettingsSheet",
 				"SheetFrame",
 				"ThingPart",
 				"ToolCards",
@@ -535,7 +544,9 @@ describe("the entry points", () => {
 				"messageOf",
 				"moveOption",
 				"navigate",
+				"onePerPlaceStateOf",
 				"openPane",
+				"overrideStateOf",
 				"pageHold",
 				"pageSignIn",
 				"paneTree",
@@ -546,12 +557,12 @@ describe("the entry points", () => {
 				"pickHomeApp",
 				"plugin",
 				"pluginTitle",
-				"rankLabel",
+				"railFixtures",
+				"railModelOf",
 				"redirect",
 				"sameTree",
-				"sentValue",
-				"shareOrder",
-				"sidePart",
+				"settingsFixtures",
+				"settingsModelOf",
 				"signOut",
 				"startPageHistory",
 				"startPaneDrag",
@@ -565,6 +576,7 @@ describe("the entry points", () => {
 				"useArchived",
 				"useComponent",
 				"useDescendants",
+				"useDialog",
 				"useDrawingApp",
 				"useErrorText",
 				"useGroup",
@@ -574,8 +586,10 @@ describe("the entry points", () => {
 				"useHostedRoute",
 				"useHostedView",
 				"useInviteLinks",
+				"useKindIcon",
 				"useLinkHref",
 				"useLocate",
+				"useLongPress",
 				"useMachines",
 				"useMakeIn",
 				"useManagedThings",

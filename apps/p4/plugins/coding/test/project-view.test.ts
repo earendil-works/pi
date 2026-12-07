@@ -1,6 +1,7 @@
 // The project kind's own view (`project-screen.tsx`, `ProjectView`), in a browser: a project inside a plain workspace,
-// where no app draws it, shows its view by the order (its name, its folder from its Defaults, "+ New"); in the coding
-// app the same view is hosted under the app's header. Desktop. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// where no app draws it (Pi opening with nothing), shows its view by the order (its name, its folder from its
+// Defaults, "+ New"); in the coding app the same view is hosted under the app's header. Desktop. Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -23,6 +24,8 @@ describe("the project's own view", { skip: BROWSER_SKIP }, () => {
 					{ kind: Project.name, workspace: plain, name: "Web", input: { folder: "/srv/web" }, by: BY },
 					ctx,
 				);
+				// The owner turned Pi's Opens with off: no app holds from above.
+				await store.setOpensWith({ workspace: w.pi, opensWith: null }, ctx);
 				return [plain, project];
 			});
 			await w.page.open(pathTo([w.pi, family, web]));
@@ -35,8 +38,8 @@ describe("the project's own view", { skip: BROWSER_SKIP }, () => {
 				`document.querySelector("[data-coding-project-folder]")?.textContent.includes("/srv/web") === true`,
 			);
 			await browser.wait(`document.querySelector('[data-coding-project="${web}"] [data-things-new]') !== null`);
-			// In the coding app: hosted under its header.
-			await w.page.open(w.at([w.pi, w.coding, w.p3]));
+			// In the coding app (named by the address): hosted under its header.
+			await w.page.open(w.at([w.pi, w.p3]));
 			await browser.wait(`document.querySelector('[data-coding-hosted] [data-coding-project="${w.p3}"]') !== null`);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
