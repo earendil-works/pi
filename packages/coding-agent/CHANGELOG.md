@@ -15,6 +15,7 @@
 
 - Fixed codemode's `searchTools(query, { namespace })` ranking by the namespace's own description and instructions, which every tool in it shares, so a word of the namespace matched all its tools
 - Fixed every request failing when an MCP tool with `direct` exposure has a parameter name providers reject (`$vectorSearch`); such a tool is reached from codemode instead, and `/mcp` problems say so
+- Fixed `pi --mode json` exiting 0 when the last assistant message stops with an error, an abort, or the output token limit; it now exits 1 like text mode, so scripts can detect the failed turn ([#12208](https://github.com/earendil-works/pi/issues/12208))
 
 ## [1.8.0] - 2026-12-03
 
