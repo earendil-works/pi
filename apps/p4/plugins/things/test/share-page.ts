@@ -1,4 +1,4 @@
-// Share's browser tests' helpers (`share.test.ts`, `share-menu.test.ts`, `share-back.test.ts`): a party's role rows in
+// Share's browser tests' helpers (`share.test.ts`, `share-menu.test.ts`, `share-back.test.ts`, `share-world.test.ts`): a party's role rows in
 // the store, the selectors and steps a test drives Share by (a role menu's choice, its trigger's words, Why?), and
 // whether the page fits a phone's width.
 
@@ -26,23 +26,21 @@ export const rowOf = (target: string, key: string) =>
 	`[data-things-share="${target}"] [data-things-share-row="${key}"]`;
 
 /**
- * Clicks `selector` once it is drawn for good (testing.md rule 2): its box the same over three frames, so a row drawn
+ * Clicks `selector` once it is drawn for good (testing.md rule 2): its box the same over three polls, so a row drawn
  * late above it (a list's late rows, a label's final words) can't move it between the aim and the click.
  */
 export async function press(w: PageWorld, selector: string): Promise<void> {
 	const at = JSON.stringify(selector);
-	await w.page.browser.wait(`document.querySelector(${at}) !== null`);
-	await w.page.browser.evaluate(`(async () => {
-		const frame = () => new Promise((done) => requestAnimationFrame(done));
-		let last = "";
-		for (let same = 0; same < 3; ) {
-			await frame();
-			const r = document.querySelector(${at})?.getBoundingClientRect();
-			const now = r === undefined ? "" : r.x + "," + r.y;
-			same = now === last ? same + 1 : 0;
-			last = now;
-		}
+	// A wait like every other (the case timeout bounds it): true once the box read the same three polls running.
+	await w.page.browser.wait(`(() => {
+		const r = document.querySelector(${at})?.getBoundingClientRect();
+		if (r === undefined) return false;
+		const now = r.x + "," + r.y;
+		const last = window.__pressed;
+		window.__pressed = { now, same: last?.now === now ? last.same + 1 : 0 };
+		return window.__pressed.same >= 3;
 	})()`);
+	await w.page.browser.evaluate("delete window.__pressed");
 	await w.page.browser.click(selector);
 }
 
@@ -77,4 +75,9 @@ export async function why(w: PageWorld, key: string): Promise<string> {
 	await press(w, `[data-things-why="${key}"]`);
 	await w.page.browser.wait(`document.querySelector(${line}) === null`);
 	return words;
+}
+
+/** Whether the page says anywhere that something can't be opened (the marks D898 addendum 4 forbids). */
+export function marksNoAccess(w: PageWorld): Promise<boolean> {
+	return w.page.browser.evaluate<boolean>(`/no access|not let in/i.test(document.body.innerText)`);
 }

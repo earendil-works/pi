@@ -187,11 +187,6 @@ function allows(
 	return destination.workspace !== moved.workspace && mayGo(kinds, moved, destination);
 }
 
-/** Whether `workspace` is the moved workspace itself (a level never enters it). */
-function isMoved(moved: Moving, workspace: WorkspaceId): boolean {
-	return moved.moving === "workspace" && moved.workspace === workspace;
-}
-
 /** A hold that lists its workspace's level: `children` comes with its first answer. */
 const LEVEL = { follow: ["children"] } as const;
 
@@ -277,7 +272,8 @@ function Destination({
 	readonly onLevel: (level: WorkspaceId) => void;
 }) {
 	const { t } = useMessages(page);
-	const self = isMoved(moved, row.workspace);
+	// The moved workspace itself: a level never enters it.
+	const self = moved.moving === "workspace" && moved.workspace === row.workspace;
 	const candidate = allows(kinds, moved, { workspace: row.workspace, kind: row.kind, move: true });
 	const held = thingHoldOf(useThingHold(Workspace, candidate ? { workspace: row.workspace } : undefined));
 	const move = held.kind === "ready" && withTicks(held.ref, "move") !== undefined;

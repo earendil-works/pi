@@ -20,6 +20,7 @@ import {
 	sentFrames,
 	sentHolds,
 } from "./page-world.ts";
+import { marksNoAccess } from "./share-page.ts";
 
 describe("a person's page on every page", { skip: BROWSER_SKIP }, () => {
 	onEveryPage("person-page", async (w, role) => {
@@ -143,6 +144,7 @@ describe("a person's own page", { skip: BROWSER_SKIP }, () => {
 			const leo = await w.person("Leo", w.pi);
 			await w.probe("person", { p: leo });
 			await w.shows(`[data-things-person="${leo}"] [data-things-from="above"]`);
+			assert.equal(await marksNoAccess(w), false, 'no "no access" mark');
 			assert.deepEqual(w.page.browser.errors, []);
 		} finally {
 			await w.close();

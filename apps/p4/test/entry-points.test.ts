@@ -530,6 +530,7 @@ describe("the entry points", () => {
 				"redirect",
 				"sameTree",
 				"sentValue",
+				"shareOrder",
 				"sidePart",
 				"signOut",
 				"startPageHistory",

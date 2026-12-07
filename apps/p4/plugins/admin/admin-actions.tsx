@@ -11,7 +11,7 @@ import {
 	type Context,
 	type Reference,
 	type ThingListRow,
-	Workspace,
+	type Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
@@ -24,8 +24,8 @@ import {
 	type Sheet,
 	SheetFrame,
 	useAction,
-	useHeld,
 	useMessages,
+	useNames,
 	usePopup,
 	useSheet,
 	useWatch,
@@ -378,14 +378,11 @@ type ThingDialog = { readonly kind: "rename" } | { readonly kind: "delete" } | {
 export function useThingActions({ workspace, ws, row }: ThingRowRef): Actions {
 	const { t } = useMessages(messages);
 	const admin = useAdmin();
+	const names = useNames();
 	const [dialog, setDialog] = useState<ThingDialog | undefined>(undefined);
 	const rename = withTicks(ws, "rename");
 	const move = withTicks(ws, "move");
 	const here = row.from === null;
-	// A bare row from above: Share where it lives too (no hold for a row let in on or living here).
-	const shareHere = withTicks(ws, "share") !== undefined;
-	const lives = useHeld(Workspace, !row.letIn && shareHere && row.from !== null ? { workspace: row.from } : undefined);
-	const sharesBare = shareHere && (here || withTicks(lives, "share") !== undefined);
 	const target = { kind: "thing", workspace, thing: row.thing } as const;
 	const opened = (next: ThingDialog) => () => setDialog(next);
 	// A row the reader isn't let in on is one they manage here (Move, Hide or Share): it opens its Settings.
@@ -400,12 +397,18 @@ export function useThingActions({ workspace, ws, row }: ThingRowRef): Actions {
 	if (row.letIn && here && rename)
 		items.push({ action: "rename", label: t("rename"), kind: "do", run: opened({ kind: "rename" }) });
 	if (row.letIn && here && !row.fixed && move) {
-		const moving = { moving: "thing", from: workspace, thing: row.thing, name: row.name } as const;
+		const moving = {
+			moving: "thing",
+			from: workspace,
+			thing: row.thing,
+			name: names.thing(row.kind, row.name),
+		} as const;
 		items.push({ action: "move", label: t("moveTo"), kind: "do", run: () => admin.move(moving) });
 	}
 	if (here && !row.fixed && move)
 		items.push({ action: "delete", label: t("delete"), kind: "do", run: opened({ kind: "delete" }) });
-	if (row.letIn || sharesBare)
+	// Share on a row let in on (read only without Share), and on a bare row where the World says the reader may share it.
+	if (row.letIn || row.shares)
 		items.push({ action: "share", label: t("share"), kind: "do", run: opened({ kind: "share" }) });
 	return { items, dialog: dialog === undefined ? null : thingDialog(dialog) };
 

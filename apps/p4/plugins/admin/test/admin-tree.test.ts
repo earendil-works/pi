@@ -1,7 +1,7 @@
 // Super Admin's tree (admin-tree.tsx): Pi at the top as the reader sees it, inert nodes named with no actions, nodes
 // off the reader's paths absent; an open node watches its children (a closed one holds nothing) and lists them live and
 // by name, then the Archived fold, the things (from above folded, the management listing's bare rows for a manager,
-// fixed things locked) and the People fold (Who is here's order, hidden and owners marked; a guest sees only herself
+// fixed things locked) and the People fold (Share's order, owners first and marked; a guest sees only herself
 // and the owners); the fold holding the focused tab opens and marks it; a tab switch sorts no unchanged list; a closed
 // Archived fold holds nothing; a collapsed node's holds are released once the page's linger ends; a phone level
 // archived while shown says Not available; the phone's controls are 48 px targets. Dragging a workspace node:

@@ -5,16 +5,15 @@
 
 import { Button, SegmentedControl, Stack, Text } from "@earendil-works/elanor-react";
 import type { PickerRow, Rung, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
-import { SheetFrame, useAction, useMessages } from "@earendil-works/p4/v1/web";
+import { SheetFrame, useAction, useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { ActionError } from "./action-error.tsx";
 import { useDialog } from "./dialog.ts";
-import { page } from "./page-messages.ts";
+import { page, RUNG_WORD } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { usePartyLabel } from "./party-label.ts";
 import { PartyPicker } from "./party-picker.tsx";
 import { RUNGS } from "./rungs.ts";
-import { RUNG_WORD } from "./share-order.ts";
 import type { ShareTicks } from "./share-ticks.ts";
 
 /** Add people to `workspace` (or to `thing` there), for Share holder `share`. */
@@ -32,6 +31,8 @@ export function AddPeople({
 	const { t } = useMessages(page);
 	const label = usePartyLabel();
 	const { sheet, open } = useDialog(onClose);
+	// A phone's segments are 48 px tall (page.md's touch targets).
+	const segment = useNarrowViewport() ? styles.touch : undefined;
 	const action = useAction();
 	const [among, setAmong] = useState<"people" | "agents">("people");
 	const [picked, setPicked] = useState<PickerRow | undefined>(undefined);
@@ -44,10 +45,10 @@ export function AddPeople({
 					onValueChange={(value) => setAmong(value[0] === "agents" ? "agents" : "people")}
 					value={[among]}
 				>
-					<SegmentedControl.Item data-things-add-among="people" value="people">
+					<SegmentedControl.Item className={segment} data-things-add-among="people" value="people">
 						{t("addPeoplePeople")}
 					</SegmentedControl.Item>
-					<SegmentedControl.Item data-things-add-among="agents" value="agents">
+					<SegmentedControl.Item className={segment} data-things-add-among="agents" value="agents">
 						{t("addPeopleAgents")}
 					</SegmentedControl.Item>
 				</SegmentedControl.Root>
@@ -70,7 +71,7 @@ export function AddPeople({
 							value={[role]}
 						>
 							{RUNGS.map((each) => (
-								<SegmentedControl.Item data-things-add-role={each} key={each} value={each}>
+								<SegmentedControl.Item className={segment} data-things-add-role={each} key={each} value={each}>
 									{t(RUNG_WORD[each])}
 								</SegmentedControl.Item>
 							))}

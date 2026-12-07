@@ -2,7 +2,7 @@
 // `placement`, a thing's carrying its management row, `people` a party row, `workspace` the workspace's own path row
 // (a row of another form refused); the path is every workspace from Pi down, each named and marked present or not
 // (inert ancestors above a presence gap and between gaps), `under` only checked (a present row of the path); a hidden
-// thing shows to a Hide holder, a bare row to a Link holder; a person or group as Who is here shows them, a person
+// thing shows to a Hide holder, a bare row to a Move holder; a person or group as Share shows them, a person
 // present only through a group present here through it (for a reader who sees people there; denied to a guest,
 // through a hidden group, for a person switched off; live as they leave the group or the group leaves); one identical
 // `denied` for not present, not let in, hidden, gone, `under` off the path or inert; it follows live (a rename of the
@@ -57,6 +57,7 @@ const managed = {
 	available: true,
 	letIn: true,
 	fixed: false,
+	shares: false,
 };
 const step = {
 	workspace: ids.workspace("w"),
@@ -74,7 +75,10 @@ const party = {
 	extras: [],
 	from: null,
 	by: { kind: "removed" },
+	set: "editor",
+	rowHere: true,
 	inherited: null,
+	whenPrivate: "editor",
 	owner: false,
 };
 
@@ -308,8 +312,11 @@ describe("Locate, served by the World", () => {
 				extras: [],
 				from: pi,
 				by: { kind: "system", as: "owner" },
+				set: "admin",
+				rowHere: false,
 				// What it would have without a row at Deploy: the same, from Pi.
 				inherited: { role: "admin", from: pi },
+				whenPrivate: "admin",
 				owner: true,
 			},
 			null,
@@ -459,7 +466,10 @@ describe("Locate, served by the World", () => {
 				extras: [],
 				from: org,
 				by: { kind: "plugin", plugin: "test.maker" },
+				set: "editor",
+				rowHere: false,
 				inherited: { role: "editor", from: org },
+				whenPrivate: "none",
 				owner: false,
 			},
 		]);
@@ -746,10 +756,11 @@ describe("Locate, served by the World", () => {
 			.map((call) => call.arguments[0])
 			.filter((at) => kept.has(at.partyKey))
 			.map((at) => `${at.partyKey} @ ${at.at}`);
-		// Five groups with a row at Pi, five levels up from the leaf: each pair read a fixed few times (a share row's role
-		// and the role it would have without its row, each a walk), never once per other group.
+		// Five groups with a row at Pi, five levels up from the leaf: each pair read a fixed few times (a share row's role,
+		// the role it would have without its row and the one were the place Private, each a walk), never once per other
+		// group.
 		assert.equal(new Set(placements).size, 25);
-		assert.ok(placements.length <= 4 * 25, `${placements.length} reads`);
+		assert.ok(placements.length <= 6 * 25, `${placements.length} reads`);
 	});
 
 	it("reads by key, O(depth): a target among 30 siblings computes no sibling's entries", async () => {

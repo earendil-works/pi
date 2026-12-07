@@ -1,15 +1,14 @@
 // Share's pure rules (`share-order.ts`, `invite-preview.ts`; target §11, §14, §18), as tables: the rows' order (owners
 // first, then named parties by name, unnamed agents last), who stops coming in when a place goes Private (rows from
-// above that aren't Admin's), when a row's menu offers Use inherited, and the invite preview per thing (a link to the
-// place gives its rung on things living here and at most Participant's on things from above; a link to one thing its
-// rung there alone; hidden rows and things given nothing left out; ticks lowest rung first).
+// above the World says keep nothing once it is Private), when a row's menu offers Use inherited (a row of the party's
+// own here), and the invite preview's words (the World's answer named per listed thing, ticks lowest rung first).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import "@earendil-works/p4/v1";
 import type { Rung, ShareRow, ThingListRow } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { invitePreview, previewTables } from "../invite-preview.ts";
+import { previewLines } from "../invite-preview.ts";
 import type { KindView } from "../kinds-view.ts";
 import { inheritedChoice, leavingOnPrivate, shareOrder } from "../share-order.ts";
 
@@ -26,7 +25,10 @@ function row(name: string, fields: Partial<ShareRow> = {}): ShareRow {
 		extras: [],
 		from: null,
 		by: { kind: "removed" },
+		set: "editor",
+		rowHere: true,
 		inherited: null,
+		whenPrivate: "editor",
 		owner: false,
 		...fields,
 	};
@@ -52,10 +54,9 @@ describe("Share's order", () => {
 describe("who stops coming in when a place goes Private", () => {
 	const CASES: readonly { readonly row: ShareRow; readonly leaves: boolean }[] = [
 		{ row: row("Here"), leaves: false },
-		{ row: row("Above", { from: P }), leaves: true },
-		{ row: row("Viewer above", { from: P, role: "viewer" }), leaves: true },
-		{ row: row("Admin above", { from: P, role: "admin" }), leaves: false },
-		{ row: row("Owner", { from: P, role: "admin", owner: true }), leaves: false },
+		{ row: row("Above", { from: P, whenPrivate: "none" }), leaves: true },
+		{ row: row("Kept by a group here", { from: P, whenPrivate: "viewer" }), leaves: false },
+		{ row: row("Admin above", { from: P, role: "admin", whenPrivate: "admin" }), leaves: false },
 	];
 	for (const { row: each, leaves } of CASES)
 		it(`${each.name}: ${leaves ? "stops" : "stays"}`, () => {
@@ -64,13 +65,13 @@ describe("who stops coming in when a place goes Private", () => {
 });
 
 describe("Use inherited", () => {
-	it("is offered with a row here and something from above, never for a row from above or nothing inherited", () => {
+	it("is offered with the party's own row here and something from above, never without a row of its own here", () => {
 		const inherited = { role: "editor", from: P } as const;
 		assert.deepEqual(inheritedChoice(row("Here", { inherited })), inherited);
 		assert.equal(
-			inheritedChoice(row("Above", { from: P, inherited })),
+			inheritedChoice(row("Decided by a group here", { rowHere: false, inherited })),
 			null,
-			"no Use inherited for a row from above",
+			"no Use inherited without a row of its own here",
 		);
 		assert.equal(inheritedChoice(row("Alone")), null);
 	});
@@ -90,6 +91,7 @@ function kind(name: string, ticks: Readonly<Record<string, Rung>>): KindView {
 			gives: [],
 		})),
 		make: null,
+		roles: [],
 		override: false,
 		onePerPlace: false,
 		implements: ids.kind(""),
@@ -111,41 +113,23 @@ function thing(name: string, kindName: string, from: typeof P | null, hidden = f
 		available: true,
 		letIn: true,
 		fixed: false,
+		shares: false,
 	};
 }
 
-describe("the invite preview", () => {
+describe("the invite preview's words", () => {
 	const KINDS = {
 		"t.notes": kind("t.notes", { read: "viewer", write: "participant" }),
 		"t.defaults": kind("t.defaults", { edit: "editor", read: "viewer" }),
-		"t.vault": kind("t.vault", { manage: "admin" }),
 	};
-	const ROWS = [
-		thing("Plan", "t.notes", null),
-		thing("Rules", "t.defaults", null),
-		thing("Pi rules", "t.defaults", P),
-		thing("Hidden", "t.notes", P, true),
-		thing("Keys", "t.vault", null),
-		thing("Unknown", "t.gone", null),
-	];
-	const preview = (rung: Rung, target?: string) =>
-		invitePreview(ROWS, KINDS, previewTables(), rung, target === undefined ? undefined : ids.thing(target)).map(
-			({ row: each, ticks }) => `${each.name}: ${ticks.map((tick) => tick.name).join(", ")}`,
-		);
-	const CASES: readonly { readonly rung: Rung; readonly target?: string; readonly lines: readonly string[] }[] = [
-		{ rung: "viewer", lines: ["Plan: read", "Rules: read", "Pi rules: read"] },
-		{ rung: "editor", lines: ["Plan: read, write", "Rules: read, edit", "Pi rules: read"] },
-		{ rung: "admin", lines: ["Plan: read, write", "Rules: read, edit", "Pi rules: read", "Keys: manage"] },
-		{ rung: "editor", target: "Pi rules", lines: ["Pi rules: read, edit"] },
-		{ rung: "viewer", target: "Keys", lines: [] },
-	];
-	for (const { rung, target, lines } of CASES)
-		it(`${rung}${target === undefined ? " here" : ` on ${target}`}`, () => {
-			assert.deepEqual(preview(rung, target), lines, "the preview's lines");
-		});
-
-	it("builds each kind's table once per kind's data", () => {
-		const tables = previewTables();
-		assert.equal(tables.of(KINDS["t.notes"]), tables.of(KINDS["t.notes"]));
+	const ROWS = [thing("Plan", "t.notes", null), thing("Rules", "t.defaults", null), thing("Unknown", "t.gone", null)];
+	it("names each thing the World's answer gives ticks on, lowest rung first; a thing not listed or of no known kind left out", () => {
+		const lines = previewLines(ROWS, KINDS, [
+			{ thing: ids.thing("Rules"), ticks: ["read", "edit"] },
+			{ thing: ids.thing("Plan"), ticks: ["read"] },
+			{ thing: ids.thing("Unknown"), ticks: ["read"] },
+			{ thing: ids.thing("Not listed"), ticks: ["read"] },
+		]).map(({ row: each, ticks }) => `${each.name}: ${ticks.map((tick) => tick.name).join(", ")}`);
+		assert.deepEqual(lines, ["Plan: read", "Rules: read, edit"], "the preview's lines");
 	});
 });

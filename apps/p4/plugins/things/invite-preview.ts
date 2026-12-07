@@ -1,14 +1,11 @@
-// The invite sheet's preview (target §10, §18): what a newcomer whose only row is the link's would see, per thing, as
-// the ticks their rung gives there for a person, read from each kind's rung table built on the page from
-// `ThingKindsView`'s ticks (`rung-table.ts`, data only: no server list). A link to the workspace gives its rung on the
-// things living here and, by rule (c) with no row of theirs where a thing from above lives, at most Participant on
-// those (target §11, "A thing from above"); a link to one thing gives its rung on that thing alone. Hidden rows (a Hide
-// holder's) apply to nobody, so they are left out, as are things whose kind gives a person nothing at that rung.
+// The invite sheet's preview in words (target §10, §18): the World answers what a newcomer coming in by the link would
+// get on each thing (`Workspace.invitePreview`: the link's rung and the rows of the group it joins, by the same rules
+// as their answers once they come in); this names it for the page: per thing the reader's things list shows, its
+// kind's ticks the answer holds, lowest rung first ("Plan: Read, Write"). Data only.
 
-import { participant, type Rung, type ThingId, type ThingListRow } from "@earendil-works/p4/v1";
+import type { ThingId, ThingListRow } from "@earendil-works/p4/v1";
 import type { KindView } from "./kinds-view.ts";
-import { type RungTable, rungTableOf, ticksAt } from "./rung-table.ts";
-import { RUNGS, reaches } from "./rungs.ts";
+import { RUNGS } from "./rungs.ts";
 
 /** One previewed thing: its row and the ticks (with their labels) the newcomer would have on it. */
 export type PreviewLine = {
@@ -17,46 +14,25 @@ export type PreviewLine = {
 };
 
 /**
- * What a newcomer given `rung` by a link to the workspace (`target` undefined) or to thing `target` sees of `rows` (the
- * workspace's things list), with `tables` the kinds' tables (`previewTables`); in the rows' order.
+ * The lines of `previewed` (the World's answer: each thing with the tick names given) for the things of `rows` (the
+ * reader's things list, in its order), each tick by its kind's declaration in `kinds`, lowest rung first, the kind's own
+ * order between ticks of one rung; a thing the reader's list doesn't show, or whose kind isn't known, left out.
  */
-export function invitePreview(
+export function previewLines(
 	rows: readonly ThingListRow[],
 	kinds: Readonly<Record<string, KindView>>,
-	tables: PreviewTables,
-	rung: Rung,
-	target: ThingId | undefined,
+	previewed: readonly { readonly thing: ThingId; readonly ticks: readonly string[] }[],
 ): readonly PreviewLine[] {
+	const given = new Map(previewed.map(({ thing, ticks }) => [thing, new Set(ticks)]));
 	const lines: PreviewLine[] = [];
 	for (const row of rows) {
-		if (row.hidden || (target !== undefined && row.thing !== target)) continue;
+		const names = given.get(row.thing);
 		const kind = kinds[row.kind];
-		if (kind === undefined) continue;
-		// A thing from above reached through a place below its own: at most Participant (no row where it lives).
-		const at = target !== undefined || row.from === null || !reaches(rung, participant) ? rung : participant;
-		const given = ticksAt(tables.of(kind), at, "people");
-		// Lowest rung first ("Read, Edit"), the kind's own order between ticks of one rung.
+		if (names === undefined || kind === undefined) continue;
 		const ticks = kind.ticks
-			.filter((tick) => given.has(tick.name))
+			.filter((tick) => names.has(tick.name))
 			.sort((a, b) => RUNGS.indexOf(a.atLeast.people.rung) - RUNGS.indexOf(b.atLeast.people.rung));
 		if (ticks.length > 0) lines.push({ row, ticks });
 	}
 	return lines;
-}
-
-/** The kinds' rung tables, each built once per kind's data (a new `KindView` value when its kind changes). */
-export type PreviewTables = { of(kind: KindView): RungTable };
-
-/** A table per kind's data, kept while that data is (the kinds view's record keeps unchanged kinds' values). */
-export function previewTables(): PreviewTables {
-	const tables = new WeakMap<KindView, RungTable>();
-	return {
-		of(kind) {
-			const known = tables.get(kind);
-			if (known !== undefined) return known;
-			const table = rungTableOf(kind.ticks, kind.name);
-			tables.set(kind, table);
-			return table;
-		},
-	};
 }

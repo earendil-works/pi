@@ -18,6 +18,7 @@ import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing
 import { eventually } from "../../../test/until.ts";
 import { BY } from "./kind-server.ts";
 import { onEveryPage, type PageWorld, pageWorld } from "./page-world.ts";
+import { marksNoAccess } from "./share-page.ts";
 import { paging, pathTo } from "./test-app-page.ts";
 
 /** Plan made in Team and Groceries in Pi (coming down to Team). */
@@ -109,6 +110,8 @@ describe("What is here", { skip: BROWSER_SKIP }, () => {
 				),
 				bare,
 			);
+			// Listed with no "no access" mark (D898 addendum 4).
+			assert.equal(await marksNoAccess(w), false);
 			await w.page.browser.click(`[data-things-open="${bare}"]`);
 			// Its Settings face, through the view host.
 			await w.page.browser.wait(`location.pathname === "/w/${w.pi}/${w.team}/t/${bare}/settings"`);

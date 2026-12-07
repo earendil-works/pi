@@ -1,5 +1,5 @@
 // The things plugin's web facet: its page registries and texts (`page-registries.ts`), the page's components behind
-// `/v1/web`'s tokens (target §18, §21: Settings, What is here, Who is here, the add dialog, the manage dialog, the from
+// `/v1/web`'s tokens (target §18, §21: Settings, What is here, Share, the add dialog, the manage dialog, the from
 // label, the Settings button, Share, the invite dialog, the move dialog and its notice, the sheet frame, a person's
 // details, and the views' hosts `PageView` and `HostedView`), the views of persons and groups
 // (`p4.things.person`, `p4.things.group`: the person and group pages, target §10), and

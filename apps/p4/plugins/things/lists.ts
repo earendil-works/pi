@@ -44,7 +44,7 @@ import {
 import { ATTENTION, Party, RowMarks, RowSummary } from "./contract.ts";
 import type { InviteId } from "./people.ts";
 import { thingsPlugin } from "./plugin.ts";
-import { Rung } from "./rungs.ts";
+import { Role, Rung } from "./rungs.ts";
 import { SelectionRow } from "./selection-spec.ts";
 
 /**
@@ -61,8 +61,10 @@ const Query = str({ max: QUERY_MAX });
  * the caller's own path, whose name their crumbs show) and that workspace's `level` (its depth on the path: Pi 0, the
  * list's own workspace the deepest; what the things lists are ordered by, nearest last), whether it is hidden here
  * (only a Hide holder sees such a row), whether its kind's plugin is installed (`available`), whether the caller is let
- * in on it (`letIn`: `false` only in the management listing, a row a manager opens in its Settings face, never marked)
- * and whether it is a fixed thing of its workspace (`fixed`: no Remove, Delete or Move; target §8).
+ * in on it (`letIn`: `false` only in the management listing, a row a manager opens in its Settings face, never marked),
+ * whether it is a fixed thing of its workspace (`fixed`: no Remove, Delete or Move; target §8), and whether the caller may
+ * share it there (`shares`: Share here and Admin on it as seen from here, the rule `Workspace.setRole` and `invite`
+ * check), so a page offers Share, Add people and invite targets exactly where the write accepts them.
  */
 export const ThingListRow = obj({
 	thing: ThingId,
@@ -76,6 +78,7 @@ export const ThingListRow = obj({
 	available: bool(),
 	letIn: bool(),
 	fixed: bool(),
+	shares: bool(),
 });
 
 /**
@@ -163,9 +166,12 @@ export type ShareBy = Static<typeof ShareBy>;
  * may not name: the page says "an agent"), its rung there (`role`, `roleAt`) with the plugin roles its row adds
  * (`extras`), where the row that decides sits (`from`: `null` on the list's own target, the thing when one is asked,
  * else the workspace; otherwise the workspace above it was set at, on the reader's own path), who set that row
- * (`by`), what it would have without a row here (`inherited`: its rung from above and where that row sits, `null`:
- * nothing from above; Share's "Use inherited (Editor from P)"), and whether it is an owner (`owner`: the locked Admin
- * row at Pi, listed for every reader).
+ * (`by`) and the rung that row was set to (`set`: above `role` where a thing from above caps it, "Editor at Team, limited
+ * to Participant here"), whether the party has its own row on the list's target (`rowHere`: what Use inherited removes),
+ * what it would have without that row (`inherited`: its rung from above and where that row sits, `null`: nothing from
+ * above; Share's "Use inherited (Editor from P)"), what it would keep were the workspace Private (`whenPrivate`, the
+ * World's walk with rows from above stopping there: `none` for those Private's switch says stop coming in), and
+ * whether it is an owner (`owner`: the locked Admin row at Pi, listed for every reader).
  */
 export const ShareRow = obj({ ...shareRowFields(), owner: bool() });
 
@@ -180,7 +186,10 @@ export function shareRowFields() {
 		extras: arr(str()),
 		from: union([WorkspaceId, nul()]),
 		by: ShareBy,
+		set: Rung,
+		rowHere: bool(),
 		inherited: union([obj({ role: Rung, from: WorkspaceId }), nul()]),
+		whenPrivate: Role,
 	};
 }
 

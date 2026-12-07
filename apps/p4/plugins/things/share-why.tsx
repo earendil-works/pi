@@ -1,17 +1,17 @@
-// Share's "Why?" (target §11, §14, §18): the row that decides a party's role and who set it, in words: "Participant,
-// set at Webshop by Badlogic", "Admin, set here by the system, as its maker", "Viewer, set here through an invite link
-// from Ann". Who set it is named under the hidden-names rule (`ShareBy`): an agent the reader may not name is "an
+// Share's "Why?" (target §11, §14, §18): the row that decides a party's role, the rung it was set to and who set it, in
+// words: "Participant, set at Webshop by Badlogic", "Admin, set here by the system, as its maker", "Viewer, set here
+// through an invite link from Ann"; where a thing from above caps that rung here, "Editor, set at Team by Ann, limited to
+// Participant here". Who set it is named under the hidden-names rule (`ShareBy`): an agent the reader may not name is "an
 // agent", someone since removed "someone removed". A disclosure: the line shows once asked.
 
 import { Button, Text } from "@earendil-works/elanor-react";
 import type { RoleValue, ShareRow, ShareSetter, WorkspaceId } from "@earendil-works/p4/v1";
-import { useMessages, useMessageText, useWatch } from "@earendil-works/p4/v1/web";
+import { useMessages, useMessageText, useNarrowViewport, useWatch } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
 import { messages } from "./messages.ts";
-import { page } from "./page-messages.ts";
+import { page, RUNG_WORD } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { roleText } from "./role-menu.tsx";
-import { RUNG_WORD } from "./share-order.ts";
 import { useThingHold } from "./thing-page.ts";
 import { Workspace } from "./workspace.ts";
 
@@ -26,13 +26,15 @@ export function Why({
 	readonly onThing: boolean;
 }) {
 	const { t } = useMessages(page);
+	const narrow = useNarrowViewport();
 	const [shown, setShown] = useState(false);
 	return (
 		<>
 			<Button
 				aria-expanded={shown}
+				className={narrow ? styles.touch : undefined}
 				data-things-why={row.partyKey}
-				density="compact"
+				density={narrow ? undefined : "compact"}
 				hierarchy="tertiary"
 				onClick={() => setShown(!shown)}
 			>
@@ -57,11 +59,13 @@ function WhyLine({
 	const text = useMessageText();
 	const where = useWhere(row.from, onThing);
 	const setter = useSetterText();
-	const role = roleText(row, roles, t(RUNG_WORD[row.role]), text);
-	const line =
+	// The rung the deciding row was set to; where a thing from above caps it here, the rung it gives here after it.
+	const set = roleText(row, roles, t(RUNG_WORD[row.set]), text);
+	const said =
 		row.by.kind === "link"
-			? t("whyLinkLine", role, where, setter(row.by.maker))
-			: t("whyLine", role, where, setter(row.by));
+			? t("whyLinkLine", set, where, setter(row.by.maker))
+			: t("whyLine", set, where, setter(row.by));
+	const line = row.set === row.role ? said : t("whyLimited", said, t(RUNG_WORD[row.role]));
 	return (
 		<Text className={styles.hint} data-things-why-line={row.partyKey} render={<span />}>
 			{line}

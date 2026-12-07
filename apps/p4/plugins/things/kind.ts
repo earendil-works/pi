@@ -70,7 +70,17 @@ import {
 	type ThingInterface,
 } from "./interface.ts";
 import { type RungTable, rungTableOf, type TableTick } from "./rung-table.ts";
-import { ADMIN_REACH, type AtLeast, type PartyRungs, partyRungsOf, type Reach, type RungAtLeast } from "./rungs.ts";
+import {
+	ADMIN_REACH,
+	type AtLeast,
+	mergedRoles,
+	type PartyRungs,
+	partyRungsOf,
+	type Reach,
+	type RoleValue,
+	type RungAtLeast,
+	rolesOf,
+} from "./rungs.ts";
 import { checkNextSummary, type SummaryDeclaration } from "./summary.ts";
 
 /**
@@ -112,6 +122,8 @@ export type KindInfo = {
 	readonly for: Readonly<Record<string, TickFor>>;
 	/** The reach of each tick of the contract's current version: the lowest rung that has it, the plugin roles too. */
 	readonly atLeast: Readonly<Record<string, Reach>>;
+	/** The plugin roles its ticks name (its own and its interface's), with their labels (`KindView.roles`). */
+	readonly roles: readonly RoleValue[];
 	/** Its rung table (`rung-table.ts`), computed once with the kind. */
 	readonly table: RungTable;
 	/** Who may make one (`undefined`: only its plugin's server code). */
@@ -603,6 +615,7 @@ export function defineThing<
 				? {}
 				: Object.fromEntries(Object.entries(face.data.ticks).map(([t, d]) => [t, d.atLeast]))),
 		},
+		roles: mergedRoles(face?.data.roles ?? [], rolesOf(Object.values(atLeastOf(own)))),
 		make: makeOf(declaration.make, name),
 		override: declaration.override ?? false,
 		onePerPlace: declaration.onePerPlace ?? false,
@@ -785,6 +798,10 @@ function nextVersion(
 					? {}
 					: Object.fromEntries(Object.entries(face.data.ticks).map(([t, d]) => [t, d.atLeast]))),
 			}),
+			roles: mergedRoles(
+				mergedRoles(info.roles, face?.data.roles ?? []),
+				rolesOf(Object.values(rest.atLeast ?? {})),
+			),
 			make: rest.make === undefined ? info.make : makeOf(rest.make, info.name),
 			interface: face,
 			versions: [...info.versions, { contract: next, implements: face?.identity, changes: changesOf(ops) }],

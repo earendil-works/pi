@@ -8,6 +8,7 @@ import { describe, it } from "node:test";
 import { admin, editor, participant, plugin, viewer } from "@earendil-works/p4/v1";
 import {
 	type AtLeast,
+	mergedRoles,
 	type PartyReach,
 	partyRungsOf,
 	type Reach,
@@ -15,6 +16,7 @@ import {
 	type Rung,
 	reaches,
 	reachOf,
+	rolesOf,
 } from "../rungs.ts";
 
 const forums = plugin("acme.forums");
@@ -36,11 +38,7 @@ describe("the rungs", () => {
 });
 
 describe("a tick's reach (`reachOf`)", () => {
-	// Both roles share one label.
-	const one = (rung: Rung, roles: readonly string[] = []): PartyReach => ({
-		rung,
-		roles: roles.map((name) => ({ name, label })),
-	});
+	const one = (rung: Rung, roles: readonly string[] = []): PartyReach => ({ rung, roles: [...roles] });
 	const both = (reach: PartyReach): Reach => ({ people: reach, agents: reach });
 	const CASES: readonly { readonly atLeast: AtLeast | undefined; readonly reach: Reach }[] = [
 		{ atLeast: undefined, reach: both(one(admin)) },
@@ -101,5 +99,30 @@ describe("a plugin role", () => {
 
 	it("refuses a short name that isn't kebab case", () => {
 		assert.throws(() => forums.role("site_mod", { label }), /"site_mod" is no short name/);
+	});
+});
+
+// ERNDL-1503 step 3 (Opus S1): plugin roles' labels go with the kind's data (`KindView.roles`), never into a reach.
+describe("the plugin roles a kind names (`rolesOf`, `mergedRoles`)", () => {
+	it("collects each role its ticks name once, with its label, for people and agents alike", () => {
+		const both = rolesOf([[admin, Moderator], { people: viewer, agents: [Helper] }, undefined, [Moderator]]);
+		assert.deepEqual(
+			both.map(({ name }) => name),
+			["acme.forums.moderator", "acme.forums.helper"],
+			"each role once",
+		);
+		assert.deepEqual(both[0]?.label, label);
+		assert.deepEqual(
+			reachOf([admin, Moderator], "t").people.roles,
+			["acme.forums.moderator"],
+			"a reach names roles only",
+		);
+	});
+
+	it("merges a later version's roles over an earlier one's, by name", () => {
+		const later = { name: "acme.forums.moderator", label: { namespace: "acme.forums", key: "mod2", params: [] } };
+		assert.deepEqual(mergedRoles(rolesOf([[Moderator]]), [later]), [later]);
+		const kept = rolesOf([[Moderator]]);
+		assert.equal(mergedRoles(kept, []), kept);
 	});
 });

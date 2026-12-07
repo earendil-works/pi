@@ -2,19 +2,15 @@
 // D898 addenda 4 and 5), and Move for one they are let in on (`MoveDialog` moving a thing), in a browser on the real
 // store, at both widths: its name, where it lives, and exactly the reader's actions there: Delete for a Move holder of
 // a thing living here, the Hide switch for a Hide holder of one from above, no Share without Share, never a kind's
-// part or Rename; no page says "no access" or "Not let in". A Share holder only (Share without Move or Hide) can't be
-// built: Share is Admin's and Admin has every tick, so its face is the let-in one. Skipped without
-// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// part or Rename; Share alone for a thing from above that can be neither hidden nor deleted here (an agents-only
+// override kind: Opus S2); never Move (D917: a thing its reader isn't let in on is deleted, hidden or shared, never
+// moved); no page says "no access" or "Not let in". Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/p4/v1/testing";
-import { type PageWorld, pageWorld } from "./page-world.ts";
-
-/** Whether the page says anywhere that something can't be opened (the marks D898 addendum 4 forbids). */
-function marksNoAccess(w: PageWorld): Promise<boolean> {
-	return w.page.browser.evaluate<boolean>(`/no access|not let in/i.test(document.body.innerText)`);
-}
+import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
+import { pageWorld } from "./page-world.ts";
+import { marksNoAccess, press } from "./share-page.ts";
 
 for (const [form, viewport] of [
 	["desktop", DESKTOP],
@@ -39,6 +35,35 @@ for (const [form, viewport] of [
 					"[data-things-opens-with]",
 					`[data-things-section="share"]`,
 				])
+					assert.ok(await w.gone(absent), absent);
+				assert.equal(await marksNoAccess(w), false);
+				// Delete works: its confirm, then the thing is gone.
+				await press(w, "[data-things-delete]");
+				await press(w, "[data-things-confirm-yes]");
+				await w.page.browser.wait(`document.querySelector("[data-sheet-frame]") === null`);
+				const left = await w.store(
+					async (store, ctx) => (await store.places.one.page({ thing: plan }, 1, ctx)).items.length,
+				);
+				assert.equal(left, 0, "deleted");
+				assert.deepEqual(w.page.browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it("offers a Share holder of an agents-only kit from above exactly its Share", async () => {
+			const w = await pageWorld({
+				as: "owner",
+				viewport,
+				plugins: ["test/plugins/things-probe", "test/plugins/agent-kit"],
+			});
+			try {
+				const kit = await w.thing("Kit", { workspace: w.pi, kind: ids.kind("p4-test-agent-kit.kit") });
+				await w.probe("settings-thing", { t: kit });
+				// A phone opens General only: its Share section opened by hand.
+				if (viewport.phone) await press(w, `[data-things-section-toggle="share"]`);
+				await w.shows(`[data-things-section="share"] [data-things-share-ready] [data-things-add-people]`);
+				for (const absent of ["[data-things-delete]", "[data-things-hide]", "[data-things-move-open]"])
 					assert.ok(await w.gone(absent), absent);
 				assert.equal(await marksNoAccess(w), false);
 				assert.deepEqual(w.page.browser.errors, []);

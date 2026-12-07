@@ -143,9 +143,9 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
-/* A Share row from above: greyed (changing it writes a row here). */
-.part [data-things-share-above] {
-	color: var(--semantic-color-text-secondary);
+/* A Share row from above: greyed, its name and controls too (changing it writes a row here). */
+.above {
+	opacity: 0.72;
 }
 
 /* An invite link in Share's list: its facts, then Revoke. */

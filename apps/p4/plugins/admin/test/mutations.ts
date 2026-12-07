@@ -121,12 +121,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: ".map((tab) => tab.dataset.paneTab).length === 2",
 	},
 	{
-		rule: "ERNDL-1274 round 1: People in Who is here's order, hidden last",
-		file: `${A}/admin-tree.tsx`,
-		find: "if (a.hidden !== b.hidden) return a.hidden ? 1 : -1;",
-		replace: "",
+		rule: "ERNDL-1503 step 3: People in Share's order, the owners first (one rule, `shareOrder`)",
+		file: "plugins/things/share-order.ts",
+		find: "if (a.owner !== b.owner) return a.owner ? -1 : 1;",
+		replace: "if (a.owner !== b.owner) return a.owner ? 1 : -1;",
 		tests: [`${A}/test/admin-tree.test.ts`],
-		fails: "People in Who is here's order",
+		fails: "People in Share's order, the owner first",
 	},
 	{
 		rule: "ERNDL-1274 round 1: a denied tab names nothing, by its own admission",

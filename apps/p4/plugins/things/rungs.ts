@@ -49,17 +49,17 @@ export type PartyAtLeast = Rung | readonly (Rung | PluginRole)[];
  */
 export type AtLeast = PartyAtLeast | { readonly people: PartyAtLeast; readonly agents: PartyAtLeast };
 
-/** A plugin role as data: its name and its label (what Share's "More roles" shows). */
+/**
+ * A plugin role as data: its name and its label, what Share's "More roles" shows (a kind's `roles`, `KindView`); the
+ * reach names roles by name only.
+ */
 export const RoleValue = obj({ name: str(), label: MessageSchema });
 
 /** A plugin role as data (see `RoleValue`). */
 export type RoleValue = Static<typeof RoleValue>;
 
-/**
- * One party kind's reach: its lowest rung (Admin's when it names none) and the plugin roles giving the tick, each with
- * its label.
- */
-export const PartyReach = obj({ rung: Rung, roles: arr(RoleValue) });
+/** One party kind's reach: its lowest rung (Admin's when it names none) and the plugin roles giving the tick. */
+export const PartyReach = obj({ rung: Rung, roles: arr(str()) });
 
 /** One party kind's reach (see `PartyReach`). */
 export type PartyReach = Static<typeof PartyReach>;
@@ -107,6 +107,29 @@ export function reachOf(atLeast: AtLeast | undefined, what: string): Reach {
 	return { people: both, agents: both };
 }
 
+/**
+ * The plugin roles `atLeasts` name (each tick's declared `atLeast`), each once by name, with their labels: what a kind
+ * or an interface keeps as its `roles` for pages to name them.
+ */
+export function rolesOf(atLeasts: Iterable<AtLeast | undefined>): readonly RoleValue[] {
+	const roles = new Map<string, RoleValue>();
+	for (const atLeast of atLeasts) {
+		if (atLeast === undefined) continue;
+		for (const form of perParty(atLeast) ? [atLeast.people, atLeast.agents] : [atLeast]) {
+			if (typeof form === "string") continue;
+			for (const entry of form)
+				if (typeof entry !== "string") roles.set(entry.name, { name: entry.name, label: entry.label });
+		}
+	}
+	return [...roles.values()];
+}
+
+/** `earlier` and `later` as one list of roles, by name, a later label replacing an earlier one's. */
+export function mergedRoles(earlier: readonly RoleValue[], later: readonly RoleValue[]): readonly RoleValue[] {
+	if (later.length === 0) return earlier;
+	return [...new Map([...earlier, ...later].map((role) => [role.name, role])).values()];
+}
+
 /** Whether `atLeast` names one form each for people and agents (an object, neither a rung nor a list). */
 function perParty(atLeast: AtLeast): atLeast is { readonly people: PartyAtLeast; readonly agents: PartyAtLeast } {
 	return typeof atLeast !== "string" && !Array.isArray(atLeast);
@@ -116,10 +139,10 @@ function perParty(atLeast: AtLeast): atLeast is { readonly people: PartyAtLeast;
 function partyReachOf(atLeast: PartyAtLeast, what: string): PartyReach {
 	const entries = typeof atLeast === "string" ? [atLeast] : atLeast;
 	let rung: Rung = admin;
-	const roles: RoleValue[] = [];
+	const roles: string[] = [];
 	for (const entry of entries) {
 		if (typeof entry !== "string") {
-			roles.push({ name: entry.name, label: entry.label });
+			roles.push(entry.name);
 			continue;
 		}
 		checkRung(entry, what);
@@ -158,13 +181,9 @@ export function sameReach(a: Reach, b: Reach): boolean {
 	return samePartyReach(a.people, b.people) && samePartyReach(a.agents, b.agents);
 }
 
-/** Whether two party reaches are the same rung and plugin roles (by name: a label is no part of what a tick gives). */
+/** Whether two party reaches are the same rung and plugin roles. */
 export function samePartyReach(a: PartyReach, b: PartyReach): boolean {
-	return (
-		a.rung === b.rung &&
-		a.roles.length === b.roles.length &&
-		a.roles.every((role) => b.roles.some((other) => other.name === role.name))
-	);
+	return a.rung === b.rung && a.roles.length === b.roles.length && a.roles.every((role) => b.roles.includes(role));
 }
 
 /** Whether `rung` reaches `of`: it is `of` or above. */

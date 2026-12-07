@@ -92,7 +92,8 @@ function letInAtHome(r: ListReads, source: LocateSource): LocateAnswer {
 		kind: "ready",
 		placement: "here",
 		path,
-		row: thingRow(r, { workspace, depths }, { row, at: workspace, hidden: false }),
+		// Not present here: no Share here, so none on the thing.
+		row: thingRow(r, { workspace, depths }, { row, at: workspace, hidden: false }, false),
 	};
 }
 

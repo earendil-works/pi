@@ -1,6 +1,7 @@
 // Share's Private switch (target §11, §18), for a Share holder of a workspace: rows from above stop at a private place
-// (an Admin row from above still passes). Switching it on first shows who stops coming in (`leavingOnPrivate` over the
-// share list's rows) and asks; switching it off writes at once.
+// (an Admin row from above still passes). Switching it on first shows who stops coming in (`leavingOnPrivate`: the
+// World's answer on each row, what it would keep were the place Private) and asks, waiting for the list rather than
+// saying "nobody" before it came; switching it off writes at once.
 
 import { Button, SelectionControlAndLabel, Stack, Switch, Text } from "@earendil-works/elanor-react";
 import type { ShareRow, WorkspaceId } from "@earendil-works/p4/v1";
@@ -22,7 +23,8 @@ export function PrivateSwitch({
 }: {
 	readonly workspace: WorkspaceId;
 	readonly share: ShareTicks;
-	readonly rows: readonly ShareRow[];
+	/** The share list's rows (`undefined` while it loads). */
+	readonly rows: readonly ShareRow[] | undefined;
 }) {
 	const { t } = useMessages(page);
 	const held = useWorkspace(workspace);
@@ -63,7 +65,7 @@ function PrivateConfirm({
 	share,
 	onClose,
 }: {
-	readonly rows: readonly ShareRow[];
+	readonly rows: readonly ShareRow[] | undefined;
 	readonly share: ShareTicks;
 	readonly onClose: () => void;
 }) {
@@ -72,12 +74,14 @@ function PrivateConfirm({
 	const { sheet, open } = useDialog(onClose);
 	const action = useAction();
 	if (!open) return null;
-	const leaving = leavingOnPrivate(rows);
+	const leaving = rows === undefined ? undefined : leavingOnPrivate(rows);
 	return (
 		<SheetFrame onClose={sheet.close} title={t("privateTitle")}>
 			<Stack data-things-private-confirm="" gap="small">
-				<Text>{leaving.length === 0 ? t("privateNobody") : t("privateLeaving")}</Text>
-				{leaving.length === 0 ? null : (
+				{leaving === undefined ? null : (
+					<Text>{leaving.length === 0 ? t("privateNobody") : t("privateLeaving")}</Text>
+				)}
+				{leaving === undefined || leaving.length === 0 ? null : (
 					<ul className={styles.rows}>
 						{leaving.map((row) => (
 							<li className={styles.row} data-things-private-leaving={row.partyKey} key={row.partyKey}>
@@ -91,7 +95,7 @@ function PrivateConfirm({
 				<Stack direction="row" gap="small">
 					<Button
 						data-things-private-go=""
-						disabled={action.pending}
+						disabled={leaving === undefined || action.pending}
 						onClick={() =>
 							action.run(async (ctx) => {
 								await share.setPrivate({ private: true }, ctx);

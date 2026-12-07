@@ -40,6 +40,7 @@ const row = (id: string, name: string, hidden = false, level = 0): ThingListRow 
 	available: true,
 	letIn: true,
 	fixed: false,
+	shares: false,
 });
 
 describe("the lists' orders", () => {
@@ -63,7 +64,10 @@ describe("the lists' orders", () => {
 			extras: [],
 			from: null,
 			by: { kind: "removed" } as const,
+			set: "viewer" as const,
+			rowHere: true,
 			inherited: null,
+			whenPrivate: "viewer" as const,
 			owner: false,
 		});
 		assert.deepEqual(
@@ -150,7 +154,8 @@ describe("the rows", () => {
 // The lists' and the store's contracts change their declaration only with their version (ERNDL-1524, 1502, 1537):
 // ERNDL-1503 replaced the people list by `ShareList` and changed `Locate`, `Workspace` and the store in place at their
 // versions (fresh data at its landing, no compatibility kept before the release: every built-in restarts with them);
-// step 3 added the invite link case of `ShareBy` and the plugin roles' labels in a tick's reach.
+// step 3 added the invite link case of `ShareBy`, `ShareRow`'s `set`, `rowHere` and `whenPrivate`, rows' `shares` and
+// `Workspace.invitePreview`.
 describe("the people rows' contracts", () => {
 	it("change their declaration only with their version", () => {
 		const pinned = [ShareList, Locate, Workspace, ThingsStore].map(({ name, version, fingerprint }) => [
@@ -159,10 +164,10 @@ describe("the people rows' contracts", () => {
 			fingerprint,
 		]);
 		assert.deepEqual(pinned, [
-			["p4.things.share-list", 1, "b5c9bae75df98d52"],
-			["p4.things.locate", 1, "56e7d3dcde62f745"],
-			["p4.things.workspace", 1, "cca1a2d76430c5d6"],
-			["p4.things.store", 1, "9986319e2e820f81"],
+			["p4.things.share-list", 1, "daa220afa1aeafda"],
+			["p4.things.locate", 1, "1429947abbb7cb79"],
+			["p4.things.workspace", 1, "9b790a91872363ea"],
+			["p4.things.store", 1, "df3a7a6b78f146e8"],
 		]);
 	});
 });

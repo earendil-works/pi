@@ -23,6 +23,7 @@ import {
 	sentFrames,
 	sentHolds,
 } from "./page-world.ts";
+import { marksNoAccess } from "./share-page.ts";
 
 /**
  * Kids put into `workspace` (Team by default; owners manage it), Leo in it by hand and through a provider and put in
@@ -68,6 +69,7 @@ describe("a group's hold", { skip: BROWSER_SKIP }, () => {
 			await recordFrames(w.page);
 			await w.probe("group", { g: kids });
 			await w.shows(`[data-things-member="${leo}"]`);
+			assert.equal(await marksNoAccess(w), false, 'no "no access" mark');
 			const hold = (await sentHolds(w.page)).find((frame) => frame.contract === "p4.things.group");
 			assert.ok(hold !== undefined);
 			const follows = (await sentFrames(w.page)).filter((frame) => frame.kind === "follow" && frame.id === hold.id);

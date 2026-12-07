@@ -205,6 +205,75 @@ for (const [form, viewport] of [
 			}
 		});
 
+		// Astra, step 3 round 1, must 3: the preview left out what the group gives.
+		it("previews what the group the link joins gives too", async () => {
+			const w = await pageWorld({ as: "admin", viewport });
+			try {
+				const plan = await w.thing("Plan");
+				const crew = await w.store((s, c) => s.makeWorkspaceGroup({ workspace: w.team, name: "Crew" }, c));
+				await w.role({ kind: "group", group: crew }, "admin");
+				await w.probe("share");
+				await w.shows("[data-things-share-ready] [data-things-add-people]");
+				await w.shows("[data-things-share-ready] [data-things-links]");
+				await openInvite(w);
+				await press(w, `[data-things-invite-role="viewer"]`);
+				const line = `document.querySelector('[data-things-invite-preview-line="${plan}"]')?.textContent`;
+				await w.page.browser.wait(`${line} === "Plan: Read"`);
+				await press(w, `[data-things-pick="${partyKey({ kind: "group", group: crew })}"]`);
+				await w.shows("[data-things-invite-group-chosen]");
+				// Crew's Admin row here comes with the link: Write too.
+				await w.page.browser.wait(`${line}?.startsWith("Plan: Read, Write")`);
+				assert.deepEqual(w.page.browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		// Astra, step 3 round 1, must 8: a place above held cold left its things out of the targets.
+		it("offers a thing from above as a target once the reader's Share there is known", async () => {
+			const w = await pageWorld({ as: "owner", viewport });
+			try {
+				const lab = await w.workspace("Lab", w.team);
+				const above = await w.thing("Above");
+				await w.probe("share", { w: lab });
+				await w.shows("[data-things-share-ready] [data-things-add-people]");
+				await w.shows("[data-things-share-ready] [data-things-links]");
+				await openInvite(w);
+				await press(w, "[data-things-invite-target]");
+				await w.shows(`[data-things-invite-target-item="${above}"]`);
+				assert.deepEqual(w.page.browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		// Astra, step 3 round 1, must 4 (roles brief §7): a session's invite says where its agent works.
+		it("says, for a session, the machines its agent works on, apart from the newcomer's own", async () => {
+			const w = await pageWorld({
+				as: "admin",
+				viewport,
+				plugins: ["test/plugins/things-probe", "test/plugins/box-machine"],
+			});
+			try {
+				const chat = await w.workspace("Chat", w.team, ids.kind("p4.sessions.session"));
+				const kind = ids.kind("p4-test-box-machine.box");
+				await w.thing("Box", { workspace: chat, kind });
+				const idle = await w.thing("No work", { workspace: chat, kind });
+				await w.role({ kind: "agent", session: ids.session(chat) }, "none", { workspace: chat, thing: idle });
+				await w.probe("share", { w: chat });
+				await w.shows("[data-things-share-ready] [data-things-add-people]");
+				await w.shows("[data-things-share-ready] [data-things-links]");
+				await openInvite(w);
+				await w.shows("[data-things-invite-preview-ready]");
+				await w.page.browser.wait(
+					`document.querySelector("[data-things-invite-agent-machines]")?.textContent === "This session's agent works on: Box, This device"`,
+				);
+				assert.deepEqual(w.page.browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
 		it("keeps a note typed at once after it opens", async () => {
 			const w = await pageWorld({ as: "admin", viewport });
 			try {

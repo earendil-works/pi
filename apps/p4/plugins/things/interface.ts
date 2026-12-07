@@ -52,7 +52,7 @@ import {
 } from "./declaration.ts";
 import { thingsPlugin } from "./plugin.ts";
 import { rungTableOf } from "./rung-table.ts";
-import { ADMIN_REACH, type AtLeast, type Reach, reachOf } from "./rungs.ts";
+import { ADMIN_REACH, type AtLeast, mergedRoles, type Reach, type RoleValue, reachOf, rolesOf } from "./rungs.ts";
 
 /** An interface's identity: its name, version and fingerprint (its contract's with whom each tick is for). */
 export type InterfaceIdentity = { readonly name: KindName; readonly version: number; readonly fingerprint: string };
@@ -77,6 +77,8 @@ export type InterfaceData = {
 	readonly methods: Readonly<Record<string, Method>>;
 	readonly events: Readonly<Record<string, Schema>>;
 	readonly ticks: Readonly<Record<string, InterfaceTick>>;
+	/** The plugin roles its ticks' `atLeast` name, with their labels (`rolesOf`): what pages name them by. */
+	readonly roles: readonly RoleValue[];
 };
 
 /** One of Chord's edits as `evolveInterface` recorded it: the editor method's name and its arguments. */
@@ -248,6 +250,7 @@ export function defineInterface<
 		methods: declaration.methods ?? {},
 		events: declaration.events ?? {},
 		ticks: ticksData(contract, forOf, reachesOf(name, atLeastOf(ticks))),
+		roles: rolesOf(Object.values(atLeastOf(ticks))),
 	};
 	return interfaceOf(contract, data, undefined);
 }
@@ -382,6 +385,7 @@ export function evolveInterface<C extends Contract, E extends Edits, const M ext
 	const next: InterfaceData = {
 		...members,
 		ticks: ticksData(contract, { ...forOf, ...data.for }, { ...reach, ...reachesOf(what, data.atLeast ?? {}) }),
+		roles: mergedRoles(previous.data.roles, rolesOf(Object.values(data.atLeast ?? {}))),
 	};
 	return interfaceOf(contract, next, { previous, ops, changes, mappings: step });
 }

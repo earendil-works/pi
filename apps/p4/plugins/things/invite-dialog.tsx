@@ -17,12 +17,15 @@ import {
 	Text,
 } from "@earendil-works/elanor-react";
 import {
+	BACKGROUND_CONTEXT,
 	type GroupId,
 	type InviteUses,
+	MachineV1,
 	type Rung,
 	type ThingId,
 	type ThingListRow,
 	type WorkspaceId,
+	withAbortSignal,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import {
@@ -30,26 +33,25 @@ import {
 	SheetFrame,
 	useAction,
 	useHeld,
-	useHeldAll,
 	useMessages,
 	useMessageText,
 	useNames,
+	useNarrowViewport,
 	usePopup,
 	useThings,
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ActionError } from "./action-error.tsx";
 import { useDialog } from "./dialog.ts";
-import { invitePreview, previewTables } from "./invite-preview.ts";
+import { previewLines } from "./invite-preview.ts";
 import { ThingKindsView } from "./kinds-view.ts";
-import { page } from "./page-messages.ts";
+import { page, RUNG_WORD } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { PartyPicker } from "./party-picker.tsx";
 import { RUNGS } from "./rungs.ts";
-import { RUNG_WORD } from "./share-order.ts";
-import { Workspace } from "./workspace.ts";
+import type { ShareTicks } from "./share-ticks.ts";
 
 /** How long an invite may be valid, the first an hour, the rest days (the wire allows a minute to 90 days). */
 const VALID = [
@@ -78,6 +80,8 @@ export function Invite({
 }) {
 	const { t } = useMessages(page);
 	const { sheet, open } = useDialog(onClose);
+	// A phone's segments are 48 px tall (page.md's touch targets).
+	const segment = useNarrowViewport() ? styles.touch : undefined;
 	const held = useWorkspace(workspace);
 	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
 	const share = withTicks(held.kind === "ready" ? held.ref : undefined, "share");
@@ -110,7 +114,12 @@ export function Invite({
 								value={[role]}
 							>
 								{RUNGS.map((each) => (
-									<SegmentedControl.Item data-things-invite-role={each} key={each} value={each}>
+									<SegmentedControl.Item
+										className={segment}
+										data-things-invite-role={each}
+										key={each}
+										value={each}
+									>
 										{t(RUNG_WORD[each])}
 									</SegmentedControl.Item>
 								))}
@@ -125,7 +134,7 @@ export function Invite({
 						) : null}
 						<ValidField onValid={setValid} valid={valid} />
 						<GroupField group={group} onGroup={setGroup} workspace={workspace} />
-						<Preview role={role} target={target} workspace={workspace} />
+						<Preview group={group?.group} role={role} share={share} target={target} workspace={workspace} />
 						<ActionError text={action.error} />
 						<Button
 							data-things-invite-go=""
@@ -183,26 +192,13 @@ function usesOf(uses: Uses): InviteUses | undefined {
 }
 
 /**
- * The things an invite from `workspace` may name, by name: those living here, and those from above where the reader
- * has Share too (Admin on the thing through its place, as the write checks). Hidden ones apply to nobody: left out.
+ * The things an invite from `workspace` may name, by name: those the reader may share there (each row's `shares`, the
+ * World's per-thing decision by the rule the write checks), live as the list is. Hidden ones apply to nobody.
  */
 function useTargets(workspace: WorkspaceId): readonly ThingListRow[] {
 	const listed = useThings(workspace);
 	const rows = listed.kind === "ready" ? listed.rows : undefined;
-	const places = useMemo(() => {
-		const above = new Set<WorkspaceId>();
-		for (const row of rows ?? []) if (row.from !== null) above.add(row.from);
-		return [...above].map((each) => ({ workspace: each }));
-	}, [rows]);
-	const refs = useHeldAll(Workspace, places);
-	return useMemo(() => {
-		const sharing = new Set(
-			places.filter((_, i) => withTicks(refs[i], "share") !== undefined).map((p) => p.workspace),
-		);
-		return (rows ?? [])
-			.filter((row) => !row.hidden && (row.from === null || sharing.has(row.from)))
-			.sort(compareNames);
-	}, [rows, places, refs]);
+	return useMemo(() => (rows ?? []).filter((row) => !row.hidden && row.shares).sort(compareNames), [rows]);
 }
 
 /** The link's target: this place, or one of `targets`. */
@@ -254,17 +250,18 @@ function TargetField({
 /** One use, a number of uses, or unlimited. */
 function UsesField({ uses, onUses }: { readonly uses: Uses; readonly onUses: (uses: Uses) => void }) {
 	const { t } = useMessages(page);
+	const segment = useNarrowViewport() ? styles.touch : undefined;
 	return (
 		<Stack gap="xSmall">
 			<Text>{t("inviteUses")}</Text>
 			<SegmentedControl.Root onValueChange={(value) => onUses(usesChoice(value[0]))} value={[uses.kind]}>
-				<SegmentedControl.Item data-things-invite-uses="one" value="one">
+				<SegmentedControl.Item className={segment} data-things-invite-uses="one" value="one">
 					{t("usesOne")}
 				</SegmentedControl.Item>
-				<SegmentedControl.Item data-things-invite-uses="count" value="count">
+				<SegmentedControl.Item className={segment} data-things-invite-uses="count" value="count">
 					{t("usesNumber")}
 				</SegmentedControl.Item>
-				<SegmentedControl.Item data-things-invite-uses="unlimited" value="unlimited">
+				<SegmentedControl.Item className={segment} data-things-invite-uses="unlimited" value="unlimited">
 					{t("usesUnlimited")}
 				</SegmentedControl.Item>
 			</SegmentedControl.Root>
@@ -323,15 +320,24 @@ function ValidField({ valid, onValid }: { readonly valid: string; readonly onVal
 	);
 }
 
-/** What a newcomer given `role` by a link to `target` (or this place) would see here, per thing, in words. */
+/**
+ * What a newcomer coming in by the link would get here, in words per thing: the World's answer
+ * (`Workspace.invitePreview`, the link's rung and the group's rows by the same rules as their answers), asked again as
+ * the rung, the target or the group changes; then, for a session, the machines its own agents work on, apart from what
+ * the newcomer may use.
+ */
 function Preview({
 	workspace,
+	share,
 	role,
 	target,
+	group,
 }: {
 	readonly workspace: WorkspaceId;
+	readonly share: ShareTicks | undefined;
 	readonly role: Rung;
 	readonly target: ThingId | undefined;
+	readonly group: GroupId | undefined;
 }) {
 	const { t } = useMessages(page);
 	const text = useMessageText();
@@ -339,27 +345,106 @@ function Preview({
 	const kinds = useWatch(useHeld(ThingKindsView, {})?.kinds);
 	const listed = useThings(workspace);
 	const rows = listed.kind === "ready" ? listed.rows : undefined;
-	const tables = useMemo(() => previewTables(), []);
+	const previewed = usePreviewed(share, role, target, group);
 	const lines = useMemo(
 		() =>
-			kinds === undefined || rows === undefined
+			kinds === undefined || rows === undefined || previewed.kind !== "ready"
 				? undefined
-				: [...invitePreview(rows, kinds, tables, role, target)].sort((a, b) => compareNames(a.row, b.row)),
-		[kinds, rows, tables, role, target],
+				: [...previewLines(rows, kinds, previewed.things)].sort((a, b) => compareNames(a.row, b.row)),
+		[kinds, rows, previewed],
 	);
-	if (lines === undefined) return null;
 	return (
 		<Stack data-things-invite-preview="" gap="xSmall">
 			<Text>{t("previewTitle")}</Text>
-			{lines.length === 0 ? <Text className={styles.hint}>{t("previewNothing")}</Text> : null}
-			<ul className={styles.rows}>
-				{lines.map(({ row, ticks }) => (
-					<li className={styles.row} data-things-invite-preview-line={row.thing} key={row.thing}>
-						{t("previewLine", names.thing(row.kind, row.name), ticks.map((tick) => text(tick.label)).join(", "))}
-					</li>
-				))}
-			</ul>
+			{previewed.kind === "failed" ? <ActionError failure={previewed.error} /> : null}
+			{lines !== undefined && lines.length === 0 ? <Text className={styles.hint}>{t("previewNothing")}</Text> : null}
+			{lines === undefined ? null : (
+				<ul className={styles.rows} data-things-invite-preview-ready="">
+					{lines.map(({ row, ticks }) => (
+						<li className={styles.row} data-things-invite-preview-line={row.thing} key={row.thing}>
+							{t(
+								"previewLine",
+								names.thing(row.kind, row.name),
+								ticks.map((tick) => text(tick.label)).join(", "),
+							)}
+						</li>
+					))}
+				</ul>
+			)}
+			{rows === undefined || previewed.kind !== "ready" ? null : (
+				<AgentMachines agents={previewed.agents} rows={rows} />
+			)}
 		</Stack>
+	);
+}
+
+/** The World's preview of a link (see `Preview`), asked again as its settings change. */
+type Previewed =
+	| { readonly kind: "loading" }
+	| { readonly kind: "failed"; readonly error: unknown }
+	| {
+			readonly kind: "ready";
+			readonly things: readonly { readonly thing: ThingId; readonly ticks: readonly string[] }[];
+			readonly agents: readonly { readonly thing: ThingId; readonly ticks: readonly string[] }[];
+	  };
+
+/** Asks `share.invitePreview` for the link as it stands, again when it changes; the latest answer only. */
+function usePreviewed(
+	share: ShareTicks | undefined,
+	role: Rung,
+	target: ThingId | undefined,
+	group: GroupId | undefined,
+): Previewed {
+	const [previewed, setPreviewed] = useState<Previewed>(LOADING);
+	useEffect(() => {
+		if (share === undefined) return;
+		setPreviewed(LOADING);
+		const abort = new AbortController();
+		const context = withAbortSignal(abort.signal, BACKGROUND_CONTEXT);
+		const args = {
+			role,
+			...(target === undefined ? {} : { target: { thing: target } }),
+			...(group === undefined ? {} : { group }),
+		};
+		share.invitePreview(args, context).then(
+			({ things, agents }) => {
+				if (!abort.signal.aborted) setPreviewed({ kind: "ready", things, agents });
+			},
+			(error: unknown) => {
+				if (!abort.signal.aborted) setPreviewed({ kind: "failed", error });
+			},
+		);
+		return () => abort.abort();
+	}, [share, role, target, group]);
+	return previewed;
+}
+
+const LOADING: Previewed = { kind: "loading" };
+
+/**
+ * For a session, the machines its own agents work on now (the World's answers for them, `previewed.agents`, on the rows
+ * implementing `MachineV1`): what the newcomer reaches through the agent when they may send to it, shown apart from
+ * their own use; nothing where no agent has a machine (outside a session no agents' rows exist).
+ */
+function AgentMachines({
+	rows,
+	agents,
+}: {
+	readonly rows: readonly ThingListRow[];
+	readonly agents: readonly { readonly thing: ThingId }[];
+}) {
+	const { t } = useMessages(page);
+	const names = useNames();
+	const working = new Set(agents.map(({ thing }) => thing));
+	const machines = rows
+		.filter((row) => row.implements === MachineV1.name && working.has(row.thing))
+		.map((row) => names.thing(row.kind, row.name))
+		.sort((a, b) => a.localeCompare(b));
+	if (machines.length === 0) return null;
+	return (
+		<Text className={styles.hint} data-things-invite-agent-machines="">
+			{t("previewAgentMachines", machines.join(", "))}
+		</Text>
 	);
 }
 
@@ -374,6 +459,7 @@ function GroupField({
 	readonly onGroup: (group: { readonly group: GroupId; readonly label: string } | undefined) => void;
 }) {
 	const { t } = useMessages(page);
+	const narrow = useNarrowViewport();
 	return (
 		<Stack data-things-invite-group="" gap="xSmall">
 			<PartyPicker
@@ -388,7 +474,12 @@ function GroupField({
 			{group === undefined ? null : (
 				<Stack align="center" direction="row" gap="small">
 					<Text data-things-invite-group-chosen={group.group}>{group.label}</Text>
-					<Button density="compact" hierarchy="tertiary" onClick={() => onGroup(undefined)}>
+					<Button
+						className={narrow ? styles.touch : undefined}
+						density={narrow ? undefined : "compact"}
+						hierarchy="tertiary"
+						onClick={() => onGroup(undefined)}
+					>
 						{t("noGroup")}
 					</Button>
 				</Stack>

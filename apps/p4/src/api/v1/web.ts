@@ -239,6 +239,7 @@ export {
 	SheetFrame,
 	type SheetFrameProps,
 	type Shown,
+	shareOrder,
 	type ThingHold,
 	ThingPart,
 	type ThingPartProps,

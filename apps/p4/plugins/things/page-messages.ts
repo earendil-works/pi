@@ -2,7 +2,12 @@
 // plugin's own catalog, apart from the base's `messages.ts` (which `/v1` re-exports), so a live apply of the things
 // plugin changes them with the components.
 
+import { formatTime } from "@earendil-works/p4/v1";
 import { thingsPlugin } from "./plugin.ts";
+import type { Rung } from "./rungs.ts";
+
+/** How `linkUntil` shows a link's expiry: one options object, so Chord keeps one formatter per reader's language. */
+const UNTIL: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
 /** The page components' messages, by key. */
 export const page = thingsPlugin.messages(
@@ -75,6 +80,7 @@ export const page = thingsPlugin.messages(
 			noneHere: "None here.",
 			nothingToAdd: "Nothing to add here.",
 			remove: "Remove from here",
+			removeFromThing: "Remove from this thing",
 			delete: "Delete",
 			confirmDelete: (name: string) => `Delete ${name}? It goes for everyone, everywhere it shows.`,
 			cancel: "Cancel",
@@ -120,6 +126,7 @@ export const page = thingsPlugin.messages(
 			whyLine: (role: string, where: string, by: string) => `${role}, set ${where} by ${by}`,
 			whyLinkLine: (role: string, where: string, maker: string) =>
 				`${role}, set ${where} through an invite link from ${maker}`,
+			whyLimited: (line: string, role: string) => `${line}, limited to ${role} here`,
 			whereHere: "here",
 			whereThing: "on this thing",
 			whereAt: (name: string) => `at ${name}`,
@@ -143,7 +150,7 @@ export const page = thingsPlugin.messages(
 			linkFor: (rung: string, target: string) => `${rung} on ${target}`,
 			linkUses: (used: number, uses: number) => `${used} of ${uses} used`,
 			linkUsesUnlimited: (used: number) => `${used} used, no limit`,
-			linkUntil: (date: string) => `until ${date}`,
+			linkUntil: (at: number) => `until ${formatTime(at, UNTIL)}`,
 			linkGroup: (name: string) => `into ${name}`,
 			linkBy: (name: string) => `made by ${name}`,
 			linkPeople: "Came through it:",
@@ -169,6 +176,7 @@ export const page = thingsPlugin.messages(
 			previewTitle: "What they will see",
 			previewNothing: "Nothing here gives them anything at that role.",
 			previewLine: (thing: string, ticks: string) => `${thing}: ${ticks}`,
+			previewAgentMachines: (names: string) => `This session's agent works on: ${names}`,
 			// A thing's Settings face for a reader who manages it but isn't let in on it (target §18, §21).
 			livesHere: "Lives here",
 			move: "Move",
@@ -218,3 +226,11 @@ export const page = thingsPlugin.messages(
 	},
 	"page",
 );
+
+/** The page's word for each rung (`page`'s keys). */
+export const RUNG_WORD = {
+	viewer: "roleViewer",
+	participant: "roleParticipant",
+	editor: "roleEditor",
+	admin: "roleAdmin",
+} as const satisfies Record<Rung, string>;

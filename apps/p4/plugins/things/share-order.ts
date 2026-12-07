@@ -1,9 +1,10 @@
 // Share's pure rules (target §14, §18): the order its rows show in (the owners first, then named parties by name,
-// unnamed agents last), who stops coming in when a place goes Private (the rows from above but Admins', whose rows
-// pass Private), and when a row's menu offers Use inherited. Data only, so the page and its tests read one rule.
+// unnamed agents last), who stops coming in when a place goes Private (the World's answer on each row, `whenPrivate`),
+// and when a row's menu offers Use inherited. Data only, so Share, Super Admin's People fold and their tests read one
+// rule; `shareOrder` is exported through `/v1/web`.
 
-import type { Rung, ShareRow } from "@earendil-works/p4/v1";
-import { compareNames } from "@earendil-works/p4/v1/web";
+import type { ShareRow } from "@earendil-works/p4/v1";
+import { compareNames } from "./fold.ts";
 
 /** Share's order: owners first, then named parties by name, unnamed agents last (each part by name). */
 export function shareOrder(a: ShareRow, b: ShareRow): number {
@@ -12,27 +13,16 @@ export function shareOrder(a: ShareRow, b: ShareRow): number {
 	return compareNames(a, b);
 }
 
-/**
- * The parties a place's going Private stops (target §11): those whose deciding row is from above (`from` names a
- * workspace above) and isn't Admin's (an Admin row from above passes Private; an owner's is an Admin row at Pi).
- */
+/** The parties a place's going Private stops: those the World says keep no role there then (`whenPrivate`). */
 export function leavingOnPrivate(rows: readonly ShareRow[]): readonly ShareRow[] {
-	return rows.filter((row) => row.from !== null && row.role !== "admin");
+	return rows.filter((row) => row.whenPrivate === "none");
 }
 
 /**
  * What "Use inherited" brings back for `row` (target §18: "Use inherited (Editor from P)"): its rung from above and
- * where that row sits, offered only when its deciding row is here (or on the thing) and something comes from above;
- * `null`: not offered.
+ * where that row sits, offered only when the party has its own row on the target (the row `unsetRole` removes) and
+ * something comes from above; `null`: not offered.
  */
 export function inheritedChoice(row: ShareRow): ShareRow["inherited"] {
-	return row.from === null ? row.inherited : null;
+	return row.rowHere ? row.inherited : null;
 }
-
-/** The page's word for each rung (`page-messages.ts`). */
-export const RUNG_WORD = {
-	viewer: "roleViewer",
-	participant: "roleParticipant",
-	editor: "roleEditor",
-	admin: "roleAdmin",
-} as const satisfies Record<Rung, string>;

@@ -41,6 +41,7 @@ import {
 	LockIcon,
 	SessionMark,
 	type SessionMarkProps,
+	shareOrder,
 	type Target,
 	type ThingHold,
 	useAction,
@@ -697,7 +698,7 @@ function Mark({ data, text }: { readonly data: "hidden" | "owner"; readonly text
 function PeopleRows({ workspace }: { readonly workspace: WorkspaceId }) {
 	const people = usePeople(workspace);
 	const rows = people.kind === "ready" ? people.rows : undefined;
-	const sorted = useMemo(() => (rows === undefined ? undefined : [...rows].sort(partyOrder)), [rows]);
+	const sorted = useMemo(() => (rows === undefined ? undefined : [...rows].sort(shareOrder)), [rows]);
 	if (sorted === undefined) return null;
 	return (
 		<Stack align="stretch" data-admin-people={workspace}>
@@ -706,13 +707,6 @@ function PeopleRows({ workspace }: { readonly workspace: WorkspaceId }) {
 			))}
 		</Stack>
 	);
-}
-
-/** The people fold's order, Share's: the owners first, then named parties, unnamed agents last, each part by name. */
-function partyOrder(a: ShareRow, b: ShareRow): number {
-	if (a.owner !== b.owner) return a.owner ? -1 : 1;
-	if (a.unnamed !== b.unnamed) return a.unnamed ? 1 : -1;
-	return compareNames(a, b);
 }
 
 /**

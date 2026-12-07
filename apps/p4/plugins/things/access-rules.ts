@@ -19,7 +19,17 @@ import type {
 	WorkspacePath,
 } from "@earendil-works/p4/v1";
 import type { Reads, WorkspaceLine } from "./caches.ts";
-import { asThing, type Caller, callerKeyOf, type ManagedBy, NO_KIND, partyKey, partyOf } from "./contract.ts";
+import {
+	asThing,
+	type Caller,
+	callerKeyOf,
+	type ManagedBy,
+	NO_KIND,
+	NO_PERSON,
+	partyKey,
+	partyOf,
+	sessionOf,
+} from "./contract.ts";
 import { entriesOf, groupsOf, type PersonEntries, personOf } from "./entries.ts";
 import type { Kinds } from "./lookup.ts";
 import { type MakeCatalog, type MakeRefusal, type Makes, makeRefusalOf, makesOf, sameCatalog } from "./makes.ts";
@@ -36,7 +46,7 @@ import {
 	type WorkspaceAccess,
 } from "./rules.ts";
 import { type Audience, ticksAt } from "./rung-table.ts";
-import { admin, participant, type Role } from "./rungs.ts";
+import { admin, participant, type Role, type Rung } from "./rungs.ts";
 import { NO_PARENT } from "./tables.ts";
 import { homeWalkOf, type ThingSide, thingRole, thingSideOf } from "./thing-rung.ts";
 import { isInternalTick, WORKSPACE_ITEM } from "./workspace.ts";
@@ -80,6 +90,22 @@ export function partyKeysOf(who: Who): readonly PartyKey[] {
 
 /** What a Share list's role is asked on: a thing, available in the list's workspace as `given` (or the workspace). */
 export type ShareTarget = { readonly thing: ThingId; readonly given: ThingHere };
+
+/** An invite as its preview reads it: its target (`undefined`: the workspace), its rung, the group it joins. */
+export type InviteLink = {
+	readonly target: ThingId | undefined;
+	readonly role: Rung;
+	readonly group: GroupId | undefined;
+};
+
+/** A thing an invite's preview names, with the ticks the newcomer (or the session's agents) would have on it. */
+export type PreviewedThing = { readonly thing: ThingId; readonly ticks: string[] };
+
+/** An invite's preview: the newcomer's ticks per thing, and the place's own agents' (a session's; none elsewhere). */
+export type InvitePreview = { readonly things: PreviewedThing[]; readonly agents: PreviewedThing[] };
+
+/** The party key the invite preview reads the newcomer's row under: no stored row has it. */
+const NEWCOMER = partyKey({ kind: "person", person: NO_PERSON });
 
 /** Where the callers' roles per workspace are kept between questions (the World's), or none for a one-shot check. */
 export type RoleMemo = {
@@ -495,16 +521,84 @@ export class AccessRules implements Asks {
 		);
 	}
 
-	/** `shareRole` over the role rows `rowOf` reads. */
+	/**
+	 * What a newcomer whose only rows are invite `link`'s would get on each thing here the inviter `who` is let in on
+	 * (Share's invite preview): the link's row (at `workspace`, or on `link.target`) and the rows of the group it joins,
+	 * by the same who-wins walk and rule (c) as their answers once they come in; a link to one thing is read where that
+	 * thing lives (it opens there). Each thing with the people ticks it gives, things given nothing left out.
+	 */
+	invitePreview(workspace: WorkspaceId, link: InviteLink, who: Who): InvitePreview {
+		const kinds = this.#s.kinds();
+		const roles = this.reads.roles;
+		const linkAt: ThingOrWorkspaceId = link.target ?? workspace;
+		const parties: CallerParties = {
+			own: NEWCOMER,
+			groups: link.group === undefined ? [] : [partyKey({ kind: "group", group: link.group })],
+		};
+		const rows = (at: ThingOrWorkspaceId, party: PartyKey): RoleRowView | undefined => {
+			if (party !== NEWCOMER) return roles.get({ at, partyKey: party });
+			return at === linkAt ? { role: link.role, extras: [] } : undefined;
+		};
+		const depths = this.depths(workspace);
+		const previewed: PreviewedThing[] = [];
+		for (const [thing, given] of this.accessOf(workspace).things) {
+			if (link.target !== undefined && thing !== link.target) continue;
+			if (this.thingAnswer(workspace, thing, given, depths, who) === undefined) continue;
+			// A link to one thing opens it where it lives.
+			const from = link.target === undefined ? workspace : given.at;
+			const at = from === workspace ? given : this.accessOf(from).things.get(thing);
+			if (at === undefined) continue;
+			const role = this.#shareRole(parties, from, { thing, given: at }, rows);
+			if (role.role === "none") continue;
+			const ticks = [...ticksAt(kinds.tableOf(given.kind), role.role, "people", role.extras)];
+			if (ticks.length > 0) previewed.push({ thing, ticks });
+		}
+		return { things: previewed, agents: this.#agentsHere(workspace, who) };
+	}
+
+	/**
+	 * What `workspace`'s own agents get on each thing there `who` is let in on (none outside a session: no rows name a
+	 * non-session's agents): their answers now, which an invite's preview shows apart (where a session's agent works).
+	 */
+	#agentsHere(workspace: WorkspaceId, who: Who): PreviewedThing[] {
+		const agents = this.who({ kind: "agent", session: sessionOf(workspace) });
+		const depths = this.depths(workspace);
+		const answers: PreviewedThing[] = [];
+		for (const [thing, given] of this.accessOf(workspace).things) {
+			if (this.thingAnswer(workspace, thing, given, depths, who) === undefined) continue;
+			const ticks = this.thingAnswer(workspace, thing, given, depths, agents)?.ticks;
+			if (ticks !== undefined && ticks.length > 0) answers.push({ thing, ticks: [...ticks] });
+		}
+		return answers;
+	}
+
+	/**
+	 * `shareRole` as if `workspace` were Private: what the party keeps once rows from above stop there (Share's Private
+	 * switch names those it takes out before it is turned on).
+	 */
+	whenPrivateRole(parties: CallerParties, workspace: WorkspaceId, on: ShareTarget | undefined): RoleAnswer {
+		const roles = this.reads.roles;
+		return this.#shareRole(
+			parties,
+			workspace,
+			on,
+			(at, party) => roles.get({ at, partyKey: party }),
+			([here, ...above]) => (here === undefined ? [] : [{ at: here.at, private: true }, ...above]),
+		);
+	}
+
+	/** `shareRole` over the role rows `rowOf` reads, its walk from `workspace` taken as `walked` gives it. */
 	#shareRole(
 		parties: CallerParties,
 		workspace: WorkspaceId,
 		on: ShareTarget | undefined,
 		rows: (at: ThingOrWorkspaceId, party: PartyKey) => RoleRowView | undefined,
+		walked: (walk: readonly WalkStep[]) => readonly WalkStep[] = (walk) => walk,
 	): RoleAnswer {
 		// The walks name the places and parties they read by the keys rows are stored under.
 		const rowOf = (at: string, party: string) => rows(at as ThingOrWorkspaceId, party as PartyKey);
-		const walk = this.walkOf(workspace);
+		const found = this.walkOf(workspace);
+		const walk = found === undefined ? undefined : walked(found);
 		if (walk === undefined) return NO_ROLE;
 		this.#s.context.telemetry.metrics?.counter(WORLD_ROLE_WALKS).add(1);
 		const through = roleAt(parties, walk, rowOf);

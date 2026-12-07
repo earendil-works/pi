@@ -1524,3 +1524,129 @@ describe("a workspace's links to a thing", () => {
 		assert.deepEqual(await listed(), ["Plan"], "back");
 	});
 });
+
+// ERNDL-1503 step 3, review round 1 (Astra 2, 5, 6, should 1; Opus S9): what Share reads of the World, by its rules.
+describe("Share's answers from the World", () => {
+	const ThingsAll = { kind: NO_KIND, from: "" } as const;
+	/** `who`'s row of `party` in the share list of `workspace` (on `thing` there). */
+	const shareRowOf = async (who: P4Principal, workspace: WorkspaceId, party: Party, thing = "") => {
+		let found: Record<string, unknown> | undefined;
+		await holding<Record<string, unknown>>(who, ShareList, { workspace, thing }, async (held) => {
+			found = held.rows().find((row) => row.partyKey === partyKey(party));
+		});
+		return found;
+	};
+
+	it("marks a thing's row `shares` where the reader may share it: Admin here and on the thing", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team, "admin");
+		const bob = await person("Bob", team, "editor");
+		const above = await board(pi, "From Pi");
+		const other = await board(pi, "Other");
+		await role(pi, ann.party, "admin", above);
+		const shares = async (who: P4Principal) => {
+			let seen: Record<string, boolean> = {};
+			await holding<{ name: string; shares: boolean }>(
+				who,
+				ThingsList,
+				{ workspace: team, ...ThingsAll },
+				async (held) => {
+					seen = Object.fromEntries(held.rows().map((row) => [row.name, row.shares]));
+				},
+			);
+			return seen;
+		};
+		assert.deepEqual(
+			await shares(ann.principal),
+			{ "From Pi": true, Other: false },
+			"Ann shares the thing she is Admin on",
+		);
+		assert.deepEqual(await shares(bob.principal), { "From Pi": false, Other: false }, "an Editor shares nothing");
+		// The write agrees: Ann may give a role on it from Team.
+		await store.setRole(
+			{
+				workspace: team,
+				thing: above,
+				party: bob.party,
+				role: "viewer",
+				source: BY,
+				by: ann.party,
+				caller: ann.caller,
+			},
+			context,
+		);
+		void other;
+	});
+
+	it("says what each party keeps were the place Private, by the World's walk: a group row here keeps a member", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team, "admin");
+		const kim = await person("Kim", pi, "editor");
+		const leo = await person("Leo", pi, "editor");
+		const max = await person("Max", pi, "admin");
+		const crew = await store.makeWorkspaceGroup({ workspace: team, name: "Crew" }, context);
+		await store.addToGroup({ group: crew, person: kim.id, source: BY }, context);
+		await role(team, { kind: "group", group: crew }, "viewer");
+		const kept = async (party: Party) => (await shareRowOf(ann.principal, team, party))?.whenPrivate;
+		assert.equal(await kept(kim.party), "viewer", "Kim stays through Crew's row here");
+		assert.equal(await kept(leo.party), "none", "Leo's row from Pi stops");
+		assert.equal(await kept(max.party), "admin", "an Admin row from above passes");
+		assert.equal(await kept(ann.party), "admin");
+	});
+
+	it("names the rung the deciding row was set to where a thing from above caps it, and whether a row is the party's own", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team, "admin");
+		const kim = await person("Kim", team, "editor");
+		const above = await board(pi, "From Pi");
+		const kims = await shareRowOf(ann.principal, team, kim.party, above);
+		assert.deepEqual([kims?.role, kims?.set], ["participant", "editor"], "Editor at Team, Participant on the thing");
+		const leo = await person("Leo", pi, "viewer");
+		const crew = await store.makeWorkspaceGroup({ workspace: team, name: "Crew" }, context);
+		await store.addToGroup({ group: crew, person: leo.id, source: BY }, context);
+		await role(team, { kind: "group", group: crew }, "editor");
+		const leos = await shareRowOf(ann.principal, team, leo.party);
+		assert.deepEqual(
+			[leos?.role, leos?.rowHere],
+			["editor", false],
+			"Crew's row decides; Leo has none of his own here",
+		);
+		assert.equal((await shareRowOf(ann.principal, team, kim.party))?.rowHere, true);
+	});
+
+	it("previews a link by the World's rules: its rung with the rows of the group it joins; a thing link where the thing lives", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team, "admin");
+		const plan = await board(team, "Plan");
+		const above = await board(pi, "From Pi");
+		const crew = await store.makeWorkspaceGroup({ workspace: team, name: "Crew" }, context);
+		await role(team, { kind: "group", group: crew }, "admin");
+		const preview = async (args: {
+			role: Role & ("viewer" | "participant" | "editor" | "admin");
+			group?: typeof crew;
+			target?: ThingId;
+		}) =>
+			Object.fromEntries(
+				(await store.invitePreview({ workspace: team, ...args, caller: ann.caller }, context)).things.map(
+					({ thing, ticks }) => [
+						thing === plan ? "Plan" : thing === above ? "From Pi" : thing,
+						[...ticks].sort().join(","),
+					],
+				),
+			);
+		const viewer = await preview({ role: "viewer" });
+		const withCrew = await preview({ role: "viewer", group: crew });
+		assert.notEqual(viewer.Plan, withCrew.Plan, "the group's Admin row gives more than the link's Viewer");
+		assert.ok(withCrew.Plan?.includes("write"), "the preview includes what the group gives");
+		assert.ok(!viewer.Plan?.includes("write"));
+		// A link to Pi's thing from Team: the newcomer has only that row, read where the thing lives.
+		await role(pi, ann.party, "admin", above);
+		assert.deepEqual(Object.keys(await preview({ role: "editor", target: above })), ["From Pi"]);
+		// Checked as the invite is: an Editor may not preview.
+		const bob = await person("Bob", team, "editor");
+		await assert.rejects(
+			store.invitePreview({ workspace: team, role: "viewer", caller: bob.caller }, context),
+			/no Share/,
+		);
+	});
+});

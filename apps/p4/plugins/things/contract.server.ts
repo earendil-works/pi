@@ -519,6 +519,25 @@ export const ThingsStore = thingsPlugin.local("store", {
 		 */
 		removeMember: method(obj({ group: GroupId, person: PersonId })),
 		/**
+		 * What a newcomer coming in by an invite like this would get on each thing at `workspace` the caller is let in on
+		 * (Share's invite preview; see `Workspace.invitePreview`): the link's rung at `workspace` or on `target`, with the
+		 * rows of `group`; and, apart, what the place's own agents (a session's) get on each now. Checked as `createInvite`
+		 * is (Share there, Admin on the thing, the group's manager); nothing written.
+		 */
+		invitePreview: method(
+			obj({
+				workspace: WorkspaceId,
+				target: opt(ThingId),
+				role: Rung,
+				group: opt(GroupId),
+				caller: opt(Caller),
+			}),
+			obj({
+				things: arr(obj({ thing: ThingId, ticks: arr(str()) })),
+				agents: arr(obj({ thing: ThingId, ticks: arr(str()) })),
+			}),
+		),
+		/**
 		 * Writes an invite link to `workspace`, or to `target`'s thing there (target §10; see `Workspace.invite`): giving
 		 * `role`, for `uses` (1 when left out), valid `expires` ms (7 days when left out), joining `group`, made by `by` (a
 		 * person or an agent, kept to check again at redemption; or an automated source), with the inviter's `note`;

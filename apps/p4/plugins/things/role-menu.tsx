@@ -4,7 +4,7 @@
 // sheet of 48 px choices (`useSheet`, so Back closes it, page.md). The trigger names the row's role; a choice goes to
 // `onChoose`, which writes it (a row from above is changed by writing one here).
 
-import { Button, Menu, Stack } from "@earendil-works/elanor-react";
+import { Button, Menu, Stack, Text } from "@earendil-works/elanor-react";
 import type { RoleValue, Rung, ShareRow } from "@earendil-works/p4/v1";
 import {
 	CheckIcon,
@@ -17,10 +17,10 @@ import {
 	useSheet,
 } from "@earendil-works/p4/v1/web";
 import { useFromText } from "./from-label.tsx";
-import { page } from "./page-messages.ts";
+import { page, RUNG_WORD } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { RUNGS } from "./rungs.ts";
-import { inheritedChoice, RUNG_WORD } from "./share-order.ts";
+import { inheritedChoice } from "./share-order.ts";
 
 /** A role menu's choice: a rung, a plugin role toggled, Use inherited, or Remove from here. */
 export type RoleChoice =
@@ -34,6 +34,8 @@ type RoleMenuProps = {
 	readonly row: ShareRow;
 	readonly name: string;
 	readonly roles: readonly RoleValue[];
+	/** The list is a thing's: Remove from here removes from this thing. */
+	readonly onThing: boolean;
 	readonly disabled: boolean;
 	readonly onChoose: (choice: RoleChoice) => void;
 };
@@ -44,7 +46,7 @@ export function RoleMenu(props: RoleMenuProps) {
 }
 
 /** The menu's choices as a page lists them (the same for the popup and the sheet). */
-function useChoices({ row, roles }: Pick<RoleMenuProps, "row" | "roles">) {
+function useChoices({ row, roles, onThing }: Pick<RoleMenuProps, "row" | "roles" | "onThing">) {
 	const { t } = useMessages(page);
 	const text = useMessageText();
 	const inherit = inheritedChoice(row);
@@ -65,7 +67,7 @@ function useChoices({ row, roles }: Pick<RoleMenuProps, "row" | "roles">) {
 			inherit === null
 				? undefined
 				: { choice: { kind: "inherit" } as const, text: t("useInherited", t(RUNG_WORD[inherit.role]), fromText) },
-		remove: { choice: { kind: "remove" } as const, text: t("remove") },
+		remove: { choice: { kind: "remove" } as const, text: onThing ? t("removeFromThing") : t("remove") },
 	};
 }
 
@@ -84,10 +86,10 @@ export function roleText(
 }
 
 /** The desktop's menu: a popover closed by Back. */
-function RolePopup({ row, name, roles, disabled, onChoose }: RoleMenuProps) {
+function RolePopup({ row, name, roles, onThing, disabled, onChoose }: RoleMenuProps) {
 	const { t } = useMessages(page);
 	const popup = usePopup();
-	const choices = useChoices({ row, roles });
+	const choices = useChoices({ row, roles, onThing });
 	const item = ({
 		choice,
 		text,
@@ -137,10 +139,10 @@ function RolePopup({ row, name, roles, disabled, onChoose }: RoleMenuProps) {
 }
 
 /** The phone's menu: a sheet of 48 px choices, its own history entry with the sheets open (Back closes it). */
-function RoleSheet({ row, name, roles, disabled, onChoose }: RoleMenuProps) {
+function RoleSheet({ row, name, roles, onThing, disabled, onChoose }: RoleMenuProps) {
 	const { t } = useMessages(page);
 	const sheet = useSheet();
-	const choices = useChoices({ row, roles });
+	const choices = useChoices({ row, roles, onThing });
 	const item = ({
 		choice,
 		text,
@@ -181,7 +183,7 @@ function RoleSheet({ row, name, roles, disabled, onChoose }: RoleMenuProps) {
 				<SheetFrame onClose={sheet.close} title={t("roleOf", name)}>
 					<Stack data-things-role-popup={row.partyKey} gap="xSmall">
 						{choices.rungs.map(item)}
-						{choices.extras.length === 0 ? null : <p className={styles.hint}>{t("moreRoles")}</p>}
+						{choices.extras.length === 0 ? null : <Text className={styles.hint}>{t("moreRoles")}</Text>}
 						{choices.extras.map(item)}
 						{choices.inherit === undefined ? null : item(choices.inherit)}
 						{item(choices.remove)}

@@ -217,6 +217,19 @@ export const Workspace = thingsPlugin.remote("workspace", {
 			obj({ url: str(), invite: str<InviteId>() }),
 		),
 		/**
+		 * What a newcomer coming in by an invite like this (here or to `target`'s thing, giving `role`, joining `group`)
+		 * would get on each thing here the caller is let in on: the people ticks per thing, by the World's own rules
+		 * (Share's invite preview); and, apart, the ticks this place's own agents (a session's) have on each. Checked as
+		 * `invite` is; nothing written.
+		 */
+		invitePreview: method(
+			obj({ target: opt(obj({ thing: ThingId })), role: Rung, group: opt(GroupId) }),
+			obj({
+				things: arr(obj({ thing: ThingId, ticks: arr(str()) })),
+				agents: arr(obj({ thing: ThingId, ticks: arr(str()) })),
+			}),
+		),
+		/**
 		 * Ends invite link `invite`, made here, at once (a newcomer mid-sign-in included); `removePeople` also unsets the
 		 * rows it wrote (the people stay persons).
 		 */
@@ -235,7 +248,7 @@ export const Workspace = thingsPlugin.remote("workspace", {
 		hide: { label: messages.message("tickHide"), gives: ["hideThing", "setShowsThings"] },
 		share: {
 			label: messages.message("tickShare"),
-			gives: ["setRole", "unsetRole", "setPrivate", "invite", "revokeInvite", "makeGroup"],
+			gives: ["setRole", "unsetRole", "setPrivate", "invite", "invitePreview", "revokeInvite", "makeGroup"],
 		},
 	},
 });
@@ -330,6 +343,7 @@ const WORKSPACE_INFO: Omit<KindInfo, "table"> = {
 			share: admin,
 		}),
 	},
+	roles: [],
 	make: undefined,
 	override: false,
 	onePerPlace: false,

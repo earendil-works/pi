@@ -25,7 +25,7 @@ import { pluginOfName, TickFor } from "./contract.ts";
 import { implementedName, type OwnerHistories } from "./interface.ts";
 import { tickFor } from "./kind.ts";
 import { thingsPlugin } from "./plugin.ts";
-import { PartyRungs, Reach } from "./rungs.ts";
+import { PartyRungs, Reach, RoleValue } from "./rungs.ts";
 import type { WorkspaceKindInfo } from "./workspace.ts";
 
 /** A message as data (Chord's `MessageSchema`, which `/v1` does not export). */
@@ -50,6 +50,8 @@ export const KindView = obj({
 	/** Each tick with its label, whom it is for, its reach (the lowest rung, the plugin roles) and what it gives. */
 	ticks: arr(obj({ name: str(), label: MessageValue, for: TickFor, atLeast: Reach, gives: arr(str()) })),
 	make: MakeValue,
+	/** The plugin roles its ticks name, with their labels: what Share's "More roles" shows. */
+	roles: arr(RoleValue),
 	override: bool(),
 	/** Whether a place holds at most one of it as declared (an `override` kind is one per place whatever this says). */
 	onePerPlace: bool(),
@@ -120,6 +122,7 @@ export function kindView(info: RegisteredKind, owners: OwnerHistories): KindView
 			gives: tick.gives,
 		})),
 		make: make ?? null,
+		roles: info.roles,
 		override,
 		onePerPlace,
 		implements: implementedName(info.interface, owners),

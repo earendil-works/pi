@@ -166,6 +166,17 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 					);
 					return { url: `${INVITE_PATH}#${made.link}`, invite: made.invite as InviteId };
 				},
+				invitePreview: ({ target, role, group }, ctx) =>
+					store.invitePreview(
+						{
+							workspace,
+							...(target === undefined ? {} : { target: target.thing }),
+							role,
+							...(group === undefined ? {} : { group }),
+							caller,
+						},
+						ctx,
+					),
 				revokeInvite: ({ invite, removePeople }, ctx) =>
 					store.revokeInvite({ workspace, invite, removePeople, caller }, ctx),
 				makeGroup: ({ name }, ctx) => store.makeWorkspaceGroup({ workspace, name, caller }, ctx),

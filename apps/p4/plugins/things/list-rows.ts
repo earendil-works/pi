@@ -98,7 +98,8 @@ export function thingsList(
 ): Computed<ThingListRow> {
 	const here = hereOf(r, workspace, caller);
 	if (here === undefined) return NOTHING;
-	const rowOf = (at: ThingAt | undefined) => (at === undefined ? undefined : thingRow(r, here, at));
+	const rowOf = (at: ThingAt | undefined) =>
+		at === undefined ? undefined : thingRow(r, here, at, sharesHere(r, here, at.row.thing));
 	const rows: ThingListRow[] = [];
 	for (const thing of here.access.things.keys()) {
 		const row = rowOf(thingAt(r, here, thing, filter));
@@ -182,11 +183,15 @@ function selects(kinds: Kinds, kind: KindName, wanted: KindName): boolean {
 	return wanted === NO_KIND || kind === wanted || kinds.interfaceOf(kind) === wanted;
 }
 
-/** A thing's row: its record's fields, where it comes from (`null`: here) and that workspace's level, its kind's now. */
+/**
+ * A thing's row: its record's fields, where it comes from (`null`: here) and that workspace's level, its kind's now, and
+ * whether the reader may share it there (`shares`, `sharesHere`).
+ */
 export function thingRow(
 	r: ListReads,
 	here: Pick<Here, "workspace" | "depths">,
 	{ row, at, hidden }: Pick<ThingAt, "row" | "at" | "hidden">,
+	shares: boolean,
 ): ThingListRow {
 	const kinds = r.kinds();
 	return {
@@ -203,6 +208,7 @@ export function thingRow(
 		available: kinds.versionOf(row.kind) > 0,
 		letIn: true,
 		fixed: row.fixed,
+		shares,
 	};
 }
 
@@ -239,9 +245,9 @@ export function managedList(
 /** Thing `thing`'s management row for the caller of `here` (see `managedList`), or none. */
 export function managedRow(r: ListReads, here: Here, thing: ThingId, filter: ThingsFilter): ManagedRow | undefined {
 	const at = thingAt(r, here, thing, filter);
-	if (at !== undefined) return thingRow(r, here, at);
+	if (at !== undefined) return thingRow(r, here, at, sharesHere(r, here, thing));
 	const bare = bareAt(r, here, thing, filter);
-	return bare === undefined ? undefined : { ...thingRow(r, here, bare), letIn: false };
+	return bare === undefined ? undefined : { ...thingRow(r, here, bare, sharesHere(r, here, thing)), letIn: false };
 }
 
 /**
@@ -272,6 +278,15 @@ function bareAt(
 	const hide = given.at !== here.workspace && ticks.includes("hide") && (hidden || !kinds.overrides(row.kind));
 	const share = !move && !hide && !hidden && sharesThing(r, here, thing, given);
 	return move || hide || share ? { row, at: given.at, hidden } : undefined;
+}
+
+/**
+ * Whether the caller of `here` may share thing `thing` there (a row's `shares`): available there (not hidden) and
+ * `sharesThing`. No walk for a caller without Share there.
+ */
+function sharesHere(r: ListReads, here: Here, thing: ThingId): boolean {
+	const given = here.access.things.get(thing);
+	return given !== undefined && sharesThing(r, here, thing, given);
 }
 
 /**
@@ -384,6 +399,8 @@ export function shareEntry(
 		partyKey: role.decided.partyKey as PartyKey,
 	});
 	const inherited = r.rules.inheritedRole(parties, here.workspace, on);
+	// The deciding row's own rung (a None row decides no listed row: an Admin's passes it).
+	const set = decided === undefined || decided.role === "none" ? role.role : decided.role;
 	const row: ShareRow = {
 		partyKey: key,
 		party,
@@ -393,10 +410,13 @@ export function shareEntry(
 		extras: [...role.extras],
 		from: role.decided.at === target ? null : (role.decided.at as WorkspaceId),
 		by: whyOf(r, decided, here.who),
+		set,
+		rowHere: r.c.roles.get({ at: target, partyKey: key }) !== undefined,
 		inherited:
 			inherited.role === "none" || inherited.decided === null
 				? null
 				: { role: inherited.role, from: inherited.decided.at as WorkspaceId },
+		whenPrivate: r.rules.whenPrivateRole(parties, here.workspace, on).role,
 		owner: isOwner(person),
 	};
 	return { row, named: setterOf(decided?.by) };
