@@ -4,10 +4,9 @@
 // the person may use there), and whether people from above see them; the view they open with is kept as it is (a new
 // one's from the nearest above). It shows the live value and keeps only what the person changed, so a save writes their
 // changes over the value as it is then (another editor's change to a field they left alone stays). The kind's make step
-// (`DefaultsMake`: prefilled from the thing it overrides, else the nearest defaults above; the sheet's name first and one
-// Make) and its Settings part
-// (`DefaultsSettings`: shown to a reader, saved by an Edit holder unless shown read-only). One column, desktop and
-// phone alike.
+// (`DefaultsMake`: prefilled from the thing it overrides, else the nearest defaults above, each start kept once read
+// while the sheet is open; the sheet's name first and one Make) and its Settings part (`DefaultsSettings`: shown to a
+// reader, saved by an Edit holder unless shown read-only). One column, desktop and phone alike.
 
 import {
 	Button,
@@ -70,8 +69,10 @@ function FromNearest(props: MakeProps<{ readonly defaults: SessionDefaults }>) {
 }
 
 /**
- * The make form starting from `thing`'s values (the defaults it overrides, in effect here from above); from the empty
- * ones where the person can't read them (gone, or hidden here since the sheet opened).
+ * The make form starting from `thing`'s values (the defaults it overrides, in effect here from above): their first
+ * value read is the form's start and stays, also once the person can't read them any more (the place went quiet while
+ * the sheet is open), so Make stores the values shown; from the empty ones where they can't be read from the start
+ * (denied or gone, or let in without Read). A transient failure still loads.
  */
 function FromThing({
 	thing,
@@ -81,14 +82,17 @@ function FromThing({
 	const held = useThing(SessionDefaultsKind, props.workspace, thing as SessionDefaultsId);
 	const read = held.kind === "ready" ? withTicks(held.ref, "read") : undefined;
 	const value = useWatch(read?.defaults);
-	// Not readable (denied or gone, or let in without Read): the form starts from the empty ones, never stays blank. A
-	// transient failure still loads.
 	const unreadable = held.kind === "denied" || (held.kind === "ready" && read === undefined);
-	if (unreadable) return <MakeForm {...props} value={NEW_DEFAULTS} />;
-	return value === undefined ? null : <MakeForm {...props} value={value} />;
+	const [start, setStart] = useState<SessionDefaults>();
+	if (start === undefined && value !== undefined) setStart(value);
+	else if (start === undefined && unreadable) setStart(NEW_DEFAULTS);
+	return start === undefined ? null : <MakeForm {...props} source={held.kind} value={start} />;
 }
 
-/** The make form over `value`: the name first, the fields, the submit. */
+/**
+ * The make form over `value`: the name first, the fields, the submit; `source`, how the hold of the thing it overrides
+ * stands, for a page test.
+ */
 function MakeForm({
 	workspace,
 	name,
@@ -96,13 +100,18 @@ function MakeForm({
 	blocked,
 	onReady,
 	value,
-}: MakeProps<{ readonly defaults: SessionDefaults }> & { readonly value: SessionDefaults }) {
+	source,
+}: MakeProps<{ readonly defaults: SessionDefaults }> & {
+	readonly value: SessionDefaults;
+	readonly source?: string;
+}) {
 	return (
 		<DefaultsForm
 			before={name}
 			blocked={blocked}
 			done={submit}
 			onDone={(chosen) => onReady({ defaults: chosen })}
+			source={source}
 			value={value}
 			workspace={workspace}
 		/>
@@ -180,6 +189,7 @@ function DefaultsForm({
 	blocked = false,
 	done,
 	onDone,
+	source,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly value: SessionDefaults;
@@ -189,6 +199,8 @@ function DefaultsForm({
 	readonly blocked?: boolean;
 	readonly done: string | undefined;
 	readonly onDone: (defaults: SessionDefaults, saved: () => void) => void;
+	/** A make form's: how the hold of the thing it overrides stands (`data-sessions-defaults-source`, for a page test). */
+	readonly source?: string;
 }) {
 	const { t } = useMessages(messages);
 	const models = useNewSessionModels(workspace);
@@ -213,6 +225,7 @@ function DefaultsForm({
 	return (
 		<form
 			data-sessions-defaults
+			data-sessions-defaults-source={source}
 			onSubmit={(event) => {
 				event.preventDefault();
 				if (readOnly || !complete || blocked) return;

@@ -1,14 +1,16 @@
-// The session defaults' make form (`DefaultsMake`, `defaults-form.tsx`) through the add sheet, in a browser, on the real
-// store: it starts from the thing it overrides when given (Override here: the one in effect from above), else from the
-// nearest defaults above (none in a quiet place: the kind's defaults), else from the empty ones (a thing it can't read). Pi's defaults keep
-// new sessions from people above (`shared` false) and Team's share them, so each start shows in the form's Shared
-// switch and in what is made. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The session defaults' make form (`DefaultsMake`, `defaults-form.tsx`) through the add sheet, in a browser, on the
+// real store: it starts from the thing it overrides when given (Override here: the one in effect from above), else from
+// the nearest defaults above (none in a quiet place: the kind's defaults), else from the empty ones (a thing it can't
+// read from the start); what it read of the one it overrides stays once the place goes quiet under the open sheet, at
+// both widths, and is what Make stores. Pi's defaults keep new sessions from people above (`shared` false) and Team's
+// share them, so each start shows in the form's Shared switch and in what is made. Skipped without `P4_BROWSER_TESTS=1`
+// and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, ids } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
 import { type PageWorld, pageWorld } from "../../things/test/page-world.ts";
 import { type SessionDefaults, SessionDefaultsKind } from "../contract.ts";
@@ -71,6 +73,35 @@ describe("the session defaults' make form", { skip: BROWSER_SKIP }, () => {
 			await w.close();
 		}
 	});
+
+	for (const viewport of [DESKTOP, PHONE]) {
+		it(`keeps what it read of the one it overrides once that can't be read any more (${viewport.phone ? "phone" : "desktop"})`, async () => {
+			const w = await pageWorld({ viewport });
+			try {
+				const { browser } = w.page;
+				const pi = await piKeeps(w);
+				// Override here at Team: Pi's keep new sessions from people above, so Shared starts off.
+				await w.probe("add-start", { start: DEFAULTS, overrides: pi });
+				await w.shows('[data-sessions-defaults-source="ready"] [data-sessions-defaults-done]:not([disabled])');
+				assert.ok(await w.gone("[data-sessions-shared][data-checked]"), "Pi's: not shared");
+				// Team goes quiet: Pi's defaults are hidden there, so the person reads them no more.
+				await w.store((store, ctx) => store.setDefaults({ workspace: w.team, showsThings: false }, ctx));
+				await w.shows('[data-sessions-defaults-source="denied"]');
+				// The form stays as it was read: Shared still off, and Make stores what it shows.
+				assert.ok(await w.gone("[data-sessions-shared][data-checked]"), "kept: not shared");
+				await browser.click("[data-things-add-thing] [data-sessions-defaults-done]");
+				await browser.wait(`document.querySelector("[data-added]").textContent !== ""`);
+				const thing = ids.thing(await browser.text("[data-added]"), SessionDefaultsKind);
+				const store = await w.page.server.host.get(DefaultsStore, {}, context);
+				const [stored] = (await store.defaults.ofSessionDefaults.page({ sessionDefaults: thing }, 1, context))
+					.items;
+				assert.equal(stored?.shared, false, "made as the form showed it");
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
 
 	it("in a quiet place starts from the kind's defaults; one it can't read from the empty ones", async () => {
 		const w = await pageWorld({ as: "owner" });

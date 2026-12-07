@@ -1476,7 +1476,7 @@ const MAKING_4A: readonly Mutation[] = [
 	{
 		rule: "4a DefaultsMake starts from the empty ones where it can't read what it overrides",
 		file: "plugins/sessions/defaults-form.tsx",
-		find: "if (unreadable) return <MakeForm {...props} value={NEW_DEFAULTS} />;",
+		find: "else if (start === undefined && unreadable) setStart(NEW_DEFAULTS);",
 		replace: "",
 		tests: ["plugins/sessions/test/defaults-form.test.ts"],
 	},
@@ -1494,6 +1494,13 @@ const MAKING_4A: readonly Mutation[] = [
 		replace:
 			"\tconst [adding, setAdding] = useState<Adding | undefined>(undefined);\n\tif (makes === undefined || makes.length === 0) return null;\n",
 		tests: [`${T}/test/make-sheet.test.ts`],
+	},
+	{
+		rule: "4a DefaultsMake keeps what it read of the one it overrides once it can't read it any more",
+		file: "plugins/sessions/defaults-form.tsx",
+		find: "<MakeForm {...props} source={held.kind} value={start} />",
+		replace: "<MakeForm {...props} source={held.kind} value={unreadable ? NEW_DEFAULTS : start} />",
+		tests: ["plugins/sessions/test/defaults-form.test.ts"],
 	},
 	{
 		rule: "4a DefaultsMake keeps its first start from the nearest defaults while new nearest ones come",
