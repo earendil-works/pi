@@ -1,8 +1,8 @@
 // The tools plugin on the server: the coding tools kind registered with the things layer (`thingServer`, target §4),
 // each thing's switches (`disabled`) one row of the plugin's own table, keyed by the thing (`CodingToolsStore`):
 // written by its `making` before the commit that makes it (the seeded one in Pi included), set with Edit, gone with
-// the thing. Read as the tools the kind knows now, in its order, each once. The plugin makes no thing itself but
-// through its `seed`.
+// the thing. Written and read as the tools the kind knows, in its order, each once. The plugin makes no thing itself
+// but through its `seed`.
 
 import { arr, defineFacet, eq, json, method, obj, queries, query, str } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";
@@ -29,12 +29,18 @@ export const CodingToolsStore = toolsPlugin.local("coding-store", {
 	members: {
 		/** Coding tools `codingTools`' switched-off tools the kind knows, in its order (none: no such thing). */
 		disabled: queries(Disabled, { ofCodingTools: obj({ codingTools: CodingToolsId }) }),
-		/** Writes coding tools `codingTools`' switched-off tools (a new thing's, or a change). */
+		/** Writes coding tools `codingTools`' switched-off tools (a new thing's, or a change), in the kind's order. */
 		set: method(obj({ codingTools: CodingToolsId, disabled: Disabled })),
 		/** Removes coding tools `codingTools`' row. Safe to repeat. */
 		remove: method(obj({ codingTools: CodingToolsId })),
 	},
 });
+
+/**
+ * The tools the kind knows among `names`, in its order, each once: one spelling of one set of switches, written so and
+ * read so (a row an older kind version wrote may name a tool the kind no longer knows).
+ */
+const inKindOrder = (names: readonly string[]): CodingTool[] => CODING_TOOLS.filter((tool) => names.includes(tool));
 
 /** A coding tools thing's switches while its row is not there (its `making` wrote one; none only once it went). */
 const NONE: readonly CodingTool[] = [];
@@ -45,8 +51,7 @@ export default defineFacet((host) => {
 		return {
 			disabled: self.queries(
 				rows,
-				// The tools the kind knows, in its order, each once: one spelling of one set of switches.
-				{ map: ({ disabled }) => CODING_TOOLS.filter((tool) => disabled.includes(tool)) },
+				{ map: ({ disabled }) => inKindOrder(disabled) },
 				{
 					// The key.
 					ofCodingTools: ({ codingTools }: { codingTools: CodingToolsId }) =>
@@ -55,7 +60,7 @@ export default defineFacet((host) => {
 			),
 			set: ({ codingTools, disabled }, ctx) =>
 				self.tx(async (tx) => {
-					tx.put(rows, { codingTools, disabled });
+					tx.put(rows, { codingTools, disabled: inKindOrder(disabled) });
 					return null;
 				}, ctx),
 			remove: ({ codingTools }, ctx) =>

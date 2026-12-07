@@ -756,6 +756,8 @@ thing's state (section 3, "A switch is no tick"):
 
 ```ts
 // tools/worker.ts
+let nearestNow: CodingToolsId | undefined;                            // the nearest the part was last given
+const inEffect = (thing: CodingToolsId) => thing === nearestNow;
 thingHarness(self, CodingToolsKind, (things) => {
   const nearest = things.at(-1);                                      // override: the nearest applies
   nearestNow = nearest?.thing;                                        // what a tool built before checks at its call

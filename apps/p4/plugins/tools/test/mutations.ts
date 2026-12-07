@@ -53,10 +53,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the switches read in the kind's order, each once",
 		file: `${T}/server.ts`,
-		find: "{ map: ({ disabled }) => CODING_TOOLS.filter((tool) => disabled.includes(tool)) },",
+		find: "{ map: ({ disabled }) => inKindOrder(disabled) },",
 		replace: "{ map: ({ disabled }) => disabled },",
 		tests: SERVER,
-		fails: "each once, in order",
+		fails: "an older row read each once, in order",
+	},
+	{
+		rule: "the switches are written in the kind's order, each once",
+		file: `${T}/server.ts`,
+		find: "tx.put(rows, { codingTools, disabled: inKindOrder(disabled) });",
+		replace: "tx.put(rows, { codingTools, disabled });",
+		tests: SERVER,
+		fails: "the row as written",
 	},
 	{
 		rule: "a thing's switches go with it",

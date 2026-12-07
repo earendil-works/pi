@@ -1,9 +1,11 @@
 // The coding tools on the server (`server.ts`, target §3, §4): the seeded one in Pi with every tool on; a made one's
-// switches from its input; `setDisabled` storing them for an Editor, read in the kind's order, each once (a Viewer
-// may only read them); a name the kind doesn't know refused (so two lists naming the same tools are one spelling); the row gone
-// with its thing once its delete ran, and removing again is safe.
+// switches from its input; `setDisabled` storing them for an Editor, written and read in the kind's order, each once
+// (the row in SQLite too; an older row naming a tool the kind no longer knows read without it; a Viewer may only read
+// them); a name the kind doesn't know refused (so two lists naming the same tools are one spelling); the row gone with
+// its thing once its delete ran, and removing again is safe.
 
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, withTicks } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
@@ -40,6 +42,37 @@ describe("the coding tools on the server", () => {
 			assert.deepEqual(withTicks(ref, "read")?.disabled.value, ["write", "bash"]);
 			assert.equal(withTicks(ref, "edit"), undefined);
 		});
+	});
+
+	// Astra, recheck: the read deduplicated, the row kept every name it was given.
+	it("writes the row itself in the kind's order, each once", async () => {
+		const tools = await seeded(n);
+		await switchOff(n, tools, ["bash", "write", "bash"]);
+		const db = new DatabaseSync(n.world.path, { readOnly: true });
+		try {
+			const row = db
+				.prepare('select disabled from "p4.tools.coding-store:p4.tools.coding" where codingTools = ?')
+				.get(tools);
+			// A JSON column, stored as its text.
+			assert.deepEqual(JSON.parse(String(row?.disabled)), ["write", "bash"], "the row as written");
+		} finally {
+			db.close();
+		}
+	});
+
+	it("reads a row an older kind version wrote as the tools the kind knows, in its order, each once", async () => {
+		const tools = await seeded(n);
+		const db = new DatabaseSync(n.world.path);
+		try {
+			// A tool a later Durable dropped, and names out of order: what only a row written before can hold.
+			db.prepare('update "p4.tools.coding-store:p4.tools.coding" set disabled = ? where codingTools = ?').run(
+				JSON.stringify(["legacy", "bash", "write", "bash"]),
+				tools,
+			);
+		} finally {
+			db.close();
+		}
+		assert.deepEqual(await stored(n, tools), ["write", "bash"], "an older row read each once, in order");
 	});
 
 	// Astra, review round 1: `["read,write"]` and `["read", "write"]` were one decision; a name no tool has was a change.
