@@ -119,7 +119,7 @@ export const NotesKind = notesPlugin.thing("notes", {
 | `ticks` | verbs; `label` a message; `for` `"people"`, `"agents"` or `"all"` (default); `gives` members and ticks. No `gives`: a flag tick, read as `granted.has("bash")` (`tools/contract.ts:16-27`); its grant is a last state too (§7, "References go away"): an action a flag tick gates waits out `loading` and runs only while the reference is `live` and grants the tick (`tools/worker.ts`) |
 | `atLeast` (per tick) | the lowest rung that has it: reading Viewer, using and changing content Participant, configuring Editor, none (Admin's) for what only an Admin should do; a plugin role in a list (`[admin, Moderator]`); `{ people: editor, agents: admin }` for a tick that changes what agents may do (their tools, Defaults, instructions), so a session's own agents (Editor of it) don't and a setup agent (Admin) does |
 | `make` | who may make one: `{ atLeast, for? }` (`atLeast` a rung or `{ people, agents }`; `for: "people"` for credentials, money, code); none: only its plugin's server code |
-| `override` | only when not `false`; `override: true`: one per place, the nearest wins, never hidden (ERNDL-1503, planned) |
+| `override` | only when not `false`; `override: true`: one per place, the nearest shown applies, never hidden (showing one in a quiet place is allowed) |
 | `input` | what a make hands over, checked on the server; never a secret |
 | `seed` | `{ name, input }`: the plugin seeds one in Pi, fixed there (the only one without `make`); server code finds it with `OneThing { kind }` |
 | `views` | the view ids its `thingPage` registers, exactly, in order, each a token from the plugin's `contract.ts` (`views: [NotesView]`), until [ERNDL-1404 p4: kinds declare no view ids](https://linear.app/earendil/issue/ERNDL-1404) |
@@ -214,7 +214,7 @@ thingServer(host, NotesKind, {
 
 ## 4. Making, workspace kinds, interfaces
 
-**Making.** A kind's `make` says who may make one anywhere (ERNDL-1503, planned): `make: { atLeast: editor }` lets every
+**Making.** A kind's `make` says who may make one anywhere: `make: { atLeast: editor }` lets every
 Editor of a place (a session's own agents too) make notebooks there, a kind installed later included, with nothing to
 set per place. To put a kind first in "+ New" at a place, contribute it to `Recommended`:
 
@@ -236,7 +236,7 @@ workspaceServer(host, Coding, {
 ```
 
 A workspace's own state lives in things it is made with (`things` in `making`'s answer, one commit; `fixed: true`:
-never unlinked or moved). Any non-leaf place may hold it; `Recommended` says where it is offered first.
+never removed or moved). Any non-leaf place may hold it; `Recommended` says where it is offered first.
 
 **Interfaces** are one contract many kinds implement (`environments/contract.ts:18-43`): the owner declares it
 (`<plugin>Plugin.interface`) and registers it (`thingInterface`); a kind declares `implements`; consumers hold through
@@ -319,7 +319,7 @@ new one, as Chord compares by identity. Change things through methods; the accep
 may show a guess while a call runs ([page.md](page.md), "A thing that goes away, optimistic UI"). What Chord calls
 back alone is a property (an arrow function), never a method.
 
-**References go away.** A thing can go away between any two steps: deleted, unlinked, access withdrawn, released, its
+**References go away.** A thing can go away between any two steps: deleted, moved away or hidden, access withdrawn, released, its
 host closed. Nothing prevents it, so:
 - **sync reads keep the last state**: `ref.member.value`, `ref.granted`, `withTicks(ref, …)`, `at(key).value` answer
   what arrived last; a member that never had a value, or failed on its own, throws its error (every value is a

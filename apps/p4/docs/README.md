@@ -28,7 +28,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 ### A kind: a thing with a store and ticks
 - **Docs:** core alone for a kind with neither view nor tools; `page.md` for its view, `harness.md` for its tools;
   about 16k, 26k with both.
-- **Recipes:** "I want a kind with a state and a method", "I want to say who may do what: ticks and default ticks", "I
+- **Recipes:** "I want a kind with a state and a method", "I want to say who may do what: ticks and their rungs", "I
   want to say who may make one, and what a make hands over", "I want to test my kind's server side"; a setting, one
   thing in Pi, events or a later change only when you need them. Its tests: `testing.md` "A kind's tests".
 - **target-api:** §3, §4, §24; §14 for lists. Changing stored data: the next task.
@@ -111,8 +111,8 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 ### Server code that makes workspaces, things, people and sessions
 - **Docs:** this README to "Lookup", `process.md`, `names.md`; `plugins.md` §1; `testing.md` "Commands", "What runs
   where: the tiers", "Helpers", "The rules"; about 11k plus the recipes.
-- **Recipes:** "I want to make a workspace and things in it from server code", "I want to put a person in, invite,
-  and take out", "I want to give or withhold a tick", "I want to make a session and send it an input", "I want to test
+- **Recipes:** "I want to make a workspace and things in it from server code", "I want to give a person a role, invite,
+  and remove them", "I want a role on one thing", "I want to make a session and send it an input", "I want to test
   against a real server, with a model".
 - **target-api:** only to look up a call: §8 "`makes` and `make`", §10, §11, §9.
 - **Source:** `makeThing`, `makeWorkspace`: `plugins/things/things-object.ts:41-66` (re-exported by

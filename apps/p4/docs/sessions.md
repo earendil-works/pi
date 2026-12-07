@@ -32,7 +32,7 @@ start. Its `making` resolves the input and names the agent thing as its **fixed 
 ### The agent thing
 
 `p4.sessions.agent` (`AgentKind`), one per session, no `make` (made with its session, fixed there). Its
-ticks are the per-session rights over the agents, each at the lowest rung that has it (ERNDL-1503, planned):
+ticks are the per-session rights over the agents, each at the lowest rung that has it:
 
 | Tick | For | At least | Gives |
 | --- | --- | --- | --- |
@@ -245,7 +245,7 @@ report: (report, ctx) => store.report({ session, incarnation: ctx.incarnation, r
 ```ts
 // wrong
 useThing(AgentKind, session, session);
-// right (transcript/session-composer.tsx): the session's own row, linked right here
+// right (transcript/session-composer.tsx): the session's own row, living right here
 const listed = useThings(session, { kind: AgentKind });
 const nearest = listed.kind === "ready" ? listed.rows.at(-1) : undefined;
 const agent = useLive(useHeld(AgentKind.contract,
