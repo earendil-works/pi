@@ -748,7 +748,29 @@ What a part may return (all optional):
 `againWhen(watchables, decides)` (`/v1/worker`) builds `again`: it watches each watchable, calls `decides` on each
 value, and calls `refresh` when one of those results changes (compared with `===`); it answers the stop. The skills part:
 `again: againWhen(usable.map(({ ref }) => ref.skills), (skills) => skills.length > 0)`, so a set turning empty or
-non-empty gives the part again, and an edited description doesn't.
+non-empty gives the part again, and an edited description doesn't. The coding tools part follows its switches, the
+thing's state (section 3, "A switch is no tick"):
+
+```ts
+// tools/worker.ts
+thingHarness(self, CodingToolsKind, (things) => {
+  const nearest = things.at(-1);                                      // override: the nearest applies
+  const use = nearest === undefined ? undefined : withTicks(nearest.ref, "use");
+  if (nearest === undefined || use === undefined) return {};
+  const disabled = use.disabled.value;
+  return {
+    tools: durable.filter((tool) => !disabled.includes(tool.name)).map((tool) => codingTool(tool, nearest)),
+    again: againWhen([use.disabled], (off) => [...off].sort().join(",")),   // a switch flips: the part again
+  };
+});
+// each tool's execute takes Use and `disabled` from the reference again at the call: a call the model emitted before
+// the refresh is refused
+```
+
+`setDisabled(["bash"])` on S1's coding tools commits, `disabled` changes on every worker holding the thing, the
+decision differs, the part is called again and the harness installs the tools without `bash`; a rename changes no
+decision. Overriding in S1 instead (a nearer coding tools thing) changes the held list, which calls the part again by
+itself.
 
 A part that needs a session-scoped object (the model providers' part needs `SessionModels { session }`, whose
 `definition` and `list` only the session's worker is granted) holds it with `session.hold(SessionModels, { session:
@@ -815,8 +837,9 @@ session's logins. No `tool_search` is installed.
   `codemode` prompt section while the part is installed, also before it has tools.
 - **`direct: true`** also offers a tool to the model (read, write, edit, bash, subagent); scripts may call it too.
   `createCodingTools()` answers Durable's tools as they are; the coding tools part (`plugins/tools`) keeps those the
-  nearest coding tools thing's ticks grant as published, marks them `direct: true`, and refuses a call whose tick that
-  thing's reference no longer grants (a call already running finishes).
+  nearest coding tools thing doesn't switch off (its `disabled`, read through the agents' Use), marks them `direct:
+  true`, and refuses a call once that thing's reference no longer grants Use or switches the tool off (a call already
+  running finishes).
 - **Values for scripts:** a tool behind code mode must declare `structuredOutputSchema` and return `structuredOutput`
   (the type of `HarnessTool` enforces it), so a script gets the tool's answer as a value (`notes__write`: `{ note }`);
   `output` stays the model's text. A tool with no real output schema (an MCP server's tool, a skill's text) declares
@@ -1349,7 +1372,7 @@ function mayMake(makes: Makes, Kind: { readonly name: string }): boolean;
 `makes` is what the caller may make here: every installed thing kind and workspace kind whose
 `make` the caller's rung here reaches (`make.atLeast`) and whose `make.for` covers the caller (a person, or a session's
 agents), without workspace kinds in a leaf, without kinds with no `make` (only their plugin makes them: This device,
-the coding tools, `p4.things.pi`), and without an `override` kind that has one here already ("Override here" offers
+`p4.things.pi`), and without an `override` kind that has one here already ("Override here" offers
 one only where one comes from above, section 18). For an agent, `makes` also holds only kinds that give agents at
 least one tick (a tick `for: "agents"` or `"all"`; decision 168): an agent never makes a thing it couldn't hold. A kind
 installed later is in `makes` wherever its `make` allows, with nothing to set. A thing kind, a workspace kind and an
@@ -1517,7 +1540,7 @@ export const Coding = codingPlugin.workspace("coding", {
 // [ERNDL-1266 p4: subagents reimplemented](https://linear.app/earendil/issue/ERNDL-1266) (planned).
 workspaceServer(host, Coding, {           // coding/coding-kind.ts
   making: async () => ({ things: [
-    { kind: CodingToolsKind, name: "Coding tools", input: {}, fixed: true },
+    { kind: CodingToolsKind, name: "Coding tools", input: { disabled: [] }, fixed: true },
     // { kind: SubagentToolsKind, name: "Subagent tools", input: {}, fixed: true },   with ERNDL-1266
   ] }),
 });
@@ -3083,14 +3106,17 @@ Imported from `/v1` (section 2), made with `makeThing` (server) or `makeIn` (pag
 | `InstructionsKind` | `prompt.instructions` | Editor, people | `{ text?: str({ max: 20_000 }), language?: "en" \| "de" \| "fr" }` (default `""`, `"en"`) | Read (people: `text`, `language`), Use (agents: `text`, `language`, so its prompt section), Edit (people: `text`, `language`, `set({ text, language })`); Read and Use Viewer, Edit Editor | adds up |
 | `SkillsKind` | `prompt.skills` | Editor, people | `{ folder?: str() }` (none: no skills) | Read (people: `skills`, `folder`), Use (agents: `skills`, `folder` and the method `readSkill`, a skill's text, behind the tool `skills_read`), Edit (people: `skills`, `folder`, `setFolder`); Read and Use Viewer, Edit Editor | adds up |
 | `SubagentToolsKind` | `subagents.tools` | none (its plugin) | `{}` | Use (agents: the `subagent` tool), Viewer | `override`, fixed in Coding |
-| `CodingToolsKind` | `p4.tools.coding` | `{ people: editor, agents: admin }` (Override here) | `{ disabled }` | Read (all: `disabled`), Viewer; Use (agents: the tools not in `disabled`), Viewer; Edit (all: Read and `setDisabled`), `{ people: editor, agents: admin }` (ERNDL-1503, planned: step 5) | `override`, seeded in Pi |
+| `CodingToolsKind` | `p4.tools.coding` | `{ people: editor, agents: admin }` (Override here) | `{ disabled }` | Read (all: `disabled`), Viewer; Use (agents: the tools not in `disabled`), Viewer; Edit (all: Read and `setDisabled`), `{ people: editor, agents: admin }` | `override`, seeded in Pi (every tool on) |
 | `SessionDefaultsKind` | `p4.sessions.defaults` | Editor, people | `{ defaults }` | section 20 | `override`, seeded in Pi |
 
 Instructions' `text`, `language` and skills' `skills`, `folder` are given by each of the three ticks, so people present
 see them through Read and agents through Use. A skill's text is the method `readSkill`, which only Use gives; it isn't
 named `read`, so that name means only the people tick in `withTicks`. Coding tools and subagents `override`;
 instructions and skills add up. Which coding tools are on is the coding tools thing's state (`disabled`, the tool names
-switched off; absent: on), edited at Editor: a tool Durable adds later is on until someone switches it off.
+switched off; absent: on), switched with Edit (people at Editor, agents at Admin): a tool Durable adds later is on until
+someone switches it off. The kind knows its tools' names (`CODING_TOOLS`, pinned to Durable's by a test) and has no
+view: its Settings part shows one switch per tool, read only without Edit or from above, and opening one shows its
+Settings face; its make step ("Override here") starts from the switches of the one it overrides.
 
 ### Tool cards
 

@@ -1,18 +1,20 @@
 // The tools plugin on a session's worker: the coding tools' harness part (target §6). The agent gets Durable's coding
-// tools whose ticks the nearest coding tools thing it holds grants (`override`: the last held), each named as
-// its tick, offered to the model (`direct`) and callable from scripts. A grant is checked twice: the published grant
-// decides which tools are offered; each call checks the tick on the held reference once it is live (it waits out
-// `loading`), so a call the model emitted before the harness dropped a tool is refused, and a call already running
-// finishes (decision 116). The tools act on the conversation's environment (`api.env`, the machine part's), never on
-// the thing; `read` fits the images it returns with the worker's one image processor (`WorkerRuntime.images`).
+// tools that the nearest coding tools thing it holds (`override`: the last held) doesn't switch off (its `disabled`,
+// read through Use), offered to the model (`direct`) and callable from scripts. A switch is followed, not only the
+// grant: the part's `again` (`againWhen` over `disabled`) gives the part again when the switched-off set changes, so
+// the next request lacks a tool switched off. A call is checked again: each tool waits out `loading`, then runs only
+// while the reference is live, grants Use and the tool is not switched off now, so a call the model emitted before the
+// harness dropped a tool is refused, and a call already running finishes (decision 116). The tools act on the
+// conversation's environment (`api.env`, the machine part's), never on the thing; `read` fits the images it returns
+// with the worker's one image processor (`WorkerRuntime.images`).
 
-import { type Context, contribute, defineFacet, forbidden, until } from "@earendil-works/p4/v1";
+import { type Context, contribute, defineFacet, forbidden, until, withTicks } from "@earendil-works/p4/v1";
 import {
+	againWhen,
 	createCodingTools,
 	type Extension,
 	type HarnessTool,
 	type HeldThing,
-	type ImageProcessor,
 	thingHarness,
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
@@ -32,40 +34,42 @@ export default defineFacet((host) => {
 	// The part reads `WorkerRuntime`: a registry is read from an object's `self` (a facet's setup only contributes), so
 	// the part comes from a host-lifetime object of its own.
 	contribute(host, toolsPlugin.id("coding-part"), (self) => {
-		const { images } = self.registry(WorkerRuntime).value;
+		const durable = createCodingTools({ images: self.registry(WorkerRuntime).value.images }).tools ?? [];
 		thingHarness(self, CodingToolsKind, (things) => {
 			const nearest = things.at(-1);
-			return nearest === undefined ? {} : { tools: codingTools(nearest, images) };
+			const use = nearest === undefined ? undefined : withTicks(nearest.ref, "use");
+			if (nearest === undefined || use === undefined) return {};
+			const disabled = use.disabled.value;
+			return {
+				tools: durable.filter((tool) => !disabled.includes(tool.name)).map((tool) => codingTool(tool, nearest)),
+				// The switched-off set as one string, compared with `===`: Mario chose it over the repo's no-serialized-compare
+				// rule (a rare flip; simple), so a rename or an equal list written again calls the part again no more.
+				again: againWhen([use.disabled], (off) => [...off].sort().join(",")),
+			};
 		});
 	});
 });
 
 /**
- * Durable's coding tools whose ticks `held` grants as published, as they are (name, description, schemas, output
- * limits, replay), offered to the model, each refusing a call once its reference no longer grants its tick.
+ * Durable's `tool` as it is (name, description, schemas, output limits, replay), offered to the model, refusing a call
+ * once `held`'s reference no longer gives the agents Use or switches the tool off.
  */
-function codingTools(held: Held, images: ImageProcessor): readonly HarnessTool[] {
-	// The reference's own ticks, read as names: a tool's name is its tick's (decision 120 addendum). Read at each call:
-	// Chord hands out a new set on every regrant.
-	const live: { readonly state: Held["ref"]["state"]; readonly granted: ReadonlySet<string> } = held.ref;
-	const given = (createCodingTools({ images }).tools ?? []).filter((tool) => held.granted.has(tool.name));
-	return given.map(
-		(tool: DurableTool): HarnessTool => ({
-			...tool,
-			direct: true,
-			execute: async (args, api, context) => {
-				// A tool acts on the environment, never through the thing: nothing would reject it, so the reference's state
-				// decides first, then its grant. Loading (a link down a moment, a reload, an allow being bound) says nothing
-				// about access: the call waits until it settles. In every other state but live (failed, denied included, or
-				// ended) `granted` is only its last state: refused, on purpose.
-				if (live.state.value.kind === "loading") await settled(live.state, context);
-				if (live.state.value.kind !== "live" || !live.granted.has(tool.name)) {
-					throw forbidden(`tools: ${tool.name} is no longer given here (its tick was taken back)`);
-				}
-				return tool.execute(args, api, context);
-			},
-		}),
-	);
+function codingTool(tool: DurableTool, held: Held): HarnessTool {
+	return {
+		...tool,
+		direct: true,
+		execute: async (args, api, context) => {
+			// A tool acts on the environment, never through the thing: nothing would reject it, so the reference's state
+			// decides first, then its grant and its switch, read now. Loading (a link down a moment, a reload, an allow
+			// being bound) says nothing about access: the call waits until it settles. In every other state but live
+			// (failed, denied included, or ended) the grant and the state are only their last values: refused, on purpose.
+			if (held.ref.state.value.kind === "loading") await settled(held.ref.state, context);
+			const use = held.ref.state.value.kind === "live" ? withTicks(held.ref, "use") : undefined;
+			if (use === undefined) throw forbidden(`tools: ${tool.name} is no longer given here`);
+			if (use.disabled.value.includes(tool.name)) throw forbidden(`tools: ${tool.name} is switched off here`);
+			return tool.execute(args, api, context);
+		},
+	};
 }
 
 /**

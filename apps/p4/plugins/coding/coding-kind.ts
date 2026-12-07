@@ -11,7 +11,7 @@ import { Coding } from "./contract.ts";
 export function serveCoding(host: FacetHost<P4Principal>): void {
 	workspaceServer(host, Coding, {
 		making: async () => ({
-			things: [{ kind: CodingToolsKind, name: "Coding tools", input: {}, fixed: true }],
+			things: [{ kind: CodingToolsKind, name: "Coding tools", input: { disabled: [] }, fixed: true }],
 		}),
 	});
 }

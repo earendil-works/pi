@@ -1,5 +1,6 @@
 // The things components' probe page (`plugins/things/test/*-view tests`): the page's one slot showing one component as
-// written, chosen by the address's `?probe=` (`settings`, `settings-thing`, `what`, `who`, `add`, `add-and-open` (its
+// written, chosen by the address's `?probe=` (`settings`, `settings-thing`, `settings-part-read-only` (thing `t`'s
+// Settings part shown read-only, as a level's screen shows a thing from above), `what`, `who`, `add`, `add-and-open` (its
 // `onAdded` navigating to the thing made), `manage-what`, `manage-share`, `two-dialogs` (What is here's Manage and Add,
 // each behind its own button), `who-may-cards` (Who may of `t` with `layout="cards"`, in a slot 300 px wide), `from`
 // (of `?from=`, a workspace's id, none for here), `button`, `person` and `group` (the person or group views of `p` or
@@ -31,6 +32,7 @@ import {
 	SettingsButton,
 	ShareAndTicks,
 	type Target,
+	ThingPart,
 	useHost,
 	useRoute,
 	ViewHostProvider,
@@ -104,6 +106,8 @@ function Probe({
 			return <Settings target={{ kind: "workspace", workspace: w }} />;
 		case "settings-thing":
 			return <Settings target={{ kind: "thing", workspace: w, thing: t }} />;
+		case "settings-part-read-only":
+			return <ThingPart part="Settings" readOnly thing={t} workspace={w} />;
 		case "what":
 			return <WhatIsHere kind={of} workspace={w} />;
 		case "who":

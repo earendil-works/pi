@@ -68,6 +68,13 @@ What a part returns (all optional):
 | `providers` | model providers, each registered under its thing's id (model provider kinds) |
 | `ready(ctx)` | resolves once what it gives is complete; a resume or a submit waits at most `READY_MS` (10 s) for all parts |
 
+**Following a thing's state.** The harness calls a part again for its held list and grants, never for a thing's state.
+A part that offers by state (the coding tools' switches, `disabled`) gives `again: againWhen([watchable], decides)`:
+`decides` maps a value to what the part's answer depends on, compared with `===`, so only a change of that calls the
+part again. The coding tools decide on the switched-off names as one string (`[...off].sort().join(",")`; a rare
+change, simplicity over the no-serialized-compare rule): a switch flipped gives the part again, a rename doesn't. The
+call still checks the state at `execute` (a call emitted before the refresh is refused), as it checks the grant.
+
 `session` (`HarnessSession`) is built once per harness: `session.session`, `session.workspace` (today the same id; don't
 rely on it), `session.things(OtherKind)` (synchronous, as last published), `session.hold(Contract, params, ctx)` (a
 session-scoped object for as long as a `ready` or `effect` context lasts), `session.location(conversationId, ctx)` and

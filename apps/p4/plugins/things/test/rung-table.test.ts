@@ -235,12 +235,13 @@ const MATRIX: readonly {
 	})),
 	{
 		kind: CodingToolsKind,
-		people: [[], [], [], []],
+		people: [["read"], ["read"], ["edit", "read"], ["edit", "read"]],
+		// Switching changes what agents may do: theirs only at Admin (a setup agent), not a session's own (Editor).
 		agents: [
-			["bash", "edit", "read", "write"],
-			["bash", "edit", "read", "write"],
-			["bash", "edit", "read", "write"],
-			["bash", "edit", "read", "write"],
+			["read", "use"],
+			["read", "use"],
+			["read", "use"],
+			["edit", "read", "use"],
 		],
 	},
 	{ kind: BackupKind, people: [[], [], [], ["manage"]], agents: [[], [], [], []] },
@@ -319,7 +320,7 @@ describe("the built-in kinds' tables (ERNDL-1534)", () => {
 				["p4.sessions.agent", undefined, false],
 				["p4.sessions.defaults", "Defaults", true],
 				["p4.environments.this-device", "This device", false],
-				["p4.tools.coding", undefined, true],
+				["p4.tools.coding", "Coding tools", true],
 				["p4.backup.backup", "Backup", false],
 				["p4.secrets.file", "Local key vault", false],
 			],

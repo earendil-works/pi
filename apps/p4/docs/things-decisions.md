@@ -2546,8 +2546,9 @@ builds it.
        Agent-to-agent](https://linear.app/earendil/issue/ERNDL-726); in this build Send and Stop are people's ticks
        (Participant). Talking without power is the conversations thing (item 15).
      - **Features are the thing's state, not ticks:** which coding tools are on is the coding tools thing's `disabled`
-       (tool names), edited at Editor; "different here" is Override here (hide the one from above, make your own). A
-       thing's state is the same wherever it is linked.
+       (tool names), switched with Edit (people at Editor, agents at Admin); "different here" is Override here (make
+       your own nearer one, which replaces the one from above whole). The harness follows the switch with the part's
+       `againWhen`.
      - **Sources stay as 182 has them:** a role set by hand is `manual` (no one's to take back: removing a person keeps
        the roles they set for others); a row also records `by`, who set it, read only by Share's "Why?" and by no
        cleanup.
