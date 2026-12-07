@@ -41,11 +41,13 @@ for (const [form, viewport] of [
 				assert.equal(
 					await w.page.browser.evaluate(`document.querySelector(${JSON.stringify(name)}).tagName`),
 					"SPAN",
+					"a guest of one thing is text",
 				);
 				await w.shows(`[data-things-link-person="${guest}"]`);
 				assert.notEqual(
 					await w.page.browser.evaluate(`document.querySelector('[data-things-link-person="${guest}"]').tagName`),
 					"BUTTON",
+					"a link's newcomer to one thing is text",
 				);
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
