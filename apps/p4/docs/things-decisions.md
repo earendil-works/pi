@@ -2607,7 +2607,7 @@ builds it.
      - **No migrations** (Mario, 2026-12-06: "too big of a change"): the access tables change in place; the landing
        deploys with fresh data.
 
-228. DECIDED (Mario, 2026-12-05 and 06; ERNDL-1503; target §3, §8, §18; planned): **making.**
+228. DECIDED (Mario, 2026-12-05 to 07; ERNDL-1503; target §3, §8, §18, §19, §21): **making.**
      - **Who may make:** `make: { atLeast, for? }` on the kind (people and agents with that rung at the place, or one
        rung each, `{ people, agents }`; `for:
        "people"`: a person signs in, an agent asks with `thing__request`); no `make`: only its plugin makes it. Replaces
@@ -2621,11 +2621,20 @@ builds it.
        make or a move into a place with one is refused, "This place already has one: edit it"); `linkable` (was
        `workspaces`) went with linking (Mario, 2026-12-06); `fixed` and `leaf` stay; `madeIn` goes (a kind
        can't know every place it fits); no `needs` (a kind looks for what it needs and fails gracefully without it).
-     - **Recipes stay:** an app's workspace kind is a make form in the app's terms plus `making`; Coding stays with its
-       coding tools, so Bash is opt-in by place (Mario, 2026-12-06). A kind owns its view (the project screen becomes
-       the project kind's view); apps read things, not kinds.
-     - **What a place offers:** "+ New" lists Recommended here (the `Recommended` registry: anyone contributes, keyed by
-       place kind and optional app) then More (everything allowed, searchable); "Override here" for an `override` kind
-       with one from above.
-     - **Also decided:** "Opens with" may name an app; starter things on the make request (`makeWorkspace({ ...,
-       things })`); a coordinator session made with a project comes later, with ERNDL-726.
+     - **Recipes stay:** an app's workspace kind is a make form in the app's terms plus `making`. No Coding workspace
+       kind (Mario, 2026-12-07, replacing "Coding stays"): coding tools are seeded in Pi (`seed`, `override`), so bash
+       is opt-out by place (a quiet place, or Override here with bash off); the coding app is a global app and Pi opens
+       with it (its starter pass; that part lands with the coding app's rework). A kind owns its view (the project
+       screen is the project kind's view, `ProjectView`); apps read things, not kinds.
+     - **`makes` is names only:** the server's list of the kinds the caller may make here; Override here's prefill is
+       the kind's make form's (`MakeProps.overrides`: the one in effect from above, else the nearest hidden one, read
+       where it lives), never a field of `makes`.
+     - **What a place offers:** "+ New" (`NewButton`) lists Recommended here (the `Recommended` registry: anyone
+       contributes an array, keyed by place kind and optional app) then More (everything allowed, searchable, places
+       and things apart); "Override here" for an `override` kind with one from above; each kind's make form holds the
+       name and one Make.
+     - **Also decided:** "Opens with" is tagged (`{ kind: "view" }` or `{ kind: "app" }`) and an app Opens with holds
+       below (the deepest row naming an app or rooting one wins; a view Opens with stays its workspace's own); starter
+       things on the make request (`makeWorkspace({ ..., things })`, a plain workspace's Start with); a private make is
+       one commit (`private` in a plain workspace's or a project's make input, `shared: false` for a session); a
+       coordinator session made with a project comes later, with ERNDL-726.

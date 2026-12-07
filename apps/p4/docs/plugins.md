@@ -216,11 +216,15 @@ thingServer(host, NotesKind, {
 
 **Making.** A kind's `make` says who may make one anywhere: `make: { atLeast: editor }` lets every
 Editor of a place (a session's own agents too) make notebooks there, a kind installed later included, with nothing to
-set per place. To put a kind first in "+ New" at a place, contribute it to `Recommended`:
+set per place. To put a kind first in "+ New" at a place, contribute it to `Recommended` (one array per facet):
 
 ```ts
-self.contribute(Recommended, { place: Project, app: CodingApp, kinds: [NotesKind] });   // web.tsx; no app: every app
+self.contribute(Recommended, [{ place: Project, app: CodingApp, kinds: [NotesKind] }]);   // web.tsx; no app: every app
 ```
+
+A kind whose input needs a form registers it (`thingPage`'s or `workspacePage`'s `Make`): it gets `MakeProps` (the
+add sheet's name field to render first, the submit's label and whether it is held, the thing it overrides for Override
+here) and hands the input to `onReady`; the sheet makes with it, one form and one Make.
 
 Agents are offered only kinds that give agents a tick. Server code calls `makeThing(things, Kind, { workspace, name,
 input, by }, ctx)`, the page `useMakeIn()`, the agent `makeAsAgent` (`/v1/worker`; `session.make` is planned: harness.md). `by` is a
@@ -229,9 +233,11 @@ input, by }, ctx)`, the page `useMakeIn()`, the agent `makeAsAgent` (`/v1/worker
 **Workspace kinds** are data plus hooks, unversioned ([things.md](things.md)):
 
 ```ts
-export const Coding = codingPlugin.workspace("coding", { leaf: false, input: obj({}) });   // no make: its plugin's
-workspaceServer(host, Coding, {
-	making: async () => ({ things: [{ kind: CodingToolsKind, name: "Coding tools", input: { disabled: [] }, fixed: true }] }),
+export const Project = codingPlugin.workspace("project", { leaf: false, make: { atLeast: editor }, input: ProjectInput,
+	views: [ProjectView] });
+workspaceServer(host, Project, {
+	making: async ({ input }) => ({ private: input.private ?? false,
+		things: [{ kind: SessionDefaultsKind, name: "Defaults", input: { defaults: /* from the input */ }, fixed: true }] }),
 });
 ```
 

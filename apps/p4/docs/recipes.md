@@ -852,8 +852,11 @@ export function NewNotebook({ workspace }: { readonly workspace: WorkspaceId }) 
 ```
 
 - `mayMake(makes, Kind)` decides the button; the commit checks again.
-- A workspace kind is made with the parent's `Workspace.makeWorkspace({ kind, name, input })`.
-- `AddThing { workspace, kind?, onAdded, onClose }` is the built-in make-or-link dialog.
+- A workspace kind is made with the parent's `Workspace.makeWorkspace({ kind, name, input, things? })` (`things`:
+  starter things, made in the same commit).
+- The built-in "+ New" is `<NewButton workspace={workspace} />` (`opens`: what it made opens; `look="icon"` for a
+  row): Recommended here first (`Recommended`), then everything `makes` offers; `AddThing { workspace, kind?, start?,
+  opens?, onAdded, onClose }` is its sheet (`start: { kind, overrides? }` opens on one kind's make form).
 
 See: target [§8](target-api.md#makes-and-make), [§18](target-api.md#18-reusing-built-ins).
 

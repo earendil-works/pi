@@ -1421,7 +1421,10 @@ make(Kind, { name, input }, ctx)   // a thing kind; a workspace kind is made wit
 **Starter things**: `makeWorkspace({ kind, name, input, things })` makes the workspace with these
 things (each a `StarterThing`) in the same commit, each `{ kind, name, input }` checked against what the caller may make in the new workspace
 (as its maker, Admin there: each kind's `make` and `for`), so a generic "New workspace" with its Defaults is one commit.
-Things that must come with a workspace kind whatever the caller asks stay its `making`'s (below).
+Things that must come with a workspace kind whatever the caller asks stay its `making`'s (below). On the page a plain
+workspace's make form (`PlainMake`) offers "Start with": one checkbox per thing kind `Recommended` names for a plain
+workspace (for the app drawing the page) that has no make form of its own and that people make, each ticked one a
+starter `{ kind, name: <its title>, input: {} }`; a kind needing a form is made after, with "+ New".
 
 ### Archived workspaces
 
@@ -1633,7 +1636,8 @@ address's path, or one whose Opens with names an app (holding below), makes that
 **The maker of a workspace** is Admin of it: the things layer writes `(W, maker, Admin)` in the make's commit (a
 person, or a session's agents making through ERNDL-1547).
 
-**A private make is one commit:** `making` answers `private: true` (a session made unshared), and the workspace, its
+**A private make is one commit:** `making` answers `private: true` (a session made unshared; a plain workspace or a
+project whose make input asks `private: true`, their forms' Private, `PrivateChoice`), and the workspace, its
 maker's row, the agents' row and the things it is made with are written together: there is no commit in which people
 from above see a private workspace or its things.
 
@@ -3066,12 +3070,12 @@ by `PluginPath`, the folder path).
 
 | Component | What |
 |---|---|
-| `Settings { target }` | the generic Settings view of a workspace or a thing (persons and groups have their own views). A workspace: **General** (name with Rename and Opens with, the workspace's own `setName` and `setOpensWith` (Editor there), Archive where the parent gives `archiveWorkspace`: archived, it is unreadable until restored from the parent's archive), **What is here**, **Share** (ERNDL-1503, planned). A thing as seen from the workspace it lives in or comes down to: its name; living there, Rename, Opens with and, unless `fixed`, Delete (`removeThing`), and a fixed thing one line under its name saying why it has none (its workspace kind's `fixedLine`, section 8); from above, its Hide switch (none for an `override` kind: "Override here" instead) and `FromLabel`; a thing the reader manages but isn't let in on, only the actions they have on it (Delete, Hide, Share); then its kind's Settings part, then Share (its roles on the thing) |
+| `Settings { target }` | the generic Settings view of a workspace or a thing (persons and groups have their own views). A workspace: **General** (name with Rename and Opens with, the workspace's own `setName` and `setOpensWith` (its `rename` tick, Editor there; without it the name is text and the choice disabled); Opens with lists Default (or "As above: <app>" where an app Opens with on a row above applies), its views and the registered apps (`{ kind: "view", view }`, `{ kind: "app", app }`: an app holds below, section 21), Archive where the parent gives `archiveWorkspace`: archived, it is unreadable until restored from the parent's archive), **What is here**, **Share** (ERNDL-1503, planned). A thing as seen from the workspace it lives in or comes down to: its name; living there, Rename, Opens with and, unless `fixed`, Delete (`removeThing`), and a fixed thing one line under its name saying why it has none (its workspace kind's `fixedLine`, section 8); from above, its Hide switch (none for an `override` kind: "Override here" instead) and `FromLabel`; a thing the reader manages but isn't let in on, only the actions they have on it (Delete, Hide, Share); then its kind's Settings part, then Share (its roles on the thing) |
 | `ThingPart { kind?, workspace, thing, part, readOnly? }` | a kind's own part, embedded: its Settings part or one of its views, as its plugin registered it, holding the thing as the person; the thing's kind found where it sits (`useLocate`), never from the caller; nothing while it loads, for a bare row, or for a part the kind doesn't have. `part` is `"Settings" \| string`, a view id the kind's `thingPage` registers (`<ThingPart kind={NotesKind} part="p4.notes.notes" ... />`); an id it doesn't register renders nothing ([ERNDL-1404](https://linear.app/earendil/issue/ERNDL-1404), planned: on main, with `kind`, `part` is typed by the kind's declared views). `readOnly`: the Settings part shows its values and offers no write, where a screen shows a thing it doesn't write to (a level's settings screen showing a thing from above, section 20); the part gets it as `ThingSettingsProps`' `readOnly` (`ThingViewProps` and `readOnly`), and a part that writes honours it |
 | `KindMake { kind, ...MakeProps }` *(reference)* | a kind's or workspace kind's make form (its `Make`, given `MakeProps<Input>`: `workspace`, `overrides?`, `name`, `submit`, `blocked`, `onReady`), `kind` by name; nothing for a kind without one (the add sheet then shows the name and Make itself) |
 | `AddThing { workspace, kind?, start?, opens?, onAdded, onClose }` (`kind`: a kind or an interface, as list filters take it; no link part: linking is dropped) | the add sheet, one history entry (Back closes it whatever step it shows): **Recommended here** first (what `Recommended` names for this place's workspace kind and the app drawing the page, `useDrawingApp()`, filtered by `makes`: never greyed), then **More**: everything `makes` offers, Places (workspace kinds) and Things apart, things by interface under the owner's heading, each row naming its plugin; one search over both; an `override` kind with one from above applying here reads "<Kind> · Override here", its form starting from that one (in a place hiding the ones from above, the nearest hidden one, read where it lives: `useOverridesAt`). A pick shows the kind's make form in the same sheet (`KindMake`: the name field inside it, one Make; a kind without a form: the name and Make), its back control "All kinds" returning to the list; `start: { kind, overrides? }` opens on one kind's form (no list; its back control is Cancel); a refusal shows its text with the form keeping what was typed. Done, with `opens` what was made opens through the view host while the sheet is open (the page takes the sheet's entry: Back from it lands where the person was; a make answered after Back opens nothing), then `onAdded(added)` gets it; without, the sheet closes and `onAdded` gets it: `{ kind: "thing", thing }` or `{ kind: "workspace", workspace }` (made right below) |
 | `NewButton { workspace, look?, opens?, onAdded? }` | "+ New" at a place, shown while its `makes` offers the reader anything (and once what it offers is known): on a desktop a menu (`usePopup`) of Recommended here (a pick opens `AddThing` on that kind's form) and More… (`AddThing` on its list); with nothing recommended, and on a phone, `AddThing` at once (a full-screen drawer). `look` `"button"` ("New") or `"icon"` (a "+" named "New in <place>", for a row); `opens` as `AddThing`'s |
-| `WhatIsHere { workspace, of? }` (`of`: a kind or an interface) | things here and from above (the hidden ones folded for a Hide holder), with Hide switches and the workspace default "Show things from above" (`setShowsThings`); the management listing for Hide, Move and Share holders (a bare row opens the thing's Settings); a fixed thing's row with a lock (section 8, "Things a workspace is made with"); a row's name opens it through the view host; Add (the add dialog) where `makes` offers anything; whole, by name, no counts |
+| `WhatIsHere { workspace, of? }` (`of`: a kind or an interface) | what is at a workspace, from one whole management listing (`useManagedThings`: let-in rows and bare rows for Move, Hide and Share holders, nearest last), in parts: **Here** (the things living here but those of `override` and one-per-place kinds, by name; each row opens it through the view host, a bare row its Settings face; its disclosure holds Rename (`rename`), Remove (`move`, not on a fixed thing; a confirm: removing deletes) and its kind's Settings part, held only while open; "+ New", `NewButton`); **Applies here** (per `override` kind with a thing reaching the place or offered by `makes`, its state from `overrideStateOf`: the one in effect by name with `FromLabel`, its Settings part behind a disclosure held only while open, read-only from above; Override here (`AddThing start={{ kind, overrides }}`, the kind's form starting from it), Use the one above again (one here, not fixed, `move`: a confirm naming what applies after, then `removeThing`), none in effect: "None applies here" (with "things from above are hidden here"), Make one here and the hidden ones from above with Show for a Hide holder; a shown one has no Hide); **"<Kind> here"** per one-per-place kind (the one here, or Add one here; the ones from above with Hide and their parts on demand, read-only); **From above** (the additive things coming down, Hide per row for a Hide holder, the hidden ones folded; the workspace's "Show things from above", `setShowsThings`, hiding override kinds too); a fixed thing's row with a lock (section 8); whole, by name, no counts. Phone: the same column, its buttons full width and 48 px tall, the confirms and the add sheet drawers |
 | `Share { workspace, thing? }` | the people with a role here (`usePeople`, section 14) and the links (ERNDL-1503, planned): one row per party, its name opening their page through the view host (an agent's stays text), its role, "from P" for a row from above, "Why?" naming the deciding row and who set it; for a Share holder (Admin) a role menu per row (the four rungs, plugin roles under "More roles", Use inherited (its rung from above), Remove from here), a row from above changed by writing one here; each owner marked Owner, locked; Add people (the picker and the agents picker, then a role), Invite link (`Invite`), Private (with a preview of who stops coming in), and the open links, each with the people who came through it and Revoke (asking whether to remove them too). A table on a desktop, a card per party on a phone, menus as sheets there |
 | `PersonDetails { person }` | a person's details for themself and the owners (section 10): their name with Rename for themself (the Settings view's field: a save's answer keeps text typed after Save), their groups (one row per group: who manages it, how they came in); nothing for anyone else (it holds `Person` only for the person themself or an owner). The person page (`p4.things.person`) and `/me` show it |
 | `Invite { workspace, thing?, onClose }` | the invite sheet: role, target (this place or one thing), uses (one, a number, unlimited), how long it is valid, an optional group (`usePicker`'s `inviteGroup`); a preview, read-only, of what the person would see, in words per thing ("Notes: read and write; Deploy fix: read and send", from `useThings` and the kinds' tables); the link to copy (`Workspace.invite`) |
@@ -3158,6 +3162,14 @@ someone switches it off. The kind knows its tools' names (`CODING_TOOLS`, pinned
 view: its Settings part shows one switch per tool, switching it at once for an Edit holder, read only without Edit or
 from above, and opening one shows its Settings face; its make form ("Override here") starts from the switches of the
 one it overrides (`MakeProps.overrides`), so a place turning one more tool off keeps those above off.
+
+Each built-in kind or workspace kind with an input to ask has its own make form (`Make`, given `MakeProps`, section 5),
+drawn by the add sheet: the session's (`SessionMake`, the sessions plugin: name, model prefilled from the nearest
+defaults, Private prefilled from their `shared`, the first-login ask), a project's (`ProjectMake`: name, folder, model,
+machine, Private), a plain workspace's (`PlainMake`: name, Private, Start with), the session defaults'
+(`DefaultsMake`: from the thing it overrides, else the nearest defaults, else empty), a model provider's (its
+sign-in), coding tools' (its switches).
+
 
 ### Tool cards
 
@@ -3371,8 +3383,8 @@ session frame. Its parts from several plugins come in Chord's plugin order (by `
   Coding })`. The page host picks it by `?app=p4.coding.app`, else as the nearest anchored app on the
   path, so a session's link opens in the coding app for every reader. `CodingAppView` gets `AppProps { root, path, focus,
   route }` and draws the rail beside the main area. The main area follows the focus: the app's start (no focus: the path
-  ends at Coding), the session frame for a session, the project screen for a project, and anything else below Coding (a
-  plain workspace, a thing, a person) in its own view by the order, hosted (`useViewOrder(focus, { where: "tab" })`,
+  ends at Coding), the session frame for a session, and anything else below Coding (a project: its kind's view,
+  `ProjectView`; a plain workspace, a thing, a person) in its own view by the order, hosted (`useViewOrder(focus, { where: "tab" })`,
   then `HostedView` with the rest of the app's piece; where the order ends at Settings, a thing whose kind has no view,
   its generic `<Settings target />` in the app's piece, under the header (the base's Settings face stays full page)).
   Named by `?app=` where no Coding is on the path, it draws its empty state. A focus the reader can't read (archived) is
@@ -3400,11 +3412,12 @@ session frame. Its parts from several plugins come in Chord's plugin order (by `
   21), so the frame survives every move inside the app; another root starts a rail afresh. An open level's hold names
   `children` (`useWorkspace(level, { follow: ["children"] })`), so its first answer carries them; a level once opened
   keeps following them while the frame holds it, so it reopens at once.
-- **The rail** shows, at its top, "+ New" (ERNDL-1503, planned: `AddThing`, Recommended first: Coding recommends
-  Project and Session, a project Session, Project rules and Notes, section 19), then the Active
+- **The rail** shows, at its top, "+ New" at its root (`NewButton` with `opens`, section 18: in the coding app Pi and a
+  plain workspace recommend Project and Session, a project Session and Notes, section 19), then the Active
   section (the sessions below Coding that are working, failed or unread for the reader; nothing while there are none),
   then the levels: Coding's `children`, whole and live, workspaces that aren't sessions as level rows by name (each with
-  its fold, a link to its screen and "+" where its `makes` offers a session), then its sessions by `touchedAt`, newest
+  its fold, a link to its screen and "+" (`NewButton look="icon"` with `opens`) where its `makes` offers anything), then
+  its sessions by `touchedAt`, newest
   first; an expanded level the same way below it. A level the reader isn't present in (inert) is text, expanded by
   itself. A row is a link to its full path with `?app=p4.coding.app` (`targetPath` and `followLink`: one
   push, no `Locate`); an Active row opens through `useViewHost().openTarget` (a Selection's row names only its parent).
@@ -3413,15 +3426,18 @@ session frame. Its parts from several plugins come in Chord's plugin order (by `
   viewport) it is an 18rem sidebar; on a phone a left drawer behind ☰ (Elanor's `Drawer`) opened through `useSheet`, so
   Back closes it first and a pick inside it takes its entry; at the app's start on a phone the rail is the main area
   itself, with no history entry.
-- **The new-session and New project sheets** (`useSheet`, `SheetFrame`): the session's name and model (prefilled from
-  the nearest defaults; what it leaves out the server fills the same way, section 9), with the first-login ask while
-  no model reaches a new session there; the project's name and its make step (`ProjectMake`: folder, model, machine).
-  Making navigates to the new session or project inside the app while the sheet is open, which takes the sheet's
-  entry (things-decisions 198): Back from it lands where the person was. One make at a time (Make held while one is
-  out, and until the name and the folder are given); a make that finishes after the sheet closed (Back) moves nothing.
-- **The first-login ask** is the page's: where a session is about to be made (the start screen, the project screen, the
-  new-session sheet) and `useNewSessionModels` there is empty, a notice with Sign in, which opens `AddThing` over the
-  kinds implementing `ModelProviderV1`; it goes once a provider reaches the reader.
+- **Making in the app** is "+ New" (`NewButton` with `opens`, section 18): a pick opens the kind's own make form in the
+  add sheet (the session's `SessionMake`: name, model prefilled from the nearest defaults, Private; the project's
+  `ProjectMake`: name, folder, model, machine, Private), and what it made opens inside the app while the sheet is open,
+  which takes the sheet's entry (things-decisions 198): Back from it lands where the person was. One make at a time;
+  a make answered after the sheet closed (Back) opens nothing.
+- **A project's screen** is the project kind's own view (`ProjectView`, `p4.coding.project`): its name, its folder (its
+  Defaults here), the first-login ask and "+ New"; the app hosts it under its header (☰, the gear) like any focus's
+  view, and where no app draws a project (an Opens with naming something else) it is drawn alone by the view order.
+- **The first-login ask** is the sessions plugin's `FirstLogin` (a component token, `/v1/web`): where a session is about
+  to be made (the start screen, a project's view, the session's make form) and `useNewSessionModels` there is empty, a
+  notice with Sign in, which opens `AddThing` over the kinds implementing `ModelProviderV1`; it goes once a provider
+  reaches the reader.
 - **The session frame:** a header (☰ on a phone, the session's status mark and name from its `info`, the gear, the
   header items of `SessionParts`, a toggle per side entry), then the transcript and the composer (its footer has
   `ModelPicker`, section 18), and the side pane. Only a reader with Send on the conversation gets the composer,
@@ -3715,36 +3731,19 @@ a Recent group ([ERNDL-1448](https://linear.app/earendil/issue/ERNDL-1448)), unr
 what `focus` names. With no focus (the app's start) the main area is the start screen: the first-login ask, "Pick a
 project or a session" with "+ New", and the gear, which opens Coding's
 settings screen in the app's piece ("Flat settings screens", below). A rail row is a link to the row's full path with
-the app kept (the rail knows every row's path), so Back steps through the sessions clicked inside the app. The
-new-session form is a sheet (`useSheet`): making the session navigates to it while the form is open, whose entry takes
-the entry of the open sheets (section 21), so Back from the new session lands where the person was.
+the app kept (the rail knows every row's path), so Back steps through the sessions clicked inside the app. "+ New"'s
+sheet (`useSheet`) opens what it made while it is open, whose entry takes the entry of the open sheets (section 21),
+so Back from the new session lands where the person was.
 
 ```tsx
-// coding/coding-app.tsx: the main area by the focus; the focus's own path row (the path ends at it) tells its kind;
-// the app's piece is tagged (`{ kind: "main" | "settings" }`, or `{ kind: "side", part }` for a session's side pane)
-const sessionFocus = focus?.kind === "workspace" && path.at(-1)!.kind === SessionWorkspace.name;
-useEffect(() => {                                   // `~side` names a session's pane: anything else falls back in place
-  if (route.value.kind === "side" && !sessionFocus) route.replace(MAIN);
-}, [route, sessionFocus]);
-const sideWidth = useSideWidth();                   // the app's for its life, so it holds across sessions
-if (route.value.kind === "settings" && (focus === null || focus.kind === "workspace"))
-  return <SettingsScreen key={level} level={level} />;                // level: the focus, Coding at the start
-if (focus === null) return <Start root={root} path={path} />;
-if (focus.kind === "workspace") {
-  if (sessionFocus)                                 // the frame reads its side pane's piece from the app's route
-    return <SessionFrame key={focus.workspace} session={sessionOf(focus.workspace)} route={route} sideWidth={sideWidth} />;
-  if (path.at(-1)!.kind === Project.name)
-    return <ProjectScreen key={focus.workspace} project={focus.workspace} path={path} />;
-}
+// coding/coding-app.tsx: the main area by the focus; the focus's own path row (the path ends at it) tells its kind
+if (focus === null) return <Start root={root} />;
+if (focus.kind === "workspace" && path.at(-1)!.kind === SessionWorkspace.name)
+  return <SessionFrame key={focus.workspace} session={sessionOf(focus.workspace)} />;
 return <HostedFocus target={focus} route={route} />;            // its view by the order (HostedView), else <Settings>
 
-// coding/new-session.tsx: "+" on a level, shown only if mayMake(makes, SessionWorkspace); one make at a time, and its
-// address gone to only while the sheet that asked is open (useSheetMake: a make that finishes after Back moves nothing)
-making.run(async (ctx) => {
-  const { workspace: session } = await maker.makeWorkspace({ kind: SessionWorkspace.name, name, input }, ctx);
-  const face = { kind: "app", app: CodingApp } as const;
-  return targetPath([...levelPath, session], { kind: "workspace", workspace: session }, face);
-});
+// coding/rail-level.tsx: "+" on a level, "+ New" there; what it made opens in the app while its sheet is open
+<NewButton look="icon" opens workspace={row.workspace} />
 
 // what the composer's pickers show and set (SessionComposer, section 18): what was chosen (desired), not what last ran
 const agents = useThings(session, { kind: AgentKind });             // the session's own agent thing: its kind's last row
@@ -4841,6 +4840,7 @@ What is still to decide, with whom, and the problem each decision solves.
 | no code mode in main's harness | code mode installed (`models: false`); kind tools deferred, `structuredOutputSchema` |
 | `settings`, `configure` hook, `settingsOf`, `ThingSettingValues`, `Workspace.configure` | gone: state, methods and ticks; `Workspace.renameThing`, `setView` (a workspace's own `setName`, `setOpensWith`) |
 | `@open`, the Access column, `noAccessForAll` | gone: a role lets in (section 11); each kind gives people the tick that means something (machines Use, logins Manage) at the rung that expects it |
+| the coding app's New project and New session buttons and sheets; the add dialog's link part; its Next then a name | "+ New" everywhere (`NewButton`: Recommended here, More; `AddThing` with `start` and `opens`), each kind's make form with the name inside it and one Make (`MakeProps`); linking is gone; Settings' "Use inherited" (unlink) is "Use the one above again" (it deletes the one here) |
 | Configure, Manage access | Rename (Editor), Share (Admin: `setRole`, `unsetRole`, `setPrivate`, `invite`); agents with Share use it directly (ERNDL-1503, planned) |
 | `MachineTypes`, `LoginProviders`, `LoginCatalogs` registries | kinds implementing an interface, with the owner's domain registries keyed by kind and interface-wide worker parts |
 | machines: `everyone: []` with `@open` | people's Read at Viewer (sees it) and Use at Participant (gives Read); Work (agents, Viewer) stays a tick that gives no member |
