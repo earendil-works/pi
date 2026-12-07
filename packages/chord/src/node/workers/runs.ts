@@ -1,6 +1,7 @@
-// What a worker runs compared with a rollout's set: a starting worker by its start message's set (D144: decided
-// without waiting for `ready`), a ready one by what it said it runs (`PluginRuntime.runs`). The workers component's
-// rollouts decide with these, and so does an app's own runner (ERNDL-1309).
+// What a worker runs compared with a rollout's set: a starting worker by its start message's set (decided without
+// waiting for `ready`, which nothing bounds once it connected), a ready one by what it said it runs
+// (`PluginRuntime.runs`). The workers component's rollouts decide with these, and so does an app's own runner
+// (ERNDL-1309).
 
 import type { LoadedScript } from "../../surfaces/loaded.ts";
 import type { BuiltFacet } from "../plugins/build.ts";

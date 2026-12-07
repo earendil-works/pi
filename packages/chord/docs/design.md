@@ -4388,27 +4388,27 @@ draining old holder without polling).
   commit gives what the commit applied; a reload still pending shows the earlier set, decision "A worker says what it
   runs"); `workerMain` sends it with `ready`, `reloaded` and `reload_failed`, so it is known also after a reload that
   threw. Each address's rollouts take turns in the order they arrived, whatever its start's phase (a rollout reserves
-  its turn when it arrives, D164), one reload outstanding at a time; at its turn a rollout ships the set unless the
-  worker runs exactly it. From `ready` on that is what the worker said (the same plugins at the same digests from the
-  same directories: the same script from another root ships, its `pluginFile` binds another directory; a plugin whose
-  build failed is never run, so after `ready` a set with a failed build ships every time): a set it runs only in part (a
+  its turn when it arrives), one reload outstanding at a time; at its turn a rollout ships the set unless the worker
+  runs exactly it. From `ready` on that is what the worker said (the same plugins at the same digests from the same
+  directories: the same script from another root ships, its `pluginFile` binds another directory; a plugin whose build
+  failed is never run, so after `ready` a set with a failed build ships every time): a set it runs only in part (a
   plugin that failed at its start or at a reload) ships again, a rollout back to an earlier set after a reload in part
-  ships it, and a set it runs ships nothing and lists nothing. A rollout never waits for a starting worker's `ready`
-  (D144, after review): before `ready` the worker is decided from its start message's builds (the same plugins, each
-  script at its digest from its directory, each failed build the same build, so an unchanged set ships nothing, also
-  with a failed build in it; else the reload goes at once and the worker applies it after `ready`, as before this
-  change), so a worker that starts in part is retried by the next rollout after its `ready`. A worker forked whose start
-  has not recorded its set yet (its read may hold an older set than the rollout's) is decided once it started. A reload
-  a starting worker loses its link before answering ends at the loss (`failed`, "its link is gone"), not at its exit,
-  and a retried address's entry keeps its start's own error, also when the server dropped the link before `ready`. A
-  start a rollout recovers loads that rollout's set, so its entry reports that load (D150); a later rollout that finds
-  it before its fork takes its turn at once and decides once the start started, from its start message (the start timer
-  bounds the wait); any other start before its fork is not listed, since it has not read its set yet and reads the
-  newest when it forks. A failure whose start still unwinds (published before the route settled that start's rejection)
-  is recovered once that start settled, with a new start, never joined (D164); a new hold's resolve of a failed address
-  throws its failure synchronously, so no rejection of it unwinds for a recovery to land in (D176). Before `ready` a
-  starting worker keeps only its start set's digests with their directories and failed builds, never the builds'
-  sources.
+  ships it, and a set it runs ships nothing and lists nothing. A rollout never waits for a starting worker's `ready` (it
+  decides without `ready`, which nothing bounds once the worker connected): before `ready` the worker is decided from
+  its start message's builds (the same plugins, each script at its digest from its directory, each failed build the same
+  build, so an unchanged set ships nothing, also with a failed build in it; else the reload goes at once and the worker
+  applies it after `ready`, as before this change), so a worker that starts in part is retried by the next rollout after
+  its `ready`. A worker forked whose start has not recorded its set yet (its read may hold an older set than the
+  rollout's) is decided once it started. A reload a starting worker loses its link before answering ends at the loss
+  (`failed`, "its link is gone"), not at its exit, and a retried address's entry keeps its start's own error, also when
+  the server dropped the link before `ready`. A start a rollout recovers loads that rollout's set, so its entry reports
+  that load; a later rollout that finds it before its fork takes its turn at once and decides once the start started,
+  from its start message (the start timer bounds the wait); any other start before its fork is not listed, since it has
+  not read its set yet and reads the newest when it forks. A failure whose start still unwinds (published before the
+  route settled that start's rejection) is recovered once that start settled, with a new start, never joined; a new
+  hold's resolve of a failed address throws its failure synchronously, so no rejection of it unwinds for a recovery to
+  land in. Before `ready` a starting worker keeps only its start set's digests with their directories and failed builds,
+  never the builds' sources.
 
 ### The app kit (`chord/app`; slice 13)
 
