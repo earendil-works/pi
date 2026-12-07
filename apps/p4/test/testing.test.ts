@@ -4,11 +4,14 @@
 // missing or fails fails the start, a relative one is the working directory's); clients and tokens are signed in as
 // the principal the test names (`client`, `token`), anything else is anonymous; `stop` keeps the data directory, runs
 // once and closes the server also when a client's close failed; `restart` starts on it again and hands it over;
-// `close` removes it. `workerScripts`: a root's worker facets built as a Pi builds them, a failed build among them; a
-// root discovery refuses rejects.
+// `close` removes it; the roots of links it loads the tested plugins and the kept built-ins through are the process's,
+// one per plugin list and one per `leaveOut` (so the servers of a file share their builds, ERNDL-1586), removed when the
+// process exits. `workerScripts`: a root's worker facets built as a Pi builds them, a failed build among them; a root
+// discovery refuses rejects.
 
 import assert from "node:assert/strict";
-import { access, cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { access, cp, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { after, describe, it } from "node:test";
@@ -141,6 +144,27 @@ describe("testServer", () => {
 			);
 		} finally {
 			await rm(copy, { recursive: true, force: true });
+		}
+	});
+
+	it("shares a root of links between servers with the same plugins and leaveOut, and removes every one at the process's exit", async () => {
+		const temp = await mkdtemp(join(tmpdir(), "p4-link-roots-"));
+		try {
+			const { NODE_TEST_CONTEXT: _, ...env } = process.env;
+			const output = await new Promise<string>((resolve, reject) =>
+				execFile(
+					process.execPath,
+					["--conditions=source", "--disable-warning=ExperimentalWarning", "test/link-roots.ts"],
+					{ env: { ...env, TMPDIR: temp } },
+					(error, stdout, stderr) =>
+						error === null ? resolve(stdout) : reject(new Error(`${error.message}\n${stderr}`)),
+				),
+			);
+			assert.deepEqual(JSON.parse(output.trim().split("\n").at(-1)!), { tested: 1, kept: 2 });
+			const left = (await readdir(temp)).filter((name) => /^p4-(tested|built-in)-/.test(name));
+			assert.deepEqual(left, [], "the roots of links are gone with the process");
+		} finally {
+			await rm(temp, { recursive: true, force: true });
 		}
 	});
 

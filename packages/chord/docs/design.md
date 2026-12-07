@@ -3936,6 +3936,13 @@ rule underneath: a plugin carries what it was written against, never the running
   from a pinned dependency: one module instance per plugin script, a new one at every rebuild), so nothing compares the
   declarations in it (contracts, registries, column sets, an app's kinds) by object identity across plugins: Chord
   matches them by name, version and fingerprint, and an app's layer above it does the same.
+- **A build memo for test harnesses** (decision "A build memo for test harnesses", ERNDL-1586): a harness that starts
+  many servers in one process passes a `BuildMemo` (`createPlugins({ memo })`, `webSurface({ memo })`); production
+  passes none. For plugins and base entries under its directories it hands out a build made for the same plugin
+  (directory, root and repository: never across them) and options while that build is current by the rules above,
+  read the watcher's way: every input's bytes, the directories holding them by identity and entries, the `package.json`
+  files in them and the install tops' npm lockfiles (`node_modules` itself is never read), compared with a walk of its
+  directories taken before the build (no timestamps). One build per key at a time; a failed build is never kept.
 - **Versions:** the app lists the API versions it provides; an unlisted one is a build error naming the available ones.
   The process runs one Chord: an older API version is a layer over today's, re-exporting Chord's compatibility module
   for its previous API while Chord keeps one; contracts bind through `accepts` whatever Chord runs.

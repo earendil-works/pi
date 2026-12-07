@@ -8,6 +8,7 @@
 // `owner`: the people a test signs in as (`test-people.ts`). `testHarness`: a plugin's harness part run with an agent
 // on a faux model, the session's worker in the test's process linked to a test server (`test-harness.ts`).
 
+import { rmSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, realpath, rm, stat, symlink } from "node:fs/promises";
 import { hostname, tmpdir, userInfo } from "node:os";
 import { basename, join, resolve, sep } from "node:path";
@@ -22,6 +23,7 @@ import {
 } from "@earendil-works/chord";
 import type { Context } from "@earendil-works/chord/context";
 import {
+	BuildMemo,
 	testPlugin as chordTestPlugin,
 	createPlugins,
 	discoverPlugins,
@@ -35,7 +37,7 @@ import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/
 import type { ImageProcessor } from "@earendil-works/pi-durable/tools";
 import { API, callerKey, KINDS, type P4Principal, SERVER, workerPrincipal } from "../../app.ts";
 import { idlePluginsView } from "../../idle-plugins-view.ts";
-import { INSTALLED, PLUGINS, WORKER } from "../../install.ts";
+import { INSTALLED, PLUGINS, ROOT, WORKER } from "../../install.ts";
 import { PluginFailures } from "../../plugin-failures.ts";
 // The processes' own maps: a worker facet gets a worker's modules (never the server's), as in a real worker.
 import {
@@ -323,11 +325,21 @@ export type TestServer = {
  * Starts p4's real server in this process on a new temporary data directory (or on `options.dataDir`): the built-in
  * plugins, the plugins under test and the data directory's user root, built as a Pi builds them; its session workers
  * forked as real processes. Its sessions work in a work root inside a temporary root of its own (kept across a
- * restart); its close removes that root and the data directory, nothing beside them.
+ * restart); its close removes that root and the data directory, nothing beside them. Its plugins' builds and its page's
+ * base come from the process's build memo while what they read is unchanged (`MEMO`), and the roots of links it loads
+ * the tested plugins and the kept built-ins through are the process's (`linkRoot`): the same for every server with the
+ * same plugins and `leaveOut`, removed when the process exits.
  */
 export function testServer(options: TestServerOptions, context: Context): Promise<TestServer> {
 	return startTestServer(options, undefined, context);
 }
+
+/**
+ * The process's build memo (Chord's `BuildMemo`, ERNDL-1586): a test server's plugin builds and page base are kept
+ * across the servers of the process while nothing they read changed, for what lies in the checkout (or, in a release,
+ * the installed package): tests never write there, they edit copies, which build as a server's own.
+ */
+const MEMO = new BuildMemo({ under: [INSTALLED ? ROOT : resolve(ROOT, "..", "..")] });
 
 /** `testServer` in the temporary root `owned` (a restart's), else a new one. */
 async function startTestServer(
@@ -339,20 +351,24 @@ async function startTestServer(
 	const root = owned ?? (await realpath(await mkdtemp(join(tmpdir(), "p4-test-"))));
 	const dataDir = options.dataDir ?? join(root, "data");
 	const workRoot = join(root, "work");
-	const tested = await mkdtemp(join(tmpdir(), "p4-tested-"));
 	const builtIn = options.builtIn ?? PLUGINS;
-	// Without left-out plugins the built-in root is used as it is; with some, a root of links to the others.
-	const kept = options.leaveOut === undefined ? undefined : await mkdtemp(join(tmpdir(), "p4-built-in-"));
 	const userRoot = join(dataDir, "plugins");
 	const idleMs = options.idleMs ?? TEST_IDLE_MS;
 	const errors: ServerError[] = [];
 	const signIns = testSignIns();
 	try {
-		for (const plugin of options.plugins ?? []) {
-			const dir = await pluginDirectory(plugin);
-			await symlink(dir, join(tested, basename(dir)), "dir");
-		}
-		if (kept !== undefined) await linkBuiltIn(builtIn, options.leaveOut ?? [], kept, context);
+		const dirs = await Promise.all((options.plugins ?? []).map(pluginDirectory));
+		const tested = await linkRoot("p4-tested-", ["tested", dirs], async (made) => {
+			for (const dir of dirs) await symlink(dir, join(made, basename(dir)), "dir");
+		});
+		// Without left-out plugins the built-in root is used as it is; with some, a root of links to the others.
+		const leaveOut = options.leaveOut;
+		const kept =
+			leaveOut === undefined
+				? undefined
+				: await linkRoot("p4-built-in-", ["kept", resolve(builtIn), [...leaveOut].sort()], (made) =>
+						linkBuiltIn(builtIn, leaveOut, made, context),
+					);
 		const server = await startServer(
 			{
 				dataDir,
@@ -371,6 +387,7 @@ async function startTestServer(
 				version: "test",
 				worker: WORKER,
 				workerIdleMs: idleMs,
+				memo: MEMO,
 				facets: [{ name: "p4.test-sign-in", facet: signIns.facet }],
 				onStop: () => {},
 				onError: (error) => errors.push(error),
@@ -393,7 +410,6 @@ async function startTestServer(
 				closed = true;
 			} finally {
 				signIns.close();
-				await removeRoots(tested, kept);
 			}
 			if (failed.length > 0) throw new AggregateError(failed, "testServer: a client's close failed");
 		};
@@ -437,7 +453,6 @@ async function startTestServer(
 			},
 		};
 	} catch (error) {
-		await removeRoots(tested, kept);
 		if (owned === undefined) await rm(root, { recursive: true, force: true });
 		throw error;
 	}
@@ -472,10 +487,40 @@ async function linkBuiltIn(
 	for (const name of named) if (!left.has(name)) await symlink(join(root, name), join(kept, name));
 }
 
-/** Removes the tested plugins' root and the built-in root of links, if one was made. */
-async function removeRoots(tested: string, kept: string | undefined): Promise<void> {
-	await rm(tested, { recursive: true, force: true });
-	if (kept !== undefined) await rm(kept, { recursive: true, force: true });
+/** The process's roots of links, by their key (`linkRoot`). */
+const linkRoots = new Map<string, Promise<string>>();
+
+/** Every root of links the process made: removed at its exit. */
+const madeRoots = new Set<string>();
+
+process.once("exit", () => {
+	for (const made of madeRoots) rmSync(made, { recursive: true, force: true });
+});
+
+/**
+ * The process's root of links for `key` (what it holds: the tested plugins' directories, or a built-in root and what it
+ * leaves out), made by `fill` in a new temporary directory named `prefix…` at its first use and shared by every server
+ * of the process with the same key: a root's real path is part of what a build is kept by (`MEMO`), so the servers of
+ * a test file share their builds. A root whose making failed is removed and made again at the next use. Every root is
+ * removed when the process exits; nothing writes into one after it is made (a test's own plugins go into its user root).
+ */
+function linkRoot(prefix: string, key: unknown, fill: (made: string) => Promise<void>): Promise<string> {
+	const name = JSON.stringify(key);
+	let root = linkRoots.get(name);
+	if (root === undefined) {
+		const making = (async () => {
+			const made = await mkdtemp(join(tmpdir(), prefix));
+			madeRoots.add(made);
+			await fill(made);
+			return made;
+		})();
+		root = making;
+		linkRoots.set(name, making);
+		making.catch(() => {
+			if (linkRoots.get(name) === making) linkRoots.delete(name);
+		});
+	}
+	return root;
 }
 
 /**

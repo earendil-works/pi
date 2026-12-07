@@ -25,6 +25,8 @@ web.close(); tui.close();             // at the server's close, before HTTP drai
   the server runs on. The build runs in the base child (`base-process.ts`, `base-child.ts`: one child process per
   build or scan, which answers over IPC and exits, taking esbuild's memory with it; "no answer" is decided once its
   IPC channel closed), in the context the surface was made with: its abort or the surface's `close()` kills the child.
+  A surface given a `memo` (`BuildMemo`, a test harness's) takes a base bundle another surface of the process built for
+  the same request while its inputs are unchanged, and forks no child.
   Packages resolve with `conditions` (the
   surface's option), by default the server process's (`processConditions(process.execArgv, NODE_OPTIONS)`: the
   `--conditions`/`-C` flags of both, `NODE_OPTIONS` split as Node splits it, quoted values included); a page's build

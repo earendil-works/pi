@@ -9,7 +9,7 @@ import { awaitWithContext, BACKGROUND_CONTEXT, type Context, withCancel } from "
 import type { FollowAttach, FollowObserver } from "../../host/index.ts";
 import type { ScriptSet, ScriptsState } from "../../surfaces/index.ts";
 import type { HttpResponse } from "../http/index.ts";
-import type { BaseInputs, Built, Plugins, RolloutStep } from "../plugins/index.ts";
+import type { BaseInputs, BuildMemo, Built, Plugins, RolloutStep } from "../plugins/index.ts";
 import { type BaseBundle, type BasePlatform, type BaseResolution, buildBase } from "./bundle.ts";
 import { PublishedScripts } from "./published.ts";
 import { served } from "./served.ts";
@@ -25,6 +25,8 @@ export type SurfaceBuildOptions = {
 	readonly entry: string;
 	readonly resolution: BaseResolution;
 	readonly plugins: Plugins;
+	/** Base bundles kept across the process's surfaces (a test harness's); without one, the surface builds its own. */
+	readonly memo?: BuildMemo;
 };
 
 /** A built surface's parts, or why there are none. */
@@ -128,13 +130,15 @@ export class SurfaceBuild {
 
 	/** Builds the base bundle (in the base child), takes the kind's current set as the first and publishes it. */
 	async #run(): Promise<Outcome> {
-		const { kind, entry, resolution, plugins } = this.#options;
+		const { kind, entry, resolution, plugins, memo } = this.#options;
 		const context = this.#own.context;
 		try {
 			// The kind's plugins build here while the base builds in its own process.
 			const scripts = plugins.scripts(kind, context);
 			scripts.catch(() => {});
-			const base = await buildBase(entry, this.#platform, this.#prefix, resolution, context);
+			const fresh = () => buildBase(entry, this.#platform, this.#prefix, resolution, context);
+			const request = { entry, platform: this.#platform, prefix: this.#prefix, resolution };
+			const base = await (memo === undefined ? fresh() : memo.base(request, fresh));
 			const published = new PublishedScripts(this.#prefix, base.hash);
 			published.publish(await scripts);
 			this.#show(published.set);

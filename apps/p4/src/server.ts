@@ -45,7 +45,13 @@ import {
 	type HttpResponse,
 	type ListenAddress,
 } from "@earendil-works/chord/http";
-import { createPlugins, type PluginsError, type PluginsState, type RolloutStep } from "@earendil-works/chord/plugins";
+import {
+	type BuildMemo,
+	createPlugins,
+	type PluginsError,
+	type PluginsState,
+	type RolloutStep,
+} from "@earendil-works/chord/plugins";
 import { type PageAssets, pageScripts, WEB_PREFIX, webSurface } from "@earendil-works/chord/surfaces";
 import * as v1 from "@earendil-works/p4/v1";
 import {
@@ -122,6 +128,11 @@ export type ServerOptions = {
 	readonly version: string;
 	/** Facets of the server's own besides the base's, loaded with them (the memory test's telemetry ingest). */
 	readonly facets?: readonly { readonly name: string; readonly facet: Facet<P4Principal> }[];
+	/**
+	 * Builds kept across the servers of the process (`testServer`'s: one memo per test process over the checkout);
+	 * without one, the server builds its own (Chord's decision "A build memo for test harnesses").
+	 */
+	readonly memo?: BuildMemo;
 	/**
 	 * What ends the server's process: the owner's stop (`stopped`: close, exit 0), a restart server code asked for
 	 * (`restart`: close, exit `RESTART_EXIT`, so a supervisor starts it again at once), or a failed store (`failed`:
@@ -263,6 +274,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			createPlugins(
 				{
 					roots: options.roots,
+					memo: options.memo,
 					api: API,
 					kinds: KINDS,
 					// Where the page surface serves the plugins' web assets (a `?url` import, a stylesheet's `url()`).
@@ -281,6 +293,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		const web = webSurface<P4Principal>(
 			{
 				plugins,
+				memo: options.memo,
 				entry: WEB_ENTRY,
 				paths: ["/", "/*"],
 				page: async (request, assets) =>

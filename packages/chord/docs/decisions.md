@@ -4992,3 +4992,35 @@ saying it runs that digest got nothing shipped.
 - **Stack labels are left as they are:** the stack registry keys a script by `/chord-plugins/<name>/<file>?<digest>`,
   keeping the first directory registered while any facet of that key lives, so a facet evaluated again for the new
   directory maps its frames with the old one's folder name, the same name unless a link renamed it.
+
+## A build memo for test harnesses (ERNDL-1586, 2026-12-07; the owner: "yes on test build cache go")
+
+A test process starts hundreds of servers, and each builds every plugin from cold with the same inputs: in p4's gates,
+~55 esbuild builds and ~1.5 CPU-s per server, esbuild over half the suite's CPU. A `BuildMemo` (`build-memo.ts`) is
+the owner's requested harness option, not a test mode of the build: the build is the same, and a harness may hand
+the components of one process a memo of builds while they stay current.
+
+- **Only a caller that passes one:** `createPlugins({ memo })` and `webSurface({ memo })` build through it; without
+  it, nothing changes. Production passes none: a server is one component per process, which keeps its latest build per
+  facet already.
+- **Only what lies under its directories** (`under`, a checkout tests never write: they edit copies); anything else
+  builds as before, and a build that used a file outside them (`node_modules` aside) is returned, not kept.
+- **Keyed by everything the build reads besides files:** the plugin (name, directory, root, repository, layout, facet
+  file, package), the kind and the build options, and the repositories linked into the plugin's root; a base by its
+  request (entry, platform, prefix, resolution). Never across directories or roots (decision "A facet is bound to its
+  plugin's directory"); builds are reused, never evaluations.
+- **Current by the watcher's rules and reads** (`ContentReads`): every input's bytes rehashed; every directory holding
+  an input or a link the build went through, up to the memo's directory, compared by identity and entries (a new file
+  beside an input, a directory replaced in place, a link retargeted); the `package.json` files in them; each install
+  top's `node_modules/.package-lock.json` (npm rewrites it at an install). A file under an install top's
+  `node_modules` is compared by that lockfile only, as the watcher never reads `node_modules`: a package edited by
+  hand without an install is not seen, the same as in an app. A read without an answer counts as a change.
+- **No timestamps:** what a check compares with is read before the build (a walk of the memo's directories; one
+  shared by the builds starting while it runs), so a change made while esbuild resolved differs at the next check.
+- **One build per key at a time;** a joiner of a build that rejected (its owner's context ended) builds itself;
+  nothing failed is kept. The checks a server starts in one turn of the event loop share their reads (a read is shared
+  only by checks that began before it started).
+- **Rejected:** a memo inside Chord for every app (no production gain, and every staleness rule would bind servers);
+  validation by input hashes alone (misses resolution, admission, installs and links: each was a review finding in
+  ERNDL-1292 and ERNDL-1542); timestamps to detect changes during a build (the watcher trusts none); a key normalized
+  across roots (the app makes its roots stable instead: p4 keeps one root of links per plugin list per test process).

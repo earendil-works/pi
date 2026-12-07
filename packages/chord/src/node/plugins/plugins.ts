@@ -18,6 +18,7 @@ import { Batch, type BatchError } from "../../state/internal.ts";
 import type { Watchable } from "../../watch.ts";
 import type { BaseInputs } from "./base-inputs.ts";
 import { type AppApi, type BuiltFacet, buildFacet } from "./build.ts";
+import type { BuildMemo } from "./build-memo.ts";
 import {
 	type Discovery,
 	type DiscoveryOptions,
@@ -67,6 +68,11 @@ export type PluginsOptions = {
 	readonly publicPath?: string;
 	/** How `installDependencies` runs npm. */
 	readonly install?: InstallOptions;
+	/**
+	 * Builds kept across the components of the process (a test harness's: one per test process, over its checkout);
+	 * without one, every build is the component's own (decision "A build memo for test harnesses").
+	 */
+	readonly memo?: BuildMemo;
 	/** The watcher cannot watch (reported once), and the marks' watch listeners that threw. */
 	readonly onError: (error: PluginsError) => void;
 };
@@ -672,8 +678,10 @@ class PluginsComponent implements Plugins {
 		const discovery = this.#discovery;
 		const since = this.#watcher.building();
 		let built: BuiltFacet | undefined;
+		const memo = this.#options.memo;
+		const fresh = () => buildFacet(plugin, kind, options, context);
 		try {
-			built = await buildFacet(plugin, kind, options, context);
+			built = await (memo === undefined ? fresh() : memo.facet(plugin, kind, options, fresh));
 		} finally {
 			const latest = this.#latest.get(key) === build;
 			this.#watcher.built(latest ? built : undefined, since);
