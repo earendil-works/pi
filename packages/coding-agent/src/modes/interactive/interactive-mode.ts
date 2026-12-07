@@ -3135,15 +3135,15 @@ export class InteractiveMode {
 			this.editor = this.defaultEditor;
 		}
 
-		if (!dialogOpen && !skipMount) this.editorContainer.addChild(this.editor as Component);
-		if (this.activeStatusIndicator && !skipMount) {
+		if (!dialogOpen && !skipMount && !reloadPending) this.editorContainer.addChild(this.editor as Component);
+		if (this.activeStatusIndicator && !skipMount && !reloadPending) {
 			this.statusContainer.clear();
 			this.activeWorkingIndicatorEmbedded = this.setEditorWorkingStatusIndicator(this.activeStatusIndicator);
 			if (!this.activeWorkingIndicatorEmbedded) {
 				this.statusContainer.addChild(this.activeStatusIndicator);
 			}
 		}
-		if (!dialogOpen && !skipMount && !skipFocus) this.ui.setFocus(this.editor as Component);
+		if (!dialogOpen && !skipMount && !reloadPending && !skipFocus) this.ui.setFocus(this.editor as Component);
 		if (!skipMount && !reloadPending) this.ui.requestRender();
 	}
 
