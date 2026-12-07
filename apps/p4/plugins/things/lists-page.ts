@@ -105,8 +105,8 @@ export function useThings(
 }
 
 /**
- * The management listing of `workspace` (`ManagedThingsList`), whole: bare rows too for a Hide, Link or Manage ticks
- * holder there; anyone else present gets `useThings`' rows.
+ * The management listing of `workspace` (`ManagedThingsList`), whole: bare rows too for a Move, Hide or Share holder
+ * there; anyone else present gets `useThings`' rows.
  */
 export function useManagedThings(
 	workspace: WorkspaceId,

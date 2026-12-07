@@ -1,9 +1,11 @@
 # Things, workspaces and access: decisions
 
 The decisions behind the target API ([`target-api.md`](target-api.md)), items 1 to 230, newest last, with who decided
-and why. Later items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items marked
-RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. References to
-review notes and scratch files of the time are kept as names only; those files are not in the repo.
+and why. Later items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items
+marked RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. Items
+228 and 229 (roles, making) list the items they supersede in their own text; of those, only the newest two (225, 227)
+carry a mark at their head. References to review notes and scratch files of the time are kept as names only; those files
+are not in the repo.
 
 The items are records of their time and keep its names: the app was p3 until p4 was built from its base ([ERNDL-1295 p4
 skeleton: apps/p4 from p3's base](https://linear.app/earendil/issue/ERNDL-1295), 2026-11-30), so they say `p3`,
@@ -2497,11 +2499,12 @@ builds it.
 
 ## The prompt plugin's instructions built (ERNDL-1528, 2026-12-07)
 
-225. DECIDED (Mario and Armin for no `language`; David for the rest, Mario reviews it on main; built with
-     [ERNDL-1528 Prompt: instructions](https://linear.app/earendil/issue/ERNDL-1528)): **instructions are one text that
-     people and agents read through one tick.** Amends the note "The prompt's language" (under "Not yet written anywhere
-     else") and 116, 170's (b) for instructions (skills' ticks stay), and 195's "people make ... instructions ... (a
-     project's ... Project rules too) in Settings".
+225. Its default ticks, makers and people-only Edit are superseded by 228. DECIDED (Mario and Armin for no `language`;
+     David for the rest, Mario reviews it on main; built with [ERNDL-1528 Prompt:
+     instructions](https://linear.app/earendil/issue/ERNDL-1528)): **instructions are one text that people and agents
+     read through one tick.** Amends the note "The prompt's language" (under "Not yet written anywhere else") and 116,
+     170's (b) for instructions (skills' ticks stay), and 195's "people make ... instructions ... (a project's ...
+     Project rules too) in Settings".
      - **The kind:** `p4.prompt.instructions` (`InstructionsKind`, ids `InstructionsId`), the prompt plugin's
        (`plugins/prompt`), made by people; state `{ text }` with no length limit (`str()`), the method `set({ text })`,
        input `{ text? }` (default `""`). No `language` field: the text goes to the agents as written.
@@ -2529,10 +2532,11 @@ builds it.
 
 ## The prompt plugin's AGENTS.md files built (ERNDL-1529, 2026-12-07)
 
-227. DECIDED (David, 2026-12-07; Mario's and Armin's input on Discord for the switches and the two global files; Mario
-     reviews it on main; built with [ERNDL-1529 Prompt: AGENTS.md](https://linear.app/earendil/issue/ERNDL-1529)):
-     **the `AGENTS.md` files at the session's location reach the agent's prompt through a thing from above with three
-     switches.** Builds 14's "AGENTS.md from the location".
+227. Its makers, `stacking`, `one`, default ticks and people-only Edit are superseded by 228. DECIDED (David,
+     2026-12-07; Mario's and Armin's input on Discord for the switches and the two global files; Mario reviews it on
+     main; built with [ERNDL-1529 Prompt: AGENTS.md](https://linear.app/earendil/issue/ERNDL-1529)): **the `AGENTS.md`
+     files at the session's location reach the agent's prompt through a thing from above with three switches.** Builds
+     14's "AGENTS.md from the location".
      - **A thing, not always on (14):** `p4.prompt.agents-files` ("AGENTS.md files", `AgentsFilesKind`), the prompt
        plugin's (`plugins/prompt`). The plugin's `one`, fixed in Pi (Mario: hidden or overridden in nested workspaces);
        not removable: off is a switch, or the agents' Read unticked, in Pi or below.

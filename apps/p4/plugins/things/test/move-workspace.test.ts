@@ -318,7 +318,7 @@ describe("moving a workspace", () => {
 		assert.equal(lines().get(w1)!.parent, linked.status === "fulfilled" ? b : a);
 	});
 
-	it("carries its fixed things and those below it with it: still linked there only, still fixed", async () => {
+	it("carries its fixed things and those below it with it: still living there, still fixed", async () => {
 		const a = await make(pi, "A");
 		const b = await make(pi, "B");
 		const crew = await make(a, "Crew", TestCrew.name);

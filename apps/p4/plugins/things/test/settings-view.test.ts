@@ -1,8 +1,8 @@
 // The generic Settings view (`settings-view.tsx`) in a browser, on the real store: a workspace's General with Rename
-// where its parent gives it (and the rename reaching `info`), Archive with Link in the parent (archived, it and what is
-// below it are unreadable until restored: the page's hold denied, let in again at the restore); a thing linked here
-// with Rename, Opens with and Delete by `onlyHere` (the confirm ends on the workspace's Settings), one from above with
-// only its Hide switch and where it comes from, a bare row with Who may only; sections collapsible, by the viewport:
+// where its parent gives it (and the rename reaching `info`), Archive with Move in the parent (archived, it and what is
+// below it are unreadable until restored: the page's hold denied, let in again at the restore); a thing living here
+// with Rename, Opens with and Delete (the confirm ends on the workspace's Settings), one from above with only its Hide
+// switch and where it comes from, a bare row with its reader's actions only; sections collapsible, by the viewport:
 // all open on a desktop, only General on a phone, from the first render (every section ever opened recorded), a closed
 // one holding nothing (counted from the frames the page sends: no list held, and one object per section shown),
 // following the viewport across 48rem; General's Opens with listing views and apps, its Default reading the app the

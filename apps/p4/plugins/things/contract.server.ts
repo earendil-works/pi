@@ -396,7 +396,7 @@ export const ThingsStore = thingsPlugin.local("store", {
 		 * restores `workspace`, archived below `parent`, the nearest live workspace above it: what its archive took, and
 		 * each archived workspace between with what is at it (target §8, `archive.ts`). One commit either way; an
 		 * archived one archived again, or a live one restored, changes nothing. With `caller`
-		 * (`Workspace.archiveWorkspace`'s, not the server), Link in `parent` checked in the same operation as the write.
+		 * (`Workspace.archiveWorkspace`'s, not the server), Move in `parent` checked in the same operation as the write.
 		 * Answers whether it is archived after.
 		 */
 		setArchived: method(
@@ -862,7 +862,7 @@ export type AccessHandle = {
 		context: Context,
 	): Promise<Picked | undefined>;
 	/**
-	 * Attaches to a keyed value for a caller (`source`: where one target sits, `Locate`; a Who may table's head), live;
+	 * Attaches to a keyed value for a caller (`source`: where one target sits, `Locate`; a Share list's head), live;
 	 * `undefined` once ended.
 	 */
 	value(

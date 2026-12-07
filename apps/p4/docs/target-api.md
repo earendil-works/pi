@@ -2360,9 +2360,9 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   manages); a group's members show to its managers and to members present where it has a role (the same readers
   `Group`'s members show to, so a member's page is located for them by id: section 14, `Locate`'s `through`).
 - **Agents set roles only with Share:** a setup agent with Admin above its session (`(P, agent:Setup, Admin)`) uses it
-  directly, through `Workspace`'s methods (as tools: [ERNDL-1253 people_manage and
-  ticks_set](https://linear.app/earendil/issue/ERNDL-1253), planned); its session goes Private when it gets that role
-  (section 11).
+  directly, through `Workspace`'s methods (as tools: [ERNDL-1253 Agents' Share and Admin tools: roles and invites, hide,
+  move, rename, Opens with, instructions and AGENTS.md files](https://linear.app/earendil/issue/ERNDL-1253), planned);
+  its session goes Private when it gets that role (section 11).
 - **Owner-only objects:** an object only owners hold (the control plugin's `p4.control.plugins`)
   declares `admission: obj({})` and is served with `{ admit: admitOwner }` (`/v1/server`): it admits a caller while they
   have the owner flag (`OwnerAccess({ callerKey })`, read live from the things store), and denies every other person, a

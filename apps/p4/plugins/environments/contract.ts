@@ -50,8 +50,8 @@ export const ThisDevice = environmentsPlugin.thing("this-device", {
 
 /**
  * A machine as the picker shows it: its id (`machine`) and name, whether the machine rule lets the caller use it there
- * (`usable`), and whether the agents may work there (`agentsWork`: the Agents party's answer, as Who may's Agents line
- * shows it).
+ * (`usable`), and whether the agents may work there (`agentsWork`: a new session's own agents' answer there, their
+ * rung giving Work).
  */
 export const MachineRow = obj({
 	machine: str<MachineId>(),

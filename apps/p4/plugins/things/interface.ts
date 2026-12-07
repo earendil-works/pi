@@ -192,7 +192,7 @@ type InterfaceInput<
 	T extends ChordTicks,
 > = ThingRemoteInput<N, V, S, M, E, T>;
 
-/** An interface's declaration: its members, its ticks `T` (each with its label and audience), their default ticks. */
+/** An interface's declaration: its members and its ticks `T` (each with its label, audience and rung). */
 export type InterfaceDeclaration<
 	N extends string,
 	V extends number,
@@ -332,7 +332,7 @@ type MembersOf<C extends Contract> = NonNullable<EditorOf<C>["~members"]>;
  * to it replays them), `mappings` from it down to `previous`, keyed by `previous`'s version (Chord's `accepts` shape:
  * exactly the members the step changed or removed, a removed method's left out where only each kind can serve it;
  * older versions compose through each step's), and `data`: `for` of new or renamed ticks (a renamed or split tick
- * keeps its own when left out), the default ticks (the previous ones carried).
+ * keeps its own when left out) and `atLeast` of new ticks.
  */
 export function evolveInterface<C extends Contract, E extends Edits, const M extends object = Record<never, never>>(
 	previous: ThingInterface<C>,

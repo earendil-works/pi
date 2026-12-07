@@ -1,14 +1,14 @@
 // A workspace kind's requirements (target §8): what its `making` names as still holding at the make's commit, checked
 // in that commit's check (`tx.check`) after the caller's permission, for every caller (server code included: they are
-// the workspace kind's own). Problem: `making` resolves the session's start machine and awaits; meanwhile the maker
-// may lose Use there, and the session must not be made on a machine its maker can no longer use. An `answer`
-// requirement asks the access rules for the answer `caller` gets for `thing` in `workspace` at the commit (and `tick`
-// in it, the closure the answers carry, when named); `"agents"` asks for the Agents party's, as Who may's Agents line
-// shows it (withholding and the veto applied). Any failure refuses the make (`forbidden`, `requirementLost`). A `model`
-// requirement (ERNDL-1260) asks whether a new session's agents in `workspace` are still offered `model`: checked just
-// before the commit (it waits for the providers' list there, `NewSessionModels`, which no commit can read), refusing
-// the make `forbidden` (`modelNotOffered`) unless its model provider is listed and offers the model; its thinking level
-// is not checked (the harness clamps it at use).
+// the workspace kind's own). Problem: `making` resolves the session's start machine and awaits; meanwhile the maker may
+// lose Use there, and the session must not be made on a machine its maker can no longer use. An `answer` requirement
+// asks the access rules for the answer `caller` gets for `thing` in `workspace` at the commit (and `tick` in it, the
+// closure the answers carry, when named); `"agents"` asks for a new session's own agents' answer there (their rung
+// there, a None row for them or a hide on the way applied). Any failure refuses the make (`forbidden`,
+// `requirementLost`). A `model` requirement (ERNDL-1260) asks whether a new session's agents in `workspace` are still
+// offered `model`: checked just before the commit (it waits for the providers' list there, `NewSessionModels`, which no
+// commit can read), refusing the make `forbidden` (`modelNotOffered`) unless its model provider is listed and offers
+// the model; its thinking level is not checked (the harness clamps it at use).
 
 import { type Context, forbidden, type ModelChoice, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { Asks } from "./access-rules.ts";

@@ -3,9 +3,8 @@
 // server and the wire passes no maker, grants or fixed things; the commit is refused (after `making`, whose `deleted`
 // then runs) when the parent went, when the kind's registration changed (removed, or its plugin reloaded) and by the
 // tree's rules (a leaf holds no workspaces, one `override` thing per workspace: two racing makes make one); a workspace
-// kind's `making` answers `showsThings`, `private`, its view and `without`, written in the commit
-// (no `made` job without a `made` hook); `agent: true` puts its named agent party in, which a maker's cleanup leaves;
-// `without` only subtracts default ticks. Things a workspace is made with (target §8): made in its own make commit,
+// kind's `making` answers `private`, `showsThings` and its Opens with, written in the commit (no `made` job without a
+// `made` hook). Things a workspace is made with (target §8): made in its own make commit,
 // each kind's `making` before it, `made` after it, every started part's `deleted` after a refused commit; an
 // unregistered kind and two of one kind refused with nothing written; a starter thing (`fixed: false`) an ordinary
 // thing after it; a private make in one commit; the workspace kind's requirements. A make's `making` job only where a
@@ -896,7 +895,7 @@ describe("things a workspace is made with", () => {
 		assert.deepEqual(FIXED.making, []);
 	});
 
-	it("a starter thing (`fixed: false`) is made in the workspace's commit, then an ordinary thing: moved, linked, unlinked", async () => {
+	it("a starter thing (`fixed: false`) is made in the workspace's commit, then an ordinary thing: moved, removed", async () => {
 		const ada = await fixedWorld();
 		const team = await plain(pi);
 		const studio = await store.makeWorkspace(

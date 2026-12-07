@@ -203,7 +203,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		};
 		// An uninstalled kind's ticks as the store recorded them (`kind-forms.ts`), as adopted.
 		const recordedTicks = (kind: KindName) => caches.forms.get({ kind })?.ticks;
-		// The World reads a workspace's own tick rows as the `Workspace` contract's: its entry beside the kinds.
+		// The World reads a workspace's ticks as the `Workspace` contract's: its entry beside the kinds.
 		const kindsNow = () => {
 			lookup ??= kindsLookupOf(kindTable(), ownerTable())(recordedTicks);
 			return lookup;

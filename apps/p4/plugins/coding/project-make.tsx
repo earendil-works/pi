@@ -41,7 +41,8 @@ export function ProjectMake({ workspace, name, submit, blocked, onReady }: MakeP
 	const [picked, setPicked] = useState<Picked | undefined>(undefined);
 	const [priv, setPrivate] = useState(false);
 	const usable = (machines ?? []).filter((row) => row.usable);
-	// The picked machine's row went (deleted, unlinked, Use withheld): it stays picked, shown as no longer available.
+	// The picked machine's row went (deleted, moved out of reach, the person's rung below Use): it stays picked, shown
+	// as no longer available.
 	const gone = picked !== undefined && !usable.some((row) => row.machine === picked.machine);
 	const items = [
 		{ value: THIS_DEVICE, label: t("thisDevice") },

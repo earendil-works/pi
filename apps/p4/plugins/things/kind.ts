@@ -379,7 +379,7 @@ export type ThingKind<C extends Contract = Contract, I = unknown, F = unknown, W
 	/**
 	 * The kind's next version implementing `implements`, a later version of its interface: the interface's steps
 	 * applied to its contract first (Chord's own edits, as the interface recorded them), then the kind's own `edit`, in
-	 * one version; the interface's ticks with their audiences and default ticks come with it.
+	 * one version; the interface's ticks with their audiences and rungs come with it.
 	 */
 	evolve<IC extends Contract, E extends Edits, const In extends Schema = never>(
 		edit: (
@@ -491,9 +491,8 @@ type DeclaredInput<
 > = ThingRemoteInput<N, V, S, M, E, T>;
 
 /**
- * A kind's declaration, with its ticks `T` (the default ticks name them) and the interface `F` it implements: its own
- * members and ticks never reuse an inherited name, and its ticks may give the interface's ticks and given members,
- * never a plain one.
+ * A kind's declaration, with its ticks `T` and the interface `F` it implements: its own members and ticks never reuse
+ * an inherited name, and its ticks may give the interface's ticks and given members, never a plain one.
  */
 export type Declaration<
 	N extends string,

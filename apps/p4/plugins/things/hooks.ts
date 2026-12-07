@@ -33,9 +33,9 @@ export type MakingAnswer = { readonly view?: ViewId } | undefined;
 
 /**
  * A thing a workspace kind's `making` names (target §8, "Things a workspace is made with"): made in the workspace's own
- * make commit and linked there. Its kind (a thing kind), its name, its input (checked against its kind's on the
- * server), the default ticks its link leaves out, and whether it is fixed (linked there for good: never unlinked, moved
- * or linked elsewhere) or a starter thing (an ordinary thing from then on).
+ * make commit, living there. Its kind (a thing kind), its name, its input (checked against its kind's on the server),
+ * and whether it is fixed (there for good: never removed or moved) or a starter thing (an ordinary thing from then
+ * on).
  */
 export type WorkspaceThing = {
 	readonly kind: Pick<ThingKind, "kind" | "name">;
