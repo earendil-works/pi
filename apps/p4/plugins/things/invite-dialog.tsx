@@ -1,6 +1,7 @@
 // `Invite { workspace, thing?, onClose }` (target §10, §18): the invite sheet, for a Share holder. The rung the link
 // gives (any of the four: an Admin link may be used more than once, so the sheet says what it hands out), its target
-// (this place, or one thing living or coming down here that the reader may share), its uses (one, a number, or
+// (this place, or one thing living or coming down here that the reader may share; one that leaves the list holds
+// the link until the person chooses again, never this place in its stead), its uses (one, a number, or
 // unlimited), how long it is valid (an hour to 90 days, 7 days by default), an optional group (the groups an invite
 // from here may join, `usePicker`'s `inviteGroup`), the inviter's note ("for Leo": the newcomer names themself), and a
 // preview in words per thing of what a newcomer would see (`invitePreview`, from `useThings` and the kinds' tables on
@@ -89,9 +90,9 @@ export function Invite({
 	const targets = useTargets(workspace);
 	const [note, setNote] = useState("");
 	const [role, setRole] = useState<Rung>("participant");
+	// The person's choice: a thing, or this place (`undefined`); kept as chosen, whatever the list does meanwhile.
 	const [chosen, setTarget] = useState<ThingId | undefined>(thing);
-	// Only a thing the list offers is a target (never a raw id in To): another one, or one no longer shareable, is none.
-	const target = targets?.some((row) => row.thing === chosen) === true ? chosen : undefined;
+	const target = linkTarget(chosen, targets);
 	const [uses, setUses] = useState<Uses>({ kind: "one" });
 	const [valid, setValid] = useState<string>(SEVEN_DAYS);
 	const [group, setGroup] = useState<{ readonly group: GroupId; readonly label: string } | undefined>(undefined);
@@ -128,7 +129,7 @@ export function Invite({
 								))}
 							</SegmentedControl.Root>
 						</Stack>
-						<TargetField onTarget={setTarget} target={target} targets={targets ?? []} />
+						<TargetField chosen={chosen} onTarget={setTarget} targets={targets} />
 						<UsesField onUses={setUses} uses={uses} />
 						{role === "admin" && count !== 1 ? (
 							<Text className={styles.hint} data-things-invite-admin-many="">
@@ -141,15 +142,15 @@ export function Invite({
 						<ActionError text={action.error} />
 						<Button
 							data-things-invite-go=""
-							disabled={share === undefined || targets === undefined || count === undefined || action.pending}
+							disabled={share === undefined || target === undefined || count === undefined || action.pending}
 							onClick={() =>
 								action.run(async (ctx) => {
-									if (share === undefined || count === undefined) return;
+									if (share === undefined || target === undefined || count === undefined) return;
 									const trimmed = note.trim();
 									const link = await share.invite(
 										{
 											...(trimmed === "" ? {} : { note: trimmed }),
-											...(target === undefined ? {} : { target: { thing: target } }),
+											...(target.kind === "thing" ? { target: { thing: target.thing } } : {}),
 											role,
 											uses: count,
 											expires: VALID.find(({ key }) => key === valid)?.ms,
@@ -206,49 +207,102 @@ function useTargets(workspace: WorkspaceId): readonly ThingListRow[] | undefined
 	return useMemo(() => rows?.filter((row) => !row.hidden && row.shares).sort(compareNames), [rows]);
 }
 
-/** The link's target: this place, or one of `targets`. */
+/** Where a link goes: this place, or one thing there. */
+type LinkTarget = { readonly kind: "place" } | { readonly kind: "thing"; readonly thing: ThingId };
+
+/**
+ * The link's target as `chosen` names it: this place only when the person chose it (`chosen` undefined); a thing only
+ * while `targets` offers it. `undefined` while the list loads or once the chosen thing has left it (removed, hidden,
+ * no longer theirs to share): no link and no preview until they choose again, never the whole place in its stead.
+ */
+function linkTarget(chosen: ThingId | undefined, targets: readonly ThingListRow[] | undefined): LinkTarget | undefined {
+	if (chosen === undefined) return PLACE;
+	return targets?.some((row) => row.thing === chosen) === true ? { kind: "thing", thing: chosen } : undefined;
+}
+
+const PLACE: LinkTarget = { kind: "place" };
+
+/**
+ * The link's target: this place, or one of `targets` (`undefined` while they load). A chosen thing the list doesn't
+ * offer (yet, or any more) is named by no raw id: "Loading…", or "Not available any more" with a line asking to choose
+ * again.
+ */
 function TargetField({
 	targets,
-	target,
+	chosen,
 	onTarget,
 }: {
-	readonly targets: readonly ThingListRow[];
-	readonly target: ThingId | undefined;
+	readonly targets: readonly ThingListRow[] | undefined;
+	readonly chosen: ThingId | undefined;
 	readonly onTarget: (target: ThingId | undefined) => void;
 }) {
 	const { t } = useMessages(page);
 	const names = useNames();
 	const popup = usePopup();
+	const offered = (targets ?? []).map((row) => ({
+		value: row.thing as string,
+		label: names.thing(row.kind, row.name),
+		disabled: false,
+	}));
+	const missing = chosen !== undefined && !offered.some((item) => item.value === chosen);
 	const items = [
-		{ value: "", label: t("inviteThisPlace") },
-		...targets.map((row) => ({ value: row.thing as string, label: names.thing(row.kind, row.name) })),
+		{ value: "", label: t("inviteThisPlace"), disabled: false },
+		...offered,
+		...(missing
+			? [
+					{
+						value: chosen as string,
+						label: t(targets === undefined ? "inviteTargetLoading" : "inviteTargetGone"),
+						disabled: true,
+					},
+				]
+			: []),
 	];
 	return (
-		<Dropdown.Root
-			{...popup}
-			items={items}
-			onValueChange={(value: string | null) => onTarget(targets.find((row) => row.thing === value)?.thing)}
-			value={target ?? ""}
-		>
-			<Dropdown.Label>{t("inviteTarget")}</Dropdown.Label>
-			<Dropdown.Trigger data-things-invite-target="">
-				<Dropdown.Value />
-				<Dropdown.Icon />
-			</Dropdown.Trigger>
-			<Dropdown.Portal>
-				<Dropdown.Positioner>
-					<Dropdown.Popup>
-						<Dropdown.List>
-							{items.map((item) => (
-								<Dropdown.Item data-things-invite-target-item={item.value} key={item.value} value={item.value}>
-									<Dropdown.ItemText>{item.label}</Dropdown.ItemText>
-								</Dropdown.Item>
-							))}
-						</Dropdown.List>
-					</Dropdown.Popup>
-				</Dropdown.Positioner>
-			</Dropdown.Portal>
-		</Dropdown.Root>
+		<Stack gap="xSmall">
+			<Dropdown.Root
+				{...popup}
+				items={items}
+				onValueChange={(value: string | null) => {
+					// Only this place or a thing the list offers is chosen; the missing one's item stays where it was.
+					if (value === "") onTarget(undefined);
+					else {
+						const row = targets?.find((each) => each.thing === value);
+						if (row !== undefined) onTarget(row.thing);
+					}
+				}}
+				value={chosen ?? ""}
+			>
+				<Dropdown.Label>{t("inviteTarget")}</Dropdown.Label>
+				<Dropdown.Trigger data-things-invite-target="">
+					<Dropdown.Value />
+					<Dropdown.Icon />
+				</Dropdown.Trigger>
+				<Dropdown.Portal>
+					<Dropdown.Positioner>
+						<Dropdown.Popup>
+							<Dropdown.List>
+								{items.map((item) => (
+									<Dropdown.Item
+										data-things-invite-target-item={item.value}
+										disabled={item.disabled}
+										key={item.value}
+										value={item.value}
+									>
+										<Dropdown.ItemText>{item.label}</Dropdown.ItemText>
+									</Dropdown.Item>
+								))}
+							</Dropdown.List>
+						</Dropdown.Popup>
+					</Dropdown.Positioner>
+				</Dropdown.Portal>
+			</Dropdown.Root>
+			{missing && targets !== undefined ? (
+				<Text className={styles.hint} data-things-invite-target-gone={chosen}>
+					{t("inviteTargetAgain")}
+				</Text>
+			) : null}
+		</Stack>
 	);
 }
 
@@ -328,8 +382,8 @@ function ValidField({ valid, onValid }: { readonly valid: string; readonly onVal
 /**
  * What a newcomer coming in by the link would get here, in words per thing: the World's answer
  * (`Workspace.invitePreview`, the link's rung and the group's rows by the same rules as their answers), asked again as
- * the rung, the target or the group changes; then, for a session, the machines its own agents work on, apart from what
- * the newcomer may use.
+ * the rung, the target or the group changes (none while the target is undecided: loading, or the chosen thing gone);
+ * then, for a session, the machines its own agents work on, apart from what the newcomer may use.
  */
 function Preview({
 	workspace,
@@ -341,7 +395,7 @@ function Preview({
 	readonly workspace: WorkspaceId;
 	readonly share: ShareTicks | undefined;
 	readonly role: Rung;
-	readonly target: ThingId | undefined;
+	readonly target: LinkTarget | undefined;
 	readonly group: GroupId | undefined;
 }) {
 	const { t } = useMessages(page);
@@ -400,19 +454,22 @@ type Previewed =
 function usePreviewed(
 	share: ShareTicks | undefined,
 	role: Rung,
-	target: ThingId | undefined,
+	target: LinkTarget | undefined,
 	group: GroupId | undefined,
 ): Previewed {
 	const [previewed, setPreviewed] = useState<Previewed>(LOADING);
 	const agents = useRef<readonly ThingId[] | undefined>(undefined);
+	// The target by value (a thing's is a new object each render): undecided, this place, or the thing.
+	const undecided = target === undefined;
+	const thing = target?.kind === "thing" ? target.thing : undefined;
 	useEffect(() => {
-		if (share === undefined) return;
 		setPreviewed(LOADING);
+		if (share === undefined || undecided) return;
 		const abort = new AbortController();
 		const context = withAbortSignal(abort.signal, BACKGROUND_CONTEXT);
 		const args = {
 			role,
-			...(target === undefined ? {} : { target: { thing: target } }),
+			...(thing === undefined ? {} : { target: { thing } }),
 			...(group === undefined ? {} : { group }),
 			// A session's agents' machines, shown apart.
 			...(agents.current === undefined ? { agentsOn: MachineV1.name } : {}),
@@ -428,7 +485,7 @@ function usePreviewed(
 			},
 		);
 		return () => abort.abort();
-	}, [share, role, target, group]);
+	}, [share, role, undecided, thing, group]);
 	return previewed;
 }
 

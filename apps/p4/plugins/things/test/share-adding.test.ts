@@ -1,7 +1,8 @@
-// Adding to Share (ERNDL-1503 step 3, review rounds 1 and 2: roles-1503 S2, Astra items 26 and 29), in a browser at
+// Adding to Share (ERNDL-1503 step 3, review rounds 1 to 3: roles-1503 S2, Astra items 26, 29 and 34), in a browser at
 // both widths: adding a session's agents outside their session (a thing's row: outside the thing's home, where the
 // World judges it) says the session goes Private; a thing shared without being let in on is its own Invite's target,
-// by name. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// by name; a chosen target that leaves the list is never the whole place in its stead. Skipped without
+// `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -72,6 +73,51 @@ for (const [form, viewport] of [
 				);
 				await press(w, "[data-things-invite-target]");
 				await w.shows(`[data-things-invite-target-item="${kit}"]`);
+				assert.deepEqual(w.page.browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		// Astra, step 3 round 3 (item 34): a link without a target goes to the whole place, so a target that leaves the
+		// list (here removed) holds the link until the person chooses again.
+		it("holds the invite when its chosen thing leaves the list, until the person chooses again", async () => {
+			const w = await pageWorld({ as: "admin", viewport });
+			try {
+				const one = await w.thing("One");
+				const other = await w.thing("Other");
+				await w.probe("share");
+				await holder(w);
+				await press(w, "[data-things-invite-open]");
+				await w.shows("[data-things-invite-preview-ready]");
+				await press(w, "[data-things-invite-target]");
+				await press(w, `[data-things-invite-target-item="${one}"]`);
+				await w.page.browser.wait(
+					`document.querySelector("[data-things-invite-target]").textContent.includes("One") && document.querySelectorAll("[data-things-invite-preview-line]").length === 1`,
+				);
+				await w.store((s, ctx) => s.remove({ workspace: w.team, thing: one }, ctx));
+				await w.shows(`[data-things-invite-target-gone="${one}"]`);
+				const sheet = () =>
+					w.page.browser.evaluate<{ to: string; canMake: boolean; lines: number }>(
+						`({ to: document.querySelector("[data-things-invite-target]").textContent, canMake: !document.querySelector("[data-things-invite-go]").disabled, lines: document.querySelectorAll("[data-things-invite-preview-line]").length })`,
+					);
+				const held = await sheet();
+				assert.deepEqual(
+					held,
+					{ to: "Not available any more", canMake: false, lines: 0 },
+					"the gone target holds the link and its preview",
+				);
+				await press(w, "[data-things-invite-target]");
+				await press(w, `[data-things-invite-target-item=""]`);
+				await w.shows(`[data-things-invite-preview-line="${other}"]`);
+				await w.page.browser.wait(`!document.querySelector("[data-things-invite-go]").disabled`);
+				assert.equal((await sheet()).to, "This place", "chosen again: this place, by the person");
+				assert.equal(
+					await w.page.browser.evaluate<boolean>(
+						`document.querySelector("[data-things-invite-target-gone]") === null`,
+					),
+					true,
+				);
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
 				await w.close();

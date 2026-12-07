@@ -2017,6 +2017,15 @@ const SHARE: readonly Mutation[] = [
 		fails: 'includes("Kit")',
 	},
 	{
+		rule: "ERNDL-1503 step 3 round 3: a chosen target that leaves the list is no target, not this place",
+		file: `${T}/invite-dialog.tsx`,
+		find: 'return targets?.some((row) => row.thing === chosen) === true ? { kind: "thing", thing: chosen } : undefined;',
+		replace:
+			'return targets?.some((row) => row.thing === chosen) === true ? { kind: "thing", thing: chosen } : PLACE;',
+		tests: [`${T}/test/share-adding.test.ts`],
+		fails: "the gone target holds the link and its preview",
+	},
+	{
 		rule: "ERNDL-1503 step 3 round 3: a thing's share list has no Private answer",
 		file: `${T}/list-rows.ts`,
 		find: "whenPrivate: on === undefined ? r.rules.whenPrivateRole(parties, here.workspace, undefined).role : null,",
