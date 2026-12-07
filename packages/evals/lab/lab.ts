@@ -22,8 +22,9 @@ const OAUTH_PROVIDERS = new Set(["anthropic", "openai-codex", "github-copilot"])
 const USAGE = `Usage: node lab.ts <command> ...
 
   run <scenario> [--model provider/id] [--thinking level] [--reps N] [--parallel N] [--tag name]
-                 [--pi-root dir] [--force] [-- extra pi args]
+                 [--presentation declared|none|hint|pointer|typed|compact|rule|feedback|unwrap] [--pi-root dir] [--force] [-- extra pi args]
       Runs a scenario (scenarios/<name>.ts) N times through pi, records each run in results/.
+      --presentation: what the model reads about directly offered tools in scripts (extension.ts).
   report [results dirs...]          Summarizes runs (default: every results dir), one line per dir.
   show <results dir> [run]          What the model wrote and got back in one run (default: the first).
   api '<json args>' [--full]        Renders api(...) over the whole catalog, e.g. '["radius"]' or '[{"query":"x"}]'.
@@ -68,6 +69,7 @@ async function run(args: string[]): Promise<void> {
 			reps: { type: "string", default: "3" },
 			parallel: { type: "string", default: "1" },
 			tag: { type: "string" },
+			presentation: { type: "string", default: "declared" },
 			"pi-root": { type: "string", default: DEFAULT_PI_ROOT },
 			force: { type: "boolean", default: false },
 		},
@@ -112,20 +114,33 @@ async function run(args: string[]): Promise<void> {
 	writeFileSync(
 		join(dir, "meta.json"),
 		JSON.stringify(
-			{ scenario: basename(path, ".ts"), path, model: values.model, thinking: values.thinking, tag: values.tag, piArgs },
+			{
+				scenario: basename(path, ".ts"),
+				path,
+				model: values.model,
+				thinking: values.thinking,
+				tag: values.tag,
+				presentation: values.presentation,
+				piArgs,
+			},
 			null,
 			2,
 		),
 	);
 	console.log(`${scenario.description}\n${dir}`);
-	// An empty working directory, so no project files reach the prompt.
+	// An empty working directory but for the scenario's files, so no project files reach the prompt.
 	const cwd = mkdtempSync(join(tmpdir(), "codemode-lab-"));
+	for (const [file, contents] of Object.entries(scenario.files ?? {})) {
+		mkdirSync(dirname(join(cwd, file)), { recursive: true });
+		writeFileSync(join(cwd, file), contents);
+	}
 	const records: RunRecord[] = [];
 	let next = 1;
 	const worker = async () => {
 		while (next <= reps) {
 			const index = next++;
-			const record = await runOnce(index, dir, cwd, join(values["pi-root"], "pi-test.sh"), piArgs, path, scenario);
+			const env = { ...process.env, LAB_SCENARIO: path, LAB_PRESENTATION: values.presentation };
+			const record = await runOnce(index, dir, cwd, join(values["pi-root"], "pi-test.sh"), piArgs, env, scenario);
 			records.push(record);
 			console.log(line(record));
 		}
@@ -142,7 +157,7 @@ async function runOnce(
 	cwd: string,
 	pi: string,
 	piArgs: string[],
-	scenarioPath: string,
+	env: NodeJS.ProcessEnv,
 	scenario: Scenario,
 ): Promise<RunRecord> {
 	const eventsPath = join(dir, `run-${index}.jsonl`);
@@ -150,7 +165,7 @@ async function runOnce(
 	await new Promise<void>((done) => {
 		const child = spawn(pi, piArgs, {
 			cwd,
-			env: { ...process.env, LAB_SCENARIO: scenarioPath },
+			env,
 			// pi -p reads piped stdin as part of the prompt and would wait for it to end.
 			stdio: ["ignore", "pipe", "pipe"],
 		});
@@ -447,7 +462,7 @@ type EvalHarnessMeta = {
 async function listScenarios(): Promise<void> {
 	for (const file of readdirSync(join(LAB, "scenarios")).filter((name) => name.endsWith(".ts")).sort()) {
 		const { scenario } = await loadScenario(join(LAB, "scenarios", file));
-		console.log(`${basename(file, ".ts").padEnd(22)} ${scenario.catalog ? "fake" : "live"}  ${scenario.description}`);
+		console.log(`${basename(file, ".ts").padEnd(22)} ${scenario.catalog || scenario.servers ? "fake" : "live"}  ${scenario.description}`);
 	}
 }
 

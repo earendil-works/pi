@@ -3,12 +3,12 @@
 
 import type { Scenario } from "../scenario.ts";
 
-type Invoice = { id: string; account: string; issued: string; amount: number; status: "paid" | "open" | "void" };
+export type Invoice = { id: string; account: string; issued: string; amount: number; status: "paid" | "open" | "void" };
 
-const ACCOUNTS = ["northwind-robotics", "acme-corp", "globex", "initech"];
+export const ACCOUNTS = ["northwind-robotics", "acme-corp", "globex", "initech"];
 const PAGE = 10;
 
-const INVOICES: Invoice[] = (() => {
+export const INVOICES: Invoice[] = (() => {
 	let seed = 77;
 	const random = () => {
 		seed = (seed * 1_103_515_245 + 12_345) % 2 ** 31;

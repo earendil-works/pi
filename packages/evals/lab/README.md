@@ -12,6 +12,7 @@ node lab.ts scenarios                                  # what there is
 node lab.ts run radius-members --reps 5 --parallel 5   # default model radius/deepseek-v4.1-flash, thinking high
 node lab.ts run invoices --model openai-codex/gpt-6.2-sol --reps 3
 node lab.ts run github-release --tag before -- --append-system-prompt "…"   # extra pi args after --
+node lab.ts run invoices-direct --presentation none --tag none   # Durable's presentation of directly offered tools
 node lab.ts report                                     # one line per results dir
 node lab.ts show results/<dir> 2                       # run 2's scripts, outputs and answer
 node lab.ts api '["radius", {"query": "list members"}]'
@@ -64,6 +65,13 @@ Use made-up data (an org, a repository) so the answer cannot come from the model
 | `radius-members-live` | the same against the real Radius MCP server and your account (read-only) |
 | `github-release` | one lookup in GitHub's 91 tools |
 | `invoices` | the evals package's paged-invoices task among 42 servers plus `billing` |
+| `invoices-direct` | four accounts' paged invoices, with the billing tool offered directly and from scripts |
+| `checksums` | 16 files in `./dist` against a manifest only scripts reach; hashes through `bash`, offered directly |
+
+`direct` in a scenario offers fake tools to the model directly (exposure `direct`) as well as to scripts; `files` are
+written into the run's working directory. What the model reads about calling directly offered tools from scripts is
+set with `--presentation`; `extension.ts` describes each: `declared` (default, pi's own), `none` (Durable's), `hint`,
+`pointer`, `typed`, `compact`, `rule`, `feedback`, `unwrap`.
 
 ## The catalog
 

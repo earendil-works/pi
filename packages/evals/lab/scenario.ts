@@ -23,8 +23,15 @@ export type Scenario = {
 	 * real one with `bash` and `curl` (and then trust the real one). Default without: `+codemode` (the usual tools).
 	 */
 	tools?: string;
+	/**
+	 * Fake tools offered to the model directly (exposure `direct`), by `server/tool`, so it can call them both as tools
+	 * and from scripts. The others are `deferred`, as pi's MCP extension registers them by default.
+	 */
+	direct?: readonly string[];
 	/** Answers of fake tools, by `server/tool`. Fake tools without one fail with "not connected". */
 	handlers?: Readonly<Record<string, Handler>>;
+	/** Files written into the run's working directory (by relative path) before the runs, for scenarios with `bash`. */
+	files?: Readonly<Record<string, string>>;
 	/** `true` when the final answer is right, else why not. */
 	check: (answer: string) => true | string;
 };
