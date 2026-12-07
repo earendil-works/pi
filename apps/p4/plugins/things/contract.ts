@@ -214,6 +214,11 @@ export function sessionWorkspace(session: SessionId): WorkspaceId {
 	return session as string as WorkspaceId;
 }
 
+/** The workspace of session `session` (`sessionOf`'s other way: a session's id is its workspace's). */
+export function workspaceOfSession(session: SessionId): WorkspaceId {
+	return session as WorkspaceId;
+}
+
 /**
  * `row`, a thing's or a workspace's id, read as a thing's: a workspace's id finds no thing, which is what a read by it
  * asks (the read decides which it is; the ids share one space).

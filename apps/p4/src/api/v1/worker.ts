@@ -133,6 +133,7 @@ export {
 	defineTool,
 	type ExactPart,
 	type GivenAnswer,
+	getThing,
 	type HarnessEffects,
 	type HarnessLocation,
 	type HarnessPart,

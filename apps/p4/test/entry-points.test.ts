@@ -424,6 +424,7 @@ describe("the entry points", () => {
 			"fauxText",
 			"fauxToolCall",
 			"fitImages",
+			"getThing",
 			"hold",
 			"holdKind",
 			"hook",

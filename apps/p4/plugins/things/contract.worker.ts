@@ -32,6 +32,7 @@ import type { ThingInterface } from "./interface.ts";
 import type { InterfaceRef } from "./interface-ref.ts";
 import type { AnyKind, IdOf, IdOfEither } from "./kind.ts";
 
+export { getThing } from "./get-thing.ts";
 export {
 	type ExactPart,
 	type HeldKind,

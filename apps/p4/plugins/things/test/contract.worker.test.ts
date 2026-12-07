@@ -15,7 +15,7 @@ const answer = async (text: string) => ({ output: [{ type: "text" as const, text
 describe("defineTool", () => {
 	it("takes `direct` and `scope`, and types `args` from `parameters`", () => {
 		const tool = defineTool({
-			name: "notes__read",
+			name: "p4__notes__notes__read",
 			description: "Reads.",
 			parameters: obj({ notebook: str() }),
 			structuredOutputSchema: str(),
@@ -30,7 +30,7 @@ describe("defineTool", () => {
 			execute: async ({ command }) => answer(command),
 		});
 		defineTool({
-			name: "notes__list",
+			name: "p4__notes__notes__list",
 			description: "Lists.",
 			parameters: obj({ notebook: str() }),
 			structuredOutputSchema: str(),
@@ -38,7 +38,7 @@ describe("defineTool", () => {
 			execute: async ({ page }) => answer(page),
 		});
 		defineTool({
-			name: "notes__list",
+			name: "p4__notes__notes__list",
 			description: "Lists.",
 			parameters: obj({}),
 			structuredOutputSchema: str(),
@@ -51,7 +51,7 @@ describe("defineTool", () => {
 
 	it("answers a `CodeModeTool` for a declaration without `direct`, a `DirectTool` for one with `direct: true`", () => {
 		const behind: CodeModeTool = defineTool({
-			name: "notes_read",
+			name: "p4__notes__notes__read",
 			description: "Reads.",
 			parameters: obj({}),
 			structuredOutputSchema: str(),
@@ -71,7 +71,12 @@ describe("defineTool", () => {
 
 	it("refuses a tool behind code mode without `structuredOutputSchema`, and lets a direct one leave it out", () => {
 		// @ts-expect-error behind code mode, a tool declares what scripts get back.
-		defineTool({ name: "notes__list", description: "Lists.", parameters: obj({}), execute: async () => answer("") });
+		defineTool({
+			name: "p4__notes__notes__list",
+			description: "Lists.",
+			parameters: obj({}),
+			execute: async () => answer(""),
+		});
 		const direct = defineTool({
 			name: "read",
 			description: "Reads a file.",
@@ -94,7 +99,7 @@ describe("defineTool", () => {
 			execute: async () => ({ output: [] }),
 		});
 		defineTool({
-			name: "notes__list",
+			name: "p4__notes__notes__list",
 			description: "Lists.",
 			parameters: obj({}),
 			structuredOutputSchema: str(),
@@ -108,7 +113,12 @@ describe("defineTool", () => {
 		const part: HarnessPart = {
 			tools: [
 				// @ts-expect-error a part's tool behind code mode declares what scripts get back.
-				{ name: "notes__list", description: "Lists.", parameters: obj({}), execute: async () => answer("") },
+				{
+					name: "p4__notes__notes__list",
+					description: "Lists.",
+					parameters: obj({}),
+					execute: async () => answer(""),
+				},
 				{ name: "read", description: "Reads.", parameters: obj({}), direct: true, execute: async () => answer("") },
 			],
 		};

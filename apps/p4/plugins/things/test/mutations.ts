@@ -2274,7 +2274,8 @@ const ROLE_PLACES: readonly Mutation[] = [
 		rule: "ERNDL-1547: RolePlaces drops every row it builds again before building any",
 		file: `${T}/role-places.ts`,
 		find: "\t\t\tfor (const root of built) this.#drop(root.workspace, keys);\n\t\t\tfor (const root of built) this.#build(root, keys);\n",
-		replace: "\t\t\tfor (const root of built) {\n\t\t\t\tthis.#drop(root.workspace, keys);\n\t\t\t\tthis.#build(root, keys);\n\t\t\t}\n",
+		replace:
+			"\t\t\tfor (const root of built) {\n\t\t\t\tthis.#drop(root.workspace, keys);\n\t\t\t\tthis.#build(root, keys);\n\t\t\t}\n",
 		tests: [`${T}/test/role-places.test.ts`],
 	},
 	{
@@ -2283,6 +2284,24 @@ const ROLE_PLACES: readonly Mutation[] = [
 		find: "\t\tif (!this.#rolePlaces.delete(view)) return;\n\t\tthis.#unfileRolePlaces(view);\n",
 		replace: "\t\tif (!this.#rolePlaces.delete(view)) return;\n",
 		tests: [`${T}/test/role-places.test.ts`],
+	},
+];
+
+/** ERNDL-1547: a thing for one call on a session's worker (`getThing`). */
+const GET_THING: readonly Mutation[] = [
+	{
+		rule: "ERNDL-1547: getThing goes on only after the things layer's no-access denial",
+		file: `${T}/get-thing.ts`,
+		find: "\t\tif (isNotGiven(error)) return undefined;\n\t\tthrow error;\n",
+		replace: "\t\treturn undefined;\n",
+		tests: [`${T}/test/get-thing.test.ts`],
+	},
+	{
+		rule: "ERNDL-1547: getThing opens a thing the session refuses at its place",
+		file: `${T}/get-thing.ts`,
+		find: "\tif (through !== undefined) return through;\n",
+		replace: "\tif (through !== undefined || through === undefined) return through!;\n",
+		tests: [`${T}/test/get-thing.test.ts`],
 	},
 ];
 
@@ -4853,6 +4872,7 @@ const MUTATIONS: readonly Mutation[] = [
 	...ROW_TICKS,
 	...THING_PLACE,
 	...ROLE_PLACES,
+	...GET_THING,
 ];
 
 await mutate(MUTATIONS);

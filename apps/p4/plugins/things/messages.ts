@@ -19,6 +19,8 @@ export const messages = thingsPlugin.messages({
 		selectionUnknown: "This list isn't available.",
 		selectionOwners: "Only an owner may see this list.",
 		catchingUp: "This was just updated. Try again in a moment.",
+		// A thing an agent's tool can't open by id: gone, of another kind, or no role where it is (one text for all).
+		notReachable: "This can't be reached from here.",
 		tickPresent: "Present",
 		tickMake: "Make",
 		tickMove: "Move",
