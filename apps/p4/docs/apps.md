@@ -39,10 +39,14 @@ openTarget" says.
 ## Which app draws
 
 First match (`pickApp`):
-1. `?app=<id>` naming a registered app; its `root` is the nearest path row of its root kind, else `null`.
+1. `?app=<id>` naming a registered app; its `root` is the nearest path row of its root kind or naming it in Opens with,
+   else `null`.
 2. `?view=<id>`: no app; the target's view by the order.
-3. The path's nearest anchored app: the deepest path row, present or inert, whose kind roots an app.
-4. No app: the target's view by the order, ending at Settings.
+3. The path's nearest app: the deepest path row, present or inert, whose Opens with names a registered app (it holds
+   below; on one row it wins over the kind's anchoring) or whose kind roots an app. An app picked by an Opens with is
+   rooted at the highest row of the run naming it (a view Opens with passes, another app ends the run).
+4. No app: the target's view by the order, ending at Settings (a view Opens with is read there, for its workspace
+   only).
 
 ```text
 /w/<pi>/<coding>/<project>/<deploy-fix>?app=p4.coding.app             the coding app on Deploy fix

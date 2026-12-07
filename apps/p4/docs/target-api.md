@@ -1627,7 +1627,8 @@ offered are no commit's to read). The types (`WorkspaceHooks`, `WorkspaceMade`, 
 
 **A workspace kind and the apps.** Which workspace kind anchors which app is the page's (`appView`'s `root`, section
 21), never the workspace kind's declaration: the server reads no app. A workspace of an app's root kind on an
-address's path makes that app the path's nearest anchored app (section 21, "Which app draws").
+address's path, or one whose Opens with names an app (holding below), makes that app the path's nearest app (section
+21, "Which app draws").
 
 **The maker of a workspace** is Admin of it: the things layer writes `(W, maker, Admin)` in the make's commit (a
 person, or a session's agents making through ERNDL-1547).
@@ -3924,12 +3925,24 @@ who can't read the app's root. Example: Kim, a guest of Deploy fix only (a sessi
 draws, with `root` Coding and her session the focus. Anna's
 `/w/<pi>/<coding>/<webshop>/<deploy-fix>?view=p4.transcript.session` shows the session's own view, no
 app. **Rule,** first match wins (`app-order.ts`):
-- **`?app=`** naming a registered app: that app, its root the nearest path row of its root kind (none: `null`);
+- **`?app=`** naming a registered app: that app, its root the nearest path row of its root kind or naming it in Opens
+  with (the top of that run, below), whichever is deeper (none: `null`);
 - **`?view=`:** no app; the target's view by the order below (an asked view not offered is the order's pick, written
   in place);
-- **the path's nearest anchored app:** the deepest path row, present or inert, whose workspace kind roots an app (the
-  first such app in plugin order; `?app=` picks another);
+- **the path's nearest app:** the deepest path row, present or inert, whose Opens with names a registered app
+  (`{ kind: "app", app }`, section 8) or whose workspace kind roots one (the first such app in plugin order); on one
+  row an Opens with naming an app wins over its kind's anchoring; `?app=` picks another;
 - **no app:** the target's view by the order.
+
+**An app Opens with holds below:** the walk reads every row above the target, so a place that opens with an app draws
+it for itself and everything below unless a deeper row says otherwise; a view Opens with stays the workspace's own
+(views are offered per workspace kind, so holding below would name views most workspaces below don't offer). The app
+picked by an Opens with gets as `root` the highest row of the run naming it, going up from the row that picked it
+(rows naming nothing or a view pass; a row naming another app ends it): with Pi opening with the coding app, a project
+inside that also opens with it keeps the coding app rooted at Pi. Inert rows carry their Opens with, so a guest below
+Pi gets Pi's app though she is inert there. An Opens with naming an app that isn't registered is passed over, as an
+unregistered `?app=`. A move inside an app keeps it (`keepsApp`) where the app is global, or the target's path has a
+workspace of its root kind or a row naming it in Opens with.
 
 **While the next address loads** (its path rows, its pick), the app the page showed last stays drawn as it was, the
 same component, so an app's frame and what it holds (the coding app's rail) survive a move inside the app; nothing of
