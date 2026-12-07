@@ -1,0 +1,73 @@
+// A workspace's open invite links as Share lists them for its Admins (target §10, §18; `InviteLinks`): every link made
+// there that is neither used up nor expired (a revoked one is gone from the table), each with the rung it gives, its
+// target (the workspace, or one thing there, named), its uses, the group it joins, its expiry, who made it, and the
+// people it brought (the persons whose role rows it wrote: the roles cache's index by source). Whole and live: the
+// World asks it again when a link or one of its rows changes there, when a name it shows changes, and when its
+// earliest link expires (`world.ts`). A place's links are few.
+
+import type { PersonId, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { Who } from "./access-rules.ts";
+import type { InviteLine } from "./caches.ts";
+import { type Caller, sourceKey } from "./contract.ts";
+import { hereOf, type ListReads, shareByOf } from "./list-rows.ts";
+import type { LinkRow } from "./lists.ts";
+import { NO_TARGET } from "./people.ts";
+import type { Computed } from "./world-rows.ts";
+
+/** Which links list: whose workspace, for whom. */
+export type InviteLinksSource = { readonly workspace: WorkspaceId; readonly asker: Caller };
+
+/** No rows: the caller holds no Share there. */
+const NOTHING: Computed<never> = { rows: [], rowOf: () => undefined };
+
+/** The open links of `source`'s workspace, for a Share holder (Admin) there; none for anyone else. */
+export function inviteLinks(r: ListReads, { workspace, asker }: InviteLinksSource): Computed<LinkRow> {
+	const here = hereOf(r, workspace, asker);
+	if (here === undefined || !here.own.ticks.includes("share")) return NOTHING;
+	const now = r.now();
+	const rows: LinkRow[] = [];
+	for (const link of r.c.invites.index("here").get(workspace).values()) {
+		if (!open(link, now)) continue;
+		rows.push(linkRow(r, link, here.who));
+	}
+	// Not patched by key: asked again whole (`world.ts`).
+	return { rows, rowOf: () => undefined };
+}
+
+/** Whether `link` is still open at `now`: not expired, not used up. */
+function open(link: InviteLine, now: number): boolean {
+	return link.expiresAt > now && (link.uses === "unlimited" || link.used < link.uses);
+}
+
+/** `link` as Share's links list shows it to `who`. */
+function linkRow(r: ListReads, link: InviteLine, who: Who): LinkRow {
+	const target = link.target === NO_TARGET ? null : thingNamed(r, link.target);
+	const group = link.group === "" ? undefined : r.c.groups.get({ group: link.group });
+	const people: { person: PersonId; name: string }[] = [];
+	const seen = new Set<PersonId>();
+	const key = sourceKey({ kind: "invite", invite: link.invite });
+	for (const row of r.c.roles.index("bySource").get(key).values()) {
+		if (row.party.kind !== "person" || seen.has(row.party.person)) continue;
+		const person = r.c.persons.get({ person: row.party.person });
+		if (person === undefined) continue;
+		seen.add(row.party.person);
+		people.push({ person: row.party.person, name: person.name });
+	}
+	return {
+		invite: link.invite,
+		note: link.note,
+		role: link.role,
+		target,
+		uses: link.uses,
+		used: link.used,
+		group: group === undefined ? null : { group: group.group, name: group.name },
+		expiresAt: link.expiresAt,
+		by: shareByOf(r, link.by, who),
+		people,
+	};
+}
+
+/** Thing `thing`, named (an invite to one thing: its name now; a thing's removal takes its links in its commit). */
+function thingNamed(r: ListReads, thing: ThingId): { readonly thing: ThingId; readonly name: string } {
+	return { thing, name: r.c.things.get({ thing })!.name };
+}

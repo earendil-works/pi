@@ -107,7 +107,7 @@ function Tree({ w }: { readonly w: WorkspaceId }) {
 						kind: info.kind,
 						name: info.name,
 						path: [w],
-						link: true,
+						move: true,
 					})}
 				>
 					{info.name}
@@ -129,7 +129,7 @@ function Tree({ w }: { readonly w: WorkspaceId }) {
 								kind: row.kind,
 								name: row.name,
 								path: [w, row.workspace],
-								link: true,
+								move: true,
 							})}
 						>
 							{row.name}

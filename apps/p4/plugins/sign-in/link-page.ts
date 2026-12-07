@@ -71,7 +71,6 @@ function refusals(): { readonly [R in RefusalReason]: string } {
 		expired: messages("refusedExpired"),
 		gone: messages("refusedGone"),
 		inviter: messages("refusedInviter"),
-		guestsOut: messages("refusedGuestsOut"),
 		groupGone: messages("refusedGroupGone"),
 	};
 }

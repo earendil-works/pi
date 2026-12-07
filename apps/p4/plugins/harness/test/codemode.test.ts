@@ -713,8 +713,8 @@ describe("the notes tools through code mode", () => {
 								structuredOutputSchema: str(),
 								direct: true,
 								execute: async () => {
-									// After the first note of the second run, Write is taken back from the agents.
-									if (takeBack && pauses++ === 0) await n.tick(s1, groceries, AGENT, "write", false);
+									// After the first note of the second run, the agents are only Viewers of it: no Write.
+									if (takeBack && pauses++ === 0) await n.role(s1, groceries, AGENT, "viewer");
 									return said("ok");
 								},
 							}),

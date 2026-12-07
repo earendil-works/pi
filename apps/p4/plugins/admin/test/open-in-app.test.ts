@@ -219,7 +219,7 @@ describe("Super Admin's Open in app", { skip: BROWSER_SKIP }, () => {
 					const root = await writes.workspace("Root", world.pi, APP);
 					const child = await writes.workspace("Child", root);
 					const thing = await writes.thing("Shared manual", { workspace: root });
-					await writes.putIn({ kind: "person", person: world.person.leo }, child);
+					await writes.role({ kind: "person", person: world.person.leo }, "editor", { workspace: child });
 					await page.open(`/-/t.${child}.${thing}~v.p4.notes.notes?app=p4.admin.app`);
 					await shows(page, "[data-admin-tab-view='p4.notes.notes']");
 					await press(page, "[data-view-button]");

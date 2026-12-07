@@ -166,7 +166,7 @@ function Probe({
 		case "who-may-cards":
 			return (
 				<div style={{ width: 300 }}>
-					<ShareAndTicks layout="cards" thing={t} workspace={w} />
+					<ShareAndTicks thing={t} workspace={w} />
 				</div>
 			);
 		case "from":

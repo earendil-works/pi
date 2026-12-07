@@ -16,7 +16,7 @@ describe("plugin's names", () => {
 		const Face = polls.interface("ballot", { version: 1, ticks: {} });
 		const names = [
 			polls.thing("poll", { version: 1, ticks: { vote: { label } } }).name,
-			polls.workspace("room", { leaf: false, makers: "people", input: obj({}) }).name,
+			polls.workspace("room", { leaf: false, make: { atLeast: "editor", for: "people" }, input: obj({}) }).name,
 			Face.name,
 			polls.local("store", { version: 1, params: {}, members: { count: int() } }).name,
 			polls.remote("tally", { version: 1, params: {}, hostAddress: () => Server(), state: { count: int() } }).name,

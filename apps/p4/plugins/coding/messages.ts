@@ -52,7 +52,6 @@ export const messages = codingPlugin.messages({
 		addProvider: "Add a model provider",
 		fromAbove: "From above",
 		nothingAbove: "Nothing comes down from above.",
-		notLetIn: "You can't open it",
 		people: "People",
 		overrideHere: "Override here",
 		useInherited: "Use inherited",

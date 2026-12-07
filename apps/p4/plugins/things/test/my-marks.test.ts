@@ -57,7 +57,10 @@ afterEach(() => w.close(context));
 async function person(name: string, workspace?: WorkspaceId): Promise<Extract<P4Principal, { kind: "person" }>> {
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	if (workspace !== undefined)
-		await store.putParty({ workspace, party: { kind: "person", person: id }, source: BY }, context);
+		await store.setRole(
+			{ workspace, party: { kind: "person", person: id }, role: "editor", source: BY, by: BY },
+			context,
+		);
 	return { kind: "person", person: id, name };
 }
 
@@ -111,7 +114,8 @@ describe("a person's marks", () => {
 			{ kind: ids.kind("p4.things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
 			context,
 		);
-		await store.setDefaults({ workspace: team, showsPeople: false }, context);
+		// Private: Ada's Editor row in Pi stops there.
+		await store.setPrivate({ workspace: team, private: true }, context);
 		const notGiven = (error: unknown) => isChordError(error, "forbidden");
 		await assert.rejects(set(ada, { workspace: team, row: team, mark: Pinned.name, value: true }), notGiven);
 		await assert.rejects(
@@ -152,7 +156,10 @@ describe("a person's marks", () => {
 	it("go with their row, and with their person", async () => {
 		const share: Source = { kind: "thing", thing: ids.thing("share") };
 		const id = await store.createPerson({ name: "Kim", madeBy: share }, context);
-		await store.putParty({ workspace: pi, party: { kind: "person", person: id }, source: share }, context);
+		await store.setRole(
+			{ workspace: pi, party: { kind: "person", person: id }, role: "editor", source: share, by: share },
+			context,
+		);
 		const kim = { kind: "person", person: id, name: "Kim" } as const;
 		const board = await store.make({ kind: Board.name, name: "b", workspace: pi, input: {}, by: BY }, context);
 		const team = await store.makeWorkspace(
@@ -162,7 +169,7 @@ describe("a person's marks", () => {
 		await set(kim, { workspace: pi, row: board, mark: Pinned.name, value: true });
 		await set(kim, { workspace: team, row: team, mark: Pinned.name, value: true });
 		await set(kim, { workspace: pi, row: pi, mark: Pinned.name, value: true });
-		await store.unlink({ workspace: pi, thing: board }, context);
+		await store.remove({ workspace: pi, thing: board }, context);
 		await store.removeWorkspace({ workspace: team }, context);
 		await eventually(
 			() => Promise.resolve(stored().map(({ row }) => row)),

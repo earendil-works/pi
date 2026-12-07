@@ -16,7 +16,7 @@ const KIND = "p4.providers.anthropic";
 describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 	for (const look of LOOKS) {
 		it(`makes an Anthropic model provider with an API key; its Settings part (${look.viewport.width}px, ${look.colorScheme})`, async () => {
-			const w = await pageWorld({ ticks: ["@make:p4.providers.model-provider"], ...look });
+			const w = await pageWorld({ ...look });
 			try {
 				await w.probe("add");
 				await w.shows("[data-things-add-thing]");
@@ -67,7 +67,7 @@ describe("signing in to make a model provider", { skip: BROWSER_SKIP }, () => {
 	}
 
 	it("lets a text question be answered blank when the flow allows it (Copilot's github.com; Astra)", async () => {
-		const w = await pageWorld({ ticks: ["@make:p4.providers.model-provider"], ...LOOKS[0]! });
+		const w = await pageWorld({ ...LOOKS[0]! });
 		try {
 			await w.probe("add");
 			await w.shows("[data-things-add-thing]");

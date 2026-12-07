@@ -48,14 +48,13 @@ const label = (key: string) => ({ namespace: "test", key, params: [] });
  */
 const Diary = testNames.thing("diary", {
 	version: 1,
-	makers: "anyone",
+	make: { atLeast: "editor" },
 	state: { pages: str() },
 	methods: { doDrop: method() },
 	ticks: {
-		read: { label: label("read"), gives: ["pages"] },
-		drop: { label: label("drop"), gives: ["doDrop"] },
+		read: { label: label("read"), gives: ["pages"], atLeast: "editor" },
+		drop: { label: label("drop"), gives: ["doDrop"], atLeast: "participant" },
 	},
-	defaultTicks: { everyone: ["read", "drop"] },
 	input: obj({ title: str({ min: 1 }) }),
 });
 
@@ -121,16 +120,13 @@ describe("a kind's registration", () => {
 describe("a kind's object", () => {
 	it("builds a member a tick gives only for a granted caller: a caller granted Drop alone opens no read", async () => {
 		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
-		await store.putParty({ workspace: pi, party: { kind: "person", person: ada }, source: BY }, context);
-		const thing = await store.make(
-			{ kind: Diary.name, name: "d", workspace: pi, input: { title: "t" }, by: BY },
+		// A Participant: Drop (Participant), not Read (Editor).
+		await store.setRole(
+			{ workspace: pi, party: { kind: "person", person: ada }, role: "participant", source: BY, by: BY },
 			context,
 		);
-		await store.setTicks(
-			{
-				source: BY,
-				ticks: [{ workspace: pi, thing, party: { kind: "person", person: ada }, tick: "read", gives: false }],
-			},
+		const thing = await store.make(
+			{ kind: Diary.name, name: "d", workspace: pi, input: { title: "t" }, by: BY },
 			context,
 		);
 		await w.host.root(
@@ -239,7 +235,7 @@ describe("the make path", () => {
 			makeThing(things, NotesKind, { workspace: pi, name: "Shopping", by, input: { text: "milk" } }, context);
 			const Project = testNames.workspace("project", {
 				leaf: false,
-				makers: "people",
+				make: { atLeast: "editor", for: "people" },
 				input: obj({ title: str() }),
 			});
 			makeWorkspace(things, Project, { workspace: pi, name: "P", by, input: { title: "t" } }, context);
@@ -254,7 +250,10 @@ describe("the make path", () => {
 
 	it("answers a caller's answer now through `Things.answerOf`, and persons' names through `People`", async () => {
 		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
-		await store.putParty({ workspace: pi, party: { kind: "person", person: ada }, source: BY }, context);
+		await store.setRole(
+			{ workspace: pi, party: { kind: "person", person: ada }, role: "editor", source: BY, by: BY },
+			context,
+		);
 		const thing = await store.make({ kind: Board.name, name: "Plan", workspace: pi, input: {}, by: BY }, context);
 		const things = await w.host.get(Things, {}, context);
 		assert.deepEqual(
@@ -265,7 +264,7 @@ describe("the make path", () => {
 			{
 				kind: Board.name,
 				version: 1,
-				ticks: ["read"],
+				ticks: ["draw", "look", "read", "write"],
 				depth: 0,
 				name: "Plan",
 				implements: "",
@@ -292,7 +291,7 @@ describe("a workspace kind's `making`", () => {
 		const made: WorkspaceMaking<unknown>[] = [];
 		const Proj = testNames.workspace("proj", {
 			leaf: false,
-			makers: "people",
+			make: { atLeast: "editor", for: "people" },
 			input: obj({}),
 		});
 		const facet = defineFacet((host) => workspaceServer(host, Proj, { making: async (one) => void made.push(one) }));
@@ -341,8 +340,8 @@ describe("a kind implementing an interface", () => {
 
 	it("gives a Work-only agent the interface's plain members and no member its own Edit gives", async () => {
 		const { box } = await devices();
-		await store.putParty(
-			{ workspace: pi, party: { kind: "agent", session: ids.session("s1") }, source: BY },
+		await store.setRole(
+			{ workspace: pi, party: { kind: "agent", session: ids.session("s1") }, role: "editor", source: BY, by: BY },
 			context,
 		);
 		await w.host.root(

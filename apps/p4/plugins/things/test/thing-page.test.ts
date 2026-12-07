@@ -311,11 +311,15 @@ describe("a kind's declared views (typed parts)", () => {
 describe("a workspace kind's declared views", () => {
 	const Declaring = testNames.workspace("declaring", {
 		leaf: false,
-		makers: "people",
+		make: { atLeast: "editor", for: "people" },
 		input: obj({}),
 		views: [ids.view("test.own"), ids.view("test.named")],
 	});
-	const Plain = testNames.workspace("plain", { leaf: false, makers: "people", input: obj({}) });
+	const Plain = testNames.workspace("plain", {
+		leaf: false,
+		make: { atLeast: "editor", for: "people" },
+		input: obj({}),
+	});
 	const own = { view: ids.view("test.own"), title: title("own"), View } as const;
 	const admin = { view: ids.view("test.named") } as const;
 
@@ -437,7 +441,7 @@ describe("a kind's view as thingPage holds it, in a browser", { skip: BROWSER_SK
 	}
 
 	it("draws nothing while the thing loads, then the kind's view with the live reference", async () => {
-		const bell = await w.bell({ ticks: ["hear", "pull"] });
+		const bell = await w.bell({ role: "editor" });
 		await view(w.team, bell);
 		await w.gate(BellKind.name);
 		await w.page.browser.click("[data-mount]");
@@ -456,19 +460,13 @@ describe("a kind's view as thingPage holds it, in a browser", { skip: BROWSER_SK
 	});
 
 	it("says the denial's message when the thing is denied, and draws no view", async () => {
-		// A bell of Pi hidden in Team, for Anna holding Hide there: located (`hidden`, let in as if it were shown), but
-		// not available in Team, so its hold there is denied.
+		// A bell of Pi hidden in Team, for Anna holding Hide there (an Editor): located (`hidden`, let in as if it were
+		// shown: her Editor row on the bell), but not available in Team, so its hold there is denied.
 		const bell = await w.bell({ workspace: w.pi });
 		await w.store(async (store, ctx) => {
 			const anna = { kind: "person", person: w.anna } as const;
-			await store.setTicks(
-				{
-					source: BY,
-					ticks: [
-						{ workspace: w.pi, thing: ids.thing(bell), party: anna, tick: "hear", gives: true },
-						{ workspace: w.team, thing: w.team, party: anna, tick: "hide", gives: true },
-					],
-				},
+			await store.setRole(
+				{ workspace: w.pi, thing: ids.thing(bell), party: anna, role: "editor", source: BY, by: BY },
 				ctx,
 			);
 			await store.setSwitch(
@@ -488,7 +486,7 @@ describe("a kind's view as thingPage holds it, in a browser", { skip: BROWSER_SK
 	});
 
 	it("keeps the view up while the thing loads again after it was live (the link dropped)", async () => {
-		const bell = await w.bell({ ticks: ["hear", "pull"] });
+		const bell = await w.bell({ role: "editor" });
 		await view(w.team, bell);
 		await w.page.browser.click("[data-mount]");
 		await w.shows(`[data-bell][data-rings="0"]`);
@@ -520,12 +518,16 @@ describe("useThing and useWorkspace, in a browser", { skip: BROWSER_SKIP }, () =
 	});
 	afterEach(() => closeChecked(w));
 
-	/** Takes Anna out of Team. */
-	const takeOut = () =>
-		w.store((s, ctx) => s.removeParty({ workspace: w.team, party: { kind: "person", person: w.anna } }, ctx));
+	/** Takes Anna out of Team: her row there removed, and her row on `thing` (a row on a thing alone lets her in). */
+	const takeOut = (thing?: string) =>
+		w.store(async (s, ctx) => {
+			const party = { kind: "person", person: w.anna } as const;
+			if (thing !== undefined) await s.unsetRole({ workspace: w.team, thing: ids.thing(thing), party }, ctx);
+			await s.unsetRole({ workspace: w.team, party }, ctx);
+		});
 
 	it("useThing: loading, then ready with its reference, its ticks followed live, denied once taken out", async () => {
-		const bell = await w.bell({ ticks: ["hear", "pull"] });
+		const bell = await w.bell({ role: "editor" });
 		await w.probe("thing", { w: w.team, t: bell, lazy: "1" });
 		await w.shows("[data-mount]");
 		await w.gate(BellKind.name);
@@ -534,11 +536,11 @@ describe("useThing and useWorkspace, in a browser", { skip: BROWSER_SKIP }, () =
 		await w.shows(`[data-thing="loading"]`);
 		await w.release();
 		await w.shows(`[data-thing="ready"][data-hear="true"][data-pull="true"][data-rings="0"]`);
-		await w.tick(ids.thing(bell), "hear", false);
+		await w.role(ids.thing(bell), "participant");
 		await w.shows(`[data-thing="ready"][data-hear="false"][data-pull="true"]`);
-		await w.tick(ids.thing(bell), "hear");
+		await w.role(ids.thing(bell), "editor");
 		await w.shows(`[data-thing="ready"][data-hear="true"][data-rings="0"]`);
-		await takeOut();
+		await takeOut(bell);
 		await w.shows(`[data-thing="denied"]`);
 	});
 

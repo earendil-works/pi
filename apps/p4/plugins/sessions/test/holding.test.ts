@@ -35,13 +35,12 @@ const testNames = plugin("test");
 
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 
-/** The interface: a status, `ping` (Work, for agents). */
+/** The interface: a status, `ping` (Work, for agents from Viewer). */
 const Probe1 = testNames.interface("probe", {
 	version: 1,
 	state: { status: oneOf("ready", "unavailable") },
 	methods: { ping: method(undefined, str()) },
-	ticks: { work: { label: label("work"), for: "agents", gives: ["ping"] } },
-	defaultTicks: { agents: ["work"] },
+	ticks: { work: { label: label("work"), for: "agents", gives: ["ping"], atLeast: "viewer" } },
 });
 
 /** Its next version: the status another word; version 1 reads through the mapping. */
@@ -55,7 +54,7 @@ const Probe3 = evolveInterface(Probe2, (e) => e.state("status", oneOf("up", "off
 });
 
 /** A box: on version 2 of the interface since its own version 2. */
-const BoxV1 = testNames.thing("box", { implements: Probe1, version: 1, makers: "anyone", ticks: {} });
+const BoxV1 = testNames.thing("box", { implements: Probe1, version: 1, make: { atLeast: "editor" }, ticks: {} });
 const BoxV2 = BoxV1.evolve((e) => e, { implements: Probe2 });
 
 /** The probe's owner, the box's server side (status `ok`), and the devices (a local one in Pi, its own slot). */
@@ -211,7 +210,8 @@ describe("the holding", () => {
 			const [device] = held.value!.things.get(Local.name)!;
 			return { thing: device!.thing, ref: new WeakRef(device!.ref) };
 		})();
-		await s.n.tick(s.n.pi, thing, { kind: "agent", session }, "work", false);
+		// Hidden in the session: the device is no longer there for its agents.
+		await s.n.things.setSwitch({ workspace: session, item: { kind: "thing", thing }, shown: false }, context);
 		await until(
 			held,
 			(value) => value?.things.get(Local.name) === undefined,

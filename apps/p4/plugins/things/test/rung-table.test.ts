@@ -28,6 +28,7 @@ import { Coding, Project } from "../../coding/contract.ts";
 import { recordedTicksOf } from "../kind-forms.ts";
 import { type RungTable, rungTableOf, type TableTick, ticksAt } from "../rung-table.ts";
 import { ADMIN_REACH, type Reach, RUNGS, type Rung } from "../rungs.ts";
+import { isInternalTick, WorkspaceContractKind } from "../workspace.ts";
 
 const forums = plugin("acme.forums");
 const label = (key: string) => ({ namespace: "acme.forums", key, params: [] });
@@ -193,8 +194,8 @@ describe("a rung table", () => {
 });
 
 /**
- * ERNDL-1534's matrix (pass 1): each built-in kind's ticks per rung, a person's and the agents', Viewer to Admin. The
- * `Workspace` contract's rows come with its rungs (target §8).
+ * ERNDL-1534's matrix: each built-in kind's ticks per rung, a person's and the agents', Viewer to Admin, and the
+ * `Workspace` contract's (target §8).
  */
 const MATRIX: readonly {
 	readonly kind: { readonly name: string; readonly info: { readonly table: RungTable } };
@@ -243,14 +244,26 @@ const MATRIX: readonly {
 		],
 	},
 	{ kind: BackupKind, people: [[], [], [], ["manage"]], agents: [[], [], [], []] },
+	{
+		// The `Workspace` contract (its internal ticks, granted by the admission, apart): Move and Rename at Editor, Hide at
+		// Editor for people and Admin for agents (a session's own agents don't hide), Share at Admin.
+		kind: WorkspaceContractKind,
+		people: [[], [], ["hide", "move", "rename"], ["hide", "move", "rename", "share"]],
+		agents: [[], [], ["move", "rename"], ["hide", "move", "rename", "share"]],
+	},
 	{ kind: FileVaultKind, people: [[], [], [], []], agents: [[], [], [], []] },
 ];
 
 describe("the built-in kinds' tables (ERNDL-1534)", () => {
 	for (const { kind, people, agents } of MATRIX) {
 		it(`${kind.name}: a person's and the agents' ticks, Viewer to Admin`, () => {
-			assert.deepEqual(rows(kind.info.table, "people"), people);
-			assert.deepEqual(rows(kind.info.table, "agents"), agents);
+			// The workspace's internal ticks are the admission's, never a rung's to give: left out.
+			const given = (audience: "people" | "agents") =>
+				rows(kind.info.table, audience).map((ticks) =>
+					kind === WorkspaceContractKind ? ticks.filter((tick) => !isInternalTick(tick)) : ticks,
+				);
+			assert.deepEqual(given("people"), people);
+			assert.deepEqual(given("agents"), agents);
 		});
 	}
 

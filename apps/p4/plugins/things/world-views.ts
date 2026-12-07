@@ -4,15 +4,14 @@
 // these rows in these views":
 // - a workspace line: that row, in the views whose scope can hold it (found by walking its path's ancestors) and that
 //   select its kind; a view reading no changed field only takes the new record in the old one's slot; a line's
-//   `showsPeople` (and its removal, its cut) is also a change of who is present at it, below; a rename changes the
+//   `private` (and its removal, its cut) is also a change of who is present at it, below; a rename changes the
 //   names places are ordered by: a container's, every row's below it (the views ordering by places are built again),
 //   another's, the things linked there (those rows checked again); a move changes every scope (rare: built again); a
 //   cut forgets the names at and below it, and a leaf put back brings the things linked there back;
 // - a link or a thing: the thing's row at that link, in the views covering the workspace;
-// - a member or a people switch at W: in the views of the viewers it concerns (by party key; everyone's and the
-//   agents': every viewer but one who sees every line, an owner or the server), the rows at and under W checked again;
-//   a view at or below W, or W a container, is marked stale and built again at the end of the commit's `apply`;
-// - a tick row on a thing at its link: that row in the owners' views (what an owner keeps there);
+// - a role row at W: in the views of the viewers it concerns (by party key; never one who sees every line, an owner or
+//   the server), the rows at and under W checked again; a view at or below W, or W a container, is marked stale and
+//   built again at the end of the commit's `apply` (a row on a thing decides no line and nothing an owner sees);
 // - a group membership, a group, a person: that viewer's parties read again, their views stale;
 // - a mark: its person's own copy (what comparisons read), and that row in their views that read the mark;
 // - a row's time window ended (no commit: the World's timer queue, `expiries.ts`): that row in its view, evaluated
@@ -40,18 +39,8 @@ import {
 	type WorkspaceId,
 	type WorkspacePath,
 } from "@earendil-works/p4/v1";
-import type {
-	Caches,
-	GroupLine,
-	LinkLine,
-	MarkLine,
-	MemberLine,
-	SwitchLine,
-	ThingLine,
-	TickLine,
-	WorkspaceLine,
-} from "./caches.ts";
-import { itemPartyKey, namesParty, partyKey } from "./contract.ts";
+import type { Caches, GroupLine, LinkLine, MarkLine, RoleLine, ThingLine, WorkspaceLine } from "./caches.ts";
+import { partyKey } from "./contract.ts";
 import { Expiries, type Expiry, type WorldClock } from "./expiries.ts";
 import { addTo, removeFrom } from "./keyed-sets.ts";
 import type { ChildRow } from "./lists.ts";
@@ -107,9 +96,7 @@ export type ViewsCommit = {
 	readonly lines: readonly CachedChange<WorkspaceLine>[];
 	readonly things: readonly CachedChange<ThingLine>[];
 	readonly links: readonly CachedChange<LinkLine>[];
-	readonly members: readonly CachedChange<MemberLine>[];
-	readonly switches: readonly CachedChange<SwitchLine>[];
-	readonly ticks: readonly CachedChange<TickLine>[];
+	readonly roles: readonly CachedChange<RoleLine>[];
 	readonly marks: readonly CachedChange<MarkLine>[];
 	readonly groups: readonly CachedChange<GroupLine>[];
 	/** The persons whose row or group memberships changed. */
@@ -638,14 +625,15 @@ export class Views implements WorldReads {
 		this.#viewersChanged(b, rebuild);
 		const relinked: WorkspaceId[] = [];
 		this.#lines(b, touch, rebuild, relinked);
-		for (const line of gone.values()) this.#cut(line, touch, rebuild, linkAt);
-		for (const { before, after } of b.members.values())
-			this.#at((after ?? before)!.workspace, (after ?? before)!.partyKey, touch, rebuild);
-		for (const { before, after } of b.switches.values()) {
+		// The lines a line gone in this commit was right below: containers whose lines below went with them.
+		const goneParents = new Set<string>();
+		for (const line of gone.values()) goneParents.add(line.parent);
+		for (const line of gone.values()) this.#cut(line, goneParents.has(line.workspace), touch, rebuild, linkAt);
+		for (const { before, after } of b.roles.values()) {
 			const row = (after ?? before)!;
-			// A thing's switch decides where it comes down, which no view's admission reads (a link's row is at its
-			// link).
-			if (namesParty(row.itemKey)) this.#at(row.workspace, itemPartyKey(row.itemKey), touch, rebuild);
+			// A row at a workspace decides its party's presence there and below; a row on a thing no line, and nothing
+			// an owner's view of things reads (their Admin passes it).
+			this.#at(row.at as WorkspaceId, row.partyKey, touch, rebuild);
 		}
 		for (const { before, after } of b.links.values()) {
 			const row = (after ?? before)!;
@@ -659,12 +647,6 @@ export class Views implements WorldReads {
 		for (const workspace of relinked) {
 			for (const link of this.c.links.index("here").get(workspace).values())
 				linkAt(link.thing, workspace, link.kind);
-		}
-		for (const { before, after } of b.ticks.values()) {
-			const row = (after ?? before)!;
-			// A workspace's own ticks decide what one may do there, not what one sees.
-			// A row whose target is no workspace's own is a thing's.
-			if (row.thing !== row.workspace) linkAt(row.thing as ThingId, row.workspace, row.kind);
 		}
 		this.#marks(b, touch);
 		const befores = beforesOf(b);
@@ -688,15 +670,23 @@ export class Views implements WorldReads {
 	 * or below is built again, and the lines below and the links at it and below leave every view above, in this
 	 * commit. Its place keys are forgotten as a change of who is present at it (`#lines`: a container gone reaches every
 	 * viewer at and below it; a leaf's key is kept by nobody). The walk is the subtree's lines and links: what leaves the
-	 * views.
+	 * views. A container gone with lines right below it in the same commit (`goneBelow`: an archive takes the subtree
+	 * at once) leaves no names to find those rows by place: the views above ordering by places are built again (as a
+	 * move's are).
 	 */
 	#cut(
 		line: WorkspaceLine,
+		goneBelow: boolean,
 		touch: (view: View, candidate: Candidate) => void,
 		rebuild: (view: View) => void,
 		linkAt: (thing: ThingId, at: WorkspaceId, kind: KindName) => void,
 	): void {
 		const below = [...this.c.workspaces.index("under").get(line.pathText).values()];
+		if (goneBelow) {
+			this.#ancestors(line.pathText, false, (view) => {
+				if (this.#placeReaders.has(view)) rebuild(view);
+			});
+		}
 		for (const at of [line, ...below]) {
 			for (const view of this.#here.get(at.workspace) ?? []) rebuild(view);
 			for (const view of this.#deep.get(at.workspace) ?? []) rebuild(view);
@@ -716,7 +706,7 @@ export class Views implements WorldReads {
 		for (const person of b.persons) keys.add(`person/${person}`);
 		for (const { before, after } of b.groups.values()) {
 			const group = `group/${(after ?? before)!.group}`;
-			// A group's outside flag decides whether its members count as everyone: its members' views look again.
+			// A group made or gone: its members' views look again.
 			for (const state of this.#viewersOf.get(group) ?? []) keys.add(state.key);
 			keys.add(group);
 		}
@@ -751,7 +741,7 @@ export class Views implements WorldReads {
 					continue;
 				}
 				if (before.pathText !== after.pathText) continue;
-				if (before.showsPeople !== after.showsPeople) this.#at(after.workspace, undefined, touch, rebuild);
+				if (before.private !== after.private) this.#at(after.workspace, undefined, touch, rebuild);
 				if (before.name !== after.name) {
 					if (this.c.workspaces.index("children").get(after.workspace).size > 0) {
 						// A container's names are every row's below it: the views ordering by places built again.
@@ -839,15 +829,12 @@ export class Views implements WorldReads {
 		line = this.c.workspaces.get({ workspace }),
 	): void {
 		if (line === undefined) return;
-		// Everyone's and the agents' presence (and a line's own: `undefined`) concern every viewer; a party's, its own.
-		const everyone = partyKey === undefined || partyKey === "everyone" || partyKey === "agents";
-		const viewers = everyone ? this.#viewers.values() : (this.#viewersOf.get(partyKey) ?? []);
+		// A line's own change (`undefined`) concerns every viewer; a party's row, its own.
+		const viewers = partyKey === undefined ? this.#viewers.values() : (this.#viewersOf.get(partyKey) ?? []);
 		for (const state of viewers) {
-			// A member or switch row (`partyKey` given) decides presence only, which a viewer seeing every line whatever
-			// presence says (an owner, the server: `seesLine`) doesn't read: its rows and place keys stay (an owner flag
-			// that turns is `#viewersChanged`'s, earlier in the same apply). A line made, cut or put back (`undefined`)
-			// also decides which lines below exist for every viewer.
-			if (state.owner && partyKey !== undefined) continue;
+			// A role row (`partyKey` given) decides its party's presence: an owner's too (an owner is present by their
+			// rows, the Pi row the owner flag writes among them). A line made, cut or put back (`undefined`) also decides
+			// which lines below exist for every viewer.
 			// Whether it is present at and below `line` may have changed: its place keys there read anew (the views
 			// ordering by them are built again, `#overlap`).
 			this.#forgetFor(state, line.pathText);
@@ -960,7 +947,7 @@ function sameShown(before: WorkspaceLine, after: WorkspaceLine): boolean {
 		before.madeAt === after.madeAt &&
 		before.summary === after.summary &&
 		before.summaryVersion === after.summaryVersion &&
-		before.showsPeople === after.showsPeople &&
+		before.private === after.private &&
 		before.parent === after.parent
 	);
 }

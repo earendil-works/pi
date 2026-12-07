@@ -20,7 +20,7 @@ function parentOf(w: PageWorld, workspace: WorkspaceId): Promise<string | undefi
 
 describe("useMoveDrop", { skip: BROWSER_SKIP }, () => {
 	it("moves at once when the move takes nothing, with a notice whose Undo moves it back", async () => {
-		const w = await pageWorld({ role: "owner", plugins: PLUGINS });
+		const w = await pageWorld({ as: "owner", plugins: PLUGINS });
 		try {
 			const a = await w.workspace("A", w.team);
 			const b = await w.workspace("B", w.team);
@@ -45,7 +45,7 @@ describe("useMoveDrop", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("opens the dialog on the destination when an option is on by default", async () => {
-		const w = await pageWorld({ role: "owner", plugins: PLUGINS });
+		const w = await pageWorld({ as: "owner", plugins: PLUGINS });
 		try {
 			const a = await w.workspace("A", w.team);
 			await w.workspace("B", w.team);
@@ -60,8 +60,8 @@ describe("useMoveDrop", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("shows a refused move's refusal: a member without Link where it is", async () => {
-		const w = await pageWorld({ plugins: PLUGINS });
+	it("shows a refused move's refusal: a Participant (no Move) where it is", async () => {
+		const w = await pageWorld({ as: "participant", plugins: PLUGINS });
 		try {
 			const a = await w.workspace("A", w.team);
 			await w.workspace("B", w.team);

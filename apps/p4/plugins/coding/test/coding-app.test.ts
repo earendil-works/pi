@@ -124,7 +124,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 				const { browser } = w.page;
 				// p3's fixed Defaults: their kind has no view, so the order ends at Settings.
 				const defaults = await w.store(
-					async (store, ctx) => (await store.links.here.page({ workspace: w.p3 }, 1, ctx)).items[0]!.thing,
+					async (store, ctx) => (await store.places.here.page({ workspace: w.p3 }, 1, ctx)).items[0]!.thing,
 				);
 				await w.page.open(pathTo([w.pi, w.coding, w.p3], `/t/${defaults}?app=p4.coding.app`));
 				await browser.wait(
@@ -145,7 +145,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			const { browser } = w.page;
 			// p3's fixed Defaults: their kind has no view, so the order ends at Settings.
 			const defaults = await w.store(
-				async (store, ctx) => (await store.links.here.page({ workspace: w.p3 }, 1, ctx)).items[0]!.thing,
+				async (store, ctx) => (await store.places.here.page({ workspace: w.p3 }, 1, ctx)).items[0]!.thing,
 			);
 			await w.page.open(pathTo([w.pi, w.coding, w.p3], `/t/${defaults}?app=p4.coding.app`));
 			await browser.wait(`document.querySelector("[data-coding-thing-settings]") !== null`);

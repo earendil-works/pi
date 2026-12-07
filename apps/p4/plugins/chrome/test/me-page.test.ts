@@ -115,7 +115,7 @@ describe("the person's own page", { skip: BROWSER_SKIP }, () => {
 	it("shows their details: Rename (the heading follows), their groups with who manages each", async () => {
 		await chromePage("anna", async (page, { person }, writes) => {
 			const kids = await writes.store((store, ctx) =>
-				store.makeGroup({ name: "Kids", managedBy: { kind: "people" }, outside: false }, ctx),
+				store.makeGroup({ name: "Kids", managedBy: { kind: "people" } }, ctx),
 			);
 			await writes.store((store, ctx) =>
 				store.addToGroup({ group: kids, person: person.anna, source: { kind: "manual" } }, ctx),

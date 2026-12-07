@@ -80,11 +80,7 @@ export async function adminPage(
 	try {
 		// `as` made it: openPage signs the page in as whom `as` answered.
 		const made = world!;
-		await fn(
-			page,
-			made,
-			storeWrites(page, { workspace: made.pi, party: { kind: "person", person: made.person.anna } }),
-		);
+		await fn(page, made, storeWrites(page, { workspace: made.pi }));
 		if (shot !== undefined) await page.browser.screenshot(join(SHOTS, `admin-${shot}.png`));
 		assert.deepEqual(page.browser.errors, []);
 		assert.deepEqual(page.server.errors, []);
@@ -112,9 +108,12 @@ async function plant(ctx: Ctx<P4Principal>): Promise<World> {
 	await store.renamePerson({ person: owner.person, name: "Anna" }, ctx);
 	const leo = await store.createPerson({ name: "leo", madeBy: BY }, ctx);
 	for (const workspace of [family, coding])
-		await store.putParty({ workspace, party: { kind: "person", person: leo }, source: BY }, ctx);
-	const link = await store.createInvite(
-		{ workspace: deploy, role: "guest", by: { kind: "person", person: owner.person } },
+		await store.setRole(
+			{ workspace, party: { kind: "person", person: leo }, role: "editor", source: BY, by: BY },
+			ctx,
+		);
+	const { link } = await store.createInvite(
+		{ workspace: deploy, role: "viewer", by: { kind: "person", person: owner.person } },
 		ctx,
 	);
 	const redeemed = await store.redeemInvite({ link, name: "kim" }, ctx);

@@ -10,7 +10,6 @@ export const MeterV1 = gaugePlugin.interface("meter", {
 	version: 1,
 	state: { level: int({ min: 0, max: 100 }) },
 	ticks: { read: { label: messages.message("tickRead"), gives: ["level"], atLeast: viewer } },
-	defaultTicks: { everyone: ["read"], agents: ["read"] },
 });
 
 /** A meter's id, whatever its kind: a thing implementing `acme.gauge.meter`. */
@@ -21,7 +20,6 @@ export const MeterId = str<MeterId>();
 export const ManualMeter = gaugePlugin.thing("manual", {
 	implements: MeterV1,
 	version: 1,
-	makers: "people",
 	make: { atLeast: editor, for: "people" },
 	methods: {
 		setLevel: method(obj({ level: int({ min: 0, max: 100 }) })),

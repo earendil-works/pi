@@ -275,10 +275,13 @@ function agentPlace(
 		// workspace's id, minted here alone: this plain workspace stands in for a session's own, whose row would have the
 		// server start a worker of its own for it.
 		const session = sessionOf(workspace);
-		// Put in as server code, by hand (no source's cleanup takes it): the things layer's picker offers a person only
-		// the agents of session workspaces.
+		// Its own agents' row, as a session's make writes it (target §11): Editor of their session.
 		const party = { kind: "agent", session } as const;
-		await (await ctx.get(ThingsStore, {})).putParty({ workspace, party, source: { kind: "manual" } }, ctx);
+		const system = { kind: "system", as: "own-agents" } as const;
+		await (await ctx.get(ThingsStore, {})).setRole(
+			{ workspace, party, role: "editor", source: system, by: system },
+			ctx,
+		);
 		return { workspace, session };
 	}, context);
 }

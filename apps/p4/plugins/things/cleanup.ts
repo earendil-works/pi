@@ -22,9 +22,9 @@ import {
 	type Tx,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { type CleanupSource, managedByKey, partyItemKey, partyKey, sourceKey } from "./contract.ts";
-import { GroupMembers, Groups, Persons } from "./people.ts";
-import { type Changes, type Retiring, type Tables, TickRows, WorkspaceMembers } from "./tables.ts";
+import { type CleanupSource, managedByKey, partyKey, sourceKey } from "./contract.ts";
+import { GroupMembers, Groups, Invites, Persons } from "./people.ts";
+import { type Changes, type Retiring, Roles, type Tables } from "./tables.ts";
 
 /** The cleanup's writes inside a store transaction; none checks a caller. */
 export class Cleanup {
@@ -35,20 +35,30 @@ export class Cleanup {
 	}
 
 	/**
-	 * The cleanup when an automated source goes (one policy, one commit): (1) what `source` wrote (grants, group
-	 * members, workspace members, invite links); (2) the groups it manages, with all that names them, whoever wrote it;
+	 * The cleanup when an automated source goes (one policy, one commit): (1) what `source` wrote (role rows, group
+	 * members, invite links and the role rows their redemptions wrote); (2) the groups it manages, with all that names them, whoever wrote it;
 	 * (3) the persons it made of whom nothing is left, decided at the write's end (`settle`: their sign-ins end after
 	 * the commit). A person's or an agent's acts by hand are `manual`, no source's: the types keep them out of reach.
 	 */
 	async deleteEverythingFrom(tx: Tx, changes: Changes, source: CleanupSource): Promise<null> {
 		const t = this.#t;
 		const key = sourceKey(source);
-		tx.deleteWhere(t.ticks, (r) => eq(r.sourceKey, key));
+		tx.deleteWhere(t.roles, (r) => eq(r.sourceKey, key));
 		tx.deleteWhere(t.groupMembers, (r) => eq(r.sourceKey, key));
-		tx.deleteWhere(t.workspaceMembers, (r) => eq(r.sourceKey, key));
-		// The invite links it made (index `by_maker`).
+		// The invite links it made (index `by_maker`), and the rows they wrote (theirs, as the source's own).
+		const links: SourceKey[] = [];
+		for await (const { invite } of tx.rows(
+			t.invites,
+			query(Invites).where((r) => eq(r.byKey, key)),
+		)) {
+			links.push(sourceKey({ kind: "invite", invite }));
+		}
+		if (links.length > 0) tx.deleteWhere(t.roles, (r) => inArray(r.sourceKey, links));
+		// Gone with the source for its persons' settling: a row its link wrote keeps no one.
+		for (const link of links) changes.retiring.sources.add(link);
 		tx.deleteWhere(t.invites, (r) => eq(r.byKey, key));
-		await this.#removeManaged(tx, changes, managedByKey(source));
+		// A thing manages no group (a source's groups are a provider's or a plugin's).
+		if (source.kind !== "thing") await this.#removeManaged(tx, changes, managedByKey(source));
 		changes.retiring.sources.add(key);
 		return null;
 	}
@@ -75,7 +85,7 @@ export class Cleanup {
 	}
 
 	/**
-	 * What goes with removed workspace `workspace` of what it manages: its own groups (its Guests group, with their
+	 * What goes with removed workspace `workspace` of what it manages: its own groups (with their
 	 * memberships and every row naming them); what is written there counts as gone for the write's cleanup.
 	 */
 	async retireWorkspace(tx: Tx, changes: Changes, workspace: WorkspaceId): Promise<void> {
@@ -109,14 +119,13 @@ export class Cleanup {
 	}
 
 	/**
-	 * Of `persons`, those someone else gave something that is left once the write commits: a put-in, a membership or
-	 * a tick row naming them, written by another than themselves, but the rows the write deletes (`retiring`: the rows
-	 * of the sources it retired, of the groups it removes, on the things it removes, in the workspaces it clears). A
-	 * row by hand (`manual`) always counts: who did it is not recorded, and a person a source made can give themselves
-	 * something only with Manage people, which someone else gave them, so they would stay anyway. The rows they wrote
-	 * about themselves (a maker's own, sourced as them) keep no one: a guest who wrote a note goes with the share that
-	 * made them. A transaction's reads see the committed rows, not its own deletes, so those are left out by what they
-	 * are. Three reads for all of them (each an index search, IN).
+	 * Of `persons`, those someone else gave something that is left once the write commits: a role row or a membership
+	 * naming them, written by another than themselves, but the rows the write deletes (`retiring`: the rows of the
+	 * sources it retired, of the groups it removes, on the things it removes, at the workspaces it clears). A row by hand
+	 * (`manual`) always counts: who did it is not recorded, and a person a source made can give themselves something only
+	 * with Share, which someone else gave them, so they would stay anyway. The rows about themselves (sourced as them,
+	 * or the system's: a maker's Admin of what they made) keep no one. A transaction's reads see the committed rows, not
+	 * its own deletes, so those are left out by what they are. Two reads for all of them (each an index search, IN).
 	 */
 	async #somethingLeftOf(tx: Tx, persons: readonly PersonId[], retiring: Retiring): Promise<ReadonlySet<PersonId>> {
 		const t = this.#t;
@@ -143,39 +152,31 @@ export class Cleanup {
 			const own = row.sourceKey === ownSource(row.person);
 			if (!own && !gone(row)) left.add(row.person);
 		}
-		const byParty = [
-			rowsNaming(tx, t.workspaceMembers, WorkspaceMembers, (r) => r.partyKey, parties),
-			rowsNaming(tx, t.ticks, TickRows, (r) => r.partyKey, parties),
-		];
-		for (const rows of byParty) {
-			for await (const row of rows) {
-				const person = personOf.get(row.partyKey)!;
-				if (row.sourceKey !== ownSource(person) && !gone(row)) left.add(person);
-			}
+		for await (const row of rowsNaming(tx, t.roles, Roles, (r) => r.partyKey, parties)) {
+			const person = personOf.get(row.partyKey)!;
+			// The system's rows about them (their maker's Admin of what they made, the owner's) keep no one, as their own.
+			if (row.sourceKey === ownSource(person) || row.source.kind === "system") continue;
+			const at = { thing: row.at as ThingId, workspace: row.at as WorkspaceId };
+			if (!gone({ ...row, ...at })) left.add(person);
 		}
 		return left;
 	}
 
-	/** Deletes every workspace entry, grant and switch naming the party with key `partyKey`, whoever wrote it. */
+	/** Deletes every role row naming the party with key `partyKey`, whoever wrote it. */
 	async #unname(tx: Tx, partyKey: PartyKey): Promise<void> {
-		const t = this.#t;
-		tx.deleteWhere(t.workspaceMembers, (r) => eq(r.partyKey, partyKey));
-		tx.deleteWhere(t.ticks, (r) => eq(r.partyKey, partyKey));
-		tx.deleteWhere(t.switches, (r) => eq(r.itemKey, partyItemKey(partyKey)));
+		tx.deleteWhere(this.#t.roles, (r) => eq(r.partyKey, partyKey));
 	}
 
 	/**
-	 * Drops `persons`' rows and what still names them (rows they wrote about themselves: a maker's own put-in and
-	 * ticks, their own memberships; the invite links they made), one delete per table; their sign-ins end after the
+	 * Drops `persons`' rows and what still names them (their role rows, their own memberships; the invite links they
+	 * made), one delete per table; their sign-ins end after the
 	 * commit (`changes.signedOut`: the job starts with it). What they made stays (`madeBy` as history).
 	 */
 	async #forget(tx: Tx, changes: Changes, persons: readonly PersonId[]): Promise<void> {
 		const t = this.#t;
 		const parties = persons.map((person) => partyKey({ kind: "person", person }));
 		tx.deleteWhere(t.groupMembers, (r) => inArray(r.person, persons));
-		tx.deleteWhere(t.workspaceMembers, (r) => inArray(r.partyKey, parties));
-		tx.deleteWhere(t.ticks, (r) => inArray(r.partyKey, parties));
-		tx.deleteWhere(t.switches, (r) => inArray(r.itemKey, parties.map(partyItemKey)));
+		tx.deleteWhere(t.roles, (r) => inArray(r.partyKey, parties));
 		// Their marks (the key's prefix).
 		tx.deleteWhere(t.marks, (r) => inArray(r.person, persons));
 		// The invite links they made (index `by_maker`); whom they brought in stays.

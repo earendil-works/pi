@@ -21,10 +21,10 @@ import {
 	type ThingId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import type { Asker } from "./callers.ts";
+import type { Caller } from "./contract.ts";
 
 /** What a computed source is about: where and for whom. */
-export type SourceSpec = { readonly workspace: WorkspaceId; readonly asker: Asker };
+export type SourceSpec = { readonly workspace: WorkspaceId; readonly asker: Caller };
 
 /** What a source's rows are keyed by, when a patch names them: things (by id), or parties (by party key). */
 export type Shows = "things" | "parties";

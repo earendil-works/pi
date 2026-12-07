@@ -11,13 +11,19 @@ export const label = (key: string) => ({ namespace: fixedProbePlugin.name, key, 
 /** A badge, only a plugin makes it: Use, for everyone. */
 export const BadgeKind = fixedProbePlugin.thing("badge", {
 	version: 1,
-	makers: "plugin",
-	ticks: { use: { label: label("use") } },
-	defaultTicks: { everyone: ["use"] },
+	ticks: { use: { label: label("use"), atLeast: "viewer" } },
 });
 
 /** A crew: holds workspaces, made with its fixed badge; its page words the line. */
-export const Crew = fixedProbePlugin.workspace("crew", { leaf: false, makers: "people", input: obj({}) });
+export const Crew = fixedProbePlugin.workspace("crew", {
+	make: { atLeast: "editor", for: "people" },
+	leaf: false,
+	input: obj({}),
+});
 
 /** A bare workspace made with its fixed badge; its page words no line. */
-export const Bare = fixedProbePlugin.workspace("bare", { leaf: false, makers: "people", input: obj({}) });
+export const Bare = fixedProbePlugin.workspace("bare", {
+	make: { atLeast: "editor", for: "people" },
+	leaf: false,
+	input: obj({}),
+});

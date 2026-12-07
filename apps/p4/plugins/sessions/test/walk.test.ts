@@ -3,7 +3,7 @@
 // tools' turn); a session made in a workspace with a notebook and the provider there; a send to its agent starts its worker
 // (the route's real paths: `SessionAccess`, the session's own agent thing), the model runs the script through code mode
 // on the notes plugin's real part, as the session's agent: Groceries gets Eggs, written by the session's agent party.
-// The session's Write on Groceries is taken back while the script waits between its two writes: the holding republishes
+// The session's agents are made Viewers of their session while the script waits between its two writes: the holding republishes
 // the notebook read-only and the notes part offers no write, so the next request's tools have no `notes__write` and the
 // script, holding the old tool list, is refused at its second write's call (the first note kept, the script failing
 // there), and the run still answers.
@@ -81,8 +81,9 @@ describe("the end-to-end walk", () => {
 			const sent = walk.send({ text: "Add eggs and coffee to Groceries.", notebook: groceries }, ctx);
 			await until(gate.entered, (entered) => entered, within("the script at the gate", ctx));
 			const before = await walk.notesTools(ctx);
-			await store.setTick(
-				{ workspace: home, thing: groceries, party: { kind: "agent", session }, tick: "write", gives: false },
+			// The session's agents made Viewers of their session: Groceries, from above, read only to them (rule (c)).
+			await store.setRole(
+				{ workspace: session, party: { kind: "agent", session }, role: "viewer", source: BY, by: BY },
 				ctx,
 			);
 			await gate.open(ctx);

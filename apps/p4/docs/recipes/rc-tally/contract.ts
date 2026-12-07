@@ -16,7 +16,6 @@ export const TallyView = tallyPlugin.view("tally");
 /** A tally: its count, its goal (0: none), a method per change, and an event per count. */
 export const TallyKind = tallyPlugin.thing("tally", {
 	version: 1,
-	makers: "anyone",
 	make: { atLeast: editor },
 	views: [TallyView],
 	state: { count: int(), goal: int() },
@@ -32,7 +31,6 @@ export const TallyKind = tallyPlugin.thing("tally", {
 		write: { label: messages.message("tickWrite"), gives: ["read", "add"], atLeast: participant },
 		edit: { label: messages.message("tickEdit"), for: "people", gives: ["read", "setGoal"], atLeast: editor },
 	},
-	defaultTicks: { everyone: ["write"], agents: ["write"], guests: ["read"] },
 	input: obj({ start: opt(int({ min: 0, max: 1_000_000 })) }),
 });
 

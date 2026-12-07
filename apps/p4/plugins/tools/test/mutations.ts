@@ -30,7 +30,7 @@ const MUTATIONS: readonly Mutation[] = [
 		rule: "only plugins make coding tools",
 		file: `${T}/contract.ts`,
 		find: 'makers: "plugin",',
-		replace: 'makers: "anyone",',
+		replace: 'make: { atLeast: "editor" },',
 		tests: CONTRACT,
 	},
 	{

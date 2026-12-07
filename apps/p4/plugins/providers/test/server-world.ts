@@ -207,7 +207,10 @@ async function startProvidersServer(
 		pi,
 		person: async (name, workspace = pi) => {
 			const id = await things.createPerson({ name, madeBy: BY }, context);
-			await things.putParty({ workspace, party: { kind: "person", person: id }, source: BY }, context);
+			await things.setRole(
+				{ workspace, party: { kind: "person", person: id }, role: "editor", source: BY, by: BY },
+				context,
+			);
 			return { kind: "person", person: id, name };
 		},
 		workspace: async (name, parent = pi) => {
@@ -215,7 +218,10 @@ async function startProvidersServer(
 			const id = sessionOf(
 				await things.makeWorkspace({ kind: Plain.name, workspace: parent, name, input: {}, by: BY }, context),
 			);
-			await things.putParty({ workspace: id, party: { kind: "agent", session: id }, source: BY }, context);
+			await things.setRole(
+				{ workspace: id, party: { kind: "agent", session: id }, role: "editor", source: BY, by: BY },
+				context,
+			);
 			return id;
 		},
 		agent: async (session, principal, letIn) => {

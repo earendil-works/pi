@@ -179,18 +179,17 @@ describe("a part with its plugin's server", () => {
 		assert.deepEqual([h.errors, t.errors], [[], []]);
 	});
 
-	it("calls the part again without the writing tool once Count is withheld while held", async () => {
+	it("calls the part again without the writing tool once Count goes while held (a Viewer row)", async () => {
 		const counter = await counterIn(t, owner.person, h.workspace);
 		await h.held(counter, () => true, within("the counter held", context));
-		const agents = { kind: "agents" } as const;
-		// Asked while the agent still has Count: it answers once the withhold reached the holding.
-		const waiting = h.held(counter, (held) => !held.granted.has("count"), within("Count withheld", context));
+		const agents = { kind: "agent", session: h.session } as const;
+		// Asked while the agent still has Count: it answers once the Viewer row reached the holding.
+		const waiting = h.held(counter, (held) => !held.granted.has("count"), within("Count gone", context));
 		await t.host.root(
 			async (ctx) => {
-				const ticks = withTicks(await ctx.get(Workspace, { workspace: h.workspace }), "manageTicks")!;
-				// Read on its own first: without it, taking Count back leaves the agent nothing here.
-				await ticks.setTick({ thing: counter, party: agents, tick: "read", value: "given" }, ctx);
-				await ticks.setTick({ thing: counter, party: agents, tick: "count", value: "withheld" }, ctx);
+				const share = withTicks(await ctx.get(Workspace, { workspace: h.workspace }), "share")!;
+				// The session's agents only Viewers of it: Read stays, Count goes.
+				await share.setRole({ thing: counter, party: agents, role: "viewer" }, ctx);
 			},
 			context,
 			{ principal: owner },

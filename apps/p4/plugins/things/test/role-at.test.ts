@@ -1,11 +1,15 @@
 // Who wins (`role-at.ts`, target §11): the ten rows of target §11's table and ERNDL-1503's extra rows, each
 // `{ rows, private?, who, at, expected }` over the tree Pi › P › S1 (Kim a member of groups G and H), through the
-// pure rule; then which row decided and the plugin roles that add.
+// pure rule and through the World (the same table: role rows, Private flags and memberships written to a store, the
+// World's `AccessRules.roleAt` asked); then which row decided and the plugin roles that add.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { admin, editor, participant, type Role, viewer } from "@earendil-works/p4/v1";
+import { ids } from "@earendil-works/p4/v1/testing";
+import { type Caller, managedByKey, type Party, sourceKey } from "../contract.ts";
 import { type CallerParties, type RoleRowView, roleAt, type WalkStep } from "../role-at.ts";
+import { probe } from "./world-probe.ts";
 
 /** A row of a case: place, party, role, plugin roles. */
 type Row = readonly [at: string, party: string, role: Role, extras?: readonly string[]];
@@ -279,6 +283,49 @@ describe("who wins, through the pure rule", () => {
 	for (const { name, rows, private: privates, who, at, expected } of ROLE_AT_CASES) {
 		it(`${name}: ${expected}`, () => {
 			assert.equal(roleAt(PARTIES[who], walkOf(at, privates), readerOf(rows)).role, expected);
+		});
+	}
+});
+
+describe("who wins, through the World", () => {
+	/** A case's party, as the store keeps it. */
+	const partyOf = (name: string): Party =>
+		name === "G" || name === "H"
+			? { kind: "group", group: ids.group(name.toLowerCase()) }
+			: name === "agent:S1"
+				? { kind: "agent", session: ids.session("s1") }
+				: { kind: "person", person: ids.person(name.toLowerCase()) };
+	const CALLERS: Readonly<Record<Case["who"], Caller>> = {
+		Kim: { kind: "person", person: ids.person("kim") },
+		"agent:S1": { kind: "agent", session: ids.session("s1") },
+	};
+	const by = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
+	for (const { name, rows, private: privates = [], who, at, expected } of ROLE_AT_CASES) {
+		it(`${name}: ${expected}`, async (t) => {
+			const { world, write, put, tables } = await probe(t);
+			const place = (id: string) => ids.workspace(id.toLowerCase());
+			await write((tx) => {
+				for (const [id, parent] of Object.entries(PARENT)) {
+					put.line(tx, place(id), parent === null ? undefined : place(parent), { private: privates.includes(id) });
+				}
+				for (const group of ["g", "h"]) {
+					tx.put(tables.groups, {
+						group: ids.group(group),
+						name: group,
+						managedBy: { kind: "people" },
+						managedByKey: managedByKey({ kind: "people" }),
+					});
+					tx.put(tables.groupMembers, {
+						group: ids.group(group),
+						person: ids.person("kim"),
+						source: by,
+						sourceKey: sourceKey(by),
+					});
+				}
+				for (const [rowAt, party, role, extras = []] of rows)
+					put.role(tx, place(rowAt), partyOf(party), role, extras);
+			});
+			assert.equal(world.rules.roleAt(world.rules.who(CALLERS[who]), place(at)).role, expected);
 		});
 	}
 });

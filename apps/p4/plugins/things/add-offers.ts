@@ -1,8 +1,7 @@
 // What the add dialog offers (target §18, decision 61 as interfaces amended it): the kinds `makes` offers, grouped by
 // the interface they implement (the owner's heading), then by plugin (its title) inside a group, kinds implementing
 // none grouped by plugin, a plugin with one entry a plain row; filtered on the page by the search field's words (each
-// starting a word of the folded title); and the kind's default ticks per party, in words, with what an unticked party
-// sends (`without: { <party>: "all" }`). Pure: the dialog hands it titles already in the reader's language.
+// starting a word of the folded title). Pure: the dialog hands it titles already in the reader's language.
 
 import type { KindName, PluginName } from "@earendil-works/p4/v1";
 import { foldName, matches, wordsOf } from "./fold.ts";
@@ -72,30 +71,4 @@ function appended(groups: Map<string, Offer[]>, key: string, offer: Offer): void
 /** Code-unit order (names). */
 function compare(a: string, b: string): number {
 	return a < b ? -1 : a > b ? 1 : 0;
-}
-
-/** A party a kind's default ticks name, as the dialog previews it. */
-export type DefaultParty = "everyone" | "agents";
-
-/** The default ticks a kind gives `everyone` and `agents`, with each tick's label: only parties given any. */
-export function defaultsOf(
-	defaultTicks: { readonly everyone?: readonly string[]; readonly agents?: readonly string[] },
-	label: (tick: string) => string,
-): readonly { readonly party: DefaultParty; readonly ticks: readonly string[] }[] {
-	return (["everyone", "agents"] as const).flatMap((party) => {
-		const ticks = defaultTicks[party] ?? [];
-		return ticks.length === 0 ? [] : [{ party, ticks: ticks.map(label) }];
-	});
-}
-
-/** What a make or link sends for the parties left unticked: none of their default ticks. */
-export function withoutOf(unticked: ReadonlySet<DefaultParty>): { everyone?: "all"; agents?: "all" } | undefined {
-	if (unticked.size === 0) return undefined;
-	return Object.fromEntries([...unticked].map((party) => [party, "all"]));
-}
-
-/** `labels` in words: "Read", "Read and Write", "Read, Write and Edit". */
-export function listed(labels: readonly string[], and: string): string {
-	if (labels.length <= 1) return labels.join("");
-	return `${labels.slice(0, -1).join(", ")}${and}${labels.at(-1)}`;
 }

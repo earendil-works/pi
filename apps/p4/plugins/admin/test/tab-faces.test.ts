@@ -147,16 +147,13 @@ describe("Super Admin's tab faces", { skip: BROWSER_SKIP }, () => {
 	);
 
 	it("names a denied tab Not available in its chip and its close label (desktop)", { timeout: CASE_MS }, async () => {
-		// Astra, ERNDL-1274 round 1, must 5: a Link holder's bare row, its tab denied.
+		// Astra, ERNDL-1274 round 1, must 5: a thing the reader neither opens nor manages, its tab denied.
 		await adminPage("leo", { viewport: DESKTOP }, async (page, world, writes) => {
-			const secret = await writes.thing("Private notebook", {
-				workspace: world.coding,
-				without: { everyone: "all" },
-			});
-			await writes.tick(world.coding, "link", {
-				workspace: world.coding,
-				party: { kind: "person", person: world.person.leo },
-			});
+			// A Participant of Coding (no Move), with his own None row on the notebook.
+			const leo = { kind: "person", person: world.person.leo } as const;
+			await writes.role(leo, "participant", { workspace: world.coding });
+			const secret = await writes.thing("Private notebook", { workspace: world.coding });
+			await writes.role(leo, "none", { workspace: world.coding, thing: secret });
 			await page.open(`/-/t.${world.coding}.${secret}?app=p4.admin.app`);
 			await shows(page, "[data-admin-not-available]");
 			await page.browser.wait(

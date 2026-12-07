@@ -146,7 +146,8 @@ async function session(parent: WorkspaceId, name: string, at: number) {
 async function person(name: string, ...workspaces: WorkspaceId[]) {
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	const party: Party = { kind: "person", person: id };
-	for (const workspace of workspaces) await store.putParty({ workspace, party, source: BY }, context);
+	for (const workspace of workspaces)
+		await store.setRole({ workspace, party, role: "editor", source: BY, by: BY }, context);
 	const principal: P4Principal = { kind: "person", person: id, name };
 	return { id, party, principal };
 }

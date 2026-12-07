@@ -111,43 +111,24 @@ describe("the coding tools' harness part", () => {
 		});
 	});
 
-	it("gives exactly the tool of each tick given alone", async () => {
-		for (const tick of ALL) {
-			const session = ids.session(`s-${tick}`);
-			const where = await n.workspace(session);
-			const tools = await n.thingIn(where);
-			for (const other of ALL) {
-				if (other !== tick) await n.tick(where, tools, { kind: "agent", session }, other, false);
-			}
-			await n.giving({ session, workspace: where }, [tools], async (part) =>
-				assert.deepEqual(toolNames(part), [tick]),
-			);
-		}
-	});
-
-	it("drops only the withheld tick's tool", async () => {
+	it("gives every tool to the session's agents present (each tick from Viewer), none past their None row on it", async () => {
 		const tools = await n.thingIn(n.pi);
-		await n.tick(n.pi, tools, AGENT_PARTY, "bash", false);
-		await giving([tools], async (part) =>
-			assert.deepEqual(toolNames(part), ["edit", "read", "write"], "the others without bash"),
+		await giving([tools], async (part) => assert.deepEqual(toolNames(part), [...ALL].sort()));
+		// One in the session itself (one coding tools a place), with the agents' None row on it.
+		const other = await n.thingIn(s1);
+		await n.role(s1, other, AGENT_PARTY, "none");
+		await assert.rejects(
+			giving([other], async () => {}),
+			{ code: "forbidden" },
 		);
-	});
-
-	it("refuses a call whose tick was taken back after the offer", async () => {
-		const tools = await n.thingIn(n.pi);
-		await giving([tools], async (part, ctx, [held]) => {
-			await n.tick(n.pi, tools, AGENT_PARTY, "write", false);
-			await until(held!.ref.state, () => !held!.ref.granted.has("write"), within("Write withheld", ctx));
-			await assert.rejects(run(part, "write", { path: "a.txt", content: "x" }), /write is no longer given here/);
-			await assert.rejects(readFile(join(folder, "a.txt")), { code: "ENOENT" });
-		});
 	});
 
 	it("refuses every call once the agent is no longer let in on the thing, whose last grant it keeps", async () => {
 		const tools = await n.thingIn(n.pi);
 		await giving([tools], async (part, ctx, [held]) => {
-			// Write is taken back last: the grant the denied reference keeps (its last state) still has it.
-			for (const tick of ALL) await n.tick(n.pi, tools, AGENT_PARTY, tick, false);
+			// Hidden in the session (a row on a thing from above can't take a party present here out of it, rule (c)):
+			// the grant the denied reference keeps (its last state) still has Write.
+			await n.things.setSwitch({ workspace: s1, item: { kind: "thing", thing: tools }, shown: false }, context);
 			await until(held!.ref.state, (state) => state.kind === "failed", within("the agent denied", ctx));
 			assert.ok(held!.ref.granted.has("write"));
 			await assert.rejects(run(part, "write", { path: "a.txt", content: "x" }), /write is no longer given here/);
@@ -158,7 +139,7 @@ describe("the coding tools' harness part", () => {
 	it("waits out a reload of a denied thing (loading) and refuses the call: its last grant never runs a tool", async () => {
 		const tools = await n.thingIn(n.pi);
 		await giving([tools], async (part, ctx, [held]) => {
-			for (const tick of ALL) await n.tick(n.pi, tools, AGENT_PARTY, tick, false);
+			await n.things.setSwitch({ workspace: s1, item: { kind: "thing", thing: tools }, shown: false }, context);
 			await until(held!.ref.state, (state) => state.kind === "failed", within("the agent denied", ctx));
 			const loading = until(held!.ref.state, (state) => state.kind === "loading", within("the reload", ctx));
 			const reloaded = n.reload();

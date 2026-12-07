@@ -65,7 +65,7 @@ it("opens the Provider store and retires an unreadable credential after restart"
 			'SELECT 1 FROM "p4.secrets.encrypted-value-store:p4.secrets.encrypted-values" WHERE thing = ?',
 		);
 		assert.ok(ciphertext.get(thing));
-		await (await server.host.get(ThingsStore, {}, context)).unlink({ workspace, thing }, context);
+		await (await server.host.get(ThingsStore, {}, context)).remove({ workspace, thing }, context);
 		const bindings = await server.host.get(ThingSecrets, {}, context);
 		await eventually(
 			async () => ({

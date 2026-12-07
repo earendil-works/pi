@@ -41,9 +41,12 @@ function ownFiles(inputs: ReadonlyMap<string, string>): string[] {
  * kind, and the transcript plugin's contract (ERNDL-1267).
  */
 const PROMISED = [
+	"plugins/admin/contract.ts",
+	"plugins/admin/plugin.ts",
 	"plugins/backup/contract.ts",
 	"plugins/backup/messages.ts",
 	"plugins/backup/plugin.ts",
+	"plugins/coding/app-id.ts",
 	"plugins/control/contract.ts",
 	"plugins/control/plugin.ts",
 	"plugins/environments/contract.ts",
@@ -51,6 +54,8 @@ const PROMISED = [
 	"plugins/environments/plugin.ts",
 	"plugins/harness/contract.ts",
 	"plugins/harness/plugin.ts",
+	"plugins/home/contract.ts",
+	"plugins/home/plugin.ts",
 	"plugins/notes/contract.ts",
 	"plugins/notes/messages.ts",
 	"plugins/notes/plugin.ts",
@@ -82,14 +87,16 @@ const PROMISED = [
 	"plugins/things/messages.ts",
 	"plugins/things/moves.ts",
 	"plugins/things/person.ts",
+	"plugins/things/rung-table.ts",
+	"plugins/things/rungs.ts",
 	"plugins/things/summary.ts",
-	"plugins/things/who-may.ts",
 	"plugins/things/workspace.ts",
 	"plugins/things/selection-spec.ts",
 	"plugins/things/plugin.ts",
 	"plugins/tools/contract.ts",
 	"plugins/tools/messages.ts",
 	"plugins/tools/plugin.ts",
+	"plugins/transcript/contract.ts",
 ];
 
 /**
@@ -149,6 +156,7 @@ describe("the bases", () => {
 				"plugins/things/page-view.ts",
 				"plugins/things/path-rows.ts",
 				"plugins/things/people-page.ts",
+				"plugins/things/recommended.ts",
 				"plugins/things/shown-targets.ts",
 				"plugins/things/texts.ts",
 				"plugins/things/thing-as-page.ts",
@@ -158,7 +166,6 @@ describe("the bases", () => {
 				"plugins/things/view-host.ts",
 				"plugins/things/view-order.ts",
 				"plugins/things/views.ts",
-				"plugins/things/who-may-page.ts",
 				"plugins/transcript/contract.web.ts",
 				"plugins/transcript/plugin.ts",
 				"src/api/v1/check-value.ts",
@@ -192,6 +199,7 @@ describe("the bases", () => {
 			ownFiles(inputs),
 			[
 				...SHARED,
+				"plugins/coding/plugin.ts",
 				"plugins/environments/contract.worker.ts",
 				"plugins/harness/again-when.ts",
 				"plugins/harness/contract.worker.ts",
@@ -200,6 +208,7 @@ describe("the bases", () => {
 				"plugins/things/contract.worker.ts",
 				"plugins/things/held-make.ts",
 				"plugins/things/thing-harness.ts",
+				"plugins/transcript/plugin.ts",
 				"src/api/v1/admit-by-session-access.ts",
 				"src/api/v1/chord-scope.ts",
 				"src/api/v1/providers.ts",
@@ -218,6 +227,7 @@ describe("the bases", () => {
 			ownFiles(inputs),
 			[
 				...SHARED,
+				"plugins/coding/plugin.ts",
 				"plugins/environments/contract.server.ts",
 				"plugins/providers/contract.server.ts",
 				"plugins/providers/list-offers.ts",
@@ -236,6 +246,7 @@ describe("the bases", () => {
 				"plugins/things/thing-server.ts",
 				"plugins/things/things-object.ts",
 				"plugins/things/selection-list.ts",
+				"plugins/transcript/plugin.ts",
 				"src/api/v1/providers.ts",
 				"src/api/v1/server.ts",
 				"src/api/v1/session-access.ts",

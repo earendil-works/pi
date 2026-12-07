@@ -12,12 +12,12 @@
 
 import { type Context, forbidden, type ModelChoice, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { Asks } from "./access-rules.ts";
-import { THE_AGENTS } from "./callers.ts";
 import type { Caller } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 /**
- * What must still hold at a workspace make's commit (target §8): `caller` (or the Agents party) gets an answer for
+ * What must still hold at a workspace make's commit (target §8): `caller` (or `agents`: the new session's own agents)
+ * gets an answer for
  * `thing` in `workspace`, with `tick` in it when named (`answer`); a new session's agents in `workspace` are offered
  * `model` (`model`, just before the commit).
  */
@@ -74,10 +74,14 @@ export async function checkModels(
 	}
 }
 
-/** Whether `requirement`'s caller gets an answer for its thing there, with its tick when named. */
+/**
+ * Whether `requirement`'s caller gets an answer for its thing there, with its tick when named (`agents`: the new
+ * session's own agents, `AccessRules.newAgentsTicks`).
+ */
 function answered(asks: Asks, { workspace, thing, caller, tick }: AnswerRequirement): boolean {
-	const answer = asks.answer(workspace, thing, caller === "agents" ? THE_AGENTS : caller);
-	return answer !== undefined && (tick === undefined || answer.ticks.includes(tick));
+	const ticks =
+		caller === "agents" ? asks.newAgentsTicks(workspace, thing) : asks.answer(workspace, thing, caller)?.ticks;
+	return ticks !== undefined && ticks.length > 0 && (tick === undefined || ticks.includes(tick));
 }
 
 /** The refusal of a make whose requirement no longer holds. */

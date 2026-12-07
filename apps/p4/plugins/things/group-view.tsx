@@ -10,7 +10,7 @@
 // they can't see its members. On a phone a member's Remove sits under their name, a long name wraps, and both are 48 px
 // touch targets.
 
-import { Button, Chip, Heading, PageHeader, Table } from "@earendil-works/elanor-react";
+import { Button, Heading, PageHeader, Table } from "@earendil-works/elanor-react";
 import { type Context, type PersonId, type Reference, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import {
 	FromLabel,
@@ -51,14 +51,7 @@ export function GroupScreen({ workspace, group }: GroupViewProps) {
 		<div className={pages.page} data-things-group={group}>
 			<PageHeader.Root>
 				<Heading level={1} size={3}>
-					<span className={pages.title}>
-						{row.name}
-						{row.hidden ? (
-							<Chip.Root data-things-group-mark="hidden" density="compact" variant="soft">
-								<Chip.Label>{t("hiddenHere")}</Chip.Label>
-							</Chip.Root>
-						) : null}
-					</span>
+					<span className={pages.title}>{row.name}</span>
 				</Heading>
 				<PageHeader.Description>
 					{row.from === null ? null : <FromLabel from={row.from} />}

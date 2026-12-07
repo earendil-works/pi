@@ -12,9 +12,9 @@ import {
 	ChildRowOrder,
 	Locate,
 	ManagedRow,
-	PartyRowOrder,
-	PeopleList,
 	PickerRowOrder,
+	ShareList,
+	ShareRowOrder,
 	type ThingListRow,
 	ThingListRow as ThingListRowSchema,
 	ThingRowOrder,
@@ -54,25 +54,27 @@ describe("the lists' orders", () => {
 			things.sort((a, b) => ThingRowOrder.compare(a, b)).map(({ thing }) => thing),
 			["b", "a1", "a2", "c"],
 		);
-		const party = (id: string, name: string) => ({
+		const share = (id: string, name: string) => ({
 			partyKey: personKey(id),
-			party: { kind: "everyone" } as const,
+			party: { kind: "person", person: ids.person(id) } as const,
 			name,
 			unnamed: false,
+			role: "viewer" as const,
+			extras: [],
 			from: null,
-			hidden: false,
+			by: { kind: "removed" } as const,
+			inherited: null,
 			owner: false,
-			guests: false,
 		});
 		assert.deepEqual(
-			[party("p2", "a"), party("p1", "b")]
-				.sort((a, b) => PartyRowOrder.compare(a, b))
+			[share("p2", "a"), share("p1", "b")]
+				.sort((a, b) => ShareRowOrder.compare(a, b))
 				.map(({ partyKey }) => partyKey),
 			[personKey("p1"), personKey("p2")],
 		);
 		const pick = (id: string, name: string) => ({
 			partyKey: personKey(id),
-			party: { kind: "everyone" } as const,
+			party: { kind: "person", person: ids.person(id) } as const,
 			name,
 			unnamed: false,
 			rank: 0,
@@ -111,10 +113,11 @@ describe("the lists' orders", () => {
 });
 
 describe("the rows", () => {
-	it("a management row is a thing row with `onlyHere`; a thing row has none", () => {
-		const managed = { ...row("a", "a"), onlyHere: true };
+	it("a management row is a thing row (one the reader isn't let in on: `letIn` false); neither has `onlyHere`", () => {
+		const managed = { ...row("a", "a"), letIn: false };
 		assert.equal(checkValue(ManagedRow, managed), undefined);
-		assert.notEqual(checkValue(ThingListRowSchema, managed), undefined);
+		assert.equal(checkValue(ThingListRowSchema, managed), undefined);
+		assert.notEqual(checkValue(ManagedRow, { ...managed, onlyHere: true }), undefined);
 	});
 
 	it("a child row is present with its facts and marks, or inert with none", () => {
@@ -144,25 +147,21 @@ describe("the rows", () => {
 	});
 });
 
-// Astra, ERNDL-1524 round 1: `PartyRow.owner` changed six declarations at unchanged versions. The lists the page holds
-// moved to version 2; a move's report keeps its row without `owner`, so `Workspace` (whose version reads stored tick
-// rows) and the store's contract did not change. ERNDL-1502: `PartyRow.guests` moved the lists to 3 (the report's row
-// still without it); `putGuestsBack` moved `Workspace` to 2 (an `evolve` of 1: stored tick rows keep reading) and the
-// store to 5 (with a refusal's reason). ERNDL-1537: the typed ids' renames (a row's `partyKey`, `workspace`, `thing`;
-// `callerKey`, `screen`, `kind` params) changed all four in place, at their versions: no compatibility is kept before
-// the release, and every built-in restarts with them.
+// The lists' and the store's contracts change their declaration only with their version (ERNDL-1524, 1502, 1537):
+// ERNDL-1503 replaced the people list by `ShareList` and changed `Locate`, `Workspace` and the store in place at their
+// versions (fresh data at its landing, no compatibility kept before the release: every built-in restarts with them).
 describe("the people rows' contracts", () => {
 	it("change their declaration only with their version", () => {
-		const pinned = [PeopleList, Locate, Workspace, ThingsStore].map(({ name, version, fingerprint }) => [
+		const pinned = [ShareList, Locate, Workspace, ThingsStore].map(({ name, version, fingerprint }) => [
 			name,
 			version,
 			fingerprint,
 		]);
 		assert.deepEqual(pinned, [
-			["p4.things.people-list", 3, "6f2ff6885feefb39"],
-			["p4.things.locate", 3, "f8f26dbe05cae02d"],
-			["p4.things.workspace", 2, "c9a98759fa90732c"],
-			["p4.things.store", 5, "cfd4526c0eff6efb"],
+			["p4.things.share-list", 1, "98adcea8a8a0cf4d"],
+			["p4.things.locate", 1, "bea648cd77e0ed0c"],
+			["p4.things.workspace", 1, "f44fb9c21b1e5133"],
+			["p4.things.store", 1, "7e832177c92a2bae"],
 		]);
 	});
 });

@@ -83,7 +83,7 @@ export async function paging(
 	try {
 		// `as` made it: openPage signs the page in as whom `as` answered.
 		const made = tree!;
-		await fn(page, made, storeWrites(page, { workspace: made.A, party: personOf(made, "anna") }));
+		await fn(page, made, storeWrites(page, { workspace: made.A }));
 		assert.deepEqual(page.browser.errors, []);
 	} finally {
 		await page.close(context);
@@ -132,7 +132,10 @@ async function plantTree(name: string, who: Who, ctx: Ctx<P4Principal>): Promise
 	const secret = await make(ids.kind("p4.things.plain"), pi, "Secret");
 	const person = async (each: Who, workspace: WorkspaceId) => {
 		const id = await store.createPerson({ name: each === who ? name : each, madeBy: BY }, ctx);
-		await store.putParty({ workspace, party: { kind: "person", person: id }, source: BY }, ctx);
+		await store.setRole(
+			{ workspace, party: { kind: "person", person: id }, role: "editor", source: BY, by: BY },
+			ctx,
+		);
 		return id;
 	};
 	const anna = await person("anna", A);

@@ -42,6 +42,7 @@ const row = (id: string, kind: KindName, present = true): PathRow => ({
 	kind,
 	name: id,
 	present,
+	opensWith: null,
 });
 
 const CODING = app("p4.coding.app", ids.kind("p4.coding.coding"));

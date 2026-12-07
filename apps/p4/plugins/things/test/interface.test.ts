@@ -48,7 +48,6 @@ const DeviceV1 = testNames.interface("device", {
 		use: { label: label("use"), for: "people" },
 		work: { label: label("work"), for: "agents", gives: ["exec"] },
 	},
-	defaultTicks: { everyone: ["use"], agents: ["work"] },
 });
 
 describe("an interface", () => {
@@ -66,7 +65,6 @@ describe("an interface", () => {
 		assert.deepEqual(Object.keys(data.state), ["status"]);
 		assert.deepEqual(data.ticks.use, { label: label("use"), for: "people", atLeast: ADMIN, gives: [] });
 		assert.deepEqual(data.ticks.work?.for, "agents");
-		assert.deepEqual(data.defaultTicks, { everyone: ["use"], agents: ["work"] });
 		assert.deepEqual([identity.name, identity.version], ["test.device", 1]);
 		assert.deepEqual([...plainMembers(data)], ["status"]);
 		assert.equal(DeviceV1.step, undefined);
@@ -104,25 +102,18 @@ describe("an interface", () => {
 		void state;
 	});
 
-	it("keeps the declaration policy of ticks: labels, audiences over the closure, default ticks, `name`, names", () => {
-		const declare = (ticks: object, defaultTicks: object = {}, state: object = {}) =>
+	it("keeps the declaration policy of ticks: labels, audiences over the closure, `name`, names", () => {
+		const declare = (ticks: object, state: object = {}) =>
 			// A JavaScript caller past the types: the policy holds at runtime too.
-			testNames.interface("x", { version: 1, methods: { doIt: method() }, state, ticks, defaultTicks } as never);
+			testNames.interface("x", { version: 1, methods: { doIt: method() }, state, ticks } as never);
 		assert.throws(
 			() =>
 				declare({ run: { label: label("run"), gives: ["bash"] }, bash: { label: label("bash"), for: "agents" } }),
 			/test.x v1.ticks.run: gives "bash", which is not for all/,
 		);
-		assert.throws(
-			() => declare({ look: { label: label("look"), for: "people" } }, { agents: ["look"] }),
-			/defaultTicks.agents: "look" is no tick for agents/,
-		);
 		assert.throws(() => declare({ run: { gives: ["doIt"] } }), /a tick needs a label/);
-		assert.throws(() => declare({ "@run": { label: label("run") } }), /may hold no "\/" or "@"/);
-		assert.throws(
-			() => declare({ run: { label: label("run") } }, {}, { name: str() }),
-			/"name" is on every reference/,
-		);
+		assert.throws(() => declare({ "a/run": { label: label("run") } }), /may hold no "\/"/);
+		assert.throws(() => declare({ run: { label: label("run") } }, { name: str() }), /"name" is on every reference/);
 	});
 });
 
@@ -153,7 +144,6 @@ describe("an interface's next version (`evolveInterface`)", () => {
 			atLeast: ADMIN,
 			gives: ["exec"],
 		});
-		assert.deepEqual(DeviceV2.data.defaultTicks, { everyone: ["use"], agents: ["run"], guests: undefined });
 		assert.deepEqual(tickMapping(DeviceV2.contract, 1)?.get("work"), ["run"]);
 		assert.deepEqual(
 			historyOf(DeviceV2).map(({ version }) => version),
@@ -162,31 +152,16 @@ describe("an interface's next version (`evolveInterface`)", () => {
 		assert.notEqual(DeviceV2.identity.fingerprint, DeviceV1.identity.fingerprint);
 	});
 
-	it("takes `for` of new ticks and new default ticks from its data", () => {
+	it("takes `for` of new ticks from its data", () => {
 		const next = evolveInterface(
 			DeviceV1,
 			(e) => e.addTick("watch", { label: label("watch") }),
 			{},
 			{
 				for: { watch: "people" },
-				defaultTicks: { everyone: ["use", "watch"] },
 			},
 		);
 		assert.equal(next.data.ticks.watch?.for, "people");
-		assert.deepEqual(next.data.defaultTicks, { everyone: ["use", "watch"] });
-		assert.throws(
-			() =>
-				evolveInterface(
-					DeviceV1,
-					(e) => e.addTick("watch", { label: label("watch") }),
-					{},
-					{
-						for: { watch: "people" },
-						defaultTicks: { agents: ["watch"] },
-					},
-				),
-			/defaultTicks.agents: "watch" is no tick for agents/,
-		);
 	});
 
 	it("checks its mappings: exactly what the step changed or removed, of the right shape", () => {

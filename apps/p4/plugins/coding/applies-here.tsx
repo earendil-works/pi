@@ -88,7 +88,8 @@ function Applied({
 	const { kind, row } = entry;
 	const here = row !== undefined && row.from === null;
 	const override = !here && makes !== undefined && mayMake(makes, { name: kind });
-	const link = here && !row.fixed && ws !== undefined ? withTicks(ws, "link") : undefined;
+	// "Use inherited": the one here is deleted (removing is deleting), so the one from above applies again.
+	const move = here && !row.fixed && ws !== undefined ? withTicks(ws, "move") : undefined;
 	return (
 		<Stack
 			data-coding-applies={kind}
@@ -114,12 +115,12 @@ function Applied({
 						{t("overrideHere")}
 					</Button>
 				) : null}
-				{link === undefined || row === undefined ? null : (
+				{move === undefined || row === undefined ? null : (
 					<Button
 						data-coding-use-inherited={kind}
 						disabled={action.pending}
 						hierarchy="secondary"
-						onClick={() => action.run((ctx) => link.unlinkThing({ thing: row.thing }, ctx))}
+						onClick={() => action.run((ctx) => move.removeThing({ thing: row.thing }, ctx))}
 					>
 						{t("useInherited")}
 					</Button>

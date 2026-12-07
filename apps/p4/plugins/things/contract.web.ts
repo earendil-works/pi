@@ -26,7 +26,6 @@ import {
 } from "@earendil-works/p4/v1";
 import { type OnPiece, plugin, type Target, useHost } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useCallback, useState } from "react";
-import type { Party } from "./contract.ts";
 import { type MakeFields, makeThrough } from "./held-make.ts";
 import type { AnyKind, ThingKind } from "./kind.ts";
 import type { ListKind } from "./lists-page.ts";
@@ -58,7 +57,7 @@ export {
 	useAgentsPicker,
 	useArchived,
 	useDescendants,
-	useLinkable,
+	useInviteLinks,
 	useLocate,
 	useManagedThings,
 	usePeople,
@@ -126,7 +125,6 @@ export {
 	type WorkspaceViewProps,
 	workspaceView,
 } from "./views.ts";
-export { useWhoMay, type WhoMayHold, type WhoMayParties } from "./who-may-page.ts";
 
 /** What `HostedView` takes: the target, the view (an id its host resolved), its piece, and where its changes go. */
 export type HostedViewProps = {
@@ -228,19 +226,16 @@ export const MovedNotice = thingsWeb.component<{
 /** The invite dialog: an optional note, member or guest, uses, expiry, an optional group; the link to copy. */
 export const Invite = thingsWeb.component<{ readonly workspace: WorkspaceId; readonly onClose: () => void }>("invite");
 
-/** Which party lines Who may shows (all by default). */
-export type PartyKind = Party["kind"];
-
-/** The Who may table of `thing` in `workspace` (the workspace itself when `thing` is it), as a table or cards. */
+/**
+ * The parties with a role at `workspace`, or on `thing` there (the workspace itself when `thing` is it), read only
+ * until Share replaces it (ERNDL-1503 step 3).
+ */
 export const ShareAndTicks = thingsWeb.component<{
 	readonly workspace: WorkspaceId;
 	readonly thing: ThingOrWorkspaceId;
-	readonly layout?: "table" | "cards";
-	readonly ticks?: readonly string[];
-	readonly parties?: readonly PartyKind[];
 }>("share-and-ticks");
 
-/** What is here, or the Share dialog of one thing (its Who may), in a sheet. */
+/** What is here, or the Share dialog of one thing (its share list), in a sheet. */
 export const ManageDialog = thingsWeb.component<
 	{ readonly workspace: WorkspaceId; readonly onClose: () => void } & (
 		| { readonly part: "what" }

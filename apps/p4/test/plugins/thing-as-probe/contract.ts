@@ -6,9 +6,9 @@ import { thingAsProbePlugin } from "./plugin.ts";
 /** A box: the gauge's version 1 at its own version 1, version 2 at its 2. */
 export const Box = thingAsProbePlugin
 	.thing("box", {
+		make: { atLeast: "editor" },
 		implements: GaugeV1,
 		version: 1,
-		makers: "anyone",
 		ticks: {},
 	})
 	.evolve((e) => e, { implements: GaugeV2 });

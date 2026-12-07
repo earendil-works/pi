@@ -73,7 +73,6 @@ export const NotesView = notesPlugin.view("notes");
  */
 export const NotesKind = notesPlugin.thing("notes", {
 	version: 1,
-	makers: "anyone",
 	make: { atLeast: editor },
 	// Its one view (`web.tsx` registers exactly these: target §5).
 	views: [NotesView],
@@ -110,7 +109,6 @@ export const NotesKind = notesPlugin.thing("notes", {
 			atLeast: participant,
 		},
 	},
-	defaultTicks: { everyone: ["read", "write"], agents: ["read", "write"], guests: ["read"] },
 	/** An optional first note. */
 	input: obj({ text: opt(NoteText) }),
 });

@@ -16,23 +16,20 @@ import { anna, attribute, DEFAULTS, drawn, EMPTY, settingsAt, shown, storedDefau
 import { BY, codingWorld } from "./world.ts";
 
 describe("the read-only defaults", { skip: BROWSER_SKIP }, () => {
-	it("Use inherited of a thing linked here and above drops the unsaved edit: the stored value shows (desktop; Astra M3a)", async () => {
+	it("Use inherited drops the unsaved edit: the Defaults from above show their stored value (desktop; Astra M3a)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
-			// Coding's own Defaults, linked in Loose ends too: Use inherited there leaves the same thing, from Coding.
+			// Coding's own Defaults, and Loose ends' (Override here): Use inherited there removes Loose ends' own, and
+			// Coding's apply.
 			const thing = await w.store(async (store, ctx) => {
-				const id = await store.make(
-					{
-						kind: SessionDefaultsKind.name,
-						workspace: w.coding,
-						name: "Defaults",
-						input: { defaults: EMPTY },
-						by: BY,
-					},
-					ctx,
-				);
-				await store.link({ workspace: w.loose, thing: id }, ctx);
+				const made = (workspace: typeof w.coding) =>
+					store.make(
+						{ kind: SessionDefaultsKind.name, workspace, name: "Defaults", input: { defaults: EMPTY }, by: BY },
+						ctx,
+					);
+				const id = await made(w.coding);
+				await made(w.loose);
 				return ids.thing(id, SessionDefaultsKind);
 			});
 			await w.page.open(settingsAt([w.pi, w.coding, w.loose]));
@@ -59,6 +56,11 @@ describe("the read-only defaults", { skip: BROWSER_SKIP }, () => {
 		const w = await codingWorld(DESKTOP, "light", "member");
 		try {
 			const { browser } = w.page;
+			// Leo a Participant of p3: its Defaults read only, until an Editor row on them.
+			const leo = { kind: "person", person: w.page.as.person } as const;
+			await w.store((store, ctx) =>
+				store.setRole({ workspace: w.p3, party: leo, role: "participant", source: BY, by: BY }, ctx),
+			);
 			await w.page.open(settingsAt([w.pi, w.coding, w.p3]));
 			const shared = `${DEFAULTS} [data-sessions-shared]`;
 			await browser.wait(shown(`${shared}[data-disabled][data-checked]`));
@@ -68,21 +70,9 @@ describe("the read-only defaults", { skip: BROWSER_SKIP }, () => {
 			);
 			const edit = (gives: boolean) =>
 				w.store((store, ctx) =>
-					store.setTicks(
-						{
-							source: BY,
-							ticks: [
-								{
-									workspace: w.p3,
-									thing,
-									party: { kind: "person", person: w.page.as.person },
-									tick: "edit",
-									gives,
-								},
-							],
-						},
-						ctx,
-					),
+					gives
+						? store.setRole({ workspace: w.p3, thing, party: leo, role: "editor", source: BY, by: BY }, ctx)
+						: store.unsetRole({ workspace: w.p3, thing, party: leo }, ctx),
 				);
 			await edit(true);
 			await browser.wait(shown(`${shared}:not([data-disabled])`));

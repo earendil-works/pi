@@ -15,13 +15,13 @@ import {
 } from "@earendil-works/p4/v1";
 import type { AgentMade, HeldThing } from "./contract.worker.ts";
 import type { AnyKind } from "./kind.ts";
-import type { Without, Workspace } from "./workspace.ts";
+import type { Workspace } from "./workspace.ts";
 
 /**
  * What a make on the page or by an agent names besides the kind (target §8): the name, the input (typed `I` by the
  * kind), and the default ticks to leave out.
  */
-export type MakeFields<I> = { readonly name: string; readonly input: I; readonly without?: Without };
+export type MakeFields<I> = { readonly name: string; readonly input: I };
 
 /**
  * Makes a thing of `Kind` through `workspace`'s `makeThing` as its holder; refused `forbidden` when the holder has no
@@ -30,11 +30,11 @@ export type MakeFields<I> = { readonly name: string; readonly input: I; readonly
 export async function makeThrough(
 	workspace: Reference<typeof Workspace>,
 	Kind: AnyKind,
-	{ name, input, without }: MakeFields<unknown>,
+	{ name, input }: MakeFields<unknown>,
 	context: Context,
 ): Promise<{ readonly thing: ThingId }> {
 	if (workspace.makeThing === undefined) throw forbidden(`things: no Make for ${Kind.name} in this workspace`);
-	return workspace.makeThing({ kind: Kind.name, name, input, ...(without === undefined ? {} : { without }) }, context);
+	return workspace.makeThing({ kind: Kind.name, name, input }, context);
 }
 
 /**

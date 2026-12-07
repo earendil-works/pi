@@ -73,9 +73,12 @@ async function stored(notebook: NotebookId) {
 }
 
 describe("the kind", () => {
-	it("is registered by the notes plugin, made by anyone", async () => {
+	it("is registered by the notes plugin, made from Editor by people and agents", async () => {
 		const entry = (await n.host.registry(ThingKinds, context)).value.get(NotesKind.name);
-		assert.deepEqual([entry?.plugin, entry?.value.makers], [NOTES, "anyone"]);
+		assert.deepEqual(
+			[entry?.plugin, entry?.value.make],
+			[NOTES, { atLeast: { people: "editor", agents: "editor" }, for: "all" }],
+		);
 	});
 
 	it("names a notebook by its thing and follows a rename on the same hold", async () => {
@@ -114,7 +117,7 @@ describe("the kind", () => {
 		await n.holding(ann, n.pi, notebook, (notes, ctx) => notes.add!({ text: "gone" }, ctx));
 		await n.holding(ann, n.pi, other, (notes, ctx) => notes.add!({ text: "kept" }, ctx));
 		await n.holding(ann, n.pi, notebook, (notes, ctx) => notes.setOrder!({ order: "oldest" }, ctx));
-		await n.things.unlink({ workspace: n.pi, thing: notebook }, context);
+		await n.things.remove({ workspace: n.pi, thing: notebook }, context);
 		await eventually(
 			() => stored(notebook),
 			(rows) => rows.length === 0,
@@ -147,11 +150,11 @@ describe("who gets what in a notebook", () => {
 		await refused(n.granted({ kind: "person", person: dana, name: "Dana" }, s1, notebook));
 	});
 
-	it("leaves Leo with Read only a reader: the list and pages, no writing member", async () => {
+	it("leaves Leo, a Viewer of the notebook, only a reader: the list and pages, no writing member", async () => {
 		const [ann, leo] = [await n.person("Ann"), await n.person("Leo")];
 		const notebook = await n.thingIn(n.pi);
 		await fill(ann, notebook, 2);
-		await n.tick(n.pi, notebook, { kind: "person", person: leo.person }, "write", false);
+		await n.role(n.pi, notebook, { kind: "person", person: leo.person }, "viewer");
 		await n.holding(leo, n.pi, notebook, async (notes, ctx) => {
 			assert.deepEqual([...notes.granted].sort(), READ);
 			assert.deepEqual(
@@ -163,11 +166,11 @@ describe("who gets what in a notebook", () => {
 		});
 	});
 
-	it("gives Write's holder Read too: ✕ on Leo's Read alone leaves it in effect while Write is given", async () => {
+	it("gives a Participant of the notebook Write and Read with it", async () => {
 		const [ann, leo] = [await n.person("Ann"), await n.person("Leo")];
 		const notebook = await n.thingIn(n.pi);
 		await fill(ann, notebook, 2);
-		await n.tick(n.pi, notebook, { kind: "person", person: leo.person }, "read", false);
+		await n.role(n.pi, notebook, { kind: "person", person: leo.person }, "participant");
 		await n.holding(leo, n.pi, notebook, async (notes, ctx) => {
 			assert.deepEqual([...notes.granted].sort(), [...READ, ...WRITE].sort());
 			assert.deepEqual(texts(notes), ["n1", "n0"]);
@@ -177,13 +180,12 @@ describe("who gets what in a notebook", () => {
 		});
 	});
 
-	it("denies Leo once Write, his one route to Read, is withheld too: live on the same hold, and at the next", async () => {
+	it("denies Leo once his None row on the notebook lands: live on the same hold, and at the next", async () => {
 		const leo = await n.person("Leo");
 		const notebook = await n.thingIn(n.pi);
-		await n.tick(n.pi, notebook, { kind: "person", person: leo.person }, "read", false);
 		await n.holding(leo, n.pi, notebook, async (notes, ctx) => {
 			assert.notEqual(notes.list, undefined);
-			await n.tick(n.pi, notebook, { kind: "person", person: leo.person }, "write", false);
+			await n.role(n.pi, notebook, { kind: "person", person: leo.person }, "none");
 			await until(
 				notes.state,
 				(state) => state.kind === "failed" && state.cause.kind === "denied",
@@ -193,26 +195,29 @@ describe("who gets what in a notebook", () => {
 		await refused(n.granted(leo, n.pi, notebook));
 	});
 
-	it("gives the owner Read and Write without being put in, also where Write is withheld from everyone", async () => {
+	it("gives the owner Read and Write by their Admin row at Pi, also with a None row of theirs on the notebook", async () => {
 		const owner = await n.things.machineOwner({}, context);
 		const notebook = await n.thingIn(n.pi);
-		await n.tick(n.pi, notebook, { kind: "everyone" }, "write", false);
+		await n.role(n.pi, notebook, { kind: "person", person: owner.person }, "none");
 		assert.deepEqual(
 			await n.granted({ kind: "person", person: owner.person, name: owner.name }, n.pi, notebook),
 			[...READ, ...WRITE].sort(),
 		);
 	});
 
-	it("follows the grants live, on the same hold: Write withheld leaves a reader, removed from Pi denied", async () => {
+	it("follows the roles live, on the same hold: a Viewer row leaves a reader, kept by it alone, then denied", async () => {
 		const ann = await n.person("Ann");
 		const notebook = await n.thingIn(n.pi);
 		await n.holding(ann, n.pi, notebook, async (notes, ctx) => {
 			await notes.add!({ text: "first" }, ctx);
-			await n.tick(n.pi, notebook, { kind: "person", person: ann.person }, "write", false);
+			await n.role(n.pi, notebook, { kind: "person", person: ann.person }, "viewer");
 			await until(notes.state, (state) => state.kind === "live" && notes.add === undefined, within("a reader", ctx));
 			assert.deepEqual([...notes.granted].sort(), READ);
 			assert.deepEqual(texts(notes), ["first"]);
-			await n.things.removeParty({ workspace: n.pi, party: { kind: "person", person: ann.person } }, context);
+			// Her row in Pi gone, her Viewer row on the notebook alone lets her in (an invite to one thing).
+			await n.things.unsetRole({ workspace: n.pi, party: { kind: "person", person: ann.person } }, context);
+			assert.equal(notes.state.value.kind, "live");
+			await n.role(n.pi, notebook, { kind: "person", person: ann.person }, undefined);
 			await until(
 				notes.state,
 				(state) => state.kind === "failed" && state.cause.kind === "denied",
@@ -224,7 +229,10 @@ describe("who gets what in a notebook", () => {
 	it("denies a notebook hidden in a workspace there, live, and still lets it in where it is shown", async () => {
 		const s1 = await n.workspace(ids.session("s1"));
 		const ann = await n.person("Ann", s1);
-		await n.things.putParty({ workspace: n.pi, party: { kind: "person", person: ann.person }, source: BY }, context);
+		await n.things.setRole(
+			{ workspace: n.pi, party: { kind: "person", person: ann.person }, role: "editor", source: BY, by: BY },
+			context,
+		);
 		const notebook = await n.thingIn(n.pi, "Plan");
 		await n.holding(ann, s1, notebook, async (notes, ctx) => {
 			assert.equal(notes.name.value, "Plan");
@@ -240,15 +248,14 @@ describe("who gets what in a notebook", () => {
 });
 
 describe("a notebook's notes", () => {
-	it("are the notebook's: the same in every workspace it is linked in; who may write each link's", async () => {
-		const [s1, s2] = [await n.workspace(ids.session("s1")), await n.workspace(ids.session("s2"))];
+	it("are the notebook's: the same for every reader; who may write each reader's rung", async () => {
+		const s1 = await n.workspace(ids.session("s1"));
 		const ann = await n.person("Ann", s1);
-		await n.things.putParty({ workspace: s2, party: { kind: "person", person: ann.person }, source: BY }, context);
+		const kim = await n.person("Kim", s1);
 		const shared = await n.thingIn(s1, "Plan");
-		await n.things.link({ workspace: s2, thing: shared }, context);
-		await n.tick(s2, shared, { kind: "person", person: ann.person }, "write", false);
+		await n.role(s1, shared, { kind: "person", person: kim.person }, "viewer");
 		const note = await n.holding(ann, s1, shared, (notes, ctx) => notes.add!({ text: "linked twice" }, ctx));
-		await n.holding(ann, s2, shared, async (notes) => {
+		await n.holding(kim, s1, shared, async (notes) => {
 			assert.equal(notes.add, undefined);
 			assert.deepEqual(
 				notes.list!.value.rows.map((row) => [row.note, row.text]),
@@ -485,7 +492,7 @@ describe("a notebook's order", () => {
 		const ann = await n.person("Ann");
 		const notebook = await n.thingIn(n.pi);
 		await n.holding(ann, n.pi, notebook, (notes, ctx) => notes.setOrder!({ order: "oldest" }, ctx));
-		await n.things.unlink({ workspace: n.pi, thing: notebook }, context);
+		await n.things.remove({ workspace: n.pi, thing: notebook }, context);
 		const store = await n.host.get(NotesStore, {}, context);
 		await eventually(
 			async () => (await store.orders.ofNotebook.page({ notebook }, 1, context)).items,

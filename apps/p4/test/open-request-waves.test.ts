@@ -42,9 +42,6 @@ const DELAY = 80;
 /** Who writes the fixture's rows. */
 const BY = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
 
-/** The ticks Anna gets in each team: she sees Who may and the management listing. */
-const TICKS = ["link", "hide", "rename", "managePeople", "manageTicks"];
-
 /**
  * What the page runs before its own scripts: every link frame (but pings) logged with its kind and a time, each
  * delayed `DELAY` ms each way; `window.__last` is the time of the last frame or DOM change, so a test can wait until
@@ -149,15 +146,17 @@ async function annasPage(viewport: Viewport): Promise<{ page: OpenedPage; tree: 
 					for (let i = 0; i < 10; i++) {
 						const person = await store.createPerson({ name: `Person ${i}`, madeBy: BY }, r);
 						for (const w of [team, team2]) {
-							await store.putParty({ workspace: w, party: { kind: "person", person }, source: BY }, r);
+							await store.setRole(
+								{ workspace: w, party: { kind: "person", person }, role: "editor", source: BY, by: BY },
+								r,
+							);
 						}
 					}
 					const anna = await store.createPerson({ name: "Anna", madeBy: BY }, r);
 					const party = { kind: "person", person: anna } as const;
 					for (const w of [team, team2]) {
-						await store.putParty({ workspace: w, party, source: BY }, r);
-						const ticks = TICKS.map((tick) => ({ workspace: w, thing: w, party, tick, gives: true }));
-						await store.setTicks({ source: BY, ticks }, r);
+						// An Admin: every workspace tick (Move, Hide, Rename, Share).
+						await store.setRole({ workspace: w, party, role: "admin", source: BY, by: BY }, r);
 					}
 					tree = { pi, team, project, team2, notes };
 					return { kind: "person", person: anna, name: "Anna" } as const;
@@ -231,12 +230,12 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 					`location.pathname.endsWith("${w}/settings")`,
 					present("[data-things-what-is-here][data-things-held]"),
 					present(`[data-things-who-is-here="${w}"][data-things-held]`),
-					present("[data-things-who-may] [data-things-line]"),
+					present("[data-things-share] [data-things-share-row]"),
 				].join(" && ");
 			const notebook = `document.body.textContent.includes("No notes yet")`;
 			const whoMay = [
 				present('[data-things-settings="thing"]'),
-				present("[data-things-who-may] [data-things-line]"),
+				present("[data-things-share] [data-things-share-row]"),
 			].join(" && ");
 			const team = pathTo([tree.pi, tree.team]);
 			await page.open("/");
@@ -280,13 +279,15 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("phone: a workspace 2, a section 1, a notebook 1, Back 0", async () => {
+	it("phone: a workspace 2, a section 1 (Who may 0: Who is here's list), a notebook 1, Back 0", async () => {
 		const { page, tree } = await annasPage(PHONE);
 		try {
 			const fields = `'[data-things-settings="workspace"] [data-things-section-fields="general"]'`;
+			// The name: in Rename's field (Anna, an Admin, renames the workspace itself), else as text.
 			const general = (w: string, name: string) =>
 				`location.pathname.endsWith("${w}/settings") && ` +
-				`document.querySelector(${fields})?.textContent.includes(${JSON.stringify(name)})`;
+				`(document.querySelector(${fields})?.textContent.includes(${JSON.stringify(name)}) || ` +
+				`document.querySelector(${fields})?.querySelector("[data-things-rename-input]")?.value === ${JSON.stringify(name)})`;
 			const notebook = `document.body.textContent.includes("No notes yet")`;
 			const toggle = (section: string) => click(`[data-things-section-toggle="${section}"]`);
 			await page.open("/");
@@ -301,9 +302,9 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 			seen.who = await waves(
 				page,
 				toggle("who"),
-				present("[data-things-who-is-here][data-things-held] [data-things-party]"),
+				present("[data-things-who-is-here][data-things-held] [data-things-share-row]"),
 			);
-			seen.whoMay = await waves(page, toggle("who-may"), present("[data-things-who-may] [data-things-line]"));
+			seen.whoMay = await waves(page, toggle("who-may"), present("[data-things-share] [data-things-share-row]"));
 			seen.notebook = await waves(page, click(`[data-things-open="${tree.notes[0]}"]`), notebook);
 			seen.backToTeam = await waves(page, "history.back()", general(tree.team, "Team"));
 			await page.open(pathTo([tree.pi, tree.team, tree.project]));
@@ -319,12 +320,13 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 				general(tree.team, "Team"),
 			);
 			assert.deepEqual(seen, {
-				// The workspace's `Locate` and `Workspace`, then its parent's `Workspace` (General's Rename and Archive
-				// need its ticks, its id from the workspace's `info`).
+				// The workspace's `Locate` and `Workspace`, then its parent's `Workspace` (General's Archive needs its
+				// ticks, its id from the workspace's `info`).
 				link: 2,
 				what: 1,
 				who: 1,
-				whoMay: 1,
+				// Who may's share list is Who is here's (one object, held already).
+				whoMay: 0,
 				notebook: 1,
 				backToTeam: 0,
 				places: 0,

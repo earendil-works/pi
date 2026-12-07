@@ -248,14 +248,15 @@ describe("the environment", () => {
 		});
 	});
 
-	it("is none once the reference lost Work, though the published grant still has it: the reference decides", async () => {
+	it("is none once the reference lost the device (hidden), though the published grant has Work: the reference decides", async () => {
 		await giving(
 			await worker(),
 			[{ thing: device, Kind: ThisDevice, granted: ["work"] }],
 			NOWHERE,
 			async (part, ctx, held) => {
 				assert.equal((await part.env!(at(device, "/tmp"), ctx))?.cwd, "/tmp");
-				await n.tick(s1, device, { kind: "agent", session: S1 }, "work", false);
+				// Hidden in the session: no longer available there (a row on it from above can't take the agents out).
+				await n.things.setSwitch({ workspace: s1, item: { kind: "thing", thing: device }, shown: false }, context);
 				await until(held[0]!.ref.state, (state) => state.kind !== "live", within("Work taken back", ctx));
 				assert.equal(await part.env!(at(device, "/tmp"), ctx), undefined, "no environment once Work is taken back");
 			},

@@ -70,7 +70,7 @@ import {
 } from "@earendil-works/p4/v1/server";
 
 const laterPlugin = plugin("later");
-const Later = laterPlugin.workspace("kind", { leaf: false, makers: "people", input: obj({}) });
+const Later = laterPlugin.workspace("kind", { leaf: false, make: { atLeast: "editor", for: "people" }, input: obj({}) });
 export default defineFacet((host) => {
 	workspaceServer(host, Later, {});
 });
@@ -156,7 +156,7 @@ WebSocket.prototype.send = function (data) {
 			const { pi, A, C } = tree;
 			await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
 			await shows(page, `[data-items="${C}"]`);
-			await writes.takeOut(personOf(tree, "kim"), C);
+			await writes.role(personOf(tree, "kim"), undefined, { workspace: C });
 			await page.browser.wait(NOT_AVAILABLE);
 		});
 	});
@@ -308,44 +308,46 @@ describe("sheets through the page host", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("person, group and thing targets", { skip: BROWSER_SKIP }, () => {
-	it("a person and a group render from Locate's row, with their view written in; taken out, they are unavailable live", async () => {
+	it("a person and a group render from Locate's row, with their view written in; their row unset, they are unavailable live", async () => {
 		await paging("anna", async (page, { pi, A }, writes) => {
 			const pat = await writes.person("Pat");
 			// A's kind roots the test app: `?view=` asks for no app; one not registered is the order's.
 			await page.open(pathTo([pi, A], `/p/${pat}?view=gone.view`));
 			await at(page, pathTo([pi, A], `/p/${pat}?view=p4.things.person`));
 			await shows(page, `[data-things-person="${pat}"]`);
-			await writes.takeOut({ kind: "person", person: ids.person(pat) }, ids.workspace(A));
+			await writes.role({ kind: "person", person: ids.person(pat) }, undefined, { workspace: ids.workspace(A) });
 			await page.browser.wait(NOT_AVAILABLE);
 			const ops = await writes.group("Ops");
 			await page.open(pathTo([pi, A], `/g/${ops}?view=gone.view`));
 			await at(page, pathTo([pi, A], `/g/${ops}?view=p4.things.group`));
 			await shows(page, `[data-things-group="${ops}"]`);
-			await writes.takeOut({ kind: "group", group: ids.group(ops) }, ids.workspace(A));
+			await writes.role({ kind: "group", group: ids.group(ops) }, undefined, { workspace: ids.workspace(A) });
 			await page.browser.wait(NOT_AVAILABLE);
 		});
 	});
 
-	it("a thing renders from Locate's row (hidden for a Hide holder too); a bare row gives only a Manage ticks holder its Settings", async () => {
-		await paging("anna", async (page, { A, pi }, writes) => {
-			// Plans of Pi, hidden in A, where Anna holds Hide: located `hidden`, let in as if it were shown.
+	it("a thing renders from Locate's row (hidden for a Hide holder too); a bare row opens its Settings; neither: denied", async () => {
+		await paging("anna", async (page, tree, writes) => {
+			const { A, pi } = tree;
+			const anna = personOf(tree, "anna");
+			// Plans of Pi, hidden in A, where Anna (an Editor) holds Hide: located `hidden`, let in as if it were shown.
 			const plans = await writes.thing("Plans", { workspace: pi });
-			await writes.tick(ids.thing(A), "hide");
 			await writes.hide({ kind: "thing", thing: ids.thing(plans) });
 			await page.open(pathTo([pi, A], `/t/${plans}?view=gone.view`));
 			await at(page, pathTo([pi, A], `/t/${plans}?view=p4.notes.notes`));
-			// Hide withheld from her: the hidden row is gone, and with it the thing, live.
-			await writes.tick(ids.thing(A), "hide", { gives: false });
+			// A Participant: no Hide; the hidden row is gone, and with it the thing, live.
+			await writes.role(anna, "participant", { workspace: ids.workspace(A) });
 			await page.browser.wait(NOT_AVAILABLE);
-			// A thing of A only the owner is let in on; Link gives Anna its bare row: no view, no Settings.
-			const ledger = await writes.thing("Ledger", { without: { everyone: "all" } });
-			await writes.tick(ids.thing(A), "link");
+			// A thing of A Anna isn't let in on (her own None row on it), which she may not move: denied, its Settings
+			// face as a deep link alike (Astra).
+			const ledger = await writes.thing("Ledger");
+			await writes.role(anna, "none", { workspace: ids.workspace(A), thing: ids.thing(ledger) });
 			await page.open(pathTo([pi, A], `/t/${ledger}?view=p4.notes.notes`));
 			await page.browser.wait(NOT_AVAILABLE);
-			// The bare row's Settings face as a deep link: denied alike (Astra).
 			await page.open(pathTo([pi, A], `/t/${ledger}/settings`));
 			await denied(page);
-			await writes.tick(ids.thing(A), "manageTicks");
+			// An Editor again: Move gives her its bare row, which opens its Settings.
+			await writes.role(anna, "editor", { workspace: ids.workspace(A) });
 			await page.open(pathTo([pi, A], `/t/${ledger}?view=p4.notes.notes`));
 			await at(page, pathTo([pi, A], `/t/${ledger}/settings`));
 			await shows(page, `[data-frame="target"]`);

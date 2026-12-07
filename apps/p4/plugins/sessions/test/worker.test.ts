@@ -505,8 +505,9 @@ describe("an archive freezes the session's work", () => {
 			const session = await s.session("Robot");
 			const one = await s.n.host.get(OneThing, { kind: Local.name }, context);
 			const device = await until(one.thing, (id) => id !== "", within("the device", context));
-			const agents = { kind: "agent", session } as const;
-			await s.n.tick(s.n.pi, device, agents, "work", false);
+			// Hidden in the session: no device there until shown again.
+			const item = { kind: "thing", thing: device } as const;
+			await s.n.things.setSwitch({ workspace: session, item, shown: false }, context);
 			const worker = await workerOf(session);
 			const harness = await worker.harness(context);
 			const settings = await worker.host.registry(SessionSettings, context);
@@ -526,7 +527,7 @@ describe("an archive freezes the session's work", () => {
 			await holding.cancelled.promise;
 			await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: false }, context);
 			await until(settings, (value) => value?.ended === false, within("the restore", context));
-			await s.n.tick(s.n.pi, device, agents, "work", true);
+			await s.n.things.setSwitch({ workspace: session, item }, context);
 			await until(
 				held,
 				(value) => value?.things.get(slot)?.[0]?.thing === device,
@@ -1199,7 +1200,6 @@ describe("the reporter's locations", () => {
 		const { location } = (await s.store.agents.one.page({ agentThing: agent }, 1, context)).items[0]!;
 		const to = { machine: location!.machine, folder: ids.folder("/work") };
 		const ann = await s.n.person("Ann");
-		await s.n.tick(session, agent, { kind: "person", person: ann.person }, "configure", true);
 		await s.n.holding(ann, session, agent, (ref, ctx) =>
 			ref.moveLocation!({ conversation: MAIN_CONVERSATION, location: to }, ctx),
 		);
@@ -1253,9 +1253,12 @@ describe("the holding", () => {
 			() => called.devices,
 			(things) => things.includes(device!.thing),
 		);
-		// Work withheld from the session's agent: the device leaves at once.
-		await s.n.tick(s.n.pi, device!.thing, { kind: "agent", session }, "work", false);
-		await until(held, (value) => value?.things.get(slot) === undefined, within("the withholding", context));
+		// Hidden in the session: the device leaves at once.
+		await s.n.things.setSwitch(
+			{ workspace: session, item: { kind: "thing", thing: device!.thing }, shown: false },
+			context,
+		);
+		await until(held, (value) => value?.things.get(slot) === undefined, within("the hiding", context));
 	});
 
 	// Astra, ERNDL-1250 non-core round: a reference that went from live back to loading (its link lost) stayed listed

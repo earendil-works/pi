@@ -1,14 +1,14 @@
 // The paths to presence (`presence-paths.ts`, through the World's `attachOnPath`; target §8, "Inert ancestors"): a
-// workspace is on an asker's paths when it is at or above one where a member row of their parties puts them and they
-// are present; built at the first hold in O(memberships x depth) keyed reads (each member row its own seed, never a
-// search of the asker's parties), built again by a change of their parties' rows, told in that commit, and ended with
-// the World.
+// workspace is on an asker's paths when it is at or above one where a role row of their parties puts them and they
+// are present there (or the place of a thing whose row lets them in); built at the first hold in O(rows x depth) keyed
+// reads (each row its own seed, never a search of the asker's parties), built again by a change of their parties'
+// rows, told in that commit, and ended with the World.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { WorkspaceId } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
-import { managedByKey, partyItemKey, partyKey, sourceKey } from "../contract.ts";
+import { managedByKey, partyKey, sourceKey } from "../contract.ts";
 import { thingsPlugin } from "../plugin.ts";
 import { probe } from "./world-probe.ts";
 
@@ -45,7 +45,7 @@ describe("an asker's paths to presence", () => {
 			put.line(tx, ids.workspace("c"), ids.workspace("a"));
 			put.line(tx, ids.workspace("b"), ids.workspace("pi"));
 			tx.put(tables.persons, ann);
-			put.member(tx, ids.workspace("c"), { kind: "person", person: ids.person("ann") });
+			put.role(tx, ids.workspace("c"), { kind: "person", person: ids.person("ann") }, "editor");
 		});
 		const on = async (workspace: WorkspaceId) => {
 			const held = (await world.attachOnPath(workspace, asker, observer()))!;
@@ -74,11 +74,11 @@ describe("an asker's paths to presence", () => {
 		const seen = observer();
 		const held = (await world.attachOnPath(ids.workspace("a"), asker, seen))!;
 		assert.equal(held.value, false);
-		await write((tx) => put.member(tx, ids.workspace("c"), { kind: "person", person: ids.person("ann") }));
+		await write((tx) => put.role(tx, ids.workspace("c"), { kind: "person", person: ids.person("ann") }, "editor"));
 		assert.equal(seen.seen.value, true);
 		await write((tx) =>
-			tx.delete(tables.workspaceMembers, {
-				workspace: ids.workspace("c"),
+			tx.delete(tables.roles, {
+				at: ids.workspace("c"),
 				partyKey: partyKey({ kind: "person", person: ids.person("ann") }),
 			}),
 		);
@@ -86,7 +86,7 @@ describe("an asker's paths to presence", () => {
 		held.detach();
 	});
 
-	it("leave out a group's member row where the person's own key is switched off and has no row of its own", async (t) => {
+	it("leave out a group's row where the person's own None row removes them", async (t) => {
 		const { world, put, write, tables } = await probe(t);
 		await write((tx) => {
 			put.line(tx, ids.workspace("pi"));
@@ -98,7 +98,6 @@ describe("an asker's paths to presence", () => {
 				name: "Crew",
 				managedBy: { kind: "people" },
 				managedByKey: managedByKey({ kind: "people" }),
-				outside: false,
 			});
 			tx.put(tables.groupMembers, {
 				group: ids.group("crew"),
@@ -106,23 +105,18 @@ describe("an asker's paths to presence", () => {
 				source: by,
 				sourceKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test.maker") }),
 			});
-			put.member(tx, ids.workspace("c"), { kind: "group", group: ids.group("crew") });
-			tx.put(tables.switches, {
-				workspace: ids.workspace("c"),
-				itemKey: partyItemKey(partyKey({ kind: "person", person: ids.person("ann") })),
-				item: { kind: "party", party: { kind: "person", person: ids.person("ann") } },
-				shown: false,
-			});
+			put.role(tx, ids.workspace("c"), { kind: "group", group: ids.group("crew") }, "editor");
+			put.role(tx, ids.workspace("c"), { kind: "person", person: ids.person("ann") }, "none");
 		});
 		const held = (await world.attachOnPath(ids.workspace("a"), asker, observer()))!;
 		assert.equal(held.value, false);
 		held.detach();
 	});
 
-	// Astra 2, round 1: each member row is its own seed; a search of the parties per row was quadratic.
+	// Astra 2, round 1: each row is its own seed; a search of the parties per row was quadratic.
 	it("are built in reads linear in the asker's memberships at a fixed depth", async (t) => {
 		const { world, put, write, tables, caches } = await probe(t);
-		const reads = t.mock.method(caches.members, "get");
+		const reads = t.mock.method(caches.roles, "get");
 		await write((tx) => {
 			put.line(tx, ids.workspace("pi"));
 			tx.put(tables.persons, ann);
@@ -139,7 +133,6 @@ describe("an asker's paths to presence", () => {
 						name: group,
 						managedBy: { kind: "workspace", workspace },
 						managedByKey: managedByKey({ kind: "workspace", workspace }),
-						outside: true,
 					});
 					tx.put(tables.groupMembers, {
 						group: group,
@@ -147,7 +140,7 @@ describe("an asker's paths to presence", () => {
 						source: by,
 						sourceKey: sourceKey({ kind: "plugin", plugin: ids.plugin("test.maker") }),
 					});
-					put.member(tx, workspace, { kind: "group", group: group });
+					put.role(tx, workspace, { kind: "group", group: group }, "editor");
 				}
 			});
 			const before = reads.mock.callCount();
@@ -156,7 +149,7 @@ describe("an asker's paths to presence", () => {
 			counts.push(reads.mock.callCount() - before);
 			held.detach();
 		}
-		assert.ok(counts[1]! <= counts[0]! * 2 + 2, `16 then 32 memberships: ${counts.join(" then ")} member reads`);
+		assert.ok(counts[1]! <= counts[0]! * 2 + 2, `16 then 32 memberships: ${counts.join(" then ")} role reads`);
 	});
 
 	it("are built once per change that can move them: none for another's rows", async (t) => {
@@ -166,15 +159,32 @@ describe("an asker's paths to presence", () => {
 			put.line(tx, ids.workspace("a"), ids.workspace("pi"));
 			tx.put(tables.persons, ann);
 			tx.put(tables.persons, { ...ann, person: ids.person("bo"), name: "Bo" });
-			put.member(tx, ids.workspace("a"), { kind: "person", person: ids.person("ann") });
+			put.role(tx, ids.workspace("a"), { kind: "person", person: ids.person("ann") }, "editor");
 		});
 		const held = (await world.attachOnPath(ids.workspace("pi"), asker, observer()))!;
 		const built = count(thingsPlugin.id("world-paths"));
-		await write((tx) => put.member(tx, ids.workspace("a"), { kind: "person", person: ids.person("bo") }));
+		await write((tx) => put.role(tx, ids.workspace("a"), { kind: "person", person: ids.person("bo") }, "editor"));
 		assert.equal(count(thingsPlugin.id("world-paths")), built);
 		await write((tx) => put.line(tx, ids.workspace("b"), ids.workspace("a")));
-		await write((tx) => put.member(tx, ids.workspace("b"), { kind: "person", person: ids.person("ann") }));
+		await write((tx) => put.role(tx, ids.workspace("b"), { kind: "person", person: ids.person("ann") }, "editor"));
 		assert.equal(count(thingsPlugin.id("world-paths")), built + 1);
+		held.detach();
+	});
+
+	it("put a thing's place on the path of a person with a row on the thing alone", async (t) => {
+		const { world, put, write, tables } = await probe(t);
+		await write((tx) => {
+			put.line(tx, ids.workspace("pi"));
+			put.line(tx, ids.workspace("a"), ids.workspace("pi"));
+			put.line(tx, ids.workspace("c"), ids.workspace("a"));
+			tx.put(tables.persons, ann);
+			put.board(tx, ids.thing("plan"), ids.workspace("c"));
+		});
+		const seen = observer();
+		const held = (await world.attachOnPath(ids.workspace("a"), asker, seen))!;
+		assert.equal(held.value, false);
+		await write((tx) => put.role(tx, ids.thing("plan"), asker, "viewer"));
+		assert.equal(seen.seen.value, true);
 		held.detach();
 	});
 

@@ -59,7 +59,7 @@ describe("useThingAs on the page", { skip: BROWSER_SKIP }, () => {
 				// A box of Pi hidden in A, where Anna holds Hide: Locate places it (`hidden`), the box's hold in A is
 				// denied (not available there).
 				const hidden = await make(page, ids.kind(BOX), pi);
-				await writes.tick(ids.thing(A), "hide");
+				await writes.role({ kind: "person", person: page.as.person }, "editor", { workspace: ids.workspace(A) });
 				await writes.hide({ kind: "thing", thing: hidden });
 				await page.open(`/w/${pi}/${A}/-/${hidden}/1?view=p4-test-thing-as-probe.answer`);
 				await answers(page, "denied");

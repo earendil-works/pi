@@ -9,7 +9,6 @@ import {
 	contribute,
 	defineFacet,
 	type KindName,
-	makeTick,
 	mayMake,
 	obj,
 	oneOf,
@@ -21,7 +20,6 @@ import {
 	type Workspace,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
 import { thingHarness } from "@earendil-works/p4/v1/worker";
 
 const codingPlugin = plugin("p4.coding");
@@ -35,12 +33,10 @@ const MachineV1 = environmentsPlugin.interface("machine", {
 	version: 1,
 	state: { status: oneOf("ready", "unavailable") },
 	ticks: { use: { label: label("use"), for: "people" }, work: { label: label("work"), for: "agents" } },
-	defaultTicks: { everyone: ["use"], agents: ["work"] },
 });
 const ThisDevice = environmentsPlugin.thing("this-device", {
 	implements: MachineV1,
 	version: 1,
-	makers: "plugin",
 	seed: { name: "This device", input: {} },
 	input: obj({}),
 	ticks: {},
@@ -64,24 +60,20 @@ const Provider = providersPlugin.interface("model-provider", {
 export const OpenAI = providersPlugin.thing("openai", {
 	implements: Provider,
 	version: 1,
-	makers: "people",
+	make: { atLeast: "editor", for: "people" },
 	input: obj({ attempt: str() }),
 	ticks: {},
 });
 export const Project = codingPlugin.workspace("project", {
 	leaf: false,
-	makers: "people",
-	madeIn: [ids.kind("p4.coding.coding")],
+	make: { atLeast: "editor", for: "people" },
 	input: obj({ folder: str(), machine: opt(str()) }),
-	defaultTicks: { everyone: [makeTick(ThisDevice), "link", "hide", "rename"] },
-	showsPeople: true,
 	showsThings: true,
 });
 export const Coding = codingPlugin.workspace("coding", {
 	leaf: false,
-	makers: "people",
+	make: { atLeast: "editor", for: "people" },
 	input: obj({}),
-	defaultTicks: { everyone: [makeTick(Project)] },
 });
 export async function start(ws: Reference<typeof Workspace>, ctx: Context) {
 	const make = withTicks(ws, "make");

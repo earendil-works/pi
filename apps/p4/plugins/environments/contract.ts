@@ -27,7 +27,6 @@ export const MachineV1 = environmentsPlugin.interface("machine", {
 		// The agents run commands here (gives no member).
 		work: { label: messages.message("tickWork"), for: "agents", atLeast: viewer },
 	},
-	defaultTicks: { everyone: ["use"], agents: ["work"] },
 });
 
 /** A machine's id: a thing of any kind implementing `p4.environments.machine`. */
@@ -37,7 +36,6 @@ export type MachineId = IdOf<typeof MachineV1>;
 export const ThisDevice = environmentsPlugin.thing("this-device", {
 	implements: MachineV1,
 	version: 1,
-	makers: "plugin",
 	seed: { name: "This device", input: {} },
 	input: obj({}),
 	// None of its own: the interface's Use and Work.

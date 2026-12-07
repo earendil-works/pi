@@ -12,10 +12,9 @@ const label = (key: string) => ({ namespace: boxMachinePlugin.name, key, params:
 
 /** A box a person may edit without using it. */
 export const EditBox = boxMachinePlugin.thing("box", {
+	make: { atLeast: "editor", for: "people" },
 	implements: MachineV1,
 	version: 1,
-	makers: "people",
-	ticks: { edit: { label: label("edit"), for: "people" } },
-	defaultTicks: { everyone: ["edit"] },
+	ticks: { edit: { label: label("edit"), for: "people", atLeast: "participant" } },
 	input: obj({}),
 });

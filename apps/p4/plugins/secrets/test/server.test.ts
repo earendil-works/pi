@@ -87,7 +87,7 @@ describe("the secrets server facet", () => {
 		}
 	});
 
-	it("keeps the file vault fixed in Pi: its last link can't be removed, so it and its key stay", async (t) => {
+	it("keeps the file vault fixed in Pi: it can't be removed, so it and its key stay", async (t) => {
 		const root = await mkdtemp(join(tmpdir(), "p4-secrets-server-"));
 		t.after(() => rm(root, { recursive: true, force: true }));
 		const dataDir = join(root, "data");
@@ -98,10 +98,7 @@ describe("the secrets server facet", () => {
 		const things = await running.host.get(ThingsStore, {}, context);
 		const pi = (await things.workspaces.children.page({ parent: ids.workspace("") }, 1, context)).items[0]!.workspace;
 		// A kind's one thing is a fixed thing of Pi: nothing removes or deletes it, server code included.
-		for (const expect of [undefined, "remove", "delete"] as const) {
-			const asked = { workspace: pi, thing: vault, ...(expect === undefined ? {} : { expect }) };
-			await refused(things.unlink(asked, context), "invalid", "fixedStays");
-		}
+		await refused(things.remove({ workspace: pi, thing: vault }, context), "invalid", "fixedStays");
 		assert.equal(one.thing.value, vault);
 		one.release();
 		assert.deepEqual(

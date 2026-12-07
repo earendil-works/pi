@@ -60,6 +60,66 @@ export function useEvents(member: any, listener: any): void {
 }`;
 }
 
+/** Roles in the World (ERNDL-1503 step 2): making's refusals, the management listing, a view's archive, Private sessions. */
+const ROLES_1503: readonly Mutation[] = [
+	{
+		rule: "ERNDL-1503 a make below the kind's rung is refused naming the rung it needs",
+		file: `${T}/makes.ts`,
+		find: '\tif (!reaches(role, make.atLeast[audience])) return { key: "makeNeedsRung", rung: make.atLeast[audience] };\n',
+		replace: "",
+		tests: [`${T}/test/making-rules.test.ts`],
+		fails: "makeNeedsRung",
+	},
+	{
+		rule: "ERNDL-1503 agents make only kinds giving agents a tick",
+		file: `${T}/makes.ts`,
+		find: '\tif (audience === "agents" && !kind.agents) return { key: "makeAgentsNoUse" };\n',
+		replace: "",
+		tests: [`${T}/test/making-rules.test.ts`],
+		fails: "makeAgentsNoUse",
+	},
+	{
+		rule: "ERNDL-1503 a second override thing in one place is refused naming why",
+		file: `${T}/makes.ts`,
+		find: '\tif (kind.override && overrideHere) return { key: "makeOneHere" };\n',
+		replace: "",
+		tests: [`${T}/test/making-rules.test.ts`],
+		fails: "makeOneHere",
+	},
+	{
+		rule: "ERNDL-1503 the management listing lists a thing from above once for a Hide holder",
+		file: `${T}/list-rows.ts`,
+		find: "\t\tif (here.access.things.has(thing)) continue;\n",
+		replace: "",
+		tests: [`${T}/test/list-objects.test.ts`],
+		fails: "each thing once, nearest last",
+	},
+	{
+		rule: "ERNDL-1503 a Share holder on a thing gets its bare row",
+		file: `${T}/list-rows.ts`,
+		find: 'const share = !move && !hide && r.rules.roleOn(here.who, given.at, thing, given).role === "admin";',
+		replace: "const share = false;",
+		tests: [`${T}/test/list-objects.test.ts`],
+		fails: "a Share holder's bare row",
+	},
+	{
+		rule: "ERNDL-1503 a container archived with its lines rebuilds the views ordered by places above it",
+		file: `${T}/world-views.ts`,
+		find: "\t\tif (goneBelow) {\n",
+		replace: "\t\tif (goneBelow && false) {\n",
+		tests: [`${T}/test/world-views.test.ts`],
+		fails: "view places-ada after commits",
+	},
+	{
+		rule: "ERNDL-1503 an unshared session is Private from its make's commit",
+		file: "plugins/sessions/session.ts",
+		find: "\t\t\t\tprivate: !shared,\n",
+		replace: "\t\t\t\tprivate: false,\n",
+		tests: ["plugins/sessions/test/session.test.ts"],
+		fails: "an unshared session made Private",
+	},
+];
+
 /** Apps chosen by the address (ERNDL-1409): the page host, the apps' order, the view host, `DefaultApp`, path rows. */
 const APPS: readonly Mutation[] = [
 	{
@@ -5192,6 +5252,7 @@ const MUTATIONS: readonly Mutation[] = [
 	...GUESTS_ROWS,
 	...SERVER_SELECTIONS,
 	...NAMES_1539,
+	...ROLES_1503,
 ];
 
 await mutate(MUTATIONS);

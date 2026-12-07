@@ -9,9 +9,7 @@ import { walkPlugin } from "./plugin.ts";
 /** A model provider for the walk: the agents use it. */
 export const WalkProvider = walkPlugin.thing("provider", {
 	version: 1,
-	makers: "plugin",
-	ticks: { use: { label: { namespace: walkPlugin.name, key: "use", params: [] }, for: "agents" } },
-	defaultTicks: { agents: ["use"] },
+	ticks: { use: { label: { namespace: walkPlugin.name, key: "use", params: [] }, for: "agents", atLeast: "viewer" } },
 });
 
 /** The session worker's object a test sends to the agent through (the server only). */

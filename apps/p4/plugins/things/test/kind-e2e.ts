@@ -1,7 +1,7 @@
 // A kind's end-to-end tests' server: p4's real server (`testServer`) on a copy of the built-in plugins, so a test can
-// edit a kind's facet and apply it as `p4 apply` does; people put into Pi, things of a kind made there, ticks given or
-// withheld, clients signed in as those people (over `/chord`, as a page), and `reload`, a real edit of a kind's facet
-// (its server facet by default) and its rollout.
+// edit a kind's facet and apply it as `p4 apply` does; people given Editor in Pi, things of a kind made there, roles
+// on them set, clients signed in as those people (over `/chord`, as a page), and `reload`, a real edit of a kind's
+// facet (its server facet by default) and its rollout.
 
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -21,6 +21,7 @@ import { ids, type TestServer, testServer } from "@earendil-works/p4/v1/testing"
 import { within } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
 import type { Party } from "../contract.ts";
+import type { Role } from "../rungs.ts";
 import { NO_PARENT } from "../tables.ts";
 import { BY, type Person } from "./kind-server.ts";
 
@@ -33,8 +34,8 @@ export type KindE2E = {
 	person(name: string): Promise<Person>;
 	/** Makes a thing of `kind` named `name` in Pi with `input`, by the test (no maker's ticks); its id. */
 	thingIn(kind: KindName, name: string, input?: unknown): Promise<ThingId>;
-	/** Gives (`gives: true`) or withholds `ticks` from `party` on `thing` in Pi. */
-	ticks(thing: ThingId, party: Party, ticks: readonly string[], gives: boolean): Promise<unknown>;
+	/** Sets `party`'s row on `thing` in Pi to `role` (`none` included). */
+	role(thing: ThingId, party: Party, role: Role): Promise<unknown>;
 	/** A client signed in as `principal`. */
 	client(principal: P4Principal): Promise<Host<P4Principal>>;
 	/**
@@ -66,15 +67,14 @@ export async function kindE2E(context: Context): Promise<KindE2E> {
 		pi,
 		person: async (name) => {
 			const id = await things.createPerson({ name, madeBy: BY }, context);
-			await things.putParty({ workspace: pi, party: { kind: "person", person: id }, source: BY }, context);
+			await things.setRole(
+				{ workspace: pi, party: { kind: "person", person: id }, role: "editor", source: BY, by: BY },
+				context,
+			);
 			return { kind: "person", person: id, name };
 		},
 		thingIn: (kind, name, input = {}) => things.make({ kind, name, workspace: pi, input, by: BY }, context),
-		ticks: (thing, party, ticks, gives) =>
-			things.setTicks(
-				{ source: BY, ticks: ticks.map((tick) => ({ workspace: pi, thing, party, tick, gives })) },
-				context,
-			),
+		role: (thing, party, role) => things.setRole({ workspace: pi, thing, party, role, source: BY, by: BY }, context),
 		client: (principal) => t.client(principal, context),
 		reload: async (folder, facet = "server.ts") => {
 			const file = join(root, folder, facet);

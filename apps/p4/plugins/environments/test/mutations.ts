@@ -39,7 +39,7 @@ const MUTATIONS: readonly Mutation[] = [
 		rule: "This device is made only by its plugin",
 		file: `${E}/contract.ts`,
 		find: 'makers: "plugin",',
-		replace: 'makers: "people",',
+		replace: 'make: { atLeast: "editor", for: "people" },',
 		tests: SERVER,
 		fails: "offered: the box kind alone",
 	},

@@ -1,7 +1,7 @@
-// The cleanup of an automated source (`cleanup.ts`, target §10): in one commit, what the source wrote (grants, group
-// members, workspace members) goes, the groups it manages with everything naming them, and the persons it made whom
-// no one else gave anything, their sign-ins ended through `SignOuts` after the commit; a person someone else put in,
-// made a member or gave a tick stays; what a person made or wrote keeps no one (a share's guest who wrote a note goes
+// The cleanup of an automated source (`cleanup.ts`, target §10): in one commit, what the source wrote (role rows, group
+// members, invite links) goes, the groups it manages with everything naming them, and the persons it made whom no one
+// else gave anything, their sign-ins ended through `SignOuts` after the commit; a person someone else gave a role (at
+// a place or on a thing) or made a member stays; what a person made or wrote keeps no one (a share's guest who wrote a note goes
 // with the share, the note stays); the owner's person is never taken; a person's or an agent's acts by hand are
 // `manual`, which no cleanup takes (its type refuses a person's source).
 
@@ -18,6 +18,8 @@ import { signOutsStub, type World, world } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 const share: CleanupSource = { kind: "thing", thing: ids.thing("share") };
+/** A source that manages groups (a thing manages none). */
+const directory: CleanupSource = { kind: "plugin", plugin: ids.plugin("directory") };
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
@@ -35,24 +37,24 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 describe("the cleanup of a source", () => {
-	it("takes its grants, memberships and entries, and the groups it manages with all naming them", async () => {
+	it("takes its rows and memberships, and the groups it manages with all naming them", async () => {
 		const thing = await store.make({ kind: Board.name, name: "x", workspace: pi, input: {}, by: BY }, context);
 		const kim = await store.createPerson({ name: "Kim", madeBy: BY }, context);
-		const guests = await store.makeGroup({ name: "guests", managedBy: share, outside: true }, context);
-		const kept = await store.makeGroup({ name: "kept", managedBy: { kind: "people" }, outside: false }, context);
+		const guests = await store.makeGroup({ name: "guests", managedBy: directory }, context);
+		const kept = await store.makeGroup({ name: "kept", managedBy: { kind: "people" } }, context);
 		await store.addToGroup({ group: guests, person: kim, source: BY }, context);
-		await store.addToGroup({ group: kept, person: kim, source: share }, context);
+		await store.addToGroup({ group: kept, person: kim, source: directory }, context);
 		await store.addToGroup({ group: kept, person: kim, source: BY }, context);
-		await store.putParty({ workspace: pi, party: { kind: "group", group: guests }, source: BY }, context);
-		// A person wrote a grant for the share's group: it goes with the group.
-		await store.setTicks(
-			{
-				source: BY,
-				ticks: [{ workspace: pi, thing, party: { kind: "group", group: guests }, tick: "read", gives: true }],
-			},
+		const party = { kind: "group", group: guests } as const;
+		// Another source wrote the group's rows: they go with the group.
+		await store.setRole({ workspace: pi, party, role: "editor", source: BY, by: BY }, context);
+		await store.setRole({ workspace: pi, thing, party, role: "viewer", source: BY, by: BY }, context);
+		// The directory's own row for Kim goes with it.
+		await store.setRole(
+			{ workspace: pi, party: { kind: "person", person: kim }, role: "viewer", source: directory, by: directory },
 			context,
 		);
-		await store.deleteEverythingFrom({ source: share }, context);
+		await store.deleteEverythingFrom({ source: directory }, context);
 		assert.deepEqual(
 			w.rows("groups").map(({ group }) => group),
 			[kept],
@@ -64,13 +66,8 @@ describe("the cleanup of a source", () => {
 			]),
 			[[kept, BY]],
 		);
-		assert.deepEqual(
-			(await store.workspaceMembers.here.page({ workspace: pi }, 10, context)).items.filter(
-				({ party }) => party.kind === "group",
-			),
-			[],
-		);
-		assert.ok(!w.rows("ticks").some((row) => String(row.party).includes(guests)));
+		assert.ok(!w.rows("roles").some((row) => String(row.partyKey) === `group/${guests}`));
+		assert.ok(!w.rows("roles").some((row) => String(row.partyKey) === `person/${kim}`));
 	});
 
 	it("takes the persons it made of whom nothing else is left, and ends their sign-ins after the commit", async () => {
@@ -78,9 +75,15 @@ describe("the cleanup of a source", () => {
 			await store.createPerson({ name: "Guest", madeBy: share }, context),
 			await store.createPerson({ name: "Kept", madeBy: share }, context),
 		];
-		await store.putParty({ workspace: pi, party: { kind: "person", person: gone }, source: share }, context);
+		await store.setRole(
+			{ workspace: pi, party: { kind: "person", person: gone }, role: "editor", source: share, by: share },
+			context,
+		);
 		// Something of another source still holds the second one.
-		await store.putParty({ workspace: pi, party: { kind: "person", person: held }, source: BY }, context);
+		await store.setRole(
+			{ workspace: pi, party: { kind: "person", person: held }, role: "editor", source: BY, by: BY },
+			context,
+		);
 		await store.deleteEverythingFrom({ source: share }, context);
 		const persons = w.rows("persons").map(({ person }) => person);
 		assert.ok(!persons.includes(gone) && persons.includes(held));
@@ -97,19 +100,22 @@ describe("the cleanup of a source", () => {
 
 	it("takes a share's guest who only made things and wrote about themselves (a membership too); the thing they made stays (Mario)", async () => {
 		const guest = await store.createPerson({ name: "Guest", madeBy: share }, context);
-		await store.putParty({ workspace: pi, party: { kind: "person", person: guest }, source: share }, context);
-		// The guest made a notebook: they are its maker, with every tick of it as rows of their own.
+		await store.setRole(
+			{ workspace: pi, party: { kind: "person", person: guest }, role: "editor", source: share, by: share },
+			context,
+		);
+		// The guest made a notebook: they are its maker, with the maker's Admin row on it (the system's: it keeps no one).
 		const made = await store.make(
 			{ kind: Board.name, name: "note", workspace: pi, input: {}, by: { kind: "person", person: guest } },
 			context,
 		);
-		assert.ok(w.rows("ticks").some((row) => String(row.partyKey) === `person/${guest}`));
+		assert.ok(w.rows("roles").some((row) => String(row.partyKey) === `person/${guest}` && row.at === made));
 		// And a member of a group as themselves (server code may record one so): no one else gave it.
-		const own = await store.makeGroup({ name: "own", managedBy: { kind: "people" }, outside: false }, context);
+		const own = await store.makeGroup({ name: "own", managedBy: { kind: "people" } }, context);
 		await store.addToGroup({ group: own, person: guest, source: { kind: "person", person: guest } }, context);
 		await store.deleteEverythingFrom({ source: share }, context);
 		assert.ok(!w.rows("persons").some(({ person }) => person === guest));
-		assert.ok(!w.rows("ticks").some((row) => String(row.partyKey) === `person/${guest}`));
+		assert.ok(!w.rows("roles").some((row) => String(row.partyKey) === `person/${guest}`));
 		assert.ok(!w.rows("group-members").some(({ person }) => person === guest));
 		assert.ok(w.rows("things").some(({ thing }) => thing === made));
 		await eventually(
@@ -118,28 +124,26 @@ describe("the cleanup of a source", () => {
 		);
 	});
 
-	it("keeps a person someone else gave something: put in, a member of another group, or a tick", async () => {
+	it("keeps a person someone else gave something: a role at a place, a member of another group, a role on a thing", async () => {
 		const team = await store.makeWorkspace(
 			{ kind: ids.kind("p4.things.plain"), workspace: pi, name: "Team", input: {}, by: BY },
 			context,
 		);
 		const thing = await store.make({ kind: Board.name, name: "x", workspace: pi, input: {}, by: BY }, context);
-		const kept = await store.makeGroup({ name: "kept", managedBy: { kind: "people" }, outside: false }, context);
+		const kept = await store.makeGroup({ name: "kept", managedBy: { kind: "people" } }, context);
 		const [putIn, member, ticked] = [
 			await store.createPerson({ name: "Put in", madeBy: share }, context),
 			await store.createPerson({ name: "Member", madeBy: share }, context),
 			await store.createPerson({ name: "Ticked", madeBy: share }, context),
 		];
-		await store.putParty(
-			{ workspace: team, party: { kind: "person", person: putIn }, source: { kind: "manual" } },
+		const manual = { kind: "manual" } as const;
+		await store.setRole(
+			{ workspace: team, party: { kind: "person", person: putIn }, role: "editor", source: manual, by: manual },
 			context,
 		);
-		await store.addToGroup({ group: kept, person: member, source: { kind: "manual" } }, context);
-		await store.setTicks(
-			{
-				source: BY,
-				ticks: [{ workspace: pi, thing, party: { kind: "person", person: ticked }, tick: "read", gives: true }],
-			},
+		await store.addToGroup({ group: kept, person: member, source: manual }, context);
+		await store.setRole(
+			{ workspace: pi, thing, party: { kind: "person", person: ticked }, role: "viewer", source: BY, by: BY },
 			context,
 		);
 		await store.deleteEverythingFrom({ source: share }, context);

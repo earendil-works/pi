@@ -23,6 +23,7 @@ import { eventually, within } from "../../../test/until.ts";
 import { callerOfKey } from "../callers.ts";
 import { Answer, abortWhen, abortWhenLost, givesTo, ThingsStore } from "../contract.server.ts";
 import { callerKeyOf, type Party, type Source } from "../contract.ts";
+import type { Role } from "../rungs.ts";
 import { NO_PARENT } from "../tables.ts";
 import { Board } from "./kinds.ts";
 import { type World, world } from "./world.ts";
@@ -60,23 +61,27 @@ afterEach(() => w.close(context));
 async function person(name: string): Promise<{ principal: P4Principal; party: Party; key: CallerKey }> {
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	const party: Party = { kind: "person", person: id };
-	await store.putParty({ workspace: pi, party, source: BY }, context);
+	await store.setRole({ workspace: pi, party, role: "editor", source: BY, by: BY }, context);
 	return { principal: { kind: "person", person: id, name }, party, key: callerKeyOf({ kind: "person", person: id }) };
 }
 
-/** Gives (or, with `gives: false`, withholds) `ticks` on `thing` in Pi to `party`. */
-const grant = (thing: ThingId, party: Party, ticks: string[], gives = true) =>
-	store.setTicks({ source: BY, ticks: ticks.map((tick) => ({ workspace: pi, thing, party, tick, gives })) }, context);
+/** Sets `party`'s row on `thing` in Pi to `role`. */
+const grant = (thing: ThingId, party: Party, role: Role) =>
+	store.setRole({ workspace: pi, thing, party, role, source: BY, by: BY }, context);
 
 describe("givesTo", () => {
 	it("is what the workspace gives a caller, live; the server gets nothing (no party)", async () => {
 		const ada = await person("Ada");
 		const thing = await store.make({ kind: Board.name, name: "Plan", workspace: pi, input: {}, by: BY }, context);
 		const given = await w.host.get(Given, { workspace: pi, callerKey: ada.key }, context);
-		assert.deepEqual(given.answers.value[thing]?.ticks, ["read"]);
-		await grant(thing, ada.party, ["draw"]);
-		await until(given.answers, (answers) => answers[thing]?.ticks.includes("draw") === true, within("Draw", context));
-		await grant(thing, ada.party, ["read", "draw"], false);
+		assert.deepEqual(given.answers.value[thing]?.ticks, ["draw", "look", "read", "write"]);
+		await grant(thing, ada.party, "admin");
+		await until(
+			given.answers,
+			(answers) => answers[thing]?.ticks.includes("moderate") === true,
+			within("Admin", context),
+		);
+		await grant(thing, ada.party, "none");
 		await until(given.answers, (answers) => answers[thing] === undefined, within("withheld", context));
 		given.release();
 		const server = await w.host.get(Given, { workspace: pi, callerKey: callerKeyOf({ kind: "server" }) }, context);
@@ -89,7 +94,7 @@ describe("abortWhen and abortWhenLost", () => {
 	it("abortWhenLost aborts once the reference loses the member a stream needs", async () => {
 		const ada = await person("Ada");
 		const thing = await store.make({ kind: Board.name, name: "Plan", workspace: pi, input: {}, by: BY }, context);
-		await grant(thing, ada.party, ["draw"]);
+		await grant(thing, ada.party, "editor");
 		await w.host.root(
 			async (ctx) => {
 				const ref = await ctx.get(Board.contract, { workspace: pi, thing });
@@ -97,7 +102,7 @@ describe("abortWhen and abortWhenLost", () => {
 				abortWhenLost(ref, "doDraw", controller, context);
 				await new Promise((resolve) => setTimeout(resolve, 20));
 				assert.equal(controller.signal.aborted, false, "Draw is still given");
-				await grant(thing, ada.party, ["draw"], false);
+				await grant(thing, ada.party, "participant");
 				await eventually(
 					() => controller.signal.aborted,
 					(aborted) => aborted,

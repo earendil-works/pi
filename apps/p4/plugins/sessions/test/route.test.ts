@@ -44,14 +44,17 @@ const asServer = <T>(fn: (store: Reference<typeof ThingsStore>) => Promise<T>) =
 async function person(name: string, workspace: WorkspaceId): Promise<Extract<P4Principal, { kind: "person" }>> {
 	const id = await asServer(async (store) => {
 		const made = await store.createPerson({ name, madeBy: BY }, context);
-		await store.putParty({ workspace, party: { kind: "person", person: made }, source: BY }, context);
+		await store.setRole(
+			{ workspace, party: { kind: "person", person: made }, role: "editor", source: BY, by: BY },
+			context,
+		);
 		return made;
 	});
 	return { kind: "person", person: id, name };
 }
 
 /**
- * A topology with a private session (its agent thing without Everyone's Read and Send) in Pi: the session, its agent
+ * A topology with a private session (unshared: rows from above stop there) in Pi: the session, its agent
  * thing, Pi.
  */
 async function privateSession() {
@@ -75,27 +78,22 @@ async function privateSession() {
 	return { pi, session, agent };
 }
 
-/** Gives (or withholds) tick `tick` on the agent thing `agent` in `session` to `principal`. */
-const tick = (
+/** Sets `principal`'s row on the agent thing `agent` in `session` to `role`. */
+const rowOn = (
 	session: SessionId,
 	agent: AgentThingId,
 	principal: Extract<P4Principal, { kind: "person" }>,
-	name: string,
-	gives: boolean,
+	role: "none" | "participant",
 ) =>
 	asServer((store) =>
-		store.setTicks(
+		store.setRole(
 			{
+				workspace: session,
+				thing: agent,
+				party: { kind: "person", person: principal.person },
+				role,
 				source: BY,
-				ticks: [
-					{
-						workspace: session,
-						thing: agent,
-						party: { kind: "person", person: principal.person },
-						tick: name,
-						gives,
-					},
-				],
+				by: BY,
 			},
 			context,
 		),
@@ -107,13 +105,15 @@ async function refused(promise: Promise<unknown>, code: string): Promise<void> {
 }
 
 describe("the route on the sessions plugin's SessionAccess", () => {
-	it("starts no worker for a visitor without a tick on the agent thing; Send alone reaches it", async () => {
+	it("starts no worker for a visitor without a tick on the agent thing; a Participant row on it reaches it", async () => {
 		const { session, agent } = await privateSession();
+		// Present in the session, his own None row on its agent thing.
 		const bob = await person("Bob", session);
+		await rowOn(session, agent, bob, "none");
 		await refused((await t!.client(bob)).get(Probe, { session }, context, { readyTimeout: 1000 }), "forbidden");
 		assert.equal(t!.workers.has(session), false, "no worker started for a visitor");
 		const ann = await person("Ann", session);
-		await tick(session, agent, ann, "send", true);
+		await rowOn(session, agent, ann, "participant");
 		const probe = await (await t!.client(ann)).get(Probe, { session }, context);
 		assert.equal(probe.state.value.kind, "live");
 		assert.equal(t!.workers.has(session), true);
@@ -135,9 +135,8 @@ describe("the route on the sessions plugin's SessionAccess", () => {
 	});
 
 	it("cuts the session's readers off once it is archived, and starts no worker for them again", async () => {
-		const { pi, session, agent } = await privateSession();
+		const { pi, session } = await privateSession();
 		const ann = await person("Ann", session);
-		await tick(session, agent, ann, "send", true);
 		const probe = await (await t!.client(ann)).get(Probe, { session }, context);
 		assert.equal(probe.state.value.kind, "live");
 		await asServer((store) => store.setArchived({ parent: pi, workspace: session, archived: true }, context));

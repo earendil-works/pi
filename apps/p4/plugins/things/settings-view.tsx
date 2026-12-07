@@ -1,11 +1,11 @@
 // `Settings` (target §18): the generic Settings view of a workspace or a thing, its sections stacked and each
 // collapsible (all open on a wide viewport, the first on a phone's; a collapsed section renders nothing, so it holds no
 // list). A workspace: General (its name with Rename and Opens with where its parent gives them, Archive where the
-// parent gives Link: archived, it is unreadable until restored from its parent's archive), What is here, Who is here,
-// Who may. A thing as seen from the workspace it is linked in or comes down to: its name; linked there, Rename, Opens
-// with and, unless fixed, Remove or Delete by `onlyHere` (with `expect`), a fixed one a line saying why it has none
-// (worded by its workspace kind); from above, its Hide switch and where it comes from; then its kind's Settings part,
-// then Who may. A bare row shows Who may only (a Manage ticks holder's).
+// parent gives Move: archived, it is unreadable until restored from its parent's archive), What is here, Who is here,
+// Who may. A thing as seen from the workspace it lives in or comes down to: its name; living there, Rename, Opens with
+// and, unless fixed, Delete (removing is deleting), a fixed one a line saying why it has none (worded by its workspace
+// kind); from above, its Hide switch and where it comes from; then its kind's Settings part, then Who may. A row the
+// reader isn't let in on (they manage it here: Move, Hide or Share) shows exactly those: Delete, the Hide switch, Who may.
 
 import {
 	Button,
@@ -55,7 +55,6 @@ import { useDialog } from "./dialog.ts";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { RenameField } from "./rename-field.tsx";
-import { messageOf } from "./texts.ts";
 import { WorkspacePages } from "./thing-page.ts";
 
 /** The Settings view of `target`. */
@@ -88,7 +87,7 @@ function WorkspaceSettings({ workspace, narrow }: { readonly workspace: Workspac
 					name={info.name}
 					parent={parent}
 					target={{ kind: "workspace", workspace }}
-					view={info.view}
+					view={info.opensWith?.kind === "view" ? info.opensWith.view : null}
 				/>
 				{parent === undefined ? null : <ArchiveButton parent={parent} workspace={workspace} />}
 			</Section>
@@ -129,29 +128,27 @@ function ThingSettings({
 			<ShareAndTicks thing={thing} workspace={workspace} />
 		</Section>
 	);
-	// A bare row: Who may only (the management listing's rule).
-	if (!row.letIn) return whoMay;
+	// A row the reader isn't let in on: only what they manage (no Rename, Opens with or the kind's part).
 	return (
 		<>
 			<Section first marker="general" narrow={narrow} title={t("general")}>
 				{row.from === null ? (
 					<>
-						<General
-							kind={row.kind}
-							name={row.name}
-							parent={workspace}
-							target={{ kind: "thing", workspace, thing }}
-							view={row.view}
-						/>
+						{row.letIn ? (
+							<General
+								kind={row.kind}
+								name={row.name}
+								parent={workspace}
+								target={{ kind: "thing", workspace, thing }}
+								view={row.view}
+							/>
+						) : (
+							<Heading level={4}>{names.thing(row.kind, row.name)}</Heading>
+						)}
 						{row.fixed ? (
 							<FixedLine workspace={workspace} />
 						) : (
-							<Unlink
-								name={names.thing(row.kind, row.name)}
-								onlyHere={row.onlyHere}
-								thing={thing}
-								workspace={workspace}
-							/>
+							<Remove name={names.thing(row.kind, row.name)} thing={thing} workspace={workspace} />
 						)}
 					</>
 				) : (
@@ -176,7 +173,7 @@ function ThingSettings({
 						<ActionError text={action.error} />
 					</Stack>
 				)}
-				<ThingPart part="Settings" thing={thing} workspace={workspace} />
+				{row.letIn ? <ThingPart part="Settings" thing={thing} workspace={workspace} /> : null}
 			</Section>
 			{whoMay}
 		</>
@@ -252,20 +249,21 @@ type GeneralProps = {
 };
 
 /**
- * The name and, where `parent`'s reference gives them (Rename), Rename and Opens with: a workspace's on its parent, a
- * thing's on the workspace it is linked in. No parent (a root, a parent the reader isn't present in): the name only.
+ * The name and, where the holder's reference gives them (Rename), Rename and Opens with: a workspace's on itself
+ * (Rename there renames it), a thing's on the workspace it lives in.
  */
 function General({ parent, ...props }: GeneralProps & { readonly parent: WorkspaceId | undefined }) {
-	return parent === undefined ? (
+	const holder = props.target.kind === "workspace" ? props.target.workspace : parent;
+	return holder === undefined ? (
 		<GeneralView {...props} parentHeld rename={undefined} />
 	) : (
-		<GeneralOf parent={parent} {...props} />
+		<GeneralOf holder={holder} {...props} />
 	);
 }
 
-/** General, with `parent` held for its Rename. */
-function GeneralOf({ parent, ...props }: GeneralProps & { readonly parent: WorkspaceId }) {
-	const held = useWorkspace(parent);
+/** General, with `holder` held for its Rename. */
+function GeneralOf({ holder, ...props }: GeneralProps & { readonly holder: WorkspaceId }) {
+	const held = useWorkspace(holder);
 	return (
 		<GeneralView
 			{...props}
@@ -294,16 +292,16 @@ function GeneralView({
 }) {
 	const { t } = useMessages(page);
 	const names = useNames();
-	// Rename and Opens with on the parent: a workspace's own methods for the workspace, a thing's for the thing.
+	// Rename and Opens with: a workspace's own (`setName`, `setOpensWith`), a thing's on the workspace it lives in.
 	type Renamer = NonNullable<typeof rename>;
 	const renamed = (by: Renamer, next: string, ctx: Context) =>
 		target.kind === "workspace"
-			? by.renameWorkspace({ workspace: target.workspace, name: next }, ctx)
+			? by.setName({ name: next }, ctx)
 			: by.renameThing({ thing: target.thing, name: next }, ctx);
 	const opensWith = (by: Renamer, next: ViewId, ctx: Context) =>
 		target.kind === "workspace"
-			? by.setWorkspaceView({ workspace: target.workspace, view: next }, ctx)
-			: by.setView({ thing: target.thing, view: next }, ctx);
+			? by.setOpensWith({ opensWith: next === "" ? null : { kind: "view", view: next } }, ctx)
+			: by.setView({ thing: target.thing, view: next === "" ? null : next }, ctx);
 	const choices = (useViewChoices(target, "page") ?? []).flatMap((choice) => (choice.kind === "view" ? [choice] : []));
 	const text = useMessageText();
 	const action = useAction();
@@ -358,21 +356,21 @@ function GeneralView({
 }
 
 /**
- * Archive a workspace right below `parent`, where `parent`'s reference gives Link: it leaves this page's reach (the
+ * Archive a workspace right below `parent`, where `parent`'s reference gives Move: it leaves this page's reach (the
  * page shows it not available), restored from the parent's archive.
  */
 function ArchiveButton({ workspace, parent }: { readonly workspace: WorkspaceId; readonly parent: WorkspaceId }) {
 	const { t } = useMessages(page);
 	const held = useWorkspace(parent);
-	const link = held.kind === "ready" ? withTicks(held.ref, "link") : undefined;
+	const move = held.kind === "ready" ? withTicks(held.ref, "move") : undefined;
 	const action = useAction();
-	if (link === undefined) return null;
+	if (move === undefined) return null;
 	return (
 		<Stack gap="xSmall">
 			<Button
 				data-things-archive="archive"
 				hierarchy="secondary"
-				onClick={() => action.run((ctx) => link.archiveWorkspace({ workspace, archived: true }, ctx))}
+				onClick={() => action.run((ctx) => move.archiveWorkspace({ workspace, archived: true }, ctx))}
 			>
 				{t("archive")}
 			</Button>
@@ -382,65 +380,51 @@ function ArchiveButton({ workspace, parent }: { readonly workspace: WorkspaceId;
 }
 
 /**
- * Remove from here or Delete (by `onlyHere`), behind a confirm that sends what the person confirmed (`expect`); a
- * Remove refused as the last link (`last_link`) asks again with Delete. Done, it opens the workspace's Settings
- * (pushed, so Back returns to the removed thing's address): the navigation leaves the confirm's sheet first.
+ * Delete (a thing living here: removing is deleting, target §8), behind a confirm, where the reference gives Move.
+ * Done, it opens the workspace's Settings (pushed, so Back returns to the removed thing's address): the navigation
+ * leaves the confirm's sheet first.
  */
-function Unlink({
+function Remove({
 	workspace,
 	thing,
 	name,
-	onlyHere,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly thing: ThingId;
 	readonly name: string;
-	readonly onlyHere: boolean;
 }) {
 	const { t } = useMessages(page);
 	const held = useWorkspace(workspace);
-	const link = held.kind === "ready" ? withTicks(held.ref, "link") : undefined;
-	const [asking, setAsking] = useState<"remove" | "delete" | undefined>(undefined);
-	if (link === undefined) return null;
-	const expect = onlyHere ? "delete" : "remove";
+	const move = held.kind === "ready" ? withTicks(held.ref, "move") : undefined;
+	const [asking, setAsking] = useState(false);
+	if (move === undefined) return null;
 	return (
 		<>
-			<Button
-				data-things-unlink={expect}
-				hierarchy="secondary"
-				onClick={() => setAsking(expect)}
-				semantic="negative"
-			>
-				{expect === "delete" ? t("delete") : t("remove")}
+			<Button data-things-delete="" hierarchy="secondary" onClick={() => setAsking(true)} semantic="negative">
+				{t("delete")}
 			</Button>
-			{asking === undefined ? null : (
+			{asking ? (
 				<Confirm
-					expect={asking}
 					name={name}
-					onClose={() => setAsking(undefined)}
-					onConfirm={(ctx) => link.unlinkThing({ thing, expect: asking }, ctx)}
-					onLastLink={() => setAsking("delete")}
+					onClose={() => setAsking(false)}
+					onConfirm={(ctx) => move.removeThing({ thing }, ctx)}
 					workspace={workspace}
 				/>
-			)}
+			) : null}
 		</>
 	);
 }
 
-/** The Remove or Delete confirm, in a sheet. */
+/** The Delete confirm, in a sheet. */
 function Confirm({
 	workspace,
 	name,
-	expect,
 	onConfirm,
-	onLastLink,
 	onClose,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly name: string;
-	readonly expect: "remove" | "delete";
 	readonly onConfirm: (ctx: Context) => Promise<unknown>;
-	readonly onLastLink: () => void;
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(page);
@@ -449,9 +433,9 @@ function Confirm({
 	const action = useAction();
 	if (!open) return null;
 	return (
-		<SheetFrame onClose={sheet.close} title={expect === "delete" ? t("delete") : t("remove")}>
-			<Stack data-things-confirm={expect} gap="medium">
-				<Text>{expect === "delete" ? t("confirmDelete", name) : t("confirmRemove", name)}</Text>
+		<SheetFrame onClose={sheet.close} title={t("delete")}>
+			<Stack data-things-confirm="delete" gap="medium">
+				<Text>{t("confirmDelete", name)}</Text>
 				<ActionError text={action.error} />
 				<Stack direction="row" gap="small">
 					<Button
@@ -459,22 +443,13 @@ function Confirm({
 						disabled={action.pending}
 						onClick={() =>
 							action.run(async (ctx) => {
-								try {
-									await onConfirm(ctx);
-								} catch (failure) {
-									// What was the second link is the last one now: ask again, with Delete.
-									if (expect === "remove" && isLastLink(failure)) {
-										onLastLink();
-										return;
-									}
-									throw failure;
-								}
+								await onConfirm(ctx);
 								host.openTarget({ kind: "workspace", workspace }, SETTINGS);
 							})
 						}
 						semantic="negative"
 					>
-						{expect === "delete" ? t("delete") : t("remove")}
+						{t("delete")}
 					</Button>
 					<Button hierarchy="secondary" onClick={sheet.close}>
 						{t("cancel")}
@@ -483,11 +458,6 @@ function Confirm({
 			</Stack>
 		</SheetFrame>
 	);
-}
-
-/** Whether `failure` is the store's refusal of a Remove on what became the last link (its message's key). */
-function isLastLink(failure: unknown): boolean {
-	return messageOf(failure)?.key === "lastLink";
 }
 
 /** The Settings face, as a view host takes it. */

@@ -7,7 +7,6 @@ import {
 	arr,
 	bool,
 	KindName,
-	lit,
 	map,
 	nul,
 	num,
@@ -32,12 +31,6 @@ import type { WorkspaceKindInfo } from "./workspace.ts";
 /** A message as data (Chord's `MessageSchema`, which `/v1` does not export). */
 export const MessageValue = obj({ namespace: str(), key: str(), params: arr(union([str(), num(), bool(), nul()])) });
 
-/** Default ticks as data: per party, the tick names (see `DefaultTicks`). */
-const DefaultTicksValue = obj({ everyone: opt(arr(str())), agents: opt(arr(str())), guests: opt(arr(str())) });
-
-/** Who makes things of a kind (see `Makers`). */
-const MakersValue = union([lit("anyone"), lit("people"), lit("plugin")]);
-
 /** Who may make one, as data (see `Make`; `null`: only its plugin). */
 const MakeValue = union([obj({ atLeast: PartyRungs, for: TickFor }), nul()]);
 
@@ -47,7 +40,7 @@ const IdentityValue = obj({ name: KindName, version: num(), fingerprint: str() }
 /** A version the server binds as data (see `BindingIdentity`). */
 const BindingValue = obj({ version: num(), fingerprint: str(), implements: opt(IdentityValue) });
 
-/** A kind's data as workers and pages read it: what the Who may table, the add dialog and harness parts need. */
+/** A kind's data as workers and pages read it: what Share's preview, "+ New" and harness parts need. */
 export const KindView = obj({
 	name: KindName,
 	/** The plugin that declared it (its name's part before the short name, `pluginOfName`). */
@@ -56,8 +49,6 @@ export const KindView = obj({
 	version: num(),
 	/** Each tick with its label, whom it is for, its reach (the lowest rung, the plugin roles) and what it gives. */
 	ticks: arr(obj({ name: str(), label: MessageValue, for: TickFor, atLeast: Reach, gives: arr(str()) })),
-	defaultTicks: DefaultTicksValue,
-	makers: MakersValue,
 	make: MakeValue,
 	override: bool(),
 	/**
@@ -79,11 +70,7 @@ export const WorkspaceKindView = obj({
 	plugin: PluginName,
 	leaf: bool(),
 	agent: bool(),
-	makers: MakersValue,
 	make: MakeValue,
-	madeIn: opt(arr(KindName)),
-	defaultTicks: DefaultTicksValue,
-	showsPeople: bool(),
 	showsThings: bool(),
 });
 
@@ -113,8 +100,8 @@ export const ThingKindsView = thingsPlugin.remote("kinds", {
  * registry change.
  */
 export function kindView(info: RegisteredKind, owners: OwnerHistories): KindView {
-	const { name, contract, defaultTicks, makers, make, override } = info;
-	// The registered kind's own lists (labels' params, gives, default ticks) handed on, not copied: values handed to
+	const { name, contract, make, override } = info;
+	// The registered kind's own lists (labels' params, gives) handed on, not copied: values handed to
 	// Chord are never changed (its rule); the schema's static type is mutable only because its builders write it.
 	return {
 		name,
@@ -130,8 +117,6 @@ export function kindView(info: RegisteredKind, owners: OwnerHistories): KindView
 			atLeast: info.atLeast[tick.name]!,
 			gives: tick.gives,
 		})),
-		defaultTicks,
-		makers,
 		make: make ?? null,
 		override,
 		implements: implementedName(info.interface, owners),
@@ -146,17 +131,12 @@ export function kindView(info: RegisteredKind, owners: OwnerHistories): KindView
 
 /** Workspace kind `info` as workers and pages read it: plain data. */
 export function workspaceKindView(info: WorkspaceKindInfo): WorkspaceKindView {
-	// The declared default ticks handed on, not copied (see `kindView`).
 	return {
 		name: info.name,
 		plugin: pluginOfName(info.name),
 		leaf: info.leaf,
 		agent: info.agent === true,
-		makers: info.makers,
 		make: info.make ?? null,
-		...(info.madeIn === undefined ? {} : { madeIn: info.madeIn }),
-		defaultTicks: info.defaultTicks ?? {},
-		showsPeople: info.showsPeople ?? true,
 		showsThings: info.showsThings ?? true,
-	} as WorkspaceKindView;
+	};
 }

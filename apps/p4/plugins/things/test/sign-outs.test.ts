@@ -32,7 +32,10 @@ afterEach(() => w.close(context));
 /** A person `share` made and put into Pi, then removed with everything `share` wrote: their id. */
 async function removedGuest() {
 	const guest = await store.createPerson({ name: "Guest", madeBy: share }, context);
-	await store.putParty({ workspace: pi, party: { kind: "person", person: guest }, source: share }, context);
+	await store.setRole(
+		{ workspace: pi, party: { kind: "person", person: guest }, role: "editor", source: share, by: share },
+		context,
+	);
 	await store.deleteEverythingFrom({ source: share }, context);
 	return guest;
 }

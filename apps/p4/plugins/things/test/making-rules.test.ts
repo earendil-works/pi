@@ -1,0 +1,207 @@
+// What may be made where (the making spec's section 2 table, ERNDL-1503 step 2's rows; design B1, B2): `makes` offers
+// a kind when the caller's rung there reaches its `make.atLeast` for their party kind and `make.for` covers them; a
+// session's agents only kinds giving agents a tick; never a kind without `make` (only its plugin makes it), a workspace
+// kind in a leaf, an `override` kind with one living here; a make `makes` doesn't offer is refused before anything is
+// written, `forbidden`, its message naming why; a fixed thing stays (`fixedStays`). Each row: kind, caller and rung,
+// in `makes`, and what a make (or a removal) answers. Rows 12, 13, 16, 17, 25 and 26 are step 4's; a kind installed
+// later (row 14) is `workspace-object.test.ts`'s ("follows a workspace kind registered and removed"); hiding (rows
+// 20-24) is `roles-world.test.ts`'s and `workspace-object.test.ts`'s.
+
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	type KindName,
+	type P4Principal,
+	type PluginFacet,
+	plugin,
+	type Reference,
+	until,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
+import { thingServer } from "@earendil-works/p4/v1/server";
+import { ids } from "@earendil-works/p4/v1/testing";
+import { within } from "../../../test/until.ts";
+import { ThingsStore, WorkspaceKinds } from "../contract.server.ts";
+import { type Party, partyKey, type Source, sessionOf } from "../contract.ts";
+import { mayMake } from "../makes.ts";
+import type { Role } from "../rungs.ts";
+import { NO_PARENT } from "../tables.ts";
+import { Workspace } from "../workspace.ts";
+import { Board, Defaults, FIXED_FACET, Login, TestArea, TestCrew, TestSession, Tools } from "./kinds.ts";
+import { type World, worldWithEngine } from "./world.ts";
+
+const testNames = plugin("test");
+const label = (key: string) => ({ namespace: "test", key, params: [] });
+
+/** A thread: made by a Participant (people and agents). */
+const Thread = testNames.thing("thread", {
+	version: 1,
+	make: { atLeast: "participant" },
+	ticks: { read: { label: label("read"), atLeast: "viewer" } },
+});
+
+/** A poster: made by an Editor, people's ticks only (agents get none, so they don't make it). */
+const Poster = testNames.thing("poster", {
+	version: 1,
+	make: { atLeast: "editor" },
+	ticks: { read: { label: label("read"), for: "people", atLeast: "viewer" } },
+});
+
+/** The making table's own kinds' plugin. */
+const MAKING: PluginFacet<P4Principal> = {
+	name: "test-making",
+	facet: defineFacet((host) => {
+		thingServer(host, Thread, { implement: () => ({}) });
+		thingServer(host, Poster, { implement: () => ({}) });
+	}),
+};
+
+const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
+
+let w: World;
+let store: Reference<typeof ThingsStore>;
+let pi: WorkspaceId;
+/** Pi › P (an area) › S (a session, its agents Editor there), and Kim. */
+let p: WorkspaceId;
+let s: WorkspaceId;
+let kim: { readonly principal: P4Principal; readonly party: Party };
+
+beforeEach(async () => {
+	({ w } = await worldWithEngine(context, [MAKING, FIXED_FACET]));
+	store = await w.host.get(ThingsStore, {}, context);
+	await until(await w.host.registry(WorkspaceKinds, context), (kinds) => kinds.has(TestCrew.name), context);
+	pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
+	p = await store.makeWorkspace({ kind: TestArea.name, workspace: pi, name: "P", input: {}, by: BY }, context);
+	s = await store.makeWorkspace({ kind: TestSession.name, workspace: p, name: "S", input: {}, by: BY }, context);
+	const person = await store.createPerson({ name: "Kim", madeBy: BY }, context);
+	kim = { principal: { kind: "person", person, name: "Kim" }, party: { kind: "person", person } };
+});
+
+afterEach(() => w.close(context));
+
+const AGENTS = (): P4Principal => ({ kind: "worker", session: sessionOf(s) });
+
+const role = (workspace: WorkspaceId, party: Party, given: Role) =>
+	store.setRole({ workspace, party, role: given, source: BY, by: BY }, context);
+
+/** What `principal` may make at `workspace`, and the refusal (code and message key, or "made") of making `kind` there. */
+function attempt(
+	principal: P4Principal,
+	workspace: WorkspaceId,
+	kind: KindName,
+	thing = true,
+): Promise<{ readonly offered: boolean; readonly made: string }> {
+	return w.host.root(
+		async (ctx: Ctx<P4Principal>) => {
+			const ref = await ctx.get(Workspace, { workspace }, { readyTimeout: 500 });
+			await until(ref.makes!, (makes) => makes !== undefined, within("makes", ctx));
+			const offered = mayMake(ref.makes!.value, { name: kind });
+			const making = ref.makeThing ?? ref.makeWorkspace;
+			if (making === undefined) return { offered, made: "no make method" };
+			const call = thing
+				? ref.makeThing?.({ kind, name: "x", input: {} }, ctx)
+				: ref.makeWorkspace?.({ kind, name: "x", input: {} }, ctx);
+			try {
+				await call;
+				return { offered, made: "made" };
+			} catch (error) {
+				const refusal = error as {
+					readonly code?: string;
+					readonly details?: { readonly message?: { readonly key?: string } };
+				};
+				return { offered, made: `${refusal.code} ${refusal.details?.message?.key}` };
+			}
+		},
+		context,
+		{ principal },
+	);
+}
+
+describe("the making table (step 2's rows)", () => {
+	it("1, 2: notes by an Editor (the maker Admin of it), not by a Participant (needs Editor)", async () => {
+		await role(p, kim.party, "editor");
+		assert.deepEqual(await attempt(kim.principal, p, Board.name), { offered: true, made: "made" });
+		const made = (await store.places.here.page({ workspace: p }, 10, context)).items[0]!.thing;
+		const rows = (await store.roles.at.page({ at: made }, 10, context)).items;
+		assert.deepEqual(
+			rows.map((row) => [partyKey(row.party), row.role, row.source]),
+			[[partyKey(kim.party), "admin", { kind: "system", as: "maker" }]],
+		);
+		await role(p, kim.party, "participant");
+		assert.deepEqual(await attempt(kim.principal, p, Board.name), {
+			offered: false,
+			made: "forbidden makeNeedsRung",
+		});
+	});
+
+	it("3: a thread by a Participant", async () => {
+		await role(p, kim.party, "participant");
+		assert.deepEqual(await attempt(kim.principal, p, Thread.name), { offered: true, made: "made" });
+	});
+
+	it("4, 5: a login by a person at Editor; never by the session's agents (people only)", async () => {
+		await role(p, kim.party, "editor");
+		assert.deepEqual(await attempt(kim.principal, p, Login.name), { offered: true, made: "made" });
+		assert.deepEqual(await attempt(AGENTS(), s, Login.name), { offered: false, made: "forbidden makePeopleOnly" });
+	});
+
+	it("6, 7, 8: Defaults (override) by an Editor where none lives; one here: no second; agents need Admin", async () => {
+		await role(p, kim.party, "editor");
+		await store.make({ kind: Defaults.name, workspace: pi, name: "Pi's", input: {}, by: BY }, context);
+		assert.deepEqual(await attempt(kim.principal, p, Defaults.name), { offered: true, made: "made" });
+		assert.deepEqual(await attempt(kim.principal, p, Defaults.name), {
+			offered: false,
+			made: "forbidden makeOneHere",
+		});
+		assert.deepEqual(await attempt(AGENTS(), s, Defaults.name), { offered: false, made: "forbidden makeNeedsRung" });
+		await role(s, { kind: "agent", session: sessionOf(s) }, "admin");
+		assert.deepEqual(await attempt(AGENTS(), s, Defaults.name), { offered: true, made: "made" });
+	});
+
+	it("9: a kind with no `make` never (only its plugin makes it), the owner neither", async () => {
+		const owner = await store.machineOwner({}, context);
+		assert.deepEqual(await attempt({ kind: "person", person: owner.person, name: owner.name }, pi, Tools.name), {
+			offered: false,
+			made: "forbidden mayNotMake",
+		});
+	});
+
+	it("10, 11: no workspace kind in a leaf (a session holds no workspaces); one where workspaces are", async () => {
+		await role(p, kim.party, "editor");
+		assert.deepEqual(await attempt(kim.principal, s, TestArea.name, false), {
+			offered: false,
+			made: "forbidden leafHoldsNoWorkspaces",
+		});
+		assert.deepEqual(await attempt(kim.principal, p, TestArea.name, false), { offered: true, made: "made" });
+	});
+
+	it("15: a kind giving agents no tick, never by agents, though their rung reaches its make", async () => {
+		assert.deepEqual(await attempt(AGENTS(), s, Poster.name), { offered: false, made: "forbidden makeAgentsNoUse" });
+		assert.deepEqual(await attempt(AGENTS(), s, Thread.name), { offered: true, made: "made" });
+	});
+
+	it("18: a fixed thing stays: removing or moving it is refused (`fixedStays`)", async () => {
+		const owner = await store.machineOwner({}, context);
+		const crew = await store.makeWorkspace(
+			{ kind: TestCrew.name, workspace: pi, name: "Crew", input: {}, by: BY },
+			context,
+		);
+		const [fixture] = (await store.places.here.page({ workspace: crew }, 1, context)).items;
+		const caller = { kind: "person", person: owner.person } as const;
+		for (const write of [
+			() => store.remove({ workspace: crew, thing: fixture!.thing, caller }, context),
+			() => store.move({ workspace: p, from: crew, thing: fixture!.thing, caller }, context),
+		]) {
+			await assert.rejects(
+				write(),
+				(error: { readonly details?: { readonly message?: { readonly key?: string } } }) => {
+					assert.equal(error.details?.message?.key, "fixedStays");
+					return true;
+				},
+			);
+		}
+	});
+});

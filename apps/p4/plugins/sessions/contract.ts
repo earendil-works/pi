@@ -21,7 +21,6 @@ import {
 	Location,
 	listOf,
 	lit,
-	MAKE_ANY,
 	type MachineId,
 	MentionPart,
 	ModelChoice,
@@ -159,7 +158,6 @@ export type StartLocation = Static<typeof StartLocation>;
  */
 export const AgentKind = sessionsPlugin.thing("agent", {
 	version: 1,
-	makers: "plugin",
 	/** The session's resolved start values, named in the session's `making`. */
 	input: obj({ model: ModelChoiceOrNull, location: StartLocation }),
 	state: {
@@ -196,7 +194,6 @@ export const AgentKind = sessionsPlugin.thing("agent", {
 			atLeast: editor,
 		},
 	},
-	defaultTicks: { everyone: ["read", "send"], agents: ["configure"], guests: ["read"] },
 });
 
 /** A session's agent thing's id (see `AgentKind`). */
@@ -248,7 +245,6 @@ export const ViewOrNull = union([ViewId, nul()]);
 export const SessionWorkspace = sessionsPlugin.workspace("session", {
 	leaf: true,
 	agent: true,
-	makers: "anyone",
 	make: { atLeast: editor },
 	input: obj({
 		shared: opt(bool()),
@@ -256,7 +252,6 @@ export const SessionWorkspace = sessionsPlugin.workspace("session", {
 		location: opt(LocationOrNull),
 		opensWith: opt(ViewOrNull),
 	}),
-	defaultTicks: { agents: [MAKE_ANY] },
 	summary: SessionSummary,
 });
 
@@ -286,7 +281,6 @@ const FIRST_DEFAULTS: SessionDefaults = { model: null, location: null, shared: t
  */
 export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
 	version: 1,
-	makers: "people",
 	make: { atLeast: { people: editor, agents: admin } },
 	override: true,
 	state: { defaults: SessionDefaults },
@@ -296,7 +290,6 @@ export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
 		// An editing tick gives the reading one (target §3).
 		edit: { label: messages.message("tickEdit"), gives: ["read", "set"], atLeast: { people: editor, agents: admin } },
 	},
-	defaultTicks: { everyone: ["read"], agents: ["read"] },
 	input: obj({ defaults: SessionDefaults }),
 	seed: { name: "Defaults", input: { defaults: FIRST_DEFAULTS } },
 });

@@ -132,7 +132,7 @@ export {
 	ThingSecrets,
 	Things,
 } from "../../../plugins/things/contract.server.ts";
-export { AGENTS_CALLER } from "../../../plugins/things/contract.ts";
+export { NEW_AGENTS } from "../../../plugins/things/contract.ts";
 export type {
 	ServerHooks,
 	WorkspaceHooks,

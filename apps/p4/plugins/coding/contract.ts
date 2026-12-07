@@ -7,11 +7,8 @@ import {
 	FolderPath,
 	type MachineId,
 	ModelChoiceOrNull,
-	makeTick,
-	NotesKind,
 	obj,
 	opt,
-	SessionWorkspace,
 	type Static,
 	str,
 } from "@earendil-works/p4/v1";
@@ -37,22 +34,12 @@ export type ProjectInput = Static<typeof ProjectInput>;
  */
 export const Project = codingPlugin.workspace("project", {
 	leaf: false,
-	makers: "people",
 	make: { atLeast: editor },
-	// Coding's name, from the maker: Coding below names Project in its default ticks, so Project can't name
-	// `Coding.name`.
-	madeIn: [codingPlugin.kindName("coding")],
 	input: ProjectInput,
-	defaultTicks: {
-		everyone: [makeTick(SessionWorkspace), makeTick(NotesKind), "link", "hide", "rename"],
-		agents: [makeTick(NotesKind)],
-	},
 });
 
 /** Coding: projects and sessions below it; everyone present may make a project or a session right here. */
 export const Coding = codingPlugin.workspace("coding", {
 	leaf: false,
-	makers: "people",
 	input: obj({}),
-	defaultTicks: { everyone: [makeTick(Project), makeTick(SessionWorkspace)] },
 });

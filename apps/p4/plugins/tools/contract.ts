@@ -15,7 +15,6 @@ import { toolsPlugin } from "./plugin.ts";
 /** The coding tools: four agents-only ticks, each giving Durable's tool of its name. */
 export const CodingToolsKind = toolsPlugin.thing("coding", {
 	version: 1,
-	makers: "plugin",
 	// Override here: people at Editor make one nearer, agents only at Admin (it changes what agents may do).
 	make: { atLeast: { people: editor, agents: admin } },
 	override: true,
@@ -25,7 +24,6 @@ export const CodingToolsKind = toolsPlugin.thing("coding", {
 		edit: { label: messages.message("tickEdit"), for: "agents", atLeast: viewer },
 		bash: { label: messages.message("tickBash"), for: "agents", atLeast: viewer },
 	},
-	defaultTicks: { agents: ["read", "write", "edit", "bash"] },
 });
 
 /** A coding tools thing's id. */

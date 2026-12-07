@@ -6,9 +6,9 @@ import { machinesProbePlugin } from "./plugin.ts";
 
 /** A box: a machine kind of the probe plugin. */
 export const ProbeBox = machinesProbePlugin.thing("box", {
+	make: { atLeast: "editor", for: "people" },
 	implements: MachineV1,
 	version: 1,
-	makers: "people",
 	ticks: {},
 	input: obj({}),
 });

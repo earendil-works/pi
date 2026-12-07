@@ -54,7 +54,6 @@ export function ContextList({ level, ws }: Pick<LevelThings, "level" | "ws">) {
 						{names.thing(row.kind, row.name)}
 					</SelectionControlAndLabel>
 					<FromLabel from={row.from} />
-					{row.letIn ? null : <Text>{t("notLetIn")}</Text>}
 				</Stack>
 			))}
 			{action.error === undefined ? null : <Text role="alert">{action.error}</Text>}

@@ -133,6 +133,9 @@ function recordingCode() {
 	};
 }
 
+/** Who writes the cases' rows. */
+const BY_MAKER = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
+
 describe("the models in use", () => {
 	it("fetches the settings' model once, adds it under the model provider's id, and is ready then", async () => {
 		await withSession(async ({ session, held, models }) => {
@@ -202,18 +205,15 @@ describe("the models in use", () => {
 			const ask = () =>
 				registry.completeSimple(model, { messages: [{ role: "user", content: "hello", timestamp: 0 }] });
 			assert.equal((await ask()).stopReason, "stop");
-			await s.things.setTicks(
+			// The agents' None row on it, where it lives: no Use.
+			await s.things.setRole(
 				{
-					source: { kind: "plugin", plugin: ids.plugin("test.maker") },
-					ticks: [
-						{
-							workspace: session,
-							thing: held.thing,
-							party: { kind: "agent", session },
-							tick: "use",
-							gives: false,
-						},
-					],
+					workspace: session,
+					thing: held.thing,
+					party: { kind: "agent", session },
+					role: "none",
+					source: BY_MAKER,
+					by: BY_MAKER,
 				},
 				context,
 			);

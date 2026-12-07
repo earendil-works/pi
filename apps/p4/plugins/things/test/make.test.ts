@@ -36,9 +36,10 @@ import { eventually, within } from "../../../test/until.ts";
 import { Gives, type KindHook, KindHooks, ThingsStore, WorkspaceKinds } from "../contract.server.ts";
 import { callerKeyOf, type Party, type Source } from "../contract.ts";
 import { type MakeStore, make as makeFrom } from "../make.ts";
-import { MAKE_ANY, makeTick } from "../makes.ts";
+import { catalogOf, mayMake } from "../makes.ts";
 import { PendingMakesRun } from "../pending-makes.ts";
 import { thingsPlugin } from "../plugin.ts";
+import type { Role } from "../rungs.ts";
 import { NO_PARENT } from "../tables.ts";
 import { thingServer, workspaceServer } from "../thing-server.ts";
 import { TreeWrites } from "../tree.ts";
@@ -73,7 +74,7 @@ const testNames = plugin("test");
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 /** A workspace kind another plugin installs (nothing else), and that plugin. */
-const Other = testNames.workspace("other", { leaf: true, makers: "plugin", input: obj({}) });
+const Other = testNames.workspace("other", { leaf: true, input: obj({}) });
 const OTHER_PLUGIN = ids.plugin("p4-test-other");
 
 /** The registries the probe plugin follows: the kinds' hooks and the server's workspace kinds. */
@@ -133,13 +134,13 @@ async function person(
 ): Promise<{ principal: P4Principal; party: Party; person: PersonId }> {
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	const party: Party = { kind: "person", person: id };
-	await store.putParty({ workspace, party, source: BY }, context);
+	await store.setRole({ workspace, party, role: "editor", source: BY, by: BY }, context);
 	return { principal: { kind: "person", person: id, name }, party, person: id };
 }
 
-/** Gives (or withholds, `gives: false`) `party` the Make tick `tick` at workspace `workspace` itself. */
-const make = (workspace: WorkspaceId, party: Party, tick: string, gives = true) =>
-	store.setTicks({ source: BY, ticks: [{ workspace, thing: workspace, party, tick, gives }] }, context);
+/** Sets `party`'s row at `workspace` to `role` (the test kinds are made at Editor). */
+const rung = (workspace: WorkspaceId, party: Party, role: Role) =>
+	store.setRole({ workspace, party, role, source: BY, by: BY }, context);
 
 /** Runs `fn` as `principal` holding `workspace`'s `Workspace`. */
 function holding<T>(
@@ -168,17 +169,19 @@ describe("a make over the wire", () => {
 	it("makes only what `makes` offers, as its caller (the maker's rows), with `makeThing` granted while it offers anything", async () => {
 		const team = await plain(pi);
 		const ada = await person("Ada", team);
+		await rung(team, ada.party, "viewer");
 		await holding(ada.principal, team, async (ref, ctx) => {
 			assert.deepEqual(ref.makes!.value, []);
 			assert.equal(ref.makeThing, undefined);
-			await make(team, ada.party, makeTick(Seeded));
+			await rung(team, ada.party, "editor");
 			await until(ref.state, () => ref.makeThing !== undefined, within("Make", ctx));
-			assert.deepEqual(ref.makes!.value, [Seeded.name]);
+			assert.ok(mayMake(ref.makes!.value, Seeded));
 			const { thing } = await ref.makeThing!({ kind: Seeded.name, name: "Seed", input: { text: "a" } }, ctx);
 			const [row] = (await store.things.one.page({ thing }, 1, context)).items;
 			assert.deepEqual(row?.madeBy, { kind: "person", person: ada.party.kind === "person" ? ada.party.person : "" });
 			assert.deepEqual(
-				await refusal(ref.makeThing!({ kind: ids.kind("test.board"), name: "b", input: {} }, ctx)),
+				// The tools kind declares no make: only its plugin makes one.
+				await refusal(ref.makeThing!({ kind: ids.kind("test.tools"), name: "b", input: {} }, ctx)),
 				"forbidden mayNotMake",
 			);
 			// The input is checked on the server; the wire names no maker, grants or fixed things.
@@ -196,14 +199,15 @@ describe("a make over the wire", () => {
 	it("checks the pair before anything is written or prepared, and again in the commit", async () => {
 		const team = await plain(pi);
 		const ada = await person("Ada", team);
+		await rung(team, ada.party, "viewer");
 		const caller = { kind: "person", person: ada.person } as const;
-		// Offered nothing: refused before the pending row and `making`.
+		// Offered nothing (a Viewer): refused before the pending row and `making`, naming why (the rung it needs).
 		MADE.making.length = 0;
 		const asked = { kind: Seeded.name, name: "s", workspace: team, input: {}, by: caller, caller };
-		assert.equal(await refusal(store.make(asked, context)), "forbidden mayNotMake");
+		assert.equal(await refusal(store.make(asked, context)), "forbidden makeNeedsRung");
 		assert.deepEqual([MADE.making, store.madePending.value], [[], []]);
-		// Offered: the offer is asked once before `making` and once more in the commit.
-		await make(team, ada.party, makeTick(Seeded));
+		// Offered: why not is asked before `making` (no list of what may be made), the offer once in the commit.
+		await rung(team, ada.party, "editor");
 		const gate = Promise.withResolvers<void>();
 		MADE.gate = gate.promise;
 		const before = w.count(thingsPlugin.id("world-makes"));
@@ -216,28 +220,27 @@ describe("a make over the wire", () => {
 		const atMaking = w.count(thingsPlugin.id("world-makes")) - before;
 		gate.resolve();
 		await made;
-		assert.deepEqual([atMaking, w.count(thingsPlugin.id("world-makes")) - before], [1, 2]);
+		assert.deepEqual([atMaking, w.count(thingsPlugin.id("world-makes")) - before], [0, 1]);
 	});
 
 	it("is refused at the commit when Make went while `making` waited, and `deleted` clears what it prepared", async () => {
 		const team = await plain(pi);
 		const ada = await person("Ada", team);
-		// Make for every kind, the seeded one taken away meanwhile: `makes` still offers others, so the same reference
-		// makes the call (a reference that lost `makeThing` would be re-admitted, its call rejected `unavailable`).
-		await make(team, ada.party, MAKE_ANY);
+		// An Editor, lowered to Viewer while the make runs: the commit checks the kind's make as the caller then (asked
+		// as the store's checked write, as `Workspace.makeThing` asks it).
 		const gate = Promise.withResolvers<void>();
 		MADE.gate = gate.promise;
-		await holding(ada.principal, team, async (ref, ctx) => {
-			await until(ref.state, () => ref.makeThing !== undefined, within("Make", ctx));
-			const made = refusal(ref.makeThing!({ kind: Seeded.name, name: "Seed", input: {} }, ctx));
-			await eventually(
-				() => MADE.making.length,
-				(n) => n === 1,
-			);
-			await make(team, ada.party, makeTick(Seeded), false);
-			gate.resolve();
-			assert.equal(await made, "forbidden mayNotMake");
-		});
+		const caller = ada.party.kind === "person" ? ada.party : undefined;
+		const made = refusal(
+			store.make({ kind: Seeded.name, name: "Seed", workspace: team, input: {}, by: caller!, caller }, context),
+		);
+		await eventually(
+			() => MADE.making.length,
+			(n) => n === 1,
+		);
+		await rung(team, ada.party, "viewer");
+		gate.resolve();
+		assert.equal(await made, "forbidden mayNotMake");
 		await eventually(
 			() => MADE.deleted,
 			(deleted) => deleted.join() === MADE.making.join(),
@@ -266,7 +269,7 @@ describe("one registration from the input check to the hook and the commit (Astr
 	}
 
 	it("refuses, at its commit, a server make whose workspace kind was withdrawn after it was staged: no line", async (t) => {
-		const Kind = testNames.workspace("changing", { leaf: true, makers: "anyone", input: obj({}) });
+		const Kind = testNames.workspace("changing", { leaf: true, make: { atLeast: "editor" }, input: obj({}) });
 		const { at, plugin, things, root } = await changing(
 			t,
 			defineFacet((host) => workspaceServer(host, Kind, {})),
@@ -296,7 +299,7 @@ describe("one registration from the input check to the hook and the commit (Astr
 	});
 
 	it("refuses a make whose kind was reloaded while its offer was read: the new `making` never gets the old input", async (t) => {
-		const base = { leaf: true, makers: "people" } as const;
+		const base = { leaf: true, make: { atLeast: "editor", for: "people" } } as const;
 		const Old = testNames.workspace("changing", { ...base, input: obj({ old: str() }) });
 		const New = defineWorkspace(Old.name, { ...base, input: obj({ current: str() }) });
 		let observed: unknown;
@@ -306,11 +309,7 @@ describe("one registration from the input check to the hook and the commit (Astr
 		);
 		const ada = await things.createPerson({ name: "Ada", madeBy: BY }, context);
 		const party = { kind: "person", person: ada } as const;
-		await things.putParty({ workspace: root, party, source: BY }, context);
-		await things.setTicks(
-			{ source: BY, ticks: [{ workspace: root, thing: root, party, tick: makeTick(Old), gives: true }] },
-			context,
-		);
+		await things.setRole({ workspace: root, party, role: "editor", source: BY, by: BY }, context);
 		// Another write holds the store's line (paused in its body), so the make's write, asked once its offer was read,
 		// waits for its turn until the kind's plugin was reloaded with another input and a `making`.
 		const holding = Promise.withResolvers<void>();
@@ -328,11 +327,15 @@ describe("one registration from the input check to the hook and the commit (Astr
 		const held = things.setView({ thing: root, view: ids.view("") }, context);
 		await holding.promise;
 		const offered = Promise.withResolvers<void>();
-		const answerNow = World.prototype.answerNow;
-		t.mock.method(World.prototype, "answerNow", function (this: World, ...args: Parameters<typeof answerNow>) {
-			offered.resolve();
-			return answerNow.apply(this, args);
-		});
+		const makeRefusalNow = World.prototype.makeRefusalNow;
+		t.mock.method(
+			World.prototype,
+			"makeRefusalNow",
+			function (this: World, ...args: Parameters<typeof makeRefusalNow>) {
+				offered.resolve();
+				return makeRefusalNow.apply(this, args);
+			},
+		);
 		const making = things.makeWorkspace(
 			{ workspace: root, kind: Old.name, name: "Child", input: { old: "yes" }, by: party, caller: party },
 			context,
@@ -360,7 +363,7 @@ describe("one registration from the input check to the hook and the commit (Astr
 	});
 
 	it("starts no withdrawn `making` after the pending make was written, and runs no `deleted`", async (t) => {
-		const Kind = testNames.workspace("changing", { leaf: true, makers: "plugin", input: obj({}) });
+		const Kind = testNames.workspace("changing", { leaf: true, input: obj({}) });
 		let oldCalls = 0;
 		let newDeletes = 0;
 		const { at, plugin, things, root, hooks } = await changing(
@@ -516,7 +519,7 @@ describe("the commit's checks", () => {
 		);
 	});
 
-	it("keeps a leaf without workspaces and `madeIn` to the workspace kinds it names", async () => {
+	it("keeps a leaf without workspaces; a workspace that holds them takes any workspace kind", async () => {
 		const leaf = await store.makeWorkspace(
 			{ kind: TestLeaf.name, name: "l", workspace: pi, input: {}, by: BY },
 			context,
@@ -524,10 +527,7 @@ describe("the commit's checks", () => {
 		const below = (parent: WorkspaceId, kind: KindName) =>
 			refusal(store.makeWorkspace({ kind, name: "x", workspace: parent, input: {}, by: BY }, context));
 		assert.equal(await below(leaf, Plain.name), "invalid leafHoldsNoWorkspaces");
-		// `test.area` is made in a plain workspace only, never in Pi.
-		assert.equal(await below(pi, TestArea.name), "invalid notMadeHere");
-		const team = await plain(pi);
-		await store.makeWorkspace({ kind: TestArea.name, name: "a", workspace: team, input: {}, by: BY }, context);
+		await store.makeWorkspace({ kind: TestArea.name, name: "a", workspace: pi, input: {}, by: BY }, context);
 	});
 
 	it("runs no `deleted` for a refused make whose kind has no `making`: nothing was prepared", async (t) => {
@@ -566,7 +566,7 @@ describe("the commit's checks", () => {
 });
 
 describe("a workspace kind's make", () => {
-	it("writes `making`'s answer in the commit, puts its agent party in, and starts no `made` job", async (t) => {
+	it("writes `making`'s answer in the commit, its own agents' row and the maker's, and starts no `made` job", async (t) => {
 		const committed = t.mock.method(PendingMakesRun.prototype, "commit");
 		const team = await plain(pi);
 		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
@@ -577,37 +577,20 @@ describe("a workspace kind's make", () => {
 		);
 		const [line] = (await store.workspaces.one.page({ workspace: session }, 1, context)).items;
 		assert.equal(line?.showsThings, false);
-		assert.equal(line?.view, "test.view");
-		const parties = w.rows("workspace-members").filter((row) => row.workspace === session);
-		assert.deepEqual(
-			parties.map((row) => JSON.parse(String(row.party))).sort((a, b) => (a.kind < b.kind ? -1 : 1)),
-			[
-				{ kind: "agent", session },
-				{ kind: "person", person: ada },
-			],
-		);
+		assert.deepEqual(line?.opensWith, { kind: "view", view: "test.view" });
+		// The system's rows in the make's commit: the maker's Admin row, the session's own agents' Editor row.
+		const rows = w
+			.rows("roles")
+			.filter((row) => row.at === session)
+			.map((row) => [JSON.parse(String(row.party)), row.role, JSON.parse(String(row.source))])
+			.sort((a, b) => (a[0].kind < b[0].kind ? -1 : 1));
+		assert.deepEqual(rows, [
+			[{ kind: "agent", session }, "editor", { kind: "system", as: "own-agents" }],
+			[{ kind: "person", person: ada }, "admin", { kind: "system", as: "maker" }],
+		]);
 		// A workspace kind without a `made` hook starts no job after the commit, and its make stores no input.
 		assert.equal(committed.mock.callCount(), 0);
 		assert.deepEqual(store.madePending.value, []);
-		// The maker is put in as its own source; the session's agent with the member's plugin as its source, so nothing
-		// of the maker's takes it out of its session.
-		const sources = new Map(
-			parties.map((row) => [JSON.parse(String(row.party)).kind, JSON.parse(String(row.source)).kind]),
-		);
-		assert.deepEqual([sources.get("person"), sources.get("agent")], ["person", "plugin"]);
-	});
-
-	it("subtracts the default ticks `without` names, and nothing else", async () => {
-		const team = await plain(pi);
-		const seeded = await store.make(
-			{ kind: Seeded.name, name: "s", workspace: team, input: {}, by: BY, without: { everyone: ["use"] } },
-			context,
-		);
-		const ticks = w.rows("ticks").filter((row) => row.thing === seeded);
-		assert.deepEqual(
-			ticks.map((row) => JSON.parse(String(row.party)).kind),
-			["agents"],
-		);
 	});
 });
 
@@ -634,7 +617,7 @@ describe("the jobs of a make", () => {
 		// A kind with a `made` only.
 		const Later = testNames.thing("later", {
 			version: 1,
-			makers: "anyone",
+			make: { atLeast: "editor" },
 			ticks: { use: { label: { namespace: "test", key: "use", params: [] } } },
 		});
 		const ran: string[] = [];
@@ -698,14 +681,13 @@ describe("things a workspace is made with", () => {
 			[{ lines: [made], things: [fixture], links: [`${made} ${fixture}`] }],
 		);
 		const row = thingsOf(Fixture.name)[0];
-		assert.deepEqual([row?.name, row?.fixed, row?.linkCount, JSON.parse(String(row?.madeBy))], ["Agent", 1, 1, ada]);
-		// Its kind's default ticks at its link, and its maker's rows.
-		const ticks = w
-			.rows("ticks")
-			.filter((tick) => tick.thing === fixture)
-			.map((tick) => `${JSON.parse(String(tick.party)).kind} ${tick.tick}`)
-			.sort();
-		assert.deepEqual(ticks, ["agents use", "everyone use", "person use"]);
+		assert.deepEqual([row?.name, row?.fixed, JSON.parse(String(row?.madeBy))], ["Agent", 1, ada]);
+		// Its maker's Admin row on it, the system's.
+		const rows = w
+			.rows("roles")
+			.filter((one) => one.at === fixture)
+			.map((one) => `${JSON.parse(String(one.party)).kind} ${one.role}`);
+		assert.deepEqual(rows, ["person admin"]);
 		// The room's `making`, then the fixture's; the fixture's `made` after the commit, in the room.
 		assert.deepEqual(FIXED.making, [made, fixture]);
 		await eventually(
@@ -821,10 +803,11 @@ describe("things a workspace is made with", () => {
 			kinds: () => new Map(),
 			workspaceKinds: () => kinds.value,
 			hooks: () => hooks!.value,
-			makes: async () => {
+			catalog: () => catalogOf(new Map(), kinds.value),
+			makeRefusal: async () => {
 				await w.reload(FIXED_PLUGIN, context);
 				await until(hooks!, (table) => table.get(TestRoom.name)?.value !== before, context);
-				return [TestRoom.name];
+				return undefined;
 			},
 			write: async () => {
 				throw new Error("reached the commit");
@@ -868,60 +851,18 @@ describe("things a workspace is made with", () => {
 				.map((link) => String(link.workspace))
 				.sort();
 		assert.deepEqual(linkedIn(), [studio]);
-		// No fixed refusal: it moves up to Team, is linked into the studio again, and its Team link goes.
+		// No fixed refusal: it moves up to Team and back, and is removed (deleted) there.
 		await store.move({ workspace: team, from: studio, thing: ids.thing(starter) }, context);
 		assert.deepEqual(linkedIn(), [team]);
-		await store.link({ workspace: studio, thing: ids.thing(starter) }, context);
-		assert.deepEqual(linkedIn(), [studio, team].sort());
-		assert.deepEqual(await store.unlink({ workspace: team, thing: ids.thing(starter) }, context), {
-			kind: "removed",
-		});
+		await store.move({ workspace: studio, from: team, thing: ids.thing(starter) }, context);
 		assert.deepEqual(linkedIn(), [studio]);
-	});
-
-	// Astra, ERNDL-1408 round 1.
-	it("a fixed and a starter thing keep their own default ticks and link rules; the removal keeps a starter linked elsewhere", async () => {
-		const ann = await fixedWorld();
-		FIXED.things = [
-			{ kind: Badge, name: "Fixed", input: {}, fixed: true },
-			{ kind: Fixture, name: "Starter", input: { text: "part" }, without: { everyone: "all" }, fixed: false },
-		];
-		const made = await room(pi, ann);
-		const starter = String(thingsOf(Fixture.name)[0]?.thing);
-		const fixed = String(thingsOf(Badge.name)[0]?.thing);
-		/** `thing`'s tick rows on disk, as `<party kind> <tick>`. */
-		const ticks = (thing: ThingId) =>
-			w
-				.rows("ticks")
-				.filter((tick) => tick.thing === thing)
-				.map((tick) => `${JSON.parse(String(tick.party)).kind} ${tick.tick}`)
-				.sort();
-		assert.deepEqual(ticks(ids.thing(starter)), ["agents use", "person use"]);
-		assert.deepEqual(ticks(ids.thing(fixed)), ["everyone use", "person use"]);
-		await store.link({ workspace: pi, thing: ids.thing(starter) }, context);
-		assert.equal(
-			await refusal(store.link({ workspace: pi, thing: ids.thing(fixed) }, context)),
-			"invalid fixedHereOnly",
-		);
-		await store.removeWorkspace({ workspace: made }, context);
-		await eventually(
-			() => w.runs("p4.things.remove"),
-			(n) => n === 0,
-		);
-		assert.deepEqual(thingsOf(Badge.name), []);
-		assert.deepEqual(
-			w
-				.rows("links")
-				.filter((link) => link.thing === starter)
-				.map((link) => link.workspace),
-			[pi],
-		);
+		await store.remove({ workspace: studio, thing: ids.thing(starter) }, context);
+		assert.deepEqual(linkedIn(), []);
 	});
 
 	it("only a workspace kind's `making` names them: the wire's makes take no `fixed`", async () => {
 		const team = await plain(pi);
 		const ada = await person("Ada", team);
-		await make(team, ada.party, MAKE_ANY);
 		await holding(ada.principal, team, async (ref, ctx) => {
 			await until(ref.state, () => ref.makeWorkspace !== undefined, within("Make", ctx));
 			const fixed = [{ kind: Seeded.name, name: "s", input: {} }];
@@ -965,14 +906,8 @@ describe("things a workspace is made with", () => {
 				t.after(() => inSecret.release());
 				assert.deepEqual(inSecret.answers.value, {});
 				const [line] = (await store.workspaces.one.page({ workspace: ids.workspace(secret) }, 1, context)).items;
-				assert.equal(line?.showsPeople, false);
-				// Neither the room's own rows nor its fixed thing's give Everyone anything.
-				const everyone = w
-					.rows("ticks")
-					.filter(
-						(tick) => (tick.thing === secret || tick.thing === fixture) && tick.party === '{"kind":"everyone"}',
-					);
-				assert.deepEqual(everyone, []);
+				// Made Private in its make's commit: Leo's row from above stops there.
+				assert.equal(line?.private, true);
 				assert.equal(
 					await store.answerOf(
 						{ workspace: ids.workspace(secret), thing: ids.thing(fixture), callerKey: leoKey },

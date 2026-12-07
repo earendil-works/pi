@@ -4,7 +4,6 @@
 // the add dialog where the reader may make or link anything here.
 
 import { Heading, Stack, Text } from "@earendil-works/elanor-react";
-import { withTicks } from "@earendil-works/p4/v1";
 import { compareNames, ThingPart, useMessages, useNames } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
 import { AddButton } from "./add-button.tsx";
@@ -12,7 +11,7 @@ import { messages } from "./messages.ts";
 import type { LevelThings } from "./settings-screen.tsx";
 
 /** The things linked at the level (not those that stack `nearest`), with Add. */
-export function HereThings({ level, rows, kinds, makes, ws }: LevelThings) {
+export function HereThings({ level, rows, kinds, makes }: LevelThings) {
 	const { t } = useMessages(messages);
 	const names = useNames();
 	// Filtered and sorted again only when the rows (a new array per change) or the kinds change.
@@ -24,8 +23,7 @@ export function HereThings({ level, rows, kinds, makes, ws }: LevelThings) {
 		[rows, kinds],
 	);
 	if (here === undefined) return null;
-	const mayAdd =
-		(makes !== undefined && makes.length > 0) || (ws !== undefined && withTicks(ws, "link") !== undefined);
+	const mayAdd = makes !== undefined && makes.length > 0;
 	return (
 		<>
 			{here.length === 0 ? <Text>{t("nothingHere")}</Text> : null}

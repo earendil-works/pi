@@ -140,7 +140,6 @@ export type ChosenTarget = Static<typeof ChosenTarget>;
  */
 export const BackupKind = backupPlugin.thing("backup", {
 	version: 1,
-	makers: "plugin",
 	seed: { name: "Backup", input: {} },
 	input: obj({}),
 	state: {

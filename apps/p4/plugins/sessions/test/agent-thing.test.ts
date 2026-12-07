@@ -50,19 +50,37 @@ describe("the kind", () => {
 			stop: ["read"],
 			configure: ["moveLocation", "read", "setCompaction", "setModel"],
 		});
-		assert.deepEqual(AgentKind.info.defaultTicks, {
-			everyone: ["read", "send"],
-			agents: ["configure"],
-			guests: ["read"],
-		});
+		// Read from Viewer, Send and Stop from Participant (people's), Configure from Editor (people and agents).
+		assert.deepEqual(
+			Object.fromEntries(
+				Object.entries(AgentKind.info.atLeast).map(([tick, { people, agents }]) => [
+					tick,
+					[people.rung, agents.rung],
+				]),
+			),
+			{
+				read: ["viewer", "viewer"],
+				send: ["participant", "participant"],
+				stop: ["participant", "participant"],
+				configure: ["editor", "editor"],
+			},
+		);
 	});
 
-	// The session's agents get Configure and the Read it gives; a private session's outsider gets nothing.
-	it("gives a person present Read and Send, the session's agents Configure; an outsider nothing", async () => {
+	// The session's agents (Editor there) get Configure and the Read it gives; a private session's outsider nothing.
+	it("gives an Editor from above every tick of theirs, the session's agents Configure; an outsider nothing", async () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		const ann = await s.n.person("Ann");
-		assert.deepEqual(await s.n.granted(ann, session, agent), ["read", "send"]);
+		assert.deepEqual(await s.n.granted(ann, session, agent), [
+			"configure",
+			"moveLocation",
+			"read",
+			"send",
+			"setCompaction",
+			"setModel",
+			"stop",
+		]);
 		assert.deepEqual(await s.n.granted({ kind: "worker", session }, session, agent), [
 			"configure",
 			"moveLocation",
@@ -76,24 +94,27 @@ describe("the kind", () => {
 });
 
 describe("a guest", () => {
-	it("reads by default; the Guests row's Send gives them Send while Everyone here has Send", async () => {
+	it("reads as a Viewer; a Participant row on the agent thing gives Send and Stop; their group's row decides", async () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		const things = s.n.things;
 		const by = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
 		const group = await things.makeGroup(
-			{ name: "Guests", managedBy: { kind: "workspace", workspace: session }, outside: true },
+			{ name: "Guests", managedBy: { kind: "workspace", workspace: session } },
 			context,
 		);
 		const kim = await things.createPerson({ name: "Kim", madeBy: by }, context);
 		await things.addToGroup({ group, person: kim, source: by }, context);
-		await things.putParty({ workspace: session, party: { kind: "group", group }, source: by }, context);
+		await things.setRole(
+			{ workspace: session, party: { kind: "group", group }, role: "viewer", source: by, by },
+			context,
+		);
 		const guest = { kind: "person", person: kim, name: "Kim" } as const;
 		assert.deepEqual(await s.n.granted(guest, session, agent), ["read"]);
-		await s.n.tick(session, agent, { kind: "group", group }, "send", true);
-		assert.deepEqual(await s.n.granted(guest, session, agent), ["read", "send"], "the Guests row gives Send");
-		await s.n.tick(session, agent, { kind: "everyone" }, "send", false);
-		assert.deepEqual(await s.n.granted(guest, session, agent), ["read"], "capped by Everyone here");
+		await s.n.role(session, agent, { kind: "group", group }, "participant");
+		assert.deepEqual(await s.n.granted(guest, session, agent), ["read", "send", "stop"], "the group's row on it");
+		await s.n.role(session, agent, { kind: "group", group }, undefined);
+		assert.deepEqual(await s.n.granted(guest, session, agent), ["read"], "back to the group's Viewer");
 	});
 });
 
@@ -191,6 +212,8 @@ describe("choosing", () => {
 			await ref.setModel!({ model }, ctx);
 		});
 		assert.deepEqual((await s.store.agents.one.page({ agentThing: agent }, 1, context)).items[0]?.model, model);
+		// A Participant: Send and Stop, no Configure.
+		await s.n.role(s.n.pi, s.n.pi, { kind: "person", person: ann.person }, "participant");
 		await s.n.holding(ann, session, agent, async (ref) => assert.equal(ref.setModel, undefined));
 	});
 
@@ -239,21 +262,23 @@ describe("choosing", () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		const person = { kind: "person", person: ann.person } as const;
-		// Ann may configure the session's agents, and sees the box without Use through its own Edit.
-		await s.n.tick(session, agent, person, "configure", true);
-		await s.n.tick(s.n.pi, box, person, "edit", true);
+		// Ann a Viewer from above (no Use on the box through the session: rule (c)), an Editor of the agent thing
+		// (Configure); her maker's Admin row on the box made a Viewer one.
+		await s.n.role(s.n.pi, s.n.pi, person, "viewer");
+		await s.n.role(session, agent, person, "editor");
+		await s.n.role(s.n.pi, box, person, "viewer");
 		const where = { machine: ids.thing(box, MachineV1), folder: ids.folder("/w") };
 		const moved = async () => (await s.store.agents.one.page({ agentThing: agent }, 1, context)).items[0]?.location;
 		const move = (location: typeof where | null) =>
 			s.n.holding(ann, session, agent, (ref, ctx) => ref.moveLocation!({ location }, ctx));
-		// The session's agents without Work there (it was all they had on the box: they get nothing there).
-		await s.n.tick(s.n.pi, box, { kind: "agent", session }, "work", false);
+		// The box hidden in the session: not there for its agents (nor for Ann).
+		const item = { kind: "thing", thing: box } as const;
+		await s.n.things.setSwitch({ workspace: session, item, shown: false }, context);
 		await refused(move(where), "forbidden", "notHere");
-		await s.n.tick(s.n.pi, box, { kind: "agent", session }, "work", true);
-		// Ann without Use there.
-		await s.n.tick(s.n.pi, box, person, "use", false);
-		await refused(move(where), "forbidden", "noUse");
-		await s.n.tick(s.n.pi, box, person, "use", true);
+		await s.n.things.setSwitch({ workspace: session, item }, context);
+		// Ann without Use there: a Viewer of it, so not let in on it at all (Use is a machine's lowest people tick).
+		await refused(move(where), "forbidden", "notHere");
+		await s.n.role(s.n.pi, box, person, "participant");
 		await move(where);
 		assert.deepEqual(await moved(), where);
 		await move(null);

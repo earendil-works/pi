@@ -58,9 +58,9 @@ const CASES: readonly {
 		refused: /"name" is on every reference, no tick gives it/,
 	},
 	{
-		name: "a tick named with `@`: refused",
-		ticks: { "@make": {} },
-		refused: /a tick's name "@make" may hold no "\/" or "@"/,
+		name: "a tick named with `/`: refused",
+		ticks: { "a/b": {} },
+		refused: /a tick's name "a\/b" may hold no "\/"/,
 	},
 ];
 

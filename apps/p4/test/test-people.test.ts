@@ -86,12 +86,13 @@ describe("person", () => {
 		const leo = await person(t, { name: "Leo", in: [ids.workspace(team), ids.workspace(other)] }, context);
 		const store = await t.host.get(ThingsStore, {}, context);
 		const party = { kind: "person", person: leo.person } as const;
-		const members = await store.workspaceMembers.where.page({ partyKey: partyKey(party) }, 3, context);
-		const byHand = (workspace: string) => ({ workspace, party, source: { kind: "manual" } });
+		const rows = await store.roles.ofParty.page({ partyKey: partyKey(party) }, 3, context);
 		assert.deepEqual(
-			[...members.items].sort((a, b) => (a.workspace < b.workspace ? -1 : 1)),
-			[byHand(team), byHand(other)].sort((a, b) => (a.workspace < b.workspace ? -1 : 1)),
-			"a person is put into each workspace of `in` by hand",
+			rows.items.map(({ at, role, source }) => ({ at, role, source })).sort((a, b) => (a.at < b.at ? -1 : 1)),
+			[team, other]
+				.map((at) => ({ at, role: "editor", source: { kind: "manual" } }))
+				.sort((a, b) => (a.at < b.at ? -1 : 1)),
+			"a person is given Editor in each workspace `in` names, by hand",
 		);
 		const client = await t.client(leo, context);
 		for (const workspace of [team, other]) {

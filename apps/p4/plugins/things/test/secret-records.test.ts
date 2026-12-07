@@ -134,7 +134,7 @@ describe("Secret records", () => {
 	});
 
 	it("refuses a staged commit once its pending ordinary make starts unwinding", async (t) => {
-		const Maker = testNames.thing("failing-secret-thing", { version: 1, makers: "plugin", ticks: {} });
+		const Maker = testNames.thing("failing-secret-thing", { version: 1, ticks: {} });
 		const entered = Promise.withResolvers<string>();
 		const failMake = Promise.withResolvers<void>();
 		const maker: PluginFacet<P4Principal> = {
@@ -196,7 +196,7 @@ describe("Secret records", () => {
 		await things.setArchived({ parent: pi, workspace: workspace, archived: true }, context);
 		await assert.rejects(secretRecords.checkOwner({ thing }, context), /no secret Thing/);
 		await things.setArchived({ parent: pi, workspace: workspace, archived: false }, context);
-		await things.unlink({ workspace, thing }, context);
+		await things.remove({ workspace, thing }, context);
 		await assert.rejects(secretRecords.checkOwner({ thing }, context), /no secret Thing/);
 		assert.deepEqual(await secretRecords.reserve(candidate(thing), context), { kind: "changed" });
 	});

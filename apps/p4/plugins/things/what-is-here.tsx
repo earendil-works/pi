@@ -1,12 +1,12 @@
-// `WhatIsHere` (target §18): the things linked in a workspace, then the things coming down from above (each with its
+// `WhatIsHere` (target §18): the things living in a workspace, then the things coming down from above (each with its
 // Hide switch for a Hide holder, the hidden ones folded under "Hidden"), the workspace's default "Show things from
-// above" for a Hide holder, and Add (the add dialog) where Make or Link is held. One list per part, the management
-// listing (`useManagedThings`: bare rows for Hide, Link and Manage ticks holders, a non-holder gets the plain rows),
-// whole, sorted by name on the page (`compareNames`), no counts. A row's name opens it through the view host; a bare
-// row opens its Share dialog for a Manage ticks holder and nothing for anyone else; a fixed thing's row shows a lock.
+// above" for a Hide holder, and Add (the add dialog) where `makes` offers anything. One list per part, the management
+// listing (`useManagedThings`: the rows the reader is let in on, and a bare row for each they may Move, Hide or Share
+// there), whole, sorted by name on the page (`compareNames`), no counts. Every row opens through the view host: a let-in
+// row in its view, a bare row its Settings face (the actions the reader has on it); a fixed thing's row shows a lock.
 
 import { Button, SelectionControlAndLabel, Switch } from "@earendil-works/elanor-react";
-import { type ManagedRow, type ThingId, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
+import { type ManagedRow, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import {
 	AddIcon,
 	AddThing,
@@ -15,7 +15,6 @@ import {
 	FromLabel,
 	type ListKind,
 	LockIcon,
-	ManageDialog,
 	useAction,
 	useManagedThings,
 	useMessages,
@@ -42,14 +41,11 @@ export function WhatIsHere({ workspace, kind }: { readonly workspace: WorkspaceI
 	const info = useWatch(ws?.info);
 	const makes = useWatch(ws?.makes);
 	const hide = ws && withTicks(ws, "hide");
-	const manages = ws !== undefined && withTicks(ws, "manageTicks") !== undefined;
-	const mayAdd =
-		(makes !== undefined && makes.length > 0) || (ws !== undefined && withTicks(ws, "link") !== undefined);
+	const mayAdd = makes !== undefined && makes.length > 0;
 	const here = useManagedThings(workspace, { kind, from: "here" });
 	const above = useManagedThings(workspace, { kind, from: "above" });
 	const action = useAction();
 	const [adding, setAdding] = useState(false);
-	const [sharing, setSharing] = useState<ThingId | undefined>(undefined);
 	// Once for the section, not per row: each registry read is a subscription of its own.
 	const openThing = useOpenThing();
 	const pages = useRegistry(ThingPages);
@@ -66,7 +62,6 @@ export function WhatIsHere({ workspace, kind }: { readonly workspace: WorkspaceI
 					: (shown) => action.run((ctx) => hide.hideThing({ thing: row.thing, shown }, ctx))
 			}
 			onOpen={() => openThing(workspace, row.thing, row)}
-			onShare={manages ? () => setSharing(row.thing) : undefined}
 			row={row}
 		/>
 	);
@@ -125,17 +120,14 @@ export function WhatIsHere({ workspace, kind }: { readonly workspace: WorkspaceI
 					workspace={workspace}
 				/>
 			) : null}
-			{sharing === undefined ? null : (
-				<ManageDialog onClose={() => setSharing(undefined)} part="share" thing={sharing} workspace={workspace} />
-			)}
 		</section>
 	);
 }
 
 /**
- * One thing's row: its kind's icon, its name (opening it, `onOpen`; or a bare row's Share dialog for a Manage
- * ticks holder), a lock on a fixed thing (part of its workspace for good: no Remove, Delete or Move), where it comes
- * from, and its Hide switch where it comes from above and the reader holds Hide.
+ * One thing's row: its kind's icon, its name (opening it, `onOpen`: its view, or a bare row's Settings), a lock on a
+ * fixed thing (part of its workspace for good: no Remove or Move), where it comes from, and its Hide switch where it
+ * comes from above and the reader holds Hide.
  */
 function ThingRow({
 	row,
@@ -144,7 +136,6 @@ function ThingRow({
 	narrow,
 	onOpen,
 	onHide,
-	onShare,
 }: {
 	readonly row: ManagedRow;
 	readonly Icon: ComponentType;
@@ -153,10 +144,9 @@ function ThingRow({
 	readonly narrow: boolean;
 	readonly onOpen: () => void;
 	readonly onHide: ((shown: boolean) => void) | undefined;
-	readonly onShare: (() => void) | undefined;
 }) {
 	const { t } = useMessages(page);
-	const open = !row.available ? undefined : row.letIn ? onOpen : onShare;
+	const open = row.available ? onOpen : undefined;
 	return (
 		<li
 			className={styles.row}
@@ -184,7 +174,6 @@ function ThingRow({
 					size={16}
 				/>
 			) : null}
-			{row.letIn ? null : <span className={styles.from}>{t("notLetIn")}</span>}
 			{row.available ? null : <span className={styles.from}>{t("notAvailable")}</span>}
 			{row.from === null ? null : <FromLabel from={row.from} />}
 			{onHide === undefined ? null : (

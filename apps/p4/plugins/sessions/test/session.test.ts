@@ -55,11 +55,11 @@ async function rowOf(session: SessionId) {
 }
 
 describe("making a session", () => {
-	it("makes its agent thing, fixed and linked in it only, in the session's own commit", async () => {
+	it("makes its agent thing, fixed and living in it, in the session's own commit", async () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		const [thing] = s.n.world.rows("things").filter((row) => row.thing === agent);
-		assert.deepEqual([thing?.kind, thing?.fixed, thing?.linkCount], ["p4.sessions.agent", 1, 1]);
+		assert.deepEqual([thing?.kind, thing?.fixed], ["p4.sessions.agent", 1]);
 		const links = s.n.world.rows("links").filter((row) => row.thing === agent);
 		assert.deepEqual(
 			links.map((row) => row.workspace),
@@ -99,7 +99,7 @@ describe("making a session", () => {
 		assert.equal((await rowOf(none))?.model, null);
 	});
 
-	it("takes the nearest defaults from the things list: a nearer one wins; hidden where made, none", async () => {
+	it("takes the nearest defaults from the things list: a nearer one wins; hidden where made, the one above", async () => {
 		const ann = await s.n.person("Ann");
 		const provider = ids.thing(
 			await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context),
@@ -122,9 +122,10 @@ describe("making a session", () => {
 		);
 		assert.deepEqual((await rowOf(await s.session("Near", {}, project)))?.model, near);
 		const below = await plain(project, "Below");
-		// Hidden there it doesn't come down, and Pi's stays dropped below the nearer one (a kind stacking `nearest`).
+		// Hidden there (server code: a page's Hide refuses an override thing), it doesn't come down: Pi's, the nearest
+		// shown, applies (D898 addendum 9).
 		await s.n.things.setSwitch({ workspace: below, item: { kind: "thing", thing: nearer }, shown: false }, context);
-		assert.equal((await rowOf(await s.session("Hidden", {}, below)))?.model, null);
+		assert.deepEqual((await rowOf(await s.session("Hidden", {}, below)))?.model, far);
 	});
 
 	it("refuses a model the new session's agents aren't offered there, its agent thing's making undone", async () => {
@@ -146,20 +147,20 @@ describe("making a session", () => {
 		assert.equal(await rows(), before + 1);
 	});
 
-	it("makes a private session: people from above hidden, its agent thing without Everyone's Read and Send", async () => {
+	it("makes a private session: Private from its first commit, people from above (not Admins) out", async () => {
 		await piDefaults({ model: null, location: null, shared: false, opensWith: null });
 		const ann = await s.n.person("Ann");
 		const secret = await s.session("Secret");
 		const [line] = s.n.world.rows("workspaces").filter((row) => row.workspace === secret);
-		assert.equal(line?.showsPeople, 0);
+		assert.equal(line?.private, 1, "an unshared session made Private");
 		await assert.rejects(s.n.granted(ann, secret, await s.agentOf(secret)));
 		const shared = await s.session("Shared", { shared: true });
-		assert.deepEqual(await s.n.granted(ann, shared, await s.agentOf(shared)), ["read", "send"]);
+		assert.ok((await s.n.granted(ann, shared, await s.agentOf(shared))).includes("send"));
 	});
 });
 
 describe("where a session starts (R41)", () => {
-	/** Ann (present in Pi, seeing `box` without Use through its Edit), a box in Pi, This device. */
+	/** Ann (an Editor in Pi: Use on its machines), a box in Pi, This device. */
 	async function machines() {
 		const ann = await s.n.person("Ann");
 		const person = { kind: "person", person: ann.person } as const;
@@ -168,7 +169,6 @@ describe("where a session starts (R41)", () => {
 			await s.n.things.make({ kind: TestBox.name, workspace: s.n.pi, name: "Box", input: {}, by: BY }, context),
 			MachineV1,
 		);
-		await s.n.tick(s.n.pi, box, person, "edit", true);
 		const one = await s.n.host.get(OneThing, { kind: ThisDevice.name }, context);
 		const device = ids.thing(await until(one.thing, (id) => id !== "", within("This device", context)), MachineV1);
 		/** Session `name` made by Ann with `input`; its id. */
@@ -179,8 +179,8 @@ describe("where a session starts (R41)", () => {
 					context,
 				),
 			);
-		/** Ann's Use on `machine` given or withheld. */
-		const use = (machine: MachineId, gives: boolean) => s.n.tick(s.n.pi, machine, person, "use", gives);
+		/** Ann's Use on `machine`: her own None row on it (not let in: Use is a machine's lowest people tick), or none. */
+		const use = (machine: MachineId, gives: boolean) => s.n.role(s.n.pi, machine, person, gives ? undefined : "none");
 		return { box, device, byAnn, use };
 	}
 
@@ -192,7 +192,7 @@ describe("where a session starts (R41)", () => {
 		const at = { machine: box, folder: ids.folder("/x") };
 		assert.deepEqual((await rowOf(await byAnn("Asked", { location: at })))?.location, at);
 		await use(box, false);
-		await refused(byAnn("Refused", { location: at }), "forbidden", "noUse");
+		await refused(byAnn("Refused", { location: at }), "forbidden", "notHere");
 	});
 
 	it("null: its own folder on This device when the maker may use it, else nowhere", async () => {
@@ -258,13 +258,12 @@ describe("the defaults kind", () => {
 		);
 	});
 
-	it("keeps Pi's Defaults fixed in Pi: removed, moved or linked elsewhere by nobody", async () => {
+	it("keeps Pi's Defaults fixed in Pi: removed or moved by nobody", async () => {
 		const one = await s.n.host.get(OneThing, { kind: SessionDefaultsKind.name }, context);
 		const thing = await until(one.thing, (id) => id !== "", within("Pi's defaults", context));
 		const project = await s.n.workspace(ids.session("s0"));
-		await refused(s.n.things.unlink({ workspace: s.n.pi, thing }, context), "invalid", "fixedStays");
+		await refused(s.n.things.remove({ workspace: s.n.pi, thing }, context), "invalid", "fixedStays");
 		await refused(s.n.things.move({ workspace: project, from: s.n.pi, thing }, context), "invalid", "fixedStays");
-		await refused(s.n.things.link({ workspace: project, thing }, context), "invalid", "fixedHereOnly");
 		assert.equal(s.n.world.rows("things").find((row) => row.thing === thing)?.fixed, 1);
 	});
 });

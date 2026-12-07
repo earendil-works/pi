@@ -5,10 +5,9 @@
 // code.
 
 import type { Ctx, P4Principal, ThingId, ThingOrWorkspaceId, ViewId, WorkspaceId } from "@earendil-works/p4/v1";
-import type { Source } from "./contract.ts";
+import type { OpensWith, Source } from "./contract.ts";
 import type { ThingKind } from "./kind.ts";
 import type { Requirement } from "./requires.ts";
-import type { Without } from "./workspace.ts";
 
 /**
  * What `making` gets about a thing being made: its new id, the workspace it is made in, its input as the kind's `input`
@@ -40,22 +39,21 @@ export type WorkspaceThing = {
 	readonly kind: Pick<ThingKind, "kind" | "name">;
 	readonly name: string;
 	readonly input: unknown;
-	readonly without?: Without;
 	readonly fixed: boolean;
 };
 
 /**
- * What a workspace kind's `making` may answer (target §8), all written in the make's commit: whether things and people
- * from above show at first (its declaration's when left out), its own default view, the default ticks the workspace
- * leaves out (beside the request's: both only subtract), the things it is made with, and what must still hold at the
- * commit. It resolves its one `input` inside itself and answers none: its `made` gets no input.
+ * What a workspace kind's `making` may answer (target §8), all written in the make's commit: whether it is Private
+ * from its first commit (a session made unshared: no commit shows it to people from above), whether things from above
+ * show at first (its declaration's when left out), what it opens with (a view or an app), the things it is made with,
+ * and what must still hold at the commit. It resolves its one `input` inside itself and answers none: its `made` gets
+ * no input.
  */
 export type WorkspaceMakingAnswer =
 	| {
+			readonly private?: boolean;
 			readonly showsThings?: boolean;
-			readonly showsPeople?: boolean;
-			readonly view?: ViewId;
-			readonly without?: Without;
+			readonly opensWith?: OpensWith;
 			readonly things?: readonly WorkspaceThing[];
 			readonly requires?: readonly Requirement[];
 	  }

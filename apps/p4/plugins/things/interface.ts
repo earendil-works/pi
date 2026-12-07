@@ -1,5 +1,5 @@
 // Interfaces (target §7): what several kinds share, declared once as data. `defineInterface` declares an interface's
-// state, methods, events and ticks (each with its label, whom it is for and the lowest rung that has it) and the default ticks of its ticks; a kind
+// state, methods, events and ticks (each with its label, whom it is for and the lowest rung that has it); a kind
 // implements exactly one (`defineThing({ implements })`, `kind.ts`), merged into its own contract, and is held as
 // itself (`thingAs`), admitted by its own ticks. An interface is no served object: its Chord contract
 // (`Interface.contract`) is declared to version and fingerprint its members and ticks, never served. Its next version
@@ -36,10 +36,8 @@ import {
 import { NO_KIND, THING_PARAMS, ThingAdmission, type TickFor } from "./contract.ts";
 import {
 	type ChordTicks,
-	checkDefaults,
 	checkTicks,
 	chordTicks,
-	type DefaultTicks,
 	type EditorOf,
 	type Edits,
 	type Events,
@@ -72,14 +70,13 @@ export type InterfaceTick = {
 
 /**
  * An interface version's declaration as data, what a kind born on that version merges into its own declaration: its
- * state, methods and events (schemas, `Method`s), its ticks, and the default ticks of its ticks.
+ * state, methods and events (schemas, `Method`s) and its ticks.
  */
 export type InterfaceData = {
 	readonly state: Readonly<Record<string, Schema | Followed>>;
 	readonly methods: Readonly<Record<string, Method>>;
 	readonly events: Readonly<Record<string, Schema>>;
 	readonly ticks: Readonly<Record<string, InterfaceTick>>;
-	readonly defaultTicks: DefaultTicks;
 };
 
 /** One of Chord's edits as `evolveInterface` recorded it: the editor method's name and its arguments. */
@@ -209,14 +206,12 @@ export type InterfaceDeclaration<
 	readonly ticks: NonNullable<InterfaceInput<N, V, S, M, E, T>["ticks"]> & {
 		readonly [K in keyof T]: { readonly label: MessageData; readonly for?: TickFor; readonly atLeast?: AtLeast };
 	};
-	readonly defaultTicks?: DefaultTicks<keyof T & string>;
 };
 
 /**
  * Declares interface `name` (`<plugin>.<name>`, made by `plugin(...).interface` with Chord's `remote`, which `/v1`
  * doesn't export): its members (`state`, `methods`, `events`; `name` is on every reference and may not be declared),
- * its `ticks` (each a label, whom it is for, what it gives), and the default ticks of its ticks, which every kind
- * implementing it starts with. Keyed, `queries` and ordered members are refused: they exist only in local contracts,
+ * and its `ticks` (each a label, whom it is for, the lowest rung that has it, what it gives). Keyed, `queries` and ordered members are refused: they exist only in local contracts,
  * and a kind's contract is remote.
  */
 export function defineInterface<
@@ -253,7 +248,6 @@ export function defineInterface<
 		methods: declaration.methods ?? {},
 		events: declaration.events ?? {},
 		ticks: ticksData(contract, forOf, reachesOf(name, atLeastOf(ticks))),
-		defaultTicks: declaration.defaultTicks ?? {},
 	};
 	return interfaceOf(contract, data, undefined);
 }
@@ -276,13 +270,11 @@ export function reachesOf(
 }
 
 /**
- * What an interface's next version may change of the things layer's data: `for` and `atLeast` of its ticks, their
- * default ticks.
+ * What an interface's next version may change of the things layer's data: `for` and `atLeast` of its ticks.
  */
 export type InterfaceStepData<T extends string = string> = {
 	readonly for?: { readonly [K in T]?: TickFor };
 	readonly atLeast?: { readonly [K in T]?: AtLeast };
-	readonly defaultTicks?: DefaultTicks<T>;
 };
 
 /**
@@ -390,14 +382,13 @@ export function evolveInterface<C extends Contract, E extends Edits, const M ext
 	const next: InterfaceData = {
 		...members,
 		ticks: ticksData(contract, { ...forOf, ...data.for }, { ...reach, ...reachesOf(what, data.atLeast ?? {}) }),
-		defaultTicks: data.defaultTicks ?? carriedDefaults(previous.data.defaultTicks, images),
 	};
 	return interfaceOf(contract, next, { previous, ops, changes, mappings: step });
 }
 
 /**
  * An interface version of `contract` with `data`, after `previous` by `step`: its declaration policy checked (the
- * ticks' labels, audiences, and default ticks for their party), its identity computed once.
+ * ticks' labels and audiences, its rungs closed), its identity computed once.
  */
 function interfaceOf<C extends Contract>(
 	contract: C,
@@ -414,7 +405,6 @@ function interfaceOf<C extends Contract>(
 		Object.entries(data.ticks).map(([name, tick]) => ({ name, ...tick })),
 		what,
 	);
-	checkDefaults(what, data.defaultTicks, tickFor);
 	return {
 		kind: "interface",
 		name,
@@ -429,8 +419,7 @@ function interfaceOf<C extends Contract>(
 /**
  * The identity fingerprint of interface `contract` with `data`: Chord's fingerprint of a local declaration holding the
  * contract's fingerprint (its members and ticks with what they give, in Chord's normal form) and whom each tick is for,
- * so two copies of one wire shape whose ticks' audiences differ are two identities. Labels, default ticks and each
- * tick's `atLeast` are left out: a consumer relies on none of them (a rung is the things layer's live data, read from
+ * so two copies of one wire shape whose ticks' audiences differ are two identities. Labels and each tick's `atLeast` are left out: a consumer relies on none of them (a rung is the things layer's live data, read from
  * the kind its plugin registered).
  */
 function identityFingerprint(contract: Contract, data: InterfaceData): string {
@@ -458,16 +447,6 @@ function ticksData(
 			{ label: label as MessageData, for: forOf[name] ?? "all", atLeast: reach[name] ?? ADMIN_REACH, gives },
 		]),
 	);
-}
-
-/** The default ticks of the previous version under the next version's tick names (`images`); removed ones dropped. */
-function carriedDefaults(
-	defaults: DefaultTicks,
-	images: ReadonlyMap<string, readonly string[]> | undefined,
-): DefaultTicks {
-	const map = (ticks: readonly string[] | undefined) =>
-		ticks === undefined ? undefined : ticks.flatMap((tick) => images?.get(tick) ?? []);
-	return { everyone: map(defaults.everyone), agents: map(defaults.agents), guests: map(defaults.guests) };
 }
 
 /**

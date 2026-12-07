@@ -30,7 +30,7 @@ describe("a project's machine", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`document.querySelector('[data-coding-machine-item="${box}"]') !== null`);
 			await browser.click(`[data-coding-machine-item="${box}"]`);
 			await browser.wait(`document.querySelector("[data-coding-machine]").textContent.includes("Build box")`);
-			await w.store((store, ctx) => store.unlink({ workspace: w.coding, thing: box }, ctx));
+			await w.store((store, ctx) => store.remove({ workspace: w.coding, thing: box }, ctx));
 			await browser.wait(`document.querySelector("[data-coding-machine][data-coding-machine-gone]") !== null`);
 			assert.match(
 				await browser.evaluate<string>(`document.querySelector("[data-coding-machine]").textContent`),

@@ -28,7 +28,7 @@ import { workerWorld } from "./worker-world.ts";
 const Kind = providersPlugin.thing("test-oauth", {
 	implements: ModelProviderV1,
 	version: 1,
-	makers: "people",
+	make: { atLeast: "editor", for: "people" },
 	ticks: {},
 	input: ModelProviderInput,
 });

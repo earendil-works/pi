@@ -38,7 +38,6 @@ export function PersonScreen({ workspace, person }: PersonViewProps) {
 						{row.name}
 						{own ? <Mark marker="you" text={t("you")} /> : null}
 						{row.owner ? <Mark marker="owner" text={t("owner")} /> : null}
-						{row.hidden ? <Mark marker="hidden" text={t("hiddenHere")} /> : null}
 					</span>
 				</Heading>
 				{row.from === null && through === null ? null : (

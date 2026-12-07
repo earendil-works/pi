@@ -17,7 +17,7 @@ describe("the coding tools kind", () => {
 		assert.deepEqual(memberNames(CodingToolsKind.contract), { state: ["name"], methods: [], events: [] });
 	});
 
-	it("declares four agents-only ticks giving no member, all four the agents' by default", () => {
+	it("declares four agents-only ticks giving no member, each from Viewer", () => {
 		const { info } = CodingToolsKind;
 		assert.deepEqual(
 			ticksOf(CodingToolsKind.contract).map(({ name, gives }) => [name, gives.length]),
@@ -27,14 +27,17 @@ describe("the coding tools kind", () => {
 			ALL.map((tick) => info.for[tick]),
 			ALL.map(() => "agents"),
 		);
-		assert.deepEqual(info.defaultTicks, { agents: ["read", "write", "edit", "bash"] });
+		assert.deepEqual(
+			ALL.map((tick) => info.atLeast[tick]?.agents.rung),
+			ALL.map(() => "viewer"),
+		);
 	});
 
 	it("is made by people at Editor and agents at Admin (Override here), overrides, and no thing is made by itself", () => {
 		const { info } = CodingToolsKind;
 		assert.deepEqual(
-			[info.makers, info.make, info.override, info.seed],
-			["plugin", { atLeast: { people: "editor", agents: "admin" }, for: "all" }, true, undefined],
+			[info.make, info.override, info.seed],
+			[{ atLeast: { people: "editor", agents: "admin" }, for: "all" }, true, undefined],
 		);
 	});
 });

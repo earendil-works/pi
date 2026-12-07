@@ -5,7 +5,7 @@
 // step; or Link of one the reader may link), offered where the reader may make such a kind here or holds Link.
 
 import { Stack, Text } from "@earendil-works/elanor-react";
-import { ModelProviderV1, withTicks } from "@earendil-works/p4/v1";
+import { ModelProviderV1 } from "@earendil-works/p4/v1";
 import { compareNames, FromLabel, useMessages, useNames } from "@earendil-works/p4/v1/web";
 import { useMemo } from "react";
 import { AddButton } from "./add-button.tsx";
@@ -13,7 +13,7 @@ import { messages } from "./messages.ts";
 import type { LevelThings } from "./settings-screen.tsx";
 
 /** The model providers reaching the level, with Add. */
-export function ModelProviders({ level, rows, kinds, makes, ws }: LevelThings) {
+export function ModelProviders({ level, rows, kinds, makes }: LevelThings) {
 	const { t } = useMessages(messages);
 	const names = useNames();
 	// Filtered and sorted again only when the rows (a new array per change) change.
@@ -22,9 +22,7 @@ export function ModelProviders({ level, rows, kinds, makes, ws }: LevelThings) {
 		[rows],
 	);
 	if (providers === undefined || kinds === undefined) return null;
-	const mayAdd =
-		makes?.some((name) => kinds[name]?.implements === ModelProviderV1.name) ||
-		(ws !== undefined && withTicks(ws, "link") !== undefined);
+	const mayAdd = makes?.some((name) => kinds[name]?.implements === ModelProviderV1.name) === true;
 	return (
 		<>
 			{providers.length === 0 ? <Text>{t("noProviders")}</Text> : null}

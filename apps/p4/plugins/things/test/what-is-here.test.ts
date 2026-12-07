@@ -1,9 +1,9 @@
 // What is here (`what-is-here.tsx`) in a browser on the real store, at the desktop's and the phone's widths: a Hide
-// holder gets the rows here (a bare one where they aren't let in), then from above with their Hide switches (a switch
-// turned off writes it, and the row joins the hidden ones) and the hidden ones folded, the default "Show things from
-// above" (it writes `setShowsThings`, and the switch follows `info.showsThings`); a reader with no management tick gets
-// the rows and no switch, no default, no Add; a Manage ticks holder's bare row opens its Share dialog; a let-in row's
-// name opens it through the view host; every row at once, by name; rows that arrive open no registry read of their own.
+// holder gets the rows here (a bare one where they aren't let in but may move it), then from above with their Hide
+// switches (a switch turned off writes it, and the row joins the hidden ones) and the hidden ones folded, the default
+// "Show things from above" (it writes `setShowsThings`, and the switch follows `info.showsThings`); a Participant gets
+// the rows and no switch, no default, no Add; every row opens: a bare row its Settings face, a let-in row's name its
+// view, through the view host; every row at once, by name; rows that arrive open no registry read of their own.
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -22,11 +22,12 @@ async function planAndGroceries(w: PageWorld): Promise<{ plan: ThingId; grocerie
 describe("What is here", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		it(`a Hide holder's rows, switches, folded hidden rows and default (${viewport.phone ? "phone" : "desktop"})`, async () => {
-			const w = await pageWorld({ ticks: ["hide"], viewport, colorScheme: viewport.phone ? "dark" : "light" });
+			const w = await pageWorld({ viewport, colorScheme: viewport.phone ? "dark" : "light" });
 			try {
 				const { plan, groceries } = await planAndGroceries(w);
-				// Tools lets nobody but the owner in (no Everyone here row): a bare row for a Hide holder.
-				const tools = await w.thing("Tools", { without: { everyone: "all" } });
+				// Tools lets the page's person not in (her own None row on it): a bare row for her Move here.
+				const tools = await w.thing("Tools");
+				await w.role(w.party, "none", { thing: tools });
 				const old = await w.thing("Old", { workspace: w.pi });
 				await w.hide({ kind: "thing", thing: ids.thing(old) });
 				await w.probe("what");
@@ -36,7 +37,7 @@ describe("What is here", { skip: BROWSER_SKIP }, () => {
 					"nothing to hide of what is here",
 				);
 				await w.shows(`[data-things-row="${tools}"][data-things-bare]`);
-				assert.ok(await w.gone(`[data-things-open="${tools}"]`), "a bare row opens nothing without Manage ticks");
+				await w.shows(`[data-things-open="${tools}"]`);
 				assert.ok(await w.gone(`[data-things-row="${old}"]`), "hidden rows folded");
 				await w.page.browser.click(`[data-things-hidden-fold="above"]`);
 				await w.shows(`[data-things-row="${old}"][data-things-hidden]`);
@@ -65,8 +66,8 @@ describe("What is here", { skip: BROWSER_SKIP }, () => {
 		});
 	}
 
-	it("a reader with no management tick: rows only, no switch, no default, no Add", async () => {
-		const w = await pageWorld();
+	it("a Participant: rows only, no switch, no default, no Add", async () => {
+		const w = await pageWorld({ as: "participant" });
 		try {
 			const { groceries } = await planAndGroceries(w);
 			await w.probe("what");
@@ -81,10 +82,12 @@ describe("What is here", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("a bare row opens its Share dialog for a Manage ticks holder; a let-in row's name opens it; every row at once", async () => {
-		const w = await pageWorld({ ticks: ["manageTicks"] });
+	it("a bare row opens its Settings face; a let-in row's name opens its view; every row at once", async () => {
+		// An Editor: Move here, her own None row on the bare one (an Admin's role would pass it).
+		const w = await pageWorld();
 		try {
-			const bare = await w.thing("A tools", { without: { everyone: "all" } });
+			const bare = await w.thing("A tools");
+			await w.role(w.party, "none", { thing: bare });
 			const notes: string[] = [];
 			for (let i = 0; i < 55; i++) notes.push(await w.thing(`Note ${String(i).padStart(2, "0")}`));
 			await w.probe("what");
@@ -101,9 +104,10 @@ describe("What is here", { skip: BROWSER_SKIP }, () => {
 				bare,
 			);
 			await w.page.browser.click(`[data-things-open="${bare}"]`);
-			await w.shows(`[data-things-manage="share"]`);
+			// Its Settings face, through the view host.
+			await w.page.browser.wait(`location.pathname === "/w/${w.pi}/${w.team}/t/${bare}/settings"`);
 			await w.page.browser.back();
-			await w.page.browser.wait(`document.querySelector("[data-things-manage]") === null`);
+			await w.page.browser.wait(`!location.pathname.includes("/t/")`);
 			await w.page.browser.click(`[data-things-open="${notes[0]}"]`);
 			await w.page.browser.wait(`location.pathname === "/w/${w.pi}/${w.team}/t/${notes[0]}"`);
 		} finally {
@@ -138,8 +142,8 @@ describe("What is here on every page", { skip: BROWSER_SKIP }, () => {
 		await w.probe("what");
 		// Absence is read only once the workspace's reference is in: what the switches and Add come from.
 		await w.shows(`[data-things-what-is-here][data-things-held] [data-things-row="${groceries}"]`);
-		// The owner holds every workspace tick by the owner route: Hide's switches and Add; a member or guest neither.
-		if (role === "owner") {
+		// Hide's switches and Add from Editor up (the owner is Admin at Pi); a Participant, a Viewer or a guest neither.
+		if (role === "owner" || role === "admin" || role === "editor") {
 			await w.shows(`[data-things-hide="${groceries}"]`);
 			await w.shows("[data-things-add]");
 		} else {

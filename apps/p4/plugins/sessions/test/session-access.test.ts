@@ -59,20 +59,21 @@ describe("who may ask", () => {
 });
 
 describe("the answer", () => {
-	it("is the caller's on the agent thing with the closure, following a withholding and a grant live", async () => {
+	it("is the caller's on the agent thing with the closure, following the rows on it live", async () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
 		const ann = await s.n.person("Ann");
 		const party = { kind: "person", person: ann.person } as const;
 		await asking({ kind: "server" }, session, callerKey(ann), async (answer, ctx) => {
-			assert.deepEqual(answer.value, { agentThing: agent, ticks: ["read", "send"] });
-			await s.n.tick(session, agent, { kind: "everyone" }, "send", false);
-			await until(answer, (value) => value?.ticks.join() === "read", within("Send withheld", ctx));
-			await s.n.tick(session, agent, { kind: "everyone" }, "read", false);
-			await until(answer, (value) => value === null, within("Read withheld", ctx));
-			// Send alone, given to Ann: Read comes with it.
-			await s.n.tick(session, agent, party, "send", true);
-			await until(answer, (value) => value?.ticks.join() === "read,send", within("Send given", ctx));
+			// An Editor from above: every tick of hers.
+			assert.deepEqual(answer.value, { agentThing: agent, ticks: ["configure", "read", "send", "stop"] });
+			await s.n.role(session, agent, party, "viewer");
+			await until(answer, (value) => value?.ticks.join() === "read", within("a Viewer", ctx));
+			await s.n.role(session, agent, party, "none");
+			await until(answer, (value) => value === null, within("her None row", ctx));
+			// A Participant: Read comes with Send and Stop.
+			await s.n.role(session, agent, party, "participant");
+			await until(answer, (value) => value?.ticks.join() === "read,send,stop", within("a Participant", ctx));
 		});
 	});
 

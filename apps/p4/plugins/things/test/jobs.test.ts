@@ -160,7 +160,7 @@ async function removed(w: World) {
 	const store = await w.host.get(ThingsStore, {}, context);
 	const pi = await piOf(w);
 	const thing = await store.make({ kind: Fragile.name, name: "f", workspace: pi, input: {}, by: BY }, context);
-	await store.unlink({ workspace: pi, thing }, context);
+	await store.remove({ workspace: pi, thing }, context);
 	return thing;
 }
 
@@ -214,7 +214,7 @@ describe("a removed thing's delete (`p4.things.retire`)", () => {
 			context,
 			defineFacet(() => {}),
 		);
-		await store.unlink({ workspace: pi, thing }, context);
+		await store.remove({ workspace: pi, thing }, context);
 		await waits(w, 0);
 		await w.reload(PLUGIN, context, facet());
 		await eventually(
@@ -418,8 +418,14 @@ describe("the sign-outs of removed persons (`p4.things.sign-out`)", () => {
 		const first = await open(undefined, [SIGN_OUTS]);
 		const store = await first.host.get(ThingsStore, {}, context);
 		const guest = await store.createPerson({ name: "Guest", madeBy: share }, context);
-		await store.putParty(
-			{ workspace: await piOf(first), party: { kind: "person", person: guest }, source: share },
+		await store.setRole(
+			{
+				workspace: await piOf(first),
+				party: { kind: "person", person: guest },
+				role: "editor",
+				source: share,
+				by: share,
+			},
 			context,
 		);
 		await store.deleteEverythingFrom({ source: share }, context);

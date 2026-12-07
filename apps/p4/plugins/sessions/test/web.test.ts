@@ -50,7 +50,7 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 	for (const { viewport, colorScheme } of LOOKS) {
 		const look = `${viewport.phone ? "phone" : "desktop"}, ${colorScheme}`;
 		it(`Pi's session defaults in their Settings, saved whole (${look})`, async () => {
-			const w = await pageWorld({ role: "owner", viewport, colorScheme });
+			const w = await pageWorld({ as: "owner", viewport, colorScheme });
 			try {
 				const [defaults, device] = [await one(w, SessionDefaultsKind), await one(w, ThisDevice)];
 				await w.probe("settings-thing", { w: w.pi, t: defaults });
@@ -84,7 +84,7 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 	// Astra, ERNDL-1250 non-core round: a save of the folder alone wrote back the shared switch as the form first read
 	// it, reversing another editor's change.
 	it("saves the person's changes over the live value: another editor's change to a field left alone stays", async () => {
-		const w = await pageWorld({ role: "owner", ...LOOKS[0]! });
+		const w = await pageWorld({ as: "owner", ...LOOKS[0]! });
 		try {
 			const [defaults, device] = [await one(w, SessionDefaultsKind), await one(w, ThisDevice)];
 			await w.probe("settings-thing", { w: w.pi, t: defaults });
@@ -114,7 +114,7 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 
 	// Astra, ERNDL-1250 non-core recheck: the answer to a save under way cleared an edit typed meanwhile.
 	it("keeps an edit made while a save was under way once that save is answered", async () => {
-		const w = await pageWorld({ role: "owner", ...LOOKS[0]! });
+		const w = await pageWorld({ as: "owner", ...LOOKS[0]! });
 		try {
 			const [defaults, device] = [await one(w, SessionDefaultsKind), await one(w, ThisDevice)];
 			await w.recordFrames();
@@ -157,7 +157,7 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 	// Astra, ERNDL-1250 non-core recheck: with two saves under way, the first one's answer cleared a later edit back to
 	// the value it had sent (compared by value), so Shared turned itself back on.
 	it("keeps the latest edit through two saves' answers, also one back to the value the first save sent", async () => {
-		const w = await pageWorld({ role: "owner", ...LOOKS[0]! });
+		const w = await pageWorld({ as: "owner", ...LOOKS[0]! });
 		try {
 			const [defaults, device] = [await one(w, SessionDefaultsKind), await one(w, ThisDevice)];
 			await w.recordFrames();
@@ -210,7 +210,7 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 	// Astra, ERNDL-1250 non-core recheck (a control): a refused save keeps its edits; a corrected retry writes them over
 	// the live value as it is then.
 	it("keeps a refused save's edits; a corrected retry writes them over the live value", async () => {
-		const w = await pageWorld({ role: "owner", ...LOOKS[0]! });
+		const w = await pageWorld({ as: "owner", ...LOOKS[0]! });
 		try {
 			const [defaults, device] = [await one(w, SessionDefaultsKind), await one(w, ThisDevice)];
 			await w.probe("settings-thing", { w: w.pi, t: defaults });

@@ -1,12 +1,11 @@
 // Each kind as this store last registered it (`p4.things.kind-forms`, a cached table): the form of its
-// summary in use (`summaries.ts`) and a thing kind's ticks (its contract's version, whom each tick is for, the ticks
-// each gives, its guests' defaults, how several of its things combine, and what each older version's ticks became).
-// Recorded by one commit for every kind whose row a registration finds otherwise (the store's registry handlers, and a
-// fact write that judges its kind first), the row put whole. A kind uninstalled since is answered by its recorded ticks
-// (`lookup.ts`): its things stay in the lists of those let in on them, marked not available (target §14), exactly as
-// before it went (a row written at an older version read in the names it had become, one of a version not recorded
-// failing closed, `entries.ts`), until its next registration records it anew; a kind never registered on this store has
-// none, and its rows count for nobody.
+// summary in use (`summaries.ts`) and a thing kind's ticks (its contract's version, whom each tick is for, the lowest
+// rung that has it, the ticks each gives, and whether a nearer thing of it overrides those above: what its rung table is
+// built from). Recorded by one commit for every kind whose row a registration finds otherwise (the store's registry
+// handlers, and a fact write that judges its kind first), the row put whole. A kind uninstalled since is answered by
+// its recorded ticks (`lookup.ts`): its things stay in the lists of those let in on them, marked not available (target
+// §14), as before it went, until its next registration records it anew; a kind never registered on this store has
+// none, and its things answer nobody.
 
 import {
 	type CachedRead,
@@ -15,7 +14,6 @@ import {
 	type KindName,
 	reportError,
 	type TableItem,
-	tickMapping,
 	ticksOf,
 } from "@earendil-works/p4/v1";
 import { type KindInfo, tickFor } from "./kind.ts";
@@ -103,9 +101,7 @@ export function recordedTicksOf(info: KindInfo): RecordedTicks {
 		ticks = {
 			version: info.contract.version,
 			ticks: declaredTicksOf(info),
-			guests: [...(info.defaultTicks.guests ?? [])],
 			override: info.override,
-			history: tickHistoryOf(info),
 		};
 		recorded.set(info, ticks);
 	}
@@ -136,20 +132,6 @@ export function declaredTicksOf(info: KindInfo): RecordedTicks["ticks"] {
 	});
 }
 
-/**
- * What each tick of every older version of `info`'s contract became (Chord's `tickMapping`; a version its history
- * lacks, before its base, is none of them): what a row written at that version reads as once the kind is uninstalled.
- */
-function tickHistoryOf(info: KindInfo): RecordedTicks["history"] {
-	const history: RecordedTicks["history"][number][] = [];
-	for (let version = 1; version < info.contract.version; version++) {
-		const mapping = tickMapping(info.contract, version);
-		if (mapping === undefined) continue;
-		history.push({ version, ticks: [...mapping].map(([name, now]) => ({ name, now: [...now] })) });
-	}
-	return history;
-}
-
 /** Whether two summary forms are the same, field by field. */
 function sameForm(a: SummaryForm | undefined, b: SummaryForm | undefined): boolean {
 	return a === b || (a?.version === b?.version && a?.fingerprint === b?.fingerprint);
@@ -162,8 +144,6 @@ function sameTicks(a: RecordedTicks | undefined, b: RecordedTicks | undefined): 
 	return (
 		a.version === b.version &&
 		a.override === b.override &&
-		sameNames(a.guests, b.guests) &&
-		sameHistory(a.history, b.history) &&
 		a.ticks.length === b.ticks.length &&
 		a.ticks.every(
 			(tick, i) =>
@@ -171,21 +151,6 @@ function sameTicks(a: RecordedTicks | undefined, b: RecordedTicks | undefined): 
 				tick.for === b.ticks[i]!.for &&
 				sameReach(tick.atLeast, b.ticks[i]!.atLeast) &&
 				sameNames(tick.gives, b.ticks[i]!.gives),
-		)
-	);
-}
-
-/** Whether two tick histories say the same, version by version and tick by tick. */
-function sameHistory(a: RecordedTicks["history"], b: RecordedTicks["history"]): boolean {
-	return (
-		a.length === b.length &&
-		a.every(
-			(step, i) =>
-				step.version === b[i]!.version &&
-				step.ticks.length === b[i]!.ticks.length &&
-				step.ticks.every(
-					(tick, j) => tick.name === b[i]!.ticks[j]!.name && sameNames(tick.now, b[i]!.ticks[j]!.now),
-				),
 		)
 	);
 }

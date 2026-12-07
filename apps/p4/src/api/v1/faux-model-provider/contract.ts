@@ -22,7 +22,6 @@ export const fauxPlugin = plugin("p4.test-model-provider");
 export const FauxModelProvider = fauxPlugin.thing("faux", {
 	implements: ModelProviderV1,
 	version: 1,
-	makers: "people",
 	make: { atLeast: editor, for: "people" },
 	ticks: {},
 	input: obj({ script: opt(arr(str({ max: 10_000 }))) }),

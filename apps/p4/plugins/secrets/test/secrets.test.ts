@@ -257,7 +257,7 @@ function secretMakingPlugin(
 	afterPut: (thing: ThingId, token: string, secrets: Reference<typeof Secrets>) => Promise<void>,
 	deleted: ((thing: ThingId) => Promise<void>) | undefined = undefined,
 ) {
-	const kind = plugin(`p4-test-${name}`).thing(name, { version: 1, makers: "plugin", ticks: {} });
+	const kind = plugin(`p4-test-${name}`).thing(name, { version: 1, ticks: {} });
 	const facet: PluginFacet<P4Principal> = {
 		name: `p4-test-${name}`,
 		facet: defineFacet((host) =>
@@ -403,7 +403,6 @@ describe("Secrets operations", () => {
 	it("rejects a workspace's pending making phase as a secret Thing", async (t) => {
 		const kind = testNames.workspace("secret-making-workspace", {
 			leaf: false,
-			makers: "plugin",
 			input: obj({}),
 		});
 		const plugin: PluginFacet<P4Principal> = {
@@ -836,7 +835,7 @@ describe("Secrets operations", () => {
 			assert.equal(pendingSecretCount(running), 1);
 			assert.equal(encryptedValueCount(running), 0);
 
-			await things.unlink({ workspace, thing }, context);
+			await things.remove({ workspace, thing }, context);
 			await eventually(
 				() => running.runs("p4.things.retire"),
 				(count) => count === 0,
@@ -871,7 +870,7 @@ describe("Secrets operations", () => {
 		probe.forget("key-1");
 		const calls = probe.calls.length;
 
-		await things.unlink({ workspace, thing }, context);
+		await things.remove({ workspace, thing }, context);
 		await eventually(
 			() => running.runs("p4.things.retire"),
 			(count) => count === 0,
@@ -902,7 +901,7 @@ describe("Secrets operations", () => {
 			},
 		);
 
-		await things.unlink({ workspace, thing }, context);
+		await things.remove({ workspace, thing }, context);
 		await eventually(
 			() => running.runs("p4.things.retire"),
 			(count) => count === 0,
@@ -926,7 +925,7 @@ describe("Secrets operations", () => {
 			defineFacet(() => {}),
 		);
 
-		await things.unlink({ workspace, thing }, context);
+		await things.remove({ workspace, thing }, context);
 		await eventually(
 			async () => ({
 				deleted: HOOKS.filter((hook) => hook === `deleted ${thing}`).length,
@@ -957,7 +956,7 @@ describe("Secrets operations", () => {
 			defineFacet(() => {}),
 		);
 
-		await things.unlink({ workspace, thing }, context);
+		await things.remove({ workspace, thing }, context);
 		await eventually(
 			async () => ({
 				deleted: HOOKS.includes(`deleted ${thing}`),

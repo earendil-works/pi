@@ -21,7 +21,6 @@ import {
 	Invite,
 	ManageDialog,
 	MoreHorizIcon,
-	messageOf,
 	type Sheet,
 	SheetFrame,
 	useAction,
@@ -252,7 +251,7 @@ export type WorkspaceNodeRef = {
 
 /** A dialog a workspace node's action opened. */
 type WorkspaceDialog =
-	| { readonly kind: "add"; readonly part: "make" | "link" }
+	| { readonly kind: "add" }
 	| { readonly kind: "rename" }
 	| { readonly kind: "delete" }
 	| { readonly kind: "whoMay" }
@@ -260,9 +259,9 @@ type WorkspaceDialog =
 	| { readonly kind: "makeGroup" };
 
 /**
- * A workspace node's actions (an inert one has none): Open, New, Add existing, Rename, Move to, Archive, Delete, Who
- * may, Invite, Make group, each by its tick (Rename by the parent's Rename; Move to, Archive and Delete by the parent's
- * Link; Move to checks the destination's in its dialog).
+ * A workspace node's actions (an inert one has none): Open, New, Rename, Move to, Archive, Delete, Who may, Invite,
+ * Make group, each by its tick (Rename by its own Rename; Move to, Archive and Delete by the parent's Move; Move to
+ * checks the destination's in its dialog; Invite and Make group by its Share).
  */
 export function useWorkspaceActions(node: WorkspaceNodeRef): Actions {
 	const { t } = useMessages(messages);
@@ -273,21 +272,18 @@ export function useWorkspaceActions(node: WorkspaceNodeRef): Actions {
 	const info = useWatch(node.ws?.info);
 	const { workspace, name, ws, parent } = node;
 	if (!node.present || ws === undefined) return { items: [], dialog: null };
-	const link = withTicks(ws, "link");
-	const people = withTicks(ws, "managePeople");
-	const parentLink = parent && withTicks(parent, "link");
-	const parentRename = parent && withTicks(parent, "rename");
+	const people = withTicks(ws, "share");
+	const rename = withTicks(ws, "rename");
+	const parentMove = parent && withTicks(parent, "move");
 	const opened = (next: WorkspaceDialog) => () => setDialog(next);
 	const ended = (shown: WorkspaceDialog) => () => setDialog((now) => (now === shown ? undefined : now));
 	const items: ActionItem[] = [
 		{ action: "open", label: t("open"), kind: "open", run: () => admin.open({ kind: "workspace", workspace }) },
 	];
 	if (makes !== undefined && makes.length > 0)
-		items.push({ action: "new", label: t("newThing"), kind: "do", run: opened({ kind: "add", part: "make" }) });
-	if (link)
-		items.push({ action: "add", label: t("addExisting"), kind: "do", run: opened({ kind: "add", part: "link" }) });
-	if (parentRename) items.push({ action: "rename", label: t("rename"), kind: "do", run: opened({ kind: "rename" }) });
-	if (parentLink) {
+		items.push({ action: "new", label: t("newThing"), kind: "do", run: opened({ kind: "add" }) });
+	if (rename) items.push({ action: "rename", label: t("rename"), kind: "do", run: opened({ kind: "rename" }) });
+	if (parentMove) {
 		// The app's dialog (`admin.move`): this node leaves its level when the move commits.
 		if (info?.present === true && info.parent !== null) {
 			const target = { parent: info.parent, workspace, kind: info.kind };
@@ -297,7 +293,7 @@ export function useWorkspaceActions(node: WorkspaceNodeRef): Actions {
 			action: "archive",
 			label: t("archive"),
 			kind: "do",
-			run: () => admin.run((ctx) => parentLink.archiveWorkspace({ workspace, archived: true }, ctx)),
+			run: () => admin.run((ctx) => parentMove.archiveWorkspace({ workspace, archived: true }, ctx)),
 		});
 		items.push({ action: "delete", label: t("delete"), kind: "do", run: opened({ kind: "delete" }) });
 	}
@@ -314,10 +310,9 @@ export function useWorkspaceActions(node: WorkspaceNodeRef): Actions {
 			case "add":
 				return (
 					<AddThing
-						part={shown.part}
 						workspace={workspace}
 						onClose={close}
-						// The made or linked one's tab opens at once, whichever level shows (its row follows).
+						// The made one's tab opens at once, whichever level shows (its row follows).
 						onAdded={(added) => {
 							close();
 							admin.open(added.kind === "workspace" ? added : { kind: "thing", workspace, thing: added.thing });
@@ -325,23 +320,23 @@ export function useWorkspaceActions(node: WorkspaceNodeRef): Actions {
 					/>
 				);
 			case "rename":
-				return parentRename ? (
+				return rename ? (
 					<NameDialog
 						title={t("rename")}
 						label={t("name")}
 						initial={name}
 						onClose={close}
-						onSave={(next, ctx) => parentRename.renameWorkspace({ workspace, name: next }, ctx)}
+						onSave={(next, ctx) => rename.setName({ name: next }, ctx)}
 					/>
 				) : null;
 			case "delete":
-				return parentLink ? (
+				return parentMove ? (
 					<ConfirmDialog
 						title={t("delete")}
 						text={t("confirmDeleteWorkspace", name)}
 						confirm={t("delete")}
 						onClose={close}
-						onConfirm={(ctx) => parentLink.removeWorkspace({ workspace }, ctx).then((): Confirmed => "done")}
+						onConfirm={(ctx) => parentMove.removeWorkspace({ workspace }, ctx)}
 					/>
 				) : null;
 			case "whoMay":
@@ -362,65 +357,44 @@ export function useWorkspaceActions(node: WorkspaceNodeRef): Actions {
 	}
 }
 
-/** A thing row in a workspace, as its actions need it: the workspace, its reference, the row, whether its only link. */
+/** A thing row in a workspace, as its actions need it: the workspace, its reference, the row. */
 export type ThingRowRef = {
 	readonly workspace: WorkspaceId;
 	readonly ws: Reference<typeof Workspace>;
 	readonly row: ThingListRow;
-	readonly onlyHere: boolean;
-	/** Whether its kind has ticks (`unknown` while the kinds load). */
-	readonly ticks: KindTicks;
 };
 
-/**
- * Whether a thing's kind has ticks: `some`, `none` (held by Pi itself, nobody opens it), or `unknown` while the
- * installed kinds load. Only a known kind with ticks is opened.
- */
-export type KindTicks = "some" | "none" | "unknown";
-
 /** A dialog a thing row's action opened. */
-type ThingDialog =
-	| { readonly kind: "rename" }
-	| { readonly kind: "unlink"; readonly expect: "remove" | "delete" }
-	| { readonly kind: "whoMay" };
+type ThingDialog = { readonly kind: "rename" } | { readonly kind: "delete" } | { readonly kind: "whoMay" };
 
 /**
- * A thing row's actions: Open (a bare row: for a Manage ticks holder, its Who may), Rename and Delete or Remove from
- * here (linked here; not for a fixed thing), Who may (read only without Manage ticks; a bare row's for its holder);
- * Open and Who may only for a known kind with ticks.
+ * A thing row's actions: Open (a row the reader isn't let in on opens its Settings: they manage it there), Rename and
+ * Delete (living here; Delete not for a fixed thing), Who may.
  */
-export function useThingActions({ workspace, ws, row, onlyHere, ticks }: ThingRowRef): Actions & {
-	/** Whether the row opens a tab (its name a button): the same rule as its Open. */
-	readonly opens: boolean;
-} {
+export function useThingActions({ workspace, ws, row }: ThingRowRef): Actions {
 	const { t } = useMessages(messages);
 	const admin = useAdmin();
 	const [dialog, setDialog] = useState<ThingDialog | undefined>(undefined);
-	const manages = withTicks(ws, "manageTicks") !== undefined;
-	const opens = ticks === "some" && (row.letIn || manages);
 	const rename = withTicks(ws, "rename");
-	const link = withTicks(ws, "link");
+	const move = withTicks(ws, "move");
 	const here = row.from === null;
 	const target = { kind: "thing", workspace, thing: row.thing } as const;
 	const opened = (next: ThingDialog) => () => setDialog(next);
-	const items: ActionItem[] = [];
-	if (opens)
-		items.push({
+	// A row the reader isn't let in on is one they manage here (Move, Hide or Share): it opens its Settings.
+	const items: ActionItem[] = [
+		{
 			action: "open",
 			label: t("open"),
 			kind: "open",
 			run: () => admin.open(target, row.letIn ? undefined : "settings"),
-		});
+		},
+	];
 	if (row.letIn && here && rename)
 		items.push({ action: "rename", label: t("rename"), kind: "do", run: opened({ kind: "rename" }) });
-	if (here && !row.fixed && link)
-		items.push(
-			onlyHere
-				? { action: "delete", label: t("delete"), kind: "do", run: opened({ kind: "unlink", expect: "delete" }) }
-				: { action: "remove", label: t("remove"), kind: "do", run: opened({ kind: "unlink", expect: "remove" }) },
-		);
-	if (opens) items.push({ action: "whoMay", label: t("whoMay"), kind: "do", run: opened({ kind: "whoMay" }) });
-	return { items, dialog: dialog === undefined ? null : thingDialog(dialog), opens };
+	if (here && !row.fixed && move)
+		items.push({ action: "delete", label: t("delete"), kind: "do", run: opened({ kind: "delete" }) });
+	items.push({ action: "whoMay", label: t("whoMay"), kind: "do", run: opened({ kind: "whoMay" }) });
+	return { items, dialog: dialog === undefined ? null : thingDialog(dialog) };
 
 	function thingDialog(shown: ThingDialog): ReactNode {
 		const close = () => setDialog((now) => (now === shown ? undefined : now));
@@ -435,27 +409,16 @@ export function useThingActions({ workspace, ws, row, onlyHere, ticks }: ThingRo
 						onSave={(next, ctx) => rename.renameThing({ thing: row.thing, name: next }, ctx)}
 					/>
 				) : null;
-			case "unlink":
-				return link ? (
+			case "delete":
+				return move ? (
 					<ConfirmDialog
-						key={shown.expect}
-						title={shown.expect === "delete" ? t("delete") : t("remove")}
-						text={
-							shown.expect === "delete" ? t("confirmDeleteThing", row.name) : t("confirmRemoveThing", row.name)
-						}
-						confirm={shown.expect === "delete" ? t("delete") : t("remove")}
+						title={t("delete")}
+						text={t("confirmDeleteThing", row.name)}
+						confirm={t("delete")}
 						onClose={close}
-						onConfirm={async (ctx): Promise<Confirmed> => {
-							try {
-								const answer = await link.unlinkThing({ thing: row.thing, expect: shown.expect }, ctx);
-								admin.marks.say(answer.kind === "deleted" ? t("deleted", row.name) : t("removed", row.name));
-								return "done";
-							} catch (failure) {
-								// What was the second link is the last one now: ask again, with Delete.
-								if (shown.expect !== "remove" || messageOf(failure)?.key !== "lastLink") throw failure;
-								setDialog({ kind: "unlink", expect: "delete" });
-								return "asked";
-							}
+						onConfirm={async (ctx) => {
+							await move.removeThing({ thing: row.thing }, ctx);
+							admin.marks.say(t("deleted", row.name));
 						}}
 					/>
 				) : null;
@@ -465,7 +428,7 @@ export function useThingActions({ workspace, ws, row, onlyHere, ticks }: ThingRo
 	}
 }
 
-/** An archived row's actions, for a Link holder in its fold's workspace: Restore and Delete. */
+/** An archived row's actions, for a Move holder in its fold's workspace: Restore and Delete. */
 export function useArchivedActions({
 	ws,
 	row,
@@ -476,14 +439,14 @@ export function useArchivedActions({
 	const { t } = useMessages(messages);
 	const admin = useAdmin();
 	const [deleting, setDeleting] = useState(false);
-	const link = withTicks(ws, "link");
-	if (!link) return { items: [], dialog: null };
+	const move = withTicks(ws, "move");
+	if (!move) return { items: [], dialog: null };
 	const items: ActionItem[] = [
 		{
 			action: "restore",
 			label: t("restore"),
 			kind: "do",
-			run: () => admin.run((ctx) => link.archiveWorkspace({ workspace: row.workspace, archived: false }, ctx)),
+			run: () => admin.run((ctx) => move.archiveWorkspace({ workspace: row.workspace, archived: false }, ctx)),
 		},
 		{ action: "delete", label: t("delete"), kind: "do", run: () => setDeleting(true) },
 	];
@@ -495,7 +458,7 @@ export function useArchivedActions({
 				text={t("confirmDeleteWorkspace", row.name)}
 				confirm={t("delete")}
 				onClose={() => setDeleting(false)}
-				onConfirm={(ctx) => link.removeWorkspace({ workspace: row.workspace }, ctx).then((): Confirmed => "done")}
+				onConfirm={(ctx) => move.removeWorkspace({ workspace: row.workspace }, ctx)}
 			/>
 		) : null,
 	};
@@ -571,12 +534,9 @@ function NameDialog({
 	);
 }
 
-/** What a confirm's call answers: done (the sheet closes), or asked (another dialog took its place). */
-type Confirmed = "done" | "asked";
-
 /**
- * A confirm (Delete, Remove from here): its text, naming no counts, and the button; `onConfirm` answers `done` (the
- * sheet closes) or `asked` (another dialog took its place); a refusal shown as the server words it.
+ * A confirm (Delete): its text, naming no counts, and the button; the sheet closes once `onConfirm` is done; a refusal
+ * shown as the server words it.
  */
 function ConfirmDialog({
 	title,
@@ -588,7 +548,7 @@ function ConfirmDialog({
 	readonly title: string;
 	readonly text: string;
 	readonly confirm: string;
-	readonly onConfirm: (ctx: Context) => Promise<Confirmed>;
+	readonly onConfirm: (ctx: Context) => Promise<unknown>;
 	readonly onClose: () => void;
 }) {
 	const { t } = useMessages(messages);
@@ -607,7 +567,8 @@ function ConfirmDialog({
 						semantic="negative"
 						onClick={() =>
 							action.run(async (ctx) => {
-								if ((await onConfirm(ctx)) === "done") sheet.close();
+								await onConfirm(ctx);
+								sheet.close();
 							})
 						}
 					>

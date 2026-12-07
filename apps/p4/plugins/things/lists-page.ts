@@ -33,14 +33,15 @@ import {
 	type ArchivedRow,
 	type DescendantRow,
 	DescendantsList,
-	LinkableList,
+	InviteLinks,
+	type LinkRow,
 	type ManagedRow,
 	ManagedThingsList,
-	type PartyRow,
-	PeopleList,
 	PickerList,
 	type PickerRow,
 	SelectionList,
+	ShareList,
+	type ShareRow,
 	type ThingListRow,
 	ThingsList,
 } from "./lists.ts";
@@ -118,17 +119,17 @@ export function useManagedThings(
 	});
 }
 
-/** Things the caller may link into `workspace` (`LinkableList`), whole: the page filters them by words. */
-export function useLinkable(
-	workspace: WorkspaceId,
-	filter: { readonly kind?: ListKind } = {},
-): WholeHold<ThingListRow> {
-	return useWhole<ThingListRow, typeof LinkableList>(LinkableList, { workspace, kind: filter.kind?.name ?? NO_KIND });
+/**
+ * The parties with a role at `workspace`, and on `thing` there when given (`ShareList`, target §11, §14): the people
+ * list and Share's, whole.
+ */
+export function usePeople(workspace: WorkspaceId, options: { readonly thing?: ThingId } = {}): WholeHold<ShareRow> {
+	return useWhole<ShareRow, typeof ShareList>(ShareList, { workspace, thing: options.thing ?? ("" as ThingId) });
 }
 
-/** The parties present in `workspace`, under the people rules (`PeopleList`), whole. */
-export function usePeople(workspace: WorkspaceId): WholeHold<PartyRow> {
-	return useWhole<PartyRow, typeof PeopleList>(PeopleList, { workspace });
+/** The open invite links of `workspace` (`InviteLinks`), whole, for its Admins: Share's links list. */
+export function useInviteLinks(workspace: WorkspaceId): WholeHold<LinkRow> {
+	return useWhole<LinkRow, typeof InviteLinks>(InviteLinks, { workspace });
 }
 
 /**
@@ -250,9 +251,9 @@ const LIST = { follow: ["list"] } as const;
 type WholeContract =
 	| typeof ThingsList
 	| typeof ManagedThingsList
-	| typeof LinkableList
 	| typeof DescendantsList
-	| typeof PeopleList
+	| typeof ShareList
+	| typeof InviteLinks
 	| typeof PickerList;
 
 /** `Type(params)` held as a whole list of `R`, its own row (see `WholeHold`). */

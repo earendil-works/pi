@@ -199,7 +199,7 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 				const { pi, A, C } = tree;
 				const inner = await writes.workspace("Inner app", A, ids.kind("p4-test-app.app"));
 				const alpha = await writes.workspace("Alpha", inner);
-				await writes.putIn(personOf(tree, "kim"), alpha);
+				await writes.role(personOf(tree, "kim"), "editor", { workspace: alpha });
 				await page.open("/");
 				await at(page, "/?app=p4-test-app.global");
 				// Each pick waits for the whole list: an entry that comes later moves the ones below it under the click.
@@ -337,7 +337,7 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 			// from Alpha's path A would open rooted at Outer, so A is reached from C's path, opening C.
 			const outer = await writes.workspace("Outer", A, ids.kind("p4-test-app.app"));
 			const alpha = await writes.workspace("Alpha", outer);
-			await writes.putIn(personOf(tree, "kim"), alpha);
+			await writes.role(personOf(tree, "kim"), "editor", { workspace: alpha });
 			await page.open("/");
 			await at(page, "/?app=p4-test-app.global");
 			await page.browser.click("[data-switcher]");
@@ -359,12 +359,12 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 					tree.pi,
 					ids.kind("p4-test-app.app"),
 				);
-				await writes.putIn({ kind: "person", person: tree.person.anna }, workspace);
+				await writes.role({ kind: "person", person: tree.person.anna }, "editor", { workspace });
 			}
 			// Deep below a new workspace she isn't in: Outer (inert for her) is no place; Inner, below it, is.
 			const outer = await writes.workspace("Outer", tree.pi);
 			const inner = await writes.workspace("Inner", outer, ids.kind("p4-test-app.app"));
-			await writes.putIn({ kind: "person", person: tree.person.anna }, inner);
+			await writes.role({ kind: "person", person: tree.person.anna }, "editor", { workspace: inner });
 			await recordFrames(page);
 			await page.open("/");
 			// The frame's hold walks the inert level for the page's life, so opening the menu fetches nothing.
@@ -448,9 +448,9 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 					await page.browser.click(layout.open);
 					const groups = groupsIn(layout.scope);
 					await page.browser.wait(`${groups} === "group:apps=Apps:Launcher,App,Nested"`);
-					// Anna is put into a second root of the nested app, right below Pi, while the switcher is open.
+					// Anna is given a role in a second root of the nested app, right below Pi, while the switcher is open.
 					const second = await writes.workspace("Second place", pi, ids.kind("p4-test-app.nested"));
-					await writes.putIn(personOf(tree, "anna"), second);
+					await writes.role(personOf(tree, "anna"), "editor", { workspace: second });
 					await page.browser.wait(
 						`${groups} === "group:apps=Apps:Launcher,App | group:p4-test-app.nested=Nested:Nested place,Second place"`,
 					);
@@ -460,7 +460,7 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 						);
 					assert.equal(await href(N), pathTo([pi, A, N], "?app=p4-test-app.nested"));
 					assert.equal(await href(second), pathTo([pi, second], "?app=p4-test-app.nested"));
-					await writes.takeOut(personOf(tree, "anna"), second);
+					await writes.role(personOf(tree, "anna"), undefined, { workspace: second });
 					await page.browser.wait(`${groups} === "group:apps=Apps:Launcher,App,Nested"`);
 				},
 				{ ...LAUNCHER, viewport: layout.viewport },
@@ -496,7 +496,7 @@ describe("the app switcher", { skip: BROWSER_SKIP }, () => {
 				const focused = `document.activeElement?.getAttribute("data-switcher-root")`;
 				await page.browser.wait(`${focused} === ${JSON.stringify(A)}`);
 				const second = await writes.workspace("Second place", pi, ids.kind("p4-test-app.app"));
-				await writes.putIn(personOf(tree, "anna"), second);
+				await writes.role(personOf(tree, "anna"), "editor", { workspace: second });
 				await page.browser.wait(
 					`document.querySelector('[data-switcher-group="group:p4-test-app.app"] [data-switcher-root="${A}"]') !== null`,
 				);

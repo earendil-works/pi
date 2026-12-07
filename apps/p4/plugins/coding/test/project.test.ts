@@ -1,4 +1,4 @@
-// The project workspace kind (ERNDL-1275 tests 1 and 3): a project only inside Coding (`madeIn`); a new project has one
+// The project workspace kind (ERNDL-1275 tests 1 and 3): a project made anywhere; a new project has one
 // fixed Defaults in its own commit with its folder, machine and model, the fields left out copied from the nearest
 // defaults above; a session made in it starts in that folder; its Edit holder changes the folder and the next session
 // starts there; the Defaults can't be removed; a maker who may not use the machine is refused; a new project comes with
@@ -91,10 +91,10 @@ async function locationOf(session: SessionId) {
 }
 
 describe("the project kind", () => {
-	it("is made only inside Coding", async () => {
+	it("is made anywhere workspaces are (no place of its own: the making spec's row 11)", async () => {
 		const coding = await starterCoding(s.n.things, s.n.pi, context);
 		await make(Project.name, coding, "p3", { folder: "/p3" });
-		await refused(make(Project.name, s.n.pi, "Stray", { folder: "/stray" }), "invalid");
+		await make(Project.name, s.n.pi, "Stray", { folder: "/stray" });
 	});
 
 	it("comes with one fixed Defaults: its folder, this device, the model; the rest from the nearest defaults", async () => {
@@ -104,7 +104,7 @@ describe("the project kind", () => {
 		const coding = await starterCoding(s.n.things, s.n.pi, context);
 		const p3 = await make(Project.name, coding, "p3", { folder: "/home/anna/p3-things", model });
 		const { row, values } = await defaultsOf(p3);
-		assert.deepEqual([row?.kind, row?.name, row?.fixed, row?.linkCount], ["p4.sessions.defaults", "Defaults", 1, 1]);
+		assert.deepEqual([row?.kind, row?.name, row?.fixed], ["p4.sessions.defaults", "Defaults", 1]);
 		assert.deepEqual(values, {
 			model,
 			location: { machine: await device(), folder: "/home/anna/p3-things" },
@@ -138,8 +138,8 @@ describe("the project kind", () => {
 			folder: "/p3",
 		});
 		const { thing, values } = await defaultsOf(p3);
+		// An Editor of p3 edits its Defaults (people at Editor).
 		const anna = await s.n.person("Anna", p3);
-		await s.n.tick(p3, thing, { kind: "person", person: anna.person }, "edit", true);
 		await s.n.host.root(
 			async (ctx) => {
 				const ref = await ctx.get(SessionDefaultsKind.contract, { workspace: p3, thing }, { readyTimeout: 500 });
@@ -160,7 +160,7 @@ describe("the project kind", () => {
 		const coding = await starterCoding(s.n.things, s.n.pi, context);
 		const p3 = await make(Project.name, coding, "p3", { folder: "/p3" });
 		const { thing } = await defaultsOf(p3);
-		await refused(s.n.things.unlink({ workspace: p3, thing }, context), "invalid");
+		await refused(s.n.things.remove({ workspace: p3, thing }, context), "invalid");
 	});
 
 	it("refuses a maker who may not use the machine", async () => {
@@ -168,7 +168,8 @@ describe("the project kind", () => {
 		const ann = await s.n.person("Ann");
 		const person = { kind: "person", person: ann.person } as const;
 		const machine = await device();
-		await s.n.tick(s.n.pi, machine, person, "use", false);
+		// Hidden in Coding: the machine isn't there for her (a row on it from above couldn't take her Use: rule (c)).
+		await s.n.things.setSwitch({ workspace: coding, item: { kind: "thing", thing: machine }, shown: false }, context);
 		// Refused at once by the machine rule (not only by the commit's requirement).
 		await refused(make(Project.name, coding, "p3", { folder: "/p3" }, person), "forbidden", "notHere");
 	});

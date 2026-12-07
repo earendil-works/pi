@@ -62,14 +62,21 @@ describe("Here and Model providers", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("a member with no Make or Link at Deploy fix gets no Add in Here or Model providers (desktop; Opus S2)", async () => {
+	it("a Participant, who may make nothing, gets no Add in Here or Model providers (desktop; Opus S2)", async () => {
 		const w = await codingWorld(DESKTOP, "light", "member");
 		try {
 			const { browser } = w.page;
+			const leo = { kind: "person", person: w.page.as.person } as const;
+			const role = (given: "participant" | "editor") =>
+				w.store((store, ctx) =>
+					store.setRole({ workspace: w.p3, party: leo, role: given, source: BY, by: BY }, ctx),
+				);
+			await role("participant");
 			await w.page.open(settingsAt([w.pi, w.coding, w.p3, w.deployFix]));
 			await browser.wait(drawn(w.deployFix));
 			assert.equal(await browser.evaluate(shown("[data-coding-add]")), false);
-			// In p3 he holds Link (the project's default ticks): both Adds.
+			// An Editor of p3 makes notes and model providers there: both Adds.
+			await role("editor");
 			await w.page.open(settingsAt([w.pi, w.coding, w.p3]));
 			await browser.wait(shown(`${held(w.p3)} [data-coding-add="here"]`));
 			await browser.wait(shown(`[data-coding-add="provider"]`));

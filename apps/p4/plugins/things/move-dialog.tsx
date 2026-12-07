@@ -1,8 +1,8 @@
 // `MoveDialog` (target §8 "Moving a workspace", §18): moving a workspace, in a sheet. A destination picked level by
 // level from the levels the reader sees (`useWorkspace(x).children`, whole), opened on the destination given (a
-// drop's); a destination enabled by the rule the drag shares (`mayGo`: Link there, not where it is now, holding
-// workspaces, the moved kind's `madeIn`), never the moved workspace nor below it (the levels never enter it), its
-// `Workspace` held only to read Link where the rest allows it; then what the move would take (`Workspace.moveReport`,
+// drop's); a destination enabled by the rule the drag shares (`mayGo`: Move there, not where it is now, holding
+// workspaces), never the moved workspace nor below it (the levels never enter it), its
+// `Workspace` held only to read Move where the rest allows it; then what the move would take (`Workspace.moveReport`,
 // read when the destination changes, refused exactly as the move would be), the lines the kinds' options offer
 // (`MoveOptions`), and Move: `moveWorkspace` on the parent, then each chosen option's step in order. A failed step is
 // shown and the move stands. The token `MoveDialog`'s component (another plugin may replace it); the kinds' options
@@ -132,7 +132,7 @@ function Level({
 	const kinds = useWatch(useHeld(ThingKindsView, {})?.workspaceKinds);
 	if (info === undefined || children === undefined || kinds === undefined) return null;
 	const rows = [...children.rows].sort(compareNames);
-	const here = { workspace: info.workspace, kind: info.kind, link: withTicks(ref, "link") !== undefined };
+	const here = { workspace: info.workspace, kind: info.kind, move: withTicks(ref, "move") !== undefined };
 	return (
 		<Stack className={own.level} gap="xSmall">
 			<Stack align="center" direction="row" gap="xSmall">
@@ -173,7 +173,7 @@ function Level({
 
 /**
  * One workspace of a level: chosen as the destination when allowed, gone into when it holds workspaces. Its
- * `Workspace` is held (to read Link there) only where everything else allows it: a leaf or a kind the moved one can't
+ * `Workspace` is held (to read Move there) only where everything else allows it: a leaf or a kind the moved one can't
  * go into is disabled without a hold.
  */
 function Destination({
@@ -193,16 +193,16 @@ function Destination({
 }) {
 	const { t } = useMessages(page);
 	const self = row.workspace === moved.workspace;
-	const candidate = !self && mayGo(kinds, moved, { workspace: row.workspace, kind: row.kind, link: true });
+	const candidate = !self && mayGo(kinds, moved, { workspace: row.workspace, kind: row.kind, move: true });
 	const held = thingHoldOf(useThingHold(Workspace, candidate ? { workspace: row.workspace } : undefined));
-	const link = held.kind === "ready" && withTicks(held.ref, "link") !== undefined;
+	const move = held.kind === "ready" && withTicks(held.ref, "move") !== undefined;
 	const container = kinds[row.kind]?.leaf === false;
 	return (
 		<li className={styles.row}>
 			<Button
 				className={own.destination}
 				data-things-move-destination={row.workspace}
-				disabled={!candidate || !link}
+				disabled={!candidate || !move}
 				hierarchy={chosen ? "primary" : "tertiary"}
 				onClick={() => onChoose(row.workspace)}
 			>
@@ -276,7 +276,7 @@ function Read({
 	if (read.kind !== "ready") return null;
 	const { report, offers } = read;
 	const names = new Map(report.things.map(({ thing, name }) => [thing, name]));
-	const uses = report.groupUses.members + report.groupUses.ticks + report.groupUses.invites;
+	const uses = report.groupUses.roles + report.groupUses.invites;
 	const people = report.parties.map((row) => (row.unnamed ? text(messages.message("anAgent")) : row.name));
 	return (
 		<Stack data-things-move-report="" gap="xSmall">

@@ -50,7 +50,10 @@ async function freshPi(
 					if (who === "owner")
 						return { kind: "person", person: (await store.machineOwner({}, ctx)).person, name: "Anna" } as const;
 					const leo = await store.createPerson({ name: "Leo", madeBy: BY }, ctx);
-					await store.putParty({ workspace: pi, party: { kind: "person", person: leo }, source: BY }, ctx);
+					await store.setRole(
+						{ workspace: pi, party: { kind: "person", person: leo }, role: "editor", source: BY, by: BY },
+						ctx,
+					);
 					return { kind: "person", person: leo, name: "Leo" } as const;
 				}, ctx),
 		},
@@ -139,7 +142,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(`!${present("[data-home-first-login]")}`);
 				await page.server.host.root(async (ctx) => {
 					const store = await ctx.get(ThingsStore, {});
-					for (const thing of providers) await store.unlink({ workspace: pi, thing }, ctx);
+					for (const thing of providers) await store.remove({ workspace: pi, thing }, ctx);
 				}, context);
 				await browser.wait(present("[data-home-sign-in]"));
 				const catalogs = (await sentHolds(page)).filter(

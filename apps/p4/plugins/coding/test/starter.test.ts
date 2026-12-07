@@ -1,5 +1,5 @@
-// A fresh Pi's one Coding (`starter.ts`): a fresh Pi gets exactly one, made by the coding plugin, with Coding's default
-// ticks and the record written; another start makes no second; one removed once the record is written doesn't come
+// A fresh Pi's one Coding (`starter.ts`): a fresh Pi gets exactly one, made by the coding plugin, with its fixed coding
+// tools and the record written; another start makes no second; one removed once the record is written doesn't come
 // back at the next start; a Pi that already has a Coding when the plugin first starts gets none (the record written);
 // one with only other workspaces gets one; a Coding below a removed workspace (its sweep pending) doesn't count, one
 // archived does; a failed record write after the make makes no second once that Coding is archived, and a new one once
@@ -59,25 +59,24 @@ async function startCoding(server: SessionsServer): Promise<void> {
 }
 
 describe("a fresh Pi's Coding", () => {
-	it("is made once, by the coding plugin, with Coding's default ticks and its fixed coding tools", async () => {
+	it("is made once, by the coding plugin, with its fixed coding tools and no role row (made by a plugin)", async () => {
 		const server = await serverWith(codingServer);
 		const coding = await starterCoding(server.n.things, server.n.pi, context);
 		await eventually(() => decided(server), Boolean);
 		const [line] = server.n.world.rows("workspaces").filter((row) => row.workspace === coding);
 		assert.deepEqual([line?.name, line?.madeByKey], ["Coding", `plugin/${NAME}`]);
-		// It comes with its fixed coding tools, linked only in it.
+		// It comes with its fixed coding tools, living in it.
 		const tools = server.n.world
 			.rows("links")
 			.filter((row) => row.workspace === coding)
-			.map((link) => server.n.world.rows("things").find((row) => row.thing === link.thing))
-			.map((row) => [row?.kind, row?.name, row?.fixed, row?.linkCount]);
-		assert.deepEqual(tools, [["p4.tools.coding", "Coding tools", 1, 1]]);
-		const ticks = server.n.world
-			.rows("ticks")
-			.filter((row) => row.thing === coding && row.partyKey === "everyone")
-			.map((row) => String(row.tick))
-			.sort();
-		assert.deepEqual(ticks, ["@make:p4.coding.project", "@make:p4.sessions.session"]);
+			.map((place) => server.n.world.rows("things").find((row) => row.thing === place.thing))
+			.map((row) => [row?.kind, row?.name, row?.fixed]);
+		assert.deepEqual(tools, [["p4.tools.coding", "Coding tools", 1]]);
+		// Who may do what there is the roles from above (a plugin's make writes no maker row).
+		assert.deepEqual(
+			server.n.world.rows("roles").filter((row) => row.at === coding),
+			[],
+		);
 		// Another start of the plugin: no second.
 		await startCoding(server);
 		assert.equal((await codingsIn(server.n.things, server.n.pi, context)).length, 1);

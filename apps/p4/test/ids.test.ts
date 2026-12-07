@@ -30,8 +30,8 @@ import type { EntryId } from "@earendil-works/pi-durable";
 const testNames = plugin("test");
 
 const Gauge = testNames.interface("gauge", { version: 1, methods: { read: method(undefined, str()) }, ticks: {} });
-const Meter = testNames.thing("meter", { version: 1, implements: Gauge, makers: "anyone", ticks: {} });
-const Note = testNames.thing("note", { version: 1, makers: "anyone", ticks: {} });
+const Meter = testNames.thing("meter", { version: 1, implements: Gauge, make: { atLeast: "editor" }, ticks: {} });
+const Note = testNames.thing("note", { version: 1, make: { atLeast: "editor" }, ticks: {} });
 
 /** Takes a thing of `Gauge` (any kind implementing it). */
 const readGauge = (thing: IdOf<typeof Gauge>) => thing;

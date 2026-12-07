@@ -30,7 +30,7 @@ import { type ProvidersServer, providersServer, storedProvider } from "./server-
 /** The Anthropic kind (an API key or OAuth). */
 const Anthropic = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "p4.providers.anthropic")!;
 const OpenAI = BUILT_IN_MODEL_PROVIDERS.find(({ name }) => name === "p4.providers.openai")!;
-const RefusedProvider = providersPlugin.thing("test-refused", { version: 1, makers: "plugin", ticks: {} });
+const RefusedProvider = providersPlugin.thing("test-refused", { version: 1, ticks: {} });
 
 let s: ProvidersServer;
 
@@ -52,6 +52,9 @@ const holding = <T>(
 		context,
 		{ principal },
 	);
+
+/** Who writes the cases' rows. */
+const BY_MAKER = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
 
 describe("making a model provider", () => {
 	it("adopts the maker's sign-in and persists a Secrets token instead of the credential", async () => {
@@ -188,10 +191,15 @@ describe("ticks", () => {
 		const auth = await holding(agent, ws, thing, async (ref) => ref.authorize!({}, context));
 		assert.equal(auth.auth.apiKey, "sk-test");
 		await holding(ann, ws, thing, async (ref) => assert.equal(ref.authorize, undefined));
-		await s.things.setTicks(
+		// The agents' None row on it, where it lives: no Use.
+		await s.things.setRole(
 			{
-				source: { kind: "plugin", plugin: ids.plugin("test.maker") },
-				ticks: [{ workspace: ws, thing, party: { kind: "agent", session: ws }, tick: "use", gives: false }],
+				workspace: ws,
+				thing: thing,
+				party: { kind: "agent", session: ws },
+				role: "none",
+				source: BY_MAKER,
+				by: BY_MAKER,
 			},
 			context,
 		);
@@ -240,7 +248,7 @@ describe("deletion", () => {
 		const store = await s.host.get(ModelProviderStore, {}, context);
 		assert.equal((await store.rows.one.page({ provider: thing }, 1, context)).items.length, 1);
 		assert.ok(s.w.rows("secrets").some((secret) => secret.thing === thing));
-		await s.things.unlink({ workspace: s.pi, thing }, context);
+		await s.things.remove({ workspace: s.pi, thing }, context);
 		await eventually(
 			async () => ({
 				metadata: (await store.rows.one.page({ provider: thing }, 1, context)).items.length,

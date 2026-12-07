@@ -67,9 +67,9 @@ describe("the notes kind's harness part", () => {
 
 	it("offers notes__read with Read, which Write includes, and notes__write only with Write, and lists which", async () => {
 		const [plan, log, box] = [await n.thingIn(s1, "Plan"), await n.thingIn(s1, "Log"), await n.thingIn(s1, "Box")];
-		await n.tick(s1, plan, AGENT_PARTY, "write", false);
-		// Read withheld on its own: Write still gives it.
-		await n.tick(s1, box, AGENT_PARTY, "read", false);
+		// A Viewer row on the plan: Read only; Participant on the box: Write, which gives Read.
+		await n.role(s1, plan, AGENT_PARTY, "viewer");
+		await n.role(s1, box, AGENT_PARTY, "participant");
 		await giving([plan, log, box], async (part) => {
 			assert.deepEqual(toolNames(part), ["notes__list", "notes__read", "notes__write"]);
 			assert.deepEqual(JSON.parse(await runTool(part, "notes__list", {}, context)), [
@@ -158,26 +158,26 @@ describe("the notes kind's harness part", () => {
 
 	it("refuses to write where Write is not given, also when taken back after offering", async () => {
 		const [plan, log] = [await n.thingIn(s1, "Plan"), await n.thingIn(s1, "Log")];
-		await n.tick(s1, plan, AGENT_PARTY, "write", false);
+		await n.role(s1, plan, AGENT_PARTY, "viewer");
 		await giving([plan, log], async (part, ctx, held) => {
 			const add = { kind: "add", text: "a note" };
 			await assert.rejects(
 				runTool(part, "notes__write", { notebook: plan, change: add }, context),
 				/you have no notebook .* you may write/,
 			);
-			await n.tick(s1, log, AGENT_PARTY, "write", false);
+			await n.role(s1, log, AGENT_PARTY, "viewer");
 			const { ref } = held[1]!;
 			await until(ref.state, () => ref.add === undefined, within("Write taken back", ctx));
 			await assert.rejects(runTool(part, "notes__write", { notebook: log, change: add }, context), /may not write/);
 		});
 	});
 
-	it("refuses to read where Read was taken back after offering, Write withheld (it would give Read)", async () => {
+	it("refuses to read where the agents' None row on it lands after offering", async () => {
 		const log = await n.thingIn(s1, "Log");
-		await n.tick(s1, log, AGENT_PARTY, "write", false);
+		await n.role(s1, log, AGENT_PARTY, "viewer");
 		await giving([log], async (part, ctx, [held]) => {
-			await n.tick(s1, log, AGENT_PARTY, "read", false);
-			// No tick left: no longer let in. Its last grant still has Read; the read through it is refused.
+			await n.role(s1, log, AGENT_PARTY, "none");
+			// No role left: no longer let in. Its last grant still has Read; the read through it is refused.
 			await until(held!.ref.state, (state) => state.kind === "failed", within("Read taken back", ctx));
 			await assert.rejects(reader(part, log)(), { code: "forbidden" });
 		});

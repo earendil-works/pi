@@ -131,7 +131,6 @@ export const ModelProviderV1 = providersPlugin.interface("model-provider", {
 		use: { label: messages.message("tickUse"), for: "agents", gives: ["authorize"], atLeast: viewer },
 		manage: { label: messages.message("tickManage"), for: "people", gives: ["signInAgain"] },
 	},
-	defaultTicks: { agents: ["use"] },
 });
 
 /** A model provider's id: a thing of any kind implementing `p4.providers.model-provider`. */
@@ -148,7 +147,6 @@ function builtInModelProvider(providerType: string) {
 	return providersPlugin.thing(providerType, {
 		implements: ModelProviderV1,
 		version: 1,
-		makers: "people",
 		// A person signs in; an agent asks.
 		make: { atLeast: editor, for: "people" },
 		// The interface's ticks only (target §7: a built-in kind adds none now).

@@ -31,6 +31,7 @@ import { ThingsStore } from "../contract.server.ts";
 import { NO_KIND, type Party, type Source } from "../contract.ts";
 import type { HarnessPart, HarnessSession, HeldThing } from "../contract.worker.ts";
 import type { ThingKind } from "../kind.ts";
+import type { Role } from "../rungs.ts";
 import { NO_PARENT } from "../tables.ts";
 import { ThingHarnessParts } from "../thing-harness.ts";
 import { type Recording, type World, world } from "./world.ts";
@@ -57,14 +58,17 @@ export type KindServer<K extends ThingKind> = {
 	readonly things: Reference<typeof ThingsStore>;
 	/** Pi's workspace, the root. */
 	readonly pi: WorkspaceId;
-	/** Makes person `name`, put into `workspace` (Pi by default); their principal. */
+	/** Makes person `name`, an Editor in `workspace` (Pi by default); their principal. */
 	person(name: string, workspace?: WorkspaceId): Promise<Person>;
-	/** A plain workspace under Pi with session `session`'s agent put in (as a session's will be). */
+	/** A plain workspace under Pi where session `session`'s agents are Editors (as in a session of their own). */
 	workspace(session: SessionId): Promise<WorkspaceId>;
 	/** Makes a thing of the kind named `name` in `where`, by the test (no maker's grant), with `input`; its id. */
 	thingIn(where: WorkspaceId, name?: string, input?: JsonValue): Promise<IdOf<K>>;
-	/** Gives (`gives: true`) or withholds tick `tick` from `party` on `thing` in `where`. */
-	tick(where: WorkspaceId, thing: ThingOrWorkspaceId, party: Party, tick: string, gives: boolean): Promise<unknown>;
+	/**
+	 * Sets `party`'s row at `where` (`thing` is `where`) or on `thing` there to `role` (`none` included); `undefined`
+	 * removes it.
+	 */
+	role(where: WorkspaceId, thing: ThingOrWorkspaceId, party: Party, role: Role | undefined): Promise<unknown>;
 	/** Runs `fn` with `principal`'s thing `thing` held in `where`. */
 	holding<T>(
 		principal: P4Principal,
@@ -132,7 +136,10 @@ export async function kindServer<K extends ThingKind>(
 		pi,
 		person: async (name, workspace = pi) => {
 			const person = await things.createPerson({ name, madeBy: BY }, context);
-			await things.putParty({ workspace, party: { kind: "person", person }, source: BY }, context);
+			await things.setRole(
+				{ workspace, party: { kind: "person", person }, role: "editor", source: BY, by: BY },
+				context,
+			);
 			return { kind: "person", person, name };
 		},
 		workspace: async (session) => {
@@ -140,14 +147,21 @@ export async function kindServer<K extends ThingKind>(
 				{ kind: Plain.name, workspace: pi, name: session, input: {}, by: BY },
 				context,
 			);
-			await things.putParty({ workspace: id, party: { kind: "agent", session }, source: BY }, context);
+			await things.setRole(
+				{ workspace: id, party: { kind: "agent", session }, role: "editor", source: BY, by: BY },
+				context,
+			);
 			return id;
 		},
 		thingIn: (where, name = "Thing", input = {}) =>
 			// The make made a thing of `Kind`.
 			things.make({ kind: Kind.name, name, workspace: where, input, by: BY }, context) as Promise<IdOf<K>>,
-		tick: (where, thing, party, tick, gives) =>
-			things.setTicks({ source: BY, ticks: [{ workspace: where, thing, party, tick, gives }] }, context),
+		role: (where, thing, party, role) => {
+			const on = thing === where ? {} : { thing: thing as ThingId };
+			return role === undefined
+				? things.unsetRole({ workspace: where, party, ...on }, context)
+				: things.setRole({ workspace: where, party, role, source: BY, by: BY, ...on }, context);
+		},
 		holding: (principal, where, thing, fn) =>
 			host.root(async (ctx) => fn(await get(ctx, where, thing), ctx), context, { principal }),
 		granted: (principal, where, thing) =>

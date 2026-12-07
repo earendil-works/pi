@@ -12,7 +12,7 @@ describe("FromLabel", { skip: BROWSER_SKIP }, () => {
 		const w = await pageWorld();
 		try {
 			const elsewhere = await w.workspace("Elsewhere", w.pi);
-			await w.store((s, ctx) => s.setDefaults({ workspace: ids.workspace(elsewhere), showsPeople: false }, ctx));
+			await w.store((s, ctx) => s.setPrivate({ workspace: ids.workspace(elsewhere), private: true }, ctx));
 			const cases: readonly [Record<string, string>, string, string][] = [
 				[{}, "here", "set here"],
 				[{ from: w.team }, "above", "from Team"],

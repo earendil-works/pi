@@ -5,7 +5,8 @@
 
 import type { Context } from "@earendil-works/chord/context";
 import { ThingsStore } from "../../../plugins/things/contract.server.ts";
-import type { WorkspaceId } from "./ids.ts";
+import type { Rung } from "../../../plugins/things/rungs.ts";
+import type { PluginName, WorkspaceId } from "./ids.ts";
 import type { PagePerson } from "./open-page.ts";
 import type { TestServer } from "./testing.ts";
 
@@ -17,16 +18,20 @@ export function owner(server: Pick<TestServer, "host">, context: Context): Promi
 	}, context);
 }
 
-/** What a person made here, and their put-ins, are written as: by hand. */
+/** What a person made here, and their roles, are written as: by hand. */
 const MANUAL = { kind: "manual" } as const;
 
+/** Who sets a test person's roles, as Share's "Why?" names it: the test harness, a plugin. */
+const TEST = { kind: "plugin", plugin: "p4.testing" as PluginName } as const;
+
 /**
- * A new person named `name`, put into each workspace of `in` (none by default) as the owner would put them in by hand;
+ * A new person named `name`, given `role` (Editor by default) in each workspace of `in` (none by default), as the owner
+ * would by hand;
  * a workspace that doesn't exist rejects with the store's refusal (the person made stays).
  */
 export function person(
 	server: Pick<TestServer, "host">,
-	args: { readonly name: string; readonly in?: readonly WorkspaceId[] },
+	args: { readonly name: string; readonly in?: readonly WorkspaceId[]; readonly role?: Rung },
 	context: Context,
 ): Promise<PagePerson> {
 	const { name, in: workspaces = [] } = args;
@@ -34,7 +39,8 @@ export function person(
 		const store = await ctx.get(ThingsStore, {});
 		const person = await store.createPerson({ name, madeBy: MANUAL }, ctx);
 		for (const workspace of workspaces) {
-			await store.putParty({ workspace, party: { kind: "person", person }, source: MANUAL }, ctx);
+			const party = { kind: "person", person } as const;
+			await store.setRole({ workspace, party, role: args.role ?? "editor", source: MANUAL, by: TEST }, ctx);
 		}
 		return { kind: "person", person, name };
 	}, context);

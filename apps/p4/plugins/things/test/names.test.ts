@@ -23,7 +23,11 @@ async function session(name: string, present: boolean) {
 			{ kind: ids.kind("p4.things.plain"), workspace: w.pi, name, input: {}, by: BY },
 			ctx,
 		);
-		if (present) await s.putParty({ workspace: made, party: { kind: "person", person: w.anna }, source: BY }, ctx);
+		if (present)
+			await s.setRole(
+				{ workspace: made, party: { kind: "person", person: w.anna }, role: "editor", source: BY, by: BY },
+				ctx,
+			);
 		return made;
 	});
 }
@@ -71,7 +75,7 @@ describe("useNames and useAgentName, in a browser", { skip: BROWSER_SKIP }, () =
 		const s = await session("Deploy fix", true);
 		await w.probe("agent", { s });
 		await named("Deploy fix");
-		await w.store((st, ctx) => st.removeParty({ workspace: s, party: { kind: "person", person: w.anna } }, ctx));
+		await w.store((st, ctx) => st.unsetRole({ workspace: s, party: { kind: "person", person: w.anna } }, ctx));
 		await named("an agent");
 	});
 

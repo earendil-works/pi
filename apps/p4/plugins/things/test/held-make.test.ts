@@ -23,7 +23,6 @@ import { ThingsStore } from "../contract.server.ts";
 import type { Party, Source } from "../contract.ts";
 import type { AgentMake, HeldThing } from "../contract.worker.ts";
 import { makeAsAgent, makeThrough } from "../held-make.ts";
-import { makeTick } from "../makes.ts";
 import { NO_PARENT } from "../tables.ts";
 import { Workspace } from "../workspace.ts";
 import { Remote } from "./devices.ts";
@@ -48,13 +47,9 @@ beforeEach(async () => {
 
 afterEach(() => w.close(context));
 
-/** Puts `party` into Team and gives it Make for boards there. */
+/** Gives `party` an Editor row in Team: boards are made there at Editor. */
 async function mayMakeBoards(party: Party): Promise<void> {
-	await store.putParty({ workspace: team, party, source: BY }, context);
-	await store.setTicks(
-		{ source: BY, ticks: [{ workspace: team, thing: team, party, tick: makeTick(Board), gives: true }] },
-		context,
-	);
+	await store.setRole({ workspace: team, party, role: "editor", source: BY, by: BY }, context);
 }
 
 /** Runs `fn` as `principal` holding Team's `Workspace`. */
@@ -76,7 +71,11 @@ describe("a make through a held `Workspace`", () => {
 	it("makes as the holder where their `makes` offers the kind, and is refused `forbidden` where it offers nothing", async () => {
 		const id = await store.createPerson({ name: "Ada", madeBy: BY }, context);
 		const ada: P4Principal = { kind: "person", person: id, name: "Ada" };
-		await store.putParty({ workspace: team, party: { kind: "person", person: id }, source: BY }, context);
+		// A Viewer there: present, offered nothing to make.
+		await store.setRole(
+			{ workspace: team, party: { kind: "person", person: id }, role: "viewer", source: BY, by: BY },
+			context,
+		);
 		const refusal = await holding(ada, (ref, ctx) =>
 			makeThrough(ref, Board, { name: "Plan", input: {} }, ctx).then(
 				() => "made",

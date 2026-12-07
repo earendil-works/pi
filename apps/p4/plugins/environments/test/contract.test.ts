@@ -13,6 +13,14 @@ import { TestBox } from "./test-machine.ts";
 const ticks = (Kind: typeof ThisDevice | typeof TestBox) =>
 	ticksOf(Kind.contract).map(({ name, label, gives }) => [name, label?.key, Kind.info.for[name], [...gives].sort()]);
 
+/** Each tick's lowest rung per audience, from a kind's info (`atLeast` in normal form). */
+const rungsOf = (
+	atLeast: Readonly<
+		Record<string, { readonly people: { readonly rung: string }; readonly agents: { readonly rung: string } }>
+	>,
+) =>
+	Object.fromEntries(Object.entries(atLeast).map(([tick, { people, agents }]) => [tick, [people.rung, agents.rung]]));
+
 describe("the machine interface", () => {
 	it("declares a plain status, Use for people and Work for agents, neither giving a member", () => {
 		assert.equal(MachineV1.name, "p4.environments.machine");
@@ -23,8 +31,11 @@ describe("the machine interface", () => {
 		assert.deepEqual([...memberNames(ThisDevice.contract).state].sort(), ["name", "status"]);
 	});
 
-	it("starts a link with Everyone's Use and the Agents' Work, nothing for guests", () => {
-		assert.deepEqual(ThisDevice.info.defaultTicks, { everyone: ["use"], agents: ["work"] });
+	it("gives Use to people from Participant and Work to agents from Viewer (ERNDL-1534)", () => {
+		assert.deepEqual(rungsOf(ThisDevice.info.atLeast), {
+			use: ["participant", "participant"],
+			work: ["viewer", "viewer"],
+		});
 	});
 });
 
@@ -35,19 +46,19 @@ describe("This device", () => {
 	});
 
 	it("is made only by its plugin, as its seeded thing in Pi", () => {
-		assert.equal(ThisDevice.info.makers, "plugin");
 		assert.equal(ThisDevice.info.make, undefined);
 		assert.deepEqual(ThisDevice.info.seed, { name: "This device", input: {} });
 	});
 });
 
 describe("another plugin's machine kind", () => {
-	it("has the interface's ticks and default ticks beside its own", () => {
+	it("has the interface's ticks and their rungs beside its own", () => {
 		assert.deepEqual(ticks(TestBox), [
 			["edit", "edit", "people", ["label"]],
 			["use", "tickUse", "people", []],
 			["work", "tickWork", "agents", []],
 		]);
-		assert.deepEqual(TestBox.info.defaultTicks, { everyone: ["use"], agents: ["work"] });
+		assert.deepEqual(rungsOf(TestBox.info.atLeast).use, ["participant", "participant"]);
+		assert.deepEqual(rungsOf(TestBox.info.atLeast).work, ["viewer", "viewer"]);
 	});
 });
