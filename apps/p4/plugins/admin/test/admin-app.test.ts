@@ -30,6 +30,19 @@ describe("Super Admin as a global app", { skip: BROWSER_SKIP }, () => {
 		});
 	}
 
+	it("on a phone, a tree level longer than the screen scrolls inside Super Admin, not the page", async () => {
+		await adminPage("anna", { viewport: PHONE }, async (page, world, writes) => {
+			// Thirty workspaces in Pi make its level longer than a phone's screen.
+			let last = world.pi;
+			for (let n = 1; n <= 30; n++) last = await writes.workspace(`Extra ${n}`, world.pi);
+			await page.open("/?app=p4.admin.app");
+			await shows(page, `[data-admin-node='${last}']`);
+			assert.deepEqual(await page.browser.evaluate(fills("[data-admin-app]")), { scrolls: 0, gap: 0 });
+			const level = `document.querySelector("[data-admin-level]")`;
+			assert.ok(await page.browser.evaluate<boolean>(`${level}.scrollHeight > ${level}.clientHeight`));
+		});
+	});
+
 	// Home is the home app's launcher (things-decisions 217): Super Admin draws at home by its tile's address.
 	it("draws at home by its tile's address for the owner: the tree from Pi, a click opening a tab (desktop)", async () => {
 		await adminPage(
