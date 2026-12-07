@@ -163,5 +163,10 @@ describe("the base's segments", () => {
 		assert.ok(!VIEW_ID.test("@acme/polls.results") && !VIEW_ID.test("a/b"), "a view id holds no `@` or `/`");
 		assert.ok(VIEW_ID.test("a".repeat(256)) && !VIEW_ID.test("a".repeat(257)));
 		assert.ok(!["a_b.c", "a.b--c", "a.-b", "a.b-", "a..b"].some((id) => VIEW_ID.test(id)), "a view id is kebab case");
+		assert.ok(
+			!["2d.polls.x", "acme.9.x", "acme.polls.2x"].some((id) => VIEW_ID.test(id)),
+			"each part starts with a letter",
+		);
+		assert.ok(VIEW_ID.test("acme.polls-2x.x2"));
 	});
 });

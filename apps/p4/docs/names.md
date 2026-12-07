@@ -73,10 +73,11 @@ its own names: a clash shows as Chord's "served twice" or a registry's duplicate
 
 **Kebab case.** Every part of a plugin name and every short name made through `<plugin>Plugin.x(short)` (kinds,
 workspace kinds, interfaces, stores, tables, documents, registries, jobs, marks, Selections, entries, views, apps, ids,
-components) is kebab case, `[a-z0-9]+(-[a-z0-9]+)*`: lowercase words joined by single `-`, no `_`, no `--`, no `-` at
-either end (`this-device`, not `this_device`); `plugin()` refuses anything else at declaration. Why: agents see a kind's
-name as a JavaScript identifier, `.` written `__` and `-` written `_` (`p4.environments.this-device` as
-`p4__environments__this_device`), which converts back only when no name holds `_` or `--`. Names not made through
+components) is kebab case starting with a letter, `[a-z][a-z0-9]*(-[a-z0-9]+)*`: lowercase words joined by single
+`-`, no `_`, no `--`, no `-` at either end, no digit first (`this-device`, not `this_device`; `polls-2x`, not `2x`);
+`plugin()` refuses anything else at declaration. Why: agents see a kind's name as a JavaScript identifier, `.` written
+`__` and `-` written `_` (`p4.environments.this-device` as `p4__environments__this_device`), which converts back only
+when no name holds `_` or `--`, and is an identifier only when no part starts with a digit. Names not made through
 `plugin()` keep their own rules: ticks, members, columns, index names (`by_time`), message keys and tool names. The
 table gives the short names; `<name>` is the plugin name.
 

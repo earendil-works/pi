@@ -211,7 +211,7 @@ with a prefix nothing checks (`notes.notes`, `coding.pinned`) clash three ways w
 refuses the second whole for a served name ("served twice": objects, kinds, Selections); a mark, a view or app id, a
 component, a preference or a route silently goes to the first plugin by name; message namespaces merge. So every name a
 plugin declares is its **plugin name**, a dot and a short name, and `plugin("<name>")` is the only way to make one. The
-plugin name is plain: dot-separated kebab-case parts (`polls`, `acme.polls`, `my-tools`), its author's to make unique
+plugin name is plain: dot-separated kebab-case parts, each starting with a letter (`polls`, `acme.polls`, `my-tools`), its author's to make unique
 (dots namespace it, as a domain does); a `package.json` names nothing (its npm `name` plays no role, a scoped `@acme/…`
 one included). The built-ins are `p4.<plugin>` (`p4.notes`, `p4.things`, `p4.sign-in`); the base's own names are
 `p4.<short>` and no plugin is named `p4`. A plugin keeps its maker in a module of its own, `plugin.ts`, named
@@ -255,11 +255,12 @@ and the things layer's helpers (`thingServer`, `thingPage`, `thingHarness`), whi
   host kinds (no `p4.`). The things layer's `defineThing` and `defineInterface` take Chord's `remote` from `plugin()`;
   `/v1` gives the things layer `remote`'s types only (`Remote`, `ThingRemoteInput`, `ThingRemoteContract`,
   base-internal).
-- **A short name** is kebab case, as every part of a plugin name: `[a-z0-9]+(-[a-z0-9]+)*`, lowercase words joined by
-  single `-` (no `.`, `_`, `--`, no `-` at either end); `plugin()` refuses anything else at declaration, and a view's or
-  an app's id (`VIEW_ID_PATTERN`) is such parts. Why: agents see a kind's name as a JavaScript identifier, `.` written
-  `__` and `-` written `_` (`p4.environments.this-device` as `p4__environments__this_device`), which converts back only
-  when no name holds `_` or `--`. So a name's plugin is everything before its last dot (`pluginOfName`, the things
+- **A short name** is kebab case starting with a letter, as every part of a plugin name: `[a-z][a-z0-9]*(-[a-z0-9]+)*`,
+  lowercase words joined by single `-` (no `.`, `_`, `--`, no `-` at either end, no digit first); `plugin()` refuses
+  anything else at declaration, and a view's or an app's id (`VIEW_ID_PATTERN`) is such parts. Why: agents see a kind's
+  name as a JavaScript identifier, `.` written `__` and `-` written `_` (`p4.environments.this-device` as
+  `p4__environments__this_device`), which converts back only when no name holds `_` or `--`, and is an identifier only
+  when no part starts with a digit. So a name's plugin is everything before its last dot (`pluginOfName`, the things
   layer's: `acme.polls.poll` is `acme.polls`'s). Names not made through `plugin()` (ticks, members, columns, index names
   such as `by_time`, message keys, tool names) keep their own rules.
 - **A name in a space plugins share is prefixed**, through `<plugin>Plugin.id(short)` where no method makes it: besides
@@ -290,8 +291,8 @@ and the things layer's helpers (`thingServer`, `thingPage`, `thingHarness`), whi
   inside a path segment (an app's piece, a tab key: `~v.p4.transcript.session`), since no name holds `/` or `~`. A
   plugin's HTTP routes live under `/x/<plugin>/` (`/x/acme.polls/export`); the base's own stay under `/_p4/`
   (`route(path)` builds the path; sign-in serves `/_p4/sign-in/` and `/_p4/sign-out`, base paths). No short aliases:
-  they would bring the clashes back. `VIEW_ID_PATTERN` is a view's or an app's id: dot-separated kebab-case parts, at
-  most 256 characters.
+  they would bring the clashes back. `VIEW_ID_PATTERN` is a view's or an app's id: dot-separated kebab-case parts, each
+  starting with a letter, at most 256 characters.
 - **Chord's name characters have no `~`:** `[a-z0-9@/._-]` (Chord's `design.md`, "Names"), and p4's plugin names are
   narrower still. No name, view or app id holds `~` or `/`, so a host's `~` delimiter is safe by construction (Super
   Admin's tab keys, `…~v.<view>` and `…~settings`).
