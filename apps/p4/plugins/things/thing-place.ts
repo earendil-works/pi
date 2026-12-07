@@ -11,7 +11,11 @@
 import { lit, obj, Server, type Static, ThingId, union, WorkspaceId } from "@earendil-works/p4/v1";
 import { thingsPlugin } from "./plugin.ts";
 
-/** Where `thing` lives, for a caller let in on it there (its rung at the place, or its own row on the thing). */
+/**
+ * Where `thing` lives, for a caller let in on it there (its rung at the place, or its own row on the thing). The frame
+ * that denies a holder carries `workspace: ""`: no place, never Pi's id though `""` spells `PI_WORKSPACE` in params;
+ * read it only while admitted, never pass it on.
+ */
 export const ThingPlace = thingsPlugin.remote("thing-place", {
 	version: 1,
 	params: { thing: ThingId },

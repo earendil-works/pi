@@ -95,6 +95,11 @@ describe("a kind's harness part", () => {
 			thingHarness(self, Board, () => ({ namespace: { name: "board", description: "Boards." } }));
 			// @ts-expect-error neither in one branch of a part's answer.
 			thingHarness(self, Board, (things) => (things.length > 0 ? { description: "Boards.", tool: [] } : {}));
+			// A union from helpers: an arm's own field counts though the other arm lacks it.
+			const silent = () => ({ instructions: "None yet." });
+			const active = () => ({ description: "Boards.", namespace: { name: "boards" } });
+			// @ts-expect-error one arm answers the dropped `namespace`.
+			thingHarness(self, Board, (things) => (things.length > 0 ? active() : silent()));
 			thingHarness(self, Board, () => ({ description: "Boards.", tools: [] }));
 		};
 		assert.equal(typeof declare, "function");

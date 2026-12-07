@@ -146,7 +146,7 @@ export type Asks = {
 	answer(workspace: WorkspaceId, thing: ThingOrWorkspaceId, caller: Caller): Answer | undefined;
 	available(workspace: WorkspaceId, thing: ThingOrWorkspaceId): ThingHere | undefined;
 	newAgentsTicks(workspace: WorkspaceId, thing: ThingId): readonly string[];
-	offering(who: Who): Offering;
+	offering(who: Who, read?: () => void): Offering;
 	offers(offering: Offering, key: PartyKey): boolean;
 	meetings(keys: readonly PartyKey[], partyKey: PartyKey): ReadonlySet<WorkspaceId>;
 	/**
@@ -399,12 +399,13 @@ export class AccessRules implements Asks {
 
 	/**
 	 * Where the picker offers `who` parties from (target §10, §14): the places where a row of their parties makes them
-	 * present, in path order, and the topmost of them. Keyed reads of their role rows and lines.
+	 * present, in path order, and the topmost of them. Keyed reads of their role rows and lines; `read` is called for
+	 * each role row read (a caller counting its work: `RolePlaces`' grants).
 	 */
-	offering(who: Who): Offering {
+	offering(who: Who, read?: () => void): Offering {
 		const places: WorkspaceLine[] = [];
 		const seen = new Set<string>();
-		for (const line of this.#linesOf(partyKeysOf(who))) {
+		for (const line of this.#linesOf(partyKeysOf(who), read)) {
 			if (seen.has(line.workspace) || !this.presentAt(line.workspace, who)) continue;
 			seen.add(line.workspace);
 			places.push(line);
@@ -713,11 +714,13 @@ export class AccessRules implements Asks {
 
 	/**
 	 * The lines of the workspaces the parties with keys `keys` have role rows at (rows on things and gone workspaces
-	 * left out), read one at a time: a caller that stops at the first that decides (`offers`) reads no other.
+	 * left out), read one at a time: a caller that stops at the first that decides (`offers`) reads no other. `read`
+	 * is called for every role row read, also one left out.
 	 */
-	*#linesOf(keys: readonly PartyKey[]): Generator<WorkspaceLine> {
+	*#linesOf(keys: readonly PartyKey[], read?: () => void): Generator<WorkspaceLine> {
 		for (const key of keys) {
 			for (const { at, role } of this.reads.roles.index("byParty").get(key).values()) {
+				read?.();
 				if (role === "none") continue;
 				const line = this.#line(at as WorkspaceId);
 				if (line !== undefined) yield line;

@@ -11,9 +11,10 @@
 // A change rebuilds only what it reaches. A role row of the caller's parties, or a line changed in where it is, its
 // Private flag or its kind, computes the roots again and rebuilds the subtrees of the roots it touches (a new root
 // built, a gone one dropped); a change of the caller's groups rebuilds every root; a rename patches the names on the
-// paths of the rows below it. The rows are told as row diffs by key (`RowsSource.patch`). Cost is counted in three
-// parts: the grants read (`ROLE_PLACES_GRANTS`), the subtree lines read with one role read each (`ROLE_PLACES_LINES`),
-// the path elements built (`ROLE_PLACES_PATHS`).
+// paths of the rows below it. The rows are told as row diffs by key (`RowsSource.patch`): the list is ordered by key,
+// and a reader sorts it by path. Cost is counted in three parts: the role rows of the caller's parties read
+// (`ROLE_PLACES_GRANTS`, a thing's and a None row too), the subtree lines read with one role read each
+// (`ROLE_PLACES_LINES`), the path elements built (`ROLE_PLACES_PATHS`).
 
 import type { Context, FollowObserver, KindName, WorkspaceId, WorkspacePath } from "@earendil-works/p4/v1";
 import type { Who } from "./access-rules.ts";
@@ -130,8 +131,10 @@ export class RolePlacesView {
 		const under = c.workspaces.get({ workspace: this.source.under });
 		if (under === undefined) return [];
 		if (rules.roleAt(this.#who, under.workspace).role !== "none") return [under];
-		const { places } = rules.offering(this.#who);
-		this.#count(ROLE_PLACES_GRANTS, places.length);
+		// Every role row of the caller's parties read counts, a thing's and a None one too: the work, not the result.
+		let read = 0;
+		const { places } = rules.offering(this.#who, () => read++);
+		this.#count(ROLE_PLACES_GRANTS, read);
 		const roots: WorkspaceLine[] = [];
 		for (const line of places) {
 			if (line.workspace === under.workspace || !line.pathText.startsWith(under.pathText)) continue;
@@ -178,22 +181,33 @@ export class RolePlacesView {
 		this.#byRoot.delete(root);
 	}
 
-	/** Workspace `workspace` renamed: its name on the paths of the rows below it (and its own row's). */
+	/**
+	 * Workspace `workspace` renamed: its name on the paths of the rows below it (and its own row's). At or above a root,
+	 * every row of the root has it on its path; inside one, only the rows of its subtree, found by its lines.
+	 */
 	#rename(workspace: WorkspaceId, keys: Set<WorkspaceId>): void {
 		const line = this.#r.c.workspaces.get({ workspace });
 		// Gone in the same commit: its rows went with the change that took it.
 		if (line === undefined) return;
+		const at = pathOf(line.pathText).length - 1;
+		const step = { workspace, name: line.name };
+		const patch = (id: WorkspaceId) => {
+			const row = this.#rows.get(id);
+			if (row === undefined) return;
+			const path = row.path.with(at, step);
+			this.#count(ROLE_PLACES_PATHS, path.length);
+			this.#rows.set(id, { ...row, name: id === workspace ? line.name : row.name, path });
+			keys.add(id);
+		};
+		const children = this.#r.c.workspaces.index("children");
+		const below = (id: WorkspaceId): void => {
+			patch(id);
+			for (const child of children.get(id).values()) below(child.workspace);
+		};
 		for (const root of this.#roots) {
-			if (!root.pathText.startsWith(line.pathText) && !line.pathText.startsWith(root.pathText)) continue;
-			for (const id of this.#byRoot.get(root.workspace) ?? []) {
-				const row = this.#rows.get(id)!;
-				const at = row.path.findIndex((step) => step.workspace === workspace);
-				if (at < 0) continue;
-				const path = row.path.with(at, { workspace, name: line.name });
-				this.#count(ROLE_PLACES_PATHS, path.length);
-				this.#rows.set(id, { ...row, name: id === workspace ? line.name : row.name, path });
-				keys.add(id);
-			}
+			if (root.pathText.startsWith(line.pathText))
+				for (const id of this.#byRoot.get(root.workspace) ?? []) patch(id);
+			else if (line.pathText.startsWith(root.pathText)) below(workspace);
 		}
 	}
 

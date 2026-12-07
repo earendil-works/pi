@@ -26,6 +26,7 @@ import { checkValue } from "@earendil-works/p4/v1/server";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../contract.server.ts";
 import { partyKey } from "../contract.ts";
+import { serveLists } from "../list-objects.ts";
 
 /** A person's party key, from their id's text. */
 const personKey = (id: string) => partyKey({ kind: "person", person: ids.person(id) });
@@ -175,5 +176,28 @@ describe("the lists' contracts", () => {
 			["p4.things.workspace", 1, "7994d43f8ea2918e"],
 			["p4.things.store", 1, "9251968f10d765d2"],
 		]);
+	});
+});
+
+// The lists' own sources (local contracts, `list-objects.ts`) change their declaration only with their version too:
+// ERNDL-1547's row ticks changed the things lists' and `Locate`'s sources' members, so they moved to version 2.
+describe("the lists' sources' contracts", () => {
+	it("change their declaration only with their version", () => {
+		const served: [string, number, string][] = [];
+		const host = {
+			serve: ({ name, version, fingerprint }: { name: string; version: number; fingerprint: string }) =>
+				void served.push([name, version, fingerprint]),
+		};
+		// The served contracts are all `serveLists` hands its host.
+		serveLists(host as unknown as Parameters<typeof serveLists>[0]);
+		const sources = ["p4.things.thing-rows", "p4.things.managed-rows", "p4.things.located"];
+		assert.deepEqual(
+			served.filter(([name]) => sources.includes(name)),
+			[
+				["p4.things.located", 2, "dfe5bcd776b15cec"],
+				["p4.things.thing-rows", 2, "27aefa6e8b7cf1db"],
+				["p4.things.managed-rows", 2, "27aefa6e8b7cf1db"],
+			],
+		);
 	});
 });

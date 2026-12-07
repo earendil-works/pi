@@ -78,7 +78,7 @@ const From = oneOf("", "here", "above");
 
 /** The things a caller sees in a workspace (`ThingsList`), nearest last, one source per caller and filter. */
 const ThingRows = thingsPlugin.local("thing-rows", {
-	version: 1,
+	version: 2,
 	params: { workspace: WorkspaceId, callerKey: CallerKey, kind: KindName, from: From },
 	members: { rows: ThingRowOrder },
 });
@@ -106,7 +106,7 @@ const PickerRows = thingsPlugin.local("picker-rows", {
 
 /** The management listing of a workspace for one caller and filter (`ManagedThingsList`). */
 const ManagedRows = thingsPlugin.local("managed-rows", {
-	version: 1,
+	version: 2,
 	params: { workspace: WorkspaceId, callerKey: CallerKey, kind: KindName, from: From },
 	members: { rows: ManagedRowOrder },
 });
@@ -332,7 +332,7 @@ function descendantRowOf(line: WorkspaceLine): DescendantRow {
 
 /** Where one target sits for one caller (`Locate`): the World's keyed answer, followed. */
 const Located = thingsPlugin.local("located", {
-	version: 1,
+	version: 2,
 	params: {
 		workspace: WorkspaceId,
 		thing: ThingId,

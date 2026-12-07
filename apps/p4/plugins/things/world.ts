@@ -1169,13 +1169,22 @@ export class World {
 
 	/** Files computed value `value` at `workspace` instead of where it was (its thing moved), as `#fileList` does. */
 	#refile(value: ValueSource, workspace: WorkspaceId): void {
-		const from = value.spec.workspace;
-		removeFrom(this.#listsAt, from, value);
-		if (!this.#watched(from)) this.#unfileWatched(from);
-		if (!this.#keeps(from)) this.#forget(from);
+		this.#unfileAt(value, value.spec.workspace);
 		value.spec = { ...value.spec, workspace };
+		this.#fileAt(value, workspace);
+	}
+
+	/** Files `source` at `workspace`, watched from then on. */
+	#fileAt(source: AskedSource, workspace: WorkspaceId): void {
 		if (!this.#watched(workspace)) this.#fileWatched(workspace);
-		addTo(this.#listsAt, workspace, value);
+		addTo(this.#listsAt, workspace, source);
+	}
+
+	/** Takes `source` out of `workspace`'s file: no longer watched or kept unless something else is there. */
+	#unfileAt(source: AskedSource, workspace: WorkspaceId): void {
+		removeFrom(this.#listsAt, workspace, source);
+		if (!this.#watched(workspace)) this.#unfileWatched(workspace);
+		if (!this.#keeps(workspace)) this.#forget(workspace);
 	}
 
 	/**
@@ -1301,10 +1310,9 @@ export class World {
 	 */
 	#fileList<A extends AskedSource>(source: A): A {
 		const { workspace, asker } = source.spec;
-		if (!this.#watched(workspace)) this.#fileWatched(workspace);
+		this.#fileAt(source, workspace);
 		this.#lists.add(source);
 		this.#hold(callerKeyOf(asker));
-		addTo(this.#listsAt, workspace, source);
 		if (asker.kind !== "server") addTo(this.#listsOf, partyKey(asker), source);
 		this.#context.telemetry.metrics?.counter(WORLD_ATTACHES).add(1);
 		return source;
@@ -1320,10 +1328,8 @@ export class World {
 		this.#shown.delete(list);
 		this.#agentsShown.delete(list);
 		const { workspace, asker } = list.spec;
-		removeFrom(this.#listsAt, workspace, list);
 		if (asker.kind !== "server") removeFrom(this.#listsOf, partyKey(asker), list);
-		if (!this.#watched(workspace)) this.#unfileWatched(workspace);
-		if (!this.#keeps(workspace)) this.#forget(workspace);
+		this.#unfileAt(list, workspace);
 	}
 
 	/**

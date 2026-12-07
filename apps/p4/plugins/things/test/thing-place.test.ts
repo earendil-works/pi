@@ -1,7 +1,8 @@
 // Where a thing lives (`ThingPlace`, `thing-place.ts`, served by the World: `located.ts`' `placedOf`): a caller let in
 // on the thing at its place (their rung there by rule (c) with X = L, an inherited one or a row on the thing alone,
 // giving them a tick on its kind), a person or a session's agents, is admitted with its workspace; every other case
-// is one denial, the same (gone, archived, no role, a kind with no tick for them, an id nothing has). A move to a place
+// is one denial, the same (gone, archived, no role, a kind with no tick for them, an id nothing has; a None row on the
+// thing for them, their rung at its place notwithstanding, while an Admin from above passes it). A move to a place
 // where the caller isn't let in denies them without the new id ever sent, and a move back or a role there admits them
 // again with it; a change of their groups or of the kind's ticks, with no role row written, changes the answer.
 
@@ -26,7 +27,7 @@ import {
 import { ids } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
 import { ThingsStore } from "../contract.server.ts";
-import { type Party, type Source, WORKSPACE_KIND } from "../contract.ts";
+import { type Party, partyKey, type Source, sessionOf, WORKSPACE_KIND } from "../contract.ts";
 import type { KindInfo } from "../kind.ts";
 import { lookupOf } from "../lookup.ts";
 import type { Role } from "../rungs.ts";
@@ -162,6 +163,43 @@ describe("ThingPlace", () => {
 		assert.ok(seen.indexOf(other) === seen.length - 1, `Other's id sent only once Ann was let in there: ${seen}`);
 	});
 
+	it("answers the server where a thing lives while its place is live; one in an archived place is denied to it too", async () => {
+		const team = await plain(pi, "Team");
+		const board = await make(team, "Plan");
+		const server = async () =>
+			w.host
+				.get(ThingPlace, { thing: board }, context, { readyTimeout: 500 })
+				.then((ref) => ref.workspace.value)
+				.catch((error: { code?: string }) => error.code);
+		assert.equal(await server(), team);
+		await store.setArchived({ parent: pi, workspace: team, archived: true }, context);
+		assert.equal(await server(), "forbidden");
+	});
+
+	it("denies a caller with a None row on the thing, its rung at the place notwithstanding; an Admin from above passes", async () => {
+		const team = await plain(pi, "Team");
+		const s1 = await plain(team, "S1");
+		const board = await make(team, "Plan");
+		const other = await make(team, "Other");
+		const [ann, olga] = [await person("Ann"), await person("Olga")];
+		const agents: Party = { kind: "agent", session: sessionOf(s1) };
+		const worker: P4Principal = { kind: "worker", session: sessionOf(s1) };
+		await give(team, ann.party, "editor");
+		await give(team, agents, "editor");
+		await give(pi, olga.party, "admin");
+		const nothing = await placed(ann.principal, ids.thing("nothing"));
+		for (const party of [ann.party, agents, olga.party]) await give(team, party, "none", board);
+		assert.deepEqual(
+			[
+				await placed(ann.principal, board),
+				await placed(worker, board),
+				await placed(ann.principal, other),
+				await placed(olga.principal, board),
+			],
+			[nothing, nothing, team, team],
+		);
+	});
+
 	it("follows a change of the caller's groups, with no role row written", async () => {
 		const team = await plain(pi, "Team");
 		const board = await make(team, "Plan");
@@ -218,6 +256,82 @@ describe("ThingPlace's answer in the World", () => {
 		assert.deepEqual(told, { kind: "denied" });
 		table.set(Open.name, { plugin: ids.pluginPath("acme-gates"), value: Open.info });
 		engine.kindsChanged();
+		assert.deepEqual(told, { kind: "ready", workspace: w });
+	});
+
+	it("reads nothing else living at the thing's place: a keyed read, 200 other boards there untouched", async (t) => {
+		const { world: engine, write, put, caches } = await probe(t);
+		const [root, w] = [ids.workspace("pi"), ids.workspace("w")];
+		const target = ids.thing("target");
+		const ada = { kind: "person", person: ids.person("ada") } as const;
+		await write((tx) => {
+			put.line(tx, root);
+			put.line(tx, w, root);
+			put.role(tx, w, ada, "viewer");
+			put.board(tx, target, w);
+			for (let i = 0; i < 200; i++) put.board(tx, ids.thing(`other${i}`), w);
+		});
+		// The things living at W, as an enumeration of them would read them: each row yielded counted.
+		const here = caches.places.index("here").get(w);
+		const values = here.values.bind(here);
+		let enumerated = 0;
+		// A counting stand-in for the index's own iterator, as a reader of it sees it.
+		here.values = function* () {
+			for (const row of values()) {
+				enumerated++;
+				yield row;
+			}
+		} as typeof here.values;
+		const observer = { advance: () => {}, end: () => {} } as FollowObserver<unknown>;
+		const held = (await engine.attachValue({ kind: "place", thing: target, asker: ada }, observer))!;
+		held.detach();
+		assert.deepEqual([held.value, enumerated], [{ kind: "ready", workspace: w }, 0]);
+	});
+
+	it("denies a thing whose place is below a cut line (a removal under way), to the server too", async (t) => {
+		const { world: engine, write, put, tables } = await probe(t);
+		const [root, a, b] = [ids.workspace("pi"), ids.workspace("a"), ids.workspace("b")];
+		const board = ids.thing("b1");
+		await write((tx) => {
+			put.line(tx, root);
+			put.line(tx, a, root);
+			put.line(tx, b, a);
+			put.board(tx, board, b);
+		});
+		const observer = { advance: () => {}, end: () => {} } as FollowObserver<unknown>;
+		const server = { kind: "server" } as const;
+		const before = (await engine.attachValue({ kind: "place", thing: board, asker: server }, observer))!;
+		before.detach();
+		await write((tx) => tx.delete(tables.workspaces, { workspace: a }));
+		const after = (await engine.attachValue({ kind: "place", thing: board, asker: server }, observer))!;
+		after.detach();
+		assert.deepEqual([before.value, after.value], [{ kind: "ready", workspace: b }, { kind: "denied" }]);
+	});
+
+	it("turns denied for a held caller once a None row on the thing is written, and ready once it is unset", async (t) => {
+		const { world: engine, write, put, tables } = await probe(t);
+		const [root, w] = [ids.workspace("pi"), ids.workspace("w")];
+		const b = ids.thing("b");
+		const ada = { kind: "person", person: ids.person("ada") } as const;
+		await write((tx) => {
+			put.line(tx, root);
+			put.line(tx, w, root);
+			put.board(tx, b, w);
+			put.role(tx, w, ada, "editor");
+		});
+		let told: unknown;
+		const observer = {
+			advance: (call: { readonly kind: string; readonly value?: unknown }) => {
+				if (call.kind === "value") told = call.value;
+			},
+			end: () => {},
+		} as FollowObserver<unknown>;
+		const held = (await engine.attachValue({ kind: "place", thing: b, asker: ada }, observer))!;
+		t.after(() => held.detach());
+		assert.deepEqual(held.value, { kind: "ready", workspace: w });
+		await write((tx) => put.role(tx, b, ada, "none"));
+		assert.deepEqual(told, { kind: "denied" });
+		await write((tx) => tx.delete(tables.roles, { at: b, partyKey: partyKey(ada) }));
 		assert.deepEqual(told, { kind: "ready", workspace: w });
 	});
 

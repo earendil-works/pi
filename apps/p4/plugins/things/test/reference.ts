@@ -705,10 +705,9 @@ export function linksFrom(all: Everything, kinds: KindTicks, workspace: string, 
 		.sort();
 }
 
-/** `DescendantsList` (target §14): the workspaces of `kinds` at any depth below `workspace` the caller is present in. */
 /**
  * `RolePlaces` (target §14): every live workspace at or below `under` where the caller has a rung, each as
- * `<id>:<rung> <path>` (the path from the root down to it, each workspace as `<id>=<name>`, joined by `/`), sorted.
+ * `<id>:<rung> <path>` (the path from Pi down to it, each workspace as `<id>=<name>`, joined by `/`), sorted.
  */
 export function rolePlacesFrom(all: Everything, under: string, caller: Caller): string[] {
 	const rows: string[] = [];
@@ -723,6 +722,7 @@ export function rolePlacesFrom(all: Everything, under: string, caller: Caller): 
 	return rows.sort();
 }
 
+/** `DescendantsList` (target §14): the workspaces of `kinds` at any depth below `workspace` the caller is present in. */
 export function descendantsFrom(
 	all: Everything,
 	workspace: string,

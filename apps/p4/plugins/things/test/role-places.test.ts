@@ -284,6 +284,36 @@ describe("RolePlaces, held", () => {
 		view.detach();
 	});
 
+	it("counts every role row of the caller's read as a grant, a thing's too: one place and 200 things, 201", async (t) => {
+		const { role, write, put, held, count } = await places(t, [["a", "pi"]]);
+		await role("a", ADA, "viewer");
+		await write((tx) => {
+			for (let i = 0; i < 200; i++) {
+				const thing = ids.thing(`b${i}`);
+				put.board(tx, thing, id("a"));
+				put.role(tx, thing, ADA, "editor");
+			}
+		});
+		const before = count(ROLE_PLACES_GRANTS);
+		const view = await held("pi");
+		assert.equal(count(ROLE_PLACES_GRANTS) - before, 201);
+		assert.deepEqual(view.rows(), ["a:viewer pi=pi/a=a"]);
+		view.detach();
+	});
+
+	it("patches a rename inside a root on the rows below it only: 200 siblings' paths untouched", async (t) => {
+		const siblings = Array.from({ length: 200 }, (_, i): [string, string] => [`o${i}`, "pi"]);
+		const { role, write, tables, held, count } = await places(t, [["x", "pi"], ["x1", "x"], ...siblings]);
+		await role("pi", ADA, "viewer");
+		const view = await held("pi");
+		const before = count(ROLE_PLACES_PATHS);
+		await write((tx) => tx.update(tables.workspaces, { workspace: id("x") }, { name: "X" }));
+		// X's own row and X1's: two paths of two and three steps.
+		assert.equal(count(ROLE_PLACES_PATHS) - before, 5);
+		assert.ok(view.rows().includes("x1:viewer pi=pi/x=X/x1=x1"));
+		view.detach();
+	});
+
 	it("is let go of whole: nothing filed or held after its detach", async (t) => {
 		const { role, held, world: engine } = await places(t, [["p", "pi"]]);
 		await role("p", ADA, "editor");

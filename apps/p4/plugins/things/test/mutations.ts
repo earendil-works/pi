@@ -2192,8 +2192,23 @@ const THING_PLACE: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: ThingPlace admits only a caller its answer at the thing's place gives a tick",
 		file: `${T}/located.ts`,
-		find: "if (place === undefined || r.rules.answer(place.workspace, source.thing, source.asker) === undefined)",
-		replace: "if (place === undefined)",
+		find: 'if (role === "none" || ticksAt(r.kinds().tableOf(place.kind), role, who.audience, extras).size === 0)',
+		replace: 'if (role === "none")',
+		tests: [`${T}/test/thing-place.test.ts`],
+	},
+	{
+		rule: "ERNDL-1547: ThingPlace reads by key: nothing else living at the thing's place",
+		file: `${T}/located.ts`,
+		find: "if (place === undefined || r.rules.walkOf(place.workspace) === undefined) return NOT_PLACED;",
+		replace:
+			"if (place === undefined || r.rules.answer(place.workspace, thing, asker) === undefined) return NOT_PLACED;",
+		tests: [`${T}/test/thing-place.test.ts`],
+	},
+	{
+		rule: "ERNDL-1547: ThingPlace denies a thing whose place is below a cut line, to the server too",
+		file: `${T}/located.ts`,
+		find: "if (place === undefined || r.rules.walkOf(place.workspace) === undefined) return NOT_PLACED;",
+		replace: "if (place === undefined) return NOT_PLACED;",
 		tests: [`${T}/test/thing-place.test.ts`],
 	},
 	{
@@ -2213,8 +2228,15 @@ const THING_PLACE: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: a thing's place value refiled leaves its old place",
 		file: `${T}/world.ts`,
-		find: "\t\tremoveFrom(this.#listsAt, from, value);\n",
+		find: "\t\tthis.#unfileAt(value, value.spec.workspace);\n",
 		replace: "",
+		tests: [`${T}/test/thing-place.test.ts`],
+	},
+	{
+		rule: "ERNDL-1547: ThingPlace denies a caller with a None row on the thing, their rung at its place notwithstanding",
+		file: `${T}/access-rules.ts`,
+		find: "this.#walk(parties, homeWalkOf(thing, walk))",
+		replace: "this.#walk(parties, walk)",
 		tests: [`${T}/test/thing-place.test.ts`],
 	},
 	{
@@ -2231,8 +2253,8 @@ const ROLE_PLACES: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: RolePlaces' roots come from the caller's places, not offering's pruned roots",
 		file: `${T}/role-places.ts`,
-		find: "const { places } = rules.offering(this.#who);",
-		replace: "const { roots: places } = rules.offering(this.#who);",
+		find: "const { places } = rules.offering(this.#who, () => read++);",
+		replace: "const { roots: places } = rules.offering(this.#who, () => read++);",
 		tests: [`${T}/test/role-places.test.ts`],
 	},
 	{
@@ -2254,6 +2276,21 @@ const ROLE_PLACES: readonly Mutation[] = [
 		file: `${T}/role-places.ts`,
 		find: "(root) => change.groups || !before.has(root.workspace) || touches(root, change.at),",
 		replace: "(root) => change.groups || !before.has(root.workspace),",
+		tests: [`${T}/test/role-places.test.ts`],
+	},
+	{
+		rule: "ERNDL-1547: RolePlaces counts every role row of the caller's it reads as a grant",
+		file: `${T}/role-places.ts`,
+		find: "rules.offering(this.#who, () => read++);",
+		replace: "rules.offering(this.#who);",
+		tests: [`${T}/test/role-places.test.ts`],
+	},
+	{
+		rule: "ERNDL-1547: RolePlaces patches a rename inside a root on the rows below it only",
+		file: `${T}/role-places.ts`,
+		find: "else if (line.pathText.startsWith(root.pathText)) below(workspace);",
+		replace:
+			"else if (line.pathText.startsWith(root.pathText)) for (const id of this.#byRoot.get(root.workspace) ?? []) patch(id);",
 		tests: [`${T}/test/role-places.test.ts`],
 	},
 	{
@@ -4864,8 +4901,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: a part answering a field a part has not is a type error",
 		file: `${T}/thing-harness.ts`,
-		find: "export type ExactPart<P> = P & HarnessPart & Record<Exclude<keyof P, keyof HarnessPart>, never>;",
-		replace: "export type ExactPart<P> = P & HarnessPart;",
+		find: "Record<Exclude<P extends unknown ? keyof P : never, keyof HarnessPart>, never>;",
+		replace: "Record<Exclude<keyof P, keyof HarnessPart>, never>;",
 		tests: [`${T}/test/thing-harness.test.ts`],
 		types: true,
 	},

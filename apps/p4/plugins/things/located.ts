@@ -3,13 +3,14 @@
 // holds the contract and its answer's shape; it is shared through `/v1` with the page, so the computation lives here,
 // beside the lists' rows it reuses (`list-rows.ts`: the things list's row of a thing, Share's row of a party, the rule
 // that hides a thing from all but a Hide holder). And where one thing lives for a caller let in on it there
-// (`ThingPlace`, `thing-place.ts`): its place by key, then their answer there, O(depth).
+// (`ThingPlace`, `thing-place.ts`): its place by key, then their role on it there, O(depth).
 
 import type { GroupId, PersonId, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import type { Who } from "./access-rules.ts";
 import { type Caller, type Party, partyKey } from "./contract.ts";
 import { EVERY_THING, hereOf, type ListReads, managedRow, memberThrough, shareEntry, thingRow } from "./list-rows.ts";
 import type { LocateAnswer, PathRow } from "./locate.ts";
+import { ticksAt } from "./rung-table.ts";
 import { NO_PARENT, opensWithOf } from "./tables.ts";
 import type { PlacedAnswer } from "./thing-place.ts";
 import type { ComputedValue } from "./world-rows.ts";
@@ -74,13 +75,20 @@ const DENIED: LocateAnswer = { kind: "denied" };
 export type PlaceSource = { readonly thing: ThingId; readonly asker: Caller };
 
 /**
- * Where `source`'s thing lives for its asker: its place (one keyed read), when their answer there gives them a tick on
- * it (rule (c) with X = L: their rung at the place, or a row on the thing alone); else one `denied` for every case
- * (gone, its place archived or gone, no role there, no tick of its kind for them). O(depth).
+ * Where `source`'s thing lives for its asker: its place (one keyed read), when their role on it there gives them a
+ * tick (rule (c) with X = L: the walk from the thing's own rows up from its place; a None row on it takes them out);
+ * else one `denied` for every case (gone, its place archived or below a cut line, no role there, no tick of its kind
+ * for them). Keyed reads only, O(depth): the place row already names the thing's place and kind, and a thing is never
+ * hidden at its own place, so nothing else living there is read.
  */
 export function placedOf(r: ListReads, source: PlaceSource): ComputedValue<PlacedAnswer> {
-	const place = r.c.places.get({ thing: source.thing });
-	if (place === undefined || r.rules.answer(place.workspace, source.thing, source.asker) === undefined)
+	const { thing, asker } = source;
+	const place = r.c.places.get({ thing });
+	// Its place's line and every one above it live (the server's role reads no line: checked here for everyone).
+	if (place === undefined || r.rules.walkOf(place.workspace) === undefined) return NOT_PLACED;
+	const who = r.rules.who(asker);
+	const { role, extras } = r.rules.roleOn(who, place.workspace, thing, { kind: place.kind, at: place.workspace });
+	if (role === "none" || ticksAt(r.kinds().tableOf(place.kind), role, who.audience, extras).size === 0)
 		return NOT_PLACED;
 	return { value: { kind: "ready", workspace: place.workspace }, named: [] };
 }
