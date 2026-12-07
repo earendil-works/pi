@@ -351,7 +351,7 @@ describe("This device's modes on the worker", () => {
 		process.env.P4_PI_ENV_DAEMONS = empty;
 		delete process.env.P4_LOCAL_PI_ENV;
 		const built = await worker();
-		await giving(built, [{ thing: device, Kind: ThisDevice }], NOWHERE, async (part, ctx) => {
+		await giving(built, [{ thing: device, Kind: ThisDevice }], async (part, ctx) => {
 			const env = await part.env!(at(device, "/tmp"), ctx);
 			assert.equal(env?.listFiles, undefined, "no listFiles on the worker without a daemon");
 			assert.ok(env instanceof NodeExecutionEnv && !(env instanceof LocalExecutionEnv), "Node on the worker");
@@ -363,7 +363,7 @@ describe("This device's modes on the worker", () => {
 		assert.ok(piEnvDaemons().local !== undefined, "no pi-env daemon: run `npm run build:daemon` in packages/env");
 		delete process.env.P4_LOCAL_PI_ENV;
 		const built = await worker();
-		await giving(built, [{ thing: device, Kind: ThisDevice }], NOWHERE, async (part, ctx) => {
+		await giving(built, [{ thing: device, Kind: ThisDevice }], async (part, ctx) => {
 			const env = await part.env!(at(device, "/tmp"), ctx);
 			assert.ok(env instanceof LocalExecutionEnv, "Node with the daemon's listing on the worker");
 			assert.equal(await parentOf(env, ctx), process.pid);
@@ -375,7 +375,7 @@ describe("This device's modes on the worker", () => {
 		assert.ok(piEnvDaemons().local !== undefined, "no pi-env daemon: run `npm run build:daemon` in packages/env");
 		process.env.P4_LOCAL_PI_ENV = "1";
 		const built = await worker();
-		const env = await giving(built, [{ thing: device, Kind: ThisDevice }], NOWHERE, async (part, ctx) => {
+		const env = await giving(built, [{ thing: device, Kind: ThisDevice }], async (part, ctx) => {
 			const given = await part.env!(at(device, "/tmp"), ctx);
 			assert.ok(given instanceof RemoteExecutionEnv, "the remote path");
 			assert.equal(given.cwd, "/tmp");
@@ -395,7 +395,7 @@ describe("This device's modes on the worker", () => {
 		assert.ok(piEnvDaemons().local !== undefined, "no pi-env daemon: run `npm run build:daemon` in packages/env");
 		process.env.P4_LOCAL_PI_ENV = "1";
 		const built = await worker();
-		await giving(built, [{ thing: device, Kind: ThisDevice }], NOWHERE, async (part, ctx) => {
+		await giving(built, [{ thing: device, Kind: ThisDevice }], async (part, ctx) => {
 			const first = await part.env!(at(device, "/tmp"), ctx);
 			const second = await part.env!(at(device, "/"), ctx);
 			assert.ok(first !== undefined && second !== undefined && first !== second);

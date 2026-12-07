@@ -121,6 +121,7 @@ function defaults(thing: string, from: string | null, hidden = false): ThingList
 		letIn: true,
 		fixed: from === "pi",
 		shares: false,
+		ticks: [],
 	};
 }
 

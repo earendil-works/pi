@@ -551,7 +551,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "DefaultsMake starts from the empty ones where it can't read what it overrides",
 		file: `${S}/defaults-form.tsx`,
-		find: "else if (start === undefined && unreadable) setStart(NEW_DEFAULTS);",
+		find: "else if (start === undefined && unreadable) setStart(FIRST_DEFAULTS);",
 		replace: "",
 		tests: [`${S}/test/defaults-form.test.ts`],
 	},

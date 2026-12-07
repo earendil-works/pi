@@ -204,8 +204,13 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 				alone: boolean;
 				row: Shown & Readonly<Record<string, unknown>>;
 			}[] = [
-				// Admin in Team: M is hers to share there.
-				{ probe: "managed", params: {}, alone: false, row: noteRow(m, "M", 1, null, true) },
+				// Admin in Team: M is hers to share there, with her ticks on it (ERNDL-1547's row ticks).
+				{
+					probe: "managed",
+					params: {},
+					alone: false,
+					row: { ...noteRow(m, "M", 1, null, true), ticks: ["read", "write"] },
+				},
 				{
 					probe: "archived",
 					params: {},

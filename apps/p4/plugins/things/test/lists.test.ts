@@ -169,10 +169,10 @@ describe("the lists' contracts", () => {
 			({ name, version, fingerprint }) => [name, version, fingerprint],
 		);
 		assert.deepEqual(pinned, [
-			["p4.things.things-list", 2, "fb5ff1b6a4eb72ab"],
-			["p4.things.managed-things-list", 2, "fb5ff1b6a4eb72ab"],
+			["p4.things.things-list", 2, "1d1cbd22f9c92cfd"],
+			["p4.things.managed-things-list", 2, "1d1cbd22f9c92cfd"],
 			["p4.things.share-list", 1, "a281b3ed9aaf5b46"],
-			["p4.things.locate", 2, "49f42e9666edd52f"],
+			["p4.things.locate", 2, "164876e45567700f"],
 			["p4.things.workspace", 1, "7994d43f8ea2918e"],
 			["p4.things.store", 1, "9251968f10d765d2"],
 		]);
@@ -194,9 +194,9 @@ describe("the lists' sources' contracts", () => {
 		assert.deepEqual(
 			served.filter(([name]) => sources.includes(name)),
 			[
-				["p4.things.located", 2, "dfe5bcd776b15cec"],
-				["p4.things.thing-rows", 2, "27aefa6e8b7cf1db"],
-				["p4.things.managed-rows", 2, "27aefa6e8b7cf1db"],
+				["p4.things.located", 2, "c31ec12e03b2a701"],
+				["p4.things.thing-rows", 2, "758886128d6cca81"],
+				["p4.things.managed-rows", 2, "758886128d6cca81"],
 			],
 		);
 	});

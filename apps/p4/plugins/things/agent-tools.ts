@@ -41,7 +41,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { chord, defineExtension, HarnessPlugins, section, WorkerRuntime } from "@earendil-works/p4/v1/worker";
 import { kindWord, noPlace } from "./agent-make.ts";
-import { NO_KIND, workspaceOfSession } from "./contract.ts";
+import { NO_KIND, sessionWorkspace } from "./contract.ts";
 import { answered, defineTool } from "./contract.worker.ts";
 import { unlessNotGiven } from "./get-thing.ts";
 import { ThingKindsView } from "./kinds-view.ts";
@@ -95,7 +95,7 @@ export function serveAgentTools(host: FacetHost<P4Principal>): void {
 			async (context) =>
 				runtime.value.host.hold(
 					Locate,
-					{ ...NOT_ASKED, workspace: workspaceOfSession(runtime.value.session) },
+					{ ...NOT_ASKED, workspace: sessionWorkspace(runtime.value.session) },
 					context,
 				),
 			(located) => located.release(),
@@ -107,7 +107,7 @@ export function serveAgentTools(host: FacetHost<P4Principal>): void {
 					name: WORKSPACE_TOOLS,
 					description: "What you can reach: things here and from above, and the workspaces you have a role in.",
 				},
-				tools: [things(workspaceOfSession(runtime.value.session)), workspaces()],
+				tools: [things(sessionWorkspace(runtime.value.session)), workspaces()],
 				// Silent until the session's path has come (the worker's first moments): never a render error.
 				sections: [
 					section("where", () =>

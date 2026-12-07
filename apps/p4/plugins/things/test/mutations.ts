@@ -2161,14 +2161,15 @@ const ROW_TICKS: readonly Mutation[] = [
 		rule: "ERNDL-1547: a management row the caller is let in on takes its answer's ticks as they are",
 		file: `${T}/list-rows.ts`,
 		find: "\tif (at !== undefined) return thingRow(r, here, at, sharesHere(r, here, thing), at.answer.ticks);",
-		replace: "\tif (at !== undefined) return thingRow(r, here, at, sharesHere(r, here, thing), [...at.answer.ticks]);",
+		replace:
+			"\tif (at !== undefined) return thingRow(r, here, at, sharesHere(r, here, thing), [...at.answer.ticks]);",
 		tests: [`${T}/test/list-rows.test.ts`],
 	},
 	{
 		rule: "ERNDL-1547: a thing row carries the caller's ticks",
 		file: `${T}/list-rows.ts`,
-		find: "\t\tfixed: row.fixed,\n\t\tticks,\n",
-		replace: "\t\tfixed: row.fixed,\n\t\tticks: [],\n",
+		find: "\t\tshares,\n\t\tticks,\n",
+		replace: "\t\tshares,\n\t\tticks: [],\n",
 		tests: [`${T}/test/list-rows.test.ts`],
 	},
 	{

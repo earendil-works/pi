@@ -115,6 +115,7 @@ function thing(name: string, kindName: string, from: typeof P | null, hidden = f
 		letIn: true,
 		fixed: false,
 		shares: false,
+		ticks: [],
 	};
 }
 

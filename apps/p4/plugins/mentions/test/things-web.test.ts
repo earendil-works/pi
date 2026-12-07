@@ -23,6 +23,7 @@ const row = (thing: string, kind: string, name: string, letIn = true): ThingList
 	letIn,
 	fixed: false,
 	shares: false,
+	ticks: [],
 });
 
 describe("the things list by kind", () => {

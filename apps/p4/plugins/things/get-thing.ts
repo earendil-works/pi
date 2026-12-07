@@ -25,7 +25,7 @@ import {
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
-import { workspaceOfSession } from "./contract.ts";
+import { sessionWorkspace } from "./contract.ts";
 import type { AnyKind, IdOf } from "./kind.ts";
 import { messages } from "./messages.ts";
 import { ThingPlace } from "./thing-place.ts";
@@ -46,7 +46,7 @@ export async function getThing<K extends AnyKind>(
 	// TypeScript doesn't resolve the reference of a generic kind's contract: it is `K["contract"]`'s.
 	const open = (workspace: WorkspaceId) =>
 		ctx.get(Kind.contract, { workspace, thing }) as Promise<Reference<K["contract"]>>;
-	const through = await unlessNotGiven(open(workspaceOfSession(principal.session)));
+	const through = await unlessNotGiven(open(sessionWorkspace(principal.session)));
 	if (through !== undefined) return through;
 	const place = await unlessNotGiven(ctx.get(ThingPlace, { thing }));
 	const at = place === undefined ? undefined : await unlessNotGiven(open(place.workspace.value));

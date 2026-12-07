@@ -57,8 +57,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "§3: a part that throws gives its kind nothing",
 		file: `${H}/agent-parts.ts`,
-		find: 'this.#report(kind, "part", error);\n\t\t\treturn given;',
-		replace: 'this.#report(kind, "part", error);\n\t\t\treturn old ?? given;',
+		find: 'this.#report(kind, "part", error);\n\t\t\tgiven.failed = true;\n\t\t\treturn given;',
+		replace: 'this.#report(kind, "part", error);\n\t\t\tgiven.failed = true;\n\t\t\treturn old ?? given;',
 		tests: PARTS,
 	},
 	{

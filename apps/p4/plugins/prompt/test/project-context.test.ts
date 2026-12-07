@@ -401,7 +401,7 @@ describe("the AGENTS.md files kind's harness part", () => {
 
 	it("has no section when the session holds no AGENTS.md files thing", async () => {
 		await n.giving({ session: S1, workspace: s1 }, [] as AgentsFilesId[], async (part) => {
-			assert.deepEqual([part.tools, part.namespace, sections(part)], [undefined, undefined, []]);
+			assert.deepEqual([part.tools, part.description, sections(part)], [undefined, undefined, []]);
 		});
 	});
 });

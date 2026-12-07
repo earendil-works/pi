@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API ([`target-api.md`](target-api.md)), items 1 to 229, newest last, with who decided
+The decisions behind the target API ([`target-api.md`](target-api.md)), items 1 to 230, newest last, with who decided
 and why. Later items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items marked
 RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. References to
 review notes and scratch files of the time are kept as names only; those files are not in the repo.
@@ -744,7 +744,7 @@ problem and recommendation.
      the link: none ↔ withheld). None draws greyed ✓ when another route gives it, else empty. No context menus.
 148. DECIDED (Mario, option b): workspace ticks are Make, Link, Hide, Rename (was Configure: rename and default view of
      things here), Manage people, Manage permissions (was Manage access; proposed name, not contested).
-149. Its per-kind tools and their names are superseded by 229. DECIDED (Mario): per-kind agent tools, create included
+149. Its per-kind tools and their names are superseded by 230. DECIDED (Mario): per-kind agent tools, create included
      (`<kind>_list/_read/_create/_write`); the harness gives a part `session.makes` and `session.make`. Kind tools
      behind code mode by default (Durable's `deferred` + `callers: ["tools"]`); `direct: true` for read, write, edit,
      bash, subagent. Supersedes the generic thing_create.
@@ -843,7 +843,7 @@ problem and recommendation.
      linkableOf/managedThingsOf/childrenOf, ManageDialog people/settings parts; server people writes become internal.
      Kept: again (MCP tool lists, skills folders), effect, showsThings, setView, provider-managed groups, ticksVersion,
      preference migrate, defineRegistry for apps, ManageDialog share/things, session.things, nearestOf.
-167. Its `HarnessSession` (`session.make`, `session.hold`) is superseded by 229. Its marking-read and pins parts are
+167. Its `HarnessSession` (`session.make`, `session.hold`) is superseded by 230. Its marking-read and pins parts are
      superseded by 194, its `things.seeds` table by 195, its `things.approvals`
      table and the coding tools' gate rule by 199, its `nearestOf` by 201; its wire bound of 10,000 ids for a page's id
      set lost its last user with 206 (`keep` gone).
@@ -1187,7 +1187,7 @@ problem and recommendation.
 
 ## The harness core (ERNDL-1265, 2026-11-30)
 
-180. Its `HarnessSession` (`session.make`, `session.things`, `session.hold`) is superseded by 229. DECIDED (Mario and
+180. Its `HarnessSession` (`session.make`, `session.things`, `session.hold`) is superseded by 230. DECIDED (Mario and
      the main session, 2026-11-30; built in ERNDL-1265): **the harness on a session's worker.**
      - **Its inputs are registries it declares:** `HeldThings` (what the agent holds) and `SessionSettings` (what the
        session's people and agents chose), both base-internal and contributed by the sessions plugin, so the harness
@@ -1276,7 +1276,7 @@ problem and recommendation.
      removal needs it). Why: a share's guest who wrote one note became a permanent person with a live sign-in; and
      removing Mario's wife must not drop the kids she put into Family. Rejected: the acting person as the rows' source
      (their own removal or a cleanup by it would take back what they did for others).
-183. Its family parts are superseded by 184 and 185, its `resolved` by 195, its `session.make` over `makeAsAgent` by 229
+183. Its family parts are superseded by 184 and 185, its `resolved` by 195, its `session.make` over `makeAsAgent` by 230
      (`makeAsAgents`). Amended on ERNDL-1379's branch: archived
      means unreadable until restored, through `archiveWorkspace` (with `removeWorkspace`, a workspace's own methods).
      DECIDED (main session with Mario's direction on archiving,
@@ -2519,7 +2519,7 @@ builds it.
 
 ## Tool names with `__` (2026-12-07)
 
-226. Its names for a kind's tools are superseded by 229 (a kind's tools under its agent form). DECIDED (Mario,
+226. Its names for a kind's tools are superseded by 230 (a kind's tools under its agent form). DECIDED (Mario,
      2026-12-07, in conversation: "names and target-api.md can be changed. __ it is."; amends 120's tool names): **a
      tool is named `<noun>__<verb>`** (`notes__list`, `models__list`, `tally__add`), not `<noun>_<verb>`. Why: code mode
      reads a `.` as `__`, as it does for a kind's name and MCP's tools (`mcp__github__get_me`), so `tools.notes.list()`
@@ -2657,9 +2657,9 @@ builds it.
 
 229. DECIDED (Mario, 2026-12-05 to 07; ERNDL-1503; target §3, §8, §18, §19, §21): **making.**
      - **Who may make:** `make: { atLeast, for? }` on the kind (people and agents with that rung at the place, or one
-       rung each, `{ people, agents }`; `for:
-       "people"`: a person signs in, an agent asks with `p4__things__workspace__request`, planned with ERNDL-1280); no `make`: only its plugin makes it. Replaces
-       Make ticks (`@make:*`, 114), the Make column and `makers` (10). An agent still makes only kinds that give agents a
+       rung each, `{ people, agents }`; `for: "people"`: a person signs in, an agent asks with
+       `p4__things__workspace__request`, planned with ERNDL-1280); no `make`: only its plugin makes it. Replaces Make
+       ticks (`@make:*`, 114), the Make column and `makers` (10). An agent still makes only kinds that give agents a
        tick (168, standing); and 170 (a) still holds: the maker is Admin of what it made, so an agent holds what it made
        wherever the kind gives agents a tick.
      - **What may exist where** (Mario's names): `seed: { name, input }` (was `one`), `override: boolean` (was
@@ -2687,7 +2687,8 @@ builds it.
        things on the make request (`makeWorkspace({ ..., things })`, a plain workspace's Start with); a private make is
        one commit (`private` in a plain workspace's or a project's make input, `shared: false` for a session); a
        coordinator session made with a project comes later, with ERNDL-726.
-229. DECIDED (Mario, 2026-12-06 and 07, "Agents and things"; [ERNDL-1547 Agents work with things and workspaces](https://linear.app/earendil/issue/ERNDL-1547);
+
+230. DECIDED (Mario, 2026-12-06 and 07, "Agents and things"; [ERNDL-1547 Agents work with things and workspaces](https://linear.app/earendil/issue/ERNDL-1547);
      target §6, §14, §19; supersedes 149's per-kind tools, the `HarnessSession` of 167 and 180, 183's `session.make`
      and 226's names for a kind's tools): **agents and things.**
      - **The session's objects:** every part and tool builder gets `{ here, agent, given }`: the session's `Workspace`
