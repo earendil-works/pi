@@ -415,7 +415,7 @@ function Composer({
 	// The draft straight from the app's composer state, not through the screen's dock content: that arrives a layout
 	// effect after a keystroke, so the input rendered the previous text first, which put the caret at the end on every
 	// keystroke and broke a phone keyboard's composition (its first tap on Send only closed the keyboard).
-	const { draft, setDraft, registerInput, files } = useComposerState();
+	const { draftKey, draft, setDraft, registerInput, files } = useComposerState();
 	// Files travel as references in the text, so a draft with only pills has text too.
 	const content = draft.trim() !== "";
 	const [choosing, setChoosing] = useState(false);
@@ -460,6 +460,7 @@ function Composer({
 			)}
 			{completion && <FileCompletionPopover completion={completion} />}
 			<DraftEditor
+				scope={draftKey}
 				draft={draft}
 				setDraft={setDraft}
 				files={files}
@@ -1058,6 +1059,7 @@ function SessionChat({ sessionId, conversationId }: { sessionId: string; convers
 	const {
 		draft,
 		setDraft,
+		setDraftAt,
 		setError,
 		files,
 		setFiles,
@@ -1074,6 +1076,8 @@ function SessionChat({ sessionId, conversationId }: { sessionId: string; convers
 	// reaches the session row (whose `main` moves this view) before its result; a user message's text fills the composer.
 	const branchFrom = useCallback(
 		(entry: number) => {
+			// The reader may open another screen meanwhile: the switch then leaves the route alone.
+			const from = nav.route;
 			const held = host.hold(SessionTree, { session: sessionId }, BACKGROUND_CONTEXT);
 			whenLive(held)
 				.then(() => {
@@ -1082,13 +1086,13 @@ function SessionChat({ sessionId, conversationId }: { sessionId: string; convers
 					return tree.navigate({ entry }, BACKGROUND_CONTEXT);
 				})
 				.then(({ conversation, text }) => {
-					if (text !== null) setDraft(text);
-					void nav.replace(conversationRoute(nav.route, sessionId, conversation));
+					if (text !== null) setDraftAt(conversationKey({ session: sessionId, conversation }), text);
+					void nav.replace(conversationRoute(from, sessionId, conversation), from);
 				})
 				.catch((reason: unknown) => setError(errorText(reason)))
 				.finally(() => held.release());
 		},
-		[host, nav, sessionId, setDraft, setError],
+		[host, nav, sessionId, setDraftAt, setError],
 	);
 	const canBranch = owner && conversationId === session?.main;
 	// Replies exist while a plugin allows them here (chat-mode, in chat mode); the reply action fills the composer.
@@ -1271,6 +1275,7 @@ function SessionChat({ sessionId, conversationId }: { sessionId: string; convers
 		setDraft("");
 		setFiles([]);
 		setReplyTo(undefined);
+		const from = nav.route;
 		const held = host.hold(SessionTree, { session: sessionId }, BACKGROUND_CONTEXT);
 		whenLive(held)
 			.then(() => {
@@ -1288,7 +1293,7 @@ function SessionChat({ sessionId, conversationId }: { sessionId: string; convers
 					whenBusy: "steer",
 					item: outgoingItem(id, text, author ?? OWNER_AUTHOR),
 				});
-				void nav.replace(conversationRoute(nav.route, sessionId, conversation));
+				void nav.replace(conversationRoute(from, sessionId, conversation), from);
 			})
 			.catch((reason: unknown) => {
 				restore([text]);
@@ -1898,7 +1903,10 @@ function NewSession() {
 			created: (session) => {
 				// The next new session starts in no project unless its "+" is used again.
 				setJoin(undefined);
-				if (shownHere.current) navigate({ session }, { replace: true });
+				if (!shownHere.current) return;
+				// What was typed here meanwhile goes on in the session (its first conversation).
+				composer.moveDraft(conversationKey(NEW_SESSION), conversationKey({ session, conversation: 1 }));
+				navigate({ session }, { replace: true });
 			},
 			restore: (messages, error) => {
 				setDraft((current) => joinDraft(...messages.map((message) => message.text), current));
@@ -1907,7 +1915,7 @@ function NewSession() {
 			},
 		});
 		return () => sessionStart.connect(undefined);
-	}, [connected, sessions, host, setDraft, setFiles, setError, setJoin, composer.fail]);
+	}, [connected, sessions, host, setDraft, setFiles, setError, setJoin, composer.fail, composer.moveDraft]);
 	// Leaving the page loses a session not created yet: the browser asks first.
 	useEffect(() => {
 		if (!start) return;
