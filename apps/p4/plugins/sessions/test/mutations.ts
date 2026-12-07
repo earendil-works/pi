@@ -606,6 +606,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "...FIRST_DEFAULTS,",
 		tests: [`${S}/test/session.test.ts`],
 	},
+	{
+		rule: "ERNDL-1547: the Defaults Settings form saves only the fields changed, merged in the store's commit",
+		file: `${S}/defaults-form.tsx`,
+		find: "await edit!.setFields(changed, ctx);",
+		replace: "await edit!.set({ defaults: { ...value, ...changed } }, ctx);",
+		tests: [`${S}/test/web.test.ts`],
+		fails: "both saves kept",
+	},
 ];
 
 await mutate(MUTATIONS);

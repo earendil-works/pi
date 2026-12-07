@@ -2,11 +2,13 @@
 // set (`null` a value of each): the model new sessions start with (the model picker over the models a new session's
 // agents there are offered, or none), where they work (a folder of their own on This device, or a folder on a machine
 // the person may use there), and whether people from above see them; the view they open with is kept as it is (a new
-// one's from the nearest above). It shows the live value and keeps only what the person changed, so a save writes their
-// changes over the value as it is then (another editor's change to a field they left alone stays). The kind's make step
-// (`DefaultsMake`: prefilled from the thing it overrides, else the nearest defaults above, each start kept once read
-// while the sheet is open; the sheet's name first and one Make) and its Settings part (`DefaultsSettings`: shown to a
-// reader, saved by an Edit holder unless shown read-only). One column, desktop and phone alike.
+// one's from the nearest above). It shows the live value and keeps only what the person changed. The Settings part
+// saves only those fields (`setFields`, merged with the stored values in the store's commit), so another editor's
+// change to a field they left alone stays, also one saved at the same moment; the make form makes the person's changes
+// over the value it started from. The kind's make step (`DefaultsMake`: prefilled from the thing it overrides, else
+// the nearest defaults above, each start kept once read while the sheet is open; the sheet's name first and one Make)
+// and its Settings part (`DefaultsSettings`: shown to a reader, saved by an Edit holder unless shown read-only). One
+// column, desktop and phone alike.
 
 import {
 	Button,
@@ -109,7 +111,7 @@ function MakeForm({
 			before={name}
 			blocked={blocked}
 			done={submit}
-			onDone={(chosen) => onReady({ defaults: chosen })}
+			onDone={(changed) => onReady({ defaults: { ...value, ...changed } })}
 			source={source}
 			value={value}
 			workspace={workspace}
@@ -134,10 +136,10 @@ export function DefaultsSettings({ workspace, ref, readOnly }: ThingSettingsProp
 				// A form that turns read-only (Edit revoked, the thing now from above) drops the person's unsaved edits:
 				// it shows the stored value. Keyed by the mode only, so edits survive the value's live updates.
 				key={edit === undefined ? "read" : "edit"}
-				onDone={(defaults, saved) =>
+				onDone={(changed, saved) =>
 					action.run(async (ctx) => {
-						// `done` is given only with Edit.
-						await edit!.set({ defaults }, ctx);
+						// `done` is given only with Edit. Only the fields changed: another editor's save of others stays.
+						await edit!.setFields(changed, ctx);
 						saved();
 					})
 				}
@@ -177,9 +179,10 @@ function unsent(now: Edits, sent: Edits): Edits {
 }
 
 /**
- * The form over the live `value` in `workspace`: `onDone` with the person's changes over `value` as it is then, once
- * the location is complete (a machine and a full path), and `saved` to call once they are stored (the fields that
- * save carried follow the value again; edits made since stay); read-only without `done`.
+ * The form over the live `value` in `workspace`: `onDone` with the fields the person changed (the location whole when
+ * its machine or folder changed), once the location is complete (a machine and a full path), and `saved` to call once
+ * they are stored (the fields that save carried follow the value again; edits made since stay); read-only without
+ * `done`.
  */
 function DefaultsForm({
 	workspace,
@@ -197,7 +200,7 @@ function DefaultsForm({
 	/** The submit held (a make form's make out, or no name). */
 	readonly blocked?: boolean;
 	readonly done: string | undefined;
-	readonly onDone: (defaults: SessionDefaults, saved: () => void) => void;
+	readonly onDone: (changed: Partial<SessionDefaults>, saved: () => void) => void;
 	/** A make form's: how the hold of the thing it overrides stands (`data-sessions-defaults-source`, for a page test). */
 	readonly source?: Source;
 }) {
@@ -228,17 +231,16 @@ function DefaultsForm({
 			onSubmit={(event) => {
 				event.preventDefault();
 				if (readOnly || !complete || blocked) return;
-				// The location as the value has it unless the person changed its machine or folder.
+				// The location, whole, when the person changed its machine or folder; the folder as typed: a full path
+				// (`complete`), checked again by `Location`'s schema at the wire.
 				const moved = edits.machine !== undefined || edits.folder !== undefined;
-				// The folder as typed: a full path (`complete`), checked again by `Location`'s schema at the wire.
-				const location = !moved
-					? value.location
-					: machine === OWN
-						? null
-						: { machine, folder: folder as FolderPath };
-				onDone({ model, location, shared, opensWith: value.opensWith }, () =>
-					setEdits((now) => unsent(now, edits)),
-				);
+				const location = machine === OWN ? null : { machine, folder: folder as FolderPath };
+				const changed: Partial<SessionDefaults> = {
+					...(edits.model === undefined ? {} : { model }),
+					...(moved ? { location } : {}),
+					...(edits.shared === undefined ? {} : { shared }),
+				};
+				onDone(changed, () => setEdits((now) => unsent(now, edits)));
 			}}
 		>
 			<Stack gap="small">

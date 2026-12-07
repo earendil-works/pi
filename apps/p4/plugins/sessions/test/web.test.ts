@@ -1,16 +1,17 @@
 // The sessions plugin's page side (`web.tsx`, `defaults-form.tsx`) in a browser on the real store, at the phone's and
-// the desktop's widths, light and dark: Pi's session defaults in their Settings part, the form saving a whole thing (a
+// the desktop's widths, light and dark: Pi's session defaults in their Settings part, the form saving what the person set (a
 // folder on This device, people from above not seeing new sessions), and a save writing only what the person changed
 // over the live value (an edit made while a save was under way kept once it is answered, by its edit's number: also one
-// back to the value that save sent; a refused save's edits kept). Skipped without `P4_BROWSER_TESTS=1` and
+// back to the value that save sent; a refused save's edits kept); two pages saving different fields at once both keep
+// theirs (a save carries only its fields, merged in the store's commit). Skipped without `P4_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type IdOf, ThisDevice, until } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type IdOf, SIGN_IN_STORAGE, ThisDevice, until } from "@earendil-works/p4/v1";
 import { OneThing } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, ids, SHOTS } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, Browser, DESKTOP, ids, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { eventually, within } from "../../../test/until.ts";
 import {
 	gatedFrames,
@@ -34,8 +35,9 @@ async function one<K extends typeof SessionDefaultsKind | typeof ThisDevice>(w: 
  * Waits until the defaults form is drawn whole: its model line past loading. The line's final text moves the controls
  * below it on a phone (24 px), and a click aimed before the move misses them.
  */
-function formDrawn(w: PageWorld): Promise<void> {
-	return w.page.browser.wait(
+function formDrawn(w: PageWorld | Browser): Promise<void> {
+	const browser = w instanceof Browser ? w : w.page.browser;
+	return browser.wait(
 		`(document.querySelector("[data-sessions-defaults] [data-providers-picker]")?.getAttribute("data-providers-picker") ?? "loading") !== "loading"`,
 	);
 }
@@ -49,7 +51,7 @@ async function piDefaults(w: PageWorld, sessionDefaults: SessionDefaultsId) {
 describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 	for (const { viewport, colorScheme } of LOOKS) {
 		const look = `${viewport.phone ? "phone" : "desktop"}, ${colorScheme}`;
-		it(`Pi's session defaults in their Settings, saved whole (${look})`, async () => {
+		it(`Pi's session defaults in their Settings, saved (${look})`, async () => {
 			const w = await pageWorld({ as: "owner", viewport, colorScheme });
 			try {
 				const [defaults, device] = [await one(w, SessionDefaultsKind), await one(w, ThisDevice)];
@@ -248,4 +250,66 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 			await w.close();
 		}
 	});
+
+	// Mario on whole-value setters: two people saving different fields of one Defaults at once both keep theirs.
+	for (const viewport of [DESKTOP, PHONE]) {
+		const look = viewport.phone ? "phone" : "desktop";
+		it(`keeps both of two pages' saves of different fields at once (${look})`, async () => {
+			const w = await pageWorld({ as: "owner", viewport, colorScheme: "light" });
+			const other = await Browser.start();
+			try {
+				const [defaults, device] = [await one(w, SessionDefaultsKind), await one(w, ThisDevice)];
+				const address = `/w/${w.pi}?${new URLSearchParams({ probe: "settings-thing", w: w.pi, t: defaults })}`;
+				await w.recordFrames();
+				await w.page.open(address);
+				// The other page: the same person in another browser.
+				const token = await w.page.browser.evaluate<string>(
+					`localStorage.getItem(${JSON.stringify(SIGN_IN_STORAGE)})`,
+				);
+				await other.size(viewport);
+				await other.open(`${w.page.origin}/_p4/signed-in`);
+				await other.evaluate(`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(token)})`);
+				await other.open(`${w.page.origin}${address}`);
+				await Promise.all([formDrawn(w), formDrawn(other)]);
+				// This page saves Shared off; its save is held back after the page sent it.
+				await w.page.browser.click("[data-sessions-shared]");
+				await gateFrames(w.page, "");
+				await w.page.browser.click("[data-sessions-defaults-done]");
+				await gatedFrames(w.page);
+				try {
+					// Meanwhile the other page saves a folder on This device, and it is stored.
+					await other.click("[data-sessions-location]");
+					await other.wait(`document.querySelector('[data-sessions-location-item="${device}"]') !== null`);
+					await other.click(`[data-sessions-location-item="${device}"]`);
+					await other.wait(`document.querySelector("[data-sessions-folder]") !== null`);
+					await other.type("[data-sessions-folder]", "/other");
+					await other.click("[data-sessions-defaults-done]");
+					await eventually(
+						() => piDefaults(w, defaults),
+						(value) => value?.location?.folder === "/other",
+					);
+				} finally {
+					await releaseFrames(w.page);
+				}
+				const saved = await eventually(
+					() => piDefaults(w, defaults),
+					(value) => value?.shared === false,
+				);
+				assert.deepEqual(
+					saved,
+					{
+						model: null,
+						location: { machine: device, folder: ids.folder("/other") },
+						shared: false,
+						opensWith: null,
+					},
+					"both saves kept",
+				);
+				assert.deepEqual([w.page.browser.errors, w.page.server.errors], [[], []]);
+			} finally {
+				await other.close();
+				await w.close();
+			}
+		});
+	}
 });
