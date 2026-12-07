@@ -6816,8 +6816,7 @@ export class InteractiveMode {
 		reloadBox.addChild(new DynamicBorder(borderColor));
 
 		const previousEditor = this.editor;
-		this.reloadInProgress = true;
-		this.reloadBox = reloadBox;
+				this.reloadBox = reloadBox;
 		this.editorContainer.clear();
 		this.editorContainer.addChild(reloadBox);
 		this.ui.setFocus(reloadBox);
