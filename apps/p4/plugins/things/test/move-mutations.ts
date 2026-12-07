@@ -61,10 +61,10 @@ export const MOVES: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1343: the report is refused exactly as the move",
 		file: `${T}/store.ts`,
-		find: "if (permission !== undefined && !permission.allowed(reads.rules)) throw permission.refusal();",
-		replace: "",
+		find: "moveWorkspaceCheck(args, c));\n\t\t\t\t\tif (permission !== undefined && !permission.allowed(reads.rules)) throw permission.refusal();",
+		replace: "moveWorkspaceCheck(args, c));",
 		tests: [MOVE],
-		fails: "a report without Link at the destination",
+		fails: "a report without Move at the destination",
 	},
 	{
 		rule: "ERNDL-1343: the report says when archived sessions below are left out",

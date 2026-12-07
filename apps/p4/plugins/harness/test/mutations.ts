@@ -827,8 +827,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "code mode: a tool gives neither deferred nor callers (the type)",
 		file: "plugins/things/contract.worker.ts",
-		find: 'Omit<ToolRegistration<P, D, C>, "deferred" | "callers">',
-		replace: "ToolRegistration<P, D, C>",
+		find: 'Omit<ToolRegistration<P, D, C>, "deferred" | "callers"> & {\n\treadonly scope?: "main";\n\treadonly direct?: undefined;',
+		replace: 'ToolRegistration<P, D, C> & {\n\treadonly scope?: "main";\n\treadonly direct?: undefined;',
 		tests: ["plugins/things/test/contract.worker.test.ts"],
 		types: true,
 	},

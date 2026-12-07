@@ -17,6 +17,9 @@ const WEB = [`${P}/test/web.test.ts`];
 const FILES_SERVER = [`${P}/test/agents-files-server.test.ts`];
 const FILES = [`${P}/test/project-context.test.ts`];
 
+/** The start of the instructions kind's Edit tick. */
+const INSTRUCTIONS_EDIT = 'a text they can\'t see.\n\t\tedit: { label: messages.message("tickEdit"), ';
+
 /** The start of the AGENTS.md files kind's Edit tick. */
 const FILES_EDIT = 'switches they can\'t see.\n\t\tedit: { label: messages.message("tickEdit"), ';
 
@@ -41,8 +44,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Edit is a person's at Editor, not at Participant",
 		file: `${P}/contract.ts`,
-		find: 'gives: ["read", "set"], atLeast: { people: editor, agents: admin } },',
-		replace: 'gives: ["read", "set"], atLeast: { people: "participant", agents: admin } },',
+		find: `${INSTRUCTIONS_EDIT}gives: ["read", "set"], atLeast: { people: editor, agents: admin } },`,
+		replace: `${INSTRUCTIONS_EDIT}gives: ["read", "set"], atLeast: { people: "participant", agents: admin } },`,
 		tests: SERVER,
 		fails: "a Participant reads only",
 	},
@@ -58,8 +61,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a session's own agents (Editors of it) don't edit instructions: agents only at Admin",
 		file: `${P}/contract.ts`,
-		find: 'edit: { label: messages.message("tickEdit"), gives: ["read", "set"], atLeast: { people: editor, agents: admin } },',
-		replace: 'edit: { label: messages.message("tickEdit"), gives: ["read", "set"], atLeast: editor },',
+		find: `${INSTRUCTIONS_EDIT}gives: ["read", "set"], atLeast: { people: editor, agents: admin } },`,
+		replace: `${INSTRUCTIONS_EDIT}gives: ["read", "set"], atLeast: editor },`,
 		tests: SERVER,
 		fails: "own agents read only",
 	},

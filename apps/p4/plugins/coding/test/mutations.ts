@@ -410,8 +410,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "what applies is the last row not hidden",
 		file: `${C}/applies-here.tsx`,
-		find: 'if (!row.hidden && kinds[row.kind]?.stacking === "nearest")',
-		replace: 'if (kinds[row.kind]?.stacking === "nearest")',
+		find: "if (!row.hidden && kinds[row.kind]?.override === true)",
+		replace: "if (kinds[row.kind]?.override === true)",
 		tests: APPLIES,
 	},
 	{
@@ -429,9 +429,9 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: APPLIES,
 	},
 	{
-		rule: "Use inherited needs Link and a thing that isn't fixed",
+		rule: "Use inherited needs Move and a thing that isn't fixed",
 		file: `${C}/applies-here.tsx`,
-		find: 'here && !row.fixed && ws !== undefined ? withTicks(ws, "link") : undefined',
+		find: 'here && !row.fixed && ws !== undefined ? withTicks(ws, "move") : undefined',
 		replace: 'here && ws !== undefined ? withTicks(ws, "read") : undefined',
 		tests: APPLIES,
 	},
@@ -466,7 +466,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Override here stays offered where none applies",
 		file: `${C}/applies-here.tsx`,
-		find: 'if (kinds[kind]?.stacking === "nearest" && !nearest.has(kind)) nearest.set(kind, undefined);',
+		find: "if (kinds[kind]?.override === true && !nearest.has(kind)) nearest.set(kind, undefined);",
 		replace: "if (false) nearest.set(kind, undefined);",
 		tests: APPLIES,
 	},
@@ -513,17 +513,17 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: SECTIONS,
 	},
 	{
-		rule: "Here's Add needs Make or Link",
+		rule: "Here's Add needs something to make",
 		file: `${C}/here-things.tsx`,
-		find: "(makes !== undefined && makes.length > 0) ||",
-		replace: "true ||",
+		find: "const mayAdd = makes !== undefined && makes.length > 0;",
+		replace: "const mayAdd = true;",
 		tests: SECTIONS,
 	},
 	{
-		rule: "Model providers' Add needs a provider kind to make or Link",
+		rule: "Model providers' Add needs a provider kind to make",
 		file: `${C}/model-providers.tsx`,
-		find: "makes?.some((name) => kinds[name]?.implements === ModelProviderV1.name) ||",
-		replace: "true ||",
+		find: "const mayAdd = makes?.some((name) => kinds[name]?.implements === ModelProviderV1.name) === true;",
+		replace: "const mayAdd = true;",
 		tests: SECTIONS,
 	},
 	{

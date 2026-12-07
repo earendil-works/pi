@@ -153,6 +153,8 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 				await shows(page, `[data-admin-thing='${secret}']`);
 				// No "no access" mark: every row a reader sees opens for them (its Settings here).
 				assert.ok(await gone(page, "[data-admin-bare]"));
+				await press(page, `[data-admin-thing='${secret}']`);
+				await shows(page, "[data-admin-tab-settings]");
 				await press(page, `[data-admin-toggle='${crew}']`);
 				await shows(page, `[data-admin-things='${crew}'] [data-admin-lock]`);
 			},

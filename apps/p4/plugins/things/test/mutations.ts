@@ -181,7 +181,7 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1409 pickApp: an anchored `?app=` takes the nearest row of its root kind as its root",
 		file: `${T}/app-order.ts`,
-		find: "for (let at = path.length - 1; at >= 0; at--) if (path[at]!.kind === app.root) return path[at]!.workspace;",
+		find: "\t\tif (app.root !== undefined && row.kind === app.root) return row.workspace;\n",
 		replace: "",
 		tests: [`${T}/test/app-order.test.ts`],
 		fails: "expected: 'other.coding@coding'",
@@ -353,7 +353,7 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1409 a move inside an anchored app keeps it only where the path has its root kind (in a browser)",
 		file: `${T}/app-order.ts`,
-		find: "return app.root === undefined || path.some(({ kind }) => kind === app.root);",
+		find: "return app.root === undefined || path.some((row) => row.kind === app.root || names(row, app));",
 		replace: "return true;",
 		tests: [`${T}/test/view-host.test.ts`, "plugins/chrome/test/breadcrumb.test.ts"],
 		fails: "location.pathname + location.search ===",
@@ -361,8 +361,8 @@ const APPS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1409 a move inside a global app keeps it everywhere (in a browser)",
 		file: `${T}/app-order.ts`,
-		find: "return app.root === undefined || path.some(({ kind }) => kind === app.root);",
-		replace: "return path.some(({ kind }) => kind === app.root);",
+		find: "return app.root === undefined || path.some((row) => row.kind === app.root || names(row, app));",
+		replace: "return path.some((row) => row.kind === app.root || names(row, app));",
 		tests: [`${T}/test/view-host.test.ts`, "plugins/chrome/test/breadcrumb.test.ts"],
 		fails: "location.pathname + location.search ===",
 	},
@@ -1305,8 +1305,8 @@ const NAMES_1539: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1539 r1: the descendants list splits the kind names the page joined with `,`",
 		file: `${T}/list-objects.ts`,
-		find: '(kinds.split(",") as KindName[])',
-		replace: '(kinds.split("/") as KindName[])',
+		find: 'const source = { workspace, viewer, kinds: kinds === "" ? [] : (kinds.split(",") as KindName[]) };',
+		replace: 'const source = { workspace, viewer, kinds: kinds === "" ? [] : (kinds.split("/") as KindName[]) };',
 		tests: [`${T}/test/descendants-list.test.ts`],
 		fails: "a scoped kind's workspace is listed",
 	},
@@ -1979,8 +1979,8 @@ const SHARE: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1503 step 3: Add people says a session's agents outside it make it Private",
 		file: `${T}/add-people.tsx`,
-		find: 'picked.party.kind === "agent" && picked.party.session !== home ?',
-		replace: "false ?",
+		find: '\t\t\t\t\t\t\t\t{privacy === "stays" ? null : (',
+		replace: "\t\t\t\t\t\t\t\t{true ? null : (",
 		tests: [`${T}/test/share-adding.test.ts`],
 		fails: "data-things-add-agent-private",
 	},
@@ -3154,8 +3154,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Locate's admission is its answer: a denied target's hold is refused",
 		file: `${T}/list-objects.ts`,
-		find: 'answer.kind === "denied" ? DENIED : PRESENT,',
-		replace: "PRESENT,",
+		find: 'self.derive([self.get(Located, { ...params, callerKey: callerKey(principal) }).located], ([answer]) =>\n\t\t\t\t\tanswer.kind === "denied" ? DENIED : PRESENT,',
+		replace:
+			"self.derive([self.get(Located, { ...params, callerKey: callerKey(principal) }).located], ([answer]) =>\n\t\t\t\t\tPRESENT,",
 		tests: [`${T}/test/locate.test.ts`],
 	},
 	{
@@ -3509,15 +3510,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target \u00a74: a refused make runs the kind's `deleted` once its `making` started",
 		file: `${T}/make.ts`,
-		find: "\tpart.started = true;\n",
+		find: "\tpart.started = clears;\n",
 		replace: "",
 		tests: [`${T}/test/make.test.ts`, `${T}/test/thing-server.test.ts`],
 	},
 	{
 		rule: "decision 183: a crash during `making` runs the kind's `deleted`",
 		file: `${T}/make.ts`,
-		find: "\tawait store.pending.begin({ ...part.make, makes }, ctx);\n\tunchanged",
-		replace: "\tunchanged",
+		find: "\tif (clears) await store.pending.begin({ ...part.make, makes }, ctx);\n",
+		replace: "",
 		tests: [`${T}/test/pending-makes.test.ts`],
 	},
 	{
@@ -3891,11 +3892,10 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/pending-makes.test.ts`],
 	},
 	{
-		rule: "ERNDL-1246 r3: a make starts its `making` job only with a `making` hook",
+		rule: "ERNDL-1246: a make starts its `making` job only where it has something to clear",
 		file: `${T}/make.ts`,
-		find: '\tif (hooks === undefined || (makes === "thing" ? hooks.makingThing : hooks.makingWorkspace) === undefined)\n\t\treturn undefined;\n\t// Both sorts share `p4.things.making`; only an ordinary Thing may acquire secrets before commit.\n\tawait store.pending.begin({ ...part.make, makes }, ctx);',
-		replace:
-			'\tawait store.pending.begin({ ...part.make, makes }, ctx);\n\tif (hooks === undefined || (makes === "thing" ? hooks.makingThing : hooks.makingWorkspace) === undefined)\n\t\treturn undefined;',
+		find: 'const clears = hooks.deleted !== undefined || makes === "thing";',
+		replace: "const clears = true;",
 		tests: [`${T}/test/make.test.ts`],
 	},
 	{
@@ -4162,10 +4162,10 @@ const MUTATIONS: readonly Mutation[] = [
 		types: true,
 	},
 	{
-		rule: "ERNDL-1346 s2: a make keeps to the registration its input was checked by, before making",
+		rule: "ERNDL-1346: a make keeps to the registration its input was checked by, before making",
 		file: `${T}/make.ts`,
-		find: "\tunchanged(store, part);\n\tpart.started = true;",
-		replace: "\tpart.started = true;",
+		find: "\tunchanged(store, part);\n\tpart.started = clears;",
+		replace: "\tpart.started = clears;",
 		tests: [`${T}/test/make.test.ts`],
 	},
 	{
@@ -4885,7 +4885,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1249: a fixed thing's row shows a lock in What is here (in a browser)",
-		file: `${T}/what-is-here.tsx`,
+		file: `${T}/thing-row.tsx`,
 		find: "{row.fixed ? (",
 		replace: "{false ? (",
 		tests: [`${T}/test/settings-view.test.ts`],
