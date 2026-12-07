@@ -176,7 +176,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'const edit = readOnly ? undefined : withTicks(ref, "edit");',
 		replace: 'const edit = withTicks(ref, "edit");',
 		tests: WEB,
-		fails: "every switch on, read only",
+		fails: "read only, off: none",
 	},
 	{
 		rule: "a switch flipped in Settings switches its tool",
