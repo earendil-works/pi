@@ -30,7 +30,8 @@ export type ProjectInput = Static<typeof ProjectInput>;
 /**
  * A project, only inside Coding: its start folder (a full path, as a session's location takes it), the machine it is
  * on (this device's when left out) and the model its sessions start with (the nearest defaults' when left out), which
- * its `making` turns into its fixed Defaults; everyone present may make sessions and notes there.
+ * its `making` turns into its fixed Defaults; sessions and notes are made there as their kinds' `make` says (an
+ * Editor's, by default).
  */
 export const Project = codingPlugin.workspace("project", {
 	leaf: false,
@@ -38,7 +39,7 @@ export const Project = codingPlugin.workspace("project", {
 	input: ProjectInput,
 });
 
-/** Coding: projects and sessions below it; everyone present may make a project or a session right here. */
+/** Coding: projects and sessions below it, made right here as their kinds' `make` says. */
 export const Coding = codingPlugin.workspace("coding", {
 	leaf: false,
 	input: obj({}),

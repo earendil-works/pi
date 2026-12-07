@@ -38,7 +38,7 @@ import {
 import { type Audience, ticksAt } from "./rung-table.ts";
 import { admin, participant, type Role } from "./rungs.ts";
 import { NO_PARENT } from "./tables.ts";
-import { homeWalkOf, thingRole } from "./thing-rung.ts";
+import { homeWalkOf, type ThingSide, thingRole, thingSideOf } from "./thing-rung.ts";
 import { isInternalTick, WORKSPACE_ITEM } from "./workspace.ts";
 
 /** The telemetry names this module counts under, the things plugin's (target §2, "Names"). */
@@ -77,6 +77,9 @@ export type Who = {
 export function partyKeysOf(who: Who): readonly PartyKey[] {
 	return who.parties === undefined ? [] : [who.parties.own as PartyKey, ...(who.parties.groups as PartyKey[])];
 }
+
+/** What a Share list's role is asked on: a thing, available in the list's workspace as `given` (or the workspace). */
+export type ShareTarget = { readonly thing: ThingId; readonly given: ThingHere };
 
 /** Where the callers' roles per workspace are kept between questions (the World's), or none for a one-shot check. */
 export type RoleMemo = {
@@ -257,9 +260,9 @@ export class AccessRules implements Asks {
 	 */
 	roleOn(who: Who, workspace: WorkspaceId, thing: ThingId, given: ThingHere): RoleAnswer {
 		if (who.parties === undefined) return SERVER_ROLE;
-		const { home, noneOnThing } = this.#homeRole(who, who.parties, thing, given.at);
-		if (given.at === workspace) return thingRole(home, { kind: "home" }, noneOnThing);
-		return thingRole(home, { kind: "below", through: this.roleAt(who, workspace) }, noneOnThing);
+		const side = this.#thingSide(who, who.parties, thing, given.at);
+		if (given.at === workspace) return thingRole(side, { kind: "home" });
+		return thingRole(side, { kind: "below", through: this.roleAt(who, workspace) });
 	}
 
 	/** Whether `who` is present at `workspace`: a role there other than none (target §11: presence is a role). */
@@ -273,15 +276,16 @@ export class AccessRules implements Asks {
 		const access = this.accessOf(workspace);
 		if (access.own === thing) return this.ownAnswer(workspace, who);
 		// Not the workspace's own: a thing's id.
-		const given = access.things.get(thing as ThingId);
+		const id = asThing(thing);
+		const given = access.things.get(id);
 		if (given === undefined) return undefined;
-		return this.thingAnswer(workspace, asThing(thing), given, this.depths(workspace), who);
+		return this.thingAnswer(workspace, id, given, this.depths(workspace), who);
 	}
 
 	/** Thing `thing` as available in `workspace` (living there or coming down, not hidden on its way); else none. */
 	available(workspace: WorkspaceId, thing: ThingOrWorkspaceId): ThingHere | undefined {
 		// A workspace's own id is no thing available in it.
-		return this.accessOf(workspace).things.get(thing as ThingId);
+		return this.accessOf(workspace).things.get(asThing(thing));
 	}
 
 	/**
@@ -475,22 +479,31 @@ export class AccessRules implements Asks {
 
 	/**
 	 * The role of `parties` (`partiesOfKey`'s: a person with their groups, a group or a session's agents alone) at
-	 * `workspace`, or on `on.thing` available there as `on.given` (rule (c)); with `without`, as if its own row on that
-	 * target (the thing, else the workspace) were gone (Share's "Use inherited"). Not memoized: Share's few rows.
+	 * `workspace`, or on `on.thing` available there as `on.given` (rule (c)). Not memoized: Share's few rows.
 	 */
-	shareRole(
+	shareRole(parties: CallerParties, workspace: WorkspaceId, on: ShareTarget | undefined): RoleAnswer {
+		const roles = this.reads.roles;
+		return this.#shareRole(parties, workspace, on, (at, party) => roles.get({ at, partyKey: party }));
+	}
+
+	/** `shareRole` as if the party's own row on its target (the thing, else the workspace) were gone: Share's "inherited". */
+	inheritedRole(parties: CallerParties, workspace: WorkspaceId, on: ShareTarget | undefined): RoleAnswer {
+		const roles = this.reads.roles;
+		const target: ThingOrWorkspaceId = on?.thing ?? workspace;
+		return this.#shareRole(parties, workspace, on, (at, party) =>
+			at === target && party === parties.own ? undefined : roles.get({ at, partyKey: party }),
+		);
+	}
+
+	/** `shareRole` over the role rows `rowOf` reads. */
+	#shareRole(
 		parties: CallerParties,
 		workspace: WorkspaceId,
-		on: { readonly thing: ThingId; readonly given: ThingHere } | undefined,
-		without: boolean,
+		on: ShareTarget | undefined,
+		rows: (at: ThingOrWorkspaceId, party: PartyKey) => RoleRowView | undefined,
 	): RoleAnswer {
-		const key = parties.own;
-		const target: ThingOrWorkspaceId = on?.thing ?? workspace;
-		const roles = this.reads.roles;
-		const rowOf = (at: string, party: string) =>
-			without && at === target && party === key
-				? undefined
-				: roles.get({ at: at as ThingOrWorkspaceId, partyKey: party as PartyKey });
+		// The walks name the places and parties they read by the keys rows are stored under.
+		const rowOf = (at: string, party: string) => rows(at as ThingOrWorkspaceId, party as PartyKey);
 		const walk = this.walkOf(workspace);
 		if (walk === undefined) return NO_ROLE;
 		this.#s.context.telemetry.metrics?.counter(WORLD_ROLE_WALKS).add(1);
@@ -499,9 +512,9 @@ export class AccessRules implements Asks {
 		const place = on.given.at === workspace ? walk : this.walkOf(on.given.at);
 		if (place === undefined) return NO_ROLE;
 		const home = roleAt(parties, homeWalkOf(on.thing, place), rowOf);
-		const noneOnThing = [parties.own, ...parties.groups].some((party) => rowOf(on.thing, party)?.role === "none");
+		const own = [parties.own, ...parties.groups].flatMap((party) => rowOf(on.thing, party) ?? []);
 		const opened = on.given.at === workspace ? ({ kind: "home" } as const) : ({ kind: "below", through } as const);
-		return thingRole(home, opened, noneOnThing);
+		return thingRole(thingSideOf(home, own), opened);
 	}
 
 	/** Whom party `key` counts as: a person with their groups, a group or a session's agents alone. */
@@ -532,21 +545,14 @@ export class AccessRules implements Asks {
 	}
 
 	/**
-	 * `who`'s role on thing `thing`'s own side (living at `place`): their role at its place, or, when a row on the thing
-	 * names one of their parties, the walk with the thing as its first step (`homeWalkOf`); and whether those rows hold
-	 * a None of theirs (rule (c)'s `thingNone`).
+	 * `who`'s side of thing `thing` (living at `place`, `thingSideOf`): their role at its place, or, when a row on the
+	 * thing names one of their parties, the walk with the thing as its first step (`homeWalkOf`).
 	 */
-	#homeRole(
-		who: Who,
-		parties: CallerParties,
-		thing: ThingId,
-		place: WorkspaceId,
-	): { readonly home: RoleAnswer; readonly noneOnThing: boolean } {
+	#thingSide(who: Who, parties: CallerParties, thing: ThingId, place: WorkspaceId): ThingSide {
 		const rows = this.#partyRowsAt(thing, parties);
-		if (rows.size === 0) return { home: this.roleAt(who, place), noneOnThing: false };
+		if (rows.size === 0) return thingSideOf(this.roleAt(who, place), rows.values());
 		const walk = this.walkOf(place);
-		const home = walk === undefined ? NO_ROLE : this.#walk(parties, homeWalkOf(thing, walk));
-		return { home, noneOnThing: [...rows.values()].some(({ role }) => role === "none") };
+		return thingSideOf(walk === undefined ? NO_ROLE : this.#walk(parties, homeWalkOf(thing, walk)), rows.values());
 	}
 
 	/**

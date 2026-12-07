@@ -2,7 +2,7 @@
 // implementing `ModelProviderV1` that reach the level (at or above it, not hidden there: a login whose models new
 // sessions here are offered), by name, each with where it comes from (one hidden here shows, with its switch, in From
 // above); Add opens the add dialog over the interface (the provider kinds, then the chosen kind's sign-in, its make
-// step; or Link of one the reader may link), offered where the reader may make such a kind here or holds Link.
+// step), offered where the reader may make such a kind here.
 
 import { Stack, Text } from "@earendil-works/elanor-react";
 import { ModelProviderV1 } from "@earendil-works/p4/v1";

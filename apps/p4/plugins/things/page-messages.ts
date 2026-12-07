@@ -71,7 +71,6 @@ export const page = thingsPlugin.messages(
 			makeLink: "Make the link",
 			inviteLink: "The invite link",
 			inviteLinkFor: (note: string) => `The invite link (${note})`,
-			putGuestsBack: "Put Guests back and make the link",
 			copy: "Copy",
 			// The person and group pages (target §10) and `/me`'s details.
 			personView: "Person",

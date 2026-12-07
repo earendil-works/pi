@@ -1,9 +1,9 @@
 // The coding app's flat settings screen of one level (ERNDL-1279; target §20, "Flat settings screens"): Coding, a
 // project, a session (any workspace the app focuses), opened by the app's gear in its piece (`-/~settings`). Generic:
 // it imports no kind. One whole list of the things at or above the level (`useThings`) feeds Applies here (the
-// effective thing of each `override` kind), Here (the other things linked here, with their Settings parts) and
+// effective thing of each `override` kind), Here (the other things living here, with their Settings parts) and
 // Model providers; From above is the management listing's (bare rows too, a Hide switch each), People `WhoIsHere`. "All
-// settings" opens the base's Settings face of the level (General, Who may), outside the app. Gone or archived for the
+// settings" opens the base's Settings face of the level (General, Share), outside the app. Gone or archived for the
 // reader, it is "Not available" in place.
 
 import { Button, Heading, Stack } from "@earendil-works/elanor-react";

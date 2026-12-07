@@ -173,20 +173,18 @@ export const WhatIsHere = thingsWeb.component<{ readonly workspace: WorkspaceId;
 /** People here and from above, with their switches, Take out, Invite, Make group and Add. */
 export const WhoIsHere = thingsWeb.component<{ readonly workspace: WorkspaceId }>("who-is-here");
 
-/** What an add made or linked: a thing, or a workspace right below. */
+/** What an add made: a thing, or a workspace right below. */
 export type Added =
 	| { readonly kind: "thing"; readonly thing: ThingId }
 	| { readonly kind: "workspace"; readonly workspace: WorkspaceId };
 
 /**
- * The add dialog: make what `makes` offers, or link what may be linked; `of` narrows both to a kind or interface;
- * `part` is the one it opens on (Make by default). Done, `onAdded` gets what was added: a thing (made or linked) or a
- * workspace (made right below).
+ * The add dialog: make what `makes` offers; `kind` narrows it to a kind or interface. Done, `onAdded` gets what was
+ * made: a thing, or a workspace right below.
  */
 export const AddThing = thingsWeb.component<{
 	readonly workspace: WorkspaceId;
 	readonly kind?: ListKind;
-	readonly part?: "make" | "link";
 	readonly onAdded: (added: Added) => void;
 	readonly onClose: () => void;
 }>("add-thing");
@@ -196,7 +194,7 @@ export type MoveDialogProps = {
 	/** The workspace it is right below now (where `moveWorkspace` is called). */
 	readonly parent: WorkspaceId;
 	readonly workspace: WorkspaceId;
-	/** Its workspace kind (a row's `kind`): what `madeIn` and the options are read by. */
+	/** Its workspace kind (a row's `kind`): what the destinations and the options are read by. */
 	readonly kind: KindName;
 	/** The destination chosen already (a drop's), else none. */
 	readonly to?: WorkspaceId;

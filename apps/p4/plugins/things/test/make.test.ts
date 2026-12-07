@@ -204,7 +204,7 @@ describe("a make over the wire", () => {
 		// Offered nothing (a Viewer): refused before the pending row and `making`, naming why (the rung it needs).
 		MADE.making.length = 0;
 		const asked = { kind: Seeded.name, name: "s", workspace: team, input: {}, by: caller, caller };
-		assert.equal(await refusal(store.make(asked, context)), "forbidden makeNeedsRung");
+		assert.equal(await refusal(store.make(asked, context)), "forbidden makeNeedsEditor");
 		assert.deepEqual([MADE.making, store.madePending.value], [[], []]);
 		// Offered: why not is asked before `making` (no list of what may be made), the offer once in the commit.
 		await rung(team, ada.party, "editor");
@@ -353,7 +353,7 @@ describe("one registration from the input check to the hook and the commit (Astr
 					}),
 				),
 			);
-			await until(hooks, (table) => table.get(Old.name)?.value.making !== undefined, context);
+			await until(hooks, (table) => table.get(Old.name)?.value.makingWorkspace !== undefined, context);
 		} finally {
 			resume.resolve();
 		}

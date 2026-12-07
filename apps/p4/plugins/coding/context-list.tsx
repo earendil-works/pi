@@ -1,6 +1,6 @@
 // From above, on a level's settings screen (ERNDL-1279; target §20, "Flat settings screens", rule 4; §14, the
-// management listing): every thing coming down to the level, by name, bare rows too (a Hide, Link or Manage ticks
-// holder sees what they can't open; anyone else what they may use), each with where it comes from and a Hide switch,
+// management listing): every thing coming down to the level, by name, bare rows too (one who may hide, move or share
+// a thing sees it though they can't open it; anyone else what they may use), each with where it comes from and a Hide switch,
 // on while shown here: `hideThing` on the level, which hides it at the level only. Without Hide the switches show the
 // state and can't be turned.
 

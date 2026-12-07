@@ -2515,12 +2515,13 @@ builds it.
      - **A thing from above** (Mario, 2026-12-06, rule (c) with Armin's companions): a thing living at L opened through
        X below L has `roleAt(X) = none ? none : max(min(roleAt(X), Participant), roleAt(L))`, a row on the thing itself
        counting on the L side, and a None the thing's own rows decide for the party taking them out from every side, an
-       Admin row from above still passing it (Mario, 2026-12-07); rows below a thing's place let a party use and change it, never configure it, and
-       without presence at X nothing comes through X. With it: one thing of an `override` kind can't be hidden by itself
-       ("different here" is Override here, a make), while a quiet place hides it with everything from above and
-       showing a chosen one brings it back, the nearest shown applying (Mario, 2026-12-06 late); instructions and skills add up (`override: false`); an agent's lists mark which
-       override applies (`inEffect`, `overrides`); an agent may `request` at places above its session. One function of
-       the things layer. "Fixed below" (a place fixing a thing for everything below it) is postponed.
+       Admin row from above still passing it (Mario, 2026-12-07); rows below a thing's place let a party use and
+       change it, never configure it, and without presence at X nothing comes through X. With it: one thing of an
+       `override` kind can't be hidden by itself ("different here" is Override here, a make), while a quiet place
+       hides it with everything from above and showing a chosen one brings it back, the nearest shown applying (Mario,
+       2026-12-06 late); instructions and skills add up (`override: false`), instructions at most one per place
+       (`onePerPlace`, item 226); an agent's lists mark which override applies (`inEffect`, `overrides`); an agent may
+       `request` at places above its session. One function of the things layer. "Fixed below" (a place fixing a thing for everything below it) is postponed.
      - **Linking is dropped** (Mario, 2026-12-06): every thing lives in one place; it is here or from above, never both.
        Gone: link and unlink, `linkable`, the linkable list, per-link answers, presence through several links, "the last
        unlink deletes" (removing is deleting). Something for P1 and P2 but not P3 lives above them and is hidden in P3;
@@ -2582,8 +2583,11 @@ builds it.
        tick (168, standing); and 170 (a) still holds: the maker is Admin of what it made, so an agent holds what it made
        wherever the kind gives agents a tick.
      - **What may exist where** (Mario's names): `seed: { name, input }` (was `one`), `override: boolean` (was
-       `stacking: "nearest"`, 75; one of it can't be hidden by itself, a quiet place hides it with the rest); `linkable` (was `workspaces`) went with linking
-       (Mario, 2026-12-06); `fixed` and `leaf` stay; `madeIn` goes (a kind
+       `stacking: "nearest"`, 75; one of it can't be hidden by itself, a quiet place hides it with the rest);
+       `onePerPlace: boolean` (Mario, 2026-12-07: a place holds at most one, every one on the path applying, Pi's first
+       and the nearest last, hideable and hidden by a quiet place as any additive kind; `override` implies it; a second
+       make or a move into a place with one is refused, "This place already has one: edit it"); `linkable` (was
+       `workspaces`) went with linking (Mario, 2026-12-06); `fixed` and `leaf` stay; `madeIn` goes (a kind
        can't know every place it fits); no `needs` (a kind looks for what it needs and fails gracefully without it).
      - **Recipes stay:** an app's workspace kind is a make form in the app's terms plus `making`; Coding stays with its
        coding tools, so Bash is opt-in by place (Mario, 2026-12-06). A kind owns its view (the project screen becomes

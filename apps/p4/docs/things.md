@@ -5,9 +5,9 @@ How the things plugin (`apps/p4/plugins/things/`) works, for reading and debuggi
 
 ## What runs where
 
-**Answers.** Everything below computes, from the role rows, links and switches, one *answer* per caller,
-thing and workspace: its ticks with every tick they give, the kind and contract version they were read at, the
-nearest link's depth, the name (`Answer`, `contract.server.ts`).
+**Answers.** Everything below computes, from the role rows, the things' places and the switches, one *answer* per
+caller, thing and workspace: its ticks with every tick they give, the kind and contract version they were read at,
+the depth of its place above the workspace, the name (`Answer`, `contract.server.ts`).
 
 **One store, one writer.** `ThingsStore` (`store.ts`, server) owns every table (`tables.ts`; people in `people.ts`)
 and is their only writer; it is internal to the things plugin. Other plugins' server code uses `Things` and `People`
@@ -17,9 +17,9 @@ use `Workspace` (`workspace-object.ts`), `Group`, `Person` and the list objects.
 
 ```ts
 // store.ts: a caller-checked write
-link: ({ caller, ...args }, ctx) =>
-  write((tx) => tree.link(tx, args), ctx,
-    guarded(caller, (c) => linkCheck(args, c), (asks) => linkRefusal(asks.reads, treeKinds, args))),
+move: ({ caller, ...args }, ctx) =>
+  write((tx) => tree.move(tx, args), ctx,
+    guarded(caller, (c) => moveCheck(args, c), (asks) => moveRefusal(asks.reads, treeKinds, args))),
 ```
 
 1. The check runs as a `tx.check` in the commit step, over the caches as the commit finds them: the caller's
@@ -49,9 +49,9 @@ is denied, and only its parent's archived fold lists it. A restore brings back e
 cuts the top line in one commit (the subtree gives nothing from then on), then `p4.things.remove` clears
 it one workspace per background commit, found by parent, deepest first.
 
-**Moving a workspace** (`moveWorkspace` and `moveReport` on the parent's `Workspace`, given by Link there). The
-write reads both lines at its turn (`tree.ts:273-282`), then its check decides at the commit: Link at the parent and
-at `to` for a wire caller (`checks.ts:234-246`), then the structure (`tree.ts:798-824`: live and right below, `to` live
+**Moving a workspace** (`moveWorkspace` and `moveReport` on the parent's `Workspace`, given by Move there). The
+write reads both lines at its turn (`tree.moving`), then its check decides at the commit: Move at the parent and at
+`to` for a wire caller (`moveWorkspaceCheck`), then the structure (`tree.ts:798-824`: live and right below, `to` live
 and neither it nor below it, holding workspaces). The one commit removes the uses of groups whose
 managing workspace it leaves (`tree.ts:330-371`, found by the groups, never the subtree), sets the line's parent, and
 rewrites the path text of the line and of every line below it, archived ones included, with one statement

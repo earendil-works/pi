@@ -118,16 +118,19 @@ export type WorkspaceHooks<I> = {
 };
 
 /**
- * A kind's or a workspace kind's hooks as the registry keeps them, their input untyped: `making` gets a thing's
- * arguments, or a workspace's with its `parent`, and answers a workspace kind's wider answer or a thing kind's view
- * (a hook that answers nothing resolves to `undefined`); `made` gets a thing's arguments, or a workspace's with its
+ * A kind's or a workspace kind's hooks as the registry keeps them, their input untyped: a thing kind's `making` gets a
+ * thing's arguments and answers its view (`makingThing`), a workspace kind's gets a workspace's with its `parent` and
+ * answers what its commit writes (`makingWorkspace`); `made` gets a thing's arguments, or a workspace's with its
  * `parent` and no input.
  */
 export type RegisteredHooks = {
-	readonly making?: (
-		made: Making<unknown, ThingOrWorkspaceId> & { readonly parent?: WorkspaceId },
+	// biome-ignore lint/suspicious/noConfusingVoidType: a hook may answer nothing (`async () => { ... }`).
+	readonly makingThing?: (made: Making<unknown>, ctx: Ctx<P4Principal>) => Promise<MakingAnswer | void>;
+	readonly makingWorkspace?: (
+		made: WorkspaceMaking<unknown>,
 		ctx: Ctx<P4Principal>,
-	) => Promise<WorkspaceMakingAnswer>;
+		// biome-ignore lint/suspicious/noConfusingVoidType: a hook may answer nothing (`async () => { ... }`).
+	) => Promise<WorkspaceMakingAnswer | void>;
 	readonly made?: (
 		made: Omit<Making<unknown, ThingOrWorkspaceId>, "input"> & {
 			readonly input?: unknown;

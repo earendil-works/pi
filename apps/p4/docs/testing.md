@@ -54,8 +54,9 @@ the Plugins tab and `server.plugins` name each by its folder's path there (`poll
 replaced by a root of links, one per kept folder, each a repository of its own (the built-ins' `package.json` stays
 behind: they have no dependencies), and relative imports between them resolve as in `apps/p4/plugins/`.
 
-**People in a test.** On `testServer` or `openPage`, `person(server, { name, in? }, ctx)` (`/v1/testing`) makes a
-person, put into each workspace of `in` as the owner would by hand, and `owner(server, ctx)` names the machine's owner;
+**People in a test.** On `testServer` or `openPage`, `person(server, { name, in?, role? }, ctx)` (`/v1/testing`) makes
+a person, given `role` (Editor by default) in each workspace of `in` as the owner would by hand, and
+`owner(server, ctx)` names the machine's owner;
 both answer the principal a client, a token or a page signs in as (`openPage({ as: owner, … })`). `kindServer` makes
 its own (`n.person`). A built-in's test reaches the internal `ThingsStore` only for more than people (ticks, invites,
 removals).
@@ -65,7 +66,7 @@ removals).
 | Helper | Where | What |
 | --- | --- | --- |
 | `until(member, done, ctx)` | `/v1` | waits until a watchable passes `done` (not after a call on the same reference) |
-| `person(server, { name, in? }, ctx)`, `owner(server, ctx)` | `/v1/testing` | a new person put into `in`'s workspaces; the machine's owner (`test/test-people.test.ts`) |
+| `person(server, { name, in?, role? }, ctx)`, `owner(server, ctx)` | `/v1/testing` | a new person given `role` (Editor by default) in `in`'s workspaces; the machine's owner (`test/test-people.test.ts`) |
 | `ids.workspace("w1")`, `ids.session`, `ids.thing("t1")`, `ids.thing("n1", NotesKind)`, `ids.person`, `ids.group`, `ids.kind`, `ids.epochMs`, `ids.view`, `ids.folder`, `ids.conversation`, `ids.model`, `ids.entry`, `ids.plugin` (a declared plugin name), `ids.pluginPath` (Chord's name of a plugin), `ids.signIn` | `/v1/testing` | a test's ids, typed as the code's (types only: each answers its text; `test/ids.test.ts`) |
 | `within("what", ctx)`, `eventually(probe, done)`, `collected(refs)` | `test/until.ts` | names a wait; polls what no watchable shows; GC check |
 | `person`, `workspace`, `thingIn`, `tick`, `holding`, `granted`, `holders`, `count`, `reload`, `giving` | `plugins/things/test/kind-server.ts:46-87` | a kind's setup, each with its doc comment |

@@ -40,7 +40,6 @@ import {
 	type FollowAttachment,
 	type FollowObserver,
 	type GroupId,
-	type JsonValue,
 	type KindName,
 	type OrderedValueObserver,
 	type PartyKey,
@@ -71,9 +70,10 @@ import { Expiries, type WorldClock } from "./expiries.ts";
 import { FiledBelow } from "./filed-below.ts";
 import { addTo, removeFrom } from "./keyed-sets.ts";
 import { type LineInfo, LineInfos } from "./line-infos.ts";
-import { type ComputedSource, type KeyedSource, type ListReads, rowsSpecOf } from "./list-rows.ts";
+import { type ComputedSource, type KeyedSource, type ListReads, namedBy, rowsSpecOf } from "./list-rows.ts";
 import { ListWatches, placed } from "./list-watches.ts";
 import { type ArchivedRow, ArchivedRowOrder, type LinkRow } from "./lists.ts";
+import type { LocateAnswer } from "./locate.ts";
 import { locatedOf } from "./located.ts";
 import type { Kinds } from "./lookup.ts";
 import { type MakeCatalog, type MakeRefusal, sameCatalog } from "./makes.ts";
@@ -347,13 +347,13 @@ export class World {
 	/** The computed lists by their asker's party key (a person's, a session's agents'): what a role row of theirs asks. */
 	readonly #listsOf = new Map<PartyKey, Set<AskedSource>>();
 	/** The computed lists showing each party (by its key), and the keys each shows: a label routed by key. */
-	readonly #showing = new Map<RowKey, Set<AskedSource>>();
-	readonly #shown = new Map<AskedSource, Set<RowKey>>();
+	readonly #showing = new Map<PartyKey, Set<AskedSource>>();
+	readonly #shown = new Map<AskedSource, Set<PartyKey>>();
 	/**
 	 * The agent keys each computed list shows (a subset of `#shown`): a session's agent is named only for a reader
 	 * present in that session, so a commit that changes presence anywhere re-rows each list's shown agents (keyed).
 	 */
-	readonly #agentsShown = new Map<AskedSource, Set<RowKey>>();
+	readonly #agentsShown = new Map<AskedSource, Set<PartyKey>>();
 	/**
 	 * The watched workspaces (a view at them, a group view looking at them, a computed source at them) filed under their
 	 * ancestors: what a change at a workspace reaches below it, by key.
@@ -952,18 +952,20 @@ export class World {
 				for (const list of this.#listsAt.get(at) ?? []) patch(list, "things", thing);
 			}
 		}
-		const label = (key: PartyKey) => {
-			for (const list of this.#showing.get(key) ?? []) patch(list, "parties", key);
+		// A label changed: the rows showing it, by key (a party's own row, and the rows it set: Share's "set by").
+		const label = (list: AskedSource, key: PartyKey) => {
+			for (const row of list.rowsNaming(key)) patch(list, "parties", row);
 		};
-		for (const key of pending.labels) label(key);
+		for (const key of pending.labels) for (const list of this.#showing.get(key) ?? []) label(list, key);
 		// The hidden-names rule reads presence (`presentAt`): any presence change re-rows every shown agent, keyed;
 		// correct by construction, no record of which presence a label read.
-		if (pending.presence)
-			for (const [list, keys] of this.#agentsShown) for (const key of keys) patch(list, "parties", key);
-		// A session made, gone or back: its agent may be a row of any list of parties (its member rows stood).
+		if (pending.presence) for (const [list, keys] of this.#agentsShown) for (const key of keys) label(list, key);
+		// A session made, gone or back: its agent may be a row of any list of parties (its member rows stood), and the
+		// rows its agents set name it.
 		for (const session of pending.sessions) {
 			const key = partyKey({ kind: "agent", session });
 			for (const list of this.#lists) patch(list, "parties", key);
+			for (const list of this.#showing.get(key) ?? []) label(list, key);
 		}
 		// An owner made, gone, or a person's owner flag turned: an owner's row is in every people list.
 		for (const key of pending.owners) for (const list of this.#lists) patch(list, "parties", key);
@@ -1005,12 +1007,12 @@ export class World {
 	/** Patches `keys` in `list` (counted: `WORLD_PATCHES`), filing anew only whether it shows each of them. */
 	#patchList(list: AskedSource, keys: ReadonlySet<RowKey>): void {
 		this.#context.telemetry.metrics?.counter(WORLD_PATCHES).add(1);
-		list.patch(keys, this.#context);
+		const named = list.patch(keys, this.#context);
 		// Its holder may have let go of it while told (`detach` inside the observer's call, which forgot what it
 		// showed): nothing to file then.
 		const shown = this.#shown.get(list);
 		if (shown === undefined) return;
-		for (const key of keys) {
+		for (const key of named) {
 			if (list.showsParty(key)) this.#showsKey(list, shown, key);
 			else this.#hidesKey(list, shown, key);
 		}
@@ -1023,24 +1025,23 @@ export class World {
 	#show(list: AskedSource): void {
 		const shown = list.partyKeys();
 		if (shown === undefined || !this.#lists.has(list)) return;
-		const keys = new Set<RowKey>(shown);
-		const before = this.#shown.get(list) ?? new Set<RowKey>();
+		const keys = new Set<PartyKey>(shown);
+		const before = this.#shown.get(list) ?? new Set<PartyKey>();
 		this.#shown.set(list, before);
 		for (const key of [...before]) if (!keys.has(key)) this.#hidesKey(list, before, key);
 		for (const key of keys) this.#showsKey(list, before, key);
 	}
 
 	/** `list` shows party `key` (kept in `shown`, its keys): filed under it, and among its agents for an agent's. */
-	#showsKey(list: AskedSource, shown: Set<RowKey>, key: RowKey): void {
+	#showsKey(list: AskedSource, shown: Set<PartyKey>, key: PartyKey): void {
 		if (shown.has(key)) return;
 		shown.add(key);
 		addTo(this.#showing, key, list);
-		// A key the list shows as a party is a party's key.
-		if (partyOf(key as PartyKey).kind === "agent") addTo(this.#agentsShown, list, key);
+		if (partyOf(key).kind === "agent") addTo(this.#agentsShown, list, key);
 	}
 
 	/** `list` no longer shows party `key`: unfiled. */
-	#hidesKey(list: AskedSource, shown: Set<RowKey>, key: RowKey): void {
+	#hidesKey(list: AskedSource, shown: Set<PartyKey>, key: PartyKey): void {
 		if (!shown.delete(key)) return;
 		removeFrom(this.#showing, key, list);
 		removeFrom(this.#agentsShown, list, key);
@@ -1076,7 +1077,13 @@ export class World {
 		if (!this.open) return undefined;
 		const reads = this.listReads();
 		const { workspace, asker } = source;
-		const spec = { compute: (): JsonValue => locatedOf(reads, source), ...targetOf(source) };
+		const spec = {
+			compute: () => locatedOf(reads, source),
+			// A person's or a group's row names who set it.
+			namedOf: (answer: LocateAnswer) =>
+				answer.kind === "ready" && answer.placement === "people" ? namedBy(answer.row.by) : [],
+			...targetOf(source),
+		};
 		const value = this.#fileList(new ValueSource({ workspace, asker, ...spec }, observer));
 		const answer = value.start();
 		this.#show(value);
@@ -1456,10 +1463,10 @@ export class World {
 	}
 
 	/**
-	 * `view`'s access at its kept meetings: the manager check (an owner for a `people`-managed group; Manage people at
-	 * the managing workspace itself for a workspace-managed one; nobody here for one a share, a provider or a plugin
-	 * manages) gives `change`; a manager, an owner, a member, or a person the group is present for where they meet and
-	 * they see people (`seesPeople`) may `see`. Records where it looked.
+	 * `view`'s access at its kept meetings: the manager check (an owner for a `people`-managed group; Share at the
+	 * managing workspace itself for a workspace-managed one; nobody here for one a provider or a plugin manages) gives
+	 * `change`; a manager, an owner, a member, or a person present where the group is put in may `see`. Records where
+	 * it looked.
 	 */
 	#judgeGroup(view: GroupView, who: Who): void {
 		const looked = new Set<WorkspaceId>();

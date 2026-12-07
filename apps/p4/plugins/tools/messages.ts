@@ -1,4 +1,4 @@
-// The tools plugin's texts people see (decision 65): the coding tools' title, their ticks' labels (as Who may and the
+// The tools plugin's texts people see (decision 65): the coding tools' title, their ticks' labels (as Share's preview and the
 // management listing show them) and their Settings part's switches. Imported by the kind and the web facet.
 
 import { toolsPlugin } from "./plugin.ts";

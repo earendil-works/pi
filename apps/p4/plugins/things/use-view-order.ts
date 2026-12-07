@@ -104,8 +104,8 @@ export function useViewOrder(target: Target | undefined, options: ViewAsked): Vi
 /**
  * The View menu of `target` in `where`: the views it offers, each once (a workspace: its kind's own, the all-workspace
  * views offered on its kind, those offered on every kind; a thing: its kind's, its interface's; a person or group:
- * theirs), then Settings for a workspace or a thing (a bare row's only choice, for a Manage ticks holder); `undefined`
- * while loading or denied.
+ * theirs), then Settings for a workspace or a thing (a bare row's only choice, for one who manages it there: Move,
+ * Hide or Share); `undefined` while loading or denied.
  */
 export function useViewChoices(target: Target | undefined, where: Where): readonly ViewChoice[] | undefined {
 	const facts = useFacts(target, undefined);
@@ -129,7 +129,7 @@ export function useViewChoices(target: Target | undefined, where: Where): readon
 type Facts =
 	| { readonly kind: "loading" }
 	| { readonly kind: "denied" }
-	/** A thing's bare row (not let in): its Settings face (Who may only) for a Manage ticks holder there, else denied. */
+	/** A thing's bare row (not let in): its Settings face for one who manages it there (Move, Hide, Share), else denied. */
 	| { readonly kind: "bare"; readonly manages: boolean }
 	| { readonly kind: "workspace"; readonly facts: WorkspaceFacts }
 	| { readonly kind: "thing"; readonly facts: ThingFacts }
@@ -155,7 +155,7 @@ const SETTINGS = { kind: "settings" } as const;
 function useFacts(owner: Target | undefined, asked: string | undefined): Facts {
 	const located = useLocate(owner === undefined || owner.kind === "workspace" ? undefined : locateOf(owner));
 	const bare = owner?.kind === "thing" && locatedThing(located)?.letIn === false;
-	// A workspace owner's own workspace; a bare row's, whose Manage ticks decide its Settings face.
+	// A workspace owner's own workspace; a bare row's, whose workspace ticks there decide its Settings face.
 	const workspace = owner?.kind === "workspace" || bare ? owner.workspace : undefined;
 	const hold = thingHoldOf(useThingHold(Workspace, workspace === undefined ? undefined : { workspace }));
 	const info = useWatch(hold.kind === "ready" && owner?.kind === "workspace" ? hold.ref.info : undefined);

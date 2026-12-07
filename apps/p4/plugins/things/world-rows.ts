@@ -1,12 +1,12 @@
 // The World's computed sources (target §14): what one caller sees in one workspace, told in the batch running (inside
 // the commit's `world.apply`), so its holders' frames are the commit's. The World asks a source again whole when access
 // may have changed for it (`world.ts`: a change at or above the workspace, the caller's person, the kinds), and patches
-// it by key when only what a row shows changed (a thing's name, view or link count; a party's label): only that key's
-// row is computed again, by the row function its last whole computation left (`Computed`). Two shapes: a list's rows
-// (`RowsSource`, `list-rows.ts`), kept in the list's order and told as the splices that turn the rows before into the
-// rows now (Chord's `sortedSplices`: a row equal to its row before keeps its object and sends nothing), a plain ordered
+// it by key when only what a row shows changed (a thing's name or view; a party's label, its own or as who set a row):
+// only those keys' rows are computed again, by the row function its last whole computation left (`Computed`). Two
+// shapes: a list's rows (`RowsSource`, `list-rows.ts`), kept in the list's order and told as the splices that turn the
+// rows before into the rows now (Chord's `sortedSplices`: a row equal to its row before keeps its object and sends nothing), a plain ordered
 // source (`self.ordered(attach)`) of immutable arrays; and one keyed value (`ValueSource`: where one target sits,
-// `Locate`; a Who may table's head), told whole when it differs.
+// `Locate`), told whole when it differs.
 
 import {
 	type Context,
@@ -22,6 +22,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import type { Caller } from "./contract.ts";
+import { addTo, removeFrom } from "./keyed-sets.ts";
 
 /** What a computed source is about: where and for whom. */
 export type SourceSpec = { readonly workspace: WorkspaceId; readonly asker: Caller };
@@ -45,8 +46,8 @@ export type RowsSpec<S extends Schema> = SourceSpec & {
 /**
  * A list's rows computed whole, and the row of a key now (`undefined`: not in the list) over what that computation
  * read: what the patches until the next whole computation re-row a key by (the World patches a list only where
- * nothing that computation read changed, `world.ts`, so its preparation, the caller's access there or a Who may
- * table's rows, is read once, not once per patch).
+ * nothing that computation read changed, `world.ts`, so its preparation, the caller's access there, is read once,
+ * not once per patch).
  */
 export type Computed<R> = { readonly rows: R[]; readonly rowOf: (key: RowKey) => R | undefined };
 
@@ -54,6 +55,8 @@ export type Computed<R> = { readonly rows: R[]; readonly rowOf: (key: RowKey) =>
 export type Keyed<R> = {
 	readonly kind: Shows;
 	keyOf(row: R): RowKey;
+	/** The parties a row names besides its own key (who set a share row): their label's change patches the row too. */
+	namedOf?(row: R): Iterable<PartyKey>;
 };
 
 /**
@@ -64,6 +67,8 @@ export type ValueSpec<T extends JsonValue> = SourceSpec & {
 	readonly compute: () => T;
 	readonly shows: Shows | undefined;
 	readonly keys: readonly RowKey[];
+	/** The parties a value names besides its target (who set a share row): their label's change patches it too. */
+	readonly namedOf?: (value: T) => Iterable<PartyKey>;
 };
 
 /** A source the World asks again (see the file's head). */
@@ -77,15 +82,26 @@ export interface AskedSource {
 	start(): unknown;
 	/** Computes it again and tells what changed, if anything. */
 	ask(context: Context): void;
-	/** Computes again what it shows of each of `keys` (of what it `shows`) and tells what changed, if anything. */
-	patch(keys: ReadonlySet<RowKey>, context: Context): void;
-	/** The party keys it shows now (`undefined`: it shows no party): a label's change patches it by key. */
+	/**
+	 * Computes again what it shows of each of `keys` (of what it `shows`) and tells what changed, if anything; answers
+	 * the party keys whose labels its patched rows showed or show (whom it may show now or no more).
+	 */
+	patch(keys: ReadonlySet<RowKey>, context: Context): Iterable<PartyKey>;
+	/**
+	 * The party keys whose labels it shows now (a row's own, who set it; `undefined`: it shows no party): a label's
+	 * change patches the rows showing it, by key (`rowsNaming`).
+	 */
 	partyKeys(): Iterable<PartyKey> | undefined;
-	/** Whether it shows party `key` now (after a patch of it). */
+	/** Whether it shows party `key`'s label now (after a patch). */
 	showsParty(key: RowKey): boolean;
+	/** The keys of its rows showing party `key`'s label now: its own row's, and those it set. */
+	rowsNaming(key: PartyKey): Iterable<RowKey>;
 	/** Ends it (the World closed): its holders fail with their last value, and attach to the next World. */
 	end(error: unknown): void;
 }
+
+/** No keys. */
+const NO_KEYS: readonly RowKey[] = [];
 
 /** No row for any key: a list not computed yet. */
 const NO_ROW = (): undefined => undefined;
@@ -105,6 +121,8 @@ export class RowsSource<S extends Schema = Schema> implements AskedSource {
 	rows: readonly Static<S>[] = [];
 	/** The rows told last by key (a keyed list's): what a patch finds a key's row by. */
 	readonly #byKey = new Map<RowKey, Static<S>>();
+	/** A parties list's rows by each party whose label they show (their own, who set them): a label's patch. */
+	readonly #naming = new Map<PartyKey, Set<RowKey>>();
 	/** The row of a key over what the last whole computation read (see `Computed`). */
 	#rowOf: (key: RowKey) => Static<S> | undefined = NO_ROW;
 
@@ -138,9 +156,10 @@ export class RowsSource<S extends Schema = Schema> implements AskedSource {
 		this.#tell(after, ops, context);
 	}
 
-	patch(keys: ReadonlySet<RowKey>, context: Context): void {
+	patch(keys: ReadonlySet<RowKey>, context: Context): Iterable<PartyKey> {
 		// Only a keyed list is patched: the World patches the sources by what they show.
 		const keyed = this.spec.keyed!;
+		const named = new Set<PartyKey>();
 		const out: Static<S>[] = [];
 		const into: Static<S>[] = [];
 		for (const key of keys) {
@@ -155,25 +174,30 @@ export class RowsSource<S extends Schema = Schema> implements AskedSource {
 			if (before !== undefined) out.push(before);
 			if (now !== undefined) into.push(now);
 		}
-		if (out.length === 0 && into.length === 0) return;
+		if (out.length === 0 && into.length === 0) return named;
 		const { order } = this.spec;
 		into.sort((a, b) => order.compare(a, b));
 		const n = this.rows.length;
 		const k = out.length + into.length;
 		const { after, ops } = k * Math.log2(n + 1) > n ? this.#pass(out, into, keyed) : this.#oneByOne(out, into);
-		for (const row of out) this.#byKey.delete(keyed.keyOf(row));
-		for (const row of into) this.#byKey.set(keyed.keyOf(row), row);
+		for (const row of out) this.#unkey(keyed, row, named);
+		for (const row of into) this.#key(keyed, row, named);
 		this.rows = after;
 		this.#tell(after, ops, context);
+		return named;
 	}
 
 	partyKeys(): Iterable<PartyKey> | undefined {
-		// A parties list's keys are party keys.
-		return this.spec.keyed?.kind === "parties" ? (this.#byKey.keys() as Iterable<PartyKey>) : undefined;
+		return this.spec.keyed?.kind === "parties" ? this.#naming.keys() : undefined;
 	}
 
 	showsParty(key: RowKey): boolean {
-		return this.#byKey.has(key);
+		// A parties list's row keys are party keys.
+		return this.#naming.has(key as PartyKey);
+	}
+
+	rowsNaming(key: PartyKey): Iterable<RowKey> {
+		return this.#naming.get(key) ?? NO_KEYS;
 	}
 
 	end(error: unknown): void {
@@ -225,7 +249,37 @@ export class RowsSource<S extends Schema = Schema> implements AskedSource {
 		const keyed = this.spec.keyed;
 		if (keyed === undefined) return;
 		this.#byKey.clear();
-		for (const row of rows) this.#byKey.set(keyed.keyOf(row), row);
+		this.#naming.clear();
+		for (const row of rows) this.#key(keyed, row);
+	}
+
+	/** Files `row` by its key, and a parties list's by each party it names (each into `named`, when given). */
+	#key(keyed: Keyed<Static<S>>, row: Static<S>, named?: Set<PartyKey>): void {
+		const key = keyed.keyOf(row);
+		this.#byKey.set(key, row);
+		if (keyed.kind !== "parties") return;
+		for (const party of this.#namesOf(keyed, row, key)) {
+			addTo(this.#naming, party, key);
+			named?.add(party);
+		}
+	}
+
+	/** Unfiles `row` (see `#key`). */
+	#unkey(keyed: Keyed<Static<S>>, row: Static<S>, named: Set<PartyKey>): void {
+		const key = keyed.keyOf(row);
+		this.#byKey.delete(key);
+		if (keyed.kind !== "parties") return;
+		for (const party of this.#namesOf(keyed, row, key)) {
+			removeFrom(this.#naming, party, key);
+			named.add(party);
+		}
+	}
+
+	/** The parties a parties list's row `row` (key `key`) shows the labels of: its own, and those it names. */
+	*#namesOf(keyed: Keyed<Static<S>>, row: Static<S>, key: RowKey): Generator<PartyKey> {
+		// A parties list's row keys are party keys.
+		yield key as PartyKey;
+		yield* keyed.namedOf?.(row) ?? [];
 	}
 }
 
@@ -275,6 +329,8 @@ export class ValueSource<T extends JsonValue = JsonValue> implements AskedSource
 	readonly #observer: FollowObserver<unknown>;
 	/** The value told last (`undefined` until it started). */
 	#value: T | undefined;
+	/** The parties it names besides its target now (`namedOf`). */
+	#named: ReadonlySet<PartyKey> = new Set();
 
 	constructor(spec: ValueSpec<T>, observer: FollowObserver<unknown>) {
 		this.spec = spec;
@@ -290,19 +346,19 @@ export class ValueSource<T extends JsonValue = JsonValue> implements AskedSource
 	}
 
 	showsParty(key: RowKey): boolean {
-		return this.spec.shows === "parties" && this.spec.keys.includes(key);
+		return this.spec.shows === "parties" && (this.spec.keys.includes(key) || this.#named.has(key as PartyKey));
 	}
 
 	start(): T {
 		const value = this.spec.compute();
-		this.#value = value;
+		this.#take(value);
 		return value;
 	}
 
 	ask(context: Context): void {
 		const after = this.spec.compute();
 		if (sameValue(this.#value, after)) return;
-		this.#value = after;
+		this.#take(after);
 		try {
 			this.#observer.advance({ kind: "value", value: after, ops: [["r", after]], retired: false }, context);
 		} catch (error) {
@@ -311,13 +367,26 @@ export class ValueSource<T extends JsonValue = JsonValue> implements AskedSource
 	}
 
 	/** A keyed value is one target's: a patch of its key computes it again (O(depth), `located.ts`). */
-	patch(_keys: ReadonlySet<RowKey>, context: Context): void {
+	patch(_keys: ReadonlySet<RowKey>, context: Context): Iterable<PartyKey> {
+		const before = this.#named;
 		this.ask(context);
+		return [...before, ...this.#named];
 	}
 
 	partyKeys(): Iterable<PartyKey> | undefined {
 		// A value showing parties is keyed by party keys.
-		return this.spec.shows === "parties" ? (this.spec.keys as readonly PartyKey[]) : undefined;
+		return this.spec.shows === "parties" ? [...(this.spec.keys as readonly PartyKey[]), ...this.#named] : undefined;
+	}
+
+	/** Its target's key, for its target or a party it names: a patch of it computes it again. */
+	rowsNaming(key: PartyKey): Iterable<RowKey> {
+		return this.showsParty(key) ? this.spec.keys : NO_KEYS;
+	}
+
+	/** Keeps `value` as the value told, and the parties it names. */
+	#take(value: T): void {
+		this.#value = value;
+		this.#named = new Set(this.spec.namedOf?.(value) ?? []);
 	}
 
 	end(error: unknown): void {

@@ -940,8 +940,9 @@ See: target [§10](target-api.md#10-people-persons-groups-invites).
 `setRole({ party, role, thing })` gives a party a rung on one thing living or coming down here: an invite to one
 thing, never capped by where it is opened; on a thing from above, its rows count where it lives, and a place below
 gives at most Participant (target §11, "A thing from above"). `role: "none"` on a thing takes the party out of it from
-every side, through a place below too; an Admin row from above still passes it. The share list of the thing (`usePeople(workspace, {
-thing })`, `ShareList`) shows who has which rung on it and where that comes from.
+every side, through a place below too; an Admin row from above still passes it. The share list of the thing
+(`usePeople(workspace, { thing })`, `ShareList`) shows who has which rung on it and where that comes from. An invite
+link to the thing opens it where it lives, its path inert crumbs for a newcomer with no other role.
 
 Test: `rc-ops/test/ops.test.ts`, "gives Ann a role on the notebook alone".
 

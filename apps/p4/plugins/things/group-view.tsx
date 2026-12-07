@@ -1,13 +1,13 @@
 // The group page (target §10, §21): the things plugin's view of groups, `p4.things.group`, on a group's
 // address (`/w/<path>/g/<group>`) and in a host's tab. Its header is the group's row as Who is here shows it from the
-// workspace (`Locate`'s `people` row, the hold the page host reads too): its name, where it comes from, "Hidden here"
-// for a Manage people holder, and who manages it. Its members come from `Group` (held with `useThingHold` naming them,
+// workspace (`Locate`'s `people` row, the hold the page host reads too): its name, where it comes from, and who manages
+// it. Its members come from `Group` (held with `useThingHold` naming them,
 // so its first answer carries them; it tells a denial from loading) for whoever its admission lets see them (its
 // managers, an owner, a member present where it is put in), whole, one row per person (their rows joined by id), each
 // name opening the person's page through the view host; for its manager (the tick `change`) Remove on a person with a
 // row `removeMember` takes and Add member, a sheet with the people picker's persons that takes one pick at a time. A
-// reader the group's row shows to but its admission refuses (a hidden group, for a Manage people holder) reads that
-// they can't see its members. On a phone a member's Remove sits under their name, a long name wraps, and both are 48 px
+// reader the group's row shows to but its admission refuses (one present where it is put in who isn't a member, nor
+// its manager or an owner) reads that they can't see its members. On a phone a member's Remove sits under their name, a long name wraps, and both are 48 px
 // touch targets.
 
 import { Button, Heading, PageHeader, Table } from "@earendil-works/elanor-react";
@@ -98,8 +98,8 @@ function Members({
 	const action = useAction();
 	const [adding, setAdding] = useState(false);
 	if (members === undefined || info === undefined) return null;
-	// The picker where the manager passes its admission: a workspace-managed group's own workspace (Manage people
-	// there makes its manager), else this one (a people-managed group's manager is an owner).
+	// The picker where the manager passes its admission: a workspace-managed group's own workspace (Share there makes
+	// its manager), else this one (a people-managed group's manager is an owner).
 	const pickerAt = info.managedBy.kind === "workspace" ? info.managedBy.workspace : workspace;
 	return (
 		<section className={styles.part} data-things-members="">

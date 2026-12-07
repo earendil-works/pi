@@ -25,7 +25,7 @@ import type {
 } from "@earendil-works/p4/v1";
 import type { AccessRules, GroupMeeting, Who } from "./access-rules.ts";
 import type { Caches, PersonLine, ThingLine } from "./caches.ts";
-import { type Caller, itemKey, NO_KIND, type Party, partyKey, partyOf, type Source } from "./contract.ts";
+import { type Caller, NO_KIND, type Party, partyKey, partyOf, type Source } from "./contract.ts";
 import { type InviteLinksSource, inviteLinks } from "./invite-links.ts";
 import { labelled, labelOf } from "./labels.ts";
 import {
@@ -155,13 +155,9 @@ function hiddenOf(
 	return {
 		above,
 		at: (thing, filter) => {
+			// From above and not available here: hidden here (by its switch, or a quiet place).
 			const given = above.things.get(thing);
 			if (given === undefined || here.access.things.has(thing)) return undefined;
-			const shown = r.c.switches.get({
-				workspace: line.workspace,
-				itemKey: itemKey({ kind: "thing", thing }),
-			})?.shown;
-			if (shown ?? line.showsThings) return undefined;
 			const row = r.c.things.get({ thing });
 			if (row === undefined || !shows(r, here, filter, row.kind, given.at)) return undefined;
 			// Its answer as it would be here shown: the caller's role on it seen from here.
@@ -351,7 +347,7 @@ export function shareRow(
 ): ShareRow | undefined {
 	// Whom the party counts as, read once for both walks.
 	const parties = r.rules.partiesOfKey(key);
-	const role = r.rules.shareRole(parties, here.workspace, on, false);
+	const role = r.rules.shareRole(parties, here.workspace, on);
 	if (role.role === "none" || role.decided === null) return undefined;
 	const party = partyOf(key);
 	// A person's row read once: their name and their owner flag.
@@ -363,7 +359,7 @@ export function shareRow(
 		at: role.decided.at as ThingOrWorkspaceId,
 		partyKey: role.decided.partyKey as PartyKey,
 	});
-	const inherited = r.rules.shareRole(parties, here.workspace, on, true);
+	const inherited = r.rules.inheritedRole(parties, here.workspace, on);
 	return {
 		partyKey: key,
 		party,
@@ -499,7 +495,7 @@ export function rowsSpecOf(r: ListReads, source: ComputedSource): RowsSpec<Schem
 				...base,
 				order: ShareRowOrder,
 				compute: () => shareList(r, workspace, asker, source.thing),
-				keyed: { kind: "parties", keyOf: partyKeyOf },
+				keyed: { kind: "parties", keyOf: partyKeyOf, namedOf: ({ by }: ShareRow) => namedBy(by) },
 			};
 		case "links":
 			return {
@@ -524,3 +520,18 @@ const thingKey = (row: { readonly thing: ThingId }): ThingId => row.thing;
 
 /** A party row's key. */
 const partyKeyOf = (row: { readonly partyKey: PartyKey }): PartyKey => row.partyKey;
+
+/**
+ * The party whose label `by` shows (a person who set a row, a session's agents): a share row names it besides its
+ * own party, so a rename or a presence change re-rows it; none for the system, a plugin, someone removed.
+ */
+export function namedBy(by: ShareBy): readonly PartyKey[] {
+	switch (by.kind) {
+		case "person":
+			return [partyKey({ kind: "person", person: by.person })];
+		case "agent":
+			return [partyKey({ kind: "agent", session: by.session })];
+		default:
+			return [];
+	}
+}

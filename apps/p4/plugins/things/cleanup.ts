@@ -74,7 +74,7 @@ export class Cleanup {
 	/**
 	 * Step 3 of the cleanup, once at the end of a write: of the persons the sources it retired made, those of whom
 	 * nothing is left once it commits go (their sign-ins end after the commit). Decided last, so what the write retires
-	 * after a source (a second thing of a cleared workspace, its Guests group) counts as gone too.
+	 * after a source (a second thing of a cleared workspace, the groups it manages) counts as gone too.
 	 */
 	async settle(tx: Tx, changes: Changes): Promise<void> {
 		const { sources } = changes.retiring;

@@ -1,9 +1,9 @@
 // Who wins (target §11, "Who wins"): a party's rung at a place from the role rows on the walk from that place up to Pi,
 // in one pure function the World and a write's check both call. A caller counts as its own party (a person, or a
 // session's agents) and, for a person, their groups. Their own nearest row decides over group rows farther up; a nearer
-// group row raises them, never lowers them; a group's None ends that group there and above; their own None removes them
-// there and below (group rows below it included); an Admin row (own or a group's) anywhere on the walk passes None and
-// Private; above a Private place no other row counts. The walk may start at a thing (its own rows as the first step
+// group row raises them, never lowers them; a group's None ends that group's grant there and below; their own None
+// removes them there and below (group rows below it included); an Admin row (own or a group's) anywhere on the walk
+// passes None and Private; above a Private place no other row counts. The walk may start at a thing (its own rows as the first step
 // below its place: `thing-rung.ts`). No state: the rows are read through `rowOf`, keyed reads of the World's caches.
 
 import { higherRole, type Role } from "./rungs.ts";

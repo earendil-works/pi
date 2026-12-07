@@ -721,6 +721,49 @@ describe("a computed list's upkeep", () => {
 		);
 	});
 
+	// Astra 12, step 2 round 1: a rename patched the row of the renamed party, not the rows naming them as who set them.
+	it("patches a renamed setter into the rows they set, by key: Share's set by follows their name", async () => {
+		const team = await plain(pi, "Team");
+		const ann = await person("Ann", team, "admin");
+		const bob = await person("Bob", team, "viewer");
+		await store.setRole(
+			{ workspace: team, party: bob.party, role: "participant", source: BY, by: ann.party },
+			context,
+		);
+		await holding<{ name: string; by: { name?: string } }>(
+			ann.principal,
+			ShareList,
+			{ workspace: team, thing: "" },
+			async (held) => {
+				const setter = () => held.rows().find(({ name }) => name === "Bob")?.by.name;
+				assert.equal(setter(), "Ann");
+				const lists = w.count(thingsPlugin.id("world-lists"));
+				await store.renamePerson({ person: ann.id, name: "Ann II" }, context);
+				assert.deepEqual([setter(), w.count(thingsPlugin.id("world-lists")) - lists], ["Ann II", 0]);
+			},
+		);
+	});
+
+	it("re-rows a row a session's agents set as its reader comes to be present in that session (the hidden-names rule)", async () => {
+		const team = await plain(pi, "Team");
+		const lab = await plain(pi, "Lab");
+		const ann = await person("Ann", team, "admin");
+		const bob = await person("Bob", team, "viewer");
+		const agents: Source = { kind: "agent", session: sessionOf(lab) };
+		await store.setRole({ workspace: team, party: bob.party, role: "participant", source: BY, by: agents }, context);
+		await holding<{ name: string; by: { name?: string } }>(
+			ann.principal,
+			ShareList,
+			{ workspace: team, thing: "" },
+			async (held) => {
+				const setter = () => held.rows().find(({ name }) => name === "Bob")?.by.name;
+				assert.equal(setter(), "");
+				await role(lab, ann.party, "editor");
+				assert.equal(setter(), "Lab");
+			},
+		);
+	});
+
 	it("patches a renamed person into the share list showing them, by key: the list is never asked whole", async () => {
 		const team = await plain(pi, "Team");
 		const ann = await person("Ann", team);

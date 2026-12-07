@@ -1,5 +1,5 @@
 // The sessions plugin's texts people see (decision 65): the agent thing's and the session defaults' titles and ticks'
-// labels, as Who may shows them, the refusals a person can cause, a session row's status marks' names, and the lines
+// labels, as Share's preview shows them, the refusals a person can cause, a session row's status marks' names, and the lines
 // a move's dialog shows of them (the stored choices it counts, the folder option). Imported by the kinds, the store and
 // every facet that renders.
 
@@ -12,7 +12,7 @@ export const messages = sessionsPlugin.messages({
 		agentTitle: "Agent",
 		defaultsTitle: "Session defaults",
 		sessionTitle: "Session",
-		fixedLine: "Part of this session: it can't be removed, moved or linked elsewhere.",
+		fixedLine: "Part of this session: it can't be removed or moved.",
 		tickRead: "Read",
 		tickSend: "Send",
 		tickStop: "Stop",

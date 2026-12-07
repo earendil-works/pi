@@ -45,7 +45,7 @@ import type { Checked, Permission } from "./checks.ts";
 import type { KindHook } from "./contract.server.ts";
 import type { Caller, Source } from "./contract.ts";
 import { pluginOfName } from "./contract.ts";
-import type { Making, WorkspaceMakingAnswer, WorkspaceThing } from "./hooks.ts";
+import type { MakingAnswer, RegisteredHooks, WorkspaceMakingAnswer, WorkspaceThing } from "./hooks.ts";
 import type { KindInfo } from "./kind.ts";
 import { type MakeCatalog, type MakeRefusal, mayMake, mayMakeKind } from "./makes.ts";
 import { messages } from "./messages.ts";
@@ -153,17 +153,23 @@ export async function make<O extends "thing" | "workspace">(
 	if (refused !== undefined) throw mayNotMake(request, refused);
 	const parts = [own];
 	try {
-		const args =
+		const answer =
 			target.kind === "workspace"
-				? {
-						thing,
-						workspace: thing as WorkspaceId,
-						parent: request.workspace,
-						input: request.input,
-						by: request.by,
-					}
-				: { thing, workspace: request.workspace, input: request.input, by: request.by };
-		const answer = answerOf(target, await prepare(store, own, args, ctx));
+				? workspaceAnswerOf(
+						await prepare(store, own, "workspace", ctx, (hooks) => {
+							const workspace = thing as WorkspaceId;
+							const made = { thing: workspace, workspace, parent: request.workspace, input: request.input };
+							return hooks.makingWorkspace?.({ ...made, by: request.by }, ctx);
+						}),
+					)
+				: thingAnswerOf(
+						await prepare(store, own, "thing", ctx, (hooks) =>
+							hooks.makingThing?.(
+								{ thing: thing as ThingId, workspace: request.workspace, input: request.input, by: request.by },
+								ctx,
+							),
+						),
+					);
 		// Things a workspace is made with: its kind's `making`'s and the request's starter things (`newId` made a
 		// workspace's id).
 		const starters = startersOf(store, request, wire);
@@ -246,23 +252,31 @@ type Prepared = {
 	readonly requires: readonly Requirement[];
 };
 
-/**
- * `answer` as the commit takes it for `target`: a thing kind's view only (`making` of a thing kind answers its view: a
- * `MakingAnswer`); a workspace kind's Opens with, Private, its default for things from above, the things it is made
- * with and requirements (target §8).
- */
-function answerOf(target: MakeTarget, answer: WorkspaceMakingAnswer | { readonly view?: ViewId }): Prepared {
-	if (target.kind === "thing" || answer === undefined) {
-		const view = (answer as { readonly view?: ViewId } | undefined)?.view ?? NO_VIEW;
-		return { view, opensApp: false, showsThings: undefined, private: undefined, things: [], requires: [] };
-	}
-	const workspace = answer as Exclude<WorkspaceMakingAnswer, undefined>;
+/** A thing kind's `making` answer as the commit takes it: its view only. */
+// biome-ignore lint/suspicious/noConfusingVoidType: a `making` hook may answer nothing (`async () => { ... }`).
+function thingAnswerOf(answer: MakingAnswer | void): Prepared {
 	return {
-		...opensColumnsOf(workspace.opensWith ?? null),
-		showsThings: workspace.showsThings,
-		private: workspace.private,
-		things: workspace.things ?? [],
-		requires: workspace.requires ?? [],
+		view: answer?.view ?? NO_VIEW,
+		opensApp: false,
+		showsThings: undefined,
+		private: undefined,
+		things: [],
+		requires: [],
+	};
+}
+
+/**
+ * A workspace kind's `making` answer as the commit takes it: its Opens with, Private, its default for things from
+ * above, the things it is made with and requirements (target §8).
+ */
+// biome-ignore lint/suspicious/noConfusingVoidType: a `making` hook may answer nothing (`async () => { ... }`).
+function workspaceAnswerOf(answer: WorkspaceMakingAnswer | void): Prepared {
+	return {
+		...opensColumnsOf(answer?.opensWith ?? null),
+		showsThings: answer?.showsThings,
+		private: answer?.private,
+		things: answer?.things ?? [],
+		requires: answer?.requires ?? [],
 	};
 }
 
@@ -287,24 +301,26 @@ function startersOf(store: MakeStore, request: MakeRequest, wire: Caller | undef
 }
 
 /**
- * Runs `part`'s `making` with `args`, written down first (its `p4.things.making` job) and only while
- * its registration is the one the make read (a changed one refuses the make before anything was prepared: no
- * `deleted`). Answers what it answered.
+ * Runs `part`'s `making` for its sort `makes` (`run`: its kind's `makingThing` or `makingWorkspace`, called with the
+ * make's arguments), written down first (its `p4.things.making` job) and only while its registration is the one the
+ * make read (a changed one refuses the make before anything was prepared: no `deleted`). Answers what it answered
+ * (none: its kind has no `making`).
  */
-async function prepare(
+async function prepare<A>(
 	store: MakeStore,
 	part: Part,
-	args: Making<unknown, ThingOrWorkspaceId> & { readonly parent?: WorkspaceId },
+	makes: "thing" | "workspace",
 	ctx: Ctx<P4Principal>,
-): Promise<WorkspaceMakingAnswer> {
-	const making = part.hooks?.making;
-	if (making === undefined) return undefined;
-	// Both sorts share `p4.things.making`; only an ordinary Thing (no `parent` argument) may acquire
-	// secrets before commit.
-	await store.pending.begin({ ...part.make, makes: args.parent === undefined ? "thing" : "workspace" }, ctx);
+	run: (hooks: RegisteredHooks) => Promise<A> | undefined,
+): Promise<A | undefined> {
+	const hooks = part.hooks;
+	if (hooks === undefined || (makes === "thing" ? hooks.makingThing : hooks.makingWorkspace) === undefined)
+		return undefined;
+	// Both sorts share `p4.things.making`; only an ordinary Thing may acquire secrets before commit.
+	await store.pending.begin({ ...part.make, makes }, ctx);
 	unchanged(store, part);
 	part.started = true;
-	return await making(args, ctx);
+	return await run(hooks);
 }
 
 /**
@@ -351,10 +367,10 @@ async function prepareThings(
 	parts.push(...resolved.map(({ part }) => part));
 	const prepared: PreparedThing[] = [];
 	for (const { part, made, input } of resolved) {
-		const answer = await prepare(store, part, { thing: made.thing, workspace, input, by }, ctx);
-		// A thing kind's `making` answers its view (`MakingAnswer`).
-		const view = (answer as { readonly view?: ViewId } | undefined)?.view;
-		prepared.push({ part, input, made: { ...made, view: view ?? NO_VIEW } });
+		const answer = await prepare(store, part, "thing", ctx, (hooks) =>
+			hooks.makingThing?.({ thing: made.thing, workspace, input, by }, ctx),
+		);
+		prepared.push({ part, input, made: { ...made, view: thingAnswerOf(answer).view } });
 	}
 	return prepared;
 }
@@ -394,18 +410,17 @@ function checkInput(schema: Schema, input: unknown, kind: KindName): void {
  */
 function mayNotMake(request: MakeRequest, why: MakeRefusal = { key: "mayNotMake" }): Error {
 	return forbidden(`things: no Make for ${request.kind} in ${request.workspace} (${why.key})`, {
-		message:
-			why.key === "makeNeedsRung" ? messages.message(why.key, RUNG_NAMES[why.rung]) : messages.message(why.key),
+		message: messages.message(why.key === "makeNeedsRung" ? NEEDS[why.rung] : why.key),
 	});
 }
 
-/** A rung as a refusal names it. */
-const RUNG_NAMES: Readonly<Record<Rung, string>> = {
-	viewer: "Viewer",
-	participant: "Participant",
-	editor: "Editor",
-	admin: "Admin",
-};
+/** The message of a make below the rung it needs: one per rung, each worded whole (translations name the rung). */
+const NEEDS = {
+	viewer: "makeNeedsViewer",
+	participant: "makeNeedsParticipant",
+	editor: "makeNeedsEditor",
+	admin: "makeNeedsAdmin",
+} as const satisfies Readonly<Record<Rung, string>>;
 
 /**
  * The commit's check for a caller over the wire (target §8): `makes` offers them the kind in the workspace, at the

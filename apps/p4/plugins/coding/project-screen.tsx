@@ -1,5 +1,5 @@
 // The project screen (ERNDL-1275): the main area for a project: its name, its folder (from its fixed Defaults, the
-// nearest defaults when linked right here), New session where its `makes` offers it, and the gear (the project's
+// nearest defaults when living right here), New session where its `makes` offers it, and the gear (the project's
 // settings screen). Its sessions are in the rail. A project that is gone or archived for the reader is "Not
 // available" in place, the address kept.
 

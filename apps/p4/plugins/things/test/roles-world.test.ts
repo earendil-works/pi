@@ -25,7 +25,7 @@ import { ids } from "@earendil-works/p4/v1/testing";
 import { within } from "../../../test/until.ts";
 import { WORLD_ROLE_WALKS } from "../access-rules.ts";
 import { ThingsStore } from "../contract.server.ts";
-import { NO_KIND, type Party, type Source, sessionOf } from "../contract.ts";
+import { managedByKey, NO_KIND, type Party, type Source, sessionOf, sourceKey } from "../contract.ts";
 import type { ThingListRow } from "../lists.ts";
 import { NO_PARENT } from "../tables.ts";
 import { Board, Defaults, Tools } from "./kinds.ts";
@@ -156,6 +156,56 @@ describe("a role row's reach", () => {
 		assert.equal(count(WORLD_ROLE_WALKS) - before, 1, "a leaf held by nobody is walked again");
 		await write((tx) => put.role(tx, pi, ADA, "viewer"));
 		assert.equal(world.held().roles, 0, "every memo gone once nothing keeps it");
+	});
+
+	it("keeps a holder's role memo at a workspace only while it is kept; memoizes no role of a caller holding nothing", async (t) => {
+		const { world, write, put } = await probe(t);
+		const [pi, p, s, u] = [ids.workspace("pi"), ids.workspace("p"), ids.workspace("s"), ids.workspace("u")];
+		await write((tx) => {
+			put.line(tx, pi);
+			put.line(tx, p, pi);
+			put.line(tx, s, p);
+			put.line(tx, u, p);
+			put.role(tx, pi, ADA, "editor");
+			put.role(tx, pi, BOB, "editor");
+		});
+		const atS = (await world.attach(s, ADA, counting().observer))!;
+		const atU = (await world.attach(u, ADA, counting().observer))!;
+		const held = world.held().roles;
+		atS.detach();
+		assert.equal(world.held().roles, held - 1, "S's memo went with its hold; Ada still holds U");
+		// Bob holds nothing: asked, his roles are walked and kept nowhere.
+		world.rules.roleAt(world.rules.who(BOB), u);
+		assert.equal(world.held().roles, held - 1);
+		atU.detach();
+	});
+
+	it("asks a group's members' lists of things when the group's row changes", async (t) => {
+		const { world, write, put, tables } = await probe(t);
+		const [pi, s] = [ids.workspace("pi"), ids.workspace("s")];
+		const crew = ids.group("crew");
+		await write((tx) => {
+			put.line(tx, pi);
+			put.line(tx, s, pi);
+			put.board(tx, ids.thing("b"), s);
+			tx.put(tables.groups, {
+				group: crew,
+				name: "Crew",
+				managedBy: { kind: "people" },
+				managedByKey: managedByKey({ kind: "people" }),
+			});
+			const source: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
+			tx.put(tables.groupMembers, { group: crew, person: ADA.person, source, sourceKey: sourceKey(source) });
+		});
+		const list = counting();
+		const held = (await world.attachList(
+			{ list: "things", workspace: s, asker: ADA, kind: NO_KIND, from: "" },
+			list.observer,
+		))!;
+		assert.deepEqual(held.value, []);
+		await write((tx) => put.role(tx, pi, { kind: "group", group: crew }, "viewer"));
+		assert.ok(list.told > 0, "Ada's list told through her group's row");
+		held.detach();
 	});
 });
 

@@ -1,5 +1,5 @@
 // The tools plugin's web facet: the coding tools' look (their title and icon, in lists, Settings and Super Admin's
-// tree; no view: opened, their Settings face shows), their Settings part and their make step (`switches.tsx`), and the plugin's texts, so Who may labels the ticks
+// tree; no view: opened, their Settings face shows), their Settings part and their make step (`switches.tsx`), and the plugin's texts, so the ticks are labelled
 // in words. The tool cards come with ERNDL-1278.
 
 import { defineFacet, Translations } from "@earendil-works/p4/v1";

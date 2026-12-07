@@ -1,12 +1,12 @@
 // Applies here, on a level's settings screen (ERNDL-1279; target §20, "Flat settings screens", rules 1, 2, 3 and 5):
-// one entry for each kind that stacks `nearest` (session defaults, coding tools, subagents...) and either applies at
+// one entry for each `override` kind (session defaults, coding tools, subagents...) that either applies at
 // the level or may be made there. What applies is the last row of its kind not hidden there (nearest last, target §14),
 // shown with where it comes from and its kind's Settings part, read-only when it comes from above (it is edited on its
 // own level's screen). A kind the reader may make here with none applying (none made yet, or the one above hidden
 // here) says so, with Override here. "Override here" (none here, the kind in `makes`) opens the add dialog narrowed to
 // the kind: its own make step, which for session defaults starts from the values above, so the made thing carries all
-// of them; the store keeps one per workspace, so two pages racing make one. "Use inherited" (one here, not fixed, Link
-// here) unlinks it.
+// of them; the store keeps one per workspace, so two pages racing make one. "Use inherited" (one here, not fixed,
+// Move here) removes it.
 
 import { Button, Heading, Stack, Text } from "@earendil-works/elanor-react";
 import {

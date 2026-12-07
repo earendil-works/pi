@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { admin, editor, participant, type Role, viewer } from "@earendil-works/p4/v1";
 import { type CallerParties, type RoleRowView, roleAt, type WalkStep } from "../role-at.ts";
-import { homeWalkOf, thingRole } from "../thing-rung.ts";
+import { homeWalkOf, thingRole, thingSideOf } from "../thing-rung.ts";
 
 /** A row of a case: place or thing, party, role, plugin roles. */
 type Row = readonly [at: string, party: string, role: Role, extras?: readonly string[]];
@@ -176,9 +176,12 @@ function readerOf(rows: readonly Row[]): (at: string, partyKey: string) => RoleR
 function roleOnN(rows: readonly Row[], through: "P" | "S", privates?: readonly string[]) {
 	const read = readerOf(rows);
 	const home = roleAt(KIM, homeWalkOf("N", walkOf("P", privates)), read);
-	const noneOnThing = [KIM.own, ...KIM.groups].some((party) => read("N", party)?.role === "none");
-	if (through === "P") return thingRole(home, { kind: "home" }, noneOnThing);
-	return thingRole(home, { kind: "below", through: roleAt(KIM, walkOf("S", privates), read) }, noneOnThing);
+	const side = thingSideOf(
+		home,
+		[KIM.own, ...KIM.groups].flatMap((party) => read("N", party) ?? []),
+	);
+	if (through === "P") return thingRole(side, { kind: "home" });
+	return thingRole(side, { kind: "below", through: roleAt(KIM, walkOf("S", privates), read) });
 }
 
 describe("a thing from above (rule (c))", () => {

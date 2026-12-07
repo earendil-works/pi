@@ -68,7 +68,7 @@ const ROLES_1503: readonly Mutation[] = [
 		find: '\tif (!reaches(role, make.atLeast[audience])) return { key: "makeNeedsRung", rung: make.atLeast[audience] };\n',
 		replace: "",
 		tests: [`${T}/test/making-rules.test.ts`],
-		fails: "makeNeedsRung",
+		fails: "makeNeedsEditor",
 	},
 	{
 		rule: "ERNDL-1503 agents make only kinds giving agents a tick",
@@ -1478,7 +1478,7 @@ const REVIEW_1503: readonly Mutation[] = [
 		file: `${T}/world.ts`,
 		find: 'if (of.kind !== "group") return this.#listsOf.get(party) ?? NO_LISTS;',
 		replace: "return this.#listsOf.get(party) ?? NO_LISTS;",
-		tests: [`${T}/test/list-objects.test.ts`, `${T}/test/world.test.ts`],
+		tests: [`${T}/test/roles-world.test.ts`],
 	},
 	{
 		rule: "a workspace no longer kept takes its role memos",
@@ -1499,7 +1499,7 @@ const REVIEW_1503: readonly Mutation[] = [
 		file: `${T}/world.ts`,
 		find: "if (!this.#holds.has(who.key) || !this.#keeps(workspace)) return;",
 		replace: "if (!this.#keeps(workspace)) return;",
-		tests: [`${T}/test/world.test.ts`],
+		tests: [`${T}/test/roles-world.test.ts`],
 	},
 	{
 		rule: "a kind one per place moves into no place that has one",
@@ -1514,6 +1514,41 @@ const REVIEW_1503: readonly Mutation[] = [
 		find: "return kind.override || kind.onePerPlace;",
 		replace: "return kind.override;",
 		tests: [`${T}/test/making-rules.test.ts`],
+	},
+	{
+		rule: "a share row names who set it: their label's change patches it",
+		file: `${T}/list-rows.ts`,
+		find: "namedOf: ({ by }: ShareRow) => namedBy(by)",
+		replace: "namedOf: () => []",
+		tests: [`${T}/test/list-objects.test.ts`],
+	},
+	{
+		rule: "a label's change patches every row showing it, by the row's key",
+		file: `${T}/world.ts`,
+		find: 'for (const row of list.rowsNaming(key)) patch(list, "parties", row);',
+		replace: 'patch(list, "parties", key);',
+		tests: [`${T}/test/list-objects.test.ts`],
+	},
+	{
+		rule: "a None the thing's own rows decide takes the party out from every side (rule (c))",
+		file: `${T}/thing-rung.ts`,
+		find: "\tif (thingNone) return NO_ROLE;\n",
+		replace: "",
+		tests: [`${T}/test/thing-rung.test.ts`, `${T}/test/roles-world.test.ts`],
+	},
+	{
+		rule: "an Admin row from above passes a None on the thing",
+		file: `${T}/thing-rung.ts`,
+		find: '\tif (home.role !== "none") return { home, thingNone: false };\n',
+		replace: "",
+		tests: [`${T}/test/thing-rung.test.ts`],
+	},
+	{
+		rule: "Share's inherited role leaves out the party's own row on its target",
+		file: `${T}/access-rules.ts`,
+		find: "at === target && party === parties.own ? undefined :",
+		replace: "",
+		tests: [`${T}/test/list-objects.test.ts`, `${T}/test/roles-world.test.ts`],
 	},
 ];
 
@@ -1942,8 +1977,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target \u00a78: a workspace kind's making gets the new workspace and its parent",
 		file: `${T}/make.ts`,
-		find: "\t\t\t\t\t\tworkspace: thing as WorkspaceId,\n\t\t\t\t\t\tparent: request.workspace,",
-		replace: "\t\t\t\t\t\tworkspace: request.workspace,\n\t\t\t\t\t\tparent: request.workspace,",
+		find: "const made = { thing: workspace, workspace, parent: request.workspace, input: request.input };",
+		replace:
+			"const made = { thing: workspace, workspace: request.workspace, parent: request.workspace, input: request.input };",
 		tests: [`${T}/test/thing-server.test.ts`],
 	},
 	{
@@ -2199,7 +2235,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a party's label changing asks the lists showing it, by key",
 		file: `${T}/world.ts`,
-		find: "for (const key of pending.labels) label(key);",
+		find: "for (const key of pending.labels) for (const list of this.#showing.get(key) ?? []) label(list, key);",
 		replace: "",
 		tests: [`${T}/test/list-objects.test.ts`],
 	},
@@ -2554,7 +2590,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "decision 183: a crash during `making` runs the kind's `deleted`",
 		file: `${T}/make.ts`,
-		find: '\tawait store.pending.begin({ ...part.make, makes: args.parent === undefined ? "thing" : "workspace" }, ctx);\n\tunchanged',
+		find: "\tawait store.pending.begin({ ...part.make, makes }, ctx);\n\tunchanged",
 		replace: "\tunchanged",
 		tests: [`${T}/test/pending-makes.test.ts`],
 	},
@@ -2939,9 +2975,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1246 r3: a make starts its `making` job only with a `making` hook",
 		file: `${T}/make.ts`,
-		find: 'if (making === undefined) return undefined;\n\t// Both sorts share `p4.things.making`; only an ordinary Thing (no `parent` argument) may acquire\n\t// secrets before commit.\n\tawait store.pending.begin({ ...part.make, makes: args.parent === undefined ? "thing" : "workspace" }, ctx);',
+		find: '\tif (hooks === undefined || (makes === "thing" ? hooks.makingThing : hooks.makingWorkspace) === undefined)\n\t\treturn undefined;\n\t// Both sorts share `p4.things.making`; only an ordinary Thing may acquire secrets before commit.\n\tawait store.pending.begin({ ...part.make, makes }, ctx);',
 		replace:
-			'await store.pending.begin({ ...part.make, makes: args.parent === undefined ? "thing" : "workspace" }, ctx);\n\tif (making === undefined) return undefined;',
+			'\tawait store.pending.begin({ ...part.make, makes }, ctx);\n\tif (hooks === undefined || (makes === "thing" ? hooks.makingThing : hooks.makingWorkspace) === undefined)\n\t\treturn undefined;',
 		tests: [`${T}/test/make.test.ts`],
 	},
 	{
@@ -3487,8 +3523,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an agent's label follows the reader's presence: a presence change re-rows every shown agent",
 		file: `${T}/world.ts`,
-		find: '\t\t\tfor (const [list, keys] of this.#agentsShown) for (const key of keys) patch(list, "parties", key);\n',
-		replace: "\t\t\t{}\n",
+		find: "\t\tif (pending.presence) for (const [list, keys] of this.#agentsShown) for (const key of keys) label(list, key);\n",
+		replace: "",
 		tests: [`${T}/test/list-objects.test.ts`],
 	},
 	{
@@ -3508,8 +3544,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a commit that changes no presence re-rows no agent",
 		file: `${T}/world.ts`,
-		find: "\t\tif (pending.presence)\n",
-		replace: "\t\tif (true)\n",
+		find: "if (pending.presence) for (const [list, keys] of this.#agentsShown)",
+		replace: "if (true) for (const [list, keys] of this.#agentsShown)",
 		tests: [`${T}/test/list-objects.test.ts`],
 	},
 	{
@@ -3522,8 +3558,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a patch computes only its keys' rows",
 		file: `${T}/world.ts`,
-		find: "\t\tlist.patch(keys, this.#context);\n",
-		replace: "\t\tlist.ask(this.#context);\n",
+		find: "\t\tconst named = list.patch(keys, this.#context);\n",
+		replace: "\t\tlist.ask(this.#context);\n\t\tconst named: PartyKey[] = [];\n",
 		tests: [`${T}/test/list-objects.test.ts`],
 	},
 	{
@@ -3565,21 +3601,21 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a list let go of while a patch told it is filed no more",
 		file: `${T}/world.ts`,
-		find: "\t\tif (shown === undefined) return;\n\t\tfor (const key of keys) {",
-		replace: "\t\tfor (const key of keys) {",
+		find: "\t\tif (shown === undefined) return;\n\t\tfor (const key of named) {",
+		replace: "\t\tfor (const key of named) {",
 		tests: [`${T}/test/list-objects.test.ts`],
 	},
 	{
 		rule: "a list let go of while an ask told it is filed no more",
 		file: `${T}/world.ts`,
-		find: "if (shown === undefined || !this.#lists.has(list)) return;\n\t\tconst keys = new Set<RowKey>(shown);",
-		replace: "if (shown === undefined) return;\n\t\tconst keys = new Set<RowKey>(shown);",
+		find: "if (shown === undefined || !this.#lists.has(list)) return;\n\t\tconst keys = new Set<PartyKey>(shown);",
+		replace: "if (shown === undefined) return;\n\t\tconst keys = new Set<PartyKey>(shown);",
 		tests: [`${T}/test/list-objects.test.ts`],
 	},
 	{
 		rule: "a patch changes only its keys' entries of the row index",
 		file: `${T}/world-rows.ts`,
-		find: "\t\tfor (const row of out) this.#byKey.delete(keyed.keyOf(row));\n\t\tfor (const row of into) this.#byKey.set(keyed.keyOf(row), row);\n\t\tthis.rows = after;\n",
+		find: "\t\tfor (const row of out) this.#unkey(keyed, row, named);\n\t\tfor (const row of into) this.#key(keyed, row, named);\n\t\tthis.rows = after;\n",
 		replace: "\t\tthis.#set(after);\n",
 		tests: [`${T}/test/world-rows.test.ts`],
 	},
@@ -3876,8 +3912,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1249: a fixed thing's kind's `making` runs before the commit",
 		file: `${T}/make.ts`,
-		find: "const answer = await prepare(store, part, { thing: made.thing, workspace, input, by }, ctx);",
-		replace: "const answer = undefined as WorkspaceMakingAnswer;",
+		find: 'const answer = await prepare(store, part, "thing", ctx, (hooks) =>\n\t\t\thooks.makingThing?.({ thing: made.thing, workspace, input, by }, ctx),\n\t\t);',
+		replace: "const answer = undefined;",
 		tests: [`${T}/test/make.test.ts`],
 	},
 	{
@@ -3961,9 +3997,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1249 r1: a fixed thing's `making` is written down as its own `p4.things.making` job",
 		file: `${T}/make.ts`,
-		find: "const answer = await prepare(store, part, { thing: made.thing, workspace, input, by }, ctx);",
+		find: 'const answer = await prepare(store, part, "thing", ctx, (hooks) =>\n\t\t\thooks.makingThing?.({ thing: made.thing, workspace, input, by }, ctx),\n\t\t);',
 		replace:
-			"part.started = true;\n\t\tconst answer = (await part.hooks?.making?.({ thing: made.thing, workspace, input, by }, ctx)) ?? undefined;",
+			"part.started = true;\n\t\tconst answer = await part.hooks?.makingThing?.({ thing: made.thing, workspace, input, by }, ctx);",
 		tests: [`${T}/test/pending-makes.test.ts`],
 	},
 	{
