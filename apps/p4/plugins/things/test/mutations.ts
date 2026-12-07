@@ -1897,7 +1897,7 @@ const SHARE: readonly Mutation[] = [
 		fails: "Share's rows in their order",
 	},
 	{
-		rule: "ERNDL-1503 step 3 round 1: Private names only those the World says keep nothing",
+		rule: "ERNDL-1503 step 3: Private names only those the World says keep nothing",
 		file: `${T}/share-order.ts`,
 		find: 'return rows.filter((row) => row.whenPrivate === "none");',
 		replace: 'return rows.filter((row) => row.from !== null && row.role !== "admin");',
@@ -1905,7 +1905,7 @@ const SHARE: readonly Mutation[] = [
 		fails: "whether going Private stops the row",
 	},
 	{
-		rule: "ERNDL-1503 step 3 round 1: whenPrivate walks with rows from above stopping at the place",
+		rule: "ERNDL-1503 step 3: whenPrivate walks with rows from above stopping at the place",
 		file: `${T}/access-rules.ts`,
 		find: "([here, ...above]) => (here === undefined ? [] : [{ at: here.at, private: true }, ...above]),",
 		replace: "(walk) => walk,",
@@ -1913,7 +1913,7 @@ const SHARE: readonly Mutation[] = [
 		fails: "Kim stays through Crew's row here",
 	},
 	{
-		rule: "ERNDL-1503 step 3 round 1: Use inherited only over a row of the party's own",
+		rule: "ERNDL-1503 step 3: Use inherited only over a row of the party's own",
 		file: `${T}/share-order.ts`,
 		find: "return row.rowHere ? row.inherited : null;",
 		replace: "return row.inherited;",
@@ -1921,7 +1921,7 @@ const SHARE: readonly Mutation[] = [
 		fails: "no Use inherited without a row of its own here",
 	},
 	{
-		rule: "ERNDL-1503 step 3 round 1: a row's shares is the World's per-thing Share decision",
+		rule: "ERNDL-1503 step 3: a row's shares is the World's per-thing Share decision",
 		file: `${T}/list-rows.ts`,
 		find: "return given !== undefined && sharesThing(r, here, thing, given);",
 		replace: "return given !== undefined;",
@@ -1929,7 +1929,7 @@ const SHARE: readonly Mutation[] = [
 		fails: "Ann shares the thing she is Admin on",
 	},
 	{
-		rule: "ERNDL-1503 step 3 round 1: a share row names the rung its deciding row was set to",
+		rule: "ERNDL-1503 step 3: a share row names the rung its deciding row was set to",
 		file: `${T}/list-rows.ts`,
 		find: 'const set = decided === undefined || decided.role === "none" ? role.role : decided.role;',
 		replace: "const set = role.role;",
@@ -1937,7 +1937,7 @@ const SHARE: readonly Mutation[] = [
 		fails: "Editor at Team, Participant on the thing",
 	},
 	{
-		rule: "ERNDL-1503 step 3 round 1: the invite preview counts the rows of the group the link joins",
+		rule: "ERNDL-1503 step 3: the invite preview counts the rows of the group the link joins",
 		file: `${T}/access-rules.ts`,
 		find: 'groups: link.group === undefined ? [] : [partyKey({ kind: "group", group: link.group })],',
 		replace: "groups: [],",
@@ -1945,7 +1945,7 @@ const SHARE: readonly Mutation[] = [
 		fails: "the group's Admin row gives more than the link's Viewer",
 	},
 	{
-		rule: "ERNDL-1503 step 3 round 1: a party no page of here admits is text",
+		rule: "ERNDL-1503 step 3: a party no page of here admits is text",
 		file: `${T}/share.tsx`,
 		find: "const target = row.opens ? targetOf(row.party, workspace) : undefined;",
 		replace: "const target = targetOf(row.party, workspace);",
@@ -1953,7 +1953,7 @@ const SHARE: readonly Mutation[] = [
 		fails: "a guest of one thing is text",
 	},
 	{
-		rule: "ERNDL-1503 step 3 round 1: an agents' row gets the agents' plugin roles",
+		rule: "ERNDL-1503 step 3: an agents' row gets the agents' plugin roles",
 		file: `${T}/share.tsx`,
 		find: 'roles={row.party.kind === "agent" ? roles.agents : roles.people}',
 		replace: "roles={roles.people}",
@@ -1961,7 +1961,7 @@ const SHARE: readonly Mutation[] = [
 		fails: "p4-test-agent-kit.operator",
 	},
 	{
-		rule: "ERNDL-1503 step 3 round 1: a phone's Why? is a 48 px target",
+		rule: "ERNDL-1503 step 3: a phone's Why? is a 48 px target",
 		file: `${T}/share-why.tsx`,
 		find: "className={narrow ? styles.touch : undefined}",
 		replace: "className={undefined}",
@@ -1977,7 +1977,7 @@ const SHARE: readonly Mutation[] = [
 		fails: "a bare row's thing is never moved",
 	},
 	{
-		rule: "ERNDL-1503 step 3 round 1: Add people says a session's agents outside it make it Private",
+		rule: "ERNDL-1503 step 3: Add people says a session's agents outside it make it Private",
 		file: `${T}/add-people.tsx`,
 		find: 'picked.party.kind === "agent" && picked.party.session !== home ?',
 		replace: "false ?",
@@ -1985,7 +1985,7 @@ const SHARE: readonly Mutation[] = [
 		fails: "data-things-add-agent-private",
 	},
 	{
-		rule: "ERNDL-1503 step 3 round 2: a link to one thing with a group previews what the group gives elsewhere",
+		rule: "ERNDL-1503 step 3: a link to one thing with a group previews what the group gives elsewhere",
 		file: `${T}/access-rules.ts`,
 		find: "const candidates = link.target !== undefined && link.group === undefined ? [link.target] : access.things.keys();",
 		replace: "const candidates = link.target !== undefined ? [link.target] : access.things.keys();",
@@ -1993,7 +1993,7 @@ const SHARE: readonly Mutation[] = [
 		fails: "the preview names what the group gives on the other things",
 	},
 	{
-		rule: "ERNDL-1503 step 3 round 2: a link to one thing without a group is read by key",
+		rule: "ERNDL-1503 step 3: a link to one thing without a group is read by key",
 		file: `${T}/access-rules.ts`,
 		find: "const candidates = link.target !== undefined && link.group === undefined ? [link.target] : access.things.keys();",
 		replace: "const candidates = access.things.keys();",
@@ -2001,7 +2001,7 @@ const SHARE: readonly Mutation[] = [
 		fails: "no answer read for another thing",
 	},
 	{
-		rule: "ERNDL-1503 step 3 round 2: a person seen through a group opens",
+		rule: "ERNDL-1503 step 3: a person seen through a group opens",
 		file: `${T}/list-rows.ts`,
 		find: 'return party.kind === "person" && memberThrough(r, here, party.person) !== undefined;',
 		replace: "return false;",
@@ -2009,7 +2009,7 @@ const SHARE: readonly Mutation[] = [
 		fails: "a person through Crew opens from both",
 	},
 	{
-		rule: "ERNDL-1503 step 3 round 2: Locate's member row has the person's own rowHere",
+		rule: "ERNDL-1503 step 3: Locate's member row has the person's own rowHere",
 		file: `${T}/list-rows.ts`,
 		find: "\t\trowHere: false,\n",
 		replace: "",
@@ -2017,24 +2017,24 @@ const SHARE: readonly Mutation[] = [
 		fails: "Crew's role, Kim's own fields",
 	},
 	{
-		rule: "ERNDL-1503 step 3 round 2: a Share-only thing is its own Invite's target",
+		rule: "ERNDL-1503 step 3: a Share-only thing is its own Invite's target",
 		file: `${T}/invite-dialog.tsx`,
 		find: "const listed = useManagedThings(workspace);",
 		replace: "const listed = useThings(workspace);",
-		tests: [`${T}/test/share-adding.test.ts`],
+		tests: [`${T}/test/share-invite-target.test.ts`],
 		fails: 'includes("Kit")',
 	},
 	{
-		rule: "ERNDL-1503 step 3 round 3: a chosen target that leaves the list is no target, not this place",
+		rule: "ERNDL-1503 step 3: a chosen target that leaves the list is no target, not this place",
 		file: `${T}/invite-dialog.tsx`,
 		find: 'return targets?.some((row) => row.thing === chosen) === true ? { kind: "thing", thing: chosen } : undefined;',
 		replace:
 			'return targets?.some((row) => row.thing === chosen) === true ? { kind: "thing", thing: chosen } : PLACE;',
-		tests: [`${T}/test/share-adding.test.ts`],
+		tests: [`${T}/test/share-invite-target.test.ts`],
 		fails: "the gone target holds the link and its preview",
 	},
 	{
-		rule: "ERNDL-1503 step 3 round 3: Add waits while the session's Private is unknown",
+		rule: "ERNDL-1503 step 3: Add waits while the session's Private is unknown",
 		file: `${T}/add-people.tsx`,
 		find: 'disabled={action.pending || privacy === "unknown"}',
 		replace: "disabled={action.pending}",
@@ -2042,7 +2042,7 @@ const SHARE: readonly Mutation[] = [
 		fails: "unknown Private: warned, Add waits",
 	},
 	{
-		rule: "ERNDL-1503 step 3 round 3: the sheet warns while the session's Private is unknown",
+		rule: "ERNDL-1503 step 3: the sheet warns while the session's Private is unknown",
 		file: `${T}/add-people.tsx`,
 		find: 'if (held.kind === "loading" || (held.kind === "ready" && info === undefined)) return children("unknown");',
 		replace:
@@ -2051,7 +2051,7 @@ const SHARE: readonly Mutation[] = [
 		fails: "unknown Private: warned, Add waits",
 	},
 	{
-		rule: "ERNDL-1503 step 3 round 3: no Private warning for a session Private already",
+		rule: "ERNDL-1503 step 3: no Private warning for a session Private already",
 		file: `${T}/add-people.tsx`,
 		find: 'if (info?.present === true && info.private) return children("stays");',
 		replace: "",
@@ -2059,7 +2059,7 @@ const SHARE: readonly Mutation[] = [
 		fails: "no Private warning for a session Private already",
 	},
 	{
-		rule: "ERNDL-1503 step 3 round 3: Locate's member row has the person's own inherited",
+		rule: "ERNDL-1503 step 3: Locate's member row has the person's own inherited",
 		file: `${T}/list-rows.ts`,
 		find: "\t\trowHere: false,\n\t\tinherited: inheritedRow(role),\n",
 		replace: "\t\trowHere: false,\n",
@@ -2071,11 +2071,11 @@ const SHARE: readonly Mutation[] = [
 		file: `${T}/invite-dialog.tsx`,
 		find: "if (share === undefined || undecided) return;",
 		replace: "if (share === undefined) return;",
-		tests: [`${T}/test/share-adding.test.ts`],
+		tests: [`${T}/test/share-invite-target.test.ts`],
 		fails: "previews asked: One's alone",
 	},
 	{
-		rule: "ERNDL-1503 step 3 round 3: a thing's share list has no Private answer",
+		rule: "ERNDL-1503 step 3: a thing's share list has no Private answer",
 		file: `${T}/list-rows.ts`,
 		find: "whenPrivate: on === undefined ? r.rules.whenPrivateRole(parties, here.workspace, undefined).role : null,",
 		replace: "whenPrivate: r.rules.whenPrivateRole(parties, here.workspace, on).role,",
@@ -2083,7 +2083,7 @@ const SHARE: readonly Mutation[] = [
 		fails: "a thing's list has no Private answer",
 	},
 	{
-		rule: "ERNDL-1503 step 3 round 3: a row from above has its name in secondary text",
+		rule: "ERNDL-1503 step 3: a row from above has its name in secondary text",
 		file: `${T}/share.tsx`,
 		find: "const shown = row.from === null ? name : <span className={styles.faded}>{name}</span>;",
 		replace: "const shown = name;",
@@ -2091,7 +2091,7 @@ const SHARE: readonly Mutation[] = [
 		fails: "Leo's name, from Pi, is in secondary text",
 	},
 	{
-		rule: "ERNDL-1503 step 3 round 3: the invite sheet keeps the agents' machines from the first answer",
+		rule: "ERNDL-1503 step 3: the invite sheet keeps the agents' machines from the first answer",
 		file: `${T}/invite-dialog.tsx`,
 		find: "agents.current ??= answer.agents;",
 		replace: "agents.current = answer.agents;",
@@ -2099,7 +2099,7 @@ const SHARE: readonly Mutation[] = [
 		fails: "the agents' machines are kept from the first answer",
 	},
 	{
-		rule: "ERNDL-1503 step 3 round 3: the agents' machines are those they have a tick on",
+		rule: "ERNDL-1503 step 3: the agents' machines are those they have a tick on",
 		file: `${T}/access-rules.ts`,
 		find: "if (ticks !== undefined && ticks.length > 0) working.push(thing);",
 		replace: "working.push(thing);",
