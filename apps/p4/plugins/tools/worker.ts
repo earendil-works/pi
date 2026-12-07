@@ -7,7 +7,8 @@
 // reference is live and grants Use, and the tool is not switched off now; so a call the model emitted before the
 // harness dropped a tool (switched off, or replaced by a nearer thing's) is refused, and a call already running
 // finishes (decision 116). The tools act on the conversation's environment (`api.env`, the machine part's), never on
-// the thing; `read` fits the images it returns with the worker's one image processor (`WorkerRuntime.images`).
+// the thing; `read` fits the images it returns with the worker's one image processor (`WorkerRuntime.images`). The
+// kind's tools for the agents (make, read, switch) are `agent-tools.ts`'.
 
 import { type Context, contribute, defineFacet, forbidden, until, withTicks } from "@earendil-works/p4/v1";
 import {
@@ -19,6 +20,7 @@ import {
 	thingHarness,
 	WorkerRuntime,
 } from "@earendil-works/p4/v1/worker";
+import { codingToolsTools } from "./agent-tools.ts";
 import { CODING_TOOLS, type CodingToolsId, CodingToolsKind } from "./contract.ts";
 import { toolsPlugin } from "./plugin.ts";
 
@@ -31,7 +33,8 @@ type Held = HeldThing<typeof CodingToolsKind>;
  */
 type DurableTool = NonNullable<Extension["tools"]>[number];
 
-export default defineFacet((host) => {
+export default defineFacet((host, self) => {
+	codingToolsTools(self);
 	// The part reads `WorkerRuntime`: a registry is read from an object's `self` (a facet's setup only contributes), so
 	// the part comes from a host-lifetime object of its own.
 	contribute(host, toolsPlugin.id("coding-part"), (self) => {

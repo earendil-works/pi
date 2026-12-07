@@ -218,6 +218,20 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: WEB,
 		fails: "switchable, off: bash",
 	},
+	{
+		rule: "ERNDL-1547: a coding tools make on the session's path answers where it applies from the harness's give",
+		file: "plugins/tools/agent-tools.ts",
+		find: 'const applies = made.onPath ? APPLIES[await given(CodingToolsKind, made.codingTools, context)] : "elsewhere";',
+		replace: 'const applies = made.onPath ? "in-effect" : "in-effect";',
+		tests: ["plugins/tools/test/agent-tools.test.ts"],
+	},
+	{
+		rule: "ERNDL-1547: a coding tools switch without Edit is refused with what the agents may do and the fix",
+		file: "plugins/tools/agent-tools.ts",
+		find: 'if (editing === undefined) throw mayNot(codingTools, "edit", ref.granted);',
+		replace: "if (editing === undefined) return { disabled: [] };",
+		tests: ["plugins/tools/test/agent-tools.test.ts"],
+	},
 ];
 
 await mutate(MUTATIONS);

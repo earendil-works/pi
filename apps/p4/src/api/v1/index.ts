@@ -594,7 +594,7 @@ export {
 	ThingRowOrder,
 	ThingsList,
 } from "../../../plugins/things/lists.ts";
-export { Locate, LocateAnswer, PathRow } from "../../../plugins/things/locate.ts";
+export { Locate, LocateAnswer, NOT_ASKED, PathRow } from "../../../plugins/things/locate.ts";
 export { type Makes, mayMake } from "../../../plugins/things/makes.ts";
 export { type Mark, type MarkOptions, type MarkValue, MyMarks } from "../../../plugins/things/marks.ts";
 export { ChoiceCount, LostThing, MovedUses, MoveReport } from "../../../plugins/things/moves.ts";

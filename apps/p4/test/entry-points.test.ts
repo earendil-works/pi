@@ -143,6 +143,7 @@ describe("the entry points", () => {
 			"MyMarks",
 			"MySignIn",
 			"MySignIns",
+			"NOT_ASKED",
 			"NO_TIME",
 			"NewSessionModels",
 			"NotesKind",
