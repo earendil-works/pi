@@ -3,8 +3,9 @@
 // workspace, its value read with Read (the form's own reader of it), and the first value read kept as the form's start,
 // also once the person can't read it any more (the place went quiet while the sheet is open), so Make stores what the
 // form shows. Where it can't be read from the start (denied or gone) the form starts from the kind's own first values,
-// as a form with nothing to override does: never a form that stays blank. A transient failure still loads. Every kind
-// a make form overrides gives Read at its lowest rung (Viewer), so a reader let in on the thing reads it. Shared by every make form that overrides (coding tools, session defaults, AGENTS.md files).
+// as a form with nothing to override does: never a form that stays blank. A transient failure still loads. Every kind a
+// make form overrides gives Read at its lowest rung (Viewer), so a reader let in on the thing reads it. Shared by every
+// make form that overrides (coding tools, session defaults, AGENTS.md files).
 
 import { type ThingId, type TickName, type WithTicks, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import { useState } from "react";
