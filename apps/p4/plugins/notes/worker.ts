@@ -3,17 +3,33 @@
 // the session or at a place where the agents have a role, with an optional first note; `read` reads a page of a
 // notebook's notes; `add`, `edit`, `remove` and `order` change one. Each tool opens the notebook it acts on for its
 // call (`getThingWith`, as the agents) and checks its tick on it then: what the agents may do is the server's answer at
-// the call, never a list offered before. Notebook ids come from `p4__things__workspace__things` or a make's answer.
+// the call, never a list offered before. Notebook ids come from `p4__things__workspace__things` or a make's answer. A
+// notebook mentioned in an input (`thingMention`) expands to its first page of notes, one per line, as the agents read
+// it (opened for the call, Read on it now).
 
-import { agentTool, defineFacet, obj, opt, str, Workspace, WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	agentTool,
+	type Ctx,
+	defineFacet,
+	obj,
+	opt,
+	type P4Principal,
+	type Reference,
+	str,
+	Workspace,
+	WorkspaceId,
+	withTicks,
+} from "@earendil-works/p4/v1";
 import {
 	answered,
+	type Budget,
 	chord,
 	defineTool,
 	getThingWith,
 	MAKER_NOTE,
 	makeAsAgents,
 	type SessionObjects,
+	thingMention,
 	thingTools,
 } from "@earendil-works/p4/v1/worker";
 import { NotebookId, NoteId, NotesKind, NotesOrder, NotesPage, NoteText } from "./contract.ts";
@@ -23,7 +39,34 @@ export default defineFacet((_host, self) => {
 		description: "Notebooks: lists of notes everyone here sees.",
 		tools: ({ here }) => [make(here), read(), add(), edit(), remove(), order()],
 	});
+	thingMention(self, NotesKind, { expand: notebookText });
 });
+
+/**
+ * A mentioned notebook as the model reads it: its first page of notes, one per line (a note's line breaks kept), within
+ * `budget`; what is left is said in `cut`.
+ */
+async function notebookText(notebook: Reference<typeof NotesKind.contract>, budget: Budget, ctx: Ctx<P4Principal>) {
+	// Read, as it is now: without it the agents may not read the notebook (no id, no content).
+	const read = withTicks(notebook, "read");
+	if (read === undefined) return { kind: "unavailable" } as const;
+	const page = await read.page({}, ctx);
+	const lines: string[] = [];
+	let bytes = 0;
+	for (const { text } of page.rows) {
+		const line = `- ${text}`;
+		bytes += ENCODER.encode(line).length + 1;
+		if (bytes > budget.bytes || lines.length === budget.lines) break;
+		lines.push(line);
+	}
+	const left = page.rows.length - lines.length;
+	const content = lines.length === 0 ? [] : [{ type: "text" as const, text: lines.join("\n") }];
+	if (left === 0 && page.next === undefined) return { kind: "expanded", content } as const;
+	const cut = `${left > 0 ? `${left} more notes on this page` : "more notes"}; ${READ} gives them`;
+	return { kind: "expanded", content, cut } as const;
+}
+
+const ENCODER = new TextEncoder();
 
 /** A change's answer: nothing. */
 const DONE = {};

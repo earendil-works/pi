@@ -2,7 +2,9 @@
 // mention chips is checked once, 300 ms after it last changed; typing between unchanged chips asks nothing; only the
 // unavailable ones are marked; an answer to an older ask is dropped; a failed ask keeps the marks; at most
 // `MENTIONS_MAX` chips are asked about; no `check` marks nothing, and a `check` that arrives later asks at `recheck`;
-// a closed composer asks nothing more.
+// a closed composer asks nothing more. The answers are kept by subject: a changed set asks only about the subjects with
+// no answer (one question for two chips of one subject); a recheck asks about every chip and replaces them, and one cut
+// short by a newer ask is owed to the next.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
@@ -114,6 +116,51 @@ describe("the composer's mention marks", () => {
 		asks[0]!.answer(["unavailable"]);
 		await settled();
 		assert.deepEqual([...marks.read().unavailable], ["a"]);
+		marks.close();
+	});
+
+	it("ask only about the subjects with no answer, once per subject", async () => {
+		const marks = mentionMarks(() => check);
+		marks.track([chip("a"), chip("b", false)]);
+		mock.timers.tick(CHECK_PAUSE_MS);
+		asks[0]!.answer(["readable", "unavailable"]);
+		await settled();
+		marks.track([chip("a"), chip("b", false), chip("c"), { ...chip("c"), id: "c2" }]);
+		mock.timers.tick(CHECK_PAUSE_MS);
+		assert.deepEqual(asks[1]!.asked, [{ id: "c", readable: true }], "the new subject alone, once");
+		asks[1]!.answer(["unavailable"]);
+		await settled();
+		assert.deepEqual([...marks.read().unavailable], ["b", "c", "c2"]);
+		assert.deepEqual([...marks.read().checked], ["a", "b", "c", "c2"]);
+		marks.track([chip("b", false), chip("a")]);
+		mock.timers.tick(CHECK_PAUSE_MS);
+		assert.equal(asks.length, 2, "chips with answers ask nothing");
+		assert.deepEqual([...marks.read().unavailable], ["b"]);
+		marks.close();
+	});
+
+	it("a recheck asks about every chip and replaces the answers; one cut short is owed to the next ask", async () => {
+		const marks = mentionMarks(() => check);
+		marks.track([chip("a"), chip("b")]);
+		mock.timers.tick(CHECK_PAUSE_MS);
+		asks[0]!.answer(["readable", "readable"]);
+		await settled();
+		marks.recheck();
+		assert.deepEqual(
+			asks.map(({ asked }) => asked.length),
+			[2, 2],
+			"the focus asks about every chip",
+		);
+		// A chip added before the recheck's answer: its ask cuts the recheck short and asks about every chip again.
+		marks.track([chip("a"), chip("b"), chip("c")]);
+		mock.timers.tick(CHECK_PAUSE_MS);
+		assert.equal(asks[2]!.asked.length, 3, "the cut-short recheck is owed");
+		asks[2]!.answer(["unavailable", "readable", "readable"]);
+		await settled();
+		assert.deepEqual([...marks.read().unavailable], ["a"], "the new answer replaced the old");
+		marks.track([chip("a"), chip("b"), chip("c"), chip("d")]);
+		mock.timers.tick(CHECK_PAUSE_MS);
+		assert.equal(asks[3]!.asked.length, 1, "paid: the next change asks only about the new chip");
 		marks.close();
 	});
 

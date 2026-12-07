@@ -2344,7 +2344,7 @@ Test: `apps/p4/plugins/transcript/test/transcript-view.test.ts`, "draws another 
 
 ### I want my kind to be mentionable
 
-A person types `@` in a composer and picks one of your things; the agent reads what you say it holds, as the agent.
+A person types `@` in a composer and picks one of your things; the agents read what you say it holds, as the agents.
 Opt in on both hosts with `thingMention`: on the page with the kind's title and icon (its things join "Things here",
 filtered from the things list the page holds already), on the worker with what a mention expands to (without one, the
 model gets the thing's id and kind only).
@@ -2366,9 +2366,9 @@ import { TallyKind } from "./contract.ts";
 
   // A tally mentioned in an input: what the model reads of it, within the mention's budget (a line here).
   thingMention(self, TallyKind, {
-    expand: async (held) => {
-      // Read, as it is now: a tick withdrawn since the mention was checked makes it unavailable (no id, no content).
-      const read = withTicks(held.ref, "read");
+    expand: async (tally) => {
+      // Read, as it is now: without it the agents may not read the tally (no id, no content).
+      const read = withTicks(tally, "read");
       if (read === undefined) return { kind: "unavailable" };
       return { kind: "expanded", content: [{ type: "text", text: `count ${read.count.value}, goal ${read.goal.value}` }] };
     },
@@ -2377,19 +2377,22 @@ import { TallyKind } from "./contract.ts";
 
 - The plugin wraps what you give in a `<mention n type kind thing label>` block after the said text, at send time: the
   model reads a snapshot and the id to read it again with your tools.
-- Answer `{ kind: "unavailable" }` when the tick you read with is not on the held reference now: the model gets the
-  label and `available="false"`, no id. Don't throw for it: a thrown error is reported as a bug and the model reads
+- `expand` gets the tally opened for this call as the agents (`getThing`, as your tools open it; released when the call
+  settles), the budget, and the call scope `ctx` for what you read with it. Answer `{ kind: "unavailable" }` when the
+  tick you read with is not on it: the model gets the label and `available="false"`, no id. Don't throw for it: a thrown error is reported as a bug and the model reads
   "it could not be read".
 - Stay within `budget` (`expand`'s second argument: at most 50 KB, less when the input mentions several things, 2,000
   lines, one image) and say what you left out in `cut` ("312 more items; checklist__read gives them"); past it the
   plugin cuts and says so. Images you give are fitted to the model by the harness.
-- `thingMention` has the session hold your kind's things even when your kind has no harness part. A thing the agent
-  doesn't hold with a tick is never expanded. Don't check the sender: the agent reads as itself.
+- Nothing is held for a mentionable kind: the check and the expansion open the thing for their call, so a kind may be
+  mentionable and nothing else. A thing the agents can't open with a tick is never expanded. Don't check the sender:
+  the agents read as themselves.
 - A mention type that is no thing (a file, a person) is `defineMentionType` in your contract with `mentionType` on the
   page and `mentionExpander` on the worker (target §6, "Mentions"; §18, "Mentions on the page").
 
-Test: `apps/p4/plugins/mentions/test/things-type.test.ts` (a kind mentionable alone, a thing held or not, the hard
-rule) and `apps/p4/plugins/mentions/test/worker.test.ts` (budgets, failures). See: target
+Test: `apps/p4/plugins/mentions/test/things-type.test.ts` (a kind mentionable alone, never held, its agents taken out,
+the hard rule), `apps/p4/plugins/mentions/test/worker.test.ts` (budgets, failures) and `rc-tally/test/worker.test.ts`
+("a mentioned tally"). See: target
 [§6](target-api.md#mentions).
 
 ### I want a composer button

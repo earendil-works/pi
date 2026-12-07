@@ -3,11 +3,15 @@
 // changes (`Mentions.check` on the session's worker: a restored draft is checked once the hold is live), the composer
 // asks `check` about its first `MENTIONS_MAX` mention chips (a send refuses more; `check` takes no more) and marks those
 // answered `unavailable`; it also keeps which chips the last answer covered (`checked`: a chip shows it, so a test
-// waits for the answer, not for time). An answer to an older ask is dropped; a failed ask keeps the marks as they were.
-// No `check`: nothing is asked, nothing marked.
+// waits for the answer, not for time). The answers are kept by subject for the composer's life: a changed set of chips
+// asks only about the subjects it has no answer for (a check opens each thing on the worker: a draft's fifth chip costs
+// one, not five), while the focus from outside and a new `check` ask about every chip again and replace them (a grant
+// may have changed meanwhile). An answer to an older ask is dropped; a failed ask keeps the marks and the answers as
+// they were (a recheck cut short by a newer ask is owed: the next ask asks about every chip). No `check`: nothing is
+// asked, nothing marked.
 
 import { Composer } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT, MENTIONS_MAX, withCancel } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT, MENTIONS_MAX, type MentionAvailability, withCancel } from "@earendil-works/p4/v1";
 import type { Message, MessageChip } from "./chips.tsx";
 import type { ComposerProps } from "./contract.web.ts";
 
@@ -20,7 +24,7 @@ export type MentionMarks = {
 	readonly subscribe: (changed: () => void) => () => void;
 	/** The composer's value changed: asks again 300 ms after its set of mention chips changed. */
 	readonly track: (value: Message) => void;
-	/** Asks again now (the composer got the focus, or `check` arrived or changed). */
+	/** Asks again now about every chip (the composer got the focus, or `check` arrived or changed). */
 	readonly recheck: () => void;
 	/** Stops asking (the composer went). */
 	readonly close: () => void;
@@ -41,6 +45,10 @@ const NONE: Marks = { unavailable: new Set(), checked: new Set() };
 export function mentionMarks(checkOf: () => Check | undefined): MentionMarks {
 	let marked: Marks = NONE;
 	let chips: readonly MentionChip[] = [];
+	/** The answers by subject (`subjectKey`), for the composer's life. */
+	let known: ReadonlyMap<string, MentionAvailability> = new Map();
+	/** Whether the next ask asks about every chip (a recheck not answered yet). */
+	let everyChip = false;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let asking: { cancel: () => void } | undefined;
 	const subscribers = new Set<() => void>();
@@ -49,6 +57,14 @@ export function mentionMarks(checkOf: () => Check | undefined): MentionMarks {
 		marked = next;
 		for (const changed of subscribers) changed();
 	};
+	/** The marks of chips `asked` from the answers known. */
+	const show = (asked: readonly MentionChip[]) =>
+		set({
+			unavailable: new Set(
+				asked.flatMap((chip) => (known.get(subjectKey(chip)) === "unavailable" ? [chip.id] : [])),
+			),
+			checked: new Set(asked.flatMap((chip) => (known.has(subjectKey(chip)) ? [chip.id] : []))),
+		});
 	const ask = () => {
 		clearTimeout(timer);
 		timer = undefined;
@@ -56,20 +72,27 @@ export function mentionMarks(checkOf: () => Check | undefined): MentionMarks {
 		const check = checkOf();
 		const asked = chips.slice(0, MENTIONS_MAX);
 		if (check === undefined || asked.length === 0) return set(NONE);
+		const all = everyChip;
+		// One question per subject: two chips of one thing are asked about once.
+		const questions = new Map<string, MentionChip>();
+		for (const chip of asked) {
+			const key = subjectKey(chip);
+			if (all || !known.has(key)) questions.set(key, chip);
+		}
+		if (questions.size === 0) return show(asked);
 		const { context, cancel } = withCancel(BACKGROUND_CONTEXT);
 		asking = { cancel };
 		check(
-			asked.map(({ type, subject }) => ({ type, subject })),
+			[...questions.values()].map(({ type, subject }) => ({ type, subject })),
 			context,
 		).then(
 			(answers) => {
 				if (context.abortSignal?.aborted === true) return;
-				set({
-					unavailable: new Set(
-						asked.flatMap((chip, index) => (answers[index] === "unavailable" ? [chip.id] : [])),
-					),
-					checked: new Set(asked.map(({ id }) => id)),
-				});
+				const next = new Map(all ? [] : known);
+				for (const [index, key] of [...questions.keys()].entries()) next.set(key, answers[index]!);
+				known = next;
+				if (all) everyChip = false;
+				show(asked);
 			},
 			() => {
 				// A failed ask (the worker away, the hold reloading) keeps the marks: the send decides again.
@@ -88,19 +111,27 @@ export function mentionMarks(checkOf: () => Check | undefined): MentionMarks {
 			const now = value.filter(
 				(segment): segment is MentionChip => Composer.isChip(segment) && segment.kind === "mention",
 			);
-			// One pass: typing between unchanged chips asks nothing (a moved chip asks again, cheaply).
+			// One pass: typing between unchanged chips asks nothing (a moved chip, only about what has no answer).
 			const same = now.length === chips.length && now.every((chip, index) => chip.id === chips[index]!.id);
 			chips = now;
 			if (same) return;
 			clearTimeout(timer);
 			timer = setTimeout(ask, CHECK_PAUSE_MS);
 		},
-		recheck: ask,
+		recheck: () => {
+			everyChip = true;
+			ask();
+		},
 		close: () => {
 			clearTimeout(timer);
 			asking?.cancel();
 		},
 	};
+}
+
+/** What a chip's answer is kept by: its type and subject (the same thing in two chips is one answer). */
+function subjectKey({ type, subject }: MentionChip): string {
+	return `${type} ${JSON.stringify(subject)}`;
 }
 
 /** Whether sets `a` and `b` hold the same ids. */

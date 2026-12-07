@@ -337,6 +337,14 @@ export class AgentParts {
 	}
 
 	/**
+	 * The session's objects of the holding applied now (its pair live, or only loading within its bound); `undefined`
+	 * while none is (before the first, once withdrawn): what work done as the agents outside a part runs with.
+	 */
+	get objects(): SessionObjects | undefined {
+		return this.#applied === undefined ? undefined : this.#objects;
+	}
+
+	/**
 	 * Resolves once every slot's contribution is complete (`ready`: a model provider's models) and every effect under
 	 * way ran, for what the parts were given last when it resolves (a give or an effect started during the wait is
 	 * waited for too; a give or effect that ends meanwhile stops being waited for). Each give's `ready` is called once

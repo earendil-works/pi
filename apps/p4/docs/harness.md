@@ -201,7 +201,8 @@ The open harness (`SessionHarness`) gives the same objects (`objects`, `undefine
 `ready(ctx)`, for work done as the agents outside a part. Its `submit(conversation, { text, requestId, author,
 mentions? }, ctx)` takes the send's one deadline (`READY_MS` from its start), waits for one `ready`, then calls
 `mentions(deadline, ctx)`: the mentions plugin expands a send's mentions there, as the agents, by that deadline
-(target §6, "Mentions"). Each image of the expansions is fitted to the conversation's model before the input is
+(target §6, "Mentions"), each in a call scope of the session's worker of its own; a thing's mention opens the thing
+for the call with `getThing`, as a tool does (nothing is held for a mentionable kind). Each image of the expansions is fitted to the conversation's model before the input is
 stored (Durable's `fitImages` with the model's `imageLimits`, as a tool result's); one that can't be fitted is left out
 with a note after it.
 

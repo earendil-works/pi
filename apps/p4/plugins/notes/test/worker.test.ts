@@ -3,19 +3,26 @@
 // the session with a first note, the agents Admin of it; at a place where they have a role; refused where they have
 // none, and where their role is below the kind's `make`. `read` pages in the order; `add`, `edit`, `remove` and
 // `order` change it, as the agents. A notebook they may only read refuses a write with what they may do and the fix; a
-// role taken back between two calls refuses the second; an id of another kind is refused as unreachable.
+// role taken back between two calls refuses the second; an id of another kind is refused as unreachable. A mentioned
+// notebook expands to its first page of notes, one per line, and says what it left out; one at a place where the
+// agents have no role is unavailable: no id, no content.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
+	type EpochMs,
+	type ExpandedMention,
+	MAIN_CONVERSATION,
+	type MentionTypeName,
 	NotesKind,
 	type Party,
 	Plain,
 	type Reference,
 	SessionDefaultsKind,
 	sessionOf,
+	type ThingId,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
@@ -27,12 +34,15 @@ import {
 	testHarness,
 	testServer,
 } from "@earendil-works/p4/v1/testing";
-import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
+import { Expansion, fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/p4/v1/worker";
 import { ThingsStore } from "../../things/contract.server.ts";
 import type { Role } from "../../things/rungs.ts";
 
 /** The notes plugin's folder: its worker facet is the session's. */
 const NOTES = fileURLToPath(new URL("../", import.meta.url));
+
+/** The mentions plugin: a notebook's mention expands on the session's worker. */
+const MENTIONS = fileURLToPath(new URL("../../mentions/", import.meta.url));
 
 let t: TestServer;
 let h: TestHarness;
@@ -43,7 +53,7 @@ let by: { readonly kind: "person"; readonly person: Awaited<ReturnType<typeof ma
 before(async () => {
 	t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
 	by = { kind: "person", person: (await machineOwner(t, context)).person };
-	h = await testHarness(t, { plugins: [NOTES] }, context);
+	h = await testHarness(t, { plugins: [NOTES, MENTIONS] }, context);
 	store = await t.host.get(ThingsStore, {}, context);
 	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 });
@@ -185,5 +195,70 @@ describe("the notes kind's tools", () => {
 				"role where it is (p4__things__workspace__things lists what you can reach here and above; " +
 				"p4__things__workspace__workspaces where you have a role).",
 		});
+	});
+});
+
+describe("a mentioned notebook", () => {
+	/** Notebook `notebook` mentioned as "@Plan", expanded on the session's worker as a send expands it. */
+	const expanded = async (notebook: ThingId): Promise<ExpandedMention> => {
+		await h.harness(context);
+		const [mention] = await h.host.root(
+			async (ctx) =>
+				(await ctx.get(Expansion, {})).expand(
+					{
+						conversation: MAIN_CONVERSATION,
+						mentions: [
+							{
+								// A thing kind's mention type is named as the kind (`thingMention`).
+								type: NotesKind.name as string as MentionTypeName,
+								subject: { workspace: h.workspace, thing: notebook },
+								label: "Plan",
+								at: 0,
+								end: 5,
+							},
+						],
+						deadline: (Date.now() + 10_000) as EpochMs,
+					},
+					ctx,
+				),
+			context,
+		);
+		return mention!;
+	};
+	const texts = (mention: ExpandedMention) =>
+		mention.content.map((block) => (block.type === "text" ? block.text : ""));
+
+	it("expands to its first page of notes, one per line, saying what is left; out of reach, unavailable", async () => {
+		const { notebook } = (await script(`
+			const { notebook } = await tools.p4__notes__notes__make({ name: "Plan", text: "1. rate-limit" });
+			await tools.p4__notes__notes__add({ notebook, text: "2. retry" });
+			return { notebook };
+		`)) as { notebook: ThingId };
+		assert.deepEqual(texts(await expanded(notebook)), [
+			`<mention n="1" type="${NotesKind.name}" kind="${NotesKind.name}" thing="${notebook}" label="Plan">`,
+			// In its order: newest first.
+			"- 2. retry\n- 1. rate-limit",
+			"</mention>",
+		]);
+		const long = (await script(`
+			const { notebook } = await tools.p4__notes__notes__make({ name: "Long" });
+			for (let i = 0; i < 51; i++) await tools.p4__notes__notes__add({ notebook, text: "n" + i });
+			return { notebook };
+		`)) as { notebook: ThingId };
+		const cut = await expanded(long.notebook);
+		assert.equal(cut.mention.outcome, "cut", "past the first page: cut");
+		assert.match(
+			texts(cut)[0]!,
+			/cut="more notes; p4__notes__notes__read gives them"/,
+			"the cut names the read tool",
+		);
+		assert.equal(texts(cut)[1]!.split("\n").length, 50, "the first page");
+		const none = await notebookIn(await place("Elsewhere"), "Secret");
+		const refused = await expanded(none);
+		assert.deepEqual(
+			[refused.mention.outcome, texts(refused).some((text) => text.includes(none))],
+			["unavailable", false],
+			"out of reach: no id",
+		);
 	});
 });

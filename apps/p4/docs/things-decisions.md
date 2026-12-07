@@ -2720,3 +2720,9 @@ builds it.
        and an agent, changing the same thing at once) changes only what it names, merged with the stored row in the
        commit (Session defaults' `setFields`, coding tools' `switchTool`, which the Settings switches and the agents'
        tools both call); a whole-value method only where one editor owns the whole value.
+     - **Mentions on the session's objects** (main session, at this item's rebase over the mentions of [ERNDL-1496
+       Structured inputs: mentions that expand](https://linear.app/earendil/issue/ERNDL-1496)): a thing's mention is
+       checked and expanded as the agents by opening the thing for the call (`getThing`), as a tool opens it, so a
+       mention reads exactly what a tool could; nothing is held for a mentionable kind (no `holdKind`); a kind's own
+       expansion gets the call's reference. The composer asks only about the mentions it has no answer for yet, and
+       about every one again on focus.

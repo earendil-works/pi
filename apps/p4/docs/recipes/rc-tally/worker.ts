@@ -2,8 +2,20 @@
 // namespace `acme__tally__tally`: `make` a tally in the session or a place with a role, `read` one's count and goal,
 // `add` to one the agents may count; each opens its tally for the call and checks its tick then (`getThingWith`). The
 // agent finds tallies with `p4__things__workspace__things`. A gate on `add`, installed with the tools: a big count
-// waits for a person's yes.
-import { agentTool, bool, defineFacet, int, obj, opt, str, Workspace, WorkspaceId } from "@earendil-works/p4/v1";
+// waits for a person's yes. A mentioned tally's expansion: its count and goal, read as the agents (the tally opened for
+// the call, as a tool opens it).
+import {
+	agentTool,
+	bool,
+	defineFacet,
+	int,
+	obj,
+	opt,
+	str,
+	Workspace,
+	WorkspaceId,
+	withTicks,
+} from "@earendil-works/p4/v1";
 import {
 	answered,
 	chord,
@@ -15,6 +27,7 @@ import {
 	makeAsAgents,
 	type SessionObjects,
 	ToolTask,
+	thingMention,
 	thingTools,
 } from "@earendil-works/p4/v1/worker";
 import { ADD_TOOL, TallyId, TallyKind } from "./contract.ts";
@@ -31,6 +44,18 @@ export default defineFacet((_host, self) => {
 		description: "Tallies: numbers people count up, with goals.",
 		tools: ({ here }) => [make(here), read(), add()],
 		hooks: BIG_COUNTS,
+	});
+	// A tally mentioned in an input: what the model reads of it, within the mention's budget (a line here).
+	thingMention(self, TallyKind, {
+		expand: async (tally) => {
+			// Read, as it is now: without it the agents may not read the tally (no id, no content).
+			const read = withTicks(tally, "read");
+			if (read === undefined) return { kind: "unavailable" };
+			return {
+				kind: "expanded",
+				content: [{ type: "text", text: `count ${read.count.value}, goal ${read.goal.value}` }],
+			};
+		},
 	});
 });
 

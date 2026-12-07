@@ -1,9 +1,12 @@
-// The mutation check (testing.md rule 12; `test/mutate.ts`) for the mentions plugin's rules (ERNDL-1496): a mention the
-// agent can't read carries no id; a mention-only kind is held; the input's mention count bound; each mention's share of
-// the input's bytes, the blocks' own text counted; a type's error gives a fixed reason, its forbidden unavailable; a
-// subject nothing checked is not stored; no lines left keeps nothing; the composer's check is a person's; the feed
-// empties the expansions; on the page, obsolete reports are dropped, a late check rechecks, a draft's subject is checked,
-// the groups keep their fixed order, the things list is split once, punctuation matches no words. Run by hand (through `heavy.sh test`), not by `npm test`:
+// The mutation check (testing.md rule 12; `test/mutate.ts`) for the mentions plugin's rules (ERNDL-1496, ERNDL-1547): a
+// mention the agents can't open carries no id; the check opens the thing as the agents, a refusal is no error; the
+// session's own agent from its workspace; the composer asks per subject without an answer, a recheck about every chip
+// and owed when cut short; a notebook's expansion says what it left; the input's mention count bound; each mention's
+// share of the input's bytes, the blocks' own text counted; a type's error gives a fixed reason, its forbidden
+// unavailable; a subject nothing checked is not stored; no lines left keeps nothing; the composer's check is a
+// person's; the feed empties the expansions; on the page, obsolete reports are dropped, a late check rechecks, a
+// draft's subject is checked, the groups keep their fixed order, the things list is split once, punctuation matches no
+// words. Run by hand (through `heavy.sh test`), not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/mentions/test/mutations.ts
 
 import { type Mutation, mutate } from "../../../test/mutate.ts";
@@ -12,32 +15,73 @@ const M = "plugins/mentions";
 const WORKER = [`${M}/test/worker.test.ts`];
 const THINGS = [`${M}/test/things-type.test.ts`];
 const PAGE = [`${M}/test/web.test.ts`];
+const MARKS = ["plugins/transcript/test/mention-marks.test.ts"];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
 	{
-		rule: "a thing the agent doesn't hold is unavailable: no id, no content",
+		rule: "a thing the agents can't open is unavailable: no id, no content",
 		file: `${M}/things-type.ts`,
-		find: 'if (found === undefined) return { kind: "unavailable" };',
+		find: 'if (ref === undefined) return { kind: "unavailable" };',
 		replace: "",
 		tests: THINGS,
-		fails: "the unheld thing's id stays out",
+		fails: "the missing thing's id stays out",
 	},
 	{
-		rule: "a kind mentionable alone is held for its mentions (thingMention holds the kind)",
+		rule: "the check opens the thing as the agents: unavailable once they are taken out",
 		file: `${M}/things-type.ts`,
-		find: "holdKind(self, Kind);",
-		replace: "",
+		find: "available: async (subject, _at, ctx) => ((await opened(subject, ctx)) === undefined ? UNAVAILABLE : READABLE),",
+		replace: "available: async () => READABLE,",
 		tests: THINGS,
-		fails: "the card held for its mention",
+		fails: "the check: unavailable once taken out",
 	},
 	{
-		rule: "a kind held without a part is held at its own binding",
-		file: "plugins/sessions/holding.ts",
-		find: "if (alone !== undefined) want(alone.info.contract, kind);",
+		rule: "a thing out of the agents' reach is no error: its refusal is not reported",
+		file: `${M}/things-type.ts`,
+		find: 'if (isChordError(error, "forbidden")) return undefined;',
 		replace: "",
 		tests: THINGS,
-		fails: "the card held for its mention",
+		fails: "a thing out of reach is no error",
+	},
+	{
+		rule: "the session's own agent is told it is the one meant (the session from its workspace)",
+		file: `${M}/party.ts`,
+		find: "const own = subject.session === sessionOf(at.objects.here.info.value.workspace);",
+		replace: "const own = subject.session === at.conversation;",
+		tests: WORKER,
+		fails: "You: this session's agent.",
+	},
+	{
+		rule: "the composer asks only about the subjects with no answer, once per subject",
+		file: "plugins/transcript/mention-marks.ts",
+		find: "if (all || !known.has(key)) questions.set(key, chip);",
+		replace: "questions.set(key, chip);",
+		tests: MARKS,
+		fails: "the new subject alone, once",
+	},
+	{
+		rule: "the composer's recheck asks about every chip",
+		file: "plugins/transcript/mention-marks.ts",
+		find: "everyChip = true;\n\t\t\task();",
+		replace: "ask();",
+		tests: MARKS,
+		fails: "the focus asks about every chip",
+	},
+	{
+		rule: "a recheck cut short by a newer ask is owed to it",
+		file: "plugins/transcript/mention-marks.ts",
+		find: "const all = everyChip;",
+		replace: "const all = everyChip;\n\t\teveryChip = false;",
+		tests: MARKS,
+		fails: "the cut-short recheck is owed",
+	},
+	{
+		rule: "a mentioned notebook says what it left past its first page",
+		file: "plugins/notes/worker.ts",
+		find: "if (left === 0 && page.next === undefined) return",
+		replace: "if (left === 0) return",
+		tests: ["plugins/notes/test/worker.test.ts"],
+		fails: "past the first page: cut",
 	},
 	{
 		rule: "an input expands 20 mentions, the rest are over",

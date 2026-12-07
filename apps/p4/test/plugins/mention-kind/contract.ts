@@ -1,8 +1,8 @@
 // The mention kind probe's kind (`test/plugins/mention-kind/`, a plugin as a third party writes one: it imports only
 // `/v1*`): a card whose Read tick gives its title, and a pin with nothing to read (the generic expansion), both read at
 // Viewer, so people and agents present read them. Its worker facet makes them mentionable and nothing else (no harness
-// part): the holding must hold them for their mentions alone; its page facet puts cards in the composer's "Things
-// here". Data only.
+// part, no tools): nothing holds them, a mention opens its thing for the call; its page facet puts cards in the
+// composer's "Things here". Data only.
 
 import { type IdOf, obj, participant, plugin, str, viewer } from "@earendil-works/p4/v1";
 

@@ -36,9 +36,6 @@ export { inEffectAt, MAKER_NOTE, makeAsAgents, makeWorkspaceAsAgents, noPlace } 
 export { getThing, getThingWith } from "./get-thing.ts";
 export {
 	type ExactPart,
-	type HeldKind,
-	HeldKinds,
-	holdKind,
 	type InterfaceHarness,
 	InterfaceHarnessParts,
 	interfaceSlot,

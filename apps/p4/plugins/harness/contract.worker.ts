@@ -14,7 +14,7 @@ import type {
 	TableItem,
 	Workspace,
 } from "@earendil-works/p4/v1";
-import type { HeldThing } from "@earendil-works/p4/v1/worker";
+import type { HeldThing, SessionObjects } from "@earendil-works/p4/v1/worker";
 import type {
 	CompactionSettings,
 	HarnessSettings as DurableSettings,
@@ -125,11 +125,10 @@ export type OpenHarness = {
 	/** The earliest sleep's deadline (Durable's `wake().at`), live: the reporter sends each change. */
 	readonly deadline: NativeWatchable<Deadline>;
 	/**
-	 * The session object the parts get (`HarnessSession`): what the agent holds, the session-scoped holds, where a
-	 * conversation works and the environment there. For work done as the agent outside a part (a mention's expansion).
-	 * `undefined` until a holding was applied (no part runs before either): nothing reads a session without one.
+	 * The session's objects the parts and kind tools get (`SessionObjects`), for work done as the agents outside a part
+	 * (a mention's check and expansion): `undefined` while no holding is applied (before the first, once withdrawn).
 	 */
-	readonly session: HarnessSession | undefined;
+	readonly objects: SessionObjects | undefined;
 	/** Where conversation `conversation` works now: its own location, else its owner's, else the session's. */
 	location(conversation: ConversationKey, context: Context): Promise<Location | undefined>;
 	/**

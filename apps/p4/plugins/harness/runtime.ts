@@ -46,8 +46,8 @@ import {
 	HarnessPlugins,
 	HarnessSettings,
 	HeldThings,
-	type ImageProcessor,
 	hold,
+	type ImageProcessor,
 	InterfaceHarnessParts,
 	imageLimits,
 	KindTools,
@@ -307,9 +307,8 @@ export function harnessRuntime(self: StoreSelf<P4Principal>): void {
 			return closing();
 		},
 		deadline,
-		get session() {
-			// Before a holding was applied nothing reads the session object: its workspace and things are the holding's.
-			return held === undefined ? undefined : opened.value.session.session;
+		get objects() {
+			return opened.value.parts.objects;
 		},
 		location: (conversation, context) => opened.value.settings.location(conversationId(conversation), context),
 		ready,

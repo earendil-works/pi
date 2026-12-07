@@ -26,8 +26,12 @@ import { within } from "./until.ts";
 /** A plugin's folder, from `apps/p4`. */
 const folder = (path: string) => fileURLToPath(new URL(`../${path}/`, import.meta.url));
 
-/** The built-in plugins whose worker facets give the agent tools, besides the base's (things, harness, sessions). */
+/**
+ * The built-in plugins whose worker facets give the agent tools, besides the base's (things, harness, sessions), and
+ * the mentions plugin, whose registry the notebooks' and the tallies' mentions join.
+ */
 const BUILT_IN = [
+	"plugins/mentions",
 	"plugins/notes",
 	"plugins/tools",
 	"plugins/coding",

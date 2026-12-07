@@ -998,7 +998,7 @@ describe("a send's mentions", () => {
 				requestId: "r-mentions",
 				author: SENDER,
 				mentions: async (deadline) => {
-					calls.push({ at: Date.now(), deadline, session: harness.session !== undefined });
+					calls.push({ at: Date.now(), deadline, session: harness.objects !== undefined });
 					return [expansionOf("Plan")];
 				},
 			},
@@ -1033,7 +1033,7 @@ describe("a send's mentions", () => {
 					requestId: "r-absent",
 					author: SENDER,
 					mentions: async (deadline) => {
-						seen.push({ late: deadline <= Date.now(), session: harness.session !== undefined });
+						seen.push({ late: deadline <= Date.now(), session: harness.objects !== undefined });
 						return [expansionOf("Plan", [{ type: "text", text: "nothing" }])];
 					},
 				},
