@@ -2,12 +2,11 @@
 // and the walk's test plugin (a model provider kind whose part gives a faux provider scripted with the notes tools'
 // turn); a session made in a workspace with a notebook and the provider there; a send to its agent starts its worker
 // (the route's real paths: `SessionAccess`, the session's own agent thing), the model runs the script through code
-// mode on the notes plugin's real part, as the session's agent: Groceries gets Eggs, written by the session's agent
+// mode on the notes kind's real tools, as the session's agent: Groceries gets Eggs, written by the session's agent
 // party. The session's agents are made Viewers of their session while the script waits between its two writes: the
-// holding republishes the notebook read-only and the notes part offers no write (once the session's pair, loading
-// while Chord admits it again, is live), so the agent's tools have no `p4__notes__notes__write`; the gate opens only
-// then, and the script, holding the old tool list, is refused at its second write's call (the first note kept, the
-// script failing there). The run still answers: demoting a session's own agents mid-run doesn't end its turn.
+// notes kind's tools stay offered (they act through `getThing`: their list doesn't follow grants), and the second
+// write's call is refused with its fix (the first note kept, the script failing there). The run still answers:
+// demoting a session's own agents mid-run doesn't end its turn.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -16,7 +15,7 @@ import { BACKGROUND_CONTEXT as context, ModelProviderV1, Plain, sessionOf, until
 import { makeThing, makeWorkspace, Things } from "@earendil-works/p4/v1/server";
 import { ids, type TestServer, testServer } from "@earendil-works/p4/v1/testing";
 import { Walk, WalkGate, WalkProvider } from "../../../test/plugins/walk/contract.ts";
-import { eventually, within } from "../../../test/until.ts";
+import { within } from "../../../test/until.ts";
 import { NotesKind } from "../../notes/contract.ts";
 import { NotesStore } from "../../notes/store.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
@@ -87,26 +86,25 @@ describe("the end-to-end walk", () => {
 				{ workspace: session, party: { kind: "agent", session }, role: "viewer", source: BY, by: BY },
 				ctx,
 			);
-			// The holding republishes the notebook as read-only: the notes part offers no write any more, once the pair,
-			// loading while Chord admits the agents again, is live. Only then the gate opens, so the script holding the
-			// old tool list is refused at its second write's call by the harness (its first stays done).
-			const demoted = await eventually(
-				() => walk.notesTools(ctx),
-				(tools) => !tools.includes("p4__notes__notes__write"),
-			);
-			assert.deepEqual(
-				[before, demoted],
-				[
-					["p4__notes__notes__list", "p4__notes__notes__read", "p4__notes__notes__write"],
-					["p4__notes__notes__list", "p4__notes__notes__read"],
-				],
-			);
+			// The notes kind's tools are the same: what the agents may do is the server's answer at each call.
+			const notesTools = [
+				"p4__notes__notes__add",
+				"p4__notes__notes__edit",
+				"p4__notes__notes__make",
+				"p4__notes__notes__order",
+				"p4__notes__notes__read",
+				"p4__notes__notes__remove",
+			];
+			assert.deepEqual([before, await walk.notesTools(ctx)], [notesTools, notesTools]);
 			await gate.open(ctx);
 			const { status, tool } = await sent;
 			// Demoting the session's own agents mid-run doesn't end the turn: the providers stay while the pair loads.
 			assert.equal(status, "done");
-			assert.match(tool, /Tool p4__notes__notes__write is not available/);
-			assert.match(tool, /p4__notes__notes__write \(ok\), walk__wait \(ok\), p4__notes__notes__write \(error\)/);
+			assert.match(
+				tool,
+				new RegExp(`you may read ${groceries} but not write it \\(ask a person for a role there\\)`),
+			);
+			assert.match(tool, /p4__notes__notes__add \(ok\), walk__wait \(ok\), p4__notes__notes__add \(error\)/);
 			const notes = await (await ctx.get(NotesStore, {})).notes.ofNotebook.page(
 				{ notebook: groceries, order: "newest" },
 				10,

@@ -2887,10 +2887,10 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/notes/test/server.test.ts", "plugins/notes/test/worker.test.ts"],
 	},
 	{
-		rule: "notes: a tool offered only with its tick",
+		rule: "notes: a write is refused without Write at the call, with what the agents may do and the fix",
 		file: "plugins/notes/worker.ts",
-		find: "...(readable.length > 0 ? [notesRead(readable)] : []),",
-		replace: "notesRead(things),",
+		find: 'return withTicks(ref, "write") ?? refuse(notebook, "write", ref.granted);',
+		replace: 'return withTicks(ref, "write") ?? (ref as never);',
 		tests: ["plugins/notes/test/worker.test.ts"],
 	},
 	{

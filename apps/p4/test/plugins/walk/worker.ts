@@ -20,9 +20,9 @@ import { Walk, WalkGate, WalkProvider } from "./contract.ts";
 /** The notes tools' script for notebook `notebook`, waiting at the gate between its two writes. */
 const script = (notebook: NotebookId) =>
 	[
-		`await tools.p4__notes__notes__write({ notebook: ${JSON.stringify(notebook)}, change: { kind: "add", text: "Eggs" } });`,
+		`await tools.p4__notes__notes__add({ notebook: ${JSON.stringify(notebook)}, text: "Eggs" });`,
 		"await tools.walk__wait({});",
-		`await tools.p4__notes__notes__write({ notebook: ${JSON.stringify(notebook)}, change: { kind: "add", text: "Coffee" } });`,
+		`await tools.p4__notes__notes__add({ notebook: ${JSON.stringify(notebook)}, text: "Coffee" });`,
 	].join("\n");
 
 /** The notebook the next send names (the script is the provider's next answer, asked only after a send). */
