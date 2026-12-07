@@ -222,6 +222,7 @@ describe("the bases", () => {
 				"plugins/providers/contract.worker.ts",
 				"plugins/things/collect.ts",
 				"plugins/things/contract.worker.ts",
+				"plugins/things/get-thing.ts",
 				"plugins/things/thing-harness.ts",
 				"plugins/things/thing-tools.ts",
 				"plugins/transcript/plugin.ts",
