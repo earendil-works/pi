@@ -304,7 +304,7 @@ describe("kind tools behind code mode", () => {
 				"- p4__things__plain: Plain workspaces: make one below a place you have a role in, to hold things and " +
 				"workspaces.\n" +
 				"- p4__things__workspace: What you can reach: things here and from above, and the workspaces you have " +
-				"a role in.\n" +
+				"a role in; renaming and removing them.\n" +
 				"</codemode>",
 		);
 	});

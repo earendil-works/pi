@@ -2492,6 +2492,56 @@ const AGENT_MAKE: readonly Mutation[] = [
 ];
 
 /** ERNDL-1547: the things plugin's extension for the agents (`agent-tools.ts`). */
+/** The agents' `rename`: the Rename tick, a thing living at the place, the stand-in naming yielding. */
+const RENAME: readonly Mutation[] = [
+	{
+		rule: "rename needs the Rename tick at the place",
+		file: `${T}/rename-tool.ts`,
+		find: "\tif (rename === undefined) throw mayNotRename(at);\n",
+		replace: "",
+		tests: [`${T}/test/rename-tool.test.ts`],
+	},
+	{
+		rule: "rename renames only a thing living at the place, reachable",
+		file: `${T}/rename-tool.ts`,
+		find: "\tawait livingThere(at, thing, ctx);\n",
+		replace: "",
+		tests: [`${T}/test/rename-tool.test.ts`],
+	},
+	{
+		rule: "the first-message naming keeps a name an agent gave first",
+		file: "plugins/sessions/first-message-name.ts",
+		find: "if (ref.info.value.name === row.standIn) await",
+		replace: "await",
+		tests: [`${T}/test/rename-tool.test.ts`],
+	},
+];
+
+/** The agents' `remove`: never their own session's path, the Move tick, only a reachable thing living there. */
+const REMOVE: readonly Mutation[] = [
+	{
+		rule: "remove never takes the agents' own session or a place above it",
+		file: `${T}/remove-tool.ts`,
+		find: '\tif (own?.kind === "ready" && own.path.some((row) => row.workspace === workspace)) throw ownPath();\n',
+		replace: "",
+		tests: [`${T}/test/remove-tool.test.ts`],
+	},
+	{
+		rule: "remove needs the Move tick where the thing lives",
+		file: `${T}/remove-tool.ts`,
+		find: "\tif (move === undefined) throw mayNotRemove(thing);\n",
+		replace: "",
+		tests: [`${T}/test/remove-tool.test.ts`],
+	},
+	{
+		rule: "remove takes only a reachable thing living at the place",
+		file: `${T}/remove-tool.ts`,
+		find: 'answer.placement !== "here" || ',
+		replace: "",
+		tests: [`${T}/test/remove-tool.test.ts`],
+	},
+];
+
 const AGENT_TOOLS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: workspaces orders its rows by path, a parent before its children",
@@ -5155,6 +5205,8 @@ const MUTATIONS: readonly Mutation[] = [
 	...GET_THING,
 	...AGENT_MAKE,
 	...AGENT_TOOLS,
+	...RENAME,
+	...REMOVE,
 	{
 		rule: "ERNDL-1593: a workspace kind's making gets the make's own name",
 		file: `${T}/make.ts`,

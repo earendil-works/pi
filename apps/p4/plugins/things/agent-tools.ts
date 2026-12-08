@@ -1,8 +1,9 @@
 // The things plugin's extension on a session's worker (target §6): installed in every conversation, its namespace
 // `p4__things__workspace` (the `Workspace` contract's agent form), what lets the agents look around before they act.
 // `things` lists what lives at a place (the session by default) and comes down to it, as the agents see it, with the
-// override marks; `workspaces` the places they have a role in, each with that role and its path; the section `where`
-// says in one line where the session is. Each tool reads its lists once, as the agents, in its call scope (`chord`):
+// override marks; `workspaces` the places they have a role in, each with that role and its path; `rename` renames the
+// session, a place or a thing there (`rename-tool.ts`); `remove` deletes a thing or a workspace (`remove-tool.ts`); the
+// section `where` says in one line where the session is. Each tool reads its lists once, as the agents, in its call scope (`chord`):
 // nothing stays followed after the call (`replay: "safe"`). `things` names each row's home from the path `Locate`
 // reads after the list: a move between the two reads (a home no longer on the path) fails the call with "try again",
 // never an answer pairing old rows with a new path. The `where` section reads a `Locate` of the session the
@@ -48,6 +49,8 @@ import { ThingKindsView } from "./kinds-view.ts";
 import { type LocateAnswer, NOT_ASKED } from "./locate.ts";
 import { messages } from "./messages.ts";
 import { thingsPlugin } from "./plugin.ts";
+import { removeTool } from "./remove-tool.ts";
+import { renameTool } from "./rename-tool.ts";
 import { Workspace } from "./workspace.ts";
 
 /** The extension's namespace: the `Workspace` contract's agent form. */
@@ -105,9 +108,16 @@ export function serveAgentTools(host: FacetHost<P4Principal>): void {
 				name: thingsPlugin.id("agent"),
 				namespace: {
 					name: WORKSPACE_TOOLS,
-					description: "What you can reach: things here and from above, and the workspaces you have a role in.",
+					description:
+						"What you can reach: things here and from above, and the workspaces you have a role in; renaming " +
+						"and removing them.",
 				},
-				tools: [things(sessionWorkspace(runtime.value.session)), workspaces()],
+				tools: [
+					things(sessionWorkspace(runtime.value.session)),
+					workspaces(),
+					renameTool(sessionWorkspace(runtime.value.session)),
+					removeTool(sessionWorkspace(runtime.value.session)),
+				],
 				// Silent until the session's path has come (the worker's first moments): never a render error.
 				sections: [
 					section("where", () =>

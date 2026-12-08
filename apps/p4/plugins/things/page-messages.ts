@@ -312,6 +312,15 @@ export const page = thingsPlugin.messages(
 			moveArchivedLeftOut: "Archived sessions below aren't counted.",
 			movedTo: (name: string, to: string) => `${name} moved to ${to}`,
 			moveUndo: "Undo",
+			// The agents' `rename` tool's card (`rename-card.ts`).
+			cardRenamed: "Renamed to",
+			cardRenaming: "Renaming to",
+			cardRenamedTimes: (count: number) => (count === 1 ? "Renamed once" : `Renamed ${count} times`),
+			// The agents' `remove` tool's card (`remove-card.ts`).
+			cardRemovedThing: "Removed a thing",
+			cardRemovedPlace: "Removed a place",
+			cardRemoving: "Removing",
+			cardRemovedTimes: (count: number) => (count === 1 ? "Removed one" : `Removed ${count}`),
 		},
 	},
 	"page",
