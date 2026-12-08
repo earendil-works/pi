@@ -796,6 +796,27 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/sessions/test/location-picker.test.ts"],
 		fails: "the folder picker opens at the folder shown",
 	},
+	{
+		rule: "D982: who is here lets in only those let in on the session (a lost access takes them out)",
+		file: `${S}/presence.ts`,
+		find: "(given === null ? NOT_HERE : HERE)",
+		replace: "HERE",
+		tests: [`${S}/test/presence.test.ts`],
+	},
+	{
+		rule: "D982: an unchanged session's row stays the same array (a change elsewhere tells nobody)",
+		file: `${S}/presence.ts`,
+		find: "kept !== undefined && samePeople(kept, row) ? kept : row",
+		replace: "row",
+		tests: [`${S}/test/presence.test.ts`],
+	},
+	{
+		rule: "D982: the header shows only the others here (nothing while alone)",
+		file: "plugins/coding/session-here.tsx",
+		find: "here?.filter((row) => row.person !== reader) ?? []",
+		replace: "here ?? []",
+		tests: ["plugins/coding/test/session-here.test.ts"],
+	},
 ];
 
 await mutate(MUTATIONS);

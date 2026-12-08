@@ -23,6 +23,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import type { ReactElement, ReactNode } from "react";
 import styles from "./account-menu.module.css";
+import { PersonInitial } from "./contract.web.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { messages } from "./messages.ts";
 import { AccountSheet } from "./page-sheets.tsx";
@@ -61,9 +62,7 @@ export function AccountPart() {
 	if (me?.kind !== "person") return null;
 	const person = (
 		<>
-			<span aria-hidden className={styles.initial}>
-				{Array.from(me.name)[0]?.toUpperCase()}
-			</span>
+			<PersonInitial name={me.name} />
 			<span className={styles.name}>{me.name}</span>
 		</>
 	);
