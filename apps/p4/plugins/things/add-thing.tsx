@@ -45,7 +45,6 @@ import {
 import { type ComponentType, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { ActionError } from "./action-error.tsx";
 import { type Offer, offersOf, type ThingChoice } from "./add-offers.ts";
-import { ChoiceList, ChoiceRow } from "./choice-row.tsx";
 import type { Added } from "./contract.web.ts";
 import { useDialog } from "./dialog.ts";
 import { ThingKindsView } from "./kinds-view.ts";
@@ -55,6 +54,7 @@ import { OffersHold } from "./offers-hold.tsx";
 import { page } from "./page-messages.ts";
 import styles from "./page-parts.module.css";
 import { Recommended, recommendedAt } from "./recommended.ts";
+import { ChoiceList, ChoiceRow } from "./rows.tsx";
 import { headingOf, InterfaceHeadings, PluginTitles, ThingPages, WorkspacePages } from "./thing-page.ts";
 
 /** What the sheet starts on: one kind's make form, and the thing it overrides (Override here). */

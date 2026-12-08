@@ -35,6 +35,7 @@ import {
 	PersonDetails,
 	PersonName,
 	PrivateChoice,
+	RowSheet,
 	Settings,
 	SettingsButton,
 	Share,
@@ -58,6 +59,7 @@ import { PlainMake } from "./plain-make.tsx";
 import { PrivateChoice as PrivateChoiceView } from "./private-choice.tsx";
 import { REMOVE_CARD, REMOVE_TOOL } from "./remove-card.ts";
 import { RENAME_CARD, RENAME_TOOL } from "./rename-card.ts";
+import { RowSheetView } from "./row-sheet.tsx";
 import { SettingsButton as SettingsButtonView } from "./settings-button.tsx";
 import { Settings as SettingsView } from "./settings-view.tsx";
 import { ShareRows } from "./share-rows.tsx";
@@ -68,6 +70,7 @@ export default defineFacet((host, self) => {
 	servePageRegistries(host, self, PlainMake);
 	self.contribute(Components, [
 		componentOf(SheetFrame, FramedSheet),
+		componentOf(RowSheet, RowSheetView),
 		componentOf(Settings, SettingsView),
 		componentOf(AppCannotShow, AppCannotShowView),
 		componentOf(WhatIsHere, WhatIsHereView),

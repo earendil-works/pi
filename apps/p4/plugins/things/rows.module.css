@@ -1,4 +1,4 @@
-/* The settings rows (rows.tsx), on ChoiceRow's columns: the icon, the label at the start, the end; the label as wide as
+/* The rows (rows.tsx), every list's one grid: the icon, the label at the start, the end; the label as wide as
  * it is up to 70% of the row, the value the rest (it ellipsizes first); 40 px tall on a desktop, 48 px on a phone; a
  * full-width separator under each row. Elanor's tokens only. */
 
@@ -37,6 +37,12 @@
 	min-block-size: var(--semantic-dimension-size-large);
 	padding-block: 0;
 	padding-inline: var(--semantic-dimension-space-padding-small);
+	/* A path's row a step in per level (`ChoiceRow`'s `depth`). */
+	padding-inline-start: calc(
+		var(--semantic-dimension-space-padding-small) +
+		var(--row-depth, 0) *
+		var(--semantic-dimension-space-padding-large)
+	);
 	border: 0;
 	border-radius: var(--semantic-dimension-radius-small);
 	background: none;
@@ -59,11 +65,20 @@
 	min-block-size: var(--semantic-dimension-size-x-large);
 }
 
-button.row {
+button.row,
+a.row {
 	cursor: pointer;
+	text-decoration: none;
 }
 
-button.row:hover:not(:disabled) {
+/* Where the person is (`ChoiceRow`'s `current`). */
+.row[data-current] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+	font-weight: var(--semantic-font-weight-ui-selected);
+}
+
+button.row:hover:not(:disabled),
+a.row:hover {
 	background: var(--semantic-color-background-fill-ghost-neutral-hover);
 }
 

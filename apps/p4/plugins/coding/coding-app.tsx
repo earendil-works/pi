@@ -38,6 +38,7 @@ import { Empty } from "./empty.tsx";
 import { FocusHeader } from "./focus-header.tsx";
 import { messages } from "./messages.ts";
 import { RailProvider, useRail } from "./rail-data.tsx";
+import { RailFoot } from "./rail-foot.tsx";
 import { SessionFrame } from "./session-frame.tsx";
 import { SessionMarks } from "./session-rows.tsx";
 import { SettingsRoute } from "./settings-gear.tsx";
@@ -82,6 +83,14 @@ function Frame({
 	const sideWidth = useSideWidth();
 	// Every gear of the main area: the level's settings in the app's piece (a history entry), closed in place.
 	const shown = route.value.kind === "settings";
+	// The place whose Settings face shows (the rail's root at the start), if any: Pi's lights the foot's ⚙.
+	const settingsOf = !shown
+		? undefined
+		: focus === null
+			? railRoot
+			: focus.kind === "workspace"
+				? focus.workspace
+				: undefined;
 	const settings = useMemo(
 		() => ({
 			shown,
@@ -96,7 +105,7 @@ function Frame({
 			<SessionMarks.Provider value={Mark}>
 				<SettingsRoute.Provider value={settings}>
 					<StartOpener.Provider value={(place) => route.go({ kind: "start", place })}>
-						<AppFrame rail={<Rail />}>
+						<AppFrame foot={<RailFoot choice={choice} settingsOf={settingsOf} />} rail={<Rail />}>
 							<Focus
 								focus={focus}
 								root={railRoot}

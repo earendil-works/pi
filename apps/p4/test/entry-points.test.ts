@@ -541,6 +541,7 @@ describe("the entry points", () => {
 				"SettingsSectionView",
 				"SettingsSheet",
 				"Share",
+				"RowSheet",
 				"SheetFrame",
 				"ThingPart",
 				"ToolCards",

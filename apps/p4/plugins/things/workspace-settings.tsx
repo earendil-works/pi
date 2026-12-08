@@ -42,6 +42,7 @@ import {
 	RowHeading,
 	RowList,
 	RowNote,
+	RowSheet,
 	SheetFrame,
 	SwitchRow,
 	useAction,
@@ -66,7 +67,6 @@ import { type KindView, ThingKindsView } from "./kinds-view.ts";
 import { OpensWithRow } from "./opens-with-choice.tsx";
 import { page } from "./page-messages.ts";
 import { AllGroupsRow, AllLinksRow } from "./pi-overviews.tsx";
-import { RowSheet } from "./row-sheet.tsx";
 import { ShareRows } from "./share-rows.tsx";
 import { WorkspacePages } from "./thing-page.ts";
 import { ThingRowSheet } from "./thing-row-sheet.tsx";

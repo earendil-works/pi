@@ -1,17 +1,18 @@
 // A rail row's menu (target §20, "The rail"): on a desktop its right click and its ⋯ (Elanor's `ContextMenu` and
-// `Menu`, each root with `usePopup`, so Back closes it); on a phone its ⋯ (only: no long press) opens it as an action
-// sheet (Elanor's `Drawer` from the bottom, sized to its items, the row's name small above them under a drag handle;
-// one history entry: Back, a tap outside or a swipe down closes it). Each item has its icon, 48 px rows on a phone on
-// one grid; Remove comes last after one thin separator, in the danger colour. The items are the model's (`menu(row)`:
-// loading until the ticks it needs are held, which opening asks for through `openMenu`); an item that runs keeps the
-// menu open while it runs and shows a refusal above the items, closing once it is done; one that opens a dialog closes
-// the menu and draws the dialog (`rail-dialogs.tsx`), the row's menu kept open for the model while the dialog is (what
-// its call needs stays held). The menu reads the model its `RailRowView` was given (`RowMenuModel`), never the app
-// frame's: a view over a fixture has its menus too. The rows' open handlers read it through one stable box per row, so
-// a new model renders again only the menus that are open.
+// `Menu`, each root with `usePopup`, so Back closes it); on a phone its ⋯ (only: no long press) opens it as the row's
+// sheet (the things plugin's `RowSheet`, the one bottom sheet of every row: sized to its items, the row's icon, name
+// and kind above them under a drag handle; one history entry: Back, a tap outside or a swipe down closes it). Each item
+// has its icon, on a phone an `ActionRow` on the settings rows' grid; Remove comes last, apart, in the danger colour.
+// The items are the model's (`menu(row)`: loading until the ticks it needs are held, which opening asks for through
+// `openMenu`); an item that runs keeps the menu open while it runs and shows a refusal above the items, closing once
+// it is done; one that opens a dialog closes the menu and draws the dialog (`rail-dialogs.tsx`), the row's menu kept
+// open for the model while the dialog is (what its call needs stays held). The menu reads the model its `RailRowView`
+// was given (`RowMenuModel`), never the app frame's: a view over a fixture has its menus too. The rows' open handlers
+// read it through one stable box per row, so a new model renders again only the menus that are open.
 
-import { ContextMenu, Drawer, IconButton, Menu, Text } from "@earendil-works/elanor-react";
+import { ContextMenu, IconButton, Menu, Text } from "@earendil-works/elanor-react";
 import {
+	ActionRow,
 	AddIcon,
 	ArchiveIcon,
 	DeleteIcon,
@@ -20,12 +21,14 @@ import {
 	MoreHorizIcon,
 	MoveUpIcon,
 	PersonAddIcon,
+	RowList,
+	RowSheet,
 	SettingsIcon,
 	useAction,
 	useMessages,
 	useMessageText,
+	useNames,
 	usePopup,
-	useSheet,
 	VisibilityIcon,
 	VisibilityOffIcon,
 } from "@earendil-works/p4/v1/web";
@@ -70,15 +73,17 @@ function useOpener(): RefObject<RailModel> {
 	return useContext(MenuOpener)!;
 }
 
-/** `children` (a row's line) with the row's menu, by the viewport's form. */
+/** `children` (a row's line) with the row's menu, by the viewport's form; `Icon` the row's (its sheet's head). */
 export function RowActions({
 	row,
 	name,
+	Icon,
 	narrow,
 	children,
 }: {
 	readonly row: RailRow;
 	readonly name: string;
+	readonly Icon: ComponentType;
 	readonly narrow: boolean;
 	readonly children: ReactNode;
 }) {
@@ -95,7 +100,7 @@ export function RowActions({
 	return (
 		<>
 			{narrow ? (
-				<PhoneActions name={name} onDialog={setDialog} row={row}>
+				<PhoneActions Icon={Icon} name={name} onDialog={setDialog} row={row}>
 					{children}
 				</PhoneActions>
 			) : (
@@ -221,30 +226,37 @@ function DesktopActions({
 }
 
 /**
- * The phone's row: its ⋯ opens the menu as a sheet. An item that opens a dialog closes the sheet first; one that
- * navigates does so with the sheet open (the page takes its entry); one that calls closes it once done.
+ * The phone's row: its ⋯ opens the menu as the row's sheet (`RowSheet`: the row's icon, name and kind above the items
+ * as `ActionRow`s, the destructive ones last). An item that opens a dialog closes the sheet and draws the dialog once
+ * the sheet ended (its hold handed on in order: the sheet's released, then the dialog's taken); one that navigates
+ * does so with the sheet open (the page takes its entry); one that calls closes it once done.
  */
 function PhoneActions({
 	row,
 	name,
+	Icon,
 	onDialog,
 	children,
 }: {
 	readonly row: RailRow;
 	readonly name: string;
+	readonly Icon: ComponentType;
 	readonly onDialog: (dialog: RailDialog) => void;
 	readonly children: ReactNode;
 }) {
 	const { t } = useMessages(messages);
+	const names = useNames();
 	const opener = useOpener();
-	const sheet = useSheet();
-	// The action sheet stays mounted until it has closed, however it closes (Back too): a drawer nested in the rail's
-	// unmounted while open would take the rail's drawer with it.
-	const [mounted, setMounted] = useState(false);
-	const open = () => {
-		opener.current.openMenu(row);
-		setMounted(true);
-		sheet.open(MENU, { ended: () => opener.current.openMenu(undefined) });
+	const [open, setOpen] = useState(false);
+	const kind = names.kind(row.kind === "workspace" ? row.workspaceKind : row.thingKind);
+	// The dialog an item asked for, drawn once the sheet ended.
+	const asked = useRef<RailDialog | undefined>(undefined);
+	const ended = () => {
+		setOpen(false);
+		opener.current.openMenu(undefined);
+		const dialog = asked.current;
+		asked.current = undefined;
+		if (dialog !== undefined) onDialog(dialog);
 	};
 	return (
 		<>
@@ -255,69 +267,51 @@ function PhoneActions({
 					className={styles.touch}
 					data-coding-more=""
 					hierarchy="tertiary"
-					onClick={open}
+					onClick={() => {
+						opener.current.openMenu(row);
+						setOpen(true);
+					}}
 				>
 					<MoreHorizIcon />
 				</IconButton>
 			</div>
-			{mounted ? (
-				<Drawer.Root
-					onOpenChange={(opened) => (opened ? undefined : sheet.close())}
-					onOpenChangeComplete={(opened) => (opened ? undefined : setMounted(false))}
-					open={sheet.isOpen(MENU)}
+			{open ? (
+				<RowSheet
+					data={{ "data-coding-menu-sheet": "" }}
+					Icon={Icon}
+					// A name that is its kind's title says the kind already.
+					line={kind === name ? null : kind}
+					onClose={ended}
+					title={name}
 				>
-					<Drawer.Portal>
-						<Drawer.Backdrop />
-						<Drawer.Viewport>
-							<Drawer.Popup className={styles.actionSheet} data-coding-menu-sheet="">
-								<span aria-hidden className={styles.handle} />
-								<Drawer.Title className={styles.actionTitle}>{name}</Drawer.Title>
-								<div className={styles.actions}>
-									<Items
-										// A navigation took the sheet's entry already: nothing left to close.
-										close={() => (sheet.isOpen(MENU) ? sheet.close() : undefined)}
-										onDialog={(dialog) => {
-											sheet.close();
-											onDialog(dialog);
-										}}
-										render={(item, run, disabled) => (
-											<button
-												className={styles.action}
-												data-coding-action={item.id}
-												data-danger={item.danger ? "" : undefined}
-												disabled={disabled}
-												key={item.id}
-												onClick={run}
-												type="button"
-											>
-												<span className={styles.actionIcon}>
-													<ItemIcon item={item} />
-												</span>
-												<span className={styles.name}>
-													<ItemTitle item={item} />
-												</span>
-											</button>
-										)}
-										row={row}
-										group={(key, rows, first) => (
-											<Fragment key={key}>
-												{first ? null : <hr className={styles.actionSeparator} />}
-												{rows}
-											</Fragment>
-										)}
-									/>
-								</div>
-							</Drawer.Popup>
-						</Drawer.Viewport>
-					</Drawer.Portal>
-				</Drawer.Root>
+					{({ close }) => (
+						<Items
+							close={close}
+							group={(key, rows) => <RowList key={key}>{rows}</RowList>}
+							onDialog={(dialog) => {
+								asked.current = dialog;
+								close();
+							}}
+							render={(item, run, disabled) => (
+								<ActionRow
+									danger={item.danger}
+									data={{ "data-coding-action": item.id }}
+									disabled={disabled}
+									Icon={iconOf(item)}
+									key={item.id}
+									label={<ItemTitle item={item} />}
+									onChoose={run}
+									plain={!item.danger}
+								/>
+							)}
+							row={row}
+						/>
+					)}
+				</RowSheet>
 			) : null}
 		</>
 	);
 }
-
-/** The menu sheet's id (ids are each hook's own). */
-const MENU = "menu";
 
 /** The base items' icons, by name. */
 const ICONS: Readonly<Record<MenuIconName, ComponentType>> = {
@@ -333,9 +327,14 @@ const ICONS: Readonly<Record<MenuIconName, ComponentType>> = {
 	show: VisibilityIcon,
 };
 
-/** An item's icon: a base item's by name, a plugin action's own; none keeps its place empty. */
+/** An item's icon: a base item's by name, a plugin action's own, or none. */
+function iconOf(item: MenuItem): ComponentType | undefined {
+	return typeof item.icon === "string" ? ICONS[item.icon] : item.icon;
+}
+
+/** An item's icon in a menu; none keeps its place empty. */
 function ItemIcon({ item }: { readonly item: MenuItem }) {
-	const Icon = typeof item.icon === "string" ? ICONS[item.icon] : item.icon;
+	const Icon = iconOf(item);
 	return Icon === undefined ? null : <Icon />;
 }
 

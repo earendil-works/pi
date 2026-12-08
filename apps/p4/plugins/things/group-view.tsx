@@ -24,6 +24,7 @@ import {
 	RowHeading,
 	RowList,
 	RowNote,
+	RowSheet,
 	SheetFrame,
 	useAction,
 	useLocate,
@@ -41,7 +42,6 @@ import { Group, type GroupMember } from "./group.ts";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { PartyPicker } from "./party-picker.tsx";
 import { type Joined, joinedBy, type PeopleTexts, useManagingWorkspace, usePeopleTexts } from "./people-lines.ts";
-import { RowSheet } from "./row-sheet.tsx";
 import { RUNGS } from "./rungs.ts";
 import { useThingHold } from "./thing-page.ts";
 import styles from "./thing-settings.module.css";
