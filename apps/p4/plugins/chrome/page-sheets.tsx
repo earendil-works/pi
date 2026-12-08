@@ -35,29 +35,22 @@ import { signingOut } from "./sign-out.ts";
 import { useSwitcher } from "./switcher.ts";
 
 /**
- * The apps sheet (the corner button's, on a phone): the app switcher's Home and apps, the drawing one ✓, then the
- * account's rows.
+ * The apps sheet (the corner button's, on a phone, where no π is drawn): Home, the app switcher's apps, the drawing one
+ * ✓, then the account's rows.
  */
 export function AppsSheet({ sheet, page }: { readonly sheet: Sheet; readonly page: PageShown }) {
 	const { t } = useMessages(messages);
 	const switcher = useSwitcher(page);
 	const text = useMessageText();
 	const action = useAction();
-	const drawing = page.kind === "app" && !switcher.atHome ? page.app.app : undefined;
+	const drawing = page.kind === "app" ? page.app.app : undefined;
 	return (
 		<SheetFrame onClose={() => sheet.close()} title={t("menu")}>
 			<div className={styles.groups} data-apps-sheet="">
 				<section className={styles.group}>
 					<Text className={styles.label}>{t("apps")}</Text>
 					<ChoiceList>
-						<ChoiceRow
-							current={switcher.atHome}
-							data={{ "data-switcher-home": "" }}
-							end={switcher.atHome ? <CheckIcon /> : undefined}
-							href={homePath([])}
-							Icon={HomeMark}
-							name={t("home")}
-						/>
+						<ChoiceRow data={{ "data-switcher-home": "" }} href={homePath([])} Icon={HomeMark} name={t("home")} />
 						{switcher.entries.map((entry) => (
 							<ChoiceRow
 								current={entry.app.app === drawing}

@@ -1,13 +1,23 @@
 // The header of a thing, a person or a group in the coding app's main area (target §20; `MainHeader`): what is shown
 // named, its icon and name (a thing's kind icon and its name, as the rail draws it; a person's or a group's own icon),
 // and its gear: a thing with a view of its own toggles its Settings face in the main area, a thing whose only face is
-// Settings shows it on and inert, a person or a group has none. As a session's header and a place's, so every header
-// names what it shows.
+// Settings shows it on and inert, a person or a group has none. While a thing's Settings face shows, the face draws no
+// head (`titled: "host"`): the header's name is its title, renamed in place there (`ThingTitle`). As a session's header
+// and a place's, so every header names what it shows.
 
-import { GroupIcon, PersonIcon, type Target, useKindIcon, useLocate, useNames } from "@earendil-works/p4/v1/web";
-import type { ComponentType } from "react";
+import {
+	GroupIcon,
+	PersonIcon,
+	type Target,
+	ThingTitle,
+	useKindIcon,
+	useLocate,
+	useNames,
+} from "@earendil-works/p4/v1/web";
+import { type ComponentType, useContext } from "react";
 import styles from "./coding.module.css";
 import { MainHeader } from "./main-header.tsx";
+import { SettingsRoute } from "./settings-gear.tsx";
 
 /** The header of `target` (see the file's head), with its `gear`. */
 export function FocusHeader({
@@ -18,6 +28,7 @@ export function FocusHeader({
 	readonly gear: "toggle" | "only" | "none";
 }) {
 	const { name, Icon } = useShown(target);
+	const settings = useContext(SettingsRoute).shown || gear === "only";
 	return (
 		<MainHeader
 			data={{ "data-coding-focus-header": target.kind }}
@@ -30,6 +41,11 @@ export function FocusHeader({
 				)
 			}
 			name={name}
+			title={
+				settings && target.kind === "thing" ? (
+					<ThingTitle thing={target.thing} workspace={target.workspace} />
+				) : undefined
+			}
 		/>
 	);
 }

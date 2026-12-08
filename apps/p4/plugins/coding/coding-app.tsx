@@ -225,7 +225,7 @@ function HostedFocus({ target, route }: { readonly target: Target; readonly rout
 			<div className={styles.screen} data-coding-hosted="">
 				{header}
 				<div className={styles.hosted} data-coding-hosted-settings="">
-					<Settings target={target} />
+					<Settings target={target} titled={target.kind === "thing" ? "host" : undefined} />
 				</div>
 			</div>
 		);

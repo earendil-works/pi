@@ -14,12 +14,14 @@ import { messages } from "./messages.ts";
 import { SettingsGear, SettingsRoute } from "./settings-gear.tsx";
 
 /**
- * A main-area header: `mark` before the `name`, `line` under it, `actions` before the gear; `gear` "toggle" (its
- * Settings open and close), "only" (Settings is all it has: shown pressed, inert) or "none"; `data` its test hooks.
+ * A main-area header: `mark` before the `name` (drawn as `title` where given: a thing's name renamed in place while its
+ * Settings show), `line` under it, `actions` before the gear; `gear` "toggle" (its Settings open and close), "only"
+ * (Settings is all it has: shown pressed, inert) or "none"; `data` its test hooks.
  */
 export function MainHeader({
 	mark,
 	name,
+	title,
 	line,
 	actions,
 	gear,
@@ -27,6 +29,7 @@ export function MainHeader({
 }: {
 	readonly mark: ReactNode;
 	readonly name: string | undefined;
+	readonly title?: ReactNode;
 	readonly line?: ReactNode;
 	readonly actions?: ReactNode;
 	readonly gear: "toggle" | "only" | "none";
@@ -41,7 +44,7 @@ export function MainHeader({
 				<span className={styles.titleLine}>
 					{mark}
 					<Heading className={styles.title} level={2}>
-						{name ?? ""}
+						{title ?? name ?? ""}
 						{settings && gear !== "none" ? (
 							<span className={styles.titleFace}>{` · ${t("settings")}`}</span>
 						) : null}

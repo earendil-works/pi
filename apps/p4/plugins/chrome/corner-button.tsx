@@ -1,5 +1,5 @@
 // The corner button (decision 64): a view that takes the whole page (`area: "page"`) keeps one button no view can
-// hide, with the app switcher's Home and apps and the account's entries: a menu on a wide viewport (`DesktopCorner`),
+// hide, with Home (no π is drawn there), the app switcher's apps and the account's entries: a menu on a wide viewport (`DesktopCorner`),
 // the apps sheet on a phone (`PhoneCorner`). The frame mounts one of the two by the viewport, so the sheet's history
 // entry goes with the phone's button when the viewport widens (no sheet stays open unseen). A failed Sign out shows
 // under Sign out, in the menu on a wide viewport (it stays open), in the sheet on a phone.
@@ -53,7 +53,7 @@ export function DesktopCorner({ page }: { readonly page: PageShown }) {
 	const switcher = useSwitcher(page);
 	const action = useAction();
 	const popup = usePopup();
-	const drawing = page.kind === "app" && !switcher.atHome ? page.app.app : undefined;
+	const drawing = page.kind === "app" ? page.app.app : undefined;
 	return (
 		<div className={styles.corner}>
 			<Menu.Root {...popup}>
@@ -69,7 +69,6 @@ export function DesktopCorner({ page }: { readonly page: PageShown }) {
 							<Menu.Group>
 								<Menu.Item
 									data-switcher-home=""
-									endAdornment={switcher.atHome ? <CheckIcon /> : undefined}
 									icon={<PiMark size={16} />}
 									onClick={() => navigate(homePath([]))}
 								>

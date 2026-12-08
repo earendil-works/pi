@@ -1,8 +1,7 @@
 // `AppSwitcher` (the token is `/v1/web`'s, `contract.web.ts`): the chrome's one switcher, the same wherever it is drawn
-// (the chrome's bar, an app's drawer): π, a link Home (the Pi mark, named "Home"), then Elanor's project switcher as the
-// app switcher (`switcher.ts`): its trigger the app drawing the page with ▾, its menu Home (the Pi mark), a separator,
-// every listed app with its icon, in plugin order, each a link to its destination, the drawing one ✓ (Home ✓ on Home's
-// own page). It draws the page the chrome's frame draws (`ShownPage`); nothing outside it. Everything it reads is a
+// (the chrome's bar, an app's drawer): π, a link Home (the Pi mark, named "Home": the one way Home), then Elanor's
+// project switcher as the app switcher (`switcher.ts`): its trigger the app drawing the page with ▾, its menu only the
+// apps, every listed one with its icon, in plugin order, each a link to its destination, the drawing one ✓. It draws the page the chrome's frame draws (`ShownPage`); nothing outside it. Everything it reads is a
 // page-wide hold, so opening it fetches nothing.
 
 import { IconButton, ProjectSwitcher } from "@earendil-works/elanor-react";
@@ -38,7 +37,7 @@ function Switcher({ page }: { readonly page: PageShown }) {
 	const text = useMessageText();
 	const popup = usePopup();
 	const href = useLinkHref();
-	const drawing = page.kind === "app" && !switcher.atHome ? page.app.app : undefined;
+	const drawing = page.kind === "app" ? page.app.app : undefined;
 	return (
 		<div className={styles.switcher} data-app-switcher="">
 			<IconButton
@@ -59,15 +58,6 @@ function Switcher({ page }: { readonly page: PageShown }) {
 				<ProjectSwitcher.Portal>
 					<ProjectSwitcher.Positioner align="start" sideOffset={4}>
 						<ProjectSwitcher.Popup data-switcher-popup="">
-							<SwitcherLink
-								current={switcher.atHome}
-								data={{ "data-switcher-home": "" }}
-								href={href(HOME)}
-								icon={<PiMark size={16} />}
-							>
-								{t("home")}
-							</SwitcherLink>
-							{switcher.entries.length === 0 ? null : <ProjectSwitcher.Separator />}
 							{switcher.entries.map((entry) => (
 								<SwitcherLink
 									current={entry.app.app === drawing}

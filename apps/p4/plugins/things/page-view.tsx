@@ -130,7 +130,9 @@ function Shown({ page }: { readonly page: Extract<PageShown, { readonly kind: "t
 		case "view":
 			return <HostedShown target={target} shown={content.shown} piece={content.piece} onPiece={onPiece} />;
 		case "settings":
-			return target.kind === "workspace" || target.kind === "thing" ? <Settings target={target} /> : null;
+			// The chrome's title row names the target above it: a thing's face draws no head of its own.
+			if (target.kind === "thing") return <Settings target={target} titled="host" />;
+			return target.kind === "workspace" ? <Settings target={target} /> : null;
 		case "none":
 			return <NoView />;
 	}
