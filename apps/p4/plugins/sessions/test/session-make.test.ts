@@ -8,7 +8,12 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { type ModelChoice, SessionDefaultsKind, type WorkspaceId } from "@earendil-works/p4/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	type ModelChoice,
+	SessionDefaultsKind,
+	type WorkspaceId,
+} from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { BY } from "../../things/test/kind-server.ts";
@@ -20,6 +25,7 @@ import {
 	pageWorld,
 	releaseFrames,
 } from "../../things/test/page-world.ts";
+import { AgentStore } from "../store.ts";
 
 const SESSION = "p4.sessions.session";
 
@@ -99,6 +105,13 @@ describe("the session's make form", { skip: BROWSER_SKIP }, () => {
 				);
 				assert.equal(line?.private, true, "Private as shown");
 				assert.equal(line?.name, "Session", "the kind's title, the stand-in its first message replaces");
+				const [row] = await w.page.server.host.root(
+					async (ctx) =>
+						(await (await ctx.get(AgentStore, {})).agents.ofSession.page({ session: ids.session(made) }, 1, ctx))
+							.items,
+					context,
+				);
+				assert.equal(row?.standIn, "Session", "the add sheet's session keeps the kind's title as its stand-in");
 			} finally {
 				await w.close();
 			}

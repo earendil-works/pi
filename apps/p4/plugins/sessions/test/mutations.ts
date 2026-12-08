@@ -753,7 +753,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/session-make.tsx`,
 		find: "onReady({ model: shownModel, shared: !shownPrivate, nameFromFirstMessage: true });",
 		replace: "onReady({ model: shownModel, shared: !shownPrivate, nameFromFirstMessage: false as true });",
-		tests: NAMING,
+		tests: MAKE_FORMS,
 		fails: "the add sheet's session keeps the kind's title as its stand-in",
 	},
 ];

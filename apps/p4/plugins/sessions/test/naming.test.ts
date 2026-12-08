@@ -4,8 +4,8 @@
 // pair), an agent's input with a mention and a NUL too; a second input names nothing; the first input is found past
 // many entries, oldest first, also when it was committed before the worker started (a crash before the naming); a
 // reload of the harness while it waits fails nothing; a session named at its make is never renamed. In a browser
-// (skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`): the add sheet's session form asks no name, and the session
-// it makes takes its name from the first message sent in the coding app.
+// (skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`): the coding start screen's first message names the session
+// it makes (the add sheet's session form: `session-make.test.ts`).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -19,7 +19,7 @@ import {
 	until,
 	Workspace,
 } from "@earendil-works/p4/v1";
-import { BROWSER_SKIP, DESKTOP, ids } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, testModelProvider } from "@earendil-works/p4/v1/testing";
 import { fauxAssistantMessage, type OpenHarness } from "@earendil-works/p4/v1/worker";
 import { eventually, within } from "../../../test/until.ts";
 import { codingWorld } from "../../coding/test/world.ts";
@@ -35,7 +35,6 @@ import {
 } from "../../harness/test/world.ts";
 import { serveAgentConversation } from "../agent-conversation.ts";
 import { NAME_MAX, nameFrom, serveNaming } from "../naming.ts";
-import { AgentStore } from "../store.ts";
 import { type SessionsServer, sessionsServer } from "./sessions.ts";
 
 /** The sessions plugin's worker facet as far as this file tests it: the naming, and the follow it shares. */
@@ -215,38 +214,22 @@ describe("the name a said text gives", () => {
 });
 
 describe("in the coding app", { skip: BROWSER_SKIP }, () => {
-	it("the add sheet makes a session without asking a name; its first message names it (desktop)", async () => {
+	it("the start screen's first message names the session it makes (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
-			await w.page.open(w.at([w.pi, w.p3]));
-			const plus = "[data-coding-project] [data-things-new]";
-			await browser.wait(`document.querySelector(${JSON.stringify(plus)}) !== null`);
-			await browser.click(plus);
-			await browser.click('[data-things-new-pick="p4.sessions.session"]');
-			await browser.wait(`document.querySelector("[data-sessions-make-go]:not([disabled])") !== null`);
-			assert.equal(
-				await browser.evaluate(`document.querySelector("[data-things-make-name]")`),
-				null,
-				"the session form asks no name",
-			);
-			await browser.click("[data-sessions-make-go]");
-			await browser.wait(`document.querySelector("[data-coding-session] [data-composer] [data-message]") !== null`);
+			// A model a new session there gets: the start makes nothing without one.
+			await testModelProvider(w.page.server, { workspace: w.pi, by: w.page.as }, context);
+			await w.page.open(w.at([w.pi]));
+			const field = `[data-coding-start-composer] [data-message]`;
+			await browser.wait(`document.querySelector(${JSON.stringify(field)}) !== null`);
+			await browser.wait(`document.querySelector("[data-sessions-first-login]") === null`);
+			await browser.type(field, "Ship the  rail\nto everyone");
+			await browser.click("[data-coding-start-composer] [data-composer-send]");
+			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
 			const session = await browser.evaluate<string>(`location.pathname.split("/").at(-1)`);
 			await browser.wait(
-				`document.querySelector("[data-coding-row='${session}']")?.textContent.includes("Session")`,
-			);
-			const [row] = await w.page.server.host.root(
-				async (ctx) =>
-					(await (await ctx.get(AgentStore, {})).agents.ofSession.page({ session: ids.session(session) }, 1, ctx))
-						.items,
-				context,
-			);
-			assert.equal(row?.standIn, "Session", "the add sheet's session keeps the kind's title as its stand-in");
-			await browser.type("[data-coding-session] [data-message]", "Fix the login   bug");
-			await browser.click("[data-coding-session] [data-composer-send]");
-			await browser.wait(
-				`document.querySelector("[data-coding-row='${session}']")?.textContent.includes("Fix the login bug")`,
+				`document.querySelector("[data-coding-row='${session}']")?.textContent.includes("Ship the rail to everyone")`,
 			);
 			assert.deepEqual(browser.errors, []);
 		} finally {
