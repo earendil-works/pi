@@ -720,7 +720,7 @@ function pageHtml(nonce: string, assets: PageAssets, signedOut: string): string 
 		'<html lang="en">',
 		"<head>",
 		'<meta charset="utf-8">',
-		'<meta name="viewport" content="width=device-width, initial-scale=1">',
+		'<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">',
 		"<title>Pi</title>",
 		`<script nonce="${nonce}">${signedOut}</script>`,
 		...PAGE_STYLESHEETS.map((href) => `<link rel="stylesheet" href="${href}">`),
