@@ -181,6 +181,7 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 				"shown at once: no dot",
 			);
 			// The person looks at Plan: the agent's next open joins its pane as a tab without taking it over.
+			await settledArea(page);
 			await page.browser.click(`[data-coding-area] [data-pane-tab='${thingPane(plan)}'] button`);
 			await at(page, address(deployFix, ["~thing", plan]));
 			await page.browser.click(`[data-thing-show='${notes}']`);
@@ -188,6 +189,7 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 			assert.equal(await page.browser.evaluate(drawn(thingPane(plan))), true, "Plan still shows");
 			await at(page, address(deployFix, ["~thing", plan]));
 			await page.browser.screenshot(join(SHOTS, "session-area-1300-unseen.png"));
+			await settledArea(page);
 			await page.browser.click(`[data-coding-area] [data-pane-tab='${thingPane(notes)}'] [role='tab']`);
 			await page.browser.wait(drawn(thingPane(notes)));
 			await gone(page, `[data-pane-unseen='${thingPane(notes)}']`);
