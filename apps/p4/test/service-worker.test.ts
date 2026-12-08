@@ -11,10 +11,12 @@
 // - the caches of the newest two versions stay;
 // - the page's own stylesheets and fonts (p4 only) come from the network, the last copy kept; that copy offline; a
 //   failed write changes no answer;
-// - install takes over at once and keeps the page and the stylesheets it links; activate claims the open pages.
+// - install takes over at once and keeps the page and the stylesheets it links, waiting for all of them though one
+//   fails; activate claims the open pages.
 
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
+import { setImmediate as turn } from "node:timers/promises";
 import { routeOf } from "../src/api/v1/route.ts";
 import {
 	appPage,
@@ -275,6 +277,47 @@ describe("install and activate", () => {
 			await (await sw.fetch(subresource("/fonts/inter/index.css", "style")).answer!).text(),
 			"@font-face {}",
 			"the font stylesheet kept at the install",
+		);
+	});
+
+	it("install still waits for the page's files when a stylesheet fails", async () => {
+		const base = "/_chord/web/base.a.js";
+		sw.answer("/", appPage("a"));
+		sw.answer("/_chord/web/plugins.pa.js", file("plugins"));
+		sw.fail("/tokens.css");
+		const held = sw.hold(base);
+		let done = false;
+		const installed = sw.install().then(() => {
+			done = true;
+		});
+		while (!sw.fetched.includes(base)) await turn();
+		await turn();
+		const endedBeforeBase = done;
+		held.release(file("healthy base")());
+		await installed;
+		assert.equal(endedBeforeBase, false, "install wait was released while its base fetch was still in progress");
+	});
+
+	it("install still waits for every stylesheet when another one fails", async () => {
+		const sheet = "/fonts/inter/index.css";
+		sw.answer("/", appPage("a", [sheet]));
+		sw.answer("/_chord/web/base.a.js", file("healthy base"));
+		sw.answer("/_chord/web/plugins.pa.js", file("plugins"));
+		sw.fail("/tokens.css");
+		const held = sw.hold(sheet);
+		let done = false;
+		const installed = sw.install().then(() => {
+			done = true;
+		});
+		while (!sw.fetched.includes(sheet) || !(await sw.caches.match("/_chord/web/base.a.js"))) await turn();
+		await turn();
+		const endedBeforeSheet = done;
+		held.release(file("healthy sheet", "text/css")());
+		await installed;
+		assert.equal(
+			endedBeforeSheet,
+			false,
+			"install wait was released while another linked stylesheet was still in progress",
 		);
 	});
 

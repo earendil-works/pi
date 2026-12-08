@@ -10,19 +10,19 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, type OpenedPage, openPage, owner, PHONE } from "@earendil-works/p4/v1/testing";
-import { eventually } from "./until.ts";
 
 /**
- * Whether the worker controls the page and keeps the page with the base bundle it names and the tokens (a promise:
- * polled with `eventually`, since `wait` takes a promise for a truthy value).
+ * What the worker kept: "kept" once it holds the page, the base bundle the page names and the tokens, else what is
+ * missing. Read once the worker controls the page: its install (all of it in `waitUntil`) ended before it activated
+ * and claimed the page, so nothing is still on its way.
  */
 const KEPT = `(async () => {
-	if (navigator.serviceWorker.controller === null) return false;
 	const shell = await caches.match("/", { cacheName: "p4-app-shell" });
-	if (shell === undefined) return false;
+	if (shell === undefined) return "no page";
 	const script = /src="(\\/_chord\\/web\\/base\\.[^"]+)"/.exec(await shell.text())?.[1];
-	if (script === undefined || (await caches.match(script)) === undefined) return false;
-	return (await caches.match("/tokens.css", { cacheName: "p4-app-shell" })) !== undefined;
+	if (script === undefined || (await caches.match(script)) === undefined) return "no base bundle";
+	if ((await caches.match("/tokens.css", { cacheName: "p4-app-shell" })) === undefined) return "no tokens";
+	return "kept";
 })()`;
 
 describe("the installable app in a browser", { skip: BROWSER_SKIP }, () => {
@@ -36,9 +36,10 @@ describe("the installable app in a browser", { skip: BROWSER_SKIP }, () => {
 		page = await openPage({ plugins: [], as: owner, viewport: PHONE }, context);
 		await page.open("/me");
 		await page.browser.wait("navigator.serviceWorker.controller !== null");
-		await eventually(
-			() => page!.browser.evaluate<boolean>(KEPT),
-			(kept) => kept,
+		assert.equal(
+			await page.browser.evaluate<string>(KEPT),
+			"kept",
+			"the page, its base bundle and its tokens kept by the install",
 		);
 		const manifest = (await page.browser.call("Page.getAppManifest")) as {
 			readonly url: string;
@@ -79,9 +80,10 @@ describe("the installable app in a browser", { skip: BROWSER_SKIP }, () => {
 		// One visit, at the address with a trailing slash route.ts reads as the person's own page.
 		await page.open("/me/");
 		await page.browser.wait("navigator.serviceWorker.controller !== null");
-		await eventually(
-			() => page!.browser.evaluate<boolean>(KEPT),
-			(kept) => kept,
+		assert.equal(
+			await page.browser.evaluate<string>(KEPT),
+			"kept",
+			"the page, its base bundle and its tokens kept by the install",
 		);
 		await page.server.stop(context);
 		// The day the browser keeps the stable files has passed.

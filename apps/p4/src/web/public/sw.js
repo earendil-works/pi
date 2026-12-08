@@ -122,11 +122,11 @@ async function pageStyle(request) {
 const keepStyle = async (request, response) => (await caches.open(SHELL)).put(request, response);
 
 // p4 only: the stylesheets an app page links outside the bundle (the first page loads them before the worker controls
-// it), kept with the install.
+// it), kept with the install; each settles on its own, so a failed one never ends the install's wait for the rest.
 async function keepStyles(response) {
 	const html = await response.clone().text();
 	const styles = [...html.matchAll(/href="(\/tokens\.css|\/fonts\/[^"]+)"/g)].map((match) => match[1]);
-	await Promise.all(
+	await Promise.allSettled(
 		styles.map(async (style) => {
 			const fetched = await fetch(style, { credentials: "same-origin" });
 			if (fetched.ok) await keepStyle(style, fetched);
@@ -139,9 +139,10 @@ self.addEventListener("install", (event) => {
 	// The first install keeps the app at once, so the very next start works without the network.
 	event.waitUntil(
 		fetch("/", { credentials: "same-origin" })
-			// p4 only: the page's stylesheets too (`keepStyles`).
+			// p4 only: the page's stylesheets too (`keepStyles`), settled apart, so a failed one never ends the wait for
+			// the page's own files.
 			.then((response) =>
-				isAppPage(response) ? Promise.all([keepPage(response), keepStyles(response)]) : undefined,
+				isAppPage(response) ? Promise.allSettled([keepPage(response), keepStyles(response)]) : undefined,
 			)
 			.catch(() => {}),
 	);
