@@ -417,7 +417,10 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 		settings: () => sources.settings.value,
 		models: () => parts.models,
 		durable: () => durable,
-		pinsChanged: sources.pinsChanged,
+		// Its pins go with Durable's close (the runs' observers end): nothing is published once this open is closing.
+		pinsChanged: (pins) => {
+			if (context.abortSignal?.aborted !== true) sources.pinsChanged(pins);
+		},
 	});
 	// A failed open closes what it acquired whole, under no caller's context (the opening's may be what aborted it).
 	let close = async () => cancel();

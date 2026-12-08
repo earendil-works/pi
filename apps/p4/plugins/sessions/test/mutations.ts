@@ -772,6 +772,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: NAMING,
 		fails: "the start screen's session named",
 	},
+	{
+		rule: "ERNDL-1417: the main agent's move moves the session's default too",
+		file: `${S}/tools.ts`,
+		find: "if (conversation === MAIN_CONVERSATION) await configured.moveLocation({ location }, ctx);",
+		replace: "",
+		tests: ["plugins/sessions/test/tools.test.ts"],
+		fails: "the default and the main conversation",
+	},
 ];
 
 await mutate(MUTATIONS);

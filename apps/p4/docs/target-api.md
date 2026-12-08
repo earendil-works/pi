@@ -3439,7 +3439,11 @@ then each non-empty text as `<instructions id="<thing id>" name="<name, escaped>
 section when no text is left. A thing that goes away keeps its last text there until the harness gives the part again
 without it. AGENTS.md files' switches are given by their Read tick too: people see them in the kind's Settings part (a
 short note and the switches, each turn saved at once with Edit; no views), and the nearest one an agent holds gives
-the section `project_context`, its files read at each request in this order, by its switches: `serverGlobal`, the
+the section `project_context`, its files kept per location by the worker (the prompt plugin's loads,
+`loads.ts`: one load per place a conversation works at now, `OpenHarness.locations`, opened as a place appears (a move
+warms it) and closed as it goes; each watches the candidate files before it reads, reads once, and again at the first
+request after its watcher reported a change or the switches changed; where the environment can't watch, at every
+request), in this order, by its switches: `serverGlobal`, the
 server's machine's `~/.pi/p4/AGENTS.override.md`, else `~/.pi/p4/AGENTS.md` (the worker reads it directly);
 `machineGlobal`, the same path on the hands' machine through the request's environment, only when the hands are
 another machine (on This device it is the server's file, which `serverGlobal` alone decides); `workingFolder`, from
