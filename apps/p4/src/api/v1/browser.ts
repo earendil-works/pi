@@ -615,10 +615,18 @@ const running = new Set<Chromium>();
 let chromium: Promise<Chromium> | undefined;
 
 /**
+ * Whether the file's tests ended (the root's last hook began): no Chromium starts after it, as none would be closed
+ * before the runner ends the process, leaving its profile behind.
+ */
+let ended = false;
+
+/**
  * The process's Chromium: the running one, or a new one (the first page's, or the next once it ended, crashed or was
- * killed, or once its close began). A failed start is forgotten: the next page tries again.
+ * killed, or once its close began). A failed start is forgotten: the next page tries again. Under the runner, none
+ * starts once the file's tests ended: a case that timed out and goes on opening pages fails instead.
  */
 async function processChromium(): Promise<Chromium> {
+	if (ended) throw new Error("Browser: the file's tests ended (the root's last hook ran): no page starts after it");
 	chromium ??= Chromium.start();
 	const started = chromium;
 	const current = await started.catch((error: unknown) => {
@@ -631,9 +639,14 @@ async function processChromium(): Promise<Chromium> {
 }
 
 // Under the test runner: the file's Chromium closes when its tests end (the root's last hook), its profile removed, and
-// the close of one that died meanwhile ends first.
+// the close of one that died meanwhile ends first. A start under way (a case that timed out may still open pages) is
+// waited for and closed too; none begins after.
 if (process.env.NODE_TEST_CONTEXT !== undefined) {
-	after(() => Promise.all([...running].map((each) => each.close())));
+	after(async () => {
+		ended = true;
+		await chromium?.catch(() => {});
+		await Promise.all([...running].map((each) => each.close()));
+	});
 }
 
 /** How many moves a drag or a swipe makes on its way. */

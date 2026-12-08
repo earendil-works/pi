@@ -5,7 +5,8 @@
 // is written; the page's errors are kept; the close ends browser and server. The process's Chromium (ERNDL-1587): two
 // pages at once share no cookies or storage and both have focus; a closed page's context is gone and the next page
 // works; one Chromium serves a process's pages, a new one starts once it died, and each one's profile is removed by the
-// file's end (`test/process-chromium/`, run as a test file of its own).
+// file's end; one still starting then is closed too, and none starts after it (`test/process-chromium/`, run as a test
+// file of its own).
 // Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -278,6 +279,17 @@ describe("the process's Chromium", { skip: BROWSER_SKIP }, () => {
 			const profiles = await profilesOf(launches);
 			assert.equal(profiles.length, 2, "each page's Chromium closed with it");
 			for (const profile of profiles) await assert.rejects(stat(profile), { code: "ENOENT" });
+		});
+	});
+
+	it("closes a Chromium still starting at the file's end and starts none after it: no profile left", async (t) => {
+		await launching(async (launches) => {
+			const { code, output } = await alone("late.ts", "test", launches, t.signal);
+			assert.equal(code, 0, output);
+			assert.match(output, /a page asked for after the file's end: refused/);
+			const profiles = await profilesOf(launches);
+			assert.equal(profiles.length, 1, "the Chromium the case started, none after the file's end");
+			await assert.rejects(stat(profiles[0]!), { code: "ENOENT" }, "its profile is removed");
 		});
 	});
 
