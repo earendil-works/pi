@@ -897,7 +897,8 @@ every reference it took when it settles. A tool's `ToolExecutionApi` (`api.conve
 ### What the agent can reach: the things plugin's extension
 
 Installed in every conversation, its namespace `p4__things__workspace` ("What you can reach: things here and from
-above, and the workspaces you have a role in; and showing a thing to the person you work for."):
+above, and the workspaces you have a role in; showing a thing to the person you work for; renaming the session, a place
+or a thing."):
 
 - **`p4__things__workspace__things({ workspace?, kind? })`**: things living at `workspace` (the session by default)
   and coming down to it, nearest last, each `{ thing, name, kind (its agent form: `api(kind)` shows its tools), from:
@@ -921,6 +922,16 @@ above, and the workspaces you have a role in; and showing a thing to the person 
   and, before that, writes its details `{ thing, workspace, to: { person, name } }`, so the call's live slot has them.
   Nothing else is stored: the page does the showing (section 18, "Tool cards": its card is `standalone` and opens the
   thing for the asker by `arrived`).
+- **`p4__things__workspace__rename({ name, workspace?, thing? })`** (ERNDL-1314): renames, as the agents, the session
+  itself (neither given), a place (`workspace`: its `Workspace.setName`) or a thing living at a place (`thing`:
+  `Workspace.renameThing` there; `workspace` defaults to the session), so their role there decides (the Rename tick) and
+  the name rule is the methods' (1 to 200 characters). A place they aren't present at, existing or not, is one refusal
+  ("… is no place you have a role in"); a place where their role gives no Rename is refused as such; a thing not
+  living at the place or not reachable there (a `Locate` from it) is one refusal. Answers `{ name }`, the name stored.
+  Its description warns that renaming the session changes the `where` line (a prompt-cache break): name it once, when
+  its topic is clear. A session named from its first message (section 9) keeps a name the agents gave first: that
+  naming renames only while the name is still its stand-in. Its card is the transcript's normal one: "Renamed to
+  “Release plan”".
 - **The `where` section:** `You are in session "Fix deploy" (s1), in project "webshop" (w1).` (`right below Pi` at the
   top), from a `Locate` of the session the extension holds for the worker's life: it changes only on a rename or a move,
   and is silent until that `Locate` is live (a worker's first moments).
@@ -2159,8 +2170,8 @@ A name someone chose (the agents' make tool, server code, a person's rename afte
   one space (a name is stored text, which refuses NUL), trimmed, its first 100 characters, never half a surrogate pair
   (`""`: it gives none, and the stand-in stays).
 - **The server** (`OwnAgent.name`) renames S, as the server, if its name is still the stand-in, then clears
-  `standIn` either way (`naming` turns false). A person's rename before the first message differs from the stand-in
-  and stays. Safe to repeat. The read of the name and the rename are two steps: a rename landing between them is
+  `standIn` either way (`naming` turns false). A person's rename before the first message, or the agents' own
+  (`p4__things__workspace__rename`, section 6), differs from the stand-in and stays. Safe to repeat. The read of the name and the rename are two steps: a rename landing between them is
   replaced (accepted; closing it needs a rename that checks the name it replaces).
 - **Sessions from before** have no stand-in (`p4.sessions.agents` version 2 adds `standIn` with `""`) and are never
   renamed.
@@ -4257,7 +4268,7 @@ shows the rail in its place, under the root's gear.
 | base instructions, project rules | Pi, webshop | prompt sections |
 | notes (acting: never held) | anywhere the agents reach | `p4__notes__notes` namespace: `make`, `read`, `add`, `edit`, `remove`, `order` (code mode) |
 | what it may make | each kind's `make` at its rung (Editor of its session) | each kind's `make` tool: `p4__notes__notes__make`, `p4__sessions__session__make`, ... (code mode) |
-| the things layer | always | `p4__things__workspace__things`, `__workspaces`, `__open`, the `where` section (code mode); `__request` planned (ERNDL-1280) |
+| the things layer | always | `p4__things__workspace__things`, `__workspaces`, `__open`, `__rename`, the `where` section (code mode); `__request` planned (ERNDL-1280) |
 
 ---
 
