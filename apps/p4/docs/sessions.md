@@ -19,7 +19,7 @@ The shared names come through `/v1`: `SessionWorkspace`, `AgentKind`, `ReadAt`, 
 `p4.sessions.session` is a leaf workspace with `agent: true`: the things layer puts the party "this
 session's agent" into it in its make commit, so the agent holds the session's providers, tools and machines from the
 start. Its `making` resolves the input and names the agent thing as its **fixed thing**, made in the same commit
-(`sessions/session.ts:15-34`).
+(`sessions/session.ts:17-41`).
 
 - **A field the form leaves out** comes from the nearest session defaults (`p4.sessions.defaults`),
   read as the server. An explicit `null` stays `null`: `location: null` means This device's home, never "inherit".
@@ -57,9 +57,10 @@ sessions: ERNDL-726. Archiving the session needs Move on its parent (`archiveWor
 - **Whole lists:** `conversations` and `settings` are `listOf` members read whole (`self.list` without options),
   followed only while watched: a hold names them (`follow: ["settings"]`).
 - **One store, keyed by thing** (`store.ts`): A's row, each conversation's choices, each reported conversation. A's
-  `making` writes its row; `deleted` stops the worker, then the rows. A person's make or move also writes their recent
-  folder there (`p4.sessions.recent`, five per person and machine), which the folder picker's Recent reads through
-  `RecentFolders { machine }` (the person's own only).
+  `making` writes its row; `deleted` stops the worker, then the rows. A person's make (the session kind's `made`, after
+  the commit: a refused make writes none) or move also writes their recent folder there (`p4.sessions.recent`, five per
+  person and machine), which the folder picker's Recent reads through `RecentFolders { machine }` (the person's own
+  only).
 - **Its ids:** A's id is an `AgentThingId` (`IdOf<typeof AgentKind>`, `/v1`), its rows' `agentThing`; the session's
   a `SessionId` (`sessionOf(workspace)` where a session's workspace is known as one); a defaults thing's a
   `SessionDefaultsId`, its row's `sessionDefaults`; times are `lastMessageAt`, `lastActivityAt`, a busy run's
@@ -263,13 +264,13 @@ const agent = useLive(useHeld(AgentKind.contract,
 
 Paths under `apps/p4/plugins/`.
 
-- Facet files listing one `serveX(host)` per concept: `sessions/server.ts:21-34`, `sessions/worker.ts:14-21`.
-- Kind, workspace, summary and mark: `sessions/contract.ts:155-254`; worker-server objects `:306-403`.
-- A private store and its tables: `sessions/store.ts:104-479`, `sessions/tables.ts:51-145`; the smallest kind with its
+- Facet files listing one `serveX(host)` per concept: `sessions/server.ts:22-34`, `sessions/worker.ts:14-21`.
+- Kind, workspace, summary and mark: `sessions/contract.ts:152-271`; worker-server objects `:395-439`.
+- A private store and its tables: `sessions/store.ts:107-500`, `sessions/tables.ts:54-163`; the smallest kind with its
   own data: `sessions/defaults.ts:66-152`.
-- The agent thing: `sessions/agent-thing.ts:16-48`; the session's `making`: `sessions/session.ts:15-34`;
-  `sessions/start-location.ts:43-69`; checks beyond a tick: `sessions/choice-checks.ts:25-57`.
-- The report fence: `sessions/store.ts:326-358, 524-534`; live admission from the World: `sessions/own-agent.ts:27-74`.
+- The agent thing: `sessions/agent-thing.ts:17-59`; the session's `making`: `sessions/session.ts:17-41`;
+  `sessions/start-location.ts:50-77`; checks beyond a tick: `sessions/choice-checks.ts:25-57`.
+- The report fence: `sessions/store.ts:338-364, 558-568`; live admission from the World: `sessions/own-agent.ts:27-74`.
 - Publishing a projection after your own commit: `sessions/facts.ts:84-162`; the start pass:
   `sessions/start-pass.ts:51-119`; a paged walk: `sessions/pages.ts:15-22`.
 - `markOf` and its component: `sessions/status.ts:22-29`, `sessions/session-mark.tsx:20-70`.

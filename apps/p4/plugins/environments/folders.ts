@@ -5,8 +5,10 @@
 // is read now and nothing is kept between pages: the path resolves against the machine's home (`~`, `~/…`, a relative
 // path), then to its canonical full path; a folder inside the ones the machine hides (Pi's data) is refused; the
 // folder's entries are read once through a directory reader, keeping only the folders (a link to one too) named after
-// the page's start in a sorted buffer of at most one page, so a page costs one pass over the folder and memory for one
-// page, whatever the folder holds.
+// the page's start in a sorted buffer of at most one page and one more, so a page costs one pass over the folder and
+// memory for one page, whatever the folder holds. A link's target is read only when its name would fall on the page; a
+// target that is gone, unreadable or no folder leaves it out, any other failure (the machine's I/O, the connection, an
+// abort) fails the page.
 
 import { posix } from "node:path";
 import {
@@ -25,6 +27,7 @@ import {
 import {
 	callerOfPrincipal,
 	type FileError,
+	foldName,
 	givesTo,
 	MachineConnections,
 	type MachineHost,
@@ -64,6 +67,9 @@ export function serveFolders(host: FacetHost<P4Principal>): void {
 	);
 }
 
+/** How many entries one read of a directory takes: a page of the reader's, never the page of folders it answers. */
+const ENTRIES_READ = 1_000;
+
 /**
  * Page of `host`'s folders at `path` (see the file's head) after the name `after`: the folder's canonical path, its
  * parent, the machine's home, the folders' names by folded name, and the next page's start.
@@ -91,8 +97,9 @@ async function listFolders(
 			const read = await opened.value.next(ENTRIES_READ, context);
 			if (!read.ok) return failedOn(folder, read.error);
 			for (const entry of read.value.entries) {
-				if (entry.kind === "file" || page.passes(entry.name)) continue;
-				if (await isShownFolder(host, entry.path, entry.kind, context)) page.add(entry.name);
+				if (entry.kind === "file") continue;
+				const name = page.candidate(entry.name);
+				if (name !== undefined && (await isShownFolder(host, entry.path, entry.kind, context))) page.add(name);
 			}
 			if (read.value.done) break;
 		}
@@ -103,9 +110,6 @@ async function listFolders(
 	const parent = folder === "/" ? null : (posix.dirname(folder) as FolderPath);
 	return { kind: "listed", path: folder, parent, home: host.home, folders, next };
 }
-
-/** How many entries one read of a directory takes: a page of the reader's, never the page of folders it answers. */
-const ENTRIES_READ = 1_000;
 
 /** `path` as a full path on a machine whose home is `home`: `~` and `~/…` from the home, a relative path below it. */
 function resolvePath(path: string, home: FolderPath): string {
@@ -122,7 +126,8 @@ function inside(path: string, hidden: readonly string[]): boolean {
 
 /**
  * Whether an entry of a listed folder (its full `path`, its `kind`: a directory or a symbolic link) is shown: a
- * directory the machine doesn't hide, or a link to one (its target read; a broken or unreadable link is no folder).
+ * directory the machine doesn't hide, or a link to one (its target read: a broken, unreadable or hidden one, or one to
+ * no folder, is not shown; any other failure rejects).
  */
 async function isShownFolder(
 	host: MachineHost,
@@ -132,9 +137,23 @@ async function isShownFolder(
 ): Promise<boolean> {
 	if (kind === "directory") return !inside(path, host.hidden);
 	const target = await host.env.canonicalPath(path, context);
-	if (!target.ok || inside(target.value, host.hidden)) return false;
+	if (!target.ok) return notShown(target.error);
+	if (inside(target.value, host.hidden)) return false;
 	const info = await host.env.fileInfo(target.value, context);
-	return info.ok && info.value.kind === "directory";
+	if (!info.ok) return notShown(info.error);
+	return info.value.kind === "directory";
+}
+
+/** A link whose target can't be read for `error`: not shown when the target is gone or unreadable; else it rejects. */
+function notShown(error: FileError): false {
+	switch (error.code) {
+		case "not_found":
+		case "not_directory":
+		case "permission_denied":
+			return false;
+		default:
+			throw error;
+	}
 }
 
 /** Why `path` can't be listed, from the file system's refusal; anything else is no answer of the folder's: it rejects. */
@@ -153,8 +172,9 @@ function failedOn(path: string, error: FileError): FolderPage {
 
 /**
  * The first `FOLDERS_PAGE` folder names after `after` by folded name (the raw name breaking ties: a folder's names
- * are unique), and whether more follow: a sorted buffer of at most one page and one more, each name inserted by binary
- * search, a name past a full buffer's last dropped at once.
+ * are unique), and whether more follow: a sorted buffer of at most one page and one more. A name is folded once, when
+ * it is a candidate; one past a full buffer's last is no candidate, so a link there is never read. An insertion finds
+ * its place by binary search and moves the names after it (at most a page).
  */
 class FirstNames {
 	/** The name the page starts after, folded once. */
@@ -165,17 +185,17 @@ class FirstNames {
 		this.#after = after === undefined ? undefined : folded(after);
 	}
 
-	/** Whether `name` is at or before the page's start (`after`), so never on this page. */
-	passes(name: string): boolean {
-		return this.#after !== undefined && compare(folded(name), this.#after) <= 0;
+	/** `name` folded when it would fall on the page as it stands (after the start, before a full buffer's last). */
+	candidate(name: string): Folded | undefined {
+		const entry = folded(name);
+		if (this.#after !== undefined && compare(entry, this.#after) <= 0) return undefined;
+		const last = this.#names[FOLDERS_PAGE];
+		return last !== undefined && compare(entry, last) >= 0 ? undefined : entry;
 	}
 
-	/** Adds a folder's name to the page if it falls inside it. */
-	add(name: string): void {
-		const entry = folded(name);
+	/** Adds a candidate's name to the page (one past a full page is dropped). */
+	add(entry: Folded): void {
 		const names = this.#names;
-		const last = names.at(-1);
-		if (names.length > FOLDERS_PAGE && last !== undefined && compare(entry, last) >= 0) return;
 		let low = 0;
 		let high = names.length;
 		while (low < high) {
@@ -197,9 +217,9 @@ class FirstNames {
 /** A name with its folded form, compared by that first (`compareNames`' order), then by the name. */
 type Folded = { readonly name: string; readonly folded: string };
 
-/** `name` with its folded form: decomposed, its marks dropped, lower case (the lists' folding). */
+/** `name` with its folded form (`foldName`: the lists' folding, one rule with the page's `compareNames`). */
 function folded(name: string): Folded {
-	return { name, folded: name.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase() };
+	return { name, folded: foldName(name) };
 }
 
 /** The order of two folded names: by the folded form, the name breaking ties. */

@@ -132,7 +132,7 @@ export type FolderPage = Static<typeof FolderPage>;
  */
 export const Folders = environmentsPlugin.remote("folders", {
 	version: 1,
-	params: { workspace: WorkspaceId, machine: str<MachineId>() },
+	params: { workspace: WorkspaceId, machine: str<MachineId>({ min: 1, max: 200 }) },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: {},

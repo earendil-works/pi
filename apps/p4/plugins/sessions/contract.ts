@@ -444,7 +444,7 @@ export const SessionStart = sessionsPlugin.remote("start", {
  */
 export const RecentFolders = sessionsPlugin.remote("recent-folders", {
 	version: 1,
-	params: { machine: str<MachineId>() },
+	params: { machine: str<MachineId>({ min: 1, max: 200 }) },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { folders: arr(FolderPath) },

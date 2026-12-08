@@ -2,8 +2,8 @@
 // object (here while its plugin is: its `status` the keeper's, its `deleted` ending its connection; the things layer
 // makes its one thing in Pi), the machine picker's projection (`Machines`, `machines.ts`), a machine's folders for the
 // folder picker (`Folders`, `folders.ts`), the machine kinds' connectors (`MachineHosts`, `hosts.ts`) with This
-// device's (`this-device.ts`), and the keeper of their connections (`keeper.ts`). This device's mode is decided in the setup (`local-mode.ts`): under `P4_LOCAL_PI_ENV=1` with no daemon
-// it throws there, and the server refuses to start.
+// device's (`this-device.ts`), and the keeper of their connections (`keeper.ts`). This device's mode is decided in the
+// setup (`local-mode.ts`): under `P4_LOCAL_PI_ENV=1` with no daemon it throws there, and the server refuses to start.
 
 import { contribute, defineFacet } from "@earendil-works/p4/v1";
 import {
