@@ -1,6 +1,6 @@
 /* The coding rail's default views (rail-view.tsx, rail-row-view.tsx, rail-sections.tsx, rail-menu.tsx,
  * rail-dialogs.tsx, name-and-confirm.tsx): the top row ("+ New session", ⋯), the sections, a row's one line (icon and
- * name, the fold after it, the app it opens in, the line at the end, "+", ⋯), highlighted whole while selected, the
+ * name and the app it opens in, the fold after it, the line at the end, "+", ⋯), highlighted whole while selected, the
  * menus and dialogs. Elanor's tokens only. */
 
 .rail {
@@ -90,7 +90,9 @@
 	color: var(--semantic-color-icon-secondary);
 }
 
+/* A block (in a row's link, its label's), so a name longer than its room ends in an ellipsis. */
 .name {
+	display: block;
 	flex: 1;
 	min-inline-size: 0;
 	overflow: hidden;
@@ -130,10 +132,17 @@
 	color: var(--semantic-color-text-secondary);
 }
 
-/* The other app a place opens in: a chip that keeps its size, its title muted. */
+/* The other app a row opens in: its icon, small and muted, in the link after the name. */
 .opensIn {
-	flex: none;
-	color: var(--semantic-color-text-secondary);
+	display: inline-flex;
+	inline-size: var(--semantic-dimension-size-icon-small);
+	block-size: var(--semantic-dimension-size-icon-small);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.opensIn > svg {
+	inline-size: 100%;
+	block-size: 100%;
 }
 
 .inert {

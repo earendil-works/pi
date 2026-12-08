@@ -8,13 +8,16 @@
 // leaving no drawer entry; a guest of one session sees the levels above it as text; the row menu on right click and ⋯
 // (desktop) and from its ⋯ as the row's sheet (phone; Back closes it first), its Rename and Archive; a place opening with
 // another app: its icon labelled, a click on it or on a session below it leaves the coding app for that app in one
-// push, Back returns, and no link while that place's Opens with is on its way; a plugin's section, its rows open and
+// push, Back returns, and no link while that place's Opens with is on its way; a place opening with Home: its name
+// whole or cut but always shown, Home's small mark after it in its link, a tap on the mark opening Home there, with the
+// coding app picked no mark and the coding app staying; a plugin's section, its rows open and
 // have their menus, the gear's settings sheet opens and Back closes it; a plugin's thing rows and sessions below a
 // folded place have their menus, no Hide on a shown override thing with things off; a plugin's thing in a folded
 // session linked as the rail knows it; a folded session renamed from its menu; a row's menu over a fixture's model runs
 // its item; a redesign replacing `RailView` with `replaces`.
 
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
 	CodingToolsKind,
@@ -25,11 +28,12 @@ import {
 	SessionWorkspace,
 } from "@earendil-works/p4/v1";
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
-import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
+import { BROWSER_SKIP, DESKTOP, ids, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { gatedFrames, gateFrames, recordFrames, releaseFrames } from "../../things/test/page-world.ts";
 import { pathTo } from "../../things/test/test-app-page.ts";
 import { Project } from "../contract.ts";
 import { RAIL, railFixtures } from "../fixtures/rail.ts";
+import { CodingApp } from "../plugin.ts";
 import { fixturePage } from "./fixture-world.ts";
 import { BY, codingWorld } from "./world.ts";
 
@@ -474,12 +478,12 @@ describe("a place opening with another app in the rail", { skip: BROWSER_SKIP },
 			assert.deepEqual(await browser.evaluate("window.navs"), ["push"]);
 			await browser.back();
 			await browser.wait(`${HERE} === ${JSON.stringify(start)}`);
-			// A session below it opens in that app too, its row with no icon of its own.
+			// A session below it opens in that app too, its link showing that app's icon as well.
 			await browser.click(`[data-coding-fold='${w.p3}']`);
 			await browser.wait(shows(`[data-coding-row='${below}']`));
 			assert.equal(
 				await browser.evaluate(
-					`document.querySelector("[data-coding-item='${below}'] [data-coding-opens-in]") === null`,
+					`document.querySelector("[data-coding-row='${below}'] [data-coding-opens-in]") !== null`,
 				),
 				true,
 			);
@@ -493,6 +497,98 @@ describe("a place opening with another app in the rail", { skip: BROWSER_SKIP },
 			await w.close();
 		}
 	});
+});
+
+// Mario, 2026-12-08: a place opening with Home showed a bordered "Home" chip in place of its name (squeezed out on a
+// phone), and a tap on the chip, the row's one label, did nothing.
+describe("a place opening with Home in the rail", { skip: BROWSER_SKIP }, () => {
+	const home = ids.view("p4.home.app");
+	for (const viewport of [DESKTOP, PHONE]) {
+		const form = viewport.phone ? "phone" : "desktop";
+		it(`shows its name with Home's mark after it, a tap on either opening Home there; a pick stays (${form})`, async () => {
+			const w = await codingWorld(viewport);
+			try {
+				const { browser } = w.page;
+				const place = (name: string) =>
+					w.store(async (store, ctx) => {
+						const made = await store.makeWorkspace(
+							{ kind: Plain.name, workspace: w.pi, by: BY, name, input: {} },
+							ctx,
+						);
+						await store.setOpensWith({ workspace: made, opensWith: { kind: "app", app: home } }, ctx);
+						return made;
+					});
+				const today = await place("Today");
+				const long = await place("Experiments with a rather long name for the rail");
+				const openRail = async () => {
+					if (!viewport.phone) return;
+					await browser.wait(shows("[data-coding-rail-open]"));
+					await browser.click("[data-coding-rail-open]");
+				};
+				const start = w.at([w.pi]);
+				await w.page.open(start);
+				const before = (await browser.history()).index;
+				await openRail();
+				const mark = (row: string) => `[data-coding-row='${row}'] [data-coding-opens-in]`;
+				await browser.wait(shows(mark(today)));
+				await browser.wait(shows(mark(long)));
+				const fit = await browser.evaluate<
+					Record<string, { width: number; cut: boolean; markAfter: boolean; markIn: boolean }>
+				>(
+					`Object.fromEntries([${JSON.stringify(today)}, ${JSON.stringify(long)}].map((row) => {
+						const name = document.querySelector("[data-coding-row='" + row + "'] [data-coding-row-name]");
+						const mark = document.querySelector("[data-coding-row='" + row + "'] [data-coding-opens-in]");
+						const line = name.closest("[data-coding-item] > div").getBoundingClientRect();
+						const n = name.getBoundingClientRect();
+						const m = mark.getBoundingClientRect();
+						return [row, { width: n.width, cut: name.scrollWidth > name.clientWidth, markAfter: m.left >= n.right, markIn: m.right <= line.right }];
+					}))`,
+				);
+				// The short name whole, the long one cut with room left for it, the mark after each, small.
+				assert.deepEqual(fit[today], { ...fit[today]!, cut: false, markAfter: true, markIn: true });
+				assert.deepEqual(fit[long], { ...fit[long]!, cut: true, markAfter: true, markIn: true });
+				assert.ok(fit[long]!.width >= 24, `the long name keeps room: ${fit[long]!.width} px`);
+				assert.equal(await browser.text(`[data-coding-row='${today}'] [data-coding-row-name]`), "Today");
+				assert.equal(
+					await browser.evaluate(
+						`document.querySelector(${JSON.stringify(mark(today))}).getAttribute("aria-label")`,
+					),
+					"Opens in Home",
+				);
+				assert.equal(
+					await browser.evaluate(
+						`document.querySelector("[data-coding-row='${today}']").getAttribute("aria-description")`,
+					),
+					"Opens in Home",
+				);
+				await browser.screenshot(join(SHOTS, `rail-opens-home-${form}.png`));
+				// A tap on the mark is the row's link: Home draws at the place, one entry (a phone's drawer leaving none); Back
+				// returns.
+				await browser.click(mark(today));
+				await browser.wait(`${HERE} === ${JSON.stringify(pathTo([w.pi, today], `?app=${home}`))}`);
+				await browser.wait(shows("[data-home-app]"));
+				assert.equal((await browser.history()).index, before + 1);
+				await browser.back();
+				await browser.wait(`${HERE} === ${JSON.stringify(start)}`);
+				// With the coding app picked, the pick stays: no mark, and the row opens the place in the coding app.
+				const picked = start.replace("?app=", "?pick=");
+				await w.page.open(picked);
+				await openRail();
+				await browser.wait(
+					`document.querySelector("[data-coding-row='${today}']")?.getAttribute("href")?.endsWith("?pick=${CodingApp}") === true`,
+				);
+				assert.equal(await browser.evaluate(none(mark(today))), true);
+				await browser.click(`[data-coding-row='${today}'] [data-coding-row-name]`);
+				await browser.wait(`${HERE} === ${JSON.stringify(pathTo([w.pi, today], `?pick=${CodingApp}`))}`);
+				await browser.wait(shows("[data-coding-app]"));
+				assert.equal(await browser.evaluate(none("[data-home-app]")), true);
+				assert.deepEqual(browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
 });
 
 describe("a plugin's section in the rail", { skip: BROWSER_SKIP }, () => {
