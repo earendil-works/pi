@@ -43,6 +43,7 @@ import { FileVaultCustodian, fileVaultKeyPath, provisionFileVaultKey } from "../
 import { messages } from "../messages.ts";
 import { secretsPlugin } from "../plugin.ts";
 import secretsServer from "../server.ts";
+import { VaultMigration } from "../vault-migration.ts";
 
 const testNames = plugin("test");
 
@@ -852,15 +853,22 @@ describe("Secrets operations", () => {
 		assert.ok(probe.issued.every(cleared), "a key copy was retained");
 	});
 
-	it("refuses missing or malformed custody metadata without consulting the key file", async (t) => {
-		const { running, openAt, probe, secrets, thing, vault } = await setup(t);
+	it("refuses missing or malformed vault selection metadata without consulting the key file", async (t) => {
+		const { running, openAt, probe, secrets, values, thing, vault } = await setup(t);
 		const token = await secrets.put({ thing, value: FIRST }, context);
-		for (const [active, code] of [
-			[null, "key-missing"],
-			[{ vault, fingerprint: "" }, "access-denied"],
-			[{ vault, fingerprint: "x".repeat(64) }, "access-denied"],
+		const { primaryVault } = await values.vaultSelection({}, context);
+		assert.ok(primaryVault);
+		const target = { vault: ids.thing("destination"), fingerprint: null };
+		for (const [selection, code] of [
+			[{ primaryVault: null, activeMigration: null }, "key-missing"],
+			[{ primaryVault: { vault, fingerprint: "" }, activeMigration: null }, "access-denied"],
+			[{ primaryVault: { vault, fingerprint: "x".repeat(64) }, activeMigration: null }, "access-denied"],
+			[{ primaryVault: null, activeMigration: { target } }, "access-denied"],
+			[{ primaryVault, activeMigration: { source: target } }, "access-denied"],
+			[{ primaryVault, activeMigration: { target, source: primaryVault } }, "access-denied"],
+			[{ primaryVault, activeMigration: { target: { vault, fingerprint: null } } }, "access-denied"],
 		] as const) {
-			const copied = await crashCopy(t, running, "p4-secrets-custody-");
+			const copied = await crashCopy(t, running, "p4-secrets-selection-");
 			{
 				using database = new DatabaseSync(copied);
 				const changed = database
@@ -870,7 +878,7 @@ describe("Secrets operations", () => {
 						AND kind = 'p4.secrets.vault-custody' AND retired_at IS NULL
 					)`,
 					)
-					.run(JSON.stringify({ active }));
+					.run(JSON.stringify(selection));
 				assert.equal(changed.changes, 1);
 			}
 			const next = await openAt(copied);
@@ -879,6 +887,11 @@ describe("Secrets operations", () => {
 			await refused(recovered.get({ thing, token }, context), code);
 			await refused(recovered.replace({ thing, token, value: SECOND }, context), code);
 			await refused(recovered.put({ thing, value: SECOND }, context), code);
+			if (code === "access-denied") {
+				const migration = await next.host.get(VaultMigration, {}, context);
+				const { person } = await (await next.host.get(ThingsStore, {}, context)).machineOwner({}, context);
+				await refused(migration.prepare({ person }, context), code);
+			}
 			assert.equal(encryptedValueCount(next), 1);
 			assert.equal(pendingSecretCount(next), 0);
 			await recovered.remove({ thing, token }, context);

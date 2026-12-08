@@ -9,11 +9,11 @@ export const VaultV1 = secretsPlugin.interface("vault", {
 	ticks: {},
 });
 
-/** Pi's file-backed key custodian, maintained as the secrets plugin's one thing. */
+/** File-backed custodians; Pi seeds its built-in key vault. */
 export const FileVaultKind = secretsPlugin.thing("file", {
 	implements: VaultV1,
 	version: 1,
-	seed: { name: "Local key vault", input: {} },
+	seed: { name: "Built-in key vault", input: {} },
 	input: obj({}),
 	ticks: {},
 });

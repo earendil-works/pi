@@ -197,7 +197,7 @@ describe("Super Admin's Open in app", { skip: BROWSER_SKIP }, () => {
 		"offers no Open in app for a thing seen from below its app's root, only where it is linked (desktop)",
 		{ timeout: CASE_MS },
 		async () => {
-			// Mario, 2026-12-04: Pi's Local key vault seen from a Coding workspace offered Open in Coding.
+			// Mario, 2026-12-04: Pi's built-in key vault seen from a Coding workspace offered Open in Coding.
 			await adminPage(
 				"anna",
 				{ viewport: DESKTOP, plugins: ["test/plugins/test-app"] },

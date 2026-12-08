@@ -340,14 +340,14 @@ describe("Super Admin's tree", { skip: BROWSER_SKIP }, () => {
 		);
 	});
 
-	it("lists a kind with no ticks to nobody: Pi's Local key vault, not even to the owner (desktop)", async () => {
+	it("lists a kind with no ticks to nobody: Pi's Built-in key vault, not even to the owner (desktop)", async () => {
 		// Mario: nothing to open or govern, so no row; on main Super Admin marked it "held by Pi".
 		await adminPage("anna", { viewport: DESKTOP }, async (page, world) => {
 			await page.open("/?app=p4.admin.app");
 			await shows(page, `[data-admin-things='${world.pi}'] [data-admin-thing='${world.recipes}']`);
 			assert.equal(
 				await page.browser.evaluate(
-					`[...document.querySelectorAll("[data-admin-thing]")].some((n) => n.textContent === "Local key vault")`,
+					`[...document.querySelectorAll("[data-admin-thing]")].some((n) => n.textContent === "Built-in key vault")`,
 				),
 				false,
 			);
