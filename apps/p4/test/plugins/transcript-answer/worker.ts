@@ -1,5 +1,5 @@
-// The answer writer's worker facet: `TranscriptAnswer`, appending a finished answer, a finished tool call, or a script
-// calling `open` step by step, through the session's open harness as Durable would.
+// The answer writer's worker facet: `TranscriptAnswer`, appending a finished answer, a run's step, a finished tool
+// call, or a script calling `open` step by step, through the session's open harness as Durable would.
 
 import {
 	AssistantEntry,
@@ -47,6 +47,30 @@ export default defineFacet((host) => {
 										usage: NO_USAGE,
 										stopReason: "stop",
 										timestamp: at ?? Date.now(),
+									},
+								],
+							}),
+						ctx,
+					);
+					return null;
+				},
+				step: async ({ text, tool }, ctx) => {
+					await (await open(ctx)).durable.commit(
+						(tx) =>
+							tx.appendEntry(AssistantEntry, MAIN, {
+								model: [
+									{
+										role: "assistant",
+										content: [
+											{ type: "text", text },
+											{ type: "toolCall", id: `step-${Date.now()}`, name: tool, arguments: {} },
+										],
+										api: "faux",
+										provider: "faux",
+										model: "m1",
+										usage: NO_USAGE,
+										stopReason: "toolUse",
+										timestamp: Date.now(),
 									},
 								],
 							}),

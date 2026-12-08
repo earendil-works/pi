@@ -2,9 +2,10 @@
 // above the transcript and composer; a transcript a plugin swaps in through `Components` (`replaces`) is used with
 // nothing reported, and header items of `SessionParts` from two plugins show in plugin order after the gear; marking
 // read: the frame writes the reader's ReadAt with the answer time the transcript reports, the rail's row turning read,
-// a lower one refused by the mark's rise rule taken as done (no error); an answer's Quote goes into the frame's
-// composer for a reader who may write, and a reader who may not gets no Quote and no composer of any kind (a swapped
-// one included).
+// a lower one refused by the mark's rise rule taken as done (no error), the open session's answer read as it lands
+// and a run's step after it (a message with a tool call) never making it unread, a closed one's answer unread; an
+// answer's Quote goes into the frame's composer for a reader who may write, and a reader who may not gets no Quote and
+// no composer of any kind (a swapped one included).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -13,6 +14,7 @@ import {
 	MyMarks,
 	ReadAt,
 	type SessionId,
+	type SessionSummary,
 	SessionWorkspace,
 	until,
 	Workspace,
@@ -20,7 +22,7 @@ import {
 import { setRowFacts, Things } from "@earendil-works/p4/v1/server";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
-import { within } from "../../../test/until.ts";
+import { eventually, within } from "../../../test/until.ts";
 import { frames } from "../../transcript/test/page-tools.ts";
 import { type CodingWorld, codingWorld } from "./world.ts";
 
@@ -196,6 +198,81 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 			await browser.click(`[data-coding-row='${w.deployFix}']`);
 			await browser.wait(`document.body.textContent.includes("A newer answer.")`);
 			await readMarkIs(w, 2_000_000);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(w.page.server.errors, []);
+		} finally {
+			await w.close();
+		}
+	});
+
+	// Mario, 2026-12-09: sessions told to sleep showed unread, the one he had open too: a step's message (its tool call)
+	// moved the answer's time past what the transcript could show and mark read.
+	it("marks the open session's answer read as it lands, a step after it changing nothing; a closed one unread (desktop)", async () => {
+		const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
+		const writer = (session: SessionId) => ({
+			answer: (text: string, at: number) =>
+				w.page.server.host.root(
+					async (ctx) => (await ctx.get(TranscriptAnswer, { session })).answer({ text, at }, ctx),
+					context,
+				),
+			// A run's step: a message saying what it does, with a tool call (the tool still running).
+			step: () =>
+				w.page.server.host.root(
+					async (ctx) =>
+						(await ctx.get(TranscriptAnswer, { session })).step(
+							{ text: "Sleeping for 60 seconds.", tool: "sleep" },
+							ctx,
+						),
+					context,
+				),
+		});
+		/** The World's facts of `session`: its last activity and its answer's time. */
+		const factsOf = async (session: SessionId) => {
+			const [row] = await w.page.server.host.root(
+				async (ctx) => (await ctx.get(Things, {})).factsOf({ rows: [session] }, ctx),
+				context,
+			);
+			return {
+				touchedAt: row?.touchedAt ?? 0,
+				answeredAt: (row?.summary as SessionSummary | null)?.answeredAt ?? 0,
+			};
+		};
+		const markOn = (session: SessionId) =>
+			`document.querySelector("[data-coding-row='${session}'] [data-session-mark]")?.dataset.sessionMark ?? "idle"`;
+		try {
+			const { browser } = w.page;
+			// Anna has read Loose ends before (its mark stored), and has Deploy fix open.
+			await w.page.server.host.root(
+				async (ctx) =>
+					(await ctx.get(MyMarks, {})).set({ workspace: w.loose, row: w.loose, mark: ReadAt.name, value: 1 }, ctx),
+				context,
+				{ principal: { kind: "person", person: w.page.as.person, name: w.page.as.name } },
+			);
+			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
+			await browser.wait(
+				`document.querySelector("[data-coding-session='${w.deployFix}'] [data-composer]") !== null`,
+			);
+			// The open session's answer lands: read as it shows, never unread.
+			await writer(w.deployFix).answer("The answer.", 1_000_000);
+			await readMarkIs(w, 1_000_000);
+			const answered = await eventually(
+				() => factsOf(w.deployFix),
+				(facts) => facts.answeredAt === 1_000_000,
+			);
+			await frames(browser);
+			assert.equal(await browser.evaluate(markOn(w.deployFix)), "idle");
+			// A step after it (a message with a tool call, as a run's next step writes it) moves its activity, not its answer.
+			await writer(w.deployFix).step();
+			const stepped = await eventually(
+				() => factsOf(w.deployFix),
+				(facts) => facts.touchedAt > answered.touchedAt,
+			);
+			assert.equal(stepped.answeredAt, 1_000_000);
+			await frames(browser);
+			assert.equal(await browser.evaluate(markOn(w.deployFix)), "idle");
+			// The closed session's answer: unread.
+			await writer(w.loose).answer("Loose ends, answered.", 2_000_000);
+			await browser.wait(`${markOn(w.loose)} === "unread"`);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);
 		} finally {
