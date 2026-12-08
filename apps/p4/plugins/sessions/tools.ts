@@ -69,7 +69,7 @@ function makeDefaults(here: SessionObjects["here"]) {
 			`\`{ defaults }\`. ${MAKER_NOTE}`,
 		parameters: obj({ workspace: opt(WorkspaceId), name: opt(str({ min: 1, max: 200 })), ...DefaultsFields }),
 		structuredOutputSchema: obj({ defaults: SessionDefaultsId }),
-		execute: async ({ workspace, name = "Defaults", ...given }, _api, context) => {
+		execute: async ({ workspace, name = "Session defaults", ...given }, _api, context) => {
 			const defaults = await chord(async (ctx) => {
 				const nearest = await inEffectAt(here, workspace, SessionDefaultsKind, ctx);
 				const from = withTicks(nearest, "read")?.defaults.value ?? FIRST_DEFAULTS;

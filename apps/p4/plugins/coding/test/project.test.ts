@@ -102,7 +102,7 @@ describe("the project kind", () => {
 		const model = { provider, model: ids.model("faux-1"), thinking: "medium" } as const;
 		const p3 = await make(Project.name, s.n.pi, "p3", { folder: "/home/anna/p3-things", model });
 		const { row, values } = await defaultsOf(p3);
-		assert.deepEqual([row?.kind, row?.name, row?.fixed], ["p4.sessions.defaults", "Defaults", 1]);
+		assert.deepEqual([row?.kind, row?.name, row?.fixed], ["p4.sessions.defaults", "Session defaults", 1]);
 		assert.deepEqual(values, {
 			model,
 			location: { machine: await device(), folder: "/home/anna/p3-things" },

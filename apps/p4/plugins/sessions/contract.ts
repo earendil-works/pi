@@ -270,8 +270,8 @@ export const SessionDefaults = obj({
 export type SessionDefaults = Static<typeof SessionDefaults>;
 
 /**
- * The defaults a Pi's one "Defaults" thing starts with, and what a session starts with where none is found: a new
- * Override here starts from them where none is in effect.
+ * The defaults a Pi's one "Session defaults" thing starts with, and what a session starts with where none is found:
+ * a new Override here starts from them where none is in effect.
  */
 export const FIRST_DEFAULTS: SessionDefaults = { model: null, location: null, shared: true, opensWith: null };
 
@@ -288,8 +288,8 @@ export const DefaultsFields = {
  * there starts with. Read sees them (people and agents); Edit includes Read and changes the fields given (`setFields`,
  * merged in the store's commit: the page's form and the agents' tool alike; no whole-value setter): a person's at
  * Editor, the agents' only at Admin (a setup agent configures them, a session's own agents, Editor of their session,
- * don't: they change what agents do). A Pi has its one "Defaults" thing; more are made in workspaces below (Override
- * here), by the same rungs.
+ * don't: they change what agents do). A Pi has its one "Session defaults" thing; more are made in workspaces below
+ * (Override here), by the same rungs.
  */
 export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
 	version: 1,
@@ -310,7 +310,7 @@ export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
 		},
 	},
 	input: obj({ defaults: SessionDefaults }),
-	seed: { name: "Defaults", input: { defaults: FIRST_DEFAULTS } },
+	seed: { name: "Session defaults", input: { defaults: FIRST_DEFAULTS } },
 });
 
 /** A session defaults thing's id (see `SessionDefaultsKind`). */
