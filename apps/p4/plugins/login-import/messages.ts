@@ -15,7 +15,7 @@ export const messages = loginImportPlugin.messages({
 		nothing: "No logins found.",
 		unreachable: (count: number) => `${count} ${count === 1 ? "machine" : "machines"} could not be reached.`,
 		fromEnv: (variable: string, machine: string) => `${variable} · ${machine}`,
-		fromPi: (machine: string) => `pi 1.0 · ${machine}`,
+		fromPi: (machine: string) => `Pi · ${machine}`,
 		alsoIn: (places: string) => `Also in ${places}`,
 		keyEnding: (last4: string) => `…${last4}`,
 		import: "Import selected",
