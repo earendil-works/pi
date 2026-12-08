@@ -1,4 +1,4 @@
-// Who else is here in a session's header (`session-here.tsx`, D982), on the coding world at the phone's width (400 px)
+// Who else is here in a session's header (`session-here.tsx`), on the coding world at the phone's width (400 px)
 // and a desktop's (1300 px): the owner's page on Deploy fix shows nothing while alone; Leo and Kim, each with a tab of
 // their own (a host linked to the page's server, holding the session's `SessionPresence` as a page does), show as two
 // initials named "Kim and Leo are here"; its press opens the Share sheet with Here now on top (the owner first, "you")

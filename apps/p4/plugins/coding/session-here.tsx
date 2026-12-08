@@ -1,4 +1,4 @@
-// Who else is here (target §20, "The session frame"; D982): in a session's header, right after its title, the other
+// Who else is here (target §20, "The session frame"): in a session's header, right after its title, the other
 // people who have the session open now (`SessionPresence`, which holding it here also counts the reader in), as up to
 // three overlapping initials (`PersonInitial`) and "+N" for the rest, named "Anna and Leo are here" (its label and
 // tooltip); nothing while the reader is the only one here (any number of their own tabs). A press opens the one Share
