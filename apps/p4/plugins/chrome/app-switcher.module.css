@@ -10,15 +10,15 @@
 	min-inline-size: 0;
 }
 
-/* The Pi mark as a link Home: Elanor's icon button (its hover and focus), a phone's touch target 48 px (x-large). */
+/* The Pi mark as a link Home: Elanor's icon button (its hover and focus), on a phone a row's height, 40 px (large). */
 .home {
 	flex: none;
 }
 
 @media (width < 48rem) {
 	.home {
-		inline-size: var(--semantic-dimension-size-x-large);
-		block-size: var(--semantic-dimension-size-x-large);
+		inline-size: var(--semantic-dimension-size-large);
+		block-size: var(--semantic-dimension-size-large);
 	}
 }
 

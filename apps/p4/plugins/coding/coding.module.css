@@ -98,18 +98,19 @@
 .drawer {
 	display: flex;
 	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-medium);
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block: var(--semantic-dimension-space-padding-medium);
 	inline-size: min(20rem, 85vw);
 	block-size: 100dvh;
 	border-radius: 0;
 }
 
-/* The drawer's top row: the chrome's app switcher, a bar's height. */
+/* The drawer's top row: the chrome's app switcher, a row's height. */
 .drawerTop {
 	display: flex;
 	flex: none;
 	align-items: center;
-	min-block-size: var(--semantic-dimension-size-top-navigation);
+	min-block-size: var(--semantic-dimension-size-large);
 	padding-inline: var(--semantic-dimension-space-padding-small);
 }
 
