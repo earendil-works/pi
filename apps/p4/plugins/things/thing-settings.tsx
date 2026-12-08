@@ -15,7 +15,7 @@
 // The face shows at once, whole: hidden while its parts load (the kind's part and status line, each drawn by its own
 // plugin once its hold answers, and Share's list), at most `DRAW_WAIT_MS`, so it never arrives in stages.
 
-import { Button, Stack, Switch, Text } from "@earendil-works/elanor-react";
+import { Button, Switch, Text } from "@earendil-works/elanor-react";
 import {
 	type Context,
 	type ManagedRow,
@@ -27,12 +27,12 @@ import {
 import {
 	ActionRow,
 	AddThing,
+	ConfirmSheet,
 	LockIcon,
 	MoveDialog,
 	RowHeading,
 	RowList,
 	RowNote,
-	SheetFrame,
 	ThingPart,
 	useAction,
 	useHeld,
@@ -48,8 +48,7 @@ import {
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
-import { ActionError } from "./action-error.tsx";
-import { useDialog } from "./dialog.ts";
+import { ErrorLine } from "./error-line.tsx";
 import { ThingKindsView } from "./kinds-view.ts";
 import { OpensWithRow, viewOpensWith } from "./opens-with-choice.tsx";
 import { page } from "./page-messages.ts";
@@ -290,7 +289,7 @@ function FromLine({
 			>
 				{t("hideFrom", place)}
 			</RowNote>
-			<ActionError text={action.error} />
+			<ErrorLine text={action.error} />
 		</>
 	);
 }
@@ -354,7 +353,7 @@ function Manage({ workspace, row }: { readonly workspace: WorkspaceId; readonly 
 					/>
 				)}
 			</RowList>
-			<ActionError text={action.error} />
+			<ErrorLine text={action.error} />
 			{open === "move" ? (
 				<MoveDialog
 					from={workspace}
@@ -396,7 +395,7 @@ function FixedLine({ workspace }: { readonly workspace: WorkspaceId }) {
 	);
 }
 
-/** The Delete confirm, in a sheet; done, the workspace's Settings opens (pushed: Back returns here). */
+/** Delete's question for `name`: done, the place's Settings show (the thing's face is gone). */
 function Confirm({
 	workspace,
 	name,
@@ -410,34 +409,18 @@ function Confirm({
 }) {
 	const { t } = useMessages(page);
 	const host = useViewHost();
-	const { sheet, open } = useDialog(onClose);
-	const action = useAction();
-	if (!open) return null;
 	return (
-		<SheetFrame onClose={sheet.close} title={t("delete")}>
-			<Stack data-things-confirm="delete" gap="medium">
-				<Text>{t("confirmDelete", name)}</Text>
-				<ActionError text={action.error} />
-				<Stack direction="row" gap="small">
-					<Button
-						data-things-confirm-yes=""
-						disabled={action.pending}
-						onClick={() =>
-							action.run(async (ctx) => {
-								await onConfirm(ctx);
-								host.openTarget({ kind: "workspace", workspace }, SETTINGS);
-							})
-						}
-						semantic="negative"
-					>
-						{t("delete")}
-					</Button>
-					<Button hierarchy="secondary" onClick={sheet.close}>
-						{t("cancel")}
-					</Button>
-				</Stack>
-			</Stack>
-		</SheetFrame>
+		<ConfirmSheet
+			act={t("delete")}
+			data={{ "data-things-confirm-delete": "" }}
+			onClose={onClose}
+			onConfirm={async (ctx) => {
+				await onConfirm(ctx);
+				host.openTarget({ kind: "workspace", workspace }, SETTINGS);
+			}}
+			text={t("deleteNote")}
+			title={t("deleteTitle", name)}
+		/>
 	);
 }
 

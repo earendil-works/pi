@@ -1,8 +1,16 @@
-// The answer writer's worker facet: `TranscriptAnswer`, appending a finished answer, or a finished tool call, through
-// the session's open harness as Durable would.
+// The answer writer's worker facet: `TranscriptAnswer`, appending a finished answer, a finished tool call, or a script
+// calling `open` step by step, through the session's open harness as Durable would.
 
-import { AssistantEntry, type Context, defineFacet, ToolResultEntry, until } from "@earendil-works/p4/v1";
-import { ROOT_CONVERSATION_ID, SessionHarness } from "@earendil-works/p4/v1/worker";
+import {
+	AssistantEntry,
+	type Context,
+	defineFacet,
+	INPUT_ENTRY,
+	senderText,
+	ToolResultEntry,
+	until,
+} from "@earendil-works/p4/v1";
+import { LiveDoc, ROOT_CONVERSATION_ID, SessionHarness } from "@earendil-works/p4/v1/worker";
 import { ADMIT, TranscriptAnswer } from "./contract.ts";
 
 /** The main conversation. */
@@ -86,8 +94,107 @@ export default defineFacet((host) => {
 					}, ctx);
 					return null;
 				},
+				shown: async ({ call, thing, workspace, to, step }, ctx) => {
+					const durable = (await open(ctx)).durable;
+					const nested = `${call}/c1`;
+					await durable.commit(async (tx) => {
+						const live = await tx.doc(LiveDoc, MAIN);
+						switch (step) {
+							case "start": {
+								await tx.appendEntry(MAIN, {
+									kind: INPUT_ENTRY,
+									data: { author: to },
+									model: [
+										{
+											role: "user",
+											content: [
+												{ type: "text", text: senderText(to) },
+												{ type: "text", text: "show it" },
+											],
+											timestamp: Date.now(),
+										},
+									],
+								});
+								await tx.appendEntry(AssistantEntry, MAIN, {
+									model: [
+										{
+											role: "assistant",
+											content: [
+												{ type: "toolCall", id: call, name: "codemode", arguments: { code: "open" } },
+											],
+											api: "faux",
+											provider: "faux",
+											model: "m1",
+											usage: NO_USAGE,
+											stopReason: "toolUse",
+											timestamp: Date.now(),
+										},
+									],
+								});
+								live.run = { taskId: 1 as never, inputs: [], turns: 1 };
+								live.tools = [{ callId: call, name: "codemode", status: "running", taskId: 2 as never }];
+								live.nestedTools = [
+									{
+										callId: nested,
+										name: OPEN,
+										status: "running",
+										parentCallId: call,
+										parentTaskId: 2 as never,
+										taskId: 3 as never,
+										arguments: { thing },
+									},
+								];
+								return;
+							}
+							case "end": {
+								const slot = live.nestedTools![0]!;
+								slot.status = "done";
+								slot.details = {
+									thing,
+									workspace,
+									to: { person: to.kind === "person" ? to.person : "", name: to.name },
+								};
+								slot.summary = { isError: false, durationMs: 3 };
+								return;
+							}
+							case "settle": {
+								await tx.appendEntry(ToolResultEntry, MAIN, {
+									model: [
+										{
+											role: "toolResult",
+											toolCallId: call,
+											toolName: "codemode",
+											content: [{ type: "text", text: "ok" }],
+											details: {
+												calls: [
+													{
+														id: 1,
+														name: OPEN,
+														args: JSON.stringify({ thing }),
+														status: "ok",
+														durationMs: 3,
+													},
+												],
+											},
+											isError: false,
+											timestamp: Date.now(),
+										},
+									],
+									data: { diagnostics: [] },
+								});
+								delete live.run;
+								delete live.tools;
+								delete live.nestedTools;
+							}
+						}
+					}, ctx);
+					return null;
+				},
 			};
 		},
 		ADMIT,
 	);
 });
+
+/** The agents' `open` tool's name (the things plugin's `OPEN_TOOL`). */
+const OPEN = "p4__things__workspace__open";

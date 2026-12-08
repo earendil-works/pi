@@ -26,6 +26,7 @@ export const messages = sessionsPlugin.messages({
 		noRecent: "Only a person has recent folders.",
 		// The first-login ask (`first-login.tsx`).
 		noModelYet: "No model yet: sign in to a model provider to start a session.",
+		noModelMember: "No model provider yet: the owner of this Pi signs in to one.",
 		signIn: "Sign in",
 		save: "Save",
 		noModel: "No model",
@@ -45,10 +46,10 @@ export const messages = sessionsPlugin.messages({
 		back: "Back",
 		// Where a session runs (`session-location.tsx`).
 		whereItRuns: "Where it runs",
-		fromNextTurn: "from the next turn",
+		fromNextRun: "from the next run",
 		// The agents' move's card (`web.tsx`).
 		cardMoving: "Moving to",
-		cardMoved: "From the next turn in",
+		cardMoved: "From the next run in",
 		cardMovedTimes: (count: number) => `Moved ${count} times`,
 		modelAndWhere: (model: string, where: string) => `${model} · ${where}`,
 		shared: "Shared with people here",

@@ -1,4 +1,4 @@
-// The texts of the things plugin's page components (Settings, What is here, Share, Add, Invite, Move): the
+// The texts of the things plugin's page components (Settings, Share, Add, Invite, Move): the
 // plugin's own catalog, apart from the base's `messages.ts` (which `/v1` re-exports), so a live apply of the things
 // plugin changes them with the components.
 
@@ -17,7 +17,6 @@ export const page = thingsPlugin.messages(
 	{
 		en: {
 			general: "General",
-			whatIsHere: "What is here",
 			name: "Name",
 			rename: "Rename",
 			opensWith: "Opens with",
@@ -48,7 +47,6 @@ export const page = thingsPlugin.messages(
 			noneFoundHere: "Nothing matches.",
 			topFixed: "The top of this Pi: it can't be moved or archived.",
 			hidden: "Hidden",
-			shownHere: "Shown here",
 			// A fixed thing's lock (target §8, "Things a workspace is made with"), and its Settings' line when its
 			// workspace kind words none.
 			fixed: "Part of its workspace",
@@ -63,7 +61,6 @@ export const page = thingsPlugin.messages(
 			// "+ New" (target §18): its button, the add sheet's parts, an override kind's row.
 			newThing: "New",
 			recommendedHere: "Recommended here",
-			moreKinds: "More…",
 			places: "Places",
 			things: "Things",
 			overrideOffer: (title: string) => `${title} · Override here`,
@@ -77,29 +74,13 @@ export const page = thingsPlugin.messages(
 			privateChoiceHint: "Only you and people you add see it.",
 			startWith: "Start with",
 			search: "Search",
-			nothingHere: "Nothing here yet.",
-			// What is here's parts (`what-is-here.tsx`): Here, Applies here (override kinds), "<Kind> here" (one per
-			// place), From above; a thing's disclosure and its Remove; Override here, Use the one above again and its
-			// confirm naming what applies after.
-			hereTitle: "Here",
-			appliesHereTitle: "Applies here",
+			// A place's things from above and an override's words.
 			fromAboveTitle: "From above",
-			thingSettings: (name: string) => `Settings of ${name}`,
 			removeThing: "Remove",
-			confirmRemove: (name: string) => `Remove ${name}? This deletes it.`,
 			noneApplies: "None applies here.",
-			noneAppliesHidden: "None applies here (things from above are hidden here).",
 			overrideHere: "Override here",
 			makeOneHere: "Make one here",
-			useAboveAgain: "Use the one above again",
-			confirmUseAbove: (kind: string, place: string) =>
-				`Remove the ${kind} here? This place uses those of ${place} again.`,
-			confirmUseAboveHidden: (kind: string) =>
-				`Remove the ${kind} here? None applies here then (things from above are hidden here).`,
-			confirmUseAboveNone: (kind: string) => `Remove the ${kind} here? None applies then.`,
-			kindHere: (kind: string) => `${kind} here`,
 			addOneHere: "Add one here",
-			noneHere: "None here.",
 			nothingToAdd: "Nothing to add here.",
 			remove: "Remove from here",
 			removeFromThing: "Remove from this thing",
@@ -113,7 +94,6 @@ export const page = thingsPlugin.messages(
 			roleEditor: "Editor",
 			roleAdmin: "Admin",
 			and: " and ",
-			failed: (why: string) => `That didn't work: ${why}`,
 			party: "Who",
 			inviteTitle: (name: string) => `Invite to ${name}`,
 			inviteNoteLabel: "Note",
@@ -132,21 +112,19 @@ export const page = thingsPlugin.messages(
 			// Share (target §11, §18): its people, role menus, Why?, Add people, the links, Private.
 			share: "Share",
 			shareOf: (name: string) => `Share ${name}`,
-			colName: "Name",
-			colRole: "Role",
-			colFrom: "Set",
 			addPeople: "Add people",
 			addPeoplePeople: "People and groups",
 			addPeopleAgents: "Agents",
-			addPeopleFind: "Find",
+			addPeopleFind: "Find people and groups",
+			addAgentsFind: "Find agents",
+			addPeopleAmong: "Who",
 			addPeopleRole: "Their role",
-			addPeopleChosen: (name: string) => `Adding ${name}`,
+			addPeopleMissing: "Pick someone first.",
 			addPeopleGo: "Add",
 			addAgentPrivate: (name: string) =>
 				`${name} becomes Private: people who reach it from above, but Admins, no longer see it.`,
 			inviteLinkOpen: "Invite link",
 			roleOf: (name: string) => `Role of ${name}`,
-			moreRoles: "More roles",
 			useInherited: (role: string, from: string) => `Use inherited (${role} ${from})`,
 			why: "Why?",
 			whyLine: (role: string, where: string, by: string) => `${role}, set ${where} by ${by}`,
@@ -205,6 +183,9 @@ export const page = thingsPlugin.messages(
 			kindLivesIn: (kind: string, place: string) => `${kind} · lives in ${place}`,
 			livesIn: (place: string) => `lives in ${place}`,
 			deleteTitle: (name: string) => `Delete “${name}”?`,
+			deleteOpen: "Delete…",
+			deletePlaceText:
+				"It goes with everything in it: the places and sessions below, and every thing living there, including ones you can't see. This can't be undone.",
 			deleteNote: "Delete removes it for everyone, everywhere.",
 			hideNote: (place: string) => `Hide here hides it at this place and below; it stays in ${place}.`,
 			hiddenHereLine: (place: string) => `Things from above hidden in ${place} and below`,
@@ -298,8 +279,6 @@ export const page = thingsPlugin.messages(
 			hideFrom: (place: string) => `From ${place} · Hide here`,
 			manage: "Manage",
 			moveOpen: "Move…",
-			partyWhy: "Why this role",
-			roleFrom: (role: string, place: string) => `${role} · from ${place}`,
 			move: "Move",
 			// The person and group pages (target §10) and `/me`'s details.
 			personView: "Person",
@@ -314,7 +293,8 @@ export const page = thingsPlugin.messages(
 			membersHidden: "You can't see who is in this group.",
 			addMember: "Add member",
 			removeMember: "Remove",
-			account: "Sign-ins and account",
+			account: "Account",
+			yourSignIns: "Your sign-ins",
 			managedByNamed: (name: string) => `Managed by ${name}`,
 			managedElsewhere: "Managed by a workspace elsewhere",
 			managedByOwners: "Managed by the owners",
@@ -324,8 +304,7 @@ export const page = thingsPlugin.messages(
 			fromSource: (name: string) => `From ${name}`,
 			moveTitle: (name: string) => `Move ${name}`,
 			moveTo: "Where it goes",
-			moveHere: "Move here",
-			moveInto: (name: string) => `Into ${name}`,
+			moveHere: (name: string) => `Move to ${name}`,
 			moveUp: "Up",
 			moveConfirm: "Move",
 			moveNothingLost: "What comes here from above and who is here stay as they are.",
@@ -343,6 +322,14 @@ export const page = thingsPlugin.messages(
 			moveArchivedLeftOut: "Archived sessions below aren't counted.",
 			movedTo: (name: string, to: string) => `${name} moved to ${to}`,
 			moveUndo: "Undo",
+			// The agents' `open` tool's card (`open-card.tsx`).
+			cardShowed: "Showed a thing",
+			cardShowing: "Showing a thing",
+			cardShowedThings: (count: number) => (count === 1 ? "Showed a thing" : `Showed ${count} things`),
+			cardShownTo: (name: string) => `shown to ${name}`,
+			cardShown: "shown",
+			cardShowedSomething: "Showed something",
+			cardOpen: "Open",
 			// The agents' `rename` tool's card (`rename-card.ts`).
 			cardRenamed: "Renamed to",
 			cardRenaming: "Renaming to",

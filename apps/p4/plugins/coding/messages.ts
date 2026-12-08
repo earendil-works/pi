@@ -1,6 +1,6 @@
 // The coding plugin's texts people see (decision 65): the project kind's titles, the app's screens (start, project,
-// session frame, rail, its menu and dialogs, the settings sheet) and the refusals a person can cause. Imported by the
-// kinds, the server and the page.
+// session frame and its area, rail, its menu and dialogs) and the refusals a person can cause. Imported by the kinds,
+// the server and the page.
 
 import { codingPlugin } from "./plugin.ts";
 
@@ -32,10 +32,8 @@ export const messages = codingPlugin.messages({
 		make: "Make",
 		rail: "Projects and sessions",
 		openRail: "Projects and sessions",
-		folderLine: (folder: string) => `Folder: ${folder}`,
 		settings: "Settings",
 		settingsOf: (name: string) => `Settings of ${name}`,
-		allSettings: "All settings",
 		// The rail's top row.
 		new: "New",
 		railMenu: "More for the rail",
@@ -67,47 +65,39 @@ export const messages = codingPlugin.messages({
 		share: "Share…",
 		move: "Move…",
 		archive: "Archive",
-		remove: "Remove…",
-		save: "Save",
+		remove: "Delete…",
 		cancel: "Cancel",
-		removeWorkspace: (name: string) =>
-			`Remove “${name}”? It goes with everything in it: the places and sessions below, and every thing living there, including ones you can't see. This can't be undone.`,
-		removeThing: (name: string) => `Remove “${name}”? It is deleted. This can't be undone.`,
+		removeTitle: (name: string) => `Delete “${name}”?`,
+		removeWorkspace:
+			"It goes with everything in it: the places and sessions below, and every thing living there, including ones you can't see. This can't be undone.",
+		removeThing: "It goes for everyone, everywhere it shows. This can't be undone.",
 		notAllowed: "You can't do that here any more.",
-		// The settings sheet.
+		// The dialogs and the rail's folds.
 		close: "Close",
 		back: "Back to all settings",
-		sheetTitle: (name: string) => `${name} · Settings`,
-		thisPlace: "This place",
 		you: "You",
 		yourName: "Your name",
-		otherHere: "Other things here",
-		nothingOther: "Nothing else lives here.",
 		fromAbove: "From above",
-		nothingAbove: "Nothing comes down from above.",
 		showsThings: "Show things from above",
 		people: "People",
-		summaryNone: "None",
-		summaryHere: "Here",
-		summaryLoading: "…",
-		hereOwn: "Here",
-		readOnlyAbove: "Read only here",
-		changeHere: "Change here",
 		makeOneHere: "Make one here",
 		useAbove: "Use the one above again",
-		noneApplies: "None applies here.",
-		noneHidden: "None applies here (things from above are hidden here).",
 		hiddenHere: "Hidden here",
-		addOneHere: "Add one here",
 		add: "Add",
-		removeHere: "Remove",
-		useAboveConfirm: "Remove the one here? This place then uses the one from above:",
-		useAboveNone: "Remove the one here? None applies here then.",
-		useAboveHidden: "Remove the one here? None applies here then (things from above are hidden here).",
-		removeConfirm: "Remove it? It is deleted.",
-		disclose: (name: string) => `Settings of ${name}`,
-		modelAndFolder: "Model and folder",
-		closeSide: "Close the side pane",
-		resizeSide: "Resize the side pane",
+		removeHere: "Delete",
+		// A session's area: the transcript's name among its views, a view while its name loads, the phone's strip.
+		chat: "Chat",
+		loading: "Loading…",
+		views: "Views",
+		closeView: (view: string) => `Close ${view}`,
+		unseen: "New",
+		// Things · N in a session's header (`session-things.tsx`).
+		sessionThings: (count: number) => `Things · ${count}`,
+		sessionThingsTitle: "This session's things",
+		// Who else is here, in a session's header (`session-here.tsx`).
+		hereNamed: (names: string, count: number) => (count === 1 ? `${names} is here` : `${names} are here`),
+		hereShare: "Share",
+		hereNow: "Here now",
+		hereYou: "you",
 	},
 });

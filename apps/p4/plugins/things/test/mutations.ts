@@ -792,7 +792,6 @@ const MOVED_IN: readonly Mutation[] = [
 const FORM = {
 	settings: `${T}/test/settings-view.test.ts`,
 	share: `${T}/test/share-back.test.ts`,
-	what: `${T}/test/what-is-here.test.ts`,
 };
 
 /** The components' phone or desktop form, taken from the viewport (ERNDL-1311's polish), each rule undone. */
@@ -812,14 +811,6 @@ const BY_VIEWPORT: readonly Mutation[] = [
 		replace: "const narrow = false;",
 		tests: [FORM.share],
 		fails: '[data-sheet-frame=\\"drawer\\"]',
-	},
-	{
-		rule: "ERNDL-1311 polish: What is here's rows take the phone's look on a phone",
-		file: `${T}/what-is-here.tsx`,
-		find: "const narrow = useNarrowViewport();",
-		replace: "const narrow = false;",
-		tests: [FORM.what],
-		fails: '[data-things-row=\\"a\\"][data-narrow]',
 	},
 ];
 
@@ -908,13 +899,6 @@ const PEOPLE_PAGES: readonly Mutation[] = [
 		find: "<PartyPicker\n\t\t\t\t\tdisabled={action.pending}",
 		replace: "<PartyPicker\n\t\t\t\t\tdisabled={false}",
 		tests: [`${T}/test/group-view.test.ts`],
-	},
-	{
-		rule: "ERNDL-1273 r1: a rename's answer keeps text typed after Save (in a browser)",
-		file: `${T}/rename-field.tsx`,
-		find: "setDraft((current) => (current === saved ? undefined : current));",
-		replace: "setDraft(undefined);",
-		tests: [`${T}/test/rename-field.test.ts`],
 	},
 	{
 		rule: "ERNDL-1273 r1: a group page reads the plugins' titles once, not per member (in a browser)",
@@ -1474,20 +1458,6 @@ const MAKING_4A: readonly Mutation[] = [
 		fails: "?pick=",
 	},
 	{
-		rule: "4a What is here: From above leaves override and one-per-place kinds to their parts",
-		file: `${T}/what-is-here.tsx`,
-		find: 'const additive = rows.filter((row) => shapeOf(kinds, row.kind) === "additive");',
-		replace: "const additive = rows;",
-		tests: [`${T}/test/what-is-here.test.ts`],
-	},
-	{
-		rule: "4a What is here: a thing's part is held only while its disclosure is open",
-		file: `${T}/what-is-here.tsx`,
-		find: "const [shown, setShown] = useState(false);",
-		replace: "const [shown, setShown] = useState(true);",
-		tests: [`${T}/test/what-is-here.test.ts`],
-	},
-	{
 		rule: "4a Opens with: read-only without Rename",
 		file: `${T}/settings-view.tsx`,
 		find: "onChoose={rename === undefined ? undefined : (next) => action.run((ctx) => opened(rename, next, ctx))}",
@@ -1527,20 +1497,6 @@ const MAKING_4A: readonly Mutation[] = [
 		file: `${T}/add-thing.tsx`,
 		find: "? { label: group.title, go: () => setChosen(undefined) }",
 		replace: "? { label: group.title, go: () => (setChosen(undefined), setGroup(undefined)) }",
-		tests: [`${T}/test/add-thing.test.ts`],
-	},
-	{
-		rule: "ERNDL-1592 the + icon opens the add sheet at once",
-		file: `${T}/new-button.tsx`,
-		find: 'const sheetAtOnce = look === "icon" || narrow;',
-		replace: "const sheetAtOnce = narrow;",
-		tests: ["plugins/coding/test/rail-view.test.ts"],
-	},
-	{
-		rule: "4a NewButton: a phone gets the sheet at once",
-		file: `${T}/new-button.tsx`,
-		find: 'const sheetAtOnce = look === "icon" || narrow;',
-		replace: 'const sheetAtOnce = look === "icon";',
 		tests: [`${T}/test/add-thing.test.ts`],
 	},
 	{
@@ -1593,14 +1549,6 @@ const MAKING_4A: readonly Mutation[] = [
 		tests: [`${T}/test/make-sheet.test.ts`],
 	},
 	{
-		rule: "4a NewButton's makes gates only the button, never an open sheet",
-		file: `${T}/new-button.tsx`,
-		find: "\tconst [adding, setAdding] = useState<Adding | undefined>(undefined);\n",
-		replace:
-			"\tconst [adding, setAdding] = useState<Adding | undefined>(undefined);\n\tif (makes === undefined || makes.length === 0) return null;\n",
-		tests: [`${T}/test/make-sheet.test.ts`],
-	},
-	{
 		rule: "one make at a time from a sheet",
 		file: `${T}/add-thing.tsx`,
 		find: 'const blocked = make === undefined || name.trim() === "" || action.pending || madeAlready;',
@@ -1629,28 +1577,6 @@ const MAKING_4A: readonly Mutation[] = [
 		tests: [`${T}/test/add-thing.test.ts`],
 	},
 	{
-		rule: "4a Use the one above again removes the one confirmed",
-		file: `${T}/what-is-here.tsx`,
-		find: "onConfirm={(ctx) => place.remove(using, ctx)}",
-		replace: "onConfirm={(ctx) => place.remove(state.mine ?? using, ctx)}",
-		tests: [`${T}/test/what-is-here.test.ts`],
-	},
-	{
-		rule: "Here's Move moves a thing living here through MoveDialog",
-		file: `${T}/what-is-here.tsx`,
-		find: 'data-things-move-open={row.thing}\n\t\t\t\t\t\thierarchy="secondary"\n\t\t\t\t\t\tonClick={() => setMoving(true)}',
-		replace:
-			'data-things-move-open={row.thing}\n\t\t\t\t\t\thierarchy="secondary"\n\t\t\t\t\t\tonClick={() => setMoving(false)}',
-		tests: [`${T}/test/what-is-here-move.test.ts`],
-	},
-	{
-		rule: "4a What is here waits for the kinds before splitting its listing",
-		file: `${T}/what-is-here.tsx`,
-		find: 'return rows === undefined ? LOADING : { kind: "ready", rows };',
-		replace: 'return rows === undefined ? listed : { kind: "ready", rows };',
-		tests: [`${T}/test/what-is-here.test.ts`],
-	},
-	{
 		rule: "4a overrideStateOf: a row the reader only manages is never the one in effect (it prefills nothing)",
 		file: `${T}/override-state.ts`,
 		find: "const applies = (row: ThingListRow) => row.letIn && !row.hidden;",
@@ -1662,7 +1588,7 @@ const MAKING_4A: readonly Mutation[] = [
 		file: `${T}/add-thing.tsx`,
 		find: ": recommended.filter((name) => name === kind.name || kinds[name]?.implements === kind.name);",
 		replace: ": recommended;",
-		tests: [`${T}/test/what-is-here.test.ts`],
+		tests: [`${T}/test/add-thing.test.ts`],
 	},
 	{
 		rule: "4a As above names the app pickApp draws with the own Opens with cleared",
@@ -2492,6 +2418,74 @@ const AGENT_MAKE: readonly Mutation[] = [
 ];
 
 /** ERNDL-1547: the things plugin's extension for the agents (`agent-tools.ts`). */
+/** The agents' `open` (ERNDL-1314): its read check, its asker, and who gets its auto-open. */
+const OPEN: readonly Mutation[] = [
+	{
+		rule: "ERNDL-1314: open refuses a thing the agents can't reach (nothing named)",
+		file: `${T}/open-tool.ts`,
+		find: "\tif (at !== undefined) return at;\n",
+		replace: "\treturn at ?? session;\n",
+		tests: [`${T}/test/open-tool.test.ts`],
+		fails: "is no thing you can reach",
+	},
+	{
+		rule: "ERNDL-1314: open finds a thing at its own place where the agents have a role",
+		file: `${T}/open-tool.ts`,
+		find: "const at = place === undefined ? undefined : await letInFrom(place.workspace.value, thing, ctx);",
+		replace: "const at = undefined;",
+		tests: [`${T}/test/open-tool.test.ts`],
+	},
+	{
+		rule: "ERNDL-1314: open shows only to a person who started the turn",
+		file: `${T}/open-tool.ts`,
+		find: 'if (author?.kind !== "person")',
+		replace: "if (author === undefined)",
+		tests: [`${T}/test/open-tool.test.ts`],
+	},
+	{
+		rule: "ERNDL-1314: the auto-open is the asker's alone",
+		file: `${T}/open-shown.ts`,
+		find: "|| reader !== asker) return;",
+		replace: ") return;",
+		tests: [`${T}/test/open-shown.test.ts`],
+	},
+	{
+		rule: "ERNDL-1314: the auto-open never takes the focus",
+		file: `${T}/open-shown.ts`,
+		find: "side.open(thing, { focus: false });",
+		replace: "side.open(thing);",
+		tests: [`${T}/test/open-shown.test.ts`],
+	},
+	{
+		rule: "ERNDL-1314: a call over when the transcript came is never told (a reload opens nothing)",
+		file: "plugins/transcript/arrivals.ts",
+		find: "if (slot.summary !== undefined || !this.#wanted(slot.name)) return;",
+		replace: "if (!this.#wanted(slot.name)) return;",
+		tests: ["plugins/transcript/test/arrivals.test.ts"],
+	},
+	{
+		rule: "ERNDL-1314: a call that failed is never told",
+		file: "plugins/transcript/arrivals.ts",
+		find: "if (!slot.summary.isError) this.#end(",
+		replace: "this.#end(",
+		tests: ["plugins/transcript/test/arrivals.test.ts"],
+	},
+	{
+		rule: "ERNDL-1314: a standalone tool's script call is a row of its own after the script",
+		file: "plugins/transcript/rows.ts",
+		find: "\t\tconst shown = this.#shownCalls(call);\n\t\tif (shown.length === 0) return;",
+		replace: "\t\tconst shown: readonly string[] = [];\n\t\tif (shown.length === 0) return;",
+		tests: ["plugins/transcript/test/rows.test.ts"],
+	},
+	{
+		rule: "ERNDL-1314: a steer within a turn doesn't take its author",
+		file: "plugins/transcript/rows.ts",
+		find: "\t\tif (!this.#atEdge) return;\n",
+		replace: "",
+		tests: ["plugins/transcript/test/rows.test.ts"],
+	},
+];
+
 /** The agents' `rename`: the Rename tick, a thing living at the place, the stand-in naming yielding. */
 const RENAME: readonly Mutation[] = [
 	{
@@ -5141,13 +5135,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/tree.test.ts`, `${T}/test/archive.test.ts`],
 	},
 	{
-		rule: "ERNDL-1249: a fixed thing's row shows a lock in What is here (in a browser)",
-		file: `${T}/thing-row.tsx`,
-		find: "{row.fixed ? (",
-		replace: "{false ? (",
-		tests: [`${T}/test/settings-view.test.ts`],
-	},
-	{
 		rule: "ERNDL-1249: a fixed thing's Settings line is worded by its workspace kind (in a browser)",
 		file: `${T}/settings-view.tsx`,
 		find: "const line = pages.get(info.kind)?.value.fixedLine;",
@@ -5305,9 +5292,17 @@ const MUTATIONS: readonly Mutation[] = [
 	...GET_THING,
 	...AGENT_MAKE,
 	...AGENT_TOOLS,
+	...OPEN,
 	...RENAME,
 	...REMOVE,
 	...PEOPLE,
+	{
+		rule: "the where line shown last stays on a cold worker (kv-audit F3)",
+		file: `${T}/agent-tools.ts`,
+		find: ': shownText(shown, "where"),',
+		replace: ": undefined,",
+		tests: [`${T}/test/agent-tools.test.ts`],
+	},
 	{
 		rule: "ERNDL-1593: a workspace kind's making gets the make's own name",
 		file: `${T}/make.ts`,

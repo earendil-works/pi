@@ -12,6 +12,7 @@ import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import { type FolderPath, type Location, type MachineId, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
+	ErrorLine,
 	LocationPicker,
 	RowHeading,
 	RowList,
@@ -99,11 +100,7 @@ export function BackupSettings({ workspace, thing, ref }: ThingViewProps<typeof 
 				)}
 			</RowList>
 			<RowNote>{t("newPlace")}</RowNote>
-			{action.error === undefined ? null : (
-				<Text className={styles.error} role="alert">
-					{action.error}
-				</Text>
-			)}
+			<ErrorLine text={action.error} />
 			<RowHeading>{t("sessions")}</RowHeading>
 			<RowList>
 				{STATES.map((each) => (

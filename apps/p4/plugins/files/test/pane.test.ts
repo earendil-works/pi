@@ -1,219 +1,69 @@
-// The Files pane in the coding app's session frame (`files-pane.tsx`, `spot.ts`, `start.ts`, `file-link.tsx`): its
-// header toggle opens it at the session's location; a folder opens a step deeper (a push), the path bar a step up; a
-// file shows its text; the piece is `<machine>/<path…>`, so a reload lands on the file and Back returns to the folder;
-// a refused path says so; without a location it starts at This device's home, or says no machine is there; a read tool
-// card's path opens the file beside the conversation; on a phone the same in the side sheet; a file picked or dropped
-// lands in the folder, a name already there (a dangling link too) asked first, and Cancel during the name's check or
-// the upload's address lands nothing. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The Files pane in the coding app's session frame (`files-pane.tsx`, `file-view.tsx`, `spot.ts`, `start.ts`,
+// `file-link.tsx`; the world `files-world.ts`): its header toggle opens it at the session's location; on a desktop a
+// folder expands in place in the tree (no step); a file opens (a push) and shows its text under the tree, the tree's
+// current row; the crumbs go up a step; the piece is `<machine>/<path…>`, so a reload lands on the file and Back
+// returns; a refused path says so; without a location it starts at This device's home, or says no machine is there; a
+// read tool card's path opens the file beside the conversation; on a phone the same in the side sheet. Uploads: a file
+// picked or dropped on the tree's free space lands in its folder, a name already there (a dangling link too) asked
+// first; Cancel during the name's check or the upload's address lands nothing. The tree's More, a drop on a folder's
+// row and Retry are `files-tree.test.ts`'s; "Upload here…" on a phone `files-rows.test.ts`'s. Screenshots go to
+// `SHOTS`. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
-import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { lstat, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import {
-	BACKGROUND_CONTEXT as context,
-	type MachineId,
-	MachineV1,
-	type SessionId,
-	SessionWorkspace,
-	sessionOf,
-	ThisDevice,
-	until,
-	type WorkspaceId,
-} from "@earendil-works/p4/v1";
-import { OneThing } from "@earendil-works/p4/v1/server";
-import {
-	BROWSER_SKIP,
-	DESKTOP,
-	ids,
-	type OpenedPage,
-	openPage,
-	PHONE,
-	TEST_MODEL_PROVIDER,
-	type Viewport,
-} from "@earendil-works/p4/v1/testing";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { BROWSER_SKIP, DESKTOP, PHONE, SHOTS } from "@earendil-works/p4/v1/testing";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
-import { within } from "../../../test/until.ts";
-import { Project } from "../../coding/contract.ts";
-import { address, moved, settledPane, visible } from "../../coding/test/side-world.ts";
-import { starterOpensWith } from "../../coding/test/starter-coding.ts";
-import { AgentStore } from "../../sessions/store.ts";
-import { ThingsStore } from "../../things/contract.server.ts";
-import { NO_PARENT } from "../../things/tables.ts";
-import { BY } from "../../things/test/kind-server.ts";
-import { at, historyMoves, recordHistory } from "../../things/test/test-app-page.ts";
-import { FILES_PANE } from "../contract.web.ts";
-
-/** Writes a finished tool call into a session's conversation. */
-const ANSWER = "test/plugins/transcript-answer";
-
-/** A page on a session whose location is a folder of the case's own, `dir`, holding `a.txt` and `src/app.ts`. */
-type FilesWorld = {
-	readonly page: OpenedPage;
-	readonly path: readonly WorkspaceId[];
-	readonly session: SessionId;
-	readonly device: MachineId;
-	readonly dir: string;
-	close(): Promise<void>;
-};
-
-/**
- * How a case's session starts: at the case's folder (`at`), or with no location, read by the owner (`nowhere`) or by
- * Leo, an editor of the project who sees no This device (`hidden`).
- */
-type Start = "at" | "nowhere" | "hidden";
-
-/** The world at `viewport` with its session started as `start`, its page recording history. */
-async function filesWorld(viewport: Viewport, start: Start = "at"): Promise<FilesWorld> {
-	const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-files-pane-")));
-	await writeFile(join(dir, "a.txt"), "first line");
-	await mkdir(join(dir, "src"));
-	await writeFile(join(dir, "src", "app.ts"), "export const app = 1;");
-	// Not made yet: the ids before the rows are made.
-	const made = { path: [] as WorkspaceId[], session: ids.session(""), device: ids.thing("", MachineV1) };
-	const page = await openPage(
-		{
-			plugins: [TEST_MODEL_PROVIDER, ANSWER],
-			viewport,
-			as: (server, ctx) =>
-				server.host.root(async (rctx) => {
-					const store = await rctx.get(ThingsStore, {});
-					const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, ctx)).items[0]!.workspace;
-					const one = await rctx.get(OneThing, { kind: ThisDevice.name });
-					// This device's one thing is a machine.
-					made.device = (await until(
-						one.thing,
-						(thing) => thing !== "",
-						within("This device", rctx),
-					)) as MachineId;
-					await starterOpensWith(store, pi, ctx);
-					const make = (kind: typeof Project.name, workspace: WorkspaceId, name: string, input: object) =>
-						store.makeWorkspace({ kind, workspace, name, input, by: BY }, ctx);
-					const project = await make(Project.name, pi, "webshop", { folder: dir });
-					const location = { machine: made.device, folder: dir };
-					made.session = sessionOf(await make(SessionWorkspace.name, project, "Deploy fix", { location }));
-					made.path = [pi, project, made.session];
-					if (start !== "at") {
-						const agents = await rctx.get(AgentStore, {});
-						const [agent] = (await agents.agents.ofSession.page({ session: made.session }, 1, ctx)).items;
-						await agents.moveLocation({ agentThing: agent!.agentThing, location: null }, ctx);
-					}
-					const owner = (await store.machineOwner({}, ctx)).person;
-					if (start !== "hidden") return { kind: "person", person: owner, name: "Anna" } as const;
-					const { link } = await store.createInvite(
-						{ workspace: project, role: "editor", by: { kind: "person", person: owner } },
-						ctx,
-					);
-					const redeemed = await store.redeemInvite({ link, name: "Leo" }, ctx);
-					if (redeemed.kind !== "made") throw new Error(`an invite redeemed as ${redeemed.kind}`);
-					const party = { kind: "person", person: redeemed.person } as const;
-					await store.setRole({ workspace: pi, thing: made.device, party, role: "none", source: BY, by: BY }, ctx);
-					return { kind: "person", person: redeemed.person, name: "Leo" } as const;
-				}, ctx),
-		},
-		context,
-	);
-	await recordHistory(page);
-	return {
-		page,
-		...made,
-		dir,
-		close: async () => {
-			await page.close(context);
-			await rm(dir, { recursive: true, force: true });
-		},
-	};
-}
-
-/** The pane's piece for `path` on This device. */
-const piece = (w: FilesWorld, path: string) => ["~side", FILES_PANE, w.device, ...path.split("/").filter(Boolean)];
-
-/** Waits until the pane shows `path`. */
-const showing = (w: FilesWorld, path: string) =>
-	w.page.browser.wait(`document.querySelector(${JSON.stringify(`[data-files-path="${path}"]`)}) !== null`);
-
-/** Waits until the pane shows a file's text holding `text`. */
-const text = (w: FilesWorld, words: string) =>
-	w.page.browser.wait(
-		`document.querySelector("[data-files-text]")?.textContent.includes(${JSON.stringify(words)}) === true`,
-	);
-
-/** Picks the files at `paths` in the folder's file picker, as the device's picker would. */
-async function pick(w: FilesWorld, paths: readonly string[]): Promise<void> {
-	const { result } = (await w.page.browser.call("Runtime.evaluate", {
-		expression: `document.querySelector("[data-files-picker]")`,
-	})) as { readonly result: { readonly objectId: string } };
-	await w.page.browser.call("DOM.setFileInputFiles", { files: paths, objectId: result.objectId });
-}
-
-/** Drops a file named `name` holding `text` on the folder. */
-async function drop(w: FilesWorld, name: string, text: string): Promise<void> {
-	await w.page.browser.evaluate(`(() => {
-		const files = new DataTransfer();
-		files.items.add(new File([${JSON.stringify(text)}], ${JSON.stringify(name)}));
-		document.querySelector("[data-files-drop]").dispatchEvent(new DragEvent("drop", { dataTransfer: files, bubbles: true }));
-	})()`);
-}
-
-/**
- * Holds back the `nth` frame the page's links send naming `text` (a call's arguments name the file), until
- * `window.heldCall()` sends it.
- */
-async function holdCall(w: FilesWorld, text: string, nth: number): Promise<void> {
-	await w.page.browser.evaluate(`(() => {
-		const send = WebSocket.prototype.send;
-		let seen = 0;
-		WebSocket.prototype.send = function (data) {
-			const bytes = typeof data === "string" ? new TextEncoder().encode(data) : new Uint8Array(data.buffer ?? data);
-			if (new TextDecoder().decode(bytes).includes(${JSON.stringify(text)}) && ++seen === ${nth}) {
-				window.heldCall = () => send.call(this, data);
-				return;
-			}
-			return send.call(this, data);
-		};
-	})()`);
-}
-
-/** Waits until the folder lists `name`. */
-const lists = (w: FilesWorld, name: string) =>
-	w.page.browser.wait(`document.querySelector(${JSON.stringify(`[data-files-entry="${name}"]`)}) !== null`);
-
-/** Ends a case: nothing failed on the page or the server. */
-function noErrors(w: FilesWorld): void {
-	assert.deepEqual(w.page.browser.errors, []);
-	assert.deepEqual(w.page.server.errors, []);
-}
+import { address, moved, settledArea } from "../../coding/test/area-world.ts";
+import { at, historyMoves } from "../../things/test/test-app-page.ts";
+import { drop, filesWorld, holdCall, lists, noErrors, PANE, pick, piece, showing, text } from "./files-world.ts";
 
 describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
-	it("opens at the session's location, moves down and up, shows a file, and reload and Back land", async () => {
+	it("opens at the session's location, expands a folder in place, shows a file, and reload and Back land", async () => {
 		const w = await filesWorld(DESKTOP);
 		try {
 			const { page } = w;
 			await page.open(address(w.path));
 			let seen = (await historyMoves(page)).length;
-			await page.browser.click(`[data-coding-side-toggle='${FILES_PANE}']`);
-			await at(page, address(w.path, ["~side", FILES_PANE]));
+			await page.browser.click(`[data-coding-side-toggle='${PANE}']`);
+			await at(page, address(w.path, ["~side", PANE]));
 			await showing(w, w.dir);
 			seen = await moved(page, seen, ["pushState"], "the toggle opens the pane");
-			await settledPane(page);
+			await settledArea(page);
 			await page.browser.click(`[data-files-entry="src"]`);
-			await at(page, address(w.path, piece(w, join(w.dir, "src"))));
-			seen = await moved(page, seen, ["pushState"], "a folder is a step");
-			await settledPane(page);
+			await lists(w, "app.ts");
+			seen = await moved(page, seen, [], "a folder expands in place");
+			await page.browser.screenshot(join(SHOTS, "files-pane-tree-desktop.png"));
 			await page.browser.click(`[data-files-entry="app.ts"]`);
 			await at(page, address(w.path, piece(w, join(w.dir, "src", "app.ts"))));
 			await text(w, "export const app = 1;");
-			assert.equal(await visible(page, "[data-files-text]"), true);
+			seen = await moved(page, seen, ["pushState"], "a file is a step");
+			// The card's text fades in once read.
+			await page.browser.wait(
+				`document.querySelector("[data-files-text]")?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) === true`,
+			);
+			assert.ok(
+				await page.browser.evaluate<boolean>(
+					`document.querySelector('[data-files-entry="app.ts"]').getAttribute("aria-current") === "page"`,
+				),
+				"the open file is the tree's current row",
+			);
+			await page.browser.settled("[data-files-file]");
+			await page.browser.screenshot(join(SHOTS, "files-pane-file-desktop.png"));
 			await page.open(address(w.path, piece(w, join(w.dir, "src", "app.ts"))));
 			await text(w, "export const app = 1;");
+			await page.open(address(w.path, piece(w, join(w.dir, "src"))));
+			await showing(w, join(w.dir, "src"));
+			await settledArea(page);
+			await page.browser.click(`[data-files-crumb=${JSON.stringify(w.dir)}]`);
+			await at(page, address(w.path, piece(w, w.dir)));
+			await showing(w, w.dir);
 			await page.browser.back();
 			await at(page, address(w.path, piece(w, join(w.dir, "src"))));
 			await showing(w, join(w.dir, "src"));
-			await settledPane(page);
-			await page.browser.click(`[data-files-step=${JSON.stringify(w.dir)}]`);
-			await at(page, address(w.path, piece(w, w.dir)));
-			await showing(w, w.dir);
 			noErrors(w);
 		} finally {
 			await w.close();
@@ -259,7 +109,7 @@ describe("the Files pane's start without a location", { skip: BROWSER_SKIP }, ()
 	it("is This device's home folder", async () => {
 		const w = await filesWorld(DESKTOP, "nowhere");
 		try {
-			await w.page.open(address(w.path, ["~side", FILES_PANE]));
+			await w.page.open(address(w.path, ["~side", PANE]));
 			// The machine's home as its host gives it: the server's `home` (a folder in the test's own root).
 			await showing(w, await realpath(w.page.server.home));
 			noErrors(w);
@@ -271,7 +121,7 @@ describe("the Files pane's start without a location", { skip: BROWSER_SKIP }, ()
 	it("says so when the reader sees no This device", async () => {
 		const w = await filesWorld(DESKTOP, "hidden");
 		try {
-			await w.page.open(address(w.path, ["~side", FILES_PANE]));
+			await w.page.open(address(w.path, ["~side", PANE]));
 			await w.page.browser.wait(
 				`document.querySelector("[data-files-refused]")?.textContent === "No machine is available to you here."`,
 			);
@@ -387,13 +237,18 @@ describe("the Files pane on a phone", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { page } = w;
 			await page.open(address(w.path));
-			await page.browser.click(`[data-coding-side-toggle='${FILES_PANE}']`);
+			await page.browser.click(`[data-coding-side-toggle='${PANE}']`);
 			await showing(w, w.dir);
-			await settledPane(page);
+			await settledArea(page);
 			await page.browser.click(`[data-files-entry="a.txt"]`);
 			await at(page, address(w.path, piece(w, join(w.dir, "a.txt"))));
 			await text(w, "first line");
-			assert.equal(await visible(page, "[data-files-text]"), true);
+			// The card's text fades in once read.
+			await page.browser.wait(
+				`document.querySelector("[data-files-text]")?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) === true`,
+			);
+			await page.browser.settled("[data-files-file]");
+			await page.browser.screenshot(join(SHOTS, "files-pane-file-phone.png"));
 			noErrors(w);
 		} finally {
 			await w.close();

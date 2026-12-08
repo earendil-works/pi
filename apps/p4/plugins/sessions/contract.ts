@@ -33,6 +33,7 @@ import {
 	obj,
 	oneOf,
 	opt,
+	PersonId,
 	participant,
 	Server,
 	Session,
@@ -556,4 +557,24 @@ export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
 		send: { gives: ["submit"] },
 		stop: { gives: ["abort"] },
 	},
+});
+
+/** A person who has a session open now: their id and name (as signed in). */
+export const PresentPerson = obj({ person: PersonId, name: str() });
+
+/** A person who has a session open now (see `PresentPerson`). */
+export type PresentPerson = Static<typeof PresentPerson>;
+
+/**
+ * Who has session `session` open now (target §9, "Who is here"), on the server: every page showing the session holds it,
+ * and `here` lists the people holding it (one row per person, however many tabs; by name), live. Holding it is being
+ * here: nothing is stored, nothing is sent to say so, and a closed tab, a dropped link or a lost access (a revoked
+ * invite, a removal) takes the person out. Anyone let in on the session's agent thing (`SessionAccess`) holds it.
+ */
+export const SessionPresence = sessionsPlugin.remote("presence", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { here: arr(PresentPerson) },
 });

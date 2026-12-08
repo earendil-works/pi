@@ -45,8 +45,8 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActionError } from "./action-error.tsx";
 import { useDialog } from "./dialog.ts";
+import { ErrorLine } from "./error-line.tsx";
 import styles from "./invite.module.css";
 import { previewLines } from "./invite-preview.ts";
 import { ThingKindsView } from "./kinds-view.ts";
@@ -147,7 +147,7 @@ export function Invite({
 							<RowNote data={{ "data-things-invite-admin-many": "" }}>{t("inviteAdminMany")}</RowNote>
 						) : null}
 						<Preview group={group?.group} role={role} share={share} target={target} workspace={workspace} />
-						<ActionError text={action.error} />
+						<ErrorLine text={action.error} />
 						<Button
 							className={styles.create}
 							data-things-invite-go=""
@@ -417,7 +417,7 @@ function Preview({
 		<>
 			<RowHeading>{t("previewTitle")}</RowHeading>
 			<div className={styles.summary} data-things-invite-preview="">
-				{previewed.kind === "failed" ? <ActionError failure={previewed.error} /> : null}
+				{previewed.kind === "failed" ? <ErrorLine failure={previewed.error} /> : null}
 				{lines !== undefined && lines.length === 0 ? <p>{t("previewNothing")}</p> : null}
 				{lines === undefined
 					? null

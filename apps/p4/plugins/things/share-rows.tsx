@@ -7,8 +7,8 @@
 // and why. For a Share holder, Add people, Make group (a workspace's) and Invite link as action rows, a workspace's
 // Private switch, then the open invite links (`LinkRows`), only when there are some.
 
-import { Input, Stack } from "@earendil-works/elanor-react";
-import { type Party, QUERY_MAX, type Rung, type ShareRow, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
+import { Stack } from "@earendil-works/elanor-react";
+import type { Rung, ShareRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	AddIcon,
@@ -17,14 +17,13 @@ import {
 	GroupIcon,
 	Invite,
 	LinkIcon,
-	PersonIcon,
 	PickRow,
 	RowHeading,
 	RowList,
 	RowNote,
 	RowSheet,
+	SearchField,
 	SheetFrame,
-	SmartToyIcon,
 	useAction,
 	useLocate,
 	useMessages,
@@ -36,19 +35,19 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useMemo, useState } from "react";
-import { ActionError } from "./action-error.tsx";
 import { AddPeople } from "./add-people.tsx";
 import { useDialog } from "./dialog.ts";
+import { ErrorLine } from "./error-line.tsx";
 import { matchesWords } from "./fold.ts";
 import { useFromText } from "./from-label.tsx";
 import { LinkRows } from "./link-rows.tsx";
 import { MakeGroup } from "./make-group.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
-import { usePartyLabel } from "./party-label.ts";
+import { partyIcon, usePartyLabel, usePartyMark } from "./party-label.ts";
 import { PrivateSwitch } from "./private-switch.tsx";
-import { type RoleChoice, roleText } from "./role-menu.tsx";
+
 import { RUNGS } from "./rungs.ts";
-import { labelsOf, targetOf, write } from "./share.ts";
+import { labelsOf, type RoleChoice, roleText, targetOf, write } from "./share.ts";
 import { inheritedChoice, shareOrder } from "./share-order.ts";
 import { type ShareTicks, usePluginRoles, useShareTicks } from "./share-ticks.ts";
 import { WhyLine } from "./share-why.tsx";
@@ -146,7 +145,7 @@ export function ShareRows({
 			{thing === undefined && share !== undefined ? (
 				<PrivateSwitch rows={sorted} share={share} workspace={workspace} />
 			) : null}
-			<ActionError failure={people.kind === "failed" ? people.error : undefined} text={action.error} />
+			<ErrorLine failure={people.kind === "failed" ? people.error : undefined} text={action.error} />
 			{share === undefined ? null : <LinkRows share={share} thing={thing} workspace={workspace} />}
 			{share !== undefined && open === "add" ? (
 				<AddPeople
@@ -227,11 +226,9 @@ function PartyList({
 	const found = rows.filter((row) => matchesWords(label(row.party, row.name), query));
 	return (
 		<Stack gap="small">
-			<Input
-				aria-label={t("searchPeople")}
-				data-things-share-search=""
-				maxLength={QUERY_MAX}
-				onChange={(event) => setQuery(event.currentTarget.value)}
+			<SearchField
+				data={{ "data-things-share-search": "" }}
+				onChange={setQuery}
 				placeholder={t("searchPeople")}
 				value={query}
 			/>
@@ -242,18 +239,6 @@ function PartyList({
 			</RowList>
 		</Stack>
 	);
-}
-
-/** A party's icon: a person's, a group's, an agent's. */
-function partyIcon(party: Party) {
-	switch (party.kind) {
-		case "person":
-			return PersonIcon;
-		case "group":
-			return GroupIcon;
-		case "agent":
-			return SmartToyIcon;
-	}
 }
 
 /** One party's row: its icon, its name, its role and where it is set; pressing it opens its sheet. */
@@ -267,11 +252,12 @@ function PartyRow({
 	readonly onOpen: () => void;
 }) {
 	const label = usePartyLabel();
+	const name = label(row.party, row.name);
 	return (
 		<ValueRow
 			data={{ "data-things-share-row": row.partyKey }}
-			Icon={partyIcon(row.party)}
-			label={label(row.party, row.name)}
+			Icon={usePartyMark(row.party, name)}
+			label={name}
 			onChoose={onOpen}
 			value={<RoleLine roles={roles} row={row} />}
 		/>
@@ -414,7 +400,7 @@ function PartySheet({
 							/>
 						</RowList>
 					)}
-					<ActionError text={action.error} />
+					<ErrorLine text={action.error} />
 				</>
 			)}
 		</RowSheet>

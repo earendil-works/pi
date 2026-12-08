@@ -19,9 +19,9 @@ import {
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { useState } from "react";
-import { ActionError } from "./action-error.tsx";
 import { NameInPlace } from "./add-thing.tsx";
 import { useDialog } from "./dialog.ts";
+import { ErrorLine } from "./error-line.tsx";
 import makeStyles from "./make-step.module.css";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { RUNGS } from "./rungs.ts";
@@ -71,7 +71,7 @@ export function MakeGroup({ workspace, onClose }: { readonly workspace: Workspac
 					/>
 				</RowList>
 				<div className={makeStyles.foot} data-narrow={narrow ? "" : undefined}>
-					<ActionError text={action.error} />
+					<ErrorLine text={action.error} />
 					{trimmed === "" ? (
 						<Text className={makeStyles.missing} data-things-make-missing="">
 							{t("nameMissing")}

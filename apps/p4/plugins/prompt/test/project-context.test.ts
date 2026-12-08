@@ -11,7 +11,8 @@
 // file's name and a file that can't be read left out; an empty AGENTS.override.md silencing its folder; a byte-order
 // mark dropped; a folder reached twice (the working folder in the global folder, or linked to it) read once; a relative
 // working folder; a request stopped while reading gives no section; no file or nothing held, no section; with a
-// nearer one held below Pi's, the nearer one's switches alone.
+// nearer one held below Pi's, the nearer one's switches alone. One section per file (`project_context_<n>`), as many as
+// the most files seen; none held or none found, the first says so in one line (ERNDL-1417).
 
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -121,22 +122,32 @@ const expected = (...files: string[]) => [HEADING, ...files].join("\n\n");
 const sections = (part: HarnessPart): readonly PromptSection[] =>
 	part.prompt === undefined ? [] : Array.isArray(part.prompt) ? part.prompt : [part.prompt as PromptSection];
 
-/** What `part`'s one section renders for a request with `env` under `ctx` (it reads no other field of Durable's input). */
-function rendered(part: HarnessPart, env: ExecutionEnv | undefined, ctx: Context = context) {
+/**
+ * What `part`'s sections render together for a request with `env` under `ctx` (they read no other field of Durable's
+ * input): each `project_context_<n>`, in order, their texts joined as the one section's text was (the heading, then
+ * the files); `undefined` where the first says no file applies.
+ */
+async function rendered(part: HarnessPart, env: ExecutionEnv | undefined, ctx: Context = context) {
 	const all = sections(part);
 	assert.deepEqual(
 		all.map(({ key }) => key),
-		["project_context"],
+		all.map((_, index) => `project_context_${index}`),
 	);
-	return Promise.resolve(all[0]!.render({ env } as never, ctx));
+	const texts = await Promise.all(all.map((section) => section.render({ env } as never, ctx)));
+	if (texts[0] === NONE) return undefined;
+	return texts.filter((text) => text !== "").join("\n\n");
 }
 
+/** What the first section says where no file applies. */
+const NONE = "No AGENTS.md files apply here.";
+
 /**
- * What the section renders for a request with `env`, s1's agent holding a new AGENTS.md files thing there with
- * `switches` (the others on).
+ * What the sections render for a request with `env`, s1's agent holding a new AGENTS.md files thing there with
+ * `switches` (the others on): given twice, as the harness gives the part again once the files outnumber its sections.
  */
 async function renderedIn(env: ExecutionEnv | undefined, switches: Partial<AgentsFilesSwitches> = {}) {
 	const thing = await n.thingIn(s1, "AGENTS.md files", switches);
+	await n.giving({ session: S1, workspace: s1 }, [thing], async (part) => rendered(part, env));
 	return n.giving({ session: S1, workspace: s1 }, [thing], async (part) => rendered(part, env));
 }
 
@@ -399,9 +410,10 @@ describe("the AGENTS.md files kind's harness part", () => {
 		});
 	});
 
-	it("has no section when the session holds no AGENTS.md files thing", async () => {
+	it("says no file applies when the session holds no AGENTS.md files thing: the sections stay", async () => {
 		await n.giving({ session: S1, workspace: s1 }, [] as AgentsFilesId[], async (part) => {
-			assert.deepEqual([part.tools, part.description, sections(part)], [undefined, undefined, []]);
+			assert.deepEqual([part.tools, part.description], [undefined, undefined]);
+			assert.equal(await rendered(part, undefined), undefined, "the first section's one line");
 		});
 	});
 });

@@ -182,6 +182,7 @@ describe("the entry points", () => {
 			"PluginName",
 			"PluginPath",
 			"PluginRow",
+			"PresentPerson",
 			"ProblemRow",
 			"ProjectView",
 			"ProviderRows",
@@ -214,6 +215,7 @@ describe("the entry points", () => {
 			"SessionDefaultsKind",
 			"SessionId",
 			"SessionModels",
+			"SessionPresence",
 			"SessionSummary",
 			"SessionView",
 			"SessionWorkspace",
@@ -495,6 +497,7 @@ describe("the entry points", () => {
 				"Components",
 				"Composer",
 				"ComposerParts",
+				"ConfirmSheet",
 				"ConversationTranscript",
 				"EntryRenderers",
 				"FileLink",
@@ -518,7 +521,6 @@ describe("the entry points", () => {
 				"MoveDialog",
 				"MoveOptions",
 				"MovedNotice",
-				"NewButton",
 				"PageConnection",
 				"PageHolds",
 				"PageHostBinding",
@@ -537,7 +539,6 @@ describe("the entry points", () => {
 				"SessionParts",
 				"SessionSideProvider",
 				"Settings",
-				"SettingsButton",
 				"SettingsSectionView",
 				"SettingsSheet",
 				"Share",
@@ -548,7 +549,6 @@ describe("the entry points", () => {
 				"TopBarSlot",
 				"Transcript",
 				"ViewHostProvider",
-				"WhatIsHere",
 				"WorkspaceSwitcher",
 				"activatePane",
 				"appOfMove",
@@ -574,6 +574,7 @@ describe("the entry points", () => {
 				"mentionType",
 				"messageOf",
 				"moveOption",
+				"movePane",
 				"navigate",
 				"onePerPlaceStateOf",
 				"openPane",
@@ -595,6 +596,7 @@ describe("the entry points", () => {
 				"shareOrder",
 				"sidePart",
 				"signOut",
+				"splitPane",
 				"startPageHistory",
 				"startPaneDrag",
 				"targetPath",
@@ -687,7 +689,9 @@ describe("the entry points", () => {
 			"UploadFileIcon",
 		])
 			assert.ok(names.includes(icon), icon);
-		assert.equal(names.filter(isIcon).length, 67);
+		// The Files pane's Download.
+		assert.ok(names.includes("DownloadIcon"));
+		assert.equal(names.filter(isIcon).length, 72);
 	});
 
 	it("`/v1/testing`: plugin tier, test server, worker scripts, harness, browser driver, people, ids", () => {

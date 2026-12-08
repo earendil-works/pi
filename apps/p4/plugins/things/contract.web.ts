@@ -3,8 +3,7 @@
 // (`view-host.ts`), the hooks a kind's views use (`useThing`, `useWorkspace`; `useAction`, `useErrorText`,
 // `useMessageText`; `useNames`; making a thing, `useMakeIn`; a make form's start from the thing it overrides,
 // `useOverriddenStart`), and the types they take (`ThingViewProps`, `MakeProps`, `MakeState`). The page components'
-// tokens (`Settings`, `AppCannotShow`, `WhatIsHere`, `AddThing`, `Invite`, `Share`, `ManageDialog`, `FromLabel`,
-// `SettingsButton`, `SheetFrame`, `PersonDetails`, `PersonName`, `MoveDialog`, `MovedNotice`), what "+ New" recommends
+// tokens (`Settings`, `AppCannotShow`, `AddThing`, `Invite`, `Share`, `ManageDialog`, `FromLabel`, `SheetFrame`, `ConfirmSheet`, `PersonDetails`, `PersonName`, `MoveDialog`, `MovedNotice`), what "+ New" recommends
 // (`Recommended`, `recommended.ts`), moving a workspace's drop rule, drag helper and options (`move-drop.ts`,
 // `move-drag.ts`, `move-options.ts`), the list hooks (`lists-page.ts`), a kind's parts embedded (`thing-part.ts`), the
 // views' order (`use-view-order.ts`), which app draws and where a move goes (`pickApp`, `appOfMove`, `app-order.ts`)
@@ -17,6 +16,7 @@ import {
 	type Context,
 	type Contract,
 	type KindName,
+	type ManagedRow,
 	type P4Principal,
 	type PersonId,
 	type ThingId,
@@ -45,6 +45,7 @@ export {
 	type RegisteredApps,
 } from "./apps.ts";
 export { useDialog } from "./dialog.ts";
+export { ErrorLine } from "./error-line.tsx";
 export { compareNames, matchesWords } from "./fold.ts";
 export type { MakeProps, MakeState } from "./hooks.ts";
 export { useHostedRoute } from "./hosted-route.ts";
@@ -81,6 +82,7 @@ export {
 export { type MoveDrop, type MoveDropArgs, useMoveDrop } from "./move-drop.ts";
 export { type MoveOffer, type MoveOfferArgs, type MoveOption, MoveOptions, moveOption } from "./move-options.ts";
 export { type Names, useAgentName, useKindIcon, useNames } from "./names.ts";
+export { NotAvailable } from "./not-available.tsx";
 export { type OnePerPlaceState, onePerPlaceStateOf } from "./one-per-place-state.ts";
 export { type OverriddenStart, type ReadOf, useOverriddenStart } from "./overridden-start.ts";
 export { type OverrideState, overrideStateOf } from "./override-state.ts";
@@ -89,6 +91,7 @@ export { type PageContent, PageHostBinding, type PageShown, usePageView } from "
 export { type PathRows, usePathRows } from "./path-rows.ts";
 export { useGroup, useMe, usePerson } from "./people-page.ts";
 export { type PiSetting, PiSettings } from "./pi-settings.ts";
+export { PickerShell } from "./picker-shell.tsx";
 export { Recommended, type RecommendedByPlace, type RecommendedEntry } from "./recommended.ts";
 export {
 	ActionRow,
@@ -101,6 +104,7 @@ export {
 	RowHeading,
 	RowList,
 	RowNote,
+	SearchField,
 	SwitchRow,
 	TextRow,
 	ValueRow,
@@ -139,7 +143,8 @@ export {
 	workspacePage,
 } from "./thing-page.ts";
 export { KindMake, type KindMakeProps, ThingPart, type ThingPartProps } from "./thing-part.ts";
-export { ThingTitle } from "./thing-title.tsx";
+export { ThingTitle, WorkspaceTitle } from "./thing-title.tsx";
+export { type TitleGear, TitleRow } from "./title-row.tsx";
 export { type Shown, useViewChoices, useViewOrder, type ViewChoice, type ViewPick } from "./use-view-order.ts";
 export { useDrawingApp, useOpenWorkspace, useViewHost, type ViewHost, ViewHostProvider } from "./view-host.ts";
 export {
@@ -198,6 +203,11 @@ export type RowSheetProps = {
 	readonly note?: ReactNode;
 	/** Renames the row's thing: the head's name becomes a field in place when the rows call `rename()`. */
 	readonly onRename?: (name: string, ctx: Context) => Promise<unknown>;
+	/**
+	 * `"only"`: the sheet is the rename (a menu's Rename on a desktop): it opens with the name a field in place and
+	 * closes once a name is saved or the edit cancelled.
+	 */
+	readonly rename?: "only";
 	readonly data?: Readonly<Record<`data-${string}`, string>>;
 };
 
@@ -208,6 +218,32 @@ export type RowSheetProps = {
  * Settings faces' rows draw it.
  */
 export const RowSheet = thingsWeb.component<RowSheetProps>("row-sheet");
+
+/** What the one confirm asks: see `ConfirmSheet`. */
+export type ConfirmSheetProps = {
+	readonly title: string;
+	/** What happens, in words (no counts). */
+	readonly text: ReactNode;
+	/** The act's button: "Delete", "Revoke", "Restart". */
+	readonly act: string;
+	/** The act takes something away: the danger colour (the default). */
+	readonly danger?: boolean;
+	/** Runs the act; done, the question closes (and its owner, through `onClose`, whatever it closes with it). */
+	readonly onConfirm: (ctx: Context) => Promise<unknown>;
+	readonly onClose: () => void;
+	/** Rows between the text and the buttons (a `CheckRow`). */
+	readonly children?: ReactNode;
+	/** Test and probe hooks the sheet carries. */
+	readonly data?: Readonly<Record<`data-${string}`, string>>;
+};
+
+/**
+ * The one confirm, a question before an act (target §18): its title, what happens, optional rows, Cancel at the start
+ * and the act at the end (the danger colour when it takes something away), a refusal above them; a small sheet on a
+ * phone, a small modal on a wide viewport, its own history entry (Back closes it). Rendered while it is asked: it opens
+ * as it mounts and calls `onClose` once it ended.
+ */
+export const ConfirmSheet = thingsWeb.component<ConfirmSheetProps>("confirm-sheet");
 
 /** A workspace, or a thing as seen from a workspace: what the generic Settings view shows. */
 export type SettingsTarget =
@@ -228,11 +264,13 @@ export const Settings = thingsWeb.component<{ readonly target: SettingsTarget; r
 export const AppCannotShow = thingsWeb.component<{ readonly target: Target; readonly app: ViewId }>("app-cannot-show");
 
 /**
- * What is at a workspace: Here, Applies here, one "<Kind> here" per one-per-place kind, From above; `kind` narrows them
- * (and their "+ New") to a kind or an interface.
+ * The things living at `workspace` as its Settings face's Here lists them (`rows`, the place's management rows living
+ * there, as the caller chose them): by kind, a kind with one thing its row, one with more a row "<Kind> N" whose sheet
+ * lists them with a search; a row opens its thing through the view host (`useViewHost`), so a host providing its own
+ * opens it where it shows things. Rows only: placed in a `RowList`.
  */
-export const WhatIsHere = thingsWeb.component<{ readonly workspace: WorkspaceId; readonly kind?: ListKind }>(
-	"what-is-here",
+export const HereRows = thingsWeb.component<{ readonly workspace: WorkspaceId; readonly rows: readonly ManagedRow[] }>(
+	"here-rows",
 );
 
 /** What an add made: a thing, or a workspace right below. */
@@ -256,18 +294,6 @@ export const AddThing = thingsWeb.component<{
 	readonly onAdded: (added: Added) => void;
 	readonly onClose: () => void;
 }>("add-thing");
-
-/** "+ New" at `workspace`: a menu of what is recommended there, then More (desktop); the add sheet (phone). */
-export const NewButton = thingsWeb.component<{
-	readonly workspace: WorkspaceId;
-	/** Narrows what it offers to a kind or an interface. */
-	readonly kind?: ListKind;
-	/** `"button"` (labelled "New") or `"icon"` (a "+" for a row: the rail's levels). */
-	readonly look?: "button" | "icon";
-	/** What it made opens (through the view host) while its sheet is open. */
-	readonly opens?: boolean;
-	readonly onAdded?: (added: Added) => void;
-}>("new-button");
 
 /**
  * A make form's Private choice: one switch row (`SwitchRow`, inside the form's `RowList`) with what it means under it
@@ -336,13 +362,12 @@ export const Invite = thingsWeb.component<{
  */
 export const Share = thingsWeb.component<{ readonly workspace: WorkspaceId; readonly thing?: ThingId }>("share");
 
-/** What is here, or Share of the workspace or of `thing` there, in a sheet (a modal on a desktop, a phone's drawer). */
-export const ManageDialog = thingsWeb.component<
-	{ readonly workspace: WorkspaceId; readonly onClose: () => void } & (
-		| { readonly part: "what" }
-		| { readonly part: "share"; readonly thing?: ThingId }
-	)
->("manage-dialog");
+/** Share of the workspace or of `thing` there, in a sheet (a modal on a desktop, a phone's drawer). */
+export const ManageDialog = thingsWeb.component<{
+	readonly workspace: WorkspaceId;
+	readonly thing?: ThingId;
+	readonly onClose: () => void;
+}>("manage-dialog");
 
 /**
  * Where something comes from: "set here" (`from` null), else "from Coding", the workspace above (on the reader's own
@@ -358,9 +383,6 @@ export const PersonDetails = thingsWeb.component<{ readonly person: PersonId }>(
 
 /** A person's name with Rename for themself (`PersonDetails`' name part); nothing for anyone else. */
 export const PersonName = thingsWeb.component<{ readonly person: PersonId }>("person-name");
-
-/** A gear that opens `workspace`'s Settings through the nearest view host. */
-export const SettingsButton = thingsWeb.component<{ readonly workspace: WorkspaceId }>("settings-button");
 
 /** A view's calls: whether any of them runs, and the text of the last failure as the person reads it. */
 export type Action = {

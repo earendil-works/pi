@@ -1,6 +1,7 @@
 /*
- * The files plugin's page parts: the Files pane (its path bar, a folder's entries, a file's text) and the link a tool
- * card shows. Elanor's tokens only; the pane follows its own width (the side pane's body is a query container).
+ * The files plugin's page parts: the Files pane (its head of crumbs and menu, the tree on a desktop and the rows on a
+ * phone, a file's card and text, the upload cards' rows in the tree) and the link a tool card shows. Elanor's tokens
+ * only; the pane follows its own width (the side pane's body is a query container).
  */
 
 .pane {
@@ -10,73 +11,80 @@
 	min-inline-size: 0;
 }
 
-/* The path: its folders as steps, wrapping on a narrow pane. */
-.bar {
+/* The tree's root as crumbs, its menu at the end. */
+.head {
 	display: flex;
-	flex-wrap: wrap;
 	align-items: center;
+	justify-content: space-between;
 	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
 }
 
-.here {
-	font-weight: var(--semantic-font-weight-strong);
-	overflow-wrap: anywhere;
-}
-
-.rows {
+/* The tree takes drops on its free space (its root): it fills what the pane leaves, highlighted while files are over
+ * it. Beside a file it keeps to a part of the pane and scrolls. */
+.tree {
 	display: flex;
 	flex-direction: column;
-	margin: 0;
-	padding: 0;
-	list-style: none;
-}
-
-/* An entry: its icon and name across the pane, at least a phone's touch target high. */
-.row {
-	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-	inline-size: 100%;
+	gap: var(--semantic-dimension-space-gap-x-small);
 	min-block-size: var(--semantic-dimension-size-x-large);
-	padding-inline: var(--semantic-dimension-space-padding-x-small);
-	border: none;
-	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
-	background: none;
-	color: var(--semantic-color-text-primary);
-	font: inherit;
-	text-align: start;
-	cursor: pointer;
-}
-
-.row:hover,
-.row:focus-visible {
-	background: var(--semantic-color-background-secondary);
-}
-
-.name {
-	flex: 1;
 	min-inline-size: 0;
-	overflow-wrap: anywhere;
+	padding-block-end: var(--semantic-dimension-space-padding-large);
+	border-radius: var(--semantic-dimension-radius-small);
 }
 
-.more {
-	align-self: flex-start;
+.short {
+	max-block-size: 40vh;
+	overflow-y: auto;
 }
 
-.fileBar {
+.tree[data-files-drop-over],
+.folderRow[data-files-drop-over] {
+	outline: var(--semantic-dimension-border-width-focus-ring) dashed var(--semantic-color-border-information);
+	outline-offset: calc(var(--semantic-dimension-border-width-focus-ring) * -1);
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+/* A folder's name gives way to its menu, shown while the row is hovered or holds the focus. */
+.treeName {
+	flex: 1;
+}
+
+.folderMenu {
+	flex: none;
+	opacity: 0;
+}
+
+.folderRow:hover .folderMenu,
+.folderRow:focus-within .folderMenu,
+.folderMenu[data-popup-open],
+.head .folderMenu {
+	opacity: 1;
+}
+
+/* An upload's card under its folder: the row is only its place. */
+.uploadRow {
+	cursor: default;
+}
+
+/* A file's card and what is said below it. */
+.file {
 	display: flex;
-	justify-content: flex-end;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	min-inline-size: 0;
 }
 
-/* A file's text as it is: its lines kept, scrolling across when long. */
+.card {
+	max-inline-size: none;
+}
+
+/* A file's text as it is: its lines kept, scrolling across when long, in the code typeface. */
 .text {
 	margin: 0;
-	padding: var(--semantic-dimension-space-padding-small);
-	overflow: auto;
-	border-radius: var(--semantic-dimension-border-radius-small);
-	background: var(--semantic-color-background-secondary);
-	font-family: var(--semantic-font-family-code);
-	font-size: var(--semantic-font-size-small);
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-x-large);
+	overflow-x: auto;
+	font: var(--semantic-typography-code-secondary);
+	color: var(--semantic-color-text-primary);
 	white-space: pre;
 }
 
@@ -84,8 +92,13 @@
 	color: var(--semantic-color-text-secondary);
 }
 
+.note {
+	padding: var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-secondary);
+}
+
 .error {
-	color: var(--semantic-color-text-danger);
+	color: var(--semantic-color-text-negative);
 }
 
 /* A tool card's path. */
@@ -98,25 +111,7 @@
 	overflow-wrap: anywhere;
 }
 
-/* A folder takes drops anywhere on it. */
-.drop {
-	display: flex;
-	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-small);
-	min-inline-size: 0;
-}
-
-/* The device's file picker: opened by the Upload button, never shown itself. */
+/* The device's file picker: opened by "Upload here…", never shown itself. */
 .picker {
 	display: none;
-}
-
-/* An upload: its name and progress, its question or failure, and its buttons, wrapping on a narrow pane. */
-.upload {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-	min-block-size: var(--semantic-dimension-size-x-large);
-	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }

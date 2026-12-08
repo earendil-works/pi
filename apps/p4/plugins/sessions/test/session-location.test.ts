@@ -195,7 +195,7 @@ describe("where a session runs", { skip: BROWSER_SKIP }, () => {
 				);
 				const address = await browser.evaluate<string>("location.pathname + location.search");
 				await browser.click(LINE);
-				const whole = viewport.phone ? "[data-sessions-where-sheet]" : "[data-sessions-where-popup]";
+				const whole = "[data-sessions-where-popup]";
 				assert.equal(await textOf(page, `${whole} [data-sessions-where-folder]`), folder, "the full path");
 				assert.match(await textOf(page, whole), /MachineThis device.*Folder/);
 				await browser.screenshot(join(SHOTS, `where-${look}-4-read-only.png`));

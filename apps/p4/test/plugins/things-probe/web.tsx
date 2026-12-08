@@ -29,19 +29,16 @@ import {
 	FromLabel,
 	HostedView,
 	ManageDialog,
-	NewButton,
 	navigate,
 	PageRoot,
 	PersonDetails,
 	Settings,
-	SettingsButton,
 	Share,
 	type Target,
 	ThingPart,
 	useHost,
 	useRoute,
 	ViewHostProvider,
-	WhatIsHere,
 } from "@earendil-works/p4/v1/web";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -130,8 +127,6 @@ function Probe({
 			return <Settings target={{ kind: "thing", workspace: w, thing: t }} />;
 		case "settings-part-read-only":
 			return <ThingPart part="Settings" readOnly thing={t} workspace={w} />;
-		case "what":
-			return <WhatIsHere kind={of} workspace={w} />;
 		case "share":
 			return <Share workspace={w} />;
 		case "add-and-open":
@@ -190,20 +185,10 @@ function Probe({
 					)}
 				/>
 			);
-		case "new":
-		case "new-icon":
-		case "new-opens":
-			return <New look={probe === "new-icon" ? "icon" : "button"} opens={probe === "new-opens"} w={w} />;
-		case "manage-what":
-			return <Dialog render={(close) => <ManageDialog onClose={close} part="what" workspace={w} />} />;
 		case "two-dialogs":
 			return (
 				<>
-					<Dialog
-						closed
-						name="manage"
-						render={(close) => <ManageDialog onClose={close} part="what" workspace={w} />}
-					/>
+					<Dialog closed name="manage" render={(close) => <ManageDialog onClose={close} workspace={w} />} />
 					<Dialog
 						closed
 						name="add"
@@ -221,17 +206,13 @@ function Probe({
 			// No `t`: the workspace's own Share.
 			return (
 				<Dialog
-					render={(close) => (
-						<ManageDialog onClose={close} part="share" workspace={w} {...(t === "" ? {} : { thing: t })} />
-					)}
+					render={(close) => <ManageDialog onClose={close} workspace={w} {...(t === "" ? {} : { thing: t })} />}
 				/>
 			);
 		case "share-thing":
 			return <Share thing={t} workspace={w} />;
 		case "from":
 			return <FromLabel from={from} />;
-		case "button":
-			return <SettingsButton workspace={w} />;
 		case "person":
 			return <Tab target={{ kind: "person", workspace: w, person: party.p }} />;
 		case "group":
@@ -241,30 +222,6 @@ function Probe({
 		default:
 			return null;
 	}
-}
-
-/** "+ New" at `w` in `look`, what it made shown (`[data-added]`). */
-function New({
-	w,
-	look,
-	opens,
-}: {
-	readonly w: WorkspaceId;
-	readonly look: "button" | "icon";
-	readonly opens: boolean;
-}) {
-	const [added, setAdded] = useState("");
-	return (
-		<>
-			<NewButton
-				look={look}
-				onAdded={(made) => setAdded(made.kind === "thing" ? made.thing : made.workspace)}
-				opens={opens}
-				workspace={w}
-			/>
-			<p data-added="">{added}</p>
-		</>
-	);
 }
 
 /** A person's or group's view hosted as a host's tab: a target opened inside replaces it (`[data-tab]`: its kind). */

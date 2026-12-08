@@ -119,6 +119,15 @@ a.row:hover {
 	block-size: 100%;
 }
 
+/* A person's initial in the icon column (`PersonInitial`): a little wider than an icon, centred on it, so names line
+ * up with the icon rows' names. */
+.icon > [data-person-initial] {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-small);
+	block-size: var(--semantic-dimension-size-small);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
 .row[data-tone] .icon {
 	color: inherit;
 }
@@ -261,4 +270,21 @@ a.row:hover {
 
 .input::placeholder {
 	color: var(--semantic-color-text-secondary);
+}
+
+/* A phone's pick sheet's title: the row's label, at the rows' inset. */
+.pickTitle {
+	margin: 0;
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	font: var(--semantic-typography-heading-app-5);
+}
+
+/* The one search field: full width, with room around it for its focus ring. */
+.search {
+	align-self: stretch;
+	padding: var(--semantic-dimension-border-width-focus-halo);
+}
+
+.search > * {
+	inline-size: 100%;
 }

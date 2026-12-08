@@ -17,7 +17,7 @@ import {
 import { type ComponentType, useContext } from "react";
 import styles from "./coding.module.css";
 import { MainHeader } from "./main-header.tsx";
-import { SettingsRoute } from "./settings-gear.tsx";
+import { SettingsRoute } from "./settings-route.tsx";
 
 /** The header of `target` (see the file's head), with its `gear`. */
 export function FocusHeader({

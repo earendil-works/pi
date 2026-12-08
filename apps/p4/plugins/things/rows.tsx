@@ -7,21 +7,27 @@
 // - `CheckRow`: a label after its icon and a checkbox at the end (a make step's "Start with").
 // - `ValueRow`: a label and its value at the end; with `onChoose`, the whole row its button with a › (it opens a
 //   picker, a sheet); with `control`, a control of the caller's at the end instead (a model picker's trigger).
-// - `PickRow`: a `ValueRow` whose press opens a menu of the values (the chosen one checked); `onPick` applies one.
+// - `PickRow`: a `ValueRow` whose press opens the values (the chosen one checked): a menu on a wide viewport, a small
+//   sheet of choices on a phone (its own history entry); `onPick` applies one.
 // - `InputRow`: a label (a muted line under it with `description`) and a text field at the end, typed in place; Enter
 //   hands its text on (a sign-in's code, an invite's note).
 // - `TextRow`: a text of up to two lines, muted, the whole row opening its editor (›).
 // - `ActionRow`: an action with its icon, in the link colour (`danger`: the danger colour; `plain`: the text's, for a
 //   row that opens a step of its own, Move…), the whole row its button.
 // - `RowNote`: a muted line between rows: a part's description, a fixed thing's 🔒 line, an inherited part's line.
+// - `SearchField`: the one search above a list (the add sheet's, a picker's, a long list's): full width, its
+//   placeholder its name, bounded by the query's wire bound, focused on open where a keyboard is (not on a phone, whose
+//   keyboard would cover the list).
 // - `ChoiceRow` in a `ChoiceList`: a choice among others (the add sheet's kinds, a picker's places, a sheet's entries):
 //   the whole row its control, its name at the start, a muted end (a plugin, "Override here", ✓); `href` makes it a
-//   link (the base's listener follows a plain click on the page, a modified one is the browser's), `current` marks where
-//   the person is, `depth` indents it a step per level (a path), `disabled` holds a button.
+//   link (the base's listener follows a plain click on the page, a modified one is the browser's), `current` marks
+//   where the person is, `depth` indents it a step per level (a path), `disabled` holds a button.
 
-import { Checkbox, Menu, Switch } from "@earendil-works/elanor-react";
+import { Checkbox, Input, Menu, Switch } from "@earendil-works/elanor-react";
+import { QUERY_MAX } from "@earendil-works/p4/v1";
 import { CheckIcon, ChevronRightIcon, useLinkHref, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
-import { type ComponentType, type CSSProperties, type ReactNode, useId } from "react";
+import { type ComponentType, type CSSProperties, type ReactNode, useId, useState } from "react";
+import { SmallSheet } from "./row-sheet.tsx";
 import styles from "./rows.module.css";
 
 /** Test and probe hooks a row carries. */
@@ -227,8 +233,8 @@ export function ValueRow({
 export type PickOption<V extends string> = { readonly value: V; readonly label: string };
 
 /**
- * A label and the chosen value's label; a press opens a menu of `options` (the chosen one checked), a pick applies it
- * at once (`onPick`). Read only without `onPick`.
+ * A label and the chosen value's label; a press opens `options` (the chosen one checked), a pick applies it at once
+ * (`onPick`): a menu on a wide viewport, a small sheet of choices on a phone. Read only without `onPick`.
  */
 export function PickRow<V extends string>({
 	label,
@@ -244,28 +250,43 @@ export function PickRow<V extends string>({
 	readonly data?: Data;
 }) {
 	const narrow = useNarrowViewport();
-	const popup = usePopup();
 	const shown = options.find((option) => option.value === value)?.label ?? "";
 	if (onPick === undefined) return <ValueRow data={data} label={label} value={shown} />;
+	const props = { label, options, value, onPick, shown, data };
+	return narrow ? <PickSheetRow {...props} /> : <PickMenuRow {...props} />;
+}
+
+/** What a `PickRow`'s two forms take: its props and the chosen value's label. */
+type PickProps<V extends string> = {
+	readonly label: ReactNode;
+	readonly options: readonly PickOption<V>[];
+	readonly value: V;
+	readonly onPick: (value: V) => void;
+	readonly shown: string;
+	readonly data: Data | undefined;
+};
+
+/** The row's label and the chosen value's, then ›: the face both forms press. */
+function PickFace({ label, shown }: { readonly label: ReactNode; readonly shown: string }) {
+	return (
+		<>
+			<span className={styles.label}>{label}</span>
+			<span className={styles.end}>
+				<span className={styles.value}>{shown}</span>
+				<ChevronRightIcon />
+			</span>
+		</>
+	);
+}
+
+/** A wide viewport's `PickRow`: Elanor's menu of the values. */
+function PickMenuRow<V extends string>({ label, options, value, onPick, shown, data }: PickProps<V>) {
+	const popup = usePopup();
 	return (
 		<li className={styles.item}>
 			<Menu.Root {...popup}>
-				<Menu.Trigger
-					render={
-						<button
-							className={styles.row}
-							data-iconless=""
-							data-narrow={narrow ? "" : undefined}
-							type="button"
-							{...data}
-						/>
-					}
-				>
-					<span className={styles.label}>{label}</span>
-					<span className={styles.end}>
-						<span className={styles.value}>{shown}</span>
-						<ChevronRightIcon />
-					</span>
+				<Menu.Trigger render={<button className={styles.row} data-iconless="" type="button" {...data} />}>
+					<PickFace label={label} shown={shown} />
 				</Menu.Trigger>
 				<Menu.Portal>
 					<Menu.Positioner align="end" sideOffset={4}>
@@ -284,6 +305,49 @@ export function PickRow<V extends string>({
 					</Menu.Positioner>
 				</Menu.Portal>
 			</Menu.Root>
+		</li>
+	);
+}
+
+/** A phone's `PickRow`: a small sheet titled by the label, one choice per value (✓ on the chosen); a pick closes it. */
+function PickSheetRow<V extends string>({ label, options, value, onPick, shown, data }: PickProps<V>) {
+	const [open, setOpen] = useState(false);
+	return (
+		<li className={styles.item}>
+			<button
+				className={styles.row}
+				data-iconless=""
+				data-narrow=""
+				onClick={() => setOpen(true)}
+				type="button"
+				{...data}
+			>
+				<PickFace label={label} shown={shown} />
+			</button>
+			{open ? (
+				<SmallSheet data={{ "data-pick-sheet": "" }} kind="row" onClose={() => setOpen(false)}>
+					{(close, Title) => (
+						<>
+							<Title className={styles.pickTitle}>{label}</Title>
+							<ChoiceList>
+								{options.map((option) => (
+									<ChoiceRow
+										data={{ "data-pick-option": option.value }}
+										end={option.value === value ? <CheckIcon /> : undefined}
+										Icon={undefined}
+										key={option.value}
+										name={option.label}
+										onChoose={() => {
+											onPick(option.value);
+											close();
+										}}
+									/>
+								))}
+							</ChoiceList>
+						</>
+					)}
+				</SmallSheet>
+			) : null}
 		</li>
 	);
 }
@@ -468,5 +532,35 @@ export function ChoiceRow({
 				</a>
 			)}
 		</li>
+	);
+}
+
+/** The one search field above a list (see the file's head); `onChange` gets each keystroke's text. */
+export function SearchField({
+	placeholder,
+	value,
+	onChange,
+	data,
+}: {
+	readonly placeholder: string;
+	readonly value: string;
+	readonly onChange: (value: string) => void;
+	readonly data?: Data;
+}) {
+	const narrow = useNarrowViewport();
+	return (
+		// Room for the field's focus ring: a sheet's scrolling body would cut it at the top.
+		<div className={styles.search}>
+			<Input
+				aria-label={placeholder}
+				// A list's search, asked for by opening it; not on a phone, whose keyboard would cover the list.
+				autoFocus={!narrow}
+				maxLength={QUERY_MAX}
+				onValueChange={(next: string) => onChange(next)}
+				placeholder={placeholder}
+				value={value}
+				{...data}
+			/>
+		</div>
 	);
 }

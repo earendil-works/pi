@@ -14,15 +14,8 @@
 // person was; a make answered after Back opens nothing), then `onAdded` gets it; without, the sheet closes and
 // `onAdded` gets it. The maker is Admin of what they made.
 
-import { Button, Heading, Input, Stack, Text } from "@earendil-works/elanor-react";
-import {
-	type KindName,
-	QUERY_MAX,
-	type StarterThing,
-	type ThingId,
-	type WorkspaceId,
-	withTicks,
-} from "@earendil-works/p4/v1";
+import { Button, Heading, Stack, Text } from "@earendil-works/elanor-react";
+import { type KindName, type StarterThing, type ThingId, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import {
 	type Action,
 	ArrowBackIcon,
@@ -30,6 +23,7 @@ import {
 	KindMake,
 	type ListKind,
 	type MakeState,
+	SearchField,
 	SheetFrame,
 	useAction,
 	useDrawingApp,
@@ -43,10 +37,10 @@ import {
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, type KeyboardEvent, useEffect, useRef, useState } from "react";
-import { ActionError } from "./action-error.tsx";
 import { type Offer, offersOf, type ThingChoice } from "./add-offers.ts";
 import type { Added } from "./contract.web.ts";
 import { useDialog } from "./dialog.ts";
+import { ErrorLine } from "./error-line.tsx";
 import { ThingKindsView } from "./kinds-view.ts";
 import makeStyles from "./make-step.module.css";
 import { useKindIcon } from "./names.ts";
@@ -268,18 +262,12 @@ function Choices({
 	const empty = shown.recommended.length === 0 && shown.places.length === 0 && shown.things.length === 0;
 	return (
 		<>
-			{/* Room for the field's focus ring: the sheet's scrolling body would cut it at the top. */}
-			<div className={styles.ringRoom}>
-				<Input
-					aria-label={t("search")}
-					autoFocus
-					data-things-add-query=""
-					maxLength={QUERY_MAX}
-					onValueChange={(value: string) => setQuery(value)}
-					placeholder={t("search")}
-					value={query}
-				/>
-			</div>
+			<SearchField
+				data={{ "data-things-add-query": "" }}
+				onChange={setQuery}
+				placeholder={t("search")}
+				value={query}
+			/>
 			{!known ? null : empty ? (
 				<p className={styles.faded}>{t("nothingToAdd")}</p>
 			) : (
@@ -534,7 +522,7 @@ function MakeStep({
 				/>
 			) : null}
 			<div className={makeStyles.foot} data-narrow={narrow ? "" : undefined}>
-				<ActionError text={action.error} />
+				<ErrorLine text={action.error} />
 				{missing === undefined ? null : (
 					<Text className={makeStyles.missing} data-things-make-missing="">
 						{missing}

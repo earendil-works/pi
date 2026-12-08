@@ -1,8 +1,8 @@
-// The `MakeElsewhere` registry (D949): a kind whose "new" goes elsewhere than its make step, everywhere the page offers
-// to make it (the add sheet from "+ New" and What is here: `NewButton`, `WhatIsHere`): the coding
-// app contributes the session kind, whose new one starts on its start screen at the place (`open(place)`). A plugin
-// contributes entries; composed by kind, the first in plugin order winning a kind. An add sheet given no
-// `instead` keeps every kind's make step. Page-only; the add sheet takes an entry as its `instead`.
+// The `MakeElsewhere` registry: a kind whose "new" goes elsewhere than its make step, everywhere the page offers to
+// make it (the add sheet, from "+ New" and a place's "New here"): the coding app contributes the session kind, whose
+// new one starts on its start screen at the place (`open(place)`). A plugin contributes entries; composed by kind, the
+// first in plugin order winning a kind. An add sheet given no `instead` keeps every kind's make step. Page-only; the
+// add sheet takes an entry as its `instead`.
 
 import type { KindName, WorkspaceId } from "@earendil-works/p4/v1";
 import { thingsPlugin } from "./plugin.ts";

@@ -13,18 +13,12 @@
 // - This Pi (at Pi, for its owners): Start app (`DefaultApp`), then the rows plugins contribute (`PiSettings`: the
 //   chrome's Plugins).
 // - Share as rows (`ShareRows`: the parties, Add people, Invite link, the open links, Private).
-// - Manage: Opens with, Show things from above (with Hide), Move… and Archive (with Move on the parent); Pi a 🔒 line.
+// - Manage: Opens with, Show things from above (with Hide), Move…, Archive and Delete… (with Move on the parent;
+//   Delete asks first, then the place above it shows); Pi a 🔒 line.
 // A reader inert here (only on the path to where they are present) sees nothing.
 
-import { Button, Heading, Input, Stack, Text } from "@earendil-works/elanor-react";
-import {
-	DefaultApp,
-	type KindName,
-	type ManagedRow,
-	QUERY_MAX,
-	type WorkspaceId,
-	withTicks,
-} from "@earendil-works/p4/v1";
+import { Button, Stack, Text } from "@earendil-works/elanor-react";
+import { DefaultApp, type KindName, type ManagedRow, type WorkspaceId, withTicks } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	AddIcon,
@@ -35,6 +29,7 @@ import {
 	ChoiceList,
 	ChoiceRow,
 	compareNames,
+	DeleteIcon,
 	LockIcon,
 	MoveDialog,
 	matchesWords,
@@ -43,6 +38,7 @@ import {
 	RowList,
 	RowNote,
 	RowSheet,
+	SearchField,
 	SheetFrame,
 	SwitchRow,
 	useAction,
@@ -56,22 +52,24 @@ import {
 	useNames,
 	useRegistry,
 	useSheet,
+	useViewHost,
 	useWatch,
 	useWorkspace,
 	ValueRow,
 	VisibilityOffIcon,
 } from "@earendil-works/p4/v1/web";
-import { type KeyboardEvent, useState } from "react";
-import { ActionError } from "./action-error.tsx";
+import { useState } from "react";
+import { ErrorLine } from "./error-line.tsx";
 import { type KindView, ThingKindsView } from "./kinds-view.ts";
 import { OpensWithRow } from "./opens-with-choice.tsx";
 import { page } from "./page-messages.ts";
 import { AllGroupsRow, AllLinksRow, AllPeopleRow } from "./pi-overviews.tsx";
+import { ConfirmSheet } from "./row-sheet.tsx";
 import { ShareRows } from "./share-rows.tsx";
 import { WorkspacePages } from "./thing-page.ts";
 import { ThingRowSheet } from "./thing-row-sheet.tsx";
 import styles from "./thing-settings.module.css";
-import titles from "./thing-title.module.css";
+import { PlaceName } from "./thing-title.tsx";
 
 /** Workspace `workspace`'s Settings face (see the file's head). */
 export function WorkspaceSettings({
@@ -196,70 +194,12 @@ function Head({ workspace }: { readonly workspace: WorkspaceId }) {
 				<Icon />
 			</span>
 			<div className={styles.headText}>
-				<WorkspaceName workspace={workspace} />
+				<PlaceName workspace={workspace} />
 				<Text className={styles.line}>
 					{info.parent === null || parentName === undefined ? kind : t("kindIn", kind, parentName)}
 				</Text>
 			</div>
 		</div>
-	);
-}
-
-/** The workspace's name as the title; with Rename, pressed, a text field in place (Enter or leaving it saves). */
-function WorkspaceName({ workspace }: { readonly workspace: WorkspaceId }) {
-	const held = useWorkspace(workspace);
-	const ref = held.kind === "ready" ? held.ref : undefined;
-	const info = useWatch(ref?.info);
-	const rename = withTicks(ref, "rename");
-	const action = useAction();
-	// The text being edited; `undefined` while the title shows.
-	const [editing, setEditing] = useState<string | undefined>(undefined);
-	const name = info?.name ?? "";
-	const title = (
-		<Heading className={titles.title} data-things-name="" level={2}>
-			{name}
-		</Heading>
-	);
-	if (rename === undefined) return title;
-	if (editing === undefined)
-		return (
-			<button
-				className={titles.titleButton}
-				data-things-rename-open=""
-				onClick={() => setEditing(name)}
-				type="button"
-			>
-				{title}
-			</button>
-		);
-	const save = () => {
-		const next = editing.trim();
-		if (next === "" || next === name) return setEditing(undefined);
-		action.run(async (ctx) => {
-			await rename.setName({ name: next }, ctx);
-			setEditing(undefined);
-		});
-	};
-	return (
-		<Stack gap="xxSmall">
-			<input
-				aria-label={name}
-				autoComplete="off"
-				// biome-ignore lint/a11y/noAutofocus: the press that asked to rename puts the cursor in the name.
-				autoFocus
-				className={titles.titleInput}
-				data-things-rename=""
-				disabled={action.pending}
-				onBlur={save}
-				onChange={(event) => setEditing(event.currentTarget.value)}
-				onKeyDown={(event: KeyboardEvent) => {
-					if (event.key === "Enter") save();
-					if (event.key === "Escape") setEditing(undefined);
-				}}
-				value={editing}
-			/>
-			<ActionError text={action.error} />
-		</Stack>
 	);
 }
 
@@ -286,6 +226,21 @@ function AboveGroup({
 			</RowList>
 		</>
 	);
+}
+
+/** `HereRows`: the place's things living there, grouped by kind as Here groups them (see the token). */
+export function HereRowsView({
+	workspace,
+	rows,
+}: {
+	readonly workspace: WorkspaceId;
+	readonly rows: readonly ManagedRow[];
+}) {
+	const kinds = useWatch(useHeld(ThingKindsView, {})?.kinds);
+	const held = useWorkspace(workspace);
+	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	if (kinds === undefined || info?.present !== true) return null;
+	return <KindGroups kinds={kinds} place={info.name} rows={rows} workspace={workspace} />;
 }
 
 /**
@@ -383,11 +338,9 @@ function KindList({
 	return (
 		<SheetFrame onClose={onClose} title={title}>
 			<Stack data-things-kind-list={kind} gap="small">
-				<Input
-					aria-label={t("searchKind", title)}
-					data-things-kind-search=""
-					maxLength={QUERY_MAX}
-					onChange={(event) => setQuery(event.currentTarget.value)}
+				<SearchField
+					data={{ "data-things-kind-search": "" }}
+					onChange={setQuery}
 					placeholder={t("searchKind", title)}
 					value={query}
 				/>
@@ -467,7 +420,7 @@ function HiddenHere({ workspace, rows }: { readonly workspace: WorkspaceId; read
 									/>
 								))}
 							</RowList>
-							<ActionError text={action.error} />
+							<ErrorLine text={action.error} />
 						</>
 					)}
 				</RowSheet>
@@ -544,7 +497,7 @@ function StartAppRow() {
 								/>
 							))}
 						</ChoiceList>
-						<ActionError text={action.error} />
+						<ErrorLine text={action.error} />
 					</Stack>
 				</SheetFrame>
 			) : null}
@@ -571,7 +524,8 @@ function Manage({ workspace }: { readonly workspace: WorkspaceId }) {
 	const hide = withTicks(ref, "hide");
 	const move = withTicks(parentRef, "move");
 	const action = useAction();
-	const [moving, setMoving] = useState(false);
+	const host = useViewHost();
+	const [open, setOpen] = useState<"move" | "delete" | undefined>(undefined);
 	if (info?.present !== true) return null;
 	return (
 		<>
@@ -601,7 +555,7 @@ function Manage({ workspace }: { readonly workspace: WorkspaceId }) {
 						<ActionRow
 							data={{ "data-things-move-open": "" }}
 							label={t("moveOpen")}
-							onChoose={() => setMoving(true)}
+							onChoose={() => setOpen("move")}
 							plain
 						/>
 						<ActionRow
@@ -611,18 +565,40 @@ function Manage({ workspace }: { readonly workspace: WorkspaceId }) {
 							label={t("archive")}
 							onChoose={() => action.run((ctx) => move.archiveWorkspace({ workspace, archived: true }, ctx))}
 						/>
+						<ActionRow
+							danger
+							data={{ "data-things-delete-place": "" }}
+							Icon={DeleteIcon}
+							label={t("deleteOpen")}
+							onChoose={() => setOpen("delete")}
+						/>
 					</>
 				)}
 			</RowList>
 			{info.parent === null ? <RowNote Icon={LockIcon}>{t("topFixed")}</RowNote> : null}
-			<ActionError text={action.error} />
-			{moving && info.parent !== null ? (
+			<ErrorLine text={action.error} />
+			{open === "move" && info.parent !== null ? (
 				<MoveDialog
 					kind={info.kind}
 					moving="workspace"
-					onClose={() => setMoving(false)}
+					onClose={() => setOpen(undefined)}
 					parent={info.parent}
 					workspace={workspace}
+				/>
+			) : null}
+			{open === "delete" && move !== undefined && info.parent !== null ? (
+				<ConfirmSheet
+					act={t("delete")}
+					data={{ "data-things-delete-place-confirm": "" }}
+					onClose={() => setOpen(undefined)}
+					onConfirm={async (ctx) => {
+						const parent = info.parent;
+						await move.removeWorkspace({ workspace }, ctx);
+						// The place is gone: its Settings show the place above it.
+						if (parent !== null) host.openTarget({ kind: "workspace", workspace: parent });
+					}}
+					text={t("deletePlaceText")}
+					title={t("deleteTitle", info.name)}
 				/>
 			) : null}
 		</>

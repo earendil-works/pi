@@ -11,6 +11,7 @@ import {
 	CheckIcon,
 	ChoiceList,
 	ChoiceRow,
+	ErrorLine,
 	homePath,
 	LogoutIcon,
 	type PageShown,
@@ -25,7 +26,7 @@ import {
 } from "@earendil-works/p4/v1/web";
 import type { ChipState } from "./chip-state.ts";
 import { ConnectionStatus } from "./connection.tsx";
-import { ErrorLine } from "./error-line.tsx";
+
 import { messages } from "./messages.ts";
 import styles from "./page-sheets.module.css";
 import { PluginsChip } from "./plugins-chip.tsx";

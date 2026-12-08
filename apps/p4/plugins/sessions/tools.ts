@@ -166,14 +166,15 @@ function makeSession(here: SessionObjects["here"]) {
 	});
 }
 
-/** `move`: the calling conversation moved to another folder, from its next turn (see the file's head). */
+/** `move`: the calling conversation moved to another folder, from its next run (see the file's head). */
 function moveSelf({ here, agent }: SessionObjects) {
 	return defineTool({
 		name: "move",
 		description:
-			"Moves you to another folder, or to another machine, from your next turn: this turn's tool calls stay where " +
+			"Moves you to another folder, or to another machine, from your next run (after this answer): this run's " +
+			"tool calls stay where " +
 			"they are. The main agent moves the session (new conversations start there; subagents following it move at " +
-			"their next turn); a subagent moves only itself. `folder`: a full path. `machine`: a machine's id, or a name " +
+			"their next run); a subagent moves only itself. `folder`: a full path. `machine`: a machine's id, or a name " +
 			"exactly one machine here has; left out, the one you work on. Needs Work on the machine. Answers where you " +
 			"will work, and `note`: from when.",
 		parameters: obj({
@@ -200,7 +201,7 @@ function moveSelf({ here, agent }: SessionObjects) {
 				return { machine: found.machine as string, folder, name: found.name };
 			}, context);
 			// A script gets the structured output, the model a direct call's text: both say when it applies.
-			const note = `You'll work in ${moved.folder} on ${moved.name} from your next turn.`;
+			const note = `You'll work in ${moved.folder} on ${moved.name} from your next run (after this answer).`;
 			return {
 				output: [{ type: "text" as const, text: note }],
 				structuredOutput: { machine: moved.machine, folder: moved.folder, note },

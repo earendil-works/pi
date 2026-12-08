@@ -1,0 +1,11 @@
+/* The one failure line (error-line.tsx): its words whole, wrapping where its place is narrow, in the negative text
+ * colour, at the rows' inset. Elanor's tokens only. */
+
+.line {
+	margin: 0;
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-negative);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}

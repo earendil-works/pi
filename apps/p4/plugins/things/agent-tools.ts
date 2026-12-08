@@ -1,14 +1,15 @@
 // The things plugin's extension on a session's worker (target §6): installed in every conversation, its namespace
 // `p4__things__workspace` (the `Workspace` contract's agent form), what lets the agents look around before they act.
 // `things` lists what lives at a place (the session by default) and comes down to it, as the agents see it, with the
-// override marks; `workspaces` the places they have a role in, each with that role and its path; `rename` renames the
-// session, a place or a thing there (`rename-tool.ts`); `remove` deletes a thing or a workspace (`remove-tool.ts`); the
-// section `where` says in one line where the session is. Each tool reads its lists once, as the agents, in its call scope (`chord`):
+// override marks; `workspaces` the places they have a role in, each with that role and its path; `open` shows a thing
+// to the person who started the turn (`open-tool.ts`); `rename` renames the session, a place or a thing there
+// (`rename-tool.ts`); `remove` deletes a thing or a workspace (`remove-tool.ts`); the section `where` says in one line
+// where the session is. Each tool reads its lists once, as the agents, in its call scope (`chord`):
 // nothing stays followed after the call (`replay: "safe"`). `things` names each row's home from the path `Locate`
 // reads after the list: a move between the two reads (a home no longer on the path) fails the call with "try again",
 // never an answer pairing old rows with a new path. The `where` section reads a `Locate` of the session the
 // extension's object holds for the worker's life: a rename or a move of the session or its parent changes it, nothing
-// else does (the prompt cache stays warm); silent until it is live.
+// else does (the prompt cache stays warm); until it is live (a cold worker) it keeps the text the model read last.
 
 import {
 	agentKind,
@@ -40,7 +41,14 @@ import {
 	type Watchable,
 	WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { chord, defineExtension, HarnessPlugins, section, WorkerRuntime } from "@earendil-works/p4/v1/worker";
+import {
+	chord,
+	defineExtension,
+	HarnessPlugins,
+	section,
+	shownText,
+	WorkerRuntime,
+} from "@earendil-works/p4/v1/worker";
 import { kindWord, noPlace, WORKSPACE_FROM } from "./agent-make.ts";
 import { NO_KIND, sessionWorkspace } from "./contract.ts";
 import { answered, defineTool } from "./contract.worker.ts";
@@ -48,6 +56,7 @@ import { unlessNotGiven } from "./get-thing.ts";
 import { ThingKindsView } from "./kinds-view.ts";
 import { type LocateAnswer, NOT_ASKED } from "./locate.ts";
 import { messages } from "./messages.ts";
+import { openTool } from "./open-tool.ts";
 import { thingsPlugin } from "./plugin.ts";
 import { removeTool } from "./remove-tool.ts";
 import { renameTool } from "./rename-tool.ts";
@@ -109,19 +118,24 @@ export function serveAgentTools(host: FacetHost<P4Principal>): void {
 				namespace: {
 					name: WORKSPACE_TOOLS,
 					description:
-						"What you can reach: things here and from above, and the workspaces you have a role in; renaming " +
-						"and removing them.",
+						"What you can reach: things here and from above, and the workspaces you have a role in; " +
+						"showing a thing to the person you work for; renaming the session, a place or a thing; removing a " +
+						"place or a thing.",
 				},
 				tools: [
 					things(sessionWorkspace(runtime.value.session)),
 					workspaces(),
+					openTool(sessionWorkspace(runtime.value.session)),
 					renameTool(sessionWorkspace(runtime.value.session)),
 					removeTool(sessionWorkspace(runtime.value.session)),
 				],
-				// Silent until the session's path has come (the worker's first moments): never a render error.
+				// Until the session's path has come (a cold worker's first moments) the line the model read last stays (none
+				// at a conversation's very first request): never a render error, never a section dropped and added again.
 				sections: [
-					section("where", () =>
-						where.value.state.value.kind === "live" ? whereText(where.value.located.value) : undefined,
+					section("where", ({ shown }) =>
+						where.value.state.value.kind === "live"
+							? whereText(where.value.located.value)
+							: shownText(shown, "where"),
 					),
 				],
 			}),

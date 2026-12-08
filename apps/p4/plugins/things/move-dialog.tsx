@@ -1,16 +1,17 @@
 // `MoveDialog` (target §8 "Moving a workspace", §18): moving a workspace, or a thing, in a sheet. A destination picked
-// level by level from the levels the reader sees (`useWorkspace(x).children`, whole), opened on the destination given
-// (a drop's), else where it is now; a destination enabled by the rule the drag shares (`mayGo`: Move there, not where
-// it is now, holding workspaces), never the moved workspace nor below it (the levels never enter it), its `Workspace`
-// held only to read Move where the rest allows it. A workspace: then what the move would take
-// (`Workspace.moveReport`, read when the destination changes, refused exactly as the move would be), the lines the
-// kinds' options offer (`MoveOptions`), and Move: `moveWorkspace` on the parent, then each chosen option's step in
-// order; a failed step is shown and the move stands. A thing: any workspace with Move there (a session too), and Move:
-// `moveThing` on the destination, which checks the rest (let in on it where it lives, one of an `override` kind per
-// place). The token `MoveDialog`'s component (another plugin may replace it); the kinds' options are its extension
-// point.
+// level by level from the levels the reader sees (`useWorkspace(x).children`, whole), on the rows' grid as the folder
+// picker's (Up, "Move to <level>" first, a workspace holding others gone into, any other chosen; ✓ on the chosen one),
+// opened on the destination given (a drop's), else where it is now; a destination enabled by the rule the drag shares
+// (`mayGo`: Move there, not where it is now, holding workspaces), never the moved workspace nor below it (the levels
+// never enter it), its `Workspace` held only to read Move where the rest allows it. A workspace: then what the move
+// would take (`Workspace.moveReport`, read when the destination changes, refused exactly as the move would be) as
+// muted lines, the kinds' options (`MoveOptions`) as check rows, and Move: `moveWorkspace` on the parent, then each
+// chosen option's step in order; a failed step is shown and the move stands. A thing: any workspace with Move there (a
+// session too), and Move: `moveThing` on the destination, which checks the rest (let in on it where it lives, one of
+// an `override` kind per place). The token `MoveDialog`'s component (another plugin may replace it); the kinds'
+// options are its extension point.
 
-import { Button, Checkbox, IconButton, SelectionControlAndLabel, Stack, Text } from "@earendil-works/elanor-react";
+import { Button, Stack } from "@earendil-works/elanor-react";
 import {
 	BACKGROUND_CONTEXT,
 	type KindName,
@@ -21,12 +22,20 @@ import {
 } from "@earendil-works/p4/v1";
 import {
 	ArrowUpwardIcon,
+	CheckIcon,
+	CheckRow,
 	ChevronRightIcon,
+	ChoiceList,
+	ChoiceRow,
 	compareNames,
+	RowHeading,
+	RowList,
+	RowNote,
 	SheetFrame,
 	useAction,
 	useHeld,
 	useHost,
+	useKindIcon,
 	useMessages,
 	useNarrowViewport,
 	useRegistry,
@@ -34,9 +43,9 @@ import {
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { useEffect, useState } from "react";
-import { ActionError } from "./action-error.tsx";
 import type { MoveDialogProps, Moving } from "./contract.web.ts";
 import { useDialog } from "./dialog.ts";
+import { ErrorLine } from "./error-line.tsx";
 import { ThingKindsView, type WorkspaceKindView } from "./kinds-view.ts";
 import type { ChildRow } from "./lists.ts";
 import { messages } from "./messages.ts";
@@ -44,7 +53,6 @@ import own from "./move-dialog.module.css";
 import { type MoveOffer, MoveOptions } from "./move-options.ts";
 import { mayGo, moveFrom, moveThingTo, type ReadMove, readMove, takesNothing } from "./move-read.ts";
 import { page } from "./page-messages.ts";
-import styles from "./page-parts.module.css";
 import { useErrorText, useMessageText } from "./texts.ts";
 import { thingHoldOf, useThingHold } from "./thing-page.ts";
 import { Workspace } from "./workspace.ts";
@@ -98,8 +106,8 @@ function WorkspaceMove({
 				data-things-move={workspace}
 				gap="medium"
 			>
-				<Stack align="stretch" gap="xSmall">
-					<Text>{t("moveTo")}</Text>
+				<div>
+					<RowHeading>{t("moveTo")}</RowHeading>
 					<Level
 						at={level}
 						moved={{ moving: "workspace", workspace, kind, parent }}
@@ -107,7 +115,7 @@ function WorkspaceMove({
 						onLevel={setLevel}
 						to={to}
 					/>
-				</Stack>
+				</div>
 				{to === undefined ? null : <Read chosen={chosen} onChosen={setChosen} read={read} />}
 				<Button
 					className={own.confirm}
@@ -118,7 +126,7 @@ function WorkspaceMove({
 				>
 					{t("moveConfirm")}
 				</Button>
-				<ActionError text={action.error} />
+				<ErrorLine text={action.error} />
 			</Stack>
 		</SheetFrame>
 	);
@@ -149,8 +157,8 @@ function ThingMove({ from, thing, name, to: start, onMoved, onClose }: MoveDialo
 				data-things-move={thing}
 				gap="medium"
 			>
-				<Stack align="stretch" gap="xSmall">
-					<Text>{t("moveTo")}</Text>
+				<div>
+					<RowHeading>{t("moveTo")}</RowHeading>
 					<Level
 						at={level}
 						moved={{ moving: "thing", from, thing, name }}
@@ -158,7 +166,7 @@ function ThingMove({ from, thing, name, to: start, onMoved, onClose }: MoveDialo
 						onLevel={setLevel}
 						to={to}
 					/>
-				</Stack>
+				</div>
 				<Button
 					className={own.confirm}
 					data-things-move-confirm=""
@@ -168,7 +176,7 @@ function ThingMove({ from, thing, name, to: start, onMoved, onClose }: MoveDialo
 				>
 					{t("moveConfirm")}
 				</Button>
-				<ActionError text={action.error} />
+				<ErrorLine text={action.error} />
 			</Stack>
 		</SheetFrame>
 	);
@@ -190,7 +198,11 @@ function allows(
 /** A hold that lists its workspace's level: `children` comes with its first answer. */
 const LEVEL = { follow: ["children"] } as const;
 
-/** One level of the destination picker: its children, the level itself as a destination too, and Up. */
+/**
+ * One level of the destination picker, as rows (the folder picker's look): Up while the level has a parent, the level
+ * itself as the first destination ("Move to Pi", ✓ while chosen), then its workspaces by name: one holding workspaces
+ * is gone into (›), any other chosen (✓).
+ */
 function Level({
 	at,
 	moved,
@@ -205,6 +217,7 @@ function Level({
 	readonly onLevel: (level: WorkspaceId | undefined) => void;
 }) {
 	const { t } = useMessages(page);
+	const icon = useKindIcon();
 	const held = useWorkspace(at, LEVEL);
 	const ref = held.kind === "ready" ? held.ref : undefined;
 	const info = useWatch(ref?.info);
@@ -214,47 +227,44 @@ function Level({
 	const rows = [...children.rows].sort(compareNames);
 	const here = { workspace: info.workspace, kind: info.kind, move: withTicks(ref, "move") !== undefined };
 	return (
-		<Stack className={own.level} gap="xSmall">
-			<Stack align="center" direction="row" gap="xSmall">
-				{info.parent === null ? null : (
-					<IconButton
-						aria-label={t("moveUp")}
-						data-things-move-up=""
-						onClick={() => onLevel(info.parent ?? undefined)}
-					>
-						<ArrowUpwardIcon />
-					</IconButton>
-				)}
-				<Button
-					data-things-move-here={info.workspace}
-					disabled={!allows(kinds, moved, here)}
-					hierarchy={to === info.workspace ? "primary" : "secondary"}
-					onClick={() => onChoose(info.workspace)}
-				>
-					{t("moveHere")}
-				</Button>
-			</Stack>
-			<ul className={styles.rows}>
-				{rows.map((row) => (
-					<Destination
-						chosen={to === row.workspace}
-						key={row.workspace}
-						kinds={kinds}
-						moved={moved}
-						onChoose={onChoose}
-						onLevel={onLevel}
-						row={row}
-					/>
-				))}
-			</ul>
-		</Stack>
+		<ChoiceList>
+			{info.parent === null ? null : (
+				<ChoiceRow
+					data={{ "data-things-move-up": "" }}
+					Icon={ArrowUpwardIcon}
+					name={t("moveUp")}
+					onChoose={() => onLevel(info.parent ?? undefined)}
+				/>
+			)}
+			<ChoiceRow
+				current={to === info.workspace}
+				data={{ "data-things-move-here": info.workspace }}
+				disabled={!allows(kinds, moved, here)}
+				end={to === info.workspace ? <CheckIcon /> : undefined}
+				Icon={icon(info.kind)}
+				name={t("moveHere", info.name)}
+				onChoose={() => onChoose(info.workspace)}
+			/>
+			{rows.map((row) => (
+				<Destination
+					chosen={to === row.workspace}
+					key={row.workspace}
+					kinds={kinds}
+					moved={moved}
+					onChoose={onChoose}
+					onLevel={onLevel}
+					row={row}
+				/>
+			))}
+		</ChoiceList>
 	);
 }
 
 /**
- * One workspace of a level: chosen as the destination when allowed, gone into when it holds workspaces. Its
- * `Workspace` is held (to read Move there) only where everything else allows it: a destination the moved one can't go
- * into (a leaf, for a workspace) is disabled without a hold.
+ * One workspace of a level, a step in: one holding workspaces is gone into (never the moved workspace itself: a level
+ * never enters it), any other chosen as the destination when allowed. Its `Workspace` is held (to read Move there)
+ * only for a destination everything else allows: one the moved can't go into (a leaf, for a workspace) is disabled
+ * without a hold.
  */
 function Destination({
 	row,
@@ -271,34 +281,25 @@ function Destination({
 	readonly onChoose: (to: WorkspaceId) => void;
 	readonly onLevel: (level: WorkspaceId) => void;
 }) {
-	const { t } = useMessages(page);
-	// The moved workspace itself: a level never enters it.
+	const icon = useKindIcon();
 	const self = moved.moving === "workspace" && moved.workspace === row.workspace;
-	const candidate = allows(kinds, moved, { workspace: row.workspace, kind: row.kind, move: true });
+	const container = kinds[row.kind]?.leaf === false && !self;
+	const candidate = !container && allows(kinds, moved, { workspace: row.workspace, kind: row.kind, move: true });
 	const held = thingHoldOf(useThingHold(Workspace, candidate ? { workspace: row.workspace } : undefined));
 	const move = held.kind === "ready" && withTicks(held.ref, "move") !== undefined;
-	const container = kinds[row.kind]?.leaf === false;
 	return (
-		<li className={styles.row}>
-			<Button
-				className={own.destination}
-				data-things-move-destination={row.workspace}
-				disabled={!candidate || !move}
-				hierarchy={chosen ? "primary" : "tertiary"}
-				onClick={() => onChoose(row.workspace)}
-			>
-				{row.name}
-			</Button>
-			{container && !self ? (
-				<IconButton
-					aria-label={t("moveInto", row.name)}
-					data-things-move-into={row.workspace}
-					onClick={() => onLevel(row.workspace)}
-				>
-					<ChevronRightIcon />
-				</IconButton>
-			) : null}
-		</li>
+		<ChoiceRow
+			current={chosen}
+			data={
+				container ? { "data-things-move-into": row.workspace } : { "data-things-move-destination": row.workspace }
+			}
+			depth={1}
+			disabled={!container && !(candidate && move)}
+			end={chosen ? <CheckIcon /> : container ? <ChevronRightIcon /> : undefined}
+			Icon={icon(row.kind)}
+			name={row.name}
+			onChoose={() => (container ? onLevel(row.workspace) : onChoose(row.workspace))}
+		/>
 	);
 }
 
@@ -353,71 +354,50 @@ function Read({
 	const { t } = useMessages(page);
 	const text = useMessageText();
 	const errorText = useErrorText();
-	if (read.kind === "failed") return <ActionError text={errorText(read.error)} />;
+	if (read.kind === "failed") return <ErrorLine text={errorText(read.error)} />;
 	if (read.kind !== "ready") return null;
 	const { report, offers } = read;
 	const names = new Map(report.things.map(({ thing, name }) => [thing, name]));
 	const uses = report.groupUses.roles + report.groupUses.invites;
 	const people = report.parties.map((row) => (row.unnamed ? text(messages.message("anAgent")) : row.name));
 	return (
-		<Stack data-things-move-report="" gap="xSmall">
-			{takesNothing(report) ? <Text>{t("moveNothingLost")}</Text> : null}
+		<div data-things-move-report="">
+			{takesNothing(report) ? <RowNote>{t("moveNothingLost")}</RowNote> : null}
 			{report.things.length > 0 ? (
-				<Text data-things-move-lost="">
+				<RowNote data={{ "data-things-move-lost": "" }}>
 					{t("moveLostThings", report.things.map((thing) => thing.name).join(", "))}
-				</Text>
+				</RowNote>
 			) : null}
-			{report.unseenThings > 0 ? <Text>{t("moveUnseenThings", report.unseenThings)}</Text> : null}
-			{people.length > 0 ? <Text data-things-move-people="">{t("moveLostPeople", people.join(", "))}</Text> : null}
-			{report.unseenParties > 0 ? <Text>{t("moveUnseenPeople", report.unseenParties)}</Text> : null}
-			{uses > 0 ? <Text data-things-move-uses="">{t("moveGroupUses", uses)}</Text> : null}
+			{report.unseenThings > 0 ? <RowNote>{t("moveUnseenThings", report.unseenThings)}</RowNote> : null}
+			{people.length > 0 ? (
+				<RowNote data={{ "data-things-move-people": "" }}>{t("moveLostPeople", people.join(", "))}</RowNote>
+			) : null}
+			{report.unseenParties > 0 ? <RowNote>{t("moveUnseenPeople", report.unseenParties)}</RowNote> : null}
+			{uses > 0 ? <RowNote data={{ "data-things-move-uses": "" }}>{t("moveGroupUses", uses)}</RowNote> : null}
 			{report.choices.map((choice) => (
-				<Text data-things-move-choice={choice.thing} key={`${choice.thing} ${choice.what.key}`}>
+				<RowNote data={{ "data-things-move-choice": choice.thing }} key={`${choice.thing} ${choice.what.key}`}>
 					{t("moveChoices", choice.count, text(choice.what), names.get(choice.thing) ?? t("moveUnseenThing"))}
-				</Text>
+				</RowNote>
 			))}
-			{report.archivedLeftOut ? <Text>{t("moveArchivedLeftOut")}</Text> : null}
-			{offers.map((offer, i) => (
-				<OfferLine
-					checked={chosen.has(offer)}
-					key={`${i} ${offer.label.key}`}
-					offer={offer}
-					onChange={(on) => {
-						const next = new Set(chosen);
-						if (on) next.add(offer);
-						else next.delete(offer);
-						onChosen(next);
-					}}
-				/>
-			))}
-		</Stack>
-	);
-}
-
-/** An option's offer as a line with a checkbox. */
-function OfferLine({
-	offer,
-	checked,
-	onChange,
-}: {
-	readonly offer: MoveOffer;
-	readonly checked: boolean;
-	readonly onChange: (on: boolean) => void;
-}) {
-	const text = useMessageText();
-	return (
-		<SelectionControlAndLabel
-			control={
-				<Checkbox.Root
-					checked={checked}
-					data-things-move-option={offer.label.key}
-					onCheckedChange={(on: boolean) => onChange(on)}
-				>
-					<Checkbox.Indicator />
-				</Checkbox.Root>
-			}
-		>
-			{text(offer.label)}
-		</SelectionControlAndLabel>
+			{report.archivedLeftOut ? <RowNote>{t("moveArchivedLeftOut")}</RowNote> : null}
+			{offers.length === 0 ? null : (
+				<RowList>
+					{offers.map((offer, i) => (
+						<CheckRow
+							checked={chosen.has(offer)}
+							data={{ "data-things-move-option": offer.label.key }}
+							key={`${i} ${offer.label.key}`}
+							label={text(offer.label)}
+							onChange={(on) => {
+								const next = new Set(chosen);
+								if (on) next.add(offer);
+								else next.delete(offer);
+								onChosen(next);
+							}}
+						/>
+					))}
+				</RowList>
+			)}
+		</div>
 	);
 }

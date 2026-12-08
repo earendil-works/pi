@@ -4,17 +4,14 @@
 // its header (☰, the name, the gear). A project gone or archived for the reader is "Not available" in place, the
 // address kept.
 
-import { useMessages, useWorkspace, type WorkspaceViewProps } from "@earendil-works/p4/v1/web";
+import { NotAvailable, useWorkspace, type WorkspaceViewProps } from "@earendil-works/p4/v1/web";
 import styles from "./coding.module.css";
-import { Empty } from "./empty.tsx";
-import { messages } from "./messages.ts";
 import { StartComposer } from "./start-composer.tsx";
 
 /** The view of project `workspace`. */
 export function ProjectScreen({ workspace }: WorkspaceViewProps) {
-	const { t } = useMessages(messages);
 	const held = useWorkspace(workspace);
-	if (held.kind === "denied") return <Empty data="not-available" text={t("notAvailable")} />;
+	if (held.kind === "denied") return <NotAvailable />;
 	return (
 		<div className={styles.screen} data-coding-project={workspace}>
 			<StartComposer place={workspace} />

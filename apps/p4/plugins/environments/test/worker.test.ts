@@ -7,7 +7,8 @@
 // machine not held (This device's old id after it was made again among them), or a kind with no entry on this worker;
 // its prompt names the machine and folder of the request's own environment (a move between resolving it and rendering
 // the prompt mixes nothing), says when no machine is available (also with none held, when the part gives only the
-// prompt), and nothing for another part's environment. `MachineEnvs` keeps the first entry of a kind by plugin name and
+// prompt), keeps the line shown last while the conversation's machine still loads (a cold worker), and nothing for
+// another part's environment. `MachineEnvs` keeps the first entry of a kind by plugin name and
 // reports the second. This device's modes on the worker: Node without a daemon (no `listFiles`), Node with the daemon's
 // `listFiles`, and wholly the daemon under `P4_LOCAL_PI_ENV=1`, every folder on one connection, closed with the worker.
 
@@ -40,9 +41,11 @@ import {
 	LocalExecutionEnv,
 	MachineEnvs,
 	NodeExecutionEnv,
+	type OpenHarness,
 	type PromptSection,
 	piEnvDaemons,
 	RemoteExecutionEnv,
+	SessionHarness,
 	type SessionObjects,
 } from "@earendil-works/p4/v1/worker";
 import { within } from "../../../test/until.ts";
@@ -97,9 +100,15 @@ async function oneThing(except = ""): Promise<ThingId> {
 	return found;
 }
 
-/** The environments plugin's worker facet on s1's worker, with `stubs` beside the things plugin's. */
-async function worker(stubs: readonly PluginFacet<P4Principal>[] = []): Promise<TestedPlugin<P4Principal>> {
-	const built = await testPlugin(ROOT, { kind: "worker", session: S1, stubs: [THINGS, ...stubs] }, context);
+/**
+ * The environments plugin's worker facet on s1's worker, with `stubs` beside the things plugin's and the harness
+ * plugin's `SessionHarness` (`harness`: none open by default, as before it opens).
+ */
+async function worker(
+	stubs: readonly PluginFacet<P4Principal>[] = [],
+	harness: PluginFacet<P4Principal> = harnessAt(undefined),
+): Promise<TestedPlugin<P4Principal>> {
+	const built = await testPlugin(ROOT, { kind: "worker", session: S1, stubs: [THINGS, harness, ...stubs] }, context);
 	workers.push(built);
 	return built;
 }
@@ -151,12 +160,33 @@ async function giving<T>(
 	);
 }
 
-/** The prompt section of `part`, rendered for a request in `conversation` with `env`. */
-function rendered(part: HarnessPart, conversation: number, env: ExecutionEnv | undefined) {
+/** The prompt section of `part`, rendered for a request in `conversation` with `env`, the sections `shown` in effect. */
+function rendered(
+	part: HarnessPart,
+	conversation: number,
+	env: ExecutionEnv | undefined,
+	shown: Readonly<Record<string, string>> = {},
+) {
 	const section = part.prompt as PromptSection;
 	assert.equal(section.key, "machine");
-	// The section reads only the request's environment of Durable's prompt input.
-	return section.render({ conversationId: conversation as ConversationId, env } as never, context);
+	// The section reads only the request's environment and the shown sections of Durable's prompt input.
+	return section.render({ conversationId: conversation as ConversationId, env, shown } as never, context);
+}
+
+/**
+ * The harness plugin's `SessionHarness`: with `location`, an open harness whose every conversation works there; none
+ * open without.
+ */
+function harnessAt(location: HarnessLocation | undefined): PluginFacet<P4Principal> {
+	return {
+		name: "p4.harness",
+		facet: defineFacet((host, self) => {
+			host.serve(SessionHarness, { compose: (table) => table[0]?.value });
+			// Only `location` is read: where a conversation works.
+			if (location !== undefined)
+				self.contribute(SessionHarness, { location: async () => location } as unknown as OpenHarness);
+		}),
+	};
 }
 
 /** At `folder` on `machine`. */
@@ -314,6 +344,29 @@ describe("where tools run", () => {
 			locations.set(1, at(buildBox, "/remote-project"));
 			assert.equal(await rendered(part, 1, requestEnv), "Tools run on This device, in /local-project.");
 		});
+	});
+
+	it("keeps the line shown last while the conversation's machine still loads (a cold worker): no line dropped", async () => {
+		const box = ids.thing("box", MachineV1);
+		const part = await machinePartOf(await worker([BOX_ENVS], harnessAt(at(box, "/srv"))));
+		const held = (state: "loading" | "live") => ({
+			thing: box,
+			workspace: ids.workspace("s1"),
+			depth: 0,
+			kind: TestBox.name,
+			implements: MachineV1.name,
+			granted: new Set(["work"]),
+			ref: { name: { value: "box" }, state: { value: { kind: state } }, granted: new Set(["work"]) },
+		});
+		const shown = { machine: "<machine>\nTools run on box, in /srv.\n</machine>" };
+		// The machine part reads no object of the session.
+		const loading = part([held("loading")] as unknown as Parameters<typeof part>[0], {} as SessionObjects);
+		assert.equal(await loading.env!(at(box, "/srv"), context), undefined, "no environment while it loads");
+		assert.equal(await rendered(loading, 1, undefined, shown), "Tools run on box, in /srv.");
+		assert.equal(await rendered(loading, 1, undefined), "No machine is available here: commands cannot run.");
+		// Live, and none given (another location): no machine, whatever was shown.
+		const live = part([held("live")] as unknown as Parameters<typeof part>[0], {} as SessionObjects);
+		assert.equal(await rendered(live, 1, undefined, shown), "No machine is available here: commands cannot run.");
 	});
 
 	it("says no machine is available without an environment, and nothing for another part's environment", async () => {

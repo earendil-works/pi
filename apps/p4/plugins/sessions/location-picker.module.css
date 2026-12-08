@@ -1,6 +1,6 @@
 /* The folder picker (location-picker.tsx, location-sheet.tsx): the pill in the model picker's ghost look (the text
- * colour, not a link's), a settings row's value with its › (the row's whole area its press), the popover's width and
- * the sheet's padding, the browsing state's bar (the files plugin's folder picker draws the rest). Elanor's tokens
+ * colour, not a link's), a settings row's value with its › (the row's whole area its press), the browsing state's bar
+ * (the files plugin's folder picker draws the rest); the frame is the one picker's (`PickerShell`). Elanor's tokens
  * only. */
 
 .pill {
@@ -52,17 +52,6 @@
 	inline-size: var(--semantic-dimension-size-icon);
 	block-size: var(--semantic-dimension-size-icon);
 	color: var(--semantic-color-icon-secondary);
-}
-
-.popup {
-	inline-size: min(24rem, 90vw);
-	max-block-size: min(32rem, 80vh);
-	overflow-y: auto;
-	padding: var(--semantic-dimension-space-padding-x-small);
-}
-
-.sheet {
-	padding-block-end: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
 }
 
 .path {

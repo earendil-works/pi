@@ -10,8 +10,8 @@
 // every gear inside the app opens, is drawn over the main area, the focus kept behind it; a thing's gear (one with a
 // view of its own) shows its Settings face in the main area instead, in the app (Back returns to its view); with
 // `~new/<workspace>`, the start screen with its Where preset there (every "new session" in the app: the add sheet's
-// Session row opens it, `StartOpener`); with `~side/<part>`, a session's side pane on that entry (any other focus falls
-// back to the main area).
+// Session row opens it, `StartOpener`); with `~side/<part>` or `~thing/<thing>`, the focused view of a session's area
+// (any other focus falls back to the main area).
 
 import type { PathRow } from "@earendil-works/p4/v1";
 import { SessionWorkspace, sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
@@ -19,11 +19,11 @@ import {
 	type AppChoice,
 	type AppProps,
 	HostedView,
+	NotAvailable,
 	SessionMark,
 	Settings,
 	type Target,
 	useComponent,
-	useMessages,
 	useViewOrder,
 	useWatch,
 	useWorkspace,
@@ -34,15 +34,12 @@ import { AppFrame } from "./app-frame.tsx";
 import { type CodingRoute, MAIN, SETTINGS } from "./app-route.ts";
 import styles from "./coding.module.css";
 import { RailView } from "./contract.web.ts";
-import { Empty } from "./empty.tsx";
 import { FocusHeader } from "./focus-header.tsx";
-import { messages } from "./messages.ts";
 import { RailProvider, useRail } from "./rail-data.tsx";
 import { RailFoot } from "./rail-foot.tsx";
 import { SessionFrame } from "./session-frame.tsx";
 import { SessionMarks } from "./session-rows.tsx";
-import { SettingsRoute } from "./settings-gear.tsx";
-import { type SideWidth, useSideWidth } from "./side-width.ts";
+import { SettingsRoute } from "./settings-route.tsx";
 import { PlaceHeader, PlaceSettings, PluginsScreen, Start, StartOpener } from "./start.tsx";
 
 /** The coding app: its frame with the rail and the main area by focus (see the file's head). */
@@ -74,13 +71,12 @@ function Frame({
 	const Mark = useComponent(SessionMark);
 	// The focus's own path row: the path ends at the focused workspace.
 	const sessionFocus = focus?.kind === "workspace" && path.at(-1)!.kind === SessionWorkspace.name;
-	// `~side` names a session's side pane: anything else has none, so the address falls back to the main area in place.
-	const straySide = route.value.kind === "side" && !sessionFocus;
+	// `~side` and `~thing` name a view of a session's area: anything else has none, so the address falls back to the main
+	// area in place.
+	const straySide = (route.value.kind === "side" || route.value.kind === "thing") && !sessionFocus;
 	useEffect(() => {
 		if (straySide) route.replace(MAIN);
 	}, [straySide, route]);
-	// The app's for its life: a width the device's storage refuses still holds as the person moves between sessions.
-	const sideWidth = useSideWidth();
 	// Every gear of the main area: the level's settings in the app's piece (a history entry), closed in place.
 	const shown = route.value.kind === "settings";
 	// The place whose Settings face shows (the rail's root at the start), if any: Pi's lights the foot's ⚙.
@@ -106,13 +102,7 @@ function Frame({
 				<SettingsRoute.Provider value={settings}>
 					<StartOpener.Provider value={(place) => route.go({ kind: "start", place })}>
 						<AppFrame foot={<RailFoot choice={choice} settingsOf={settingsOf} />} rail={<Rail />}>
-							<Focus
-								focus={focus}
-								root={railRoot}
-								route={route}
-								sessionFocus={sessionFocus}
-								sideWidth={sideWidth}
-							/>
+							<Focus focus={focus} root={railRoot} route={route} sessionFocus={sessionFocus} />
 						</AppFrame>
 					</StartOpener.Provider>
 				</SettingsRoute.Provider>
@@ -126,19 +116,17 @@ function Rail() {
 	return <RailView model={useRail()} />;
 }
 
-/** The main area by the focus (`sessionFocus`: a session's; its frame gets the app's side pane width). */
+/** The main area by the focus (`sessionFocus`: a session's). */
 function Focus({
 	root,
 	focus,
 	route,
 	sessionFocus,
-	sideWidth,
 }: {
 	readonly root: WorkspaceId;
 	readonly focus: Target | null;
 	readonly route: ViewRoute<CodingRoute>;
 	readonly sessionFocus: boolean;
-	readonly sideWidth: SideWidth;
 }) {
 	// The start screen asked for ("New session" anywhere in the app), with its Where preset; else the app's own start.
 	if (route.value.kind === "start") return <Start key={route.value.place} place={route.value.place} />;
@@ -151,9 +139,7 @@ function Focus({
 	if (focus === null) return <Start place={root} />;
 	// A session draws in the app's own frame.
 	if (focus.kind === "workspace" && sessionFocus)
-		return (
-			<SessionFrame key={focus.workspace} route={route} session={sessionOf(focus.workspace)} sideWidth={sideWidth} />
-		);
+		return <SessionFrame key={focus.workspace} route={route} session={sessionOf(focus.workspace)} />;
 	return <HostedFocus route={route} target={focus} />;
 }
 
@@ -165,7 +151,6 @@ function Focus({
  * gear pressed and inert; a person or a group has none.
  */
 function HostedFocus({ target, route }: { readonly target: Target; readonly route: ViewRoute<CodingRoute> }) {
-	const { t } = useMessages(messages);
 	const pick = useViewOrder(target, { where: "tab" });
 	// A thing's Settings face in the main area, opened by its gear.
 	const face = target.kind === "thing" && route.value.kind === "settings";
@@ -192,7 +177,7 @@ function HostedFocus({ target, route }: { readonly target: Target; readonly rout
 		return (
 			<div className={styles.screen} data-coding-hosted="">
 				{header}
-				<Empty data="not-available" text={t("notAvailable")} />
+				<NotAvailable />
 			</div>
 		);
 	return (

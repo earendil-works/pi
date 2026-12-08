@@ -1,17 +1,15 @@
-// The one header row of the coding app's main area (target §20; the crumb mock's A), every screen's: on a phone the
-// rail's ☰ first; then the title block, what the main area shows named (its mark or icon and its name, "· Settings"
+// The one header row of the coding app's main area (target §20; the crumb mock's A), every screen's: `TitleRow` with,
+// on a phone, the rail's ☰ first; then what the main area shows named (its mark or icon and its name, "· Settings"
 // muted after it while its Settings show) with an optional line under it (a session's machine and folder); then the
-// screen's own buttons (a session's header items and side toggles); then ⚙ (`SettingsGear`); last, on a phone, the
-// chrome's account (`ChromeMenu`): the app's one bar. The title gives way first (truncated), every button keeps its
-// size. The title is no control: no way up, no menu (the rail is the map; rename is the row's ⋯ and Settings).
+// screen's own buttons (a session's header items and side toggles); then ⚙ (the main area's Settings, `SettingsRoute`);
+// last, on a phone, the chrome's `ChromeMenu`: the app's one bar. The title is no control: no way up, no menu (the
+// rail is the map; rename is the row's ⋯ and Settings).
 
-import { Heading } from "@earendil-works/elanor-react";
-import { ChromeMenu, useMessages } from "@earendil-works/p4/v1/web";
+import { ChromeMenu, TitleRow, useMessages } from "@earendil-works/p4/v1/web";
 import { type ReactNode, useContext } from "react";
 import { RailButton } from "./app-frame.tsx";
-import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
-import { SettingsGear, SettingsRoute } from "./settings-gear.tsx";
+import { SettingsRoute } from "./settings-route.tsx";
 
 /**
  * A main-area header: `mark` before the `name` (drawn as `title` where given: a thing's name renamed in place while its
@@ -36,25 +34,30 @@ export function MainHeader({
 	readonly data: Readonly<Record<`data-${string}`, string>>;
 }) {
 	const { t } = useMessages(messages);
-	const settings = useContext(SettingsRoute).shown || gear === "only";
+	const settings = useContext(SettingsRoute);
+	const on = gear === "only" || settings.shown;
 	return (
-		<div className={styles.header} {...data}>
-			<RailButton />
-			<div className={styles.titleBlock}>
-				<span className={styles.titleLine}>
-					{mark}
-					<Heading className={styles.title} level={2}>
-						<span className={styles.titleName}>{title ?? name ?? ""}</span>
-						{settings && gear !== "none" ? (
-							<span className={styles.titleFace}>{` · ${t("settings")}`}</span>
-						) : null}
-					</Heading>
-				</span>
-				{line}
-			</div>
-			{actions}
-			{gear === "none" ? null : <SettingsGear name={name} only={gear === "only"} />}
-			<ChromeMenu />
-		</div>
+		<TitleRow
+			actions={actions}
+			data={data}
+			end={<ChromeMenu />}
+			gear={
+				gear === "none"
+					? undefined
+					: {
+							label: name === undefined ? t("settings") : t("settingsOf", name),
+							shown: settings.shown,
+							only: gear === "only",
+							onToggle: settings.shown ? settings.close : () => settings.open(),
+							data: { "data-coding-settings-gear": on ? "on" : "off" },
+						}
+			}
+			lead={<RailButton />}
+			level={2}
+			line={line}
+			mark={mark}
+			name={name ?? ""}
+			title={title}
+		/>
 	);
 }

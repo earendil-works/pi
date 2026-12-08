@@ -8,6 +8,9 @@ import { chromePlugin } from "./plugin.ts";
 /** How a sign-in's times show: one options object, so Chord keeps one formatter for it per reader's language. */
 const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
+/** A sign-in row's last use, short enough for a phone's row end: the day and the time, no year. */
+const SHORT: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
+
 /** The chrome's messages, by key. */
 export const messages = chromePlugin.messages({
 	en: {
@@ -33,6 +36,11 @@ export const messages = chromePlugin.messages({
 		applyChanges: (count: number) => (count === 1 ? "Apply 1 change" : `Apply ${count} changes`),
 		applying: "Applying…",
 		restartFiles: "Base files changed since the server started; a restart applies them:",
+		restart: "Restart",
+		restarting: "Restarting…",
+		restartAsk: "Restart the server?",
+		restartWhat:
+			"It stops and starts again at once with the changed files. Running sessions pause and go on; open pages reload.",
 		restartFileCount: (count: number) => (count === 1 ? "1 file" : `${count} files`),
 		problems: "Plugins not loaded",
 		lastApply: (seq: number) => `Last apply #${seq}`,
@@ -76,7 +84,11 @@ export const messages = chromePlugin.messages({
 		thisBrowser: "This browser",
 		aBrowser: "A browser",
 		end: "End",
-		since: (time: number) => `since ${formatTime(time, WHEN)}`,
-		lastUsedAt: (time: number) => `last used ${formatTime(time, WHEN)}`,
+		// A sign-in's sheet: its rows' labels and their times.
+		via: "Signed in with",
+		sinceLabel: "Since",
+		lastUsedLabel: "Last used",
+		when: (time: number) => formatTime(time, WHEN),
+		whenShort: (time: number) => formatTime(time, SHORT),
 	},
 });

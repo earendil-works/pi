@@ -202,6 +202,7 @@ function serverStubs(host: Host<P4Principal>, store: ChordStore, dataDir: string
 		// The plugin tier starts no session worker: none is current.
 		currentWorker: () => undefined,
 		runner: (ctx) => used.now(ctx),
+		supervised: false,
 		stop: () => {},
 		restart: () => {},
 		// The plugin tier opens no link.
@@ -411,6 +412,7 @@ async function startTestServer(
 				memo: MEMO,
 				facets: [{ name: "p4.test-sign-in", facet: signIns.facet }],
 				onStop: () => {},
+				supervised: false,
 				onError: (error) => errors.push(error),
 			},
 			context,

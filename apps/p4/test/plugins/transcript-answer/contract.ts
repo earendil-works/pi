@@ -1,8 +1,21 @@
 // A test plugin without a page of its own, for page tests of the chrome's own pages (the transcript probe's page root
 // would take the page over): a session worker's object that appends a finished answer, or a finished tool call, to the
-// main conversation.
+// main conversation, or a script's call of the agents' `open` step by step (its run, its end, the script settled), as
+// Durable writes them (its entries, and its live slots in `pi.live`).
 
-import { allow, constant, int, method, obj, opt, Session, SessionId, str } from "@earendil-works/p4/v1";
+import {
+	allow,
+	constant,
+	InputAuthor,
+	int,
+	method,
+	obj,
+	oneOf,
+	opt,
+	Session,
+	SessionId,
+	str,
+} from "@earendil-works/p4/v1";
 import { transcriptAnswerPlugin } from "./plugin.ts";
 
 /** The answer writer on a session's worker (anyone may hold it: a test's). */
@@ -19,6 +32,20 @@ export const TranscriptAnswer = transcriptAnswerPlugin.remote("writer", {
 		 * main conversation.
 		 */
 		call: method(obj({ tool: str(), what: str(), result: str(), path: opt(str()) })),
+		/**
+		 * A script (call `call`) calling `open` on `thing` for `to`, as Durable writes it, one `step` at a time: `start`,
+		 * `to`'s input, the script's call and its running slot with the nested call running; `end`, the nested call's
+		 * details and summary; `settle`, the script's result listing the call, the slots gone.
+		 */
+		shown: method(
+			obj({
+				call: str(),
+				thing: str(),
+				workspace: str(),
+				to: InputAuthor,
+				step: oneOf("start", "end", "settle"),
+			}),
+		),
 	},
 });
 

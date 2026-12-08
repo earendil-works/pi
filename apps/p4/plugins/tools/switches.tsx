@@ -6,9 +6,10 @@
 // switches, starting from the thing it overrides, Override here, else all on; always ready, the frame's Make hands them
 // on). Run commands says under it that it can also change files. One column, desktop and phone alike.
 
-import { Stack, Text } from "@earendil-works/elanor-react";
+import { Stack } from "@earendil-works/elanor-react";
 import { type ThingId, withTicks } from "@earendil-works/p4/v1";
 import {
+	ErrorLine,
 	type MakeProps,
 	type OverriddenStart,
 	type ReadOf,
@@ -104,7 +105,7 @@ export function CodingToolsSettings({ ref, readOnly }: ThingSettingsProps<typeof
 						: (tool, on) => action.run((ctx) => edit.switchTool({ tool, on }, ctx))
 				}
 			/>
-			{action.error === undefined ? null : <Text role="alert">{action.error}</Text>}
+			<ErrorLine text={action.error} />
 		</Stack>
 	);
 }

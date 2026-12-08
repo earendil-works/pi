@@ -35,11 +35,12 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useMemo, useState } from "react";
-import { ActionError } from "./action-error.tsx";
 import { useDialog } from "./dialog.ts";
+import { ErrorLine } from "./error-line.tsx";
 import styles from "./link-rows.module.css";
 import { GoneCloses, LinkRowView, LinkSheet } from "./link-rows.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
+import { usePartyMark } from "./party-label.ts";
 import { PersonManageRows, useSignInsByPerson } from "./person-manage.tsx";
 
 /** "All people ›": everyone in the Pi, in a sheet. */
@@ -73,7 +74,7 @@ function AllPeopleSheet({ onClose }: { readonly onClose: () => void }) {
 	return (
 		<SheetFrame onClose={sheet.close} title={t("allPeople")}>
 			<RowNote>{t("allPeopleLine")}</RowNote>
-			<ActionError failure={listed.kind === "failed" ? listed.error : undefined} />
+			<ErrorLine failure={listed.kind === "failed" ? listed.error : undefined} />
 			{rows !== undefined && rows.length === 0 ? <RowNote>{t("noPeopleYet")}</RowNote> : null}
 			<RowList data={{ "data-things-all-people": "" }}>
 				{rows?.map((each) => (
@@ -117,10 +118,11 @@ function PersonRowView({
 					row.roles.length,
 				);
 	const used = signIns === undefined ? t("noSignIns") : t("signInsCount", signIns.count);
+	const Icon = usePartyMark({ kind: "person", person: row.person }, row.name);
 	return (
 		<ValueRow
 			data={{ "data-things-all-person": row.person }}
-			Icon={PersonIcon}
+			Icon={Icon}
 			label={
 				<span className={styles.lines}>
 					<span className={styles.name}>{row.name}</span>
@@ -145,16 +147,32 @@ function PersonSheet({
 	readonly signIns: PersonSignIns | undefined;
 	readonly onClose: () => void;
 }) {
-	const { t } = useMessages(page);
 	// The row's last value: the sheet closes itself once the person is gone, drawing it meanwhile.
 	const [last, setLast] = useState(row);
 	if (row !== undefined && row !== last) setLast(row);
 	const shown = row ?? last;
 	if (shown === undefined) return null;
+	return <PersonSheetFrame gone={row === undefined} onClose={onClose} shown={shown} signIns={signIns} />;
+}
+
+/** The person's sheet for their row `shown` (`gone`: their row left the list; the sheet closes). */
+function PersonSheetFrame({
+	shown,
+	gone,
+	signIns,
+	onClose,
+}: {
+	readonly shown: PiPersonRow;
+	readonly gone: boolean;
+	readonly signIns: PersonSignIns | undefined;
+	readonly onClose: () => void;
+}) {
+	const { t } = useMessages(page);
+	const Icon = usePartyMark({ kind: "person", person: shown.person }, shown.name);
 	return (
 		<RowSheet
 			data={{ "data-things-person-sheet": shown.person }}
-			Icon={PersonIcon}
+			Icon={Icon}
 			line={t(
 				"personSheetLine",
 				shown.owner
@@ -169,7 +187,7 @@ function PersonSheet({
 		>
 			{({ close }) => (
 				<>
-					<GoneCloses close={close} gone={row === undefined} />
+					<GoneCloses close={close} gone={gone} />
 					<PersonManageRows row={shown} signIns={signIns} />
 				</>
 			)}
@@ -210,7 +228,7 @@ function AllGroupsSheet({ pi, onClose }: { readonly pi: WorkspaceId; readonly on
 	return (
 		<SheetFrame onClose={sheet.close} title={t("allGroups")}>
 			<RowNote>{t("allGroupsLine")}</RowNote>
-			<ActionError failure={listed.kind === "failed" ? listed.error : undefined} />
+			<ErrorLine failure={listed.kind === "failed" ? listed.error : undefined} />
 			{rows !== undefined && rows.length === 0 ? <RowNote>{t("noGroupsYet")}</RowNote> : null}
 			<RowList data={{ "data-things-all-groups": "" }}>
 				{rows?.map((row) => (
@@ -259,7 +277,7 @@ function AllLinksSheet({ onClose }: { readonly onClose: () => void }) {
 	return (
 		<SheetFrame onClose={sheet.close} title={t("allLinks")}>
 			<RowNote>{t("allLinksLine")}</RowNote>
-			<ActionError failure={listed.kind === "failed" ? listed.error : undefined} />
+			<ErrorLine failure={listed.kind === "failed" ? listed.error : undefined} />
 			{rows !== undefined && rows.length === 0 ? <RowNote>{t("noLinksYet")}</RowNote> : null}
 			{places.map(({ place, workspace, links }) => (
 				<div data-things-all-links-place={workspace} key={workspace}>

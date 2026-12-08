@@ -20,9 +20,10 @@ import { AccountPart } from "./account-menu.tsx";
 import { AppSwitcherPart } from "./app-switcher.tsx";
 import { AppTilesPart } from "./app-tiles.tsx";
 import { ChromeMenuPart } from "./chrome-menu.tsx";
-import { Account, AppSwitcher, AppTiles, ChromeMenu, PluginsPage, TopBarSlot } from "./contract.web.ts";
+import { Account, AppSwitcher, AppTiles, ChromeMenu, PersonInitial, PluginsPage, TopBarSlot } from "./contract.web.ts";
 import { Frame } from "./frame.tsx";
 import { messages } from "./messages.ts";
+import { PersonInitialPart } from "./person-initial.tsx";
 import { chromePlugin } from "./plugin.ts";
 import { OwnerPluginsHold } from "./plugins-chip.tsx";
 import { PluginsPage as PluginsPagePart, PluginsSettingRow } from "./plugins-page.tsx";
@@ -37,6 +38,7 @@ export default defineFacet((_host, self) => {
 		componentOf(AppTiles, AppTilesPart),
 		componentOf(ChromeMenu, ChromeMenuPart),
 		componentOf(Account, AccountPart),
+		componentOf(PersonInitial, PersonInitialPart),
 		componentOf(PluginsPage, PluginsPagePart),
 	]);
 	self.contribute(Translations, messages.translations);

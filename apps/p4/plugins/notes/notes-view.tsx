@@ -9,6 +9,7 @@ import { type EpochMs, type SessionId, withTicks } from "@earendil-works/p4/v1";
 import {
 	DeleteIcon,
 	EditIcon,
+	ErrorLine,
 	type ThingViewProps,
 	useAction,
 	useAgentName,
@@ -61,11 +62,7 @@ export function NotesScreen({ ref }: ThingViewProps<typeof NotesKind>) {
 					{t("more")}
 				</Button>
 			)}
-			{action.error && (
-				<Text className={styles.error} role="alert">
-					{action.error}
-				</Text>
-			)}
+			<ErrorLine text={action.error} />
 		</section>
 	);
 }

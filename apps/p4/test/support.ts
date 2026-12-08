@@ -294,6 +294,7 @@ export async function starting(
 			worker: WORKER,
 			facets,
 			onStop: (end) => void ends.push(end),
+			supervised: false,
 			onError: (error) => void errors.push(error),
 		},
 		context,

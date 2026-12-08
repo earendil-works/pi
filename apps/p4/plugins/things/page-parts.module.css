@@ -201,8 +201,3 @@
 	transform: translate(-50%, -50%);
 	content: "";
 }
-
-/* A field first in a sheet's scrolling body: room around it for its focus ring, which the body would cut. */
-.ringRoom {
-	padding: var(--semantic-dimension-border-width-focus-halo);
-}
