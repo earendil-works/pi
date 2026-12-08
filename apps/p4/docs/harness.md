@@ -127,7 +127,9 @@ function add() {
   values where none is).
 - **Arguments are parsed JSON:** one left out is absent, never `undefined`. A make passes its input on by rest-spread
   (`execute: async ({ workspace, name, ...input }) => …`); an Override here merges `{ ...from, ...given }`.
-- **No list tool:** the agent finds things with `p4__things__workspace__things` and places with `__workspaces`.
+- **No list tool:** the agent finds things with `p4__things__workspace__things` and places with `__workspaces`. A
+  `things` row names the namespace whose tools act on it (`toolsIn`: the kind's, else its interface's, as the calling
+  conversation has them); a kind's `thingTools` is what makes it a row's `toolsIn`.
 - **Every id parameter says where it comes from**, once in each description (one constant per file keeps the wording):
 
   | Parameter | Source |
@@ -217,6 +219,10 @@ with a note after it.
   first extension with a tool name keeps it. Many actions: one tool per verb, never a flag parameter.
 - **Ids** come from `p4__things__workspace__things`, `__workspaces` or a make's answer; each description names the
   source of every id it takes (the table above).
+- **Describe every field the model reads.** Chord's schema builders take no annotations; wrap a parameter's or an
+  answer's field in `described(schema, text)` (`/v1`): code mode shows the text beside the field's type in the
+  declaration `api()` gives (`note: string /* The note's id: what edit and remove take */`). Say what a value means
+  and what takes it, not its type.
 - **Values for scripts.** A tool behind code mode declares `structuredOutputSchema` and returns `structuredOutput`
   (`answered(value)` gives both; `HarnessTool`'s type requires the schema, not the value); `output` is the model's text.
   A text-only tool declares `str()`.

@@ -125,7 +125,7 @@ const IDEAS: ExpandedMention = {
 		outcome: "expanded",
 	} as ExpandedMention["mention"],
 	content: [
-		{ type: "text", text: '<mention n="1" type="p4.notes.notes" label="Ideas">' },
+		{ type: "text", text: '<mention n="1" type="p4__notes__notes" label="Ideas">' },
 		{ type: "text", text: "- one" },
 		{ type: "text", text: "</mention>" },
 	],
@@ -141,7 +141,7 @@ const LEO: ExpandedMention = {
 		end: 15,
 		outcome: "expanded",
 	} as ExpandedMention["mention"],
-	content: [{ type: "text", text: '<mention n="2" type="p4.mentions.party" person="p2" label="Leo"/>' }],
+	content: [{ type: "text", text: '<mention n="2" type="p4__mentions__party" person="p2" label="Leo"/>' }],
 };
 
 describe("the sender block", () => {

@@ -1,6 +1,6 @@
 # Things, workspaces and access: decisions
 
-The decisions behind the target API ([`target-api.md`](target-api.md)), items 1 to 230, newest last, with who decided
+The decisions behind the target API ([`target-api.md`](target-api.md)), items 1 to 231, newest last, with who decided
 and why. Later items win over earlier ones; `target-api.md` states the result and wins where an old item differs. Items
 marked RECOMMENDED or "main session, reversible" were decided without Mario and stand unless he overturns them. Items
 228 and 229 (roles, making) list the items they supersede in their own text; of those, only the newest two (225, 227)
@@ -2736,3 +2736,29 @@ builds it.
        mention reads exactly what a tool could; nothing is held for a mentionable kind (no `holdKind`); a kind's own
        expansion gets the call's reference. The composer asks only about the mentions in its draft it has no answer for
        yet (an answer goes with its mention's leaving the draft, a sent draft's too), and about every one again on focus.
+
+## What the agents see where they are (ERNDL-1596, 2026-12-08)
+
+231. DECIDED (main session, 2026-12-08, with Mario's "is tools then maybe not very descriptive? need to ensure the model
+     knows exactly wtf is going on"; [ERNDL-1596 Agents see where they are: their path, one kind name everywhere, which
+     things have tools](https://linear.app/earendil/issue/ERNDL-1596), from a real agent's report; target §6). Adds to
+     230's "Looking around":
+     - **The path:** `__workspaces` without `kind` also answers every place on its rows' paths (at or below `under`)
+       where the agents have no rung, as `{ workspace, name, inert: true, path }`: no kind, no role, no children or
+       siblings, as people see inert names on their own path. `RolePlaces` is unchanged (its rows' paths carry them).
+       Rejected: a kind on inert rows (a `RolePlaces` contract change, or a `Locate` per row, for nothing an agent can
+       use there).
+     - **`toolsIn`:** each `__things` row names the code-mode namespace whose tools act on its thing, the kind's, else
+       its interface's, read from the calling conversation's resolved agent (exactly what `api()` answers there);
+       absent when none does (a shaping kind, the session's agent thing). Named for what it is, a namespace to call
+       (Mario), not `tools`. Rejected: from the registries (they can't tell whether a part gives a namespace).
+     - **Every field described where the model reads it:** both tools' parameters and rows carry a description per
+       field (`described(schema, text)`, `/v1`: Chord's builders take no annotations; whether Chord's builders should
+       take them is a question for Mario), which `api()` shows beside each field's type.
+     - **The `where` section names what may be made there:** `Here you may make: p4__notes__notes.`, the session's
+       `makes` with a make tool in the conversation. It now also changes with a role there, a plugin installed or
+       removed, a make tool appearing or going (rare: the prompt cache once each). Things in reach stay out of the
+       prompt (a make would change it every time); `toolsIn` answers for them.
+     - **One kind name:** every listing the agents read writes names in agent form; the mention block's `type`, a
+       thing mention's `kind` and its text were the declared names and are now agent forms. The report of
+       `sessions__agent` came from the agent's own script stripping `p4__` in one of its two branches, not from p4.

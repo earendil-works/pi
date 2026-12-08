@@ -3,13 +3,15 @@
 // expansion open the thing for their call as the agents (`getThing`), so a mentioned card expands to its kind's content
 // with its id and the composer's check says readable; once the agents' tick on it is taken back on the server (a None
 // row), the next check says unavailable and the next send's mention is unavailable: no id, no content. A thing of a
-// kind without its own `expand` (the probe's pin) gives its id and kind; a thing that doesn't exist is unavailable.
+// kind without its own `expand` (the probe's pin) gives its id and kind, the kind (and the block's type) in agent form,
+// the namespace of its tools; a thing that doesn't exist is unavailable.
 // `testHarness` gives the real holding (the sessions plugin's), the harness and the mentions plugin.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+	agentKind,
 	type Contract,
 	BACKGROUND_CONTEXT as context,
 	INPUT_ENTRY,
@@ -181,9 +183,9 @@ it("a kind without its own expansion gives its id and kind; a thing that doesn't
 	assert.ok(!JSON.stringify(input.model).includes(gone), "the missing thing's id stays out");
 	const text = (input.model![0]!.content as readonly { text?: string }[]).map((block) => block.text);
 	assert.deepEqual(text.slice(2), [
-		`<mention n="1" type="${PinKind.name}" kind="${PinKind.name}" thing="${pin}" label="Pin">`,
-		`A thing of kind ${PinKind.name}, id ${pin}: tools of its kind take the id.`,
+		`<mention n="1" type="${agentKind(PinKind.name)}" kind="${agentKind(PinKind.name)}" thing="${pin}" label="Pin">`,
+		`A thing of kind ${agentKind(PinKind.name)}, id ${pin}: tools of its kind take the id.`,
 		"</mention>",
-		`<mention n="2" type="${PinKind.name}" label="Pin" available="false"/>`,
+		`<mention n="2" type="${agentKind(PinKind.name)}" label="Pin" available="false"/>`,
 	]);
 });

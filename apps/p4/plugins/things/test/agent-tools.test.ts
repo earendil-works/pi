@@ -1,17 +1,26 @@
 // The things plugin's extension for the agents (`agent-tools.ts`). The override marks from a things list's order (the
 // nearest not hidden in effect over the one before it, a hidden row never in effect, none in a place with none shown);
-// `workspaces`' order by path, a parent before its children though their ids sort otherwise; the `where` line (a plain
-// parent, a project's word, right below Pi), silent on a cold worker until the session's path has come. Through a real
-// session's worker on a faux model: `things` lists what is in the session and comes down to it with what the agents may
-// do and where each lives, named; `kind` takes a row's kind or an interface's (every machine) and refuses a name of
-// none with its fix; a place without a role is refused alike whether it exists or not, and so is one whose path denies
-// after the list; a move between the list and the path fails the call with "try again", never a home without its name;
-// on a cold worker each call takes each list once (the session's path shared with `where`) and follows nothing after
-// it. `workspaces` lists the session, filters by a workspace kind and refuses another kind with its fix, and without a
-// `kind` reads only the places; the `where` section follows a move of the session and a rename of its parent.
+// each row's `toolsIn`, the kind's namespace, else its interface's, else none (absent from the row); the namespaces a
+// conversation can call (a namespace whose tools none may call is none); what may be made in the session (the kinds
+// `makes` offers with a make tool, sorted, none until live); the inert places on the agents' paths (once each, no
+// siblings or children, from `under`, never a place with a role); `workspaces`' order by path, a parent before its
+// children though their ids sort otherwise; the `where` line (a plain parent, a project's word, right below Pi, then
+// what may be made), silent on a cold worker until the session's path has come. Through a real session's worker (with
+// the notes plugin) on a faux model: `things` lists what is in the session and comes down to it with what the agents
+// may do, where each lives, named, and the namespace acting on it from the conversation's own; `kind` takes a row's
+// kind or an interface's (every machine) and refuses a name of none with its fix; a place without a role is refused
+// alike whether it exists or not, and so is one whose path denies after the list; a move between the list and the path
+// fails the call with "try again", never a home without its name; on a cold worker each call takes each list once (the
+// session's path shared with `where`) and follows nothing after it. Every field of both answers and parameters carries
+// a description in its schema. `workspaces` lists the session and Pi above it, inert, filters by a workspace kind
+// (then no inert row) and refuses another kind with its fix, and without a `kind` reads only the places; every kind
+// the agents read (rows, places, the `where` sentence, a refusal) is in agent form, each acting namespace one `api()`
+// shows tools of; the session's `Workspace` costs the worker no hold beyond the holding's; the `where` section follows
+// a move of the session and a rename of its parent.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
 	agentTool,
 	type Context,
@@ -21,13 +30,16 @@ import {
 	createHost,
 	type Host,
 	type KindName,
+	kindOfAgent,
 	Locate,
 	NotesKind,
 	type P4Principal,
+	PI_WORKSPACE,
 	Plain,
 	type Presence,
 	type Reference,
 	RolePlaces,
+	type Schema,
 	SessionDefaultsKind,
 	sessionOf,
 	type ThingId,
@@ -47,6 +59,7 @@ import {
 	testServer,
 } from "@earendil-works/p4/v1/testing";
 import {
+	type Agent,
 	fauxAssistantMessage,
 	fauxText,
 	fauxToolCall,
@@ -54,13 +67,26 @@ import {
 	withChordHost,
 } from "@earendil-works/p4/v1/worker";
 import { FIRST_DEFAULTS } from "../../sessions/contract.ts";
-import { byPath, marked, whereText } from "../agent-tools.ts";
+import {
+	byPath,
+	makeableHere,
+	marked,
+	type PlaceRow,
+	type RowFacts,
+	toolNamespaces,
+	toolsIn,
+	whereText,
+	withInert,
+} from "../agent-tools.ts";
 import { ThingsStore } from "../contract.server.ts";
 import type { RolePlaceRow } from "../lists.ts";
 import type { PathRow } from "../locate.ts";
 import { thingsPlugin } from "../plugin.ts";
 import thingsWorker from "../worker.ts";
 import { workerBase } from "./worker-base.ts";
+
+/** The notes plugin: an acting kind with tools, its make offered in the session. */
+const NOTES = fileURLToPath(new URL("../../notes/", import.meta.url));
 
 const id = (text: string) => text as WorkspaceId;
 const thing = (text: string) => text as ThingId;
@@ -82,14 +108,18 @@ const row = (name: string, kind: string, from: string | null, hidden = false): T
 	ticks: ["read"],
 });
 
-/** The override marks `marked` gives `rows` (the defaults kind overriding), as `thing:inEffect>overrides`. */
+/** What `marked` reads besides the rows: the defaults kind overriding, each home named by its id, no tools. */
+const facts: RowFacts = {
+	overrides: (r) => r.kind === "p4.sessions.defaults",
+	home: (workspace) => ({ workspace, name: workspace }),
+	toolsIn: () => undefined,
+};
+
+/** The override marks `marked` gives `rows`, as `thing:inEffect>overrides`. */
 const marks = (rows: readonly ThingListRow[]) =>
-	marked(
-		rows,
-		(r) => r.kind === "p4.sessions.defaults",
-		(workspace) => ({ workspace, name: workspace }),
-		id("s1"),
-	).map((r) => `${r.thing}:${r.inEffect ?? "-"}>${r.overrides ?? ""}${r.hidden ? " hidden" : ""}`);
+	marked(rows, id("s1"), facts).map(
+		(r) => `${r.thing}:${r.inEffect ?? "-"}>${r.overrides ?? ""}${r.hidden ? " hidden" : ""}`,
+	);
 
 describe("things' rows", () => {
 	it("mark the nearest shown override thing in effect over the one before it; others not, hidden never", () => {
@@ -105,12 +135,11 @@ describe("things' rows", () => {
 	});
 
 	it("carry the kind's agent form, where they come from, their home and the agents' ticks", () => {
-		const [here] = marked(
-			[row("n", "p4.notes.notes", null)],
-			() => false,
-			(workspace) => ({ workspace, name: "Fix deploy" }),
-			id("s1"),
-		);
+		const [here] = marked([row("n", "p4.notes.notes", null)], id("s1"), {
+			...facts,
+			overrides: () => false,
+			home: (workspace) => ({ workspace, name: "Fix deploy" }),
+		});
 		assert.deepEqual(here, {
 			thing: "n",
 			name: "n",
@@ -119,6 +148,121 @@ describe("things' rows", () => {
 			home: { workspace: "s1", name: "Fix deploy" },
 			may: ["read"],
 		});
+	});
+
+	it("name the namespace whose tools act on each: the kind's, else its interface's, else none", () => {
+		const namespaces = new Set(["p4__notes__notes", "p4__providers__model_provider", "p4__things__workspace"]);
+		const implementing = (name: string, kind: string, implemented: string) => ({
+			...row(name, kind, "pi"),
+			implements: implemented as KindName,
+		});
+		const rows = [
+			row("notebook", "p4.notes.notes", null),
+			implementing("anthropic", "p4.providers.anthropic", "p4.providers.model-provider"),
+			implementing("device", "p4.environments.this-device", "p4.environments.machine"),
+			row("agent", "p4.sessions.agent", null),
+		];
+		assert.deepEqual(
+			marked(rows, id("s1"), { ...facts, toolsIn: (r) => toolsIn(r, namespaces) }).map((r) => [r.thing, r.toolsIn]),
+			[
+				["notebook", "p4__notes__notes"],
+				["anthropic", "p4__providers__model_provider"],
+				["device", undefined],
+				["agent", undefined],
+			],
+		);
+		// No `toolsIn` field at all on a row without tools (absent, never `undefined` in the JSON).
+		assert.equal("toolsIn" in marked([rows[3]!], id("s1"), facts)[0]!, false);
+	});
+});
+
+describe("what the agents' conversation can call", () => {
+	/** A tool named `name` as an agent resolves it (only its name is read). */
+	const tool = (name: string) => ({ name }) as never;
+	it("is each namespace with a callable tool; a namespace whose tools nobody may call is none", () => {
+		const agent = {
+			extensions: [
+				{
+					name: "notes",
+					namespace: { name: "p4__notes__notes", description: "" },
+					tools: [tool("p4__notes__notes__add")],
+				},
+				{
+					name: "machines",
+					namespace: { name: "p4__environments__machine", description: "" },
+					tools: [tool("hidden")],
+				},
+				{ name: "plain", tools: [tool("bash")] },
+			],
+			callable: [tool("p4__notes__notes__add"), tool("bash")],
+		} as unknown as Agent;
+		assert.deepEqual([...toolNamespaces(agent)], ["p4__notes__notes"]);
+	});
+
+	it("names what may be made in the session: the kinds `makes` offers with a make tool, sorted; none until live", () => {
+		const agent = {
+			callable: [tool("p4__notes__notes__make"), tool("p4__tools__coding__make"), tool("p4__notes__notes__add")],
+		} as unknown as Agent;
+		const here = (kind: string, makes: readonly string[] | undefined) =>
+			({ state: { value: { kind } }, makes: makes === undefined ? undefined : { value: makes } }) as never;
+		assert.deepEqual(
+			[
+				makeableHere(here("live", ["p4.tools.coding", "p4.notes.notes", "p4.prompt.agents-files"]), agent),
+				makeableHere(here("live", undefined), agent),
+				makeableHere(here("loading", ["p4.notes.notes"]), agent),
+			],
+			[["p4__notes__notes", "p4__tools__coding"], [], []],
+		);
+	});
+});
+
+describe("the inert places on the agents' paths", () => {
+	const place = (ids: string[], role: RolePlaceRow["role"] = "editor"): RolePlaceRow => ({
+		workspace: id(ids.at(-1)!),
+		kind: "p4.things.plain" as KindName,
+		name: ids.at(-1)!,
+		role,
+		path: ids.map((workspace) => ({ workspace: id(workspace), name: workspace })),
+	});
+	/** The step of `ids`' path down to `last`. */
+	const pathTo = (ids: string[], last: string) =>
+		ids.slice(0, ids.indexOf(last) + 1).map((workspace) => ({ workspace: id(workspace), name: workspace }));
+	/** The inert row of `last` on the path `ids`. */
+	const inert = (ids: string[], last: string): PlaceRow => ({
+		workspace: id(last),
+		name: last,
+		inert: true,
+		path: pathTo(ids, last),
+	});
+	/** A place row as `workspaces` answers it. */
+	const placed = (ids: string[], role: RolePlaceRow["role"] = "editor"): PlaceRow => ({
+		workspace: id(ids.at(-1)!),
+		name: ids.at(-1)!,
+		kind: "p4__things__plain",
+		role,
+		path: pathTo(ids, ids.at(-1)!),
+	});
+
+	it("names each place above the agents' places where they have none, once, on its path: no siblings, no children", () => {
+		// The session right below Pi; a project W2 in Team, where the agents have no role.
+		const session = ["pi", "s1"];
+		const w2 = ["pi", "team", "w2"];
+		assert.deepEqual(byPath(withInert([place(session), place(w2, "admin")], PI_WORKSPACE)), [
+			inert(session, "pi"),
+			placed(session),
+			inert(w2, "team"),
+			placed(w2, "admin"),
+		]);
+	});
+
+	it("starts at `under`, inert itself when the agents have no role there; a place with a role is never inert", () => {
+		const s2 = ["pi", "team", "w2", "s2"];
+		const w2 = ["pi", "team", "w2"];
+		assert.deepEqual(byPath(withInert([place(s2), place(w2, "viewer")], id("team"))), [
+			inert(s2, "team"),
+			placed(w2, "viewer"),
+			placed(s2),
+		]);
 	});
 });
 
@@ -150,19 +294,22 @@ describe("the where line", () => {
 	});
 	const session = step("s1", "p4.sessions.session", "Fix deploy");
 	const pi = step("pi", "p4.things.pi", "Pi");
-	it("names the session and its parent by their kinds' words, a plain one a workspace, or right below Pi", () => {
-		const where = (path: PathRow[]) => whereText({ kind: "ready", placement: "workspace", path, row: path.at(-1)! });
+	it("names the session and its parent by their kinds' words, a plain one a workspace, or right below Pi; then what may be made", () => {
+		const where = (path: PathRow[], makeable: readonly string[] = []) =>
+			whereText({ kind: "ready", placement: "workspace", path, row: path.at(-1)! }, makeable);
 		assert.deepEqual(
 			[
 				where([pi, step("w1", "p4.coding.project", "webshop"), session]),
 				where([pi, step("f1", "p4.things.plain", "Family"), session]),
 				where([pi, session]),
-				whereText({ kind: "denied" }),
+				where([pi, session], ["p4__notes__notes", "p4__tools__coding"]),
+				whereText({ kind: "denied" }, ["p4__notes__notes"]),
 			],
 			[
 				'You are in session "Fix deploy" (s1), in project "webshop" (w1).',
 				'You are in session "Fix deploy" (s1), in workspace "Family" (f1).',
 				'You are in session "Fix deploy" (s1), right below Pi.',
+				'You are in session "Fix deploy" (s1), right below Pi. Here you may make: p4__notes__notes, p4__tools__coding.',
 				undefined,
 			],
 		);
@@ -198,7 +345,7 @@ describe("the extension in a session", () => {
 	before(async () => {
 		t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
 		owner = await machineOwner(t, context);
-		h = await testHarness(t, { plugins: [] }, context);
+		h = await testHarness(t, { plugins: [NOTES] }, context);
 		store = await t.host.get(ThingsStore, {}, context);
 		pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 	});
@@ -277,8 +424,9 @@ describe("the extension in a session", () => {
 					return fn(new Proxy(ctx, { get: (target, key) => (key === "get" ? get : Reflect.get(target, key)) }));
 				}, scope),
 		};
-		// The stand-in host answers only `root`, all `chord` reads of it.
-		return tool.execute(args as never, {} as never, withChordHost(host as unknown as Host<P4Principal>, context));
+		// The stand-in host answers only `root`, all `chord` reads of it; the call's agent, only what `things` reads.
+		const api = { agent: async () => ({ extensions: [], callable: [] }) };
+		return tool.execute(args as never, api as never, withChordHost(host as unknown as Host<P4Principal>, context));
 	}
 
 	it("lists what is in the session with what the agents may do, and where it lives, named", async () => {
@@ -304,6 +452,7 @@ describe("the extension in a session", () => {
 				thing: notebook,
 				name: "Plan",
 				kind: "p4__notes__notes",
+				toolsIn: "p4__notes__notes",
 				from: "here",
 				home: { workspace: h.workspace, name: "Agent" },
 				may: rows[0].may,
@@ -369,10 +518,27 @@ describe("the extension in a session", () => {
 		);
 	});
 
-	it("says in its description what a row's home, may and marks mean (schemas carry no field text)", async () => {
-		const { description } = await extensionTool("things");
+	it("describes every field of its answers' rows and its parameters in their schemas: what the model reads", async () => {
+		/** The fields of `schema` (at `at`: an object's, each union member's, an array's items', nested) without a description. */
+		const undescribed = (schema: Schema, at = ""): string[] => {
+			const { anyOf, items, properties } = schema as {
+				anyOf?: Schema[];
+				items?: Schema;
+				properties?: Record<string, Schema & { description?: string }>;
+			};
+			if (anyOf !== undefined) return anyOf.flatMap((member) => undescribed(member, at));
+			if (items !== undefined) return undescribed(items, at);
+			return Object.entries(properties ?? {}).flatMap(([name, field]) => [
+				...(field.description === undefined || field.description === "" ? [`${at}${name}`] : []),
+				...undescribed(field, `${at}${name}.`),
+			]);
+		};
+		const tools = [await extensionTool("things"), await extensionTool("workspaces")];
 		assert.deepEqual(
-			["`home`", "`may`", "`inEffect`", "`overrides`", "`hidden`"].filter((field) => !description.includes(field)),
+			tools.flatMap(({ parameters, structuredOutputSchema }) => [
+				...undescribed(parameters as Schema),
+				...undescribed(structuredOutputSchema as Schema),
+			]),
 			[],
 		);
 	});
@@ -527,16 +693,99 @@ describe("the extension in a session", () => {
 		assert.equal(moved, true);
 	});
 
+	it("names the namespace whose tools act on each row from the conversation's own: none for a kind without", async () => {
+		const rows = parsed(await script("return await tools.p4__things__workspace__things({});")) as {
+			name: string;
+			kind: string;
+			toolsIn?: string;
+		}[];
+		const of = (kind: string) => rows.filter((row) => row.kind === kind).map((row) => row.toolsIn ?? null);
+		assert.deepEqual(
+			[
+				of("p4__sessions__defaults"),
+				of("p4__environments__this_device"),
+				of("p4__sessions__agent"),
+				of("p4__notes__notes").every((tools) => tools === "p4__notes__notes"),
+			],
+			[["p4__sessions__defaults"], [null], [null], true],
+		);
+	});
+
+	it("lists the places on the session's path where the agents have no role, inert: Pi, named, nothing else", async () => {
+		const places = parsed(await script("return await tools.p4__things__workspace__workspaces({});")) as {
+			workspace: string;
+			inert?: true;
+		}[];
+		assert.deepEqual(
+			places.filter((row) => row.inert === true),
+			[{ workspace: pi, name: "Pi", inert: true, path: [{ workspace: pi, name: "Pi" }] }],
+		);
+		const sessions = parsed(
+			await script('return await tools.p4__things__workspace__workspaces({ kind: "p4__sessions__session" });'),
+		) as { inert?: true }[];
+		assert.equal(
+			sessions.some((row) => row.inert === true),
+			false,
+		);
+	});
+
+	it("names every kind the agents read in agent form: the namespace `api()` takes", async () => {
+		const things = parsed(await script("return await tools.p4__things__workspace__things({});")) as {
+			kind: string;
+			toolsIn?: string;
+		}[];
+		const places = parsed(await script("return await tools.p4__things__workspace__workspaces({});")) as {
+			kind?: string;
+		}[];
+		const where = h.sections().get("where")!;
+		const makeable = where.slice(where.indexOf("Here you may make: ") + 19, where.lastIndexOf(".")).split(", ");
+		const unreachable = await script(
+			'return await tools.p4__notes__notes__read({ notebook: "00000000-0000-0000-0000-000000000000" });',
+		);
+		const refused = /is no (\S+) you can reach/.exec(unreachable.text)?.[1];
+		const names = [
+			...things.flatMap(({ kind, toolsIn }) => (toolsIn === undefined ? [kind] : [kind, toolsIn])),
+			...places.flatMap(({ kind }) => (kind === undefined ? [] : [kind])),
+			...makeable,
+			refused,
+		];
+		assert.deepEqual(
+			names.filter((name) => name === undefined || kindOfAgent(name) === undefined),
+			[],
+		);
+		// Each namespace named as acting is one `api()` shows tools of.
+		const namespaces = [...new Set([...things.flatMap(({ toolsIn }) => toolsIn ?? []), ...makeable])];
+		const { text } = await script(`return await api(${namespaces.map((name) => JSON.stringify(name)).join(", ")});`);
+		assert.deepEqual(
+			namespaces.filter((name) => !text.includes(`tools.${name}__`)),
+			[],
+		);
+	});
+
+	it("holds the session's Workspace for the where section in the holding's one wire hold", async () => {
+		await script("return 0;");
+		const held = t.host
+			.references(Workspace)
+			.value.filter(
+				({ params, principal }) =>
+					(principal as P4Principal | undefined)?.kind === "worker" && params.workspace === h.workspace,
+			);
+		assert.equal(held.length, 1);
+	});
+
 	it("lists the session among the workspaces the agents have a role in", async () => {
 		const { text } = await script("return await tools.p4__things__workspace__workspaces({});");
-		assert.match(text, new RegExp(`"workspace":"${h.workspace}","kind":"p4__sessions__session","name":"Agent"`));
+		assert.match(
+			text,
+			new RegExp(`"workspace":"${h.workspace}","name":"Agent","kind":"p4__sessions__session","role":"editor"`),
+		);
 	});
 
 	it("says where the session is, following a move of it and a rename of its parent", async () => {
 		await script("return 1;");
 		assert.equal(
 			h.sections().get("where"),
-			`<where>\nYou are in session "Agent" (${h.workspace}), right below Pi.\n</where>`,
+			`<where>\nYou are in session "Agent" (${h.workspace}), right below Pi. Here you may make: p4__notes__notes.\n</where>`,
 		);
 		const family = await t.host.root(
 			async (ctx) =>
@@ -555,7 +804,8 @@ describe("the extension in a session", () => {
 		await script("return 2;");
 		assert.equal(
 			h.sections().get("where"),
-			`<where>\nYou are in session "Agent" (${h.workspace}), in workspace "Home" (${family}).\n</where>`,
+			`<where>\nYou are in session "Agent" (${h.workspace}), in workspace "Home" (${family}). Here you may make: ` +
+				"p4__notes__notes.\n</where>",
 		);
 	});
 });
