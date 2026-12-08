@@ -1,20 +1,21 @@
 // The breadcrumb (target §21 "The chrome"): the address's path rows from Pi down to its workspace, then a thing's,
 // person's or group's name. A row the reader is present in is a button to that workspace's address; an inert one (a
-// workspace above the reader's presence, named: workspace names on a reader's own path) is text, never clickable.
-// While an app draws, a crumb keeps the app (`?app=`) where the app draws its prefix (`keepsApp`: a global app
-// everywhere, an anchored one at or below a workspace of its root kind: inside the app it stays in the app); a crumb
-// above it, and every crumb with no app, names no choice, so the page host picks the nearest anchored app or the view
-// order. Elanor has no breadcrumb: tertiary buttons with a chevron between them. Each crumb truncates its own name with
-// an ellipsis when the row is short of room (its text whole, its accessible name), so every crumb stays visible.
+// workspace above the reader's presence, named: workspace names on a reader's own path) is text, never clickable. While
+// an app draws, a crumb names the app the move goes to (`appOfMove`: the app its prefix picks through Opens with, else
+// the app drawing the page): inside the app it stays in the app unless a place on the way picks another; every crumb
+// with no app names no choice, so the page host picks an app Opens with or the view order. Elanor has no breadcrumb:
+// tertiary buttons with a chevron between them. Each crumb truncates its own name with an ellipsis when the row is
+// short of room (its text whole, its accessible name), so every crumb stays visible.
 
 import { Button } from "@earendil-works/elanor-react";
 import type { PathRow } from "@earendil-works/p4/v1";
 import {
+	appOfMove,
 	ChevronRightIcon,
-	keepsApp,
 	navigate,
 	type PageShown,
 	type RegisteredApp,
+	type RegisteredApps,
 	targetPath,
 	useMessages,
 } from "@earendil-works/p4/v1/web";
@@ -24,19 +25,23 @@ import { messages } from "./messages.ts";
 
 /**
  * What the breadcrumb shows: the path rows from Pi down to the address's workspace, its own name (`end`: a thing's,
- * person's or group's), and the app drawing the page, which a crumb keeps where the app draws its prefix (`keepsApp`).
+ * person's or group's), and the app drawing the page with the registered apps, from which a crumb names the app its
+ * move goes to (`appOfMove`).
  */
 export type Crumbs = {
 	readonly path: readonly PathRow[];
 	readonly end: string | undefined;
-	readonly app: RegisteredApp | undefined;
+	readonly app: { readonly app: RegisteredApp; readonly apps: RegisteredApps } | undefined;
 };
 
-/** The crumbs of `page` (none at home, `/me`, while it loads, when denied). */
-export function crumbsOf(page: PageShown): Crumbs | undefined {
+/** The crumbs of `page` (none at home, `/me`, while it loads, when denied), `apps` registered. */
+export function crumbsOf(page: PageShown, apps: RegisteredApps | undefined): Crumbs | undefined {
 	switch (page.kind) {
 		case "app":
-			return page.target === undefined ? undefined : { path: page.path, end: page.end, app: page.app };
+			// The page picked the app from the registry: it is in by now.
+			return page.target === undefined || apps === undefined
+				? undefined
+				: { path: page.path, end: page.end, app: { app: page.app, apps } };
 		case "target":
 			return { path: page.path, end: page.end, app: undefined };
 		default:
@@ -44,7 +49,7 @@ export function crumbsOf(page: PageShown): Crumbs | undefined {
 	}
 }
 
-/** The address crumb `at` opens: its workspace's path, keeping the app where it draws it; none for an inert row. */
+/** The address crumb `at` opens: its workspace's path, in the app the move goes to; none for an inert row. */
 export function crumbPath(crumbs: Crumbs, at: number): string | undefined {
 	const row = crumbs.path[at]!;
 	if (!row.present) return undefined;
@@ -53,7 +58,7 @@ export function crumbPath(crumbs: Crumbs, at: number): string | undefined {
 	return targetPath(
 		prefix.map(({ workspace }) => workspace),
 		{ kind: "workspace", workspace: row.workspace },
-		app !== undefined && keepsApp(app, prefix) ? { kind: "app", app: app.app } : NONE,
+		app === undefined ? NONE : { kind: "app", app: appOfMove(app.app, prefix, app.apps).app },
 	);
 }
 

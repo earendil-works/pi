@@ -40,7 +40,7 @@ async function applied(page: OpenedPage, edit: () => Promise<void>): Promise<voi
 	assert.equal(result.stopped, undefined);
 }
 
-/** A user plugin's app anchored to `p4-test-app.other` (it draws a marker of its own). */
+/** A user plugin's app (it draws a marker of its own), which the case's O opens with. */
 const OTHER_APP = `import {
 	defineFacet,
 } from "@earendil-works/p4/v1";
@@ -53,7 +53,6 @@ export default defineFacet((_host, self) => {
 		app: "later.app",
 		title: { namespace: "test-app", key: "other", params: [] },
 		Icon: () => null,
-		root: { name: "p4-test-app.other" },
 		View: () => createElement("p", { "data-later-app": "" }),
 	});
 });
@@ -135,17 +134,24 @@ WebSocket.prototype.send = function (data) {
 
 	it("an app installed and removed while it draws re-decides the address live, in place", async () => {
 		const file = (page: OpenedPage) => join(page.server.userRoot, "other-app.web.ts");
-		await paging("lea", async (page, { pi, A, O }) => {
+		await paging("lea", async (page, { pi, A, O }, writes) => {
+			// O opens with an app no plugin registers yet: passed over, A's app draws.
+			await writes.store((store, ctx) =>
+				store.setOpensWith(
+					{ workspace: ids.workspace(O), opensWith: { kind: "app", app: ids.view("later.app") } },
+					ctx,
+				),
+			);
 			await page.open(pathTo([pi, A, O]));
 			await at(page, pathTo([pi, A, O], "?app=p4-test-app.app"));
 			await applied(page, () => writeFile(file(page), OTHER_APP));
-			// The deeper root's app is the nearest now, for an address naming none.
+			// O's own app is registered now: the deepest Opens with, for an address naming none.
 			await page.open(pathTo([pi, A, O]));
 			await at(page, pathTo([pi, A, O], "?app=later.app"));
 			await shows(page, "[data-later-app]");
 			const before = (await page.browser.history()).urls.length;
 			await applied(page, () => rm(file(page)));
-			// Its `?app=` names no app now: passed over, the nearest left draws, written in place.
+			// Its `?app=` and O's Opens with name no app now: passed over, A's app draws, written in place.
 			await at(page, pathTo([pi, A, O], "?app=p4-test-app.app"));
 			assert.equal((await page.browser.history()).urls.length, before, "in place");
 		});

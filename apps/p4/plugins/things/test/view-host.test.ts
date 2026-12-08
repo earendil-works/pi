@@ -1,12 +1,13 @@
 // The page's view host and leaving for a workspace (`view-host.ts`), in a browser on the test app
 // (`test/plugins/test-app/`, its opening probe): `openTarget` of a workspace on the shown path navigates at once, a
-// prefix of the path; one off the path navigates once `Locate` answered, with its full path; inside an app the app is
-// kept for a target at or below a root of its kind, no choice named above it; outside no choice is written and the page
-// host resolves it in place; a newer call drops a pending one, and so do Back (its late answer moves nothing), Back
-// from a sheet over the same screen that asked it, and any first departure from its entry, even when the page comes
-// back to it; a denied target shows "Not available" in place, with no history move, until the next move to another
-// screen, and Back or Forward to its entry shows the page again; `useOpenWorkspace` keeps no app, and a workspace
-// denied or gone shows "Not available" in place. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// prefix of the path; one off the path navigates once `Locate` answered, with its full path; inside an app it names the
+// app the move goes to (`appOfMove`: the app the target's path picks through Opens with, else the app kept), a view
+// asked named only where the move leaves the app; outside no choice is written and the page host resolves it in place;
+// a newer call drops a pending one, and so do Back (its late answer moves nothing), Back from a sheet over the same
+// screen that asked it, and any first departure from its entry, even when the page comes back to it; a denied target
+// shows "Not available" in place, with no history move, until the next move to another screen, and Back or Forward to
+// its entry shows the page again; `useOpenWorkspace` keeps no app, and a workspace denied or gone shows "Not available"
+// in place. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -19,8 +20,8 @@ const HAS_APP = `document.querySelector("[data-app]") !== null`;
 
 const NOT_AVAILABLE = `document.querySelector("[data-things-not-available]") !== null`;
 
-/** Types `id` into the opening probe and presses `button` (`open-target` or `go-to`). */
-async function opening(page: OpenedPage, button: "open-target" | "go-to", id: string): Promise<void> {
+/** Types `id` into the opening probe and presses `button` (`open-target`, `open-view` or `go-to`). */
+async function opening(page: OpenedPage, button: "open-target" | "open-view" | "go-to", id: string): Promise<void> {
 	await page.browser.evaluate(`document.querySelector("[data-open-id]").value = ""`);
 	await page.browser.type("[data-open-id]", id);
 	await page.browser.click(`[data-${button}]`);
@@ -41,11 +42,11 @@ describe("the page's view host", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("opens one off the path with the full path Locate answers, keeping the app", async () => {
-		await paging("anna", async (page, { pi, A, C, N }) => {
-			await page.open(pathTo([pi, A, C], "?app=p4-test-app.global"));
+		await paging("anna", async (page, { pi, A, C, O }) => {
+			await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
 			await page.browser.wait(`document.querySelector("[data-app]") !== null`);
-			await opening(page, "open-target", N);
-			await at(page, pathTo([pi, A, N], "?app=p4-test-app.global"));
+			await opening(page, "open-target", O);
+			await at(page, pathTo([pi, A, O], "?app=p4-test-app.app"));
 		});
 	});
 
@@ -55,7 +56,7 @@ describe("the page's view host", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(`document.querySelector("[data-child-own]") !== null`);
 			const before = (await page.browser.history()).urls.length;
 			await opening(page, "open-target", N);
-			// N roots the nested app: the nearest anchored app there.
+			// N opens with the nested app: it draws there.
 			await at(page, pathTo([pi, A, N], "?app=p4-test-app.nested"));
 			assert.equal((await page.browser.history()).urls.length, before + 1, "one step, resolved in place");
 		});
@@ -252,7 +253,8 @@ describe("the page's view host and a sheet over the screen", { skip: BROWSER_SKI
 			await page.browser.wait(`document.querySelector("[data-probe-sheet]") !== null`);
 			await page.browser.type("[data-probe-sheet] [data-open-id]", N);
 			await page.browser.click("[data-probe-sheet] [data-open-target]");
-			await at(page, pathTo([pi, A, N], "?app=p4-test-app.app"));
+			// N opens with the nested app: the move goes there.
+			await at(page, pathTo([pi, A, N], "?app=p4-test-app.nested"));
 			assert.equal((await page.browser.history()).index, before + 1);
 		});
 	});
@@ -273,7 +275,7 @@ describe("openTarget in a Settings face", { skip: BROWSER_SKIP }, () => {
 			await page.browser.type("[data-open-id]", A);
 			await page.browser.type("[data-open-person]", pat);
 			await page.browser.click("[data-open-settings]");
-			// No choice named: the page resolves it, A's anchored app drawing the person.
+			// No choice named: the page resolves it, A's app (its Opens with) drawing the person.
 			await at(page, pathTo([pi, A], `/p/${pat}?app=p4-test-app.app`));
 			await page.browser.wait(
 				`document.querySelector("[data-app]")?.dataset.focus === ${JSON.stringify(`p.${A}.${pat}`)}`,
@@ -283,25 +285,42 @@ describe("openTarget in a Settings face", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("openTarget inside an app", { skip: BROWSER_SKIP }, () => {
-	// Opus, round 1, S5: the main session's answer, the rule crumbs and a followed move follow too.
-	it("keeps the app for a target at or below a root of its kind, names no choice above it", async () => {
-		await paging("anna", async (page, { pi, A, C, N, M }, writes) => {
-			// Below N (the nested app's root) a workspace of the test app's kind: the page alone would pick the test app.
+	// ERNDL-1550: a move goes to the app the target's path picks through Opens with, else stays in the app.
+	it("goes to the app the target's path picks, else keeps the app; a view asked only where the move leaves the app", async () => {
+		await paging("anna", async (page, { pi, A, C, N, M, O, person }, writes) => {
+			// Below N (opening with the nested app) a workspace opening with the test app: it picks the test app.
 			const deeper = await writes.workspace("Deeper app", ids.workspace(N), ids.kind("p4-test-app.app"));
+			// Beside A a plain workspace Anna is in: nothing on its path opens with an app.
+			const plain = await writes.workspace("Plain", pi);
+			await writes.role({ kind: "person", person: person.anna }, "editor", { workspace: plain });
 			await page.open(pathTo([pi, A, N, M], "?app=p4-test-app.nested"));
 			await page.browser.wait(HAS_APP);
 			await opening(page, "open-target", deeper);
-			await at(page, pathTo([pi, A, N, deeper], "?app=p4-test-app.nested"));
+			await at(page, pathTo([pi, A, N, deeper], "?app=p4-test-app.app"));
 			await page.open(pathTo([pi, A, N, M], "?app=p4-test-app.nested"));
 			await page.browser.wait(HAS_APP);
-			// A, on the path above N: no choice named, so A's own app draws there.
+			// N, on the shown path: it picks the nested app itself, which stays.
+			await opening(page, "open-target", N);
+			await at(page, pathTo([pi, A, N], "?app=p4-test-app.nested"));
+			// A, above N: A's own app.
 			await opening(page, "open-target", A);
 			await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
-			await page.open(pathTo([pi, A, N, M], "?app=p4-test-app.nested"));
+			await page.open(pathTo([pi, A, C], "?app=p4-test-app.global"));
 			await page.browser.wait(HAS_APP);
-			// C, off the path with no workspace of the nested app's kind: no choice named.
-			await opening(page, "open-target", C);
-			await at(page, pathTo([pi, A, C], "?app=p4-test-app.app"));
+			// O, under A: the test app, which A opens with.
+			await opening(page, "open-target", O);
+			await at(page, pathTo([pi, A, O], "?app=p4-test-app.app"));
+			await page.open(pathTo([pi, A, C], "?app=p4-test-app.global"));
+			await page.browser.wait(HAS_APP);
+			// The plain workspace: nothing picks an app there, the global app stays.
+			await opening(page, "open-target", plain);
+			await at(page, pathTo([pi, plain], "?app=p4-test-app.global"));
+			await page.browser.wait(HAS_APP);
+			// A view asked: kept in the app where the move stays, the view named where it leaves the app.
+			await opening(page, "open-view", plain);
+			await at(page, pathTo([pi, plain], "?app=p4-test-app.global"));
+			await opening(page, "open-view", O);
+			await at(page, pathTo([pi, A, O], "?view=p4-test-app.wide"));
 		});
 	});
 });
@@ -312,7 +331,7 @@ describe("useOpenWorkspace", { skip: BROWSER_SKIP }, () => {
 			await page.open(pathTo([pi, A, C], "?app=p4-test-app.global"));
 			await page.browser.wait(`document.querySelector("[data-app]") !== null`);
 			await opening(page, "go-to", N);
-			// No app named: the page host picks the nearest anchored app (N roots the nested app).
+			// No app named: the page host picks the app N's Opens with names.
 			await at(page, pathTo([pi, A, N], "?app=p4-test-app.nested"));
 			await page.browser.back();
 			await at(page, pathTo([pi, A, C], "?app=p4-test-app.global"));

@@ -1,14 +1,14 @@
 // The breadcrumb (`breadcrumb.tsx`) in a browser: the address's path rows from Pi, each workspace the reader is present
 // in a button to its address, an inert one (above the reader's presence) named but never a button; while an app draws,
-// a crumb at or below the app's root keeps the app and one above it names no choice (the page host picks what draws),
-// a global app kept by every crumb; a person's or a thing's page ends with its name; none at home; a deep chain of long
-// names truncates each crumb on its own, every one visible and clickable. Skipped without `P4_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// a crumb names the app the move goes to (`appOfMove`: the app its path picks through Opens with, else the app kept),
+// one push, Back returning, while the switcher's pick keeps the app it names whatever the place opens with; a person's
+// or a thing's page ends with its name; none at home; a deep chain of long names truncates each crumb on its own, every
+// one visible and clickable. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP } from "@earendil-works/p4/v1/testing";
-import { at, chromePage, pathTo } from "./chrome-page.ts";
+import { at, chromePage, historyMoves, pathTo, personOf, recordHistory } from "./chrome-page.ts";
 
 /** The crumbs' names as the bar shows them, an inert one in parentheses. */
 const CRUMBS = `[...document.querySelectorAll("[data-crumbs] [data-crumb], [data-crumbs] [data-crumb-inert], [data-crumbs] [data-crumb-end]")].map((e) => e.hasAttribute("data-crumb-inert") ? "(" + e.textContent + ")" : e.textContent).join(" / ")`;
@@ -24,21 +24,50 @@ describe("the breadcrumb", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	it("names no choice above the app's root, and keeps a global app on every crumb", async () => {
-		await chromePage("anna", async (page, { pi, A, N, M }) => {
+	// ERNDL-1550: Opens with wins on moves inside any app.
+	it("goes to the app a crumb's path picks, else keeps the app, one push each, Back returning", async () => {
+		await chromePage("anna", async (page, tree, writes) => {
+			const { pi, A, N, M } = tree;
+			// Beside A a plain workspace Anna is in, with a child: nothing on their path opens with an app.
+			const plain = await writes.workspace("Plain", pi);
+			await writes.role(personOf(tree, "anna"), "editor", { workspace: plain });
+			const child = await writes.workspace("Plain child", plain);
+			await recordHistory(page);
 			await page.open(pathTo([pi, A, N, M], "?app=p4-test-app.nested"));
 			await page.browser.wait(`${CRUMBS} === "(Pi) / App / Nested / Inner"`);
+			const moves = (await historyMoves(page)).length;
+			// N picks the nested app itself: it stays.
 			await page.browser.click(`[data-crumbs] [data-crumb="${N}"]`);
 			await at(page, pathTo([pi, A, N], "?app=p4-test-app.nested"));
-			await page.open(pathTo([pi, A, N, M], "?app=p4-test-app.nested"));
-			await page.browser.wait(`${CRUMBS} === "(Pi) / App / Nested / Inner"`);
-			// Above N, the nested app's root: no choice named, so A's own app draws there.
+			// Above N, A picks its own app: the crumb names it.
 			await page.browser.click(`[data-crumbs] [data-crumb="${A}"]`);
 			await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
+			await page.browser.wait(`document.querySelector('[data-app="p4-test-app.app"]') !== null`);
+			assert.deepEqual((await historyMoves(page)).slice(moves), ["pushState", "pushState"]);
+			await page.browser.back();
+			await at(page, pathTo([pi, A, N], "?app=p4-test-app.nested"));
+			// A global app on M goes to the app A opens with too: Opens with wins inside any app.
 			await page.open(pathTo([pi, A, N, M], "?app=p4-test-app.global"));
 			await page.browser.wait(`${CRUMBS} === "(Pi) / App / Nested / Inner"`);
 			await page.browser.click(`[data-crumbs] [data-crumb="${A}"]`);
-			await at(page, pathTo([pi, A], "?app=p4-test-app.global"));
+			await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
+			// Where nothing on the path opens with an app, the crumb keeps the app.
+			await page.open(pathTo([pi, plain, child], "?app=p4-test-app.global"));
+			await page.browser.wait(`${CRUMBS} === "(Pi) / Plain / Plain child"`);
+			await page.browser.click(`[data-crumbs] [data-crumb="${plain}"]`);
+			await at(page, pathTo([pi, plain], "?app=p4-test-app.global"));
+		});
+	});
+
+	it("leaves the switcher's pick at a place opening with another app as it is", async () => {
+		await chromePage("anna", async (page, { pi, A, N, M }) => {
+			await page.open(pathTo([pi, A, N, M], "?app=p4-test-app.nested"));
+			await page.browser.wait(`document.querySelector('[data-app="p4-test-app.nested"]') !== null`);
+			await page.browser.click("[data-switcher]");
+			await page.browser.click(`[data-switcher-popup] [data-switcher-app="p4-test-app.app"]`);
+			await at(page, pathTo([pi, A, N, M], "?app=p4-test-app.app"));
+			// The test app at M, N's Opens with (the nested app) between A's and M: no run naming it reaches M.
+			await page.browser.wait(`document.querySelector('[data-app="p4-test-app.app"]')?.dataset.root === ""`);
 		});
 	});
 

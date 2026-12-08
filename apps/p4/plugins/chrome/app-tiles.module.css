@@ -1,5 +1,5 @@
-/* The app tiles (app-tiles.tsx): the icon over the app's title, the root's name under it, both truncating with an
- * ellipsis in a narrow tile. Elanor's tokens only. */
+/* The app tiles (app-tiles.tsx): the icon over the app's title, truncating with an ellipsis in a narrow tile. Elanor's
+ * tokens only. */
 
 .icon {
 	color: var(--semantic-color-text-secondary);
@@ -7,18 +7,9 @@
 	font-size: var(--semantic-dimension-size-icon);
 }
 
-.title,
-.root {
+.title {
+	font: var(--semantic-typography-ui-label);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-}
-
-.title {
-	font: var(--semantic-typography-ui-label);
-}
-
-.root {
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
 }

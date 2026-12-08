@@ -1,5 +1,5 @@
 // The phone's sheets (target §21 "The chrome", phone): the places sheet (where the page is: its path rows, the inert
-// ones as text; the app switcher: Home, every app the reader can reach, grouped as on the desktop, then "Pi settings"
+// ones as text; the app switcher: Home, every app under "Apps" as on the desktop, then "Pi settings"
 // for a reader present at Pi and, at home, an owner's "Use as home for everyone"; from the corner button also the View
 // menu's choices and the account's entries) and the View sheet ("This tab", what the top view put into `TopBarSlot`;
 // "This workspace", the View menu's choices) and the account sheet (the phone's account button: the person's own page
@@ -18,6 +18,7 @@ import {
 	useLinkHref,
 	useMe,
 	useMessages,
+	useMessageText,
 } from "@earendil-works/p4/v1/web";
 import type { ReactNode } from "react";
 import { type Crumbs, crumbPath } from "./breadcrumb.tsx";
@@ -27,7 +28,6 @@ import styles from "./page-sheets.module.css";
 import { signingOut } from "./sign-out.ts";
 import { useSwitcher } from "./switcher.ts";
 import { choiceKey, choicePath, useChoiceTitle, type ViewMenuChoices } from "./view-menu.tsx";
-import { useSwitcherTexts } from "./workspace-switcher.tsx";
 
 /**
  * The places sheet: where the page is, then the app switcher's Home, apps and Pi settings; with `menu`, the View menu's
@@ -44,28 +44,22 @@ export function PlacesSheet(props: {
 	const { t } = useMessages(messages);
 	const { sheet, crumbs, menu } = props;
 	const switcher = useSwitcher(props.page);
-	const texts = useSwitcherTexts();
+	const text = useMessageText();
 	const action = useAction();
 	const href = useLinkHref();
-	const groups = switcher.groups.map((group) => (
-		<SideNavigation.Group data-switcher-group={group.key} key={group.key}>
-			<SideNavigation.GroupLabel>{texts.group(group)}</SideNavigation.GroupLabel>
-			<SideNavigation.List>
-				{group.entries.map((entry) => (
-					<Entry
-						data={{
-							"data-switcher-app": entry.app.app,
-							...(entry.kind === "root" ? { "data-switcher-root": entry.root.workspace } : {}),
-						}}
-						href={href(entry.path)}
-						key={entry.key}
-					>
-						{texts.entry(group, entry)}
-					</Entry>
-				))}
-			</SideNavigation.List>
-		</SideNavigation.Group>
-	));
+	const apps =
+		switcher.entries.length === 0 ? null : (
+			<SideNavigation.Group data-switcher-group="group:apps">
+				<SideNavigation.GroupLabel>{t("apps")}</SideNavigation.GroupLabel>
+				<SideNavigation.List>
+					{switcher.entries.map((entry) => (
+						<Entry data={{ "data-switcher-app": entry.app.app }} href={href(entry.path)} key={entry.key}>
+							{text(entry.app.title)}
+						</Entry>
+					))}
+				</SideNavigation.List>
+			</SideNavigation.Group>
+		);
 	// One group after the apps': Pi settings and "Use as home for everyone".
 	const bottom =
 		switcher.piSettings === undefined && switcher.setHome === undefined ? null : (
@@ -122,7 +116,7 @@ export function PlacesSheet(props: {
 						</Entry>
 					</SideNavigation.List>
 				</SideNavigation.Group>
-				{groups}
+				{apps}
 				{bottom}
 				{menu === undefined ? null : (
 					<>

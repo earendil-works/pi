@@ -13,7 +13,9 @@
 // `useDrawingApp`), the make forms' `PrivateChoice`, and the sessions plugin's `FirstLogin` and `useNearestDefaults`
 // to `/v1/web`, and the project kind's view token `ProjectView` to `/v1`; its coding app's registries, view tokens
 // and models' types, `PersonName`, the override rule set and the page helpers `useKindIcon`, `useDialog` and
-// `useLongPress` to `/v1/web`. `api.test.ts` pins the module graphs (`/v1` holds no Node module, a worker never reaches
+// `useLongPress` to `/v1/web`; ERNDL-1550 takes `DescendantsList` with its row and order from `/v1` and
+// `useDescendants` from `/v1/web`, replaces `keepsApp` with `appOfMove` (where a move from an app goes) and adds
+// `AppCannotShow`. `api.test.ts` pins the module graphs (`/v1` holds no Node module, a worker never reaches
 // `/v1/server`); the bases' file lists (`bases.test.ts`, with the base change detection) pin each base's files.
 
 import assert from "node:assert/strict";
@@ -88,9 +90,6 @@ describe("the entry points", () => {
 			"ControlPlugins",
 			"ConversationKey",
 			"DefaultApp",
-			"DescendantRow",
-			"DescendantRowOrder",
-			"DescendantsList",
 			"EntriesPage",
 			"EntriesQuery",
 			"EpochMs",
@@ -469,6 +468,7 @@ describe("the entry points", () => {
 			names.filter((name) => !isIcon(name)),
 			[
 				"AddThing",
+				"AppCannotShow",
 				"AppTiles",
 				"Apps",
 				"CodingRailActions",
@@ -529,6 +529,7 @@ describe("the entry points", () => {
 				"WhatIsHere",
 				"WorkspaceSwitcher",
 				"activatePane",
+				"appOfMove",
 				"appView",
 				"byRank",
 				"closePanes",
@@ -546,7 +547,6 @@ describe("the entry points", () => {
 				"interfaceHeading",
 				"interfaceViews",
 				"keepPanes",
-				"keepsApp",
 				"markOf",
 				"matchesWords",
 				"mentionType",
@@ -584,7 +584,6 @@ describe("the entry points", () => {
 				"useAgentsPicker",
 				"useArchived",
 				"useComponent",
-				"useDescendants",
 				"useDialog",
 				"useDrawingApp",
 				"useErrorText",

@@ -11,34 +11,29 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type WorkspaceId } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, type OpenedPage, PHONE } from "@earendil-works/p4/v1/testing";
 import { HOLD_TRAVERSALS, TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../test/held-traversals.ts";
-import { starterOpensWith } from "../../coding/test/starter-coding.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
-import { address, adminPage, at, PAINTED, press, shows } from "./admin-page.ts";
+import { address, adminPage, at, PAINTED, piOpensWithNothing, press, shows } from "./admin-page.ts";
 
-/** The test app's anchored app, rooted at workspaces of its kind. */
+/** The test app's app, which workspaces of its kind of the same name open with. */
 const APP = ids.kind("p4-test-app.app");
 
-/** A user-root plugin's app anchored on plain workspaces (test code), and the same plugin without it. */
+/** A user-root plugin's app (test code), which the cases open Family with, and the same plugin without it. */
 const PLAIN_APP = `import { defineFacet, plugin, Translations } from "@earendil-works/p4/v1";
 import { appView, FolderIcon } from "@earendil-works/p4/v1/web";
 const plainApp = plugin("plain-app");
 const messages = plainApp.messages({ en: { plain: "Plain" } });
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
-	appView(self, { app: "plain-app.one", title: messages.message("plain"), Icon: FolderIcon, View: () => null, root: { name: "p4.things.plain" } });
+	appView(self, { app: "plain-app.one", title: messages.message("plain"), Icon: FolderIcon, View: () => null });
 });
 `;
 const NO_APP = 'import { defineFacet } from "@earendil-works/p4/v1";\nexport default defineFacet(() => {});\n';
 
-/**
- * Pi opening with nothing, as its owner may set it in Pi's Settings, once the coding plugin's starter pass set it to
- * the coding app: then no app draws a plain workspace (a case's "no app draws" needs it).
- */
-async function piOpensWithNothing(page: OpenedPage, pi: WorkspaceId): Promise<void> {
+/** Family opening with the user-root plugin's app (`PLAIN_APP`). */
+async function familyOpensWithPlainApp(page: OpenedPage, family: WorkspaceId): Promise<void> {
 	await page.server.host.root(async (ctx) => {
 		const store = await ctx.get(ThingsStore, {});
-		await starterOpensWith(store, pi, ctx);
-		await store.setOpensWith({ workspace: pi, opensWith: null }, ctx);
+		await store.setOpensWith({ workspace: family, opensWith: { kind: "app", app: ids.view("plain-app.one") } }, ctx);
 	}, context);
 }
 
@@ -130,6 +125,7 @@ describe("Super Admin's Open in app", { skip: BROWSER_SKIP }, () => {
 				await mkdir(page.server.userRoot, { recursive: true });
 				await writeFile(plugin, PLAIN_APP);
 				await page.server.apply(context);
+				await familyOpensWithPlainApp(page, world.family);
 				await page.open(`/-/w.${world.family}~settings?app=p4.admin.app`);
 				await press(page, "[data-view-button]");
 				await shows(page, "[data-view-sheet-tab] [data-admin-open-app='plain-app.one']");
@@ -154,6 +150,7 @@ describe("Super Admin's Open in app", { skip: BROWSER_SKIP }, () => {
 				await mkdir(page.server.userRoot, { recursive: true });
 				await writeFile(plugin, PLAIN_APP);
 				await page.server.apply(context);
+				await familyOpensWithPlainApp(page, world.family);
 				await page.open(`/-/w.${world.family}~settings?app=p4.admin.app`);
 				await shows(page, "[data-view-button]");
 				const start = (await browser.history()).index;

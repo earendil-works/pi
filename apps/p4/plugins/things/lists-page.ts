@@ -22,7 +22,7 @@ import {
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import { useScreenId, useWatch } from "@earendil-works/p4/v1/web";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { NO_KIND } from "./contract.ts";
 import type { ThingInterface } from "./interface.ts";
 import type { AnyKind } from "./kind.ts";
@@ -31,8 +31,6 @@ import {
 	AgentsPicker,
 	ArchivedList,
 	type ArchivedRow,
-	type DescendantRow,
-	DescendantsList,
 	InviteLinks,
 	type LinkRow,
 	type ManagedRow,
@@ -133,27 +131,6 @@ export function useInviteLinks(workspace: WorkspaceId): WholeHold<LinkRow> {
 }
 
 /**
- * The live workspaces below `workspace`, at any depth outside sessions' leaves, of `kinds`, the caller is present in
- * (`DescendantsList`), whole, by key (a page sorts them by name).
- */
-export function useDescendants(
-	workspace: WorkspaceId,
-	filter: { readonly kinds: readonly Pick<WorkspaceKind, "name">[] },
-): WholeHold<DescendantRow> {
-	// One text for the set, joined by `,` (no kind's name holds one), made again only when the set changes (a source's
-	// identity, never a comparison).
-	const kinds = useMemo(
-		() =>
-			filter.kinds
-				.map(({ name }) => name)
-				.sort()
-				.join(","),
-		[filter.kinds],
-	);
-	return useWhole<DescendantRow, typeof DescendantsList>(DescendantsList, { workspace, kinds });
-}
-
-/**
  * The picker of persons and groups in `workspace` (`PickerList`), whole and live: those the caller may put in or give
  * ticks (`people`) or the groups an invite from here may join (`inviteGroup`); the page filters them by words.
  */
@@ -251,7 +228,6 @@ const LIST = { follow: ["list"] } as const;
 type WholeContract =
 	| typeof ThingsList
 	| typeof ManagedThingsList
-	| typeof DescendantsList
 	| typeof ShareList
 	| typeof InviteLinks
 	| typeof PickerList;

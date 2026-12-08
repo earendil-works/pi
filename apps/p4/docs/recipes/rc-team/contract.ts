@@ -10,7 +10,7 @@ import { teamPlugin } from "./plugin.ts";
 /** A team's board (`acme.team.board`), the team kind's own view. */
 export const BoardView = teamPlugin.view("board");
 
-/** The hub app (`acme.team.hub`), anchored to a hub. */
+/** The hub app (`acme.team.hub`), which a hub opens with. */
 export const HubApp = teamPlugin.app("hub");
 
 /** A person's badge (`acme.team.badge`), a view of persons. */
@@ -50,7 +50,7 @@ export const MotdKind = teamPlugin.thing("motd", {
 export type MotdId = IdOf<typeof MotdKind>;
 export const MotdId = str<MotdId>();
 
-/** The hub: the team app's root kind. Its teams below draw in the team app. */
+/** The hub: it opens with the hub app (`server.ts`), so it and its teams below draw in it. */
 export const Hub = teamPlugin.workspace("hub", {
 	leaf: false,
 	make: { atLeast: editor, for: "people" },

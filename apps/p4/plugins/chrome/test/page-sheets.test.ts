@@ -129,7 +129,7 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 					`${href(`[data-switcher-app="p4-test-home.launcher"]`)} === ${JSON.stringify(pathTo([pi, A, C], "?app=p4-test-home.launcher"))}`,
 				);
 				await page.browser.wait(
-					`${href(`[data-switcher-root="${A}"]`)} === ${JSON.stringify(pathTo([pi, A, C], "?app=p4-test-app.app"))}`,
+					`${href(`[data-switcher-app="p4-test-app.nested"]`)} === ${JSON.stringify(pathTo([pi, A, C], "?app=p4-test-app.nested"))}`,
 				);
 				await page.browser.click(`[data-places-sheet] [data-switcher-app="p4-test-home.launcher"]`);
 				await at(page, pathTo([pi, A, C], "?app=p4-test-home.launcher"));

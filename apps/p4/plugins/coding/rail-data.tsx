@@ -19,7 +19,6 @@ import {
 	type Reference,
 	SessionWorkspace,
 	ThingKindsView,
-	type ViewId,
 	type Workspace,
 	type WorkspaceId,
 	withTicks,
@@ -64,7 +63,6 @@ import {
 	type HeldLevel,
 	type LevelMay,
 	type RailActs,
-	type RailApp,
 	type RailModel,
 	type RailSwitches,
 	railModelOf,
@@ -202,13 +200,6 @@ export function useRailModel(
 				: focus.kind === "thing"
 					? focus.thing
 					: undefined;
-	const appOf = useCallback(
-		(app: ViewId): RailApp | undefined => {
-			const registered = apps?.byId.get(app)?.value;
-			return registered === undefined ? undefined : { title: registered.title, Icon: registered.Icon };
-		},
-		[apps],
-	);
 	const isOverride = useCallback(
 		(kind: string) => (kinds === undefined ? undefined : kinds[kind]?.override === true),
 		[kinds],
@@ -221,7 +212,7 @@ export function useRailModel(
 				rows,
 				actions,
 				iconOf,
-				appOf,
+				apps,
 				isOverride,
 				thingName: names.thing,
 				switches,
@@ -239,7 +230,7 @@ export function useRailModel(
 			rows,
 			actions,
 			iconOf,
-			appOf,
+			apps,
 			isOverride,
 			names,
 			switches,

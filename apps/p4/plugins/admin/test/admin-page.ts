@@ -18,6 +18,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
 import { DESKTOP, ids, type OpenedPage, openPage, SHOTS, type Viewport } from "@earendil-works/p4/v1/testing";
+import { starterOpensWith } from "../../coding/test/starter-coding.ts";
 import { gridRecord } from "../../layout/grid-store.ts";
 import { ThingsStore } from "../../things/contract.server.ts";
 import { NO_PARENT } from "../../things/tables.ts";
@@ -159,6 +160,18 @@ export function address(page: OpenedPage): Promise<string> {
 /** Waits until the page's address is `path`. */
 export async function at(page: OpenedPage, path: string): Promise<void> {
 	await page.browser.wait(`location.pathname + location.search === ${JSON.stringify(path)}`);
+}
+
+/**
+ * Pi opening with nothing, as its owner may set it in Pi's Settings, once the coding plugin's starter pass set it to
+ * the coding app: then no app draws a plain workspace, and a move from Super Admin stays in it.
+ */
+export async function piOpensWithNothing(page: OpenedPage, pi: WorkspaceId): Promise<void> {
+	await page.server.host.root(async (ctx) => {
+		const store = await ctx.get(ThingsStore, {});
+		await starterOpensWith(store, pi, ctx);
+		await store.setOpensWith({ workspace: pi, opensWith: null }, ctx);
+	}, context);
 }
 
 /** Resolves once the page has painted its next frame. */

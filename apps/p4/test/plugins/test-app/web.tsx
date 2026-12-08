@@ -1,19 +1,22 @@
 // The test app's page (the proof of the route API; test code, plain elements with `data-` hooks; the page's one slot is
-// `test-frame`'s, or the chrome's in the chrome's tests): the anchored app `p4-test-app.app` (root kind
-// `p4-test-app.app`), the anchored app `p4-test-app.nested` (root kind `p4-test-app.nested`) and the global app
-// `p4-test-app.global` (home's first by plugin name; `test-home` brings a second), each printing its `AppProps` and
-// hosting the all-workspace view `p4-test-app.items` (a nested pane layout of two panes) for a workspace focus: the
-// app's tab, then the items' focused pane, in one address; each with an opening probe (`openTarget` and
-// `useOpenWorkspace` of an id typed in). The child's own view (with the opening probe too); the all-workspace views
-// `p4-test-app.wide`, `p4-test-app.tabs` (a host of tabs by target: the focused tab's piece from the address, the
-// others' from the stored grid), `p4-test-app.solo` (never nests), `p4-test-app.sheets` (two nested sheets and a pick
-// that finishes them, `useSheet`), `p4-test-app.whole` (the whole page), `p4-test-app.throws` (it throws while it
-// renders), and `p4-test-app.kids`, offered on `p4-test-app.child` workspaces only (`kinds`). Persons and groups open
-// in the things plugin's own views (`p4.things.person`, `p4.things.group`). The global
-// app and the tabs host put a marker into the top bar's slot (`TopBarSlot`).
+// `test-frame`'s, or the chrome's in the chrome's tests): the app `p4-test-app.global` (registered first: home's first
+// by plugin name; `test-home` brings a second), the app `p4-test-app.app`, which its workspace kind `p4-test-app.app`
+// opens with (its `making`, `server.ts`) and which shows only targets with a workspace of that kind on their path
+// (elsewhere `AppCannotShow`), and the app `p4-test-app.nested`, which `p4-test-app.nested` workspaces open with, each
+// printing its `AppProps` and hosting the all-workspace view `p4-test-app.items` (a nested pane layout of two panes)
+// for a workspace focus: the app's tab, then the items' focused pane, in one address; each with an opening probe
+// (`openTarget` of an id typed in, naming no choice or the view `p4-test-app.wide`, and `useOpenWorkspace`). The
+// child's own view (with the opening probe too); the all-workspace views `p4-test-app.wide`, `p4-test-app.tabs` (a host
+// of tabs by target: the focused tab's piece from the address, the others' from the stored grid), `p4-test-app.solo`
+// (never nests), `p4-test-app.sheets` (two nested sheets and a pick that finishes them, `useSheet`),
+// `p4-test-app.whole` (the whole page), `p4-test-app.throws` (it throws while it renders), and `p4-test-app.kids`,
+// offered on `p4-test-app.child` workspaces only (`kinds`). Persons and groups open in the things plugin's own views
+// (`p4.things.person`, `p4.things.group`). The global app and the tabs host put a marker into the top bar's slot
+// (`TopBarSlot`).
 
 import { defineFacet, type PersonId, Translations, type ViewId, type WorkspaceId } from "@earendil-works/p4/v1";
 import {
+	AppCannotShow,
 	type AppProps,
 	activatePane,
 	appView,
@@ -39,7 +42,7 @@ import {
 	workspacePage,
 	workspaceView,
 } from "@earendil-works/p4/v1/web";
-import { TestApp, TestChild, TestNested, TestOther } from "./contract.ts";
+import { TestApp, TestAppApp, TestChild, TestNested, TestNestedApp, TestOther } from "./contract.ts";
 import { testAppPlugin } from "./plugin.ts";
 
 /** The test app's titles, a catalog of its own, so a page that renders them (Settings' Opens with) reports nothing. */
@@ -66,22 +69,7 @@ const title = (key: Parameters<typeof messages.message>[0]) => messages.message(
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
-	appView(self, {
-		app: testAppPlugin.app("app"),
-		title: title("app"),
-		Icon: FolderIcon,
-		root: TestApp,
-		View: AnchoredApp,
-		route: ONE,
-	});
-	appView(self, {
-		app: testAppPlugin.app("nested"),
-		title: title("nested"),
-		Icon: FolderIcon,
-		root: TestNested,
-		View: NestedApp,
-		route: ONE,
-	});
+	// The global app first: home's first app by plugin name.
 	appView(self, {
 		app: testAppPlugin.app("global"),
 		title: title("global"),
@@ -89,6 +77,8 @@ export default defineFacet((_host, self) => {
 		View: GlobalApp,
 		route: ONE,
 	});
+	appView(self, { app: TestAppApp, title: title("app"), Icon: FolderIcon, View: KindApp, route: ONE });
+	appView(self, { app: TestNestedApp, title: title("nested"), Icon: FolderIcon, View: NestedApp, route: ONE });
 	workspacePage(self, TestApp, { title: title("app"), Icon: FolderIcon });
 	workspacePage(self, TestNested, { title: title("nested"), Icon: FolderIcon });
 	workspacePage(self, TestChild, {
@@ -118,14 +108,17 @@ const ONE: RouteShape<string | undefined> = {
 	format: (value) => (value === undefined ? [] : [value]),
 };
 
-/** The anchored app. */
-function AnchoredApp(props: AppProps<string | undefined>) {
-	return <AppProbe {...props} app="p4-test-app.app" />;
+/** The app bound to its kind: a focus with no workspace of `p4-test-app.app` on its path, it can't show. */
+function KindApp(props: AppProps<string | undefined>) {
+	const { focus, path } = props;
+	if (focus !== null && !path.some(({ kind }) => kind === TestApp.name))
+		return <AppCannotShow app={TestAppApp} target={focus} />;
+	return <AppProbe {...props} app={TestAppApp} />;
 }
 
-/** The nested anchored app. */
+/** The nested app. */
 function NestedApp(props: AppProps<string | undefined>) {
-	return <AppProbe {...props} app="p4-test-app.nested" />;
+	return <AppProbe {...props} app={TestNestedApp} />;
 }
 
 /** The global app, with a marker in the top bar's slot. */
@@ -207,6 +200,18 @@ function OpenProbe() {
 				onClick={(event) => host.openTarget({ kind: "workspace", workspace: typed(event.currentTarget) })}
 			>
 				open
+			</button>
+			<button
+				data-open-view=""
+				type="button"
+				onClick={(event) =>
+					host.openTarget(
+						{ kind: "workspace", workspace: typed(event.currentTarget) },
+						{ kind: "view", view: testAppPlugin.view("wide") },
+					)
+				}
+			>
+				open wide
 			</button>
 			<button data-go-to="" type="button" onClick={(event) => goTo(typed(event.currentTarget))}>
 				go to
