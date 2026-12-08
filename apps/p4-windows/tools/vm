@@ -44,9 +44,9 @@
 #
 # The VM's checkout and published app are shared by every session on this Mac: a command that syncs, stops or traces the
 # Debug build's Pi holds a lock from then to its end, a publish, a package and a measure from before their sync to their
-# last write, and `ui-test` and `package-test` hand it to their tests, which hold it until they end, also when the
-# command was cut off; one that finds it held by another refuses (the error names the lock's file, to remove by hand
-# when its holder was killed outright).
+# last write; the UI tests (`ui-test`, `package-test`) and a package's install take it over while they run, also when
+# the command was cut off (tools/lock.ps1); one that finds it held by another refuses (the error names the lock's file,
+# to remove by hand when its holder was killed outright).
 #
 # Settings: PI_WIN_TARGET; PI_WIN_STATE (SSH key and known hosts, default ~/.config/pi-windows);
 # PI_WIN_QEMU_DIR (default ~/Developer/VMs/win11), PI_WIN_QEMU_USER (default: your user name on the Mac);
@@ -336,9 +336,9 @@ ui_test() {
 
 # Builds the UI tests and runs those the filter $1 selects in the desktop session, with the environment $2 (a
 # comma-separated list of PowerShell expressions, each a NAME=value of desktop-run.ps1's -Env, after $ARCH; one with an
-# operator in parentheses). The filter goes as data (Base64, PI_TEST_FILTER_BASE64), never
-# as PowerShell source. The tests take the lock over from this run when they start and release it when they end
-# (tools/lock.ps1), also when this command was cut off meanwhile; if they never start, this run's exit releases it.
+# operator in parentheses). The filter goes as data (Base64, PI_TEST_FILTER_BASE64), never as PowerShell source. The
+# tests take the lock over from this run when they start and release it when they end (tools/lock.ps1), also when this
+# command was cut off meanwhile; if they never start, this run's exit releases it.
 run_ui_tests() {
 	ps "Set-Location '$REMOTE'; $ARCH
 & '$DOTNET' build Pi.UITests\\Pi.UITests.csproj -c Debug -p:Platform=\$platform -v:minimal -nologo
@@ -395,9 +395,11 @@ LOCK_ID=''
 lock() {
 	LOCK_ID=$1-$(uuidgen | tr -d - | tr '[:upper:]' '[:lower:]')
 	# Released only by its holder (global: the trap reads it when bash exits), and armed before the attempt: a lock
-	# taken whose reply SSH lost is released all the same; one refused stays its holder's, and one handed to the UI tests
-	# theirs (ui_test).
-	UNLOCK="if ((Get-Content '$LOCK' -ErrorAction SilentlyContinue) -eq '$LOCK_ID') { Remove-Item -Force '$LOCK' }"
+	# taken whose reply SSH lost is released all the same; one refused stays its holder's, and one a program in the
+	# desktop session took over theirs. With tools/lock.ps1's functions, from this checkout (the VM's may not be synced
+	# yet), so a release never interleaves with a takeover.
+	UNLOCK="$(cat "$HERE/lock.ps1")
+ReleaseLock '$LOCK' '$LOCK_ID'"
 	trap 'ps "$UNLOCK"' EXIT
 	ps "New-Item -ItemType Directory -Force (Split-Path '$LOCK') | Out-Null
 try { New-Item -ItemType File -Path '$LOCK' -Value '$LOCK_ID' -ErrorAction Stop | Out-Null } catch {
@@ -430,8 +432,11 @@ publish_synced() {
 if ('${1:-}') { \$rid = '${1:-}' }
 \$target = if (\$rid -eq 'win-arm64') { 'ARM64' } else { 'x64' }
 \$folder = '$PUBLISH\\' + \$rid
-Get-Process Pi -ErrorAction SilentlyContinue | Where-Object { \$_.Path -eq (Join-Path \$folder 'Pi.exe') } | Stop-Process -Force
-Remove-Item -Recurse -Force \$folder -ErrorAction SilentlyContinue
+Get-Process Pi -ErrorAction SilentlyContinue | Where-Object { \$_.Path -eq (Join-Path \$folder 'Pi.exe') } |
+	ForEach-Object { Stop-Process -Force -InputObject \$_; \$_.WaitForExit() }
+# A file left from an earlier publish (one held open, say) is never packed or measured again: failing to remove it fails
+# the run.
+if (Test-Path -LiteralPath \$folder) { Remove-Item -Recurse -Force -LiteralPath \$folder }
 & '$DOTNET' publish Pi\\Pi.csproj -c Release -r \$rid -p:Platform=\$target -o ('$PUBLISH\\' + \$rid) -v:minimal -nologo
 if (\$LASTEXITCODE) { exit \$LASTEXITCODE }"
 }
@@ -481,7 +486,7 @@ package() {
 	while [ $# -gt 0 ]; do
 		case $1 in
 			--feed)
-				[ $# -ge 2 ] || { echo "package: --feed needs an address" >&2; exit 2; }
+				[ $# -ge 2 ] && [ -n "$2" ] || { echo "package: --feed needs an address" >&2; exit 2; }
 				FEED=$2
 				shift 2 ;;
 			*)
@@ -490,16 +495,21 @@ package() {
 				shift ;;
 		esac
 	done
-	# HTTPS (the app takes no other feed, ERNDL-1388), a directory, no query or fragment; plain ASCII without quotes,
-	# so it is safe in PowerShell's single quotes.
-	if [ -n "$FEED" ] &&
-		! [[ $FEED =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~%!\$\&\(\)*+,\;=:@-]+)*/$ ]]; then
+	# HTTPS (the app takes no other feed, ERNDL-1388), a directory, no query or fragment; plain ASCII without quotes or
+	# backslashes, so it is safe in PowerShell's single quotes. A pattern in a variable: bash 3.2 reads escapes in a
+	# bracket expression written inline as backslashes it allows.
+	local path_chars='A-Za-z0-9._~%!$&()*+,;=:@-'
+	local address="^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[$path_chars]+)*/\$"
+	if [ -n "$FEED" ] && ! [[ $FEED =~ $address ]]; then
 		echo "package: --feed is an HTTPS directory address ending in / (no query, no fragment)" >&2
 		exit 2
 	fi
 	[ -n "$version" ] || version=$(package_version)
-	# As pack.ps1 checks it fully, the shape only, before the publishes it would waste.
-	if ! [[ $version =~ ^[0-9]{4}\.[1-9][0-9]{2,3}\.(0|[1-9][0-9]{0,3})\.0$ ]]; then
+	# As pack.ps1 checks it, before the publishes it would waste: the shape, then a real UTC minute.
+	if ! [[ $version =~ ^[0-9]{4}\.[1-9][0-9]{2,3}\.(0|[1-9][0-9]{0,3})\.0$ ]] || ! python3 -c '
+import datetime, sys
+year, day, minute = (int(part) for part in sys.argv[1].split(".")[:3])
+datetime.datetime(year, day // 100, day % 100, minute // 100, minute % 100)' "$version" 2>/dev/null; then
 		echo "package: a version is YYYY.MMDD.HHMM.0, its parts without leading zeros" >&2
 		exit 2
 	fi

@@ -33,9 +33,10 @@ $withFeed = $PSCmdlet.ParameterSetName -eq 'Feed'
 if ($Version -notmatch '^(\d{4})\.([1-9]\d{2,3})\.(0|[1-9]\d{0,3})\.0$') {
   throw "not a YYYY.MMDD.HHMM.0 version: $Version"
 }
-$year, $day, $minute = [int]$Matches[1], [int]$Matches[2], [int]$Matches[3]
+$year, $monthDay, $hourMinute = [int]$Matches[1], [int]$Matches[2], [int]$Matches[3]
 try {
-  [void][datetime]::new($year, [math]::Floor($day / 100), $day % 100, [math]::Floor($minute / 100), $minute % 100, 0)
+  $month, $hour = [math]::Floor($monthDay / 100), [math]::Floor($hourMinute / 100)
+  [void][datetime]::new($year, $month, $monthDay % 100, $hour, $hourMinute % 100, 0)
 } catch {
   throw "not a UTC minute: $Version"
 }

@@ -175,7 +175,8 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
   it). The tests touch only packages of the bundle's family (its name and signer: a release-signed `Earendil.PiDev`
   stays), remove those installed before and the bundle's at their end. The person's data folder waits at
   `%LocalAppData%\Earendil.PiDev.package-test` while the data test runs; a run killed meanwhile leaves it there, and
-  the next run puts it back (or names both folders, when the app made a new one since).
+  the next run puts it back; a data folder found in its place is kept as `Earendil.PiDev.package-test-<time>` (named
+  in the test's output), never deleted.
 - **By hand, at sign-off,** with a GPU: Snap Layouts on hover; F11 in and out; light and dark, the caption glyphs
   included; no flash and no jump while loading; 100, 150 and 200 % scaling and moving between screens; the text size
   changed while the app runs; copy and paste, F5, DevTools (F12) in a Release build; x64 on a PC.
@@ -330,10 +331,10 @@ by Earendil Inc. Development builds stay unpackaged, with the same data folder.
   as they read it (`StandIn.cs`).
 - `tools/`: the dev loop (`vm`), what `setup` installs in Windows (`guest/`), the UI tests' run in the desktop session
   (`ui-test.ps1`) and the install of a test package (`install-package.ps1`), each holding the VM's lock while it runs
-  (`lock.ps1`), Windows input by hand (`input.ps1`; the UI tests do the
-  same in C#), the DevTools client (`cdp.mjs`) and the measurements (`measure.ps1`: the time to the page shown through
-  UI Automation, the memory once settled, as the macOS app's; and `blank.html`, the blank page `measure` puts in place
-  of the stand-in's page in the published folder).
+  (`lock.ps1`), Windows input by hand (`input.ps1`; the UI tests do the same in C#), the DevTools client (`cdp.mjs`)
+  and the measurements (`measure.ps1`: the time to the page shown through UI Automation, the memory once settled, as
+  the macOS app's; and `blank.html`, the blank page `measure` puts in place of the stand-in's page in the published
+  folder).
 - `Package/`: the MSIX package (above, "The package").
 - The app's data, WebView2's user data folder among it, is under `%LocalAppData%\Earendil.PiDev\`, the development
   name of every build today (local builds, CI nightly and stable); the later production app takes `Earendil.Pi`

@@ -8,7 +8,8 @@
 // creates under AppData to the package's LocalCache, which an uninstall deletes; ERNDL-1219, "What MSIX imposes"; the
 // mutation fails the test, measured). Only packages of the bundle's family (its name and signer) are touched: any
 // installed before goes first, the bundle's once the tests end; a release-signed Earendil.PiDev stays. The app's data
-// stays, as after any uninstall; the person's data folder, moved aside for the test, is put back.
+// stays, as after any uninstall; the person's data folder, moved aside for the test, is put back, also by the next run
+// after a killed one.
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
@@ -30,9 +31,8 @@ public sealed class PackageTests
 	static readonly XNamespace BundleXml = "http://schemas.microsoft.com/appx/2013/bundle";
 	static readonly XNamespace InstallerXml = "http://schemas.microsoft.com/appx/appinstaller/2021";
 
-	static string bundle = null!;
 	static string feed = null!;
-	static XElement manifest = null!;
+	static XElement bundleManifest = null!;
 	static Package? installed;
 
 	static string Local => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -52,13 +52,13 @@ public sealed class PackageTests
 	public static async Task Install(TestContext context)
 	{
 		// Trust boundaries: the environment `tools/vm package-test` sets, and the bundle it names.
-		bundle = Environment.GetEnvironmentVariable("PI_BUNDLE")
+		var bundle = Environment.GetEnvironmentVariable("PI_BUNDLE")
 			?? throw new InvalidOperationException("PI_BUNDLE names no bundle: run tools/vm package-test");
 		feed = Environment.GetEnvironmentVariable("PI_FEED")
 			?? throw new InvalidOperationException("PI_FEED names no feed: run tools/vm package-test");
 		using (var zip = ZipFile.OpenRead(bundle))
 		using (var stream = zip.GetEntry("AppxMetadata/AppxBundleManifest.xml")!.Open())
-			manifest = XDocument.Load(stream).Root!;
+			bundleManifest = XDocument.Load(stream).Root!;
 		PutBack();
 		await Remove();
 		var result = await Packages.AddPackageByUriAsync(new Uri(bundle), new AddPackageOptions());
@@ -90,7 +90,7 @@ public sealed class PackageTests
 	[TestMethod]
 	public void TheBundleHoldsX64AndArm64AndThisPcGetsItsOwn()
 	{
-		var architectures = manifest.Element(BundleXml + "Packages")!.Elements(BundleXml + "Package")
+		var architectures = bundleManifest.Element(BundleXml + "Packages")!.Elements(BundleXml + "Package")
 			.Where(package => (string?)package.Attribute("Type") == "application")
 			.Select(package => (string)package.Attribute("Architecture")!)
 			.Order()
@@ -143,21 +143,26 @@ public sealed class PackageTests
 	}
 
 	/// <summary>
-	/// Puts the person's data folder back from <see cref="Aside"/>, if it is there; fails, naming both, while a data
-	/// folder is in its place (one the test's WebView2 still held, or the app's since).
+	/// Puts the person's data folder back from <see cref="Aside"/>, if it is there. A data folder in its place (the
+	/// test's, which WebView2 still held or a killed run left, or one the app made since) is never deleted: it is kept
+	/// under a name of its own, said in the test's output.
 	/// </summary>
 	static void PutBack()
 	{
 		if (!Directory.Exists(Aside)) return;
 		if (Directory.Exists(Data))
-			throw new InvalidOperationException($"{Data} is in the way of the person's data folder, kept at {Aside}");
+		{
+			var kept = $"{Data}.package-test-{DateTime.UtcNow:yyyyMMddHHmmss}";
+			Directory.Move(Data, kept);
+			Console.WriteLine($"{Data} was in the way of the person's data folder: kept as {kept}");
+		}
 		Directory.Move(Aside, Data);
 	}
 
 	/// <summary>The packages of the bundle's family (its name and signer) installed for this user.</summary>
 	static IEnumerable<Package> Family()
 	{
-		var identity = manifest.Element(BundleXml + "Identity")!;
+		var identity = bundleManifest.Element(BundleXml + "Identity")!;
 		return Packages.FindPackagesForUser(
 			string.Empty, (string)identity.Attribute("Name")!, (string)identity.Attribute("Publisher")!);
 	}

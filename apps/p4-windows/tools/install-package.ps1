@@ -28,5 +28,5 @@ try {
   Get-AppxPackage -Name $identity.Name -Publisher $identity.Publisher |
     ForEach-Object { "installed: $($_.PackageFullName)" }
 } finally {
-  ReleaseLock $Lock $RunId
+  ReleaseLock $Lock "$RunId-started"
 }
