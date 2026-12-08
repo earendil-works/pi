@@ -297,7 +297,10 @@ export function HereRowsView({
 	readonly rows: readonly ManagedRow[];
 }) {
 	const kinds = useWatch(useHeld(ThingKindsView, {})?.kinds);
-	return kinds === undefined ? null : <KindGroups kinds={kinds} rows={rows} workspace={workspace} />;
+	const held = useWorkspace(workspace);
+	const info = useWatch(held.kind === "ready" ? held.ref.info : undefined);
+	if (kinds === undefined || info?.present !== true) return null;
+	return <KindGroups kinds={kinds} place={info.name} rows={rows} workspace={workspace} />;
 }
 
 /**
