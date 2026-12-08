@@ -2,7 +2,7 @@
 // with its plugin, interface and title as its plugin registered them on the page), narrowed to a kind or an
 // interface, and for an `override` kind the thing it would override (`overrideStateOf` over the place's things list:
 // the list is held only while `makes` holds an override kind, so a place without one pays nothing more). Shared by the
-// add sheet and `NewButton`'s menu; a kind's title as the page names it (its icon: `names.ts`).
+// add sheet's list and step; a kind's title as the page names it (its icon: `names.ts`).
 
 import { type KindName, ThingsList, type WorkspaceId } from "@earendil-works/p4/v1";
 import { type ListKind, useHeld, useMessageText, useRegistry, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";

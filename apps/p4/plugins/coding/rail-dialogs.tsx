@@ -54,7 +54,7 @@ export function RailDialogView({
 				/>
 			);
 		case "share":
-			return <ManageDialog onClose={onClose} part="share" thing={dialog.thing} workspace={dialog.workspace} />;
+			return <ManageDialog onClose={onClose} thing={dialog.thing} workspace={dialog.workspace} />;
 		case "move-workspace":
 			return (
 				<MoveDialog

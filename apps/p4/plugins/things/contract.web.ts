@@ -3,8 +3,7 @@
 // (`view-host.ts`), the hooks a kind's views use (`useThing`, `useWorkspace`; `useAction`, `useErrorText`,
 // `useMessageText`; `useNames`; making a thing, `useMakeIn`; a make form's start from the thing it overrides,
 // `useOverriddenStart`), and the types they take (`ThingViewProps`, `MakeProps`, `MakeState`). The page components'
-// tokens (`Settings`, `AppCannotShow`, `WhatIsHere`, `AddThing`, `Invite`, `Share`, `ManageDialog`, `FromLabel`,
-// `SettingsButton`, `SheetFrame`, `PersonDetails`, `PersonName`, `MoveDialog`, `MovedNotice`), what "+ New" recommends
+// tokens (`Settings`, `AppCannotShow`, `AddThing`, `Invite`, `Share`, `ManageDialog`, `FromLabel`, `SheetFrame`, `PersonDetails`, `PersonName`, `MoveDialog`, `MovedNotice`), what "+ New" recommends
 // (`Recommended`, `recommended.ts`), moving a workspace's drop rule, drag helper and options (`move-drop.ts`,
 // `move-drag.ts`, `move-options.ts`), the list hooks (`lists-page.ts`), a kind's parts embedded (`thing-part.ts`), the
 // views' order (`use-view-order.ts`), which app draws and where a move goes (`pickApp`, `appOfMove`, `app-order.ts`)
@@ -237,14 +236,6 @@ export const Settings = thingsWeb.component<{ readonly target: SettingsTarget; r
 export const AppCannotShow = thingsWeb.component<{ readonly target: Target; readonly app: ViewId }>("app-cannot-show");
 
 /**
- * What is at a workspace: Here, Applies here, one "<Kind> here" per one-per-place kind, From above; `kind` narrows them
- * (and their "+ New") to a kind or an interface.
- */
-export const WhatIsHere = thingsWeb.component<{ readonly workspace: WorkspaceId; readonly kind?: ListKind }>(
-	"what-is-here",
-);
-
-/**
  * The things living at `workspace` as its Settings face's Here lists them (`rows`, the place's management rows living
  * there, as the caller chose them): by kind, a kind with one thing its row, one with more a row "<Kind> N" whose sheet
  * lists them with a search; a row opens its thing through the view host (`useViewHost`), so a host providing its own
@@ -275,18 +266,6 @@ export const AddThing = thingsWeb.component<{
 	readonly onAdded: (added: Added) => void;
 	readonly onClose: () => void;
 }>("add-thing");
-
-/** "+ New" at `workspace`: a menu of what is recommended there, then More (desktop); the add sheet (phone). */
-export const NewButton = thingsWeb.component<{
-	readonly workspace: WorkspaceId;
-	/** Narrows what it offers to a kind or an interface. */
-	readonly kind?: ListKind;
-	/** `"button"` (labelled "New") or `"icon"` (a "+" for a row: the rail's levels). */
-	readonly look?: "button" | "icon";
-	/** What it made opens (through the view host) while its sheet is open. */
-	readonly opens?: boolean;
-	readonly onAdded?: (added: Added) => void;
-}>("new-button");
 
 /**
  * A make form's Private choice: one switch row (`SwitchRow`, inside the form's `RowList`) with what it means under it
@@ -355,13 +334,12 @@ export const Invite = thingsWeb.component<{
  */
 export const Share = thingsWeb.component<{ readonly workspace: WorkspaceId; readonly thing?: ThingId }>("share");
 
-/** What is here, or Share of the workspace or of `thing` there, in a sheet (a modal on a desktop, a phone's drawer). */
-export const ManageDialog = thingsWeb.component<
-	{ readonly workspace: WorkspaceId; readonly onClose: () => void } & (
-		| { readonly part: "what" }
-		| { readonly part: "share"; readonly thing?: ThingId }
-	)
->("manage-dialog");
+/** Share of the workspace or of `thing` there, in a sheet (a modal on a desktop, a phone's drawer). */
+export const ManageDialog = thingsWeb.component<{
+	readonly workspace: WorkspaceId;
+	readonly thing?: ThingId;
+	readonly onClose: () => void;
+}>("manage-dialog");
 
 /**
  * Where something comes from: "set here" (`from` null), else "from Coding", the workspace above (on the reader's own
@@ -377,9 +355,6 @@ export const PersonDetails = thingsWeb.component<{ readonly person: PersonId }>(
 
 /** A person's name with Rename for themself (`PersonDetails`' name part); nothing for anyone else. */
 export const PersonName = thingsWeb.component<{ readonly person: PersonId }>("person-name");
-
-/** A gear that opens `workspace`'s Settings through the nearest view host. */
-export const SettingsButton = thingsWeb.component<{ readonly workspace: WorkspaceId }>("settings-button");
 
 /** A view's calls: whether any of them runs, and the text of the last failure as the person reads it. */
 export type Action = {

@@ -6,7 +6,7 @@
 // follow.
 
 import { Stack } from "@earendil-works/elanor-react";
-import type { PickerRow, WorkspaceId } from "@earendil-works/p4/v1";
+import type { Context, PickerRow, WorkspaceId } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	CheckIcon,
@@ -25,7 +25,6 @@ import {
 import { type ReactNode, useMemo, useState } from "react";
 import { useDebounced } from "./debounced.ts";
 import { ErrorLine } from "./error-line.tsx";
-import type { MoreRows } from "./folded-rows.tsx";
 import { page } from "./page-messages.ts";
 import { usePartyLabel, usePartyMark } from "./party-label.ts";
 
@@ -74,6 +73,9 @@ export function PartyPicker({
 		</Stack>
 	);
 }
+
+/** A paged list's window: whether more rows follow, and how to load them. */
+type MoreRows = { readonly moreAfter: boolean; more(context: Context): Promise<null> };
 
 /** One party as a choice: its mark and name, ✓ when picked. */
 function PartyChoice({

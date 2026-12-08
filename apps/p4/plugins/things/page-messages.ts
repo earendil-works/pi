@@ -1,4 +1,4 @@
-// The texts of the things plugin's page components (Settings, What is here, Share, Add, Invite, Move): the
+// The texts of the things plugin's page components (Settings, Share, Add, Invite, Move): the
 // plugin's own catalog, apart from the base's `messages.ts` (which `/v1` re-exports), so a live apply of the things
 // plugin changes them with the components.
 
@@ -17,7 +17,6 @@ export const page = thingsPlugin.messages(
 	{
 		en: {
 			general: "General",
-			whatIsHere: "What is here",
 			name: "Name",
 			rename: "Rename",
 			opensWith: "Opens with",
@@ -48,7 +47,6 @@ export const page = thingsPlugin.messages(
 			noneFoundHere: "Nothing matches.",
 			topFixed: "The top of this Pi: it can't be moved or archived.",
 			hidden: "Hidden",
-			shownHere: "Shown here",
 			// A fixed thing's lock (target §8, "Things a workspace is made with"), and its Settings' line when its
 			// workspace kind words none.
 			fixed: "Part of its workspace",
@@ -63,7 +61,6 @@ export const page = thingsPlugin.messages(
 			// "+ New" (target §18): its button, the add sheet's parts, an override kind's row.
 			newThing: "New",
 			recommendedHere: "Recommended here",
-			moreKinds: "More…",
 			places: "Places",
 			things: "Things",
 			overrideOffer: (title: string) => `${title} · Override here`,
@@ -77,29 +74,13 @@ export const page = thingsPlugin.messages(
 			privateChoiceHint: "Only you and people you add see it.",
 			startWith: "Start with",
 			search: "Search",
-			nothingHere: "Nothing here yet.",
-			// What is here's parts (`what-is-here.tsx`): Here, Applies here (override kinds), "<Kind> here" (one per
-			// place), From above; a thing's disclosure and its Remove; Override here, Use the one above again and its
-			// confirm naming what applies after.
-			hereTitle: "Here",
-			appliesHereTitle: "Applies here",
+			// A place's things from above and an override's words.
 			fromAboveTitle: "From above",
-			thingSettings: (name: string) => `Settings of ${name}`,
 			removeThing: "Remove",
-			confirmRemove: (name: string) => `Remove ${name}? This deletes it.`,
 			noneApplies: "None applies here.",
-			noneAppliesHidden: "None applies here (things from above are hidden here).",
 			overrideHere: "Override here",
 			makeOneHere: "Make one here",
-			useAboveAgain: "Use the one above again",
-			confirmUseAbove: (kind: string, place: string) =>
-				`Remove the ${kind} here? This place uses those of ${place} again.`,
-			confirmUseAboveHidden: (kind: string) =>
-				`Remove the ${kind} here? None applies here then (things from above are hidden here).`,
-			confirmUseAboveNone: (kind: string) => `Remove the ${kind} here? None applies then.`,
-			kindHere: (kind: string) => `${kind} here`,
 			addOneHere: "Add one here",
-			noneHere: "None here.",
 			nothingToAdd: "Nothing to add here.",
 			remove: "Remove from here",
 			removeFromThing: "Remove from this thing",
@@ -131,9 +112,6 @@ export const page = thingsPlugin.messages(
 			// Share (target §11, §18): its people, role menus, Why?, Add people, the links, Private.
 			share: "Share",
 			shareOf: (name: string) => `Share ${name}`,
-			colName: "Name",
-			colRole: "Role",
-			colFrom: "Set",
 			addPeople: "Add people",
 			addPeoplePeople: "People and groups",
 			addPeopleAgents: "Agents",
@@ -147,7 +125,6 @@ export const page = thingsPlugin.messages(
 				`${name} becomes Private: people who reach it from above, but Admins, no longer see it.`,
 			inviteLinkOpen: "Invite link",
 			roleOf: (name: string) => `Role of ${name}`,
-			moreRoles: "More roles",
 			useInherited: (role: string, from: string) => `Use inherited (${role} ${from})`,
 			why: "Why?",
 			whyLine: (role: string, where: string, by: string) => `${role}, set ${where} by ${by}`,
@@ -271,8 +248,6 @@ export const page = thingsPlugin.messages(
 			hideFrom: (place: string) => `From ${place} · Hide here`,
 			manage: "Manage",
 			moveOpen: "Move…",
-			partyWhy: "Why this role",
-			roleFrom: (role: string, place: string) => `${role} · from ${place}`,
 			move: "Move",
 			// The person and group pages (target §10) and `/me`'s details.
 			personView: "Person",
