@@ -186,13 +186,6 @@ await plugins.rollout([plugins.step("server", server), workers.step("workers")],
     an event no discovery has seen yet, keep one), and they turn dirty, as does every facet whose build bundled a
     package from that top), `installPlugin(source, root, ctx)` (`root` one of the roots; marks `set`), `close()` (the
     watcher stops).
-- **A build memo** (`build-memo.ts`, decision "A build memo for test harnesses"): `new BuildMemo({ under })` passed as
-  `createPlugins({ memo })` (and `webSurface({ memo })`) keeps one facet build or base bundle per slot across the
-  components of a process, for plugins under `under`: a test harness's (p4's `testServer`), never an app's. It is
-  handed out while the region its resolution could consult is as a walk of `under` found it before the build: the
-  region's directories by identity and entries, their `package.json` files, the install tops' `node_modules` layers
-  and npm lockfiles, the inputs' bytes. One build per slot at a time (waits bounded by the waiter's context); failures
-  never kept.
 - **The watcher** (`fs.watch` on every directory of the roots, the base code and plugin directories linked from outside
   the roots, never on `node_modules` or `.git`; a root marked `installed` is discovered once and built but never
   watched, nor is a plugin it links; a directory appearing later under a watched one gets its watch, a root

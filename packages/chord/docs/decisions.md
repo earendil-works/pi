@@ -5004,43 +5004,49 @@ them).
 
 ## A build memo for test harnesses (ERNDL-1586, 2026-12-07; the owner: "yes on test build cache go")
 
-A test process starts hundreds of servers, and each builds every plugin from cold with the same inputs: in p4's gates,
-~55 esbuild builds and ~1.5 CPU-s per server, esbuild over half the suite's CPU. A `BuildMemo` (`build-memo.ts`) is
-the owner's requested harness option, not a test mode of the build: the build is the same, and a harness may hand
-the components of one process a memo of builds while they stay current.
+A test process starts hundreds of servers. Each forks a base child and builds the page's base bundle from cold (a
+~400 ms esbuild of the whole page), and builds every plugin's facets (~55 small esbuild calls), all with the same
+inputs. A `BuildMemo` (`surfaces/build-memo.ts`) is the owner's requested harness option, not a test mode of the
+build: the build is the same, and a harness may hand the surfaces of one process a base built by another while it
+stays current.
 
-- **Only a caller that passes one:** `createPlugins({ memo })` and `webSurface({ memo })` build through it; without
-  it, nothing changes. Production passes none: a server is one component per process, which keeps its latest build per
-  facet already.
-- **Only what lies under its directories** (`under`, a checkout tests never write: they edit copies); anything else
-  builds as before.
-- **One kept build per slot:** a facet's slot is what it is a build of (plugin name, directory, root, repository,
-  layout, the repositories linked into its root, kind, build options); its identity is what a newer discovery may
-  change (the facet file, the package), checked before reuse; a newer build replaces the slot's. A base's slot is its
-  entry, platform and prefix; its identity, its conditions, resolved once for the key and the build alike
-  (`NODE_OPTIONS` may change). Never across directories or roots (decision "A facet is bound to its plugin's
-  directory"); builds are reused, never evaluations.
-- **Current by region, not by record:** a build's record names what it read, not every directory its resolution
-  consulted (a link in a directory with no input, a workspace link under `node_modules`, a new candidate beside an
-  input). So a kept build is compared with everything its resolution could consult, as walked before it was built:
-  every directory of its region by identity and entries (kind, link target: the watcher's `changedEntries`), the
-  `package.json` files in them, each install top's `node_modules` layer (its listing and its scopes', the workspace
-  links) and npm lockfile, and its inputs' bytes. A facet's region is its root's tree, its repository's and the
-  repositories linked into the root, and the directories above them; a root of links outside `under` is listed with the
-  walk. A base's region is all of `under`. A file under an install top's `node_modules` is compared by that top's
-  layer and lockfile only, as the watcher never reads `node_modules`: a package edited by hand without an install is
-  not seen, the same as in an app. A base built through a tsconfig is never kept (its `paths` and `extends` are no
-  input). A walk that found no descriptor for a listing or a read keeps nothing.
-- **No timestamps:** the walk runs before the build (one shared by the builds asking before it starts), so a change
-  made during the build differs at the next check. **Not covered:** two edits within one build that leave the region
-  as it was (a save and its revert): only resolution-time capture would see them, which esbuild does not expose; within
-  a checkout tests never write.
-- **Builds under way:** one build per slot at a time. A lookup finding one waits (bounded by its own context: a closing
-  surface stops waiting, the build goes on) and looks again: a kept result is checked like any, since the build
-  started before the lookup asked; anything else is built again by the first lookup, the others joining it. Nothing
-  failed is kept. A check's reads are shared by the checks asking before they start, and kept by none after.
-- **Rejected:** a memo inside Chord for every app (no production gain, and every staleness rule would bind servers);
-  validation by the build's record alone (each gap a stale build: ERNDL-1292 and ERNDL-1542 found them one by one);
-  esbuild's incremental contexts (they re-resolve, but a rebuild costs 61-94 % of a cold build); timestamps to detect
-  changes during a build (the watcher trusts none); a key normalized across roots (the app keeps its roots of links
-  stable instead).
+- **Only a caller that passes one** (`webSurface({ memo })`); without it, nothing changes. Production passes none: a
+  server builds its base once per start.
+- **The page base only, not the facets** (round 2, measured): on `settings-view.test.ts` (33 servers), no memo 36.5
+  CPU-s; facets only 33.3; the base only 23.8; both 22.0. The base is ~90 % of what a memo saves. A facet build is a
+  small esbuild call, and checking a kept facet against what its resolution could consult (its root's tree, copied
+  files, links, admission's `package.json` chain, install tops) costs nearly as much as building it. Two review rounds
+  found gaps in that inference each time (a recorded link outside the inferred region, copy roots pinning builds).
+  Facets keep building per server.
+- **Current by a closed world:** a kept base is compared with everything esbuild could consult resolving it, as a walk
+  found it before the build:
+  - every directory under the memo's directories, by identity and entries (kind, link target: the watcher's
+    `changedEntries`);
+  - above them, up to the file system's top, each directory's entries a resolution looks for (`package.json`,
+    `node_modules`, Yarn's PnP manifests), the rest left out so a home directory's churn changes nothing;
+  - every `package.json` and PnP manifest in those;
+  - each install top's `node_modules` layer (its listing and its scopes', the workspace links) and npm lockfile;
+  - the inputs' bytes.
+
+  An input outside that world means the base is not kept. A file under an install top's `node_modules` is compared by
+  that top's layer and lockfile only, as the watcher never reads `node_modules`: a package edited by hand without an
+  install is not seen, the same as in an app. A base built through a tsconfig is never kept (its `paths` and `extends`
+  are nothing the memo compares). A walk that found no descriptor for a listing or a read keeps nothing.
+- **The request:** a base's slot is its entry, platform and prefix, one kept base each. Its identity is its
+  conditions, resolved once by the surface for the key and the build alike (`NODE_OPTIONS` may change).
+- **No timestamps:** the walk runs before the build, so a change made during the build differs at the next check.
+  **Not covered:** two edits within one build that leave the world as it was (a save and its revert). Only
+  resolution-time capture would see them, which esbuild does not expose, and within a checkout tests never write.
+- **Builds under way:** one build per slot at a time. A lookup finding one waits, bounded by its own context (a closing
+  surface stops waiting; the build goes on), then looks again: a kept base is checked like any other, since its build
+  started before the lookup asked; anything else is built again by the first lookup, the others joining it. A rejected
+  build is never kept. A check's reads are shared by the checks asking before they start, and kept by none after.
+- **Rejected:**
+  - a memo inside Chord for every app (no production gain);
+  - memoizing facets (the measurement above);
+  - validating by the build's record alone (each gap a stale build);
+  - one process-wide production watcher as the validity (production's base tracking is restart-needed detection,
+    which does not follow a base's resolution metadata, and it is the largest change to the most reviewed code for the
+    facets' ~5 %);
+  - esbuild's incremental contexts (they re-resolve, but a rebuild costs 61-94 % of a cold build);
+  - timestamps (the watcher trusts none).

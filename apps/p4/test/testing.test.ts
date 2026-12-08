@@ -4,15 +4,14 @@
 // missing or fails fails the start, a relative one is the working directory's); clients and tokens are signed in as
 // the principal the test names (`client`, `token`), anything else is anonymous; `stop` keeps the data directory, runs
 // once and closes the server also when a client's close failed; `restart` starts on it again and hands it over;
-// `close` removes it; the roots of links it loads the tested plugins and the kept built-ins through are the process's
-// when they link the checkout, one per plugin list and one per `leaveOut` (so the servers of a file share their
-// builds, ERNDL-1586), removed when the process exits; one linking a copy is the server's own, made again by each
-// server (a copy's edit reaches its discovery); one that failed to fill leaves nothing behind. `workerScripts`: a root's worker facets built as a Pi builds them, a failed build among them; a root
-// discovery refuses rejects.
+// `close` removes it; the roots of links it loads the tested plugins and the kept built-ins through are its own,
+// removed at its stop, and a start that failed leaves none (a child process with a `TMPDIR` of its own: other test
+// files make such roots too); a `builtIn` copy is discovered again by each server. `workerScripts`: a root's worker facets built as a Pi builds them, a failed build among them; a
+// root discovery refuses rejects.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { access, cp, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { access, cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { after, describe, it } from "node:test";
@@ -148,23 +147,21 @@ describe("testServer", () => {
 		}
 	});
 
-	it("shares a root of links between servers with the same plugins and leaveOut, and removes every one at the process's exit", async () => {
+	it("leaves no root of links behind a closed server or a refused leaveOut", async () => {
 		const temp = await mkdtemp(join(tmpdir(), "p4-link-roots-"));
 		try {
-			const { NODE_TEST_CONTEXT: _, ...env } = process.env;
+			const env = { ...process.env, NODE_TEST_CONTEXT: undefined, TMPDIR: temp };
 			const output = await new Promise<string>((resolve, reject) =>
 				execFile(
 					process.execPath,
 					["--conditions=source", "--disable-warning=ExperimentalWarning", "test/link-roots.ts"],
-					// Three servers start and close in a few seconds; the bound ends a child that hangs, the case reporting it.
-					{ env: { ...env, TMPDIR: temp }, timeout: 90_000, killSignal: "SIGKILL" },
+					// A server's start and close and three refusals take seconds; the bound ends a child that hangs.
+					{ env, timeout: 90_000, killSignal: "SIGKILL" },
 					(error, stdout, stderr) =>
 						error === null ? resolve(stdout) : reject(new Error(`${error.message}\n${stderr}`)),
 				),
 			);
-			assert.deepEqual(JSON.parse(output.trim().split("\n").at(-1)!), { tested: 1, kept: 2 });
-			const left = (await readdir(temp)).filter((name) => /^p4-(tested|built-in)-/.test(name));
-			assert.deepEqual(left, [], "the roots of links are gone with the process");
+			assert.deepEqual(JSON.parse(output.trim().split("\n").at(-1)!), { left: [] });
 		} finally {
 			await rm(temp, { recursive: true, force: true });
 		}
@@ -181,18 +178,6 @@ describe("testServer", () => {
 		} finally {
 			await rm(copy, { recursive: true, force: true });
 		}
-	});
-
-	it("leaves no root of links behind a rejected leaveOut", async () => {
-		const roots = async () => (await readdir(tmpdir())).filter((name) => name.startsWith("p4-built-in-"));
-		const before = new Set(await roots());
-		for (let attempt = 0; attempt < 3; attempt++) {
-			await assert.rejects(testServer({ leaveOut: ["not-a-plugin"] }, context), /no built-in plugin/);
-		}
-		assert.deepEqual(
-			(await roots()).filter((name) => !before.has(name)),
-			[],
-		);
 	});
 
 	it("signs a request in as the principal its token names; a request without one is anonymous", async () => {

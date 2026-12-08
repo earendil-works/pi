@@ -2,7 +2,8 @@
 // waiter, the scripts object following the build's state (building, then each set: nothing pushed; ERNDL-1294, Q-11),
 // a rollout step's wait bounded by its context while the build goes on, a failed build answering 503 and failing its
 // step, and the close killing the build's child (ERNDL-1243 round 2, must 3). With a build memo (ERNDL-1586): a second
-// surface takes the first's base bundle; a surface closed while it waits for another's base build fails.
+// surface takes the first's base bundle; one under other conditions of its process (`NODE_OPTIONS`) builds its own; a
+// surface closed while it waits for another's base build fails.
 
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -11,10 +12,11 @@ import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../../src/con
 import { hostKind } from "../../../src/contracts/index.ts";
 import { createHost } from "../../../src/host/index.ts";
 import { type ScriptsState, WebScripts } from "../../../src/index.ts";
-import { BuildMemo, createPlugins, type Plugins } from "../../../src/node/plugins/index.ts";
+import { createPlugins, type Plugins } from "../../../src/node/plugins/index.ts";
+import { BuildMemo } from "../../../src/node/surfaces/build-memo.ts";
 import { buildBase } from "../../../src/node/surfaces/bundle.ts";
 import { scriptsFacet } from "../../../src/node/surfaces/current.ts";
-import { WEB_PREFIX } from "../../../src/node/surfaces/index.ts";
+import { WEB_PREFIX, webSurface } from "../../../src/node/surfaces/index.ts";
 import { SurfaceBuild } from "../../../src/node/surfaces/surface-build.ts";
 import { waitFor } from "../../wait-for.ts";
 import { tempDir } from "../app/support.ts";
@@ -214,6 +216,46 @@ describe("a build memo", () => {
 		} finally {
 			await first.close();
 			await second.close();
+		}
+	});
+
+	it("builds a surface's base again when its process's conditions changed (NODE_OPTIONS, no conditions given)", async () => {
+		const dir = await tempDir();
+		await mkdir(join(dir, "node_modules", "dep"), { recursive: true });
+		await writeFile(join(dir, "main.ts"), 'import { v } from "dep"; console.log(v);');
+		await writeFile(
+			join(dir, "node_modules", "dep", "package.json"),
+			JSON.stringify({ name: "dep", exports: { special: "./a.js", default: "./b.js" } }),
+		);
+		await writeFile(join(dir, "node_modules", "dep", "a.js"), 'export const v = "alpha";');
+		await writeFile(join(dir, "node_modules", "dep", "b.js"), 'export const v = "bravo";');
+		const plugins = createPlugins(
+			{ roots: [], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+			context,
+		);
+		const saved = process.env.NODE_OPTIONS;
+		/** The base hash a web surface on `entry` builds, through `memo` when given. */
+		const base = async (memo?: BuildMemo) => {
+			const web = webSurface({ entry: join(dir, "main.ts"), plugins, memo, routes: false }, context);
+			try {
+				const built = await web.build();
+				if (built.kind !== "built") throw built.error;
+				return built.base;
+			} finally {
+				web.close();
+			}
+		};
+		try {
+			const memo = new BuildMemo({ under: [dir] });
+			const first = await base(memo);
+			process.env.NODE_OPTIONS = `${saved ?? ""} --conditions=special`;
+			const want = await base();
+			expect(want).not.toBe(first);
+			expect(await base(memo)).toBe(want);
+		} finally {
+			plugins.close();
+			if (saved === undefined) delete process.env.NODE_OPTIONS;
+			else process.env.NODE_OPTIONS = saved;
 		}
 	});
 

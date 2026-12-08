@@ -9,7 +9,8 @@ import { awaitWithContext, BACKGROUND_CONTEXT, type Context, withCancel } from "
 import type { FollowAttach, FollowObserver } from "../../host/index.ts";
 import type { ScriptSet, ScriptsState } from "../../surfaces/index.ts";
 import type { HttpResponse } from "../http/index.ts";
-import type { BaseInputs, BuildMemo, Built, Plugins, RolloutStep } from "../plugins/index.ts";
+import type { BaseInputs, Built, Plugins, RolloutStep } from "../plugins/index.ts";
+import type { BuildMemo } from "./build-memo.ts";
 import { type BaseBundle, type BasePlatform, type BaseResolution, buildBase, processConditions } from "./bundle.ts";
 import { PublishedScripts } from "./published.ts";
 import { served } from "./served.ts";

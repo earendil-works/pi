@@ -321,7 +321,13 @@ class ImportRules {
 		this.#entry = entry;
 		this.#options = options;
 		this.#hostPackages = new Set(options.hostPackages);
-		this.#linked = linkedRepositories(own, options.plugins ?? []);
+		this.#linked = [
+			...new Set(
+				(options.plugins ?? [])
+					.filter(({ root, repo, layout }) => root === own.root && layout === "directory" && !inside(root, repo))
+					.map(({ repo }) => repo),
+			),
+		];
 		this.plugin = {
 			name: "chord-plugin-imports",
 			setup: (builder) => {
@@ -700,17 +706,6 @@ function ownerOf(found: PluginPackage): Owner {
 /** The error of a bare import resolving outside the `node_modules` its `package.json` installs to (`at`: where). */
 function outsideModules(specifier: string, at: string): string {
 	return `"${specifier}": resolves outside the node_modules its package.json installs to (${at})`;
-}
-
-/**
- * The repositories of the plugins of `plugin`'s root that lie outside the root's real path (linked into it), sorted: a
- * build copies their files as the root's own.
- */
-export function linkedRepositories(plugin: Plugin, plugins: readonly Plugin[]): string[] {
-	const repos = plugins
-		.filter(({ root, repo, layout }) => root === plugin.root && layout === "directory" && !inside(root, repo))
-		.map(({ repo }) => repo);
-	return [...new Set(repos)].sort();
 }
 
 /** Whether `path` lies inside directory `dir` (both absolute). */
