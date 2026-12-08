@@ -22,7 +22,7 @@ import {
 	workspacePage,
 } from "@earendil-works/p4/v1/web";
 import { AgentKind, SessionDefaultsKind, SessionWorkspace } from "./contract.ts";
-import { FirstLogin, SessionMark } from "./contract.web.ts";
+import { FirstLogin, SessionMark, StartLocationPicker } from "./contract.web.ts";
 import { DefaultsMake, DefaultsSettings } from "./defaults-form.tsx";
 import { DefaultsSummary } from "./defaults-summary.tsx";
 import { FirstLogin as FirstLoginView } from "./first-login.tsx";
@@ -31,6 +31,7 @@ import { messages } from "./messages.ts";
 import { sessionsPlugin } from "./plugin.ts";
 import { SessionMake } from "./session-make.tsx";
 import { SessionMarkView } from "./session-mark.tsx";
+import { StartLocationPickerView } from "./start-location-picker.tsx";
 
 export default defineFacet((_host, self) => {
 	pluginTitle(self, { plugin: sessionsPlugin.name, title: messages.message("plugin"), Icon: ChatBubbleIcon });
@@ -48,7 +49,11 @@ export default defineFacet((_host, self) => {
 		fixedLine: messages.message("fixedLine"),
 		Make: SessionMake,
 	});
-	self.contribute(Components, [componentOf(SessionMark, SessionMarkView), componentOf(FirstLogin, FirstLoginView)]);
+	self.contribute(Components, [
+		componentOf(SessionMark, SessionMarkView),
+		componentOf(FirstLogin, FirstLoginView),
+		componentOf(StartLocationPicker, StartLocationPickerView),
+	]);
 	moveOption(self, followFolder);
 	// The coding app's settings: what new sessions at a place start with, at every level.
 	self.contribute(CodingSettings, [

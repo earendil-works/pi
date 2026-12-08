@@ -43,6 +43,7 @@ export {
 	type RegisteredApp,
 	type RegisteredApps,
 } from "./apps.ts";
+export { ChoiceList, ChoiceRow } from "./choice-row.tsx";
 export { useDialog } from "./dialog.ts";
 export { compareNames, matchesWords } from "./fold.ts";
 export type { MakeProps } from "./hooks.ts";

@@ -17,8 +17,6 @@ export const messages = codingPlugin.messages({
 		sessionName: "Session",
 		cantStartHere: "A session can't be started here.",
 		chooseModelFirst: "Choose a model first.",
-		newFolderEach: "A new folder for each session · This device",
-		folderOn: (folder: string, machine: string) => `${folder} · ${machine}`,
 		notAvailable: "Not available",
 		name: "Name",
 		folder: "Folder",

@@ -25,13 +25,21 @@
 	min-block-size: var(--semantic-dimension-size-large);
 	padding-block: 0;
 	padding-inline: var(--semantic-dimension-space-padding-small);
+	/* A path's row a step in per level. */
+	padding-inline-start: calc(
+		var(--semantic-dimension-space-padding-small) +
+		var(--choice-depth, 0) *
+		var(--semantic-dimension-space-padding-large)
+	);
 	border: 0;
 	border-radius: var(--semantic-dimension-radius-small);
 	background: none;
 	color: var(--semantic-color-text-primary);
 	font: var(--semantic-typography-ui-primary);
 	text-align: start;
+	text-decoration: none;
 	cursor: pointer;
+	box-sizing: border-box;
 }
 
 .row:hover {

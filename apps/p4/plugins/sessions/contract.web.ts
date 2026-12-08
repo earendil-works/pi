@@ -4,7 +4,7 @@
 // `first-login.tsx`). A list takes the mark's component once (`useComponent(SessionMark)`) and draws it per row, so its
 // rows share one read of the components' registry.
 
-import type { WorkspaceId } from "@earendil-works/p4/v1";
+import type { Location, WorkspaceId } from "@earendil-works/p4/v1";
 import { plugin } from "@earendil-works/p4/v1/web";
 import type { RowStatus } from "./status.ts";
 
@@ -29,3 +29,14 @@ export const SessionMark = sessionsWeb.component<SessionMarkProps>("session-mark
  * about to be made (the session's make form, the coding app's start, a project's view).
  */
 export const FirstLogin = sessionsWeb.component<{ readonly workspace: WorkspaceId }>("first-login");
+
+/**
+ * Where one new session works, picked for its make only (the coding app's start composer): its words as a button,
+ * opening the session defaults' own location field (a popover on a desktop, a sheet on a phone); `value` `null` is a
+ * new folder for each session on this device.
+ */
+export const StartLocationPicker = sessionsWeb.component<{
+	readonly workspace: WorkspaceId;
+	readonly value: Location | null;
+	readonly onChange: (location: Location | null) => void;
+}>("start-location-picker");

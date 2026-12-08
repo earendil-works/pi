@@ -15,6 +15,7 @@ export const messages = chromePlugin.messages({
 		home: "Home",
 		workspaces: "Workspaces",
 		apps: "Apps",
+		whereYouAre: "Where you are",
 		more: "More",
 		breadcrumb: "Where you are",
 		view: "View",

@@ -250,15 +250,18 @@ function Choices({
 	const empty = shown.recommended.length === 0 && shown.places.length === 0 && shown.things.length === 0;
 	return (
 		<>
-			<Input
-				aria-label={t("search")}
-				autoFocus
-				data-things-add-query=""
-				maxLength={QUERY_MAX}
-				onValueChange={(value: string) => setQuery(value)}
-				placeholder={t("search")}
-				value={query}
-			/>
+			{/* Room for the field's focus ring: the sheet's scrolling body would cut it at the top. */}
+			<div className={styles.ringRoom}>
+				<Input
+					aria-label={t("search")}
+					autoFocus
+					data-things-add-query=""
+					maxLength={QUERY_MAX}
+					onValueChange={(value: string) => setQuery(value)}
+					placeholder={t("search")}
+					value={query}
+				/>
+			</div>
 			{!known ? null : empty ? (
 				<p className={styles.faded}>{t("nothingToAdd")}</p>
 			) : (

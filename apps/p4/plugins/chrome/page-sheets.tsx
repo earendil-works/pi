@@ -1,21 +1,30 @@
-// The phone's sheets (target §21 "The chrome", phone): the places sheet (where the page is: its path rows, the inert
-// ones as text; the app switcher: Home, every app the reader can reach, grouped as on the desktop, then "Pi settings"
-// for a reader present at Pi and, at home, an owner's "Use as home for everyone"; from the corner button also the View
-// menu's choices and the account's entries) and the View sheet ("This tab", what the top view put into `TopBarSlot`;
-// "This workspace", the View menu's choices) and the account sheet (the phone's account button: the person's own page
-// and Sign out). Each opens through `useSheet`, so Back closes it first; a pick navigates, the new page taking the
-// sheet's entry. Lists are Elanor's side navigation, each entry a link to its address.
+// The phone's sheets (target §21 "The chrome", phone): the places sheet, every row in the one row look (`ChoiceRow`):
+// Where you are (the path, each row its kind's icon, a step in per level, the current one marked ✓, an inert one not a
+// link), View (the View menu's choices as one segmented control), Apps (every app the reader can reach once, the
+// drawing one ✓), then one group: "Pi settings" for a reader present at Pi, at home an owner's "Use as home for
+// everyone", and from the corner button or an app's own bar the account's entries) and the View sheet ("This tab", what
+// the top view put into `TopBarSlot`; "This workspace", the View menu's choices) and the account sheet (the phone's
+// account button: the person's own page and Sign out). Each opens through `useSheet`, so Back closes it first; a pick
+// navigates, the new page taking the sheet's entry. Lists are Elanor's side navigation, each entry a link to its
+// address.
 
-import { Button, Separator, SideNavigation } from "@earendil-works/elanor-react";
+import { Button, SegmentedControl, SideNavigation, Text } from "@earendil-works/elanor-react";
 import {
 	type Action,
+	AppsIcon,
+	CheckIcon,
+	ChoiceList,
+	ChoiceRow,
 	followLink,
-	homePath,
 	LogoutIcon,
+	navigate,
 	type PageShown,
+	PersonIcon,
+	SettingsIcon,
 	type Sheet,
 	SheetFrame,
 	useAction,
+	useKindIcon,
 	useLinkHref,
 	useMe,
 	useMessages,
@@ -43,109 +52,144 @@ export function PlacesSheet(props: {
 	readonly account?: boolean;
 }) {
 	const { t } = useMessages(messages);
-	const { sheet, crumbs, menu } = props;
-	const switcher = useSwitcher(props.page);
+	const { sheet, crumbs, menu, page } = props;
+	const switcher = useSwitcher(page);
 	const texts = useSwitcherTexts();
 	const action = useAction();
-	const href = useLinkHref();
-	const groups = switcher.groups.map((group) => (
-		<SideNavigation.Group data-switcher-group={group.key} key={group.key}>
-			<SideNavigation.GroupLabel>{texts.group(group)}</SideNavigation.GroupLabel>
-			<SideNavigation.List>
-				{group.entries.map((entry) => (
-					<Entry
-						data={{
-							"data-switcher-app": entry.app.app,
-							...(entry.kind === "root" ? { "data-switcher-root": entry.root.workspace } : {}),
-						}}
-						href={href(entry.path)}
-						key={entry.key}
-						path={entry.path}
-					>
-						{texts.entry(group, entry)}
-					</Entry>
-				))}
-			</SideNavigation.List>
-		</SideNavigation.Group>
-	));
-	// One group after the apps': Pi settings and "Use as home for everyone".
-	const bottom =
-		switcher.piSettings === undefined && switcher.setHome === undefined ? null : (
-			<SideNavigation.Group>
-				{switcher.piSettings === undefined ? null : (
-					<SideNavigation.List>
-						<Entry data={{ "data-switcher-pi": "" }} href={href(switcher.piSettings)} path={switcher.piSettings}>
-							{t("piSettings")}
-						</Entry>
-					</SideNavigation.List>
-				)}
-				{switcher.setHome === undefined ? null : (
-					<Button
-						className={styles.action}
-						data-switcher-set-home=""
-						disabled={action.pending}
-						hierarchy="tertiary"
-						onClick={() => action.run(switcher.setHome!)}
-					>
-						{t("useAsHome")}
-					</Button>
-				)}
-			</SideNavigation.Group>
-		);
+	const icon = useKindIcon();
+	const drawing = page.kind === "app" ? page.app.app : undefined;
+	const path = crumbs?.path ?? [];
 	return (
 		<SheetFrame onClose={() => sheet.close()} title={props.title}>
-			<SideNavigation.Root className={styles.list} data-places-sheet="">
+			<div className={styles.groups} data-places-sheet="">
 				{crumbs === undefined ? null : (
-					<SideNavigation.Group>
-						<SideNavigation.GroupLabel>{t("breadcrumb")}</SideNavigation.GroupLabel>
-						<SideNavigation.List>
-							{crumbs.path.map((row, index) => {
-								const path = crumbPath(crumbs, index);
-								return path === undefined ? (
-									<SideNavigation.Item key={row.workspace}>
-										<span className={styles.inert} data-crumb-inert={row.workspace}>
-											{row.name}
-										</span>
-									</SideNavigation.Item>
-								) : (
-									<Entry
-										data={{ "data-crumb": row.workspace }}
-										href={href(path)}
+					<section className={styles.group}>
+						<Text className={styles.label}>{t("whereYouAre")}</Text>
+						<ChoiceList>
+							{path.map((row, index) => {
+								const to = crumbPath(crumbs, index);
+								const current = index === path.length - 1 && crumbs.end === undefined;
+								return (
+									<ChoiceRow
+										current={current}
+										data={
+											to === undefined
+												? { "data-crumb-inert": row.workspace }
+												: { "data-crumb": row.workspace }
+										}
+										depth={index}
+										end={current ? <CheckIcon /> : undefined}
+										href={to}
+										Icon={icon(row.kind)}
 										key={row.workspace}
-										path={path}
-									>
-										{row.name}
-									</Entry>
+										name={row.name}
+									/>
 								);
 							})}
-						</SideNavigation.List>
-						<Separator />
-					</SideNavigation.Group>
+							{crumbs.end === undefined ? null : (
+								<ChoiceRow
+									current
+									depth={path.length}
+									end={<CheckIcon />}
+									Icon={undefined}
+									key="end"
+									name={crumbs.end}
+								/>
+							)}
+						</ChoiceList>
+					</section>
 				)}
-				<SideNavigation.Group>
-					<SideNavigation.List>
-						<Entry data={{ "data-switcher-home": "" }} href={href(homePath([]))} path={homePath([])}>
-							{t("home")}
-						</Entry>
-					</SideNavigation.List>
-				</SideNavigation.Group>
-				{groups}
-				{bottom}
-				{menu === undefined ? null : (
-					<>
-						<Separator />
-						<Choices menu={menu} />
-					</>
+				{menu === undefined || menu.choices.length < 2 ? null : (
+					<section className={styles.group}>
+						<Text className={styles.label}>{t("view")}</Text>
+						<ViewChoices menu={menu} />
+					</section>
 				)}
-				{props.account === true ? (
-					<>
-						<Separator />
-						<AccountGroup action={action} />
-					</>
-				) : null}
+				<section className={styles.group}>
+					<Text className={styles.label}>{t("apps")}</Text>
+					<ChoiceList>
+						{switcher.groups.flatMap((group) =>
+							group.entries.map((entry) => (
+								<ChoiceRow
+									current={entry.app.app === drawing && entry.kind === "global"}
+									data={{
+										"data-switcher-app": entry.app.app,
+										...(entry.kind === "root" ? { "data-switcher-root": entry.root.workspace } : {}),
+									}}
+									end={entry.app.app === drawing && entry.kind === "global" ? <CheckIcon /> : undefined}
+									href={entry.path}
+									Icon={entry.app.Icon}
+									key={entry.key}
+									name={texts.entry(group, entry)}
+								/>
+							)),
+						)}
+					</ChoiceList>
+				</section>
+				<section className={styles.group}>
+					<ChoiceList>
+						{switcher.piSettings === undefined ? null : (
+							<ChoiceRow
+								data={{ "data-switcher-pi": "" }}
+								href={switcher.piSettings}
+								Icon={SettingsIcon}
+								name={t("piSettings")}
+							/>
+						)}
+						{switcher.setHome === undefined ? null : (
+							<ChoiceRow
+								data={{ "data-switcher-set-home": "" }}
+								Icon={AppsIcon}
+								name={t("useAsHome")}
+								// The owner's call; a refusal shows under the list.
+								onChoose={() => {
+									const setHome = switcher.setHome;
+									if (setHome !== undefined && !action.pending) action.run(setHome);
+								}}
+							/>
+						)}
+						{props.account === true ? (
+							<>
+								<ChoiceRow data={{ "data-account-me": "" }} href="/me" Icon={PersonIcon} name={t("me")} />
+								<ChoiceRow
+									data={{ "data-account-sign-out": "" }}
+									Icon={LogoutIcon}
+									name={t("signOut")}
+									onChoose={() => {
+										if (!action.pending) action.run(signingOut);
+									}}
+								/>
+							</>
+						) : null}
+					</ChoiceList>
+				</section>
 				<ErrorLine text={action.error} />
-			</SideNavigation.Root>
+			</div>
 		</SheetFrame>
+	);
+}
+
+/** The View menu's choices as one segmented control, the shown one selected; a pick navigates, leaving the sheet. */
+function ViewChoices({ menu }: { readonly menu: ViewMenuChoices }) {
+	const title = useChoiceTitle();
+	return (
+		<SegmentedControl.Root
+			onValueChange={(value: string[]) => {
+				const choice = menu.choices.find((each) => choiceKey(each) === value[0]);
+				if (choice !== undefined && choice !== menu.shown) navigate(choicePath(menu, choice));
+			}}
+			value={menu.shown === undefined ? [] : [choiceKey(menu.shown)]}
+		>
+			{menu.choices.map((choice) => (
+				<SegmentedControl.Item
+					data-view-choice={choiceKey(choice)}
+					key={choiceKey(choice)}
+					value={choiceKey(choice)}
+				>
+					{title(choice)}
+				</SegmentedControl.Item>
+			))}
+		</SegmentedControl.Root>
 	);
 }
 

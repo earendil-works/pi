@@ -30,3 +30,21 @@
 	align-self: flex-start;
 	min-block-size: var(--semantic-dimension-size-x-large);
 }
+
+/* The places sheet's groups: a small label over each list, the same gap between every group. */
+.groups {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-flow-medium);
+}
+
+.group {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.label {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-label);
+}

@@ -200,6 +200,7 @@ export {
 	FirstLogin,
 	SessionMark,
 	type SessionMarkProps,
+	StartLocationPicker,
 	useNearestDefaults,
 } from "../../../plugins/sessions/contract.web.ts";
 export { markOf, type RowStatus, type SessionStatus } from "../../../plugins/sessions/status.ts";
@@ -211,6 +212,8 @@ export {
 	Apps,
 	type AppView,
 	appView,
+	ChoiceList,
+	ChoiceRow,
 	compareNames,
 	type DraggedWorkspace,
 	type DragProps,
