@@ -10,7 +10,7 @@ import type { FollowAttach, FollowObserver } from "../../host/index.ts";
 import type { ScriptSet, ScriptsState } from "../../surfaces/index.ts";
 import type { HttpResponse } from "../http/index.ts";
 import type { BaseInputs, BuildMemo, Built, Plugins, RolloutStep } from "../plugins/index.ts";
-import { type BaseBundle, type BasePlatform, type BaseResolution, buildBase } from "./bundle.ts";
+import { type BaseBundle, type BasePlatform, type BaseResolution, buildBase, processConditions } from "./bundle.ts";
 import { PublishedScripts } from "./published.ts";
 import { served } from "./served.ts";
 
@@ -136,9 +136,12 @@ export class SurfaceBuild {
 			// The kind's plugins build here while the base builds in its own process.
 			const scripts = plugins.scripts(kind, context);
 			scripts.catch(() => {});
-			const fresh = () => buildBase(entry, this.#platform, this.#prefix, resolution, context);
-			const request = { entry, platform: this.#platform, prefix: this.#prefix, resolution };
-			const base = await (memo === undefined ? fresh() : memo.base(request, fresh));
+			// The conditions resolved once, for the build and the memo's key alike (`NODE_OPTIONS` may change meanwhile).
+			const conditions = resolution.conditions ?? processConditions(process.execArgv, process.env.NODE_OPTIONS);
+			const resolved = { ...resolution, conditions };
+			const fresh = () => buildBase(entry, this.#platform, this.#prefix, resolved, context);
+			const request = { entry, platform: this.#platform, prefix: this.#prefix, resolution: resolved };
+			const base = await (memo === undefined ? fresh() : memo.base(request, fresh, context));
 			const published = new PublishedScripts(this.#prefix, base.hash);
 			published.publish(await scripts);
 			this.#show(published.set);

@@ -54,12 +54,13 @@ the Plugins tab and `server.plugins` name each by its folder's path there (`poll
 replaced by a root of links, one per kept folder, each a repository of its own (the built-ins' `package.json` stays
 behind: they have no dependencies), and relative imports between them resolve as in `apps/p4/plugins/`.
 
-**Builds kept per test process** (ERNDL-1586): a `testServer`'s plugin builds and its page's base come from the
-process's build memo (Chord's `BuildMemo`) while nothing they read changed, for what lies in the checkout; copies a
-test edits (`builtIn`, a copy passed in `plugins`, a user root) build as the server's own. The roots of links a server
-loads the tested plugins and the kept built-ins through (`leaveOut`) are the process's: one per plugin list and one
-per `leaveOut`, removed when the process exits. A test never writes into the checkout or into those roots: it edits a
-copy, and a new plugin goes into `server.userRoot`.
+**Builds kept per test process** (ERNDL-1586): in a checkout, a `testServer`'s plugin builds and its page's base
+come from the process's build memo (Chord's `BuildMemo`) while nothing their resolution could consult changed; copies
+a test edits (`builtIn`, a copy passed in `plugins`, a user root) build as the server's own, and a release keeps none.
+The roots of links a server loads the tested plugins and the kept built-ins through (`leaveOut`) are the process's when
+they link the checkout: one per plugin list and one per `leaveOut`, removed when the process exits. A root linking a
+copy is the server's own, made by each server (a copy's edit reaches its discovery) and removed at its stop. A test
+never writes into the checkout or into those roots: it edits a copy, and a new plugin goes into `server.userRoot`.
 
 **People in a test.** On `testServer` or `openPage`, `person(server, { name, in?, role? }, ctx)` (`/v1/testing`) makes
 a person, given `role` (Editor by default) in each workspace of `in` as the owner would by hand, and

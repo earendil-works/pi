@@ -3938,11 +3938,14 @@ rule underneath: a plugin carries what it was written against, never the running
   matches them by name, version and fingerprint, and an app's layer above it does the same.
 - **A build memo for test harnesses** (decision "A build memo for test harnesses", ERNDL-1586): a harness that starts
   many servers in one process passes a `BuildMemo` (`createPlugins({ memo })`, `webSurface({ memo })`); production
-  passes none. For plugins and base entries under its directories it hands out a build made for the same plugin
-  (directory, root and repository: never across them) and options while that build is current by the rules above,
-  read the watcher's way: every input's bytes, the directories holding them by identity and entries, the `package.json`
-  files in them and the install tops' npm lockfiles (`node_modules` itself is never read), compared with a walk of its
-  directories taken before the build (no timestamps). One build per key at a time; a failed build is never kept.
+  passes none. For plugins and base entries under its directories it keeps one build per slot (plugin, directory,
+  root, repository and options: never across them) and hands it out while the region its resolution could consult is
+  as a walk found it before the build (no timestamps): the region's directories by identity and entries, their
+  `package.json` files, the install tops' `node_modules` layers and npm lockfiles (`node_modules` itself is never
+  read), and the inputs' bytes. A facet's region is its root's tree and the repositories linked into it; a base's, all
+  of the memo's directories; a base built through a tsconfig is never kept. One build per slot at a time; a waiter's
+  wait is bounded by its own context; a failed build is never kept. Two edits within one build that leave the region
+  as it was are not seen.
 - **Versions:** the app lists the API versions it provides; an unlisted one is a build error naming the available ones.
   The process runs one Chord: an older API version is a layer over today's, re-exporting Chord's compatibility module
   for its previous API while Chord keeps one; contracts bind through `accepts` whatever Chord runs.
@@ -4527,7 +4530,8 @@ Decision "Slice 11's points", "Slice 11, P3" to "P9", and "Tutorial gaps" (1) (p
   client kind built on the server from the app's entry (content-hashed; packages resolved with the server process's
   conditions unless the app gives its own, so a page runs the Chord source the server runs; the fonts, images and
   WebAssembly its stylesheets name are files under `assets/`, named by their content; built in the base child, which a
-  surface's `close()` or its context's abort kills); at page load the kind's
+  surface's `close()` or its context's abort kills, or taken from a harness's build memo, decision "A build memo for
+  test harnesses"); at page load the kind's
   current plugin set as one combined file named by its hash, later changed plugins one script each, each a script that
   registers itself (no eval); new scripts apply in place (`host.reload` in the page), their stylesheets (named by their
   content) loaded before and each plugin left with the stylesheet of the code it runs; pages learn of them through an

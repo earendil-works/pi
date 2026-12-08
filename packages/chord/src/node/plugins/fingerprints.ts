@@ -260,7 +260,7 @@ function hashesOf(entry: FileEntry): readonly (string | undefined)[] {
 }
 
 /** The names that came, went, are another kind (a file, a directory) or name another link in `now` than in `before`. */
-function changedEntries(before: Listed, now: Listed): string[] {
+export function changedEntries(before: Listed, now: Listed): string[] {
 	const changed: string[] = [];
 	for (const [name, link] of now.entries) {
 		if (before.entries.get(name) !== link || before.directories.has(name) !== now.directories.has(name))

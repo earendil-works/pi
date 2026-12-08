@@ -4,9 +4,10 @@
 // missing or fails fails the start, a relative one is the working directory's); clients and tokens are signed in as
 // the principal the test names (`client`, `token`), anything else is anonymous; `stop` keeps the data directory, runs
 // once and closes the server also when a client's close failed; `restart` starts on it again and hands it over;
-// `close` removes it; the roots of links it loads the tested plugins and the kept built-ins through are the process's,
-// one per plugin list and one per `leaveOut` (so the servers of a file share their builds, ERNDL-1586), removed when the
-// process exits. `workerScripts`: a root's worker facets built as a Pi builds them, a failed build among them; a root
+// `close` removes it; the roots of links it loads the tested plugins and the kept built-ins through are the process's
+// when they link the checkout, one per plugin list and one per `leaveOut` (so the servers of a file share their
+// builds, ERNDL-1586), removed when the process exits; one linking a copy is the server's own, made again by each
+// server (a copy's edit reaches its discovery); one that failed to fill leaves nothing behind. `workerScripts`: a root's worker facets built as a Pi builds them, a failed build among them; a root
 // discovery refuses rejects.
 
 import assert from "node:assert/strict";
@@ -155,7 +156,8 @@ describe("testServer", () => {
 				execFile(
 					process.execPath,
 					["--conditions=source", "--disable-warning=ExperimentalWarning", "test/link-roots.ts"],
-					{ env: { ...env, TMPDIR: temp } },
+					// Three servers start and close in a few seconds; the bound ends a child that hangs, the case reporting it.
+					{ env: { ...env, TMPDIR: temp }, timeout: 90_000, killSignal: "SIGKILL" },
 					(error, stdout, stderr) =>
 						error === null ? resolve(stdout) : reject(new Error(`${error.message}\n${stderr}`)),
 				),
@@ -166,6 +168,31 @@ describe("testServer", () => {
 		} finally {
 			await rm(temp, { recursive: true, force: true });
 		}
+	});
+
+	it("discovers a builtIn copy again for each server: a plugin left out and removed since is refused", async () => {
+		const copy = await mkdtemp(join(tmpdir(), "p4-builtin-copy-"));
+		try {
+			await cp("plugins", copy, { recursive: true, filter: (path) => !path.endsWith(`${sep}test`) });
+			const options = { builtIn: copy, leaveOut: ["chrome"] };
+			await (await testServer(options, context)).close(context);
+			await rm(join(copy, "chrome"), { recursive: true });
+			await assert.rejects(testServer(options, context), /leaveOut names no built-in plugin: chrome/);
+		} finally {
+			await rm(copy, { recursive: true, force: true });
+		}
+	});
+
+	it("leaves no root of links behind a rejected leaveOut", async () => {
+		const roots = async () => (await readdir(tmpdir())).filter((name) => name.startsWith("p4-built-in-"));
+		const before = new Set(await roots());
+		for (let attempt = 0; attempt < 3; attempt++) {
+			await assert.rejects(testServer({ leaveOut: ["not-a-plugin"] }, context), /no built-in plugin/);
+		}
+		assert.deepEqual(
+			(await roots()).filter((name) => !before.has(name)),
+			[],
+		);
 	});
 
 	it("signs a request in as the principal its token names; a request without one is anonymous", async () => {

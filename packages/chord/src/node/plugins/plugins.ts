@@ -681,7 +681,7 @@ class PluginsComponent implements Plugins {
 		const memo = this.#options.memo;
 		const fresh = () => buildFacet(plugin, kind, options, context);
 		try {
-			built = await (memo === undefined ? fresh() : memo.facet(plugin, kind, options, fresh));
+			built = await (memo === undefined ? fresh() : memo.facet(plugin, kind, options, fresh, context));
 		} finally {
 			const latest = this.#latest.get(key) === build;
 			this.#watcher.built(latest ? built : undefined, since);

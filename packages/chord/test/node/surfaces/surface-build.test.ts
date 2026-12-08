@@ -1,7 +1,8 @@
 // Tests of a surface's build (`surface-build.ts`; owner decision "A" on startup cost): one build shared by every
 // waiter, the scripts object following the build's state (building, then each set: nothing pushed; ERNDL-1294, Q-11),
 // a rollout step's wait bounded by its context while the build goes on, a failed build answering 503 and failing its
-// step, and the close killing the build's child (ERNDL-1243 round 2, must 3).
+// step, and the close killing the build's child (ERNDL-1243 round 2, must 3). With a build memo (ERNDL-1586): a second
+// surface takes the first's base bundle; a surface closed while it waits for another's base build fails.
 
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -10,7 +11,8 @@ import { BACKGROUND_CONTEXT as context, withAbortSignal } from "../../../src/con
 import { hostKind } from "../../../src/contracts/index.ts";
 import { createHost } from "../../../src/host/index.ts";
 import { type ScriptsState, WebScripts } from "../../../src/index.ts";
-import { createPlugins, type Plugins } from "../../../src/node/plugins/index.ts";
+import { BuildMemo, createPlugins, type Plugins } from "../../../src/node/plugins/index.ts";
+import { buildBase } from "../../../src/node/surfaces/bundle.ts";
 import { scriptsFacet } from "../../../src/node/surfaces/current.ts";
 import { WEB_PREFIX } from "../../../src/node/surfaces/index.ts";
 import { SurfaceBuild } from "../../../src/node/surfaces/surface-build.ts";
@@ -21,8 +23,11 @@ import { writePlugin } from "../plugins/support.ts";
 
 type Principal = { readonly kind: "server" };
 
-/** A loaded server with the web surface's build of `entry` (its scripts objects served), and a cleanup. */
-async function surface(entry: string) {
+/**
+ * A loaded server with the web surface's build of `entry` (its scripts objects served), and a cleanup; with `memo`, its
+ * base bundle through it.
+ */
+async function surface(entry: string, memo?: BuildMemo) {
 	const root = join(await tempDir(), "plugins");
 	await mkdir(root);
 	const server = createHost<Principal>({
@@ -37,7 +42,7 @@ async function surface(entry: string) {
 	const building = new SurfaceBuild(
 		"browser",
 		WEB_PREFIX,
-		{ kind: "web", entry, resolution: { conditions: [] }, plugins },
+		{ kind: "web", entry, resolution: { conditions: [] }, plugins, memo },
 		context,
 	);
 	await server.load([{ name: "chord.web", facet: scriptsFacet<Principal>("web", building) }], context);
@@ -192,4 +197,53 @@ describe("the close", () => {
 			expect((await built).kind).toBe("failed");
 		},
 	);
+});
+
+describe("a build memo", () => {
+	it("gives a second surface the first one's base bundle", async () => {
+		const { dir, entry } = await project({ "main.ts": "globalThis.started = true;\n" });
+		const memo = new BuildMemo({ under: [dir] });
+		const first = await surface(entry, memo);
+		const second = await surface(entry, memo);
+		try {
+			const [one, two] = [await first.building.build(), await second.building.build()];
+			if (one.kind !== "built" || two.kind !== "built") throw new Error("a build failed");
+			expect(two.base).toBe(one.base);
+			// The same bundle: its record is the same object.
+			expect(two.inputs).toBe(one.inputs);
+		} finally {
+			await first.close();
+			await second.close();
+		}
+	});
+
+	it("fails a surface closed while it waits for another's base build; that build goes on", async () => {
+		const { dir, entry } = await project({ "main.ts": "globalThis.started = true;\n" });
+		const memo = new BuildMemo({ under: [dir] });
+		const request = { entry, platform: "browser", prefix: WEB_PREFIX, resolution: { conditions: [] } } as const;
+		const started = Promise.withResolvers<void>();
+		const finish = Promise.withResolvers<void>();
+		const owner = memo.base(
+			request,
+			async () => {
+				started.resolve();
+				await finish.promise;
+				return buildBase(entry, "browser", WEB_PREFIX, request.resolution, context);
+			},
+			context,
+		);
+		await started.promise;
+		const { building, close } = await surface(entry, memo);
+		try {
+			const built = building.build();
+			await new Promise<void>((resolve) => setImmediate(resolve));
+			building.close();
+			expect((await built).kind).toBe("failed");
+			finish.resolve();
+			expect((await owner).hash).toMatch(/^[0-9a-f]{16}$/);
+		} finally {
+			finish.resolve();
+			await close();
+		}
+	});
 });

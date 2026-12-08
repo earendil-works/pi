@@ -5013,23 +5013,34 @@ the components of one process a memo of builds while they stay current.
   it, nothing changes. Production passes none: a server is one component per process, which keeps its latest build per
   facet already.
 - **Only what lies under its directories** (`under`, a checkout tests never write: they edit copies); anything else
-  builds as before, and a build that used a file outside them (`node_modules` aside) is returned, not kept.
-- **Keyed by everything the build reads besides files:** the plugin (name, directory, root, repository, layout, facet
-  file, package), the kind and the build options, and the repositories linked into the plugin's root; a base by its
-  request (entry, platform, prefix, resolution). Never across directories or roots (decision "A facet is bound to its
-  plugin's directory"); builds are reused, never evaluations.
-- **Current by the watcher's rules and reads** (`ContentReads`): every input's bytes rehashed; every directory holding
-  an input or a link the build went through, up to the memo's directory, compared by identity and entries (a new file
-  beside an input, a directory replaced in place, a link retargeted); the `package.json` files in them; each install
-  top's `node_modules/.package-lock.json` (npm rewrites it at an install). A file under an install top's
-  `node_modules` is compared by that lockfile only, as the watcher never reads `node_modules`: a package edited by
-  hand without an install is not seen, the same as in an app. A read without an answer counts as a change.
-- **No timestamps:** what a check compares with is read before the build (a walk of the memo's directories; one
-  shared by the builds starting while it runs), so a change made while esbuild resolved differs at the next check.
-- **One build per key at a time;** a joiner of a build that rejected (its owner's context ended) builds itself;
-  nothing failed is kept. The checks a server starts in one turn of the event loop share their reads (a read is shared
-  only by checks that began before it started).
+  builds as before.
+- **One kept build per slot:** a facet's slot is what it is a build of (plugin name, directory, root, repository,
+  layout, the repositories linked into its root, kind, build options); its identity is what a newer discovery may
+  change (the facet file, the package), checked before reuse; a newer build replaces the slot's. A base's slot is its
+  entry, platform and prefix; its identity, its conditions, resolved once for the key and the build alike
+  (`NODE_OPTIONS` may change). Never across directories or roots (decision "A facet is bound to its plugin's
+  directory"); builds are reused, never evaluations.
+- **Current by region, not by record:** a build's record names what it read, not every directory its resolution
+  consulted (a link in a directory with no input, a workspace link under `node_modules`, a new candidate beside an
+  input). So a kept build is compared with everything its resolution could consult, as walked before it was built:
+  every directory of its region by identity and entries (kind, link target: the watcher's `changedEntries`), the
+  `package.json` files in them, each install top's `node_modules` layer (its listing and its scopes', the workspace
+  links) and npm lockfile, and its inputs' bytes. A facet's region is its root's tree, its repository's and the
+  repositories linked into the root, and the directories above them; a root of links outside `under` is listed with the
+  walk. A base's region is all of `under`. A file under an install top's `node_modules` is compared by that top's
+  layer and lockfile only, as the watcher never reads `node_modules`: a package edited by hand without an install is
+  not seen, the same as in an app. A base built through a tsconfig is never kept (its `paths` and `extends` are no
+  input). A walk that found no descriptor for a listing or a read keeps nothing.
+- **No timestamps:** the walk runs before the build (one shared by the builds asking before it starts), so a change
+  made during the build differs at the next check. **Not covered:** two edits within one build that leave the region
+  as it was (a save and its revert): only resolution-time capture would see them, which esbuild does not expose; within
+  a checkout tests never write.
+- **Builds under way:** one build per slot at a time. A lookup finding one waits (bounded by its own context: a closing
+  surface stops waiting, the build goes on) and looks again: a kept result is checked like any, since the build
+  started before the lookup asked; anything else is built again by the first lookup, the others joining it. Nothing
+  failed is kept. A check's reads are shared by the checks asking before they start, and kept by none after.
 - **Rejected:** a memo inside Chord for every app (no production gain, and every staleness rule would bind servers);
-  validation by input hashes alone (misses resolution, admission, installs and links: each was a review finding in
-  ERNDL-1292 and ERNDL-1542); timestamps to detect changes during a build (the watcher trusts none); a key normalized
-  across roots (the app makes its roots stable instead: p4 keeps one root of links per plugin list per test process).
+  validation by the build's record alone (each gap a stale build: ERNDL-1292 and ERNDL-1542 found them one by one);
+  esbuild's incremental contexts (they re-resolve, but a rebuild costs 61-94 % of a cold build); timestamps to detect
+  changes during a build (the watcher trusts none); a key normalized across roots (the app keeps its roots of links
+  stable instead).
